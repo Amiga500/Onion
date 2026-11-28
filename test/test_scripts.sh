@@ -7303,6 +7303,15 @@ check "the default case does not clear dirty" sh -c '! sed -n "/default:/,/break
 check "dirty is cleared only after drawing" test "$(grep -c "dirty = false" "$ROOT/src/clock/main.c")" -eq 1
 end
 
+# ---- "Wi-Fi" in Open MainUI's Settings (robcodedev, 28/11: the label comes
+# from the translation files, "131": "WIFI"; RedOnion writes Wi-Fi) ----
+
+begin lang_wifi_label
+for f in "$ROOT"/static/build/miyoo/app/lang/*.lang; do
+    check "${f##*/}: \"131\" is Wi-Fi" grep -Eq '^[[:space:]]*"131": "Wi-Fi",$' "$f"
+done
+end
+
 echo ""
 echo "========================================"
 echo "  Tests: $tests | Assertions: $asserts | Failures: $fails | Skipped blocks: $skipped"
