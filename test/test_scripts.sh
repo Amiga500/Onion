@@ -7310,6 +7310,11 @@ begin lang_wifi_label
 for f in "$ROOT"/static/build/miyoo/app/lang/*.lang; do
     check "${f##*/}: \"131\" is Wi-Fi" grep -Eq '^[[:space:]]*"131": "Wi-Fi",$' "$f"
 done
+# The netplay scripts' panels, left out of a6adab48
+for f in "$ROOT"/static/build/.tmp_update/script/netplay/easy-netplay_server_pokemon.sh \
+    "$ROOT"/static/build/.tmp_update/script/netplay/standard-netplay.sh; do
+    check "${f##*/}: Wi-Fi on its panels" sh -c '! grep -E "build_infoPanel_and_log .*(WIFI|Wifi|WiFi)" "$1"' _ "$f"
+done
 end
 
 echo ""

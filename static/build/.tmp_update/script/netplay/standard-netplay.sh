@@ -28,7 +28,7 @@ check_wifi() {
 	if ifconfig wlan0 &>/dev/null; then
 		log "Wifi up"
 	else
-		build_infoPanel_and_log "WIFI" "Wifi disabled, starting..."
+		build_infoPanel_and_log "Wi-Fi" "Wi-Fi off, starting it..."
 
 		/customer/app/axp_test wifion
 		sleep 2
@@ -37,9 +37,9 @@ check_wifi() {
 		$miyoodir/app/wpa_supplicant -B -D nl80211 -iwlan0 -c /appconfigs/wpa_supplicant.conf
 
 		if is_running wpa_supplicant && ifconfig wlan0 >/dev/null 2>&1; then
-			build_infoPanel_and_log "WIFI" "Wifi started."
+			build_infoPanel_and_log "Wi-Fi" "Wi-Fi started."
 		else
-			build_infoPanel_and_log "WIFI" "Unable to start WiFi\n unable to continue."
+			build_infoPanel_and_log "Wi-Fi" "Unable to start Wi-Fi:\n unable to continue."
 			sleep 1
 		fi
 

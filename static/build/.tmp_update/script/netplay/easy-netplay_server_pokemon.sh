@@ -26,9 +26,9 @@ log "-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-* Easy Netplay Pokemon Host -*-*-*-*
 # We'll need wifi up for this. Lets try and start it..
 check_wifi() {
 	if ifconfig wlan0 &>/dev/null; then
-		build_infoPanel_and_log "WIFI" "Wifi up"
+		build_infoPanel_and_log "Wi-Fi" "Wi-Fi up"
 	else
-		build_infoPanel_and_log "WIFI" "Wifi disabled, starting..."
+		build_infoPanel_and_log "Wi-Fi" "Wi-Fi off, starting it..."
 
 		/customer/app/axp_test wifion
 		sleep 2
@@ -38,9 +38,9 @@ check_wifi() {
 		udhcpc_control
 
 		if is_running wpa_supplicant && ifconfig wlan0 >/dev/null 2>&1; then
-			build_infoPanel_and_log "WIFI" "Wifi started."
+			build_infoPanel_and_log "Wi-Fi" "Wi-Fi started."
 		else
-			build_infoPanel_and_log "WIFI" "Unable to start WiFi\n unable to continue."
+			build_infoPanel_and_log "Wi-Fi" "Unable to start Wi-Fi:\n unable to continue."
 			notify_stop
 		fi
 
