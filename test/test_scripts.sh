@@ -7317,6 +7317,15 @@ for f in "$ROOT"/static/build/.tmp_update/script/netplay/easy-netplay_server_pok
 done
 end
 
+# Messages in sentence case, capitals only for footer words and titles
+# (RedOnion UI guide; examples sent to robcodedev, 29/11)
+begin lang_en_sentence_case
+EN="$ROOT/static/build/miyoo/app/lang/en.lang"
+check "139: Reset Bluetooth service" grep -q '^	"139": "Reset Bluetooth service",$' "$EN"
+check "142: Bluetooth not ready" grep -q '^	"142": "Bluetooth not ready",$' "$EN"
+check "154: no capital in the middle of the sentence" grep -q '^	"154": "Could not connect.\\nCheck the password\\nor restart the router.",$' "$EN"
+end
+
 echo ""
 echo "========================================"
 echo "  Tests: $tests | Assertions: $asserts | Failures: $fails | Skipped blocks: $skipped"
