@@ -35,6 +35,7 @@ typedef struct KidsPlayUi {
     int initialized;
     int audio_only;
     int menu_down;
+    int start_down, select_down, select_used, start_used;
     int menu_used; /* Another key / brightness hotkey used while MENU held. */
     int menu_double_candidate;
     long menu_brightness_start;
@@ -59,6 +60,8 @@ typedef struct KidsPlayUi {
     int chapter_return_index;
     int frame_stepping;
     int sleep_timer_fired;
+    int sleep_timer_blackout;
+    uint32_t sleep_timer_last_check;
     int64_t sleep_deadline;
     int preview_exists;
     int x_preview_pending;
@@ -134,6 +137,7 @@ typedef struct KidsPlayUi {
     uint8_t *clean_pixels;
     size_t clean_capacity;
     SDL_Texture *audio_texture;
+    SDL_Texture *sleep_black_texture;
     SDL_Surface *audio_canvas;
     SDL_Surface *audio_base;
     SDL_Surface *artwork;
@@ -667,6 +671,34 @@ static void kp_reupload_shown_frame(VideoState *is){
     is->force_refresh=1;
 }
 
+/* The Miyoo renderer normally presents a full-size texture via MI_GFX.
+ * Do not depend on clear-only presents to overwrite both framebuffer pages
+ * at a standby boundary. Prepare a small RGB565 black texture once, before
+ * POWER can interrupt the player; never modify the live video texture. */
+static SDL_Texture *kp_create_sleep_black_texture(void)
+{
+    SDL_Texture *texture;
+    void *pixels = NULL;
+    int pitch = 0;
+    if (!renderer) return NULL;
+    texture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGB565,
+                                SDL_TEXTUREACCESS_STREAMING, KP_W, KP_H);
+    if (!texture) return NULL;
+    if (SDL_LockTexture(texture, NULL, &pixels, &pitch) < 0) {
+        SDL_DestroyTexture(texture);
+        return NULL;
+    }
+    if (!pixels || pitch < KP_W * 2) {
+        SDL_UnlockTexture(texture);
+        SDL_DestroyTexture(texture);
+        return NULL;
+    }
+    for (int y = 0; y < KP_H; y++)
+        memset((uint8_t *)pixels + y * pitch, 0, KP_W * 2);
+    SDL_UnlockTexture(texture);
+    return texture;
+}
+
 static void kp_init(VideoState *is)
 {
     const char *kind;
@@ -676,6 +708,7 @@ static void kp_init(VideoState *is)
         return;
     memset(&kp, 0, sizeof(kp));
     kp.battery = -1;
+    kp.sleep_black_texture = kp_create_sleep_black_texture();
     kp.power_fd = -1;
     kp.menu_focus_cache = -1;
     kp.pause_activity_at = SDL_GetTicks();
@@ -829,6 +862,7 @@ static void kp_backlight_restore(void)
             kp_backlight_write(kp.backlight_saved);
     }
     kp.backlight_stage = 0;
+    kp.sleep_timer_blackout = 0;
     unlink(KP_BACKLIGHT_SAVED);
     kp.backlight_observed = kp_read_number(KP_BACKLIGHT);
     kp.pause_activity_at = SDL_GetTicks();
@@ -840,6 +874,14 @@ static void kp_backlight_tick(VideoState *is, uint32_t now)
     /* Suspend belongs to keymon: do not run the paused auto-dimmer
      * while its POWER transition owns the screen. */
     if (kp.power_blanked) return;
+    /* A timed blackout is independent of the optional pause auto-dimmer.
+     * Respect an external brightness change and normal key-driven restore. */
+    if (kp.sleep_timer_blackout) {
+        current = kp_read_number(KP_BACKLIGHT);
+        if (!is->paused || (current >= 0 && current != kp.backlight_written))
+            kp_backlight_restore();
+        return;
+    }
     if (!is->paused) {
         if (kp.backlight_stage) kp_backlight_restore();
         return;
@@ -909,28 +951,58 @@ static void kp_resume(VideoState *is)
     is->force_refresh = 1;
 }
 
-/* Timed sleep uses the existing owned PWM recovery mechanism, not a
- * synthetic POWER event (keymon owns real suspend). A wakes and resumes in
- * one press, other keys wake only. Do not run the timer again this session. */
+static void kp_reset_sleep_ui(VideoState *is);
+static void kp_hide_temporary_osd(void);
+
+/* Use the same boot-relative clock as launch.sh. Read the RAM-backed proc
+ * entry at most once per second, only when an armed timer is running.
+ * Like CLOCK_BOOTTIME, Linux uptime includes time spent in system suspend. */
+static int kp_sleep_timer_due(VideoState *is, uint32_t now)
+{
+    long uptime;
+    if (kp.sleep_deadline <= 0 || kp.sleep_timer_fired || kp.power_blanked ||
+        mc_cont_seen || (!kp.audio_only &&
+        (kp.startup_osd_pending || !is->video_st || !is->pictq.rindex_shown)))
+        return 0;
+    if (now - kp.sleep_timer_last_check < 1000) return 0;
+    kp.sleep_timer_last_check = now;
+    uptime = kp_read_number("/proc/uptime");
+    return uptime >= 0 && (int64_t)uptime >= kp.sleep_deadline;
+}
+
+/* Timed sleep owns only the PWM blackout, not keymon suspension. The marker
+ * tells the launcher to disarm the timer for the entire auto-next chain. */
 static void kp_sleep_timer_fire(VideoState *is)
 {
     long current;
+    const char *marker;
     if (!is) return;
     kp.sleep_timer_fired = 1;
-    kp_pause(is); /* checkpoint, release video_playing, pause audio */
-    kp.progress_until = kp.seek_notice_until = 0;
-    kp.notice[0] = 0;
-    kp.osd_hidden = 1;
-    if (kp.backlight_stage) kp_backlight_restore();
+    kp.sleep_deadline = 0;
+    marker = getenv("MC_SLEEP_FIRED_FILE");
+    if (marker && *marker) kp_touch(marker, 1);
+    kp_reset_sleep_ui(is);
+    if (is->paused) kp_save_position(is, 1);
+    else kp_pause(is); /* checkpoint, release video_playing, pause audio */
+    kp_hide_temporary_osd();
+    /* If auto-dim already owns the PWM, keep the original recovery value
+     * rather than flashing the backlight on just to turn it off again. */
     current = kp_read_number(KP_BACKLIGHT);
-    if (current > 0) {
+    if (kp.backlight_stage && current >= 0 && current != kp.backlight_written) {
+        kp_backlight_restore();
+        current = kp_read_number(KP_BACKLIGHT);
+    }
+    if (!kp.backlight_stage && current > 0) {
         kp.backlight_saved = current;
         kp_write_number(KP_BACKLIGHT_SAVED, current);
-        if (kp_backlight_write(0)) {
-            kp.backlight_written = 0;
-            kp.backlight_stage = 2;
-        } else unlink(KP_BACKLIGHT_SAVED);
     }
+    if ((kp.backlight_stage || current > 0) &&
+        (current == 0 || kp_backlight_write(0))) {
+        kp.backlight_written = 0;
+        kp.backlight_stage = 2;
+        kp.sleep_timer_blackout = 1;
+    } else if (!kp.backlight_stage) unlink(KP_BACKLIGHT_SAVED);
+    kp_reupload_shown_frame(is);
     is->force_refresh = 1;
 }
 
@@ -953,41 +1025,91 @@ static void kp_present_restored_frame(VideoState *is)
     if (!is || !renderer || !is->width || kp.power_blanked) return;
     if (!kp.audio_only && (!is->video_st || !is->pictq.rindex_shown)) return;
     kp_reupload_shown_frame(is);
-    video_display(is);
-    video_display(is);
+    if (video_display(is) && !mc_cont_seen)
+        video_display(is);
     is->force_refresh = 1;
 }
 
 static void kp_present_sleep_black(void)
 {
     if (!renderer) return;
-    /* Clear both presentation pages before checkpoint I/O or SIGSTOP.
-     * A single clear may leave the previous menu on the alternate page. */
-    for (int i = 0; i < 2; i++) {
+    /* Explicitly copy black to both pages using the same full-size copy
+     * as video playback. Some custom renderers may not update a framebuffer
+     * on a clear-only present. Never flip a page after a failed copy. */
+    SDL_Rect rect = {0, 0, KP_W, KP_H};
+    /* Allocation failure: retain a single best-effort clear rather than
+     * repeatedly flipping possibly stale pages without a valid copy. */
+    for (int i = 0; i < (kp.sleep_black_texture ? 2 : 1) && !mc_cont_seen; i++) {
         SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
-        SDL_RenderClear(renderer);
-        SDL_RenderPresent(renderer);
+        if (SDL_RenderClear(renderer) < 0 && !kp.sleep_black_texture) break;
+        if (mc_cont_seen) break;
+        if (kp.sleep_black_texture &&
+            SDL_RenderCopy(renderer, kp.sleep_black_texture, NULL, &rect) < 0)
+            break;
+        if (!mc_cont_seen) SDL_RenderPresent(renderer);
     }
+}
+
+/* Transient UI and held/release-driven buttons must not survive standby.
+ * Keep user-selected subtitles, PNG overlay and diagnostic mode intact. */
+static void kp_hide_temporary_osd(void)
+{
+    kp.progress_until = kp.seek_notice_until = kp.menu_feedback_until = 0;
+    kp.low_battery_until = 0;
+    kp.notice[0] = kp.menu_feedback[0] = '\0';
+    kp.notice_seek = 0;
+    kp.battery_held = 0;
+    kp.osd_hidden = 1;
+}
+
+static void kp_reset_sleep_ui(VideoState *is)
+{
+    kp.menu_open = kp.menu_page = kp.menu_index = kp.menu_main_index = 0;
+    kp.confirm_action = kp.confirm_from_x = 0;
+    kp.menu_focus_cache = -1;
+    kp.help_open = kp.help_resume_after = 0;
+    if (kp.help_image) {
+        SDL_FreeSurface(kp.help_image);
+        kp.help_image = NULL;
+    }
+    kp.help_ignore_release = kp.wake_ignore_key = SDLK_UNKNOWN;
+    kp.wake_ignore_release = 0;
+    kp.start_down = kp.select_down = kp.start_used = kp.select_used = 0;
+    kp.menu_down = kp.menu_pending = kp.menu_double_candidate = kp.menu_used = 0;
+    kp.menu_released = 0;
+    kp.menu_brightness_start = -1;
+    kp.screenshot_latched = 0;
+    kp.seek_key = kp.vertical_key = kp.vertical_done = 0;
+    kp.seek_at = kp.seek_last = kp.vertical_at = kp.vertical_repeat_at = 0;
+    kp.x_preview_pending = 0;
+    if (kp.frame_stepping && is) {
+        if (!is->paused) toggle_pause(is);
+        is->step = 0;
+    }
+    kp.frame_stepping = 0;
+    kp.so_reupload = 0;
+    kp_hide_temporary_osd();
 }
 
 static void kp_power_woke(VideoState *is)
 {
-    int resume = kp.power_resume_on_wake;
+    /* Help temporarily pauses a playing video. If sleep dismisses Help,
+     * restore its pre-help state, not the incidental pause. On lid/idle
+     * SIGCONT without a POWER press, leave normal playback state alone. */
+    int resume = kp.power_resume_on_wake || (kp.help_open && kp.help_resume_after);
     kp.power_blanked = 0;
     kp.power_resume_on_wake = 0;
     kp.power_was_dark = 0;
+    kp_reset_sleep_ui(is);
     if (resume) kp_resume(is);
-    else kp.pause_activity_at = SDL_GetTicks();
-    /* Do not flash an old pause/seek OSD over the first frame on wake. */
-    kp.progress_until = 0;
-    kp.seek_notice_until = 0;
-    kp.notice[0] = '\0';
-    /* A paused texture may still contain the previous options menu. Always
-     * upload the actual shown video frame again before presenting after wake.
-     * This is a one-time redraw, not a per-frame copy. */
-    kp_reupload_shown_frame(is);
-    kp_present_restored_frame(is);
-    is->force_refresh = 1;
+    else if (kp.backlight_stage) kp_backlight_restore();
+    kp.pause_activity_at = SDL_GetTicks();
+    kp_hide_temporary_osd(); /* kp_resume normally arms the progress OSD. */
+    if (is) {
+        kp_reupload_shown_frame(is);
+        kp_present_restored_frame(is);
+        is->force_refresh = 1;
+    }
 }
 
 static void kp_power_poll(VideoState *is)
@@ -1003,25 +1125,19 @@ static void kp_power_poll(VideoState *is)
          * In particular, the next sleep cycle must start with fresh state. */
         mc_cont_seen = 0;
         kp.power_ignore_until = now + 300; /* only a late duplicate press */
-        if (kp.power_blanked) kp_power_woke(is);
-        else if (is) {
-            /* The sleep press itself can be missed. SIGCONT still needs a
-             * fresh presentation, not a previously decorated frame. */
-            kp.progress_until = 0;
-            kp.seek_notice_until = 0;
-            kp.notice[0] = '\0';
-            kp_reupload_shown_frame(is);
-            kp_present_restored_frame(is);
-            is->force_refresh = 1;
-        }
         if (kp.power_fd >= 0) {
             while ((n = read(kp.power_fd, &ev, sizeof(ev))) == sizeof(ev))
                 ; /* discard events already queued while we were stopped */
             if (n == 0) { close(kp.power_fd); kp.power_fd = -1; }
         }
+        /* SDL can also retain button downs/ups from before or during sleep.
+         * Pump once, discard keyboard events only, keep quit/user events. */
+        SDL_PumpEvents();
+        SDL_FlushEvents(SDL_KEYDOWN, SDL_KEYUP);
+        kp_power_woke(is);
     }
     if (kp.power_fd >= 0) {
-        while ((n = read(kp.power_fd, &ev, sizeof(ev))) == sizeof(ev)) {
+        while (!mc_cont_seen && (n = read(kp.power_fd, &ev, sizeof(ev))) == sizeof(ev)) {
             int64_t wall_now;
             /* RedOnion/keymon owns MENU+volume brightness shortcuts. SDL may
              * only deliver MENU, so notice the volume event on our existing
@@ -1053,23 +1169,25 @@ static void kp_power_poll(VideoState *is)
             } else {
                 /* Always re-arm this intent for each cycle, before pausing.
                  * Never inherit the previous wake's already-cleared flag. */
-                kp.power_resume_on_wake = is && !is->paused;
+                kp.power_resume_on_wake = is &&
+                    ((!is->paused && !kp.frame_stepping) ||
+                     (kp.help_open && kp.help_resume_after));
                 kp.power_blanked = 1;
                 kp.power_was_dark = 0;
                 kp.power_clock_offset = wall_now - av_gettime_relative();
                 /* keymon can stop us on POWER release before the event loop
                  * gets another refresh. Blank before checkpoint writes. */
                 kp_present_sleep_black();
+                kp_reset_sleep_ui(is);
+                SDL_FlushEvents(SDL_KEYDOWN, SDL_KEYUP);
                 kp_pause(is);
-                kp.progress_until = 0;
-                kp.seek_notice_until = 0;
-                kp.notice[0] = '\0';
+                kp_hide_temporary_osd();
                 if (is) is->force_refresh = 1;
             }
         }
         if (n == 0) { close(kp.power_fd); kp.power_fd = -1; }
     }
-    if (kp.power_blanked) {
+    if (kp.power_blanked && !mc_cont_seen) {
         long brightness = kp_read_number(KP_BACKLIGHT);
         int64_t offset = av_gettime() - av_gettime_relative();
         if (offset - kp.power_clock_offset > 750000) {
@@ -1086,12 +1204,16 @@ static void mc_leave(VideoState *is, int exit_app);
 
 static void mc_stats_tick(VideoState *is, uint32_t now);
 static void kp_sleep_timer_fire(VideoState *is);
-static void kp_tick(VideoState *is)
+static void kp_poll_power_before_input(VideoState *is)
 {
-    uint32_t now;
     kp_init(is);
-    now = SDL_GetTicks();
     kp_power_poll(is);
+}
+
+static void kp_tick_after_power(VideoState *is)
+{
+    uint32_t now = SDL_GetTicks(); /* wake may have reset pause/activity timestamps */
+    if (kp.power_blanked || mc_cont_seen) return;
     kp_backlight_tick(is, now);
     /* Deferred redraw after a paused, overlay-baked frame. In the outer
      * event loop this runs BEFORE video_refresh, so the refresh isn't lost. */
@@ -1109,8 +1231,7 @@ static void kp_tick(VideoState *is)
         if (kp.paused != is->paused) kp_set_video_playing(!is->paused);
         kp.paused = is->paused;
     }
-    if (kp.sleep_deadline > 0 && !kp.sleep_timer_fired && !kp.power_blanked &&
-        av_gettime() / 1000000 >= kp.sleep_deadline)
+    if (kp_sleep_timer_due(is, now))
         kp_sleep_timer_fire(is);
     if(kp.low_battery_notice && !kp.low_battery_shown && !kp.audio_only &&
        !is->paused && !kp.power_blanked &&
@@ -1174,6 +1295,12 @@ static void kp_tick(VideoState *is)
         kp_save_position(is, (now / 15000) != (kp.last_save / 15000));
         kp.last_save = now;
     }
+}
+
+static void kp_tick(VideoState *is)
+{
+    kp_poll_power_before_input(is);
+    kp_tick_after_power(is);
 }
 
 static SDL_Surface *kp_text(TTF_Font *font, const char *text, SDL_Color color)
@@ -1803,7 +1930,8 @@ static void kp_after_present(VideoState *is)
     kp.clock_ready_after = SDL_GetTicks() + 1800;
     /* On: show as soon as the first frame is presented (times may settle).
      * Off: no automatic progress OSD; A/pause/seek can still show it. */
-    kp.progress_until = kp.startup_osd_immediate ? SDL_GetTicks() + mc_osd_ms() : 0;
+    kp.progress_until = kp.startup_osd_immediate && !kp.osd_hidden ?
+                        SDL_GetTicks() + mc_osd_ms() : 0;
     if (is)
         is->force_refresh = 1;
 }
@@ -1915,11 +2043,11 @@ static void kp_draw_scaled_artwork(SDL_Surface *target)
     SDL_BlitScaled(kp.artwork, &src, target, &dst);
 }
 
-static void kp_audio_display(VideoState *is)
+static int kp_audio_display(VideoState *is)
 {
     SDL_Color white = {255, 255, 255, 255};
     int title_w = 0;
-    if (kp.power_blanked) return;
+    if (kp.power_blanked) return 0;
     if (!kp.audio_canvas) {
         kp.audio_canvas = SDL_CreateRGBSurfaceWithFormat(0, KP_W, KP_H, 32, SDL_PIXELFORMAT_ARGB8888);
         kp.audio_base = SDL_CreateRGBSurfaceWithFormat(0, KP_W, KP_H, 32,
@@ -1943,11 +2071,12 @@ static void kp_audio_display(VideoState *is)
         }
     }
     if (!kp.audio_canvas || !kp.audio_base || !kp.audio_texture)
-        return;
+        return 0;
     SDL_BlitSurface(kp.audio_base, NULL, kp.audio_canvas, NULL);
     kp_draw_overlay(kp.audio_canvas, is);
-    SDL_UpdateTexture(kp.audio_texture, NULL, kp.audio_canvas->pixels, kp.audio_canvas->pitch);
-    SDL_RenderCopy(renderer, kp.audio_texture, NULL, NULL);
+    if (SDL_UpdateTexture(kp.audio_texture, NULL, kp.audio_canvas->pixels,
+                          kp.audio_canvas->pitch) < 0) return 0;
+    return SDL_RenderCopy(renderer, kp.audio_texture, NULL, NULL) == 0;
 }
 
 /* FFplay's video thread already watches vfilter_idx and safely rebuilds its
@@ -2459,6 +2588,13 @@ static void mc_modify_option(VideoState *is, int index, int direction)
             kp.chapter_return_index = kp.menu_index;
             kp.menu_page = 3;
             kp.menu_index = 0;
+            /* Select the most recent chapter start at the playback clock. */
+            double current = get_master_clock(is);
+            for (unsigned i = 0; i < is->ic->nb_chapters && isfinite(current); i++) {
+                AVChapter *ch = is->ic->chapters[i];
+                if (current < ch->start * av_q2d(ch->time_base)) break;
+                kp.menu_index = (int)i;
+            }
             kp.menu_focus_cache = -1;
         }
         break;
@@ -2689,6 +2825,71 @@ static int mc_visible_option(VideoState *is, int row)
     return -1;
 }
 
+/* Bound chapter metadata without cutting UTF-8 codepoints. Only the chapter
+ * page uses the existing runtime TTF font for non-ASCII labels; regular
+ * menu rows keep their embedded bitmap font. */
+static void mc_chapter_label(char *label, size_t cap, unsigned number,
+                             int seconds, const char *title)
+{
+    int prefix = snprintf(label, cap, "%u  %02d:%02d  ", number,
+                          seconds / 60, seconds % 60);
+    size_t n;
+    if (prefix < 0 || (size_t)prefix >= cap) return;
+    n = (size_t)prefix;
+    if (!title || !*title) title = "Chapter";
+    while (*title) {
+        unsigned bytes = mc_utf8_char_bytes(title);
+        if (n + bytes + 3 >= cap) break;
+        if ((unsigned char)*title < 32) label[n++] = ' ';
+        else { memcpy(label + n, title, bytes); n += bytes; }
+        title += bytes;
+    }
+    if (*title) { memcpy(label + n, "...", 3); n += 3; }
+    label[n] = 0;
+}
+
+static SDL_Surface *mc_chapter_surface(const char *label, int max_width, SDL_Color ink)
+{
+    SDL_Surface *result = NULL;
+    char fitted[96];
+    const unsigned char *p = (const unsigned char *)label;
+    while (*p && *p < 128) p++;
+    if (*p && kp.font_small) {
+        kp_ellipsize(kp.font_small, label, max_width, fitted, sizeof(fitted));
+        result = TTF_RenderUTF8_Blended(kp.font_small, fitted, ink);
+        if (result) return result;
+    }
+    /* One fallback glyph per unsupported character, not per UTF-8 byte.
+     * Fit the bitmap label before rendering, rather than clipping a glyph. */
+    unsigned width = 0;
+    size_t n = 0;
+    const char *src = label;
+    while (*src && n + 4 < sizeof(fitted)) {
+        unsigned char c = (unsigned char)*src;
+        if (c < 32 || c > 126) c = '?';
+        unsigned advance = ui_small_advance[c - 32];
+        if (width + advance + 3 * ui_small_advance['.' - 32] > (unsigned)max_width) break;
+        fitted[n++] = (char)c;
+        width += advance;
+        src += mc_utf8_char_bytes(src);
+    }
+    if (*src) { memcpy(fitted + n, "...", 3); n += 3; }
+    fitted[n] = 0;
+    return mc_menu_bitmap(fitted, ink);
+}
+
+static void mc_menu_refresh_focus(void)
+{
+    if(kp.menu_focus_cache!=kp.menu_index){
+        for(int i=0;i<MC_OPT_COUNT;i++){
+            if(kp.menu_rows[i]){SDL_FreeSurface(kp.menu_rows[i]);kp.menu_rows[i]=NULL;}
+            if(kp.menu_values[i]){SDL_FreeSurface(kp.menu_values[i]);kp.menu_values[i]=NULL;}
+            kp.menu_row_cache[i][0]=kp.menu_value_cache[i][0]=0;
+        }
+        kp.menu_focus_cache=kp.menu_index;
+    }
+}
+
 static void kp_draw_options(SDL_Surface *surface, VideoState *is)
 {
     const int left=43, top=26, width=554, height=428;
@@ -2747,6 +2948,7 @@ static void kp_draw_options(SDL_Surface *surface, VideoState *is)
     if (kp.menu_page == 3) {
         unsigned total = is->ic ? is->ic->nb_chapters : 0;
         unsigned first = kp.menu_index > 6 ? kp.menu_index - 6 : 0;
+        mc_menu_refresh_focus();
         for (unsigned row = 0; row < 7 && first + row < total; ++row) {
             unsigned n = first + row;
             AVChapter *ch = is->ic->chapters[n];
@@ -2755,21 +2957,25 @@ static void kp_draw_options(SDL_Surface *surface, VideoState *is)
             char label[96];
             SDL_Surface *line_surface;
             int y = top + 62 + (int)row * 43;
-            snprintf(label, sizeof(label), "%u  %02d:%02d  %.42s", n + 1,
-                     seconds / 60, seconds % 60,
-                     t && t->value && t->value[0] ? t->value : "Chapter");
+            mc_chapter_label(label, sizeof(label), n + 1, seconds,
+                             t ? t->value : NULL);
             if ((int)n == kp.menu_index) {
                 rect=(SDL_Rect){left+13,y-2,width-26,40};
                 SDL_FillRect(surface,&rect,SDL_MapRGB(surface->format,47,63,82));
                 rect=(SDL_Rect){left+13,y+2,3,31};
                 SDL_FillRect(surface,&rect,SDL_MapRGB(surface->format,247,107,120));
             }
-            line_surface=mc_menu_bitmap(label,(int)n==kp.menu_index?white:muted);
+            if (!kp.menu_rows[row] || strcmp(kp.menu_row_cache[row], label)) {
+                if (kp.menu_rows[row]) SDL_FreeSurface(kp.menu_rows[row]);
+                kp.menu_rows[row] = mc_chapter_surface(label, width-60,
+                                      (int)n==kp.menu_index?white:muted);
+                av_strlcpy(kp.menu_row_cache[row], label, sizeof(kp.menu_row_cache[row]));
+            }
+            line_surface = kp.menu_rows[row];
             if (line_surface) {
                 SDL_Rect src={0,0,FFMIN(line_surface->w,width-60),line_surface->h};
-                SDL_Rect dst={left+29,y+6,src.w,src.h};
+                SDL_Rect dst={left+29,y+(40-src.h)/2,src.w,src.h};
                 SDL_BlitSurface(line_surface,&src,surface,&dst);
-                SDL_FreeSurface(line_surface);
             }
         }
         rect=(SDL_Rect){left+23,top+391,width-46,1};
@@ -2785,14 +2991,7 @@ static void kp_draw_options(SDL_Surface *surface, VideoState *is)
     if (kp.menu_index >= available) kp.menu_index = available - 1;
     if (kp.menu_index < 0) kp.menu_index = 0;
     }
-    if(kp.menu_focus_cache!=kp.menu_index){
-        for(int i=0;i<MC_OPT_COUNT;i++){
-            if(kp.menu_rows[i]){SDL_FreeSurface(kp.menu_rows[i]);kp.menu_rows[i]=NULL;}
-            if(kp.menu_values[i]){SDL_FreeSurface(kp.menu_values[i]);kp.menu_values[i]=NULL;}
-            kp.menu_row_cache[i][0]=kp.menu_value_cache[i][0]=0;
-        }
-        kp.menu_focus_cache=kp.menu_index;
-    }
+    mc_menu_refresh_focus();
     for(int row=0;row<mc_visible_option_count(is);row++){
         int index=mc_visible_option(is,row);
         int row_step = mc_visible_option_count(is)>7 ? 39 : 43;
@@ -3092,7 +3291,6 @@ static int kp_handle_key(VideoState *is, SDL_KeyboardEvent *key)
     SDL_Keycode sym = key->keysym.sym;
     int down = key->state == SDL_PRESSED;
     uint32_t now = SDL_GetTicks();
-    static int start_down, select_down, select_used, start_used;
     kp_init(is);
     /* The waking POWER event can be swallowed by keymon. Never lock all
      * controls behind the black frame: a fresh A/B/other SDL key-down also
@@ -3147,6 +3345,7 @@ static int kp_handle_key(VideoState *is, SDL_KeyboardEvent *key)
         } else if (!down && kp.menu_down) {
             /* Drain any MENU+VOL input not yet seen by the outer tick. */
             kp_power_poll(is);
+            if (!kp.menu_down || kp.power_blanked || mc_cont_seen) return 1;
             kp.menu_down = 0;
             if (kp.menu_brightness_start >= 0) {
                 long brightness = kp_read_number(KP_BACKLIGHT);
@@ -3171,19 +3370,19 @@ static int kp_handle_key(VideoState *is, SDL_KeyboardEvent *key)
 
     if (sym == SDLK_RETURN || sym == SDLK_RCTRL) {
         if (sym == SDLK_RETURN) {
-            if (down) { start_down = 1; start_used = select_down; }
+            if (down) { kp.start_down = 1; kp.start_used = kp.select_down; }
             else {
-                if (start_down && !select_down && !start_used && !kp.menu_open &&
+                if (kp.start_down && !kp.select_down && !kp.start_used && !kp.menu_open &&
                     kp.start_aspect_shortcut)
                     kp_cycle_aspect(is);
-                start_down = 0;
+                kp.start_down = 0;
             }
         } else {
-            if (down) { select_down = 1; select_used = start_down; }
+            if (down) { kp.select_down = 1; kp.select_used = kp.start_down; }
             else {
-                if (select_down && !start_down && !select_used) {
+                if (kp.select_down && !kp.start_down && !kp.select_used) {
                     kp.menu_open = !kp.menu_open;
-                                    if (kp.menu_open) kp_backlight_restore();
+                    if (kp.menu_open) kp_backlight_restore();
                     else if (is->paused)
                         /* Closing the menu must remove its pixels even if
                          * POWER suspends before another ordinary refresh. */
@@ -3206,11 +3405,11 @@ static int kp_handle_key(VideoState *is, SDL_KeyboardEvent *key)
                         kp_reupload_shown_frame(is);
                     is->force_refresh = 1;
                 }
-                select_down = 0;
+                kp.select_down = 0;
             }
         }
-        if (start_down && select_down) {
-            start_used = select_used = 1;
+        if (kp.start_down && kp.select_down) {
+            kp.start_used = kp.select_used = 1;
             mc_leave(is, 1);
         }
         return 1;
@@ -3384,6 +3583,7 @@ static void kp_shutdown(VideoState *is)
     kp_touch(KP_MEDIA_PLAYING, 0);
     kp_set_video_playing(0);
     mc_srt_shutdown();
+    if (kp.sleep_black_texture) SDL_DestroyTexture(kp.sleep_black_texture);
     if (kp.audio_texture) SDL_DestroyTexture(kp.audio_texture);
     if (kp.audio_canvas) SDL_FreeSurface(kp.audio_canvas);
     if (kp.audio_base) SDL_FreeSurface(kp.audio_base);

@@ -1,6 +1,6 @@
 # MiniCinema
 
-**Version: 1.1.42**
+**Version: 1.1.45**
 
 **Created by Rob and Veuks.**
 
@@ -103,7 +103,9 @@ supported text subtitles exist), Aspect Ratio (current video only), Auto Next, C
 Video Actions.
 The Subtitles page contains On/Off, subtitle track, delay (0.1-second steps, up to 15 seconds each
 way), size and position. Video Actions contains Previous Video, Next Video, Restart and Capture
-Preview and session-only Live stats. A Chapter list appears when chapter metadata exists.
+Preview and session-only Live stats. A Chapter list appears when chapter metadata exists and
+opens on the current chapter. Chapter titles use UTF-8-safe shortening; available font glyphs
+may vary by device.
 Restart and Replace preview ask for A to confirm or B to cancel. Changing Aspect Ratio
 in the player never changes the browser's saved default. Undefined audio-language metadata (`und`)
 is not displayed. The menu does not include a Video Information screen.
@@ -192,7 +194,9 @@ dark-panel design as the player.
   notice (Off/5/10/15%, default Off), and Sleep timer (Off/15/30/60/90 minutes or End of video;
   default Off). The timed option pauses and checkpoints before turning off the backlight.
   A wakes and resumes; other controls wake the screen without resuming. The timer applies across
-  automatically chained videos. Timed expiry blanks the display but does not suspend the OS.
+  automatically chained videos and fires only once per session, even if pause auto dim is Off.
+  The countdown uses kernel uptime, including standby, so clock synchronization cannot alter it.
+  Timed expiry closes open menus and Help, blanks the display but does not suspend the OS.
   End of video returns to the browser instead of auto-next.
 - Controls help: opens the same full-screen player-controls PNG used by the playback menu.
 
@@ -348,15 +352,17 @@ allowing real suspend on POWER or when the Mini Flip lid closes. The flag is rel
 or exit; a pre-existing flag belonging to another application is left untouched. Older keymon
 versions that do not recognize `video_playing` may still apply their normal idle sleep timeout.
 
-A short POWER press is monitored through `/dev/input/event0`. MiniCinema blanks the display,
+A short POWER press is monitored through `/dev/input/event0`. MiniCinema presents a black texture,
 pauses and checkpoints without showing the pause/progress OSD. RedOnion keymon remains responsible
 for the actual backlight and sleep transition. On wake, SIGCONT restores the video presentation
 and resumes playback if MiniCinema paused a playing video for POWER sleep. Lid sleep can suspend
 the player directly without a POWER event; a playing video is expected to continue on wake,
 while an already paused video remains paused. Queued POWER events are drained on SIGCONT, with
-only a brief debounce for duplicates. For configurations without SIGSTOP, the POWER, clock and
-backlight fallbacks remain. Another player key can recover a missed wake; that key is consumed
-to avoid unintended seeks or exits. Hardware testing is needed on each Miyoo model.
+only a brief debounce for duplicates. Standby dismisses open menus, Help and temporary OSDs,
+resets held controls, and redraws a clean video frame on wake. Configured screen overlays,
+subtitles and enabled Live stats remain active. For configurations without SIGSTOP, the POWER,
+clock and backlight fallbacks remain. Another player key can recover a missed wake; that key is
+consumed to avoid unintended seeks or exits. Hardware testing is needed on each Miyoo model.
 
 While normally paused, the backlight dims to duty cycle 3 after the chosen pause dim interval
 (default 30 seconds), then switches off 15 seconds later. Settings > Power & Battery offers
@@ -425,7 +431,8 @@ The battery indicator reads RedOnion's `/tmp/percBat` first (0-100), then
 `/sys/class/power_supply/*/capacity` from a battery-type power supply. Unknown appears as `--%`.
 The indicator is temporary in playback and browser modes. While MiniCinema runs, the launcher
 creates `/tmp/hasBatteryDisplay` if absent to suppress RedOnion's separate low-battery icon. It
-removes that flag on exit only if MiniCinema created it. Settings > Power & Battery also
+removes that flag on exit only if MiniCinema created it. A forced kill may leave the flag until
+reboot; remove it manually only if no application is using it. Settings > Power & Battery also
 provides a low-battery notice with Off (default), 5%, 10% and 15% thresholds. When enabled,
 MiniCinema checks the battery every 30 seconds while playing and shows a red LOW battery icon
 and percentage once per player session. Its display time uses Playback > OSD duration

@@ -1,5 +1,5 @@
 #!/bin/sh
-# MiniCinema 1.1.42 - RedOnion standalone video player (KidsPlay-derived).
+# MiniCinema 1.1.45 - RedOnion standalone video player (KidsPlay-derived).
 # Copyright 2026 MiniCinema contributors; KidsPlay engine by Veuks.
 set -u
 APP=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P) || exit 1
@@ -21,6 +21,7 @@ EXIT_FILE="/tmp/minicinema_exit.$$"
 BACK_FILE="/tmp/minicinema_back.$$"
 NEXT_FILE="/tmp/minicinema_next.$$"
 NEXT_CANCEL_FILE="/tmp/minicinema_next_cancel.$$"
+SLEEP_FIRED_FILE="/tmp/minicinema_sleep_fired.$$"
 PREV_FILE="/tmp/minicinema_prev.$$"
 DURRUNTIME="/tmp/minicinema_duration.$$"
 SEEK_END_FILE="/tmp/minicinema_seek_end.$$"
@@ -95,17 +96,26 @@ mc_setting() {
 start_sleep_session() {
     if [ "$SLEEP_SESSION_ACTIVE" -eq 1 ]; then return; fi
     SLEEP_SESSION_ACTIVE=1
+    rm -f "$SLEEP_FIRED_FILE"
     SLEEP_DEADLINE=0
     SLEEP_END_VIDEO=0
     setting=$(mc_setting sleep_timer_minutes)
     case "$setting" in
         15|30|60|90)
-            now=$(date +%s 2>/dev/null || true)
+            # Kernel uptime is independent of wall-clock synchronization.
+            now=$(awk 'NR == 1 { split($1, a, "."); print a[1]; exit }' /proc/uptime 2>/dev/null || true)
             case "$now" in ''|*[!0-9]*) ;; *) SLEEP_DEADLINE=$((now + setting * 60));; esac
             ;;
         -1) SLEEP_END_VIDEO=1 ;;
     esac
     log "SLEEP TIMER: $setting, deadline=$SLEEP_DEADLINE, end_video=$SLEEP_END_VIDEO"
+}
+consume_sleep_timer() {
+    if [ -f "$SLEEP_FIRED_FILE" ]; then
+        SLEEP_DEADLINE=0
+        rm -f "$SLEEP_FIRED_FILE"
+        log 'SLEEP TIMER: expired; disabled for the rest of this playback session'
+    fi
 }
 remember_resume_enabled() {
     # Enabled by default; an explicit 0 disables all position/history writes.
@@ -170,7 +180,7 @@ cleanup() {
     if [ "$BATTERY_DISPLAY_OWNED" -eq 1 ]; then rm -f "$BATTERY_DISPLAY_FLAG"; fi
     rm -f "$EXIT_FILE" "$BACK_FILE" "$NEXT_FILE" "$NEXT_CANCEL_FILE" "$PREV_FILE" \
         "$POSRUNTIME" "$DURRUNTIME" "$SEEK_END_FILE" "$FRAME_OK_FILE" \
-        "$SELECTED" "$RESTART_FILE"
+        "$SELECTED" "$RESTART_FILE" "$SLEEP_FIRED_FILE"
 }
 trap cleanup 0
 trap handle_term TERM INT
@@ -470,6 +480,7 @@ play_video() {
     MC_VIDEO_SCALER="$scaler" MC_DEFAULT_ASPECT="$default_aspect" MC_PERF_MODE="$perf_mode" \
     MC_NIGHT_MODE="$night_mode" MC_SCREEN_OVERLAY="$screen_overlay" MC_NEXT_TITLE="$next_title" \
     MC_SLEEP_DEADLINE="$SLEEP_DEADLINE" MC_SLEEP_END_VIDEO="$SLEEP_END_VIDEO" \
+    MC_SLEEP_FIRED_FILE="$SLEEP_FIRED_FILE" \
     MC_AUTO_NEXT_CANCEL_FILE="$NEXT_CANCEL_FILE" \
     MC_SRT_FILE="$subtitle" VC_START_SECONDS="$start" VC_POSITION_FILE="$position_output" \
     VC_CHECKPOINT_FILE="$checkpoint_output" VC_MEDIA_KIND=video \
@@ -489,6 +500,7 @@ play_video() {
     wait "$ACTIVE_CHILD"
     status=$?
     ACTIVE_CHILD=
+    consume_sleep_timer
     restore_backlight
     if [ "$VIDEO_PLAYING_OWNED" -eq 1 ]; then rm -f /tmp/video_playing; fi
     VIDEO_PLAYING_OWNED=0

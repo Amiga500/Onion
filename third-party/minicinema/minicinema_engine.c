@@ -384,10 +384,14 @@ static int kp_compose_video(VideoState *is, SDL_Texture *texture);
 static int kp_texture_needs_clean_upload(VideoState *is);
 static void kp_after_present(VideoState *is);
 static int kp_power_screen_blank(void);
-static void kp_audio_display(VideoState *is);
+static int kp_audio_display(VideoState *is);
+/* A wake arriving mid-render invalidates that presentation. */
+static volatile sig_atomic_t mc_cont_seen;
 static void kp_shutdown(VideoState *is);
 
 static void kp_tick(VideoState *is);
+static void kp_poll_power_before_input(VideoState *is);
+static void kp_tick_after_power(VideoState *is);
 static void kp_progressive_seek(VideoState *is);
 static void kp_held_vertical_seek(VideoState *is);
 
@@ -1028,7 +1032,7 @@ static void set_sdl_yuv_conversion_mode(AVFrame *frame)
 #endif
 }
 
-static void video_image_display(VideoState *is)
+static int video_image_display(VideoState *is)
 {
     Frame *vp;
     Frame *sp = NULL;
@@ -1050,7 +1054,7 @@ static void video_image_display(VideoState *is)
                         sp->height = vp->height;
                     }
                     if (realloc_texture(&is->sub_texture, SDL_PIXELFORMAT_ARGB8888, sp->width, sp->height, SDL_BLENDMODE_BLEND, 1) < 0)
-                        return;
+                        return 0;
 
                     for (i = 0; i < sp->sub.num_rects; i++) {
                         AVSubtitleRect *sub_rect = sp->sub.rects[i];
@@ -1066,7 +1070,7 @@ static void video_image_display(VideoState *is)
                             0, NULL, NULL, NULL);
                         if (!is->sub_convert_ctx) {
                             av_log(NULL, AV_LOG_FATAL, "Cannot initialize the conversion context\n");
-                            return;
+                            return 0;
                         }
                         if (!SDL_LockTexture(is->sub_texture, (SDL_Rect *)sub_rect, (void **)pixels, pitch)) {
                             sws_scale(is->sub_convert_ctx, (const uint8_t * const *)sub_rect->data, sub_rect->linesize,
@@ -1097,7 +1101,7 @@ static void video_image_display(VideoState *is)
         vp->uploaded = 0;
     if (!vp->uploaded) {
         if (upload_texture(&is->vid_texture, vp->frame, &is->img_convert_ctx) < 0)
-            return;
+            return 0;
         /* The first texture must reach the panel before KidsPlay locks it a
          * second time for the OSD snapshot.  The Miyoo Mini renderer can
          * otherwise fail inside its first lock/present transition. */
@@ -1109,17 +1113,27 @@ static void video_image_display(VideoState *is)
     /* Never submit a stale decorated texture if composition needs a retry.
      * Power polling runs before drawing, not inside the compositor. */
     if (!kp_compose_video(is, is->vid_texture) || kp_power_screen_blank())
-        return;
+        return 0;
 
     set_sdl_yuv_conversion_mode(vp->frame);
     /* Mini_QueueCopy reaches MI GFX; Mini_QueueCopyEx is always a no-op.
      * Never select the latter on Miyoo, including for a negative decoder
      * stride: the converted upload texture itself has a positive pitch. */
-    SDL_RenderCopy(renderer, is->vid_texture, NULL, &rect);
+    /* Preserve the normal clear/copy ordering, but only clear after a
+     * successful composition so a rejected frame cannot expose an old page. */
+    if (!mc_cont_seen) {
+        SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
+        SDL_RenderClear(renderer);
+    }
+    if (mc_cont_seen || SDL_RenderCopy(renderer, is->vid_texture, NULL, &rect) < 0) {
+        set_sdl_yuv_conversion_mode(NULL);
+        return 0;
+    }
     set_sdl_yuv_conversion_mode(NULL);
     if (sp && sp->sub.format == 0) {
 #if USE_ONEPASS_SUBTITLE_RENDER
-        SDL_RenderCopy(renderer, is->sub_texture, NULL, &rect);
+        if (SDL_RenderCopy(renderer, is->sub_texture, NULL, &rect) < 0)
+            return 0;
 #else
         int i;
         double xratio = (double)rect.w / (double)sp->width;
@@ -1130,10 +1144,12 @@ static void video_image_display(VideoState *is)
                                .y = rect.y + sub_rect->y * yratio,
                                .w = sub_rect->w * xratio,
                                .h = sub_rect->h * yratio};
-            SDL_RenderCopy(renderer, is->sub_texture, sub_rect, &target);
+            if (SDL_RenderCopy(renderer, is->sub_texture, sub_rect, &target) < 0)
+                return 0;
         }
 #endif
     }
+    return 1;
 }
 
 static inline int compute_mod(int a, int b)
@@ -1424,7 +1440,6 @@ static void do_exit(VideoState *is)
  * AFTER restoring the display. Unlike a clock-gap/PWM heuristic, SIGCONT
  * is an explicit wake signal even if the POWER key events were dropped.
  * Only set a flag here; SDL and FFplay state belong to the main thread. */
-static volatile sig_atomic_t mc_cont_seen;
 static void mc_sigcont_handler(int sig)
 {
     (void)sig;
@@ -1484,28 +1499,38 @@ static int video_open(VideoState *is)
 }
 
 /* display the current picture, if any */
-static void video_display(VideoState *is)
+static int video_display(VideoState *is)
 {
+    int power_blank = kp_power_screen_blank();
+    int audio_only = getenv("VC_MEDIA_KIND") &&
+                     !strcmp(getenv("VC_MEDIA_KIND"), "audio");
+    int composed = 1;
+    if (mc_cont_seen) return 0;
     if (!is->width)
         video_open(is);
 
-    int power_blank = getenv("VC_MEDIA_KIND") && kp_power_screen_blank();
-    SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
-    SDL_RenderClear(renderer);
-    /* The first POWER press pauses/checkpoints, then presents clean black
-     * instead of the paused frame and its progress OSD. The backlight is
-     * left to keymon so we do not race its suspend/restore operations. */
+    /* Video is a full 640x480 copy: don't clear a page before we know the
+     * clean upload/composition succeeded. A rejected frame must not flip
+     * the back page (which may still contain an old menu). */
+    if (power_blank || audio_only || !is->video_st ||
+        (is->audio_st && is->show_mode != SHOW_MODE_VIDEO)) {
+        SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
+        SDL_RenderClear(renderer);
+    }
     if (!power_blank) {
-        if (getenv("VC_MEDIA_KIND") &&
-            !strcmp(getenv("VC_MEDIA_KIND"), "audio"))
-            kp_audio_display(is);
+        if (audio_only)
+            composed = kp_audio_display(is);
         else if (is->audio_st && is->show_mode != SHOW_MODE_VIDEO)
             video_audio_display(is);
         else if (is->video_st)
-            video_image_display(is);
+            composed = video_image_display(is);
     }
+    /* SIGCONT may have arrived after upload or while drawing the menu.
+     * Leave the redraw to the main-loop wake transition in that case. */
+    if (!composed || mc_cont_seen) return 0;
     SDL_RenderPresent(renderer);
-    if (!kp_power_screen_blank()) kp_after_present(is);
+    if (!power_blank && !mc_cont_seen) kp_after_present(is);
+    return 1;
 }
 
 static double get_clock(Clock *c)
@@ -1714,9 +1739,11 @@ static void video_refresh(void *opaque, double *remaining_time)
     double time;
 
     Frame *sp, *sp2;
+    int present_retry = 0;
 
     /* Timed OSD must expire while paused, when no new frames arrive. */
     kp_tick(is);
+    if (kp_power_screen_blank() || mc_cont_seen) return;
 
     if (!is->paused && get_master_sync_type(is) == AV_SYNC_EXTERNAL_CLOCK && is->realtime)
         check_external_clock_speed(is);
@@ -1724,7 +1751,7 @@ static void video_refresh(void *opaque, double *remaining_time)
     if (!display_disable && is->show_mode != SHOW_MODE_VIDEO && is->audio_st) {
         time = av_gettime_relative() / 1000000.0;
         if (is->force_refresh || is->last_vis_time + rdftspeed < time) {
-            video_display(is);
+            if (!video_display(is)) present_retry = 1;
             is->last_vis_time = time;
         }
         *remaining_time = FFMIN(*remaining_time, is->last_vis_time + rdftspeed - time);
@@ -1824,10 +1851,11 @@ retry:
         }
 display:
         /* display picture */
-        if (!display_disable && is->force_refresh && is->show_mode == SHOW_MODE_VIDEO && is->pictq.rindex_shown)
-            video_display(is);
+        if (!display_disable && is->force_refresh && is->show_mode == SHOW_MODE_VIDEO && is->pictq.rindex_shown) {
+            if (!video_display(is)) present_retry = 1;
+        }
     }
-    is->force_refresh = 0;
+    is->force_refresh = present_retry || mc_cont_seen;
     if (show_status) {
         AVBPrint buf;
         static int64_t last_time;
@@ -3445,13 +3473,27 @@ static void toggle_audio_display(VideoState *is)
 
 static void refresh_loop_wait_event(VideoState *is, SDL_Event *event) {
     double remaining_time = 0.0;
-    SDL_PumpEvents();
-    while (!SDL_PeepEvents(event, 1, SDL_GETEVENT, SDL_FIRSTEVENT, SDL_LASTEVENT)) {
+    for (;;) {
         if (mc_term_requested) do_exit(is);
+        SDL_PumpEvents();
+        /* Handle POWER/SIGCONT before dequeuing SDL keys, even when the
+         * queue is busy. Wake may discard input accumulated during sleep. */
+        if (getenv("VC_MEDIA_KIND"))
+            kp_poll_power_before_input(is);
+        if (SDL_PeepEvents(event, 1, SDL_GETEVENT, SDL_FIRSTEVENT, SDL_LASTEVENT) > 0) {
+            if (getenv("VC_MEDIA_KIND") && mc_cont_seen) {
+                kp_tick(is);
+                if (event->type == SDL_KEYDOWN || event->type == SDL_KEYUP)
+                    continue;
+            }
+            return;
+        }
         if (getenv("VC_MEDIA_KIND")) {
-            kp_tick(is);
-            kp_progressive_seek(is);
-            kp_held_vertical_seek(is);
+            kp_tick_after_power(is);
+            if (!kp_power_screen_blank() && !mc_cont_seen) {
+                kp_progressive_seek(is);
+                kp_held_vertical_seek(is);
+            }
         }
         if (!cursor_hidden && av_gettime_relative() - cursor_last_shown > CURSOR_HIDE_DELAY) {
             SDL_ShowCursor(0);
@@ -3462,7 +3504,6 @@ static void refresh_loop_wait_event(VideoState *is, SDL_Event *event) {
         remaining_time = is->paused ? 0.05 : REFRESH_RATE;
         if (is->show_mode != SHOW_MODE_NONE && (!is->paused || is->force_refresh))
             video_refresh(is, &remaining_time);
-        SDL_PumpEvents();
     }
 }
 
@@ -3510,6 +3551,10 @@ static void event_loop(VideoState *cur_stream)
         case SDL_KEYUP:
             if (getenv("VC_MEDIA_KIND")) {
                 int was_menu = kp.menu_open || kp.help_open;
+                if (mc_cont_seen) {
+                    kp_tick(cur_stream);
+                    break;
+                }
                 kp_handle_key(cur_stream, &event.key);
                 /* Finish a paused menu dismissal now, before the next input
                  * (especially POWER) can let keymon freeze the process. */
