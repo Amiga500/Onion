@@ -7451,6 +7451,95 @@ check "on 32-bit surfaces" sh -c "printf '%s' \"\$1\" | grep -q 'screen->format-
 check "all four corners" test "$(printf '%s' "$fn" | grep -c 'ui_blendPixel(screen, ')" -eq 4
 end
 
+# ---- screen_recorder.sh: a recording follows the screen mode (#353) ----
+REC="$ROOT/static/build/.tmp_update/script/screen_recorder.sh"
+for fn in ffmpeg_running fb_geometry start_ffmpeg stop_ffmpeg_wait follow_geometry; do
+    eval "$(extract_fn "$REC" $fn)"
+done
+
+begin recorder_reads_the_framebuffer_geometry
+sysdir=$TMP
+mkdir -p "$sysdir/bin"
+printf '#!/bin/sh\necho "752x560 virtual 752x1120 bpp 32 line_length 3008 pages 2"\n' > "$sysdir/bin/fbmode"
+chmod +x "$sysdir/bin/fbmode"
+check "size, depth and line length from fbmode --probe" test "$(fb_geometry)" = "752x560 32 3008"
+rm "$sysdir/bin/fbmode"
+fbset() { printf 'mode "640x480-60"\n    geometry 640 480 640 960 32\nendmode\n'; }
+check "without fbmode, from fbset" test "$(fb_geometry)" = "640x480 32"
+unset -f fbset
+end
+
+begin recorder_new_file_never_overwrites
+cd "$TMP" || exit 1
+date() { echo 20261128170000; }
+ffmpeg() { for a; do last=$a; done; : > "$last"; }
+start_ffmpeg; wait
+start_ffmpeg; wait
+start_ffmpeg; wait
+check "first file named after the time" test -f 20261128170000.mp4
+check "a second one in the same second gets _2" test -f 20261128170000_2.mp4
+check "and a third _3" test -f 20261128170000_3.mp4
+unset -f date ffmpeg
+cd "$ROOT" || exit 1
+end
+
+# follow_geometry with its helpers replaced: fb_geometry answers from a list
+# (one reading per call, in a subshell, so counted in a file), sleep counts
+# the rounds and ends the recording after the last one.
+rec_follow() { # readings... ; sets $restarts and $stops
+    active_file=$TMP/active; lock_file=$TMP/lock
+    : > "$active_file"
+    printf '%s\n' "$@" > "$TMP/readings"
+    echo 0 > "$TMP/n"
+    : > "$TMP/calls"
+    fb_geometry() {
+        n=$(($(cat "$TMP/n") + 1)); echo $n > "$TMP/n"
+        sed -n "${n}p" "$TMP/readings"
+    }
+    ffmpeg_running() { return 0; }
+    stop_ffmpeg_wait() { echo stop >> "$TMP/calls"; }
+    start_ffmpeg() { echo start >> "$TMP/calls"; }
+    sleep() { [ "$(cat "$TMP/n")" -ge "$(wc -l < "$TMP/readings")" ] && rm -f "$active_file"; return 0; }
+    follow_geometry
+    restarts=$(grep -c start "$TMP/calls")
+    stops=$(grep -c stop "$TMP/calls")
+    unset -f fb_geometry ffmpeg_running stop_ffmpeg_wait start_ffmpeg sleep
+}
+
+begin recorder_restarts_once_on_a_mode_change
+# start 640, two rounds alike, the game at 752 (read twice: settled), stays
+rec_follow "640x480 32 2560" "640x480 32 2560" "640x480 32 2560" \
+    "752x560 32 3008" "752x560 32 3008" "752x560 32 3008" "752x560 32 3008"
+check "the file closed once" test "$stops" -eq 1
+check "and a new one started once" test "$restarts" -eq 1
+end
+
+begin recorder_ignores_an_unsettled_reading
+# 752 for one reading only, then back: no new file
+rec_follow "640x480 32 2560" "752x560 32 3008" "640x480 32 2560" "640x480 32 2560"
+check "nothing restarted" test "$restarts" -eq 0
+end
+
+begin recorder_follows_there_and_back
+rec_follow "640x480 32 2560" "752x560 32 3008" "752x560 32 3008" \
+    "640x480 32 2560" "640x480 32 2560"
+check "one file for the game, one after it" test "$restarts" -eq 2
+end
+
+begin recorder_leaves_it_to_a_toggle_in_progress
+active_file=$TMP/active; lock_file=$TMP/lock
+: > "$lock_file"
+rec_follow "640x480 32 2560" "752x560 32 3008" "752x560 32 3008"
+check "no restart while the lock is held" test "$restarts" -eq 0
+rm -f "$lock_file"
+end
+
+begin recorder_follower_started_and_lock_free
+check "a recording starts the follower" grep -q '"$sysdir/script/screen_recorder.sh" follow </dev/null >/dev/null 2>&1 &' "$REC"
+check "the follower does not take the toggle's lock at start" grep -q 'if \[ "$1" != "follow" \]; then' "$REC"
+check "toggle starts ffmpeg through start_ffmpeg" sh -c "sed -n '/^toggle_ffmpeg() {/,/^}/p' '$REC' | grep -q '^        start_ffmpeg$'"
+end
+
 begin theme_settings_icons_wired
 IT="$ROOT/src/themeSwitcher/installTheme.h"
 INST="$ROOT/static/dist/miyoo/app/.tmp_update/install.sh"

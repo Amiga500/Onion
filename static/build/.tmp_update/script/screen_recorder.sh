@@ -9,11 +9,15 @@ active_file="/tmp/recorder_active"
 lock_file="/tmp/screen_recorder.lock"
 rec_icon="$sysdir/res/rec.png"
 
-if [ -f "$lock_file" ]; then
-    exit 1
-fi
+# The follower (see follow_geometry) runs beside a recording and takes the
+# lock itself, only while it starts the next file.
+if [ "$1" != "follow" ]; then
+    if [ -f "$lock_file" ]; then
+        exit 1
+    fi
 
-touch "$lock_file"
+    touch "$lock_file"
+fi
 
 if [ ! -d "$re_dir" ]; then
     mkdir -p "$re_dir"
@@ -148,6 +152,81 @@ show_indicator() {
     imgpop 10000 0 $rec_icon 150 435 >/dev/null 2>&1 &
 }
 
+ffmpeg_running() {
+    pgrep -f "ffmpeg -f fbdev -nostdin" >/dev/null
+}
+
+# The framebuffer's visible size, depth and line length ("640x480 32 2560"):
+# what ffmpeg's fbdev input reads once, when it starts.
+fb_geometry() {
+    if [ -x "$sysdir/bin/fbmode" ]; then
+        "$sysdir/bin/fbmode" --probe 2>/dev/null | awk '{ print $1, $5, $7; exit }'
+    else
+        fbset 2>/dev/null | awk '/geometry/ { print $2 "x" $3, $6; exit }'
+    fi
+}
+
+# A new file named after the time, never one that exists (two files can
+# start in the same second when the screen mode changes).
+start_ffmpeg() {
+    name=$(date +%Y%m%d%H%M%S)
+    file="$name.mp4"
+    n=2
+    while [ -e "$file" ]; do
+        file="${name}_$n.mp4"
+        n=$((n + 1))
+    done
+    ffmpeg -f fbdev -nostdin -framerate 25 -i /dev/fb0 -vf "vflip,hflip, format=yuv420p" -c:v libx264 -preset superfast -maxrate 3000k -bufsize 6000k -threads 2 "$file" >/dev/null 2>&1 &
+}
+
+# SIGINT lets ffmpeg finish the mp4 (without its index the file can't be
+# played); wait up to 5 s for it.
+stop_ffmpeg_wait() {
+    pkill -2 -f "ffmpeg -f fbdev -nostdin"
+    i=0
+    while ffmpeg_running && [ $i -lt 50 ]; do
+        sleep 0.1
+        i=$((i + 1))
+    done
+}
+
+# While recording: the Mini Flip and Mini v4 run some games at 752x560 and
+# MainUI at 640x480 (runtime.sh change_resolution). ffmpeg keeps the size it
+# started with, so after a change every line was read at the wrong place
+# and the video was garbage (#353). On a change the current file is closed
+# and a new one started at the new size: one file per screen mode.
+follow_geometry() {
+    geometry=$(fb_geometry)
+    [ -n "$geometry" ] || return 0
+    while [ -f "$active_file" ]; do
+        sleep 1
+        # stopped (toggle, hardkill) or ffmpeg gone: nothing to follow
+        if [ ! -f "$active_file" ] || ! ffmpeg_running; then
+            break
+        fi
+        now=$(fb_geometry)
+        if [ -z "$now" ] || [ "$now" = "$geometry" ]; then
+            continue
+        fi
+        # let the mode settle: the same reading twice, 0.5 s apart
+        sleep 0.5
+        if [ "$(fb_geometry)" != "$now" ]; then
+            continue
+        fi
+        # a toggle or hardkill in progress decides; look again next time
+        if [ -f "$lock_file" ]; then
+            continue
+        fi
+        touch "$lock_file"
+        stop_ffmpeg_wait
+        if [ -f "$active_file" ]; then
+            start_ffmpeg
+        fi
+        rm -f "$lock_file"
+        geometry=$now
+    done
+}
+
 toggle_ffmpeg() {
     sync
     if pgrep -f "ffmpeg -f fbdev -nostdin" >/dev/null; then
@@ -174,7 +253,7 @@ toggle_ffmpeg() {
         fi
 
         cpuclock 1600
-        ffmpeg -f fbdev -nostdin -framerate 25 -i /dev/fb0 -vf "vflip,hflip, format=yuv420p" -c:v libx264 -preset superfast -maxrate 3000k -bufsize 6000k -threads 2 "$(date +%Y%m%d%H%M%S).mp4" >/dev/null 2>&1 &
+        start_ffmpeg
 
         sleep 0.5
 
@@ -183,6 +262,7 @@ toggle_ffmpeg() {
         fi
 
         touch "$active_file"
+        "$sysdir/script/screen_recorder.sh" follow </dev/null >/dev/null 2>&1 &
     fi
     rm -f "$lock_file"
     return 0
@@ -213,6 +293,10 @@ toggle)
 hardkill)
     hardkill_ffmpeg
     exit $?
+    ;;
+follow)
+    follow_geometry
+    exit 0
     ;;
 *)
     echo "Invalid argument. Usage: $0 {toggle|hardkill}"
