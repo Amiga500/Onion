@@ -16,6 +16,7 @@
 #include "theme/config.h"
 #include "theme/background.h"
 #include "theme/resources.h"
+#include "round_aa.h"
 
 #define UI_GREY_R 163
 #define UI_GREY_G 163
@@ -298,7 +299,28 @@ static inline Uint32 ui_map(SDL_Surface *screen, SDL_Color c)
     return SDL_MapRGB(screen->format, c.r, c.g, c.b);
 }
 
-// Filled box with rounded corners (radius in screen pixels).
+// One pixel of a 32-bit surface, `color` laid over it at cov/ROUND_AA_SAMPLES.
+static inline void ui_blendPixel(SDL_Surface *s, int x, int y, Uint32 color, int cov)
+{
+    SDL_Rect *c = &s->clip_rect;
+    if (cov <= 0 || x < c->x || y < c->y || x >= c->x + c->w || y >= c->y + c->h)
+        return;
+    Uint32 *p = (Uint32 *)((Uint8 *)s->pixels + y * s->pitch) + x;
+    if (cov >= ROUND_AA_SAMPLES) {
+        *p = color;
+        return;
+    }
+    Uint8 r, g, b, a, dr, dg, db, da;
+    SDL_GetRGBA(color, s->format, &r, &g, &b, &a);
+    SDL_GetRGBA(*p, s->format, &dr, &dg, &db, &da);
+    int k = cov * 256 / ROUND_AA_SAMPLES;
+    *p = SDL_MapRGBA(s->format, dr + ((r - dr) * k / 256), dg + ((g - dg) * k / 256),
+                     db + ((b - db) * k / 256), da + ((255 - da) * k / 256));
+}
+
+// Filled box with rounded corners (radius in screen pixels). On a 32-bit
+// surface the corners' edge pixels are blended with what is under them
+// (round_aa.h), so curves are smooth instead of cut in steps.
 static inline void ui_fillRoundRect(SDL_Surface *screen, SDL_Rect r, int radius, Uint32 color)
 {
     if (r.w <= 0 || r.h <= 0)
@@ -307,6 +329,31 @@ static inline void ui_fillRoundRect(SDL_Surface *screen, SDL_Rect r, int radius,
         radius = r.w / 2;
     if (radius * 2 > r.h)
         radius = r.h / 2;
+    if (radius > 0 && screen->format->BytesPerPixel == 4) {
+        // the rows between the corners, then the corners' straight middle
+        SDL_Rect mid = {r.x, r.y + radius, r.w, r.h - 2 * radius};
+        if (mid.h > 0)
+            SDL_FillRect(screen, &mid, color);
+        SDL_Rect band = {r.x + radius, r.y, r.w - 2 * radius, radius};
+        if (band.w > 0) {
+            SDL_FillRect(screen, &band, color);
+            band.y = r.y + r.h - radius;
+            SDL_FillRect(screen, &band, color);
+        }
+        if (SDL_MUSTLOCK(screen) && SDL_LockSurface(screen) != 0)
+            return;
+        for (int y = 0; y < radius; y++)
+            for (int x = 0; x < radius; x++) {
+                int cov = roundAA_coverage(r.w, r.h, radius, x, y);
+                ui_blendPixel(screen, r.x + x, r.y + y, color, cov);
+                ui_blendPixel(screen, r.x + r.w - 1 - x, r.y + y, color, cov);
+                ui_blendPixel(screen, r.x + x, r.y + r.h - 1 - y, color, cov);
+                ui_blendPixel(screen, r.x + r.w - 1 - x, r.y + r.h - 1 - y, color, cov);
+            }
+        if (SDL_MUSTLOCK(screen))
+            SDL_UnlockSurface(screen);
+        return;
+    }
     for (int y = 0; y < r.h; y++) {
         int inset = 0;
         int row = y < radius ? y : (y >= r.h - radius ? r.h - 1 - y : -1);

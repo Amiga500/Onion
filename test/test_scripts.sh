@@ -7440,6 +7440,17 @@ check "the pill fills a 50 px row, 3 px in on a 56 px one" grep -q 'vpad = with_
 check "pill height is the row minus the gaps" grep -q 'params.dim.w - 2 \* inset, item_bg_size.h - 2 \* vpad};' "$LR"
 end
 
+# The new look's rounded shapes (switches, selection, dialogs) with smooth
+# corners: their edge pixels blended by coverage (round_aa.h, unit tested)
+begin round_shapes_smooth
+UH="$ROOT/src/common/theme/render/unified.h"
+fn=$(sed -n '/^static inline void ui_fillRoundRect/,/^}/p' "$UH")
+check "unified.h uses round_aa.h" grep -q '#include "round_aa.h"' "$UH"
+check "the corners blended by their coverage" sh -c "printf '%s' \"\$1\" | grep -q 'int cov = roundAA_coverage(r.w, r.h, radius, x, y);'" _ "$fn"
+check "on 32-bit surfaces" sh -c "printf '%s' \"\$1\" | grep -q 'screen->format->BytesPerPixel == 4'" _ "$fn"
+check "all four corners" test "$(printf '%s' "$fn" | grep -c 'ui_blendPixel(screen, ')" -eq 4
+end
+
 begin theme_settings_icons_wired
 IT="$ROOT/src/themeSwitcher/installTheme.h"
 INST="$ROOT/static/dist/miyoo/app/.tmp_update/install.sh"
