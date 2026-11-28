@@ -151,19 +151,21 @@ void theme_renderDialog(SDL_Surface *screen, const char *title_str, const char *
     SDL_Surface *button_b = resource_getSurface(BUTTON_B);
     bool buttons = show_hint && button_a != NULL && button_a->w < g_display.width;
 
-    int box_h = pad + (title ? title->h + 10.0 * g_scale : 0) + (textbox ? textbox->h : 0) +
+    // An info note's title 4 px further from its text (Rob).
+    int title_gap = (_dialog_wrap ? 14.0 : 10.0) * g_scale;
+    int box_h = pad + (title ? title->h + title_gap : 0) + (textbox ? textbox->h : 0) +
                 (buttons ? 22.0 * g_scale + btn_h : 0) + pad;
     SDL_Rect box = {(g_display.width - box_w) / 2, (g_display.height - box_h) / 2, box_w, box_h};
     ui_fillRoundRect(screen, box, (int)(16.0 * g_scale), SDL_MapRGB(screen->format, 46, 46, 49));
 
     int y = box.y + pad;
     if (title) {
-        // An info note's title in the middle of its window (4.5.1, Amiga500).
-        int tx = _dialog_wrap && title->w < inner_w ? (inner_w - title->w) / 2 : 0;
-        SDL_Rect r = {box.x + pad + tx, y};
+        // On the left, like the text under it (an info note's title was
+        // centred: Rob asked for it on the left).
+        SDL_Rect r = {box.x + pad, y};
         SDL_Rect crop = {0, 0, inner_w, title->h};
         SDL_BlitSurface(title, &crop, screen, &r);
-        y += title->h + 10.0 * g_scale;
+        y += title->h + title_gap;
         SDL_FreeSurface(title);
     }
     if (textbox) {

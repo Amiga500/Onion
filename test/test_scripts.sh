@@ -7409,6 +7409,16 @@ check "the wrapped textbox sets it to TEXTBOX_PARAGRAPH_GAP" sh -c "sed -n '/^SD
 check "and back to the default after" sh -c "sed -n '/^SDL_Surface \*theme_textboxSurfaceWrap/,/^}/p' '$TB' | grep -q '_textbox_paragraph = 0;'"
 end
 
+# The SELECT window's title on the left like its text, 4 px further from it
+begin dialog_info_title_left
+DG="$ROOT/src/common/theme/render/dialog.h"
+check "the title is not centred" sh -c "! grep -q '(inner_w - title->w) / 2' '$DG'"
+check "it starts where the text does" grep -q 'SDL_Rect r = {box.x + pad, y};' "$DG"
+check "an info note's title 14 px from its text, others 10" grep -q 'int title_gap = (_dialog_wrap ? 14.0 : 10.0) \* g_scale;' "$DG"
+check "the box is measured with the same gap" grep -q 'int box_h = pad + (title ? title->h + title_gap : 0)' "$DG"
+check "and the text placed with it" grep -q 'y += title->h + title_gap;' "$DG"
+end
+
 begin theme_settings_icons_wired
 IT="$ROOT/src/themeSwitcher/installTheme.h"
 INST="$ROOT/static/dist/miyoo/app/.tmp_update/install.sh"
