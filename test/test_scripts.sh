@@ -2880,6 +2880,7 @@ end
 
 begin installer_uses_the_consoles_brightness
 INST="$ROOT/static/dist/miyoo/app/.tmp_update/install.sh"
+eval "$(extract_fn "$INST" installer_serial)"
 eval "$(extract_fn "$INST" installer_settings_files | sed -e "s#/mnt/SDCARD#$TMP/sd#g" -e "s#/appconfigs#$TMP/app#g")"
 INSTALLER_CARD_JSON="$TMP/sd/system.json" INSTALLER_STOCK_JSON="$TMP/app/system.json"
 eval "$(extract_fn "$INST" installer_brightness)"
@@ -2937,7 +2938,7 @@ rm -f "$TMP/deviceSN"
 unset INSTALLER_SN_FILE INSTALLER_SETTINGS_DIR INSTALLER_CARD_JSON INSTALLER_STOCK_JSON
 check "the serial comes from runtime.sh's /tmp/deviceSN, written before check_installer" sh -c "grep -n 'echo -n \"\$SERIAL_NUMBER\" > /tmp/deviceSN\|^    check_installer\$' '$ROOT/static/build/.tmp_update/runtime.sh' | head -2 | tail -1 | grep -q check_installer"
 check "the shutdown moves the card's system.json away (why it is read from config/system)" grep -q 'mv -f /mnt/SDCARD/system.json' "$ROOT/static/build/.tmp_update/bin/shutdown"
-unset -f installer_brightness
+unset -f installer_brightness installer_settings_files installer_serial
 check "the card's settings are looked at before main runs (nothing has saved them yet)" sh -c "grep -n '^card_settings_live=0\$\|^main\$' '$INST' | head -1 | grep -q card_settings_live"
 check "the OTA update reboots plainly (why the card's file can be the live one)" grep -q '^			reboot$' "$ROOT/static/build/.tmp_update/script/ota_update.sh"
 check "main sets the backlight with it" sh -c "extract_fn() { sed -n \"/^\$2() {/,/^}/p\" \"\$1\"; }; extract_fn '$INST' main | grep -q '^    installer_display main\$' && extract_fn '$INST' installer_display | grep -q '_duty=\$(installer_brightness)'"
@@ -2968,11 +2969,44 @@ check "the installer's MainUI calls it before removing the old system" sh -c "aw
 check "no fixed 80 written to the backlight" sh -c "! grep -q 'echo 80 > \$pwmdir' '$INST'"
 end
 
+begin installer_reads_the_serial_itself
+# An update copied from the release zip starts the installer through the
+# zip's stub runtime.sh, without /tmp/deviceSN (robcodedev, beta 6: "serial
+# none" and 80 with two consoles' settings on the card). The installer reads
+# the serial as read_uuid does: riu_r 20 18/17/16, second line, no 0x.
+INST="$ROOT/static/dist/miyoo/app/.tmp_update/install.sh"
+mkdir -p "$TMP/bin" "$TMP/sys/config/system" "$TMP/pwm/pwm0" "$TMP/cfg"
+cat > "$TMP/bin/riu_r" << 'RIU'
+#!/bin/sh
+echo "BANK $1 OFFSET $2"
+case "$2" in 18) echo 0x2BD6 ;; 17) echo 0x9E4F ;; 16) echo 0x6B9A ;; esac
+RIU
+chmod +x "$TMP/bin/riu_r"
+printf '{\n\t"brightness":\t2\n}\n' > "$TMP/sys/config/system/2BD69E4F6B9A.json"
+printf '{\n\t"brightness":\t9\n}\n' > "$TMP/sys/config/system/0A0A0A0A0A0A.json"
+rm -f "$TMP/sn"
+INSTALLER_PWM_DIR="$TMP/pwm" INSTALLER_DISP_NODE="$TMP/disp" INSTALLER_DISPLAY_LOG="$TMP/cfg/.installer_display.log" \
+    INSTALLER_SN_FILE="$TMP/sn" INSTALLER_SETTINGS_DIR="$TMP/sys/config/system" INSTALLER_RIU_R="$TMP/bin/riu_r" \
+    INSTALLER_CARD_JSON="$TMP/none.json" INSTALLER_STOCK_JSON="$TMP/none.json" sh "$INST" --display > /dev/null 2>&1
+check "the serial read as read_uuid does" grep -q "serial 2BD69E4F6B9A," "$TMP/cfg/.installer_display.log"
+check "this console's settings, not the other one's" grep -q "settings $TMP/sys/config/system/2BD69E4F6B9A.json, duty 6 " "$TMP/cfg/.installer_display.log"
+check "written to /tmp/deviceSN for the next steps" test "$(cat "$TMP/sn" 2> /dev/null)" = 2BD69E4F6B9A
+# A serial runtime.sh wrote is used as it is (riu_r not asked)
+printf 'ABCDEF123456' > "$TMP/sn"
+printf '{\n\t"brightness":\t4\n}\n' > "$TMP/sys/config/system/ABCDEF123456.json"
+INSTALLER_PWM_DIR="$TMP/pwm" INSTALLER_DISP_NODE="$TMP/disp" INSTALLER_DISPLAY_LOG="$TMP/cfg/.installer_display.log" \
+    INSTALLER_SN_FILE="$TMP/sn" INSTALLER_SETTINGS_DIR="$TMP/sys/config/system" INSTALLER_RIU_R="$TMP/bin/riu_r" \
+    INSTALLER_CARD_JSON="$TMP/none.json" INSTALLER_STOCK_JSON="$TMP/none.json" sh "$INST" --display > /dev/null 2>&1
+check "runtime.sh's serial first" grep -q "settings $TMP/sys/config/system/ABCDEF123456.json, duty 12 " "$TMP/cfg/.installer_display.log"
+check "why: the zip's stub runtime.sh starts the installer directly" grep -q '^./MainUI$' "$ROOT/static/dist/.tmp_update/runtime.sh"
+end
+
 begin installer_uses_the_consoles_display_colours
 # Settings › Display's colours during the installation, from the same file
 # as the brightness: the panel's own colours looked brighter than the
 # console's with a lowered lumination or contrast (robcodedev, beta 6)
 INST="$ROOT/static/dist/miyoo/app/.tmp_update/install.sh"
+eval "$(extract_fn "$INST" installer_serial)"
 eval "$(extract_fn "$INST" installer_settings_files | sed -e "s#/mnt/SDCARD#$TMP/sd#g" -e "s#/appconfigs#$TMP/app#g")"
 INSTALLER_CARD_JSON="$TMP/sd/system.json" INSTALLER_STOCK_JSON="$TMP/app/system.json"
 eval "$(extract_fn "$INST" installer_display_colours)"
@@ -3011,7 +3045,7 @@ check "no display node: nothing written" test ! -e "$TMP/mi_disp0"
 check "same formula as runtime.sh" grep -qF 'echo "csc 0 3 $(((_c + 15) * 2)) $((_h * 5)) $((_l + 35)) $((_s * 5)) 0 0"' "$ROOT/static/build/.tmp_update/runtime.sh"
 check "set right after the backlight" sh -c "sed -n '/^installer_display() {/,/^}/p' '$INST' | grep -A1 'pwm0/enable\$' | grep -q '^    installer_display_colours\$'"
 rm -f "$TMP/app/system.json"
-unset -f installer_settings_files installer_display_colours installer_settings_file
+unset -f installer_settings_files installer_display_colours installer_settings_file installer_serial
 unset INSTALLER_SN_FILE INSTALLER_SETTINGS_DIR INSTALLER_DISP_NODE MODEL_MM DEVICE_ID INSTALLER_CARD_JSON INSTALLER_STOCK_JSON
 end
 

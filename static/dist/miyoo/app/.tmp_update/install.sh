@@ -83,11 +83,32 @@ INSTALLER_STOCK_JSON=${INSTALLER_STOCK_JSON:-/appconfigs/system.json}
 card_settings_live=0
 [ -f "$INSTALLER_CARD_JSON" ] && card_settings_live=1
 
+# The console's serial, as read_uuid gives it (the name of its saved
+# settings): /tmp/deviceSN, written by runtime.sh before check_installer.
+# An update copied onto the card from the release zip replaces runtime.sh
+# with the stub in the zip's .tmp_update, which starts this installer
+# without it: there was no serial then, and with the saved settings of more
+# than one console on the card none of them was taken (robcodedev, 4.5.1
+# beta 6: "serial none", the brightness at 80). Read here then, the way
+# read_uuid does (the second line of riu_r 20 18, 17 and 16, without 0x),
+# and written to /tmp/deviceSN for the installer's next steps.
+INSTALLER_RIU_R=${INSTALLER_RIU_R:-/config/riu_r}
+installer_serial() {
+    _isn=""
+    [ -f "$INSTALLER_SN_FILE" ] && read -r _isn < "$INSTALLER_SN_FILE"
+    if [ -z "$_isn" ] && [ -x "$INSTALLER_RIU_R" ]; then
+        for _ir in 18 17 16; do
+            _isn="$_isn$("$INSTALLER_RIU_R" 20 $_ir 2> /dev/null | awk 'NR==2' | sed 's/0x//g')"
+        done
+        [ -n "$_isn" ] && printf '%s' "$_isn" > "$INSTALLER_SN_FILE" 2> /dev/null
+    fi
+    case "$_isn" in */* | *..*) _isn="" ;; esac
+    echo "$_isn"
+}
+
 # The settings files to read, in that order, one per line
 installer_settings_files() {
-    _bsn=""
-    [ -f "$INSTALLER_SN_FILE" ] && read -r _bsn < "$INSTALLER_SN_FILE"
-    case "$_bsn" in */* | *..*) _bsn="" ;; esac
+    _bsn=$(installer_serial)
     _bonly=""
     set -- "$INSTALLER_SETTINGS_DIR"/*.json
     [ "$#" -eq 1 ] && [ -f "$1" ] && _bonly=$1
@@ -178,8 +199,7 @@ installer_display() { # stage
     # file (robcodedev, 4.5.1 beta 6: "settings ," and the default 80): the
     # serial read, this card's saved settings, the card's and the stock
     # firmware's system.json.
-    _dsn=""
-    [ -f "$INSTALLER_SN_FILE" ] && read -r _dsn < "$INSTALLER_SN_FILE"
+    _dsn=$(installer_serial)
     _dsaved=""
     for _df in "$INSTALLER_SETTINGS_DIR"/*.json; do
         [ -f "$_df" ] && _dsaved="$_dsaved ${_df##*/}"
