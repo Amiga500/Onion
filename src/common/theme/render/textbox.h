@@ -26,6 +26,9 @@ typedef enum { ALIGN_LEFT,
 /* Set by theme_textboxSurfaceWrap for one call: the textbox made at least
  * this wide, and a heading line (":: TOOLTIPS ::") centred in it. */
 static int _textbox_width = 0;
+/* Set by theme_textboxSurfaceWrap for one call: the gap an empty line
+ * leaves between paragraphs (default half a line). */
+static int _textbox_paragraph = 0;
 
 SDL_Surface *theme_textboxSurface(const char *message, TTF_Font *font,
                                   SDL_Color fg, text_alignment_e align)
@@ -42,7 +45,7 @@ SDL_Surface *theme_textboxSurface(const char *message, TTF_Font *font,
     TTF_Font *cur_font = font;
     int font_lineskip = TTF_FontLineSkip(cur_font);
     int line_height = 1.2 * font_lineskip; // default height
-    int paragraph_spacing = (int)(0.5 * font_lineskip);
+    int paragraph_spacing = _textbox_paragraph > 0 ? _textbox_paragraph : (int)(0.5 * font_lineskip);
 
     // --- First pass: measure each line
     size_t msglen = strlen(s);
@@ -254,8 +257,11 @@ SDL_Surface *theme_textboxSurfaceWrap(const char *message, SDL_Color fg,
     if (font) {
         _textbox_wrap(font, joined, max_w, wrapped, sizeof(wrapped));
         _textbox_width = max_w;
+        // Paragraphs as far apart as a dialog's title from its text.
+        _textbox_paragraph = TEXTBOX_PARAGRAPH_GAP * g_scale;
         textbox = theme_textboxSurface(wrapped, font, fg, align);
         _textbox_width = 0;
+        _textbox_paragraph = 0;
     }
     if (owned)
         TTF_CloseFont(owned);

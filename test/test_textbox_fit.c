@@ -94,11 +94,23 @@ TEST(paragraphs_lists_and_headings_keep_their_breaks)
 {
     ASSERT_STREQ(reflowed(":: TOOLTIPS ::\n \nThe selected option is described\nat the bottom.\n"
                            " \nPress any button to close"),
-                  ":: TOOLTIPS ::\n \nThe selected option is described at the bottom.\n \n"
+                  ":: TOOLTIPS ::\n\nThe selected option is described at the bottom.\n\n"
                   "Press any button to close");
     ASSERT_STREQ(reflowed("Choices:\n- Off\n- On\n1. first\n2) second"),
                   "Choices:\n- Off\n- On\n1. first\n2) second");
     ASSERT_STREQ(reflowed("One\n\nTwo"), "One\n\nTwo");
+}
+
+TEST(a_line_of_spaces_becomes_a_paragraph_gap)
+{
+    /* "Pause these while playing": the textbox draws an empty line as a
+     * paragraph gap and a line with a space as a whole line of text. */
+    ASSERT_STREQ(reflowed("Turn off the network services (not the\n"
+                           "Wi-Fi itself) while a game runs.\n \n"
+                           "This saves battery."),
+                  "Turn off the network services (not the Wi-Fi itself) while a game runs.\n\n"
+                  "This saves battery.");
+    ASSERT_STREQ(reflowed("One\n   \nTwo"), "One\n\nTwo");
 }
 
 TEST(reflow_stays_in_its_buffer)
@@ -122,6 +134,7 @@ int main(void)
     RUN_TEST(bad_measurements_change_nothing);
     RUN_TEST(soft_line_breaks_are_joined);
     RUN_TEST(paragraphs_lists_and_headings_keep_their_breaks);
+    RUN_TEST(a_line_of_spaces_becomes_a_paragraph_gap);
     RUN_TEST(reflow_stays_in_its_buffer);
     TEST_REPORT();
     return test_failures;

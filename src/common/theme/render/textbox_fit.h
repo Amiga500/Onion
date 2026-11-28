@@ -5,6 +5,9 @@
 // this, text on a 640x480 screen stops being readable.
 #define TEXTBOX_FIT_MIN_SIZE 14
 
+// Gap between paragraphs of a wrapped dialog text, in 640x480 pixels.
+#define TEXTBOX_PARAGRAPH_GAP 10
+
 /**
  * @brief Next font size to try for a text measured at `size` as w x h pixels
  *        so it fits in max_w x max_h. SDL-free so it can be unit tested.
@@ -76,6 +79,11 @@ static void textbox_reflow(const char *in, char *out, size_t n)
     while (*line && o + 1 < n) {
         const char *end = strchr(line, '\n');
         size_t len = end ? (size_t)(end - line) : strlen(line);
+        // A line of spaces between paragraphs (" \n" in the notes) is written
+        // empty: the textbox draws an empty line as a paragraph gap, a line
+        // with a space as a whole line of text.
+        if (textbox_line_blank(line, len))
+            len = 0;
         for (size_t i = 0; i < len && o + 1 < n; i++)
             out[o++] = line[i];
         if (!end)

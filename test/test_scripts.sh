@@ -7400,6 +7400,15 @@ check "the note box's font is 18" grep -q '_list_note_font = theme_loadFont(them
 check "the box is still 50 px high (two lines of 18 take 44)" grep -q 'SDL_Rect box = {12.0 \* g_scale, 366.0 \* g_scale, params.dim.w - 24.0 \* g_scale, 50.0 \* g_scale};' "$LR"
 end
 
+# A wrapped dialog's paragraphs (the SELECT notes in Tweaks) as far apart
+# as its title from its text, not a whole empty line of text
+begin dialog_paragraph_gap
+TB="$ROOT/src/common/theme/render/textbox.h"
+check "an empty line leaves the gap set for the call" grep -q 'int paragraph_spacing = _textbox_paragraph > 0 ? _textbox_paragraph : (int)(0.5 \* font_lineskip);' "$TB"
+check "the wrapped textbox sets it to TEXTBOX_PARAGRAPH_GAP" sh -c "sed -n '/^SDL_Surface \*theme_textboxSurfaceWrap/,/^}/p' '$TB' | grep -q '_textbox_paragraph = TEXTBOX_PARAGRAPH_GAP \* g_scale;'"
+check "and back to the default after" sh -c "sed -n '/^SDL_Surface \*theme_textboxSurfaceWrap/,/^}/p' '$TB' | grep -q '_textbox_paragraph = 0;'"
+end
+
 begin theme_settings_icons_wired
 IT="$ROOT/src/themeSwitcher/installTheme.h"
 INST="$ROOT/static/dist/miyoo/app/.tmp_update/install.sh"
