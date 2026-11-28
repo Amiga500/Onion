@@ -7430,6 +7430,16 @@ check "not the title font" sh -c "! printf '%s' \"\$1\" | grep -qF -e 'theme()->
 check "not the bold LIST resource" sh -c "! printf '%s' \"\$1\" | grep -q 'resource_getFont(LIST)'" _ "$fn"
 end
 
+# The selected row as high with the note box (rows of 50) as without (rows of
+# 56, pill 3 px in at the top and bottom): 50 px on every page
+begin list_pill_height_with_note
+LR="$ROOT/src/common/theme/render/list.h"
+check "rows of 50 with the note box" sh -c "grep -A2 'if (with_note) {' '$LR' | grep -q 'item_bg_size.h = 50.0 \* g_scale;'"
+check "small rows of 56 otherwise" grep -q 'item_bg_size = {0, 0, params.dim.w, (list_small ? 56.0 : 90.0) \* g_scale};' "$LR"
+check "the pill fills a 50 px row, 3 px in on a 56 px one" grep -q 'vpad = with_note ? 0 : 3.0 \* g_scale;' "$LR"
+check "pill height is the row minus the gaps" grep -q 'params.dim.w - 2 \* inset, item_bg_size.h - 2 \* vpad};' "$LR"
+end
+
 begin theme_settings_icons_wired
 IT="$ROOT/src/themeSwitcher/installTheme.h"
 INST="$ROOT/static/dist/miyoo/app/.tmp_update/install.sh"
