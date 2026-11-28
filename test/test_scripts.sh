@@ -6,6 +6,11 @@
 #
 # Run: make -f Makefile.unit test_scripts   (also part of make unit-test)
 
+# The device's locale: BusyBox has none, so sort and ls order bytes
+# (Manuals/ before a.pdf). A host in it_IT.UTF-8 sorted them by letter and
+# file_selector_native_lists failed there only.
+export LC_ALL=C
+
 ROOT=$(cd "$(dirname "$0")/.." 2> /dev/null && pwd)
 [ -f "$ROOT/static/build/.tmp_update/runtime.sh" ] || ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 RUNTIME="$ROOT/static/build/.tmp_update/runtime.sh"
