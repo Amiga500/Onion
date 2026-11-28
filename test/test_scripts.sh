@@ -7419,6 +7419,17 @@ check "the box is measured with the same gap" grep -q 'int box_h = pad + (title 
 check "and the text placed with it" grep -q 'y += title->h + title_gap;' "$DG"
 end
 
+# The SELECT window's text in the list font, plain (the title font is bold
+# italic on Silky; the LIST resource is bold)
+begin dialog_info_text_plain
+TB="$ROOT/src/common/theme/render/textbox.h"
+fn=$(sed -n '/^SDL_Surface \*theme_textboxSurfaceWrap/,/^}/p' "$TB")
+check "starts from the list font at its size" sh -c "printf '%s' \"\$1\" | grep -q 'plain = theme_loadFont(theme()->path, theme()->list.font, size);'" _ "$fn"
+check "smaller sizes from the same font" sh -c "printf '%s' \"\$1\" | grep -q 'theme_loadFont(theme()->path, theme()->list.font, size);'" _ "$fn"
+check "not the title font" sh -c "! printf '%s' \"\$1\" | grep -qF -e 'theme()->title.font' -e 'resource_getFont(TITLE)'" _ "$fn"
+check "not the bold LIST resource" sh -c "! printf '%s' \"\$1\" | grep -q 'resource_getFont(LIST)'" _ "$fn"
+end
+
 begin theme_settings_icons_wired
 IT="$ROOT/src/themeSwitcher/installTheme.h"
 INST="$ROOT/static/dist/miyoo/app/.tmp_update/install.sh"

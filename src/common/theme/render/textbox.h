@@ -238,15 +238,28 @@ SDL_Surface *theme_textboxSurfaceWrap(const char *message, SDL_Color fg,
 {
     char joined[STR_MAX], wrapped[STR_MAX * 2];
     textbox_reflow(message ? message : "", joined, sizeof(joined));
-    int size = theme()->title.size;
-    TTF_Font *font = resource_getFont(TITLE), *owned = NULL;
+    /* The theme's list font, plain (Rob: the title font is bold italic on
+     * Silky, and the LIST resource is set bold). Its full size is kept
+     * open: a dialog can be drawn again (a progress, a redraw). */
+    static TTF_Font *plain = NULL;
+    static char plain_font[STR_MAX] = "";
+    static int plain_size = 0;
+    int size = theme()->list.size;
+    if (plain == NULL || plain_size != size || strcmp(plain_font, theme()->list.font) != 0) {
+        if (plain)
+            TTF_CloseFont(plain);
+        plain = theme_loadFont(theme()->path, theme()->list.font, size);
+        snprintf(plain_font, sizeof(plain_font), "%s", theme()->list.font);
+        plain_size = size;
+    }
+    TTF_Font *font = plain, *owned = NULL;
     for (int tries = 0; font != NULL && tries < 24; tries++) {
         int lines = _textbox_wrap(font, joined, max_w, wrapped, sizeof(wrapped));
         int h = (int)(1.2 * TTF_FontLineSkip(font)) * lines;
         if (h <= max_h || size <= TEXTBOX_FIT_MIN_SIZE)
             break;
         size = size - 2 < TEXTBOX_FIT_MIN_SIZE ? TEXTBOX_FIT_MIN_SIZE : size - 2;
-        TTF_Font *smaller = theme_loadFont(theme()->path, theme()->title.font, size);
+        TTF_Font *smaller = theme_loadFont(theme()->path, theme()->list.font, size);
         if (smaller == NULL)
             break;
         if (owned)
