@@ -7371,6 +7371,9 @@ EN="$ROOT/static/build/miyoo/app/lang/en.lang"
 check "139: Reset Bluetooth service" grep -q '^	"139": "Reset Bluetooth service",$' "$EN"
 check "142: Bluetooth not ready" grep -q '^	"142": "Bluetooth not ready",$' "$EN"
 check "154: no capital in the middle of the sentence" grep -q '^	"154": "Could not connect.\\nCheck the password\\nor restart the router.",$' "$EN"
+# Open MainUI 1.2.0 spells them so in its built-in English (robcodedev)
+check "417: Previous session" grep -q '^	"417": "Previous session",$' "$EN"
+check "418: Auto save" grep -q '^	"418": "Auto save"$' "$EN"
 end
 
 # Settings icons a theme lacks: made by themeSettingsIcons when a theme is
