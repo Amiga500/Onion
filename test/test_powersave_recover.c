@@ -65,6 +65,13 @@ static int clock_calls(char *arg, size_t size)
     return n;
 }
 
+TEST(powersave_off_without_on_does_nothing)
+{
+    reset_dir();
+    system_powersave(false); // nothing was saved: no "cpuclock 0"
+    ASSERT_EQ(clock_calls(NULL, 0), 0);
+}
+
 TEST(recover_without_state_does_nothing)
 {
     reset_dir();
@@ -122,6 +129,7 @@ TEST(recover_handles_the_largest_value)
 int main(void)
 {
     printf("\n=== system.h: powersave recovery ===\n\n");
+    RUN_TEST(powersave_off_without_on_does_nothing); // first: uses a static
     RUN_TEST(recover_without_state_does_nothing);
     RUN_TEST(recover_restores_the_clock_and_removes_the_state);
     RUN_TEST(recover_twice_runs_once);
