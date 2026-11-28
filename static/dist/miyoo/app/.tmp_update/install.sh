@@ -542,6 +542,11 @@ run_installation() {
     if [ $system_only -eq 1 ] && [ -f /mnt/SDCARD/.tmp_update/config/.systemSkin ]; then
         sh /mnt/SDCARD/.tmp_update/script/system_skin.sh "$(cat /mnt/SDCARD/.tmp_update/config/active_theme)"
     fi
+    # The Settings icons the theme lacks (themeSettingsIcons): a full update
+    # makes them when it reapplies the theme, a system-only one here.
+    if [ $system_only -eq 1 ] && [ -f /mnt/SDCARD/.tmp_update/config/active_theme ]; then
+        /mnt/SDCARD/.tmp_update/bin/themeSettingsIcons "$(cat /mnt/SDCARD/.tmp_update/config/active_theme)" > /dev/null 2>&1
+    fi
 
     #########################################################################################
     #                                  Installation is done                                 #

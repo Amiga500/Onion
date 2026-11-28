@@ -7318,12 +7318,25 @@ done
 end
 
 # Messages in sentence case, capitals only for footer words and titles
-# (RedOnion UI guide; examples sent to robcodedev, 29/11)
+# (RedOnion UI guide; examples sent to robcodedev, 28/11)
 begin lang_en_sentence_case
 EN="$ROOT/static/build/miyoo/app/lang/en.lang"
 check "139: Reset Bluetooth service" grep -q '^	"139": "Reset Bluetooth service",$' "$EN"
 check "142: Bluetooth not ready" grep -q '^	"142": "Bluetooth not ready",$' "$EN"
 check "154: no capital in the middle of the sentence" grep -q '^	"154": "Could not connect.\\nCheck the password\\nor restart the router.",$' "$EN"
+end
+
+# Settings icons a theme lacks: made by themeSettingsIcons when a theme is
+# applied, not by Open MainUI (robcodedev, 28/11). The program itself is
+# tested in test_theme_settings_icons.c.
+begin theme_settings_icons_wired
+IT="$ROOT/src/themeSwitcher/installTheme.h"
+INST="$ROOT/static/dist/miyoo/app/.tmp_update/install.sh"
+check "themeSwitcher runs it for the theme being applied" grep -q 'BIN_DIR "/themeSettingsIcons \\"%s\\"", theme_path' "$IT"
+check "after the accent colour (its copies count as the theme's own)" sh -c "awk '/accent_color.sh/ { a = NR } /themeSettingsIcons/ { b = NR } END { exit !(a && b && a < b) }' '$IT'"
+check "a full update reapplies the theme (themeSwitcher --update)" grep -q 'themeSwitcher --update' "$INST"
+check "a system-only update runs it too" sh -c "grep -A3 'a system-only one here' '$INST' | grep -q 'bin/themeSettingsIcons'"
+check "it is built with the other programs" grep -q '^	themeSettingsIcons \\$' "$ROOT/Makefile"
 end
 
 echo ""
