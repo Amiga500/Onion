@@ -341,6 +341,16 @@ void action_setFooterLayout(void *pt)
     footer_changed = true;
 }
 
+// Look and feel > Notes under the list: config/.tweaksNoteBoxOff when off
+// (on by default, as since beta 6).
+void action_setNoteBox(void *pt)
+{
+    bool on = ((ListItem *)pt)->value == 1;
+    config_flag_set(".tweaksNoteBoxOff", !on);
+    theme_listSetNoteBox(on);
+    all_changed = true;
+}
+
 void action_setLongMenuLabels(void *pt)
 {
     settings.mainui_menu_no_ellipsis = ((ListItem *)pt)->value == 1;

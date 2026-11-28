@@ -217,6 +217,8 @@ int main(int argc, char *argv[])
 
     bool show_help_tooltip = !config_flag_get(".tweaksHelpCompleted");
     theme_listCanScroll = true; // redrawn below while a row scrolls
+    // Look and feel > Notes under the list
+    theme_listSetNoteBox(!config_flag_get(".tweaksNoteBoxOff"));
 
     // Measure (config/.tweaksFps): while a row scrolls, one line a second in
     // /tmp/tweaks_fps.log, the frames drawn (only the row, or everything).

@@ -203,6 +203,16 @@ static void _list_noteLine(SDL_Surface *screen, const char *text, int x, int y)
  * INFO hint and opens no window, which only repeated the same words). */
 static bool _list_note_whole = false;
 
+/* Tweaks > Look and feel > Notes under the list: off, there is no note box,
+ * the rows keep their 60 px, and SELECT shows the note (its INFO hint is
+ * shown, as for a note the box cuts short). */
+static bool _list_note_box = true;
+
+static inline void theme_listSetNoteBox(bool on)
+{
+    _list_note_box = on;
+}
+
 static inline bool theme_listNoteShownWhole(void)
 {
     return _list_note_whole;
@@ -317,7 +327,7 @@ void theme_renderListCustom(SDL_Surface *screen, List *list, ListRenderParams_s 
     /* New look: a full-screen small list whose rows have notes shows the
      * selected row's note in a box under it; the rows get 50 px for room. */
     bool with_note = false;
-    if (list_small && !params.stretch_y && list->scroll_height <= 6 &&
+    if (_list_note_box && list_small && !params.stretch_y && list->scroll_height <= 6 &&
         params.dim.w >= 600.0 * g_scale && list->active_pos < list->item_count)
         for (int i = 0; i < list->item_count && !with_note; i++)
             with_note = list->items[i].info_note[0] != '\0';

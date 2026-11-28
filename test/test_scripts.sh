@@ -7376,6 +7376,23 @@ end
 # Settings icons a theme lacks: made by themeSettingsIcons when a theme is
 # applied, not by Open MainUI (robcodedev, 28/11). The program itself is
 # tested in test_theme_settings_icons.c.
+# Tweaks > Look and feel > Notes under the list: the note box can be turned
+# off (config/.tweaksNoteBoxOff); on by default, as since beta 6 (Amiga500).
+begin tweaks_note_box_optional
+LR="$ROOT/src/common/theme/render/list.h"
+TM="$ROOT/src/tweaks/menus.h"
+check "the box is drawn only when it is on" grep -q 'if (_list_note_box && list_small && !params.stretch_y' "$LR"
+check "on unless the flag is there" grep -q 'theme_listSetNoteBox(!config_flag_get(".tweaksNoteBoxOff"));' "$ROOT/src/tweaks/tweaks.c"
+check "the option writes the flag and applies it at once" sh -c "sed -n '/^void action_setNoteBox/,/^}/p' '$ROOT/src/tweaks/actions.h' | grep -q 'config_flag_set(\".tweaksNoteBoxOff\", !on);' && sed -n '/^void action_setNoteBox/,/^}/p' '$ROOT/src/tweaks/actions.h' | grep -q 'theme_listSetNoteBox(on);'"
+check "shown in Look and feel, from the flag" sh -c "sed -n '/^void menu_lookAndFeel/,/^}/p' '$TM' | grep -A3 '\"Notes under the list\"' | grep -q 'value = !config_flag_get(\".tweaksNoteBoxOff\")'"
+# Look and feel's list is made for a fixed number of rows: one more than it
+# holds would be written past it.
+lf=$(sed -n '/^void menu_lookAndFeel/,/^}/p' "$TM")
+made=$(printf '%s\n' "$lf" | sed -n 's/.*list_createWithTitle(\([0-9]*\), LIST_SMALL, "Look and feel").*/\1/p')
+rows=$(printf '%s\n' "$lf" | grep -c 'list_addItem')
+check "Look and feel holds its $rows rows ($made made)" test "$rows" -le "$made"
+end
+
 begin theme_settings_icons_wired
 IT="$ROOT/src/themeSwitcher/installTheme.h"
 INST="$ROOT/static/dist/miyoo/app/.tmp_update/install.sh"

@@ -700,7 +700,7 @@ void menu_lookAndFeel(void *_)
     settings.blue_light_state = config_flag_get(".blfOn");
     all_changed = true;
     if (!_menu_user_interface._created) {
-        _menu_user_interface = list_createWithTitle(9, LIST_SMALL, "Look and feel");
+        _menu_user_interface = list_createWithTitle(10, LIST_SMALL, "Look and feel");
         // The accent colour first: the look's most visible choice (4.5.1,
         // Amiga500).
         int accent_color = 0;
@@ -717,6 +717,15 @@ void menu_lookAndFeel(void *_)
                                  "and menu icons, in the menus and the\n"
                                  "RedOnion apps. Silky RedOnion only:\n"
                                  "other themes keep their own colors.");
+        list_addItemWithInfoNote(&_menu_user_interface,
+                                 (ListItem){
+                                     .label = "Notes under the list",
+                                     .item_type = TOGGLE,
+                                     .value = !config_flag_get(".tweaksNoteBoxOff"),
+                                     .action = action_setNoteBox},
+                                 "A box under Tweaks' lists with the\n"
+                                 "selected option's note. Off: larger\n"
+                                 "rows; SELECT shows the note.");
         list_addItemWithInfoNote(&_menu_user_interface,
                                  (ListItem){
                                      .label = "Theme tweaks...",
