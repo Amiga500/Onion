@@ -89,7 +89,10 @@ static bool core_name_ok(const char *core)
 }
 
 /* The launcher's core, as Game List Options reads it: a default_core= line
- * (its value plus _libretro), else the first .retroarch/cores/<core>.so. */
+ * (its value plus _libretro), else the first .retroarch/cores/<core>.so.
+ * Known limit: a launcher that picks the core itself at run time, as
+ * Onion's GBA one does on its first launch of a game it moves to mGBA, is
+ * read as written (TROUBLESHOOTING.md). */
 static bool launcher_core(const char *text, char core[256])
 {
     const char *line = strstr(text, "default_core=");
@@ -251,8 +254,10 @@ bool mainui_saves_locate(MainUISaves *saves, const char *sd, const char *launch,
     if (!*core && (!system_core(sd, launch, core, path) || !core_present(sd, core, path))) {
         core[0] = 0;
     }
+    /* The launcher's own core too must be installed: without it the game
+     * cannot start, and a resume would change Auto for nothing. */
     if (!*core && (text = mainui_read_text(launch, 256 * 1024)) != NULL) {
-        if (!launcher_core(text, core)) {
+        if (!launcher_core(text, core) || !core_present(sd, core, path)) {
             core[0] = 0;
         }
         free(text);
@@ -396,6 +401,7 @@ typedef struct {
         bool optional;     /* a missing screenshot removes its old counterpart */
         bool copied;       /* staged: a new copy to rename onto target, else removal */
         bool picture;      /* a state's screenshot, not the state itself */
+        bool chosen;       /* the chosen state: an empty copy is refused */
     } step[6];
 
     char next[4200], autosave[4100], backup[4100];
@@ -407,7 +413,7 @@ static void add(Plan *plan, const char *source, const char *target, bool optiona
     snprintf(plan->step[plan->count].source, sizeof plan->step[0].source, "%s", source);
     snprintf(plan->step[plan->count].target, sizeof plan->step[0].target, "%s", target);
     plan->step[plan->count].optional = optional;
-    plan->step[plan->count].picture = false;
+    plan->step[plan->count].picture = plan->step[plan->count].chosen = false;
     plan->count++;
 }
 
@@ -426,6 +432,7 @@ static void add_state(Plan *plan, const char *source, const char *target)
     snprintf(to, sizeof plan->step[0].target, "%s.png", target);
     plan->step[plan->count].optional = true;
     plan->step[plan->count].picture = true;
+    plan->step[plan->count].chosen = false;
     plan->count++;
 }
 
@@ -435,20 +442,23 @@ static bool staged(char out[4200], const char *target)
     return n > 0 && n < 4200;
 }
 
-/* Copy source to path in full and flush it: the copy is complete or false. */
-static bool copy_file(const char *source, const char *path)
+/* Copy source to path in full and flush it: the copy is complete or false,
+ * and false when data is wanted and source had none (an empty state). */
+static bool copy_file(const char *source, const char *path, bool data)
 {
     FILE *in = fopen(source, "rb");
     FILE *out = in ? fopen(path, "wb") : NULL;
     char *buffer = out ? malloc(64 * 1024) : NULL;
     bool ok = buffer != NULL;
+    size_t total = 0;
     while (ok) {
         size_t got = fread(buffer, 1, 64 * 1024, in);
         if (got && fwrite(buffer, 1, got, out) != got) {
             ok = false;
         }
+        total += got;
         if (got < 64 * 1024) {
-            ok = ok && !ferror(in);
+            ok = ok && !ferror(in) && (!data || total);
             break;
         }
     }
@@ -496,7 +506,7 @@ static bool apply(Plan *plan, char error[256])
          * allowed to remove a file. */
         plan->step[i].copied = exists > 0;
         if (exists < 0 || (!exists && !plan->step[i].optional) ||
-            (exists > 0 && !copy_file(plan->step[i].source, next))) {
+            (exists > 0 && !copy_file(plan->step[i].source, next, plan->step[i].chosen))) {
             for (int k = 0; k <= i; k++) {
                 if (staged(next, plan->step[k].target)) {
                     unlink(next);
@@ -595,8 +605,15 @@ bool mainui_saves_resume(const MainUISaves *saves, int index, int mode, int *und
         return false;
     }
     const MainUISave *chosen = &saves->saves[index];
-    if (!regular(chosen->state)) {
+    struct stat state;
+    if (stat(chosen->state, &state) || !S_ISREG(state.st_mode)) {
         snprintf(error, 256, "The save state cannot be read.");
+        return false;
+    }
+    /* A save cut short can leave an empty state: it holds no progress, and
+     * must not take Auto's place. Nothing is changed. */
+    if (!state.st_size) {
+        snprintf(error, 256, "The save state is empty.");
         return false;
     }
     /* Auto is resumed as it is: nothing to change. */
@@ -612,6 +629,11 @@ bool mainui_saves_resume(const MainUISaves *saves, int index, int mode, int *und
         action = mode == MAINUI_RESUME_SWAP ? MAINUI_SAVES_UNDO_SWAP : MAINUI_SAVES_UNDO_KEPT;
     }
     bool ok = plan && plan_for(saves, index, action, plan);
+    for (int i = 0; ok && i < plan->count; i++) {
+        /* Should it be emptied meanwhile, its copy is refused too. */
+        plan->step[i].chosen =
+            !plan->step[i].picture && !strcmp(plan->step[i].source, chosen->state);
+    }
     if (ok) {
         /* Without an Auto before, undo removes the new one. */
         int then = action;

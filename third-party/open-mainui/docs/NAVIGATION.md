@@ -18,18 +18,26 @@ B, and X where it acts as B, act once per press: held down, they do nothing more
 X acts as B (back, close, cancel) on every screen, as stock does; in the on-screen keyboard it types a space. Search in a ROM list is in the context menu (Select or Menu). A shortcut set for X in Tweaks (Button shortcuts > MainUI: X button) is run by Onion's keymon instead.
 
 A main-menu tab Onion leaves in `/tmp/state.json` opens when MainUI starts, as with stock: at boot the startup tab set in Tweaks (Recents, Favorites, Games, Expert or Apps), and Expert for Onion's Expert app (Expert in Apps, or Expert set as the X or Y shortcut in Tweaks), also after a return from Apps, where MainUI would otherwise reopen Apps.
-A tab opens also when it is hidden on the main menu, and B goes back to the main menu with that tab selected. As stock does, MainUI removes `state.json` once it has read it, so a later start without a new one, such as after keymon's GameSwitcher, is on the main menu; stock opens the main menu there too.
+A tab opens also when it is hidden on the main menu, and B goes back to the main menu with that tab selected. As stock does, MainUI removes `state.json` once it has read it, so a later start without a new one, such as after keymon's GameSwitcher, opens the screen last shown (below); stock opens the main menu there.
 
 Games and Expert each open on the console last selected in them, also after MainUI was started again, such as after keymon's GameSwitcher.
 MainUI keeps both in `/tmp/console-position.json`, by the console's config file (its folder without one), written as soon as the selection changes, so it is lost only when the device is turned off.
-A return after a launch or from Search opens what it names instead, and a console that is gone gives the first one. The console's ROM list is not opened again.
+A return after a launch or from Search opens what it names instead, and a console that is gone gives the first one.
+
+Started again with neither its own return nor a `state.json` from Onion, such as after keymon's GameSwitcher or a game started from it, MainUI opens the screen last shown, which it keeps in the same file: the main menu, Settings, Apps, Recents or Favorites at their top, or Games or Expert on the remembered console.
+When that was a console's ROM list, or a folder or Search's results in it, the console's ROM list opens again at its first entry. A console that is gone leaves its section's console grid, and a section no longer on the main menu leaves the main menu.
+A launch's return and a startup tab or shortcut from Onion come first.
+
+Stopped by SIGTERM or SIGINT instead of keymon's SIGKILL, MainUI saves the screen it is on as a launch does, in its own `mainui-screen.json`, and its next start opens that screen exactly as a return from a game: the folder, the row, Favorites, Recents, Apps, Settings or the Search results.
+It is used only where the screen last shown would be, so a launch's return and a `state.json` from Onion (Search's results after X, say) still come first, and it is taken at every start, so it is never one from an earlier stop.
+Without it (keymon's SIGKILL, a stop while a list or section was still opening, or one it cannot restore) the screen last shown opens, as above. Onion's keymon would send SIGTERM and wait for MainUI to exit before its SIGKILL for the GameSwitcher and its shortcuts to keep the place too; MainUI saves its screen first and then exits as quickly as for a launch.
 
 On a launch, MainUI writes `state.json` with the main menu and the open tab only, which is what Onion's scripts read from it (Game List Options and Random Game take the tab). Stock writes every open screen, down to the ROM folder. MainUI comes back to that folder, with each parent folder's selection, from its own return file (`mainui-return.json`), written at the same moment.
 
 A game is launched with `LD_PRELOAD=/mnt/SDCARD/miyoo/app/../lib/libpadsp.so "<launch script>" "<ROM>"`, the command Onion's own launchers write too (GameSwitcher, Random Game, the start after boot and runtime.sh's own rewrite).
 Stock MainUI leaves the preload out for a console with `noaudiofix` (Onion's NDS has it) or with `audiofix` off in `system.json`, adds `PADSP_EN_FLIP=1` for an app with `autoflip`, and offers to create a swap file for a console with `useswap`.
 Onion's launchers do none of that and Onion turns swap on at every start, so MainUI launches as they do and the same game starts the same way from either.
-Neither file is written when keymon kills MainUI (for GameSwitcher, say), and stock's isn't either.
+Neither file is written when keymon kills MainUI (for GameSwitcher, say), and stock's isn't either; stopped by SIGTERM, MainUI saves its screen in `mainui-screen.json` (above).
 Onion's `reset_list.sh` (Game List Options' list reset, also run by the ScummVM and Ports importers) sets the last screen's position in `state.json` to the top: in stock that is the ROM list, which reopens at its first game.
 Here that screen is the tab, and the return file is followed instead, so the rebuilt list reopens on the game launched, or at the same row, kept within the list, when that game is gone.
 
@@ -64,6 +72,7 @@ Past the last page Right goes round to the first, unless `"wrap": false`, which 
     "labels": true,
     "selection": "#FFFFFF38",
     "selection_padding": 12,
+    "scale": 1,
     "scale_unselected": 0.7,
     "opacity_unselected": 0.5,
     "gap": 40,
@@ -86,6 +95,7 @@ Past the last page Right goes round to the first, unless `"wrap": false`, which 
 | `carousel.labels` | carousel | `false` hides the console names | shown |
 | `carousel.selection` | carousel | `false` or `""` for no background, or `"#RRGGBB"` (opaque) or `"#RRGGBBAA"` for a thumbnail's | the theme's, or the plain default, about 12% of the selected names' colour |
 | `carousel.selection_padding` | carousel | pixels of plain background round the selected thumbnail, 0 to 40 | 12 |
+| `carousel.scale` | carousel | the selected picture's size, 0.5 to 1 of its usual one, a theme icon's cell and tile with it; the neighbours keep `scale_unselected` of it | 1 |
 | `carousel.scale_unselected` | carousel | the neighbours' size, thumbnails and theme icons' cells alike, 0.6 to 1 of the selected one's | 0.7 |
 | `carousel.opacity_unselected` | carousel | the neighbours' pictures' opacity, 0 (not drawn) to 1 (as the selected one) | 0.5 |
 | `carousel.gap` | carousel | pixels between a thumbnail and the next console, 0 to 100 | 40 |
@@ -103,6 +113,7 @@ Past the last page Right goes round to the first, unless `"wrap": false`, which 
 
 Any other value is taken as missing; numbers outside their range are kept to it.
 `thumbs` is written as paths in `config.json` are, from `/mnt/SDCARD/` or from the SD card's root, and holds one PNG per console named by its folder in `Emu` in lowercase: `sfc.png` for `Emu/SFC`, `fc.png` for `Emu/FC`. A console without one shows `_default.png` from the same folder, or, without that either, its theme icon, which the list also shows as its cover then.
+A theme can put its own pictures before these, in a `consoles` folder ([THEMES.md](THEMES.md#optional-assets)).
 `menu` orders and hides the console page's context menu as [`game-menu.json`](#game-list-context-menus) does game lists': `refresh_all` is Refresh all roms, `refresh` Refresh roms (never for the Search console), and `[]` means no menu.
 
 The carousel shows the selected console in the middle and two neighbours either side, the next ones cut by the screen's edges, in the grid's order, and by default round the ends, each console once however few there are.
@@ -112,6 +123,7 @@ The room for the name and the count comes from the theme's grid font (Expert's i
 A console without one is drawn as a cell of the grid: the theme's tile (`skin/bg-game-item-f.png` for the selected console and `-n.png` for the others in Games, `skin/bg-ra-list-item.png` for the selected one in Expert), its icon and name placed as the grid places them, and the number of games beneath. Its name and the count use the grid's colours.
 `"selection": false` drops the tiles and the plain background alike.
 The neighbours show at `scale_unselected` of their size, thumbnails and theme icons' cells alike, a cell's tile and icon together, and their pictures at `opacity_unselected`, on the same middle line as the selected one.
+With `scale` below 1 the selected picture is that part of the size it would have, so smaller pictures stay smaller; the name and the number of games keep their size, and a theme icon's name goes beneath its smaller cell, as a thumbnail's does.
 Names and numbers of games are never scaled: only the selected console shows them, at full size.
 The pictures are read and scaled in the background, nearest first, and up to 16 consoles' are kept while MainUI runs, also through the main menu and the grid: moving never waits for a picture.
 On the device the carousel first shows once the selected console and its two nearest neighbours are ready, and it is drawn at most 25 times a second. A menu or message opened before then shows at once, over the carousel without its pictures.
@@ -126,6 +138,7 @@ The list shows the consoles as a game list does its games, with the theme's rows
 A selected name too long for its row scrolls as titles do in game lists (`.romListTitleScroll`). With `thumbs`, the selected console's thumbnail shows where a game's cover does, read and kept as covers are, unless `list.thumbs` is `false`.
 Up and Down move to the next and previous console, wrapping round at the ends; Left and Right, R and L and R2 and L2 move a page.
 The counter at the bottom right gives the selected console's number of games, such as `(762)`, as for a folder, once the console has a ROM list cache, and nothing without one.
+Onion's own entries in a list, whose names start with `~` (`~Filter`, `~Refresh roms`, `~Import games`), are not counted as games, here or in the carousel and the list.
 
 In both, A opens the console, B goes back, and every other button acts as in the grid.
 A file that is not a JSON object shows the grid, which the log notes once. The file is read when MainUI starts and never written.
@@ -198,7 +211,7 @@ A video closed this way does not play again until another game has been selected
   "recents": ["launch", "remove_recent", "clear_recents"],
   "search_results": ["launch", "favorite"],
   "details": ["game_info", "gallery", "saved_games", "maps", "walkthrough", "manual"],
-  "gallery": { "right_shortcut": true, "upscale_images": true },
+  "gallery": { "right_shortcut": true, "upscale_images": true, "direct_from_list": false },
   "saved_games": { "resume_mode": "backup", "left_shortcut": false, "show_auto": false, "upscale_preview": true, "correct_aspect_ratio": true, "layout": "framed", "disabled_rom_dirs": ["ARCADE"] }
 }
 ```
@@ -209,6 +222,7 @@ A menu shows the rows listed for its section, in that order, that the selection 
 A missing section keeps its default menu. Unknown and repeated IDs are skipped. A missing file gives the default menus, and so does a file that is not a JSON object, which the log notes once (`[menu] ... game-menu.json is not a JSON object`).
 `details` orders and hides the rows of Game Info's [media menu](#media-menu-maps-and-manuals) the same way. Game Info always stays in it, first unless the list places it, and leaving out `saved_games` turns [Saved Games](#saved-games) off, Left in game lists too.
 `gallery`'s `right_shortcut`, `false`, turns off Right's gallery in Game Info; Select still opens it from the media menu. Anything else keeps it on.
+`direct_from_list`, `true`, makes Right in a game list open the [gallery](#game-infos-media-gallery) at once, instead of Game Info; anything else keeps Game Info first. It needs `right_shortcut` on.
 `upscale_images`, `false`, shows an image smaller than the screen at its own size, centred; larger ones are still made to fit. Anything else enlarges them to the screen, keeping their shape. Videos, maps and Saved Games are not affected.
 `saved_games`'s `resume_mode` is `backup`, `overwrite` or `swap`; anything else is `backup`. Its `left_shortcut`, `true`, turns on Left's Saved Games in game lists, which are otherwise only in the media menu; `upscale_preview`, `false`, keeps a save's picture at its own size when it fits the screen, instead of enlarging it; `show_auto`, `true`, shows the game's Auto Save among them.
 A save's picture shows in its console's screen shape, enlarged or not, unless `correct_aspect_ratio` is `false`: 4:3 for FC, NES, FDS, SFC, SNES, MD, GEN, GENESIS, SMS, MS, PCE, PCECD, TG16, PS, PS1 and PSX, 10:9 for GB, GBC and GG, and 3:2 for GBA, by the name of the ROM folder in any case.
@@ -237,6 +251,7 @@ Only the description scrolls. Without the file Game Info is as before.
 
 Right in Game Info opens a fullscreen gallery of the game's media, when it has any, and only the gallery: without gallery items Right does nothing there, and Select opens the [media menu](#media-menu-maps-and-manuals) for its other media.
 With `right_shortcut` `false` under `gallery` in [`game-menu.json`](#game-list-context-menus), Right does nothing there, and the media menu still offers the gallery.
+With `direct_from_list` `true` there, Right in a game list, Favorites, Recents or Search results opens the gallery at once; a game without gallery items opens Game Info, as before. B, or Left on the first item, goes back to the list, and the held Right that opened it moves nothing until it is pressed again. Select's Game Info shows Game Info, and B there goes back to the list.
 In the gallery, Right shows the next item, and on the last one does nothing, and Left the previous one; Left on the first item goes back to Game Info, as B does from any item, when Right opened the gallery. Opened from the media menu, it stops at both ends, and B goes back.
 A video starts once it has been shown for 100 ms, so moving past it with Right or Left starts nothing. On a video, A pauses it (a pause sign shows at the bottom left) and plays it on, and L and R jump about 5 seconds back and forward; paused, it stays paused there.
 A jump lands on a keyframe, a picture the video can start from, and shows it at once: forward the first one at least 5 seconds on, back the last one at least 5 seconds back, so it can go further than 5 seconds; past the last one the video starts again.
@@ -292,8 +307,8 @@ R2 shows the map at its own size, up to 2000 pixels a side, where the D-pad move
 
 The walkthrough is `media/manuals/Game.txt`, UTF-8 (other bytes show as `?`), of which the first 2 MiB are read. It shows in the theme's Game Info font, wrapped at words, with the number of its top line at the bottom left: Up and Down move a line, L and R 15 lines, L2 and R2 75.
 A searches it: the keyboard opens with the last search, and its OK looks for that text from the page shown, A to Z in any case, going round from the start. The line found goes to the top, every match on the page marked; Start finds the next one. When there is none, `Not found` shows for 2 seconds in place of the line number.
-The manual is `media/manuals/Game.pdf`, opened in Onion's PDF reader, Green (`.tmp_update/bin/green/green`, with its libraries in `.tmp_update/lib/parasyte`), which MainUI does not install. While Green shows it MainUI hands over the screen and sound, and takes them back after; B in Green closes it. Without Green the menu says so.
-Back from Green, the menu is over the map, save picture or gallery picture it was opened from, as before. A gallery video is not kept while Green runs: the menu is then over black, and the video starts again from its beginning when the menu closes.
+The manual is `media/manuals/Game.pdf`, opened in Onion's PDF reader, Green (`.tmp_update/bin/green/green`, with its libraries in `.tmp_update/lib/parasyte`), which MainUI does not install. While Green shows it MainUI hands over the screen and sound, and takes them back after; Menu in RedOnion Green closes it (B there rotates the page). Without Green the menu says so.
+A gallery video is not kept while Green runs, so it starts again from its beginning.
 As for the gallery, the folder and file names match in any case on the SD card's FAT, and must be as above elsewhere.
 
 ### Saved Games

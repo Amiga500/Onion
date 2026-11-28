@@ -90,11 +90,13 @@ static void clear_carousel(MainUIMenuView *view)
         view->carousel[i] = (MainUICarouselSlot){.index = -1};
         view->carousel_visible[i] = -1;
     }
-    if (view->carousel_tile) {
-        SDL_FreeSurface(view->carousel_tile);
+    for (int i = 0; i < 2; i++) {
+        if (view->carousel_tile[i]) {
+            SDL_FreeSurface(view->carousel_tile[i]);
+        }
+        view->carousel_tile[i] = NULL;
+        view->carousel_tile_source[i] = NULL;
     }
-    view->carousel_tile = NULL;
-    view->carousel_tile_source = NULL;
     view->carousel_clock = 0;
     view->carousel_revealed = false;
     view->carousel_catalog = NULL;
@@ -123,7 +125,7 @@ size_t mainui_menu_view_bytes(const MainUIMenuView *view)
             bytes += surface_bytes(view->console_icons[i][1]);
         }
     }
-    bytes += surface_bytes(view->carousel_tile);
+    bytes += surface_bytes(view->carousel_tile[0]) + surface_bytes(view->carousel_tile[1]);
     for (int i = 0; i < MAINUI_CAROUSEL_CACHE_SIZE; i++) {
         bytes += surface_bytes(view->carousel_cache[i].icon) +
                  surface_bytes(view->carousel_cache[i].label) +
@@ -278,15 +280,38 @@ void mainui_menu_view_open(MainUIMenuView *view, MainUITheme *theme)
 {
     *view = (MainUIMenuView){.theme = theme, .cached_start = -1, .slid_to = -1};
     clear_carousel(view);
-    for (int i = 0; i < MAINUI_MENU_SECTIONS; i++) {
-        for (int selected = 0; selected < 2; selected++) {
-            char name[80];
-            snprintf(name, sizeof name, "skin/ic-%s-%c.png", mainui_menu_icon(i),
-                     selected ? 'f' : 'n');
-            view->home_icons[i][selected] = keep_icon(mainui_menu_view_bytes(view),
-                                                      mainui_theme_image(theme, name), 0, 0, name);
-        }
+}
+
+/* A section's home icon, normal or selected, decoded the first time the home
+ * page draws it. All twelve were decoded before the first frame, about half
+ * of the pictures MainUI reads at start, and a start back from a game shows
+ * a list and none of them. */
+static SDL_Surface *home_icon(MainUIMenuView *view, int section, int selected)
+{
+    if (view->home_icons_tried[section][selected]) {
+        return view->home_icons[section][selected];
     }
+    view->home_icons_tried[section][selected] = true;
+    char name[80];
+    snprintf(name, sizeof name, "skin/ic-%s-%c.png", mainui_menu_icon(section),
+             selected ? 'f' : 'n');
+    SDL_Surface *icon = mainui_theme_image(view->theme, name);
+    /* Decoded first, the home icons had their room in the budget before any
+     * console icon, and keep it: a console page's icons, then the carousel's
+     * artwork kept for the next visit, make way, and are decoded again within
+     * what is left when they are next shown. Neither is on the home screen.
+     * Clearing the carousel waits for its worker and drops the shown slots'
+     * borrowed surfaces with it. What does not fit then would not beside the
+     * other home icons, which stay, so it is not looked for again. */
+    if (icon && over_budget(mainui_menu_view_bytes(view), surface_bytes(icon))) {
+        clear_consoles(view);
+        view->cached_start = -1;
+    }
+    if (icon && over_budget(mainui_menu_view_bytes(view), surface_bytes(icon))) {
+        clear_carousel(view);
+    }
+    view->home_icons[section][selected] = keep_icon(mainui_menu_view_bytes(view), icon, 0, 0, name);
+    return view->home_icons[section][selected];
 }
 
 void mainui_menu_view_close(MainUIMenuView *view)
@@ -364,7 +389,7 @@ void mainui_menu_draw_home(MainUIMenuView *view, SDL_Surface *screen, const Main
     for (int i = position->start; i <= position->end; i++) {
         int selected = i == position->selected;
         int x = 10 + (i - position->start) * width;
-        SDL_Surface *icon = view->home_icons[menu->sections[i]][selected];
+        SDL_Surface *icon = home_icon(view, menu->sections[i], selected);
         if (icon) {
             blit(screen, icon, x + (width - icon->w) / 2, 60 + (360 - icon->h) / 2 - 10);
         }
@@ -631,17 +656,23 @@ static bool carousel_job(MainUIMenuView *view, MainUICatalog *catalog,
     memset(job, 0, sizeof *job);
     bool expert = !strcmp(catalog->pages[0].title, "Expert");
     job->height = height;
+    job->size = console->scale;
     job->scale = console->scale_unselected;
     job->opacity = console->opacity_unselected;
     job->crop_width = expert ? 192 : 0;
     job->crop_height = expert ? 72 : 0;
-    mainui_console_thumb(job->thumb, console->thumbs, entry);
+    job->thumb_count =
+        mainui_console_thumbs(job->thumbs, view->theme->consoles, console->thumbs, entry);
     snprintf(job->icon, sizeof job->icon, "%s", entry->icon ? entry->icon : "");
     snprintf(job->selected, sizeof job->selected, "%s",
              entry->icon_selected ? entry->icon_selected : "");
     snprintf(job->fallback, sizeof job->fallback, "%s", view->theme->fallback);
     uint64_t hash = UINT64_C(14695981039346656037);
-    hash = hash_string(hash, job->thumb);
+    /* The pictures' paths name the theme's folder: another theme's are
+     * other pictures. */
+    for (int i = 0; i < job->thumb_count; i++) {
+        hash = hash_string(hash, job->thumbs[i]);
+    }
     hash = hash_string(hash, job->icon);
     hash = hash_string(hash, job->selected);
     hash = hash_string(hash, job->fallback);
@@ -650,6 +681,7 @@ static bool carousel_job(MainUIMenuView *view, MainUICatalog *catalog,
     hash = hash_string(hash, entry->label);
     hash = hash_string(hash, expert ? "expert" : "games");
     hash = (hash ^ (unsigned int)job->height) * UINT64_C(1099511628211);
+    hash = (hash ^ (unsigned int)job->size) * UINT64_C(1099511628211);
     hash = (hash ^ (unsigned int)job->scale) * UINT64_C(1099511628211);
     hash = (hash ^ (unsigned int)job->opacity) * UINT64_C(1099511628211);
     job->key = hash ? hash : 1;
@@ -1028,24 +1060,58 @@ static SDL_Surface *shown(const MainUICarouselSlot *slot, bool big)
                          : slot->icon;
 }
 
-/* The neighbours' tile at scale percent, scaled once and kept while the
- * theme's tile and the scale stay; the tile itself where it cannot be. */
-static SDL_Surface *small_tile(MainUIMenuView *view, SDL_Surface *tile, int scale)
+/* A tile at scale percent, scaled once into slot (0 the neighbours', 1 the
+ * selected's) and kept while the theme's tile and the scale stay; the tile
+ * itself at 100 or where it cannot be, also where the copy would not fit in
+ * the menu's budget beside what is held without the old one. */
+static SDL_Surface *scaled_tile(MainUIMenuView *view, SDL_Surface *tile, int scale, int slot)
 {
     if (!tile || scale >= 100) {
         return tile;
     }
-    if (view->carousel_tile_source != tile || view->carousel_tile_scale != scale) {
-        if (view->carousel_tile) {
-            SDL_FreeSurface(view->carousel_tile);
+    if (view->carousel_tile_source[slot] != tile || view->carousel_tile_scale[slot] != scale) {
+        if (view->carousel_tile[slot]) {
+            SDL_FreeSurface(view->carousel_tile[slot]);
+            view->carousel_tile[slot] = NULL;
         }
+        view->carousel_tile_source[slot] = tile;
+        view->carousel_tile_scale[slot] = scale;
         int width = tile->w * scale / 100, height = tile->h * scale / 100;
-        view->carousel_tile =
-            mainui_image_fit(tile, width > 0 ? width : 1, height > 0 ? height : 1);
-        view->carousel_tile_source = tile;
-        view->carousel_tile_scale = scale;
+        width = width > 0 ? width : 1;
+        height = height > 0 ? height : 1;
+        size_t retained = mainui_menu_view_bytes(view);
+        if (over_budget(retained, (size_t)width * (size_t)height * 4)) {
+            report_budget("a carousel tile");
+            return tile;
+        }
+        SDL_Surface *copy = mainui_image_fit(tile, width, height);
+        if (copy && over_budget(retained, surface_bytes(copy))) {
+            report_budget("a carousel tile");
+            SDL_FreeSurface(copy);
+            copy = NULL;
+        }
+        view->carousel_tile[slot] = copy;
     }
-    return view->carousel_tile ? view->carousel_tile : tile;
+    return view->carousel_tile[slot] ? view->carousel_tile[slot] : tile;
+}
+
+/* The selected theme icon's cell at scale below 100: where its tile (or
+ * the cell, when that is lower) ends beneath its middle, as drawn. */
+static int scaled_cell_bottom(MainUIMenuView *view, const MainUIConsoleView *console,
+                              CarouselCell cell, bool expert, int cell_centre)
+{
+    int scale = console->scale;
+    int cell_h = cell.height * scale / 100;
+    int top = cell_centre - cell_h / 2, bottom = top + cell_h;
+    SDL_Surface *tile = console->selection == MAINUI_CONSOLE_SELECTION_NONE ? NULL
+                        : expert ? view->theme->expert_selection
+                                 : view->theme->tiles[1];
+    tile = scaled_tile(view, tile, scale, 1);
+    if (tile) {
+        int ty = top + (cell_h - tile->h) / 2 + 2 * scale / 100;
+        bottom = ty + tile->h > bottom ? ty + tile->h : bottom;
+    }
+    return bottom;
 }
 
 bool mainui_menu_carousel_sliding(const MainUIMenuView *view)
@@ -1073,6 +1139,15 @@ void mainui_menu_draw_carousel(MainUIMenuView *view, SDL_Surface *screen, MainUI
         cell_centre -= over > 0 ? over : 0;
     }
     cell_centre += console->offset_y;
+    /* Smaller, a theme icon's cell has its name and count beneath it: with
+     * the offset, they must still fit above the footer, so the row goes up
+     * as far as they need. */
+    int lines = (!console->hide_labels && !text_hidden) + (!console->hide_count && !text_hidden);
+    if (console->scale < 100 && lines && font) {
+        int over = scaled_cell_bottom(view, console, cell, expert, cell_centre) + 4 +
+                   lines * TTF_FontHeight(font) - 416;
+        cell_centre -= over > 0 ? over : 0;
+    }
     frame(theme, screen,
           expert ? mainui_menu_label(MAINUI_MENU_EXPERT) : mainui_menu_label(MAINUI_MENU_GAMES),
           position->total ? position->selected + 1 : 0, position->total);
@@ -1109,7 +1184,9 @@ void mainui_menu_draw_carousel(MainUIMenuView *view, SDL_Surface *screen, MainUI
         view->carousel_snap = false;
         view->slid_from = view->slid_to;
         view->slid_to = position->selected;
-        view->slide_start = now;
+        /* From when its consoles are ready: a slow first read of a game
+         * count, or a cover loaded here, must not use up the slide. */
+        view->slide_start = now + slot_elapsed;
         view->from_count = view->drawn_count;
         memcpy(view->from_index, view->drawn_index, sizeof view->from_index);
         memcpy(view->from_x, view->drawn_x, sizeof view->from_x);
@@ -1118,7 +1195,9 @@ void mainui_menu_draw_carousel(MainUIMenuView *view, SDL_Surface *screen, MainUI
      * one before, then the new one from halfway. */
     int progress = 1000;
     if (view->sliding) {
-        Uint32 elapsed = pinned >= 0 ? (Uint32)pinned : now - view->slide_start;
+        /* The frame that starts a late slide draws it at its start. */
+        Sint32 since = pinned >= 0 ? pinned : (Sint32)(now - view->slide_start);
+        Uint32 elapsed = since > 0 ? (Uint32)since : 0;
         if (elapsed >= (Uint32)console->duration_ms) {
             view->sliding = false;
         }
@@ -1150,12 +1229,15 @@ void mainui_menu_draw_carousel(MainUIMenuView *view, SDL_Surface *screen, MainUI
      * middle, the others out from it by their own widths. Cells side by side
      * as in the grid, which spaces them itself; the gap beside a thumbnail. */
     int middle[MAINUI_CAROUSEL_SLOTS], width[MAINUI_CAROUSEL_SLOTS];
+    /* A theme icon's cell: the selected's at scale, a neighbour's at
+     * scale_unselected of that, as the worker scaled their pictures. */
+    int neighbour = console->scale * console->scale_unselected / 100;
     for (int k = 0; k < MAINUI_CAROUSEL_SLOTS; k++) {
         MainUICarouselSlot *slot = &view->carousel[k];
         SDL_Surface *icon = shown(slot, k == CENTRE_SLOT);
         width[k] = slot->thumb        ? icon ? icon->w : 120
-                   : k == CENTRE_SLOT ? cell.width
-                                      : cell.width * console->scale_unselected / 100;
+                   : k == CENTRE_SLOT ? cell.width * console->scale / 100
+                                      : cell.width * neighbour / 100;
     }
     middle[CENTRE_SLOT] = 320;
     for (int k = CENTRE_SLOT + 1; k < MAINUI_CAROUSEL_SLOTS; k++) {
@@ -1233,14 +1315,14 @@ void mainui_menu_draw_carousel(MainUIMenuView *view, SDL_Surface *screen, MainUI
             continue;
         }
         /* A cell of the grid: its tile (Games) or selection mark (Expert)
-         * and the icon, a neighbour's both at scale_unselected. */
-        int scale = selected ? 100 : console->scale_unselected;
+         * and the icon, the selected's at scale, a neighbour's smaller. */
+        int scale = selected ? console->scale : neighbour;
         int cell_w = cell.width * scale / 100, cell_h = cell.height * scale / 100;
         int left = x - cell_w / 2, top = cell_centre - cell_h / 2;
         SDL_Surface *tile = console->selection == MAINUI_CONSOLE_SELECTION_NONE ? NULL
                             : expert ? (selected ? theme->expert_selection : NULL)
                                      : theme->tiles[selected];
-        tile = selected ? tile : small_tile(view, tile, scale);
+        tile = scaled_tile(view, tile, scale, selected);
         if (tile) {
             int nudge = 2 * scale / 100;
             blit(screen, tile, left + (cell_w - tile->w) / 2 + nudge,
@@ -1269,16 +1351,27 @@ void mainui_menu_draw_carousel(MainUIMenuView *view, SDL_Surface *screen, MainUI
         }
     }
     else if (current->index == big) {
+        int scale = console->scale;
         int left = 320 - cell.width / 2, top = cell_centre - cell.height / 2;
         int bottom = top + cell.height;
-        SDL_Surface *tile = console->selection == MAINUI_CONSOLE_SELECTION_NONE ? NULL
-                            : expert ? theme->expert_selection
-                                     : theme->tiles[1];
-        if (tile) {
-            int ty = top + (cell.height - tile->h) / 2 + 2;
-            bottom = ty + tile->h > bottom ? ty + tile->h : bottom;
+        if (scale < 100) {
+            bottom = scaled_cell_bottom(view, console, cell, expert, cell_centre);
         }
-        if (current->label) {
+        else {
+            SDL_Surface *tile = console->selection == MAINUI_CONSOLE_SELECTION_NONE ? NULL
+                                : expert ? theme->expert_selection
+                                         : theme->tiles[1];
+            if (tile) {
+                int ty = top + (cell.height - tile->h) / 2 + 2;
+                bottom = ty + tile->h > bottom ? ty + tile->h : bottom;
+            }
+        }
+        if (scale < 100) {
+            /* A smaller cell has no room for the name, which keeps its size:
+             * it goes beneath, with the count, as a thumbnail's do. */
+            beneath(screen, current, 320, bottom + 4);
+        }
+        else if (current->label) {
             /* As the grid places names, Expert's 1 px lower. */
             int label_y = top + cell.height - cell.label_offset + (18 - current->label->h) / 2 +
                           (expert ? 1 : 0);
@@ -1288,7 +1381,7 @@ void mainui_menu_draw_carousel(MainUIMenuView *view, SDL_Surface *screen, MainUI
             blit(screen, current->label, 320 - current->label->w / 2, label_y);
             SDL_SetClipRect(screen, &band);
         }
-        if (current->count) {
+        if (scale >= 100 && current->count) {
             MainUICarouselSlot count_only = {.count = current->count};
             beneath(screen, &count_only, 320, bottom + 4);
         }

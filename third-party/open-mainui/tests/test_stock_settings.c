@@ -8,10 +8,44 @@
 #ifdef NDEBUG
 #undef NDEBUG
 #endif
+#include "platform/files.h"
+#include "ui/theme.h"
+#include <SDL/SDL_ttf.h>
 #include <assert.h>
+#include <errno.h>
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
+#include <sys/wait.h>
+#include <time.h>
+#include <unistd.h>
+
+/* A process, such as keymon, holding system.json's lock for ms. */
+static pid_t hold_system_lock(const char *sd, int ms)
+{
+    int ready[2];
+    assert(pipe(ready) == 0);
+    pid_t child = fork();
+    assert(child >= 0);
+    if (!child) {
+        char path[4096];
+        snprintf(path, sizeof path, "%s/system.json", sd);
+        char held = mainui_file_lock(path) != NULL;
+        if (write(ready[1], &held, 1) != 1) {
+            _exit(1);
+        }
+        const struct timespec pause = {ms / 1000, (ms % 1000) * 1000000L};
+        nanosleep(&pause, NULL);
+        _exit(0); /* the lock goes with the process */
+    }
+    close(ready[1]);
+    char held = 0;
+    assert(read(ready[0], &held, 1) == 1 && held);
+    close(ready[0]);
+    return child;
+}
 
 static int saved(const char *sd, const char *key)
 {
@@ -172,7 +206,7 @@ static struct {
     const char *keys[4];
     int values[4];
     const char *fail, *move_away, *external_key;
-    int fail_after, external_value;
+    int fail_after, external_value, gets;
     bool moved;
     char sd[4096], away[4200];
 } fake = {.keys = {"brightness", "lumination", "hue", "contrast"}};
@@ -190,6 +224,7 @@ static int fake_slot(const char *key)
 static bool fake_get(void *context, const char *key, int *value)
 {
     (void)context;
+    fake.gets++;
     int slot = fake_slot(key);
     if (slot >= 0) {
         *value = fake.values[slot];
@@ -317,11 +352,35 @@ static int monitor(const char *config, const char *sd)
     MainUISettingsPage page;
     mainui_settings_page_open(&page, SET_DISPLAY, sd, NULL);
     assert(page.values[1] == 3 && page.values[0] == 5 && page.values[3] == 10);
+    /* About, opened by its worker thread, needs none of them: keymon's
+     * memory is left to the UI thread. */
+    int gets = fake.gets;
+    mainui_settings_page_open(&page, SET_ABOUT, sd, NULL);
+    assert(fake.gets == gets);
     assert(!mainui_system_live_value(sd, "other", &value));
     /* And a successful patch changes all of them. */
     assert(mainui_system_patch_result(sd, display) == MAINUI_SETTINGS_SAVED);
     assert(fake.values[1] == 6 && fake.values[2] == 11 && fake.values[3] == 12 &&
            saved(sd, "hue") == 11);
+    cJSON_Delete(display);
+    /* keymon holds system.json's lock while it reads the file: a save waits
+     * up to 300 ms for it, so a quick run of Display changes is not refused,
+     * and gives up after that. */
+    display = cJSON_Parse("{\"lumination\":7}");
+    pid_t holder = hold_system_lock(sd, 100);
+    assert(mainui_system_patch_result(sd, display) == MAINUI_SETTINGS_SAVED);
+    assert(waitpid(holder, NULL, 0) == holder && saved(sd, "lumination") == 7);
+    cJSON_Delete(display);
+    display = cJSON_Parse("{\"lumination\":8}");
+    holder = hold_system_lock(sd, 5000);
+    struct timespec start, end;
+    clock_gettime(CLOCK_MONOTONIC, &start);
+    assert(mainui_system_patch_result(sd, display) == MAINUI_SETTINGS_NOT_SAVED);
+    clock_gettime(CLOCK_MONOTONIC, &end);
+    long waited = (end.tv_sec - start.tv_sec) * 1000 + (end.tv_nsec - start.tv_nsec) / 1000000;
+    assert(waited >= 280 && waited < 1500 && saved(sd, "lumination") == 7);
+    kill(holder, SIGKILL);
+    assert(waitpid(holder, NULL, 0) == holder);
     cJSON_Delete(display);
     mainui_system_set_monitor(NULL);
     puts("A failed settings save puts keymon's live values back, or says it could not");
@@ -343,7 +402,111 @@ static int defaults(const char *config, const char *sd)
         assert(settings.values[SET_BRIGHTNESS] == 7 && settings.values[SET_SOUND] == 8 &&
                settings.values[SET_SLEEP] == 0);
     }
+    /* Display's Colors without a usable lumination: 10 on the Mini+ (354)
+     * and Mini Flip (285), 7 on the Mini (283) and an unknown model; hue,
+     * saturation and contrast 10 on all. A saved lumination is kept. */
+    char runtime[4096], model_path[4200];
+    snprintf(runtime, sizeof runtime, "%s/runtime", sd);
+    assert(!mkdir(runtime, 0755) || errno == EEXIST);
+    snprintf(model_path, sizeof model_path, "%s/deviceModel", runtime);
+    const char *systems[] = {"{}\n", "{\"lumination\":21}\n", "{\"lumination\":7}\n"};
+
+    const struct {
+        const char *model;
+        int lumination[3];
+    } models[] = {{"283", {7, 7, 7}}, {"354", {10, 10, 7}}, {"285", {10, 10, 7}}, {"", {7, 7, 7}}};
+
+    for (size_t m = 0; m < sizeof models / sizeof *models; m++) {
+        FILE *file = fopen(model_path, "wb");
+        assert(file && fputs(models[m].model, file) >= 0 && fclose(file) == 0);
+        for (int i = 0; i < 3; i++) {
+            file = fopen(path, "wb");
+            assert(file && fputs(systems[i], file) >= 0 && fclose(file) == 0);
+            MainUISettingsPage page;
+            mainui_settings_page_open(&page, SET_DISPLAY, sd, runtime);
+            assert(page.values[0] == models[m].lumination[i] && page.values[1] == 10 &&
+                   page.values[2] == 10 && page.values[3] == 10);
+        }
+    }
     puts("Missing Settings values show stock's defaults");
+    return 0;
+}
+
+/* A one-colour 4x4 image at <directory>/skin/<name>. */
+static void icon(const char *directory, const char *name, Uint32 colour)
+{
+    char path[4200];
+    snprintf(path, sizeof path, "%s/skin", directory);
+    assert(!mkdir(directory, 0755) || errno == EEXIST);
+    assert(!mkdir(path, 0755) || errno == EEXIST);
+    snprintf(path, sizeof path, "%s/skin/%s", directory, name);
+    SDL_Surface *surface = SDL_CreateRGBSurface(SDL_SWSURFACE, 4, 4, 32, 0xff0000, 0xff00, 0xff, 0);
+    assert(surface && !SDL_FillRect(surface, NULL, colour) && !SDL_SaveBMP(surface, path));
+    SDL_FreeSurface(surface);
+}
+
+static Uint32 colour_of(SDL_Surface *surface)
+{
+    assert(surface);
+    SDL_Surface *copy = SDL_CreateRGBSurface(SDL_SWSURFACE, 1, 1, 32, 0xff0000, 0xff00, 0xff, 0);
+    SDL_Rect one = {1, 1, 1, 1};
+    assert(copy && !SDL_BlitSurface(surface, &one, copy, NULL));
+    Uint32 pixel = *(Uint32 *)copy->pixels & 0xffffff;
+    SDL_FreeSurface(copy);
+    return pixel;
+}
+
+/* Sleep timer's icon: the active theme's icon-sleep-48.png, else its About
+ * device icon, so a theme keeps one look; only then the built-in theme's,
+ * the same way. About device keeps its own. In work, base-0 to base-3 are
+ * the built-in theme's files without its skin folder (the case's). */
+static int icons(const char *work)
+{
+    assert(SDL_Init(0) == 0 && TTF_Init() == 0);
+
+    enum {
+        SLEEP = 0xff0000,
+        INFO = 0x00ff00,
+        BASE_SLEEP = 0x0000ff,
+        BASE_INFO = 0xffff00
+    };
+
+    static const struct {
+        bool sleep, info, base_sleep;
+        Uint32 expected;
+    } cases[] = {{true, true, true, SLEEP},
+                 {false, true, true, INFO},
+                 {false, false, true, BASE_SLEEP},
+                 {false, false, false, BASE_INFO}};
+
+    MainUIConfig config;
+    mainui_config_parse(&config, NULL, NULL, NULL, NULL);
+    for (size_t i = 0; i < sizeof cases / sizeof *cases; i++) {
+        char active[4096], base[4096];
+        snprintf(active, sizeof active, "%s/active-%zu", work, i);
+        snprintf(base, sizeof base, "%s/base-%zu", work, i);
+        icon(base, "icon-device-info-48.png", BASE_INFO);
+        if (cases[i].base_sleep) {
+            icon(base, "icon-sleep-48.png", BASE_SLEEP);
+        }
+        assert(!mkdir(active, 0755) || errno == EEXIST);
+        if (cases[i].sleep) {
+            icon(active, "icon-sleep-48.png", SLEEP);
+        }
+        if (cases[i].info) {
+            icon(active, "icon-device-info-48.png", INFO);
+        }
+        static MainUITheme theme;
+        assert(mainui_theme_open(&theme, active, base, &config));
+        const MainUISettingsArtwork *art = mainui_theme_settings_artwork(&theme);
+        assert(colour_of(art->icons[SET_SLEEP]) == cases[i].expected);
+        assert(colour_of(art->icons[SET_ABOUT]) == (cases[i].info ? INFO : BASE_INFO));
+        assert(art->icons[SET_SLEEP] != art->icons[SET_ABOUT]);
+        mainui_theme_close(&theme);
+    }
+    TTF_Quit();
+    SDL_Quit();
+    puts("Sleep timer's own icon, else its theme's About device icon");
     return 0;
 }
 
@@ -358,6 +521,9 @@ int main(int argc, char **argv)
     }
     if (argc == 4 && !strcmp(argv[3], "damaged")) {
         return damaged(argv[2]);
+    }
+    if (argc == 4 && !strcmp(argv[3], "icons")) {
+        return icons(argv[2]);
     }
     if (argc == 4 && !strcmp(argv[3], "defaults")) {
         return defaults(argv[1], argv[2]);

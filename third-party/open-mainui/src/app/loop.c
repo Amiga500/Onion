@@ -47,15 +47,18 @@ static void wifi_join_check(MainUIApp *ui)
         return;
     }
     if (!page->open || page->kind != SET_WIFI || !page->wifi) {
+        /* Not known to have failed: choosing it again connects as before. */
+        if (!ui->wifi_join_failed && !strcmp(page->retry_ssid, ui->wifi_join_ssid)) {
+            page->retry_ssid[0] = 0;
+        }
         ui->wifi_join_watch = false;
         return;
     }
     if (ui->wifi_join_fresh && ui->device_status.wifi == 1 &&
         !strcmp(ui->device_status.ssid, ui->wifi_join_ssid)) {
-        if (ui->wifi_join_failed && page->message_held) {
-            page->message[0] = 0;
-            page->message_held = false;
-        }
+        /* Stock's "Connected", until the next button press. */
+        snprintf(page->message, sizeof page->message, "%s", mainui_translate(147, "Connected"));
+        page->message_held = true;
         if (!strcmp(page->retry_ssid, ui->wifi_join_ssid)) {
             page->retry_ssid[0] = 0;
         }
@@ -72,6 +75,32 @@ static void wifi_join_check(MainUIApp *ui)
     }
 }
 
+/* The Wi-Fi page says "Connecting..." for as long as a connection is under
+ * way: its job, queued or running, then the wait for the network to be
+ * joined. The connection's state decides, so a job that ends or a button
+ * that clears the message does not take it away. Joined, failed or left,
+ * the message is the one set there. */
+static void wifi_connecting_message(MainUIApp *ui)
+{
+    MainUISettingsPage *page = &ui->settings_page;
+    if (!ui->wifi_connecting) {
+        return;
+    }
+    const MainUIDeviceJob *job = &ui->device_job;
+    bool running = job->thread && (job->operation == 3 || job->operation == 7 ||
+                                   job->queued_operation == 3 || job->queued_operation == 7);
+    bool waiting = ui->wifi_join_watch && !ui->wifi_join_failed;
+    if (!(running || waiting) || !page->open || page->kind != SET_WIFI || !page->wifi) {
+        ui->wifi_connecting = false;
+        if (!strcmp(page->message, MAINUI_WIFI_CONNECTING)) {
+            page->message[0] = 0;
+        }
+        return;
+    }
+    snprintf(page->message, sizeof page->message, "%s", MAINUI_WIFI_CONNECTING);
+    page->message_held = false;
+}
+
 bool mainui_poll_jobs(MainUIApp *ui)
 {
     mainui_about_update(&ui->about_job, &ui->settings_page);
@@ -86,15 +115,17 @@ bool mainui_poll_jobs(MainUIApp *ui)
         ui->next_wifi_scan = SDL_GetTicks();
     }
     ui->wifi_was_visible = wifi_visible;
+    bool resumed = false, quit = false;
+    if (ui->signals) {
+        mainui_device_signals_take(&resumed, &quit);
+    }
+    if (quit) {
+        ui->running = false;
+        ui->stopped = true;
+        return false;
+    }
     if (ui->device_enabled) {
-        bool resumed = false, quit = false, status_ready = false;
-        if (ui->real_device) {
-            mainui_device_signals_take(&resumed, &quit);
-        }
-        if (quit) {
-            ui->running = false;
-            return false;
-        }
+        bool status_ready = false;
         if (ui->device_job.thread) {
             int completed = mainui_device_job_take(&ui->device_job);
             int operation = ui->device_job.operation;
@@ -137,13 +168,17 @@ bool mainui_poll_jobs(MainUIApp *ui)
                                  : mainui_translate(154, WIFI_FAILED));
                     ui->settings_page.message_held = true;
                 }
-                /* The password is only checked as the network is joined. */
+                /* The password is only checked as the network is joined.
+                 * Meanwhile choosing that network again asks for its
+                 * password: a new attempt replaces this one. */
                 if (completed && (operation == 3 || operation == 7)) {
                     snprintf(ui->wifi_join_ssid, sizeof ui->wifi_join_ssid, "%s",
                              ui->device_job.ssid);
                     ui->wifi_join_until = SDL_GetTicks() + WIFI_JOIN_MS;
                     ui->wifi_join_watch = true;
                     ui->wifi_join_failed = ui->wifi_join_fresh = false;
+                    snprintf(ui->settings_page.retry_ssid, sizeof ui->settings_page.retry_ssid,
+                             "%s", ui->device_job.ssid);
                 }
                 if (completed && operation == 4) {
                     mainui_settings_page_scan_results(&ui->settings_page,
@@ -154,7 +189,11 @@ bool mainui_poll_jobs(MainUIApp *ui)
                 }
             }
         }
+        /* No scan while a keyboard is open or a connection is under way:
+         * one job runs at a time, and the status refreshes that tell the
+         * network was joined need it. */
         if (wifi_visible && ui->settings_page.wifi && !ui->device_job.thread &&
+            !ui->name_input.open && !ui->wifi_connecting &&
             (Sint32)(SDL_GetTicks() - ui->next_wifi_scan) >= 0) {
             if (mainui_device_job_start(&ui->device_job, &ui->device_adapter, 4, NULL, NULL)) {
                 ui->next_wifi_scan = SDL_GetTicks() + 5500;
@@ -194,6 +233,8 @@ bool mainui_poll_jobs(MainUIApp *ui)
                 /* As on focus loss: a release after sleep is no press. */
                 ui->x_armed = ui->y_armed = ui->select_armed = ui->start_armed = false;
                 ui->select_brightness = false;
+                ui->menu_down = ui->menu_combo = false;
+                memset(ui->menu_combo_keys, 0, sizeof ui->menu_combo_keys);
                 SDL_EnableKeyRepeat(0, 0);
                 SDL_Event stale[16];
                 for (int drained = 0; drained < 256; drained += 16) {
@@ -275,6 +316,7 @@ bool mainui_poll_jobs(MainUIApp *ui)
         }
         wifi_join_check(ui);
     }
+    wifi_connecting_message(ui);
     return true;
 }
 
@@ -307,6 +349,9 @@ bool mainui_reap_jobs(MainUIApp *ui)
         MainUISearch found = {0};
         MainUIJobResult result = mainui_catalog_job_take(&ui->catalog_job, ui->catalog_generation,
                                                          &completed, &found, ui->message_body);
+        /* Started again where it was: the remembered console, found, has
+         * its ROM list opened next (startup.c). */
+        bool enter_console = false;
         if (result == JOB_READY && kind == JOB_SEARCH) {
             if (completed.catalog) {
                 MainUICatalog **target =
@@ -379,10 +424,18 @@ bool mainui_reap_jobs(MainUIApp *ui)
                             remembered ? mainui_console_position_identity(entry) : entry->config;
                         if (config && !strcmp(config, previous)) {
                             row = i;
+                            /* A console gone leaves its section's grid. */
+                            enter_console = remembered && ui->restore_rom_list;
                             break;
                         }
                     }
                     mainui_browser_grid_restore(ui->catalog, &ui->view, row < 0 ? 0 : row);
+                }
+                /* Opened again where it was: at the first entry, not at the
+                 * place romwinidx.json keeps for the list. */
+                if (kind == JOB_ENTER && ui->restore_first_entry && ui->catalog->depth) {
+                    mainui_viewport_restore(&ui->view, mainui_browser_count(ui->catalog),
+                                            ui->config.rows, 0, 0, ui->config.rows - 1);
                 }
                 if (expert) {
                     ui->expert_view = ui->view;
@@ -438,6 +491,10 @@ bool mainui_reap_jobs(MainUIApp *ui)
         }
         if (result != JOB_WAITING) {
             ui->preview_sync_once = true;
+            /* Consoles' game counts, read before a refresh, are read again:
+             * the list's, and the carousel's with its names. */
+            ui->console_games_catalog = NULL;
+            ui->menu_view.carousel_catalog = NULL;
             ui->selected_at = SDL_GetTicks();
             ui->cached_start = -1;
             ui->menu_view.cached_start = -1;
@@ -454,6 +511,13 @@ bool mainui_reap_jobs(MainUIApp *ui)
         }
         mainui_session_close(&completed);
         mainui_search_close(&found);
+        if (result != JOB_WAITING) {
+            /* Once: any other result (Back while it loads, say) ends it. */
+            ui->restore_rom_list = ui->restore_first_entry = false;
+        }
+        if (enter_console) {
+            ui->restore_first_entry = mainui_screen_enter_console(ui);
+        }
     }
     return true;
 }
@@ -683,6 +747,12 @@ bool mainui_wait_event(MainUIApp *ui, SDL_Event *event)
     }
     else if (paced) {
         paced_wait(ui, event);
+    }
+    else if (ui->input_script && !ui->snapshot && !ui->script_done) {
+        /* Told once, so a test knows when to stop it (--handoff-dir). */
+        ui->script_done = true;
+        fprintf(stderr, "[input] done\n");
+        event->type = SDL_USEREVENT;
     }
     else if (!ui->timer) {
         deadline_wait(ui, event, interval);

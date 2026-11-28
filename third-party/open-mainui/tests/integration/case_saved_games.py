@@ -32,6 +32,8 @@ HANDOFF = OUT / "handoff"
     ".retroarch/cores/test_libretro.so \"$1\"\n")
 (SD / "RetroArch/.retroarch/cores").mkdir(parents=True)
 (SD / "RetroArch/.retroarch/cores/test_libretro.info").write_text('corename = "Test Core"\n')
+CORE = SD / "RetroArch/.retroarch/cores/test_libretro.so"
+CORE.write_text("core")  # the launcher's core, installed
 ROMS = SD / "Roms/SFC"
 ROMS.mkdir(parents=True)
 LONG = "Gamma " + "with a title far too long for its row " * 3
@@ -61,7 +63,7 @@ def read(name):
 
 
 def shot(actions, menu=None, handoff=True, blocked=False, left=True, auto=True,
-         layout="overlay", system="SNES"):
+         layout="overlay", system="SNES", flag=None, occupied=False):
     """With left and auto, game-menu.json turns on Left's Saved Games and the
     Auto Save among them, both off by default; layout sets saved_games's
     layout: overlay for the checks of the full-screen pictures, None for the
@@ -79,6 +81,10 @@ def shot(actions, menu=None, handoff=True, blocked=False, left=True, auto=True,
     HANDOFF.mkdir()
     if blocked:  # the launch cannot be published
         (HANDOFF / "cmd_to_run.sh").mkdir()
+    if flag is not None:  # the pending launch's own flag
+        (HANDOFF / "force_auto_load_state").write_text(flag)
+    if occupied:  # a return left by an earlier launch, unreadable
+        (HANDOFF / "mainui-return.json").mkdir()
     command = [str(BUILD / "MainUI-dev"), "--sd-root", str(SD), "--theme", str(ONION_THEME),
                "--config-dir", str(CONFIG), "--system", system, "--input", actions,
                "--snapshot", str(OUT / "shot.bmp")]
@@ -272,44 +278,88 @@ shot("LLLA", {"saved_games": {"resume_mode": "swap"}})
 assert read("Alpha.state.auto") == "slot4" and read("Alpha.state4") == "auto"
 assert read("Alpha.state1") == "slot1" and read("Alpha.state.auto.mainui-backup") is None
 assert shot("LR", {"saved_games": {"resume_mode": "swap"}}) == listed  # Auto is at the right edge
-# Without a launch (no handoff folder) nothing changes, nor when the launch
-# fails after Auto was replaced: it is put back from the backup.
+# Without a launch (no handoff folder) nothing changes, nor with a launch
+# request already pending: known before any file changes, in every mode,
+# also Overwrite, which would have nothing to put back. An older Previous
+# Session stays, and so does the pending launch's own flag.
 states()
 shot("LLA", handoff=False)
 assert read("Alpha.state.auto") == "auto" and read("Alpha.state7") == "slot7"
 assert read("Alpha.state.auto.mainui-backup") is None
-for mode in ("backup", "swap"):
-    shot("LLLA", {"saved_games": {"resume_mode": mode}}, blocked=True)
+(STATES / "Alpha.state.auto.mainui-backup").write_text("previous")
+for mode in ("backup", "swap", "overwrite"):
+    shot("LLLA", {"saved_games": {"resume_mode": mode}}, blocked=True, flag="pending")
     assert read("Alpha.state.auto") == "auto" and read("Alpha.state4") == "slot4", mode
+    assert read("Alpha.state.auto.mainui-backup") == "previous", mode
     assert (STATES / "Alpha.state.auto.png").exists(), mode
-    assert not (HANDOFF / "force_auto_load_state").exists(), mode
+    assert (HANDOFF / "force_auto_load_state").read_text() == "pending", mode
     assert not list(STATES.glob("*.mainui-new")), mode
-assert read("Alpha.state.auto.mainui-backup") == "auto"
-# Overwrite has nothing to put back: Auto keeps the state.
-shot("LLLA", {"saved_games": {"resume_mode": "overwrite"}}, blocked=True)
-assert read("Alpha.state.auto") == "slot4" and read("Alpha.state4") == "slot4"
+# Nor with a return file of an earlier launch still there, unreadable, which
+# the launch must create anew: refused before anything changes, and kept.
+for mode in ("backup", "swap", "overwrite"):
+    shot("LLLA", {"saved_games": {"resume_mode": mode}}, occupied=True)
+    assert read("Alpha.state.auto") == "auto" and read("Alpha.state4") == "slot4", mode
+    assert read("Alpha.state.auto.mainui-backup") == "previous", mode
+    assert not (HANDOFF / "force_auto_load_state").exists(), mode
+    assert not (HANDOFF / "cmd_to_run.sh").exists(), mode
+    assert (HANDOFF / "mainui-return.json").is_dir(), mode
+# Nor for a game whose name the launch command cannot hold, a backtick
+# being legal on FAT: no second writer is needed for that refusal.
+TICK = "Delta`s Quest"
+(ROMS / (TICK + ".sfc")).write_bytes(b"rom")
+(ROMS / "SFC_cache6.db").unlink(missing_ok=True)  # listed afresh, with it
+(STATES / f"{TICK}.state.auto").write_text("auto")
+(STATES / f"{TICK}.state4").write_text("slot4")
+shot("DDLLA")  # Alpha, Beta, then the backtick's game: Auto, then 4
+assert read(f"{TICK}.state.auto") == "auto" and read(f"{TICK}.state4") == "slot4"
+assert read(f"{TICK}.state.auto.mainui-backup") is None
+assert not (HANDOFF / "force_auto_load_state").exists()
+assert read(f"{LONG}.state.auto") == "auto"  # not Gamma's either
+assert not (HANDOFF / "cmd_to_run.sh").exists()
+(ROMS / (TICK + ".sfc")).unlink()
+(ROMS / "SFC_cache6.db").unlink(missing_ok=True)
 # A file a refused rename left beside a target refuses the next resume.
 states()
 (STATES / "Alpha.state.auto.mainui-new").write_text("only copy")
 shot("LLLA")
 assert read("Alpha.state.auto") == "auto" and read("Alpha.state.auto.mainui-new") == "only copy"
 assert not (HANDOFF / "force_auto_load_state").exists()
+# An empty state, left by a save cut short, still listed with its old
+# picture: A changes nothing, in Overwrite and Backup alike, and does not
+# launch.
+for mode in ("overwrite", "backup"):
+    states()
+    (STATES / "Alpha.state4").write_bytes(b"")
+    shot("LLLA", {"saved_games": {"resume_mode": mode}})
+    assert read("Alpha.state.auto") == "auto" and read("Alpha.state4") == "", mode
+    assert read("Alpha.state.auto.mainui-backup") is None, mode
+    assert not (HANDOFF / "force_auto_load_state").exists(), mode
+    assert not (HANDOFF / "cmd_to_run.sh").exists(), mode
+    assert not list(STATES.glob("*.mainui-new")), mode
 # Without the emulator's launch script Onion could not start the game: a
 # core chosen for the game still finds its states, but A changes nothing.
 states()
 CONFIG_DIR = SD / "Roms/SFC/.game_config"
 CONFIG_DIR.mkdir(exist_ok=True)
 (CONFIG_DIR / "Alpha.cfg").write_text('core = "test_libretro"\n')
-(SD / "RetroArch/.retroarch/cores/test_libretro.so").write_text("core")
 LAUNCHER = SD / "Emu/SFC/launch.sh"
 script = LAUNCHER.read_text()
 LAUNCHER.unlink()
 shot("LLLA")
 LAUNCHER.write_text(script)
 (CONFIG_DIR / "Alpha.cfg").unlink()
-(SD / "RetroArch/.retroarch/cores/test_libretro.so").unlink()
 assert read("Alpha.state.auto") == "auto" and read("Alpha.state4") == "slot4"
 assert read("Alpha.state.auto.mainui-backup") is None
+assert not (HANDOFF / "force_auto_load_state").exists()
+# Nor without the launcher's core, its .info and the states still there:
+# the game cannot start, so its states are not offered: Left does nothing,
+# and A is the list's plain launch, with no state changed or to load.
+states()
+CORE.unlink()
+assert shot("L") == shot("")
+shot("LLLA", {"saved_games": {"resume_mode": "overwrite"}})
+CORE.write_text("core")
+assert read("Alpha.state.auto") == "auto" and read("Alpha.state4") == "slot4"
 assert not (HANDOFF / "force_auto_load_state").exists()
 # Nor without the game's file, moved while its console's cache still lists
 # it: in Overwrite mode Auto would otherwise be lost.

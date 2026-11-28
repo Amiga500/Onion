@@ -25,7 +25,11 @@ typedef struct {
  */
 typedef struct {
     MainUITheme *theme;
+    /* Decoded when the home page first draws each one, never at start: a
+     * MainUI back from a game opens on a list and shows none, and a hidden
+     * section's are never shown. tried: looked for, found or not. */
     SDL_Surface *home_icons[MAINUI_MENU_SECTIONS][2];
+    bool home_icons_tried[MAINUI_MENU_SECTIONS][2];
     SDL_Surface *console_icons[9][2];
     SDL_Surface *console_labels[9][2];
     /* The selected icon of a console not yet decoded: its path, while the
@@ -64,11 +68,12 @@ typedef struct {
     int drawn_count, drawn_index[MAINUI_CAROUSEL_SLOTS + 2];
     int drawn_x[MAINUI_CAROUSEL_SLOTS + 2], from_x[MAINUI_CAROUSEL_SLOTS + 2];
     int from_count, from_index[MAINUI_CAROUSEL_SLOTS + 2];
-    /* The neighbours' tile at scale_unselected, scaled from carousel_tile_source
-     * (the theme's, borrowed) and kept while it and the scale stay. */
-    SDL_Surface *carousel_tile;
-    const SDL_Surface *carousel_tile_source;
-    int carousel_tile_scale;
+    /* The tiles scaled from carousel_tile_source (the theme's, borrowed) and
+     * kept while it and the scale stay: [0] the neighbours', [1] the
+     * selected's when "scale" is below 100. */
+    SDL_Surface *carousel_tile[2];
+    const SDL_Surface *carousel_tile_source[2];
+    int carousel_tile_scale[2];
     /* The plain selection's background, kept while its size and colour stay. */
     SDL_Surface *selection;
     SDL_Color selection_colour;

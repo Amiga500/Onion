@@ -180,6 +180,13 @@ typedef struct {
     unsigned char favorite[MAINUI_FAVORITE_RETURN_SIZE];
 } LaunchScratch;
 
+/* The Favorites folder whose return file publishing writes beside the
+ * launch, or "": for the check and the publish alike. */
+static const char *favorite_folder(const cJSON *resume)
+{
+    return string(resume, "favorite_path");
+}
+
 static bool publish_unlocked(const char *directory, const cJSON *record, const MainUIStack *state,
                              const cJSON *resume, char error[256], LaunchScratch *scratch)
 {
@@ -217,7 +224,7 @@ static bool publish_unlocked(const char *directory, const cJSON *record, const M
     }
     char *text = ok ? cJSON_PrintUnformatted(envelope) : NULL;
     bool owned = false, favorite_owned = false, search_owned = false;
-    const char *folder = string(resume, "favorite_path");
+    const char *folder = favorite_folder(resume);
     if (ok && *folder) {
         const cJSON *type = cJSON_GetObjectItemCaseSensitive(record, "type");
         ok = mainui_launch_favorite_return(scratch->favorite, type->valueint, folder,
@@ -308,17 +315,24 @@ static bool publish_unlocked(const char *directory, const cJSON *record, const M
 
 /* A return file that can never be read (NUL bytes or over the size limit)
  * would block every later launch, which may not replace it. Move it aside as
- * mainui-return.json.bad, or .bad-1 to .bad-9 to keep an earlier copy; the
- * caller holds the handoff lock and has seen that no command is pending. */
-static void quarantine_return(const char *directory, const char *path)
+ * <name>.bad, or .bad-1 to .bad-9 to keep an earlier copy; the caller holds
+ * the handoff lock and has seen that no command is pending. */
+/* Not inlined: its path is on the stack only when a file is moved aside. */
+static __attribute__((noinline)) void quarantine_return(const char *directory, const char *path,
+                                                        const char *file)
 {
     struct stat info;
     if (lstat(path, &info) || !S_ISREG(info.st_mode)) {
         return;
     }
     for (int i = 0; i < 10; i++) {
-        char bad[4096 + 16], name[32];
-        snprintf(name, sizeof name, i ? "mainui-return.json.bad-%d" : "mainui-return.json.bad", i);
+        char bad[4096 + 16], name[64];
+        if (i) {
+            snprintf(name, sizeof name, "%s.bad-%d", file, i);
+        }
+        else {
+            snprintf(name, sizeof name, "%s.bad", file);
+        }
         if (!join(bad, directory, name)) {
             return;
         }
@@ -335,7 +349,9 @@ static void quarantine_return(const char *directory, const char *path)
     }
 }
 
-static cJSON *take_return_unlocked(const char *directory)
+/* Takes <directory>/<file>, a return envelope: mainui-return.json, or
+ * mainui-screen.json (mainui_launch_publish_screen()). */
+static cJSON *take_return_unlocked(const char *directory, const char *file)
 {
     char path[4096];
     if (!join(path, directory, "cmd_to_run.sh")) {
@@ -347,7 +363,7 @@ static cJSON *take_return_unlocked(const char *directory)
     if (!lstat(path, &info) || errno != ENOENT) {
         return NULL;
     }
-    if (!join(path, directory, "mainui-return.json")) {
+    if (!join(path, directory, file)) {
         return NULL;
     }
     errno = 0;
@@ -355,7 +371,7 @@ static cJSON *take_return_unlocked(const char *directory)
     if (!text) {
         /* Damaged content, never a read error: that may pass. */
         if (errno == EINVAL || errno == EFBIG) {
-            quarantine_return(directory, path);
+            quarantine_return(directory, path, file);
         }
         else if (errno != ENOENT) {
             fprintf(stderr, "[return] cannot read %s: %s\n", path, strerror(errno));
@@ -373,7 +389,9 @@ static cJSON *take_return_unlocked(const char *directory)
         /* Consumed: the file is gone, so the parsed state is the only copy. */
         fprintf(stderr, "Took %s, but flushing its folder failed: %s\n", path, strerror(errno));
     }
-    if (join(path, directory, "mainui-favourite-folder-return")) {
+    /* A launch's own; the screen file has none. */
+    if (!strcmp(file, "mainui-return.json") &&
+        join(path, directory, "mainui-favourite-folder-return")) {
         mainui_remove_file(path);
     }
     const cJSON *schema = cJSON_GetObjectItemCaseSensitive(root, "schema");
@@ -381,12 +399,72 @@ static cJSON *take_return_unlocked(const char *directory)
     if (!cJSON_IsTrue(committed) || !cJSON_IsNumber(schema) || schema->valuedouble != 1 ||
         !cJSON_IsObject(cJSON_GetObjectItemCaseSensitive(root, "resume")) ||
         !cJSON_IsObject(cJSON_GetObjectItemCaseSensitive(root, "record"))) {
-        fprintf(stderr, "[return] %s/mainui-return.json ignored: %s\n", directory,
+        fprintf(stderr, "[return] %s/%s ignored: %s\n", directory, file,
                 root ? "not a complete return file" : "not valid JSON");
         cJSON_Delete(root);
         return NULL;
     }
     return root;
+}
+
+/* A file publishing must create anew: 1 surely absent, 0 there, -1 the card
+ * cannot say. */
+static int absent(const char *path)
+{
+    struct stat info;
+    if (!lstat(path, &info)) {
+        return 0;
+    }
+    return errno == ENOENT ? 1 : -1;
+}
+
+bool mainui_launch_check(const char *directory, const cJSON *record, const cJSON *resume,
+                         char error[256])
+{
+    /* One path, reused: the lock keeps only its hash. */
+    char path[4096];
+    error[0] = 0;
+    if (!record || !resume || !join(path, directory, "mainui-handoff")) {
+        snprintf(error, 256, "Cannot prepare the launch.");
+        return false;
+    }
+    MainUIFileLock *lock = mainui_file_lock(path);
+    if (!lock) {
+        snprintf(error, 256, "Another runtime writer is active.");
+        return false;
+    }
+    if (!join(path, directory, "cmd_to_run.sh")) {
+        mainui_file_unlock(lock);
+        snprintf(error, 256, "Cannot prepare the launch.");
+        return false;
+    }
+    FILE *pending = fopen(path, "rb");
+    bool ok = !pending;
+    if (pending) {
+        fclose(pending);
+        snprintf(error, 256, "A pending launch request was preserved.");
+    }
+    char *command = ok ? mainui_launch_command(record, error) : NULL;
+    ok = ok && command;
+    free(command);
+    /* The return files publishing creates only where none is: one left
+     * there (unreadable, say) would refuse the launch after the saves had
+     * changed, so it refuses now, and stays. state.json is replaced, the
+     * Search marker reused: neither counts. */
+    const char *returns[] = {"mainui-return.json",
+                             *favorite_folder(resume) ? "mainui-favourite-folder-return" : NULL};
+    for (int i = 0; ok && i < 2 && returns[i]; i++) {
+        int there = join(path, directory, returns[i]) ? absent(path) : -1;
+        if (there == 0) {
+            snprintf(error, 256, "A return from an earlier launch is waiting: %s.", returns[i]);
+        }
+        else if (there < 0) {
+            snprintf(error, 256, "Cannot check the launch files. Try again.");
+        }
+        ok = there > 0;
+    }
+    mainui_file_unlock(lock);
+    return ok;
 }
 
 bool mainui_launch_publish(const char *directory, const cJSON *record, const MainUIStack *state,
@@ -474,7 +552,60 @@ cJSON *mainui_launch_take_return(const char *directory)
         return NULL;
     }
     MainUIFileLock *lock = mainui_file_lock(path);
-    cJSON *result = lock ? take_return_unlocked(directory) : NULL;
+    cJSON *result = lock ? take_return_unlocked(directory, "mainui-return.json") : NULL;
+    mainui_file_unlock(lock);
+    return result;
+}
+
+bool mainui_launch_publish_screen(const char *directory, const cJSON *record, const cJSON *resume)
+{
+    char path[4096];
+    if (!resume) {
+        return false;
+    }
+    cJSON *envelope = cJSON_CreateObject();
+    cJSON *record_copy = record ? cJSON_Duplicate(record, true) : cJSON_CreateObject();
+    cJSON *resume_copy = cJSON_Duplicate(resume, true);
+    bool ok = envelope && record_copy && resume_copy &&
+              cJSON_AddNumberToObject(envelope, "schema", 1) &&
+              cJSON_AddBoolToObject(envelope, "committed", true);
+    if (ok && cJSON_AddItemToObject(envelope, "record", record_copy)) {
+        record_copy = NULL;
+    }
+    else {
+        ok = false;
+    }
+    if (ok && cJSON_AddItemToObject(envelope, "resume", resume_copy)) {
+        resume_copy = NULL;
+    }
+    else {
+        ok = false;
+    }
+    char *text = ok ? cJSON_PrintUnformatted(envelope) : NULL;
+    MainUIFileLock *lock =
+        text && strlen(text) <= 256u * 1024u && join(path, directory, "mainui-handoff")
+            ? mainui_file_lock(path)
+            : NULL;
+    /* Written aside, then renamed: never half a file, and an older one
+     * replaced. The lock's path is no longer needed: one buffer for both. */
+    ok = lock && join(path, directory, "mainui-screen.json") &&
+         mainui_write_text_atomic_result(path, text) != MAINUI_WRITE_UNCHANGED;
+    mainui_file_unlock(lock);
+    free(text);
+    cJSON_Delete(record_copy);
+    cJSON_Delete(resume_copy);
+    cJSON_Delete(envelope);
+    return ok;
+}
+
+cJSON *mainui_launch_take_screen(const char *directory)
+{
+    char path[4096];
+    if (!join(path, directory, "mainui-handoff")) {
+        return NULL;
+    }
+    MainUIFileLock *lock = mainui_file_lock(path);
+    cJSON *result = lock ? take_return_unlocked(directory, "mainui-screen.json") : NULL;
     mainui_file_unlock(lock);
     return result;
 }

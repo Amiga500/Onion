@@ -11,6 +11,8 @@ void mainui_draw_list_header_image(SDL_Surface *screen, MainUITheme *theme, SDL_
 void mainui_draw_header(SDL_Surface *screen, MainUITheme *theme, const char *title);
 void mainui_draw_catalog_loading(SDL_Surface *screen, MainUITheme *theme, bool cancelling);
 void mainui_draw_confirmation(SDL_Surface *screen, MainUITheme *theme, int title_id, int body_id);
+void mainui_draw_confirmation_text(SDL_Surface *screen, MainUITheme *theme, const char *title,
+                                   const char *body);
 /* Darken everything but the footer (0,0)-(640,420) with black at 0xAA alpha,
  * as stock does before it draws a popup. */
 void mainui_dim_popup_background(SDL_Surface *screen, MainUITheme *theme);
@@ -42,7 +44,6 @@ void mainui_draw_folder_footer(SDL_Surface *screen, MainUITheme *theme, int coun
 void mainui_draw_popup_footer(SDL_Surface *screen, MainUITheme *theme);
 /* Draw the stock four-digit game ordinal using theme digit-strip artwork. */
 void mainui_draw_detail_counter(SDL_Surface *screen, MainUITheme *theme, int ordinal);
-/* Footer with explicit screen action labels. */
-void mainui_draw_action_footer(SDL_Surface *screen, MainUITheme *theme, const char *action,
-                               const char *back);
+/* B's BACK hint alone, for a screen where A does nothing more. */
+void mainui_draw_back_footer(SDL_Surface *screen, MainUITheme *theme);
 #endif

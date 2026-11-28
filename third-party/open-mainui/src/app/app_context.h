@@ -73,6 +73,14 @@ typedef struct {
      * or passed over, and whether that L1 is down now. */
     int menu_events_seen;
     bool quiet_l1_armed, quiet_l1_held;
+    /* A button pressed while Menu is down is a keymon combo, such as Menu
+     * with B for the blue light filter: it is ignored with its repeats and
+     * its release, and Menu's release then opens no context menu. Whether
+     * Menu is down as SDL saw it (or last saw it, if keymon hid its
+     * release), whether a combo came with this press, and the buttons still
+     * to ignore. */
+    bool menu_down, menu_combo;
+    bool menu_combo_keys[SDLK_LAST];
     bool battery_override, battery_charging;
     bool start_systems;
     bool refresh_caches;
@@ -96,6 +104,8 @@ typedef struct {
     MainUIViewport view;
     bool home;
     bool settings_open;
+    bool display_repair_offered;
+    int display_repair_result, display_repair_selection;
     bool language_open;
     MainUIContext context;
     MainUIContext home_context;
@@ -139,6 +149,9 @@ typedef struct {
     bool wifi_join_watch, wifi_join_failed, wifi_join_fresh;
     char wifi_join_ssid[33];
     Uint32 wifi_join_until;
+    /* A connection is under way, from its start until it is joined, fails
+     * or the Wi-Fi page is left: the page says so, and scans wait. */
+    bool wifi_connecting;
     MainUICatalog *apps;
     MainUICatalog *games;
     MainUICatalog *expert;
@@ -150,6 +163,9 @@ typedef struct {
      * picks its console, opening it selects the remembered one (pending). */
     MainUIConsolePosition console_position;
     bool console_position_pending[MAINUI_POSITION_SECTIONS];
+    /* Started again where it was (startup.c): the remembered console's ROM
+     * list opens once Games or Expert has found it, then at its first entry. */
+    bool restore_rom_list, restore_first_entry;
     MainUIViewport saved_library_views[2];
     char message_title[256];
     char message_body[256];
@@ -158,6 +174,10 @@ typedef struct {
     MainUILibrary *library;
     MainUILibrary *favorites;
     bool favorite_rows[20];
+    /* Each shown row's folder icon, worked out with its label: drawing
+     * looks up no entry, which on a page across two of the cache's windows
+     * would read both again for every frame. */
+    bool folder_rows[20];
     MainUIFavoriteEditor favorite_editor;
     MainUINameInput name_input;
     MainUIContextAction name_action;
@@ -198,6 +218,10 @@ typedef struct {
     int sound_section;
     bool running;
     bool launch_pending;
+    /* signals: SIGTERM, SIGINT and SIGCONT handled (on the device, and a host
+     * run with a handoff folder); stopped: SIGTERM or SIGINT ended the loop. */
+    bool signals, stopped;
+    bool script_done; /* --input without --snapshot: its end was told */
     MainUILetterJump letter_jump;
     bool held[SDLK_LAST];
     MainUIViewport settings_view;

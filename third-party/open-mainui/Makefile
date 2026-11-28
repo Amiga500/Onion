@@ -25,7 +25,7 @@ OPT        ?= -O1 -g
 STD        ?= -std=c11
 WARN       ?= -Wall -Wextra -Wshadow -Wredundant-decls -Werror
 PYTHON     ?= python3
-VERSION    ?= 1.1.0
+VERSION    ?= 1.1.1
 
 SDL_CFLAGS ?= $(shell sdl-config --cflags 2>/dev/null)
 SDL_LIBS   ?= $(shell sdl-config --libs 2>/dev/null) -lSDL_image -lSDL_ttf
@@ -53,7 +53,7 @@ FAULT_OBJ  := $(LIB_SRC:%.c=$(O)/fault/%.o)
 # Suites that need no fixture on disk. Linked into one binary and also
 # cross-compiled by check-device.
 UNIT_SRC   := tests/main.c \
-              tests/test_context.c tests/test_core.c \
+              tests/test_context.c tests/test_core.c tests/test_display_repair.c tests/test_list_video.c \
               tests/test_input.c tests/test_launch.c tests/test_letter_jump.c \
               tests/test_menu.c tests/test_name_input.c tests/test_options.c \
               tests/test_screen_events.c tests/test_state.c tests/test_timing.c
@@ -61,9 +61,9 @@ UNIT_OBJ   := $(UNIT_SRC:%.c=$(O)/obj/%.o)
 
 # Harnesses driven by tests/integration/*.py, which build an SD tree first and
 # pass its path in. One binary each; add a name and the file is picked up.
-FIXTURES   := allocation_bounds artwork boundaries cache catalog catalog_job desktop device \
-              dialogs favorite_edit frame language library media_maps media_text recent save_states \
-              sources stock_settings video
+FIXTURES   := allocation_bounds artwork boundaries cache carousel_slide catalog catalog_job \
+              desktop device dialogs favorite_edit frame language library media_maps media_text \
+              recent save_states sources stock_settings video
 FIXTURE_BIN := $(FIXTURES:%=$(O)/fixture-%)
 
 HOST_BIN   := $(O)/MainUI-dev $(O)/unit-tests $(O)/core-probe \
