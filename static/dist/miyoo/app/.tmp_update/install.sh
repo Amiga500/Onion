@@ -174,7 +174,21 @@ installer_display() { # stage
     installer_display_colours
     [ -d "${INSTALLER_DISPLAY_LOG%/*}" ] || return 0
     [ "$1" = pre ] && : > "$INSTALLER_DISPLAY_LOG"
-    echo "$1: model $DEVICE_ID, settings $(installer_settings_file), duty $_duty (now $(cat $INSTALLER_PWM_DIR/pwm0/duty_cycle 2> /dev/null), period $(cat $INSTALLER_PWM_DIR/pwm0/period 2> /dev/null))" >> "$INSTALLER_DISPLAY_LOG" 2> /dev/null
+    # What the settings could have come from, for a log with no settings
+    # file (robcodedev, 4.5.1 beta 6: "settings ," and the default 80): the
+    # serial read, this card's saved settings, the card's and the stock
+    # firmware's system.json.
+    _dsn=""
+    [ -f "$INSTALLER_SN_FILE" ] && read -r _dsn < "$INSTALLER_SN_FILE"
+    _dsaved=""
+    for _df in "$INSTALLER_SETTINGS_DIR"/*.json; do
+        [ -f "$_df" ] && _dsaved="$_dsaved ${_df##*/}"
+    done
+    _dcard=no
+    [ -f "$INSTALLER_CARD_JSON" ] && _dcard=yes
+    _dstock=no
+    [ -f "$INSTALLER_STOCK_JSON" ] && _dstock=yes
+    echo "$1: model $DEVICE_ID, settings $(installer_settings_file), duty $_duty (now $(cat $INSTALLER_PWM_DIR/pwm0/duty_cycle 2> /dev/null), period $(cat $INSTALLER_PWM_DIR/pwm0/period 2> /dev/null)); serial ${_dsn:-none}, saved${_dsaved:- none}, card system.json $_dcard, stock system.json $_dstock" >> "$INSTALLER_DISPLAY_LOG" 2> /dev/null
 }
 
 MODEL_MM=283

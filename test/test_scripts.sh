@@ -2954,6 +2954,15 @@ check "--display: the console's brightness 1 (duty 4)" test "$(cat "$TMP/pwm/pwm
 check "--display: the backlight on, period 800" test "$(cat "$TMP/pwm/pwm0/enable" 2> /dev/null)/$(cat "$TMP/pwm/pwm0/period" 2> /dev/null)" = 1/800
 check "--display: its display colours too" grep -q '^csc 0 3 50 50 40 50 0 0$' "$TMP/disp"
 check "--display: a log line saying from which file" grep -q "^pre: .*settings $TMP/sys/config/system/0123SN.json, duty 4 (now 4, period 800)" "$TMP/cfg/.installer_display.log"
+check "--display: the log says what the settings could come from" grep -q "^pre: .*duty 4 (now 4, period 800); serial 0123SN, saved 0123SN.json, card system.json no, stock system.json no\$" "$TMP/cfg/.installer_display.log"
+# robcodedev's log (beta 6): "settings ," and 80, and no way to tell why.
+# No serial, two other consoles' settings: the log names them.
+rm -f "$TMP/sn" "$TMP/sys/config/system/0123SN.json"
+: > "$TMP/sys/config/system/AAAA.json"; : > "$TMP/sys/config/system/BBBB.json"
+INSTALLER_PWM_DIR="$TMP/pwm" INSTALLER_DISP_NODE="$TMP/disp" INSTALLER_DISPLAY_LOG="$TMP/cfg/.installer_display.log" \
+    INSTALLER_SN_FILE="$TMP/sn" INSTALLER_SETTINGS_DIR="$TMP/sys/config/system" \
+    INSTALLER_CARD_JSON="$TMP/none.json" INSTALLER_STOCK_JSON="$TMP/none.json" sh "$INST" --display > /dev/null 2>&1
+check "--display: no settings file, the log says why (no serial, other consoles' files)" grep -q "^pre: .*settings , duty 80 .*; serial none, saved AAAA.json BBBB.json, card system.json no, stock system.json no\$" "$TMP/cfg/.installer_display.log"
 check "--display: nothing else done (no installation)" test ! -s "$TMP/display_out"
 check "the installer's MainUI calls it before removing the old system" sh -c "awk '/install.sh\" --display/ { a = NR } /-exec rm -rf/ { b = NR } END { exit !(a && b && a < b) }' '$ROOT/static/dist/miyoo/app/MainUI'"
 check "no fixed 80 written to the backlight" sh -c "! grep -q 'echo 80 > \$pwmdir' '$INST'"
