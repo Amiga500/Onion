@@ -221,8 +221,11 @@ static inline bool theme_listNoteShownWhole(void)
 static void theme_renderListNote(SDL_Surface *screen, const char *note, SDL_Rect box)
 {
     _list_note_whole = false;
+    /* 18 (was 16, too small: Amiga500, 4.5.1): two lines take 44 of the
+     * box's 50 px with Silky RedOnion's font, and 132 of Tweaks' 157 notes
+     * still fit whole; a longer one ends with "..." and SELECT shows it. */
     if (_list_note_font == NULL)
-        _list_note_font = theme_loadFont(theme()->path, theme()->list.font, 16);
+        _list_note_font = theme_loadFont(theme()->path, theme()->list.font, 18);
     ui_fillRoundRect(screen, box, 10.0 * g_scale, SDL_MapRGB(screen->format, 38, 38, 41));
     /* the (i): a grey ring with an i */
     int r = 8.0 * g_scale, cx = box.x + 18.0 * g_scale, cy = box.y + box.h / 2;

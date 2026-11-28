@@ -7393,6 +7393,13 @@ rows=$(printf '%s\n' "$lf" | grep -c 'list_addItem')
 check "Look and feel holds its $rows rows ($made made)" test "$rows" -le "$made"
 end
 
+# The note box's type: 18 (16 was too small), two lines in its 50 px
+begin tweaks_note_box_type_size
+LR="$ROOT/src/common/theme/render/list.h"
+check "the note box's font is 18" grep -q '_list_note_font = theme_loadFont(theme()->path, theme()->list.font, 18);' "$LR"
+check "the box is still 50 px high (two lines of 18 take 44)" grep -q 'SDL_Rect box = {12.0 \* g_scale, 366.0 \* g_scale, params.dim.w - 24.0 \* g_scale, 50.0 \* g_scale};' "$LR"
+end
+
 begin theme_settings_icons_wired
 IT="$ROOT/src/themeSwitcher/installTheme.h"
 INST="$ROOT/static/dist/miyoo/app/.tmp_update/install.sh"
