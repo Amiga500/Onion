@@ -220,6 +220,8 @@ static bool restore_display(MainUIApp *ui)
     memset(ui->held, 0, sizeof ui->held);
     ui->x_armed = ui->y_armed = ui->select_armed = ui->start_armed = false;
     ui->select_brightness = ui->return_latched = false;
+    ui->menu_down = ui->menu_combo = false;
+    memset(ui->menu_combo_keys, 0, sizeof ui->menu_combo_keys);
     return true;
 }
 
@@ -253,6 +255,12 @@ void mainui_pdf_launch(MainUIApp *ui, const char *path)
     }
     ui->screen = ui->display = NULL;
     mainui_audio_close();
+    /* Its ticks would go to the event queue that leaving video takes down,
+     * and keep coming while Green is open. The next wait starts it again. */
+    if (ui->timer) {
+        SDL_RemoveTimer(ui->timer);
+        ui->timer = NULL;
+    }
     SDL_QuitSubSystem(SDL_INIT_VIDEO);
 
     bool succeeded = run_green(green->exe, green->dir, green->libs, path);
@@ -260,10 +268,10 @@ void mainui_pdf_launch(MainUIApp *ui, const char *path)
     bool display = restore_display(ui);
     if (display && had_audio) {
         cJSON *system = mainui_system_read(ui->sd);
-        int volume = mainui_system_monitor_value(system, "bgmvol");
+        int volume = mainui_system_monitor_value(system, "bgmvol", 0);
         int audiofix = -1;
         if (!mainui_device_setting_value(&ui->device_adapter, "audiofix", &audiofix)) {
-            audiofix = mainui_system_monitor_value(system, "audiofix");
+            audiofix = mainui_system_monitor_value(system, "audiofix", 0);
         }
         mainui_audio_open(ui->theme.directory, ui->theme.fallback, volume,
                           audiofix == 0 ? 4096 : 1024);

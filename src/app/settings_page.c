@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 #define _POSIX_C_SOURCE 200809L
 #include "app/settings_page.h"
+#include "app/display_repair.h"
 #include "platform/device_request.h"
 #include "platform/files.h"
 #include "platform/system_config.h"
@@ -26,6 +27,16 @@ static void read_line(char *out, size_t size, const char *directory, const char 
     }
     snprintf(out, size, "%s", text && *text ? text : "Unknown");
     free(text);
+}
+
+/* The model in Onion's runtime deviceModel, 0 when unknown. */
+static int runtime_model(const char *runtime)
+{
+    char model[24];
+    read_line(model, sizeof model, runtime, "deviceModel");
+    char *end = NULL;
+    long value = strtol(model, &end, 10);
+    return end && !*end && value >= 0 && value <= 1000 ? (int)value : 0;
 }
 
 static bool scan(MainUISettingsPage *page, const char *runtime)
@@ -111,17 +122,22 @@ void mainui_settings_page_open(MainUISettingsPage *page, MainUISettingKind kind,
                                const char *runtime)
 {
     *page = (MainUISettingsPage){.open = true, .kind = kind};
-    cJSON *root = mainui_system_read(sd);
+    /* About needs neither: its worker thread leaves system.json and keymon's
+     * memory to the UI thread. */
+    cJSON *root = kind == SET_ABOUT ? NULL : mainui_system_read(sd);
+    int lumination =
+        kind == SET_DISPLAY ? mainui_system_default_lumination(runtime_model(runtime)) : 7;
     for (int i = 0; i < 4; i++) {
         const cJSON *value = cJSON_GetObjectItemCaseSensitive(root, display_keys[i]);
         page->values[i] = cJSON_IsNumber(value) && value->valuedouble == value->valueint &&
                                   value->valueint >= 0 && value->valueint <= 20
                               ? value->valueint
                           : i ? 10
-                              : 7;
+                              : lumination;
         /* keymon's live value is the one in effect; see stock settings. */
         int live = 0;
-        if (mainui_system_live_value(sd, display_keys[i], &live) && live >= 0 && live <= 20) {
+        if (kind == SET_DISPLAY && mainui_system_live_value(sd, display_keys[i], &live) &&
+            live >= 0 && live <= 20) {
             page->values[i] = live;
         }
     }
@@ -145,12 +161,7 @@ void mainui_settings_page_open(MainUISettingsPage *page, MainUISettingKind kind,
         }
         snprintf(page->max_resolution, sizeof page->max_resolution, "Unknown");
         read_line(page->firmware, sizeof page->firmware, runtime, "firmware-version.txt");
-        char model[24];
-        read_line(model, sizeof model, runtime, "deviceModel");
-        char *end = NULL;
-        long value = strtol(model, &end, 10);
-        MainUIDevice device =
-            mainui_device(end && !*end && value >= 0 && value <= 1000 ? (int)value : 0);
+        MainUIDevice device = mainui_device(runtime_model(runtime));
         snprintf(page->device_name, sizeof page->device_name, "%s", device.name);
         if (device.id) {
             snprintf(page->model, sizeof page->model, "MY%d", device.id);
@@ -284,12 +295,13 @@ void mainui_settings_page_device_info(MainUISettingsPage *page, const MainUIDevi
     strcpy(page->storage, info.storage);
 }
 
-static bool apply_display(const MainUISettingsPage *page)
+static bool apply_display(MainUISettingsPage *page)
 {
 #ifdef MAINUI_ONION
     if (!page->managed_device) {
         return false;
     }
+    page->display_sdk_failed = false;
     /* Stock 0x1bea4: preserve the 24-byte LCD structure, replace only its four
      * color fields. Load optionally so unsupported devices still start normally. */
     static void *module;
@@ -311,14 +323,22 @@ static bool apply_display(const MainUISettingsPage *page)
         return false;
     }
     uint32_t parameters[6] = {0};
-    if (get_lcd(0, parameters)) {
+    int rc = get_lcd(0, parameters);
+    if (rc) {
+        page->display_sdk_failed = true;
+        fprintf(stderr, "[display] GetLcdParam failed: 0x%08x\n", (unsigned)rc);
         return false;
     }
     parameters[1] = (uint32_t)(page->values[0] + 35);
     parameters[3] = (uint32_t)(page->values[1] * 5);
     parameters[4] = (uint32_t)(page->values[2] * 5);
     parameters[2] = (uint32_t)((page->values[3] + 15) * 2);
-    return set_lcd(0, parameters) == 0;
+    rc = set_lcd(0, parameters);
+    if (rc) {
+        page->display_sdk_failed = true;
+        fprintf(stderr, "[display] SetLcdParam failed: 0x%08x\n", (unsigned)rc);
+    }
+    return rc == 0;
 #else
     (void)page;
     return false;
@@ -391,15 +411,19 @@ int mainui_settings_page_key(MainUISettingsPage *page, SDLKey key, const char *s
                 }
             }
             bool applied = ok && apply_display(page);
-            snprintf(page->message, sizeof page->message, "%s",
-                     !ok && mainui_system_damaged(sd)
-                         ? "system.json is damaged, so settings are not saved."
-                     : result == MAINUI_SETTINGS_PARTLY
-                         ? "Could not save system.json, and the change could not be fully undone."
-                     : !ok     ? "Could not save system.json."
-                     : applied ? ""
-                               : mainui_translate(
-                                     123, "Display settings saved. Reboot the device to apply."));
+            page->display_repair_offer =
+                ok && !applied && page->display_sdk_failed && mainui_display_repair_needed();
+            snprintf(
+                page->message, sizeof page->message, "%s",
+                !ok && mainui_system_damaged(sd)
+                    ? "system.json is damaged, so settings are not saved."
+                : result == MAINUI_SETTINGS_PARTLY
+                    ? "Could not save system.json, and the change could not be fully undone."
+                : !ok     ? "Could not save system.json."
+                : applied ? ""
+                : page->display_repair_offer
+                    ? "Display colors couldn't be updated."
+                    : mainui_translate(123, "Display settings saved. Reboot the device to apply."));
         }
     }
     if (page->kind == SET_WIFI) {
@@ -411,7 +435,11 @@ int mainui_settings_page_key(MainUISettingsPage *page, SDLKey key, const char *s
             if (ok) {
                 page->wifi = !page->wifi;
             }
-            page->message[0] = 0;
+            /* Not saved: the switch stays, and the page says so until the
+             * next button. */
+            snprintf(page->message, sizeof page->message, "%s",
+                     ok ? "" : "Could not save system.json.");
+            page->message_held = !ok;
             if (ok) {
                 page->network_count = 0;
                 page->selected = page->start = 0;
@@ -541,9 +569,10 @@ void mainui_settings_page_draw(const MainUISettingsPage *page, SDL_Surface *scre
     SDL_FillRect(screen, NULL, SDL_MapRGB(screen->format, 24, 24, 24));
     mainui_blit(screen, theme->background, 0, 0);
     mainui_draw_header(screen, theme, mainui_stock_setting_label(page->kind));
+    /* Colors saves and applies each change as it is made: A would do
+     * nothing more, so only B's hint is shown. A still saves. */
     if (page->kind == SET_DISPLAY) {
-        mainui_draw_action_footer(screen, theme, mainui_translate(124, "Apply changes"),
-                                  mainui_translate(89, "BACK"));
+        mainui_draw_back_footer(screen, theme);
     }
     else {
         mainui_draw_footer(screen, theme, 0, -1);
@@ -637,7 +666,8 @@ void mainui_settings_page_draw(const MainUISettingsPage *page, SDL_Surface *scre
     SDL_SetClipRect(screen, NULL);
     SDL_Rect message_clip = {20, 352, 600, 64};
     SDL_SetClipRect(screen, &message_clip);
-    if (page->kind != SET_WIFI || page->wifi) {
+    /* Wi-Fi off shows no status, but a switch that could not be saved. */
+    if (page->kind != SET_WIFI || page->wifi || page->message_held) {
         draw_status(screen, theme,
                     page->kind == SET_WIFI ? (!strcmp(page->message, "Scanning...")
                                                   ? mainui_translate(83, "Scanning...")

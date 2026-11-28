@@ -180,6 +180,9 @@ cJSON *mainui_session_snapshot(MainUIMenuSection section, MainUICatalog *catalog
         if (ok && catalog->depth && catalog->pages[1].scan_visit) {
             ok = cJSON_AddBoolToObject(root, "scan_visit", true) != NULL;
         }
+        /* The console by its launch script: unique in stock Onion. Known
+         * limit: consoles sharing one script are told apart only by their
+         * grid row (TROUBLESHOOTING.md). */
         if (ok && catalog->depth) {
             int selected = catalog->pages[0].view.selected;
             char path[4096];
@@ -467,33 +470,50 @@ bool mainui_session_restore_control(MainUISession *out, const char *sd, bool sen
     return true;
 }
 
-bool mainui_session_launch(const char *directory, const MainUILaunchSource *source,
-                           const cJSON *record, char error[256])
+/* The launch record of the selection: a Search result, a library row or a
+ * ROM; owned, or NULL. */
+static cJSON *selected_record(const MainUILaunchSource *source)
 {
-    cJSON *owned = NULL;
-    if (!record) {
-        int row = source->view->selected;
-        if (source->search && source->search->results) {
-            row = source->search->view.selected;
-            if (row >= 0 && row < source->search->results->count) {
-                owned = cJSON_Duplicate(source->search->results->items[row].json, true);
-            }
-        }
-        else if (source->library && row >= 0 && row < source->library->visible_count &&
-                 !mainui_library_is_folder(source->library, row)) {
-            owned =
-                cJSON_Duplicate(source->library->items[source->library->visible[row]].json, true);
-        }
-        else if (!source->library && source->catalog) {
-            owned =
-                mainui_catalog_record(source->catalog, mainui_browser_index(source->catalog, row));
-        }
-        record = owned;
+    int row = source->view->selected;
+    if (source->search && source->search->results) {
+        row = source->search->view.selected;
+        return row >= 0 && row < source->search->results->count
+                   ? cJSON_Duplicate(source->search->results->items[row].json, true)
+                   : NULL;
     }
+    if (source->library) {
+        return row >= 0 && row < source->library->visible_count &&
+                       !mainui_library_is_folder(source->library, row)
+                   ? cJSON_Duplicate(source->library->items[source->library->visible[row]].json,
+                                     true)
+                   : NULL;
+    }
+    return source->catalog
+               ? mainui_catalog_record(source->catalog, mainui_browser_index(source->catalog, row))
+               : NULL;
+}
+
+bool mainui_session_launch_check(const char *directory, const MainUILaunchSource *source,
+                                 char error[256])
+{
+    /* The record and screen the launch will publish with. */
+    cJSON *record = selected_record(source);
     MainUIStack legacy = {0};
     cJSON *resume = mainui_session_snapshot(source->section, source->catalog, source->library,
                                             source->view, source->home, &legacy);
-    bool ok = record && resume;
+    bool ok = mainui_launch_check(directory, record, resume, error);
+    cJSON_Delete(resume);
+    cJSON_Delete(record);
+    return ok;
+}
+
+/* The screen a return opens: the snapshot, with Home only or the Search
+ * results it was on. Owned, or NULL. */
+static cJSON *return_resume(const MainUILaunchSource *source, MainUIStack *legacy)
+{
+    cJSON *resume = mainui_session_snapshot(source->section, source->catalog, source->library,
+                                            source->view, source->home, legacy);
+    bool ok = resume != NULL;
     if (ok && source->home_only) {
         ok = cJSON_AddBoolToObject(resume, "home_only", true) != NULL;
     }
@@ -506,6 +526,35 @@ bool mainui_session_launch(const char *directory, const MainUILaunchSource *sour
             ok = attach(resume, "source_record", original) && ok;
         }
     }
+    if (!ok) {
+        cJSON_Delete(resume);
+        return NULL;
+    }
+    return resume;
+}
+
+bool mainui_session_save_screen(const char *directory, const MainUILaunchSource *source)
+{
+    MainUIStack legacy = {0};
+    cJSON *resume = return_resume(source, &legacy);
+    cJSON *record = resume ? selected_record(source) : NULL;
+    bool ok = resume && mainui_launch_publish_screen(directory, record, resume);
+    cJSON_Delete(record);
+    cJSON_Delete(resume);
+    return ok;
+}
+
+bool mainui_session_launch(const char *directory, const MainUILaunchSource *source,
+                           const cJSON *record, char error[256])
+{
+    cJSON *owned = NULL;
+    if (!record) {
+        owned = selected_record(source);
+        record = owned;
+    }
+    MainUIStack legacy = {0};
+    cJSON *resume = return_resume(source, &legacy);
+    bool ok = record && resume;
     if (ok && source->catalog && !source->library && !source->home_only) {
         /* Best effort, like Recent below: a full or read-only card must not
          * block the launch, whose handoff files live in /tmp. */

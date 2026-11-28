@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 #include "catalog/cache.h"
 #include "platform/files.h"
+#include "platform/timing.h"
 #include "sqlite3.h"
 #include <limits.h>
 #include <stdio.h>
@@ -362,6 +363,8 @@ static bool decode_row(MainUICache *cache, MainUIEntry *entry)
     if (!cache->search_results && type == 1 && path[0] == '/') {
         size_t root = strlen(cache->rom_root);
         if (strncmp(host_path, cache->rom_root, root) || host_path[root] != '/') {
+            /* A folder outside the console's ROM folder: damaged content. */
+            cache->row_rejected = true;
             return false;
         }
         key = host_path + root + 1;
@@ -380,6 +383,7 @@ static bool decode_row(MainUICache *cache, MainUIEntry *entry)
 bool mainui_cache_window(MainUICache *cache, int offset, MainUIEntry out[MAINUI_CACHE_WINDOW],
                          int *loaded)
 {
+    mainui_count_add("cache-windows", 1);
     memset(out, 0, MAINUI_CACHE_WINDOW * sizeof *out);
     *loaded = 0;
     cache->row_rejected = cache->damaged = false;

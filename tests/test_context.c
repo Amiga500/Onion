@@ -121,19 +121,19 @@ static void console_views(void)
     }
     /* The carousel's and grid's numbers and switches: defaults, ranges and
      * anything else as missing. */
-    assert(mainui_console_view_parse(&view, NULL) && view.scale_unselected == 70 &&
-           view.opacity_unselected == 50 && view.gap == 40 && view.duration_ms == 180 &&
-           view.repeat_ms == 0 && !view.smooth_easing && view.selection_padding == 12 &&
-           !view.offset_y && view.slide && view.carousel_wrap && view.vsync && !view.grid_stock &&
-           !view.grid_no_wrap);
+    assert(mainui_console_view_parse(&view, NULL) && view.scale == 100 &&
+           view.scale_unselected == 70 && view.opacity_unselected == 50 && view.gap == 40 &&
+           view.duration_ms == 180 && view.repeat_ms == 0 && !view.smooth_easing &&
+           view.selection_padding == 12 && !view.offset_y && view.slide && view.carousel_wrap &&
+           view.vsync && !view.grid_stock && !view.grid_no_wrap);
     assert(mainui_console_view_parse(
                &view,
                "{\"carousel\": {\"scale_unselected\": 0.85, \"gap\": 32, \"animation\": "
                "\"slide\", \"duration_ms\": 200, \"wrap\": false, \"selection_padding\": 4, "
                "\"offset_y\": -20}, \"grid\": {\"navigation\": \"stock\", \"wrap\": false}}") &&
-           view.scale_unselected == 85 && view.gap == 32 && view.slide && view.duration_ms == 200 &&
-           !view.carousel_wrap && view.selection_padding == 4 && view.offset_y == -20 &&
-           view.grid_stock && view.grid_no_wrap);
+           view.scale == 100 && view.scale_unselected == 85 && view.gap == 32 && view.slide &&
+           view.duration_ms == 200 && !view.carousel_wrap && view.selection_padding == 4 &&
+           view.offset_y == -20 && view.grid_stock && view.grid_no_wrap);
     assert(mainui_console_view_parse(
                &view,
                "{\"carousel\": {\"scale_unselected\": 0.2, \"gap\": 999, \"duration_ms\": 1, "
@@ -143,6 +143,14 @@ static void console_views(void)
     assert(mainui_console_view_parse(&view, "{\"carousel\": {\"opacity_unselected\": 0, "
                                             "\"duration_ms\": 2000}}") &&
            !view.opacity_unselected && view.duration_ms == 500);
+    /* "scale": the selected picture's percent, 0.5..1, kept to that range. */
+    const char *const scales[][2] = {{"0.75", "75"}, {"0.5", "50"}, {"1", "100"},
+                                     {"0.1", "50"},  {"2", "100"},  {"\"big\"", "100"}};
+    for (unsigned i = 0; i < sizeof scales / sizeof *scales; i++) {
+        char text[64];
+        snprintf(text, sizeof text, "{\"carousel\": {\"scale\": %s}}", scales[i][0]);
+        assert(mainui_console_view_parse(&view, text) && view.scale == atoi(scales[i][1]));
+    }
     assert(mainui_console_view_parse(
                &view, "{\"carousel\": {\"scale_unselected\": \"0.9\", \"animation\": \"Slide\", "
                       "\"wrap\": 1}, \"grid\": {\"navigation\": \"Stock\", \"wrap\": 0}}") &&
@@ -215,6 +223,24 @@ static void console_views(void)
     assert(!mainui_console_thumb(path, "", &entry) && !mainui_console_thumb(path, NULL, &entry));
     entry.config = NULL;
     assert(!mainui_console_thumb(path, "/sd/Thumbs", &entry));
+    /* A theme's pictures, each tried before the thumbs folder's: its own,
+     * the thumbs folder's, its _default.png, the thumbs folder's. */
+    static char thumbs[MAINUI_CONSOLE_THUMBS][MAINUI_PATH_MAX];
+    entry.config = "/sd/Emu/SFC/config.json";
+    assert(mainui_console_thumbs(thumbs, "/sd/Themes/T/consoles", "/sd/Thumbs", &entry) == 4);
+    assert(!strcmp(thumbs[0], "/sd/Themes/T/consoles/sfc.png") &&
+           !strcmp(thumbs[1], "/sd/Thumbs/sfc.png") &&
+           !strcmp(thumbs[2], "/sd/Themes/T/consoles/_default.png") &&
+           !strcmp(thumbs[3], "/sd/Thumbs/_default.png"));
+    /* Either folder alone, as before for the thumbs folder; neither, none. */
+    assert(mainui_console_thumbs(thumbs, "", "/sd/Thumbs", &entry) == 2 &&
+           !strcmp(thumbs[0], "/sd/Thumbs/sfc.png") &&
+           !strcmp(thumbs[1], "/sd/Thumbs/_default.png"));
+    assert(mainui_console_thumbs(thumbs, "/sd/Themes/T/consoles", NULL, &entry) == 2 &&
+           !strcmp(thumbs[1], "/sd/Themes/T/consoles/_default.png"));
+    assert(!mainui_console_thumbs(thumbs, "", NULL, &entry));
+    entry.config = NULL;
+    assert(!mainui_console_thumbs(thumbs, "/sd/Themes/T/consoles", "/sd/Thumbs", &entry));
 }
 
 static void game_menus(void)
@@ -407,6 +433,14 @@ static void game_menus(void)
     assert(!menu.gallery_upscale && menu.gallery_right);
     assert(mainui_game_menu_parse(&menu, "{\"gallery\": {\"upscale_images\": 0}}"));
     assert(menu.gallery_upscale);
+    /* direct_from_list is off unless the JSON true. */
+    assert(!menu.gallery_direct);
+    assert(mainui_game_menu_parse(&menu, "{\"gallery\": {\"direct_from_list\": true}}"));
+    assert(menu.gallery_direct && menu.gallery_right);
+    assert(mainui_game_menu_parse(&menu, "{\"gallery\": {\"direct_from_list\": 1}}"));
+    assert(!menu.gallery_direct);
+    assert(mainui_game_menu_parse(&menu, "{\"gallery\": {\"direct_from_list\": \"true\"}}"));
+    assert(!menu.gallery_direct);
     assert(mainui_game_menu_parse(&menu, "{\"details\": []}") && !menu.details_count);
     assert(!mainui_game_menu_parse(&menu, "[]") && menu.details_count == MAINUI_DETAILS_ROWS);
 }

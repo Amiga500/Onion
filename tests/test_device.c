@@ -263,6 +263,9 @@ int main(int argc, char **argv)
             assert(!strcmp(fake.commands[fake.calls - 1], "REMOVE_NETWORK 7"));
         }
     }
+    /* A later save with the others enabled leaves nothing to save again. */
+    fake = (Fake){0};
+    assert(mainui_device_connect(&adapter, "Host", "password", (MainUICancel){0}));
     /* A saved network connects with its saved entry: nothing is added or
      * saved. Of duplicates, the newest (a password entered again) is used. */
     const char *saved = "network id / ssid / bssid / flags\n"
@@ -332,8 +335,17 @@ int main(int argc, char **argv)
      * selection's answer is lost. */
     fake = (Fake){.list = saved, .fail_at = 6};
     assert(mainui_device_connect(&adapter, "Host", "password", (MainUICancel){0}));
+    assert(!strcmp(fake.commands[fake.calls - 1], "SAVE_CONFIG"));
+    /* The new network was saved with the others still disabled: once they
+     * are enabled, the configuration is saved again, also after Wi-Fi was
+     * turned off and on, and only until a save works. */
+    assert(mainui_device_wifi_enable(&adapter, false, (MainUICancel){0}));
+    fake = (Fake){.list = saved, .fail_at = 7};
+    assert(mainui_device_refresh(&adapter, (MainUICancel){0}) && fake.calls == 7 &&
+           !strcmp(fake.commands[6], "SAVE_CONFIG"));
     fake = (Fake){.list = saved};
-    assert(mainui_device_refresh(&adapter, (MainUICancel){0}) && fake.calls == 6);
+    assert(mainui_device_refresh(&adapter, (MainUICancel){0}) && fake.calls == 3 &&
+           !strcmp(fake.commands[2], "SAVE_CONFIG"));
     fake = (Fake){.list = saved};
     assert(mainui_device_refresh(&adapter, (MainUICancel){0}) && fake.calls == 2);
     fake = (Fake){.list = saved, .fail_at = 4};
@@ -397,6 +409,20 @@ int main(int argc, char **argv)
     page.selected = 3;
     assert(mainui_settings_page_key(&page, SDLK_RETURN, NULL, NULL) == 3);
     mainui_remove_file(saved_file);
+    /* The switch: saved, it changes; not saved, it stays and the page says
+     * so until the next button. */
+    page = (MainUISettingsPage){.kind = SET_WIFI, .open = true, .managed_device = true, .wifi = 1};
+    char missing[4200];
+    snprintf(missing, sizeof missing, "%s/no-such-card", root);
+    assert(mainui_settings_page_key(&page, SDLK_RETURN, missing, NULL) >= 0);
+    assert(page.wifi == 1 && page.message_held &&
+           !strcmp(page.message, "Could not save system.json."));
+    put(root, "system.json", "{\"wifi\": 1}\n");
+    assert(mainui_settings_page_key(&page, SDLK_RETURN, root, NULL) >= 0);
+    assert(page.wifi == 0 && !page.message_held && !*page.message);
+    char system[4200];
+    snprintf(system, sizeof system, "%s/system.json", root);
+    mainui_remove_file(system);
     page = (MainUISettingsPage){0};
     put(root, "wifi-scan.txt",
         "bssid / frequency / signal level / flags / ssid\n"

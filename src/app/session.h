@@ -43,6 +43,13 @@ typedef struct {
 
 /* Optional record overrides the selected row for registered context launchers.
  * Borrows every argument; obtains/frees its own selected-record copy otherwise. */
+/* What a launch of the selection would surely refuse, before anything is
+ * prepared for it (mainui_launch_check()). Changes nothing. */
+bool mainui_session_launch_check(const char *directory, const MainUILaunchSource *source,
+                                 char error[256]);
 bool mainui_session_launch(const char *directory, const MainUILaunchSource *source,
                            const cJSON *record, char error[256]);
+/* The screen of source saved as a launch would save it, for MainUI's next
+ * start (mainui_launch_publish_screen()). Nothing else changes. */
+bool mainui_session_save_screen(const char *directory, const MainUILaunchSource *source);
 #endif

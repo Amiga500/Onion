@@ -23,11 +23,11 @@ const char *mainui_stock_setting_label(MainUISettingKind kind)
 
 const char *mainui_stock_setting_icon(MainUISettingKind kind)
 {
-    static const char *icons[] = {"skin/icon-Shutdown.png",       "skin/icon-brightness-48.png",
-                                  "skin/icon-setting-wifi.png",   "skin/color.png",
-                                  "skin/icon-theme.png",          "skin/fixit.png",
-                                  "skin/icon-language-48.png",    "skin/sound-icon.png",
-                                  "skin/icon-device-info-48.png", "skin/icon-device-info-48.png"};
+    static const char *icons[] = {"skin/icon-Shutdown.png",     "skin/icon-brightness-48.png",
+                                  "skin/icon-setting-wifi.png", "skin/color.png",
+                                  "skin/icon-theme.png",        "skin/fixit.png",
+                                  "skin/icon-language-48.png",  "skin/sound-icon.png",
+                                  "skin/icon-sleep-48.png",     "skin/icon-device-info-48.png"};
     return kind >= 0 && kind < SET_COUNT ? icons[kind] : "";
 }
 
@@ -156,7 +156,7 @@ void mainui_stock_settings_load(MainUIStockSettings *settings, const char *direc
     /* Stock's defaults for a missing value: 7, 8 and 0 (no sleep). */
     const int defaults[] = {7, 8, 0}, maximum[] = {10, 20, 30};
     for (int i = 0; i < 3; i++) {
-        int number = mainui_system_monitor_value(system, names[i]);
+        int number = mainui_system_monitor_value(system, names[i], 0);
         /* keymon's live value is the one in effect, also when a failed save
          * could not put it back; the file's is the fallback. */
         int live = 0;

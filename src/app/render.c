@@ -201,38 +201,99 @@ static void update_list_video(MainUIApp *ui)
         char rom[MAINUI_PATH_MAX], root[MAINUI_PATH_MAX], path[4096], library_dir[4096];
     } *paths = malloc(sizeof *paths);
 
-    bool found = paths &&
-                 mainui_details_locate(ui->catalog, ui->library, ui->view.selected, paths->rom,
-                                       paths->root) &&
-                 mainui_media_video(paths->root, paths->rom, paths->path);
-    if (paths) {
-        snprintf(paths->library_dir, sizeof paths->library_dir, "%s/.tmp_update/lib/parasyte",
-                 ui->sd);
+    if (!paths) {
+        mainui_list_video_start(preview, ui->selected_identity, NULL, NULL, ui->screen, now,
+                                ui->config.video_preview_fullscreen, ui->snapshot != NULL);
+        return;
     }
-    mainui_list_video_start(preview, ui->selected_identity, found ? paths->path : NULL,
-                            paths ? paths->library_dir : NULL, ui->screen, now,
+    snprintf(paths->library_dir, sizeof paths->library_dir, "%s/.tmp_update/lib/parasyte", ui->sd);
+    /* The lowercase .mp4 is looked for here; another format needs the
+     * videos folder read, which the finder does on its own thread, so the
+     * next button waits for no folder. Its result counts only for the game
+     * still selected. A snapshot reads it here, at once. */
+    int found = mainui_list_video_found(preview, ui->selected_identity, paths->path);
+    if (found == -2) {
+        free(paths); /* under way for this game */
+        return;
+    }
+    if (found < 0) {
+        found = mainui_details_locate(ui->catalog, ui->library, ui->view.selected, paths->rom,
+                                      paths->root)
+                    ? ui->snapshot ? mainui_media_video(paths->root, paths->rom, paths->path)
+                                   : mainui_media_video_quick(paths->root, paths->rom, paths->path)
+                    : 0;
+        if (found < 0) {
+            /* Read when the finder is free; asked again on its event. */
+            mainui_list_video_find(preview, ui->selected_identity, paths->root, paths->rom);
+            free(paths);
+            return;
+        }
+    }
+    mainui_list_video_start(preview, ui->selected_identity, found > 0 ? paths->path : NULL,
+                            paths->library_dir, ui->screen, now,
                             ui->config.video_preview_fullscreen, ui->snapshot != NULL);
     free(paths);
 }
 
 /* Saves the console selected in Games or Expert as soon as it changes, so a
- * MainUI started again opens there (console_position.h). */
+ * MainUI started again opens there (console_position.h). In a ROM list, the
+ * console the list is of: also one reached by a launch's return. */
 static void remember_console(MainUIApp *ui)
 {
     int position = ui->catalog == ui->games    ? MAINUI_POSITION_GAMES
                    : ui->catalog == ui->expert ? MAINUI_POSITION_EXPERT
                                                : -1;
     const MainUICatalogPage *page = &ui->catalog->pages[0];
-    if (position < 0 || ui->catalog->depth || !ui->handoff_dir || !page->entries ||
-        ui->view.selected < 0 || ui->view.selected >= page->count) {
+    int selected = ui->catalog->depth ? page->view.selected : ui->view.selected;
+    if (position < 0 || !ui->handoff_dir || !page->entries || selected < 0 ||
+        selected >= page->count) {
         return;
     }
-    const char *identity = mainui_console_position_identity(&page->entries[ui->view.selected]);
+    const char *identity = mainui_console_position_identity(&page->entries[selected]);
     char *remembered = ui->console_position.console[position];
     ui->console_position_pending[position] = false;
     if (identity && strcmp(identity, remembered) && strlen(identity) < 4096) {
         strcpy(remembered, identity);
         mainui_console_position_save(&ui->console_position, ui->handoff_dir);
+    }
+}
+
+/* Saves the screen shown as soon as it changes, so a MainUI stopped without
+ * a return of its own (for the Game Switcher) opens there again
+ * (console_position.h). Only a screen that is shown counts: a section still
+ * being read, or a list still being opened, is not shown yet. */
+static void remember_screen(MainUIApp *ui)
+{
+    if (!ui->handoff_dir) {
+        return;
+    }
+    int active;
+    bool rom_list = false;
+    if (ui->settings_open) {
+        active = MAINUI_MENU_SETTINGS;
+    }
+    else if (ui->apps) {
+        active = MAINUI_MENU_APPS;
+    }
+    else if (ui->home) {
+        active = MAINUI_ACTIVE_HOME;
+    }
+    else if (ui->library && ui->library != ui->search.results) {
+        active = ui->library->recent ? MAINUI_MENU_RECENTS : MAINUI_MENU_FAVORITES;
+    }
+    else if (ui->catalog && (ui->catalog == ui->games || ui->catalog == ui->expert)) {
+        /* Search's results are in a console's ROM list too. */
+        active = ui->catalog == ui->expert ? MAINUI_MENU_EXPERT : MAINUI_MENU_GAMES;
+        rom_list = ui->catalog->depth > 0;
+    }
+    else {
+        return;
+    }
+    MainUIConsolePosition *position = &ui->console_position;
+    if (position->active != active || position->rom_list != rom_list) {
+        position->active = active;
+        position->rom_list = rom_list;
+        mainui_console_position_save(position, ui->handoff_dir);
     }
 }
 
@@ -258,6 +319,7 @@ void mainui_prepare_frame(MainUIApp *ui)
         }
         remember_console(ui);
     }
+    remember_screen(ui);
     ui->list_labels = (MainUIListLabels){ui->catalog, ui->library, ui->list};
     int destination;
     if (mainui_letter_jump_step(&ui->letter_jump, mainui_list_label_at, &ui->list_labels,
@@ -538,12 +600,7 @@ static void draw_list_row(MainUIApp *ui, int i, Uint32 elapsed, const SDL_Rect *
             SDL_FillRect(ui->screen, &clip, SDL_MapRGB(ui->screen->format, 68, 68, 68));
         }
     }
-    /* Consoles listed (console-view.json) show the folder icon. */
-    bool folder_row =
-        ui->library ? mainui_library_is_folder(ui->library, ui->view.start + i)
-                    : ui->catalog && (mainui_browser_folder(ui->catalog, ui->view.start + i) ||
-                                      mainui_console_mode(ui) == MAINUI_CONSOLE_LIST);
-    SDL_Surface *row_icon = folder_row ? ui->theme.folder : ui->theme.icon;
+    SDL_Surface *row_icon = ui->folder_rows[i] ? ui->theme.folder : ui->theme.icon;
     /* "list": {"folder_icon": false}: listed consoles' names start at the
      * margin, as rows without an icon do. */
     if (ui->console_view.hide_folder_icon && mainui_console_mode(ui) == MAINUI_CONSOLE_LIST) {
@@ -556,7 +613,7 @@ static void draw_list_row(MainUIApp *ui, int i, Uint32 elapsed, const SDL_Rect *
     int text_x = row_icon ? icon_x + icon_width + gap : list_origin + outer;
     int available = list_width - outer - text_x;
     if (ui->favorite_rows[i] && (!ui->library || ui->library->recent || ui->search.results) &&
-        ui->theme.favorite && !folder_row) {
+        ui->theme.favorite && !ui->folder_rows[i]) {
         bool spacer = ui->theme.icon && ui->theme.icon->w >= 120 &&
                       ui->theme.icon->w >= 3 * ui->theme.icon->h;
         int origin = spacer || (ui->config.dynamic_favorite_position && !cover_shown(ui)) ? 0 : 250;
@@ -1013,6 +1070,12 @@ static bool compose_full_frame(MainUIApp *ui)
                     snprintf(trimmed, sizeof trimmed, "%.*s", length, label);
                     label = trimmed;
                 }
+                /* Consoles listed (console-view.json) show the folder icon. */
+                ui->folder_rows[i] =
+                    ui->library
+                        ? mainui_library_is_folder(ui->library, ui->view.start + i)
+                        : ui->catalog && (mainui_browser_folder(ui->catalog, ui->view.start + i) ||
+                                          mainui_console_mode(ui) == MAINUI_CONSOLE_LIST);
                 ui->favorite_rows[i] = false;
                 if (ui->library && !mainui_library_is_folder(ui->library, ui->view.start + i)) {
                     ui->favorite_rows[i] = mainui_library_contains(
@@ -1066,9 +1129,11 @@ static bool compose_full_frame(MainUIApp *ui)
         else {
             mainui_draw_list_header_image(ui->screen, &ui->theme, ui->heading);
         }
-        /* A console's thumbnail is its cover, from console-view.json's folder,
-         * unless the list's "thumbs" is false: then consoles have none. */
+        /* A console's thumbnail is its cover, from the theme's consoles
+         * folder or console-view.json's, unless the list's "thumbs" is false:
+         * then consoles have none. */
         ui->preview.thumbs = ui->console_view.hide_list_thumbs ? "" : ui->console_view.thumbs;
+        ui->preview.theme_consoles = ui->console_view.hide_list_thumbs ? "" : ui->theme.consoles;
         ui->preview.theme_fallback = ui->theme.fallback;
         /* The first frame of a list waits briefly for its cover so it does not
          * pop in, but one slow image can never stall opening the list. */
@@ -1106,7 +1171,11 @@ static bool compose_full_frame(MainUIApp *ui)
     if (ui->context_open) {
         mainui_draw_context(ui->screen, &ui->theme, &ui->context, ui->config.context_ellipsis);
     }
-    if (ui->confirmation >= 0) {
+    if (ui->confirmation == CONTEXT_DISPLAY_REPAIR) {
+        mainui_draw_confirmation_text(ui->screen, &ui->theme, "Refresh display?",
+                                      "Colors couldn't be applied.\nRefresh and return here?");
+    }
+    else if (ui->confirmation >= 0) {
         mainui_draw_confirmation(ui->screen, &ui->theme,
                                  ui->confirmation == CONTEXT_CLEAR_RECENT      ? 77
                                  : ui->confirmation == CONTEXT_DELETE_ROM      ? 116

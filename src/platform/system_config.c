@@ -337,7 +337,12 @@ static MainUISettingsResult patch_unlocked(const char *sd, const cJSON *values)
     return result;
 }
 
-int mainui_system_monitor_value(const cJSON *settings, const char *key)
+int mainui_system_default_lumination(int model)
+{
+    return model == 354 || model == 285 ? 10 : 7;
+}
+
+int mainui_system_monitor_value(const cJSON *settings, const char *key, int model)
 {
     static const struct {
         const char *key;
@@ -352,13 +357,15 @@ int mainui_system_monitor_value(const cJSON *settings, const char *key)
         if (strcmp(key, stock[i].key)) {
             continue;
         }
+        int fallback =
+            strcmp(key, "lumination") ? stock[i].fallback : mainui_system_default_lumination(model);
         const cJSON *value = cJSON_GetObjectItemCaseSensitive(settings, key);
         if (!cJSON_IsNumber(value) || value->valuedouble < INT_MIN ||
             value->valuedouble > INT_MAX) {
-            return stock[i].fallback;
+            return fallback;
         }
         int number = (int)value->valuedouble;
-        return stock[i].ranged && (number < 0 || number > 20) ? stock[i].fallback : number;
+        return stock[i].ranged && (number < 0 || number > 20) ? fallback : number;
     }
     return 0;
 }
@@ -406,7 +413,9 @@ MainUISettingsResult mainui_system_patch_result(const char *sd, const cJSON *val
     if (!path_for(path, sd, "")) {
         return MAINUI_SETTINGS_NOT_SAVED;
     }
-    MainUIFileLock *lock = mainui_file_lock(path);
+    /* Keymon takes this lock to read system.json, briefly: wait for it, so
+     * a quick run of changes on the Display page is not refused. */
+    MainUIFileLock *lock = mainui_file_lock_wait(path, 300);
     MainUISettingsResult result = lock ? patch_unlocked(sd, values) : MAINUI_SETTINGS_NOT_SAVED;
     mainui_file_unlock(lock);
     return result;

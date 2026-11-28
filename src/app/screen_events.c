@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 #include "app/screen_events.h"
+#include "app/display_repair.h"
 #include "app/loop.h"
 #include "app/pdf.h"
 #include "app/positions.h"
@@ -270,6 +271,20 @@ bool mainui_screen_apps(MainUIApp *ui, SDLKey key)
     return true;
 }
 
+/* Why a Wi-Fi connection cannot start now, or NULL when nothing runs: a
+ * connection or a Wi-Fi switch already under way (one at a time), or
+ * something waiting to start after the job running. */
+static const char *wifi_busy(const MainUIApp *ui)
+{
+    const MainUIDeviceJob *job = &ui->device_job;
+    if (!job->thread) {
+        return NULL;
+    }
+    int operation = job->queued_operation ? job->queued_operation : job->operation;
+    return operation == 3 || operation == 7 ? "Connection in progress. Please wait..."
+                                            : "Wi-Fi is busy. Try again in a moment.";
+}
+
 bool mainui_screen_name_input_key(MainUIApp *ui, const SDL_keysym *key)
 {
     if (!ui->name_input.open) {
@@ -302,17 +317,19 @@ bool mainui_screen_name_input_key(MainUIApp *ui, const SDL_keysym *key)
                 /* The keyboard closes only once the connection is under way
                  * or queued; a refused request keeps the password typed. */
                 if (connect && ui->settings_page.wifi && ui->device_enabled) {
-                    bool busy = ui->device_job.thread != NULL;
+                    const char *busy = wifi_busy(ui);
                     if (!mainui_device_job_start(&ui->device_job, &ui->device_adapter, 3,
                                                  ui->settings_page.ssid,
                                                  ui->settings_page.password)) {
                         memset(ui->settings_page.password, 0, sizeof ui->settings_page.password);
                         snprintf(ui->name_input.error, sizeof ui->name_input.error, "%s",
-                                 busy ? "Wi-Fi is busy. Try again when it finishes."
-                                      : "Cannot start connecting.");
+                                 busy ? busy : "Cannot start connecting.");
                         return true;
                     }
-                    ui->settings_page.message[0] = 0;
+                    snprintf(ui->settings_page.message, sizeof ui->settings_page.message, "%s",
+                             MAINUI_WIFI_CONNECTING);
+                    ui->settings_page.message_held = false;
+                    ui->wifi_connecting = true;
                     /* A new attempt ends the watch on an earlier one. */
                     ui->wifi_join_watch = false;
                     memset(ui->settings_page.password, 0, sizeof ui->settings_page.password);
@@ -442,6 +459,22 @@ static bool screen_confirmation_key(MainUIApp *ui, SDLKey key)
         /* One press acts once: its repeat must not dismiss what follows. */
         ui->return_latched = ui->held[SDLK_RETURN];
         bool ok = false;
+        if (ui->confirmation == CONTEXT_DISPLAY_REPAIR) {
+            ui->confirmation = -1;
+            if (!mainui_display_repair_script_available(ui->sd)) {
+                snprintf(ui->settings_page.message, sizeof ui->settings_page.message,
+                         "Display refresh unavailable: repair script not found.");
+            }
+            else if (mainui_display_repair_request(ui->settings_page.selected)) {
+                fprintf(stderr, "[display-repair] request saved, exiting MainUI cleanly\n");
+                ui->running = false; /* runtime.sh's existing loop relaunches MainUI */
+            }
+            else {
+                snprintf(ui->settings_page.message, sizeof ui->settings_page.message,
+                         "Could not prepare the display refresh.");
+            }
+            return true;
+        }
         if (ui->confirmation == CONTEXT_FAVORITE_DELETE) {
             ui->confirmation = -1;
             bool deleted = ui->library &&
@@ -466,8 +499,10 @@ static bool screen_confirmation_key(MainUIApp *ui, SDLKey key)
             ui->cached_start = -1;
             return true;
         }
+        bool delete_unchanged = false;
         if (ui->confirmation == CONTEXT_DELETE_ROM) {
-            ok = !ui->library && mainui_browser_delete(ui->catalog, &ui->view, ui->config.rows);
+            ok = !ui->library &&
+                 mainui_browser_delete(ui->catalog, &ui->view, ui->config.rows, &delete_unchanged);
             /* A list that cannot be reopened after the deletion leaves the
              * console grid on screen. */
             ui->cached_start = ui->menu_view.cached_start = -1;
@@ -503,6 +538,12 @@ static bool screen_confirmation_key(MainUIApp *ui, SDLKey key)
                      ui->confirmation == CONTEXT_SHUTDOWN ? "Shutdown requires the Onion runtime."
                      : ui->confirmation == CONTEXT_DELETE_ROM ? ui->catalog->error
                                                               : "Could not clear the saved list.");
+            /* A refused delete, or one fully undone, leaves the list as it
+             * was: shown, its reason is not the list's error, which would
+             * keep A and the shortcuts from its other games. */
+            if (ui->confirmation == CONTEXT_DELETE_ROM && delete_unchanged) {
+                ui->catalog->error[0] = 0;
+            }
         }
         ui->confirmation = -1;
     }
@@ -518,28 +559,39 @@ bool mainui_screen_settings_page_key(MainUIApp *ui, SDLKey key)
     ui->settings_keyboard =
         mainui_settings_page_key(&ui->settings_page, key, ui->sd,
                                  ui->device_enabled ? ui->device_adapter.runtime : ui->handoff_dir);
+    if (ui->settings_page.display_repair_offer) {
+        ui->settings_page.display_repair_offer = false;
+        if (!ui->display_repair_offered && ui->real_device && !ui->snapshot) {
+            ui->display_repair_offered = true;
+            open_confirmation(ui, CONTEXT_DISPLAY_REPAIR);
+        }
+    }
     if (ui->device_enabled && previous_wifi != ui->settings_page.wifi) {
         mainui_device_settings_changed(&ui->device_adapter);
     }
     if (ui->settings_keyboard >= 3) {
-        bool busy = ui->device_job.thread != NULL;
+        const char *busy = wifi_busy(ui);
         bool started =
             (ui->settings_page.wifi || ui->settings_keyboard == 6) &&
             mainui_device_job_start(&ui->device_job, &ui->device_adapter, ui->settings_keyboard,
                                     ui->settings_page.ssid, ui->settings_page.password);
         /* A connection that was not accepted says so (an open network). */
-        snprintf(
-            ui->settings_page.message, sizeof ui->settings_page.message, "%s",
-            started && (ui->settings_keyboard == 4 || ui->settings_keyboard == 5) ? "Scanning..."
-            : !started && (ui->settings_keyboard == 3 || ui->settings_keyboard == 7) &&
-                    ui->settings_page.wifi
-                ? (busy ? "Wi-Fi is busy. Try again when it finishes." : "Cannot start connecting.")
-                : "");
+        snprintf(ui->settings_page.message, sizeof ui->settings_page.message, "%s",
+                 started && (ui->settings_keyboard == 4 || ui->settings_keyboard == 5)
+                     ? "Scanning..."
+                 : started && (ui->settings_keyboard == 3 || ui->settings_keyboard == 7)
+                     ? MAINUI_WIFI_CONNECTING
+                 : !started && (ui->settings_keyboard == 3 || ui->settings_keyboard == 7) &&
+                         ui->settings_page.wifi
+                     ? (busy ? busy : "Cannot start connecting.")
+                     : "");
         if (started) {
             memset(ui->settings_page.password, 0, sizeof ui->settings_page.password);
         }
         if (started && (ui->settings_keyboard == 3 || ui->settings_keyboard == 7)) {
             ui->wifi_join_watch = false;
+            ui->settings_page.message_held = false;
+            ui->wifi_connecting = true;
         }
         ui->settings_keyboard = 0;
     }
@@ -1316,6 +1368,8 @@ static void resume_save(MainUIApp *ui)
                 : -1;
     int undo = MAINUI_SAVES_UNDO_NONE;
     struct stat launcher, rom;
+    /* A flag already there belongs to another launch: never removed here. */
+    bool flag_owned = n >= 0 && n < (int)sizeof flag && access(flag, F_OK) != 0;
     if (!media->saves || n < 0 || n >= (int)sizeof flag) {
         saves_message(ui, "Launch unavailable.");
     }
@@ -1332,19 +1386,30 @@ static void resume_save(MainUIApp *ui)
                               ? "The game's file is missing."
                               : "Cannot check the game's file. Try again.");
     }
+    /* Nor when the launch would surely be refused, a request already
+     * pending or a game the command cannot name: the flag, perhaps the
+     * pending launch's, and the states stay as they are. */
+    else if (!mainui_session_launch_check(ui->handoff_dir, &ui->launch_source, error)) {
+        saves_message(ui, error);
+    }
     else if (!mainui_write_text_atomic(flag, "")) {
         saves_message(ui, "Cannot ask RetroArch to load the state.");
     }
     else if (!mainui_saves_resume(media->saves, media->save_index, ui->game_menu.resume_mode, &undo,
                                   error)) {
-        mainui_remove_file(flag);
+        if (flag_owned) {
+            mainui_remove_file(flag);
+        }
         saves_message(ui, error);
     }
     else {
         ui->launch_pending =
             mainui_session_launch(ui->handoff_dir, &ui->launch_source, NULL, ui->message_body);
         if (!ui->launch_pending) {
-            mainui_remove_file(flag);
+            /* Only a flag this resume set: one there before is not its. */
+            if (flag_owned) {
+                mainui_remove_file(flag);
+            }
             if (undo == MAINUI_SAVES_UNDO_KEPT) {
                 saves_message(ui, "The game did not launch. Auto holds the chosen state.");
             }
@@ -1416,6 +1481,22 @@ static bool saved_games_left(MainUIApp *ui, bool repeat)
     return true;
 }
 
+/* gallery.direct_from_list, with Right's gallery on: Game Info, just opened
+ * by Right in a game list, opens its gallery at once, so B or Left from the
+ * first item goes back to the list. A game without a gallery keeps Game Info. */
+static void gallery_from_list(MainUIApp *ui)
+{
+    if (!ui->game_menu.gallery_direct || !ui->game_menu.gallery_right) {
+        return;
+    }
+    MainUIMediaOptions options = media_options(ui);
+    if (mainui_details_media(&ui->details, ui->sd, ui->screen, MAINUI_MEDIA_START_GALLERY,
+                             &options)) {
+        ui->details.media.from_list = true;
+        ui->details.media.held_right = true;
+    }
+}
+
 static void prepare_launch(MainUIApp *ui)
 {
     ui->search.view = ui->view;
@@ -1440,6 +1521,42 @@ static void prepare_launch(MainUIApp *ui)
         .home = &ui->home_view,
         .search = ui->search.results ? &ui->search : NULL,
         .home_only = ui->home && !ui->settings_open && !ui->apps};
+}
+
+void mainui_screen_save_stopped(MainUIApp *ui)
+{
+    if (!ui->handoff_dir || ui->snapshot || ui->launch_pending) {
+        return;
+    }
+    if (ui->catalog_job.thread || ui->restore_rom_list) {
+        fprintf(stderr, "[return] stopped while a screen was opening: none saved\n");
+        return;
+    }
+    prepare_launch(ui);
+    if (mainui_session_save_screen(ui->handoff_dir, &ui->launch_source)) {
+        fprintf(stderr, "[return] stopped: the screen is saved for the next start\n");
+    }
+    else {
+        fprintf(stderr, "[return] stopped: the screen could not be saved\n");
+    }
+}
+
+bool mainui_screen_enter_console(MainUIApp *ui)
+{
+    if (ui->home || ui->library || !ui->catalog || ui->catalog->depth || ui->view.selected < 0 ||
+        ui->view.selected >= mainui_browser_count(ui->catalog) ||
+        !mainui_browser_folder(ui->catalog, ui->view.selected) ||
+        mainui_browser_index(ui->catalog, ui->view.selected) < 0) {
+        return false;
+    }
+    prepare_launch(ui);
+    if (!mainui_catalog_job_start(&ui->catalog_job, JOB_ENTER, &ui->launch_source, ui->sd,
+                                  ui->config.case_sensitive, ui->config.rows, NULL,
+                                  ++ui->catalog_generation)) {
+        fprintf(stderr, "[return] cannot start opening the console's ROM list\n");
+        return false;
+    }
+    return true;
 }
 
 /* X or Y on a game, as its shortcut in keymap.json says (Y here from
@@ -1584,8 +1701,10 @@ static void dispatch_key(MainUIApp *ui, SDL_Event *event)
         ui->details.media.key_held = was_held;
         mainui_media_key(&ui->details.media, key, ui->screen);
         /* B, or Right leaving, back from Saved Games opened by Left in the
-         * list: the list. */
-        if (!ui->details.media.open && from_list && (key == SDLK_ESCAPE || key == SDLK_RIGHT)) {
+         * list, or B or Left leaving the gallery opened by Right there: the
+         * list. */
+        if (!ui->details.media.open && from_list &&
+            (key == SDLK_ESCAPE || key == SDLK_RIGHT || key == SDLK_LEFT)) {
             mainui_details_close(&ui->details);
             ui->cached_start = -1;
             ui->selected_at = SDL_GetTicks();
@@ -1668,6 +1787,7 @@ static void dispatch_key(MainUIApp *ui, SDL_Event *event)
         mainui_details_open(&ui->details, ui->catalog, ui->library, ui->favorites,
                             ui->view.selected, &ui->preview, &ui->config)) {
         ui->letter_jump.active = false;
+        gallery_from_list(ui);
         return;
     }
     if (game_list && ui->catalog && key == SDLK_LEFT && saved_games_left(ui, was_held)) {
@@ -1955,10 +2075,97 @@ static bool quiet_l1(MainUIApp *ui, const SDL_Event *event)
     return false;
 }
 
+/* Whether SDL holds Menu's keyup still to dispatch, reading what the device
+ * has sent first; -1 when SDL's queue cannot be read. The kernel hands a
+ * release to every reader as it changes its state, so with Menu up there and
+ * no keyup here, SDL has lost it. */
+static int menu_keyup_queued(const MainUIApp *ui)
+{
+    SDL_PumpEvents();
+    SDL_Event queued[128];
+    int count = SDL_PeepEvents(queued, 128, SDL_PEEKEVENT, SDL_KEYUPMASK);
+    for (int i = 0; i < count; ++i) {
+        if (ui->handheld_input || ui->real_device) {
+            mainui_input_device_event(&queued[i]);
+        }
+        if (mainui_input_key(queued[i].key.keysym.sym) == SDLK_F1) {
+            return 1;
+        }
+    }
+    return count < 0 ? -1 : 0;
+}
+
+/* Keymon acts on a button pressed while Menu is down (Menu with B, A, Up or
+ * Down, say), so MainUI must not: such a press is ignored with its repeats
+ * and its release, even after Menu is up. A key already down when Menu went
+ * down is not part of a combo. Menu is down from SDL's Menu keydown to its
+ * keyup, in the order SDL hands over keys, also when MainUI handles them
+ * after Menu is up.
+ *
+ * With a single-press Menu action keymon grabs the device on Menu's press,
+ * so after a combo such as Menu with Power SDL never gets Menu's release.
+ * So on the device each press is decided afresh, with nothing remembered
+ * from an earlier one: with the kernel's Menu up and no Menu keyup still to
+ * dispatch in SDL's queue, SDL's Menu is lost and the press acts. SDL's Menu
+ * stays down, as SDL drops the next Menu keydown and sends only its keyup;
+ * that next press's combos are still caught, while Menu is down or its keyup
+ * waits in the queue. When SDL's queue cannot be read the press acts, rather
+ * than input stopping. Ignored keys come before quiet_l1, so they are no
+ * "other key" there.
+ *
+ * Known limit: as SDL drops that next Menu keydown, a button tapped after
+ * the lost release but before the next Menu press, when MainUI handles it
+ * only after that next press's keyup is queued too, is taken for part of
+ * that combo and ignored. Nothing in SDL's queue tells the two apart, and
+ * the other way a late combo would act. It should not happen on a device:
+ * keymon grabs on that next press too, so its button and Menu's release
+ * never reach SDL. At worst one press does nothing. */
+static bool menu_combo_key(MainUIApp *ui, const SDL_Event *event)
+{
+    if (event->type != SDL_KEYDOWN && event->type != SDL_KEYUP) {
+        return false;
+    }
+    SDLKey key = mainui_input_key(event->key.keysym.sym);
+    if (key <= SDLK_UNKNOWN || key >= SDLK_LAST) {
+        return false;
+    }
+    bool down = event->type == SDL_KEYDOWN;
+    if (key == SDLK_F1) {
+        if (down && !ui->menu_down) {
+            ui->menu_combo = false;
+        }
+        ui->menu_down = down;
+        return false;
+    }
+    if (ui->menu_combo_keys[key]) {
+        ui->menu_combo_keys[key] = down;
+        return true;
+    }
+    if (!down || ui->held[key] || !ui->menu_down) {
+        return false;
+    }
+    if (mainui_menu_button_held() == 0 && menu_keyup_queued(ui) != 1) {
+        return false;
+    }
+    ui->menu_combo_keys[key] = ui->menu_combo = true;
+    static int logged;
+    if (logged < 20) {
+        logged++;
+        fprintf(stderr, "[menu] ignored a button pressed with Menu\n");
+    }
+    return true;
+}
+
 bool mainui_dispatch_event(MainUIApp *ui, SDL_Event *event)
 {
     if (event->type == SDL_USEREVENT && event->user.code == MAINUI_MENU_RELEASE_CODE) {
-        menu_release(ui);
+        /* After a combo Menu's release is no Menu press. */
+        if (!event->user.data1) {
+            menu_release(ui);
+        }
+        return true;
+    }
+    if (menu_combo_key(ui, event)) {
         return true;
     }
     if (quiet_l1(ui, event)) {
@@ -1981,6 +2188,8 @@ bool mainui_dispatch_event(MainUIApp *ui, SDL_Event *event)
         /* Their releases would be taken for presses. */
         ui->x_armed = ui->y_armed = ui->select_armed = ui->start_armed = false;
         ui->select_brightness = false;
+        ui->menu_down = ui->menu_combo = false;
+        memset(ui->menu_combo_keys, 0, sizeof ui->menu_combo_keys);
         ui->list_video.swallow = false;
         ui->list_video.swallow_key = SDLK_UNKNOWN;
         ui->letter_jump.active = false;
@@ -2023,7 +2232,7 @@ bool mainui_dispatch_event(MainUIApp *ui, SDL_Event *event)
         }
         /* On the device Menu releases come from platform/menu_button.c,
          * which also sees the lone release SDL drops. */
-        if (released == SDLK_F1 && !ui->real_device) {
+        if (released == SDLK_F1 && !ui->real_device && !ui->menu_combo) {
             menu_release(ui);
         }
         if (released == SDLK_RETURN) {
@@ -2098,6 +2307,14 @@ bool mainui_dispatch_event(MainUIApp *ui, SDL_Event *event)
                   : key == SDLK_RCTRL ? &ui->select_armed
                   : key == SDLK_F2    ? &ui->start_armed
                                       : NULL;
+    /* Another button pressed while X or Y is held cancels its release: it
+     * would act on what that button moved to. The button itself still acts. */
+    if (event->type == SDL_KEYDOWN && key != SDLK_LSHIFT) {
+        ui->x_armed = false;
+    }
+    if (event->type == SDL_KEYDOWN && key != SDLK_LALT) {
+        ui->y_armed = false;
+    }
     /* Only if the game list or Game Info is still in front: a menu,
      * dialog, message or keyboard opened while X was held owns the keys. */
     if (event->type == SDL_KEYUP && key == SDLK_LSHIFT && ui->x_armed) {
