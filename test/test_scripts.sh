@@ -7543,6 +7543,16 @@ check "the follower does not take the toggle's lock at start" grep -q 'if \[ "$1
 check "toggle starts ffmpeg through start_ffmpeg" sh -c "sed -n '/^toggle_ffmpeg() {/,/^}/p' '$REC' | grep -q '^        start_ffmpeg$'"
 end
 
+# Silky RedOnion's context menu backgrounds for 1 to 6 items: 385 wide, 60 px
+# more per item (MainUI falls back to the 3-item one, robcodedev)
+begin silky_pop_menu_backgrounds
+SK="$ROOT/static/build/Themes/Silky RedOnion/skin"
+png_wh() { od -An -tu1 -j16 -N8 "$1" | awk '{ print $3 * 256 + $4 "x" $7 * 256 + $8 }'; }
+for n in 1 2 3 4 5 6; do
+    check "bg-pop-menu-$n.png is 385x$((70 + 60 * (n - 1)))" test "$(png_wh "$SK/bg-pop-menu-$n.png" 2>/dev/null)" = "385x$((70 + 60 * (n - 1)))"
+done
+end
+
 begin theme_settings_icons_wired
 IT="$ROOT/src/themeSwitcher/installTheme.h"
 INST="$ROOT/static/dist/miyoo/app/.tmp_update/install.sh"
