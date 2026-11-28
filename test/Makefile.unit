@@ -1025,6 +1025,6 @@ $(BUILD_DIR)/themeSettingsIcons: ../src/themeSettingsIcons/themeSettingsIcons.c 
 	@mkdir -p $(BUILD_DIR)
 	$(CC) $(CFLAGS) -Wno-unused-function -o $@ ../src/themeSettingsIcons/themeSettingsIcons.c -lm
 
-$(BUILD_DIR)/test_theme_settings_icons: test_theme_settings_icons.c onion_test.h ../src/common/theme/settings_icons.h
+$(BUILD_DIR)/test_theme_settings_icons: test_theme_settings_icons.c onion_test.h ../src/common/theme/settings_icons.h $(BUILD_DIR)/themeSettingsIcons
 	@mkdir -p $(BUILD_DIR)
 	$(CC) $(CFLAGS) -Wno-unused-function -DTSI_BIN='"$(abspath $(BUILD_DIR))/themeSettingsIcons"' -o $@ test_theme_settings_icons.c -lm
