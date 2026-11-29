@@ -1039,7 +1039,7 @@ if [ -n "$OTA_NATIVE" ] && [ "$cmd" != "check" ]; then
 		_word=${1#Press A to }
 		_word="$(echo "$_word" | cut -c1 | tr 'a-z' 'A-Z')$(echo "$_word" | cut -c2-)"
 		_msg=$(ui_message)
-		"$sysdir/bin/prompt" -t "Update" -m "${_msg:- }" "$_word" > /dev/null
+		"$sysdir/bin/prompt" -t "Update" --left -m "${_msg:- }" "$_word" > /dev/null
 		: > "$ui_screen"
 	}
 
@@ -1056,7 +1056,7 @@ if [ -n "$OTA_NATIVE" ] && [ "$cmd" != "check" ]; then
 	# Leaving: yes returns 0. B and MENU answer no.
 	ask_leave() { # question
 		ui_unbusy
-		"$sysdir/bin/prompt" -t "Update" -m "$1" "No" "Yes" > /dev/null
+		"$sysdir/bin/prompt" -t "Update" --left -m "$1" "No" "Yes" > /dev/null
 		[ $? -eq 1 ]
 	}
 
