@@ -7606,6 +7606,14 @@ check "the list matches the shipped remaps" sh -c "cd '$SR' && grep -l 'btn_[lr]
 unset -f remap_keep_disabled
 end
 
+# Search's keyboard screen in the accent from Tweaks, not always red
+# (reading the file tested in test_search_accent.c)
+begin search_keyboard_follows_accent
+DH="$ROOT/third-party/SearchFilter/src/common/display.hpp"
+check "Display reads the accent" grep -q 'accent_rgb_load(ACCENT_RGB_FILE)' "$DH"
+check "frame and selection take it" grep -q 'COLOR_FRAME = COLOR_SELECTED = {(Uint8)(accent >> 16)' "$DH"
+end
+
 echo ""
 echo "========================================"
 echo "  Tests: $tests | Assertions: $asserts | Failures: $fails | Skipped blocks: $skipped"
