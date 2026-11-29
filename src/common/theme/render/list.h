@@ -137,7 +137,8 @@ static TTF_Font *_theme_listDescFont(void)
     static TTF_Font *font = NULL;
     if (!tried) {
         tried = true;
-        font = theme_loadFont(theme()->path, theme()->list.font, 17.0 * g_scale);
+        // 19 (was 17, a little small: Andy)
+        font = theme_loadFont(theme()->path, theme()->list.font, 19.0 * g_scale);
     }
     return font ? font : resource_getFont(LIST);
 }

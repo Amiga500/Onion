@@ -7833,6 +7833,12 @@ check "both progressUI calls silenced" test "$(grep -c 'bin/progressUI" -t Updat
 check "no screen program left writing into the text" sh -c "! grep -E '\"\\\$sysdir/bin/(progressUI|infoPanel|prompt)\"' '$OTA' | grep -v '> /dev/null'"
 end
 
+# The descriptions on the right of Tweaks' main menu at 19 px (17 was a
+# little small: Andy); drawing code, checked by its source
+begin tweaks_descriptions_19
+check "the description font at 19" grep -q 'theme_loadFont(theme()->path, theme()->list.font, 19.0 \* g_scale);' "$ROOT/src/common/theme/render/list.h"
+end
+
 echo ""
 echo "========================================"
 echo "  Tests: $tests | Assertions: $asserts | Failures: $fails | Skipped blocks: $skipped"
