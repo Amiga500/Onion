@@ -1,4 +1,4 @@
-# set 061ab6c5d002
+# set 1539ec10ac53
 skin/Empty.png
 skin/bg-game-item-f.png
 skin/bg-io-testing.png
@@ -30,6 +30,7 @@ skin/extra/lum7.png
 skin/extra/lum8.png
 skin/extra/lum9.png
 skin/extra/splash-saving.png
+skin/header-badge.png
 skin/ic-MENU+A.png
 skin/ic-MENU.png
 skin/ic-app-f.png

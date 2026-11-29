@@ -6539,6 +6539,19 @@ check "a flag left behind removed" sh -c "sed -n '/^static void lowBattery_check
 check "no single-reading check left in the loop" sh -c "! grep -q 'lowBattery_levelReached(battery_chargingLevel(), settings.low_battery_autosave_at) &&' '$KM'"
 end
 
+# Open MainUI 1.2.0's page headers: the badge behind their icon was the
+# theme's red whatever the accent (Amiga500); the icons (white, or the
+# consoles' own colours) stay as they are
+begin header_badge_follows_the_accent
+RES="$ROOT/static/build/.tmp_update/res/accent"
+check "the badge is in the accent set" grep -q '^skin/header-badge.png$' "$RES/files.txt"
+for c in $(grep -v '^#' "$RES/palette.txt" | cut -d' ' -f1); do
+    [ "$c" = red ] && continue
+    check "the badge in $c" test -f "$RES/$c/skin/header-badge.png"
+done
+check "the header icons are not recoloured" sh -c "! grep -q '^skin/header/' '$RES/files.txt'"
+end
+
 # The charging screen started RedOnion with POWER still held, and keymon
 # took it for a power-off (Amiga500): the start waits for the release
 begin charging_screen_starts_on_the_release
