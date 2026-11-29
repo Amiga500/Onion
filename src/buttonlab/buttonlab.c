@@ -265,10 +265,11 @@ static void draw(Canvas *c, Uint32 now) {
     /* as on the console's side: + above - */
     text_key(c,467,206,136,34,VOL_UP,"VOL +",17);
     text_key(c,467,256,136,34,VOL_DOWN,"VOL -",17);
-    cui_text(cc,535,350,"Optional",CUI_HELP_SIZE,CUI_GREY,CUI_CENTER);
-    /* two lines: on one it is wider than the panel */
-    cui_text(cc,535,374,"May be used",CUI_HELP_SIZE,CUI_DIM,CUI_CENTER);
-    cui_text(cc,535,394,"by the system",CUI_HELP_SIZE,CUI_DIM,CUI_CENTER);
+    /* two lines: on one it is wider than the panel; one line higher, so
+     * the last one ends where the left panel's does */
+    cui_text(cc,535,330,"Optional",CUI_HELP_SIZE,CUI_GREY,CUI_CENTER);
+    cui_text(cc,535,354,"May be used",CUI_HELP_SIZE,CUI_DIM,CUI_CENTER);
+    cui_text(cc,535,374,"by the system",CUI_HELP_SIZE,CUI_DIM,CUI_CENTER);
 
     device_body(c,n);
 
