@@ -43,6 +43,7 @@
 #include "./input_fd.h"
 #include "./konami.h"
 #include "./low_battery.h"
+#include "./lowbat.h"
 #include "./menuButtonAction.h"
 #include "./state_scan.h"
 #include "./suspend_timer.h"
@@ -984,6 +985,50 @@ int read_lid_state(void)
     return (buf[0] == '1') ? 1 : 0; // '1' = open, '0' = closed
 }
 
+// Low battery exit, called every CHECK_SEC (Tweaks > System > "Low
+// battery: save and quit"; lowbat.h, by ksielick). Once the low level is
+// confirmed, a game with auto save is saved and closed and .lowBat set
+// (runtime.sh switches the device off after the game exit). Not on the
+// charger, nor with no reading (low_battery.h), and only with a game in
+// front: system_state is otherwise refreshed only on a state change, so
+// it is read again here. A .lowBat left behind is removed.
+static LowBatState lowbat_state;
+
+static void lowBattery_check(void)
+{
+    // Not once a switch-off has started.
+    if (shutdown_in_progress())
+        return;
+
+    const int exit_at = settings.low_battery_autosave_at;
+    const int level = battery_chargingLevel();
+    const bool low = lowBattery_levelReached(level, exit_at);
+    const bool flagged = temp_flag_get(".lowBat");
+
+    // Nothing to read while the level is fine and nothing is pending.
+    if (!low && lowbat_state.count == 0 && !flagged)
+        return;
+
+    const bool charging = battery_isCharging();
+    int millivolts = -1;
+    if (low && !charging && HAS_AXP())
+        millivolts = lowbat_millivolts(axp_read(0x78), axp_read(0x79));
+
+    LowBatResult result = lowbat_check(&lowbat_state, exit_at > 0, level >= 0, low, millivolts, charging);
+    if (result == LOWBAT_CONFIRMED) {
+        system_state_update();
+        if (lowBattery_inGame(system_state) && check_autosave()) {
+            temp_flag_set(".lowBat", true);
+            screenshot_system();
+            terminate_retroarch();
+            terminate_drastic();
+        }
+        return;
+    }
+    if (flagged && lowBattery_flagStale(level, exit_at, charging))
+        temp_flag_set(".lowBat", false);
+}
+
 //
 //    Main
 //
@@ -1724,22 +1769,8 @@ int main(int argc, char *argv[])
             blue_light_schedule_check();
         }
 
-        // Quit RetroArch / auto-save when battery too low. Not on the
-        // charger (plugged in at the level, the game went on to be closed
-        // anyway), nor with no reading (low_battery.h), and only with a game
-        // in front: system_state is otherwise refreshed only on a state
-        // change, so it is read again here.
-        if (settings.low_battery_autosave_at &&
-            lowBattery_levelReached(battery_chargingLevel(), settings.low_battery_autosave_at) &&
-            !battery_isCharging()) {
-            system_state_update();
-            if (lowBattery_inGame(system_state) && check_autosave()) {
-                temp_flag_set(".lowBat", true);
-                screenshot_system();
-                terminate_retroarch();
-                terminate_drastic();
-            }
-        }
+        // Quit RetroArch / auto-save when battery too low (lowbat.h)
+        lowBattery_check();
 
         elapsed_sec = 0;
     }
