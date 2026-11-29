@@ -99,6 +99,10 @@
 
 // "V2" after the title in the background (Arkhip at 20 matches its letters)
 #define TITLE_FONT_SIZE 20
+// The text, at the smallest size of all RedOnion apps (canvas_ui.h's
+// CUI_MIN_SIZE): it was 15, and 12 in the notes and buttons, hard to read
+// on the device's screen (Amiga500).
+#define TEXT_FONT_SIZE 16
 #define UI_FONT "/customer/app/Exo-2-Bold-Italic.ttf"
 #define TITLE_V2_X 452
 #define TITLE_V2_Y 11
@@ -140,21 +144,32 @@
 #define SUB_TITLE_MAX_W 620   // the session line under the title, on a 640 px screen
 #define SUB_TITLE_SHOW_DATE 0 // 1: the session line also shows when the session began
 
+// The two lines under the graph, 20 px apart at 16 px (15 apart at 14 px,
+// they touched at 16). "SESSION :", "CURRENT :", "LEFT :" and "BEST :"
+// were in background.png, at 14 px: now drawn, at the text size.
 #define LABEL_SESSION_X 100
-#define LABEL_SESSION_Y 439
+#define LABEL_SESSION_Y 433
 #define LABEL_CURRENT_X 108
-#define LABEL_CURRENT_Y 454
+#define LABEL_CURRENT_Y 453
 #define LABEL_LEFT_X 630
-#define LABEL_LEFT_Y 438
+#define LABEL_LEFT_Y 433
 #define LABEL_BEST_X 630
 #define LABEL_BEST_Y 453
+#define LABEL_NAMES_X 14         // "SESSION :", "CURRENT :"
+#define LABEL_NAMES_RIGHT_X 580  // "LEFT :", "BEST :", right-aligned before their values
 
-// The voltage after CURRENT, and AVG/MIN ending just left of the "BEST :" in the background
+// The voltage after CURRENT, and AVG/MIN ending just left of "LEFT :"/"BEST :"
 #define LABEL_GAP 10
 #define LABEL_STATS_RIGHT_X 515
 
 #define LABEL_SIZE_X 65
-#define LABEL_SIZE_Y 15
+#define LABEL_SIZE_Y 20
+
+// The level axis (100, 80 ... 20), also out of background.png: right-
+// aligned against the graph's frame (x 27), on its grid lines; "100", too
+// wide for that at 16 px, over the frame's top left corner.
+#define AXIS_LABEL_RIGHT_X 25
+#define AXIS_100_BASELINE_Y 74
 
 #define RIGHT_ARROW_X 591
 #define RIGHT_ARROW_Y 10

@@ -263,14 +263,14 @@ void init(void)
 
     // Test branch (RedOnion unified look): Exo 2, the system font, as in Tweaks;
     // the app's own Arkhip font when Exo 2 is missing.
-    font_Arkhip = TTF_OpenFont(UI_FONT, 15);
+    font_Arkhip = TTF_OpenFont(UI_FONT, TEXT_FONT_SIZE);
     font_title = TTF_OpenFont(UI_FONT, TITLE_FONT_SIZE);
-    font_small = TTF_OpenFont(UI_FONT, 12);
+    font_small = TTF_OpenFont(UI_FONT, TEXT_FONT_SIZE);
     font_tiny = TTF_OpenFont(UI_FONT, 10);
     if (font_Arkhip == NULL) {
-        font_Arkhip = TTF_OpenFont("./res/Arkhip_font.ttf", 15);
+        font_Arkhip = TTF_OpenFont("./res/Arkhip_font.ttf", TEXT_FONT_SIZE);
         font_title = TTF_OpenFont("./res/Arkhip_font.ttf", TITLE_FONT_SIZE);
-        font_small = TTF_OpenFont("./res/Arkhip_font.ttf", 12);
+        font_small = TTF_OpenFont("./res/Arkhip_font.ttf", TEXT_FONT_SIZE);
         font_tiny = TTF_OpenFont("./res/Arkhip_font.ttf", 10);
     }
 }
@@ -2125,7 +2125,7 @@ static void renderAxpMenu(void)
                          &(SDL_Rect){605, ROW_TY(AXP_MENU_CAPACITY), 160, 20});
     if (cap_unsaved) {
         renderText(axp_menu_selected == AXP_MENU_CAPACITY ? "Not saved  [A] Save" : "Not saved",
-                   font_small ? font_small : font_Arkhip, col_warn, &(SDL_Rect){215, ROW_TY(AXP_MENU_CAPACITY) + 2, 210, 16});
+                   font_small ? font_small : font_Arkhip, col_warn, &(SDL_Rect){215, ROW_TY(AXP_MENU_CAPACITY), 210, 20});
     }
     else if (axp_menu_selected == AXP_MENU_CAPACITY) {
         char cap_hint[48];
@@ -2133,7 +2133,7 @@ static void renderAxpMenu(void)
             snprintf(cap_hint, sizeof(cap_hint), "Now %d mAh  [A] Save", axp_status.capacity_mah);
         else
             snprintf(cap_hint, sizeof(cap_hint), "[LEFT/RIGHT] Change  [A] Save");
-        renderText(cap_hint, font_small ? font_small : font_Arkhip, col_hint, &(SDL_Rect){215, ROW_TY(AXP_MENU_CAPACITY) + 2, 210, 16});
+        renderText(cap_hint, font_small ? font_small : font_Arkhip, col_hint, &(SDL_Rect){215, ROW_TY(AXP_MENU_CAPACITY), 210, 20});
     }
 
     // Item: Shutdown voltage (Voff, REG 31H bits 2-0)
@@ -2150,7 +2150,7 @@ static void renderAxpMenu(void)
         else
             snprintf(voff_hint, sizeof(voff_hint), "[A] Save");
         renderText(voff_hint, font_small ? font_small : font_Arkhip, axp_edit_voff > AXP_VOFF_CODE_DEFAULT ? col_warn : col_sub,
-                   &(SDL_Rect){215, ROW_TY(AXP_MENU_VOFF) + 2, 210, 16});
+                   &(SDL_Rect){215, ROW_TY(AXP_MENU_VOFF), 210, 20});
     }
 
     // Item: Charge limit (charge target voltage, REG 33H bits 6-5)
@@ -2166,7 +2166,7 @@ static void renderAxpMenu(void)
             snprintf(chgv_hint, sizeof(chgv_hint), "Now %.2f V  [A] Save", chgv_code_to_mv(axp_status.chgv_code) / 1000.0);
         else
             snprintf(chgv_hint, sizeof(chgv_hint), "[A] Save");
-        renderText(chgv_hint, font_small ? font_small : font_Arkhip, col_sub, &(SDL_Rect){185, ROW_TY(AXP_MENU_CHGV) + 2, 210, 16});
+        renderText(chgv_hint, font_small ? font_small : font_Arkhip, col_sub, &(SDL_Rect){185, ROW_TY(AXP_MENU_CHGV), 210, 20});
     }
 
     // Item: Sync 100%
@@ -2187,20 +2187,23 @@ static void renderAxpMenu(void)
         int bx = 320 - (tw + 30) / 2;
         Uint32 t_bg = SDL_MapRGB(screen->format, 20, 50, 30);
         Uint32 t_border = SDL_MapRGB(screen->format, 60, 180, 90);
-        drawRectFill(bx, 44, tw + 30, 24, t_bg);
-        drawFrame1px(bx, 44, tw + 30, 24, t_border);
-        drawCenteredText(axp_feedback_msg, font_small ? font_small : font_Arkhip, col_green, bx, 48, tw + 30);
+        // 26 px tall, the text 2 px higher: at 16 px its descenders met the frame
+        drawRectFill(bx, 44, tw + 30, 26, t_bg);
+        drawFrame1px(bx, 44, tw + 30, 26, t_border);
+        drawCenteredText(axp_feedback_msg, font_small ? font_small : font_Arkhip, col_green, bx, 46, tw + 30);
     }
 
     // Footer Badges
-    drawBadgePill("[DPAD] Select / Adjust", font_small ? font_small : font_Arkhip, col_val, col_pill_bg, col_pill_border, 25, 444, 180, 26);
-    drawBadgePill("[A] Confirm / Save", font_small ? font_small : font_Arkhip, col_val, col_pill_bg, col_pill_border, 220, 444, 160, 26);
+    // wider for the text at 16 px
+    drawBadgePill("[DPAD] Select / Adjust", font_small ? font_small : font_Arkhip, col_val, col_pill_bg, col_pill_border, 25, 444, 190, 26);
+    drawBadgePill("[A] Confirm / Save", font_small ? font_small : font_Arkhip, col_val, col_pill_bg, col_pill_border, 225, 444, 160, 26);
     drawBadgePill("[B / SELECT] Back to Graph", font_small ? font_small : font_Arkhip, col_val, col_pill_bg, col_pill_border, 395, 444, 220, 26);
 
     // Modal Confirmation Dialog (Calibration)
     if (axp_confirm_calib) {
         dimScreen(190);
-        int mw = 520, mh = 290, mx = 60, my = 95;
+        // 560 px wide (was 520): the notes at 16 px fit
+        int mw = 560, mh = 290, mx = 40, my = 95;
         Uint32 m_bg = SDL_MapRGB(screen->format, 39, 39, 39);
         Uint32 m_border = SDL_MapRGB(screen->format, ACCENT_R(ACCENT_MAIN), ACCENT_G(ACCENT_MAIN), ACCENT_B(ACCENT_MAIN));
         drawRectFill(mx, my, mw, mh, m_bg);
@@ -2268,7 +2271,7 @@ static void renderAxpMenu(void)
     // docs/TECHNICAL.md ("Raising Voff to 3.0-3.1 V").
     if (axp_confirm_voff) {
         dimScreen(190);
-        int mw = 520, mh = 250, mx = 60, my = 115;
+        int mw = 560, mh = 250, mx = 40, my = 115;
         Uint32 m_bg = SDL_MapRGB(screen->format, 39, 39, 39);
         Uint32 m_border = SDL_MapRGB(screen->format, 220, 140, 50);
         drawRectFill(mx, my, mw, mh, m_bg);
@@ -2299,7 +2302,7 @@ static void renderAxpMenu(void)
     // Modal Confirmation Dialog (capacity saved while charging)
     if (axp_confirm_cap) {
         dimScreen(190);
-        int mw = 520, mh = 250, mx = 60, my = 115;
+        int mw = 560, mh = 250, mx = 40, my = 115;
         Uint32 m_bg = SDL_MapRGB(screen->format, 39, 39, 39);
         Uint32 m_border = SDL_MapRGB(screen->format, 220, 140, 50);
         drawRectFill(mx, my, mw, mh, m_bg);
@@ -2328,7 +2331,7 @@ static void renderAxpMenu(void)
     // Modal Confirmation Dialog (counter set to 100 %)
     if (axp_confirm_sync) {
         dimScreen(190);
-        int mw = 520, mh = 250, mx = 60, my = 115;
+        int mw = 560, mh = 250, mx = 40, my = 115;
         Uint32 m_bg = SDL_MapRGB(screen->format, 39, 39, 39);
         Uint32 m_border = SDL_MapRGB(screen->format, 220, 140, 50);
         drawRectFill(mx, my, mw, mh, m_bg);
@@ -2361,7 +2364,7 @@ static void renderAxpMenu(void)
     // Modal Confirmation Dialog (Battery Health Test)
     if (axp_confirm_btest) {
         dimScreen(190);
-        int mw = 520, mh = 296, mx = 60, my = 92;
+        int mw = 560, mh = 296, mx = 40, my = 92;
         Uint32 m_bg = SDL_MapRGB(screen->format, 39, 39, 39);
         Uint32 m_border = SDL_MapRGB(screen->format, 220, 140, 50);
         drawRectFill(mx, my, mw, mh, m_bg);
@@ -2376,11 +2379,12 @@ static void renderAxpMenu(void)
         drawRectFill(ib_x, ib_y, ib_w, ib_h, ib_bg);
         drawFrame1px(ib_x, ib_y, ib_w, ib_h, ib_border);
 
-        renderText(bt_stage_count() > 3 ? "NOTICE (about 60 s, battery only, >= 3.60 V):" : "NOTICE (about 45 s, battery only, >= 3.60 V):", font_small ? font_small : font_Arkhip, col_warn, &(SDL_Rect){ib_x + 16, ib_y + 12, ib_w - 32, 18});
-        renderText("1. Screen dims; 15 s idle baseline is measured.", font_small ? font_small : font_Arkhip, col_val, &(SDL_Rect){ib_x + 16, ib_y + 34, ib_w - 32, 18});
-        renderText(bt_stage_count() > 3 ? "2. Both CPU cores at 100% load: 1200, 1600, 1800 MHz." : "2. Both CPU cores at 100% load: 1200 MHz, then 1600 MHz.", font_small ? font_small : font_Arkhip, col_val, &(SDL_Rect){ib_x + 16, ib_y + 54, ib_w - 32, 18});
-        renderText("3. Internal resistance = voltage sag / current step.", font_small ? font_small : font_Arkhip, col_val, &(SDL_Rect){ib_x + 16, ib_y + 76, ib_w - 32, 18});
-        renderText("Clock & brightness restored. Turn Wi-Fi off for accuracy.", font_small ? font_small : font_Arkhip, col_green, &(SDL_Rect){ib_x + 16, ib_y + 102, ib_w - 32, 18});
+        // 24 px apart, for the text at 16 px (20-22 at 12 px)
+        renderText(bt_stage_count() > 3 ? "NOTICE (about 60 s, battery only, >= 3.60 V):" : "NOTICE (about 45 s, battery only, >= 3.60 V):", font_small ? font_small : font_Arkhip, col_warn, &(SDL_Rect){ib_x + 16, ib_y + 10, ib_w - 32, 20});
+        renderText("1. Screen dims; 15 s idle baseline is measured.", font_small ? font_small : font_Arkhip, col_val, &(SDL_Rect){ib_x + 16, ib_y + 34, ib_w - 32, 20});
+        renderText(bt_stage_count() > 3 ? "2. Both CPU cores at 100% load: 1200, 1600, 1800 MHz." : "2. Both CPU cores at 100% load: 1200 MHz, then 1600 MHz.", font_small ? font_small : font_Arkhip, col_val, &(SDL_Rect){ib_x + 16, ib_y + 58, ib_w - 32, 20});
+        renderText("3. Internal resistance = voltage sag / current step.", font_small ? font_small : font_Arkhip, col_val, &(SDL_Rect){ib_x + 16, ib_y + 82, ib_w - 32, 20});
+        renderText("Clock & brightness restored. Turn Wi-Fi off for accuracy.", font_small ? font_small : font_Arkhip, col_green, &(SDL_Rect){ib_x + 16, ib_y + 108, ib_w - 32, 20});
 
         // Two Action Buttons at Modal bottom
         int btn_w = 210, btn_h = 38, btn_y = my + 232;
@@ -2640,6 +2644,23 @@ void renderPage()
     // Center footer hint: Battery Menu / [SELECT]
     drawCenteredText("SELECT: MENU", font_Arkhip, color_pastel_blue, 210, LABEL_SESSION_Y, 220);
     drawCenteredText("B: EXIT", font_Arkhip, color_white, 210, LABEL_CURRENT_Y, 220);
+
+    // The names of the values and the level axis (were in background.png)
+    renderText("SESSION :", font_Arkhip, color_pastel_blue, &(SDL_Rect){LABEL_NAMES_X, LABEL_SESSION_Y, LABEL_SIZE_X, LABEL_SIZE_Y});
+    renderText("CURRENT :", font_Arkhip, color_pastel_blue, &(SDL_Rect){LABEL_NAMES_X, LABEL_CURRENT_Y, LABEL_SIZE_X, LABEL_SIZE_Y});
+    renderTextAlignRight("LEFT :", font_Arkhip, color_pastel_blue, &(SDL_Rect){LABEL_NAMES_RIGHT_X, LABEL_LEFT_Y, LABEL_SIZE_X, LABEL_SIZE_Y});
+    renderTextAlignRight("BEST :", font_Arkhip, color_pastel_blue, &(SDL_Rect){LABEL_NAMES_RIGHT_X, LABEL_BEST_Y, LABEL_SIZE_X, LABEL_SIZE_Y});
+    {
+        static const char *const levels[] = {"80", "60", "40", "20"};
+        int ascent = TTF_FontAscent(font_Arkhip);
+        for (int i = 0; i < 4; i++) {
+            // the grid line, about the middle of the digits
+            int cy = GRAPH_DISPLAY_START_Y - 2 + (i + 1) * GRAPH_DISPLAY_SIZE_Y / 5;
+            renderTextAlignRight(levels[i], font_Arkhip, color_pastel_blue,
+                                 &(SDL_Rect){AXIS_LABEL_RIGHT_X, cy - ascent + 6, LABEL_SIZE_X, LABEL_SIZE_Y});
+        }
+        renderText("100", font_Arkhip, color_pastel_blue, &(SDL_Rect){1, AXIS_100_BASELINE_Y - ascent, LABEL_SIZE_X, LABEL_SIZE_Y});
+    }
 
     int half_line_width = (int)(GRAPH_LINE_WIDTH) / 2;
 

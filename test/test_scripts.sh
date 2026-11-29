@@ -6563,6 +6563,34 @@ sys.exit(0 if b and b[1] == 10 and b[3] == 32 else 1)' "$f"
 fi
 end
 
+# Battery Monitor's texts were 15 and 12 px, and the graph's names and
+# level axis 14 px in its background picture (Amiga500): 16, as every
+# RedOnion app
+begin battery_monitor_text_16
+BM="$ROOT/src/batteryMonitorUI/batteryMonitorUI.c"
+BH="$ROOT/src/batteryMonitorUI/batteryMonitorUI.h"
+check "the text size is the apps' smallest" grep -q '^#define TEXT_FONT_SIZE 16$' "$BH"
+check "both text fonts open at it" sh -c "[ \$(grep -c 'TTF_OpenFont(.*TEXT_FONT_SIZE)' '$BM') -eq 4 ]"
+check "no 12 or 15 px font left" sh -c "! grep -q 'TTF_OpenFont(.*, 1[25])' '$BM'"
+check "the graph's names drawn, not in the picture" sh -c "grep -q 'renderText(\"SESSION :\"' '$BM' && grep -q 'renderTextAlignRight(\"BEST :\"' '$BM'"
+check "the lines under the graph 20 px apart" sh -c "grep -q '^#define LABEL_SESSION_Y 433$' '$BH' && grep -q '^#define LABEL_CURRENT_Y 453$' '$BH'"
+check "the dialogs 560 px wide for their notes" sh -c "[ \$(grep -c 'int mw = 560, mh = ' '$BM') -eq 5 ]"
+check "the battery test's notes 24 px apart" sh -c "grep -q 'ib_y + 58, ib_w - 32, 20' '$BM' && grep -q 'ib_y + 82, ib_w - 32, 20' '$BM'"
+check "the green notice's text clear of its frame" grep -q 'col_green, bx, 46, tw + 30);' "$BM"
+BG_SRC="$ROOT/src/batteryMonitorUI/res/background.png"
+BG_PKG="$ROOT/static/packages/App/RedOnion Battery Monitor/App/BatteryMonitorUI/res/background.png"
+check "the package's background is the source's (the build copies it over)" cmp -s "$BG_SRC" "$BG_PKG"
+if command -v python3 > /dev/null 2>&1 && python3 -c 'import PIL' 2> /dev/null; then
+    check "no names nor level axis left in the picture" python3 -c '
+import sys
+from PIL import Image
+px = Image.open(sys.argv[1]).convert("RGB").load()
+for x0, y0, x1, y1 in ((0, 66, 26, 345), (10, 436, 90, 468), (536, 436, 586, 468)):
+    if len({px[x, y] for x in range(x0, x1 + 1) for y in range(y0, y1 + 1)}) != 1:
+        sys.exit(1)' "$BG_SRC"
+fi
+end
+
 # The charging screen started RedOnion with POWER still held, and keymon
 # took it for a power-off (Amiga500): the start waits for the release
 begin charging_screen_starts_on_the_release
