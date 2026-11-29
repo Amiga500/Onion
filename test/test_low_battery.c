@@ -33,15 +33,17 @@ TEST(off_never_fires)
     ASSERT_FALSE(lowBattery_levelReached(-1, 0));
 }
 
-TEST(only_a_game_is_closed)
+/* A Mini+ confirmed 2 % in MainUI and ran until the cell cut out
+ * (ksielick): the menus switch off, only a game is closed, an app waits */
+TEST(what_is_in_front)
 {
-    ASSERT_TRUE(lowBattery_inGame(MODE_GAME));
-    ASSERT_TRUE(lowBattery_inGame(MODE_DRASTIC));
-    ASSERT_FALSE(lowBattery_inGame(MODE_MAIN_UI));
-    ASSERT_FALSE(lowBattery_inGame(MODE_SWITCHER));
-    ASSERT_FALSE(lowBattery_inGame(MODE_APPS));
-    ASSERT_FALSE(lowBattery_inGame(MODE_ADVMENU));
-    ASSERT_FALSE(lowBattery_inGame(MODE_UNKNOWN));
+    ASSERT_EQ(lowBattery_where(MODE_GAME), LOWBAT_IN_GAME);
+    ASSERT_EQ(lowBattery_where(MODE_DRASTIC), LOWBAT_IN_GAME);
+    ASSERT_EQ(lowBattery_where(MODE_MAIN_UI), LOWBAT_IN_MENU);
+    ASSERT_EQ(lowBattery_where(MODE_SWITCHER), LOWBAT_IN_MENU);
+    ASSERT_EQ(lowBattery_where(MODE_ADVMENU), LOWBAT_IN_MENU);
+    ASSERT_EQ(lowBattery_where(MODE_APPS), LOWBAT_IN_OTHER);
+    ASSERT_EQ(lowBattery_where(MODE_UNKNOWN), LOWBAT_IN_OTHER);
 }
 
 /* keymon removes a .lowBat left behind; it shut the device down after a
@@ -70,7 +72,7 @@ int main(void)
     RUN_TEST(level_reached_at_or_under_the_setting);
     RUN_TEST(no_reading_is_not_the_level);
     RUN_TEST(off_never_fires);
-    RUN_TEST(only_a_game_is_closed);
+    RUN_TEST(what_is_in_front);
     RUN_TEST(a_flag_left_behind_goes_with_the_charger_or_the_option_off);
     RUN_TEST(a_flag_left_behind_goes_above_the_level_plus_2);
     TEST_REPORT();

@@ -149,6 +149,39 @@ TEST(millivolts_unknown_on_a_failed_read)
     ASSERT_EQ(lowbat_millivolts(0, 0), -1);
 }
 
+/* ---- what keymon does once the level is confirmed (f72d09db) ---- */
+
+TEST(menus_switch_off_at_once)
+{
+    ASSERT_EQ(lowbat_action(1, LOWBAT_IN_MENU, true), LOWBAT_ACT_POWER_OFF);
+    ASSERT_EQ(lowbat_action(1, LOWBAT_IN_MENU, false), LOWBAT_ACT_POWER_OFF);
+}
+
+TEST(a_game_with_auto_save_is_closed)
+{
+    ASSERT_EQ(lowbat_action(1, LOWBAT_IN_GAME, true), LOWBAT_ACT_CLOSE_GAME);
+    ASSERT_EQ(lowbat_action(LOWBAT_GRACE_CHECKS, LOWBAT_IN_GAME, true), LOWBAT_ACT_CLOSE_GAME);
+}
+
+TEST(a_game_without_auto_save_waits_for_the_grace)
+{
+    ASSERT_EQ(lowbat_action(1, LOWBAT_IN_GAME, false), LOWBAT_ACT_NONE);
+    ASSERT_EQ(lowbat_action(LOWBAT_GRACE_CHECKS, LOWBAT_IN_GAME, false), LOWBAT_ACT_NONE);
+    ASSERT_EQ(lowbat_action(LOWBAT_GRACE_CHECKS + 1, LOWBAT_IN_GAME, false), LOWBAT_ACT_POWER_OFF);
+}
+
+TEST(an_app_gets_the_flag_then_switches_off)
+{
+    ASSERT_EQ(lowbat_action(1, LOWBAT_IN_OTHER, true), LOWBAT_ACT_FLAG);
+    ASSERT_EQ(lowbat_action(LOWBAT_GRACE_CHECKS, LOWBAT_IN_OTHER, false), LOWBAT_ACT_FLAG);
+    ASSERT_EQ(lowbat_action(LOWBAT_GRACE_CHECKS + 1, LOWBAT_IN_OTHER, false), LOWBAT_ACT_POWER_OFF);
+}
+
+TEST(the_grace_is_ten_minutes)
+{
+    ASSERT_EQ(LOWBAT_GRACE_CHECKS * 15, 600);
+}
+
 int main(void)
 {
     RUN_TEST(one_wrong_low_reading_at_4_volts_is_rejected);
@@ -164,6 +197,11 @@ int main(void)
     RUN_TEST(voltage_limit_is_exclusive);
     RUN_TEST(millivolts_from_the_adc_registers);
     RUN_TEST(millivolts_unknown_on_a_failed_read);
+    RUN_TEST(menus_switch_off_at_once);
+    RUN_TEST(a_game_with_auto_save_is_closed);
+    RUN_TEST(a_game_without_auto_save_waits_for_the_grace);
+    RUN_TEST(an_app_gets_the_flag_then_switches_off);
+    RUN_TEST(the_grace_is_ten_minutes);
     TEST_REPORT();
     return test_failures;
 }

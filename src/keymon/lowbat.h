@@ -67,4 +67,47 @@ static inline int lowbat_millivolts(int reg78, int reg79)
     return raw > 0 ? raw * 11 / 10 : -1;
 }
 
+// What keymon does once the low level is confirmed, by what is in front
+// (ksielick, f72d09db).
+//
+// runtime.sh switches the device off only after a game exits while .lowBat
+// exists, and keymon closed only RetroArch and DraStic. Anywhere else
+// nothing happened: a Mini+ confirmed 2 % in MainUI, stayed on, and ran
+// for about an hour until the cell cut out, which left the SD card's file
+// system dirty.
+//
+//  - MainUI, Game Switcher, advmenu: nothing to save, switch off now;
+//  - RetroArch / DraStic with auto save: save and close the game, as
+//    before (runtime.sh switches off after the exit);
+//  - an app or a port: keymon cannot save it, so .lowBat waits for a game
+//    exit (runtime.sh checks the level again then), but only for
+//    LOWBAT_GRACE_CHECKS checks;
+//  - still low after those, wherever (a game without auto save, a game
+//    that did not close): switch off. RetroArch still writes the in-game
+//    save on the way out; a cell that runs flat writes nothing.
+#define LOWBAT_GRACE_CHECKS 40 // 10 min at keymon's 15 s a check
+
+typedef enum {
+    LOWBAT_IN_MENU,  // MainUI, Game Switcher, advmenu
+    LOWBAT_IN_GAME,  // RetroArch or DraStic
+    LOWBAT_IN_OTHER  // an app, a port, or not known
+} LowBatWhere;
+
+typedef enum {
+    LOWBAT_ACT_NONE,       // a game without auto save: wait
+    LOWBAT_ACT_CLOSE_GAME, // save and close the game, set .lowBat
+    LOWBAT_ACT_FLAG,       // set .lowBat
+    LOWBAT_ACT_POWER_OFF   // switch off now
+} LowBatAction;
+
+// confirmed: LOWBAT_CONFIRMED results in a row, the first one is 1.
+static inline LowBatAction lowbat_action(int confirmed, LowBatWhere where, bool autosave)
+{
+    if (where == LOWBAT_IN_MENU || confirmed > LOWBAT_GRACE_CHECKS)
+        return LOWBAT_ACT_POWER_OFF;
+    if (where == LOWBAT_IN_GAME)
+        return autosave ? LOWBAT_ACT_CLOSE_GAME : LOWBAT_ACT_NONE;
+    return LOWBAT_ACT_FLAG;
+}
+
 #endif // KEYMON_LOWBAT_H__
