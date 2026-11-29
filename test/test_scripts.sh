@@ -2718,6 +2718,7 @@ ac() { SDROOT="$TMP/sd" SYSDIR="$TMP/sys" ACCENT_RES="$RES" OVERRIDES="$TMP/ov" 
 silky_json "Silky RedOnion"
 ac
 check "no colour chosen: red, nothing copied" test "$(cat "$TMP/sys/config/display/accentRGB")" = "9E2C45 D65670 782036"
+check "Silky RedOnion: the volume bar may follow the accent" test -f "$TMP/sys/config/display/accentTheme"
 check "and no theme image in the overrides" test ! -e "$TMP/ov/skin/bg-list-s.png"
 echo 1 > "$TMP/sys/config/display/accentColor"
 mkdir -p "$TMP/ov/skin"
@@ -2778,9 +2779,11 @@ check "purple" cmp -s "$TMP/ov/skin/bg-list-s.png" "$RES/purple/skin/bg-list-s.p
 ac "$TMP/sd/Themes/Other/"
 check "another theme (themeSwitcher's argument): the copies removed" test ! -e "$TMP/ov/skin/bg-list-s.png"
 check "and red for the programs" test "$(cat "$TMP/sys/config/display/accentRGB")" = "9E2C45 D65670 782036"
+check "and the volume bar in Onion's colours (Amiga500: red with another theme)" test ! -e "$TMP/sys/config/display/accentTheme"
 silky_json "Silky RedOnion"
 ac
 check "Silky RedOnion again: purple again" cmp -s "$TMP/ov/skin/bg-list-s.png" "$RES/purple/skin/bg-list-s.png"
+check "and the volume bar in the accent again" test -f "$TMP/sys/config/display/accentTheme"
 echo 9 > "$TMP/sys/config/display/accentColor"
 ac
 check "a value out of range: red" test ! -e "$TMP/ov/skin/bg-list-s.png"
@@ -8243,8 +8246,9 @@ end
 # in Tweaks shows without a restart); brightness white, mute grey
 begin volume_bar_in_the_accent
 OSD="$ROOT/src/common/system/osd.h"
-check "the volume's colour is the accent's light one, read now" sh -c "grep -A2 '^static uint32_t osd_volumeColor(void)' '$OSD' | grep -q 'return accent_rgb_now(ACCENT_LIGHT);'"
-check "the volume bar uses it, mute grey" sh -c "grep -q 'mute ? OSD_MUTE_ON_COLOR : osd_volumeColor(), mute);' '$OSD' && grep -q '^#define OSD_MUTE_ON_COLOR OSD_COLOR_GREY$' '$OSD'"
+check "the volume's colour is the accent's light one, mute grey, read now" sh -c "sed -n '/^static uint32_t osd_volumeColor(bool mute)/,/^}/p' '$OSD' | grep -q 'return mute ? OSD_MUTE_ACCENT_COLOR : accent_rgb_now(ACCENT_LIGHT);' && grep -q '^#define OSD_MUTE_ACCENT_COLOR OSD_COLOR_GREY$' '$OSD'"
+check "Onion's green and red with another theme" sh -c "sed -n '/^static uint32_t osd_volumeColor(bool mute)/,/^}/p' '$OSD' | grep -A1 'if (!accent_themeActive_now())' | grep -q 'return mute ? OSD_MUTE_ON_COLOR : OSD_VOLUME_COLOR;'"
+check "the volume bar uses it" grep -q 'osd_volumeColor(mute), mute);' "$OSD"
 check "brightness stays white" grep -q '^#define OSD_BRIGHTNESS_COLOR OSD_COLOR_WHITE$' "$OSD"
 end
 

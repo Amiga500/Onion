@@ -79,9 +79,15 @@ TEST(volume_uses_green) {
     ASSERT_EQ(OSD_VOLUME_COLOR, OSD_COLOR_GREEN);
 }
 
-/* Grey: red looked like the volume bar with the red accent */
-TEST(mute_uses_grey) {
-    ASSERT_EQ(OSD_MUTE_ON_COLOR, OSD_COLOR_GREY);
+/* Onion's red with another theme than Silky RedOnion */
+TEST(mute_uses_red) {
+    ASSERT_EQ(OSD_MUTE_ON_COLOR, OSD_COLOR_RED);
+}
+
+/* Grey with Silky RedOnion: red looked like the volume bar with the red
+ * accent */
+TEST(mute_with_the_accent_uses_grey) {
+    ASSERT_EQ(OSD_MUTE_ACCENT_COLOR, OSD_COLOR_GREY);
 }
 
 /* ==== Tests: roundtrip consistency ==== */
@@ -169,7 +175,8 @@ int main(void)
     /* Aliases */
     RUN_TEST(brightness_uses_white);
     RUN_TEST(volume_uses_green);
-    RUN_TEST(mute_uses_grey);
+    RUN_TEST(mute_uses_red);
+    RUN_TEST(mute_with_the_accent_uses_grey);
 
     /* Roundtrips */
     RUN_TEST(white_roundtrip);

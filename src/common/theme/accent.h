@@ -15,6 +15,10 @@
 #ifndef ACCENT_RGB_FILE
 #define ACCENT_RGB_FILE "/mnt/SDCARD/.tmp_update/config/display/accentRGB"
 #endif
+// Exists only while Silky RedOnion is active (script/accent_color.sh)
+#ifndef ACCENT_THEME_FILE
+#define ACCENT_THEME_FILE "/mnt/SDCARD/.tmp_update/config/display/accentTheme"
+#endif
 
 enum { ACCENT_MAIN, ACCENT_LIGHT, ACCENT_DARK };
 
@@ -56,6 +60,18 @@ static inline uint32_t accent_rgb_now(int which)
         fclose(f);
     }
     return c[which >= 0 && which <= 2 ? which : 0];
+}
+
+// True while the active theme follows the accent (Silky RedOnion), read
+// now: for keymon's volume bar, which keeps Onion's colours with another
+// theme.
+static inline int accent_themeActive_now(void)
+{
+    FILE *f = fopen(ACCENT_THEME_FILE, "r");
+    if (f == NULL)
+        return 0;
+    fclose(f);
+    return 1;
 }
 
 // True when a colour other than the theme's red is chosen.

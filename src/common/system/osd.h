@@ -28,11 +28,13 @@
 #define OSD_COLOR_GREY 0x006A6A70 // darker than the graphite accent (838A98)
 
 #define OSD_BRIGHTNESS_COLOR OSD_COLOR_WHITE
-// The volume bar's colour before it took the accent's (osd_volumeColor):
-// kept as a sample bar colour for the tests.
+// Onion's volume and mute colours, kept with a theme other than Silky
+// RedOnion (osd_volumeColor).
 #define OSD_VOLUME_COLOR OSD_COLOR_GREEN
-// Grey: red, as it was, looked like the volume with the red accent
-#define OSD_MUTE_ON_COLOR OSD_COLOR_GREY
+#define OSD_MUTE_ON_COLOR OSD_COLOR_RED
+// Mute with Silky RedOnion: grey, as red looked like the volume with the
+// red accent
+#define OSD_MUTE_ACCENT_COLOR OSD_COLOR_GREY
 
 #ifndef CLOCK_MONOTONIC
 #define CLOCK_MONOTONIC 1
@@ -752,16 +754,20 @@ void osd_showBar(int value, int value_max, uint32_t color)
 }
 
 // The volume in the accent chosen in Tweaks (its light colour, which shows
-// over a game better than the main one), read at each key: keymon runs
-// from the boot, and the colour can change meanwhile.
-static uint32_t osd_volumeColor(void)
+// over a game better than the main one), mute grey; with another theme
+// than Silky RedOnion, Onion's green and red (the accent is only that
+// theme's). Read at each key: keymon runs from the boot, and the colour
+// or the theme can change meanwhile.
+static uint32_t osd_volumeColor(bool mute)
 {
-    return accent_rgb_now(ACCENT_LIGHT);
+    if (!accent_themeActive_now())
+        return mute ? OSD_MUTE_ON_COLOR : OSD_VOLUME_COLOR;
+    return mute ? OSD_MUTE_ACCENT_COLOR : accent_rgb_now(ACCENT_LIGHT);
 }
 
 void osd_showVolumeBar(int volume, bool mute)
 {
-    _osd_showIndicator(OSD_PANEL_VOLUME, volume, 20, mute ? OSD_MUTE_ON_COLOR : osd_volumeColor(), mute);
+    _osd_showIndicator(OSD_PANEL_VOLUME, volume, 20, osd_volumeColor(mute), mute);
 }
 
 void osd_showBrightnessBar(int brightness)

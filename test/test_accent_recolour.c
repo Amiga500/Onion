@@ -13,6 +13,7 @@
 #include <stdlib.h>
 
 #define ACCENT_RGB_FILE "/tmp/test_accent_recolour.txt"
+#define ACCENT_THEME_FILE "/tmp/test_accent_recolour.theme"
 #include "theme/accent.h"
 
 static uint32_t map(uint32_t c)
@@ -66,6 +67,20 @@ TEST(the_colour_now_follows_the_file)
     fclose(f);
 }
 
+/* keymon's volume bar takes the accent only while Silky RedOnion is
+ * active (the flag file); Onion's green with another theme, where
+ * accentRGB is red. */
+TEST(the_theme_flag_read_now)
+{
+    remove(ACCENT_THEME_FILE);
+    ASSERT_EQ(accent_themeActive_now(), 0);
+    FILE *f = fopen(ACCENT_THEME_FILE, "w");
+    fclose(f);
+    ASSERT_EQ(accent_themeActive_now(), 1);
+    remove(ACCENT_THEME_FILE);
+    ASSERT_EQ(accent_themeActive_now(), 0);
+}
+
 int main(void)
 {
     FILE *f = fopen(ACCENT_RGB_FILE, "w");
@@ -74,6 +89,7 @@ int main(void)
     RUN_TEST(the_red_becomes_the_accent);
     RUN_TEST(greys_white_and_other_hues_stay);
     RUN_TEST(the_colour_now_follows_the_file);
+    RUN_TEST(the_theme_flag_read_now);
     remove(ACCENT_RGB_FILE);
     TEST_REPORT();
     return test_failures;

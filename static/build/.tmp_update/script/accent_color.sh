@@ -28,7 +28,10 @@
 #
 # config/display/accentRGB gets the colour in use, as "accent light dark"
 # (RRGGBB): the programs that draw without theme images read it (red when
-# it is missing).
+# it is missing). config/display/accentTheme exists only while Silky
+# RedOnion is active: keymon's volume bar takes the accent only then, and
+# Onion's own green with another theme (where accentRGB is red, for the
+# RedOnion apps).
 #
 # Speed: Tweaks runs this on every change of the colour, and the boot before
 # every MainUI start. A command started here costs a few milliseconds on the
@@ -45,6 +48,7 @@ ACCENT_RES=${ACCENT_RES:-$sysdir/res/accent}
 OVERRIDES=${OVERRIDES:-$SDROOT/Saves/CurrentProfile/theme}
 ACCENT_CONFIG=${ACCENT_CONFIG:-$sysdir/config/display/accentColor}
 ACCENT_RGB=${ACCENT_RGB:-$sysdir/config/display/accentRGB}
+ACCENT_THEME_FLAG=${ACCENT_THEME_FLAG:-$sysdir/config/display/accentTheme}
 SYSTEM_JSON=${SYSTEM_JSON:-/appconfigs/system.json}
 PNGRESIZE=${PNGRESIZE:-$sysdir/bin/pngresize}
 PNGSCALE=${PNGSCALE:-$sysdir/bin/pngScale}
@@ -113,8 +117,17 @@ if [ "$want_red" -eq 1 ]; then
     fi
 fi
 
-# The colours for the programs, written only when they change.
+# The colours for the programs, written only when they change; the flag
+# for the volume bar with them (on every path, the boot's included).
 write_rgb() {
+    if [ "$theme_name" = "$ACCENT_THEME" ]; then
+        [ -f "$ACCENT_THEME_FLAG" ] || {
+            mkdir -p "${ACCENT_THEME_FLAG%/*}"
+            : > "$ACCENT_THEME_FLAG"
+        }
+    else
+        rm -f "$ACCENT_THEME_FLAG"
+    fi
     _old=""
     [ -f "$ACCENT_RGB" ] && read -r _old < "$ACCENT_RGB"
     [ "$_old" = "$rgb" ] && return 0
