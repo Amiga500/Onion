@@ -7159,6 +7159,18 @@ for x0, y0, x1, y1 in ((0, 66, 26, 345), (10, 436, 90, 468), (536, 436, 586, 468
     if len({px[x, y] for x in range(x0, x1 + 1) for y in range(y0, y1 + 1)}) != 1:
         sys.exit(1)' "$BG_SRC"
 fi
+# Started with POWER on the cable, the Mini+ stopped on the charging
+# screen, and the second press held to leave it was taken by keymon for a
+# power-off (Amiga500): the screen only when the cable started it
+begin charging_screen_only_when_the_cable_started_it
+RT="$ROOT/static/build/.tmp_update/runtime.sh"
+eval "$(sed -n '/^mini_plus_started_by_cable() {/,/^}/p' "$RT")"
+check "plugging the cable in started it (0xc5, read on a Mini+)" mini_plus_started_by_cable 0xc5
+not_by_cable() { ! mini_plus_started_by_cable "$1"; }
+check "POWER started it on the cable (0xc4)" not_by_cable 0xc4
+check "POWER without the cable (0x0)" not_by_cable 0x0
+check "the boot skips the screen then, on the Mini+ only" grep -q 'if \[ \$DEVICE_ID -eq \$MODEL_MMP \] && ! mini_plus_started_by_cable "\$axp_status"; then' "$RT"
+unset -f mini_plus_started_by_cable not_by_cable
 end
 
 # ---- update_networking.sh: no Play Activity resume behind the GameSwitcher ----

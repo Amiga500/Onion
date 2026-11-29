@@ -83,6 +83,17 @@ detect_device_model() {
     fi
 }
 
+# Whether the Mini+ was started by plugging the cable in: its power chip
+# keeps the reason in REG 00H, bit 0 (1: started by the cable: 0xc5 then,
+# 0xc4 when POWER started it on the cable, as read on a Mini+). The
+# charging screen is for that start only: started with POWER on the cable,
+# it asked for a second press held, and that press, still down as the
+# screen closed, was taken by keymon for a power-off (Amiga500). Not on
+# the Flip, whose power chip was not checked.
+mini_plus_started_by_cable() { # axp_status, 0x..
+    [ $(($1 & 0x1)) -eq 1 ]
+}
+
 main() {
     DEVICE_ID=$(detect_device_model)
     export DEVICE_ID
@@ -147,6 +158,11 @@ main() {
     elif [ $HAS_AXP -eq 1 ]; then
         axp_status="0x$(axp 0 | cut -d':' -f2)"
         is_charging=$([ $(($axp_status & 0x4)) -eq 4 ] && echo 1 || echo 0)
+        # Mini+ started with POWER on the cable: RedOnion at once, as
+        # without the cable
+        if [ $DEVICE_ID -eq $MODEL_MMP ] && ! mini_plus_started_by_cable "$axp_status"; then
+            is_charging=0
+        fi
     fi
 
     # Show charging animation
