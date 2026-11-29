@@ -7744,6 +7744,7 @@ check "panel label 14, its line 16" sh -c "grep -q 'cui_text(c, x + 14, 204, lab
 check "status line 18" grep -q 'cui_text(c, 20, 151, fitted, 18,' "$PU"
 check "the task's lines 16, 20 px apart, in a taller box" sh -c "grep -q 'cui_text(c, 32, 297 + i \* 20, fitted, 16,' '$PU' && grep -q 'cui_rrect(c, 20, 282, 600, 88, 10,' '$PU'"
 check "the note 16" grep -q 'cui_text(c, 32, 396, fitted, 16,' "$PU"
+check "the task's lines tidied (test_progress_log_tidy.c)" grep -q '^    log_tidy(line);' "$PU"
 check "no 12 px text left on the main screen" sh -c "! sed -n '/^static void panel(/,/^    cui_rect(c, 0, 428/p' '$PU' | grep -q ', 12, CUI_'"
 end
 

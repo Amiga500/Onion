@@ -44,6 +44,7 @@
 #include "system/battery.h"
 #include "system/keymap_sw.h"
 #include "theme/render/canvas_ui.h"
+#include "log_tidy.h"
 
 #define LOG_LINES 4
 #define LINE_MAX_LEN 256
@@ -155,6 +156,8 @@ static void handle_line(char *line)
         found++, counts = true;
     else if (strstr(line, "No match found"))
         notfound++, counts = true;
+    /* written for a terminal: frills and extra spaces go (log_tidy.h) */
+    log_tidy(line);
     /* separators and empty lines are not worth a log line */
     bool only_marks = true;
     for (const char *p = line; *p; p++)
