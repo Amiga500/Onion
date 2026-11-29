@@ -7781,6 +7781,18 @@ check "a transfer restarts the count" sh -c "grep -A1 'if (netActivity_busy(net_
 check "before the sleep timer is checked" sh -c "awk '/netActivity_busy\\(net_before, net_now\\)/{a=NR} /ticks - hibernate_start > hibernate_time/{b=NR} END{exit !(a && b && a < b)}' '$KM'"
 end
 
+# A standby with RedAmp playing (stay_awake) powers off after the music
+# ends: keymon reads the flag again (the poll's wait: test_suspend_timer.c)
+begin standby_power_off_after_the_music
+KM="$ROOT/src/keymon/keymon.c"
+check "the asked wait is kept" sh -c "grep -q 'const int asked_timeout = timeout;' '$KM' && grep -q 'waiting_for_player = asked_timeout != -1;' '$KM'"
+check "the poll checks for the player" grep -q 'suspendTimer_pollMs(timeout, getMilliseconds() - suspend_start,' "$KM"
+check "released: the wait starts then" sh -c "grep -A4 'if (waiting_for_player && !temp_flag_get(\"stay_awake\")) {' '$KM' | grep -q 'timeout = asked_timeout;' && grep -A5 'if (waiting_for_player && !temp_flag_get(\"stay_awake\")) {' '$KM' | grep -q 'suspend_start = getMilliseconds();'"
+check "still playing: no power-off, it waits on (it powered off after 5 s)" sh -c "grep -A4 'Still playing: keep waiting, no power-off' '$KM' | grep -q 'if (waiting_for_player && DEVICE_ID != MIYOO285)' && grep -A5 'Still playing: keep waiting, no power-off' '$KM' | grep -q 'continue;'"
+check "the Flip still reads its lid while it waits (no timeout there: no power-off)" sh -c "grep -q 'bool timed_out = timeout != -1 &&' '$KM'"
+check "before the Flip's lid and the power-off" sh -c "awk '/waiting_for_player && !temp_flag_get/{a=NR} /Check lid state on flip devices before shutdown/{b=NR} END{exit !(a && b && a < b)}' '$KM'"
+end
+
 echo ""
 echo "========================================"
 echo "  Tests: $tests | Assertions: $asserts | Failures: $fails | Skipped blocks: $skipped"

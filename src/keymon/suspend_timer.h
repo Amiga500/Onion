@@ -19,4 +19,20 @@ static inline int suspendTimer_remaining(int timeout_ms, long elapsed_ms)
     return (int)(timeout_ms - elapsed_ms);
 }
 
+// A standby that began with stay_awake (RedAmp playing with "Play during
+// standby") had no power-off at all, also after the music ended: keymon
+// never read the flag again. While it waits for the player, the poll wakes
+// every SUSPEND_PLAYER_CHECK_MS to look at the flag; once the player lets
+// it go, the usual wait before the power-off starts from then.
+#define SUSPEND_PLAYER_CHECK_MS 5000
+
+// The poll's timeout in a standby: the player's check while waiting for
+// it, else the time left of the power-off wait.
+static inline int suspendTimer_pollMs(int timeout_ms, long elapsed_ms, int waiting_for_player)
+{
+    if (waiting_for_player)
+        return SUSPEND_PLAYER_CHECK_MS;
+    return suspendTimer_remaining(timeout_ms, elapsed_ms);
+}
+
 #endif // KEYMON_SUSPEND_TIMER_H__

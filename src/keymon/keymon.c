@@ -675,9 +675,14 @@ void suspend_exec(int timeout)
         process_run_wait(argv);
     }
 
+    // The power-off wait asked for, kept for when a player lets go of
+    // stay_awake during the standby (suspend_timer.h).
+    const int asked_timeout = timeout;
+    bool waiting_for_player = false;
     if (temp_flag_get("stay_awake")) {
         // stay awake (keep processes running and volume on)
         timeout = -1; // no timeout
+        waiting_for_player = asked_timeout != -1;
     }
     else {
         // suspend processes
@@ -708,7 +713,8 @@ void suspend_exec(int timeout)
         // of the timeout, counted from the start of the standby.
         int poll_timeout = (DEVICE_ID == MIYOO285)
                                ? 500
-                               : suspendTimer_remaining(timeout, getMilliseconds() - suspend_start);
+                               : suspendTimer_pollMs(timeout, getMilliseconds() - suspend_start,
+                                                     waiting_for_player);
         int ready = poll(fds, 1, poll_timeout);
 
         if (ready > 0) {
@@ -744,6 +750,22 @@ void suspend_exec(int timeout)
             }
         }
         else if (!ready) {
+            // The player let go of stay_awake (music ended or paused): the
+            // power-off wait starts now. Processes keep running: the
+            // power-off stops them, and a key wakes as from any standby.
+            if (waiting_for_player && !temp_flag_get("stay_awake")) {
+                waiting_for_player = false;
+                timeout = asked_timeout;
+                suspend_start = getMilliseconds();
+                standby_log("standby: %ld s, stay_awake released, power-off after %d s",
+                            (getMilliseconds() - standby_begin) / 1000, timeout / 1000);
+                continue;
+            }
+            // Still playing: keep waiting, no power-off (the 5 s poll is
+            // only to look at the flag again). Not on the Flip: its lid is
+            // read below, and with no timeout it never powers off there.
+            if (waiting_for_player && DEVICE_ID != MIYOO285)
+                continue;
             // Check lid state on flip devices before shutdown
             if (DEVICE_ID == MIYOO285) {
                 int current_lid = read_lid_state();

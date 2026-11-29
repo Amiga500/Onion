@@ -42,6 +42,22 @@ TEST(clock_gone_back_counts_from_now)
     ASSERT_EQ(suspendTimer_remaining(60000, -5000), 60000);
 }
 
+/* RedAmp playing in standby (stay_awake): no power-off timeout, so keymon
+ * looks at the flag every 5 s instead of waiting forever. */
+TEST(waiting_for_a_player_checks_every_5_s)
+{
+    ASSERT_EQ(suspendTimer_pollMs(-1, 0, 1), SUSPEND_PLAYER_CHECK_MS);
+    ASSERT_EQ(suspendTimer_pollMs(-1, 3600000, 1), 5000);
+}
+
+/* The player let go: the usual wait, from when it did. */
+TEST(after_the_player_the_usual_wait)
+{
+    ASSERT_EQ(suspendTimer_pollMs(360000, 0, 0), 360000);
+    ASSERT_EQ(suspendTimer_pollMs(360000, 350000, 0), 10000);
+    ASSERT_EQ(suspendTimer_pollMs(-1, 0, 0), -1); /* no timer asked: stays awake */
+}
+
 int main(void)
 {
     printf("\n=== Standby power-off timer ===\n\n");
@@ -50,6 +66,8 @@ int main(void)
     RUN_TEST(elapsed_is_zero_left);
     RUN_TEST(no_timeout_stays_awake);
     RUN_TEST(clock_gone_back_counts_from_now);
+    RUN_TEST(waiting_for_a_player_checks_every_5_s);
+    RUN_TEST(after_the_player_the_usual_wait);
     TEST_REPORT();
     return test_failures;
 }
