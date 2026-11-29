@@ -67,6 +67,7 @@ Beta 8 fixes two reported bugs, makes the new look smoother and easier to read o
 - **Kids Mode:** the progress bar of videos and audio is still violet with every theme, and the **Video overlay** does not show yet. Kids Mode passes both to its player; the player will use them from its next build.
 - **AudioTune in games:** the EQ outside the app is a beta and needs the exact firmware audio library it was checked against; on other firmware only the app's own preview uses it. It is set up when you leave AudioTune: after a restart, open and close AudioTune once to have it in games again.
 - **SD card check after updating to this beta by OTA:** the update to beta 8 still runs beta 7's updater, which restarts without unmounting the card, so you may see the "SD card check" notice once. Checking the card on a PC clears it. From beta 8 on, updates unmount the card first.
+- **The next update's last screen:** at the end of an update made from beta 8, the Reboot screen shows technical lines ("vtpath = /dev/vc/2"…) instead of "Update applied". Press A: the update goes on normally. Fixed for beta 9.
 - **Easy Netplay:** the hotspot uses Onion's fixed name and password on purpose, so consoles join with no code to type and RedOnion can play with Onion. It exists only during the session, but anyone nearby who knows the password can join it: use it with people you know.
 - **Low-battery icon in MainUI:** the red warning icon is not shown while MainUI runs, so it doesn't cover MainUI's own battery icon.
 - **Tweaks** is in English in every language.
