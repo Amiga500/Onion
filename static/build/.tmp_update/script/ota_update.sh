@@ -1070,6 +1070,9 @@ if [ -n "$OTA_NATIVE" ] && [ "$cmd" != "check" ]; then
 		done
 	}
 
+	# progressUI's own output (SDL's debug lines: "vtpath = /dev/vc/2"...)
+	# goes nowhere: in this mode it went into the screen's text, and the
+	# last question showed it instead of "Update applied".
 	# The download on progressUI: the percent, the MB, the speed and the
 	# time left. B there asks "Stop now?": stopped, 130 as in the terminal.
 	download_file() { # url, file, expected size (bytes)
@@ -1099,7 +1102,7 @@ if [ -n "$OTA_NATIVE" ] && [ "$cmd" != "check" ]; then
 				echo "@@panel 3 TIME LEFT|$_left|about"
 				sleep 1
 			done
-		} | "$sysdir/bin/progressUI" -t Update -i down
+		} | "$sysdir/bin/progressUI" -t Update -i down > /dev/null 2>&1
 		if [ $? -eq 2 ]; then
 			stop_download
 			rm -f "$2"
@@ -1155,7 +1158,7 @@ if [ -n "$OTA_NATIVE" ] && [ "$cmd" != "check" ]; then
 				sleep 1
 			done
 			[ "$(cat /tmp/ota_7z_rc 2> /dev/null)" = 0 ] && echo "@@item 101 Done"
-		} 2> /dev/null | "$sysdir/bin/progressUI" -t Update -i down
+		} 2> /dev/null | "$sysdir/bin/progressUI" -t Update -i down > /dev/null 2>&1
 		wait "$_zpid" 2> /dev/null
 		_rc=$(cat /tmp/ota_7z_rc 2> /dev/null)
 		rm -f /tmp/ota_7z_rc /tmp/ota_7z.log

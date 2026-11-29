@@ -7806,6 +7806,15 @@ check "bin/shutdown ignores the terminal's SIGHUP" grep -q "trap '' HUP TERM" "$
 check "and unmounts the card" grep -q 'umount -r /mnt/SDCARD' "$SD"
 end
 
+# The update's screens write their own output nowhere: progressUI's SDL
+# lines ("vtpath = /dev/vc/2"...) went into the text of the last question
+# (beta 8, seen on the Mini Plus), and "Update applied" was cut off
+begin ota_screens_output_not_in_the_text
+OTA="$ROOT/static/build/.tmp_update/script/ota_update.sh"
+check "both progressUI calls silenced" test "$(grep -c 'bin/progressUI" -t Update -i down > /dev/null 2>&1$' "$OTA")" = 2
+check "no screen program left writing into the text" sh -c "! grep -E '\"\\\$sysdir/bin/(progressUI|infoPanel|prompt)\"' '$OTA' | grep -v '> /dev/null'"
+end
+
 echo ""
 echo "========================================"
 echo "  Tests: $tests | Assertions: $asserts | Failures: $fails | Skipped blocks: $skipped"
