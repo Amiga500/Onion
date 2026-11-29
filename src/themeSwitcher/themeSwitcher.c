@@ -312,7 +312,7 @@ static void drawThemes(SDL_Surface *screen, SDL_Surface *preview, int page, int 
     /* details on the right */
     int x = 396, w = 228;
     char line[STR_MAX * 2];
-    cui_text(&c, x, 88, "THEME", 14, CUI_GREY, CUI_LEFT); /* 12 was hard to read */
+    cui_text(&c, x, 88, "THEME", CUI_LABEL_SIZE, CUI_GREY, CUI_LEFT); /* 12 was hard to read */
     cui_fit(theme->name, 22, w, line, sizeof(line));
     cui_text(&c, x, 116, line, 22, CUI_WHITE, CUI_LEFT);
     if (strlen(theme->author) > 0) {
@@ -322,9 +322,9 @@ static void drawThemes(SDL_Surface *screen, SDL_Surface *preview, int page, int 
         cui_text(&c, x, 144, line, 16, CUI_GREY, CUI_LEFT);
     }
     cui_rrect(&c, x - 4, 168, w + 8, 96, 10, CUI_RGB(38, 38, 41));
-    cui_text(&c, x + 8, 190, has_icons ? "Icons: included" : "Icons: none", 17, CUI_GREY, CUI_LEFT);
-    cui_text(&c, x + 8, 214, installed ? "Installed: in use" : "Installed: no", 17, CUI_GREY, CUI_LEFT);
-    cui_text(&c, x + 8, 238, is_preview ? "Kept as an archive" : "Ready on the card", 17, CUI_GREY, CUI_LEFT);
+    cui_text(&c, x + 8, 190, has_icons ? "Icons: included" : "Icons: none", CUI_DETAIL_SIZE, CUI_GREY, CUI_LEFT);
+    cui_text(&c, x + 8, 214, installed ? "Installed: in use" : "Installed: no", CUI_DETAIL_SIZE, CUI_GREY, CUI_LEFT);
+    cui_text(&c, x + 8, 238, is_preview ? "Kept as an archive" : "Ready on the card", CUI_DETAIL_SIZE, CUI_GREY, CUI_LEFT);
 
     if (details) {
         /* the icons switch, as a row */

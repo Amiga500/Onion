@@ -7760,10 +7760,10 @@ end
 # seen on the Mini Plus
 begin progress_screen_text_sizes
 PU="$ROOT/src/progressUI/progressUI.c"
-check "panel label 14, its line 16" sh -c "grep -q 'cui_text(c, x + 14, 204, label, 14,' '$PU' && grep -q 'cui_text(c, x + 14, 257, sub, 16,' '$PU'"
+check "panel label and its line at the shared sizes" sh -c "grep -q 'cui_text(c, x + 14, 204, label, CUI_LABEL_SIZE,' '$PU' && grep -q 'cui_text(c, x + 14, 257, sub, CUI_DETAIL_SIZE,' '$PU'"
 check "status line 18" grep -q 'cui_text(c, 20, 151, fitted, 18,' "$PU"
-check "the task's lines 16, 20 px apart, in a taller box" sh -c "grep -q 'cui_text(c, 32, 297 + i \* 20, fitted, 16,' '$PU' && grep -q 'cui_rrect(c, 20, 282, 600, 88, 10,' '$PU'"
-check "the note 16" grep -q 'cui_text(c, 32, 396, fitted, 16,' "$PU"
+check "the task's lines 20 px apart, in a taller box" sh -c "grep -q 'cui_text(c, 32, 297 + i \* 20, fitted, CUI_HELP_SIZE,' '$PU' && grep -q 'cui_rrect(c, 20, 282, 600, 88, 10,' '$PU'"
+check "the note at the help size" grep -q 'cui_text(c, 32, 396, fitted, CUI_HELP_SIZE,' "$PU"
 check "the task's lines tidied (test_progress_log_tidy.c)" grep -q '^    log_tidy(line);' "$PU"
 check "no 12 px text left on the main screen" sh -c "! sed -n '/^static void panel(/,/^    cui_rect(c, 0, 428/p' '$PU' | grep -q ', 12, CUI_'"
 end
@@ -7772,7 +7772,8 @@ end
 # hard to read: Andy); the right-aligned hints use the same width
 begin canvas_chip_and_pill_sizes
 CU="$ROOT/src/common/theme/render/canvas_ui.h"
-check "chip 14, pill 16" sh -c "grep -q '^#define CUI_CHIP_SIZE 14$' '$CU' && grep -q '^#define CUI_PILL_SIZE 16$' '$CU'"
+check "the smallest text 16; chip at it, pill 16, labels 16, details 17" sh -c "grep -q '^#define CUI_MIN_SIZE 16$' '$CU' && grep -q '^#define CUI_CHIP_SIZE CUI_MIN_SIZE$' '$CU' && grep -q '^#define CUI_PILL_SIZE 16$' '$CU' && grep -q '^#define CUI_LABEL_SIZE CUI_MIN_SIZE$' '$CU' && grep -q '^#define CUI_DETAIL_SIZE 17$' '$CU' && grep -q '^#define CUI_HELP_SIZE 16$' '$CU'"
+check "no app text under the smallest size (canvas apps; DisplayCal, Battery Monitor, Kids Mode have their own)" sh -c "! grep -rnE 'cui_(text|fit|text_width)\\([^;]*, ?(1[0-5]|[0-9])[,)]' '$ROOT/src' --include=*.c --include=*.h | grep -v 'src/displaycal\\|batteryMonitor\\|kidsMode'"
 check "the chip drawn at its size" grep -q 'cui_text(c, right - w / 2, cy, up, CUI_CHIP_SIZE, col, CUI_CENTER);' "$CU"
 check "the pill drawn at its size" grep -q 'cui_text(c, x + w / 2, cy, button, CUI_PILL_SIZE, CUI_WHITE, CUI_CENTER);' "$CU"
 check "no hint width worked out with the old 14" sh -c "! grep -rn 'cui_text_width(\"S[A-Z+]*\", *14)' '$ROOT/src'"
@@ -7782,14 +7783,14 @@ end
 # to read: Andy); measured on the Mini Plus, 8 px above the footer
 begin package_manager_small_texts
 PMR="$ROOT/src/packageManager/render.h"
-check "L1 and R1 at 14" sh -c "grep -q 'cui_text(c, 25, y, \"L1\", 14,' '$PMR' && grep -q 'cui_text(c, 615, y, \"R1\", 14,' '$PMR'"
-check "the counts at 17" grep -q 'const int size = 17;' "$PMR"
-check "ThemeSwitcher: THEME at 14, the details at 17 (were 12 and 15)" sh -c "grep -q 'cui_text(&c, x, 88, \"THEME\", 14,' '$ROOT/src/themeSwitcher/themeSwitcher.c' && test \$(grep -c '\", 17, CUI_GREY, CUI_LEFT);' '$ROOT/src/themeSwitcher/themeSwitcher.c') -ge 3"
+check "L1 and R1 at the label size" sh -c "grep -q 'cui_text(c, 25, y, \"L1\", CUI_LABEL_SIZE,' '$PMR' && grep -q 'cui_text(c, 615, y, \"R1\", CUI_LABEL_SIZE,' '$PMR'"
+check "the counts at the detail size" grep -q 'const int size = CUI_DETAIL_SIZE;' "$PMR"
+check "ThemeSwitcher: THEME and the details at the shared sizes" sh -c "grep -q 'cui_text(&c, x, 88, \"THEME\", CUI_LABEL_SIZE,' '$ROOT/src/themeSwitcher/themeSwitcher.c' && test \$(grep -c ', CUI_DETAIL_SIZE, CUI_GREY, CUI_LEFT);' '$ROOT/src/themeSwitcher/themeSwitcher.c') -ge 3"
 check "ThemeSwitcher footer: A, B, then the arrows" sh -c "sed -n '/A and B first, then the arrows/,/BROWSE/p' '$ROOT/src/themeSwitcher/themeSwitcher.c' | awk '/\"B\", \"EXIT\"/{b=NR} /BROWSE/{r=NR} END{exit !(b && r && b < r)}'"
 check "Clock footer: START, B, then the arrows" sh -c "sed -n '/the buttons first, then the arrows/,/CHANGE/p' '$ROOT/src/clock/main.c' | awk '/\"B\", \"CANCEL\"/{b=NR} /MOVE/{m=NR} END{exit !(b && m && b < m)}'"
-check "Play Activity: the details at 17 (were 15)" grep -q 'cui_text(&c, 164, cy + 17, details, 17, CUI_GREY, CUI_LEFT);' "$ROOT/src/playActivityUI/playActivityUI.c"
+check "Play Activity: the details at the detail size" grep -q 'cui_text(&c, 164, cy + 17, details, CUI_DETAIL_SIZE, CUI_GREY, CUI_LEFT);' "$ROOT/src/playActivityUI/playActivityUI.c"
 check "Play Activity footer: Y, B, then the arrows" sh -c "sed -n '/the buttons first, then the arrows/,/PAGE/p' '$ROOT/src/playActivityUI/playActivityUI.c' | awk '/\"B\", \"EXIT\"/{b=NR} /PAGE/{p=NR} END{exit !(b && p && b < p)}'"
-check "Clock: the labels over the digits at 16 (were 13)" grep -q 'cui_text(c, cx, top - 22, labels\[i\], 16, CUI_GREY, CUI_CENTER);' "$ROOT/src/clock/main.c"
+check "Clock: the labels over the digits at the label size" grep -q 'cui_text(c, cx, top - 22, labels\[i\], CUI_LABEL_SIZE, CUI_GREY, CUI_CENTER);' "$ROOT/src/clock/main.c"
 end
 
 # The sleep timer counts from now while a Wi-Fi transfer runs (deciding it

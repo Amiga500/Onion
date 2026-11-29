@@ -171,9 +171,9 @@ static void panel(CuiCanvas *c, int x, int w, const char *label, const char *val
 {
     /* Sizes raised (12/14 were hard to read: Andy): label 14, line 16 */
     cui_rrect(c, x, 186, w, 86, 10, CUI_PANEL);
-    cui_text(c, x + 14, 204, label, 14, CUI_GREY, CUI_LEFT);
+    cui_text(c, x + 14, 204, label, CUI_LABEL_SIZE, CUI_GREY, CUI_LEFT);
     cui_text(c, x + 14, 232, value, 26, color, CUI_LEFT);
-    cui_text(c, x + 14, 257, sub, 16, CUI_GREY, CUI_LEFT);
+    cui_text(c, x + 14, 257, sub, CUI_DETAIL_SIZE, CUI_GREY, CUI_LEFT);
 }
 
 static void draw(CuiCanvas *c, int battery)
@@ -257,8 +257,8 @@ static void draw(CuiCanvas *c, int battery)
     if (log_count > 0)
         cui_rrect(c, 20, 282, 600, 88, 10, CUI_RGB(38, 38, 41));
     for (int i = 0; i < log_count; i++) {
-        cui_fit(log_lines[i], 16, 576, fitted, sizeof(fitted));
-        cui_text(c, 32, 297 + i * 20, fitted, 16, CUI_GREY, CUI_LEFT);
+        cui_fit(log_lines[i], CUI_HELP_SIZE, 576, fitted, sizeof(fitted));
+        cui_text(c, 32, 297 + i * 20, fitted, CUI_HELP_SIZE, CUI_GREY, CUI_LEFT);
     }
     cui_rrect(c, 20, 378, 600, 34, 8, CUI_TRACK);
     cui_rrect(c, 21, 379, 598, 32, 7, CUI_BG);
@@ -271,8 +271,8 @@ static void draw(CuiCanvas *c, int battery)
     }
     if (finished && !strcmp(note, DEFAULT_NOTE))
         shown = "Done. Press A to close this screen.";
-    cui_fit(shown, 16, 576, fitted, sizeof(fitted));
-    cui_text(c, 32, 396, fitted, 16, CUI_GREY, CUI_LEFT);
+    cui_fit(shown, CUI_HELP_SIZE, 576, fitted, sizeof(fitted));
+    cui_text(c, 32, 396, fitted, CUI_HELP_SIZE, CUI_GREY, CUI_LEFT);
 
     cui_rect(c, 0, 428, CUI_W, 52, CUI_HEAD);
     if (finished)

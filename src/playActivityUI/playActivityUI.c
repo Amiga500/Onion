@@ -222,7 +222,7 @@ static void renderScreen(int current_page, int num_pages, const char *total_str)
             cui_fit(rom_name, 21, name_max, fitted, sizeof(fitted));
             cui_text(&c, 164, cy - 12, fitted, 21, CUI_WHITE, CUI_LEFT);
         }
-        cui_text(&c, 164, cy + 17, details, 17, CUI_GREY, CUI_LEFT); /* 15 was hard to read */
+        cui_text(&c, 164, cy + 17, details, CUI_DETAIL_SIZE, CUI_GREY, CUI_LEFT); /* 15 was hard to read */
         cui_text(&c, 612, cy, total, 22, CUI_WHITE, CUI_RIGHT);
     }
 
