@@ -222,20 +222,21 @@ static void renderScreen(int current_page, int num_pages, const char *total_str)
             cui_fit(rom_name, 21, name_max, fitted, sizeof(fitted));
             cui_text(&c, 164, cy - 12, fitted, 21, CUI_WHITE, CUI_LEFT);
         }
-        cui_text(&c, 164, cy + 16, details, 15, CUI_GREY, CUI_LEFT);
+        cui_text(&c, 164, cy + 17, details, 17, CUI_GREY, CUI_LEFT); /* 15 was hard to read */
         cui_text(&c, 612, cy, total, 22, CUI_WHITE, CUI_RIGHT);
     }
 
     cui_rect(&c, 0, 428, CUI_W, 52, CUI_HEAD);
+    /* the buttons first, then the arrows, as the other apps' footers */
     int hx = 16;
+    hx += cui_hint(&c, hx, 454, "Y", show_raw_names ? "CLEAN NAMES" : "FILE NAMES", 20);
+    hx += cui_hint(&c, hx, 454, "B", "EXIT", 20);
     if (num_pages > 1) {
         cui_rrect(&c, hx, 442, 36, 24, 6, CUI_TRACK);
         cui_chevron(&c, hx + 10, 454, -1, CUI_WHITE);
         cui_chevron(&c, hx + 26, 454, 1, CUI_WHITE);
-        hx += 36 + 7 + cui_text(&c, hx + 43, 454, "PAGE", 20, CUI_WHITE, CUI_LEFT) + 20;
+        cui_text(&c, hx + 43, 454, "PAGE", 20, CUI_WHITE, CUI_LEFT);
     }
-    hx += cui_hint(&c, hx, 454, "Y", show_raw_names ? "CLEAN NAMES" : "FILE NAMES", 20);
-    cui_hint(&c, hx, 454, "B", "EXIT", 20);
     char pages[24];
     snprintf(pages, sizeof(pages), "%d/%d", current_page + 1, num_pages > 0 ? num_pages : 1);
     cui_text(&c, 624, 454, pages, 17, CUI_GREY, CUI_RIGHT);
