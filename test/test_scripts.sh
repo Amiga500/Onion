@@ -6550,6 +6550,17 @@ for c in $(grep -v '^#' "$RES/palette.txt" | cut -d' ' -f1); do
     check "the badge in $c" test -f "$RES/$c/skin/header-badge.png"
 done
 check "the header icons are not recoloured" sh -c "! grep -q '^skin/header/' '$RES/files.txt'"
+# The main menu's "RedOnion" sat 4 px above the middle of the pages'
+# headers (badge y 14-45): moving to a page, it jumped (robcodedev)
+if command -v python3 > /dev/null 2>&1 && python3 -c 'import PIL' 2> /dev/null; then
+    for f in "$ROOT/static/build/Themes/Silky RedOnion/skin/miyoo-topbar.png" "$RES"/*/skin/miyoo-topbar.png; do
+        check "the logo in the headers' middle (${f#$ROOT/})" python3 -c '
+import sys
+from PIL import Image
+b = Image.open(sys.argv[1]).convert("RGBA").split()[3].getbbox()
+sys.exit(0 if b and b[1] == 10 and b[3] == 32 else 1)' "$f"
+    done
+fi
 end
 
 # The charging screen started RedOnion with POWER still held, and keymon
