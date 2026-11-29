@@ -7636,6 +7636,45 @@ check "the tip is recoloured when loaded" sh -c "sed -n '/^SDL_Surface \*_loadSl
 check "the logo picture is not" sh -c "! grep -B2 -A2 'waitingBG.png' '$IU' | grep -q accent_recolour"
 end
 
+# The update's summary short enough for the theme's full font size (Andy:
+# the text before the download was tiny; the URL alone shrank it to 14 px)
+begin ota_summary_short
+OTA="$ROOT/static/build/.tmp_update/script/ota_update.sh"
+eval "$(sed -n '/^	ui_message() {/,/^	}/p' "$OTA")"
+ESC=$(printf '\033')
+ui_screen="$TMP/screen.txt"
+G="${ESC}[1;32m" R="${ESC}[1;31m" N="${ESC}[0m"
+{
+    echo -n "Retrieving release information... "
+    echo -e "${G}DONE${N}"
+    echo -ne "\n\n" \
+        "${R}======= Installed Version ========${N}\n" \
+        " Version: RedOnion-v4.5.1-b2-20261120-ec94ce86 \n" \
+        "${R}==================================${N}\n"
+    echo -ne "\n\n" \
+        "${R}======== Online Version  =========${N}\n" \
+        " Version: RedOnion-v4.5.1-b8-20261129-32510455 \n" \
+        " Channel: beta \n" \
+        " Size:    186MB \n" \
+        " Date:    2026-11-29T20:14:02Z \n" \
+        " URL:     https://github.com/Amiga500/Onion/releases/download/x/RedOnion-v4.5.1-b8.zip \n" \
+        "${R}==================================${N}\n\n\n"
+    echo -e "${G}Update available!${N}\n"
+} > "$ui_screen"
+printf '%s\n' "Installed Version:" "RedOnion-v4.5.1-b2-20261120-ec94ce86" "Online Version:" \
+    "RedOnion-v4.5.1-b8-20261129-32510455" "Channel: beta   Size: 186MB" \
+    "Date: 2026-11-29  20:14:02" "Update available!" > "$TMP/want.txt"
+ui_message > "$TMP/got.txt"
+check "the summary in 7 short lines" cmp -s "$TMP/got.txt" "$TMP/want.txt"
+check "no URL" sh -c "! grep -q github '$TMP/got.txt'"
+# other messages keep their lines
+printf '%s\n' "Error: download failed (curl error 6)." "Check the Wi-Fi connection and try again." > "$ui_screen"
+check "an error message unchanged" test "$(ui_message)" = "$(printf '%s\n' "Error: download failed (curl error 6)." "Check the Wi-Fi connection and try again.")"
+printf 'Channel: beta\n' > "$ui_screen"
+check "a channel line alone is kept" test "$(ui_message)" = "Channel: beta"
+unset -f ui_message
+end
+
 echo ""
 echo "========================================"
 echo "  Tests: $tests | Assertions: $asserts | Failures: $fails | Skipped blocks: $skipped"

@@ -971,9 +971,19 @@ if [ -n "$OTA_NATIVE" ] && [ "$cmd" != "check" ]; then
 	drop_keys() { :; }
 
 	# The text printed since the last question: no colours, no frame lines.
+	# The release summary kept short, so it shows at the theme's full size
+	# (14 lines with the URL were shrunk to the smallest font): no URL, no
+	# "Retrieving..." line, no "Version:" label ("Installed Version:" above
+	# it), single spaces, channel and size on one line, the date without
+	# its T and Z (GitHub's time, UTC).
 	ui_message() {
 		sed -e "s/${ESC}\[[0-9;?]*[A-Za-z]//g" -e 's/^ *//' -e '/^[ =*-]*$/d' \
-			-e 's/^=* *\([A-Za-z][A-Za-z ]*[A-Za-z]\) *=*$/\1/' "$ui_screen" | head -n 14
+			-e 's/^=* *\([A-Za-z][A-Za-z ]*[A-Za-z]\) *=*$/\1/' \
+			-e '/^URL:/d' -e '/^Retrieving release information/d' \
+			-e 's/^Version: *//' -e 's/  */ /g' -e 's/ *$//' \
+			-e 's/^Installed Version$/&:/' -e 's/^Online Version$/&:/' \
+			-e 's/^\(Date: [0-9-]*\)T\([0-9:]*\)Z$/\1  \2/' "$ui_screen" |
+			sed -e '/^Channel:/{N;s/\nSize:/   Size:/;}' | head -n 14
 	}
 
 	ui_busy() { # what it is doing
