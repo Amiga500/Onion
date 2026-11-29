@@ -1400,7 +1400,7 @@ if command -v jq > /dev/null; then
     # 4.5.1-b1 for the testers, then the beta channel: offered over the 4.5.0
     # stable there, not on the stable channel, and the 4.5.1 stable offered
     # to it later. Also as a build made by hand (no commit hash).
-    check "the Makefile's version is 4.5.1-b7" test "$(sed -n 's/^VERSION_BASE=//p' "$ROOT/Makefile")" = 4.5.1-b7
+    check "the Makefile's version is 4.5.1-b8" test "$(sed -n 's/^VERSION_BASE=//p' "$ROOT/Makefile")" = 4.5.1-b8
     check "4.5.1 is newer than 4.5.0" test "$(get_version 4.5.1)" -gt "$(get_version 4.5.0)"
     installUI() { echo "4.5.0-20261106-3d9f2add"; }
     channel=beta
@@ -1483,6 +1483,22 @@ if command -v jq > /dev/null; then
     printf '[%s]' "$(ota_asset 4.5.1-b6-20261127-d9c698b6 true)" > "$TMP/testers.json"
     get_release_info > /dev/null
     check "testers channel on 4.5.1-b7: b6 not offered back" test "$?" -eq 1
+    # 4.5.1-b8 for the testers, over the b7 as installed (built without its
+    # commit: 4.5.1-b7-20261128) and with it, and not the b7 back
+    installUI() { echo "4.5.1-b7-20261128"; }
+    printf '[%s]' "$(ota_asset 4.5.1-b8-20261129-296421bd true)" > "$TMP/testers.json"
+    get_release_info > /dev/null
+    check "testers channel on the b7 as installed: 4.5.1-b8 offered" test "$?" -eq 0 -a "$Release_FullVersion" = 4.5.1-b8-20261129-296421bd
+    installUI() { echo "4.5.1-b7-20261128-2052d962"; }
+    get_release_info > /dev/null
+    check "testers channel on 4.5.1-b7: 4.5.1-b8 offered" test "$?" -eq 0
+    installUI() { echo "4.5.1-b8-20261129-296421bd"; }
+    printf '[%s]' "$(ota_asset 4.5.1-b8-20261129-296421bd true)" > "$TMP/testers.json"
+    get_release_info > /dev/null
+    check "testers channel on 4.5.1-b8: itself not offered" test "$?" -eq 1
+    printf '[%s]' "$(ota_asset 4.5.1-b7-20261128-2052d962 true)" > "$TMP/testers.json"
+    get_release_info > /dev/null
+    check "testers channel on 4.5.1-b8: b7 not offered back" test "$?" -eq 1
     channel=beta
     installUI() { echo "4.5.1-b2-20261119"; }
     ota_asset 4.5.1-20261201-5e6f7a8b false > "$TMP/latest.json"
