@@ -6588,6 +6588,11 @@ sysdir="$TMP/kb" SCRAPER_NATIVE=1 KB_ARGS="$TMP/kb/args" KB_VALUE= ui_readline "
 check "an emptied value is empty" test -z "$(cat "$TMP/kb/readline.txt")"
 check "no terminal for it any more" sh -c "! sed -n '/^ui_readline() {/,/^}/p' '$SCRAPER_MENU' | sed -n '/SCRAPER_NATIVE/,/^    fi/p' | grep -q 'bin/st'"
 check "the account menu passes the current values" sh -c "grep -q 'ui_readline \"Enter your ScreenScraper username.\" \"username: \" \"\$userSS\" 1' '$SCRAPER_MENU' && grep -q 'ui_readline \"Enter your ScreenScraper password.\" \"password: \" \"\$passSS\"' '$SCRAPER_MENU'"
+# "Username : x" over "Password: y" (Amiga500): the same "Name: value",
+# and the choice still recognised
+check "Username: as Password:" sh -c "grep -q 'Screenscraper information\\\\nUsername: \$userSS\\\\n' '$SCRAPER_MENU' && grep -q '^				\*Username:\\\\ \*)' '$SCRAPER_MENU'"
+case "Username: someone" in *Username:\ *) _m=1 ;; *) _m=0 ;; esac
+check "the menu line still picks Username" test "$_m" = 1
 unset -f ui_readline
 end
 

@@ -425,10 +425,10 @@ Menu_Config_SSAccountSettings()
 				passwordState="Password: (not set)"
 			fi
 			clear
-			Mychoice=$( echo -e "Screenscraper information\nUsername : $userSS\n${passwordState}\nAccount state and stats\nBack" | /mnt/SDCARD/.tmp_update/script/shellect.sh -t "--== SCREENSCRAPER ACCOUNT ==--" -b "$FootValidate")
+			Mychoice=$( echo -e "Screenscraper information\nUsername: $userSS\n${passwordState}\nAccount state and stats\nBack" | /mnt/SDCARD/.tmp_update/script/shellect.sh -t "--== SCREENSCRAPER ACCOUNT ==--" -b "$FootValidate")
 			
 			case "$Mychoice" in
-				*Username\ *)
+				*Username:\ *)
 					ui_readline "Enter your ScreenScraper username." "username: " "$userSS" 1
 					userSS=$(cat /tmp/readline.txt)
 					userSS="${userSS// /}"  # removing spaces
