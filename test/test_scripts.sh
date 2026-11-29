@@ -6563,6 +6563,34 @@ sys.exit(0 if b and b[1] == 10 and b[3] == 32 else 1)' "$f"
 fi
 end
 
+# The ScreenScraper login was typed on the terminal's keyboard (X to show
+# it, a hidden Enter key): "how the heck do you hit enter?" (MeowMan).
+# kbinput now, and a cancelled one keeps the value instead of emptying it.
+begin scraper_login_on_redonion_keyboard
+SCRAPER_MENU="$ROOT/static/build/.tmp_update/script/scraper/menu.sh"
+mkdir -p "$TMP/kb/bin"
+eval "$(extract_fn "$SCRAPER_MENU" ui_readline | sed "s#/tmp/readline.txt#$TMP/kb/readline.txt#g")"
+# a kbinput that prints what it was given and answers as told
+cat > "$TMP/kb/bin/kbinput" << 'EOF2'
+#!/bin/sh
+echo "$@" > "$KB_ARGS"
+[ "$KB_CANCEL" = 1 ] && exit 1
+printf '\n\nRESULT:\n%s\n' "$KB_VALUE"
+EOF2
+chmod +x "$TMP/kb/bin/kbinput"
+sysdir="$TMP/kb" SCRAPER_NATIVE=1 KB_ARGS="$TMP/kb/args" KB_VALUE=newuser ui_readline "Enter your ScreenScraper username." "username: " olduser 1
+check "the typed value is kept" test "$(cat "$TMP/kb/readline.txt")" = newuser
+check "the keyboard starts with the username, titled" test "$(cat "$TMP/kb/args")" = "-i olduser -t SCREENSCRAPER USERNAME"
+sysdir="$TMP/kb" SCRAPER_NATIVE=1 KB_ARGS="$TMP/kb/args" KB_CANCEL=1 ui_readline "Enter your ScreenScraper password." "password: " secret
+check "cancelled: the password stays" test "$(cat "$TMP/kb/readline.txt")" = secret
+check "the password is not shown on the keyboard" test "$(cat "$TMP/kb/args")" = "-i  -t SCREENSCRAPER PASSWORD"
+sysdir="$TMP/kb" SCRAPER_NATIVE=1 KB_ARGS="$TMP/kb/args" KB_VALUE= ui_readline "Enter your ScreenScraper username." "username: " olduser 1
+check "an emptied value is empty" test -z "$(cat "$TMP/kb/readline.txt")"
+check "no terminal for it any more" sh -c "! sed -n '/^ui_readline() {/,/^}/p' '$SCRAPER_MENU' | sed -n '/SCRAPER_NATIVE/,/^    fi/p' | grep -q 'bin/st'"
+check "the account menu passes the current values" sh -c "grep -q 'ui_readline \"Enter your ScreenScraper username.\" \"username: \" \"\$userSS\" 1' '$SCRAPER_MENU' && grep -q 'ui_readline \"Enter your ScreenScraper password.\" \"password: \" \"\$passSS\"' '$SCRAPER_MENU'"
+unset -f ui_readline
+end
+
 # Battery Monitor's texts were 15 and 12 px, and the graph's names and
 # level axis 14 px in its background picture (Amiga500): 16, as every
 # RedOnion app

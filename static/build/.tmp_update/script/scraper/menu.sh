@@ -117,7 +117,8 @@ FootToggle="Menu: Exit      A: On/Off"
 #   shown by prompt above a Continue button;
 # - the scraping itself is shown by progressUI (the scrapers say where they
 #   are with "@@total" and "@@item");
-# - the on-screen keyboard still needs the terminal: ui_readline opens one.
+# - the username and password are typed on RedOnion's keyboard (kbinput,
+#   as Rename ROM): ui_readline.
 ui_scraper_label() { # script -> "Screenscraper"
     case $1 in
         *screenscraper*) echo Screenscraper ;;
@@ -127,16 +128,24 @@ ui_scraper_label() { # script -> "Screenscraper"
     esac
 }
 
-# The username or password, typed on the terminal's keyboard, in
-# /tmp/readline.txt.
-ui_readline() { # what to enter, prompt
+# The username or password, in /tmp/readline.txt. With the new UI, on
+# RedOnion's keyboard (kbinput, as Rename ROM): the terminal's, opened
+# with X and confirmed with a hidden Enter key, was hard to use
+# (MeowMan: "how the heck do you hit enter?"). Cancelled (B), the value
+# stays as it was (current), not emptied; "prefill" shows it on the
+# keyboard (not for the password, hidden in the menu).
+ui_readline() { # what to enter, prompt, [current value], [prefill: 1]
     _rl_help="Press X to display the keyboard.|Press A to enter a key.|Press L1 for shift.|Press R1 for backspace.|Press Enter to validate."
     if [ -n "$SCRAPER_NATIVE" ]; then
-        "$sysdir/bin/st" -q -e sh -c '
-            IFS="|"; for l in $1; do echo "$l"; done
-            printf "\n\n\n%s\n\n" "$2"
-            printf "\033[?25h"
-            readline -m "$3"' sh "$_rl_help" "$1" "$2"
+        _rl_init=
+        [ "$4" = 1 ] && _rl_init=$3
+        _rl_title="SCREENSCRAPER $(echo "${2%: }" | tr a-z A-Z)"
+        if _rl_out=$(LD_PRELOAD=/mnt/SDCARD/miyoo/lib/libpadsp.so "$sysdir/bin/kbinput" -i "$_rl_init" -t "$_rl_title" 2> /dev/null); then
+            # kbinput ends with "RESULT:" and the value on the next line
+            printf '%s\n' "$_rl_out" | sed -n '/^RESULT:$/{n;p;q;}' > /tmp/readline.txt
+        else
+            printf '%s\n' "$3" > /tmp/readline.txt
+        fi
         return
     fi
     clear
@@ -420,7 +429,7 @@ Menu_Config_SSAccountSettings()
 			
 			case "$Mychoice" in
 				*Username\ *)
-					ui_readline "Enter your ScreenScraper username." "username: "
+					ui_readline "Enter your ScreenScraper username." "username: " "$userSS" 1
 					userSS=$(cat /tmp/readline.txt)
 					userSS="${userSS// /}"  # removing spaces
 					rm /tmp/readline.txt
@@ -430,7 +439,7 @@ Menu_Config_SSAccountSettings()
 					sync
 					;;
 				*Password:\ *)
-					ui_readline "Enter your ScreenScraper password." "password: "
+					ui_readline "Enter your ScreenScraper password." "password: " "$passSS"
 					passSS=$(cat /tmp/readline.txt)
 					passSS="${passSS// /}"  # removing spaces
 					rm /tmp/readline.txt
