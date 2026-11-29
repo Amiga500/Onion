@@ -7532,6 +7532,20 @@ rec_follow() { # readings... ; sets $restarts and $stops
     unset -f fb_geometry ffmpeg_running stop_ffmpeg_wait start_ffmpeg sleep
 }
 
+begin recorder_half_size
+# In a game the full-size video kept 2 frames a second (#353, measured on
+# the Plus with Super Metroid): recorded at half the screen's size
+cd "$TMP" || exit 1
+date() { echo 20261129080000; }
+ffmpeg() { echo "$*" > "$TMP/args"; }
+start_ffmpeg; wait
+check "scaled to half before the colour conversion" grep -q 'vflip,hflip,scale=trunc(iw/4)\*2:trunc(ih/4)\*2:flags=fast_bilinear,format=yuv420p' "$TMP/args"
+check "bitrate for the smaller picture" grep -q -- '-maxrate 1500k -bufsize 3000k' "$TMP/args"
+check "752x560 gives an even 376x280" test "$(( 752 / 4 * 2 ))x$(( 560 / 4 * 2 ))" = 376x280
+unset -f date ffmpeg
+cd "$ROOT" || exit 1
+end
+
 begin recorder_restarts_once_on_a_mode_change
 # start 640, two rounds alike, the game at 752 (read twice: settled), stays
 rec_follow "640x480 32 2560" "640x480 32 2560" "640x480 32 2560" \
