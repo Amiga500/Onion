@@ -547,6 +547,7 @@ static int load_image(int idx){
  * primaries.
  */
 #include "ui_font_data.h"
+#include "theme/render/round_aa.h"
 /* The header badge's icon: "monitor" from res/icons/ui, as a 20x20 alpha
  * mask (copied from common/theme/render/ui_icons_data.h: this app links no
  * libc and draws everything itself). */
@@ -602,29 +603,33 @@ static u32 ui_panel(void){return px(46,46,49);}
 static u32 ui_track(void){return px(58,58,61);}
 static u32 ui_grey(void){return px(163,163,168);}
 static u32 ui_dark_accent(void){return accent_px(2);}
-static int curve_inset(int row,int rad){
-    if(row>=rad) return 0;
-    int d=rad-row;
-    return (d*d+rad)/(rad+1);
-}
+static void alpha_pixel(int x,int y,u32 color,int alpha);
+/* Rounded box, its corners' edge pixels blended with what is under them
+ * (theme/render/round_aa.h, as in the other apps: they were cut to whole
+ * pixels). */
 static void round_fill(int x,int y,int w,int h,int rad,u32 c){
-    int j;
+    int xx,yy;
     if(rad>h/2)rad=h/2;
-    for(j=0;j<h;j++){
-        int dist=j<h/2?j:h-1-j;
-        int cut=curve_inset(dist,rad);
-        rect(x+cut,y+j,w-2*cut,1,c);
+    if(rad>w/2)rad=w/2;
+    if(rad<=0){rect(x,y,w,h,c);return;}
+    rect(x,y+rad,w,h-2*rad,c);
+    rect(x+rad,y,w-2*rad,rad,c);
+    rect(x+rad,y+h-rad,w-2*rad,rad,c);
+    for(yy=0;yy<h;yy++){
+        if(yy>=rad&&yy<h-rad)continue;
+        for(xx=0;xx<w;xx++){
+            if(xx>=rad&&xx<w-rad)continue;
+            alpha_pixel(x+xx,y+yy,c,roundAA_coverage(w,h,rad,xx,yy));
+        }
     }
 }
 static void round_stroke(int x,int y,int w,int h,int rad,u32 border,u32 center,int thick){
     round_fill(x,y,w,h,rad,border);
     round_fill(x+thick,y+thick,w-2*thick,h-2*thick,rad-thick,center);
 }
+/* A filled circle (the sliders' knobs, the page dots), smooth edges too */
 static void disk(int cx,int cy,int r,u32 c){
-    int xx,yy;
-    for(yy=-r;yy<=r;yy++)for(xx=-r;xx<=r;xx++){
-        if(xx*xx+yy*yy<=r*r) pset(cx+xx,cy+yy,c);
-    }
+    round_fill(cx-r,cy-r,2*r+1,2*r+1,r,c);
 }
 /* Glyph alpha is packed 4-bit from a Lato bitmap, not an external font dependency. */
 static u32 pget(int x,int y){

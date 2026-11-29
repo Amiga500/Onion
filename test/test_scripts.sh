@@ -7714,6 +7714,14 @@ check "no rounded shape left without smooth edges" sh -c "! grep -rn 'fillRoundR
 check "footer buttons: the letter centred on its drawn rows" grep -q 'blit(b, {x + w / 2 - (l + r + 1) / 2, cy - (t + bt + 1) / 2});' "$ROOT/third-party/SearchFilter/src/common/display.hpp"
 end
 
+# DisplayCal's panels, pills and knobs with smooth edges, as the other apps
+# (coverage tested in test_round_aa.c; drawing measured on the Mini Plus)
+begin displaycal_smooth_shapes
+DC="$ROOT/src/displaycal/displaycal_gui.c"
+check "rounded boxes blend their corners" sh -c "sed -n '/^static void round_fill(/,/^}/p' '$DC' | grep -q 'alpha_pixel(x+xx,y+yy,c,roundAA_coverage(w,h,rad,xx,yy));'"
+check "circles are rounded boxes" sh -c "sed -n '/^static void disk(/,/^}/p' '$DC' | grep -q 'round_fill(cx-r,cy-r,2\*r+1,2\*r+1,r,c);'"
+end
+
 echo ""
 echo "========================================"
 echo "  Tests: $tests | Assertions: $asserts | Failures: $fails | Skipped blocks: $skipped"
