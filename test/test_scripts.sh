@@ -7698,6 +7698,16 @@ check "a channel line alone is kept" test "$(ui_message)" = "Channel: beta"
 unset -f ui_message
 end
 
+# The search field's selected text: highlight 10 px above and under the
+# letters (it was 10 above "mar" and 20 under: a fixed 50 px). Drawing
+# code (SDL): checked here by its source, measured on the Mini Plus
+begin search_selection_even_margins
+IF="$ROOT/third-party/SearchFilter/src/kbinput/inputfield.hpp"
+check "the letters' rows are measured" grep -q 'textInkRows(text_surface, &ink_top, &ink_bottom);' "$IF"
+check "pad above them" grep -q 'selrect.y = text_y + ink_top - pad;' "$IF"
+check "and the same pad under them" grep -q 'selrect.h = ink_bottom - ink_top + 1 + 2 \* pad;' "$IF"
+end
+
 echo ""
 echo "========================================"
 echo "  Tests: $tests | Assertions: $asserts | Failures: $fails | Skipped blocks: $skipped"
