@@ -989,8 +989,21 @@ if [ -n "$OTA_NATIVE" ] && [ "$cmd" != "check" ]; then
 	# The release summary kept short, so it shows at the theme's full size
 	# (14 lines with the URL were shrunk to the smallest font): no URL, no
 	# "Retrieving..." line, no "Version:" label ("Installed Version:" above
-	# it), single spaces, channel and size on one line, the date without
-	# its T and Z (GitHub's time, UTC).
+	# it), single spaces, each version on its label's line, the date
+	# without its T and Z (GitHub's time, UTC), and the battery before
+	# "Update available!" (a warning under 30%: a 450 MB download).
+	ui_battery() {
+		_pb=
+		[ -f "${PERCBAT:-/tmp/percBat}" ] && read -r _pb < "${PERCBAT:-/tmp/percBat}"
+		case "$_pb" in '' | *[!0-9]*) return 0 ;; esac
+		if [ "$_pb" -gt 100 ]; then
+			echo "Battery: charging"
+		elif [ "$_pb" -lt 30 ]; then
+			echo "Battery: $_pb% - charge before updating"
+		else
+			echo "Battery: $_pb%"
+		fi
+	}
 	ui_message() {
 		sed -e "s/${ESC}\[[0-9;?]*[A-Za-z]//g" -e 's/^ *//' -e '/^[ =*-]*$/d' \
 			-e 's/^=* *\([A-Za-z][A-Za-z ]*[A-Za-z]\) *=*$/\1/' \
@@ -998,7 +1011,8 @@ if [ -n "$OTA_NATIVE" ] && [ "$cmd" != "check" ]; then
 			-e 's/^Version: *//' -e 's/  */ /g' -e 's/ *$//' \
 			-e 's/^Installed Version$/&:/' -e 's/^Online Version$/&:/' \
 			-e 's/^\(Date: [0-9-]*\)T\([0-9:]*\)Z$/\1  \2/' "$ui_screen" |
-			sed -e '/^Channel:/{N;s/\nSize:/   Size:/;}' | head -n 14
+			sed -e '/^Installed Version:$/{N;s/\n/ /;}' -e '/^Online Version:$/{N;s/\n/ /;}' |
+			awk -v b="$(ui_battery)" '/^Update available!$/ && b != "" { print b } { print }' | head -n 14
 	}
 
 	ui_busy() { # what it is doing
@@ -1030,7 +1044,7 @@ if [ -n "$OTA_NATIVE" ] && [ "$cmd" != "check" ]; then
 	wait_key() { # prompt
 		ui_unbusy
 		_msg=$(ui_message)
-		"$sysdir/bin/prompt" -t "Update" -m "${_msg:- }" "Continue" "Exit" > /dev/null
+		"$sysdir/bin/prompt" -t "Update" --left -m "${_msg:- }" "Continue" "Exit" > /dev/null
 		_wk=$?
 		: > "$ui_screen"
 		[ $_wk -eq 0 ]

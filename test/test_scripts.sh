@@ -7663,11 +7663,13 @@ end
 # the text before the download was tiny; the URL alone shrank it to 14 px)
 begin ota_summary_short
 OTA="$ROOT/static/build/.tmp_update/script/ota_update.sh"
+eval "$(sed -n '/^	ui_battery() {/,/^	}/p' "$OTA")"
 eval "$(sed -n '/^	ui_message() {/,/^	}/p' "$OTA")"
 ESC=$(printf '\033')
 ui_screen="$TMP/screen.txt"
+PERCBAT="$TMP/percBat"
 G="${ESC}[1;32m" R="${ESC}[1;31m" N="${ESC}[0m"
-{
+summary() {
     echo -n "Retrieving release information... "
     echo -e "${G}DONE${N}"
     echo -ne "\n\n" \
@@ -7683,19 +7685,30 @@ G="${ESC}[1;32m" R="${ESC}[1;31m" N="${ESC}[0m"
         " URL:     https://github.com/Amiga500/Onion/releases/download/x/RedOnion-v4.5.1-b8.zip \n" \
         "${R}==================================${N}\n\n\n"
     echo -e "${G}Update available!${N}\n"
-} > "$ui_screen"
-printf '%s\n' "Installed Version:" "RedOnion-v4.5.1-b2-20261120-ec94ce86" "Online Version:" \
-    "RedOnion-v4.5.1-b8-20261129-32510455" "Channel: beta   Size: 186MB" \
-    "Date: 2026-11-29  20:14:02" "Update available!" > "$TMP/want.txt"
+}
+summary > "$ui_screen"
+echo 64 > "$PERCBAT"
+printf '%s\n' "Installed Version: RedOnion-v4.5.1-b2-20261120-ec94ce86" \
+    "Online Version: RedOnion-v4.5.1-b8-20261129-32510455" "Channel: beta" "Size: 186MB" \
+    "Date: 2026-11-29  20:14:02" "Battery: 64%" "Update available!" > "$TMP/want.txt"
 ui_message > "$TMP/got.txt"
 check "the summary in 7 short lines" cmp -s "$TMP/got.txt" "$TMP/want.txt"
 check "no URL" sh -c "! grep -q github '$TMP/got.txt'"
+echo 7 > "$PERCBAT"
+check "low battery: a warning" test "$(ui_message | grep '^Battery')" = "Battery: 7% - charge before updating"
+echo 500 > "$PERCBAT"
+check "charging" test "$(ui_message | grep '^Battery')" = "Battery: charging"
+rm -f "$PERCBAT"
+check "no battery reading: no line" test "$(ui_message | grep -c '^Battery')" = 0
+check "on the left, as the choices" grep -q 'prompt" -t "Update" --left -m' "$OTA"
+check "prompt knows --left" sh -c "grep -q 'strcmp(argv\[i\], \"--left\") == 0' '$ROOT/src/prompt/prompt.c' && grep -q 'message_left ? ALIGN_LEFT : ALIGN_CENTER' '$ROOT/src/prompt/prompt.c' && grep -q 'message_left ? (int)(20.0 \* g_scale)' '$ROOT/src/prompt/prompt.c'"
 # other messages keep their lines
 printf '%s\n' "Error: download failed (curl error 6)." "Check the Wi-Fi connection and try again." > "$ui_screen"
 check "an error message unchanged" test "$(ui_message)" = "$(printf '%s\n' "Error: download failed (curl error 6)." "Check the Wi-Fi connection and try again.")"
 printf 'Channel: beta\n' > "$ui_screen"
 check "a channel line alone is kept" test "$(ui_message)" = "Channel: beta"
-unset -f ui_message
+unset -f ui_message ui_battery summary
+unset PERCBAT
 end
 
 # The search field's selected text: highlight 10 px above and under the

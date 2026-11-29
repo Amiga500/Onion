@@ -85,6 +85,7 @@ int main(int argc, char *argv[])
     char message_str[2048] = "";
     char index_file[STR_MAX] = "";
     bool required = false;
+    bool message_left = false;
     int selected = 0;
     bool has_info = false;
 
@@ -117,6 +118,12 @@ int main(int argc, char *argv[])
             if (strcmp(argv[i], "-m") == 0 ||
                 strcmp(argv[i], "--message") == 0) {
                 strncpy(message_str, argv[++i], sizeof(message_str) - 1);
+                continue;
+            }
+            /* The message on the left, as the choices under it (a list of
+             * facts, like the update's summary, reads better so). */
+            if (strcmp(argv[i], "--left") == 0) {
+                message_left = true;
                 continue;
             }
             if (strcmp(argv[i], "-r") == 0 ||
@@ -194,7 +201,7 @@ int main(int argc, char *argv[])
          * scrolled off under a long message). */
         int shown = list.item_count < 3 ? list.item_count : 3;
         message = theme_textboxSurfaceFit(
-            str ? str : message_str, theme()->grid.color, ALIGN_CENTER,
+            str ? str : message_str, theme()->grid.color, message_left ? ALIGN_LEFT : ALIGN_CENTER,
             g_display.width - (int)(40.0 * g_scale),
             (int)((340.0 - shown * 60.0) * g_scale));
         free(str);
@@ -210,7 +217,7 @@ int main(int argc, char *argv[])
                 list.scroll_height = list.item_count;
             else
                 list.scroll_height = max_scroll_height;
-            message_rect.x = g_display.width / 2 - message->w / 2;
+            message_rect.x = message_left ? (int)(20.0 * g_scale) : g_display.width / 2 - message->w / 2;
             message_rect.y = (int)((60 + (6 - list.scroll_height) * 30) * g_scale) -
                              message->h / 2;
         }
