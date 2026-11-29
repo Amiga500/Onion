@@ -1065,7 +1065,7 @@ static void draw_footer(Canvas *c) {
             cui_hint(cc,x,459,"R2",page==PAGE_EQ?"LIMITER":
                      output_mode==AUDIOTUNE_OUTPUT_HEADPHONES?"MODE":"HP ONLY",21);
         }
-        x=620-(cui_text_width("SELECT+START",14)+18)-7-cui_text_width("EXIT",21);
+        x=620-cui_hint_button_width("SELECT+START")-7-cui_text_width("EXIT",21);
         cui_hint(cc,x,459,"SELECT+START","EXIT",21);
     }
 }

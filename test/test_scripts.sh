@@ -7748,6 +7748,16 @@ check "the task's lines tidied (test_progress_log_tidy.c)" grep -q '^    log_tid
 check "no 12 px text left on the main screen" sh -c "! sed -n '/^static void panel(/,/^    cui_rect(c, 0, 428/p' '$PU' | grep -q ', 12, CUI_'"
 end
 
+# The new-look apps' status chip and long buttons larger (12 and 14 px were
+# hard to read: Andy); the right-aligned hints use the same width
+begin canvas_chip_and_pill_sizes
+CU="$ROOT/src/common/theme/render/canvas_ui.h"
+check "chip 14, pill 16" sh -c "grep -q '^#define CUI_CHIP_SIZE 14$' '$CU' && grep -q '^#define CUI_PILL_SIZE 16$' '$CU'"
+check "the chip drawn at its size" grep -q 'cui_text(c, right - w / 2, cy, up, CUI_CHIP_SIZE, col, CUI_CENTER);' "$CU"
+check "the pill drawn at its size" grep -q 'cui_text(c, x + w / 2, cy, button, CUI_PILL_SIZE, CUI_WHITE, CUI_CENTER);' "$CU"
+check "no hint width worked out with the old 14" sh -c "! grep -rn 'cui_text_width(\"S[A-Z+]*\", *14)' '$ROOT/src'"
+end
+
 echo ""
 echo "========================================"
 echo "  Tests: $tests | Assertions: $asserts | Failures: $fails | Skipped blocks: $skipped"

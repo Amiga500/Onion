@@ -2140,7 +2140,7 @@ static void footer(Canvas *c,const char *hint) {
         cui_hint(CUI(c),x,456,"B",page==PAGE_MAIN?"EXIT":"BACK",22);
     }
     /* SELECT+START leaves from any screen */
-    x=620-(cui_text_width("SELECT+START",14)+18)-7-cui_text_width("EXIT",22);
+    x=620-cui_hint_button_width("SELECT+START")-7-cui_text_width("EXIT",22);
     cui_hint(CUI(c),x,456,"SELECT+START","EXIT",22);
 }
 static void panel_heading(Canvas *c,int x,const char *s) {

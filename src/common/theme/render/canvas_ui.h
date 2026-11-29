@@ -316,6 +316,11 @@ static inline uint32_t cui_status_color(const char *status)
     return CUI_GREY;
 }
 
+/* Text sizes of the status chip and of the longer buttons' pills (SELECT,
+ * START, L2...): 12 and 14 were hard to read on the device (Andy). */
+#define CUI_CHIP_SIZE 14
+#define CUI_PILL_SIZE 16
+
 /* Status chip: the word in capitals, outlined in its colour. Drawn with its
  * right edge at `right`; returns its width. */
 static inline int cui_chip(CuiCanvas *c, int right, float cy, const char *status)
@@ -326,10 +331,10 @@ static inline int cui_chip(CuiCanvas *c, int right, float cy, const char *status
         up[n] = (status[n] >= 'a' && status[n] <= 'z') ? status[n] - 32 : status[n];
     up[n] = '\0';
     uint32_t col = cui_status_color(status);
-    int w = cui_text_width(up, 12) + 20;
-    cui_rrect(c, right - w, cy - 11, w, 22, 11, col);
-    cui_rrect(c, right - w + 1.5f, cy - 9.5f, w - 3, 19, 9.5f, CUI_HEAD);
-    cui_text(c, right - w / 2, cy, up, 12, col, CUI_CENTER);
+    int w = cui_text_width(up, CUI_CHIP_SIZE) + 20;
+    cui_rrect(c, right - w, cy - 13, w, 26, 13, col);
+    cui_rrect(c, right - w + 1.5f, cy - 11.5f, w - 3, 23, 11.5f, CUI_HEAD);
+    cui_text(c, right - w / 2, cy, up, CUI_CHIP_SIZE, col, CUI_CENTER);
     return w;
 }
 
@@ -352,15 +357,21 @@ static inline void cui_header(CuiCanvas *c, const char *icon, const char *title,
         cui_chip(c, right, 30, status);
 }
 
+/* The width of a hint's button: a circle, or a pill for a longer name. */
+static inline int cui_hint_button_width(const char *button)
+{
+    return strlen(button) > 1 ? cui_text_width(button, CUI_PILL_SIZE) + 18 : 28;
+}
+
 /* One button hint: accent circle (or pill for SELECT/START) and its label.
  * Returns the width used, with the gap after it. */
 static inline int cui_hint(CuiCanvas *c, int x, float cy, const char *button, const char *label, int label_size)
 {
     int w;
     if (strlen(button) > 1) {
-        w = cui_text_width(button, 14) + 18;
-        cui_rrect(c, x, cy - 12, w, 24, 12, CUI_ACCENT);
-        cui_text(c, x + w / 2, cy, button, 14, CUI_WHITE, CUI_CENTER);
+        w = cui_hint_button_width(button);
+        cui_rrect(c, x, cy - 13, w, 26, 13, CUI_ACCENT);
+        cui_text(c, x + w / 2, cy, button, CUI_PILL_SIZE, CUI_WHITE, CUI_CENTER);
     }
     else {
         w = 28;

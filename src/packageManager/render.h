@@ -240,7 +240,7 @@ void renderApplication(void)
         hx += cui_hint(&c, hx, 456, "X", "ALL", 20);
         cui_hint(&c, hx, 456, "Y", "UNDO", 20);
         /* right side: B EXIT, START APPLY */
-        int wstart = cui_text_width("START", 14) + 18 + 7 + cui_text_width("APPLY", 20);
+        int wstart = cui_hint_button_width("START") + 7 + cui_text_width("APPLY", 20);
         int wb = 28 + 7 + cui_text_width("EXIT", 20);
         cui_hint(&c, right - wstart, 456, "START", "APPLY", 20);
         cui_hint(&c, right - wstart - 20 - wb, 456, "B", "EXIT", 20);
