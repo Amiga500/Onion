@@ -1093,9 +1093,10 @@ static void read_meters(float *l,float *r, int *active_test, float *fraction) {
 static void draw_home(Canvas *c,int test,float l,float r) {
     int i;
     static const char *const names[]={"TEST SIGNALS","FIVE BAND EQ","EQ PROFILES"};
-    /* "SPEAKER / PHONES": "SPEAKER / HEADPHONES" is wider than the box
-     * (172 px) at the smallest text size */
-    static const char *const sub[]={"TONES AND CHANNELS","ADJUST LIVE SOUND","SPEAKER / PHONES"};
+    /* "TONES & CHANNELS", "SPEAKER / PHONES": "TONES AND CHANNELS" and
+     * "SPEAKER / HEADPHONES" are wider than the box (156 px inside) at the
+     * smallest text size */
+    static const char *const sub[]={"TONES & CHANNELS","ADJUST LIVE SOUND","SPEAKER / PHONES"};
     box_panel(c,18,98,394,317);
     box_panel(c,424,98,198,317);
     label(c,47,120,"AUDIO OUTPUT",2,WHITE);
