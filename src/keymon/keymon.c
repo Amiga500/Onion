@@ -46,6 +46,7 @@
 #include "./menuButtonAction.h"
 #include "./state_scan.h"
 #include "./suspend_timer.h"
+#include "net_activity.h"
 
 #define FAVORITES_PATH "/mnt/SDCARD/Roms/favourite.json"
 
@@ -1659,6 +1660,24 @@ int main(int argc, char *argv[])
             hibernate_time = 0;
         else
             hibernate_time = settings.sleep_timer;
+
+        // A transfer over Wi-Fi is not inactivity either (net_activity.h):
+        // the sleep timer cut long FTP, HTTP, Samba or Syncthing transfers.
+        {
+            static long long net_before = -1;
+            long long net_now = -1;
+            FILE *nf = fopen("/proc/net/dev", "r");
+            if (nf) {
+                char buf[2048];
+                size_t len = fread(buf, 1, sizeof(buf) - 1, nf);
+                buf[len] = '\0';
+                fclose(nf);
+                net_now = netActivity_bytes(buf, NET_ACTIVITY_IFACE);
+            }
+            if (netActivity_busy(net_before, net_now))
+                hibernate_start = ticks;
+            net_before = net_now;
+        }
 
         // A video or song playing in Kids Mode, or a video in the Video
         // Player, is not inactivity. Not stay_awake: that one also keeps

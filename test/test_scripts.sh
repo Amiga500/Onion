@@ -7772,6 +7772,15 @@ check "Play Activity footer: Y, B, then the arrows" sh -c "sed -n '/the buttons 
 check "Clock: the labels over the digits at 16 (were 13)" grep -q 'cui_text(c, cx, top - 22, labels\[i\], 16, CUI_GREY, CUI_CENTER);' "$ROOT/src/clock/main.c"
 end
 
+# The sleep timer counts from now while a Wi-Fi transfer runs (deciding it
+# is tested in test_net_activity.c): keymon reads /proc/net/dev at each check
+begin sleep_timer_waits_for_transfers
+KM="$ROOT/src/keymon/keymon.c"
+check "the bytes read at each check" grep -q 'net_now = netActivity_bytes(buf, NET_ACTIVITY_IFACE);' "$KM"
+check "a transfer restarts the count" sh -c "grep -A1 'if (netActivity_busy(net_before, net_now))' '$KM' | grep -q 'hibernate_start = ticks;'"
+check "before the sleep timer is checked" sh -c "awk '/netActivity_busy\\(net_before, net_now\\)/{a=NR} /ticks - hibernate_start > hibernate_time/{b=NR} END{exit !(a && b && a < b)}' '$KM'"
+end
+
 echo ""
 echo "========================================"
 echo "  Tests: $tests | Assertions: $asserts | Failures: $fails | Skipped blocks: $skipped"
