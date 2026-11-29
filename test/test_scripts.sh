@@ -7735,6 +7735,18 @@ check "rounded boxes blend their corners" sh -c "sed -n '/^static void round_fil
 check "circles are rounded boxes" sh -c "sed -n '/^static void disk(/,/^}/p' '$DC' | grep -q 'round_fill(cx-r,cy-r,2\*r+1,2\*r+1,r,c);'"
 end
 
+# progressUI (scraper, update download): the small texts raised, 12/14 px
+# were hard to read on the device (Andy). Drawing code: checked by source,
+# seen on the Mini Plus
+begin progress_screen_text_sizes
+PU="$ROOT/src/progressUI/progressUI.c"
+check "panel label 14, its line 16" sh -c "grep -q 'cui_text(c, x + 14, 204, label, 14,' '$PU' && grep -q 'cui_text(c, x + 14, 257, sub, 16,' '$PU'"
+check "status line 18" grep -q 'cui_text(c, 20, 151, fitted, 18,' "$PU"
+check "the task's lines 16, 20 px apart, in a taller box" sh -c "grep -q 'cui_text(c, 32, 297 + i \* 20, fitted, 16,' '$PU' && grep -q 'cui_rrect(c, 20, 282, 600, 88, 10,' '$PU'"
+check "the note 16" grep -q 'cui_text(c, 32, 396, fitted, 16,' "$PU"
+check "no 12 px text left on the main screen" sh -c "! sed -n '/^static void panel(/,/^    cui_rect(c, 0, 428/p' '$PU' | grep -q ', 12, CUI_'"
+end
+
 echo ""
 echo "========================================"
 echo "  Tests: $tests | Assertions: $asserts | Failures: $fails | Skipped blocks: $skipped"

@@ -166,10 +166,11 @@ static void handle_line(char *line)
 
 static void panel(CuiCanvas *c, int x, int w, const char *label, const char *value, const char *sub, uint32_t color)
 {
-    cui_rrect(c, x, 196, w, 82, 10, CUI_PANEL);
-    cui_text(c, x + 14, 214, label, 12, CUI_GREY, CUI_LEFT);
-    cui_text(c, x + 14, 242, value, 26, color, CUI_LEFT);
-    cui_text(c, x + 14, 266, sub, 14, CUI_GREY, CUI_LEFT);
+    /* Sizes raised (12/14 were hard to read: Andy): label 14, line 16 */
+    cui_rrect(c, x, 186, w, 86, 10, CUI_PANEL);
+    cui_text(c, x + 14, 204, label, 14, CUI_GREY, CUI_LEFT);
+    cui_text(c, x + 14, 232, value, 26, color, CUI_LEFT);
+    cui_text(c, x + 14, 257, sub, 16, CUI_GREY, CUI_LEFT);
 }
 
 static void draw(CuiCanvas *c, int battery)
@@ -204,8 +205,8 @@ static void draw(CuiCanvas *c, int battery)
         snprintf(line, sizeof(line), "%d of %d · %s", item, total, item_name);
     else
         snprintf(line, sizeof(line), "%s", item_name);
-    cui_fit(line, 16, 600, fitted, sizeof(fitted));
-    cui_text(c, 20, 150, fitted, 16, CUI_GREY, CUI_LEFT);
+    cui_fit(line, 18, 600, fitted, sizeof(fitted));
+    cui_text(c, 20, 151, fitted, 18, CUI_GREY, CUI_LEFT);
 
     char v[32], s[48];
     if (panel_set[0] || panel_set[1] || panel_set[2]) {
@@ -251,10 +252,10 @@ static void draw(CuiCanvas *c, int battery)
 
     /* the last lines of the task */
     if (log_count > 0)
-        cui_rrect(c, 20, 292, 600, 76, 10, CUI_RGB(38, 38, 41));
+        cui_rrect(c, 20, 282, 600, 88, 10, CUI_RGB(38, 38, 41));
     for (int i = 0; i < log_count; i++) {
-        cui_fit(log_lines[i], 14, 576, fitted, sizeof(fitted));
-        cui_text(c, 32, 307 + i * 17, fitted, 14, CUI_GREY, CUI_LEFT);
+        cui_fit(log_lines[i], 16, 576, fitted, sizeof(fitted));
+        cui_text(c, 32, 297 + i * 20, fitted, 16, CUI_GREY, CUI_LEFT);
     }
     cui_rrect(c, 20, 378, 600, 34, 8, CUI_TRACK);
     cui_rrect(c, 21, 379, 598, 32, 7, CUI_BG);
@@ -267,8 +268,8 @@ static void draw(CuiCanvas *c, int battery)
     }
     if (finished && !strcmp(note, DEFAULT_NOTE))
         shown = "Done. Press A to close this screen.";
-    cui_fit(shown, 14, 576, fitted, sizeof(fitted));
-    cui_text(c, 32, 395, fitted, 14, CUI_GREY, CUI_LEFT);
+    cui_fit(shown, 16, 576, fitted, sizeof(fitted));
+    cui_text(c, 32, 396, fitted, 16, CUI_GREY, CUI_LEFT);
 
     cui_rect(c, 0, 428, CUI_W, 52, CUI_HEAD);
     if (finished)
