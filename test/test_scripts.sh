@@ -7758,6 +7758,14 @@ check "the pill drawn at its size" grep -q 'cui_text(c, x + w / 2, cy, button, C
 check "no hint width worked out with the old 14" sh -c "! grep -rn 'cui_text_width(\"S[A-Z+]*\", *14)' '$ROOT/src'"
 end
 
+# Package Manager: L1/R1 and the counts line larger (12 and 15 px were hard
+# to read: Andy); measured on the Mini Plus, 8 px above the footer
+begin package_manager_small_texts
+PMR="$ROOT/src/packageManager/render.h"
+check "L1 and R1 at 14" sh -c "grep -q 'cui_text(c, 25, y, \"L1\", 14,' '$PMR' && grep -q 'cui_text(c, 615, y, \"R1\", 14,' '$PMR'"
+check "the counts at 17" grep -q 'const int size = 17;' "$PMR"
+end
+
 echo ""
 echo "========================================"
 echo "  Tests: $tests | Assertions: $asserts | Failures: $fails | Skipped blocks: $skipped"

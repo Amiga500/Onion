@@ -155,10 +155,11 @@ void renderTabs(CuiCanvas *c)
 {
     cui_rect(c, 0, 60, CUI_W, 38, CUI_RGB(34, 34, 36));
     int y = 79;
-    cui_rrect(c, 12, y - 10, 24, 20, 5, CUI_TRACK);
-    cui_text(c, 24, y, "L1", 12, CUI_GREY, CUI_CENTER);
-    cui_rrect(c, 604, y - 10, 24, 20, 5, CUI_TRACK);
-    cui_text(c, 616, y, "R1", 12, CUI_GREY, CUI_CENTER);
+    /* 14 px (12 was hard to read: Andy), in a box to fit */
+    cui_rrect(c, 10, y - 11, 30, 22, 5, CUI_TRACK);
+    cui_text(c, 25, y, "L1", 14, CUI_GREY, CUI_CENTER);
+    cui_rrect(c, 600, y - 11, 30, 22, 5, CUI_TRACK);
+    cui_text(c, 615, y, "R1", 14, CUI_GREY, CUI_CENTER);
 
     char names[4][STR_MAX];
     int widths[4], total = 0;
@@ -191,13 +192,14 @@ static void renderCounts(CuiCanvas *c)
                           changes_removals[nTab] ? CUI_BAD : CUI_GREY, CUI_GREY, CUI_GREY};
     const char *dot = "  \xc2\xb7  ";
     int total = 0;
+    const int size = 17; /* 15 was hard to read (Andy) */
     for (int i = 0; i < 4; i++)
-        total += cui_text_width(parts[i], 15) + (i ? cui_text_width(dot, 15) : 0);
+        total += cui_text_width(parts[i], size) + (i ? cui_text_width(dot, size) : 0);
     int x = 320 - total / 2;
     for (int i = 0; i < 4; i++) {
         if (i)
-            x += cui_text(c, x, 419, dot, 15, CUI_DIM, CUI_LEFT);
-        x += cui_text(c, x, 419, parts[i], 15, colors[i], CUI_LEFT);
+            x += cui_text(c, x, 418, dot, size, CUI_DIM, CUI_LEFT);
+        x += cui_text(c, x, 418, parts[i], size, colors[i], CUI_LEFT);
     }
 }
 
