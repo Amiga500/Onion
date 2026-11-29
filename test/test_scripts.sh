@@ -2893,7 +2893,10 @@ check "applied once its page is left" sh -c "sed -n '/^void accent_applyPending/
 check "a preview of the colour while choosing" sh -c "sed -n '/^void action_setAccentColor/,/^}/p' '$ROOT/src/tweaks/actions.h' | grep -q 'accent_preview(ACCENT_ORDER\[pos\])'"
 check "the accent drawn in the preview colour" sh -c "sed -n '/^static inline SDL_Color ui_accent(void)/,/^}/p' '$ROOT/src/common/theme/render/unified.h' | grep -q 'return _ui_accent_preview_colour'"
 check "ended once the pictures are reloaded" sh -c "sed -n '/^static inline void ui_resetColors(void)/,/^}/p' '$ROOT/src/common/theme/render/unified.h' | grep -q '_ui_accent_preview = false'"
-check "only with Silky RedOnion" sh -c "sed -n '/^static void accent_preview/,/^}/p' '$ROOT/src/tweaks/actions.h' | grep -q 'Silky RedOnion'"
+check "only with Silky RedOnion" sh -c "sed -n '/^static void accent_preview/,/^}/p' '$ROOT/src/tweaks/actions.h' | grep -q 'if (!accent_themeIsSilky())' && sed -n '/^static bool accent_themeIsSilky/,/^}/p' '$ROOT/src/tweaks/actions.h' | grep -q 'Silky RedOnion'"
+# With another theme the colour changed nothing, yet Tweaks let it be chosen
+# (Amiga500: "solo sul tema redonion"): the option is greyed out there.
+check "the option greyed out with another theme" sh -c "sed -n '/^void menu_lookAndFeel/,/^}/p' '$ROOT/src/tweaks/menus.h' | sed -n '/\"Accent color\"/,/action_setAccentColor/p' | grep -q '.disabled = !accent_themeIsSilky()'"
 for c in $(grep -v '^#' "$RES/palette.txt" | cut -d' ' -f1); do
     pal=$(grep "^$c " "$RES/palette.txt" | cut -d' ' -f2)
     if [ "$c" = red ]; then f="$ROOT/static/build/Themes/Silky RedOnion/skin/bg-list-s.png"; else f="$RES/$c/skin/bg-list-s.png"; fi

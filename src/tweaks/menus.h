@@ -709,6 +709,9 @@ void menu_lookAndFeel(void *_)
                                  (ListItem){
                                      .label = "Accent color",
                                      .item_type = MULTIVALUE,
+                                     // Silky RedOnion only: greyed out
+                                     // with another theme
+                                     .disabled = !accent_themeIsSilky(),
                                      .value_max = ACCENT_COUNT - 1,
                                      .value_labels = {"Red", "Orange", "Gold", "Green", "Teal", "Blue", "Purple", "Pink", "Graphite"},
                                      .value = accent_listPosition(accent_color),

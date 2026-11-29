@@ -288,6 +288,22 @@ static void accent_previewButtons(const char *theme_path, const char *colour)
     _button_x_absent = false;
 }
 
+// True when the active theme is Silky RedOnion, the only one the accent
+// colour changes (script/accent_color.sh): with another theme Tweaks'
+// option is greyed out (menu_lookAndFeel).
+static bool accent_themeIsSilky(void)
+{
+    const char *path = theme()->path;
+    size_t len = strlen(path);
+    while (len > 0 && path[len - 1] == '/')
+        len--;
+    const char *name = path + len;
+    while (name > path && name[-1] != '/')
+        name--;
+    return (size_t)(path + len - name) == strlen("Silky RedOnion") &&
+           strncmp(name, "Silky RedOnion", path + len - name) == 0;
+}
+
 // The colour shows at once on what Tweaks draws in the accent (the
 // selected row, switches, the header badge, SELECT) and on the A, B and X
 // buttons: the other pictures follow on leaving the page. Only with Silky
@@ -298,11 +314,7 @@ static void accent_preview(int palette_index)
     size_t len = strlen(path);
     while (len > 0 && path[len - 1] == '/')
         len--;
-    const char *name = path + len;
-    while (name > path && name[-1] != '/')
-        name--;
-    if ((size_t)(path + len - name) != strlen("Silky RedOnion") ||
-        strncmp(name, "Silky RedOnion", path + len - name) != 0)
+    if (!accent_themeIsSilky())
         return;
     SDL_Color c;
     char colour[32];
