@@ -316,12 +316,12 @@ static inline uint32_t cui_status_color(const char *status)
     return CUI_GREY;
 }
 
-/* Text sizes of the status chip and of the longer buttons' pills (SELECT,
- * START, L2...): 12 and 14 were hard to read on the device (Andy). */
-/* The small texts, the same in every app (Andy): a label in capitals over
- * a value or a panel (FOUND, THEME, LIVE INPUT), the line of detail under a
- * value, and the help or note lines at the bottom. CUI_MIN_SIZE is the
- * smallest text anywhere: nothing is drawn smaller. */
+/* The small texts, the same in every app (Andy: 12 to 15 px were hard to
+ * read on the device): a label in capitals over a value or a panel (FOUND,
+ * THEME, LIVE INPUT), the line of detail under a value, the help or note
+ * lines at the bottom, the status chip and the longer buttons' pills
+ * (SELECT, START, L2). CUI_MIN_SIZE is the smallest text anywhere: nothing
+ * is drawn smaller. */
 #define CUI_MIN_SIZE 16
 #define CUI_LABEL_SIZE CUI_MIN_SIZE
 #define CUI_DETAIL_SIZE 17
