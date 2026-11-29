@@ -7719,6 +7719,7 @@ check "charging" test "$(ui_message | grep '^Battery')" = "Battery: charging"
 rm -f "$PERCBAT"
 check "no battery reading: no line" test "$(ui_message | grep -c '^Battery')" = 0
 check "on the left, as the choices" grep -q 'prompt" -t "Update" --left -m' "$OTA"
+check "prompt: every message on the left unless --center" sh -c "grep -q '    bool message_left = true;' '$ROOT/src/prompt/prompt.c' && grep -q 'strcmp(argv\[i\], \"--center\") == 0' '$ROOT/src/prompt/prompt.c'"
 check "every update screen on the left (Reboot, errors, Yes/No)" sh -c "! grep 'bin/prompt\" -t \"Update\"' '$OTA' | grep -v -- '--left'"
 check "prompt knows --left" sh -c "grep -q 'strcmp(argv\[i\], \"--left\") == 0' '$ROOT/src/prompt/prompt.c' && grep -q 'message_left ? ALIGN_LEFT : ALIGN_CENTER' '$ROOT/src/prompt/prompt.c' && grep -q 'message_left ? (int)(20.0 \* g_scale)' '$ROOT/src/prompt/prompt.c'"
 # other messages keep their lines

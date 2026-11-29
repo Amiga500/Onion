@@ -85,7 +85,10 @@ int main(int argc, char *argv[])
     char message_str[2048] = "";
     char index_file[STR_MAX] = "";
     bool required = false;
-    bool message_left = false;
+    /* The message on the left, as the choices under it (centred lines of
+     * different lengths made a ragged paragraph). --center for a window
+     * that wants it centred; --left is kept for the scripts that pass it. */
+    bool message_left = true;
     int selected = 0;
     bool has_info = false;
 
@@ -124,6 +127,10 @@ int main(int argc, char *argv[])
              * facts, like the update's summary, reads better so). */
             if (strcmp(argv[i], "--left") == 0) {
                 message_left = true;
+                continue;
+            }
+            if (strcmp(argv[i], "--center") == 0) {
+                message_left = false;
                 continue;
             }
             if (strcmp(argv[i], "-r") == 0 ||
