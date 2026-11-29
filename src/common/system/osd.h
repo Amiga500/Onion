@@ -11,6 +11,7 @@
 #include "utils/msleep.h"
 #include "utils/timer.h"
 
+#include "../theme/accent.h"
 #include "./clock.h"
 #include "./display.h"
 #include "./osd_panel.h"
@@ -24,9 +25,14 @@
 #define OSD_COLOR_CYAN 0x0000ffD7
 #define OSD_COLOR_YELLOW 0x00DCFF62
 
+#define OSD_COLOR_GREY 0x006A6A70 // darker than the graphite accent (838A98)
+
 #define OSD_BRIGHTNESS_COLOR OSD_COLOR_WHITE
+// The volume bar's colour before it took the accent's (osd_volumeColor):
+// kept as a sample bar colour for the tests.
 #define OSD_VOLUME_COLOR OSD_COLOR_GREEN
-#define OSD_MUTE_ON_COLOR OSD_COLOR_RED
+// Grey: red, as it was, looked like the volume with the red accent
+#define OSD_MUTE_ON_COLOR OSD_COLOR_GREY
 
 #ifndef CLOCK_MONOTONIC
 #define CLOCK_MONOTONIC 1
@@ -745,9 +751,17 @@ void osd_showBar(int value, int value_max, uint32_t color)
     _osd_showIndicator(OSD_PANEL_BRIGHTNESS, value, value_max, color, false);
 }
 
+// The volume in the accent chosen in Tweaks (its light colour, which shows
+// over a game better than the main one), read at each key: keymon runs
+// from the boot, and the colour can change meanwhile.
+static uint32_t osd_volumeColor(void)
+{
+    return accent_rgb_now(ACCENT_LIGHT);
+}
+
 void osd_showVolumeBar(int volume, bool mute)
 {
-    _osd_showIndicator(OSD_PANEL_VOLUME, volume, 20, mute ? OSD_MUTE_ON_COLOR : OSD_VOLUME_COLOR, mute);
+    _osd_showIndicator(OSD_PANEL_VOLUME, volume, 20, mute ? OSD_MUTE_ON_COLOR : osd_volumeColor(), mute);
 }
 
 void osd_showBrightnessBar(int brightness)

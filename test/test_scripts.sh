@@ -8239,6 +8239,15 @@ begin tweaks_descriptions_19
 check "the description font at 19" grep -q 'theme_loadFont(theme()->path, theme()->list.font, 19.0 \* g_scale);' "$ROOT/src/common/theme/render/list.h"
 end
 
+# The volume bar in the accent's light colour, read at each key (a change
+# in Tweaks shows without a restart); brightness white, mute grey
+begin volume_bar_in_the_accent
+OSD="$ROOT/src/common/system/osd.h"
+check "the volume's colour is the accent's light one, read now" sh -c "grep -A2 '^static uint32_t osd_volumeColor(void)' '$OSD' | grep -q 'return accent_rgb_now(ACCENT_LIGHT);'"
+check "the volume bar uses it, mute grey" sh -c "grep -q 'mute ? OSD_MUTE_ON_COLOR : osd_volumeColor(), mute);' '$OSD' && grep -q '^#define OSD_MUTE_ON_COLOR OSD_COLOR_GREY$' '$OSD'"
+check "brightness stays white" grep -q '^#define OSD_BRIGHTNESS_COLOR OSD_COLOR_WHITE$' "$OSD"
+end
+
 echo ""
 echo "========================================"
 echo "  Tests: $tests | Assertions: $asserts | Failures: $fails | Skipped blocks: $skipped"

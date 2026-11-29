@@ -39,6 +39,25 @@ static inline uint32_t accent_rgb(int which)
     return c[which >= 0 && which <= 2 ? which : 0];
 }
 
+// The colour in use read now, not kept: for keymon, which runs from the
+// boot and must follow a change made in Tweaks (the volume bar). The red
+// ones when the file is missing or unreadable.
+static inline uint32_t accent_rgb_now(int which)
+{
+    uint32_t c[3] = {0x9E2C45, 0xD65670, 0x782036};
+    FILE *f = fopen(ACCENT_RGB_FILE, "r");
+    if (f) {
+        unsigned int a, l, d;
+        if (fscanf(f, "%6x %6x %6x", &a, &l, &d) == 3) {
+            c[0] = a & 0xFFFFFF;
+            c[1] = l & 0xFFFFFF;
+            c[2] = d & 0xFFFFFF;
+        }
+        fclose(f);
+    }
+    return c[which >= 0 && which <= 2 ? which : 0];
+}
+
 // True when a colour other than the theme's red is chosen.
 static inline int accent_isCustom(void)
 {

@@ -49,6 +49,23 @@ TEST(greys_white_and_other_hues_stay)
     ASSERT_EQ(map(0x2F5FB3), 0x2F5FB3); // blue
 }
 
+/* keymon's volume bar reads the colour at each key (accent_rgb_now): a
+ * change made in Tweaks shows without a restart; red with no file. */
+TEST(the_colour_now_follows_the_file)
+{
+    ASSERT_EQ(accent_rgb_now(ACCENT_LIGHT), 0x5E94F2u);
+    FILE *f = fopen(ACCENT_RGB_FILE, "w");
+    fputs("39853C 5FB462 2A652D\n", f);
+    fclose(f);
+    ASSERT_EQ(accent_rgb_now(ACCENT_LIGHT), 0x5FB462u);
+    ASSERT_EQ(accent_rgb_now(ACCENT_MAIN), 0x39853Cu);
+    remove(ACCENT_RGB_FILE);
+    ASSERT_EQ(accent_rgb_now(ACCENT_LIGHT), 0xD65670u);
+    f = fopen(ACCENT_RGB_FILE, "w");
+    fputs("2F5FB3 5E94F2 224788\n", f);
+    fclose(f);
+}
+
 int main(void)
 {
     FILE *f = fopen(ACCENT_RGB_FILE, "w");
@@ -56,6 +73,7 @@ int main(void)
     fclose(f);
     RUN_TEST(the_red_becomes_the_accent);
     RUN_TEST(greys_white_and_other_hues_stay);
+    RUN_TEST(the_colour_now_follows_the_file);
     remove(ACCENT_RGB_FILE);
     TEST_REPORT();
     return test_failures;
