@@ -7706,6 +7706,11 @@ IF="$ROOT/third-party/SearchFilter/src/kbinput/inputfield.hpp"
 check "the letters' rows are measured" grep -q 'textInkRows(text_surface, &ink_top, &ink_bottom);' "$IF"
 check "pad above them" grep -q 'selrect.y = text_y + ink_top - pad;' "$IF"
 check "and the same pad under them" grep -q 'selrect.h = ink_bottom - ink_top + 1 + 2 \* pad;' "$IF"
+check "8 px left and right of the letters" sh -c "grep -q 'ink_left - srcrect.x - 8;' '$IF' && grep -q 'ink_right - srcrect.x + 1 + 8;' '$IF'"
+check "rounded and smooth, as the menus' selection" grep -q 'fillRoundRectSmooth(selrect, 10, display->COLOR_SELECTED);' "$IF"
+# SearchFilter keeps a copy of round_aa.h (tested in test_round_aa.c)
+check "its round_aa.h is the same as RedOnion's" sh -c "sed -n '/^static inline int roundAA_coverage/,/^}/p' '$ROOT/src/common/theme/render/round_aa.h' > '$TMP/a'; sed -n '/^static inline int roundAA_coverage/,/^}/p' '$ROOT/third-party/SearchFilter/src/common/round_aa.h' > '$TMP/b'; test -s '$TMP/a' && cmp -s '$TMP/a' '$TMP/b'"
+check "footer buttons: the letter centred on its drawn rows" grep -q 'blit(b, {x + w / 2 - (l + r + 1) / 2, cy - (t + bt + 1) / 2});' "$ROOT/third-party/SearchFilter/src/common/display.hpp"
 end
 
 echo ""
