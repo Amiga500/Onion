@@ -413,9 +413,24 @@ void theme_renderListCustom(SDL_Surface *screen, List *list, ListRenderParams_s 
              * the rows are 50 px: the pill fills them, so it is 50 px high
              * as on the other pages (it was 44, Rob). */
             int inset = 10.0 * g_scale, vpad = with_note ? 0 : 3.0 * g_scale;
-            SDL_Rect pill = {item_bg_rect.x + inset, item_bg_rect.y + vpad,
-                             params.dim.w - 2 * inset, item_bg_size.h - 2 * vpad};
-            ui_fillRoundRect(screen, pill, 10.0 * g_scale, ui_map(screen, ui_accent()));
+            // The theme's own picture first (Rob), made the row's size; the
+            // pill only for a theme without one.
+            SDL_Rect sel_crop;
+            SDL_Surface *sel_pic = ui_selectionPicture(!list_small, params.dim.w, item_bg_size.h, &sel_crop);
+            if (sel_pic) {
+                SDL_Rect sel_rect = {item_bg_rect.x, item_bg_rect.y};
+                if (sel_crop.y < 0) { // the picture starts lower in the row
+                    sel_rect.y -= sel_crop.y;
+                    sel_crop.h += sel_crop.y;
+                    sel_crop.y = 0;
+                }
+                SDL_BlitSurface(sel_pic, &sel_crop, screen, &sel_rect);
+            }
+            else {
+                SDL_Rect pill = {item_bg_rect.x + inset, item_bg_rect.y + vpad,
+                                 params.dim.w - 2 * inset, item_bg_size.h - 2 * vpad};
+                ui_fillRoundRect(screen, pill, 10.0 * g_scale, ui_map(screen, ui_accent()));
+            }
 
             if (list_item_wantsPreviewLoad(item)) {
                 if (is_file(item->preview_path))

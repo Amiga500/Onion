@@ -17,6 +17,8 @@
 #include "theme/background.h"
 #include "theme/resources.h"
 #include "round_aa.h"
+#include "selection_fit.h"
+#include <SDL/SDL_rotozoom.h>
 
 #define UI_GREY_R 163
 #define UI_GREY_G 163
@@ -152,11 +154,112 @@ static inline SDL_Color ui_bar(void)
     return c;
 }
 
+// The selected row's picture made to the row's size (ui_selectionPicture).
+static SDL_Surface *_ui_sel_pic = NULL, *_ui_sel_src = NULL;
+static bool _ui_sel_owned = false;
+static int _ui_sel_w = 0, _ui_sel_h = 0;
+static SDL_Rect _ui_sel_crop;
+
+static inline void _ui_selectionFree(void)
+{
+    if (_ui_sel_pic && _ui_sel_owned)
+        SDL_FreeSurface(_ui_sel_pic);
+    _ui_sel_pic = _ui_sel_src = NULL;
+    _ui_sel_owned = false;
+}
+
 static inline void ui_resetColors(void)
 {
     _ui_accent_done = false;
     _ui_bar_done = false;
     _ui_accent_preview = false;
+    _ui_selectionFree(); // the accent colour changes bg-list-s.png too
+}
+
+// The rows of a picture where it shows (alpha over 0): first and count.
+static inline void ui_pictureRows(SDL_Surface *s, int *first, int *count)
+{
+    int top = -1, bottom = -1;
+    if (SDL_MUSTLOCK(s) && SDL_LockSurface(s) != 0) {
+        *first = 0;
+        *count = s->h;
+        return;
+    }
+    for (int y = 0; y < s->h; y++)
+        for (int x = 0; x < s->w; x++) {
+            Uint32 p = 0;
+            Uint8 *row = (Uint8 *)s->pixels + y * s->pitch;
+            switch (s->format->BytesPerPixel) {
+            case 4:
+                p = ((Uint32 *)row)[x];
+                break;
+            case 2:
+                p = ((Uint16 *)row)[x];
+                break;
+            default:
+                p = row[x * s->format->BytesPerPixel];
+                break;
+            }
+            Uint8 r, g, b, a;
+            SDL_GetRGBA(p, s->format, &r, &g, &b, &a);
+            if (a > 0) {
+                if (top < 0)
+                    top = y;
+                bottom = y;
+                break;
+            }
+        }
+    if (SDL_MUSTLOCK(s))
+        SDL_UnlockSurface(s);
+    *first = top < 0 ? 0 : top;
+    *count = top < 0 ? 0 : bottom - top + 1;
+}
+
+/* The theme's own picture for the selected row, as MainUI draws it (Rob:
+ * use the theme's assets as much as possible): bg-list-l.png for large
+ * rows, else bg-list-s.png. The part that shows is kept at its size and
+ * centred in the w x h row when it fits (Silky RedOnion: a 50 px bar in
+ * a 60 px picture, 50 px in the 56 and 50 px rows as the pill was), and
+ * made smaller only when it is taller than the row (a full 56 px picture
+ * in a 50 px row); the width is the row's. Made once and kept. *crop is
+ * the part of the returned surface to draw at the row's top left.
+ * NULL when there is none worth drawing (a missing picture, a 1 x 1 or
+ * see-through placeholder), or while Tweaks previews an accent colour its
+ * pictures don't have yet: the drawn pill is used then. */
+static inline SDL_Surface *ui_selectionPicture(bool large, int w, int h, SDL_Rect *crop)
+{
+    if (_ui_accent_preview || w <= 1 || h <= 1)
+        return NULL;
+    SDL_Surface *src = large ? resource_getSurface(BG_LIST_L) : NULL;
+    if (src == NULL || src->w <= 1 || src->h <= 1)
+        src = resource_getSurface(BG_LIST_S);
+    if (src == NULL || src->w <= 1 || src->h <= 1)
+        return NULL;
+    if (!(_ui_sel_src == src && _ui_sel_w == w && _ui_sel_h == h)) {
+        _ui_selectionFree();
+        _ui_sel_src = src;
+        _ui_sel_w = w;
+        _ui_sel_h = h;
+        int first, count;
+        ui_pictureRows(src, &first, &count);
+        if (count > 0) {
+            double zx = (double)w / src->w, zy;
+            int crop_y = selectionFit(first, count, h, &zy);
+            if (zx == 1.0 && zy == 1.0) {
+                _ui_sel_pic = src;
+            }
+            else {
+                _ui_sel_pic = zoomSurface(src, zx, zy, SMOOTHING_ON);
+                _ui_sel_owned = _ui_sel_pic != NULL;
+            }
+            if (_ui_sel_pic)
+                _ui_sel_crop = (SDL_Rect){0, crop_y, w, h};
+        }
+    }
+    if (_ui_sel_pic == NULL)
+        return NULL;
+    *crop = _ui_sel_crop;
+    return _ui_sel_pic;
 }
 
 // Themes other than dark ones: the white icons, the white words on the

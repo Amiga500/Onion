@@ -7553,6 +7553,19 @@ for n in 1 2 3 4 5 6; do
 done
 end
 
+# The selected row drawn with the theme's own picture, as MainUI does (Rob);
+# the drawn pill only without one (fitting tested in test_selection_fit.c)
+begin list_selection_theme_picture
+LR="$ROOT/src/common/theme/render/list.h"
+UH="$ROOT/src/common/theme/render/unified.h"
+check "list.h asks for the picture at the row's size" grep -q 'ui_selectionPicture(!list_small, params.dim.w, item_bg_size.h, &sel_crop);' "$LR"
+check "and draws the pill only without it" sh -c "grep -A16 'SDL_Surface \*sel_pic = ui_selectionPicture' '$LR' | grep -q 'ui_fillRoundRect(screen, pill'"
+check "bg-list-l for large rows, bg-list-s otherwise" sh -c "grep -q 'large ? resource_getSurface(BG_LIST_L) : NULL' '$UH' && grep -q 'src = resource_getSurface(BG_LIST_S);' '$UH'"
+check "fitted by selectionFit" grep -q 'int crop_y = selectionFit(first, count, h, &zy);' "$UH"
+check "the pill while Tweaks previews an accent" grep -q 'if (_ui_accent_preview || w <= 1 || h <= 1)' "$UH"
+check "made again when the accent changes the pictures" sh -c "sed -n '/^static inline void ui_resetColors/,/^}/p' '$UH' | grep -q '_ui_selectionFree();'"
+end
+
 begin theme_settings_icons_wired
 IT="$ROOT/src/themeSwitcher/installTheme.h"
 INST="$ROOT/static/dist/miyoo/app/.tmp_update/install.sh"
