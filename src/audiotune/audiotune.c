@@ -1248,8 +1248,10 @@ static void draw_profiles(Canvas *c,int current) {
         label(c,48,y,profile_names[i],1,WHITE);
         if (i==selected_profile) label(c,250,y,"ON",1,highlighted?WHITE:TEAL);
     }
-    centered(c,475,162,profile_names[profile_cursor],2,WHITE);
-    centered(c,475,203,profile_info[profile_cursor],1,MUTED);
+    /* lines 20 px apart, bars 80 px tall: at 16 px (the shared minimum)
+     * the lines 15 px apart touched */
+    centered(c,475,158,profile_names[profile_cursor],2,WHITE);
+    centered(c,475,190,profile_info[profile_cursor],1,MUTED);
     {
         char info[64];
         const bool headphones=(output_mode==AUDIOTUNE_OUTPUT_HEADPHONES);
@@ -1265,27 +1267,27 @@ static void draw_profiles(Canvas *c,int current) {
             snprintf(info,sizeof(info),"MODE: %s - EQ OFF",mode);
         else
             snprintf(info,sizeof(info),"MODE: %s  CUT: -%d DB",mode,native_headroom_db);
-        centered(c,475,233,info,1,MUTED);
+        centered(c,475,230,info,1,MUTED);
     }
     if (profile_cursor==PROFILE_CUSTOM) memcpy(values,custom_gains,sizeof(values));
     else memcpy(values,audiotune_preset_gains[profile_cursor],sizeof(values));
-    centered(c,475,218,output_mode==AUDIOTUNE_OUTPUT_SPEAKER?
+    centered(c,475,210,output_mode==AUDIOTUNE_OUTPUT_SPEAKER?
              "OUTPUT: SPEAKER (SAFE BASS)":"OUTPUT: HEADPHONES",1,TEAL);
     for (j=0;j<EQ_BANDS;++j) {
-        int cx=373+j*50,mid=299,delta=values[j]*42/AUDIOTUNE_EQ_GAIN_LIMIT;
+        int cx=373+j*50,mid=292,delta=values[j]*37/AUDIOTUNE_EQ_GAIN_LIMIT;
         char val[16];
-        round_rect(c,cx-10,254,20,90,4,CUI_TRACK);
+        round_rect(c,cx-10,252,20,80,4,CUI_TRACK);
         rect(c,cx-8,mid,16,1,CUI_DIM);
         if (delta>0) round_rect(c,cx-7,mid-delta,14,delta,2,TEAL);
         else if (delta<0) round_rect(c,cx-7,mid,14,-delta,2,AMBER);
         snprintf(val,sizeof(val),"%+d",values[j]);
-        centered(c,cx,352,val,1,WHITE);
+        centered(c,cx,340,val,1,WHITE);
     }
-    centered(c,475,375,current==TEST_DEMO?
+    centered(c,475,368,current==TEST_DEMO?
              (music_custom_available()?"CUSTOM MUSIC LOOPING":"BUILT-IN MUSIC LOOPING"):
              (music_custom_available()?"START: CUSTOM MUSIC":"START: BUILT-IN MUSIC"),
              1,current==TEST_DEMO?TEAL:MUTED);
-    centered(c,475,393,output_mode==AUDIOTUNE_OUTPUT_HEADPHONES?
+    centered(c,475,390,output_mode==AUDIOTUNE_OUTPUT_HEADPHONES?
              "A: APPLY  L2: OUTPUT  R2: MODE":
              "A: APPLY  L2: OUTPUT  R2: HP ONLY",1,MUTED);
 }
