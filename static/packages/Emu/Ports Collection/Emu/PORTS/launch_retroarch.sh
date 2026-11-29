@@ -36,7 +36,7 @@ echo PerformanceMode --- : $PerformanceMode
 
 
 echo --------------------------------------------------------------------
-echo ":: APPLYING ADDITIONNAL CONFIGURATION"
+echo ":: APPLYING ADDITIONAL CONFIGURATION"
 echo --------------------------------------------------------------------
 
 if [ "$KillAudioserver" = "1" ]; then . /mnt/SDCARD/.tmp_update/script/stop_audioserver.sh; fi
