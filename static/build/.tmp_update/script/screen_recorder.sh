@@ -168,10 +168,6 @@ fb_geometry() {
 
 # A new file named after the time, never one that exists (two files can
 # start in the same second when the screen mode changes).
-# At half the screen's size (320x240, 376x280 on the 752x560 screens): the
-# full-size colour conversion took the CPU, and in a game the video kept 2
-# frames a second out of 25 (bomberman30, #353); at half size about 13, the
-# game at full speed. Retro games are about that size anyway.
 start_ffmpeg() {
     name=$(date +%Y%m%d%H%M%S)
     file="$name.mp4"
@@ -180,7 +176,7 @@ start_ffmpeg() {
         file="${name}_$n.mp4"
         n=$((n + 1))
     done
-    ffmpeg -f fbdev -nostdin -framerate 25 -i /dev/fb0 -vf "vflip,hflip,scale=trunc(iw/4)*2:trunc(ih/4)*2:flags=fast_bilinear,format=yuv420p" -c:v libx264 -preset superfast -maxrate 1500k -bufsize 3000k -threads 2 "$file" >/dev/null 2>&1 &
+    ffmpeg -f fbdev -nostdin -framerate 25 -i /dev/fb0 -vf "vflip,hflip, format=yuv420p" -c:v libx264 -preset superfast -maxrate 3000k -bufsize 6000k -threads 2 "$file" >/dev/null 2>&1 &
 }
 
 # SIGINT lets ffmpeg finish the mp4 (without its index the file can't be
