@@ -7710,6 +7710,7 @@ check "8 px left and right of the letters" sh -c "grep -q 'ink_left - srcrect.x 
 check "rounded and smooth, as the menus' selection" grep -q 'fillRoundRectSmooth(selrect, 10, display->COLOR_SELECTED);' "$IF"
 # SearchFilter keeps a copy of round_aa.h (tested in test_round_aa.c)
 check "its round_aa.h is the same as RedOnion's" sh -c "sed -n '/^static inline int roundAA_coverage/,/^}/p' '$ROOT/src/common/theme/render/round_aa.h' > '$TMP/a'; sed -n '/^static inline int roundAA_coverage/,/^}/p' '$ROOT/third-party/SearchFilter/src/common/round_aa.h' > '$TMP/b'; test -s '$TMP/a' && cmp -s '$TMP/a' '$TMP/b'"
+check "no rounded shape left without smooth edges" sh -c "! grep -rn 'fillRoundRect(' '$ROOT/third-party/SearchFilter/src' --include=*.hpp | grep -v 'void ' | grep -v '        fillRoundRect(rect, r, color);'"
 check "footer buttons: the letter centred on its drawn rows" grep -q 'blit(b, {x + w / 2 - (l + r + 1) / 2, cy - (t + bt + 1) / 2});' "$ROOT/third-party/SearchFilter/src/common/display.hpp"
 end
 
