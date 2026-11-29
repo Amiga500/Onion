@@ -1038,7 +1038,7 @@ static bool save_fat_report(char *reason,size_t reason_len) {
     fprintf(f,"Volume label: %s\n",card.volume_label);
     fprintf(f,"Checker: fsck.fat -n (no repairs performed)\nExit code: %d\n",
             fatcheck.exit_code);
-    fprintf(f,"Cancelled: %s\nOutput truncated: %s\n",
+    fprintf(f,"Canceled: %s\nOutput truncated: %s\n",
             fatcheck.cancelling?"yes":"no",fatcheck.output_truncated?"yes":"no");
     fprintf(f,"Result flags: reported_damage=%d backup_diff=%d other_output=%d\n",
             fatcheck.reported_damage,fatcheck.boot_backup_other,fatcheck.other_messages);
@@ -2528,7 +2528,7 @@ static void fatcheck_result_screen(Canvas *c) {
     panel(c,18,103,604,302);
     panel_heading(c,18,"FAT CHECK REPORT");
     if (fatcheck.cancelling) {
-        line1="CHECK CANCELLED";
+        line1="CHECK CANCELED";
         line2="NO REPAIR WRITES WERE MADE.";
     } else if (fatcheck.exit_code==2) {
         line1="CHECK COULD NOT COMPLETE";

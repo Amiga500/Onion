@@ -2895,7 +2895,7 @@ int main(int argc, char *argv[])
                 // Battery test screen swallows all input except cancel / close
                 if (bt.state == BT_RUNNING) {
                     if (keystate[SW_BTN_B] == PRESSED) {
-                        bt_abort("Cancelled by user");
+                        bt_abort("Canceled by user");
                         changed = true;
                     }
                 }

@@ -6603,6 +6603,10 @@ SCR="$ROOT/static/build/.tmp_update/script/scraper"
 check "Successfully scraped: (the three scrapers)" sh -c "[ \$(grep -c '^echo \"Successfully scraped: ' '$SCR/scrap_screenscraper.sh' '$SCR/scrap_retroarch.sh' '$SCR/scrap_launchbox.sh' | grep -c ':1$') -eq 3 ]"
 check "Battery Monitor's names" sh -c "! grep -q '\"[A-Z]* :\"' '$ROOT/src/batteryMonitorUI/batteryMonitorUI.c'"
 check "no ADDITIONNAL (Ports)" sh -c "! grep -rq 'ADDITIONNAL' '$ROOT/static' '$ROOT/src'"
+# American English, as color, favorite, center: "canceled" (Kids Mode and
+# ScummVM wrote it so; Tweaks, Easy Netplay, Battery Monitor and SD Card
+# Doctor "Cancelled")
+check "Canceled on screen" sh -c "! grep -rn -i '\"[^\"]*cancelled[^\"]*\"' '$ROOT/src' '$ROOT/static' --include=*.c --include=*.h --include=*.sh | grep -v -e 'LOG(' -e printf_debug | grep -q ."
 end
 
 # Battery Monitor's texts were 15 and 12 px, and the graph's names and

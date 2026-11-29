@@ -209,7 +209,7 @@ confirm_join_panel() {
     retcode=$?
 
     if [ $retcode -ne 0 ]; then
-        build_infoPanel_and_log "Cancelled" "User cancelled, exiting."
+        build_infoPanel_and_log "Canceled" "User canceled, exiting."
         cleanup
         exit 1
     fi

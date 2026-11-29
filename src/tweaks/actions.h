@@ -660,7 +660,7 @@ void action_deleteAllRecordings(void *pt)
     }
     else {
         if (!_disable_confirm && !_confirmReset("Delete?", "Are you sure you want to\ndelete all recordings?")) {
-            list_updateStickyNote(item, "Cancelled");
+            list_updateStickyNote(item, "Canceled");
             return;
         }
     }
