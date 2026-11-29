@@ -2881,7 +2881,7 @@ check "every colour has the selection, the A button and the menu icons" test ! -
 check "and the same files" test ! -e "$TMP/differ"
 check "files.txt lists exactly the pictures of each colour" test "$(grep -v '^#' "$RES/files.txt" | sort | cksum)" = "$(cd "$RES/blue" && find skin -type f | sort | cksum)"
 check "the top bars' logo is among them (MainUI and the GameSwitcher)" sh -c "grep -q '^skin/miyoo-topbar.png$' '$RES/files.txt' && grep -q '^skin/extra/gs-top-bar.png$' '$RES/files.txt'"
-check "the full-screen brand art and the empty battery stay red" sh -c "! find '$RES' -name 'power-0%-icon.png' -o -name 'bootScreen.png' -o -name 'chargingState*' -o -name 'Screen_Off*' -o -name 'splash-saving.png' | grep -q ."
+check "the boot logo, the charging animation and the empty battery stay red" sh -c "! find '$RES' -name 'power-0%-icon.png' -o -name 'bootScreen.png' -o -name 'chargingState*' | grep -q ."
 check "the boot applies it before MainUI" sh -c "extract_fn() { sed -n \"/^\$2() {/,/^}/p\" \"\$1\"; }; extract_fn '$ROOT/static/build/.tmp_update/runtime.sh' launch_main_ui | grep -q 'script/accent_color.sh'"
 check "and before Kids Mode" sh -c "sed -n '/^launch_kids_mode() {/,/^}/p' '$ROOT/static/build/.tmp_update/runtime.sh' | grep -q 'script/accent_color.sh'"
 check "the Theme Switcher applies it with the theme" grep -q 'accent_color.sh' "$ROOT/src/themeSwitcher/installTheme.h"
@@ -7612,6 +7612,20 @@ begin search_keyboard_follows_accent
 DH="$ROOT/third-party/SearchFilter/src/common/display.hpp"
 check "Display reads the accent" grep -q 'accent_rgb_load(ACCENT_RGB_FILE)' "$DH"
 check "frame and selection take it" grep -q 'COLOR_FRAME = COLOR_SELECTED = {(Uint8)(accent >> 16)' "$DH"
+end
+
+# The shut-down and saving screens in the accent colour (Andy: the power
+# icon stayed red with blue); the boot logo and charging animation stay red
+begin accent_shutdown_screens
+RES="$ROOT/static/build/.tmp_update/res/accent"
+for f in Screen_Off Screen_Off_Save splash-saving; do
+    check "$f listed" grep -q "^skin/extra/$f.png\$" "$RES/files.txt"
+    for c in blue purple teal pink orange green gold graphite; do
+        check "$f in $c" test -s "$RES/$c/skin/extra/$f.png"
+    done
+done
+check "boot logo left red" sh -c "! grep -q '^skin/extra/bootScreen' '$RES/files.txt'"
+check "charging animation left red" sh -c "! grep -q '^skin/extra/chargingState' '$RES/files.txt'"
 end
 
 echo ""

@@ -1,4 +1,4 @@
-# set 13e124ec8dd2
+# set 061ab6c5d002
 skin/Empty.png
 skin/bg-game-item-f.png
 skin/bg-io-testing.png
@@ -12,6 +12,8 @@ skin/charging-03.png
 skin/charging-04.png
 skin/charging-05.png
 skin/dot-a.png
+skin/extra/Screen_Off.png
+skin/extra/Screen_Off_Save.png
 skin/extra/gs-bottom-bar-alt.png
 skin/extra/gs-bottom-bar.png
 skin/extra/gs-top-bar.png
@@ -27,6 +29,7 @@ skin/extra/lum6.png
 skin/extra/lum7.png
 skin/extra/lum8.png
 skin/extra/lum9.png
+skin/extra/splash-saving.png
 skin/ic-MENU+A.png
 skin/ic-MENU.png
 skin/ic-app-f.png

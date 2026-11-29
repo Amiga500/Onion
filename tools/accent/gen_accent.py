@@ -13,8 +13,9 @@ and its saturation and brightness are scaled by the new colour's against the
 red's, so shading, outlines and transparency stay as they are. Pixels of
 other hues (the greys, white, green) are left alone. The "Red" of the
 RedOnion logo in the top bars (MainUI's and the GameSwitcher's) follows the
-colour too; the full-screen brand art (the boot, charging, saving and
-screen-off pictures) stays red.
+colour too, and so do the shut-down and saving screens (the power and
+save icons); the full-screen brand art (the boot logo, the charging
+animation) stays red.
 
 Run from the repository root:  python3 tools/accent/gen_accent.py
 """
@@ -53,12 +54,13 @@ COLOURS = {
 # colour. Tweaks shows them in rainbow order (ACCENT_ORDER in actions.h).
 ORDER = ["red", "blue", "purple", "teal", "pink", "orange", "green", "gold", "graphite"]
 
-# Theme images left red: the full-screen brand art and the empty battery,
-# red as a warning whatever the accent. The top bars' logo (miyoo-topbar,
+# Theme images left red: the full-screen brand art (the boot logo; the
+# charging animation, 24 full screens, too big to copy in every colour)
+# and the empty battery, red as a warning whatever the accent. The top bars' logo (miyoo-topbar,
 # gs-top-bar) follows the accent: with another colour, its "Red" was the
 # only red left on the menus.
 SKIP = {"power-0%-icon.png"}
-SKIP_EXTRA_PREFIX = ("chargingState", "bootScreen", "Screen_Off", "splash-saving", "gs-legend")
+SKIP_EXTRA_PREFIX = ("chargingState", "bootScreen", "gs-legend")
 
 
 def hsv(hexrgb):
