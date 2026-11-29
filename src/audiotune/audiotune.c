@@ -185,7 +185,9 @@ typedef struct { uint32_t *pixels; int pitch; } Canvas;
  * built-in bitmap font below is still used. */
 #include "theme/render/canvas_ui.h"
 #define CUI(c) (&(CuiCanvas){(c)->pixels,(c)->pitch})
-static int ui_size(int scale) { return scale==1?15:scale==2?21:25; }
+/* 1: the capitals of labels and statuses, at the size shared by the apps
+ * (canvas_ui.h) */
+static int ui_size(int scale) { return scale==1?CUI_LABEL_SIZE:scale==2?21:25; }
 
 static uint32_t rgb(unsigned r, unsigned g, unsigned b) { return (r << 16) | (g << 8) | b; }
 static void put(Canvas *c, int x, int y, uint32_t color) {
@@ -1007,13 +1009,13 @@ static void draw_header(Canvas *c) {
      * so no state flashes before the real one. */
     cui_header(cc,"wave","AudioTune",audio.open?"Audio ready":
                audio_initializing?"":"Audio offline",-1);
-    cui_text(cc,60+cui_text_width("AudioTune",25)+10,31,VERSION,14,CUI_DIM,CUI_LEFT);
+    cui_text(cc,60+cui_text_width("AudioTune",25)+10,31,VERSION,CUI_HELP_SIZE,CUI_DIM,CUI_LEFT);
     /* pages as tabs, like the Package Manager: L1/R1 change them */
     cui_rect(cc,0,60,W,34,CUI_HEAD);
     cui_rrect(cc,14,66,30,22,6,CUI_TRACK);
-    cui_text(cc,29,77,"L1",14,CUI_GREY,CUI_CENTER);
+    cui_text(cc,29,77,"L1",CUI_MIN_SIZE,CUI_GREY,CUI_CENTER);
     cui_rrect(cc,596,66,30,22,6,CUI_TRACK);
-    cui_text(cc,611,77,"R1",14,CUI_GREY,CUI_CENTER);
+    cui_text(cc,611,77,"R1",CUI_MIN_SIZE,CUI_GREY,CUI_CENTER);
     for (i=0;i<4;i++) {widths[i]=cui_text_width(tabs[i],19)+34;total+=widths[i];}
     x=320-total/2;
     for (i=0;i<4;i++) {
@@ -1057,8 +1059,8 @@ static void draw_footer(Canvas *c) {
         CuiCanvas *cc=CUI(c);
         char fit[128];
         int x=20;
-        cui_fit(hint,14,600,fit,sizeof(fit));
-        cui_text(cc,320,430,fit,14,CUI_GREY,CUI_CENTER);
+        cui_fit(hint,CUI_HELP_SIZE,600,fit,sizeof(fit));
+        cui_text(cc,320,430,fit,CUI_HELP_SIZE,CUI_GREY,CUI_CENTER);
         x+=cui_hint(cc,x,459,"B",page==PAGE_HOME?"EXIT":"HOME",21);
         if (page==PAGE_EQ || page==PAGE_PROFILES) {
             x+=cui_hint(cc,x,459,"L2","OUTPUT",21);
@@ -1091,7 +1093,9 @@ static void read_meters(float *l,float *r, int *active_test, float *fraction) {
 static void draw_home(Canvas *c,int test,float l,float r) {
     int i;
     static const char *const names[]={"TEST SIGNALS","FIVE BAND EQ","EQ PROFILES"};
-    static const char *const sub[]={"TONES AND CHANNELS","ADJUST LIVE SOUND","SPEAKER / HEADPHONES"};
+    /* "SPEAKER / PHONES": "SPEAKER / HEADPHONES" is wider than the box
+     * (172 px) at the smallest text size */
+    static const char *const sub[]={"TONES AND CHANNELS","ADJUST LIVE SOUND","SPEAKER / PHONES"};
     box_panel(c,18,98,394,317);
     box_panel(c,424,98,198,317);
     label(c,47,120,"AUDIO OUTPUT",2,WHITE);
@@ -1126,9 +1130,7 @@ static void draw_home(Canvas *c,int test,float l,float r) {
         framed_round(c,437,y,172,61,9,border,fill);
         centered(c,523,y+11,names[i],1,WHITE);
         {
-            /* "SPEAKER / HEADPHONES" ran past the box (172 px): a line too
-             * wide for it is drawn a size smaller, then fitted */
-            int size=cui_text_width(sub[i],ui_size(1))>156?ui_size(1)-2:ui_size(1);
+            int size=ui_size(1);
             char fit[64];
             cui_fit(sub[i],size,156,fit,sizeof(fit));
             cui_text(CUI(c),523,y+39.5f,fit,size,(i==selected_home)?WHITE:MUTED,CUI_CENTER);
@@ -1173,7 +1175,7 @@ static void draw_eq(Canvas *c,int current) {
     int gains[EQ_BANDS];
     char fit[128];
     cui_rrect(cc,18,102,604,38,10,CUI_PANEL);
-    cui_text(cc,34,121,"PROFILE",13,CUI_GREY,CUI_LEFT);
+    cui_text(cc,34,121,"PROFILE",CUI_LABEL_SIZE,CUI_GREY,CUI_LEFT);
     cui_text(cc,104,121,profile_names[selected_profile],19,CUI_WHITE,CUI_LEFT);
     /* The hardware setting remains unchanged until the launcher syncs on
        exit. Do not claim a live Flat/EQ toggle while the hook is loaded. */
@@ -1184,7 +1186,7 @@ static void draw_eq(Canvas *c,int current) {
         char right[80];
         snprintf(right,sizeof(right),"%s - %s",state,
                  music_custom_available()?"custom music":"built-in music");
-        cui_text(cc,606,121,right,14,(vqe_test_process||!effective_eq_enabled())?CUI_WARN:CUI_GOOD,CUI_RIGHT);
+        cui_text(cc,606,121,right,CUI_MIN_SIZE,(vqe_test_process||!effective_eq_enabled())?CUI_WARN:CUI_GOOD,CUI_RIGHT);
     }
     if (selected_profile==PROFILE_CUSTOM)
         memcpy(gains,custom_gains,sizeof(gains));
@@ -1210,7 +1212,7 @@ static void draw_eq(Canvas *c,int current) {
             cui_disc(cc,cx,knob,11,CUI_WHITE);
             cui_disc(cc,cx,knob,8,CUI_ACCENT);
         } else cui_disc(cc,cx,knob,9,CUI_WHITE);
-        cui_text(cc,cx,366,eq_labels[i],14,chosen?CUI_WHITE:CUI_GREY,CUI_CENTER);
+        cui_text(cc,cx,366,eq_labels[i],CUI_MIN_SIZE,chosen?CUI_WHITE:CUI_GREY,CUI_CENTER);
     }
     {
         char info[110];
@@ -1224,8 +1226,8 @@ static void draw_eq(Canvas *c,int current) {
             snprintf(info,sizeof(info),"Output: %s, %s - cut -%d dB - limiter %s%s",
                      target,mode,native_headroom_db,soft_limiter_enabled?"on":"off",
                      vqe_test_process?" - applied on exit":"");
-        cui_fit(info,14,600,fit,sizeof(fit));
-        cui_text(cc,320,404,fit,14,CUI_GREY,CUI_CENTER);
+        cui_fit(info,CUI_HELP_SIZE,600,fit,sizeof(fit));
+        cui_text(cc,320,404,fit,CUI_HELP_SIZE,CUI_GREY,CUI_CENTER);
     }
     (void)current;
 }

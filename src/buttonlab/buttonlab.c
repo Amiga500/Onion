@@ -180,35 +180,36 @@ static void count_chip(Canvas *c, int n) {
     char tmp[24];
     uint32_t col = n == 15 ? CUI_GOOD : CUI_WARN;
     snprintf(tmp,sizeof(tmp),"%d / 15",n);
-    int w = cui_text_width(tmp,13) + 22;
-    cui_rrect(cc,624-w,19,w,22,11,col);
-    cui_rrect(cc,624-w+1.5f,20.5f,w-3,19,9.5f,CUI_HEAD);
-    cui_text(cc,624-w/2,30,tmp,13,col,CUI_CENTER);
+    /* as the other apps' status chip (canvas_ui.h's sizes) */
+    int w = cui_text_width(tmp,CUI_CHIP_SIZE) + 22;
+    cui_rrect(cc,624-w,17,w,26,13,col);
+    cui_rrect(cc,624-w+1.5f,18.5f,w-3,23,11.5f,CUI_HEAD);
+    cui_text(cc,624-w/2,30,tmp,CUI_CHIP_SIZE,col,CUI_CENTER);
 }
 static void device_body(Canvas *c, int n) {
     CuiCanvas *cc = CUI(c);
     char tmp[32];
     /* Physical order on the Mini Plus, from left to right: L1, L2, R2, R1,
      * behind the upper shell. */
-    text_key(c,217,74,47,33,L1,"L1",14);
-    text_key(c,267,74,47,33,L2,"L2",14);
-    text_key(c,326,74,47,33,R2,"R2",14);
-    text_key(c,376,74,47,33,R1,"R1",14);
+    text_key(c,217,74,47,33,L1,"L1",CUI_MIN_SIZE);
+    text_key(c,267,74,47,33,L2,"L2",CUI_MIN_SIZE);
+    text_key(c,326,74,47,33,R2,"R2",CUI_MIN_SIZE);
+    text_key(c,376,74,47,33,R1,"R1",CUI_MIN_SIZE);
 
     /* Mini Plus vertical handheld silhouette, and its 4:3 screen */
     cui_rrect(cc,204,99,232,308,30,BL_EDGE);
     cui_rrect(cc,206,101,228,304,28,BL_BODY);
     cui_rrect(cc,218,117,204,153,10,CUI_RGB(18,18,20));
-    cui_text(cc,320,140,"MIYOO MINI PLUS",12,CUI_DIM,CUI_CENTER);
+    cui_text(cc,320,140,"MIYOO MINI PLUS",CUI_LABEL_SIZE,CUI_DIM,CUI_CENTER);
     snprintf(tmp,sizeof(tmp),"%02d / 15",n);
     cui_text(cc,320,182,tmp,34,n == 15 ? CUI_GOOD : CUI_WHITE,CUI_CENTER);
-    cui_text(cc,320,212,n == 15 ? "TEST COMPLETE" : "BUTTONS TESTED",13,
+    cui_text(cc,320,212,n == 15 ? "TEST COMPLETE" : "BUTTONS TESTED",CUI_LABEL_SIZE,
              n == 15 ? CUI_GOOD : CUI_GREY,CUI_CENTER);
     if (last_button >= 0) {
         snprintf(tmp,sizeof(tmp),"Last: %s",buttons[last_button].label);
-        cui_text(cc,320,244,tmp,15,CUI_WHITE,CUI_CENTER);
+        cui_text(cc,320,244,tmp,CUI_DETAIL_SIZE,CUI_WHITE,CUI_CENTER);
     } else
-        cui_text(cc,320,244,"Press any button",15,CUI_GREY,CUI_CENTER);
+        cui_text(cc,320,244,"Press any button",CUI_DETAIL_SIZE,CUI_GREY,CUI_CENTER);
 
     /* Real Mini Plus: four-way D-pad on the left */
     dpad_key(c,252,287,24,25,UP);
@@ -224,14 +225,15 @@ static void device_body(Canvas *c, int n) {
     face_key(c,375,346,B);
 
     /* MENU: the small round button above SELECT and START */
-    text_key(c,299,279,42,20,MENU,"MENU",11);
-    text_key(c,251,372,65,22,SELECT,"SELECT",13);
-    text_key(c,325,372,65,22,START,"START",13);
+    /* wider than the real button, for its word at the smallest size */
+    text_key(c,294,278,52,22,MENU,"MENU",CUI_MIN_SIZE);
+    text_key(c,251,372,65,22,SELECT,"SELECT",CUI_MIN_SIZE);
+    text_key(c,325,372,65,22,START,"START",CUI_MIN_SIZE);
 }
 static void side_panel(Canvas *c, int x, const char *title) {
     CuiCanvas *cc = CUI(c);
     cui_rrect(cc,x,103,174,302,14,CUI_PANEL);
-    cui_text(cc,x+16,124,title,13,CUI_GREY,CUI_LEFT);
+    cui_text(cc,x+16,124,title,CUI_LABEL_SIZE,CUI_GREY,CUI_LEFT);
 }
 static void draw(Canvas *c, Uint32 now) {
     CuiCanvas *cc = CUI(c);
@@ -240,31 +242,33 @@ static void draw(Canvas *c, Uint32 now) {
 
     cui_rect(cc,0,0,W,H,CUI_BG);
     cui_header(cc,"pad","Button Lab",NULL,-1);
-    cui_text(cc,60+cui_text_width("Button Lab",25)+10,31,"v0.1.1",14,CUI_DIM,CUI_LEFT);
+    cui_text(cc,60+cui_text_width("Button Lab",25)+10,31,"v0.1.1",CUI_HELP_SIZE,CUI_DIM,CUI_LEFT);
     count_chip(c,n);
 
     side_panel(c,18,"LIVE INPUT");
     if (last_button < 0) {
         cui_text(cc,105,200,"Ready",24,CUI_GREY,CUI_CENTER);
-        cui_text(cc,105,232,"Press a button",14,CUI_GREY,CUI_CENTER);
+        cui_text(cc,105,232,"Press a button",CUI_DETAIL_SIZE,CUI_GREY,CUI_CENTER);
     } else {
         cui_text(cc,105,200,buttons[last_button].label,28,CUI_WHITE,CUI_CENTER);
         snprintf(tmp,sizeof(tmp),"%u press%s",buttons[last_button].presses,
                  buttons[last_button].presses == 1 ? "" : "es");
-        cui_text(cc,105,234,tmp,15,CUI_GREY,CUI_CENTER);
-        cui_text(cc,105,258,buttons[last_button].down ? "Held down" : "Released",15,
+        cui_text(cc,105,234,tmp,CUI_DETAIL_SIZE,CUI_GREY,CUI_CENTER);
+        cui_text(cc,105,258,buttons[last_button].down ? "Held down" : "Released",CUI_DETAIL_SIZE,
                  buttons[last_button].down ? CUI_RGB(255, 143, 143) : CUI_GREY,CUI_CENTER);
     }
-    cui_text(cc,105,350,"Green = detected",13,BL_SEEN,CUI_CENTER);
-    cui_text(cc,105,374,raw_input ? "Press all 15 to pass" : "SDL input mode",13,
+    cui_text(cc,105,350,"Green = detected",CUI_HELP_SIZE,BL_SEEN,CUI_CENTER);
+    cui_text(cc,105,374,raw_input ? "Press all 15 to pass" : "SDL input mode",CUI_HELP_SIZE,
              raw_input ? CUI_GREY : CUI_WARN,CUI_CENTER);
 
     side_panel(c,448,"VOLUME KEYS");
     /* as on the console's side: + above - */
     text_key(c,467,206,136,34,VOL_UP,"VOL +",17);
     text_key(c,467,256,136,34,VOL_DOWN,"VOL -",17);
-    cui_text(cc,535,350,"Optional",13,CUI_GREY,CUI_CENTER);
-    cui_text(cc,535,374,"May be used by the system",12,CUI_DIM,CUI_CENTER);
+    cui_text(cc,535,350,"Optional",CUI_HELP_SIZE,CUI_GREY,CUI_CENTER);
+    /* two lines: on one it is wider than the panel */
+    cui_text(cc,535,374,"May be used",CUI_HELP_SIZE,CUI_DIM,CUI_CENTER);
+    cui_text(cc,535,394,"by the system",CUI_HELP_SIZE,CUI_DIM,CUI_CENTER);
 
     device_body(c,n);
 
@@ -280,7 +284,7 @@ static void draw(Canvas *c, Uint32 now) {
         cui_progress(cc,20,458,600,8,(float)elapsed/(float)total);
     } else {
         cui_hint(cc,20,450,"SELECT+START","EXIT",20);
-        cui_text(cc,620,450,"MENU 3 s: exit · X+Y 2 s: reset",15,CUI_GREY,CUI_RIGHT);
+        cui_text(cc,620,450,"MENU 3 s: exit · X+Y 2 s: reset",CUI_HELP_SIZE,CUI_GREY,CUI_RIGHT);
     }
 }
 

@@ -2122,13 +2122,13 @@ static void header(Canvas *c) {
     draw_background(c);
     cui_header(CUI(c),"sd","SD Card Doctor",
                card.mounted?(card.readonly?"Read only":"Mounted RW"):"No card",card.battery);
-    cui_text(CUI(c),60+cui_text_width("SD Card Doctor",25)+10,31,"v0.6.3",14,CUI_DIM,CUI_LEFT);
+    cui_text(CUI(c),60+cui_text_width("SD Card Doctor",25)+10,31,"v0.6.3",CUI_HELP_SIZE,CUI_DIM,CUI_LEFT);
 }
 static void footer(Canvas *c,const char *hint) {
     char fit[256];
     int x=20;
-    cui_fit(hint?hint:"",15,600,fit,sizeof(fit));
-    cui_text(CUI(c),20,419,fit,15,CUI_GREY,CUI_LEFT);
+    cui_fit(hint?hint:"",CUI_HELP_SIZE,600,fit,sizeof(fit));
+    cui_text(CUI(c),20,418,fit,CUI_HELP_SIZE,CUI_GREY,CUI_LEFT);
     if (page==PAGE_RUNNING) {
         cui_hint(CUI(c),x,456,"B",job==JOB_FAT_CHECK?"CANCEL CHECK":
                  (job==JOB_SPEED_READ||job==JOB_SPEED_WRITE)?"CANCEL TEST":"CANCEL SCAN",22);
@@ -2145,8 +2145,8 @@ static void footer(Canvas *c,const char *hint) {
 }
 static void panel_heading(Canvas *c,int x,const char *s) {
     char fit[64];
-    cui_fit(s,15,160,fit,sizeof(fit));
-    cui_text(CUI(c),x+16,128,fit,15,CUI_GREY,CUI_LEFT);
+    cui_fit(s,CUI_HELP_SIZE,160,fit,sizeof(fit));
+    cui_text(CUI(c),x+16,128,fit,CUI_HELP_SIZE,CUI_GREY,CUI_LEFT);
 }
 /* Recognizable microSD card with a clean beveled upper-right corner.
  * No decorative moving lights when idle. */
@@ -2243,12 +2243,12 @@ static void main_list(Canvas *c) {
         snprintf(line,sizeof(line),"%s · %s",card.volume_label[0]?card.volume_label:"SD card",capacity);
         cui_text(cc,66,80,line,22,CUI_WHITE,CUI_LEFT);
         snprintf(line,sizeof(line),"%s · %s free · %s",card.fat32?"FAT32":card.vfat?"VFAT (unverified)":card.fstype,free_sz,card.device);
-        cui_text(cc,66,103,line,15,CUI_GREY,CUI_LEFT);
+        cui_text(cc,66,104,line,CUI_DETAIL_SIZE,CUI_GREY,CUI_LEFT);
         if (card.total) {
             int pct=(int)(card.used*100/card.total);
             cui_progress(cc,430,83,190,10,pct/100.0f);
             snprintf(line,sizeof(line),"%d%% used",pct);
-            cui_text(cc,620,107,line,15,CUI_GREY,CUI_RIGHT);
+            cui_text(cc,620,108,line,CUI_DETAIL_SIZE,CUI_GREY,CUI_RIGHT);
         }
     } else {
         cui_text(cc,66,90,"No card found",22,BAD,CUI_LEFT);
@@ -2580,11 +2580,11 @@ static void stat_box(Canvas *c,int x,const char *title,const char *value,uint32_
     CuiCanvas *cc=CUI(c);
     char fit[64];
     cui_rrect(cc,x,214,190,112,12,CUI_PANEL);
-    cui_text(cc,x+16,236,title,13,CUI_GREY,CUI_LEFT);
+    cui_text(cc,x+16,236,title,CUI_LABEL_SIZE,CUI_GREY,CUI_LEFT);
     cui_fit(value,26,160,fit,sizeof(fit));
     cui_text(cc,x+16,270,fit,26,vcol,CUI_LEFT);
-    cui_fit(sub,14,160,fit,sizeof(fit));
-    cui_text(cc,x+16,303,fit,14,CUI_GREY,CUI_LEFT);
+    cui_fit(sub,CUI_DETAIL_SIZE,160,fit,sizeof(fit));
+    cui_text(cc,x+16,302,fit,CUI_DETAIL_SIZE,CUI_GREY,CUI_LEFT);
 }
 static void running_screen(Canvas *c) {
     CuiCanvas *cc=CUI(c);
@@ -2653,8 +2653,8 @@ static void running_screen(Canvas *c) {
         cui_rrect(cc,20,124,600,10,5,CUI_TRACK);
         cui_rrect(cc,20+t*480,124,120,10,5,CUI_ACCENT);
     }
-    cui_fit(line,16,600,fit,sizeof(fit));
-    cui_text(cc,20,160,fit,16,CUI_GREY,CUI_LEFT);
+    cui_fit(line,CUI_DETAIL_SIZE,600,fit,sizeof(fit));
+    cui_text(cc,20,160,fit,CUI_DETAIL_SIZE,CUI_GREY,CUI_LEFT);
     stat_box(c,20,job==JOB_FAT_CHECK?"FILESYSTEM":job==JOB_SPEED_READ||job==JOB_SPEED_WRITE?"STAGE":"FILES READ",v1,CUI_WHITE,s1);
     stat_box(c,225,job==JOB_FAT_CHECK?"MODE":job==JOB_STORAGE?"SIZE":job==JOB_SPEED_READ||job==JOB_SPEED_WRITE?"DATA":"READ ERRORS",
              v2,(job==JOB_QUICK||job==JOB_DEEP)?(scan.bad?CUI_BAD:CUI_GOOD):CUI_WHITE,s2);
