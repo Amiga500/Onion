@@ -936,10 +936,13 @@ apply_update() {
 			echo -ne "${YELLOW}"
 			press_a "Press A to reboot"
 			sleep 1
-			# A plain reboot, as in 4.4.0: from 4.5.0, the clean shutdown
-			# here could hang on this screen until POWER was held. The
-			# installer, which runs next, reboots through the clean
-			# shutdown.
+			# The clean shutdown: the card is unmounted before the reboot.
+			# A plain reboot left its FAT "dirty", and the SD card check
+			# notice showed at the next start. (It was a plain reboot from
+			# 4.5.0, when the clean shutdown hung here until POWER was held:
+			# the terminal's SIGHUP ended it before the unmount; bin/shutdown
+			# ignores it now, and reboots anyway after 30 s if stopped.)
+			"$sysdir/bin/shutdown" -r
 			reboot
 		else
 			echo -ne "\n\n" \

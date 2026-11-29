@@ -2621,9 +2621,11 @@ check "message lines of 44 characters or less ($long)" test -z "$long"
 unset -f prompt sd_card_notice log start_audioserver
 end
 
-begin ota_reboots_like_4_4_0
-check "the OTA ends with a plain reboot, as in 4.4.0" sh -c "grep -A2 'Press A to reboot\"\$' '$OTA' | grep -q 'sleep 1' && grep -q '^			reboot$' '$OTA'"
-check "the OTA no longer calls bin/shutdown" sh -c "! grep -q 'bin/shutdown' '$OTA'"
+# 4.5.0 made the OTA's last step a plain reboot (the clean shutdown hung
+# there); beta 8 goes back to bin/shutdown -r, as the installer, now that
+# it ignores the terminal's SIGHUP: see ota_reboot_unmounts_the_card.
+begin ota_reboots_like_the_installer
+check "the OTA ends with the clean shutdown, then a plain reboot" sh -c "grep -A10 'Press A to reboot\"\$' '$OTA' | grep -q 'sleep 1' && grep -A10 'Press A to reboot\"\$' '$OTA' | grep -q 'bin/shutdown\" -r' && grep -q '^			reboot$' '$OTA'"
 check "shutdown -r reboots" grep -q 'if \[ "\$1" = "-r" \]; then' "$ROOT/static/build/.tmp_update/bin/shutdown"
 end
 
@@ -7791,6 +7793,17 @@ check "released: the wait starts then" sh -c "grep -A4 'if (waiting_for_player &
 check "still playing: no power-off, it waits on (it powered off after 5 s)" sh -c "grep -A4 'Still playing: keep waiting, no power-off' '$KM' | grep -q 'if (waiting_for_player && DEVICE_ID != MIYOO285)' && grep -A5 'Still playing: keep waiting, no power-off' '$KM' | grep -q 'continue;'"
 check "the Flip still reads its lid while it waits (no timeout there: no power-off)" sh -c "grep -q 'bool timed_out = timeout != -1 &&' '$KM'"
 check "before the Flip's lid and the power-off" sh -c "awk '/waiting_for_player && !temp_flag_get/{a=NR} /Check lid state on flip devices before shutdown/{b=NR} END{exit !(a && b && a < b)}' '$KM'"
+end
+
+# After an OTA the card is unmounted before the reboot (a plain reboot left
+# its FAT dirty: the SD card check notice at the next start)
+begin ota_reboot_unmounts_the_card
+OTA="$ROOT/static/build/.tmp_update/script/ota_update.sh"
+SD="$ROOT/static/build/.tmp_update/bin/shutdown"
+check "the update ends with the clean shutdown" sh -c "grep -A10 'press_a \"Press A to reboot\"' '$OTA' | grep -q '\"\$sysdir/bin/shutdown\" -r'"
+check "a plain reboot only after it (it doesn't come back)" sh -c "grep -A10 'press_a \"Press A to reboot\"' '$OTA' | awk '/bin\\/shutdown\" -r/{a=NR} /^[[:space:]]*reboot\$/{b=NR} END{exit !(a && b && a < b)}'"
+check "bin/shutdown ignores the terminal's SIGHUP" grep -q "trap '' HUP TERM" "$SD"
+check "and unmounts the card" grep -q 'umount -r /mnt/SDCARD' "$SD"
 end
 
 echo ""
