@@ -843,6 +843,7 @@ launch_game() {
             # GAME LAUNCH
             cd /mnt/SDCARD/RetroArch
             force_retroarch_cfg
+            remap_keep_disabled /mnt/SDCARD/Saves/CurrentProfile/config/remaps
 
             # Finish launch-side work before emulator handoff.
             if [ -n "$services_kill_pid" ]; then
@@ -945,6 +946,27 @@ EOM
     $sysdir/script/patch_ra_cfg.sh /tmp/onion_ra_patch.cfg
 
     rm /tmp/onion_ra_patch.cfg
+}
+
+# MENU and POWER reach RetroArch as L3 and R3; the shipped remaps of these
+# cores disable them with `input_player1_btn_l3/r3 = "-1"`. RetroArch 1.22
+# drops that line when it saves a remap (remap_save_on_exit) for a button
+# the core gives no name, so MENU then presses L in mGBA (#354). Put the
+# line back before each launch, only where the button has no line at all:
+# a button the user remapped to something else is kept.
+remap_keep_disabled() { # remaps folder
+    for _rk in "mGBA:l3 r3" "FCEUmm:l3 r3" "PCSX-ReARMed:l3 r3" \
+        "FB Alpha 2012:r3" "FB Alpha 2012 CPS-1:r3" "FB Alpha 2012 CPS-2:r3" \
+        "FB Alpha 2012 CPS-3:r3" "FB Alpha 2012 Neo Geo:r3" "FinalBurn Neo:r3"; do
+        for _rf in "$1/${_rk%%:*}"/*.rmp; do
+            [ -f "$_rf" ] || continue
+            for _rb in ${_rk#*:}; do
+                grep -q "^input_player1_btn_$_rb[[:space:]]*=" "$_rf" && continue
+                [ -n "$(tail -c 1 "$_rf")" ] && echo >> "$_rf"
+                echo "input_player1_btn_$_rb = \"-1\"" >> "$_rf"
+            done
+        done
+    done
 }
 
 # Emulator folder of a launch script: /mnt/SDCARD/Emu/GBA for

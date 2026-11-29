@@ -7577,6 +7577,35 @@ check "a system-only update runs it too" sh -c "grep -A3 'a system-only one here
 check "it is built with the other programs" grep -q '^	themeSettingsIcons \\$' "$ROOT/Makefile"
 end
 
+# #354: RetroArch 1.22 saves mGBA.rmp without `input_player1_btn_l3 = "-1"`,
+# then MENU presses L. runtime.sh puts the lines back before each launch.
+begin remap_menu_power_kept_disabled
+eval "$(extract_fn "$RUNTIME" remap_keep_disabled)"
+RM="$TMP/remaps354"
+mkdir -p "$RM/mGBA" "$RM/FinalBurn Neo" "$RM/Gambatte"
+# as RetroArch 1.22 writes it on exit: the two lines gone
+printf 'input_libretro_device_p1 = "1"\ninput_remap_port_p1 = "0"\n' > "$RM/mGBA/mGBA.rmp"
+# a game remap, no newline at the end
+printf 'input_player1_btn_a = "8"' > "$RM/mGBA/Game.rmp"
+# the user gave R3 a button: kept
+printf 'input_player1_btn_r3 = "0"\n' > "$RM/FinalBurn Neo/FinalBurn Neo.rmp"
+printf 'input_player1_btn_a = "8"\n' > "$RM/Gambatte/Gambatte.rmp"
+remap_keep_disabled "$RM"
+remap_keep_disabled "$RM"
+check "mGBA: MENU (L3) disabled again" grep -q '^input_player1_btn_l3 = "-1"$' "$RM/mGBA/mGBA.rmp"
+check "mGBA: POWER (R3) disabled again" grep -q '^input_player1_btn_r3 = "-1"$' "$RM/mGBA/mGBA.rmp"
+check "mGBA: the other lines kept" grep -q '^input_remap_port_p1 = "0"$' "$RM/mGBA/mGBA.rmp"
+check "twice: written once" test "$(grep -c btn_l3 "$RM/mGBA/mGBA.rmp")" = 1
+check "a game remap too, on its own line" sh -c "grep -q '^input_player1_btn_a = \"8\"$' '$RM/mGBA/Game.rmp' && grep -q '^input_player1_btn_l3 = \"-1\"$' '$RM/mGBA/Game.rmp'"
+check "a button the user remapped is kept" test "$(cat "$RM/FinalBurn Neo/FinalBurn Neo.rmp")" = 'input_player1_btn_r3 = "0"'
+check "FinalBurn Neo: L3 left alone, as shipped" sh -c "! grep -q btn_l3 '$RM/FinalBurn Neo/FinalBurn Neo.rmp'"
+check "other cores untouched" test "$(cat "$RM/Gambatte/Gambatte.rmp")" = 'input_player1_btn_a = "8"'
+check "called before the launch" sh -c "grep -A1 '^ *force_retroarch_cfg\$' '$RUNTIME' | grep -q 'remap_keep_disabled /mnt/SDCARD/Saves/CurrentProfile/config/remaps'"
+SR="$ROOT/static/configs/Saves/CurrentProfile/config/remaps"
+check "the list matches the shipped remaps" sh -c "cd '$SR' && grep -l 'btn_[lr]3 = \"-1\"' */*.rmp | grep -v scummvm | while read f; do for b in l3 r3; do grep -q \"btn_\$b = \\\"-1\\\"\" \"\$f\" || continue; d=\${f%%/*}; sed -n '/^remap_keep_disabled() {/,/^}/p' '$RUNTIME' | grep -q \"\\\"\$d:[^\\\"]*\$b\" || exit 1; done; done"
+unset -f remap_keep_disabled
+end
+
 echo ""
 echo "========================================"
 echo "  Tests: $tests | Assertions: $asserts | Failures: $fails | Skipped blocks: $skipped"
