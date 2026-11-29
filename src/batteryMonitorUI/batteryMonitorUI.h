@@ -145,7 +145,7 @@
 #define SUB_TITLE_SHOW_DATE 0 // 1: the session line also shows when the session began
 
 // The two lines under the graph, 20 px apart at 16 px (15 apart at 14 px,
-// they touched at 16). "SESSION :", "CURRENT :", "LEFT :" and "BEST :"
+// they touched at 16). "SESSION:", "CURRENT:", "LEFT:" and "BEST:"
 // were in background.png, at 14 px: now drawn, at the text size.
 #define LABEL_SESSION_X 100
 #define LABEL_SESSION_Y 433
@@ -155,10 +155,10 @@
 #define LABEL_LEFT_Y 433
 #define LABEL_BEST_X 630
 #define LABEL_BEST_Y 453
-#define LABEL_NAMES_X 14         // "SESSION :", "CURRENT :"
-#define LABEL_NAMES_RIGHT_X 580  // "LEFT :", "BEST :", right-aligned before their values
+#define LABEL_NAMES_X 14         // "SESSION:", "CURRENT:"
+#define LABEL_NAMES_RIGHT_X 580  // "LEFT:", "BEST:", right-aligned before their values
 
-// The voltage after CURRENT, and AVG/MIN ending just left of "LEFT :"/"BEST :"
+// The voltage after CURRENT, and AVG/MIN ending just left of "LEFT:"/"BEST:"
 #define LABEL_GAP 10
 #define LABEL_STATS_RIGHT_X 515
 

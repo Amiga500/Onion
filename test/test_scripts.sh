@@ -6596,6 +6596,14 @@ check "the menu line still picks Username" test "$_m" = 1
 unset -f ui_readline
 end
 
+# On-screen texts written like the rest of RedOnion (Amiga500): "Name:"
+# with no space before the colon
+begin on_screen_texts
+SCR="$ROOT/static/build/.tmp_update/script/scraper"
+check "Successfully scraped: (the three scrapers)" sh -c "[ \$(grep -c '^echo \"Successfully scraped: ' '$SCR/scrap_screenscraper.sh' '$SCR/scrap_retroarch.sh' '$SCR/scrap_launchbox.sh' | grep -c ':1$') -eq 3 ]"
+check "Battery Monitor's names" sh -c "! grep -q '\"[A-Z]* :\"' '$ROOT/src/batteryMonitorUI/batteryMonitorUI.c'"
+end
+
 # Battery Monitor's texts were 15 and 12 px, and the graph's names and
 # level axis 14 px in its background picture (Amiga500): 16, as every
 # RedOnion app
@@ -6605,7 +6613,7 @@ BH="$ROOT/src/batteryMonitorUI/batteryMonitorUI.h"
 check "the text size is the apps' smallest" grep -q '^#define TEXT_FONT_SIZE 16$' "$BH"
 check "both text fonts open at it" sh -c "[ \$(grep -c 'TTF_OpenFont(.*TEXT_FONT_SIZE)' '$BM') -eq 4 ]"
 check "no 12 or 15 px font left" sh -c "! grep -q 'TTF_OpenFont(.*, 1[25])' '$BM'"
-check "the graph's names drawn, not in the picture" sh -c "grep -q 'renderText(\"SESSION :\"' '$BM' && grep -q 'renderTextAlignRight(\"BEST :\"' '$BM'"
+check "the graph's names drawn, not in the picture" sh -c "grep -q 'renderText(\"SESSION:\"' '$BM' && grep -q 'renderTextAlignRight(\"BEST:\"' '$BM'"
 check "the lines under the graph 20 px apart" sh -c "grep -q '^#define LABEL_SESSION_Y 433$' '$BH' && grep -q '^#define LABEL_CURRENT_Y 453$' '$BH'"
 check "the dialogs 560 px wide for their notes" sh -c "[ \$(grep -c 'int mw = 560, mh = ' '$BM') -eq 5 ]"
 check "the battery test's notes 24 px apart" sh -c "grep -q 'ib_y + 58, ib_w - 32, 20' '$BM' && grep -q 'ib_y + 82, ib_w - 32, 20' '$BM'"

@@ -2629,15 +2629,15 @@ void renderPage()
     int current_width = renderText(current_percentage, font_Arkhip, color_white, &(SDL_Rect){LABEL_CURRENT_X, LABEL_CURRENT_Y, LABEL_SIZE_X, LABEL_SIZE_Y});
     renderText(battery_voltage, font_Arkhip, color_white, &(SDL_Rect){LABEL_CURRENT_X + current_width + LABEL_GAP, LABEL_CURRENT_Y, LABEL_SIZE_X, LABEL_SIZE_Y});
 
-    // AVG over MIN, as LEFT over BEST: values right-aligned before "LEFT :"/"BEST :",
+    // AVG over MIN, as LEFT over BEST: values right-aligned before "LEFT:"/"BEST:",
     // the labels in one column left of the wider value
     const char *avg_text = session_avg[0] ? session_avg : "-";
     const char *min_text = session_min[0] ? session_min : "-";
     int avg_w = renderTextAlignRight(avg_text, font_Arkhip, color_white, &(SDL_Rect){LABEL_STATS_RIGHT_X, LABEL_LEFT_Y, LABEL_SIZE_X, LABEL_SIZE_Y});
     int min_w = renderTextAlignRight(min_text, font_Arkhip, color_white, &(SDL_Rect){LABEL_STATS_RIGHT_X, LABEL_BEST_Y, LABEL_SIZE_X, LABEL_SIZE_Y});
     int stats_label_x = LABEL_STATS_RIGHT_X - (avg_w > min_w ? avg_w : min_w) - LABEL_GAP / 2;
-    renderTextAlignRight("AVG :", font_Arkhip, color_pastel_blue, &(SDL_Rect){stats_label_x, LABEL_LEFT_Y, LABEL_SIZE_X, LABEL_SIZE_Y});
-    renderTextAlignRight("MIN :", font_Arkhip, color_pastel_blue, &(SDL_Rect){stats_label_x, LABEL_BEST_Y, LABEL_SIZE_X, LABEL_SIZE_Y});
+    renderTextAlignRight("AVG:", font_Arkhip, color_pastel_blue, &(SDL_Rect){stats_label_x, LABEL_LEFT_Y, LABEL_SIZE_X, LABEL_SIZE_Y});
+    renderTextAlignRight("MIN:", font_Arkhip, color_pastel_blue, &(SDL_Rect){stats_label_x, LABEL_BEST_Y, LABEL_SIZE_X, LABEL_SIZE_Y});
     renderTextAlignRight(session_left, font_Arkhip, color_white, &(SDL_Rect){LABEL_LEFT_X, LABEL_LEFT_Y, LABEL_SIZE_X, LABEL_SIZE_Y});
     renderTextAlignRight(session_best, font_Arkhip, color_white, &(SDL_Rect){LABEL_BEST_X, LABEL_BEST_Y, LABEL_SIZE_X, LABEL_SIZE_Y});
 
@@ -2646,10 +2646,10 @@ void renderPage()
     drawCenteredText("B: EXIT", font_Arkhip, color_white, 210, LABEL_CURRENT_Y, 220);
 
     // The names of the values and the level axis (were in background.png)
-    renderText("SESSION :", font_Arkhip, color_pastel_blue, &(SDL_Rect){LABEL_NAMES_X, LABEL_SESSION_Y, LABEL_SIZE_X, LABEL_SIZE_Y});
-    renderText("CURRENT :", font_Arkhip, color_pastel_blue, &(SDL_Rect){LABEL_NAMES_X, LABEL_CURRENT_Y, LABEL_SIZE_X, LABEL_SIZE_Y});
-    renderTextAlignRight("LEFT :", font_Arkhip, color_pastel_blue, &(SDL_Rect){LABEL_NAMES_RIGHT_X, LABEL_LEFT_Y, LABEL_SIZE_X, LABEL_SIZE_Y});
-    renderTextAlignRight("BEST :", font_Arkhip, color_pastel_blue, &(SDL_Rect){LABEL_NAMES_RIGHT_X, LABEL_BEST_Y, LABEL_SIZE_X, LABEL_SIZE_Y});
+    renderText("SESSION:", font_Arkhip, color_pastel_blue, &(SDL_Rect){LABEL_NAMES_X, LABEL_SESSION_Y, LABEL_SIZE_X, LABEL_SIZE_Y});
+    renderText("CURRENT:", font_Arkhip, color_pastel_blue, &(SDL_Rect){LABEL_NAMES_X, LABEL_CURRENT_Y, LABEL_SIZE_X, LABEL_SIZE_Y});
+    renderTextAlignRight("LEFT:", font_Arkhip, color_pastel_blue, &(SDL_Rect){LABEL_NAMES_RIGHT_X, LABEL_LEFT_Y, LABEL_SIZE_X, LABEL_SIZE_Y});
+    renderTextAlignRight("BEST:", font_Arkhip, color_pastel_blue, &(SDL_Rect){LABEL_NAMES_RIGHT_X, LABEL_BEST_Y, LABEL_SIZE_X, LABEL_SIZE_Y});
     {
         static const char *const levels[] = {"80", "60", "40", "20"};
         int ascent = TTF_FontAscent(font_Arkhip);
