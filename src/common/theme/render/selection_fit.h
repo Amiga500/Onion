@@ -11,6 +11,25 @@
  * row). *zy: the vertical scale. Returns the row of the scaled picture to
  * draw at the row's top: the shown part ends up in the middle of the row
  * (negative when it is shorter than the row and starts lower in it). */
+/* The picture's rows that show, from each row's highest alpha: at least
+ * half opaque. A faint shadow around the bar (Silky RedOnion: alpha 1 to 17
+ * on the 3 rows above and below its 50 px bar) does not count: counted, it
+ * made the bar 56 px and shrank it to 44 in a 50 px row. */
+#define SELECTION_SHOWN_ALPHA 128
+
+static inline void selectionRows(const unsigned char *row_alpha, int rows, int *first, int *count)
+{
+    int top = -1, bottom = -1;
+    for (int y = 0; y < rows; y++)
+        if (row_alpha[y] >= SELECTION_SHOWN_ALPHA) {
+            if (top < 0)
+                top = y;
+            bottom = y;
+        }
+    *first = top < 0 ? 0 : top;
+    *count = top < 0 ? 0 : bottom - top + 1;
+}
+
 static inline int selectionFit(int first, int count, int row_h, double *zy)
 {
     *zy = count > row_h && count > 0 ? (double)row_h / count : 1.0;

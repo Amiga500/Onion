@@ -54,8 +54,39 @@ TEST(nothing_shown_changes_nothing)
     ASSERT_TRUE(zy == 1.0);
 }
 
+TEST(silky_shadow_does_not_count)
+{
+    // Silky RedOnion's bg-list-s.png: each row's highest alpha
+    unsigned char a[60];
+    for (int y = 0; y < 60; y++)
+        a[y] = 255;
+    const unsigned char edge[6] = {0, 0, 1, 3, 17, 238};
+    for (int i = 0; i < 6; i++) {
+        a[i] = edge[i];
+        a[59 - i] = edge[i];
+    }
+    int first, count;
+    selectionRows(a, 60, &first, &count);
+    ASSERT_EQ(first, 5);
+    ASSERT_EQ(count, 50);
+    // so in a 50 px row it keeps its size
+    double zy;
+    ASSERT_EQ(selectionFit(first, count, 50, &zy), 5);
+    ASSERT_TRUE(zy == 1.0);
+}
+
+TEST(nothing_half_opaque_shows_nothing)
+{
+    unsigned char a[4] = {0, 10, 127, 0};
+    int first, count;
+    selectionRows(a, 4, &first, &count);
+    ASSERT_EQ(count, 0);
+}
+
 int main(void)
 {
+    RUN_TEST(silky_shadow_does_not_count);
+    RUN_TEST(nothing_half_opaque_shows_nothing);
     RUN_TEST(silky_bar_keeps_its_50_px_in_a_56_px_row);
     RUN_TEST(silky_bar_fills_a_50_px_row);
     RUN_TEST(a_full_picture_taller_than_the_row_is_made_smaller);

@@ -7562,6 +7562,7 @@ check "list.h asks for the picture at the row's size" grep -q 'ui_selectionPictu
 check "and draws the pill only without it" sh -c "grep -A16 'SDL_Surface \*sel_pic = ui_selectionPicture' '$LR' | grep -q 'ui_fillRoundRect(screen, pill'"
 check "bg-list-l for large rows, bg-list-s otherwise" sh -c "grep -q 'large ? resource_getSurface(BG_LIST_L) : NULL' '$UH' && grep -q 'src = resource_getSurface(BG_LIST_S);' '$UH'"
 check "fitted by selectionFit" grep -q 'int crop_y = selectionFit(first, count, h, &zy);' "$UH"
+check "rows that show counted by selectionRows (a faint shadow does not count)" grep -q 'selectionRows(row_alpha, s->h, first, count);' "$UH"
 check "the pill while Tweaks previews an accent" grep -q 'if (_ui_accent_preview || w <= 1 || h <= 1)' "$UH"
 check "made again when the accent changes the pictures" sh -c "sed -n '/^static inline void ui_resetColors/,/^}/p' '$UH' | grep -q '_ui_selectionFree();'"
 end

@@ -176,43 +176,33 @@ static inline void ui_resetColors(void)
     _ui_selectionFree(); // the accent colour changes bg-list-s.png too
 }
 
-// The rows of a picture where it shows (alpha over 0): first and count.
+// The rows of a picture that show (selectionRows): first and count.
 static inline void ui_pictureRows(SDL_Surface *s, int *first, int *count)
 {
-    int top = -1, bottom = -1;
+    *first = 0;
+    *count = s->h;
+    unsigned char *row_alpha = calloc(s->h, 1);
+    if (row_alpha == NULL)
+        return;
     if (SDL_MUSTLOCK(s) && SDL_LockSurface(s) != 0) {
-        *first = 0;
-        *count = s->h;
+        free(row_alpha);
         return;
     }
-    for (int y = 0; y < s->h; y++)
+    int bpp = s->format->BytesPerPixel;
+    for (int y = 0; y < s->h; y++) {
+        Uint8 *row = (Uint8 *)s->pixels + y * s->pitch;
         for (int x = 0; x < s->w; x++) {
-            Uint32 p = 0;
-            Uint8 *row = (Uint8 *)s->pixels + y * s->pitch;
-            switch (s->format->BytesPerPixel) {
-            case 4:
-                p = ((Uint32 *)row)[x];
-                break;
-            case 2:
-                p = ((Uint16 *)row)[x];
-                break;
-            default:
-                p = row[x * s->format->BytesPerPixel];
-                break;
-            }
+            Uint32 p = bpp == 4 ? ((Uint32 *)row)[x] : bpp == 2 ? ((Uint16 *)row)[x] : row[x * bpp];
             Uint8 r, g, b, a;
             SDL_GetRGBA(p, s->format, &r, &g, &b, &a);
-            if (a > 0) {
-                if (top < 0)
-                    top = y;
-                bottom = y;
-                break;
-            }
+            if (a > row_alpha[y])
+                row_alpha[y] = a;
         }
+    }
     if (SDL_MUSTLOCK(s))
         SDL_UnlockSurface(s);
-    *first = top < 0 ? 0 : top;
-    *count = top < 0 ? 0 : bottom - top + 1;
+    selectionRows(row_alpha, s->h, first, count);
+    free(row_alpha);
 }
 
 /* The theme's own picture for the selected row, as MainUI draws it (Rob:
