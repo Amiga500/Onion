@@ -121,7 +121,7 @@ static void draw(CuiCanvas *c, int battery)
     for (int i = 0; i < F_COUNT; i++) {
         int w = widths[i], cx = x + w / 2;
         bool sel = i == cursor;
-        cui_text(c, cx, top - 20, labels[i], 13, CUI_GREY, CUI_CENTER);
+        cui_text(c, cx, top - 22, labels[i], 16, CUI_GREY, CUI_CENTER); /* 13 was hard to read */
         cui_rrect(c, x, top, w, 120, 14, sel ? CUI_ACCENT : CUI_PANEL);
         char text[8];
         if (i == F_MONTH)

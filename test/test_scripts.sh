@@ -7764,6 +7764,7 @@ begin package_manager_small_texts
 PMR="$ROOT/src/packageManager/render.h"
 check "L1 and R1 at 14" sh -c "grep -q 'cui_text(c, 25, y, \"L1\", 14,' '$PMR' && grep -q 'cui_text(c, 615, y, \"R1\", 14,' '$PMR'"
 check "the counts at 17" grep -q 'const int size = 17;' "$PMR"
+check "Clock: the labels over the digits at 16 (were 13)" grep -q 'cui_text(c, cx, top - 22, labels\[i\], 16, CUI_GREY, CUI_CENTER);' "$ROOT/src/clock/main.c"
 end
 
 echo ""
