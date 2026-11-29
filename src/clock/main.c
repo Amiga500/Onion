@@ -140,10 +140,11 @@ static void draw(CuiCanvas *c, int battery)
 
     cui_rect(c, 0, 420, CUI_W, 60, CUI_HEAD);
     int hx = 16;
+    /* the buttons first, then the arrows, as the other apps' footers */
     hx += cui_hint(c, hx, 450, "START", "SAVE", 20);
+    hx += cui_hint(c, hx, 450, "B", "CANCEL", 20);
     hx += dpad_hint(c, hx, 450, false, "MOVE");
-    hx += dpad_hint(c, hx, 450, true, "CHANGE");
-    cui_hint(c, hx, 450, "B", "CANCEL", 20);
+    dpad_hint(c, hx, 450, true, "CHANGE");
 }
 
 int main(int argc, char *argv[])

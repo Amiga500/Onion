@@ -7765,6 +7765,8 @@ PMR="$ROOT/src/packageManager/render.h"
 check "L1 and R1 at 14" sh -c "grep -q 'cui_text(c, 25, y, \"L1\", 14,' '$PMR' && grep -q 'cui_text(c, 615, y, \"R1\", 14,' '$PMR'"
 check "the counts at 17" grep -q 'const int size = 17;' "$PMR"
 check "ThemeSwitcher: THEME at 14, the details at 17 (were 12 and 15)" sh -c "grep -q 'cui_text(&c, x, 88, \"THEME\", 14,' '$ROOT/src/themeSwitcher/themeSwitcher.c' && test \$(grep -c '\", 17, CUI_GREY, CUI_LEFT);' '$ROOT/src/themeSwitcher/themeSwitcher.c') -ge 3"
+check "ThemeSwitcher footer: A, B, then the arrows" sh -c "sed -n '/A and B first, then the arrows/,/BROWSE/p' '$ROOT/src/themeSwitcher/themeSwitcher.c' | awk '/\"B\", \"EXIT\"/{b=NR} /BROWSE/{r=NR} END{exit !(b && r && b < r)}'"
+check "Clock footer: START, B, then the arrows" sh -c "sed -n '/the buttons first, then the arrows/,/CHANGE/p' '$ROOT/src/clock/main.c' | awk '/\"B\", \"CANCEL\"/{b=NR} /MOVE/{m=NR} END{exit !(b && m && b < m)}'"
 check "Clock: the labels over the digits at 16 (were 13)" grep -q 'cui_text(c, cx, top - 22, labels\[i\], 16, CUI_GREY, CUI_CENTER);' "$ROOT/src/clock/main.c"
 end
 
