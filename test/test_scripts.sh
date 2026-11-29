@@ -7628,6 +7628,14 @@ check "boot logo left red" sh -c "! grep -q '^skin/extra/bootScreen' '$RES/files
 check "charging animation left red" sh -c "! grep -q '^skin/extra/chargingState' '$RES/files.txt'"
 end
 
+# installUI's tips in the accent colour (Andy: red icons and words during
+# the update with blue chosen); the pixel mapping in test_accent_recolour.c
+begin install_tips_follow_accent
+IU="$ROOT/src/installUI/installUI.c"
+check "the tip is recoloured when loaded" sh -c "sed -n '/^SDL_Surface \*_loadSlide(int index)/,/^}/p' '$IU' | grep -q 'accent_recolourSurface(s);'"
+check "the logo picture is not" sh -c "! grep -B2 -A2 'waitingBG.png' '$IU' | grep -q accent_recolour"
+end
+
 echo ""
 echo "========================================"
 echo "  Tests: $tests | Assertions: $asserts | Failures: $fails | Skipped blocks: $skipped"

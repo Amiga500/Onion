@@ -20,6 +20,7 @@
 /* Test branch (unified look): header, footer and progress are drawn here,
  * the images (waitingBG, installSlideN) hold only the middle. */
 #include "theme/render/canvas_ui.h"
+#include "theme/render/accent_surface.h"
 
 #ifndef ONION_VERSION
 #define ONION_VERSION "4.x.x-dev-test"
@@ -48,9 +49,12 @@ SDL_Surface *_loadSlide(int index)
 {
     char image_path[STR_MAX];
     sprintf(image_path, "res/installSlide%d.png", index);
-    if (exists(image_path))
-        return IMG_Load(image_path);
-    return NULL;
+    if (!exists(image_path))
+        return NULL;
+    // the tips' red (badges, words) in the accent chosen in Tweaks
+    SDL_Surface *s = IMG_Load(image_path);
+    accent_recolourSurface(s);
+    return s;
 }
 
 /* The tips in a random order, new at each installation: the logo (-1) and
