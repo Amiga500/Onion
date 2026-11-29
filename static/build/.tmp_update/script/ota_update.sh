@@ -433,6 +433,21 @@ get_release_info() {
 		return 1
 	fi
 
+	# The same build, made without its commit in the version (a testers zip
+	# built with a plain `make release`: 4.5.1-b7-20261128 installed, the
+	# release named 4.5.1-b7-20261128-2052d962): up to date, not offered again
+	# and again. A build made with its commit compares in full, as above.
+	case "$Current_FullVersion" in
+		*-[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9])
+			case "$Release_FullVersion" in
+				"$Current_FullVersion"-*)
+					echo -e "Version is up to date\n"
+					return 1
+					;;
+			esac
+			;;
+	esac
+
 	# Same version number: builds differ by date (4.4.0-beta-YYYYMMDD-<commit>).
 	# An older build, such as the stable release offered to a device on a
 	# newer beta, is not an update. Same-day builds are still offered.

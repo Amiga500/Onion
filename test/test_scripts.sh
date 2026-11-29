@@ -1342,6 +1342,29 @@ if command -v jq > /dev/null; then
     installUI() { echo "4.4.0-beta-20260926-aaaaaaaa"; }
     end
 
+    begin ota_testers_build_without_commit_is_up_to_date
+    # The b7 testers zip was built with a plain `make release`: the console
+    # says 4.5.1-b7-20261128, the release is 4.5.1-b7-20261128-2052d962,
+    # and it was offered as an update of itself again and again.
+    channel=testers
+    installUI() { echo "4.5.1-b7-20261128"; }
+    printf '[%s]' "$(ota_asset 4.5.1-b7-20261128-2052d962 false)" > "$TMP/testers.json"
+    printf '[]' > "$TMP/list.json"
+    get_release_info > /dev/null
+    check "same build with its commit: up to date" test "$?" -eq 1
+    printf '[%s]' "$(ota_asset 4.5.1-b8-20261128-1a2b3c4d false)" > "$TMP/testers.json"
+    get_release_info > /dev/null
+    check "next beta, same day: offered" test "$?" -eq 0
+    printf '[%s]' "$(ota_asset 4.5.1-b7-20261129-1a2b3c4d false)" > "$TMP/testers.json"
+    get_release_info > /dev/null
+    check "same beta, a later day: offered" test "$?" -eq 0
+    installUI() { echo "4.5.1-b7-20261128-0badc0de"; }
+    printf '[%s]' "$(ota_asset 4.5.1-b7-20261128-2052d962 false)" > "$TMP/testers.json"
+    get_release_info > /dev/null
+    check "installed with another commit, same day: still offered" test "$?" -eq 0
+    installUI() { echo "4.4.0-beta-20260926-aaaaaaaa"; }
+    end
+
     begin ota_4_5_0_betas_after_the_4_4_0_stable
     # The betas after the 4.4.0 stable are 4.5.0-b1, -b2...: a higher version
     # number, so the beta channel offers them over the stable, while the
