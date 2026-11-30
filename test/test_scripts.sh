@@ -6853,6 +6853,17 @@ else
 fi
 end
 
+# Every console package's icon has one in Silky RedOnion: Saturn had none
+# and used the Default pack's (Amiga500)
+begin silky_console_icons_complete
+T="$ROOT/static/build/Themes/Silky RedOnion/icons"
+missing=""
+for f in "$ROOT"/static/packages/Emu/*/Icons/Default/*.png; do
+    [ -f "$T/${f##*/}" ] || missing="$missing ${f##*/}"
+done
+check "no console icon missing from the theme:$missing" test -z "$missing"
+end
+
 begin prompt_follows_the_note_box_setting
 check "prompt reads Tweaks' setting" grep -q 'theme_listSetNoteBox(!config_flag_get(".tweaksNoteBoxOff"));' "$ROOT/src/prompt/prompt.c"
 check "the same flag as Tweaks" grep -q 'theme_listSetNoteBox(!config_flag_get(".tweaksNoteBoxOff"));' "$ROOT/src/tweaks/tweaks.c"
