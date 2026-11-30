@@ -365,6 +365,8 @@ static const char *_header_iconName(const char *title)
         // showed their first letter, E, S and G (Amiga500). " pin" with its
         // space: "mapping" is not a PIN screen.
         {" pin", "kid"}, {"game options", "pad"},
+        // Kids Mode's other lists showed V, C and O (Amiga500)
+        {"media folders", "film"}, {"carousel", "kid"}, {"other options", "kid"},
     };
     char low[STR_MAX];
     int n = 0;

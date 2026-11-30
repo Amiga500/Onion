@@ -6675,6 +6675,14 @@ check "SELECT opens it" grep -q 'info_return = SCREEN_PICKPROFILE;' "$VUI"
 check "SELECT INFO in its footer" sh -c "sed -n '/^static void renderPickProfile/,/^}/p' '$VUI' | grep -q 'renderFooterHints(hints, list_hasInfoNote(list) ? 4 : 3)'"
 end
 
+# Kids Mode's Visible media folders, Carousel settings and Other options
+# with an icon in the header's badge, not V, C, O (Amiga500)
+begin header_icons_kids_lists
+H="$ROOT/src/common/theme/render/header.h"
+check "media folders: film" grep -q '{"media folders", "film"}' "$H"
+check "carousel and other options: kid" grep -q '{"carousel", "kid"}, {"other options", "kid"}' "$H"
+end
+
 begin prompt_follows_the_note_box_setting
 check "prompt reads Tweaks' setting" grep -q 'theme_listSetNoteBox(!config_flag_get(".tweaksNoteBoxOff"));' "$ROOT/src/prompt/prompt.c"
 check "the same flag as Tweaks" grep -q 'theme_listSetNoteBox(!config_flag_get(".tweaksNoteBoxOff"));' "$ROOT/src/tweaks/tweaks.c"
