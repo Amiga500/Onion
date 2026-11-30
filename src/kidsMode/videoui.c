@@ -3725,6 +3725,18 @@ static void renderHelp(int page)
     theme_renderFooterStatus(screen, page + 1, HELP_PAGES);
 }
 
+// How far below the line's middle the glyph's own drawing sits: text is
+// centred on the font's line, which keeps room under it for g, p, y, so a
+// digit sat ~4 px low, nearer the down arrow than the up one (Amiga500)
+static int pinInkOffset(TTF_Font *font, char ch)
+{
+    int minx, maxx, miny, maxy, advance;
+    if (font == NULL || TTF_GlyphMetrics(font, (Uint16)(unsigned char)ch, &minx,
+                                         &maxx, &miny, &maxy, &advance) != 0)
+        return 0;
+    return TTF_FontAscent(font) - TTF_FontHeight(font) / 2 - (maxy + miny) / 2;
+}
+
 // A small white triangle, as Clock's, pointing up or down, centred on cx, cy
 static void pinArrow(int cx, int cy, bool up)
 {
@@ -3778,7 +3790,8 @@ static void renderPin(const char *title, bool show_intro)
             snprintf(digit, sizeof(digit), "%d", pin_digits[i]);
         else
             snprintf(digit, sizeof(digit), "*");
-        drawText(digit, x + box_w / 2, box_cy, getFontBigValue(), COLOR_WHITE, 0);
+        drawText(digit, x + box_w / 2, box_cy - pinInkOffset(getFontBigValue(), digit[0]),
+                 getFontBigValue(), COLOR_WHITE, 0);
 
         if (active) {
             int step = (int)(18.0 * g_scale);

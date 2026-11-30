@@ -6608,6 +6608,14 @@ check "arrows up and down on the active box" sh -c "sed -n '/^static void render
 check "no help line, < > MOVE in the footer" sh -c "! grep -q 'UP / DOWN changes' '$VUI' && sed -n '/^static void renderPin/,/^}/p' '$VUI' | grep -q 'theme_renderStandardHintNav(screen, \"OK\", \"BACK\", \"MOVE\")'"
 end
 
+# The PIN digit centred between its arrows (Amiga500): placed by its own
+# drawing, not by the font's line, which keeps room for g, p, y under it
+begin kids_pin_digit_centred
+VUI="$ROOT/src/kidsMode/videoui.c"
+check "the glyph's metrics" sh -c "sed -n '/^static int pinInkOffset/,/^}/p' '$VUI' | grep -q 'TTF_GlyphMetrics'"
+check "the digit drawn by them" sh -c "sed -n '/^static void renderPin/,/^}/p' '$VUI' | grep -q 'box_cy - pinInkOffset('"
+end
+
 begin prompt_follows_the_note_box_setting
 check "prompt reads Tweaks' setting" grep -q 'theme_listSetNoteBox(!config_flag_get(".tweaksNoteBoxOff"));' "$ROOT/src/prompt/prompt.c"
 check "the same flag as Tweaks" grep -q 'theme_listSetNoteBox(!config_flag_get(".tweaksNoteBoxOff"));' "$ROOT/src/tweaks/tweaks.c"
