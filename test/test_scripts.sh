@@ -6707,6 +6707,17 @@ done
 check "the note's title without the dots" grep -q 'ui_pageTitle(list_currentItem(info_list)->label' "$VUI"
 end
 
+# infoPanel --card (Random Game): header, image and text side by side,
+# A/B/X in the footer, X exits with 2 (Amiga500)
+begin infopanel_card
+IP="$ROOT/src/infoPanel"
+check "--card read" grep -q 'strcmp(argv\[i\], "--card") == 0' "$IP/infoPanel.c"
+check "--a-label and --x-label read" sh -c "grep -q '\"--a-label\"' '$IP/infoPanel.c' && grep -q '\"--x-label\"' '$IP/infoPanel.c'"
+check "the card drawn before the other modes" grep -q 'int code = card_run(title_str, image_path, message_str,' "$IP/infoPanel.c"
+check "A 0, X 2, B 255" sh -c "grep -q '#define CARD_EXIT_A 0' '$IP/card.h' && grep -q '#define CARD_EXIT_X 2' '$IP/card.h' && grep -q '#define CARD_EXIT_CANCEL 255' '$IP/card.h'"
+check "header, panel, footer" sh -c "grep -q 'theme_renderHeader(screen, title, false)' '$IP/card.h' && grep -q 'ui_fillRoundRect(screen, panel' '$IP/card.h' && grep -q 'theme_renderStandardHintX(screen, a_label' '$IP/card.h'"
+end
+
 begin prompt_follows_the_note_box_setting
 check "prompt reads Tweaks' setting" grep -q 'theme_listSetNoteBox(!config_flag_get(".tweaksNoteBoxOff"));' "$ROOT/src/prompt/prompt.c"
 check "the same flag as Tweaks" grep -q 'theme_listSetNoteBox(!config_flag_get(".tweaksNoteBoxOff"));' "$ROOT/src/tweaks/tweaks.c"

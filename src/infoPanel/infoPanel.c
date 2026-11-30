@@ -3,6 +3,7 @@
 #include <unistd.h>
 
 #include "appstate.h"
+#include "card.h"
 #include "imagesBrowser.h"
 #include "imagesCache.h"
 #include "system/battery.h"
@@ -169,6 +170,9 @@ int main(int argc, char *argv[])
     bool info_panel_mode = false;
     bool no_footer = false;
     bool show_romscreen = false;
+    bool card = false;
+    char a_label[STR_MAX] = "";
+    char x_label[STR_MAX] = "";
 
     for (int i = 1; i < argc; i++) {
         if (argv[i][0] == '-') {
@@ -191,6 +195,18 @@ int main(int argc, char *argv[])
             else if (strcmp(argv[i], "-d") == 0 || strcmp(argv[i], "--directory") == 0) {
                 if (i + 1 < argc)
                     strncpy(images_dir_path, argv[++i], STR_MAX - 1);
+            }
+            // --card: the image and the message side by side (card.h);
+            // --a-label/--x-label: its A and X hints (X exits with 2)
+            else if (strcmp(argv[i], "--card") == 0)
+                card = true;
+            else if (strcmp(argv[i], "--a-label") == 0) {
+                if (i + 1 < argc)
+                    strncpy(a_label, argv[++i], STR_MAX - 1);
+            }
+            else if (strcmp(argv[i], "--x-label") == 0) {
+                if (i + 1 < argc)
+                    strncpy(x_label, argv[++i], STR_MAX - 1);
             }
             else if (strcmp(argv[i], "-s") == 0 || strcmp(argv[i], "--show-theme-controls") == 0)
                 g_show_theme_controls = true;
@@ -219,6 +235,18 @@ int main(int argc, char *argv[])
 
     settings_load();
     lang_load();
+
+    if (card) {
+        int code = card_run(title_str, image_path, message_str,
+                            a_label[0] ? a_label : lang_get(LANG_OK, LANG_FALLBACK_OK),
+                            x_label[0] ? x_label : NULL);
+        lang_free();
+        theme_renderHeader_cleanup();
+        theme_renderStandardHint_cleanup();
+        resources_free();
+        deinit();
+        return code;
+    }
 
     int battery_percentage = battery_getPercentage();
 
