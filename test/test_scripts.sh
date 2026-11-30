@@ -6757,6 +6757,11 @@ begin sdcarddoctor_descriptions_sentence_case
 check "a capital first" grep -q 'descs\[\]={"Samples key files","Reads every file","Read · write","Folder sizes","Asks before changing"}' "$ROOT/src/sdcarddoctor/sdcarddoctor.c"
 end
 
+# DisplayCal's reference pictures named in sentence case, as its tabs
+begin displaycal_reference_sentence_case
+check "Color bars..." grep -q '"Color bars", "White gray", "Gray ramp", "Natural", "Top bar"' "$ROOT/src/displaycal/displaycal_gui.c"
+end
+
 begin prompt_follows_the_note_box_setting
 check "prompt reads Tweaks' setting" grep -q 'theme_listSetNoteBox(!config_flag_get(".tweaksNoteBoxOff"));' "$ROOT/src/prompt/prompt.c"
 check "the same flag as Tweaks" grep -q 'theme_listSetNoteBox(!config_flag_get(".tweaksNoteBoxOff"));' "$ROOT/src/tweaks/tweaks.c"

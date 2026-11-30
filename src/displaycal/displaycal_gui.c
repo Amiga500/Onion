@@ -455,8 +455,9 @@ static const char *image_paths[] = {
     "testimages/03_natural_colors.png",
     "/mnt/SDCARD/miyoo/app/skin/miyoo-topbar.png"
 };
+/* Sentence case, as the tabs next to them ("Channel balance") (Amiga500) */
 static const char *image_names[] = {
-    "COLOR BARS", "WHITE GRAY", "GRAY RAMP", "NATURAL", "TOPBAR"
+    "Color bars", "White gray", "Gray ramp", "Natural", "Top bar"
 };
 #define NUM_IMAGES 5
 static int fullscreen=0,png_err=0;
