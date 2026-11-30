@@ -4236,13 +4236,13 @@ int main(int argc, char *argv[])
                              "Off: no time limit for the rest\n"
                              "of the session.");
     list_addItemWithInfoNote(&menu_list,
-                             (ListItem){.label = "Carousel settings",
+                             (ListItem){.label = "Carousel settings...",
                                         .item_type = ACTION},
                              "What the carousel shows: games,\n"
                              "media or both, and which media\n"
                              "folders.");
     list_addItemWithInfoNote(&menu_list,
-                             (ListItem){.label = "Other options",
+                             (ListItem){.label = "Other options...",
                                         .item_type = ACTION},
                              "Save/load states, video overlay\n"
                              "and the reminder before Kids Mode\n"
@@ -4298,7 +4298,7 @@ int main(int argc, char *argv[])
                              "with UP/DOWN: Games&Media,\n"
                              "Games only or Media only.");
     list_addItemWithInfoNote(&carousel_settings_list,
-                             (ListItem){.label = "Media folders",
+                             (ListItem){.label = "Media folders...",
                                         .item_type = ACTION},
                              "Show or hide Movies, Music,\n"
                              "Cartoons, Series and Stories.");
@@ -5174,12 +5174,16 @@ int main(int argc, char *argv[])
                     renderPickProfile(&profile_list);
                 else
                     renderMenu(&menu_list, menu_remaining);
-                if (info_list != NULL && list_currentItem(info_list) != NULL)
+                if (info_list != NULL && list_currentItem(info_list) != NULL) {
                     // As Tweaks' notes: wrapped to the window, the title
-                    // centred (4.5.1, Amiga500).
+                    // centred (4.5.1, Amiga500). Titled without the "..." of
+                    // a row that opens a page.
+                    char note_title[STR_MAX];
                     theme_renderDialogWrapped(screen,
-                                              list_currentItem(info_list)->label,
+                                              ui_pageTitle(list_currentItem(info_list)->label,
+                                                           note_title, sizeof(note_title)),
                                               list_currentItem(info_list)->info_note);
+                }
                 break;
             }
             if (hold_started != 0)

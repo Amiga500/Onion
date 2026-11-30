@@ -6697,6 +6697,16 @@ for f in "$ROOT/static/build/miyoo/app/lang/en.lang" "$ROOT/static/build/miyoo/a
 done
 end
 
+# Kids Mode's rows that open a page end with "...": the list draws them
+# with Tweaks' ">" (Amiga500)
+begin kids_page_rows_chevron
+VUI="$ROOT/src/kidsMode/videoui.c"
+for l in "Carousel settings" "Other options" "Media folders"; do
+    check "$l..." grep -q "\.label = \"$l\.\.\.\"," "$VUI"
+done
+check "the note's title without the dots" grep -q 'ui_pageTitle(list_currentItem(info_list)->label' "$VUI"
+end
+
 begin prompt_follows_the_note_box_setting
 check "prompt reads Tweaks' setting" grep -q 'theme_listSetNoteBox(!config_flag_get(".tweaksNoteBoxOff"));' "$ROOT/src/prompt/prompt.c"
 check "the same flag as Tweaks" grep -q 'theme_listSetNoteBox(!config_flag_get(".tweaksNoteBoxOff"));' "$ROOT/src/tweaks/tweaks.c"
