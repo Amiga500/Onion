@@ -6598,6 +6598,16 @@ end
 
 # Tweaks > Look and feel > Notes under the list, off: the game options
 # (prompt) still showed the box (Amiga500)
+# Kids Mode's PIN boxes as Clock's (Amiga500): rounded, the active one in
+# the accent with arrows, LEFT/RIGHT in the footer instead of a help line
+begin kids_pin_boxes_as_clock
+VUI="$ROOT/src/kidsMode/videoui.c"
+check "rounded PIN boxes" sh -c "sed -n '/^static void renderPin/,/^}/p' '$VUI' | grep -q 'ui_fillRoundRect'"
+check "the active box in the selection's accent" sh -c "sed -n '/^static void renderPin/,/^}/p' '$VUI' | grep -q 'ui_accent()'"
+check "arrows up and down on the active box" sh -c "sed -n '/^static void renderPin/,/^}/p' '$VUI' | grep -q 'pinArrow(.*true)' && sed -n '/^static void renderPin/,/^}/p' '$VUI' | grep -q 'pinArrow(.*false)'"
+check "no help line, < > MOVE in the footer" sh -c "! grep -q 'UP / DOWN changes' '$VUI' && sed -n '/^static void renderPin/,/^}/p' '$VUI' | grep -q 'theme_renderStandardHintNav(screen, \"OK\", \"BACK\", \"MOVE\")'"
+end
+
 begin prompt_follows_the_note_box_setting
 check "prompt reads Tweaks' setting" grep -q 'theme_listSetNoteBox(!config_flag_get(".tweaksNoteBoxOff"));' "$ROOT/src/prompt/prompt.c"
 check "the same flag as Tweaks" grep -q 'theme_listSetNoteBox(!config_flag_get(".tweaksNoteBoxOff"));' "$ROOT/src/tweaks/tweaks.c"

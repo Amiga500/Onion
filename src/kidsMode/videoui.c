@@ -523,7 +523,8 @@ static const SDL_Color COLOR_WARNING_RED = {255, 64, 64};
 static const SDL_Color COLOR_TIMESUP_GREEN = {76, 217, 100};
 static const uint32_t FALLBACK_BG = 0x1A1B26; // if the theme background fails
 static const uint32_t PIN_BOX_COLOR = 0x2E3350;
-static const uint32_t PIN_BOX_ACTIVE = 0x4A5480;
+// The PIN boxes as Clock's: the panels' grey, the active one in the accent
+static const uint32_t PIN_DIGIT_PANEL = 0x2E2E31;
 
 // Accent = the active theme's "current page" color (what MainUI uses to
 // highlight the active tab number)
@@ -3724,6 +3725,15 @@ static void renderHelp(int page)
     theme_renderFooterStatus(screen, page + 1, HELP_PAGES);
 }
 
+// A small white triangle, as Clock's, pointing up or down, centred on cx, cy
+static void pinArrow(int cx, int cy, bool up)
+{
+    for (int row = 0; row < 6; row++) {
+        int half = (int)((up ? row : 5 - row) * 0.9 + 0.4);
+        fillRect(cx - half, cy - 3 + row, half * 2 + 1, 1, 0xFFFFFF);
+    }
+}
+
 static void renderPin(const char *title, bool show_intro)
 {
     renderBase();
@@ -3741,34 +3751,45 @@ static void renderPin(const char *title, bool show_intro)
                  g_display.width - 40);
     }
 
-    int box_w = (int)(g_display.width * 0.11);
-    int box_h = (int)(g_display.height * 0.19);
-    int gap = box_w / 4;
+    // Rounded boxes as Clock's (88 x 110, radius 14): the active one in the
+    // selection's accent with arrows up and down on it, the others in the
+    // panels' grey; the arrows say UP/DOWN changes it, the footer's < > that
+    // LEFT/RIGHT moves (was square blue boxes and a line of help, Amiga500)
+    int box_w = (int)(88.0 * g_scale);
+    int box_h = (int)(110.0 * g_scale);
+    int gap = (int)(12.0 * g_scale);
+    int radius = (int)(14.0 * g_scale);
     int total_w = PIN_LEN * box_w + (PIN_LEN - 1) * gap;
     int x0 = cx - total_w / 2;
     int box_cy = (int)(g_display.height * 0.45);
+    SDL_Color sel = ui_accent();
+    Uint32 sel_px = SDL_MapRGB(screen->format, sel.r, sel.g, sel.b);
+    Uint32 panel_px = SDL_MapRGB(screen->format, (PIN_DIGIT_PANEL >> 16) & 0xFF,
+                                 (PIN_DIGIT_PANEL >> 8) & 0xFF, PIN_DIGIT_PANEL & 0xFF);
 
     for (int i = 0; i < PIN_LEN; i++) {
         int x = x0 + i * (box_w + gap);
-        fillRect(x, box_cy - box_h / 2, box_w, box_h,
-                 i == pin_cursor ? PIN_BOX_ACTIVE : PIN_BOX_COLOR);
+        bool active = i == pin_cursor;
+        ui_fillRoundRect(screen, (SDL_Rect){x, box_cy - box_h / 2, box_w, box_h},
+                         radius, active ? sel_px : panel_px);
 
         char digit[8];
-        if (i == pin_cursor)
+        if (active)
             snprintf(digit, sizeof(digit), "%d", pin_digits[i]);
         else
             snprintf(digit, sizeof(digit), "*");
-        drawText(digit, x + box_w / 2, box_cy, getFontBigValue(),
-                 i == pin_cursor ? accentColor() : COLOR_WHITE, 0);
+        drawText(digit, x + box_w / 2, box_cy, getFontBigValue(), COLOR_WHITE, 0);
+
+        if (active) {
+            int step = (int)(18.0 * g_scale);
+            pinArrow(x + box_w / 2, box_cy - box_h / 2 + step, true);
+            pinArrow(x + box_w / 2, box_cy + box_h / 2 - step, false);
+        }
     }
 
     if (strlen(pin_notice) > 0)
-        drawText(pin_notice, cx, (int)(g_display.height * 0.585), getFontInfo(),
+        drawText(pin_notice, cx, (int)(g_display.height * 0.62), getFontInfo(),
                  accentColor(), g_display.width - 40);
-
-    drawText("UP / DOWN changes - LEFT / RIGHT moves", cx,
-             (int)(g_display.height * 0.645), getFontInfo(), theme()->hint.color,
-             g_display.width - 40);
 
     if (show_intro)
         drawText("Hold SELECT+START for the parent menu", cx,
@@ -3776,7 +3797,7 @@ static void renderPin(const char *title, bool show_intro)
                  theme()->hint.color, g_display.width - 30);
 
     theme_renderFooter(screen);
-    theme_renderStandardHint(screen, "OK", "BACK");
+    theme_renderStandardHintNav(screen, "OK", "BACK", "MOVE");
 }
 
 static void renderHoldBar(uint32_t held_ms)
