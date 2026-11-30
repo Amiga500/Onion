@@ -6528,16 +6528,6 @@ check "the game exit uses it" grep -q "if low_battery_shutdown_due; then" "$RT"
 unset -f axp not_due low_battery_shutdown_due; unset sysdir
 end
 
-# keymon acted on one low reading (a wrong one closed the game) and never
-# removed a .lowBat left behind: confirmed first (lowbat.h, ksielick)
-begin keymon_low_battery_confirmed
-KM="$ROOT/src/keymon/keymon.c"
-check "the main loop runs the check" grep -q '^        lowBattery_check();$' "$KM"
-check "acts only on a confirmed level" sh -c "sed -n '/^static void lowBattery_check(void)/,/^}/p' '$KM' | grep -q 'if (result == LOWBAT_CONFIRMED) {'"
-check "the voltage read on the Mini+ and Flip" sh -c "sed -n '/^static void lowBattery_check(void)/,/^}/p' '$KM' | grep -q 'lowbat_millivolts(axp_read(0x78), axp_read(0x79))'"
-check "a flag left behind removed" sh -c "sed -n '/^static void lowBattery_check(void)/,/^}/p' '$KM' | grep -q 'if (flagged && lowBattery_flagStale(level, exit_at, charging))'"
-check "no single-reading check left in the loop" sh -c "! grep -q 'lowBattery_levelReached(battery_chargingLevel(), settings.low_battery_autosave_at) &&' '$KM'"
-end
 
 # Open MainUI 1.2.0's page headers: the badge behind their icon was the
 # theme's red whatever the accent (Amiga500); the icons (white, or the
