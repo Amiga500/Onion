@@ -173,6 +173,9 @@ int main(int argc, char *argv[])
 
     SDL_EnableKeyRepeat(500, 50);
     bool quit = false, save = false, dirty = true;
+    // B or MENU with the time changed: asked first, the change was lost to
+    // one key (Amiga500); A leaves without saving, B stays
+    bool asking = false;
     int battery = battery_getPercentage();
     Uint32 battery_at = SDL_GetTicks();
     while (!quit) {
@@ -184,6 +187,15 @@ int main(int argc, char *argv[])
             }
             if (event.type != SDL_KEYDOWN)
                 continue;
+            if (asking) {
+                if (event.key.keysym.sym == SW_BTN_A)
+                    quit = true;
+                else if (event.key.keysym.sym == SW_BTN_B || event.key.keysym.sym == SW_BTN_MENU) {
+                    asking = false;
+                    dirty = true;
+                }
+                continue;
+            }
             switch (event.key.keysym.sym) {
             case SW_BTN_UP:
                 step(cursor, 1);
@@ -208,7 +220,12 @@ int main(int argc, char *argv[])
                 break;
             case SW_BTN_B:
             case SW_BTN_MENU:
-                quit = true;
+                if (changed) {
+                    asking = true;
+                    dirty = true;
+                }
+                else
+                    quit = true;
                 break;
             default: /* nothing to draw again; a redraw already asked for
                       * (first frame, an earlier key) stays asked */
@@ -224,6 +241,9 @@ int main(int argc, char *argv[])
         if (dirty && !quit) {
             CuiCanvas c = {(uint32_t *)screen->pixels, screen->pitch / 4};
             draw(&c, battery);
+            if (asking)
+                cui_confirmBox(&c, "Discard the new time?", "The clock keeps the time it has now.",
+                               "KEEP", "DISCARD");
             SDL_BlitSurface(screen, NULL, video, NULL);
             SDL_Flip(video);
             dirty = false;

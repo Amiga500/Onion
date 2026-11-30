@@ -6899,6 +6899,15 @@ check "the same box as Leave without changes?" sh -c "sed -n '/^bool confirmDoNo
 check "the box in canvas_ui.h" grep -q '^static inline void cui_confirmBox(CuiCanvas \*c, const char \*title, const char \*text,' "$ROOT/src/common/theme/render/canvas_ui.h"
 end
 
+# Clock: B or MENU with the time changed left without saving at once; now
+# they ask (cui_confirmBox): A leaves, B or MENU stays (Amiga500)
+begin clock_b_asks_before_discarding
+CM="$ROOT/src/clock/main.c"
+check "B and MENU ask when the time changed" sh -c "grep -A7 'case SW_BTN_MENU:' '$CM' | grep -q 'if (changed) {' && grep -A7 'case SW_BTN_MENU:' '$CM' | grep -q 'asking = true;'"
+check "while asking, A leaves and B stays" sh -c "grep -A8 'if (asking) {' '$CM' | grep -q 'if (event.key.keysym.sym == SW_BTN_A)' && grep -A8 'if (asking) {' '$CM' | grep -q 'asking = false;'"
+check "the question drawn over the screen" grep -q 'cui_confirmBox(&c, "Discard the new time?"' "$CM"
+end
+
 begin prompt_follows_the_note_box_setting
 check "prompt reads Tweaks' setting" grep -q 'theme_listSetNoteBox(!config_flag_get(".tweaksNoteBoxOff"));' "$ROOT/src/prompt/prompt.c"
 check "the same flag as Tweaks" grep -q 'theme_listSetNoteBox(!config_flag_get(".tweaksNoteBoxOff"));' "$ROOT/src/tweaks/tweaks.c"
