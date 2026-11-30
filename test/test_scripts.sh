@@ -6740,6 +6740,13 @@ if [ -f "$KB" ]; then
 fi
 end
 
+# One EXIT on the main page of AudioTune and SD Card Doctor: B; SELECT+START
+# shown where B goes back (Amiga500)
+begin one_exit_hint
+check "AudioTune" grep -q 'if (page!=PAGE_HOME) {' "$ROOT/src/audiotune/audiotune.c"
+check "SD Card Doctor" grep -q 'if (page!=PAGE_MAIN) {' "$ROOT/src/sdcarddoctor/sdcarddoctor.c"
+end
+
 begin prompt_follows_the_note_box_setting
 check "prompt reads Tweaks' setting" grep -q 'theme_listSetNoteBox(!config_flag_get(".tweaksNoteBoxOff"));' "$ROOT/src/prompt/prompt.c"
 check "the same flag as Tweaks" grep -q 'theme_listSetNoteBox(!config_flag_get(".tweaksNoteBoxOff"));' "$ROOT/src/tweaks/tweaks.c"

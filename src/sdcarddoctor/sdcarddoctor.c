@@ -2139,9 +2139,12 @@ static void footer(Canvas *c,const char *hint) {
         x+=cui_hint(CUI(c),x,456,"A","SELECT",22);
         cui_hint(CUI(c),x,456,"B",page==PAGE_MAIN?"EXIT":"BACK",22);
     }
-    /* SELECT+START leaves from any screen */
-    x=620-cui_hint_button_width("SELECT+START")-7-cui_text_width("EXIT",22);
-    cui_hint(CUI(c),x,456,"SELECT+START","EXIT",22);
+    /* SELECT+START leaves from any screen; on the main one, where B
+       exits too, it was a second EXIT (Amiga500) */
+    if (page!=PAGE_MAIN) {
+        x=620-cui_hint_button_width("SELECT+START")-7-cui_text_width("EXIT",22);
+        cui_hint(CUI(c),x,456,"SELECT+START","EXIT",22);
+    }
 }
 static void panel_heading(Canvas *c,int x,const char *s) {
     char fit[64];
