@@ -2,29 +2,32 @@
 echo "> randomGamePicker $*"
 sysdir=/mnt/SDCARD/.tmp_update
 
-result=`randomGamePicker $*`
-
-if [ $? -eq 99 ]; then
-    infoPanel --title "Random Game" --message "No games found\n \nThere are no games to pick from." --auto
-    exit 1
-fi
-
 get_info_value() {
     echo "$1" | grep "$2\b" | awk '{split($0,a,"="); print a[2]}'
 }
 
-echo "$result"
+# The game on a card: its picture, console and name; A plays it, X picks
+# another one, B cancels (Amiga500)
+while :; do
+    result=`randomGamePicker $*`
 
-emuname=`get_info_value "$result" emu`
-label=`get_info_value "$result" label`
-rompath=`get_info_value "$result" path`
-imgpath=`get_info_value "$result" img`
-launchpath=`get_info_value "$result" launch`
+    if [ $? -eq 99 ]; then
+        infoPanel --title "Random Game" --message "No games found\n \nThere are no games to pick from." --auto
+        exit 1
+    fi
 
-infoPanel -t "Random Game" -i "$imgpath" -m "$(echo "$label" | fold -s -w 35)\n \n$emuname"
-retcode=$?
+    echo "$result"
 
-echo "retcode: $retcode"
+    emuname=`get_info_value "$result" emu`
+    label=`get_info_value "$result" label`
+    rompath=`get_info_value "$result" path`
+    imgpath=`get_info_value "$result" img`
+    launchpath=`get_info_value "$result" launch`
+
+    infoPanel -t "Random Game" -i "$imgpath" -m "$emuname\n$label" --card --a-label PLAY --x-label ANOTHER
+    retcode=$?
+    [ $retcode -eq 2 ] || break
+done
 
 if [ $retcode -ne 0 ]; then
     echo "canceling random game..."

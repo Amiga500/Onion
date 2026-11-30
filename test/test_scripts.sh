@@ -6718,6 +6718,13 @@ check "A 0, X 2, B 255" sh -c "grep -q '#define CARD_EXIT_A 0' '$IP/card.h' && g
 check "header, panel, footer" sh -c "grep -q 'theme_renderHeader(screen, title, false)' '$IP/card.h' && grep -q 'ui_fillRoundRect(screen, panel' '$IP/card.h' && grep -q 'theme_renderStandardHintX(screen, a_label' '$IP/card.h'"
 end
 
+# Random Game on infoPanel's card, X picks another game (Amiga500)
+begin random_game_card
+RS="$ROOT/static/packages/App/Random Game/App/RandomGamePicker/random.sh"
+check "the card, A PLAY, X ANOTHER" grep -q 'infoPanel -t "Random Game" -i "$imgpath" -m "$emuname\\n$label" --card --a-label PLAY --x-label ANOTHER' "$RS"
+check "X (2) picks again" grep -q '\[ $retcode -eq 2 \] || break' "$RS"
+end
+
 begin prompt_follows_the_note_box_setting
 check "prompt reads Tweaks' setting" grep -q 'theme_listSetNoteBox(!config_flag_get(".tweaksNoteBoxOff"));' "$ROOT/src/prompt/prompt.c"
 check "the same flag as Tweaks" grep -q 'theme_listSetNoteBox(!config_flag_get(".tweaksNoteBoxOff"));' "$ROOT/src/tweaks/tweaks.c"
