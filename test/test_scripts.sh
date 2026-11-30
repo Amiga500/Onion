@@ -6646,6 +6646,11 @@ check "the SELECT pill in Kids Mode's hints" sh -c "sed -n '/^static int renderF
 check "the timer in the header's pill" sh -c "sed -n '/^static void renderMenu/,/^}/p' '$VUI' | grep -q 'ui_fillRoundRect(screen, pill'"
 end
 
+# Kids Mode's Controls & tips: "< > PAGE" in the footer (Amiga500)
+begin kids_help_page_hint
+check "LEFT/RIGHT shown" sh -c "sed -n '/^static void renderHelp/,/^}/p' '$ROOT/src/kidsMode/videoui.c' | grep -q 'theme_renderStandardHintNav(screen, \"OK\", \"BACK\", \"PAGE\")'"
+end
+
 begin prompt_follows_the_note_box_setting
 check "prompt reads Tweaks' setting" grep -q 'theme_listSetNoteBox(!config_flag_get(".tweaksNoteBoxOff"));' "$ROOT/src/prompt/prompt.c"
 check "the same flag as Tweaks" grep -q 'theme_listSetNoteBox(!config_flag_get(".tweaksNoteBoxOff"));' "$ROOT/src/tweaks/tweaks.c"

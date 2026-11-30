@@ -3727,7 +3727,9 @@ static void renderHelp(int page)
     }
 
     theme_renderFooter(screen);
-    theme_renderStandardHint(screen, "OK", "BACK");
+    // "< > PAGE" as the Info panel's pages: nothing said LEFT/RIGHT turns
+    // them (Amiga500)
+    theme_renderStandardHintNav(screen, "OK", "BACK", "PAGE");
     theme_renderFooterStatus(screen, page + 1, HELP_PAGES);
 }
 
