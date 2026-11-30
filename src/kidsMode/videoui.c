@@ -3053,6 +3053,14 @@ static int renderFooterHints(const FooterHint *hints, int count)
 static SDL_Surface *icon_x_plain = NULL;
 static bool icon_x_plain_checked = false;
 
+// SELECT INFO in the footer: on a row with a note, unless Tweaks > Look and
+// feel > SELECT INFO in the footer is off (config/.tweaksInfoHintOff, as
+// Tweaks and the GLO prompt). SELECT opens the note either way.
+static bool footerShowsInfo(List *list)
+{
+    return list_hasInfoNote(list) && !config_flag_get(".tweaksInfoHintOff");
+}
+
 static SDL_Surface *footerIconX(void)
 {
     SDL_Surface *icon = resource_getSurface(BUTTON_X);
@@ -3513,7 +3521,7 @@ static void renderMenu(List *list, int remaining)
                           {resource_getSurface(BUTTON_B), "BACK"},
                           {footerIconX(), "HELP"},
                           {NULL, "INFO", true}};
-    renderFooterHints(hints, list_hasInfoNote(list) ? 4 : 3);
+    renderFooterHints(hints, footerShowsInfo(list) ? 4 : 3);
 
     // The timer in the header, a status pill left of the battery, as
     // Activity Tracker's total and SD Card Doctor's MOUNTED RW: in the
@@ -3552,7 +3560,7 @@ static void renderSettingsList(List *list, const char *title)
     // SELECT INFO whenever the option has a note, as in Tweaks (4.5.1,
     // Amiga500).
     theme_renderStandardHintSelect(screen, "OK", "BACK",
-                                   list_hasInfoNote(list) ? "INFO" : NULL);
+                                   footerShowsInfo(list) ? "INFO" : NULL);
     theme_renderFooterStatus(screen, list->active_pos + 1, list->item_count);
 }
 
@@ -3897,7 +3905,7 @@ static void renderPickProfile(List *list)
                           {resource_getSurface(BUTTON_B), "CANCEL"},
                           {footerIconX(), "HELP"},
                           {NULL, "INFO", true}};
-    renderFooterHints(hints, list_hasInfoNote(list) ? 4 : 3);
+    renderFooterHints(hints, footerShowsInfo(list) ? 4 : 3);
 }
 
 // Before Kids Mode starts (Veuks): how to get out of it again. The PIN

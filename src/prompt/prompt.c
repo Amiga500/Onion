@@ -364,8 +364,10 @@ int main(int argc, char *argv[])
             // SELECT INFO in the footer whenever the selected option has a
             // note, as in Tweaks: Game options (GLO) and the other prompts
             // opened the note with SELECT without saying so (4.5.1,
-            // Amiga500).
-            int info_now = list_hasInfoNote(&list) ? 1 : 0;
+            // Amiga500). Not with Tweaks > Look and feel > SELECT INFO in
+            // the footer off, which only Tweaks followed.
+            int info_now = list_hasInfoNote(&list) &&
+                           !config_flag_get(".tweaksInfoHintOff");
             if (info_now != footer_info_shown)
                 footer_changed = true;
 

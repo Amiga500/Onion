@@ -6638,7 +6638,7 @@ end
 # pill, where it no longer runs into the hints (Amiga500)
 begin kids_menu_select_info_timer_in_header
 VUI="$ROOT/src/kidsMode/videoui.c"
-check "SELECT INFO when the row has a note" sh -c "sed -n '/^static void renderMenu/,/^}/p' '$VUI' | grep -q 'renderFooterHints(hints, list_hasInfoNote(list) ? 4 : 3)'"
+check "SELECT INFO when the row has a note" sh -c "sed -n '/^static void renderMenu/,/^}/p' '$VUI' | grep -q 'renderFooterHints(hints, footerShowsInfo(list) ? 4 : 3)'"
 check "the SELECT pill in Kids Mode's hints" sh -c "sed -n '/^static int renderFooterHints/,/^}/p' '$VUI' | grep -q '_footer_drawSelect'"
 check "the timer in the header's pill" sh -c "sed -n '/^static void renderMenu/,/^}/p' '$VUI' | grep -q 'ui_fillRoundRect(screen, pill'"
 end
@@ -6669,7 +6669,7 @@ begin kids_start_notes
 VUI="$ROOT/src/kidsMode/videoui.c"
 check "no row without a note" sh -c "! grep -q 'list_addItem(&profile_list' '$VUI'"
 check "SELECT opens it" grep -q 'info_return = SCREEN_PICKPROFILE;' "$VUI"
-check "SELECT INFO in its footer" sh -c "sed -n '/^static void renderPickProfile/,/^}/p' '$VUI' | grep -q 'renderFooterHints(hints, list_hasInfoNote(list) ? 4 : 3)'"
+check "SELECT INFO in its footer" sh -c "sed -n '/^static void renderPickProfile/,/^}/p' '$VUI' | grep -q 'renderFooterHints(hints, footerShowsInfo(list) ? 4 : 3)'"
 end
 
 # Kids Mode's Visible media folders, Carousel settings and Other options
@@ -7061,6 +7061,12 @@ check "a switch, from the flag" sh -c "grep -A4 '\.label = \"SELECT INFO in the 
 check "before Notes under the list" sh -c "[ \$(grep -n '\"SELECT INFO in the footer\"' '$M' | cut -d: -f1) -lt \$(grep -n '\"Notes under the list\"' '$M' | cut -d: -f1) ]"
 check "the switch writes the flag and draws the footer again" sh -c "sed -n '/^void action_setInfoHint/,/^}/p' '$ROOT/src/tweaks/actions.h' | grep -q 'config_flag_set(\".tweaksInfoHintOff\", !on);' && sed -n '/^void action_setInfoHint/,/^}/p' '$ROOT/src/tweaks/actions.h' | grep -q 'footer_changed = true;'"
 check "Tweaks follows it" sh -c "grep -A2 'int info_now = list_hasInfoNote(menu_stack\[menu_level\]) &&' '$ROOT/src/tweaks/tweaks.c' | grep -q '!config_flag_get(\".tweaksInfoHintOff\")'"
+# The game menu (GLO) and the other list prompts, and Kids Mode, drew SELECT
+# INFO with the switch off (Amiga500, on the Mini Plus)
+check "prompt (GLO) follows it" sh -c "grep -A1 'int info_now = list_hasInfoNote(&list)' '$ROOT/src/prompt/prompt.c' | grep -q '!config_flag_get(\".tweaksInfoHintOff\")'"
+check "Kids Mode follows it" grep -q 'return list_hasInfoNote(list) && !config_flag_get(".tweaksInfoHintOff");' "$ROOT/src/kidsMode/videoui.c"
+check "Kids Mode: no footer counts the note alone" sh -c "! grep -q 'list_hasInfoNote(list) ? ' '$ROOT/src/kidsMode/videoui.c'"
+check "the note says where it applies" sh -c "grep -A8 '\.label = \"SELECT INFO in the footer\"' '$M' | grep -q 'GLO'"
 end
 
 begin prompt_follows_the_note_box_setting

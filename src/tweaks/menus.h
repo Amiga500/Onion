@@ -743,8 +743,9 @@ void menu_lookAndFeel(void *_)
                                      .value = !config_flag_get(".tweaksInfoHintOff"),
                                      .action = action_setInfoHint},
                                  "SELECT INFO at the bottom on rows\n"
-                                 "with a note. Off: SELECT still\n"
-                                 "opens it.");
+                                 "with a note, here, in the game menu\n"
+                                 "(GLO) and Kids Mode. Off: SELECT\n"
+                                 "still opens it.");
         list_addItemWithInfoNote(&_menu_user_interface,
                                  (ListItem){
                                      .label = "Notes under the list",
