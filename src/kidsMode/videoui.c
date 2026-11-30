@@ -79,6 +79,7 @@
 #include "system/keymap_sw.h"
 #include "theme/background.h"
 #include "theme/theme.h"
+#include "utils/config.h"
 #include "utils/keystate.h"
 #include "utils/log.h"
 #include "utils/msleep.h"
@@ -4185,6 +4186,10 @@ int main(int argc, char *argv[])
     SDL_EnableKeyRepeat(350, 50);
     writeFloorState();
     writePlayerAccent();
+    // Tweaks > Look and feel > Notes under the list: the parent menu and
+    // the other lists follow it, as Tweaks and the prompt do; off, SELECT
+    // shows the note (Amiga500)
+    theme_listSetNoteBox(!config_flag_get(".tweaksNoteBoxOff"));
 
     Screen active_screen = SCREEN_CAROUSEL;
     int remaining = -1;

@@ -6624,6 +6624,11 @@ check "the glyph's metrics" sh -c "sed -n '/^static int pinInkOffset/,/^}/p' '$V
 check "the digit drawn by them" sh -c "sed -n '/^static void renderPin/,/^}/p' '$VUI' | grep -q 'box_cy - pinInkOffset('"
 end
 
+# Kids Mode's lists follow Tweaks' "Notes under the list" (Amiga500)
+begin kids_mode_follows_the_note_box_setting
+check "kidui reads Tweaks' setting" grep -q 'theme_listSetNoteBox(!config_flag_get(".tweaksNoteBoxOff"));' "$ROOT/src/kidsMode/videoui.c"
+end
+
 begin prompt_follows_the_note_box_setting
 check "prompt reads Tweaks' setting" grep -q 'theme_listSetNoteBox(!config_flag_get(".tweaksNoteBoxOff"));' "$ROOT/src/prompt/prompt.c"
 check "the same flag as Tweaks" grep -q 'theme_listSetNoteBox(!config_flag_get(".tweaksNoteBoxOff"));' "$ROOT/src/tweaks/tweaks.c"
