@@ -4305,32 +4305,48 @@ int main(int argc, char *argv[])
     List *info_list = NULL;
     Screen info_return = SCREEN_MENU;
 
+    // Every row with a note, as in Tweaks (Amiga500)
     List category_list = list_create(5, LIST_SMALL);
-    list_addItem(&category_list,
-                 (ListItem){.label = "Movies",
-                            .item_type = TOGGLE,
-                            .value = show_movies ? 1 : 0,
-                            .action = onMoviesToggle});
-    list_addItem(&category_list,
-                 (ListItem){.label = "Music",
-                            .item_type = TOGGLE,
-                            .value = show_music ? 1 : 0,
-                            .action = onMusicToggle});
-    list_addItem(&category_list,
-                 (ListItem){.label = "Cartoons",
-                            .item_type = TOGGLE,
-                            .value = show_cartoons ? 1 : 0,
-                            .action = onCartoonsToggle});
-    list_addItem(&category_list,
-                 (ListItem){.label = "Series",
-                            .item_type = TOGGLE,
-                            .value = show_series ? 1 : 0,
-                            .action = onSeriesToggle});
-    list_addItem(&category_list,
-                 (ListItem){.label = "Stories",
-                            .item_type = TOGGLE,
-                            .value = show_stories ? 1 : 0,
-                            .action = onStoriesToggle});
+    list_addItemWithInfoNote(&category_list,
+                             (ListItem){.label = "Movies",
+                                        .item_type = TOGGLE,
+                                        .value = show_movies ? 1 : 0,
+                                        .action = onMoviesToggle},
+                             "The Movies folder on the media\n"
+                             "floor: on, the child sees it; off,\n"
+                             "it is hidden. Its files stay.");
+    list_addItemWithInfoNote(&category_list,
+                             (ListItem){.label = "Music",
+                                        .item_type = TOGGLE,
+                                        .value = show_music ? 1 : 0,
+                                        .action = onMusicToggle},
+                             "The Music folder on the media\n"
+                             "floor: on, the child sees it; off,\n"
+                             "it is hidden. Its files stay.");
+    list_addItemWithInfoNote(&category_list,
+                             (ListItem){.label = "Cartoons",
+                                        .item_type = TOGGLE,
+                                        .value = show_cartoons ? 1 : 0,
+                                        .action = onCartoonsToggle},
+                             "The Cartoons folder on the media\n"
+                             "floor: on, the child sees it; off,\n"
+                             "it is hidden. Its files stay.");
+    list_addItemWithInfoNote(&category_list,
+                             (ListItem){.label = "Series",
+                                        .item_type = TOGGLE,
+                                        .value = show_series ? 1 : 0,
+                                        .action = onSeriesToggle},
+                             "The Series folder on the media\n"
+                             "floor: on, the child sees it; off,\n"
+                             "it is hidden. Its files stay.");
+    list_addItemWithInfoNote(&category_list,
+                             (ListItem){.label = "Stories",
+                                        .item_type = TOGGLE,
+                                        .value = show_stories ? 1 : 0,
+                                        .action = onStoriesToggle},
+                             "The Stories folder on the media\n"
+                             "floor: on, the child sees it; off,\n"
+                             "it is hidden. Its files stay.");
 
     List profile_list = list_create(2, LIST_SMALL);
     list_addItem(&profile_list,
@@ -4879,6 +4895,14 @@ int main(int argc, char *argv[])
             }
             else if (active_screen == SCREEN_CATEGORIES) {
                 switch (changed_key) {
+                case SW_BTN_SELECT:
+                    if (list_hasInfoNote(&category_list)) {
+                        info_list = &category_list;
+                        info_return = SCREEN_CATEGORIES;
+                        active_screen = SCREEN_INFO;
+                        dirty = true;
+                    }
+                    break;
                 case SW_BTN_UP:
                     list_keyUp(&category_list, false);
                     dirty = true;
@@ -5128,6 +5152,8 @@ int main(int argc, char *argv[])
                                        "Carousel settings");
                 else if (info_return == SCREEN_OTHER_OPTIONS)
                     renderSettingsList(&other_options_list, "Other options");
+                else if (info_return == SCREEN_CATEGORIES)
+                    renderSettingsList(&category_list, "Visible media folders");
                 else
                     renderMenu(&menu_list, menu_remaining);
                 if (info_list != NULL && list_currentItem(info_list) != NULL)

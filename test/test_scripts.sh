@@ -6657,6 +6657,15 @@ begin infopanel_auto_no_empty_footer
 check "the footer only waiting for a button or with pages" grep -q '(wait_confirm || g_images_paths_count > 1)) {' "$ROOT/src/infoPanel/infoPanel.c"
 end
 
+# Kids Mode's Visible media folders: every row with a note, SELECT opens
+# it (Amiga500)
+begin kids_media_folders_notes
+VUI="$ROOT/src/kidsMode/videoui.c"
+check "no row without a note" sh -c "! grep -q 'list_addItem(&category_list' '$VUI'"
+check "SELECT opens it" grep -q 'info_return = SCREEN_CATEGORIES;' "$VUI"
+check "the list under the note" grep -q 'renderSettingsList(&category_list, "Visible media folders");' "$VUI"
+end
+
 begin prompt_follows_the_note_box_setting
 check "prompt reads Tweaks' setting" grep -q 'theme_listSetNoteBox(!config_flag_get(".tweaksNoteBoxOff"));' "$ROOT/src/prompt/prompt.c"
 check "the same flag as Tweaks" grep -q 'theme_listSetNoteBox(!config_flag_get(".tweaksNoteBoxOff"));' "$ROOT/src/tweaks/tweaks.c"
