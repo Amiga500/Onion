@@ -1100,7 +1100,7 @@ void menu_tools(void *_)
                                  "save file for the whole game.");
         list_addItemWithInfoNote(&_menu_tools,
                                  (ListItem){
-                                     .label = "Make game list for short-name roms",
+                                     .label = "Make game list for short-name ROMs",
                                      .action = tool_buildShortRomGameList},
                                  "For arcade games with short file names\n"
                                  "(e.g. sf2.zip): shows their real names\n"
@@ -1111,8 +1111,8 @@ void menu_tools(void *_)
                                      .label = "Make miyoogamelist with digest names",
                                      .action = tool_generateMiyoogamelists},
                                  "Use this tool to clean your game names\n"
-                                 "without having to rename the rom files\n"
-                                 "(removes parens, rankings, and much more).\n"
+                                 "without having to rename the ROM files\n"
+                                 "(removes brackets, rankings, and much more).\n"
                                  "This generates a 'miyoogamelist.xml' file\n"
                                  "which comes with some limitations, such\n"
                                  "as no subfolder support.");

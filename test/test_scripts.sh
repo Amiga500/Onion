@@ -6607,6 +6607,7 @@ check "no ADDITIONNAL (Ports)" sh -c "! grep -rq 'ADDITIONNAL' '$ROOT/static' '$
 # ScummVM wrote it so; Tweaks, Easy Netplay, Battery Monitor and SD Card
 # Doctor "Cancelled")
 check "Canceled on screen" sh -c "! grep -rn -i '\"[^\"]*cancelled[^\"]*\"' '$ROOT/src' '$ROOT/static' --include=*.c --include=*.h --include=*.sh | grep -v -e 'LOG(' -e printf_debug | grep -q ."
+check "ROMs in Tweaks' tools, brackets for parens" sh -c "grep -q 'short-name ROMs\",' '$ROOT/src/tweaks/menus.h' && grep -q 'rename the ROM files' '$ROOT/src/tweaks/menus.h' && grep -q '(removes brackets, rankings' '$ROOT/src/tweaks/menus.h'"
 end
 
 # Battery Monitor's texts were 15 and 12 px, and the graph's names and
