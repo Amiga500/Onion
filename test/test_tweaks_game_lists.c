@@ -1145,6 +1145,46 @@ TEST(console_view_greys_out_unused_options)
     console_view_menus_free();
 }
 
+/* Carousel look > Console size: the selected console's size (carousel
+ * "scale", Open MainUI 50-100 %), 100 % without the key. zazzagone found
+ * the consoles nicer at 50 % (4.5.1 beta 9). */
+TEST(console_size_option)
+{
+    reset_dir();
+    console_view_menus_build();
+    menu_level = 0;
+    list_free(&_menu_carousel_look);
+    _menu_carousel_look._created = false;
+    menu_carouselLook(NULL);
+    menu_level = 0;
+
+    ListItem *item = menu_item(&_menu_carousel_look, "Console size");
+    ASSERT_TRUE(item != NULL);
+    ASSERT_EQ(item->item_type, MULTIVALUE);
+    ASSERT_EQ(item->value_max, 3);
+    ASSERT_STREQ(item->value_labels[0], "Full");
+    ASSERT_STREQ(item->value_labels[3], "50%");
+    ASSERT_EQ(item->value, 0);
+
+    char text[512];
+    item->value = 3;
+    item->action(item);
+    ASSERT_EQ(consoleview_option(CONSOLEVIEW_SIZE), 3);
+    read_file(CONSOLEVIEW_CONFIG_PATH, text, sizeof(text));
+    ASSERT_TRUE(strstr(text, "\"scale\":\t0.5") != NULL);
+    item->value = 1;
+    item->action(item);
+    read_file(CONSOLEVIEW_CONFIG_PATH, text, sizeof(text));
+    ASSERT_TRUE(strstr(text, "\"scale\":\t0.85") != NULL);
+    item->value = 0;
+    item->action(item);
+    ASSERT_TRUE(access(CONSOLEVIEW_CONFIG_PATH, F_OK) != 0);
+
+    list_free(&_menu_carousel_look);
+    _menu_carousel_look._created = false;
+    console_view_menus_free();
+}
+
 /* Game count, Wrap around, List: folder icons, Console names and VSync are
  * switches: on is the option's default (no key), off writes false. */
 TEST(console_view_on_off_switches)
@@ -1947,6 +1987,7 @@ int main(void)
     RUN_TEST(game_info_and_saved_games_menus);
     RUN_TEST(glo_entries_in_list_menus);
     RUN_TEST(console_view_on_off_switches);
+    RUN_TEST(console_size_option);
     RUN_TEST(game_lists_options_follow_what_they_depend_on);
     RUN_TEST(options_follow_the_option_they_need);
     RUN_TEST(greyed_out_options_in_other_menus);

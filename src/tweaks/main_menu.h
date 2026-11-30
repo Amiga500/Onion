@@ -1066,7 +1066,7 @@ static bool consoleview_store_layout(int screen, int layout)
  * written as a boolean ("true", "false"), a number, or else a string. A key
  * whose value Tweaks doesn't offer shows as the first one and is kept until
  * the option is changed; a section left empty is removed. */
-#define CONSOLEVIEW_OPTION_COUNT 17
+#define CONSOLEVIEW_OPTION_COUNT 18
 #define CONSOLEVIEW_COUNT 0
 #define CONSOLEVIEW_LABELS 1
 #define CONSOLEVIEW_SELECTION 2
@@ -1084,6 +1084,7 @@ static bool consoleview_store_layout(int screen, int layout)
 #define CONSOLEVIEW_GRID_NAV 14
 #define CONSOLEVIEW_FOLDER_ICON 15
 #define CONSOLEVIEW_MENU 16
+#define CONSOLEVIEW_SIZE 17
 
 typedef struct {
     const char *sections[2]; // NULL: the root
@@ -1111,6 +1112,7 @@ static const ConsoleViewOption consoleview_options[CONSOLEVIEW_OPTION_COUNT] = {
     {{"grid"}, 1, "navigation", 2, {NULL, "stock"}},
     {{"list"}, 1, "folder_icon", 2, {NULL, "false"}},
     {{NULL}, 1, "menu", 4, {NULL, "[\"refresh_all\"]", "[\"refresh\"]", "[]"}},
+    {{"carousel"}, 1, "scale", 4, {NULL, "0.85", "0.7", "0.5"}},
 };
 
 static cJSON *consoleview_value_json(const char *text)
@@ -1542,7 +1544,7 @@ void menu_carouselLook(void *_)
 {
     (void)_;
     if (!_menu_carousel_look._created) {
-        _menu_carousel_look = list_createWithTitle(6, LIST_SMALL, "Carousel look");
+        _menu_carousel_look = list_createWithTitle(7, LIST_SMALL, "Carousel look");
         list_addItemWithInfoNote(
             &_menu_carousel_look,
             (ListItem){
@@ -1591,6 +1593,19 @@ void menu_carouselLook(void *_)
             "How the consoles beside the selected one\n"
             "look: Clear, Dimmed (50%, the default)\n"
             "or Faint (30%).");
+        list_addItemWithInfoNote(
+            &_menu_carousel_look,
+            (ListItem){
+                .label = "Console size",
+                .item_type = MULTIVALUE,
+                .value_max = 3,
+                .value_labels = {"Full", "85%", "70%", "50%"},
+                .value = consoleview_option(CONSOLEVIEW_SIZE),
+                .action_id = CONSOLEVIEW_SIZE,
+                .action = consoleview_action_option},
+            "Size of the selected console's picture.\n"
+            "Full is the default; the consoles beside\n"
+            "it follow (Nearby consoles size).");
         list_addItemWithInfoNote(
             &_menu_carousel_look,
             (ListItem){
