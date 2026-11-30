@@ -6651,6 +6651,12 @@ begin kids_help_page_hint
 check "LEFT/RIGHT shown" sh -c "sed -n '/^static void renderHelp/,/^}/p' '$ROOT/src/kidsMode/videoui.c' | grep -q 'theme_renderStandardHintNav(screen, \"OK\", \"BACK\", \"PAGE\")'"
 end
 
+# infoPanel --auto with one page draws no footer: no button to press,
+# only an empty grey bar (Amiga500)
+begin infopanel_auto_no_empty_footer
+check "the footer only waiting for a button or with pages" grep -q '(wait_confirm || g_images_paths_count > 1)) {' "$ROOT/src/infoPanel/infoPanel.c"
+end
+
 begin prompt_follows_the_note_box_setting
 check "prompt reads Tweaks' setting" grep -q 'theme_listSetNoteBox(!config_flag_get(".tweaksNoteBoxOff"));' "$ROOT/src/prompt/prompt.c"
 check "the same flag as Tweaks" grep -q 'theme_listSetNoteBox(!config_flag_get(".tweaksNoteBoxOff"));' "$ROOT/src/tweaks/tweaks.c"

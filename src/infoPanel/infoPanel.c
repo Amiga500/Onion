@@ -423,7 +423,12 @@ int main(int argc, char *argv[])
                         }
                     }
 
-                    if (footer_changed && !no_footer) {
+                    // --auto with one page: no button to press, so no
+                    // button bar, as --persistent ("Unlocked! Returning to
+                    // RedOnion." of Kids Mode was over an empty grey bar,
+                    // Amiga500). Several pages keep it for their number.
+                    if (footer_changed && !no_footer &&
+                        (wait_confirm || g_images_paths_count > 1)) {
                         theme_renderFooter(screen);
 
                         const char *a_btn_text = lang_get(LANG_NEXT, LANG_FALLBACK_NEXT);
