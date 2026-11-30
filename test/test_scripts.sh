@@ -6666,6 +6666,15 @@ check "SELECT opens it" grep -q 'info_return = SCREEN_CATEGORIES;' "$VUI"
 check "the list under the note" grep -q 'renderSettingsList(&category_list, "Visible media folders");' "$VUI"
 end
 
+# Start Kids Mode: Profile and Play timer with a note, SELECT INFO in the
+# footer (Amiga500)
+begin kids_start_notes
+VUI="$ROOT/src/kidsMode/videoui.c"
+check "no row without a note" sh -c "! grep -q 'list_addItem(&profile_list' '$VUI'"
+check "SELECT opens it" grep -q 'info_return = SCREEN_PICKPROFILE;' "$VUI"
+check "SELECT INFO in its footer" sh -c "sed -n '/^static void renderPickProfile/,/^}/p' '$VUI' | grep -q 'renderFooterHints(hints, list_hasInfoNote(list) ? 4 : 3)'"
+end
+
 begin prompt_follows_the_note_box_setting
 check "prompt reads Tweaks' setting" grep -q 'theme_listSetNoteBox(!config_flag_get(".tweaksNoteBoxOff"));' "$ROOT/src/prompt/prompt.c"
 check "the same flag as Tweaks" grep -q 'theme_listSetNoteBox(!config_flag_get(".tweaksNoteBoxOff"));' "$ROOT/src/tweaks/tweaks.c"

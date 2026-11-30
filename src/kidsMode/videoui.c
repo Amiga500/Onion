@@ -3895,8 +3895,9 @@ static void renderPickProfile(List *list)
     theme_renderFooter(screen);
     FooterHint hints[] = {{resource_getSurface(BUTTON_A), "START"},
                           {resource_getSurface(BUTTON_B), "CANCEL"},
-                          {footerIconX(), "HELP"}};
-    renderFooterHints(hints, 3);
+                          {footerIconX(), "HELP"},
+                          {NULL, "INFO", true}};
+    renderFooterHints(hints, list_hasInfoNote(list) ? 4 : 3);
 }
 
 // Before Kids Mode starts (Veuks): how to get out of it again. The PIN
@@ -4348,21 +4349,28 @@ int main(int argc, char *argv[])
                              "floor: on, the child sees it; off,\n"
                              "it is hidden. Its files stay.");
 
+    // Start Kids Mode: every row with a note, as in Tweaks (Amiga500)
     List profile_list = list_create(2, LIST_SMALL);
-    list_addItem(&profile_list,
-                 (ListItem){.label = "Profile",
-                            .item_type = MULTIVALUE,
-                            .value_min = main_profile_available ? 0 : 1,
-                            .value_max = guest_profile_available ? 1 : 0,
-                            .value = strcmp(current_profile, "Guest") == 0 ? 1 : 0,
-                            .value_formatter = formatProfile});
-    list_addItem(&profile_list,
-                 (ListItem){.label = "Play timer",
-                            .item_type = MULTIVALUE,
-                            .value_min = 0,
-                            .value_max = TIMER_MAX / TIMER_STEP,
-                            .value = 0,
-                            .value_formatter = formatSessionTimer});
+    list_addItemWithInfoNote(&profile_list,
+                             (ListItem){.label = "Profile",
+                                        .item_type = MULTIVALUE,
+                                        .value_min = main_profile_available ? 0 : 1,
+                                        .value_max = guest_profile_available ? 1 : 0,
+                                        .value = strcmp(current_profile, "Guest") == 0 ? 1 : 0,
+                                        .value_formatter = formatProfile},
+                             "Whose games and saves Kids Mode\n"
+                             "uses: the Main profile's or the\n"
+                             "Guest profile's.");
+    list_addItemWithInfoNote(&profile_list,
+                             (ListItem){.label = "Play timer",
+                                        .item_type = MULTIVALUE,
+                                        .value_min = 0,
+                                        .value_max = TIMER_MAX / TIMER_STEP,
+                                        .value = 0,
+                                        .value_formatter = formatSessionTimer},
+                             "How long the child can play in\n"
+                             "this session. OFF: no limit. The\n"
+                             "parent menu can add time later.");
 
     if (set_pin_mode) {
         active_screen = SCREEN_PIN;
@@ -4652,6 +4660,14 @@ int main(int argc, char *argv[])
             }
             else if (active_screen == SCREEN_PICKPROFILE) {
                 switch (changed_key) {
+                case SW_BTN_SELECT:
+                    if (list_hasInfoNote(&profile_list)) {
+                        info_list = &profile_list;
+                        info_return = SCREEN_PICKPROFILE;
+                        active_screen = SCREEN_INFO;
+                        dirty = true;
+                    }
+                    break;
                 case SW_BTN_UP:
                     list_keyUp(&profile_list, false);
                     dirty = true;
@@ -5154,6 +5170,8 @@ int main(int argc, char *argv[])
                     renderSettingsList(&other_options_list, "Other options");
                 else if (info_return == SCREEN_CATEGORIES)
                     renderSettingsList(&category_list, "Visible media folders");
+                else if (info_return == SCREEN_PICKPROFILE)
+                    renderPickProfile(&profile_list);
                 else
                     renderMenu(&menu_list, menu_remaining);
                 if (info_list != NULL && list_currentItem(info_list) != NULL)
