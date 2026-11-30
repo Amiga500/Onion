@@ -980,14 +980,30 @@ int read_lid_state(void)
     return (buf[0] == '1') ? 1 : 0; // '1' = open, '0' = closed
 }
 
+// The low battery power-off (lowbat.h): the low battery screen, then the
+// sleep timer's way out. deepsleep() refuses a game without auto save:
+// switched off all the same, the cell is empty.
+static void lowbat_powerOff(void)
+{
+    temp_flag_set(".lowBat", true);
+    showBootScreen("lowBat");
+    sleep(3);
+    deepsleep();
+    if (!shutdown_in_progress())
+        force_shutdown();
+}
+
 // Low battery exit, called every CHECK_SEC (Tweaks > System > "Low
 // battery: save and quit"; lowbat.h, by ksielick). Once the low level is
-// confirmed, a game with auto save is saved and closed and .lowBat set
-// (runtime.sh switches the device off after the game exit). Not on the
-// charger, nor with no reading (low_battery.h), and only with a game in
-// front: system_state is otherwise refreshed only on a state change, so
-// it is read again here. A .lowBat left behind is removed.
+// confirmed, what happens depends on what is in front (lowbat_action):
+// the menus switch off, a game with auto save is saved and closed and
+// .lowBat set (runtime.sh switches the device off after the game exit),
+// an app gets .lowBat, and anywhere still low after LOWBAT_GRACE_CHECKS
+// switches off. Not on the charger, nor with no reading (low_battery.h).
+// system_state is otherwise refreshed only on a state change, so it is
+// read again here. A .lowBat left behind is removed.
 static LowBatState lowbat_state;
+static int lowbat_confirmed; // LOWBAT_CONFIRMED results in a row
 
 static void lowBattery_check(void)
 {
@@ -1011,15 +1027,28 @@ static void lowBattery_check(void)
 
     LowBatResult result = lowbat_check(&lowbat_state, exit_at > 0, level >= 0, low, millivolts, charging);
     if (result == LOWBAT_CONFIRMED) {
+        lowbat_confirmed++;
         system_state_update();
-        if (lowBattery_inGame(system_state) && check_autosave()) {
+        switch (lowbat_action(lowbat_confirmed, lowBattery_where(system_state), check_autosave())) {
+        case LOWBAT_ACT_POWER_OFF:
+            lowbat_powerOff();
+            break;
+        case LOWBAT_ACT_CLOSE_GAME:
             temp_flag_set(".lowBat", true);
             screenshot_system();
             terminate_retroarch();
             terminate_drastic();
+            break;
+        case LOWBAT_ACT_FLAG:
+            temp_flag_set(".lowBat", true);
+            break;
+        case LOWBAT_ACT_NONE:
+            break;
         }
         return;
     }
+    if (result != LOWBAT_UNKNOWN)
+        lowbat_confirmed = 0;
     if (flagged && lowBattery_flagStale(level, exit_at, charging))
         temp_flag_set(".lowBat", false);
 }
