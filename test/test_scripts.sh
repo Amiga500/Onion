@@ -6629,6 +6629,14 @@ begin kids_mode_follows_the_note_box_setting
 check "kidui reads Tweaks' setting" grep -q 'theme_listSetNoteBox(!config_flag_get(".tweaksNoteBoxOff"));' "$ROOT/src/kidsMode/videoui.c"
 end
 
+# Kids Mode's screens with no button to show draw no footer: it stood as
+# an empty grey bar (Amiga500)
+begin kids_no_empty_footer
+VUI="$ROOT/src/kidsMode/videoui.c"
+check "No favorite games yet: no footer" sh -c "! sed -n '/^static void renderEmpty/,/^}/p' '$VUI' | grep -q 'theme_renderFooter'"
+check "Time's up: no footer" sh -c "! sed -n '/^static void renderTimesUp/,/^}/p' '$VUI' | grep -q 'theme_renderFooter'"
+end
+
 begin prompt_follows_the_note_box_setting
 check "prompt reads Tweaks' setting" grep -q 'theme_listSetNoteBox(!config_flag_get(".tweaksNoteBoxOff"));' "$ROOT/src/prompt/prompt.c"
 check "the same flag as Tweaks" grep -q 'theme_listSetNoteBox(!config_flag_get(".tweaksNoteBoxOff"));' "$ROOT/src/tweaks/tweaks.c"

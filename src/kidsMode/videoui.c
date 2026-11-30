@@ -3258,7 +3258,8 @@ static void renderEmpty(void)
              cx,
              (int)(g_display.height * 0.58), getFontInfo(),
              theme()->list.color, g_display.width - 40);
-    theme_renderFooter(screen);
+    // No footer: it has no button to show, and stood as an empty grey bar
+    // (Amiga500)
     renderFloorIndicator();
 }
 
@@ -3335,8 +3336,7 @@ static void renderTimesUp(void)
              getFontBigValue(), accentColor(), g_display.width - 40);
     drawText("See you next time.", cx, (int)(g_display.height * 0.55),
              getFontInfo(), COLOR_TIMESUP_GREEN, g_display.width - 40);
-
-    theme_renderFooter(screen);
+    // No footer: no button to show, only an empty grey bar (Amiga500)
 }
 
 static void formatAddMinutes(void *self, char *out_label)
