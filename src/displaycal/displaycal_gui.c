@@ -705,6 +705,29 @@ static void slider_draw(int row,int value){
     disk(knob,y+4,9,selected?ui_dark_accent():px(30,30,32));
     disk(knob,y+4,7,px(245,246,247));
 }
+/* The battery in the header, as the other apps' (canvas_ui.h's
+ * cui_battery): batmon's /tmp/percBat; -1 when there is none (Amiga500) */
+static int battery_level(void){
+    char t[8];
+    long fd=xopen("/tmp/percBat",0,0),n;
+    int v=0,i=0;
+    if(fd<0)return -1;
+    n=xread((int)fd,t,sizeof(t)-1);
+    xclose((int)fd);
+    while(i<n && t[i]>='0' && t[i]<='9'){v=v*10+(t[i]-'0');i++;}
+    return i?(v>100?100:v):-1;
+}
+/* Draws it ending at right; returns where it begins */
+static int battery_draw(int right,int pct){
+    char t[8];int pos=append_num(t,0,pct);
+    t[pos++]='%';t[pos]=0;
+    int tw=ui_text_width(t,0),x=right-tw-10,lvl=18*pct/100;
+    ui_text(right-tw,20,t,0,px(244,244,245));
+    round_fill(x-13,17,13,26,5,px(244,244,245));
+    round_fill(x-11,19,9,22,3,ui_head());
+    if(lvl>2)round_fill(x-9,40-lvl,5,lvl,2,px(244,244,245));
+    return x-13;
+}
 static void channel_card(int row,int selected,int value){
     const int y=95+row*66;
     const u32 fg=px(244,244,245),muted=selected?px(244,244,245):px(220,220,224);
@@ -803,11 +826,14 @@ static void draw(void){
         const char *label=blf?"BLF ON":
             (page==0 && status==-7?"TOO DARK":
              (page_err?(page==0?"RGB ERR":"SDK ERR"):(page_live?"LIVE":"READY")));
-        /* outlined in its colour, as the status chips of the other apps */
+        /* outlined in its colour, as the status chips of the other apps,
+         * left of the battery */
+        int pct=battery_level(),right=(int)W-16;
+        if(pct>=0){battery_draw(right,pct);right-=ui_text_width("100%",0)+36;}
         int cw=ui_text_width(label,0)+24;
-        round_fill((int)W-16-cw,18,cw,24,12,ink);
-        round_fill((int)W-16-cw+2,20,cw-4,20,10,ui_head());
-        ui_text_center((int)W-16-cw,cw,19,label,0,ink);
+        round_fill(right-cw,18,cw,24,12,ink);
+        round_fill(right-cw+2,20,cw-4,20,10,ui_head());
+        ui_text_center(right-cw,cw,19,label,0,ink);
     }
     {
         /* Pages as tabs; A switches them. */

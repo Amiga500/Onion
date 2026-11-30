@@ -6775,6 +6775,14 @@ begin displaycal_letters_on_accent
 check "white when selected" grep -q 'ui_text(36,y+10,"R",2,selected?fg:px(255,40,40));' "$ROOT/src/displaycal/displaycal_gui.c"
 end
 
+# DisplayCal: the battery in its header, its status chip left of it, as
+# the other apps (Amiga500)
+begin displaycal_header_battery
+DC="$ROOT/src/displaycal/displaycal_gui.c"
+check "reads batmon's level" grep -q 'xopen("/tmp/percBat",0,0)' "$DC"
+check "the chip left of it" grep -q 'if(pct>=0){battery_draw(right,pct);right-=ui_text_width("100%",0)+36;}' "$DC"
+end
+
 begin prompt_follows_the_note_box_setting
 check "prompt reads Tweaks' setting" grep -q 'theme_listSetNoteBox(!config_flag_get(".tweaksNoteBoxOff"));' "$ROOT/src/prompt/prompt.c"
 check "the same flag as Tweaks" grep -q 'theme_listSetNoteBox(!config_flag_get(".tweaksNoteBoxOff"));' "$ROOT/src/tweaks/tweaks.c"
