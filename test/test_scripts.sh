@@ -6683,6 +6683,11 @@ check "media folders: film" grep -q '{"media folders", "film"}' "$H"
 check "carousel and other options: kid" grep -q '{"carousel", "kid"}, {"other options", "kid"}' "$H"
 end
 
+# Kids Mode writes "Off", as Tweaks, not "OFF" (Amiga500)
+begin kids_off_sentence_case
+check "no OFF shown" sh -c "! grep -n '\"OFF\|OFF:' '$ROOT/src/kidsMode/videoui.c'"
+end
+
 begin prompt_follows_the_note_box_setting
 check "prompt reads Tweaks' setting" grep -q 'theme_listSetNoteBox(!config_flag_get(".tweaksNoteBoxOff"));' "$ROOT/src/prompt/prompt.c"
 check "the same flag as Tweaks" grep -q 'theme_listSetNoteBox(!config_flag_get(".tweaksNoteBoxOff"));' "$ROOT/src/tweaks/tweaks.c"

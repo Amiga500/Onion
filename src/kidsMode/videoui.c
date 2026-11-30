@@ -3350,7 +3350,7 @@ static void formatAddMinutes(void *self, char *out_label)
 {
     ListItem *item = (ListItem *)self;
     if (item->value == 0)
-        sprintf(out_label, "OFF");
+        sprintf(out_label, "Off");
     else
         sprintf(out_label, "+%d min", item->value * TIMER_STEP);
 }
@@ -3845,7 +3845,7 @@ static void renderPickTimer(const char *title, int minutes, bool no_off)
     if (minutes > 0)
         snprintf(value, sizeof(value), "%d min", minutes);
     else
-        snprintf(value, sizeof(value), "OFF");
+        snprintf(value, sizeof(value), "Off");
     drawText(value, cx, value_cy, getFontBigValue(), accentColor(), 0);
 
     SDL_Surface *arrow_left = resource_getSurface(LEFT_ARROW);
@@ -3881,7 +3881,7 @@ static void formatSessionTimer(void *self, char *out_label)
 {
     ListItem *item = (ListItem *)self;
     if (item->value == 0)
-        sprintf(out_label, "OFF");
+        sprintf(out_label, "Off");
     else
         sprintf(out_label, "%d min", item->value * TIMER_STEP);
 }
@@ -4233,7 +4233,7 @@ int main(int argc, char *argv[])
                                         .value_formatter = formatAddMinutes},
                              "LEFT/RIGHT picks the minutes, A adds\n"
                              "them to this session.\n"
-                             "OFF: no time limit for the rest\n"
+                             "Off: no time limit for the rest\n"
                              "of the session.");
     list_addItemWithInfoNote(&menu_list,
                              (ListItem){.label = "Carousel settings",
@@ -4280,7 +4280,7 @@ int main(int argc, char *argv[])
                                         .action = onStartReminderToggle},
                              "Before Kids Mode starts, a message\n"
                              "says how to leave it again.\n"
-                             "OFF: Kids Mode starts without it.");
+                             "Off: Kids Mode starts without it.");
 
     List carousel_settings_list = list_create(2, LIST_SMALL);
     list_addItemWithInfoNote(&carousel_settings_list,
@@ -4369,7 +4369,7 @@ int main(int argc, char *argv[])
                                         .value = 0,
                                         .value_formatter = formatSessionTimer},
                              "How long the child can play in\n"
-                             "this session. OFF: no limit. The\n"
+                             "this session. Off: no limit. The\n"
                              "parent menu can add time later.");
 
     if (set_pin_mode) {
