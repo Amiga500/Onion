@@ -97,11 +97,16 @@ static TTF_Font *resource_getFont(FontType type)
 }
 static SDL_Surface *theme_background(void) { return &background; }
 
-/* Text surfaces remember their string. */
+/* Text surfaces remember their string. With ink_select set, "SELECT" also
+ * gets pixels: its letters on rows 12-25 of its 30, lower than the middle,
+ * as in an italic font with more room above the capitals than under them. */
 typedef struct {
     SDL_Surface surface;
     char text[64];
+    SDL_PixelFormat format;
+    Uint32 pixels[60 * 30];
 } TextSurface;
+static bool ink_select = false;
 
 static SDL_Surface *TTF_RenderUTF8_Blended(TTF_Font *font, const char *text, SDL_Color fg)
 {
@@ -111,6 +116,14 @@ static SDL_Surface *TTF_RenderUTF8_Blended(TTF_Font *font, const char *text, SDL
     snprintf(t->text, sizeof(t->text), "%s", text);
     t->surface.w = 10 * (int)strlen(text);
     t->surface.h = 30;
+    if (ink_select && strcmp(text, "SELECT") == 0) {
+        t->format = (SDL_PixelFormat){.Amask = 0xFF000000, .Ashift = 24, .BytesPerPixel = 4, .BitsPerPixel = 32};
+        t->surface.format = &t->format;
+        t->surface.pitch = 60 * 4;
+        t->surface.pixels = t->pixels;
+        for (int y = 12; y <= 25; y++)
+            t->pixels[y * 60 + 30] = 0xFFFFFFFF;
+    }
     return &t->surface;
 }
 
@@ -348,6 +361,34 @@ TEST(select_hint_follows_b)
     ASSERT_NULL(find("[SELECT] INFO"));
 }
 
+/* The word in the SELECT pill is centred on its letters, not on the font's
+ * box: the letters' middle at y 450, as the pill and the A and B buttons
+ * (on the Plus, Silky's italic left "SELECT" 2 px low). Without pixels to
+ * look at, the box as before. */
+static const Blit *pill_word(void)
+{
+    for (int i = 0; i < blit_count; i++)
+        if (blits[i].x == last_pill.x + 8)
+            return &blits[i];
+    return NULL;
+}
+
+TEST(select_word_centred_on_its_letters)
+{
+    ink_select = true;
+    reset(false);
+    theme_renderStandardHintSelect(&screen, "SELECT", "BACK", "INFO");
+    ink_select = false;
+    ASSERT_NOT_NULL(pill_word());
+    /* letters on rows 12-25: their middle (12 + 25 + 1) / 2 = 19 at 450 */
+    ASSERT_EQ(pill_word()->y, 450 - 19);
+
+    reset(false);
+    theme_renderStandardHintSelect(&screen, "SELECT", "BACK", "INFO");
+    ASSERT_NOT_NULL(pill_word());
+    ASSERT_EQ(pill_word()->y, 450 - 15);
+}
+
 /* Info panel pages (Quick Guide): A and B, then "< >" in a 40 px pill and
  * PAGE, where SELECT would be; B A layout: before B. */
 TEST(nav_hint_follows_b)
@@ -467,6 +508,7 @@ int main(void)
     RUN_TEST(x_hint_follows_b);
     RUN_TEST(x_hint_absent);
     RUN_TEST(select_hint_follows_b);
+    RUN_TEST(select_word_centred_on_its_letters);
     RUN_TEST(nav_hint_follows_b);
     RUN_TEST(alt_layout_page_left_b_then_a_right);
     RUN_TEST(alt_layout_without_b_hint);

@@ -153,6 +153,29 @@ static SDL_Surface *_footer_selectWord(void)
     return _cached_select_word;
 }
 
+// Half the height a text is drawn at, measured on its letters: the rows
+// from the first to the last with ink (alpha over half). The font's box
+// puts an italic's capitals low (more room above them than under them);
+// without pixels to read, the box.
+static int _footer_inkMiddle(SDL_Surface *s)
+{
+    if (!s->pixels || !s->format || s->format->BytesPerPixel != 4 || !s->format->Amask)
+        return s->h / 2;
+    int top = -1, bottom = -1;
+    for (int y = 0; y < s->h; y++) {
+        const Uint32 *row = (const Uint32 *)((const Uint8 *)s->pixels + y * s->pitch);
+        for (int x = 0; x < s->w; x++) {
+            if (((row[x] & s->format->Amask) >> s->format->Ashift) > 127) {
+                if (top < 0)
+                    top = y;
+                bottom = y;
+                break;
+            }
+        }
+    }
+    return top < 0 ? s->h / 2 : (top + bottom + 1) / 2;
+}
+
 static int _footer_selectWidth(SDL_Surface *word, SDL_Surface *label)
 {
     return (word ? word->w + 2 * FOOTER_PILL_PAD * g_scale + FOOTER_PILL_GAP * g_scale : 0) +
@@ -166,7 +189,7 @@ static void _footer_drawSelect(SDL_Surface *screen, SDL_Surface *word,
         int h = 28.0 * g_scale;
         SDL_Rect pill = {x, 450.0 * g_scale - h / 2, word->w + 2 * FOOTER_PILL_PAD * g_scale, h};
         FOOTER_FILL_PILL(screen, pill);
-        SDL_Rect word_rect = {x + FOOTER_PILL_PAD * g_scale, 450.0 * g_scale - word->h / 2, 0, 0};
+        SDL_Rect word_rect = {x + FOOTER_PILL_PAD * g_scale, 450.0 * g_scale - _footer_inkMiddle(word), 0, 0};
         SDL_BlitSurface(word, NULL, screen, &word_rect);
         x += pill.w + FOOTER_PILL_GAP * g_scale;
     }
