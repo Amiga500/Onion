@@ -192,7 +192,9 @@ static void device_body(Canvas *c, int n) {
     cui_text(cc,320,140,"MIYOO MINI PLUS",CUI_LABEL_SIZE,CUI_DIM,CUI_CENTER);
     snprintf(tmp,sizeof(tmp),"%02d / 15",n);
     cui_text(cc,320,182,tmp,34,n == 15 ? CUI_GOOD : CUI_WHITE,CUI_CENTER);
-    cui_text(cc,320,212,n == 15 ? "TEST COMPLETE" : "BUTTONS TESTED",CUI_LABEL_SIZE,
+    /* a message, in sentence case; titles and button names stay in capitals
+     * (RedOnion UI guide, Amiga500) */
+    cui_text(cc,320,212,n == 15 ? "Test complete" : "Buttons tested",CUI_LABEL_SIZE,
              n == 15 ? CUI_GOOD : CUI_GREY,CUI_CENTER);
     if (last_button >= 0) {
         snprintf(tmp,sizeof(tmp),"Last: %s",buttons[last_button].label);

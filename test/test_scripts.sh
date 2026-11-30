@@ -6783,6 +6783,11 @@ check "reads batmon's level" grep -q 'xopen("/tmp/percBat",0,0)' "$DC"
 check "the chip left of it" grep -q 'if(pct>=0){battery_draw(right,pct);right-=ui_text_width("100%",0)+36;}' "$DC"
 end
 
+# Button Lab's messages in sentence case; titles and buttons in capitals
+begin buttonlab_sentence_case
+check "Buttons tested / Test complete" grep -q '"Test complete" : "Buttons tested"' "$ROOT/src/buttonlab/buttonlab.c"
+end
+
 begin prompt_follows_the_note_box_setting
 check "prompt reads Tweaks' setting" grep -q 'theme_listSetNoteBox(!config_flag_get(".tweaksNoteBoxOff"));' "$ROOT/src/prompt/prompt.c"
 check "the same flag as Tweaks" grep -q 'theme_listSetNoteBox(!config_flag_get(".tweaksNoteBoxOff"));' "$ROOT/src/tweaks/tweaks.c"
