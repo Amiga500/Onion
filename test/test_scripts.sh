@@ -6836,6 +6836,23 @@ for n in audiotune buttonlab displaycal minicinema mixtape redamp sdcarddoctor; 
 done
 end
 
+# Silky RedOnion's SELECT menus (bg-pop-menu-1..6) rounded at every
+# corner, as the dialogs; only the bottom-right one was (Amiga500)
+begin silky_pop_menu_round_corners
+if command -v python3 > /dev/null 2>&1 && python3 -c 'import PIL' 2> /dev/null; then
+    for n in 1 2 3 4 5 6; do
+        check "bg-pop-menu-$n: four see-through corners" python3 -I -c '
+import sys
+from PIL import Image
+im = Image.open(sys.argv[1]).convert("RGBA"); w, h = im.size
+sys.exit(0 if all(im.getpixel(p)[3] == 0 for p in ((0, 0), (w - 1, 0), (0, h - 1), (w - 1, h - 1))) else 1)
+' "$ROOT/static/build/Themes/Silky RedOnion/skin/bg-pop-menu-$n.png"
+    done
+else
+    skip "silky_pop_menu_round_corners: no python3 with PIL"
+fi
+end
+
 begin prompt_follows_the_note_box_setting
 check "prompt reads Tweaks' setting" grep -q 'theme_listSetNoteBox(!config_flag_get(".tweaksNoteBoxOff"));' "$ROOT/src/prompt/prompt.c"
 check "the same flag as Tweaks" grep -q 'theme_listSetNoteBox(!config_flag_get(".tweaksNoteBoxOff"));' "$ROOT/src/tweaks/tweaks.c"
