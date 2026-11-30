@@ -6788,6 +6788,12 @@ begin buttonlab_sentence_case
 check "Buttons tested / Test complete" grep -q '"Test complete" : "Buttons tested"' "$ROOT/src/buttonlab/buttonlab.c"
 end
 
+# Backup's description short enough for the Apps list, which cut
+# "...restore saves and settings" (Amiga500)
+begin backup_description_fits
+check "Back up saves and settings" grep -q '"description": "Back up saves and settings"' "$ROOT/static/packages/App/Backup (Saves and settings)/App/Backup/config.json"
+end
+
 begin prompt_follows_the_note_box_setting
 check "prompt reads Tweaks' setting" grep -q 'theme_listSetNoteBox(!config_flag_get(".tweaksNoteBoxOff"));' "$ROOT/src/prompt/prompt.c"
 check "the same flag as Tweaks" grep -q 'theme_listSetNoteBox(!config_flag_get(".tweaksNoteBoxOff"));' "$ROOT/src/tweaks/tweaks.c"
