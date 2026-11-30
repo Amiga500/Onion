@@ -6887,6 +6887,18 @@ check "no grey arrows pill" sh -c "! grep -q 'cui_rrect(c, x, cy - 12, 36, 24, 6
 check "accent pill" grep -q 'cui_rrect(c, x, cy - 13, 40, 26, 13, CUI_ACCENT)' "$ROOT/src/clock/main.c"
 end
 
+# Package Manager: B with changes not applied dropped them without a word
+# (the header's "N changes" lost to one key); now it asks, in the box of
+# "Leave without changes?", shared in canvas_ui.h (Amiga500)
+begin pm_b_asks_before_discarding
+KH="$ROOT/src/packageManager/keystateHandler.h"
+PR="$ROOT/src/packageManager/render.h"
+check "B with changes asks first" sh -c "grep -A3 'else if (!\*apply_changes && changesTotal() > 0) {' '$KH' | grep -q 'if (confirmDiscard(keystate))'"
+check "the question says how many, A DISCARD and B KEEP" sh -c "sed -n '/^bool confirmDiscard/,/^}/p' '$PR' | grep -q 'Discard %d changes?' && sed -n '/^bool confirmDiscard/,/^}/p' '$PR' | grep -q '\"KEEP\", \"DISCARD\"'"
+check "the same box as Leave without changes?" sh -c "sed -n '/^bool confirmDoNothing/,/^}/p' '$PR' | grep -q 'pm_confirm(' && sed -n '/^static bool pm_confirm/,/^}/p' '$PR' | grep -q 'cui_confirmBox(&c, title, text, b_label, a_label);'"
+check "the box in canvas_ui.h" grep -q '^static inline void cui_confirmBox(CuiCanvas \*c, const char \*title, const char \*text,' "$ROOT/src/common/theme/render/canvas_ui.h"
+end
+
 begin prompt_follows_the_note_box_setting
 check "prompt reads Tweaks' setting" grep -q 'theme_listSetNoteBox(!config_flag_get(".tweaksNoteBoxOff"));' "$ROOT/src/prompt/prompt.c"
 check "the same flag as Tweaks" grep -q 'theme_listSetNoteBox(!config_flag_get(".tweaksNoteBoxOff"));' "$ROOT/src/tweaks/tweaks.c"

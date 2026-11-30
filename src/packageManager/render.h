@@ -10,6 +10,7 @@
 #include "utils/keystate.h"
 #include "utils/surfaceSetAlpha.h"
 
+#include "./changes.h"
 #include "./globals.h"
 #include "./summary.h"
 
@@ -109,29 +110,14 @@ void showScroller(CuiCanvas *c)
     cui_rrect(c, x, thumb_y, 4, thumb_h, 2, CUI_GREY);
 }
 
-/* The question asked when leaving without any change: a box in the middle,
- * B (stay) already chosen, A leaves. */
-bool confirmDoNothing(KeyState *keystate)
+/* A question over the screen (cui_confirmBox): true when A is pressed and
+ * let go, false for B. */
+static bool pm_confirm(KeyState *keystate, const char *title, const char *text,
+                       const char *b_label, const char *a_label)
 {
     bool quit = false, confirm = false;
     CuiCanvas c = pm_canvas();
-    for (int y = 0; y < 480; y++)
-        for (int x = 0; x < 640; x++)
-            c.px[y * c.pitch + x] = cui_mix(c.px[y * c.pitch + x], 0, 0.6f);
-    int bx = 70, by = 150, bw = 500, bh = 170;
-    cui_rrect(&c, bx, by, bw, bh, 16, CUI_PANEL);
-    cui_text(&c, bx + 24, by + 38, "Leave without changes?", 24, CUI_WHITE, CUI_LEFT);
-    cui_text(&c, bx + 24, by + 74, "Nothing will be installed or removed.", 17, CUI_GREY, CUI_LEFT);
-    int btn_w = (bw - 48 - 12) / 2, btn_y = by + 100;
-    cui_rrect(&c, bx + 24, btn_y, btn_w, 46, 10, CUI_WHITE);
-    cui_rrect(&c, bx + 27, btn_y + 3, btn_w - 6, 40, 8, CUI_TRACK);
-    cui_hint(&c, bx + 24 + btn_w / 2 - 50, btn_y + 23, "B", "STAY", 20);
-    int ax = bx + 24 + btn_w + 12;
-    cui_rrect(&c, ax, btn_y, btn_w, 46, 10, CUI_BAD);
-    cui_rrect(&c, ax + 2, btn_y + 2, btn_w - 4, 42, 9, CUI_PANEL);
-    cui_disc(&c, ax + btn_w / 2 - 38, btn_y + 23, 14, CUI_ACCENT);
-    cui_text(&c, ax + btn_w / 2 - 38, btn_y + 23, "A", 18, CUI_WHITE, CUI_CENTER);
-    cui_text(&c, ax + btn_w / 2 - 17, btn_y + 23, "LEAVE", 20, CUI_BAD, CUI_LEFT);
+    cui_confirmBox(&c, title, text, b_label, a_label);
     SDL_BlitSurface(screen, NULL, video, NULL);
     SDL_Flip(video);
 
@@ -147,6 +133,25 @@ bool confirmDoNothing(KeyState *keystate)
         SDL_Delay(15); // wait for input without spinning
     }
     return confirm;
+}
+
+/* The question asked when leaving without any change: a box in the middle,
+ * B (stay) already chosen, A leaves. */
+bool confirmDoNothing(KeyState *keystate)
+{
+    return pm_confirm(keystate, "Leave without changes?", "Nothing will be installed or removed.",
+                      "STAY", "LEAVE");
+}
+
+/* B with changes not applied yet: they were dropped without a word, the
+ * header's "N changes" lost to one key (Amiga500). Now B asks first; A
+ * drops them and leaves, B stays. */
+bool confirmDiscard(KeyState *keystate)
+{
+    char title[64];
+    int n = changesTotal();
+    snprintf(title, sizeof(title), n == 1 ? "Discard 1 change?" : "Discard %d changes?", n);
+    return pm_confirm(keystate, title, "They won't be installed or removed.", "KEEP", "DISCARD");
 }
 
 /* Tabs under the header: every name, the current one on a pill, an

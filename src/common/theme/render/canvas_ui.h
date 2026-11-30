@@ -423,4 +423,33 @@ static inline void cui_progress(CuiCanvas *c, float x, float y, float w, float h
         cui_rrect(c, x, y, fmaxf(h, w * fraction), h, h / 2, CUI_ACCENT);
 }
 
+/* A question in a box over the darkened screen, as Package Manager's
+ * "Leave without changes?": the title, a line under it, then two buttons,
+ * B (staying, already chosen: framed) and A (the action, in red). The
+ * caller reads the keys: A does the action, B goes back. */
+static inline void cui_confirmBox(CuiCanvas *c, const char *title, const char *text,
+                                  const char *b_label, const char *a_label)
+{
+    for (int y = 0; y < CUI_H; y++)
+        for (int x = 0; x < CUI_W; x++)
+            c->px[y * c->pitch + x] = cui_mix(c->px[y * c->pitch + x], 0, 0.6f);
+    int bx = 70, by = 150, bw = 500, bh = 170;
+    cui_rrect(c, bx, by, bw, bh, 16, CUI_PANEL);
+    cui_text(c, bx + 24, by + 38, title, 24, CUI_WHITE, CUI_LEFT);
+    cui_text(c, bx + 24, by + 74, text, 17, CUI_GREY, CUI_LEFT);
+    int btn_w = (bw - 48 - 12) / 2, btn_y = by + 100;
+    cui_rrect(c, bx + 24, btn_y, btn_w, 46, 10, CUI_WHITE);
+    cui_rrect(c, bx + 27, btn_y + 3, btn_w - 6, 40, 8, CUI_TRACK);
+    int bw_hint = 28 + 7 + cui_text_width(b_label, 20);
+    cui_hint(c, bx + 24 + (btn_w - bw_hint) / 2, btn_y + 23, "B", b_label, 20);
+    int ax = bx + 24 + btn_w + 12;
+    cui_rrect(c, ax, btn_y, btn_w, 46, 10, CUI_BAD);
+    cui_rrect(c, ax + 2, btn_y + 2, btn_w - 4, 42, 9, CUI_PANEL);
+    int aw_hint = 28 + 7 + cui_text_width(a_label, 20);
+    int a_x = ax + (btn_w - aw_hint) / 2;
+    cui_disc(c, a_x + 14, btn_y + 23, 14, CUI_ACCENT);
+    cui_text(c, a_x + 14, btn_y + 23, "A", 18, CUI_WHITE, CUI_CENTER);
+    cui_text(c, a_x + 35, btn_y + 23, a_label, 20, CUI_BAD, CUI_LEFT);
+}
+
 #endif // RENDER_CANVAS_UI_H__

@@ -140,6 +140,11 @@ bool keystateHandler(bool *quit_flag, bool *apply_changes, bool show_confirm, bo
                 else if (confirmDoNothing(keystate))
                     *quit_flag = true;
             }
+            // B with changes not applied: asked first (confirmDiscard)
+            else if (!*apply_changes && changesTotal() > 0) {
+                if (confirmDiscard(keystate))
+                    *quit_flag = true;
+            }
             else
                 *quit_flag = true;
         }
