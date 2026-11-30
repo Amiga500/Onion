@@ -6788,6 +6788,13 @@ begin buttonlab_sentence_case
 check "Buttons tested / Test complete" grep -q '"Test complete" : "Buttons tested"' "$ROOT/src/buttonlab/buttonlab.c"
 end
 
+# DisplayCal's messages under the cards in sentence case (Amiga500)
+begin displaycal_messages_sentence_case
+DC="$ROOT/src/displaycal/displaycal_gui.c"
+check "no message in capitals" sh -c "! grep -qE '\"(BLF ACTIVE|RGB TOO DARK|DISP CSC|RGB PROC|OUTPUT RGB|DISP UNAVAILABLE|SDK FAILED|MAINUI VALUES)' '$DC'"
+check "Output RGB" grep -q '"Output RGB"' "$DC"
+end
+
 # Backup's description short enough for the Apps list, which cut
 # "...restore saves and settings" (Amiga500)
 begin backup_description_fits

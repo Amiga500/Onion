@@ -856,10 +856,12 @@ static void draw(void){
         for(int row=0;row<5;row++)display_card(row,row==sel,dvalue[row]);
     }
     rect(26,377,280,1,ui_track());
-    ui_text(23,381,page==0?(filter_active?"BLF ACTIVE - DISABLE TO TUNE":
-                 (status==-7?"RGB TOO DARK - MIN TOTAL 70":
-                  (status<0?(rgb_csc_missing?"DISP CSC MISSING":"RGB PROC WRITE FAILED"):"OUTPUT RGB"))):
-          (dstatus==-10?"DISP UNAVAILABLE":(dstatus<0?"SDK FAILED - SAVE ONLY":"MAINUI VALUES")),0,muted);
+    /* Messages in sentence case; titles, chips and buttons stay in
+     * capitals (RedOnion UI guide, Amiga500) */
+    ui_text(23,381,page==0?(filter_active?"BLF active - disable to tune":
+                 (status==-7?"RGB too dark - min total 70":
+                  (status<0?(rgb_csc_missing?"Display CSC missing":"RGB proc write failed"):"Output RGB"))):
+          (dstatus==-10?"Display unavailable":(dstatus<0?"SDK failed - save only":"MainUI values")),0,muted);
     p=0; p=append_num(output,p,er);output[p++]=' ';output[p++]='/';output[p++]=' ';
     p=append_num(output,p,eg);output[p++]=' ';output[p++]='/';output[p++]=' ';
     p=append_num(output,p,eb);output[p]=0;
