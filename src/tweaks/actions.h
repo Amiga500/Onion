@@ -221,6 +221,13 @@ void accent_applyPending(bool leaving)
     if (leaving)
         return;
     resources_reloadImages();
+    // the background too: the Theme style changes it (Amiga500)
+    if (resources._background_loaded) {
+        if (resources.background != NULL)
+            SDL_FreeSurface(resources.background);
+        resources.background = NULL;
+        resources._background_loaded = false;
+    }
     ui_resetColors();
     theme_renderHeader_cleanup();
     theme_renderStandardHint_cleanup();
@@ -336,6 +343,20 @@ void action_setAccentColor(void *pt)
     accent_pending = true;
     accent_pending_page = menu_stack[menu_level];
     accent_preview(ACCENT_ORDER[pos]);
+}
+
+// Tweaks > Look and feel > Theme style (Silky RedOnion): 0 Classic (the
+// theme's own pictures), 1 Tinted, 2 Focus. Saved at once, applied with the
+// colour (accent_applyPending): script/accent_color.sh copies the style's
+// background, bars and main menu cards (Amiga500).
+void action_setThemeStyle(void *pt)
+{
+    int value = ((ListItem *)pt)->value;
+    if (value < 0 || value > 2)
+        value = 0;
+    config_setNumber("display/themeStyle", value);
+    accent_pending = true;
+    accent_pending_page = menu_stack[menu_level];
 }
 
 void action_setLaunchScreen(void *pt)

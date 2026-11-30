@@ -6994,6 +6994,20 @@ ac
 check "an unknown style: Classic" test ! -e "$TMP/ov/skin/ic-app-n.png"
 end
 
+# Tweaks > Look and feel > Theme style: Classic, Tinted, Focus, saved in
+# display/themeStyle and applied with the colour; Tweaks draws its new
+# background at once (Amiga500)
+begin tweaks_theme_style
+M="$ROOT/src/tweaks/menus.h"
+A="$ROOT/src/tweaks/actions.h"
+check "the option, after Accent color" sh -c "grep -A40 '\.label = \"Accent color\"' '$M' | grep -q '\.label = \"Theme style\"'"
+check "its three values" grep -q '{"Classic", "Tinted", "Focus"}' "$M"
+check "greyed out with another theme" sh -c "grep -A6 '\.label = \"Theme style\"' '$M' | grep -q 'disabled = !accent_themeIsSilky()'"
+check "saved where accent_color.sh reads it" sh -c "sed -n '/^void action_setThemeStyle/,/^}/p' '$A' | grep -q 'config_setNumber(\"display/themeStyle\"' && grep -q 'config/display/themeStyle' '$ROOT/static/build/.tmp_update/script/accent_color.sh'"
+check "applied with the colour, not at every step" sh -c "sed -n '/^void action_setThemeStyle/,/^}/p' '$A' | grep -q 'accent_pending = true' && ! sed -n '/^void action_setThemeStyle/,/^}/p' '$A' | grep -q 'accent_color.sh'"
+check "the background loaded again once applied" sh -c "sed -n '/^void accent_applyPending/,/^}/p' '$A' | grep -q '_background_loaded = false'"
+end
+
 # Package Manager: B with changes not applied dropped them without a word
 # (the header's "N changes" lost to one key); now it asks, in the box of
 # "Leave without changes?", shared in canvas_ui.h (Amiga500)

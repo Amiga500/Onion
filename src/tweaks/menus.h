@@ -700,7 +700,7 @@ void menu_lookAndFeel(void *_)
     settings.blue_light_state = config_flag_get(".blfOn");
     all_changed = true;
     if (!_menu_user_interface._created) {
-        _menu_user_interface = list_createWithTitle(11, LIST_SMALL, "Look and feel");
+        _menu_user_interface = list_createWithTitle(12, LIST_SMALL, "Look and feel");
         // The accent colour first: the look's most visible choice (4.5.1,
         // Amiga500).
         int accent_color = 0;
@@ -720,6 +720,22 @@ void menu_lookAndFeel(void *_)
                                  "and menu icons, in the menus and the\n"
                                  "RedOnion apps. Silky RedOnion only:\n"
                                  "other themes keep their own colors.");
+        int theme_style = 0;
+        config_get("display/themeStyle", CONFIG_INT, &theme_style);
+        list_addItemWithInfoNote(&_menu_user_interface,
+                                 (ListItem){
+                                     .label = "Theme style",
+                                     .item_type = MULTIVALUE,
+                                     .disabled = !accent_themeIsSilky(),
+                                     .value_max = 2,
+                                     .value_labels = {"Classic", "Tinted", "Focus"},
+                                     .value = theme_style >= 0 && theme_style <= 2 ? theme_style : 0,
+                                     .action = action_setThemeStyle},
+                                 "Background, bars and home cards.\n"
+                                 "Classic: as the theme comes. Tinted:\n"
+                                 "a little of the accent color in the\n"
+                                 "greys. Focus: only the selected card\n"
+                                 "in color. Silky RedOnion only.");
         list_addItemWithInfoNote(&_menu_user_interface,
                                  (ListItem){
                                      .label = "SELECT INFO in the footer",
