@@ -421,7 +421,12 @@ int main(int argc, char *argv[])
             // It was left out when the box under the list showed the note
             // whole, but SELECT opens the window then too (in larger text):
             // the hint came and went from row to row (4.5.1, Amiga500).
-            int info_now = list_hasInfoNote(menu_stack[menu_level]) ? 1 : 0;
+            // Look and feel > SELECT INFO in the footer: off, never shown;
+            // SELECT still opens the note (a tester, zazzagone).
+            int info_now = list_hasInfoNote(menu_stack[menu_level]) &&
+                                   !config_flag_get(".tweaksInfoHintOff")
+                               ? 1
+                               : 0;
             if (info_now != footer_info_shown)
                 footer_changed = true;
 

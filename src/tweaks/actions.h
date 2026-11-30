@@ -355,6 +355,16 @@ void action_setFooterLayout(void *pt)
 
 // Look and feel > Notes under the list: config/.tweaksNoteBoxOff when off
 // (on by default, as since beta 6).
+// Look and feel > SELECT INFO in the footer: on (as before) or off
+// (config/.tweaksInfoHintOff); SELECT opens the note anyway (a tester,
+// zazzagone, asked for it without the note box's repeat).
+void action_setInfoHint(void *pt)
+{
+    bool on = ((ListItem *)pt)->value == 1;
+    config_flag_set(".tweaksInfoHintOff", !on);
+    footer_changed = true;
+}
+
 void action_setNoteBox(void *pt)
 {
     bool on = ((ListItem *)pt)->value == 1;

@@ -6908,6 +6908,17 @@ check "while asking, A leaves and B stays" sh -c "grep -A8 'if (asking) {' '$CM'
 check "the question drawn over the screen" grep -q 'cui_confirmBox(&c, "Discard the new time?"' "$CM"
 end
 
+# Look and feel > SELECT INFO in the footer, a switch before Notes under
+# the list: off, the hint is never shown (config/.tweaksInfoHintOff);
+# SELECT still opens the note (a tester; Amiga500)
+begin tweaks_info_hint_option
+M="$ROOT/src/tweaks/menus.h"
+check "a switch, from the flag" sh -c "grep -A4 '\.label = \"SELECT INFO in the footer\"' '$M' | grep -q 'value = !config_flag_get(\".tweaksInfoHintOff\")'"
+check "before Notes under the list" sh -c "[ \$(grep -n '\"SELECT INFO in the footer\"' '$M' | cut -d: -f1) -lt \$(grep -n '\"Notes under the list\"' '$M' | cut -d: -f1) ]"
+check "the switch writes the flag and draws the footer again" sh -c "sed -n '/^void action_setInfoHint/,/^}/p' '$ROOT/src/tweaks/actions.h' | grep -q 'config_flag_set(\".tweaksInfoHintOff\", !on);' && sed -n '/^void action_setInfoHint/,/^}/p' '$ROOT/src/tweaks/actions.h' | grep -q 'footer_changed = true;'"
+check "Tweaks follows it" sh -c "grep -A2 'int info_now = list_hasInfoNote(menu_stack\[menu_level\]) &&' '$ROOT/src/tweaks/tweaks.c' | grep -q '!config_flag_get(\".tweaksInfoHintOff\")'"
+end
+
 begin prompt_follows_the_note_box_setting
 check "prompt reads Tweaks' setting" grep -q 'theme_listSetNoteBox(!config_flag_get(".tweaksNoteBoxOff"));' "$ROOT/src/prompt/prompt.c"
 check "the same flag as Tweaks" grep -q 'theme_listSetNoteBox(!config_flag_get(".tweaksNoteBoxOff"));' "$ROOT/src/tweaks/tweaks.c"
