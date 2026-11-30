@@ -6801,6 +6801,19 @@ begin backup_description_fits
 check "Back up saves and settings" grep -q '"description": "Back up saves and settings"' "$ROOT/static/packages/App/Backup (Saves and settings)/App/Backup/config.json"
 end
 
+# AudioTune's messages, names and help lines in sentence case; titles,
+# the quick-access tiles' names, chips and buttons in capitals (Amiga500)
+begin audiotune_sentence_case
+AT="$ROOT/src/audiotune/audiotune.c"
+check "test names" grep -q '"Music demo", "Bass 400 Hz", "Mid 1000 Hz", "Treble 4 kHz",' "$AT"
+check "profiles" grep -q '"Flat", "Presence", "Full", "Clear", "Warm", "Bright", "Custom"' "$AT"
+check "EQ bands in Hz, kHz" grep -q '{"250 Hz", "500 Hz", "1 kHz", "4 kHz", "8 kHz"}' "$AT"
+check "On, not ON" sh -c "! grep -q '\"ON\"' '$AT'"
+check "status" grep -q '"Sound system ready"' "$AT"
+check "help line" grep -q '"UP/DOWN: choose    A: open    START: music"' "$AT"
+check "titles kept" sh -c "grep -q '\"AUDIO OUTPUT\"' '$AT' && grep -q '\"QUICK ACCESS\"' '$AT'"
+end
+
 begin prompt_follows_the_note_box_setting
 check "prompt reads Tweaks' setting" grep -q 'theme_listSetNoteBox(!config_flag_get(".tweaksNoteBoxOff"));' "$ROOT/src/prompt/prompt.c"
 check "the same flag as Tweaks" grep -q 'theme_listSetNoteBox(!config_flag_get(".tweaksNoteBoxOff"));' "$ROOT/src/tweaks/tweaks.c"

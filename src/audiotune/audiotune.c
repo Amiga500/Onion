@@ -369,13 +369,13 @@ typedef enum {
     TEST_PINK, TEST_LEFT, TEST_RIGHT, TEST_CENTER, TEST_COUNT
 } TestId;
 static const char *const test_names[TEST_COUNT] = {
-    "MUSIC DEMO", "BASS 400 HZ", "MID 1000 HZ", "TREBLE 4 KHZ",
-    "FREQ SWEEP", "PINK NOISE", "LEFT CHANNEL", "RIGHT CHANNEL", "CENTER SIGNAL"
+    "Music demo", "Bass 400 Hz", "Mid 1000 Hz", "Treble 4 kHz",
+    "Freq sweep", "Pink noise", "Left channel", "Right channel", "Center signal"
 };
 static const char *const test_detail[TEST_COUNT] = {
-    "ORIGINAL SYNTH LOOP", "AUDIBLE BASS - 6 SEC", "MID TONE - 6 SEC",
-    "HIGH TONE - 5 SEC", "180 TO 8000 HZ", "BROADBAND - 10 SEC",
-    "HEADPHONES ONLY", "HEADPHONES ONLY", "DUAL CHANNEL - 5 SEC"
+    "Original synth loop", "Audible bass - 6 sec", "Mid tone - 6 sec",
+    "High tone - 5 sec", "180 to 8000 Hz", "Broadband - 10 sec",
+    "Headphones only", "Headphones only", "Dual channel - 5 sec"
 };
 static const int test_seconds[TEST_COUNT] = {12,6,6,5,8,10,4,4,5};
 
@@ -383,14 +383,14 @@ typedef enum { PROFILE_FLAT, PROFILE_PRESENCE, PROFILE_FULL,
                PROFILE_CLEAR, PROFILE_WARM, PROFILE_BRIGHT,
                PROFILE_CUSTOM, PROFILE_COUNT } Profile;
 static const char *const profile_names[PROFILE_COUNT] = {
-    "FLAT", "PRESENCE", "FULL", "CLEAR", "WARM", "BRIGHT", "CUSTOM"
+    "Flat", "Presence", "Full", "Clear", "Warm", "Bright", "Custom"
 };
 static const char *const profile_info[PROFILE_COUNT] = {
-    "NO TONAL CORRECTION", "CRISP MIDRANGE AND DETAIL", "RICHER, MORE OPEN SOUND",
-    "EMPHASIZED DETAILS", "FULLER, SOFTER SOUND", "EXTRA HIGH END", "YOUR ADJUSTED EQ"
+    "No tonal correction", "Crisp midrange and detail", "Richer, more open sound",
+    "Emphasized details", "Fuller, softer sound", "Extra high end", "Your adjusted EQ"
 };
 /* Built-in profiles and band centers are shared with the native VQE hook. */
-static const char *const eq_labels[EQ_BANDS] = {"250 HZ", "500 HZ", "1 KHZ", "4 KHZ", "8 KHZ"};
+static const char *const eq_labels[EQ_BANDS] = {"250 Hz", "500 Hz", "1 kHz", "4 kHz", "8 kHz"};
 
 typedef struct { float b0,b1,b2,a1,a2,z1,z2; } Biquad;
 typedef struct {
@@ -477,7 +477,7 @@ static bool quit_requested = false;
 static bool exit_chord_armed = false;
 static bool raw_input = false;
 static int input_fd = -1;
-static char audio_error[96] = "AUDIO UNAVAILABLE";
+static char audio_error[96] = "Audio unavailable";
 static bool vqe_test_process=false;
 static bool vqe_restore_requested=false;
 static const char *vqe_status_path;
@@ -825,12 +825,12 @@ static bool audio_is_playing(void) {
 static void audio_initialize(void) {
     SDL_AudioSpec want, got;
     if (getenv("AUDIOTUNE_NO_AUDIO")) {
-        snprintf(audio_error,sizeof(audio_error),"SAFE MODE: NO OSS BRIDGE");
+        snprintf(audio_error,sizeof(audio_error),"Safe mode: no OSS bridge");
         LOG("safe mode: audioserver bridge unavailable; playback disabled");
         return;
     }
     if (SDL_InitSubSystem(SDL_INIT_AUDIO)<0) {
-        snprintf(audio_error,sizeof(audio_error),"SDL AUDIO INIT FAILED");
+        snprintf(audio_error,sizeof(audio_error),"SDL audio init failed");
         LOG("SDL_InitSubSystem(AUDIO): %s",SDL_GetError());
         return;
     }
@@ -848,14 +848,14 @@ static void audio_initialize(void) {
         want.freq=22050; want.samples=512;
         memset(&got,0,sizeof(got));
         if (SDL_OpenAudio(&want,&got)<0) {
-            snprintf(audio_error,sizeof(audio_error),"SDL AUDIO OPEN FAILED");
+            snprintf(audio_error,sizeof(audio_error),"SDL audio open failed");
             LOG("SDL_OpenAudio fallback: %s",SDL_GetError());
             return;
         }
     }
     if (got.format!=AUDIO_S16SYS || got.channels!=2 ||
         got.freq<16000 || got.freq>48000) {
-        snprintf(audio_error,sizeof(audio_error),"UNSUPPORTED AUDIO FORMAT");
+        snprintf(audio_error,sizeof(audio_error),"Unsupported audio format");
         LOG("unsupported obtained format: freq=%d channels=%u format=%u",
             got.freq,(unsigned)got.channels,(unsigned)got.format);
         SDL_CloseAudio();
@@ -866,7 +866,7 @@ static void audio_initialize(void) {
     update_audio_eq();
     LOG("SDL audio ready freq=%d stereo S16 samples=%u",got.freq,(unsigned)got.samples);
     SDL_PauseAudio(0);
-    snprintf(audio_error,sizeof(audio_error),"AUDIO READY");
+    snprintf(audio_error,sizeof(audio_error),"Audio ready");
 }
 static void audio_shutdown(void) {
     if (audio.open) {
@@ -1035,22 +1035,22 @@ static void draw_footer(Canvas *c) {
     switch (page) {
         case PAGE_HOME:
             hint=vqe_test_process?
-                "UP/DOWN: CHOOSE  A: OPEN  X: RESTORE AUDIO  START: MUSIC":
-                music?"UP/DOWN: CHOOSE    A: OPEN    START: STOP MUSIC":
-                      "UP/DOWN: CHOOSE    A: OPEN    START: MUSIC";
+                "UP/DOWN: choose  A: open  X: restore audio  START: music":
+                music?"UP/DOWN: choose    A: open    START: stop music":
+                      "UP/DOWN: choose    A: open    START: music";
             break;
         case PAGE_TESTS:
-            hint="UP/DOWN: TEST    A: PLAY / STOP    START: FLAT / EQ";
+            hint="UP/DOWN: test    A: play / stop    START: flat / EQ";
             break;
         case PAGE_EQ:
             hint=music?
-                "L/R: BAND  UP/DN: DB  X: 0  Y: ALL 0  A: EQ  START: STOP":
-                "L/R: BAND  UP/DN: DB  X: 0  Y: ALL 0  A: EQ  START: PLAY";
+                "L/R: band  UP/DN: dB  X: 0  Y: all 0  A: EQ  START: stop":
+                "L/R: band  UP/DN: dB  X: 0  Y: all 0  A: EQ  START: play";
             break;
         default:
             hint=music?
-                "UP/DOWN: PRESET   A: APPLY   X: SAVE   START: STOP MUSIC":
-                "UP/DOWN: PRESET   A: APPLY   X: SAVE   START: MUSIC";
+                "UP/DOWN: preset   A: apply   X: save   START: stop music":
+                "UP/DOWN: preset   A: apply   X: save   START: music";
             break;
     }
     {
@@ -1100,7 +1100,7 @@ static void draw_home(Canvas *c,int test,float l,float r) {
     /* "TONES & CHANNELS", "SPEAKER / PHONES": "TONES AND CHANNELS" and
      * "SPEAKER / HEADPHONES" are wider than the box (156 px inside) at the
      * smallest text size */
-    static const char *const sub[]={"TONES & CHANNELS","ADJUST LIVE SOUND","SPEAKER / PHONES"};
+    static const char *const sub[]={"Tones & channels","Adjust live sound","Speaker / phones"};
     box_panel(c,18,98,394,317);
     box_panel(c,424,98,198,317);
     label(c,47,120,"AUDIO OUTPUT",2,WHITE);
@@ -1114,19 +1114,19 @@ static void draw_home(Canvas *c,int test,float l,float r) {
     rect(c,203,224,5,28,CUI_WHITE);
     rect(c,212,216,5,44,CUI_WHITE);
     rect(c,221,229,5,17,CUI_WHITE);
-    centered(c,214,159,audio.open?"SOUND SYSTEM READY":
-             audio_initializing?"":"PLAYBACK UNAVAILABLE",1,
+    centered(c,214,159,audio.open?"Sound system ready":
+             audio_initializing?"":"Playback unavailable",1,
              audio.open?TEAL:AMBER);
-    centered(c,214,309,vqe_restore_requested?"RESTORE REQUESTED":
-             vqe_test_process?"SYSTEM VQE: HOOKED":
-             "SYSTEM VQE: OFF",1,
+    centered(c,214,309,vqe_restore_requested?"Restore requested":
+             vqe_test_process?"System VQE: hooked":
+             "System VQE: off",1,
              vqe_restore_requested?AMBER:vqe_test_process?AMBER:MUTED);
     draw_meter(c,58,332,325,l,"L");
     draw_meter(c,58,354,325,r,"R");
     centered(c,214,383,test==TEST_DEMO?
-             (music_custom_available()?"CUSTOM MUSIC - LOOPING":"BUILT-IN MUSIC - LOOPING"):
+             (music_custom_available()?"Custom music - looping":"Built-in music - looping"):
              test>=0?test_names[test]:
-             (audio.open?(music_custom_available()?"START: CUSTOM MUSIC":"START: BUILT-IN MUSIC"):
+             (audio.open?(music_custom_available()?"START: custom music":"START: built-in music"):
               audio_initializing?"":audio_error),1,test>=0?TEAL:MUTED);
     for (i=0;i<3;++i) {
         int y=161+i*74;
@@ -1153,13 +1153,13 @@ static void draw_tests(Canvas *c,int current,float l,float r,float progress) {
         bool sel=(i==selected_test);
         if (sel) framed_round(c,32,y-5,273,26,7,CUI_ACCENT,CUI_ACCENT);
         label(c,48,y,test_names[i],1,sel?WHITE:rgb(220,220,224));
-        if (i==current) label(c,264,y,"ON",1,sel?WHITE:TEAL);
+        if (i==current) label(c,264,y,"On",1,sel?WHITE:TEAL);
     }
     centered(c,475,163,test_names[selected_test],2,WHITE);
     centered(c,475,201,selected_test==TEST_DEMO?
-             (music_custom_available()?"CUSTOM MP3 LOOP":"BUILT-IN SYNTH LOOP"):
+             (music_custom_available()?"Custom MP3 loop":"Built-in synth loop"):
              test_detail[selected_test],1,MUTED);
-    centered(c,475,230, current==selected_test?"PLAYING":"A: START / STOP",1,
+    centered(c,475,230, current==selected_test?"Playing":"A: start / stop",1,
              current==selected_test?TEAL:rgb(220,220,224));
     round_rect(c,365,261,225,12,5,CUI_TRACK);
     if (current==selected_test && progress>0)
@@ -1167,8 +1167,8 @@ static void draw_tests(Canvas *c,int current,float l,float r,float progress) {
     draw_meter(c,363,302,230,l,"L");
     draw_meter(c,363,330,230,r,"R");
     centered(c,475,379,audio.open?
-             (selected_test==TEST_DEMO?"MUSIC LOOPS UNTIL STOPPED":
-              "SOFT OUTPUT - AUTO STOP"):audio_initializing?"":audio_error,1,
+             (selected_test==TEST_DEMO?"Music loops until stopped":
+              "Soft output - auto stop"):audio_initializing?"":audio_error,1,
              audio.open?MUTED:AMBER);
 }
 /* EQ as in the mockup: the profile on a strip, then one column per band
@@ -1250,7 +1250,7 @@ static void draw_profiles(Canvas *c,int current) {
         if (highlighted)
             framed_round(c,31,y-7,269,31,8,CUI_ACCENT,CUI_ACCENT);
         label(c,48,y,profile_names[i],1,WHITE);
-        if (i==selected_profile) label(c,250,y,"ON",1,highlighted?WHITE:TEAL);
+        if (i==selected_profile) label(c,250,y,"On",1,highlighted?WHITE:TEAL);
     }
     /* lines 20 px apart, bars 80 px tall: at 16 px (the shared minimum)
      * the lines 15 px apart touched */
@@ -1260,23 +1260,23 @@ static void draw_profiles(Canvas *c,int current) {
         char info[64];
         const bool headphones=(output_mode==AUDIOTUNE_OUTPUT_HEADPHONES);
         const char *mode=(headphones && headroom_mode==AUDIOTUNE_HEADROOM_PUNCHY)?
-                         "PUNCHY":"SAFE";
+                         "Punchy":"Safe";
         /* R2 is a headphones-only control: the speaker is always Safe.
            Keep the actual mode visible even when the native hook is loaded. */
         if (!headphones)
-            snprintf(info,sizeof(info),"SAFE - SPEAKER LOCKED  CUT: -%d DB",native_headroom_db);
+            snprintf(info,sizeof(info),"Safe - speaker locked  cut: -%d dB",native_headroom_db);
         else if (vqe_test_process)
-            snprintf(info,sizeof(info),"MODE: %s - APPLY ON EXIT",mode);
+            snprintf(info,sizeof(info),"Mode: %s - apply on exit",mode);
         else if (!effective_eq_enabled() && profile_cursor==selected_profile)
-            snprintf(info,sizeof(info),"MODE: %s - EQ OFF",mode);
+            snprintf(info,sizeof(info),"Mode: %s - EQ off",mode);
         else
-            snprintf(info,sizeof(info),"MODE: %s  CUT: -%d DB",mode,native_headroom_db);
+            snprintf(info,sizeof(info),"Mode: %s  cut: -%d dB",mode,native_headroom_db);
         centered(c,475,230,info,1,MUTED);
     }
     if (profile_cursor==PROFILE_CUSTOM) memcpy(values,custom_gains,sizeof(values));
     else memcpy(values,audiotune_preset_gains[profile_cursor],sizeof(values));
     centered(c,475,210,output_mode==AUDIOTUNE_OUTPUT_SPEAKER?
-             "OUTPUT: SPEAKER (SAFE BASS)":"OUTPUT: HEADPHONES",1,TEAL);
+             "Output: speaker (safe bass)":"Output: headphones",1,TEAL);
     for (j=0;j<EQ_BANDS;++j) {
         int cx=373+j*50,mid=292,delta=values[j]*37/AUDIOTUNE_EQ_GAIN_LIMIT;
         char val[16];
@@ -1288,12 +1288,12 @@ static void draw_profiles(Canvas *c,int current) {
         centered(c,cx,340,val,1,WHITE);
     }
     centered(c,475,368,current==TEST_DEMO?
-             (music_custom_available()?"CUSTOM MUSIC LOOPING":"BUILT-IN MUSIC LOOPING"):
-             (music_custom_available()?"START: CUSTOM MUSIC":"START: BUILT-IN MUSIC"),
+             (music_custom_available()?"Custom music looping":"Built-in music looping"):
+             (music_custom_available()?"START: custom music":"START: built-in music"),
              1,current==TEST_DEMO?TEAL:MUTED);
     centered(c,475,390,output_mode==AUDIOTUNE_OUTPUT_HEADPHONES?
-             "A: APPLY  L2: OUTPUT  R2: MODE":
-             "A: APPLY  L2: OUTPUT  R2: HP ONLY",1,MUTED);
+             "A: apply  L2: output  R2: mode":
+             "A: apply  L2: output  R2: HP only",1,MUTED);
 }
 static void draw(Canvas *c) {
     float l,r,progress;
@@ -1560,8 +1560,8 @@ static void await_audio_apply(SDL_Surface *screen,uint32_t *pixels) {
         Canvas canvas={pixels,W};
         rect(&canvas,0,0,W,H,CUI_BG);
         centered(&canvas,320,202,"APPLYING AUDIO SETTINGS",2,CUI_WHITE);
-        centered(&canvas,320,254,"THE SPEAKER MAY CLICK BRIEFLY",1,CUI_GREY);
-        centered(&canvas,320,279,"RETURNING TO MAIN MENU",1,CUI_GREY);
+        centered(&canvas,320,254,"The speaker may click briefly",1,CUI_GREY);
+        centered(&canvas,320,279,"Returning to main menu",1,CUI_GREY);
         present(screen,pixels);
     }
     SDL_Delay(140); /* Ensure at least one visible frame before audio restarts. */
@@ -1624,7 +1624,7 @@ int main(int argc,char **argv) {
     LOG("timing: video mode and buffers %.0f ms",timing_now_ms()-stage_ms);
     stage_ms=timing_now_ms();
     /* Put the UI on screen before the potentially slow SigmaStar audio init. */
-    snprintf(audio_error,sizeof(audio_error),"INITIALIZING AUDIO");
+    snprintf(audio_error,sizeof(audio_error),"Initializing audio");
     audio_initializing=true;
     { Canvas canvas={pixels,W}; draw(&canvas); present(screen,pixels); }
     LOG("timing: first UI frame %.0f ms since app entry",timing_now_ms()-start_ms);
