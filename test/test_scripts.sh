@@ -7746,6 +7746,27 @@ done
 check "prompt: MENU's release only after its press (menu_seen)" grep -q "!menu_combo && menu_seen" "$ROOT/src/prompt/prompt.c"
 end
 
+# The scraper's sources run one after the other; each progress screen is
+# told the next one enabled (progressUI -n), so its last screen says A NEXT
+# / B STOP instead of "A CLOSE", which went on to the next source as if the
+# scraping started over (AyeChihuahua, 4.5.1 beta 9). A single game: none.
+begin scraper_next_source
+SCRAPER_MENU="$ROOT/static/build/.tmp_update/script/scraper/menu.sh"
+eval "$(extract_fn "$SCRAPER_MENU" scraper_next_after)"
+Launchbox_enabled=true Retroarch_enabled=true
+check "after ScreenScraper: LaunchBox" test "$(scraper_next_after screenscraper)" = LaunchBox
+check "after LaunchBox: RetroArch" test "$(scraper_next_after launchbox)" = RetroArch
+check "after RetroArch: none" test -z "$(scraper_next_after retroarch)"
+Launchbox_enabled=false
+check "LaunchBox off: RetroArch after ScreenScraper" test "$(scraper_next_after screenscraper)" = RetroArch
+Retroarch_enabled=false
+check "both off: none" test -z "$(scraper_next_after screenscraper)"
+Launchbox_enabled=true
+check "one game: none" test -z "$(onerom=Game.zip scraper_next_after screenscraper)"
+check "run_scraper tells progressUI" grep -q 'progressUI .*\${SCRAPER_NEXT:+-n "\$SCRAPER_NEXT"}' "$SCRAPER_MENU"
+unset Launchbox_enabled Retroarch_enabled
+end
+
 begin prompt_long_messages_and_long_lists
 P="$ROOT/src/prompt/prompt.c"
 # -m was cut at 255 bytes; the scraper's warnings run to 300+

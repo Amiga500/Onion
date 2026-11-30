@@ -2,6 +2,7 @@
  * new look, instead of its output scrolling in the terminal.
  *
  *   some_task.sh | progressUI -t "Scraper" [-i image] [-s "Game Boy Advance"] [-c]
+ *                             [-n "LaunchBox"]
  *
  * It reads the task's output on stdin. Lines starting with "@@" tell it
  * where the task is; the others are shown, last four, in the log box:
@@ -28,7 +29,10 @@
  * B asks "Stop?" (B continues, A stops). Stopping closes stdin, so the task
  * ends at its next line (SIGPIPE), and progressUI exits with 2. When the
  * task ends, the totals stay on screen until A or B: exit 0. MENU is the
- * same as B. */
+ * same as B. With -n <next> (the scraper's next source) the last screen
+ * says what comes next: A goes on to it (exit 0), B stops there (exit 3);
+ * "A CLOSE" went on to it too, as if the scraping started over
+ * (AyeChihuahua, 4.5.1 beta 9). */
 
 #include <SDL/SDL.h>
 #include <SDL/SDL_ttf.h>
@@ -44,6 +48,7 @@
 #include "system/battery.h"
 #include "system/keymap_sw.h"
 #include "theme/render/canvas_ui.h"
+#include "end_keys.h"
 #include "log_tidy.h"
 
 #define LOG_LINES 4
@@ -55,6 +60,7 @@ static char task_title[LINE_MAX_LEN] = "";
 static char item_name[LINE_MAX_LEN] = "";
 #define DEFAULT_NOTE "If it freezes, hold POWER for 10 seconds."
 static char note[LINE_MAX_LEN] = DEFAULT_NOTE;
+static char next_task[64] = ""; /* -n: what runs after this task */
 static char log_lines[LOG_LINES][LINE_MAX_LEN];
 static int log_count = 0;
 static int total = 0, item = 0, found = 0, notfound = 0, skipped = 0;
@@ -269,13 +275,22 @@ static void draw(CuiCanvas *c, int battery)
         if (turn > 0)
             shown = tips[turn - 1];
     }
-    if (finished && !strcmp(note, DEFAULT_NOTE))
+    char next_line[128];
+    if (finished && next_task[0]) {
+        snprintf(next_line, sizeof(next_line), "Done. Next: %s. Press A to go on, B to stop here.", next_task);
+        shown = next_line;
+    }
+    else if (finished && !strcmp(note, DEFAULT_NOTE))
         shown = "Done. Press A to close this screen.";
     cui_fit(shown, CUI_HELP_SIZE, 576, fitted, sizeof(fitted));
     cui_text(c, 32, 396, fitted, CUI_HELP_SIZE, CUI_GREY, CUI_LEFT);
 
     cui_rect(c, 0, 428, CUI_W, 52, CUI_HEAD);
-    if (finished)
+    if (finished && next_task[0]) {
+        int x = 16 + cui_hint(c, 16, 454, "A", "NEXT", 20);
+        cui_hint(c, x, 454, "B", "STOP", 20);
+    }
+    else if (finished)
         cui_hint(c, 16, 454, "A", "CLOSE", 20);
     else if (!nostop)
         cui_hint(c, 16, 454, "B", "STOP", 20);
@@ -311,6 +326,8 @@ int main(int argc, char *argv[])
             snprintf(app_icon, sizeof(app_icon), "%s", argv[++i]);
         else if (!strcmp(argv[i], "-s"))
             snprintf(task_title, sizeof(task_title), "%s", argv[++i]);
+        else if (!strcmp(argv[i], "-n"))
+            snprintf(next_task, sizeof(next_task), "%s", argv[++i]);
     }
     for (int i = 1; i < argc; i++)
         if (!strcmp(argv[i], "-c"))
@@ -377,8 +394,14 @@ int main(int argc, char *argv[])
                 continue;
             SDLKey key = event.key.keysym.sym;
             if (finished) {
-                if (key == SW_BTN_A || key == SW_BTN_B || key == SW_BTN_MENU)
+                int end = progress_endCode(key == SW_BTN_A ? PROGRESS_KEY_A
+                                           : key == SW_BTN_B || key == SW_BTN_MENU ? PROGRESS_KEY_BACK
+                                                                                   : PROGRESS_KEY_OTHER,
+                                           next_task[0] != '\0');
+                if (end != PROGRESS_END_NONE) {
+                    code = end;
                     quit = true;
+                }
             }
             else if (asking) {
                 if (key == SW_BTN_A) {

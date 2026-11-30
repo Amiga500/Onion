@@ -246,8 +246,25 @@ scraper_tips() {
     echo "@@tip Long sessions drain the battery: keep the console charging."
 }
 
+# The source that runs after this one (screenscraper, launchbox), its
+# name; nothing after the last one enabled, or for a single game (it goes
+# on only while the cover is missing). The progress screen says it (A
+# NEXT / B STOP): "A CLOSE" went on to it as if the scraping started over
+# (AyeChihuahua, 4.5.1 beta 9).
+scraper_next_after() { # source
+    [ -n "$onerom" ] && return
+    case $1 in
+        screenscraper)
+            [ "$Launchbox_enabled" = "true" ] && echo LaunchBox && return ;;
+        launchbox) ;;
+        *) return ;;
+    esac
+    [ "$Retroarch_enabled" = "true" ] && echo RetroArch
+}
+
 # One scraper on one console (or one game): on the progress screen in the
-# new UI, in the terminal otherwise.
+# new UI, in the terminal otherwise. SCRAPER_NEXT: the next source's name
+# (B on the last screen stops before it).
 run_scraper() { # script system [rom]
     if [ -n "$SCRAPER_NATIVE" ]; then
         # The scraper writes into a fifo read by progressUI, not a pipe, so
@@ -259,7 +276,7 @@ run_scraper() { # script system [rom]
         mkfifo "$_fifo" || return 0
         (scraper_tips; export PROGRESS_UI=1 SCRAPER_NO_ACCOUNT_PROMPT=1; exec "$@" < /dev/null) > "$_fifo" 2>&1 &
         _spid=$!
-        progressUI -t Scraper -i image -c -s "$2 · $(ui_scraper_label "$1")" < "$_fifo"
+        progressUI -t Scraper -i image -c -s "$2 · $(ui_scraper_label "$1")" ${SCRAPER_NEXT:+-n "$SCRAPER_NEXT"} < "$_fifo"
         _rc=$?
         if kill -0 "$_spid" 2> /dev/null; then
             # stopped with B (or progressUI gone): TERM runs the scraper's
@@ -273,7 +290,7 @@ run_scraper() { # script system [rom]
         fi
         wait "$_spid" 2> /dev/null
         rm -f "$_fifo"
-        [ $_rc -ne 0 ] && close_terminal # stopped with B: no next source
+        [ $_rc -ne 0 ] && close_terminal # stopped with B (or B on the last screen): no next source
         return 0
     fi
     "$@"
@@ -839,6 +856,7 @@ Launch_Scraping ()
         if [ "$ScrapeInBackground" = "true" ]; then
             echo "/mnt/SDCARD/.tmp_update/script/scraper/scrap_screenscraper.sh $CurrentSystem" \"$onerom\" >>/tmp/scraper_script.sh
         else
+            SCRAPER_NEXT=$(scraper_next_after screenscraper)
             run_scraper /mnt/SDCARD/.tmp_update/script/scraper/scrap_screenscraper.sh $CurrentSystem "$onerom"
         fi
     fi
@@ -848,6 +866,7 @@ Launch_Scraping ()
         if [ "$ScrapeInBackground" = "true" ]; then
             echo "/mnt/SDCARD/.tmp_update/script/scraper/scrap_launchbox.sh $CurrentSystem" \"$onerom\" >>/tmp/scraper_script.sh
         else
+            SCRAPER_NEXT=$(scraper_next_after launchbox)
             run_scraper /mnt/SDCARD/.tmp_update/script/scraper/scrap_launchbox.sh $CurrentSystem "$onerom"
         fi
     fi
@@ -857,6 +876,7 @@ Launch_Scraping ()
         if [ "$ScrapeInBackground" = "true" ]; then
             echo "/mnt/SDCARD/.tmp_update/script/scraper/scrap_retroarch.sh $CurrentSystem" \"$onerom\" >>/tmp/scraper_script.sh
         else
+            SCRAPER_NEXT=
             run_scraper /mnt/SDCARD/.tmp_update/script/scraper/scrap_retroarch.sh $CurrentSystem "$onerom"
         fi
     fi
