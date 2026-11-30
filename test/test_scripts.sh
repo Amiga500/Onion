@@ -6770,6 +6770,11 @@ check "no second press hint" sh -c "! grep -q '\"Press a button\"' '$BL'"
 check "the count in the middle" grep -q 'snprintf(tmp,sizeof(tmp),"%02d / 15",n);' "$BL"
 end
 
+# DisplayCal: R, G, B white on the selected (accent) card (Amiga500)
+begin displaycal_letters_on_accent
+check "white when selected" grep -q 'ui_text(36,y+10,"R",2,selected?fg:px(255,40,40));' "$ROOT/src/displaycal/displaycal_gui.c"
+end
+
 begin prompt_follows_the_note_box_setting
 check "prompt reads Tweaks' setting" grep -q 'theme_listSetNoteBox(!config_flag_get(".tweaksNoteBoxOff"));' "$ROOT/src/prompt/prompt.c"
 check "the same flag as Tweaks" grep -q 'theme_listSetNoteBox(!config_flag_get(".tweaksNoteBoxOff"));' "$ROOT/src/tweaks/tweaks.c"

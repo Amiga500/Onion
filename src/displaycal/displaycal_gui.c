@@ -711,9 +711,11 @@ static void channel_card(int row,int selected,int value){
     round_fill(16,y,294,56,11,selected?accent():ui_panel());
     /* Inner value box. */
     round_fill(99,y+10,83,37,7,selected?ui_dark_accent():px(30,30,32));
-    if(row==0)ui_text(36,y+10,"R",2,px(255,40,40));
-    if(row==1)ui_text(36,y+10,"G",2,px(30,255,30));
-    if(row==2)ui_text(36,y+10,"B",2,px(40,88,255));
+    /* White on the selected (accent) card: the red R could not be read
+     * on orange (Amiga500) */
+    if(row==0)ui_text(36,y+10,"R",2,selected?fg:px(255,40,40));
+    if(row==1)ui_text(36,y+10,"G",2,selected?fg:px(30,255,30));
+    if(row==2)ui_text(36,y+10,"B",2,selected?fg:px(40,88,255));
     if(row==3)ui_text(29,y+17,"Warmth",0,muted);
     char t[20];int pos=0,txtw;
     if(value<0){t[pos++]='-';value=-value;}
