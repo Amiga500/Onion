@@ -6871,6 +6871,12 @@ check "no local quit in card_run" sh -c "! sed -n '/^static int card_run/,/^}/p'
 check "the shared one" grep -q '#include "appstate.h"' "$ROOT/src/infoPanel/card.h"
 end
 
+# DisplayCal shows no battery for batmon's 500 (charging, plain Mini), as
+# the other apps; it showed 100% (Amiga500)
+begin displaycal_battery_charging
+check "over 100: none" grep -q 'return (i && v<=100)?v:-1;' "$ROOT/src/displaycal/displaycal_gui.c"
+end
+
 begin prompt_follows_the_note_box_setting
 check "prompt reads Tweaks' setting" grep -q 'theme_listSetNoteBox(!config_flag_get(".tweaksNoteBoxOff"));' "$ROOT/src/prompt/prompt.c"
 check "the same flag as Tweaks" grep -q 'theme_listSetNoteBox(!config_flag_get(".tweaksNoteBoxOff"));' "$ROOT/src/tweaks/tweaks.c"

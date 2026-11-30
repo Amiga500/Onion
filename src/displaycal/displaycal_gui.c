@@ -715,7 +715,9 @@ static int battery_level(void){
     n=xread((int)fd,t,sizeof(t)-1);
     xclose((int)fd);
     while(i<n && t[i]>='0' && t[i]<='9'){v=v*10+(t[i]-'0');i++;}
-    return i?(v>100?100:v):-1;
+    /* Over 100 is batmon's "charging" on the plain Mini (500): no level
+     * to show, as cui_batteryLevel() (was shown as 100%, Fable's review) */
+    return (i && v<=100)?v:-1;
 }
 /* Draws it ending at right; returns where it begins */
 static int battery_draw(int right,int pct){
