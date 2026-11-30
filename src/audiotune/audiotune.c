@@ -26,7 +26,7 @@
 
 #define W 640
 #define H 480
-#define VERSION "V0.2.9"
+#define VERSION "v0.2.9" /* lower-case v, as the other apps (Amiga500) */
 #define ARRAY_LEN(x) ((int)(sizeof(x) / sizeof((x)[0])))
 #define PI_F 3.14159265358979323846f
 #define LUT_BITS 11

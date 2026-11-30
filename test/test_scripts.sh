@@ -6747,6 +6747,11 @@ check "AudioTune" grep -q 'if (page!=PAGE_HOME) {' "$ROOT/src/audiotune/audiotun
 check "SD Card Doctor" grep -q 'if (page!=PAGE_MAIN) {' "$ROOT/src/sdcarddoctor/sdcarddoctor.c"
 end
 
+# AudioTune's version "v0.2.9", as SD Card Doctor, Button Lab, DisplayCal
+begin audiotune_version_lower_v
+check "v, not V" grep -q '^#define VERSION "v[0-9]' "$ROOT/src/audiotune/audiotune.c"
+end
+
 begin prompt_follows_the_note_box_setting
 check "prompt reads Tweaks' setting" grep -q 'theme_listSetNoteBox(!config_flag_get(".tweaksNoteBoxOff"));' "$ROOT/src/prompt/prompt.c"
 check "the same flag as Tweaks" grep -q 'theme_listSetNoteBox(!config_flag_get(".tweaksNoteBoxOff"));' "$ROOT/src/tweaks/tweaks.c"
