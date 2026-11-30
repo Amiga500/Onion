@@ -1,6 +1,6 @@
 {
   "label": "DisplayCal",
-  "icon": "icon.png",
+  "icon": "/mnt/SDCARD/Icons/Default/app/displaycal.png",
   "launch": "launch.sh",
   "description": "Display colors and settings"
 }

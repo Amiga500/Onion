@@ -1,6 +1,6 @@
 {
   "label": "RedAmp",
-  "icon": "icon.png",
+  "icon": "/mnt/SDCARD/Icons/Default/app/redamp.png",
   "launch": "launch.sh",
   "description": "Music player & Internet radio"
 }

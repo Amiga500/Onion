@@ -1,6 +1,6 @@
 {
   "label": "Button Lab",
-  "icon": "icon.png",
+  "icon": "/mnt/SDCARD/Icons/Default/app/buttonlab.png",
   "launch": "launch.sh",
   "description": "Button and controls test"
 }

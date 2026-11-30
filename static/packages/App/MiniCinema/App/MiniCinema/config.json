@@ -1,6 +1,6 @@
 {
   "label": "MiniCinema",
-  "icon": "icon.png",
+  "icon": "/mnt/SDCARD/Icons/Default/app/minicinema.png",
   "iconsel": "",
   "launch": "launch.sh",
   "description": "Modern pocket video player"

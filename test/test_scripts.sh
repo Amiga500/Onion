@@ -6814,6 +6814,19 @@ check "help line" grep -q '"UP/DOWN: choose    A: open    START: music"' "$AT"
 check "titles kept" sh -c "grep -q '\"AUDIO OUTPUT\"' '$AT' && grep -q '\"QUICK ACCESS\"' '$AT'"
 end
 
+# Seven apps carry their icon as Icons/Default/app/<name>.png and point to
+# it, so an icon pack can give them its own by name; "icon.png" could not
+# tell them apart (Amiga500)
+begin app_icons_by_name
+for e in "AudioTune|AudioTune|audiotune" "Button Lab|ButtonLab|buttonlab" "DisplayCal|DisplayCal|displaycal" \
+    "MiniCinema|MiniCinema|minicinema" "Mixtape|Mixtape|mixtape" "RedAmp|RedAmp|redamp" "SD Card Doctor|SDCardDoctor|sdcarddoctor"; do
+    pkg=${e%%|*}; rest=${e#*|}; sub=${rest%%|*}; name=${rest#*|}
+    d="$ROOT/static/packages/App/$pkg"
+    check "$pkg: Icons/Default/app/$name.png" test -f "$d/Icons/Default/app/$name.png"
+    check "$pkg: config.json points to it" grep -q "\"icon\": *\"/mnt/SDCARD/Icons/Default/app/$name.png\"" "$d/App/$sub/config.json"
+done
+end
+
 begin prompt_follows_the_note_box_setting
 check "prompt reads Tweaks' setting" grep -q 'theme_listSetNoteBox(!config_flag_get(".tweaksNoteBoxOff"));' "$ROOT/src/prompt/prompt.c"
 check "the same flag as Tweaks" grep -q 'theme_listSetNoteBox(!config_flag_get(".tweaksNoteBoxOff"));' "$ROOT/src/tweaks/tweaks.c"
