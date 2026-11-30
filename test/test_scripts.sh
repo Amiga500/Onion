@@ -6877,6 +6877,16 @@ begin displaycal_battery_charging
 check "over 100: none" grep -q 'return (i && v<=100)?v:-1;' "$ROOT/src/displaycal/displaycal_gui.c"
 end
 
+# The "< >" of Themes (BROWSE) and Activity Tracker (PAGE) in an accent
+# pill as the other footer buttons and the shared footer's: it was grey
+# (Amiga500)
+begin footer_arrows_accent
+for f in themeSwitcher/themeSwitcher.c playActivityUI/playActivityUI.c; do
+    check "$f: no grey arrows pill" sh -c "! grep -q 'cui_rrect(&c, hx, 442, 36, 24, 6, CUI_TRACK)' '$ROOT/src/$f'"
+    check "$f: accent pill" grep -q 'cui_rrect(&c, hx, 441, 40, 26, 13, CUI_ACCENT)' "$ROOT/src/$f"
+done
+end
+
 begin prompt_follows_the_note_box_setting
 check "prompt reads Tweaks' setting" grep -q 'theme_listSetNoteBox(!config_flag_get(".tweaksNoteBoxOff"));' "$ROOT/src/prompt/prompt.c"
 check "the same flag as Tweaks" grep -q 'theme_listSetNoteBox(!config_flag_get(".tweaksNoteBoxOff"));' "$ROOT/src/tweaks/tweaks.c"

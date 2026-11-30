@@ -346,10 +346,12 @@ static void drawThemes(SDL_Surface *screen, SDL_Surface *preview, int page, int 
         /* A and B first, then the arrows, as the other apps' footers */
         hx += cui_hint(&c, hx, 454, "A", "SELECT", 20);
         hx += cui_hint(&c, hx, 454, "B", "EXIT", 20);
-        cui_rrect(&c, hx, 442, 36, 24, 6, CUI_TRACK);
-        cui_chevron(&c, hx + 10, 454, -1, CUI_WHITE);
-        cui_chevron(&c, hx + 26, 454, 1, CUI_WHITE);
-        cui_text(&c, hx + 43, 454, "BROWSE", 20, CUI_WHITE, CUI_LEFT);
+        /* the arrows in an accent pill as the other buttons and the shared
+           footer's "< >": it was grey (Amiga500) */
+        cui_rrect(&c, hx, 441, 40, 26, 13, CUI_ACCENT);
+        cui_chevron(&c, hx + 13, 454, -1, CUI_WHITE);
+        cui_chevron(&c, hx + 27, 454, 1, CUI_WHITE);
+        cui_text(&c, hx + 47, 454, "BROWSE", 20, CUI_WHITE, CUI_LEFT);
     }
 }
 
