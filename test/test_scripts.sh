@@ -6729,7 +6729,6 @@ end
 # Doctor (Amiga500); the installer alone runs before batmon
 begin header_battery_everywhere
 check "no app header without the battery" sh -c "! grep -rn 'cui_header(.*, *-1);' '$ROOT/src' --include=*.c --include=*.h | grep -v 'src/installUI/'"
-check "Button Lab's counter left of it" grep -q 'count_chip(c,n,battery);' "$ROOT/src/buttonlab/buttonlab.c"
 end
 
 # The keyboard's footer says what A does: types the key (Amiga500)
@@ -6760,6 +6759,15 @@ end
 # DisplayCal's reference pictures named in sentence case, as its tabs
 begin displaycal_reference_sentence_case
 check "Color bars..." grep -q '"Color bars", "White gray", "Gray ramp", "Natural", "Top bar"' "$ROOT/src/displaycal/displaycal_gui.c"
+end
+
+# Button Lab says each thing once: the count in the middle, "Press any
+# button" in the middle (Amiga500)
+begin buttonlab_no_repeats
+BL="$ROOT/src/buttonlab/buttonlab.c"
+check "no count chip in the header" sh -c "! grep -q 'count_chip' '$BL'"
+check "no second press hint" sh -c "! grep -q '\"Press a button\"' '$BL'"
+check "the count in the middle" grep -q 'snprintf(tmp,sizeof(tmp),"%02d / 15",n);' "$BL"
 end
 
 begin prompt_follows_the_note_box_setting
