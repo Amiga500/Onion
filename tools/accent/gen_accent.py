@@ -131,14 +131,18 @@ def has_accent(im):
 #     card lit from the top; the others (ic-*-n) have the icon in grey. A
 #     background lighter in the middle, the bottom bar apart from the edges
 #     and see-through.
+# Both have the SELECT menus (bg-pop-menu-*) rounded at every corner, as
+# their bottom bar; Classic keeps the theme's, rounded at one corner.
 # They are made from neutral pictures (red icons on grey cards, the flat
-# background, the bar apart from the edges) kept in NEUTRAL.
+# background, the bar apart from the edges, the rounded menus) kept in
+# NEUTRAL.
 NEUTRAL = "tools/accent/neutral"
 STYLES = ("tinted", "focus")
 CARDS = []
 for _card in ("app", "favorite", "game", "recent", "retroarch", "setting"):
     CARDS += ["skin/ic-%s-n.png" % _card, "skin/ic-%s-f.png" % _card]
-STYLE_FILES = ["skin/background.png", "skin/bg-title.png", "skin/tips-bar-bg.png"] + CARDS
+POP_MENUS = ["skin/bg-pop-menu-%d.png" % _n for _n in range(1, 7)]
+STYLE_FILES = ["skin/background.png", "skin/bg-title.png", "skin/tips-bar-bg.png"] + CARDS + POP_MENUS
 TINT_BG, TINT_SURFACE = 0.07, 0.12
 GREY_ICON = 150  # the icon's main colour on the cards not selected (focus)
 RED_LUMA = (30 * 0x9E + 59 * 0x2C + 11 * 0x45) / 100
@@ -213,6 +217,8 @@ def style_image(style, name, base, rel):
     target = None if name == "red" else hsv(base)
     acc = rgb_of(base)
     card = rel in CARDS
+    if rel in POP_MENUS:
+        return src
     if style == "tinted":
         if rel == "skin/background.png":
             return tint(src, acc, TINT_BG, 255)

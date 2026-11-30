@@ -14,3 +14,9 @@ skin/ic-retroarch-n.png
 skin/ic-retroarch-f.png
 skin/ic-setting-n.png
 skin/ic-setting-f.png
+skin/bg-pop-menu-1.png
+skin/bg-pop-menu-2.png
+skin/bg-pop-menu-3.png
+skin/bg-pop-menu-4.png
+skin/bg-pop-menu-5.png
+skin/bg-pop-menu-6.png
