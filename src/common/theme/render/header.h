@@ -361,6 +361,10 @@ static const char *_header_iconName(const char *title)
         {"error", "alert"}, {"not found", "alert"}, {"read-only", "alert"},
         {"read only", "alert"}, {"search", "search"}, {"music", "music"},
         {"video", "film"}, {"pdf", "doc"}, {"audiotune", "wave"}, {"displaycal", "monitor"},
+        // Kids Mode's "Enter PIN", "Set a new PIN" and GLO's "Game options"
+        // showed their first letter, E, S and G (Amiga500). " pin" with its
+        // space: "mapping" is not a PIN screen.
+        {" pin", "kid"}, {"game options", "pad"},
     };
     char low[STR_MAX];
     int n = 0;

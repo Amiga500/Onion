@@ -6608,6 +6608,14 @@ check "arrows up and down on the active box" sh -c "sed -n '/^static void render
 check "no help line, < > MOVE in the footer" sh -c "! grep -q 'UP / DOWN changes' '$VUI' && sed -n '/^static void renderPin/,/^}/p' '$VUI' | grep -q 'theme_renderStandardHintNav(screen, \"OK\", \"BACK\", \"MOVE\")'"
 end
 
+# Header badges with an icon, not the title's first letter, on Kids
+# Mode's PIN screens and GLO (Amiga500)
+begin header_icons_pin_and_game_options
+check "PIN screens: the kid icon" grep -q '{" pin", "kid"}' "$ROOT/src/common/theme/render/header.h"
+check "Game options: the pad icon" grep -q '{"game options", "pad"}' "$ROOT/src/common/theme/render/header.h"
+check "the titles they match" sh -c "grep -q 'strncpy(pin_title, \"Enter PIN\"' '$ROOT/src/kidsMode/videoui.c' && grep -q 'prompt -t \"Game options\"' '$ROOT/static/build/.tmp_update/script/game_list_options.sh'"
+end
+
 # The PIN digit centred between its arrows (Amiga500): placed by its own
 # drawing, not by the font's line, which keeps room for g, p, y under it
 begin kids_pin_digit_centred
