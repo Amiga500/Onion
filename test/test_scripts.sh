@@ -6827,6 +6827,15 @@ for e in "AudioTune|AudioTune|audiotune" "Button Lab|ButtonLab|buttonlab" "Displ
 done
 end
 
+# Silky RedOnion's app icons in RedOnion's red, also for the seven apps
+# that had their own (Amiga500)
+begin silky_app_icons
+T="$ROOT/static/build/Themes/Silky RedOnion/icons/app"
+for n in audiotune buttonlab displaycal minicinema mixtape redamp sdcarddoctor; do
+    check "$n.png in the theme" test -f "$T/$n.png"
+done
+end
+
 begin prompt_follows_the_note_box_setting
 check "prompt reads Tweaks' setting" grep -q 'theme_listSetNoteBox(!config_flag_get(".tweaksNoteBoxOff"));' "$ROOT/src/prompt/prompt.c"
 check "the same flag as Tweaks" grep -q 'theme_listSetNoteBox(!config_flag_get(".tweaksNoteBoxOff"));' "$ROOT/src/tweaks/tweaks.c"
