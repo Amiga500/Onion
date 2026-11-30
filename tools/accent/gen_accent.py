@@ -25,7 +25,7 @@ import os
 import shutil
 import sys
 
-from PIL import Image
+from PIL import Image, ImageDraw
 
 THEME = "static/build/Themes/Silky RedOnion"
 OUT = "static/build/.tmp_update/res/accent"
@@ -131,13 +131,16 @@ def has_accent(im):
 #     card lit from the top; the others (ic-*-n) have the icon in grey. A
 #     background lighter in the middle, the bottom bar apart from the edges
 #     and see-through.
-# Both have the SELECT menus (bg-pop-menu-*) rounded at every corner, as
-# their bottom bar; Classic keeps the theme's, rounded at one corner.
+#   minimal: the home cards taken away, the icons alone on the background,
+#     a faint rounded halo behind the selected one; background and bars as
+#     Tinted (Amiga500).
+# All three have the SELECT menus (bg-pop-menu-*) rounded at every corner,
+# as their bottom bar; Classic keeps the theme's, rounded at one corner.
 # They are made from neutral pictures (red icons on grey cards, the flat
 # background, the bar apart from the edges, the rounded menus) kept in
 # NEUTRAL.
 NEUTRAL = "tools/accent/neutral"
-STYLES = ("tinted", "focus")
+STYLES = ("tinted", "focus", "minimal")
 CARDS = []
 for _card in ("app", "favorite", "game", "recent", "retroarch", "setting"):
     CARDS += ["skin/ic-%s-n.png" % _card, "skin/ic-%s-f.png" % _card]
@@ -200,6 +203,44 @@ def focus(im, rel):
     return out
 
 
+# Minimal's halo behind the selected icon: the selected card's shape, white
+# at this alpha.
+HALO_ALPHA = 22
+
+
+def minimal(im, rel):
+    """A minimal card from its neutral picture (red): the card and its shadow
+    see-through, the icon kept, its edges (blended with the grey card)
+    turned into the icon's colour at the matching alpha; the selected one
+    on a faint rounded halo, the card's shape."""
+    selected = rel.endswith("-f.png")
+    # the icon's own colour: the most coloured opaque pixel
+    acc = max((p for p in im.getdata() if p[3] == 255), key=lambda p: max(p[:3]) - min(p[:3]))
+    sat = max(acc[:3]) - min(acc[:3])
+    out = Image.new("RGBA", im.size)
+    if selected:
+        opaque = [(i % im.size[0], i // im.size[0]) for i, p in enumerate(im.getdata()) if p[3] == 255]
+        x0 = min(q[0] for q in opaque); y0 = min(q[1] for q in opaque)
+        x1 = max(q[0] for q in opaque); y1 = max(q[1] for q in opaque)
+        halo = Image.new("RGBA", im.size)
+        ImageDraw.Draw(halo).rounded_rectangle((x0, y0, x1, y1), radius=18, fill=(255, 255, 255, HALO_ALPHA))
+        out = halo
+    icon = Image.new("RGBA", im.size)
+    data = []
+    for r, g, b, a in im.getdata():
+        s = max(r, g, b) - min(r, g, b)
+        if a < 255 or s <= 12:
+            data.append((0, 0, 0, 0))
+            continue
+        t = min(1.0, s / sat)
+        # p = card * (1 - t) + acc * t, the card a grey: take the card out
+        grey = (min(r, g, b) - acc[min(range(3), key=lambda i: acc[i])] * t) / (1 - t) if t < 1 else 0
+        rgb = tuple(max(0, min(255, round((c - grey * (1 - t)) / t))) for c in (r, g, b))
+        data.append(rgb + (round(255 * t),))
+    icon.putdata(data)
+    return Image.alpha_composite(out, icon)
+
+
 def gradient():
     """Focus' background: grey, a little lighter in the middle."""
     out = Image.new("RGBA", (640, 480))
@@ -219,6 +260,10 @@ def style_image(style, name, base, rel):
     card = rel in CARDS
     if rel in POP_MENUS:
         return src
+    if style == "minimal":
+        if card:
+            return coloured(minimal(src, rel), target)
+        style = "tinted"
     if style == "tinted":
         if rel == "skin/background.png":
             return tint(src, acc, TINT_BG, 255)

@@ -1,0 +1,22 @@
+# minimal style: copied over the colour's pictures
+skin/background.png
+skin/bg-title.png
+skin/tips-bar-bg.png
+skin/ic-app-n.png
+skin/ic-app-f.png
+skin/ic-favorite-n.png
+skin/ic-favorite-f.png
+skin/ic-game-n.png
+skin/ic-game-f.png
+skin/ic-recent-n.png
+skin/ic-recent-f.png
+skin/ic-retroarch-n.png
+skin/ic-retroarch-f.png
+skin/ic-setting-n.png
+skin/ic-setting-f.png
+skin/bg-pop-menu-1.png
+skin/bg-pop-menu-2.png
+skin/bg-pop-menu-3.png
+skin/bg-pop-menu-4.png
+skin/bg-pop-menu-5.png
+skin/bg-pop-menu-6.png

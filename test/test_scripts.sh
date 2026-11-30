@@ -6977,6 +6977,51 @@ else
 fi
 end
 
+# A fourth style, Minimal (Amiga500): the home cards taken away, the icons
+# alone on the tinted background, a faint rounded halo behind the selected
+# one; background and bars as Tinted. For every colour, from Tweaks
+begin theme_style_minimal
+RES="$ROOT/static/build/.tmp_update/res/accent"
+check "listed for accent_color.sh" test -f "$RES/files-minimal.txt"
+if command -v python3 > /dev/null 2>&1 && python3 -c 'import PIL' 2> /dev/null; then
+    check "no card, the icon in the colour, a halo on the selected" python3 -I -c '
+import sys
+from PIL import Image
+res = sys.argv[1]
+for line in open(res + "/palette.txt"):
+    if not line.strip() or line.startswith("#"):
+        continue
+    name, acc = line.split()[:2]
+    acc = [int(acc[i:i + 2], 16) for i in (0, 2, 4)]
+    d = "%s/%s/minimal/skin/" % (res, name)
+    n = Image.open(d + "ic-app-n.png").convert("RGBA")
+    f = Image.open(d + "ic-app-f.png").convert("RGBA")
+    # where the card was (no icon there): see-through; on the selected, a faint light
+    if n.getpixel((20, 240))[3] != 0:
+        sys.exit("%s: card left on ic-app-n" % name)
+    p = f.getpixel((20, 240))
+    if not (0 < p[3] < 60 and min(p[:3]) > 200):
+        sys.exit("%s: no halo on ic-app-f %s" % (name, p))
+    # the icon: its most coloured opaque pixel leans to the accent
+    icon = max((q for q in n.getdata() if q[3] > 200), key=lambda q: max(q[:3]) - min(q[:3]))
+    m = sum(icon[:3]) / 3
+    if sum((u - m) * (v - sum(acc) / 3) for u, v in zip(icon[:3], acc)) <= 0:
+        sys.exit("%s: icon not in the colour %s" % (name, icon))
+    # background and bars: the tinted ones
+    for rel in ("background.png", "bg-title.png", "tips-bar-bg.png"):
+        a = open("%s/%s/minimal/skin/%s" % (res, name, rel), "rb").read()
+        b = open("%s/%s/tinted/skin/%s" % (res, name, rel), "rb").read()
+        if a != b:
+            sys.exit("%s: %s not the tinted one" % (name, rel))
+' "$RES"
+else
+    skip "theme_style_minimal: no python3 with PIL"
+fi
+check "accent_color.sh: 3 is Minimal" grep -q '3) style=minimal ;;' "$ROOT/static/build/.tmp_update/script/accent_color.sh"
+check "Tweaks: four values" grep -q '{"Classic", "Tinted", "Focus", "Minimal"}' "$ROOT/src/tweaks/menus.h"
+check "Tweaks keeps 3" sh -c "sed -n '/^void action_setThemeStyle/,/^}/p' '$ROOT/src/tweaks/actions.h' | grep -q 'value > 3'"
+end
+
 # Tweaks > Look and feel > Theme style: accent_color.sh copies the style's
 # pictures (Tinted, Focus) over the colour's, red too; Classic and other
 # themes keep the theme's own; a user's own picture stays (Amiga500)
@@ -7024,7 +7069,7 @@ begin tweaks_theme_style
 M="$ROOT/src/tweaks/menus.h"
 A="$ROOT/src/tweaks/actions.h"
 check "the option, after Accent color" sh -c "grep -A40 '\.label = \"Accent color\"' '$M' | grep -q '\.label = \"Theme style\"'"
-check "its three values" grep -q '{"Classic", "Tinted", "Focus"}' "$M"
+check "its values" grep -q '{"Classic", "Tinted", "Focus"' "$M"
 check "greyed out with another theme" sh -c "grep -A6 '\.label = \"Theme style\"' '$M' | grep -q 'disabled = !accent_themeIsSilky()'"
 check "saved where accent_color.sh reads it" sh -c "sed -n '/^void action_setThemeStyle/,/^}/p' '$A' | grep -q 'config_setNumber(\"display/themeStyle\"' && grep -q 'config/display/themeStyle' '$ROOT/static/build/.tmp_update/script/accent_color.sh'"
 check "applied with the colour, not at every step" sh -c "sed -n '/^void action_setThemeStyle/,/^}/p' '$A' | grep -q 'accent_pending = true' && ! sed -n '/^void action_setThemeStyle/,/^}/p' '$A' | grep -q 'accent_color.sh'"
