@@ -111,7 +111,8 @@ static void draw_context(SDL_Surface *screen, MainUITheme *theme, const MainUICo
         return;
     }
     if (footer) {
-        mainui_draw_popup_footer(screen, theme);
+        /* drawn after mainui_dim_popup_background (render.c) */
+        mainui_draw_dimmed_popup_footer(screen, theme);
     }
     int rows = context->visible_count < 6 ? context->visible_count : 6;
     SDL_Surface *background = mainui_theme_popup_background(theme, rows);

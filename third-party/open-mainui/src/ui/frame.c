@@ -5,15 +5,24 @@
 #include <stdio.h>
 #include <string.h>
 
-/* open NULL: B's hint alone, where A's would start, or ending at x 620. */
+/* open NULL: B's hint alone, where A's would start, or ending at x 620.
+ * dim: under a popup, the background behind the bar darkened as the rows
+ * above it (mainui_dim_popup_background), before the bar and its hints:
+ * where the bar is see-through (rounded corners, a bar apart from the
+ * edges) it showed the background undimmed. */
 static void footer(SDL_Surface *screen, MainUITheme *theme, int page, int total, const char *open,
-                   const char *back)
+                   const char *back, bool dim)
 {
     SDL_Rect clip = {0, 420, 640, 60};
     SDL_SetClipRect(screen, &clip);
     if (theme->background) {
         SDL_Rect destination = clip;
         SDL_BlitSurface(theme->background, &clip, screen, &destination);
+    }
+    if (dim && theme->popup_dim) {
+        SDL_Rect rows = {0, 0, 640, 60};
+        SDL_Rect destination = {0, 420, 0, 0};
+        SDL_BlitSurface(theme->popup_dim, &rows, screen, &destination);
     }
     mainui_blit(screen, theme->footer, 0, 420);
     const char *hints[] = {theme->hide_hints ? " " : open, theme->hide_hints ? " " : back};
@@ -75,7 +84,7 @@ static void footer(SDL_Surface *screen, MainUITheme *theme, int page, int total,
 void mainui_draw_footer(SDL_Surface *screen, MainUITheme *theme, int page, int total)
 {
     footer(screen, theme, page, total, mainui_translate(88, "SELECT"),
-           mainui_translate(89, "BACK"));
+           mainui_translate(89, "BACK"), false);
 }
 
 /* The Wi-Fi (or hotspot) icon. `left` is the battery's leftmost pixel, icon
@@ -277,12 +286,18 @@ void mainui_draw_folder_footer(SDL_Surface *screen, MainUITheme *theme, int coun
 
 void mainui_draw_popup_footer(SDL_Surface *screen, MainUITheme *theme)
 {
-    footer(screen, theme, 0, -1, mainui_translate(46, "OK"), mainui_translate(45, "CANCEL"));
+    footer(screen, theme, 0, -1, mainui_translate(46, "OK"), mainui_translate(45, "CANCEL"), false);
+}
+
+/* The popup footer over a darkened screen (the SELECT menu). */
+void mainui_draw_dimmed_popup_footer(SDL_Surface *screen, MainUITheme *theme)
+{
+    footer(screen, theme, 0, -1, mainui_translate(46, "OK"), mainui_translate(45, "CANCEL"), true);
 }
 
 void mainui_draw_back_footer(SDL_Surface *screen, MainUITheme *theme)
 {
-    footer(screen, theme, 0, -1, NULL, mainui_translate(89, "BACK"));
+    footer(screen, theme, 0, -1, NULL, mainui_translate(89, "BACK"), false);
 }
 
 void mainui_draw_detail_counter(SDL_Surface *screen, MainUITheme *theme, int ordinal)

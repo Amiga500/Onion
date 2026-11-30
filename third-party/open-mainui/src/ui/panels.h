@@ -42,6 +42,7 @@ void mainui_draw_empty(SDL_Surface *screen, MainUITheme *theme);
 void mainui_draw_folder_footer(SDL_Surface *screen, MainUITheme *theme, int count);
 /* Popup hints use translated OK/CANCEL with the same theme spacing as lists. */
 void mainui_draw_popup_footer(SDL_Surface *screen, MainUITheme *theme);
+void mainui_draw_dimmed_popup_footer(SDL_Surface *screen, MainUITheme *theme);
 /* Draw the stock four-digit game ordinal using theme digit-strip artwork. */
 void mainui_draw_detail_counter(SDL_Surface *screen, MainUITheme *theme, int ordinal);
 /* B's BACK hint alone, for a screen where A does nothing more. */
