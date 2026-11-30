@@ -1008,7 +1008,7 @@ static void draw_header(Canvas *c) {
     /* While audio starts (the first frame only) the states are left blank,
      * so no state flashes before the real one. */
     cui_header(cc,"wave","AudioTune",audio.open?"Audio ready":
-               audio_initializing?"":"Audio offline",-1);
+               audio_initializing?"":"Audio offline",cui_batteryLevel());
     cui_text(cc,60+cui_text_width("AudioTune",25)+10,31,VERSION,CUI_HELP_SIZE,CUI_DIM,CUI_LEFT);
     /* pages as tabs, like the Package Manager: L1/R1 change them */
     cui_rect(cc,0,60,W,34,CUI_HEAD);

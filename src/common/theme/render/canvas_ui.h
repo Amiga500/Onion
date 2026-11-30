@@ -277,6 +277,31 @@ static inline void cui_battery(CuiCanvas *c, int right, int percent)
         cui_rrect(c, x - 9.5f, 39.5f - level, 6, level, 2, CUI_WHITE);
 }
 
+/* The battery for the header (Amiga500): batmon's /tmp/percBat, read again
+ * at most every 15 s; -1 when there is none (then no battery is drawn).
+ * Package Manager, Themes, Activity Tracker, AudioTune and Button Lab had
+ * none, where Tweaks, Clock and SD Card Doctor show it. */
+static inline int cui_batteryLevel(void)
+{
+    static int level = -1;
+    static bool read_once = false;
+    static Uint32 read_at = 0;
+    Uint32 now = SDL_GetTicks();
+    if (!read_once || now - read_at >= 15000) {
+        int v = -1;
+        FILE *f = fopen("/tmp/percBat", "r");
+        if (f != NULL) {
+            if (fscanf(f, "%d", &v) != 1 || v < 0 || v > 100)
+                v = -1;
+            fclose(f);
+        }
+        level = v;
+        read_once = true;
+        read_at = now;
+    }
+    return level;
+}
+
 /* One of the header icons (res/icons/ui), drawn in white, centred on cx,cy.
  * Returns false when there is no icon by that name. */
 static inline bool cui_icon(CuiCanvas *c, float cx, float cy, const char *name, uint32_t color)

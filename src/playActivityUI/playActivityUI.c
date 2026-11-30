@@ -163,7 +163,7 @@ static void renderScreen(int current_page, int num_pages, const char *total_str)
     cui_rect(&c, 0, 0, CUI_W, CUI_H, CUI_BG);
     char chip[STR_MAX];
     snprintf(chip, sizeof(chip), "%s total", total_str);
-    cui_header(&c, "chart", "Activity Tracker", chip, -1);
+    cui_header(&c, "chart", "Activity Tracker", chip, cui_batteryLevel());
 
     if (rom_image_cache_page != current_page) {
         clearRomImageCache();

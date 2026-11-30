@@ -175,16 +175,18 @@ static void face_key(Canvas *c, int cx, int cy, ButtonId id) {
     cui_text(cc,cx,cy,buttons[id].label,17,ink,CUI_CENTER);
 }
 /* The count chip in the header: amber while testing, green once all 15. */
-static void count_chip(Canvas *c, int n) {
+static void count_chip(Canvas *c, int n, int battery) {
     CuiCanvas *cc = CUI(c);
     char tmp[24];
     uint32_t col = n == 15 ? CUI_GOOD : CUI_WARN;
     snprintf(tmp,sizeof(tmp),"%d / 15",n);
-    /* as the other apps' status chip (canvas_ui.h's sizes) */
+    /* as the other apps' status chip (canvas_ui.h's sizes), left of the
+     * battery as cui_header places it */
+    int right = battery >= 0 ? 624 - (cui_text_width("100%",18) + 36) : 624;
     int w = cui_text_width(tmp,CUI_CHIP_SIZE) + 22;
-    cui_rrect(cc,624-w,17,w,26,13,col);
-    cui_rrect(cc,624-w+1.5f,18.5f,w-3,23,11.5f,CUI_HEAD);
-    cui_text(cc,624-w/2,30,tmp,CUI_CHIP_SIZE,col,CUI_CENTER);
+    cui_rrect(cc,right-w,17,w,26,13,col);
+    cui_rrect(cc,right-w+1.5f,18.5f,w-3,23,11.5f,CUI_HEAD);
+    cui_text(cc,right-w/2,30,tmp,CUI_CHIP_SIZE,col,CUI_CENTER);
 }
 static void device_body(Canvas *c, int n) {
     CuiCanvas *cc = CUI(c);
@@ -241,9 +243,10 @@ static void draw(Canvas *c, Uint32 now) {
     int n=core_seen();
 
     cui_rect(cc,0,0,W,H,CUI_BG);
-    cui_header(cc,"pad","Button Lab",NULL,-1);
+    int battery = cui_batteryLevel();
+    cui_header(cc,"pad","Button Lab",NULL,battery);
     cui_text(cc,60+cui_text_width("Button Lab",25)+10,31,"v0.1.1",CUI_HELP_SIZE,CUI_DIM,CUI_LEFT);
-    count_chip(c,n);
+    count_chip(c,n,battery);
 
     side_panel(c,18,"LIVE INPUT");
     if (last_button < 0) {

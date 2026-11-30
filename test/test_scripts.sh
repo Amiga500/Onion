@@ -6725,6 +6725,13 @@ check "the card, A PLAY, X ANOTHER" grep -q 'infoPanel -t "Random Game" -i "$img
 check "X (2) picks again" grep -q '\[ $retcode -eq 2 \] || break' "$RS"
 end
 
+# The battery in every new-look app's header, as Tweaks, Clock and SD Card
+# Doctor (Amiga500); the installer alone runs before batmon
+begin header_battery_everywhere
+check "no app header without the battery" sh -c "! grep -rn 'cui_header(.*, *-1);' '$ROOT/src' --include=*.c --include=*.h | grep -v 'src/installUI/'"
+check "Button Lab's counter left of it" grep -q 'count_chip(c,n,battery);' "$ROOT/src/buttonlab/buttonlab.c"
+end
+
 begin prompt_follows_the_note_box_setting
 check "prompt reads Tweaks' setting" grep -q 'theme_listSetNoteBox(!config_flag_get(".tweaksNoteBoxOff"));' "$ROOT/src/prompt/prompt.c"
 check "the same flag as Tweaks" grep -q 'theme_listSetNoteBox(!config_flag_get(".tweaksNoteBoxOff"));' "$ROOT/src/tweaks/tweaks.c"

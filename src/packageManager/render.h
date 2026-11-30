@@ -212,7 +212,7 @@ void renderApplication(void)
     char chip[32] = "";
     if (changes_total > 0)
         snprintf(chip, sizeof(chip), changes_total == 1 ? "%d change" : "%d changes", changes_total);
-    cui_header(&c, "cube", "Package Manager", chip[0] ? chip : NULL, -1);
+    cui_header(&c, "cube", "Package Manager", chip[0] ? chip : NULL, cui_batteryLevel());
     renderTabs(&c);
 
     cui_rect(&c, 0, 432, CUI_W, 48, CUI_HEAD);

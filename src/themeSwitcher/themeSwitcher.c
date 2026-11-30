@@ -287,7 +287,7 @@ static void drawThemes(SDL_Surface *screen, SDL_Surface *preview, int page, int 
 {
     CuiCanvas c = {(uint32_t *)screen->pixels, screen->pitch / 4};
     cui_rect(&c, 0, 0, CUI_W, CUI_H, CUI_BG);
-    cui_header(&c, "palette", "Themes", installed ? "In use" : NULL, -1);
+    cui_header(&c, "palette", "Themes", installed ? "In use" : NULL, cui_batteryLevel());
 
     /* preview, framed in the accent when it is the one being installed */
     cui_rrect(&c, 13, 73, 366, 276, 12, details ? CUI_ACCENT : CUI_TRACK);
@@ -358,7 +358,7 @@ static void drawThemesMessage(SDL_Surface *video, SDL_Surface *screen, const cha
 {
     CuiCanvas c = {(uint32_t *)screen->pixels, screen->pitch / 4};
     cui_rect(&c, 0, 0, CUI_W, CUI_H, CUI_BG);
-    cui_header(&c, "palette", "Themes", "Working", -1);
+    cui_header(&c, "palette", "Themes", "Working", cui_batteryLevel());
     cui_text(&c, 320, 240, message, 22, CUI_GREY, CUI_CENTER);
     SDL_BlitSurface(screen, NULL, video, NULL);
     SDL_Flip(video);
