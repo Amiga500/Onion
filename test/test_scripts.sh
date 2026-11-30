@@ -6864,6 +6864,13 @@ done
 check "no console icon missing from the theme:$missing" test -z "$missing"
 end
 
+# infoPanel --card leaves on SIGTERM as the other modes: it loops on
+# appstate.h's quit, which the signal handler sets (Amiga500)
+begin infopanel_card_signal
+check "no local quit in card_run" sh -c "! sed -n '/^static int card_run/,/^}/p' '$ROOT/src/infoPanel/card.h' | grep -q 'bool quit'"
+check "the shared one" grep -q '#include "appstate.h"' "$ROOT/src/infoPanel/card.h"
+end
+
 begin prompt_follows_the_note_box_setting
 check "prompt reads Tweaks' setting" grep -q 'theme_listSetNoteBox(!config_flag_get(".tweaksNoteBoxOff"));' "$ROOT/src/prompt/prompt.c"
 check "the same flag as Tweaks" grep -q 'theme_listSetNoteBox(!config_flag_get(".tweaksNoteBoxOff"));' "$ROOT/src/tweaks/tweaks.c"

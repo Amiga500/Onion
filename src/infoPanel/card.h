@@ -13,6 +13,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "appstate.h"
 #include "system/battery.h"
 #include "system/keymap_sw.h"
 #include "system/lang.h"
@@ -180,7 +181,10 @@ static int card_run(const char *title, const char *image_path,
     render();
 
     KeyState keystate[320] = {(KeyState)0};
-    bool quit = false;
+    // appstate.h's quit, which sigHandler sets on SIGTERM/SIGINT: a local
+    // one hid it, and the card stayed up when keymon closed the apps to
+    // power off (Fable's review, Amiga500)
+    quit = false;
     int result = CARD_EXIT_CANCEL;
     while (!quit) {
         SDLKey changed_key = SDLK_UNKNOWN;
