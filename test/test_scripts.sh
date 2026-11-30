@@ -6732,6 +6732,14 @@ check "no app header without the battery" sh -c "! grep -rn 'cui_header(.*, *-1)
 check "Button Lab's counter left of it" grep -q 'count_chip(c,n,battery);' "$ROOT/src/buttonlab/buttonlab.c"
 end
 
+# The keyboard's footer says what A does: types the key (Amiga500)
+begin keyboard_a_types
+KB="$ROOT/third-party/SearchFilter/src/kbinput/keyboard.hpp"
+if [ -f "$KB" ]; then
+    check "A Type, not Enter" grep -q '{res\[RES_BUTTON_A\], "Type", "A"},' "$KB"
+fi
+end
+
 begin prompt_follows_the_note_box_setting
 check "prompt reads Tweaks' setting" grep -q 'theme_listSetNoteBox(!config_flag_get(".tweaksNoteBoxOff"));' "$ROOT/src/prompt/prompt.c"
 check "the same flag as Tweaks" grep -q 'theme_listSetNoteBox(!config_flag_get(".tweaksNoteBoxOff"));' "$ROOT/src/tweaks/tweaks.c"
