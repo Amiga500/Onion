@@ -162,6 +162,10 @@ int main(int argc, char *argv[])
 
     settings_load();
     lang_load();
+    // Tweaks > Look and feel > Notes under the list: the game options
+    // (game_list_options.sh) and the other lists with notes follow it, as
+    // Tweaks does; off, SELECT shows the note (Amiga500)
+    theme_listSetNoteBox(!config_flag_get(".tweaksNoteBoxOff"));
 
     int battery_percentage = battery_getPercentage();
 

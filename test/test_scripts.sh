@@ -6596,6 +6596,13 @@ check "the menu line still picks Username" test "$_m" = 1
 unset -f ui_readline
 end
 
+# Tweaks > Look and feel > Notes under the list, off: the game options
+# (prompt) still showed the box (Amiga500)
+begin prompt_follows_the_note_box_setting
+check "prompt reads Tweaks' setting" grep -q 'theme_listSetNoteBox(!config_flag_get(".tweaksNoteBoxOff"));' "$ROOT/src/prompt/prompt.c"
+check "the same flag as Tweaks" grep -q 'theme_listSetNoteBox(!config_flag_get(".tweaksNoteBoxOff"));' "$ROOT/src/tweaks/tweaks.c"
+end
+
 # On-screen texts written like the rest of RedOnion (Amiga500): "Name:"
 # with no space before the colon
 begin on_screen_texts
