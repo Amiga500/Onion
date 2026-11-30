@@ -118,6 +118,123 @@ def has_accent(im):
     return False
 
 
+# Styles (Tweaks > Look and feel > Theme style, Amiga500): Classic is the
+# theme's own pictures. The others change the background, the bars and the
+# main menu's cards, in every colour, red too, written to
+# <colour>/<style>/ and listed in files-<style>.txt; accent_color.sh copies
+# them over the colour's pictures.
+#   tinted: a little of the accent in the greys: the background and the top
+#     bar by TINT_BG, the bottom bar (apart from the edges, rounded) and
+#     the cards by TINT_SURFACE. Tried on the Mini Plus: more turned the
+#     warm colours brown.
+#   focus: only the selected card (ic-*-f) shows the accent, on a lighter
+#     card lit from the top; the others (ic-*-n) have the icon in grey. A
+#     background lighter in the middle, the bottom bar apart from the edges
+#     and see-through.
+# They are made from neutral pictures (red icons on grey cards, the flat
+# background, the bar apart from the edges) kept in NEUTRAL.
+NEUTRAL = "tools/accent/neutral"
+STYLES = ("tinted", "focus")
+CARDS = []
+for _card in ("app", "favorite", "game", "recent", "retroarch", "setting"):
+    CARDS += ["skin/ic-%s-n.png" % _card, "skin/ic-%s-f.png" % _card]
+STYLE_FILES = ["skin/background.png", "skin/bg-title.png", "skin/tips-bar-bg.png"] + CARDS
+TINT_BG, TINT_SURFACE = 0.07, 0.12
+GREY_ICON = 150  # the icon's main colour on the cards not selected (focus)
+RED_LUMA = (30 * 0x9E + 59 * 0x2C + 11 * 0x45) / 100
+
+
+def neutral(rel):
+    if rel == "skin/tips-bar-bg.png":
+        rel = "skin/tips-bar-detached.png"
+    return Image.open(os.path.join(NEUTRAL, rel)).convert("RGBA")
+
+
+def rgb_of(hexrgb):
+    return tuple(int(hexrgb[i:i + 2], 16) for i in (0, 2, 4))
+
+
+def coloured(im, target):
+    """im with its red accent in the target colour (None: red)."""
+    if target is None:
+        return im.copy()
+    out = Image.new("RGBA", im.size)
+    out.putdata([recolour_pixel(r, g, b, target) + (a,) for r, g, b, a in im.getdata()])
+    return out
+
+
+def tint(im, acc, p, limit):
+    """Its grey pixels (r, g, b within 12, none over limit) mixed with acc."""
+    data = []
+    for r, g, b, a in im.getdata():
+        if a and max(r, g, b) - min(r, g, b) <= 12 and max(r, g, b) <= limit:
+            r, g, b = (round(c * (1 - p) + t * p) for c, t in zip((r, g, b), acc))
+        data.append((r, g, b, a))
+    out = Image.new("RGBA", im.size)
+    out.putdata(data)
+    return out
+
+
+def focus(im, rel):
+    """A focus card from its neutral picture (already in the colour)."""
+    selected = rel.endswith("-f.png")
+    h = im.size[1]
+    data = []
+    for i, (r, g, b, a) in enumerate(im.getdata()):
+        y = i // im.size[0]
+        # the icon (its edges too, on the cards that turn grey)
+        if a and max(r, g, b) - min(r, g, b) > (40 if selected else 12):
+            if not selected:
+                v = min(255, round((30 * r + 59 * g + 11 * b) / 100 / RED_LUMA * GREY_ICON))
+                r, g, b, a = v, v, min(255, v + 4), a * 85 // 100
+        elif selected and a > 200 and max(r, g, b) - min(r, g, b) <= 12 and max(r, g, b) <= 130:
+            k = 19 + 22 * max(0.0, 1 - y / (h * 0.85))  # the card, lit from the top
+            r, g, b = (min(255, round(c + k)) for c in (r, g, b))
+        data.append((r, g, b, a))
+    out = Image.new("RGBA", im.size)
+    out.putdata(data)
+    return out
+
+
+def gradient():
+    """Focus' background: grey, a little lighter in the middle."""
+    out = Image.new("RGBA", (640, 480))
+    px = out.load()
+    for y in range(480):
+        for x in range(640):
+            dx, dy = (x - 320) / 420, (y - 230) / 330
+            v = round(48 - 10 * min(1.0, (dx * dx + dy * dy) ** 0.5))
+            px[x, y] = (v, v, v + 2, 255)
+    return out
+
+
+def style_image(style, name, base, rel):
+    src = neutral(rel)
+    target = None if name == "red" else hsv(base)
+    acc = rgb_of(base)
+    card = rel in CARDS
+    if style == "tinted":
+        if rel == "skin/background.png":
+            return tint(src, acc, TINT_BG, 255)
+        if rel == "skin/bg-title.png":
+            return tint(src, acc, TINT_BG, 40)
+        if rel == "skin/tips-bar-bg.png":
+            return tint(src, acc, TINT_SURFACE, 60)
+        return tint(coloured(src, target), acc, TINT_SURFACE, 130 if rel.endswith("-f.png") else 60)
+    # focus
+    if rel == "skin/background.png":
+        return gradient()
+    if rel == "skin/bg-title.png":
+        return src
+    if rel == "skin/tips-bar-bg.png":
+        out = Image.new("RGBA", src.size)
+        out.putdata([(20, 20, 22, a * 150 // 255) for r, g, b, a in src.getdata()])
+        return out
+    assert card
+    # grey icons from the red ones, the same grey for every colour
+    return focus(src if rel.endswith("-n.png") else coloured(src, target), rel)
+
+
 def theme_images():
     skin = os.path.join(THEME, "skin")
     for f in sorted(os.listdir(skin)):
@@ -151,25 +268,42 @@ def main():
             dst = os.path.join(OUT, name, rel)
             os.makedirs(os.path.dirname(dst), exist_ok=True)
             out.save(dst, optimize=True)
+    styled = []
+    for name, base in [("red", RED[0])] + list(COLOURS.items()):
+        for style in STYLES:
+            for rel in STYLE_FILES:
+                dst = os.path.join(OUT, name, style, rel)
+                os.makedirs(os.path.dirname(dst), exist_ok=True)
+                style_image(style, name, base, rel).save(dst, optimize=True)
+                styled.append(dst)
     # The pictures, one per line, for accent_color.sh (read with the shell's
     # own read: no find on the console). First line: an id of the set (the
-    # paths and the theme's pictures), so the console copies them again when
-    # it changes, even for the colour already applied.
+    # paths, the theme's pictures and the styles' ones), so the console
+    # copies them again when it changes, even for the colour already applied.
     digest = hashlib.sha1()
     for rel in sorted(images):
         digest.update(rel.encode() + b"\0")
         with open(os.path.join(THEME, rel), "rb") as src:
             digest.update(src.read())
+    for path in sorted(styled):
+        digest.update(path.encode() + b"\0")
+        with open(path, "rb") as src:
+            digest.update(src.read())
     with open(os.path.join(OUT, "files.txt"), "w") as f:
         f.write("# set %s\n" % digest.hexdigest()[:12])
         for rel in sorted(images):
             f.write(rel + "\n")
+    for style in STYLES:
+        with open(os.path.join(OUT, "files-%s.txt" % style), "w") as f:
+            f.write("# %s style: copied over the colour's pictures\n" % style)
+            for rel in STYLE_FILES:
+                f.write(rel + "\n")
     with open(os.path.join(OUT, "palette.txt"), "w") as f:
         f.write("# name accent light dark (RRGGBB), in the Tweaks order. Made by tools/accent/gen_accent.py\n")
         pal = palette()
         for name in ORDER:
             f.write("%s %s %s %s\n" % ((name,) + pal[name]))
-    print("%d images x %d colours" % (len(images), len(COLOURS)))
+    print("%d images x %d colours, %d styles" % (len(images), len(COLOURS), len(STYLES)))
     for name in ORDER:
         print(name, *palette()[name])
 

@@ -6887,6 +6887,73 @@ check "no grey arrows pill" sh -c "! grep -q 'cui_rrect(c, x, cy - 12, 36, 24, 6
 check "accent pill" grep -q 'cui_rrect(c, x, cy - 13, 40, 26, 13, CUI_ACCENT)' "$ROOT/src/clock/main.c"
 end
 
+# Silky RedOnion's styles (Tweaks > Look and feel > Theme style): Classic
+# is the theme's own pictures; Tinted and Focus are made for every colour,
+# red too, and listed for accent_color.sh. Tinted: background, bars and
+# cards lean to the accent. Focus: the accent on the selected card only, the
+# others' icons grey (Amiga500)
+begin theme_styles_generated
+if command -v python3 > /dev/null 2>&1 && python3 -c 'import PIL' 2> /dev/null; then
+    check "Tinted and Focus for every colour" python3 -I -c '
+import sys, os
+from PIL import Image
+root = sys.argv[1]
+res = root + "/static/build/.tmp_update/res/accent"
+neutral = root + "/tools/accent/neutral/skin/"
+bad = []
+def lean(px, base, acc):
+    d = [p - q for p, q in zip(px, base)]
+    dm, am = sum(d) / 3, sum(acc) / 3
+    return d != [0, 0, 0] and sum((u - dm) * (v - am) for u, v in zip(d, acc)) > 0
+for style in ("tinted", "focus"):
+    if not os.path.isfile(res + "/files-%s.txt" % style):
+        bad.append("files-%s.txt missing" % style)
+for line in open(res + "/palette.txt"):
+    if not line.strip() or line.startswith("#"):
+        continue
+    name, acc = line.split()[:2]
+    acc = [int(acc[i:i + 2], 16) for i in (0, 2, 4)]
+    am = sum(acc) / 3
+    for style in ("tinted", "focus"):
+        d = "%s/%s/%s/skin/" % (res, name, style)
+        try:
+            n = Image.open(d + "ic-app-n.png").convert("RGBA")
+            f = Image.open(d + "ic-app-f.png").convert("RGBA")
+            bg = Image.open(d + "background.png").convert("RGB")
+            bar = Image.open(d + "tips-bar-bg.png").convert("RGBA")
+        except OSError:
+            bad.append(name + " " + style + " missing")
+            continue
+        if style == "tinted":
+            for what, px, base in (("background", bg.getpixel((5, 5)), (28, 28, 30)),
+                                   ("bar", bar.getpixel((320, 30))[:3], (39, 39, 39)),
+                                   ("card", n.getpixel((20, 240))[:3], (39, 39, 39))):
+                if not lean(px, base, acc):
+                    bad.append("%s tinted %s %s" % (name, what, px))
+        else:
+            icon = max((p for p in f.getdata() if p[3] > 200), key=lambda p: max(p[:3]) - min(p[:3]))
+            if not lean(icon[:3], [sum(icon[:3]) / 3] * 3, acc):
+                bad.append("%s focus: selected icon %s" % (name, icon[:3]))
+            if max(max(p[:3]) - min(p[:3]) for p in n.getdata() if p[3] > 40) > 12:
+                bad.append("%s focus: a colour on the card not selected" % name)
+            if sum(f.getpixel((20, 240))[:3]) <= sum(n.getpixel((20, 240))[:3]):
+                bad.append("%s focus: selected card not lighter" % name)
+print(bad)
+sys.exit(1 if bad else 0)
+' "$ROOT"
+    check "Classic: the theme keeps its own background and cards" python3 -I -c '
+import sys
+from PIL import Image
+theme, neutral = sys.argv[1], sys.argv[2]
+for rel in ("background.png", "ic-app-n.png", "ic-app-f.png"):
+    if list(Image.open(theme + rel).convert("RGBA").getdata()) != list(Image.open(neutral + rel).convert("RGBA").getdata()):
+        sys.exit(1)
+' "$ROOT/static/build/Themes/Silky RedOnion/skin/" "$ROOT/tools/accent/neutral/skin/"
+else
+    skip "theme_styles_generated: no python3 with PIL"
+fi
+end
+
 # Package Manager: B with changes not applied dropped them without a word
 # (the header's "N changes" lost to one key); now it asks, in the box of
 # "Leave without changes?", shared in canvas_ui.h (Amiga500)
