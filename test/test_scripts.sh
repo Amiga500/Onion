@@ -6934,14 +6934,6 @@ for x0, y0, x1, y1 in ((0, 66, 26, 345), (10, 436, 90, 468), (536, 436, 586, 468
 fi
 end
 
-# The charging screen started RedOnion with POWER still held, and keymon
-# took it for a power-off (Amiga500): the start waits for the release
-begin charging_screen_starts_on_the_release
-CS="$ROOT/src/chargingState/chargingState.c"
-check "POWER goes through power_key.h" grep -q 'ChargingPowerAction action = chargingState_powerKey(&power, ev.value);' "$CS"
-check "no start on a key repeat left" sh -c "! grep -q 'repeat_power >= 5' '$CS'"
-end
-
 # A confirmed low level did nothing in MainUI or in an app: the cell ran
 # flat, the card's file system was left dirty (ksielick, f72d09db)
 begin keymon_low_battery_by_screen

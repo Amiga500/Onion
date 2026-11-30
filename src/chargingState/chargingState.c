@@ -28,8 +28,6 @@
 #include "utils/msleep.h"
 #include "utils/signal_handler.h"
 
-#include "./power_key.h"
-
 #define RELEASED 0
 #define PRESSED 1
 #define REPEATING 2
@@ -140,7 +138,8 @@ int main(void)
     printf_debug("Frame count: %d\n", frame_count);
     printf_debug("Frame delay: %d ms\n", frame_delay);
 
-    ChargingPower power = {0};
+    bool power_pressed = false;
+    int repeat_power = 0;
 
     int current_frame = 0;
 
@@ -158,18 +157,24 @@ int main(void)
                 continue;
 
             if (ev.code == HW_BTN_POWER) {
-                // power_key.h: held, RedOnion starts on the release
-                ChargingPowerAction action = chargingState_powerKey(&power, ev.value);
-                if (action == CHARGING_POWER_TOGGLE_SCREEN) {
+                if (ev.value == PRESSED) {
+                    power_pressed = true;
+                    repeat_power = 0;
+                }
+                else if (ev.value == RELEASED && power_pressed) {
                     if (suspended) {
                         acc_ticks = 0;
                         last_ticks = SDL_GetTicks();
                     }
                     suspend(!suspended, video);
+                    power_pressed = false;
                 }
-                else if (action == CHARGING_POWER_START) {
-                    quit = true; // power on
-                    break;
+                else if (ev.value == REPEATING) {
+                    if (repeat_power >= 5) {
+                        quit = true; // power on
+                        break;
+                    }
+                    repeat_power++;
                 }
             }
 
