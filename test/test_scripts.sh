@@ -2731,7 +2731,7 @@ check "the user's own override stays" grep -q mine "$TMP/ov/skin/icon-A-54.png"
 check "and is not listed as ours" sh -c "! grep -q '^skin/icon-A-54.png$' '$TMP/ov/.accent_files'"
 files_id=$(sed -n '1s/^# set //p' "$RES/files.txt")
 check "files.txt starts with the id of its set of pictures" test -n "$files_id"
-check "the state on the first line" test "$(head -n 1 "$TMP/ov/.accent_files")" = "Silky RedOnion|blue||$files_id"
+check "the state on the first line" test "$(head -n 1 "$TMP/ov/.accent_files")" = "Silky RedOnion|blue|classic||$files_id"
 check "the id line is not taken for a picture" sh -c "! grep -q '^#' '$TMP/ov/.accent_files'"
 check "the top bars' logo follows the colour" cmp -s "$TMP/ov/skin/miyoo-topbar.png" "$RES/blue/skin/miyoo-topbar.png"
 check "in the GameSwitcher too" cmp -s "$TMP/ov/skin/extra/gs-top-bar.png" "$RES/blue/skin/extra/gs-top-bar.png"
@@ -2753,7 +2753,7 @@ check "a new set: copied again for the same colour" cmp -s "$TMP/ov/skin/miyoo-t
 check "with the new id in the state" grep -q '|0123456789ab$' "$TMP/ov/.accent_files"
 sed -i '1s/^/x/' "$TMP/ov/.accent_files"
 ac
-check "back to this set (a state from before the id): copied again" test "$(head -n 1 "$TMP/ov/.accent_files")" = "Silky RedOnion|blue||$files_id"
+check "back to this set (a state from before the id): copied again" test "$(head -n 1 "$TMP/ov/.accent_files")" = "Silky RedOnion|blue|classic||$files_id"
 # a game-list row count other than 6: the theme's resized selection is matched
 cp "$TMP/sd/Themes/Silky RedOnion/skin/bg-list-s.png" "$TMP/sd/Themes/Silky RedOnion/skin/bg-list-s_8.png"
 ac
@@ -6952,6 +6952,46 @@ for rel in ("background.png", "ic-app-n.png", "ic-app-f.png"):
 else
     skip "theme_styles_generated: no python3 with PIL"
 fi
+end
+
+# Tweaks > Look and feel > Theme style: accent_color.sh copies the style's
+# pictures (Tinted, Focus) over the colour's, red too; Classic and other
+# themes keep the theme's own; a user's own picture stays (Amiga500)
+begin theme_style_follows_tweaks
+AC="$ROOT/static/build/.tmp_update/script/accent_color.sh"
+RES="$ROOT/static/build/.tmp_update/res/accent"
+mkdir -p "$TMP/sd/Themes/Silky RedOnion/skin" "$TMP/sd/Themes/Other/skin" "$TMP/sys/config/display" "$TMP/ov"
+printf '{\n\t"theme":\t"%s/sd/Themes/Silky RedOnion/"\n}\n' "$TMP" > "$TMP/system.json"
+ac() { SDROOT="$TMP/sd" SYSDIR="$TMP/sys" ACCENT_RES="$RES" OVERRIDES="$TMP/ov" SYSTEM_JSON="$TMP/system.json" PNGRESIZE=/none PNGSCALE=/none sh "$AC" "$@"; }
+echo 1 > "$TMP/sys/config/display/accentColor"
+echo 2 > "$TMP/sys/config/display/themeStyle"
+ac
+check "blue Focus: the style's cards over the colour's" cmp -s "$TMP/ov/skin/ic-app-n.png" "$RES/blue/focus/skin/ic-app-n.png"
+check "and its background and bar" sh -c "cmp -s '$TMP/ov/skin/background.png' '$RES/blue/focus/skin/background.png' && cmp -s '$TMP/ov/skin/tips-bar-bg.png' '$RES/blue/focus/skin/tips-bar-bg.png'"
+check "the colour's other pictures still there" cmp -s "$TMP/ov/skin/bg-list-s.png" "$RES/blue/skin/bg-list-s.png"
+check "the style in the state" sh -c "head -n 1 '$TMP/ov/.accent_files' | grep -q '^Silky RedOnion|blue|focus|'"
+check "listed as ours" grep -q '^skin/background.png$' "$TMP/ov/.accent_files"
+echo 0 > "$TMP/sys/config/display/accentColor"
+echo 1 > "$TMP/sys/config/display/themeStyle"
+ac
+check "red Tinted: the style's pictures" cmp -s "$TMP/ov/skin/ic-app-f.png" "$RES/red/tinted/skin/ic-app-f.png"
+check "and no colour copies (red is the theme's)" test ! -e "$TMP/ov/skin/bg-list-s.png"
+echo 0 > "$TMP/sys/config/display/themeStyle"
+ac
+check "Classic: the style's pictures removed" sh -c "test ! -e '$TMP/ov/skin/background.png' && test ! -e '$TMP/ov/skin/ic-app-f.png'"
+mkdir -p "$TMP/ov/skin"
+echo mine > "$TMP/ov/skin/background.png"
+echo 2 > "$TMP/sys/config/display/themeStyle"
+ac
+check "a user's own background stays" grep -q mine "$TMP/ov/skin/background.png"
+check "the other pictures of the style copied" cmp -s "$TMP/ov/skin/ic-app-n.png" "$RES/red/focus/skin/ic-app-n.png"
+check "the user's not listed" sh -c "! grep -q '^skin/background.png$' '$TMP/ov/.accent_files'"
+rm -f "$TMP/ov/skin/background.png"
+ac "$TMP/sd/Themes/Other/"
+check "another theme: Classic, the copies removed" test ! -e "$TMP/ov/skin/ic-app-n.png"
+echo 7 > "$TMP/sys/config/display/themeStyle"
+ac
+check "an unknown style: Classic" test ! -e "$TMP/ov/skin/ic-app-n.png"
 end
 
 # Package Manager: B with changes not applied dropped them without a word

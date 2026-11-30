@@ -26,6 +26,13 @@
 # matched: the copy is resized the same way, or the theme's red resized
 # image would be used.
 #
+# The style (Tweaks > Look and feel > Theme style, config/display/
+# themeStyle: 0 Classic, 1 Tinted, 2 Focus): Classic is the theme's own
+# pictures; the others' (background, bars, main menu cards, made for every
+# colour, red too: res/accent/<colour>/<style>/, listed in
+# res/accent/files-<style>.txt) are copied over the colour's, the same way
+# and listed the same. Only with Silky RedOnion, as the colour.
+#
 # config/display/accentRGB gets the colour in use, as "accent light dark"
 # (RRGGBB): the programs that draw without theme images read it (red when
 # it is missing). config/display/accentTheme exists only while Silky
@@ -49,6 +56,7 @@ OVERRIDES=${OVERRIDES:-$SDROOT/Saves/CurrentProfile/theme}
 ACCENT_CONFIG=${ACCENT_CONFIG:-$sysdir/config/display/accentColor}
 ACCENT_RGB=${ACCENT_RGB:-$sysdir/config/display/accentRGB}
 ACCENT_THEME_FLAG=${ACCENT_THEME_FLAG:-$sysdir/config/display/accentTheme}
+STYLE_CONFIG=${STYLE_CONFIG:-$sysdir/config/display/themeStyle}
 SYSTEM_JSON=${SYSTEM_JSON:-/appconfigs/system.json}
 PNGRESIZE=${PNGRESIZE:-$sysdir/bin/pngresize}
 PNGSCALE=${PNGSCALE:-$sysdir/bin/pngScale}
@@ -117,6 +125,20 @@ if [ "$want_red" -eq 1 ]; then
     fi
 fi
 
+# The style: Classic with another theme, for an unknown number, or when its
+# pictures are missing.
+style_index=0
+[ -f "$STYLE_CONFIG" ] && read -r style_index < "$STYLE_CONFIG"
+case "$style_index" in
+    1) style=tinted ;;
+    2) style=focus ;;
+    *) style=classic ;;
+esac
+if [ "$theme_name" != "$ACCENT_THEME" ] || [ ! -d "$ACCENT_RES/$colour/$style" ] ||
+    [ ! -f "$ACCENT_RES/files-$style.txt" ]; then
+    style=classic
+fi
+
 # The colours for the programs, written only when they change; the flag
 # for the volume bar with them (on every path, the boot's included).
 write_rgb() {
@@ -159,7 +181,7 @@ files_id=
 [ -f "$FILES" ] && IFS= read -r files_id < "$FILES"
 case "$files_id" in "# set "*) files_id=${files_id#\# set } ;; *) files_id= ;; esac
 
-state="$theme_name|$colour|$resized|$files_id"
+state="$theme_name|$colour|$style|$resized|$files_id"
 
 # Nothing changed: nothing to do (every boot comes here).
 # A run cut short (the console turned off) leaves $LIST.busy: then it is
@@ -298,6 +320,41 @@ if [ "$colour" != red ]; then
         [ -f "$f" ] || continue
         place skin/bg-list-s.png "skin/${f##*/}"
     done
+fi
+if [ "$style" != classic ]; then
+    SFILES=$ACCENT_RES/files-$style.txt
+    # What this run copied (the colour's pictures): replaced by the style's;
+    # any other file there is the user's own and stays.
+    listed="|"
+    while IFS= read -r f; do listed="$listed$f|"; done < "$LIST"
+    sfast=1
+    while IFS= read -r f; do
+        case "$f" in '' | \#*) continue ;; esac
+        if [ -e "$OVERRIDES/$f" ]; then
+            case "$listed" in *"|$f|"*) ;; *)
+                sfast=0
+                break
+                ;;
+            esac
+        fi
+    done < "$SFILES"
+    if [ "$sfast" -eq 1 ]; then
+        while IFS= read -r f; do
+            case "$f" in '' | \#*) continue ;; esac
+            echo "$f"
+        done < "$SFILES" >> "$LIST"
+        cp -r "$ACCENT_RES/$colour/$style/skin" "$OVERRIDES/" || sfast=0
+    fi
+    if [ "$sfast" -eq 0 ]; then
+        while IFS= read -r f; do
+            case "$f" in '' | \#*) continue ;; esac
+            if [ -e "$OVERRIDES/$f" ]; then
+                case "$listed" in *"|$f|"*) ;; *) continue ;; esac
+            fi
+            mkdir -p "$OVERRIDES/${f%/*}"
+            cp -f "$ACCENT_RES/$colour/$style/$f" "$OVERRIDES/$f" && echo "$f" >> "$LIST"
+        done < "$SFILES"
+    fi
 fi
 rm -f "$LIST.busy"
 case "$FILES" in /tmp/accent_files.*) rm -f "$FILES" ;; esac
