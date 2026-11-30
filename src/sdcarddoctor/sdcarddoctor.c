@@ -2231,7 +2231,7 @@ static void tool_icon(Canvas *c,int i,float x,float y,uint32_t col) {
  * with an icon, a short description on the right and a chevron. */
 static void main_list(Canvas *c) {
     static const char *items[]={"Quick sample","Deep scan","Speed test","Storage","Safe repair"};
-    static const char *descs[]={"samples key files","reads every file","read · write","folder sizes","asks before changing"};
+    static const char *descs[]={"Samples key files","Reads every file","Read · write","Folder sizes","Asks before changing"}; /* sentence case, as Tweaks' descriptions (Amiga500) */
     CuiCanvas *cc=CUI(c);
     char line[96],capacity[32],free_sz[32];
     int i;
