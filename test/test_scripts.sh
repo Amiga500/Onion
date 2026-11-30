@@ -6688,6 +6688,15 @@ begin kids_off_sentence_case
 check "no OFF shown" sh -c "! grep -n '\"OFF\|OFF:' '$ROOT/src/kidsMode/videoui.c'"
 end
 
+# Open MainUI's switches (Settings > Wi-Fi...) "On"/"Off", as Tweaks and
+# the language file's own 114 "Off" (Amiga500)
+begin lang_en_on_off
+for f in "$ROOT/static/build/miyoo/app/lang/en.lang" "$ROOT/static/build/miyoo/app/lang/en.lang.short"; do
+    check "${f##*/}: 104 On" grep -qE '^	"104": +"On",$' "$f"
+    check "${f##*/}: 105 Off" grep -qE '^	"105": +"Off",$' "$f"
+done
+end
+
 begin prompt_follows_the_note_box_setting
 check "prompt reads Tweaks' setting" grep -q 'theme_listSetNoteBox(!config_flag_get(".tweaksNoteBoxOff"));' "$ROOT/src/prompt/prompt.c"
 check "the same flag as Tweaks" grep -q 'theme_listSetNoteBox(!config_flag_get(".tweaksNoteBoxOff"));' "$ROOT/src/tweaks/tweaks.c"

@@ -15,8 +15,8 @@
 	"101":	"Save failed",
 	"102":	"Slot %d saved",
 	"103":  "Fullscreen",
-	"104":  "ON",
-	"105":  "OFF",
+	"104":  "On",
+	"105":  "Off",
 	"106":  "Advanced",
     "138":  "Netplay"	
 }
