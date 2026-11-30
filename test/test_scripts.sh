@@ -6880,6 +6880,13 @@ for f in themeSwitcher/themeSwitcher.c playActivityUI/playActivityUI.c; do
 done
 end
 
+# Clock's MOVE and CHANGE arrows in an accent pill too, as the other
+# footers' arrows: they were grey (Amiga500)
+begin clock_footer_arrows_accent
+check "no grey arrows pill" sh -c "! grep -q 'cui_rrect(c, x, cy - 12, 36, 24, 6, CUI_TRACK)' '$ROOT/src/clock/main.c'"
+check "accent pill" grep -q 'cui_rrect(c, x, cy - 13, 40, 26, 13, CUI_ACCENT)' "$ROOT/src/clock/main.c"
+end
+
 begin prompt_follows_the_note_box_setting
 check "prompt reads Tweaks' setting" grep -q 'theme_listSetNoteBox(!config_flag_get(".tweaksNoteBoxOff"));' "$ROOT/src/prompt/prompt.c"
 check "the same flag as Tweaks" grep -q 'theme_listSetNoteBox(!config_flag_get(".tweaksNoteBoxOff"));' "$ROOT/src/tweaks/tweaks.c"

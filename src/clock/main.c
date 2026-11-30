@@ -92,17 +92,19 @@ static void triangle_side(CuiCanvas *c, float cx, float cy, bool right, uint32_t
 /* A d-pad hint: a grey key with two small arrows, then its word. */
 static int dpad_hint(CuiCanvas *c, int x, float cy, bool vertical, const char *label)
 {
-    cui_rrect(c, x, cy - 12, 36, 24, 6, CUI_TRACK);
+    /* an accent pill as the other buttons and the footers' "< >": it was
+       grey (Amiga500) */
+    cui_rrect(c, x, cy - 13, 40, 26, 13, CUI_ACCENT);
     if (vertical) {
-        triangle(c, x + 11, cy, true, CUI_WHITE, 1);
-        triangle(c, x + 25, cy, false, CUI_WHITE, 1);
+        triangle(c, x + 13, cy, true, CUI_WHITE, 1);
+        triangle(c, x + 27, cy, false, CUI_WHITE, 1);
     }
     else {
-        triangle_side(c, x + 11, cy, false, CUI_WHITE);
-        triangle_side(c, x + 25, cy, true, CUI_WHITE);
+        triangle_side(c, x + 13, cy, false, CUI_WHITE);
+        triangle_side(c, x + 27, cy, true, CUI_WHITE);
     }
-    int lw = cui_text(c, x + 43, cy, label, 20, CUI_WHITE, CUI_LEFT);
-    return 36 + 7 + lw + 20;
+    int lw = cui_text(c, x + 47, cy, label, 20, CUI_WHITE, CUI_LEFT);
+    return 40 + 7 + lw + 20;
 }
 
 static void draw(CuiCanvas *c, int battery)
