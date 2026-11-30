@@ -2982,6 +2982,7 @@ static void renderFloorIndicator(void)
 typedef struct {
     SDL_Surface *icon;
     const char *label;
+    bool select_pill; // "[SELECT] label", the pill Tweaks draws for SELECT INFO
 } FooterHint;
 
 // Returns where the hints end: their right edge in the classic layout, their
@@ -3008,13 +3009,15 @@ static int renderFooterHints(const FooterHint *hints, int count)
         FooterHint h = hints[i];
         if (hide_labels) {
             h.label = NULL;
-            if (h.icon == NULL || (h.icon != button_a && h.icon != button_b))
+            if (h.select_pill || h.icon == NULL ||
+                (h.icon != button_a && h.icon != button_b))
                 continue;
         }
         int w = 0, th = 0;
         if (h.label != NULL)
             TTF_SizeUTF8(font, h.label, &w, &th);
-        widths[n] = (h.icon ? h.icon->w + 5 : 0) + w;
+        widths[n] = h.select_pill ? _footer_selectWidth(_footer_selectWord(), NULL) + w
+                                  : (h.icon ? h.icon->w + 5 : 0) + w;
         shown[n++] = h;
     }
     bool alt = theme_footerAltLayout();
@@ -3024,7 +3027,11 @@ static int renderFooterHints(const FooterHint *hints, int count)
         if (alt)
             x -= widths[i];
         int hx = x;
-        if (shown[i].icon != NULL) {
+        if (shown[i].select_pill) {
+            _footer_drawSelect(screen, _footer_selectWord(), NULL, hx);
+            hx += _footer_selectWidth(_footer_selectWord(), NULL);
+        }
+        else if (shown[i].icon != NULL) {
             SDL_Rect pos = {hx, cy - shown[i].icon->h / 2};
             SDL_BlitSurface(shown[i].icon, NULL, screen, &pos);
             hx += shown[i].icon->w + 5;
@@ -3466,12 +3473,8 @@ static void renderMenu(List *list, int remaining)
     theme_renderHeaderBattery(screen, batteryPercentage());
     theme_renderList(screen, list);
 
-    // The time left, and, on the add-time row, what it becomes: in the
-    // footer, where the page number goes (the six rows fill the list). The
-    // longest form that fits next to the hints; a theme that hides them has
-    // its own hints in its footer art, so only the page number's room there.
-    // None fits: the time left in its shortest form all the same, while what
-    // adding gives is left out (the row shows the minutes added).
+    // The time left, and, on the add-time row, what it becomes, in the
+    // header's pill below (forms from the longest to the shortest).
     int rem_min = remaining >= 0 ? (remaining + 59) / 60 : -1;
     char forms[3][64];
     int nforms = 0;
@@ -3504,37 +3507,39 @@ static void renderMenu(List *list, int remaining)
     }
 
     theme_renderFooter(screen);
+    // SELECT INFO as in Tweaks: with the notes box off (Tweaks > Look and
+    // feel) nothing said that SELECT shows the row's note (Amiga500)
     FooterHint hints[] = {{resource_getSurface(BUTTON_A), "OK"},
                           {resource_getSurface(BUTTON_B), "BACK"},
-                          {footerIconX(), "HELP"}};
-    int hints_edge = renderFooterHints(hints, 3);
+                          {footerIconX(), "HELP"},
+                          {NULL, "INFO", true}};
+    renderFooterHints(hints, list_hasInfoNote(list) ? 4 : 3);
 
-    bool alt = theme_footerAltLayout();
-    int margin = (int)(20.0 * g_scale);
-    int room = alt ? hints_edge - (int)(30.0 * g_scale) - margin
-                   : g_display.width - margin - hints_edge -
-                         (int)(30.0 * g_scale);
-    if (theme()->hideLabels.hints)
-        room = (int)((FOOTER_STATUS_ROOM - 20) * g_scale);
-    TTF_Font *font = resource_getFont(HINT);
-    int pick = list->active_pos == MENU_ADDTIME ? -1 : nforms - 1;
+    // The timer in the header, a status pill left of the battery, as
+    // Activity Tracker's total and SD Card Doctor's MOUNTED RW: in the
+    // footer it ran into SELECT INFO (Amiga500). The longest form that fits
+    // between the title and the battery; none fits: the shortest.
+    static TTF_Font *chip_font = NULL;
+    if (chip_font == NULL)
+        chip_font = theme_loadFont(theme()->path, theme()->hint.font, 18);
+    if (chip_font == NULL)
+        return;
+    int pad = (int)(12.0 * g_scale);
+    int right = (int)(540.0 * g_scale);
+    int room = (int)(170.0 * g_scale) - 2 * pad;
+    int pick = nforms - 1, tw = 0, th = 0;
     for (int i = 0; i < nforms; i++) {
-        int w = 0, h = 0;
-        if (font != NULL && TTF_SizeUTF8(font, forms[i], &w, &h) == 0 &&
-            w <= room) {
+        if (TTF_SizeUTF8(chip_font, forms[i], &tw, &th) == 0 && tw <= room) {
             pick = i;
             break;
         }
     }
-    if (pick < 0)
-        return;
-    int cy = (int)(450.0 * g_scale);
-    if (alt)
-        drawTextAlign(forms[pick], margin, cy - 1, font, theme()->hint.color,
-                      0, TEXT_LEFT);
-    else
-        drawTextAlign(forms[pick], g_display.width - margin, cy - 1, font,
-                      theme()->hint.color, 0, TEXT_RIGHT);
+    TTF_SizeUTF8(chip_font, forms[pick], &tw, &th);
+    int h = (int)(28.0 * g_scale), cy = (int)(30.0 * g_scale);
+    SDL_Rect pill = {right - tw - 2 * pad, cy - h / 2, tw + 2 * pad, h};
+    ui_fillRoundRect(screen, pill, h / 2, SDL_MapRGB(screen->format, 46, 46, 49));
+    drawTextAlign(forms[pick], pill.x + pad, cy, chip_font, theme()->hint.color,
+                  0, TEXT_LEFT);
 }
 
 static void renderSettingsList(List *list, const char *title)

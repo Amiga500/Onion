@@ -6637,6 +6637,15 @@ check "No favorite games yet: no footer" sh -c "! sed -n '/^static void renderEm
 check "Time's up: no footer" sh -c "! sed -n '/^static void renderTimesUp/,/^}/p' '$VUI' | grep -q 'theme_renderFooter'"
 end
 
+# Kids Mode's parent menu: SELECT INFO in the footer, the timer in a header
+# pill, where it no longer runs into the hints (Amiga500)
+begin kids_menu_select_info_timer_in_header
+VUI="$ROOT/src/kidsMode/videoui.c"
+check "SELECT INFO when the row has a note" sh -c "sed -n '/^static void renderMenu/,/^}/p' '$VUI' | grep -q 'renderFooterHints(hints, list_hasInfoNote(list) ? 4 : 3)'"
+check "the SELECT pill in Kids Mode's hints" sh -c "sed -n '/^static int renderFooterHints/,/^}/p' '$VUI' | grep -q '_footer_drawSelect'"
+check "the timer in the header's pill" sh -c "sed -n '/^static void renderMenu/,/^}/p' '$VUI' | grep -q 'ui_fillRoundRect(screen, pill'"
+end
+
 begin prompt_follows_the_note_box_setting
 check "prompt reads Tweaks' setting" grep -q 'theme_listSetNoteBox(!config_flag_get(".tweaksNoteBoxOff"));' "$ROOT/src/prompt/prompt.c"
 check "the same flag as Tweaks" grep -q 'theme_listSetNoteBox(!config_flag_get(".tweaksNoteBoxOff"));' "$ROOT/src/tweaks/tweaks.c"
