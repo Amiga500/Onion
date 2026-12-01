@@ -253,9 +253,20 @@ progress_total() {
     printf '%s\n' "$_pt"
 }
 
-for file in $(eval "find /mnt/SDCARD/Roms/$CurrentSystem -maxdepth 2 -type f \
+# One game (CurrentRom: a game's menu, each favorite): its file at once when
+# it is in the console folder. Looking through the whole folder (find) took
+# seconds for every favorite (machiavallian); in a subfolder, as before.
+rom_files() {
+    if [ -n "$CurrentRom" ] && [ -f "/mnt/SDCARD/Roms/$CurrentSystem/$CurrentRom" ]; then
+        echo "/mnt/SDCARD/Roms/$CurrentSystem/$CurrentRom"
+        return
+    fi
+    eval "find /mnt/SDCARD/Roms/$CurrentSystem -maxdepth 2 -type f \
 	! -name '.*' ! -name '*.xml' ! -name '*.miyoocmd' ! -name '*.cfg' ! -name '*.db' \
-	! -path '*/Imgs/*' ! -path '*/.*/*' $romfilter" | progress_total); do
+	! -path '*/Imgs/*' ! -path '*/.*/*' $romfilter"
+}
+
+for file in $(rom_files | progress_total); do
 
     echo "-------------------------------------------------"
     let romcount++;

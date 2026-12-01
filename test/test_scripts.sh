@@ -8800,6 +8800,37 @@ done
 check "the menu's runs get SCRAPER_NATIVE (Scraper.sh, the environment)" grep -q 'SCRAPER_NATIVE=1 sh "$sysdir/script/scraper/menu.sh"' "$ROOT/static/build/App/romscripts/Scraper.sh"
 end
 
+# One game (a game's menu, each favorite): the scrapers looked for it with
+# find through the whole console folder, seconds every time for each
+# favorite (machiavallian). Now its own path, find only for a subfolder.
+begin scrapers_one_game_without_find
+mkdir -p "$TMP/Roms/NES/Hacks"
+: > "$TMP/Roms/NES/Mario.nes"; : > "$TMP/Roms/NES/Super Mario.nes"; : > "$TMP/Roms/NES/Hacks/Zelda X.nes"
+for f in scrap_screenscraper.sh scrap_launchbox.sh scrap_retroarch.sh; do
+    F="$ROOT/static/build/.tmp_update/script/scraper/$f"
+    eval "$(extract_fn "$F" rom_files | sed "s#/mnt/SDCARD#$TMP#g")"
+    check "$f: the loop goes through rom_files" grep -q '^for file in $(rom_files | progress_total); do$' "$F"
+    CurrentSystem=NES
+    CurrentRom=Mario.nes
+    romfilter="-name \"*$(echo "$CurrentRom" | sed -e 's_\[_\\\[_g' -e 's_\]_\\\]_g')*\""
+    find() { echo "find called" >> "$TMP/calls"; command find "$@"; }
+    : > "$TMP/calls"
+    out=$(rom_files)
+    check "$f: the game itself, no find" test "$out" = "$TMP/Roms/NES/Mario.nes"
+    check "$f: (not Super Mario.nes)" test ! -s "$TMP/calls"
+    unset -f find
+    CurrentRom="Zelda X.nes"
+    romfilter="-name \"*$(echo "$CurrentRom" | sed -e 's_\[_\\\[_g' -e 's_\]_\\\]_g')*\""
+    out=$(rom_files)
+    check "$f: in a subfolder, found as before ($out)" test "$out" = "$TMP/Roms/NES/Hacks/Zelda X.nes"
+    CurrentRom=""; romfilter=""
+    out=$(rom_files | sort | tr '\n' '|')
+    check "$f: the whole console as before" test "$out" = "$TMP/Roms/NES/Hacks/Zelda X.nes|$TMP/Roms/NES/Mario.nes|$TMP/Roms/NES/Super Mario.nes|"
+    unset -f rom_files
+done
+unset CurrentSystem CurrentRom romfilter out
+end
+
 # Open MainUI 1.2.0 draws every page's title on the left with its icon only
 # when the theme says title.align "left" (robcodedev); the grey of the
 # lists' values and the arrows on the selected row are the theme's too.
