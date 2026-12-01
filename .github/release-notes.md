@@ -23,6 +23,7 @@ Beta 9 brings Open MainUI 1.2.0 (rc3) with its new keyboard, a faster screen rec
 - **Tweaks › Tools › Screen recorder… › Profile:** **High quality** (full size, sharpest, for menus and apps), **Native fast** (full size, light on the game; the default), **Balanced** (75 % size) and **Performance** (half size, smoothest).
 - **Frame rate:** Auto (the profile's) or 10 to 30 frames a second; it is now how often the screen is captured, and the video no longer repeats frames (60-70 % of them were copies).
 - **CPU boost** (on by default): 1600 MHz while recording, kept when a game sets its own speed (it dropped back to 1200 MHz), and back to the usual speed when the recording stops.
+- **MENU+A** (hold 2 seconds to start or stop) now works whichever of the two you press first: with A a moment before MENU it did nothing.
 
 ### 🎨 Theme style (Silky RedOnion)
 
