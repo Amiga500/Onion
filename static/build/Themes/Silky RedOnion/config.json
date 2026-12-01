@@ -12,7 +12,8 @@
     "title": {
         "font": "/mnt/SDCARD/miyoo/app/Exo-2-Bold-Italic_Universal.ttf",
         "size": 25,
-        "color": "#FFFFFF"
+        "color": "#FFFFFF",
+        "align": "left"
     },
     "hint": {
         "font": "/mnt/SDCARD/miyoo/app/Exo-2-Bold-Italic_Universal.ttf",
@@ -35,7 +36,9 @@
     "list": {
         "font": "/mnt/SDCARD/miyoo/app/wqy-microhei.ttc",
         "size": 25,
-        "color": "#FFFFFF"
+        "color": "#FFFFFF",
+        "valuecolor": "#A3A3A8",
+        "arrows": "selected"
     },
     "gamelist": {
         "searchColor": "#9E2C45"

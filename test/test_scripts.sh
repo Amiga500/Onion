@@ -8763,6 +8763,23 @@ else
 fi
 end
 
+# Open MainUI 1.2.0 draws every page's title on the left with its icon only
+# when the theme says title.align "left" (robcodedev); the grey of the
+# lists' values and the arrows on the selected row are the theme's too.
+# Sent to robcodedev in the 1.2.0 test theme (29/11) but never added here:
+# beta 9's grid of consoles had "Games" centred, without its icon.
+begin silky_config_for_open_mainui_1_2
+CFG="$ROOT/static/build/Themes/Silky RedOnion/config.json"
+if command -v jq > /dev/null 2>&1; then
+    check "title on the left" test "$(jq -r '.title.align' "$CFG")" = left
+    check "the lists' values in grey" test "$(jq -r '.list.valuecolor' "$CFG")" = "#A3A3A8"
+    check "arrows on the selected row" test "$(jq -r '.list.arrows' "$CFG")" = selected
+    check "still valid JSON" jq -e . "$CFG"
+else
+    skip "silky_config_for_open_mainui_1_2 (jq)"
+fi
+end
+
 # Open MainUI's Settings list draws each row's icon (48x48, the pictures of
 # mainui_stock_setting_icon) in the middle of the row: Wi-Fi's was drawn
 # 3.5 px low inside its picture (rows 18-36; robcodedev).
