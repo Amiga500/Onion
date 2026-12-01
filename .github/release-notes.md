@@ -7,7 +7,7 @@
 
 RedOnion is still a personal-use build. It is **not** a replacement for Onion and **not** an official release. It runs on the Miyoo Mini, Mini+, Mini v4 and Mini Flip.
 
-Beta 9 brings Open MainUI 1.2.0 (rc3) with its new keyboard, a faster screen recorder, and the look and the small things you meet every day: a new Theme style option, Kids Mode redone in the new look, Random Game on a card, the battery in every app's header, two questions that keep you from losing changes by mistake, and many texts and icons tidied. Everything from beta 8 is still here; below is what changed since.
+Beta 9 brings Open MainUI 1.2.0 (rc3) with its new keyboard, a faster screen recorder, and the look and the small things you meet every day: a new Theme style option, Kids Mode redone in the new look, Random Game on a card, the battery in every app's header, two questions that keep you from losing changes by mistake, and many texts and icons tidied. Everything from the previous beta is still here; below is what changed since.
 
 ## 🆕 New in 4.5.1 beta 9
 
@@ -74,7 +74,7 @@ Beta 9 brings Open MainUI 1.2.0 (rc3) with its new keyboard, a faster screen rec
 ## 🔧 Under the hood
 
 - New tests for the theme styles (made for every colour, copied by the script, the option in Tweaks), the two new questions, SELECT INFO, the volume bar's colour, Kids Mode's screens, Random Game's card and the texts.
-- The low-battery and charging-screen changes made after beta 8 are kept for a later beta, to be tested on their own.
+- The low-battery and charging-screen changes made after the previous beta are kept for a later beta, to be tested on their own.
 
 ## 🧪 What to test in this beta
 
@@ -91,7 +91,7 @@ Beta 9 brings Open MainUI 1.2.0 (rc3) with its new keyboard, a faster screen rec
 ## ⚠️ Known issues
 
 - **Scraper slower than Onion's:** besides the cover, ScreenScraper also gets the Game Info media (description, 2D box front and back, 3D box, screenshot: 5 per game), and a game counts as already scraped only when it has them all, so games scraped with Onion's scraper (cover only) are looked up again. For Onion's speed, turn off the ones you don't need in Scraper › Configuration › Screenscraper: Game Info media.
-- **Updating from beta 8:** the update to beta 9 still runs beta 8's updater, so its last screen may show technical lines ("vtpath = /dev/vc/2"…) instead of "Update applied". Press A: the update goes on normally.
+- **Updating from the previous beta:** the update to beta 9 still runs the previous beta's updater, so its last screen may show technical lines ("vtpath = /dev/vc/2"…) instead of "Update applied". Press A: the update goes on normally.
 - **Screen recordings in games are choppy:** the recorder encodes on the CPU, and in a game it keeps few frames a second. It is a known limit, not a bug of this build.
 - **RedAmp, "Music in games":** it needs RedOnion to start games and MainUI through RedAmp's audio hook, which is not in this build: leave it **off**.
 - **AudioTune in games:** the EQ outside the app is a beta and needs the exact firmware audio library it was checked against. After a restart, open and close AudioTune once to have it in games again.
