@@ -41,6 +41,8 @@ Beta 9 brings Open MainUI 1.2.0 (rc3) with its new keyboard, a faster screen rec
 - **Scraper:** NOT FOUND stayed at 0 when a game failed for another reason (a CD image too big for a checksum, a failed request…), and a game could be counted twice. Each game now counts once, and every failure as not found.
 - **Scraper:** the last screen of a source said "A CLOSE", and A went on to the next source, so the scraping seemed to start over. It now says which source is next: **A NEXT** goes on, **B STOP** ends the scraping.
 - **Scraper, Delete media of deleted games:** the screen stayed black while it looked for the files and deleted them. It now shows a waiting screen.
+- **Scraper, Scrape favorites:** a game that already had its cover and only got Game Info media (a manual, for example) was counted nowhere: FOUND said 0. It now counts as found.
+- **Scraper, faster on games already done:** no 2-second wait after each game in Scrape favorites, one game is taken from its own path instead of searching the whole console folder (that search also scraped other games whose name contained it), and the list of media ScreenScraper doesn't have is read once per game.
 - **Keyboard** (Search, Rename ROM, the scraper login): the cursor and backspace move by whole letters (Y deletes the whole "é" of "Pokémon"), and text that can't be drawn no longer crashes the screen.
 
 ### 🧸 Kids Mode
