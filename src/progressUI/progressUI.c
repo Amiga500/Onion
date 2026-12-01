@@ -9,7 +9,7 @@
  *   @@title <text>        what is being done (big, under the header)
  *   @@total <n>           how many items there are
  *   @@item <n> <name>     working on item n
- *   @@found / @@notfound / @@skipped    one more of each
+ *   @@found / @@notfound / @@skipped    how the current item went
  *   @@note <text>         the line in the frame at the bottom
  *   @@panel <1-3> <label>|<value>|<under>   a panel of one's own (a
  *                         download's size, speed...) instead of the counts
@@ -18,8 +18,9 @@
  *   @@autoclose           close as soon as the task ends (exit 0)
  *   @@nostop              B does nothing (a task that must not be cut, as
  *                         an update being written to the card)
- * Lines with "Scraped!", "No match found" or "already Scraped" count too,
- * for scripts that do not send @@found and the like.
+ * Lines with "Scraped!", "already Scraped", "No match found" or another
+ * failure count too, for scripts that do not send @@found and the like.
+ * Each item counts once, with its last outcome (tally.h).
  *
  * The panels: the task's own (@@panel); with -c (the scraper) or once a
  * count came, FOUND / NOT FOUND / TIME LEFT; otherwise DONE, ELAPSED and
@@ -49,6 +50,7 @@
 #include "system/keymap_sw.h"
 #include "theme/render/canvas_ui.h"
 #include "end_keys.h"
+#include "tally.h"
 #include "log_tidy.h"
 
 #define LOG_LINES 4
@@ -63,7 +65,8 @@ static char note[LINE_MAX_LEN] = DEFAULT_NOTE;
 static char next_task[64] = ""; /* -n: what runs after this task */
 static char log_lines[LOG_LINES][LINE_MAX_LEN];
 static int log_count = 0;
-static int total = 0, item = 0, found = 0, notfound = 0, skipped = 0;
+static int total = 0, item = 0;
+static ProgressTally tally;
 static bool finished = false, asking = false, autoclose = false, nostop = false;
 static bool counts = false; /* found / not found / skipped: -c, or one came */
 static char panels[3][3][64];
@@ -119,19 +122,20 @@ static void handle_line(char *line)
             total = atoi(arg);
         else if (!strcmp(cmd, "item") && arg) {
             item = atoi(arg);
+            progress_tallyNextItem(&tally);
             char *name = strchr(arg, ' ');
             snprintf(item_name, sizeof(item_name), "%s", name ? name + 1 : "");
         }
         else if (!strcmp(cmd, "found")) {
-            found++;
+            progress_tallyAdd(&tally, PROGRESS_FOUND);
             counts = true;
         }
         else if (!strcmp(cmd, "notfound")) {
-            notfound++;
+            progress_tallyAdd(&tally, PROGRESS_NOTFOUND);
             counts = true;
         }
         else if (!strcmp(cmd, "skipped")) {
-            skipped++;
+            progress_tallyAdd(&tally, PROGRESS_SKIPPED);
             counts = true;
         }
         else if (!strcmp(cmd, "note") && arg)
@@ -156,12 +160,11 @@ static void handle_line(char *line)
         }
         return;
     }
-    if (strstr(line, "already Scraped"))
-        skipped++, counts = true;
-    else if (strstr(line, "Scraped!"))
-        found++, counts = true;
-    else if (strstr(line, "No match found"))
-        notfound++, counts = true;
+    ProgressOutcome outcome = progress_lineOutcome(line);
+    if (outcome != PROGRESS_NONE) {
+        progress_tallyAdd(&tally, outcome);
+        counts = true;
+    }
     /* written for a terminal: frills and extra spaces go (log_tidy.h) */
     log_tidy(line);
     /* separators and empty lines are not worth a log line */
@@ -242,11 +245,11 @@ static void draw(CuiCanvas *c, int battery)
             panel(c, 428, 192, "TIME LEFT", finished ? "00:00" : "--:--", finished ? "done" : "working it out", CUI_WHITE);
     }
     else {
-    snprintf(v, sizeof(v), "%d", found);
+    snprintf(v, sizeof(v), "%d", tally.found);
     snprintf(s, sizeof(s), total ? "of %d" : "so far", total);
     panel(c, 20, 192, "FOUND", v, s, CUI_WHITE);
-    snprintf(v, sizeof(v), "%d", notfound);
-    panel(c, 224, 192, "NOT FOUND", v, notfound ? "see the log" : "none so far", notfound ? CUI_BAD : CUI_GOOD);
+    snprintf(v, sizeof(v), "%d", tally.notfound);
+    panel(c, 224, 192, "NOT FOUND", v, tally.notfound ? "see the log" : "none so far", tally.notfound ? CUI_BAD : CUI_GOOD);
     if (!finished && total > 0 && item > 1) {
         Uint32 elapsed = (SDL_GetTicks() - started_at) / 1000;
         Uint32 left = elapsed * (total - item + 1) / (item - 1);
@@ -254,7 +257,7 @@ static void draw(CuiCanvas *c, int battery)
         panel(c, 428, 192, "TIME LEFT", v, "about", CUI_WHITE);
     }
     else {
-        snprintf(v, sizeof(v), "%d", skipped);
+        snprintf(v, sizeof(v), "%d", tally.skipped);
         panel(c, 428, 192, "ALREADY THERE", v, "skipped", CUI_WHITE);
     }
     }

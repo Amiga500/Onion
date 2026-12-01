@@ -8562,6 +8562,16 @@ check "the Flip's step has no charger check" sh -c "grep -A1 '^static FlipSuspen
 unset suspend_body
 end
 
+# progressUI counts each item once, with every scraper failure as NOT
+# FOUND (tally.h, tested in test_progress_tally.c): a Saturn CD too big for
+# a checksum left NOT FOUND at 0, "none so far".
+begin progressui_counts_through_the_tally
+PUI="$ROOT/src/progressUI/progressUI.c"
+check "the lines go through the tally" grep -q 'ProgressOutcome outcome = progress_lineOutcome(line);' "$PUI"
+check "@@item starts a new item" grep -q 'progress_tallyNextItem(&tally);' "$PUI"
+check "no counter of its own left" sh -c "! grep -q 'notfound++\|found++\|skipped++' '$PUI'"
+end
+
 echo ""
 echo "========================================"
 echo "  Tests: $tests | Assertions: $asserts | Failures: $fails | Skipped blocks: $skipped"
