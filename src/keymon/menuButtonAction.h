@@ -239,13 +239,21 @@ static void _saveAndQuitRetroArch(bool quickSwitch)
     terminate_retroarch();
 }
 
+// The GameSwitcher just closed can still be finishing (Play Activity, its
+// PNG) after the game resumed: the new one waits until it has exited, at
+// most 3 s, so two never run together.
+#define GS_OVERLAY_START_CMD                                         \
+    "(i=0; while pidof gameSwitcher >/dev/null && [ $i -lt 60 ]; do " \
+    "usleep 50000; i=$((i+1)); done; "                               \
+    "gameSwitcher --overlay && touch /tmp/state_changed) &"
+
 void action_RA_gameSwitcher(void)
 {
     if (exists("/mnt/SDCARD/.tmp_update/.runGameSwitcher"))
         return;
     set_gameSwitcher();
     retroarch_pause();
-    system("(gameSwitcher --overlay && touch /tmp/state_changed) &");
+    system(GS_OVERLAY_START_CMD);
     system_state_update();
 }
 

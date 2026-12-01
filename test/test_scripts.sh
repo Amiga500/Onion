@@ -8507,6 +8507,48 @@ check "the volume bar uses it" grep -q 'osd_volumeColor(mute), mute);' "$OSD"
 check "brightness stays white" grep -q '^#define OSD_BRIGHTNESS_COLOR OSD_COLOR_WHITE$' "$OSD"
 end
 
+# The GameSwitcher closed with MENU: the game resumed before
+# .runGameSwitcher was removed (after Play Activity, the PNG and 200 ms),
+# and MENU pressed again then did nothing (AP, Mini Flip, 4.5.1 beta 8).
+# The flag now goes first, and keymon's new GameSwitcher waits for the old
+# one to exit (at most 3 s) so two never run together.
+begin gameswitcher_menu_again_right_after_closing
+GS_OVL="$ROOT/src/gameSwitcher/gs_overlay.h"
+KEYMON_MENU="$ROOT/src/keymon/menuButtonAction.h"
+resume_body=$(sed -n '/^void overlay_resume(void)/,/^}/p' "$GS_OVL")
+flag_line=$(printf '%s\n' "$resume_body" | grep -n 'remove("/mnt/SDCARD/.tmp_update/.runGameSwitcher");' | cut -d: -f1)
+unpause_line=$(printf '%s\n' "$resume_body" | grep -n 'retroarch_unpause();' | cut -d: -f1)
+check "resume: the flag is removed before the game resumes" sh -c '[ -n "$1" ] && [ -n "$2" ] && [ "$1" -lt "$2" ]' _ "$flag_line" "$unpause_line"
+gs_cmd=$(sed -n '/^#define GS_OVERLAY_START_CMD/,/&"$/p' "$KEYMON_MENU" | grep -o '"[^"]*"' | sed 's/^"//; s/"$//' | tr -d '\n')
+check "in the background" sh -c 'case "$1" in *") &") exit 0 ;; esac; exit 1' _ "$gs_cmd"
+check "keymon starts the GameSwitcher with it" sh -c "sed -n '/^void action_RA_gameSwitcher(void)/,/^}/p' '$KEYMON_MENU' | grep -q 'system(GS_OVERLAY_START_CMD);'"
+mkdir -p "$TMP/gsbin"
+# pidof: the old GameSwitcher is there for the first N calls
+cat > "$TMP/gsbin/pidof" <<'STUB'
+#!/bin/sh
+n=$(cat "$GS_T/pidof_n" 2>/dev/null || echo 0)
+n=$((n + 1)); echo $n > "$GS_T/pidof_n"
+[ "$n" -le "$(cat "$GS_T/alive")" ]
+STUB
+printf '#!/bin/sh\n:\n' > "$TMP/gsbin/usleep"
+printf '#!/bin/sh\necho "start $* after $(cat "$GS_T/pidof_n")" >> "$GS_T/log"\nexit 1\n' > "$TMP/gsbin/gameSwitcher"
+chmod +x "$TMP/gsbin/pidof" "$TMP/gsbin/usleep" "$TMP/gsbin/gameSwitcher"
+run_gs_cmd() {
+    rm -f "$TMP/pidof_n" "$TMP/log"
+    echo "$1" > "$TMP/alive"
+    # without its final "&": run in the foreground here
+    GS_T="$TMP" PATH="$TMP/gsbin:$PATH" sh -c "${gs_cmd% &}"
+}
+run_gs_cmd 0
+check "no GameSwitcher left: starts at once" test "$(cat "$TMP/log")" = "start --overlay after 1"
+run_gs_cmd 3
+check "the old one still exiting: starts once it is gone" test "$(cat "$TMP/log")" = "start --overlay after 4"
+run_gs_cmd 1000
+check "the old one never exits: starts anyway after 60 waits (3 s)" test "$(cat "$TMP/log")" = "start --overlay after 61"
+unset -f run_gs_cmd
+unset resume_body flag_line unpause_line gs_cmd
+end
+
 echo ""
 echo "========================================"
 echo "  Tests: $tests | Assertions: $asserts | Failures: $fails | Skipped blocks: $skipped"
