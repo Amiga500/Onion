@@ -1168,7 +1168,10 @@ int main(int argc, char *argv[])
 
             // In a game the volume/brightness panel gives way to the edge
             // bar (osd_panel_used): the game drew over it and it flickered.
-            osd_setState(system_state);
+            // Not in the GameSwitcher opened over it (osd_state_shown).
+            osd_setState(osd_state_shown(system_state,
+                                         system_state == MODE_GAME &&
+                                             exists("/mnt/SDCARD/.tmp_update/.runGameSwitcher")));
 
             if (system_state == MODE_MAIN_UI && (ev.code == HW_BTN_B || ev.code == HW_BTN_X) && val == RELEASED) {
                 // Check if favorite file changed

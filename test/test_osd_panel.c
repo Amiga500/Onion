@@ -210,6 +210,20 @@ TEST(panel_not_used_in_a_game)
     ASSERT_FALSE(osd_panel_used(false, MODE_GAME));
 }
 
+/* The GameSwitcher opened from a game: RetroArch still runs under it and
+ * keymon's state says game; the flag says the GameSwitcher is in front */
+TEST(panel_in_the_gameswitcher_over_a_game)
+{
+    ASSERT_EQ(osd_state_shown(MODE_GAME, true), MODE_SWITCHER);
+    ASSERT_TRUE(osd_panel_used(true, osd_state_shown(MODE_GAME, true)));
+    ASSERT_EQ(osd_state_shown(MODE_GAME, false), MODE_GAME);
+    ASSERT_FALSE(osd_panel_used(true, osd_state_shown(MODE_GAME, false)));
+    /* DraStic has no GameSwitcher overlay; the others stay as they are */
+    ASSERT_EQ(osd_state_shown(MODE_DRASTIC, true), MODE_DRASTIC);
+    ASSERT_EQ(osd_state_shown(MODE_MAIN_UI, true), MODE_MAIN_UI);
+    ASSERT_EQ(osd_state_shown(MODE_SWITCHER, false), MODE_SWITCHER);
+}
+
 /* The volume in the accent colour only in the panel with Silky RedOnion;
  * the edge bar (the one seen in a game) keeps Onion's green */
 TEST(volume_in_accent_only_in_the_panel)
@@ -238,6 +252,7 @@ int main(void)
     RUN_TEST(null_or_empty_buffer_is_ignored);
     RUN_TEST(render_equals_sampling_every_pixel);
     RUN_TEST(panel_not_used_in_a_game);
+    RUN_TEST(panel_in_the_gameswitcher_over_a_game);
     RUN_TEST(volume_in_accent_only_in_the_panel);
 
     TEST_REPORT();

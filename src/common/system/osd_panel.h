@@ -40,6 +40,17 @@ static inline bool osd_panel_used(bool panel_chosen, SystemState state)
     return panel_chosen && state != MODE_GAME && state != MODE_DRASTIC;
 }
 
+// What is in front for the OSD. keymon's state says "game" for as long as
+// RetroArch runs: with the GameSwitcher opened from a game (MENU), the
+// game is paused under it, and closing it with B leaves RetroArch running
+// a moment longer; the state is read again only once that GameSwitcher
+// has closed. The edge bar showed in the GameSwitcher (Amiga500). With
+// .runGameSwitcher there, the GameSwitcher is in front.
+static inline SystemState osd_state_shown(SystemState state, bool switcher_flag)
+{
+    return state == MODE_GAME && switcher_flag ? MODE_SWITCHER : state;
+}
+
 // The volume in the accent colour (mute grey) only in the panel, and only
 // with Silky RedOnion (the accent is that theme's). The edge bar keeps
 // Onion's green, mute red (Amiga500): it is the bar seen in a game, and
