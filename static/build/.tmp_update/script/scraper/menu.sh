@@ -1190,6 +1190,9 @@ Scrape_Favorites ()
         exit
     fi
     Favorites_Loop() {
+        # Each game's result (@@found...) from the scrapers; the total and
+        # the item are this loop's (PROGRESS_UI would say them per game)
+        [ -n "$SCRAPER_NATIVE" ] && export PROGRESS_RESULTS=1
         [ -n "$SCRAPER_NATIVE" ] && echo "@@total $count"
         [ -n "$SCRAPER_NATIVE" ] && scraper_tips
         n=0

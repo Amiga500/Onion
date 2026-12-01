@@ -941,7 +941,10 @@ for file in $(eval "find /mnt/SDCARD/Roms/$CurrentSystem -maxdepth 2 -type f \
         # happened to the cover.
         [ -n "$gi_todo" ] && gi_download "$gi_todo"
         # Something new for the game: found, even without a new cover.
-        if [ -n "$gi_result" ] && [ -n "$PROGRESS_UI" ]; then
+        # PROGRESS_RESULTS: Favorites, where the menu's loop says the total
+        # and the item (a game with its cover that only got Game Info media
+        # counted nowhere there: machiavallian).
+        if [ -n "$gi_result" ] && [ -n "$PROGRESS_UI$PROGRESS_RESULTS" ]; then
             [ "$GameInfo_Success" -gt "$gi_before" ] && gi_result=found
             echo "@@$gi_result"
         fi

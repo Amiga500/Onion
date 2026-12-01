@@ -8763,6 +8763,31 @@ else
 fi
 end
 
+# Scrape favorites: a game with its cover that only got Game Info media
+# (machiavallian's manuals) counted nowhere: the scraper says @@found only
+# with PROGRESS_UI, which the favorites' loop can't set (each game would
+# then say "@@total 1", "@@item 1"). PROGRESS_RESULTS: the result only.
+begin scraper_favorites_count_game_info_only_games
+SS="$ROOT/static/build/.tmp_update/script/scraper/scrap_screenscraper.sh"
+MENU="$ROOT/static/build/.tmp_update/script/scraper/menu.sh"
+check "the result said with PROGRESS_RESULTS too" grep -q 'if \[ -n "$gi_result" \] && \[ -n "$PROGRESS_UI$PROGRESS_RESULTS" \]; then' "$SS"
+check "the total and the item still only with PROGRESS_UI" sh -c 'grep -q "^    \[ -n \"\$PROGRESS_UI\" \] && echo \"@@item \$romcount \$romNameNoExtension\"$" "$1"' _ "$SS"
+# the loop, run with stand-in scrapers that say what they were given
+eval "$(sed -n '/^    Favorites_Loop() {$/,/^    }$/p' "$MENU" | sed 's/^    //')"
+sdir=$TMP/s; mkdir -p "$sdir"
+printf '#!/bin/sh\necho "ss $1 R=$PROGRESS_RESULTS U=$PROGRESS_UI"\n' > "$sdir/scrap_screenscraper.sh"; chmod +x "$sdir/scrap_screenscraper.sh"
+printf 'NES\tMario.nes\n' > "$TMP/list"; list=$TMP/list; count=1
+Screenscraper_enabled=true Launchbox_enabled=false Retroarch_enabled=false ScrapeInBackground=false
+scraper_tips() { :; }
+out=$(SCRAPER_NATIVE=1; unset PROGRESS_UI; Favorites_Loop)
+check "the scrapers get PROGRESS_RESULTS, not PROGRESS_UI ($out)" sh -c 'printf "%s\n" "$1" | grep -qx "ss NES R=1 U="' _ "$out"
+check "the loop says the total and the item" sh -c 'printf "%s\n" "$1" | grep -q "^@@total 1$" && printf "%s\n" "$1" | grep -q "^@@item 1 Mario.nes (NES)$"' _ "$out"
+out=$(unset SCRAPER_NATIVE PROGRESS_RESULTS; Favorites_Loop)
+check "the terminal menu: no PROGRESS_RESULTS" sh -c 'printf "%s\n" "$1" | grep -qx "ss NES R= U="' _ "$out"
+unset -f Favorites_Loop scraper_tips
+unset sdir list count Screenscraper_enabled Launchbox_enabled Retroarch_enabled ScrapeInBackground
+end
+
 # Open MainUI 1.2.0 draws every page's title on the left with its icon only
 # when the theme says title.align "left" (robcodedev); the grey of the
 # lists' values and the arrows on the selected row are the theme's too.
