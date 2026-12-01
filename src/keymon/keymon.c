@@ -44,6 +44,7 @@
 #include "./konami.h"
 #include "./low_battery.h"
 #include "./menuButtonAction.h"
+#include "./rec_hotkey.h"
 #include "./state_scan.h"
 #include "./suspend_timer.h"
 #include "net_activity.h"
@@ -1055,9 +1056,8 @@ int main(int argc, char *argv[])
     bool comboKey_volume = false;
     bool comboKey_menu = false;
     bool comboKey_select = false;
-    bool menuAndAPressed = false; // screen recorder
+    RecHotkey rec_hotkey = {0}; // screen recorder: MENU+A held 2 s
     bool menuAndBPressed = false; // blue light filter
-    int menuAndAPressedTime = 0;
     int menuAndBPressedTime = 0;
 
     int ticks = getMilliseconds();
@@ -1167,6 +1167,10 @@ int main(int argc, char *argv[])
                     b_BTN_Menu_Pressed = val == PRESSED;
                 else
                     b_BTN_Not_Menu_Pressed = val == PRESSED;
+
+                if (ev.code == HW_BTN_MENU || ev.code == HW_BTN_A)
+                    recHotkey_key(&rec_hotkey, ev.code == HW_BTN_MENU, val == PRESSED,
+                                  (uint32_t)getMilliseconds());
 
                 if (b_BTN_Menu_Pressed && b_BTN_Not_Menu_Pressed)
                     comboKey_menu = true;
@@ -1392,17 +1396,6 @@ int main(int argc, char *argv[])
                 if (val == PRESSED)
                     applyExtraButtonShortcut(ev.code == HW_BTN_X ? 0 : 1);
                 break;
-            case HW_BTN_A:
-                if (val == PRESSED) {
-                    if (b_BTN_Menu_Pressed) {
-                        menuAndAPressed = true;
-                        menuAndAPressedTime = getMilliseconds();
-                    }
-                }
-                else if (val == RELEASED) {
-                    menuAndAPressed = false;
-                }
-                break;
             case HW_BTN_B:
                 if (val == PRESSED) {
                     if (b_BTN_Menu_Pressed) {
@@ -1525,17 +1518,15 @@ int main(int argc, char *argv[])
                 break;
             }
 
-            // start screen recording after holding for >2secs
-            if (menuAndAPressed && (getMilliseconds() - menuAndAPressedTime >= 2000)) {
+            // MENU+A held 2 s, in either order (rec_hotkey.h): start or
+            // stop the screen recorder
+            if (recHotkey_due(&rec_hotkey, (uint32_t)getMilliseconds())) {
                 // Read the flag itself, as Onion does: Tweaks writes it at
                 // once, while settings.rec_hotkey is only reloaded when
                 // Tweaks exits. One stat() on a 2 s key hold.
                 if (config_flag_get(".recHotkey")) {
                     run_script_detached(SCREEN_RECORDER_SCRIPT, "toggle");
                 }
-
-                menuAndAPressed = false;
-                menuAndAPressedTime = 0;
             }
 
             // toggle blue light filter

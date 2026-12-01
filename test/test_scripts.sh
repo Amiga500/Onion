@@ -8849,6 +8849,16 @@ check "part of a line is not it" test "$(gi_missing | tr '\n' ' ')" = "box3d man
 check "the file read once per game, by grep" sh -c 'sed -n "/^gi_missing() {/,/^}/p" "$1" | grep -q "gi_none_here=\$(grep -F -- \" \$gi_rel\" \"\$gi_root/media/.gameinfo_none\")" && ! sed -n "/^gi_missing() {/,/^}/p" "$1" | grep -q gi_has_line' _ "$SCRAPER_SS"
 end
 
+# The recorder's hotkey: MENU+A held 2 s in either order (rec_hotkey.h,
+# tested in test_rec_hotkey.c). Armed only with A pressed after MENU, it
+# often did nothing (robcodedev); the note did not say to hold it.
+begin recorder_hotkey_either_order
+K="$ROOT/src/keymon/keymon.c"
+check "keymon follows MENU and A with rec_hotkey" sh -c 'grep -A2 "if (ev.code == HW_BTN_MENU || ev.code == HW_BTN_A)" "$1" | grep -q "recHotkey_key(&rec_hotkey, ev.code == HW_BTN_MENU, val == PRESSED,"' _ "$K"
+check "the recorder toggled when the hold is due" grep -q 'if (recHotkey_due(&rec_hotkey, (uint32_t)getMilliseconds())) {' "$K"
+check "the old A-after-MENU arming is gone" sh -c '! grep -q menuAndAPressed "$1"' _ "$K"
+end
+
 # Open MainUI 1.2.0 draws every page's title on the left with its icon only
 # when the theme says title.align "left" (robcodedev); the grey of the
 # lists' values and the arrows on the selected row are the theme's too.
