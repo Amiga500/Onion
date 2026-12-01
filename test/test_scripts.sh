@@ -8780,10 +8780,10 @@ printf 'NES\tMario.nes\n' > "$TMP/list"; list=$TMP/list; count=1
 Screenscraper_enabled=true Launchbox_enabled=false Retroarch_enabled=false ScrapeInBackground=false
 scraper_tips() { :; }
 out=$(SCRAPER_NATIVE=1; unset PROGRESS_UI; Favorites_Loop)
-check "the scrapers get PROGRESS_RESULTS, not PROGRESS_UI ($out)" sh -c 'printf "%s\n" "$1" | grep -qx "ss NES R=1 U="' _ "$out"
+check "the scrapers get PROGRESS_RESULTS, not PROGRESS_UI ($out)" sh -c 'printf "%s\n" "$1" | grep -q "^ss NES R=1 U=$"' _ "$out"
 check "the loop says the total and the item" sh -c 'printf "%s\n" "$1" | grep -q "^@@total 1$" && printf "%s\n" "$1" | grep -q "^@@item 1 Mario.nes (NES)$"' _ "$out"
 out=$(unset SCRAPER_NATIVE PROGRESS_RESULTS; Favorites_Loop)
-check "the terminal menu: no PROGRESS_RESULTS" sh -c 'printf "%s\n" "$1" | grep -qx "ss NES R= U="' _ "$out"
+check "the terminal menu: no PROGRESS_RESULTS" sh -c 'printf "%s\n" "$1" | grep -q "^ss NES R= U=$"' _ "$out"
 unset -f Favorites_Loop scraper_tips
 unset sdir list count Screenscraper_enabled Launchbox_enabled Retroarch_enabled ScrapeInBackground
 end
