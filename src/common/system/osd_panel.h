@@ -40,6 +40,15 @@ static inline bool osd_panel_used(bool panel_chosen, SystemState state)
     return panel_chosen && state != MODE_GAME && state != MODE_DRASTIC;
 }
 
+// The volume in the accent colour (mute grey) only in the panel, and only
+// with Silky RedOnion (the accent is that theme's). The edge bar keeps
+// Onion's green, mute red (Amiga500): it is the bar seen in a game, and
+// green tells it from the brightness, which is white.
+static inline bool osd_volume_in_accent(bool accent_theme, bool panel)
+{
+    return accent_theme && panel;
+}
+
 // Size and place of the panel on a screen of screen_w x screen_h, scaled
 // from 640x480: 240x40, centred, 52 px from the bottom edge or, with top,
 // from the top edge (below the menus' top bar). It keeps its look on the

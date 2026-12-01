@@ -763,21 +763,24 @@ void osd_showBar(int value, int value_max, uint32_t color)
     _osd_showIndicator(OSD_PANEL_BRIGHTNESS, value, value_max, color, false);
 }
 
-// The volume in the accent chosen in Tweaks (its light colour, which shows
-// over a game better than the main one), mute grey; with another theme
-// than Silky RedOnion, Onion's green and red (the accent is only that
-// theme's). Read at each key: keymon runs from the boot, and the colour
-// or the theme can change meanwhile.
-static uint32_t osd_volumeColor(bool mute)
+// The volume in the panel: the accent chosen in Tweaks (its light colour),
+// mute grey. The edge bar, and any bar with another theme than Silky
+// RedOnion: Onion's green and red (osd_volume_in_accent). Read at each
+// key: keymon runs from the boot, and the colour or the theme can change
+// meanwhile.
+static uint32_t osd_volumeColor(bool mute, bool panel)
 {
-    if (!accent_themeActive_now())
+    if (!osd_volume_in_accent(accent_themeActive_now(), panel))
         return mute ? OSD_MUTE_ON_COLOR : OSD_VOLUME_COLOR;
     return mute ? OSD_MUTE_ACCENT_COLOR : accent_rgb_now(ACCENT_LIGHT);
 }
 
 void osd_showVolumeBar(int volume, bool mute)
 {
-    _osd_showIndicator(OSD_PANEL_VOLUME, volume, 20, osd_volumeColor(mute), mute);
+    // The look on screen, or the one _osd_showIndicator picks as it appears
+    bool panel = osd_thread_active ? _osd_panel
+                                   : osd_panel_used(config_flag_get(OSD_PANEL_FLAG), osd_state);
+    _osd_showIndicator(OSD_PANEL_VOLUME, volume, 20, osd_volumeColor(mute, panel), mute);
 }
 
 void osd_showBrightnessBar(int brightness)

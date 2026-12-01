@@ -8501,9 +8501,8 @@ end
 # in Tweaks shows without a restart); brightness white, mute grey
 begin volume_bar_in_the_accent
 OSD="$ROOT/src/common/system/osd.h"
-check "the volume's colour is the accent's light one, mute grey, read now" sh -c "sed -n '/^static uint32_t osd_volumeColor(bool mute)/,/^}/p' '$OSD' | grep -q 'return mute ? OSD_MUTE_ACCENT_COLOR : accent_rgb_now(ACCENT_LIGHT);' && grep -q '^#define OSD_MUTE_ACCENT_COLOR OSD_COLOR_GREY$' '$OSD'"
-check "Onion's green and red with another theme" sh -c "sed -n '/^static uint32_t osd_volumeColor(bool mute)/,/^}/p' '$OSD' | grep -A1 'if (!accent_themeActive_now())' | grep -q 'return mute ? OSD_MUTE_ON_COLOR : OSD_VOLUME_COLOR;'"
-check "the volume bar uses it" grep -q 'osd_volumeColor(mute), mute);' "$OSD"
+check "the panel's volume is the accent's light one, mute grey, read now" sh -c "sed -n '/^static uint32_t osd_volumeColor(bool mute, bool panel)/,/^}/p' '$OSD' | grep -q 'return mute ? OSD_MUTE_ACCENT_COLOR : accent_rgb_now(ACCENT_LIGHT);' && grep -q '^#define OSD_MUTE_ACCENT_COLOR OSD_COLOR_GREY$' '$OSD'"
+check "Onion's green and red with another theme, and on the edge bar" sh -c "sed -n '/^static uint32_t osd_volumeColor(bool mute, bool panel)/,/^}/p' '$OSD' | grep -A1 'if (!osd_volume_in_accent(accent_themeActive_now(), panel))' | grep -q 'return mute ? OSD_MUTE_ON_COLOR : OSD_VOLUME_COLOR;'"
 check "brightness stays white" grep -q '^#define OSD_BRIGHTNESS_COLOR OSD_COLOR_WHITE$' "$OSD"
 end
 
@@ -8579,6 +8578,16 @@ begin osd_panel_not_in_games
 check "the panel is decided with what is on screen" grep -q '_osd_panel = osd_panel_used(config_flag_get(OSD_PANEL_FLAG), osd_state);' "$ROOT/src/common/system/osd.h"
 check "keymon tells the OSD before each key" grep -q '^ *osd_setState(system_state);$' "$ROOT/src/keymon/keymon.c"
 check "the option's note says so" grep -q 'or top. In a game: the edge bar.' "$ROOT/src/tweaks/menus.h"
+end
+
+# The edge bar (the one seen in a game) keeps Onion's green volume, mute
+# red; only the panel takes the accent (osd_volume_in_accent, tested in
+# test_osd_panel.c). The look is the one on screen, or the one about to be.
+begin osd_volume_green_on_the_edge_bar
+OSD_H="$ROOT/src/common/system/osd.h"
+check "the colour follows the look" grep -q 'if (!osd_volume_in_accent(accent_themeActive_now(), panel))' "$OSD_H"
+check "the look on screen, or the one it will have" sh -c 'grep -A1 "bool panel = osd_thread_active ? _osd_panel" "$1" | grep -q "osd_panel_used(config_flag_get(OSD_PANEL_FLAG), osd_state);"' _ "$OSD_H"
+check "the volume shown with it" grep -q 'osd_volumeColor(mute, panel), mute);' "$OSD_H"
 end
 
 # "Delete media of deleted games": the screen stayed black while it looked

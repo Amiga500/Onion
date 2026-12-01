@@ -210,6 +210,16 @@ TEST(panel_not_used_in_a_game)
     ASSERT_FALSE(osd_panel_used(false, MODE_GAME));
 }
 
+/* The volume in the accent colour only in the panel with Silky RedOnion;
+ * the edge bar (the one seen in a game) keeps Onion's green */
+TEST(volume_in_accent_only_in_the_panel)
+{
+    ASSERT_TRUE(osd_volume_in_accent(true, true));
+    ASSERT_FALSE(osd_volume_in_accent(true, false));
+    ASSERT_FALSE(osd_volume_in_accent(false, true));
+    ASSERT_FALSE(osd_volume_in_accent(false, false));
+}
+
 int main(void)
 {
     RUN_TEST(geometry_640x480);
@@ -228,6 +238,7 @@ int main(void)
     RUN_TEST(null_or_empty_buffer_is_ignored);
     RUN_TEST(render_equals_sampling_every_pixel);
     RUN_TEST(panel_not_used_in_a_game);
+    RUN_TEST(volume_in_accent_only_in_the_panel);
 
     TEST_REPORT();
     return test_failures;
