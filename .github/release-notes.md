@@ -1,5 +1,5 @@
 <!-- One line per paragraph or list item: GitHub releases turn every line break into a visible break. -->
-# 🧅🔴 RedOnion 4.5.1 beta 9 (tester): Open MainUI 1.2.0, theme styles, a faster screen recorder, Kids Mode redone and Random Game on a card
+# 🧅🔴 RedOnion 4.5.1 beta 9 (tester): Open MainUI 1.2.0 rc3, theme styles, a faster screen recorder, Kids Mode redone and Random Game on a card
 
 > ⚠️ **Always back up your SD card before updating!** At least copy `Roms`, `Saves`, `BIOS` and `Screenshots` to your PC.
 
