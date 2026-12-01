@@ -8575,9 +8575,21 @@ end
 # every frame): there keymon shows the edge bar instead (osd_panel_used,
 # tested in test_osd_panel.c).
 begin osd_panel_not_in_games
-check "the panel is decided with what is on screen" grep -q '_osd_panel = osd_panel_used(config_flag_get(OSD_PANEL_FLAG), osd_state);' "$ROOT/src/common/system/osd.h"
+check "the panel is decided with what is on screen" grep -q '_osd_panel = osd_panel_used(osd_state);' "$ROOT/src/common/system/osd.h"
 check "keymon tells the OSD before each key, the GameSwitcher over a game as the GameSwitcher" sh -c 'grep -A2 "^ *osd_setState(osd_state_shown(system_state,$" "$1" | grep -q "exists(\"/mnt/SDCARD/.tmp_update/.runGameSwitcher\")));"' _ "$ROOT/src/keymon/keymon.c"
-check "the option's note says so" grep -q 'or top. In a game: the edge bar.' "$ROOT/src/tweaks/menus.h"
+check "the option's note says so" grep -q 'top. In a game: the bar on the edge.' "$ROOT/src/tweaks/menus.h"
+end
+
+# No choice between the edge bar and the panel any more (Amiga500): the
+# panel outside a game, the edge bar in a game. Tweaks offers only where
+# the panel goes, and shows the width (the edge bar's) as in a game.
+begin osd_panel_outside_games_edge_bar_in_games
+TW="$ROOT/src/tweaks"
+check "the old flag no longer decides" sh -c '! grep -q "config_flag_get(OSD_PANEL_FLAG)" "$1"' _ "$ROOT/src/common/system/osd.h"
+check "Tweaks: only Bottom and Top" sh -c 'grep -B2 "\.value_labels = {\"Bottom\", \"Top\"}," "$1" | grep -q "\.value_max = 1,"' _ "$TW/menus.h"
+check "Tweaks: no Edge bar choice" sh -c '! grep -q "\"Edge bar\"" "$1"' _ "$TW/menus.h"
+check "Tweaks: the top flag only" sh -c 'sed -n "/^void action_setOsdStyle/,/^}/p" "$1" | grep -q "config_flag_set(OSD_PANEL_TOP_FLAG, value == 1);" && ! sed -n "/^void action_setOsdStyle/,/^}/p" "$1" | grep -q "OSD_PANEL_FLAG,"' _ "$TW/actions.h"
+check "Tweaks: the width shown on the edge bar" sh -c 'sed -n "/^void action_meterWidth/,/^}/p" "$1" | tr -d "\n " | grep -q "osd_hideBar();osd_setState(MODE_GAME);osd_showBrightnessBar(settings.brightness);osd_setState(MODE_UNKNOWN);"' _ "$TW/actions.h"
 end
 
 # The edge bar (the one seen in a game) keeps Onion's green volume, mute
@@ -8586,7 +8598,7 @@ end
 begin osd_volume_green_on_the_edge_bar
 OSD_H="$ROOT/src/common/system/osd.h"
 check "the colour follows the look" grep -q 'if (!osd_volume_in_accent(accent_themeActive_now(), panel))' "$OSD_H"
-check "the look on screen, or the one it will have" sh -c 'grep -A1 "bool panel = osd_thread_active ? _osd_panel" "$1" | grep -q "osd_panel_used(config_flag_get(OSD_PANEL_FLAG), osd_state);"' _ "$OSD_H"
+check "the look on screen, or the one it will have" sh -c 'grep -A1 "bool panel = osd_thread_active ? _osd_panel" "$1" | grep -q "osd_panel_used(osd_state);"' _ "$OSD_H"
 check "the volume shown with it" grep -q 'osd_volumeColor(mute, panel), mute);' "$OSD_H"
 end
 

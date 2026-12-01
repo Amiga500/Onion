@@ -821,15 +821,14 @@ void menu_lookAndFeel(void *_)
                                  (ListItem){
                                      .label = "Volume/brightness indicator",
                                      .item_type = MULTIVALUE,
-                                     .value_max = 2,
-                                     .value_labels = {"Edge bar", "Bottom", "Top"},
+                                     .value_max = 1,
+                                     .value_labels = {"Bottom", "Top"},
                                      .value = value_osdStyle(),
                                      .action = action_setOsdStyle},
                                  "Shown while you change the brightness,\n"
-                                 "or the volume on the Mini Plus: the\n"
-                                 "classic bar on the left edge, or a panel\n"
-                                 "with an icon and a bar, at the bottom\n"
-                                 "or top. In a game: the edge bar.");
+                                 "or the volume on the Mini Plus: in the\n"
+                                 "menus and apps a panel at the bottom or\n"
+                                 "top. In a game: the bar on the edge.");
         list_addItemWithInfoNote(&_menu_user_interface,
                                  (ListItem){
                                      .label = "Volume/brightness bar width",
@@ -838,9 +837,9 @@ void menu_lookAndFeel(void *_)
                                      .value_formatter = formatter_meterWidth,
                                      .value = value_meterWidth(),
                                      .action = action_meterWidth},
-                                 "Width of the edge bar on the left of\n"
-                                 "the screen. 0 px hides the indicator,\n"
-                                 "the panel too.");
+                                 "Width of the bar on the edge of the\n"
+                                 "screen, shown in a game. 0 px hides\n"
+                                 "the indicator, the panel too.");
     }
     menu_stack[++menu_level] = &_menu_user_interface;
     header_changed = true;

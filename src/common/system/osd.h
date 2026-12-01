@@ -294,14 +294,15 @@ static uint32_t *_bar_savebuf;
 #endif
 
 // The indicator's look, read when it appears (like meterWidth) and kept
-// while it is on screen: Onion's bar on the left edge (default), or with the
-// .osdPanel flag a panel at the bottom, at the top with .osdPanelTop too.
-// meterWidth 0 hides them all.
+// while it is on screen: in a game Onion's bar on the left edge, elsewhere
+// a panel at the bottom, at the top with .osdPanelTop. meterWidth 0 hides
+// them all. (.osdPanel, the old choice of the panel, is no longer read.)
 #define OSD_PANEL_FLAG ".osdPanel"
 
 // What is on screen, told by keymon before a volume or brightness key: in
 // a game the edge bar is shown instead of the panel (osd_panel_used).
-// Tweaks leaves it unknown: the panel, as chosen.
+// Tweaks leaves it unknown (the panel), but sets it to a game for a moment
+// to show the edge bar's width.
 static SystemState osd_state = MODE_UNKNOWN;
 
 void osd_setState(SystemState state)
@@ -721,7 +722,7 @@ static void _osd_showIndicator(int kind, int value, int value_max, uint32_t colo
         osd_bar_activated = false;
         return;
     }
-    _osd_panel = osd_panel_used(config_flag_get(OSD_PANEL_FLAG), osd_state);
+    _osd_panel = osd_panel_used(osd_state);
     _osd_panel_top = config_flag_get(OSD_PANEL_TOP_FLAG);
 #ifdef PLATFORM_MIYOOMINI
     _panel_coarse_sleep = false;
@@ -779,7 +780,7 @@ void osd_showVolumeBar(int volume, bool mute)
 {
     // The look on screen, or the one _osd_showIndicator picks as it appears
     bool panel = osd_thread_active ? _osd_panel
-                                   : osd_panel_used(config_flag_get(OSD_PANEL_FLAG), osd_state);
+                                   : osd_panel_used(osd_state);
     _osd_showIndicator(OSD_PANEL_VOLUME, volume, 20, osd_volumeColor(mute, panel), mute);
 }
 

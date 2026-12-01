@@ -55,27 +55,30 @@ void action_setAppShortcut(void *pt)
         strcpy(sett_pt, mainui_shortcut_extra_values[value]);
 }
 
+// The width is the edge bar's, shown only in a game now: Tweaks shows the
+// edge bar for a moment (a game's look), then goes back to the panel's.
 void action_meterWidth(void *pt)
 {
     config_setNumber("display/meterWidth", ((ListItem *)pt)->value);
+    osd_hideBar();
+    osd_setState(MODE_GAME);
     osd_showBrightnessBar(settings.brightness);
+    osd_setState(MODE_UNKNOWN);
 }
 
-// 0 Onion's edge bar (default), 1 panel at the bottom, 2 panel at the top.
-// Read by keymon each time the indicator appears, so it changes at once.
+// Where the panel is, outside a game: 0 at the bottom, 1 at the top (in a
+// game the edge bar). Read by keymon each time the indicator appears, so
+// it changes at once.
 int value_osdStyle(void)
 {
-    if (!config_flag_get(OSD_PANEL_FLAG))
-        return 0;
-    return config_flag_get(OSD_PANEL_TOP_FLAG) ? 2 : 1;
+    return config_flag_get(OSD_PANEL_TOP_FLAG) ? 1 : 0;
 }
 
 void action_setOsdStyle(void *pt)
 {
     int value = ((ListItem *)pt)->value;
     osd_hideBar();
-    config_flag_set(OSD_PANEL_FLAG, value != 0);
-    config_flag_set(OSD_PANEL_TOP_FLAG, value == 2);
+    config_flag_set(OSD_PANEL_TOP_FLAG, value == 1);
     osd_showBrightnessBar(settings.brightness);
 }
 
