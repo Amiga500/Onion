@@ -8609,6 +8609,23 @@ else
 fi
 end
 
+# The same pictures in the RedOnion apps' headers (res/icons/ui, drawn in
+# the middle of their badge): Wi-Fi and the monitor were 1 px low too.
+begin ui_header_icons_centred
+if command -v python3 > /dev/null 2>&1 && python3 -c 'import PIL' 2> /dev/null; then
+    for f in "$ROOT/static/build/.tmp_update/res/icons/ui"/*.png; do
+        check "vertically centred (${f##*/})" python3 -c '
+import sys
+from PIL import Image
+a = Image.open(sys.argv[1]).convert("RGBA").split()[3].point(lambda v: 255 if v > 40 else 0)
+b = a.getbbox()
+sys.exit(0 if b and abs(b[1] + b[3] - a.height) <= 1 else 1)' "$f"
+    done
+else
+    skip "ui_header_icons_centred (python3 with PIL)"
+fi
+end
+
 # "Delete media of deleted games": the screen stayed black while it looked
 # for the files and deleted them (machiavallian). Without the terminal,
 # "Looking for..." goes to the screen file and shows only at the next
