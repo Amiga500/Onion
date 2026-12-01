@@ -1017,13 +1017,52 @@ void menu_advanced(void *_)
 void menu_screen_recorder(void *pt)
 {
     if (!_menu_screen_recorder._created) {
-        _menu_screen_recorder = list_createWithSticky(7, "Screen recorder setup");
+        _menu_screen_recorder = list_createWithSticky(10, "Screen recorder setup");
         list_addItemWithInfoNote(&_menu_screen_recorder,
                                  (ListItem){
                                      .label = "Start/stop recorder",
                                      .sticky_note = "Status:...",
                                      .action = tool_screenRecorder},
                                  "Start or stop the recorder.");
+        list_addItemWithInfoNote(&_menu_screen_recorder,
+                                 (ListItem){
+                                     .label = "Profile",
+                                     .sticky_note = "Quality or smoothness",
+                                     .item_type = MULTIVALUE,
+                                     .value_max = 3,
+                                     .value_labels = {"High quality", "Native fast", "Balanced", "Performance"},
+                                     .value = value_recProfile(),
+                                     .action = action_setRecProfile},
+                                 "High quality: full size, sharpest,\n"
+                                 "for menus and apps. Native fast\n"
+                                 "(default): full size, light on the\n"
+                                 "game. Balanced: 75 % size. Performance:\n"
+                                 "half size, smoothest. Used at the next\n"
+                                 "recording.");
+        list_addItemWithInfoNote(&_menu_screen_recorder,
+                                 (ListItem){
+                                     .label = "Frame rate",
+                                     .sticky_note = "Frames recorded each second",
+                                     .item_type = MULTIVALUE,
+                                     .value_max = 5,
+                                     .value_labels = {"Auto", "10 fps", "15 fps", "20 fps", "25 fps", "30 fps"},
+                                     .value = value_recFps(),
+                                     .action = action_setRecFps},
+                                 "Frames recorded each second. Auto:\n"
+                                 "the profile's (High quality 25, Native\n"
+                                 "fast 15, Balanced 20, Performance 25).\n"
+                                 "More frames take more of the CPU.");
+        list_addItemWithInfoNote(&_menu_screen_recorder,
+                                 (ListItem){
+                                     .label = "CPU boost",
+                                     .sticky_note = "1600 MHz while recording",
+                                     .item_type = TOGGLE,
+                                     .value = !config_flag_get(".recCpuBoostOff"),
+                                     .action = action_setRecCpuBoost},
+                                 "1600 MHz while recording, also when a\n"
+                                 "game sets its own speed; back to the\n"
+                                 "usual speed when it stops. Turn it off\n"
+                                 "if your console is unstable at 1600.");
         list_addItemWithInfoNote(&_menu_screen_recorder,
                                  (ListItem){
                                      .label = "Countdown (seconds)",

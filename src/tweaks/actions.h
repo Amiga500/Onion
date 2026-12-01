@@ -657,6 +657,50 @@ void action_toggleScreenRecCountdown(void *pt)
     settings.rec_countdown = ((ListItem *)pt)->value;
 }
 
+// Screen recorder profile (config/recProfile, read by screen_recorder.sh at
+// each start): 0 High quality, 1 Native fast (default), 2 Balanced,
+// 3 Performance.
+int value_recProfile(void)
+{
+    int value = 1;
+    if (config_get("recProfile", CONFIG_INT, &value) && value >= 0 && value <= 3)
+        return value;
+    return 1;
+}
+
+void action_setRecProfile(void *pt)
+{
+    config_setNumber("recProfile", ((ListItem *)pt)->value);
+}
+
+// Frames captured each second (config/recFps): Auto (0, the profile's) or
+// one of these.
+static const int rec_fps_values[] = {0, 10, 15, 20, 25, 30};
+
+int value_recFps(void)
+{
+    int fps = 0;
+    config_get("recFps", CONFIG_INT, &fps);
+    for (int i = 0; i < (int)(sizeof(rec_fps_values) / sizeof(rec_fps_values[0])); i++)
+        if (rec_fps_values[i] == fps)
+            return i;
+    return 0;
+}
+
+void action_setRecFps(void *pt)
+{
+    int i = ((ListItem *)pt)->value;
+    if (i < 0 || i >= (int)(sizeof(rec_fps_values) / sizeof(rec_fps_values[0])))
+        i = 0;
+    config_setNumber("recFps", rec_fps_values[i]);
+}
+
+// CPU boost while recording: on unless config/.recCpuBoostOff
+void action_setRecCpuBoost(void *pt)
+{
+    config_flag_set(".recCpuBoostOff", ((ListItem *)pt)->value == 0);
+}
+
 void action_toggleScreenRecHotkey(void *pt)
 {
     config_flag_set(".recHotkey", ((ListItem *)pt)->value);

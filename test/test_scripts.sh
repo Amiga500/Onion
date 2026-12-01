@@ -8366,6 +8366,19 @@ check "no fixed 1200 MHz at the stop" sh -c '! grep -q "cpuclock 1200" "$1"' _ "
 unset -f cpuclock rec_boost_on rec_cpu_overridden rec_cpu_boost rec_cpu_keep rec_cpu_restore stop_follower
 end
 
+# Tweaks > Screen recorder: the profile, the frame rate and the CPU boost,
+# saved where screen_recorder.sh reads them.
+begin recorder_tweaks_options
+TW="$ROOT/src/tweaks"
+check "Profile: the four, Native fast by default" sh -c 'grep -q "\.value_labels = {\"High quality\", \"Native fast\", \"Balanced\", \"Performance\"}," "$1/menus.h" && sed -n "/^int value_recProfile/,/^}/p" "$1/actions.h" | grep -q "return 1;"' _ "$TW"
+check "Profile saved in recProfile" sh -c 'sed -n "/^void action_setRecProfile/,/^}/p" "$1" | grep -q "config_setNumber(\"recProfile\""' _ "$TW/actions.h"
+check "Frame rate: Auto and the five" sh -c 'grep -q "\.value_labels = {\"Auto\", \"10 fps\", \"15 fps\", \"20 fps\", \"25 fps\", \"30 fps\"}," "$1/menus.h" && grep -q "rec_fps_values\[\] = {0, 10, 15, 20, 25, 30};" "$1/actions.h"' _ "$TW"
+check "Frame rate saved in recFps" sh -c 'sed -n "/^void action_setRecFps/,/^}/p" "$1" | grep -q "config_setNumber(\"recFps\", rec_fps_values\[i\]);"' _ "$TW/actions.h"
+check "CPU boost: on unless .recCpuBoostOff" sh -c 'grep -q "\.value = !config_flag_get(\".recCpuBoostOff\")," "$1/menus.h" && grep -q "config_flag_set(\".recCpuBoostOff\", ((ListItem \*)pt)->value == 0);" "$1/actions.h"' _ "$TW"
+check "room for the three new items" grep -q 'list_createWithSticky(10, "Screen recorder setup");' "$TW/menus.h"
+check "the script reads the same names" sh -c 'grep -q "config/recProfile" "$1" && grep -q "config/recFps" "$1" && grep -q "config/.recCpuBoostOff" "$1"' _ "$ROOT/static/build/.tmp_update/script/screen_recorder.sh"
+end
+
 # Silky RedOnion's context menu backgrounds for 1 to 6 items: 385 wide, 60 px
 # more per item (MainUI falls back to the 3-item one, robcodedev)
 begin silky_pop_menu_backgrounds
