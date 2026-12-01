@@ -8154,7 +8154,7 @@ end
 
 # ---- screen_recorder.sh: a recording follows the screen mode (#353) ----
 REC="$ROOT/static/build/.tmp_update/script/screen_recorder.sh"
-for fn in ffmpeg_running fb_geometry start_ffmpeg stop_ffmpeg_wait follow_geometry; do
+for fn in ffmpeg_running fb_geometry start_ffmpeg stop_ffmpeg_wait follow_geometry rec_profile rec_fps rec_size rec_output_args; do
     eval "$(extract_fn "$REC" $fn)"
 done
 
@@ -8188,7 +8188,8 @@ end
 # (one reading per call, in a subshell, so counted in a file), sleep counts
 # the rounds and ends the recording after the last one.
 rec_follow() { # readings... ; sets $restarts and $stops
-    active_file=$TMP/active; lock_file=$TMP/lock
+    active_file=$TMP/active; lock_file=$TMP/lock; follow_pid_file=$TMP/follow.pid
+    rec_cpu_keep() { :; }
     : > "$active_file"
     printf '%s\n' "$@" > "$TMP/readings"
     echo 0 > "$TMP/n"
@@ -8204,7 +8205,7 @@ rec_follow() { # readings... ; sets $restarts and $stops
     follow_geometry
     restarts=$(grep -c start "$TMP/calls")
     stops=$(grep -c stop "$TMP/calls")
-    unset -f fb_geometry ffmpeg_running stop_ffmpeg_wait start_ffmpeg sleep
+    unset -f fb_geometry ffmpeg_running stop_ffmpeg_wait start_ffmpeg sleep rec_cpu_keep
 }
 
 begin recorder_restarts_once_on_a_mode_change
@@ -8239,6 +8240,130 @@ begin recorder_follower_started_and_lock_free
 check "a recording starts the follower" grep -q '"$sysdir/script/screen_recorder.sh" follow </dev/null >/dev/null 2>&1 &' "$REC"
 check "the follower does not take the toggle's lock at start" grep -q 'if \[ "$1" != "follow" \]; then' "$REC"
 check "toggle starts ffmpeg through start_ffmpeg" sh -c "sed -n '/^toggle_ffmpeg() {/,/^}/p' '$REC' | grep -q '^        start_ffmpeg$'"
+end
+
+# Recording profiles and frame rate (robcodedev's measurements): the
+# original recorder captured ~9.6 frames a second, 60-70 % of the video's
+# frames being copies. Tweaks > Screen recorder > Profile / Frame rate.
+begin recorder_profiles_and_frame_rate
+sysdir=$TMP
+mkdir -p "$TMP/config"
+check "no setting: Native fast" test "$(rec_profile)" = 1
+for p in 0 1 2 3; do
+    echo $p > "$TMP/config/recProfile"
+    check "profile $p kept" test "$(rec_profile)" = $p
+done
+echo 7 > "$TMP/config/recProfile"
+check "a damaged setting: Native fast" test "$(rec_profile)" = 1
+check "Auto: High quality 25 fps" test "$(rec_fps 0)" = 25
+check "Auto: Native fast 15 fps" test "$(rec_fps 1)" = 15
+check "Auto: Balanced 20 fps" test "$(rec_fps 2)" = 20
+check "Auto: Performance 25 fps" test "$(rec_fps 3)" = 25
+echo 30 > "$TMP/config/recFps"
+check "a chosen rate wins over the profile's" test "$(rec_fps 1)" = 30
+echo 0 > "$TMP/config/recFps"
+check "0 is Auto" test "$(rec_fps 2)" = 20
+echo 12 > "$TMP/config/recFps"
+check "an unknown rate is Auto" test "$(rec_fps 1)" = 15
+check "Balanced: 75 % of 640x480" test "$(rec_size 2 "640x480 32 2560")" = 480:360
+check "Performance: half of 640x480" test "$(rec_size 3 "640x480 32 2560")" = 320:240
+check "Balanced on 752x560, even" test "$(rec_size 2 "752x560 32 3008")" = 564:420
+check "Performance on 752x560" test "$(rec_size 3 "752x560 32 3008")" = 376:280
+G="640x480 32 2560"
+check "High quality" test "$(rec_output_args 0 "$G")" = "-fps_mode passthrough -vf vflip,hflip,format=yuv420p -c:v libx264 -preset ultrafast -tune zerolatency -threads 2 -crf 23"
+check "Native fast" test "$(rec_output_args 1 "$G")" = "-fps_mode passthrough -vf vflip,hflip,format=yuv420p -c:v libx264 -preset ultrafast -tune zerolatency -threads 1 -qp 28 -x264-params me=dia:subme=0:merange=4"
+check "Balanced: scaled before the turn" test "$(rec_output_args 2 "$G")" = "-fps_mode passthrough -vf scale=480:360,vflip,hflip,format=yuv420p -c:v libx264 -preset ultrafast -tune zerolatency -threads 1 -qp 28 -x264-params me=dia:subme=0:merange=4"
+check "Performance" test "$(rec_output_args 3 "$G")" = "-fps_mode passthrough -vf scale=320:240,vflip,hflip,format=yuv420p -c:v libx264 -preset ultrafast -tune zerolatency -threads 1 -qp 30 -x264-params me=dia:subme=0:merange=4"
+# start_ffmpeg: the rate at the input (capture), the options after it
+rm -f "$TMP/config/recFps"; echo 2 > "$TMP/config/recProfile"
+cd "$TMP" || exit 1
+fb_geometry() { echo "640x480 32 2560"; }
+date() { echo 20261201170000; }
+ffmpeg() { echo "$*" > "$TMP/args"; }
+eval "$(extract_fn "$REC" start_ffmpeg)" # rec_follow's stand-in removed it
+start_ffmpeg; wait
+check "ffmpeg: the profile's rate at the input, its options after" test "$(cat "$TMP/args")" = "-f fbdev -nostdin -framerate 20 -i /dev/fb0 -fps_mode passthrough -vf scale=480:360,vflip,hflip,format=yuv420p -c:v libx264 -preset ultrafast -tune zerolatency -threads 1 -qp 28 -x264-params me=dia:subme=0:merange=4 20261201170000.mp4"
+check "no bitrate cap any more" sh -c '! grep -q maxrate "$1"' _ "$REC"
+unset -f fb_geometry date ffmpeg
+eval "$(extract_fn "$REC" fb_geometry)"
+cd "$ROOT" || exit 1
+end
+
+# CPU boost: 1600 MHz while recording, kept when a game sets its own clock,
+# then back to what the system or the game asked for last.
+begin recorder_cpu_boost
+REC="$ROOT/static/build/.tmp_update/script/screen_recorder.sh"
+for fn in rec_boost_on rec_cpu_overridden rec_cpu_boost rec_cpu_keep rec_cpu_restore stop_follower; do
+    eval "$(extract_fn "$REC" $fn)"
+done
+sysdir=$TMP; mkdir -p "$TMP/config"
+rec_cpu_file=$TMP/cpu; gov_file=$TMP/gov; active_file=$TMP/active; follow_pid_file=$TMP/follow.pid
+# cpuclock: prints the clock, or sets it (userspace) as the real one does
+echo 1200 > "$TMP/mhz"
+cpuclock() {
+    [ -f "$TMP/unsupported" ] && { echo "This tool is only for Miyoo Mini"; return 1; }
+    if [ $# -eq 1 ]; then echo userspace > "$gov_file"; echo "$1" > "$TMP/mhz"; echo "$1"; return 0; fi
+    cat "$TMP/mhz"
+}
+echo ondemand > "$gov_file"
+rec_cpu_boost
+check "boost: 1600 MHz" test "$(cat "$TMP/mhz")" = 1600
+check "boost: what was there kept" test "$(cat "$rec_cpu_file")" = "ondemand 1200"
+: > "$active_file"
+rec_cpu_keep
+check "nobody changed it: left alone" test "$(cat "$rec_cpu_file")" = "ondemand 1200"
+# a game starts and sets its clock
+echo userspace > "$gov_file"; echo 1300 > "$TMP/mhz"
+rec_cpu_keep
+check "a game's clock: boosted again" test "$(cat "$TMP/mhz")" = 1600
+check "and the game's clock is the one to go back to" test "$(cat "$rec_cpu_file")" = "userspace 1300"
+rec_cpu_restore
+check "stop: the game's clock" test "$(cat "$TMP/mhz")" = 1300
+check "the saved state removed" test ! -e "$rec_cpu_file"
+# back to a governor
+echo ondemand > "$gov_file"; echo 1200 > "$TMP/mhz"
+rec_cpu_boost
+echo ondemand > "$gov_file"
+rec_cpu_keep
+check "the governor set back by the system: boosted again" test "$(cat "$TMP/mhz")" = 1600
+rec_cpu_restore
+check "stop: the governor back" test "$(cat "$gov_file")" = ondemand
+# recording stopped meanwhile: no boost again
+rec_cpu_boost
+rm -f "$active_file"
+echo ondemand > "$gov_file"; echo 1200 > "$TMP/mhz"
+rec_cpu_keep
+check "stopped: not boosted again" test "$(cat "$TMP/mhz")" = 1200
+rm -f "$rec_cpu_file"
+# boost off: the clock is not touched
+: > "$TMP/config/.recCpuBoostOff"
+rec_cpu_boost
+check "off: not touched" test "$(cat "$TMP/mhz")" = 1200
+check "off: nothing to restore" test ! -e "$rec_cpu_file"
+rec_cpu_restore
+check "off: restore does nothing" test "$(cat "$gov_file")" = ondemand
+rm -f "$TMP/config/.recCpuBoostOff"
+# a model cpuclock does not know
+: > "$TMP/unsupported"
+rec_cpu_boost
+check "unknown model: nothing saved, nothing set" test ! -e "$rec_cpu_file"
+rm -f "$TMP/unsupported"
+check "overridden: another governor" rec_cpu_overridden ondemand 1600
+check "overridden: another clock" rec_cpu_overridden userspace 1200
+check "not overridden: the boost's" sh -c "$(extract_fn "$REC" rec_cpu_overridden); ! rec_cpu_overridden userspace 1599"
+# the follower is stopped before the clock goes back
+sh -c 'sleep 30' & spid=$!
+echo $spid > "$follow_pid_file"
+stop_follower
+sleep 0.2
+check "the follower stopped" sh -c '! kill -0 "$1" 2> /dev/null' _ $spid
+check "its pid file removed" test ! -e "$follow_pid_file"
+check "stop: follower, then the clock, then ffmpeg" sh -c "sed -n '/^toggle_ffmpeg() {/,/^}/p' '$REC' | grep -A2 'stop_follower' | tr -d ' \n' | grep -q 'stop_followerrec_cpu_restorepkill-2'"
+check "start: the boost, put back when ffmpeg fails" sh -c "sed -n '/^toggle_ffmpeg() {/,/^}/p' '$REC' | grep -q '^        rec_cpu_boost$' && sed -n '/^toggle_ffmpeg() {/,/^}/p' '$REC' | grep -B1 '            return 1' | grep -q rec_cpu_restore"
+check "hardkill: follower and clock first" sh -c "sed -n '/^hardkill_ffmpeg() {/,/^}/p' '$REC' | tr -d ' \n' | grep -q '{stop_followerrec_cpu_restorekillall-2'"
+check "the follower keeps the boost" sh -c "sed -n '/^follow_geometry() {/,/^}/p' '$REC' | grep -q '^        rec_cpu_keep$'"
+check "no fixed 1200 MHz at the stop" sh -c '! grep -q "cpuclock 1200" "$1"' _ "$REC"
+unset -f cpuclock rec_boost_on rec_cpu_overridden rec_cpu_boost rec_cpu_keep rec_cpu_restore stop_follower
 end
 
 # Silky RedOnion's context menu backgrounds for 1 to 6 items: 385 wide, 60 px

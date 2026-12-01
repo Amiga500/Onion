@@ -7,6 +7,7 @@ export PATH="$sysdir/bin:$PATH"
 re_dir="/mnt/SDCARD/Media/Videos/Recorded"
 active_file="/tmp/recorder_active"
 lock_file="/tmp/screen_recorder.lock"
+follow_pid_file="/tmp/recorder_follow.pid"
 rec_icon="$sysdir/res/rec.png"
 
 # The follower (see follow_geometry) runs beside a recording and takes the
@@ -166,6 +167,69 @@ fb_geometry() {
     fi
 }
 
+# Recording profiles (Tweaks > Screen recorder > Profile, config/recProfile),
+# from robcodedev's measurements: the original recorder captured about 9.6
+# frames a second at 640x480, 60-70 % of the video's frames being copies.
+#   0 High quality  100 %, 2 threads, CRF 23, 25 fps
+#   1 Native fast   100 %, 1 thread, QP 28, less motion search, 15 fps
+#   2 Balanced       75 %, 1 thread, QP 28, less motion search, 20 fps
+#   3 Performance    50 %, 1 thread, QP 30, less motion search, 25 fps
+# All: x264 ultrafast with zero latency, no bitrate cap, the frames' own
+# times (no copies), scaled before the 180-degree turn.
+rec_profile() {
+    p=$(cat "$sysdir/config/recProfile" 2>/dev/null)
+    case "$p" in
+    0 | 1 | 2 | 3) echo "$p" ;;
+    *) echo 1 ;;
+    esac
+}
+
+# Frames captured each second: config/recFps (10, 15, 20, 25 or 30), or
+# Auto (no file, 0): the profile's.
+rec_fps() { # profile
+    f=$(cat "$sysdir/config/recFps" 2>/dev/null)
+    case "$f" in
+    10 | 15 | 20 | 25 | 30)
+        echo "$f"
+        return
+        ;;
+    esac
+    case "$1" in
+    0) echo 25 ;;
+    1) echo 15 ;;
+    2) echo 20 ;;
+    *) echo 25 ;;
+    esac
+}
+
+# The video's size for a profile, from the screen's ("640x480 32 2560",
+# fb_geometry): a share of it, even (H.264 4:2:0), as "480:360".
+rec_size() { # profile, geometry
+    wh=${2%% *}
+    w=${wh%x*}
+    h=${wh#*x}
+    case "$1" in
+    2) num=3 den=4 ;;
+    3) num=1 den=2 ;;
+    *) num=1 den=1 ;;
+    esac
+    echo "$((w * num / den / 2 * 2)):$((h * num / den / 2 * 2))"
+}
+
+# ffmpeg's options after the input, for a profile and the screen's geometry
+rec_output_args() { # profile, geometry
+    vf="vflip,hflip,format=yuv420p"
+    case "$1" in
+    2 | 3) vf="scale=$(rec_size "$1" "$2"),$vf" ;;
+    esac
+    case "$1" in
+    0) enc="-threads 2 -crf 23" ;;
+    3) enc="-threads 1 -qp 30 -x264-params me=dia:subme=0:merange=4" ;;
+    *) enc="-threads 1 -qp 28 -x264-params me=dia:subme=0:merange=4" ;;
+    esac
+    echo "-fps_mode passthrough -vf $vf -c:v libx264 -preset ultrafast -tune zerolatency $enc"
+}
+
 # A new file named after the time, never one that exists (two files can
 # start in the same second when the screen mode changes).
 start_ffmpeg() {
@@ -176,7 +240,69 @@ start_ffmpeg() {
         file="${name}_$n.mp4"
         n=$((n + 1))
     done
-    ffmpeg -f fbdev -nostdin -framerate 25 -i /dev/fb0 -vf "vflip,hflip, format=yuv420p" -c:v libx264 -preset superfast -maxrate 3000k -bufsize 6000k -threads 2 "$file" >/dev/null 2>&1 &
+    profile=$(rec_profile)
+    # no * or ? in the options: unquoted, they are split on spaces only
+    ffmpeg -f fbdev -nostdin -framerate "$(rec_fps "$profile")" -i /dev/fb0 $(rec_output_args "$profile" "$(fb_geometry)") "$file" >/dev/null 2>&1 &
+}
+
+# CPU boost (Tweaks, on unless config/.recCpuBoostOff): 1600 MHz while
+# recording. Games and emulators set their own clock or governor when they
+# start, which left the recording at 1200 MHz: the follower sets it again.
+# The clock to go back to is the one the system or the game last asked for.
+rec_cpu_file="/tmp/recorder_cpu"
+gov_file="/sys/devices/system/cpu/cpufreq/policy0/scaling_governor"
+
+rec_boost_on() {
+    [ ! -f "$sysdir/config/.recCpuBoostOff" ]
+}
+
+# Someone else set the CPU: not the boost's governor, or not its clock
+# (cpuclock reads the hardware's).
+rec_cpu_overridden() { # governor, MHz
+    [ "$1" != userspace ] || [ "${2:-0}" -lt 1590 ] || [ "${2:-0}" -gt 1610 ]
+}
+
+rec_cpu_boost() {
+    rec_boost_on || return 0
+    # cpuclock knows only some models: elsewhere the clock is left alone
+    mhz=$(cpuclock 2>/dev/null) || return 0
+    case "$mhz" in
+    "" | *[!0-9]*) return 0 ;;
+    esac
+    echo "$(cat "$gov_file" 2>/dev/null) $mhz" >"$rec_cpu_file"
+    cpuclock 1600 >/dev/null 2>&1
+}
+
+# While recording (the follower, each second)
+rec_cpu_keep() {
+    [ -f "$rec_cpu_file" ] || return 0
+    gov=$(cat "$gov_file" 2>/dev/null)
+    mhz=$(cpuclock 2>/dev/null)
+    rec_cpu_overridden "$gov" "$mhz" || return 0
+    # recheck: the recording may have stopped meanwhile
+    [ -f "$active_file" ] || return 0
+    echo "$gov $mhz" >"$rec_cpu_file"
+    cpuclock 1600 >/dev/null 2>&1
+}
+
+# Back to the governor (ondemand...) or the fixed clock asked for last
+rec_cpu_restore() {
+    [ -f "$rec_cpu_file" ] || return 0
+    read -r gov mhz <"$rec_cpu_file"
+    rm -f "$rec_cpu_file"
+    if [ "$gov" = userspace ] && [ -n "$mhz" ]; then
+        cpuclock "$mhz" >/dev/null 2>&1
+    elif [ -n "$gov" ]; then
+        echo "$gov" >"$gov_file"
+    fi
+}
+
+# The follower (follow_geometry) ends with the recording; stopped first so
+# it can't boost the CPU again after rec_cpu_restore.
+stop_follower() {
+    pid=$(cat "$follow_pid_file" 2>/dev/null)
+    [ -n "$pid" ] && kill "$pid" 2>/dev/null
+    rm -f "$follow_pid_file"
 }
 
 # SIGINT lets ffmpeg finish the mp4 (without its index the file can't be
@@ -195,15 +321,18 @@ stop_ffmpeg_wait() {
 # started with, so after a change every line was read at the wrong place
 # and the video was garbage (#353). On a change the current file is closed
 # and a new one started at the new size: one file per screen mode.
+# It also keeps the CPU boost (rec_cpu_keep).
 follow_geometry() {
+    echo $$ >"$follow_pid_file"
     geometry=$(fb_geometry)
-    [ -n "$geometry" ] || return 0
     while [ -f "$active_file" ]; do
         sleep 1
         # stopped (toggle, hardkill) or ffmpeg gone: nothing to follow
         if [ ! -f "$active_file" ] || ! ffmpeg_running; then
             break
         fi
+        rec_cpu_keep
+        [ -n "$geometry" ] || continue
         now=$(fb_geometry)
         if [ -z "$now" ] || [ "$now" = "$geometry" ]; then
             continue
@@ -230,7 +359,8 @@ follow_geometry() {
 toggle_ffmpeg() {
     sync
     if pgrep -f "ffmpeg -f fbdev -nostdin" >/dev/null; then
-        cpuclock 1200
+        stop_follower
+        rec_cpu_restore
         pkill -2 -f "ffmpeg -f fbdev -nostdin"
         killall -9 imgpop
 
@@ -252,12 +382,13 @@ toggle_ffmpeg() {
             show_indicator
         fi
 
-        cpuclock 1600
+        rec_cpu_boost
         start_ffmpeg
 
         sleep 0.5
 
         if ! pgrep -f "ffmpeg -f fbdev -nostdin" >/dev/null; then
+            rec_cpu_restore
             return 1
         fi
 
@@ -269,6 +400,8 @@ toggle_ffmpeg() {
 }
 
 hardkill_ffmpeg() {
+    stop_follower
+    rec_cpu_restore
     killall -2 ffmpeg # give it a chance
 
     sleep 0.5
