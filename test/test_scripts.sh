@@ -8626,6 +8626,26 @@ else
 fi
 end
 
+# Open MainUI's Settings list draws each row's icon (48x48, the pictures of
+# mainui_stock_setting_icon) in the middle of the row: Wi-Fi's was drawn
+# 3.5 px low inside its picture (rows 18-36; robcodedev).
+begin silky_settings_icons_centred
+if command -v python3 > /dev/null 2>&1 && python3 -c 'import PIL' 2> /dev/null; then
+    for n in icon-Shutdown icon-brightness-48 icon-setting-wifi color icon-theme fixit icon-language-48 sound-icon icon-sleep-48 icon-device-info-48; do
+        f="$ROOT/static/build/Themes/Silky RedOnion/skin/$n.png"
+        [ -f "$f" ] || continue
+        check "vertically centred ($n.png)" python3 -c '
+import sys
+from PIL import Image
+a = Image.open(sys.argv[1]).convert("RGBA").split()[3].point(lambda v: 255 if v > 40 else 0)
+b = a.getbbox()
+sys.exit(0 if b and abs(b[1] + b[3] - a.height) <= 1 else 1)' "$f"
+    done
+else
+    skip "silky_settings_icons_centred (python3 with PIL)"
+fi
+end
+
 # "Delete media of deleted games": the screen stayed black while it looked
 # for the files and deleted them (machiavallian). Without the terminal,
 # "Looking for..." goes to the screen file and shows only at the next
