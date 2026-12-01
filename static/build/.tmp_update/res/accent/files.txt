@@ -1,4 +1,4 @@
-# set eb0b333cac45
+# set c0f179b1db3e
 skin/Empty.png
 skin/bg-game-item-f.png
 skin/bg-io-testing.png
@@ -49,6 +49,7 @@ skin/ic-setting-f.png
 skin/ic-setting-n.png
 skin/icon-A-54.png
 skin/icon-B-54.png
+skin/icon-SELECT-54.png
 skin/list-num.png
 skin/mask-ABXY.png
 skin/mask-LR.png
