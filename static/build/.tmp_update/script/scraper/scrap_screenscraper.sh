@@ -352,12 +352,30 @@ gi_has_line() {
     return 1
 }
 
-# The wanted items this ROM is still missing, one per line.
+# Is $1 a whole line of the text $2? (A case pattern in quotes: the ROM's
+# name is taken as it is, brackets too.)
+gi_line_in() {
+    case "
+$2
+" in
+        *"
+$1
+"*) return 0 ;;
+    esac
+    return 1
+}
+
+# The wanted items this ROM is still missing, one per line. .gameinfo_none
+# is read once for the ROM: read whole for each item, line by line by the
+# shell, it slowed down every game of a big console (AyeChihuahua).
 gi_missing() {
+    gi_none_here=
+    [ -f "$gi_root/media/.gameinfo_none" ] &&
+        gi_none_here=$(grep -F -- " $gi_rel" "$gi_root/media/.gameinfo_none")
     for gi_item in desc box2dfront box2dback box3d screenshot video manual; do
         gi_wanted "$gi_item" || continue
-        [ -f "$gi_root/media/.gameinfo_none" ] &&
-            gi_has_line "$gi_item $gi_rel" "$gi_root/media/.gameinfo_none" && continue
+        [ -n "$gi_none_here" ] &&
+            gi_line_in "$gi_item $gi_rel" "$gi_none_here" && continue
         case "$gi_item" in
             desc)
                 gi_has_entry && continue ;;

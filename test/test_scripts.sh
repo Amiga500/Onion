@@ -8831,6 +8831,24 @@ done
 unset CurrentSystem CurrentRom romfilter out
 end
 
+# Game Info: .gameinfo_none (what ScreenScraper has not got) was read whole,
+# line by line by the shell, for each wanted item of each game: slow on a
+# big console (AyeChihuahua). Now one grep per game, same answers.
+begin scraper_gameinfo_none_read_once
+SCRAPER_SS="$ROOT/static/build/.tmp_update/script/scraper/scrap_screenscraper.sh"
+gi_env
+GameInfoMedia="box3d,manual"
+mkdir -p "$gi_root/media"
+gi_rel="Zelda [!].sfc"; gi_name="Zelda [!]"
+printf 'box3d Other.sfc\nmanual Zelda [!].sfc\nbox3d Zelda [!].sfc.bak\n' > "$gi_root/media/.gameinfo_none"
+check "noted ones skipped, the rest still missing" test "$(gi_missing | tr '\n' ' ')" = "box3d "
+printf 'box3d Zelda [!].sfc\nmanual Zelda [!].sfc' > "$gi_root/media/.gameinfo_none"
+check "last line without its end, brackets as they are" test -z "$(gi_missing)"
+printf 'box3d Zelda' > "$gi_root/media/.gameinfo_none"
+check "part of a line is not it" test "$(gi_missing | tr '\n' ' ')" = "box3d manual "
+check "the file read once per game, by grep" sh -c 'sed -n "/^gi_missing() {/,/^}/p" "$1" | grep -q "gi_none_here=\$(grep -F -- \" \$gi_rel\" \"\$gi_root/media/.gameinfo_none\")" && ! sed -n "/^gi_missing() {/,/^}/p" "$1" | grep -q gi_has_line' _ "$SCRAPER_SS"
+end
+
 # Open MainUI 1.2.0 draws every page's title on the left with its icon only
 # when the theme says title.align "left" (robcodedev); the grey of the
 # lists' values and the arrows on the selected row are the theme's too.
