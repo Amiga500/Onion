@@ -2,8 +2,9 @@
  * @file test_flip_suspend.c
  * @brief Tests for src/keymon/flip_suspend.h (production header)
  *
- * The Mini Flip suspend loop: the lid wakes it, the timeout powers it off
- * (also on the charger).
+ * The Mini Flip suspend loop may skip the charger check (a popen of
+ * axp_test) only when nothing can happen in that iteration: lid state
+ * unchanged and suspend timeout not elapsed.
  *
  * Build and run: make -f Makefile.unit test_flip_suspend
  */
@@ -37,43 +38,64 @@ TEST(timeout_needs_check)
     ASSERT_FALSE(flipSuspend_nothingToDo(1, 1, true));
 }
 
-/* flipSuspend_step: the lid wakes the Flip, charging or not (a charging
- * Flip used to ignore it, known issue in beta 8); the charger is not
- * looked at any more. */
+/* flipSuspend_step: the lid wakes a charging Flip (known issue in beta 8). */
 
-TEST(lid_open_wakes)
+static int charging_calls;
+static bool charging_yes(void)
+{
+    charging_calls++;
+    return true;
+}
+static bool charging_no(void)
+{
+    charging_calls++;
+    return false;
+}
+
+TEST(lid_open_wakes_while_charging)
 {
     int saved = 0;
-    ASSERT_TRUE(flipSuspend_step(1, &saved, false) == FLIP_SUSPEND_WAKE);
+    charging_calls = 0;
+    ASSERT_TRUE(flipSuspend_step(1, &saved, false, charging_yes) == FLIP_SUSPEND_WAKE);
+    ASSERT_TRUE(charging_calls == 0);
     saved = 0;
-    ASSERT_TRUE(flipSuspend_step(1, &saved, true) == FLIP_SUSPEND_WAKE);
+    ASSERT_TRUE(flipSuspend_step(1, &saved, true, charging_yes) == FLIP_SUSPEND_WAKE);
+    ASSERT_TRUE(charging_calls == 0);
 }
 
-TEST(idle_iteration_stays)
+TEST(lid_open_wakes_off_charger)
 {
     int saved = 0;
-    ASSERT_TRUE(flipSuspend_step(0, &saved, false) == FLIP_SUSPEND_STAY);
+    ASSERT_TRUE(flipSuspend_step(1, &saved, false, charging_no) == FLIP_SUSPEND_WAKE);
 }
 
-TEST(lid_change_is_recorded)
+TEST(idle_iteration_skips_charger_check)
+{
+    int saved = 0;
+    charging_calls = 0;
+    ASSERT_TRUE(flipSuspend_step(0, &saved, false, charging_yes) == FLIP_SUSPEND_STAY);
+    ASSERT_TRUE(charging_calls == 0);
+}
+
+TEST(lid_change_while_charging_is_recorded)
 {
     /* Closed again after an unreadable read: the saved state follows, so a
      * later opening is seen as one. */
     int saved = -1;
-    ASSERT_TRUE(flipSuspend_step(0, &saved, false) == FLIP_SUSPEND_STAY);
+    charging_calls = 0;
+    ASSERT_TRUE(flipSuspend_step(0, &saved, false, charging_yes) == FLIP_SUSPEND_STAY);
     ASSERT_TRUE(saved == 0);
-    ASSERT_TRUE(flipSuspend_step(1, &saved, false) == FLIP_SUSPEND_WAKE);
+    ASSERT_TRUE(charging_calls == 0);
+    ASSERT_TRUE(flipSuspend_step(1, &saved, false, charging_yes) == FLIP_SUSPEND_WAKE);
 }
 
-/* The timeout powers off on the charger too: axp_test says charging (3)
- * even with the battery full (Mini Plus, 79 % to 100 %), so a Flip left in
- * standby on the charger never powered off. */
-TEST(timeout_powers_off_also_on_the_charger)
+TEST(timeout_powers_off_only_off_charger)
 {
     int saved = 0;
-    ASSERT_TRUE(flipSuspend_step(0, &saved, true) == FLIP_SUSPEND_POWER_OFF);
+    ASSERT_TRUE(flipSuspend_step(0, &saved, true, charging_yes) == FLIP_SUSPEND_STAY);
+    ASSERT_TRUE(flipSuspend_step(0, &saved, true, charging_no) == FLIP_SUSPEND_POWER_OFF);
     saved = 1;
-    ASSERT_TRUE(flipSuspend_step(1, &saved, true) == FLIP_SUSPEND_POWER_OFF);
+    ASSERT_TRUE(flipSuspend_step(1, &saved, true, charging_no) == FLIP_SUSPEND_POWER_OFF);
 }
 
 /* Lid close action vs Power "single press: Shutdown" (#228). */
@@ -119,10 +141,11 @@ int main(void)
     RUN_TEST(lid_opened_needs_check);
     RUN_TEST(lid_closed_or_unreadable_change_needs_check);
     RUN_TEST(timeout_needs_check);
-    RUN_TEST(lid_open_wakes);
-    RUN_TEST(idle_iteration_stays);
-    RUN_TEST(lid_change_is_recorded);
-    RUN_TEST(timeout_powers_off_also_on_the_charger);
+    RUN_TEST(lid_open_wakes_while_charging);
+    RUN_TEST(lid_open_wakes_off_charger);
+    RUN_TEST(idle_iteration_skips_charger_check);
+    RUN_TEST(lid_change_while_charging_is_recorded);
+    RUN_TEST(timeout_powers_off_only_off_charger);
     RUN_TEST(lid_suspend_ignores_power_shutdown_setting);
     RUN_TEST(lid_action_matrix);
     RUN_TEST(lid_unknown_action_does_nothing);

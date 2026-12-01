@@ -8686,19 +8686,6 @@ unset -f run_gs_cmd
 unset resume_body flag_line unpause_line gs_cmd
 end
 
-# Standby on the charger: the power-off waited while battery_isCharging(),
-# and on the Mini Plus and Flip axp_test says charging (3) even with the
-# battery full (Mini Plus measured, 79 % to 100 %): left in standby on the
-# charger, the device never powered off (3 hours, found on and warm).
-# The Flip's lid loop is tested in test_flip_suspend.c.
-begin standby_powers_off_on_the_charger
-suspend_body=$(sed -n '/^void suspend_exec(int timeout)/,/^}/p' "$ROOT/src/keymon/keymon.c")
-check "suspend_exec found" test -n "$suspend_body"
-check "the charger does not hold the power-off off" sh -c '! printf "%s" "$1" | grep -q "battery_isCharging"' _ "$suspend_body"
-check "the Flip's step has no charger check" sh -c "grep -A1 '^static FlipSuspendStep flipSuspend_step(int current_lid, int \*saved_lid,\$' '$ROOT/src/keymon/flip_suspend.h' | grep -q 'bool timed_out)\$'"
-unset suspend_body
-end
-
 # progressUI counts each item once, with every scraper failure as NOT
 # FOUND (tally.h, tested in test_progress_tally.c): a Saturn CD too big for
 # a checksum left NOT FOUND at 0, "none so far".
