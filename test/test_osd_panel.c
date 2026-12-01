@@ -196,6 +196,20 @@ TEST(render_equals_sampling_every_pixel) {
     }
 }
 
+/* In a game the panel flickered (the game draws over it every frame):
+ * the edge bar is shown there instead; menus and apps keep the panel. */
+TEST(panel_not_used_in_a_game)
+{
+    ASSERT_FALSE(osd_panel_used(true, MODE_GAME));
+    ASSERT_FALSE(osd_panel_used(true, MODE_DRASTIC));
+    ASSERT_TRUE(osd_panel_used(true, MODE_MAIN_UI));
+    ASSERT_TRUE(osd_panel_used(true, MODE_APPS));
+    ASSERT_TRUE(osd_panel_used(true, MODE_SWITCHER));
+    ASSERT_TRUE(osd_panel_used(true, MODE_UNKNOWN)); /* Tweaks */
+    ASSERT_FALSE(osd_panel_used(false, MODE_MAIN_UI));
+    ASSERT_FALSE(osd_panel_used(false, MODE_GAME));
+}
+
 int main(void)
 {
     RUN_TEST(geometry_640x480);
@@ -213,6 +227,7 @@ int main(void)
     RUN_TEST(mute_draws_the_icon_in_the_bar_color);
     RUN_TEST(null_or_empty_buffer_is_ignored);
     RUN_TEST(render_equals_sampling_every_pixel);
+    RUN_TEST(panel_not_used_in_a_game);
 
     TEST_REPORT();
     return test_failures;

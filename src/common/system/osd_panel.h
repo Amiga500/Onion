@@ -14,6 +14,8 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "./state_decide.h"
+
 #define OSD_PANEL_OPAQUE 0xFF000000u
 
 #define OSD_PANEL_BRIGHTNESS 0
@@ -26,6 +28,17 @@
 typedef struct {
     int x, y, w, h;
 } osd_panel_rect_t;
+
+// The panel is drawn over the picture, and a game draws its whole picture
+// again every frame, unsynchronised with keymon: wherever the panel sits
+// over the game, some frames reached the screen without it and it
+// flickered (Bottom and Top, a tester and Amiga500 on the Mini Plus; the
+// edge bar sits on the border the game never draws). In a game the edge
+// bar is shown instead; the panel stays for the menus and the apps.
+static inline bool osd_panel_used(bool panel_chosen, SystemState state)
+{
+    return panel_chosen && state != MODE_GAME && state != MODE_DRASTIC;
+}
 
 // Size and place of the panel on a screen of screen_w x screen_h, scaled
 // from 640x480: 240x40, centred, 52 px from the bottom edge or, with top,

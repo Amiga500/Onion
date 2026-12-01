@@ -298,6 +298,16 @@ static uint32_t *_bar_savebuf;
 // .osdPanel flag a panel at the bottom, at the top with .osdPanelTop too.
 // meterWidth 0 hides them all.
 #define OSD_PANEL_FLAG ".osdPanel"
+
+// What is on screen, told by keymon before a volume or brightness key: in
+// a game the edge bar is shown instead of the panel (osd_panel_used).
+// Tweaks leaves it unknown: the panel, as chosen.
+static SystemState osd_state = MODE_UNKNOWN;
+
+void osd_setState(SystemState state)
+{
+    osd_state = state;
+}
 #define OSD_PANEL_TOP_FLAG ".osdPanelTop"
 static bool _osd_panel = false;
 static bool _osd_panel_top = false;
@@ -711,7 +721,7 @@ static void _osd_showIndicator(int kind, int value, int value_max, uint32_t colo
         osd_bar_activated = false;
         return;
     }
-    _osd_panel = config_flag_get(OSD_PANEL_FLAG);
+    _osd_panel = osd_panel_used(config_flag_get(OSD_PANEL_FLAG), osd_state);
     _osd_panel_top = config_flag_get(OSD_PANEL_TOP_FLAG);
 #ifdef PLATFORM_MIYOOMINI
     _panel_coarse_sleep = false;

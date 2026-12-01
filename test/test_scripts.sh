@@ -8572,6 +8572,15 @@ check "@@item starts a new item" grep -q 'progress_tallyNextItem(&tally);' "$PUI
 check "no counter of its own left" sh -c "! grep -q 'notfound++\|found++\|skipped++' '$PUI'"
 end
 
+# The volume/brightness panel flickered in games (the game draws over it
+# every frame): there keymon shows the edge bar instead (osd_panel_used,
+# tested in test_osd_panel.c).
+begin osd_panel_not_in_games
+check "the panel is decided with what is on screen" grep -q '_osd_panel = osd_panel_used(config_flag_get(OSD_PANEL_FLAG), osd_state);' "$ROOT/src/common/system/osd.h"
+check "keymon tells the OSD before each key" grep -q '^ *osd_setState(system_state);$' "$ROOT/src/keymon/keymon.c"
+check "the option's note says so" grep -q 'or top. In a game: the edge bar.' "$ROOT/src/tweaks/menus.h"
+end
+
 echo ""
 echo "========================================"
 echo "  Tests: $tests | Assertions: $asserts | Failures: $fails | Skipped blocks: $skipped"

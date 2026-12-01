@@ -1166,6 +1166,10 @@ int main(int argc, char *argv[])
                     comboKey_menu = true;
             }
 
+            // In a game the volume/brightness panel gives way to the edge
+            // bar (osd_panel_used): the game drew over it and it flickered.
+            osd_setState(system_state);
+
             if (system_state == MODE_MAIN_UI && (ev.code == HW_BTN_B || ev.code == HW_BTN_X) && val == RELEASED) {
                 // Check if favorite file changed
                 if (file_isModified(FAVORITES_PATH, &fav_last_modified)) {

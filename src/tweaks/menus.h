@@ -829,7 +829,7 @@ void menu_lookAndFeel(void *_)
                                  "or the volume on the Mini Plus: the\n"
                                  "classic bar on the left edge, or a panel\n"
                                  "with an icon and a bar, at the bottom\n"
-                                 "or top.");
+                                 "or top. In a game: the edge bar.");
         list_addItemWithInfoNote(&_menu_user_interface,
                                  (ListItem){
                                      .label = "Volume/brightness bar width",
