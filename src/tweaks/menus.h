@@ -1095,8 +1095,8 @@ void menu_screen_recorder(void *pt)
                                      .action = action_toggleScreenRecHotkey},
                                  "Turn the hotkey on or off.\n"
                                  " \n"
-                                 "Recording can be started and stopped\n"
-                                 "with MENU+A.");
+                                 "Hold MENU+A for 2 seconds to start or\n"
+                                 "stop recording.");
         list_addItemWithInfoNote(&_menu_screen_recorder,
                                  (ListItem){
                                      .label = "Reset screen recorder",

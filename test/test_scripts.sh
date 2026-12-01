@@ -8857,6 +8857,7 @@ K="$ROOT/src/keymon/keymon.c"
 check "keymon follows MENU and A with rec_hotkey" sh -c 'grep -A2 "if (ev.code == HW_BTN_MENU || ev.code == HW_BTN_A)" "$1" | grep -q "recHotkey_key(&rec_hotkey, ev.code == HW_BTN_MENU, val == PRESSED,"' _ "$K"
 check "the recorder toggled when the hold is due" grep -q 'if (recHotkey_due(&rec_hotkey, (uint32_t)getMilliseconds())) {' "$K"
 check "the old A-after-MENU arming is gone" sh -c '! grep -q menuAndAPressed "$1"' _ "$K"
+check "the note says to hold it 2 seconds" grep -q '"Hold MENU+A for 2 seconds to start or\\n"' "$ROOT/src/tweaks/menus.h"
 end
 
 # Open MainUI 1.2.0 draws every page's title on the left with its icon only
