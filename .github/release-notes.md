@@ -87,6 +87,7 @@ Beta 9 brings Open MainUI 1.2.0 (rc3) with its new keyboard, a faster screen rec
 
 ## ⚠️ Known issues
 
+- **Scraper slower than Onion's:** besides the cover, ScreenScraper also gets the Game Info media (description, 2D box front and back, 3D box, screenshot: 5 per game), and a game counts as already scraped only when it has them all, so games scraped with Onion's scraper (cover only) are looked up again. For Onion's speed, turn off the ones you don't need in Scraper › Configuration › Screenscraper: Game Info media.
 - **Updating from beta 8:** the update to beta 9 still runs beta 8's updater, so its last screen may show technical lines ("vtpath = /dev/vc/2"…) instead of "Update applied". Press A: the update goes on normally.
 - **Screen recordings in games are choppy:** the recorder encodes on the CPU, and in a game it keeps few frames a second. It is a known limit, not a bug of this build.
 - **RedAmp, "Music in games":** it needs RedOnion to start games and MainUI through RedAmp's audio hook, which is not in this build: leave it **off**.
