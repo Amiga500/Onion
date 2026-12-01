@@ -8581,6 +8581,57 @@ check "keymon tells the OSD before each key" grep -q '^ *osd_setState(system_sta
 check "the option's note says so" grep -q 'or top. In a game: the edge bar.' "$ROOT/src/tweaks/menus.h"
 end
 
+# "Delete media of deleted games": the screen stayed black while it looked
+# for the files and deleted them (machiavallian). Without the terminal,
+# "Looking for..." goes to the screen file and shows only at the next
+# message: now a waiting screen (infoPanel) stays up until the job ends.
+begin scraper_waiting_screen_while_cleaning_media
+menu_fn() { sed -n "/^$1 *()/,/^}/p" "$SCRAPER_MENU"; }
+SCRAPER_MENU="$ROOT/static/build/.tmp_update/script/scraper/menu.sh"
+{ menu_fn Clean_Media; menu_fn Scrape_All_Consoles; } |
+    sed "s|/mnt/SDCARD/.tmp_update/script/shellect.sh|cm_shellect|; s|sh \"\$clean\"|cm_clean|" > "$TMP/cm.sh"
+ui_busy() { echo "busy $1" >> "$TMP/calls"; }
+ui_busy_end() { echo "busy_end" >> "$TMP/calls"; }
+cm_clean() { # what clean_media.sh prints, and when it ran
+    echo "clean $*" >> "$TMP/calls"
+    [ "$1" = "--delete" ] && shift
+    echo "$TMP/cm_x.png"
+}
+cm_shellect() { cat > /dev/null; head -n 1 "$TMP/cm_answer"; }
+clear() { :; }
+press_a() { :; }
+Menu_Main() { :; }
+Consoles_List() { echo "consoles" >> "$TMP/calls"; }
+. "$TMP/cm.sh"
+echo x > "$TMP/cm_x.png"
+echo "Delete 1 files (0.0 MB)" > "$TMP/cm_answer"
+: > "$TMP/calls"
+Clean_Media /mnt/SDCARD/Roms/GB > /dev/null
+calls=$(tr '\n' '|' < "$TMP/calls")
+check "a waiting screen while it looks and while it deletes ($calls)" test "$calls" = "busy Looking for media of deleted games (GB)...|clean /mnt/SDCARD/Roms/GB|busy_end|busy Deleting...|clean --delete /mnt/SDCARD/Roms/GB|busy_end|"
+: > "$TMP/calls"
+(Scrape_All_Consoles > /dev/null 2>&1)
+calls=$(tr '\n' '|' < "$TMP/calls")
+check "all consoles: a waiting screen while it looks ($calls)" test "${calls%%busy_end|*}" = "busy Looking for consoles with games...|consoles|"
+# The native ones: infoPanel until the flag, gone before the next screen
+native=$(sed -n '/^if \[ -n "\$SCRAPER_NATIVE" \]; then$/,/^fi$/p' "$SCRAPER_MENU" | sed -n '/^    ui_busy() {/,/^    }/p; /^    ui_busy_end() {/,/^    }/p')
+check "native: dismissed by infoPanel's flag" sh -c 'printf "%s" "$1" | grep -q "touch /tmp/dismiss_info_panel"' _ "$native"
+eval "$(printf '%s\n' "$native" | sed "s|/tmp/dismiss_info_panel|$TMP/dismiss|g")"
+# infoPanel --persistent: up until the flag, which it removes on its way out
+infoPanel() { echo "infoPanel $*" >> "$TMP/calls"; while [ ! -f "$TMP/dismiss" ]; do sleep 0.1; done; rm -f "$TMP/dismiss"; echo closed >> "$TMP/calls"; }
+touch "$TMP/dismiss"
+: > "$TMP/calls"
+ui_busy "Deleting..."
+sleep 0.3
+calls=$(tr '\n' '|' < "$TMP/calls")
+check "native: infoPanel stays up, an old flag cleared first ($calls)" test "$calls" = "infoPanel -t Scraper -m Deleting... --persistent|"
+ui_busy_end
+calls=$(tr '\n' '|' < "$TMP/calls")
+check "native: ui_busy_end closes it and waits ($calls)" test "$calls" = "infoPanel -t Scraper -m Deleting... --persistent|closed|"
+unset native
+unset -f menu_fn ui_busy ui_busy_end cm_clean cm_shellect clear press_a Menu_Main Consoles_List Clean_Media Scrape_All_Consoles infoPanel
+end
+
 echo ""
 echo "========================================"
 echo "  Tests: $tests | Assertions: $asserts | Failures: $fails | Skipped blocks: $skipped"

@@ -44,6 +44,15 @@ press_a() { # prompt
     done
 }
 
+# A job with nothing else to show (looking for files, deleting them): its
+# message, until ui_busy_end. In the terminal, the message is printed.
+ui_busy() { # message
+    echo "$1"
+}
+ui_busy_end() {
+    :
+}
+
 # Before the long jobs (all the roms of a console, all favorites, all
 # consoles): a long session keeps the device busy for a long time, hot, on
 # its battery (a Mini Flip froze 5-10 minutes into one, 4.5.1 beta 4). A
@@ -178,6 +187,23 @@ if [ -n "$SCRAPER_NATIVE" ]; then
         _msg=$(ui_message)
         prompt -t "Scraper" -m "${_msg:- }" "Continue" > /dev/null
         : > "$ui_screen"
+    }
+
+    # The text printed goes to $ui_screen and shows only at the next
+    # message: the screen stayed black while Delete media of deleted games
+    # looked for the files and deleted them (machiavallian). infoPanel
+    # --persistent stays up until its flag (as runtime.sh's loading
+    # screen); it is gone before the next screen (prompt) opens.
+    ui_busy() { # message
+        rm -f /tmp/dismiss_info_panel
+        infoPanel -t Scraper -m "$1" --persistent > /dev/null 2>&1 &
+        ui_busy_pid=$!
+    }
+    ui_busy_end() {
+        [ -n "$ui_busy_pid" ] || return 0
+        touch /tmp/dismiss_info_panel
+        wait "$ui_busy_pid" 2> /dev/null
+        ui_busy_pid=
     }
 
     Long_Scraping_Warning() { # title [first line]
@@ -1052,9 +1078,10 @@ Clean_Media ()
         scope=$(basename "$1")
     fi
     clear
-    echo "Looking for media of deleted games ($scope)..."
+    ui_busy "Looking for media of deleted games ($scope)..."
     list=/tmp/clean_media_list
     sh "$clean" "$@" > "$list.all"
+    ui_busy_end
     grep -v "^skip: " "$list.all" > "$list"
     # Consoles not checked: their games could not all be read (SD card error)
     unread=$(grep -c "^skip: .* (read error)$" "$list.all")
@@ -1090,8 +1117,9 @@ Clean_Media ()
     confirm=$( echo -e "Delete $count files ($size)\nCancel" | /mnt/SDCARD/.tmp_update/script/shellect.sh -t "--== MEDIA OF DELETED GAMES ==--" -b "$FootValidate")
     clear
     if [ "$confirm" = "Delete $count files ($size)" ]; then
-        echo "Deleting..."
+        ui_busy "Deleting..."
         deleted=$(sh "$clean" --delete "$@" | grep -vc "^skip: ")
+        ui_busy_end
         clear
         echo -e "$deleted files deleted.\n"
         press_a "Press A to continue"
@@ -1243,8 +1271,9 @@ Scrape_All_Consoles ()
 {
     list=/tmp/scrape_consoles_list
     clear
-    echo "Looking for consoles with games..."
+    ui_busy "Looking for consoles with games..."
     Consoles_List /mnt/SDCARD/Roms > "$list"
+    ui_busy_end
     count=$(grep -c . "$list")
     clear
     if [ "$count" -eq 0 ]; then
