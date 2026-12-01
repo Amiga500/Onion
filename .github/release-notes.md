@@ -1,5 +1,5 @@
 <!-- One line per paragraph or list item: GitHub releases turn every line break into a visible break. -->
-# 🧅🔴 RedOnion 4.5.1 beta 9 (tester): theme styles, Kids Mode redone, Random Game on a card, the battery in every app and the volume bar in the accent colour
+# 🧅🔴 RedOnion 4.5.1 beta 9 (tester): Open MainUI 1.2.0, theme styles, a faster screen recorder, Kids Mode redone and Random Game on a card
 
 > ⚠️ **Always back up your SD card before updating!** At least copy `Roms`, `Saves`, `BIOS` and `Screenshots` to your PC.
 
@@ -7,15 +7,27 @@
 
 RedOnion is still a personal-use build. It is **not** a replacement for Onion and **not** an official release. It runs on the Miyoo Mini, Mini+, Mini v4 and Mini Flip.
 
-Beta 9 is about the look and the small things you meet every day: a new Theme style option, Kids Mode redone in the new look, Random Game on a card, the battery in every app's header, two questions that keep you from losing changes by mistake, and many texts and icons tidied. Everything from beta 8 is still here; below is what changed since.
+Beta 9 brings Open MainUI 1.2.0 (rc3) with its new keyboard, a faster screen recorder, and the look and the small things you meet every day: a new Theme style option, Kids Mode redone in the new look, Random Game on a card, the battery in every app's header, two questions that keep you from losing changes by mistake, and many texts and icons tidied. Everything from beta 8 is still here; below is what changed since.
 
 ## 🆕 New in 4.5.1 beta 9
 
+### 🏠 Open MainUI 1.2.0 (rc3, by robcodedev)
+
+- **The new RedOnion look** throughout, and a **new keyboard** (Wi-Fi password and the other text fields): cursor, Select All, Shift and Caps Lock.
+- **Settings:** the Wi-Fi row shows the address or the connection status, and Left/Right turn Wi-Fi off and on there, as on the Wi-Fi page. Settings, About and the Wi-Fi page count their rows (3/8).
+- **Apps:** the selected app's long description scrolls.
+- **Fixes:** neogeo.zip is no longer listed as a game (Refresh roms to update an existing list); turning Wi-Fi on or off says so when it fails, and can be tried again; OK and CANCEL centred in confirmations; under the SELECT menu, confirmations and messages the whole screen is darkened, the footer's corners too.
+
+### 🎬 Screen recorder
+
+- **Tweaks › Tools › Screen recorder… › Profile:** **High quality** (full size, sharpest, for menus and apps), **Native fast** (full size, light on the game; the default), **Balanced** (75 % size) and **Performance** (half size, smoothest).
+- **Frame rate:** Auto (the profile's) or 10 to 30 frames a second; it is now how often the screen is captured, and the video no longer repeats frames (60-70 % of them were copies).
+- **CPU boost** (on by default): 1600 MHz while recording, kept when a game sets its own speed (it dropped back to 1200 MHz), and back to the usual speed when the recording stops.
+
 ### 🎨 Theme style (Silky RedOnion)
 
-- **Tweaks › Look and feel › Theme style**, under Accent color: **Classic** (the theme as it was), **Tinted** (a little of the accent colour in the background, the bars and the home cards) and **Focus** (only the selected home card in colour, the others grey, a background lighter in the middle). With every accent colour, red too.
-- **Tinted and Focus have a rounded bottom bar**, apart from the screen's edges; Classic keeps the full bar.
-- **With the SELECT menu open, the bottom of the screen is now darkened too**, like the rest (a fix in Open MainUI 1.1.1, sent to its author).
+- **Tweaks › Look and feel › Theme style**, under Accent color: **Classic** (the theme as it was), **Tinted** (a little of the accent colour in the background, the bars and the home cards), **Focus** (only the selected home card in colour, the others grey, a background lighter in the middle) and **Minimal** (no cards on the home screen: the icons alone, a soft halo behind the selected one). With every accent colour, red too.
+- **Tinted, Focus and Minimal have a rounded bottom bar**, apart from the screen's edges, and SELECT menus rounded at every corner; Classic keeps the theme as it was.
 - Accent color and Theme style only change Silky RedOnion: with any other theme they are greyed out and the theme keeps its own colours.
 
 ### 🐞 Fixes
@@ -24,6 +36,12 @@ Beta 9 is about the look and the small things you meet every day: a new Theme st
 - **Clock:** B or MENU with the time changed left without saving. They now ask "Discard the new time?" (B KEEP, A DISCARD); START still saves.
 - **The update's screens:** the last question no longer shows technical lines ("vtpath = /dev/vc/2"…), and every screen's text is on the left.
 - **Random Game** (GLO and the app) no longer shows the picture alone, small, with no text or buttons: see Apps below.
+- **GameSwitcher:** MENU pressed right after going back to the game from the GameSwitcher was ignored for about a second. It now opens the GameSwitcher again.
+- **Volume and brightness:** the panel flickered in games, where the game draws over it. Now the panel is shown in the menus and apps (Tweaks › Look and feel › Volume/brightness indicator: Bottom or Top) and the edge bar in games; the GameSwitcher shows the panel.
+- **Scraper:** NOT FOUND stayed at 0 when a game failed for another reason (a CD image too big for a checksum, a failed request…), and a game could be counted twice. Each game now counts once, and every failure as not found.
+- **Scraper:** the last screen of a source said "A CLOSE", and A went on to the next source, so the scraping seemed to start over. It now says which source is next: **A NEXT** goes on, **B STOP** ends the scraping.
+- **Scraper, Delete media of deleted games:** the screen stayed black while it looked for the files and deleted them. It now shows a waiting screen.
+- **Keyboard** (Search, Rename ROM, the scraper login): the cursor and backspace move by whole letters (Y deletes the whole "é" of "Pokémon"), and text that can't be drawn no longer crashes the screen.
 
 ### 🧸 Kids Mode
 
@@ -35,16 +53,18 @@ Beta 9 is about the look and the small things you meet every day: a new Theme st
 
 - **Random Game on a card:** the game's picture, its console and its name, with **A PLAY**, **X ANOTHER** (another game) and **B CANCEL**.
 - **The battery in every header** of the new-look apps: Package Manager, Themes, Activity Tracker, AudioTune, Button Lab, DisplayCal, Clock and the others.
-- **The volume bar** is in the accent colour (mute in grey; brightness stays white). With another theme it keeps Onion's green and red.
+- **The volume panel** (in the menus and apps) is in the accent colour, mute in grey; the edge bar, the one shown in games, keeps Onion's green and red, so the volume stays apart from the brightness (white). With another theme both keep Onion's green and red.
 - **Scraper:** the ScreenScraper login uses RedOnion's keyboard (the Search one); B leaves the values as they were.
+- **File Explorer** in the accent colour: the selection and the lines in two shades of it, instead of old Onion's purple.
 - **Rob's apps** (AudioTune, Button Lab, DisplayCal, SD Card Doctor): messages and names in sentence case, one EXIT on the main page, the battery in DisplayCal's header, no repeated lines in Button Lab.
 - **RedOnion Battery Monitor** and the new-look apps: no text smaller than 16 px.
 - **Seven apps** (AudioTune, Button Lab, DisplayCal, MiniCinema, Mixtape, RedAmp, SD Card Doctor) take their icon from `Icons/Default/app`, so a theme can give them its own.
 
 ### 🖌️ The new look
 
-- **Silky RedOnion:** the app icons in RedOnion's red, with seven new ones in the theme's style; the SELECT menus rounded at every corner; an icon for the Saturn.
-- **Tweaks › Look and feel › SELECT INFO in the footer:** a switch to hide the SELECT INFO hint; SELECT still opens the note. The notes box also follows "Notes under the list" in the game menu (GLO) and Kids Mode.
+- **Silky RedOnion:** the app icons in RedOnion's red, with seven new ones in the theme's style; an icon for the Saturn.
+- **Tweaks › Look and feel › SELECT INFO in the footer:** a switch to hide the SELECT INFO hint, in Tweaks, the game menu (GLO) and Kids Mode; SELECT still opens the note. The word in the SELECT pill is now centred on its letters. The notes box also follows "Notes under the list" in the game menu (GLO) and Kids Mode.
+- **Tweaks › Carousel look › Console size:** the size of the selected console's picture (Full, 85%, 70%, 50%).
 - **The "< >" buttons** of Themes, Activity Tracker and Clock are accent pills, as every other button.
 - **Texts:** "On"/"Off" instead of "ON"/"OFF" (the Wi-Fi switch in Settings too), "A TYPE" on the keyboard, "Back up saves and settings", "Canceled", "ROMs", and colons with no space before them.
 
@@ -55,18 +75,20 @@ Beta 9 is about the look and the small things you meet every day: a new Theme st
 
 ## 🧪 What to test in this beta
 
-- **Theme style:** try Classic, Tinted and Focus with 2 or 3 accent colours; change theme and come back to Silky RedOnion; switch off right after changing the style and check the colours at the next start.
+- **Theme style:** try Classic, Tinted, Focus and Minimal with 2 or 3 accent colours; change theme and come back to Silky RedOnion; switch off right after changing the style and check the colours at the next start.
 - **SELECT menu** on the home screen with Tinted or Focus: the whole screen, the bottom too, should be darkened.
 - **Kids Mode:** set a PIN, use the timer, leave with SELECT+START for 3 s: the PIN must never lock you out.
 - **Random Game:** from the app and from a game's menu (GLO): it should start a random game, not the one under the cursor.
 - **Package Manager and Clock:** change something, press B: the question should keep or drop it as chosen.
-- **Volume bar** with different accent colours, and with another theme.
+- **Volume and brightness:** the panel in the menus, apps and GameSwitcher (Bottom and Top), the edge bar in games with no flicker; with different accent colours and with another theme.
+- **Screen recorder:** record a game with Native fast and with Performance (MENU+A, both at once); is the game still smooth, and is the video?
+- **Open MainUI 1.2.0:** the keyboard (Wi-Fi password), Settings' Wi-Fi row (Left/Right), confirmations, Search.
+- **Scraper** with two or three sources on: the counts, and A NEXT / B STOP between sources.
 
 ## ⚠️ Known issues
 
 - **Updating from beta 8:** the update to beta 9 still runs beta 8's updater, so its last screen may show technical lines ("vtpath = /dev/vc/2"…) instead of "Update applied". Press A: the update goes on normally.
 - **Screen recordings in games are choppy:** the recorder encodes on the CPU, and in a game it keeps few frames a second. It is a known limit, not a bug of this build.
-- **Volume and brightness panel (Bottom/Top style):** in games it can flicker while it is shown. The Edge bar style is not affected.
 - **RedAmp, "Music in games":** it needs RedOnion to start games and MainUI through RedAmp's audio hook, which is not in this build: leave it **off**.
 - **AudioTune in games:** the EQ outside the app is a beta and needs the exact firmware audio library it was checked against. After a restart, open and close AudioTune once to have it in games again.
 - **Easy Netplay:** the hotspot uses Onion's fixed name and password on purpose, so consoles join with no code to type. Use it with people you know.
