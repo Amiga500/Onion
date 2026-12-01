@@ -390,7 +390,10 @@ echo "Successfully scraped: $Scrap_Success"
 echo "Alread present       : $Scrap_notrequired"
 echo "Failed or not found  : $Scrap_Fail"
 echo -e "--------------------------\n"
-sleep 2
+# A moment to read the summary in the terminal; the new UI (SCRAPER_NATIVE)
+# shows it on its own screen. Scrape favorites runs this for every game:
+# 46 s of waiting for 23 games (machiavallian).
+[ -n "$SCRAPER_NATIVE" ] || sleep 2
 echo "**********   Launchbox scraping finished   **********"
 
 echo ondemand > /sys/devices/system/cpu/cpu0/cpufreq/scaling_governor

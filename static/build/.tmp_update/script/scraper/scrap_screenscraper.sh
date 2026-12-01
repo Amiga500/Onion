@@ -1001,7 +1001,10 @@ if [ -n "$GameInfoMedia" ]; then
 	echo "Game Info not found  : $GameInfo_Fail"
 fi
 echo -e "--------------------------\n"	 
-sleep 2
+# A moment to read the summary in the terminal; the new UI (SCRAPER_NATIVE)
+# shows it on its own screen. Scrape favorites runs this for every game:
+# 46 s of waiting for 23 games (machiavallian).
+[ -n "$SCRAPER_NATIVE" ] || sleep 2
 echo "********   Screenscraper scraping finished   ********"
 
 echo ondemand > /sys/devices/system/cpu/cpu0/cpufreq/scaling_governor

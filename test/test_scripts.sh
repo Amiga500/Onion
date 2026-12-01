@@ -8788,6 +8788,18 @@ unset -f Favorites_Loop scraper_tips
 unset sdir list count Screenscraper_enabled Launchbox_enabled Retroarch_enabled ScrapeInBackground
 end
 
+# The scrapers waited 2 s at their end to let the terminal show the summary:
+# in the new UI its screen shows it, and Scrape favorites runs a scraper for
+# every game (46 s of waiting for 23 games, machiavallian).
+begin scrapers_no_final_wait_in_the_new_ui
+for f in scrap_screenscraper.sh scrap_launchbox.sh scrap_retroarch.sh; do
+    F="$ROOT/static/build/.tmp_update/script/scraper/$f"
+    check "$f: the wait only in the terminal" grep -q '^\[ -n "$SCRAPER_NATIVE" \] || sleep 2$' "$F"
+    check "$f: no other final wait" sh -c '! grep -q "^sleep 2$" "$1"' _ "$F"
+done
+check "the menu's runs get SCRAPER_NATIVE (Scraper.sh, the environment)" grep -q 'SCRAPER_NATIVE=1 sh "$sysdir/script/scraper/menu.sh"' "$ROOT/static/build/App/romscripts/Scraper.sh"
+end
+
 # Open MainUI 1.2.0 draws every page's title on the left with its icon only
 # when the theme says title.align "left" (robcodedev); the grey of the
 # lists' values and the arrows on the selected row are the theme's too.
