@@ -7,8 +7,7 @@
 // 500 ms to watch the lid. When the lid state has not changed and the
 // suspend timeout has not elapsed, nothing in that iteration can change,
 // whatever the charger state: no wake-up, no power-off, no lid state to
-// record. The charger check (battery_isCharging(), a popen of axp_test
-// once its 2 s cache expires) is only needed otherwise.
+// record.
 static bool flipSuspend_nothingToDo(int current_lid, int saved_lid,
                                     bool timed_out)
 {
@@ -18,25 +17,26 @@ static bool flipSuspend_nothingToDo(int current_lid, int saved_lid,
 typedef enum {
     FLIP_SUSPEND_STAY = 0,     // keep sleeping
     FLIP_SUSPEND_WAKE = 1,     // the lid was opened: resume
-    FLIP_SUSPEND_POWER_OFF = 2 // suspend timeout elapsed off the charger
+    FLIP_SUSPEND_POWER_OFF = 2 // suspend timeout elapsed
 } FlipSuspendStep;
 
 // One 500 ms iteration of the Mini Flip suspend loop with no key event.
 // Opening the lid wakes the device whether or not it is charging (the
 // charger used to be checked first, so a charging Flip ignored the lid and
-// only the power button woke it). The charger only holds off the timeout
-// power-off, so is_charging is called only when the timeout has elapsed.
-// *saved_lid follows every lid change, charging or not.
+// only the power button woke it). The timeout powers off on the charger
+// too: it used to hold the power-off off, and axp_test says charging (3)
+// even with the battery full, so a Flip left on the charger stayed in
+// standby for good (Mini Plus measured: 3 from 79 % to 100 %).
+// *saved_lid follows every lid change.
 static FlipSuspendStep flipSuspend_step(int current_lid, int *saved_lid,
-                                        bool timed_out,
-                                        bool (*is_charging)(void))
+                                        bool timed_out)
 {
     if (flipSuspend_nothingToDo(current_lid, *saved_lid, timed_out))
         return FLIP_SUSPEND_STAY;
     if (current_lid == 1 && *saved_lid == 0)
         return FLIP_SUSPEND_WAKE;
     *saved_lid = current_lid;
-    if (timed_out && !is_charging())
+    if (timed_out)
         return FLIP_SUSPEND_POWER_OFF;
     return FLIP_SUSPEND_STAY;
 }
