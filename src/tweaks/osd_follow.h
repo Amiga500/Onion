@@ -13,13 +13,18 @@
 // it redraws its whole screen over what keymon put back.
 
 // keymon's bar lasts 2 s after the last key, then up to 100 ms more while
-// it waits for the program to draw there again (OSD_PANEL_SETTLE_MS)
-#define OSD_FOLLOW_REDRAW_MS 2300
+// it waits for the program to draw there again (OSD_PANEL_SETTLE_MS), and
+// puts back what it saved where the program did not. Redrawn once at
+// 2.3 s, the old preview showed for a moment before the panel went
+// (Amiga500): the screen is drawn on every frame from just after the 2 s,
+// so that keymon finds it drawn over, until OSD_FOLLOW_REDRAW_UNTIL_MS.
+#define OSD_FOLLOW_REDRAW_MS 2010
+#define OSD_FOLLOW_REDRAW_UNTIL_MS 2400
 
 typedef enum {
     OSD_FOLLOW_NONE,
     OSD_FOLLOW_CHANGED, // keymon changed a value now: stop the preview
-    OSD_FOLLOW_REDRAW   // keymon's bar is gone: redraw the screen
+    OSD_FOLLOW_REDRAW   // keymon's bar is going: redraw the screen
 } OsdFollowAction;
 
 typedef struct {
@@ -41,7 +46,9 @@ static inline OsdFollowAction osdFollow_update(OsdFollow *f, int volume, int bri
         return OSD_FOLLOW_CHANGED;
     }
     if (f->pending && (uint32_t)(now - f->at) >= OSD_FOLLOW_REDRAW_MS) {
-        f->pending = false;
+        // every frame of the window, and at least once
+        if ((uint32_t)(now - f->at) >= OSD_FOLLOW_REDRAW_UNTIL_MS)
+            f->pending = false;
         return OSD_FOLLOW_REDRAW;
     }
     return OSD_FOLLOW_NONE;

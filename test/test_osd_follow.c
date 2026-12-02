@@ -29,7 +29,31 @@ TEST(a_change_stops_the_preview_then_a_redraw_after_the_bar)
     ASSERT_EQ(osdFollow_update(&f, 11, 7, 2000), OSD_FOLLOW_CHANGED);
     ASSERT_EQ(osdFollow_update(&f, 11, 7, 2000 + OSD_FOLLOW_REDRAW_MS - 1), OSD_FOLLOW_NONE);
     ASSERT_EQ(osdFollow_update(&f, 11, 7, 2000 + OSD_FOLLOW_REDRAW_MS), OSD_FOLLOW_REDRAW);
-    ASSERT_EQ(osdFollow_update(&f, 11, 7, 2000 + OSD_FOLLOW_REDRAW_MS + 50), OSD_FOLLOW_NONE);
+}
+
+/* Every frame from just after keymon's 2 s until it has put back what it
+ * saved: one redraw at 2.3 s let the old preview show for a moment */
+TEST(redrawn_on_every_frame_while_keymon_bar_goes)
+{
+    OsdFollow f = {0};
+    osdFollow_update(&f, 10, 7, 1000);
+    osdFollow_update(&f, 11, 7, 2000);
+    ASSERT_TRUE(OSD_FOLLOW_REDRAW_MS > 2000 && OSD_FOLLOW_REDRAW_MS <= 2050);
+    ASSERT_TRUE(OSD_FOLLOW_REDRAW_UNTIL_MS >= 2100 + 200);
+    ASSERT_EQ(osdFollow_update(&f, 11, 7, 2000 + 2016), OSD_FOLLOW_REDRAW);
+    ASSERT_EQ(osdFollow_update(&f, 11, 7, 2000 + 2100), OSD_FOLLOW_REDRAW);
+    ASSERT_EQ(osdFollow_update(&f, 11, 7, 2000 + OSD_FOLLOW_REDRAW_UNTIL_MS), OSD_FOLLOW_REDRAW);
+    ASSERT_EQ(osdFollow_update(&f, 11, 7, 2000 + OSD_FOLLOW_REDRAW_UNTIL_MS + 16), OSD_FOLLOW_NONE);
+}
+
+/* A frame late past the window: still one redraw */
+TEST(at_least_one_redraw)
+{
+    OsdFollow f = {0};
+    osdFollow_update(&f, 10, 7, 1000);
+    osdFollow_update(&f, 11, 7, 2000);
+    ASSERT_EQ(osdFollow_update(&f, 11, 7, 2000 + OSD_FOLLOW_REDRAW_UNTIL_MS + 500), OSD_FOLLOW_REDRAW);
+    ASSERT_EQ(osdFollow_update(&f, 11, 7, 2000 + OSD_FOLLOW_REDRAW_UNTIL_MS + 516), OSD_FOLLOW_NONE);
 }
 
 TEST(each_change_counts_from_the_last_one)
@@ -64,6 +88,8 @@ int main(void)
     printf("\n=== osd_follow.h Unit Tests ===\n\n");
     RUN_TEST(nothing_on_the_first_look_or_without_a_change);
     RUN_TEST(a_change_stops_the_preview_then_a_redraw_after_the_bar);
+    RUN_TEST(redrawn_on_every_frame_while_keymon_bar_goes);
+    RUN_TEST(at_least_one_redraw);
     RUN_TEST(each_change_counts_from_the_last_one);
     RUN_TEST(the_brightness_too);
     RUN_TEST(tick_wraparound);
