@@ -1181,7 +1181,23 @@ int main(int argc, char *argv[])
             if (save_wait < poll_timeout_ms)
                 poll_timeout_ms = save_wait;
         }
+        // MENU+A held: wake up when its 2 s are over, key event or not
+        int rec_wait = recHotkey_wait_ms(&rec_hotkey, (uint32_t)getMilliseconds());
+        if (rec_wait >= 0 && rec_wait < poll_timeout_ms)
+            poll_timeout_ms = rec_wait;
         int poll_result = poll(fds, 1, poll_timeout_ms);
+
+        // MENU+A held 2 s, in either order (rec_hotkey.h): start or stop
+        // the screen recorder. Checked after every wait, not only on a key
+        // event: the held keys' repeats can stop (see recHotkey_wait_ms).
+        if (recHotkey_due(&rec_hotkey, (uint32_t)getMilliseconds())) {
+            // Read the flag itself, as Onion does: Tweaks writes it at
+            // once, while settings.rec_hotkey is only reloaded when
+            // Tweaks exits. One stat() on a 2 s key hold.
+            if (config_flag_get(".recHotkey")) {
+                run_script_detached(SCREEN_RECORDER_SCRIPT, "toggle");
+            }
+        }
 
         if (poll_result > 0) {
             if (!keyinput_isValid())
@@ -1584,17 +1600,6 @@ int main(int argc, char *argv[])
                 break;
             default:
                 break;
-            }
-
-            // MENU+A held 2 s, in either order (rec_hotkey.h): start or
-            // stop the screen recorder
-            if (recHotkey_due(&rec_hotkey, (uint32_t)getMilliseconds())) {
-                // Read the flag itself, as Onion does: Tweaks writes it at
-                // once, while settings.rec_hotkey is only reloaded when
-                // Tweaks exits. One stat() on a 2 s key hold.
-                if (config_flag_get(".recHotkey")) {
-                    run_script_detached(SCREEN_RECORDER_SCRIPT, "toggle");
-                }
             }
 
             // toggle blue light filter

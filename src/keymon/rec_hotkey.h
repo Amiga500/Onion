@@ -50,4 +50,17 @@ static inline bool recHotkey_due(RecHotkey *h, uint32_t now)
     return true;
 }
 
+// Milliseconds keymon may wait before recHotkey_due() is true, 0 when it
+// is already, -1 when no hold is counting. keymon's poll() waits no longer:
+// held keys repeat, but a key keymon sends itself (L1 to quiet MainUI when
+// A went down before MENU) stops the repeats, and with no event the hold
+// was never checked (robcodedev: "only works like 50% of times").
+static inline int recHotkey_wait_ms(const RecHotkey *h, uint32_t now)
+{
+    if (!h->armed)
+        return -1;
+    uint32_t held = now - h->since;
+    return held >= REC_HOTKEY_HOLD_MS ? 0 : (int)(REC_HOTKEY_HOLD_MS - held);
+}
+
 #endif // KEYMON_REC_HOTKEY_H__
