@@ -15,6 +15,7 @@
 #include <stdbool.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 /* Production code: RecentItem, Game_s, parseJsonToRecentItem() and
  * setEntryDefaultValues() from gameSwitcher/gs_recent_item.h (SDL_Surface
@@ -210,6 +211,42 @@ TEST(default_values_multiple_indices) {
     ASSERT_EQ(games[2].index, 2);
 }
 
+/* ---- recent_nextItem: line numbers as readHistory() counts them ---- */
+
+/* GameSwitcher's first entry (readFirstEntry) was read with a 1536-byte
+ * fgets(): a longer line counted as two or more, so the entry's line number
+ * did not match readHistory()'s (getline) and resuming it could move or
+ * delete another line (OnionUI/Onion#1963). */
+TEST(next_item_counts_a_long_line_once) {
+    char path[] = "/tmp/onion_test_recent_XXXXXX";
+    int fd = mkstemp(path);
+    ASSERT_TRUE(fd >= 0);
+    FILE *f = fdopen(fd, "w");
+    char label[2001];
+    memset(label, 'a', sizeof(label) - 1);
+    label[sizeof(label) - 1] = '\0';
+    fprintf(f, "{\"label\":\"%s\",\"rompath\":\"/r/long.gba\",\"launch\":\"/e/launch.sh\",\"type\":5}\n", label);
+    fprintf(f, "{\"label\":\"Short\",\"rompath\":\"/r/short.gba\",\"launch\":\"/e/launch.sh\",\"type\":5}\n");
+    fclose(f);
+
+    f = fopen(path, "r");
+    ASSERT_TRUE(f != NULL);
+    char *line = NULL;
+    size_t cap = 0;
+    int lineNo = 0;
+    RecentItem item;
+    ASSERT_TRUE(recent_nextItem(f, &line, &cap, &lineNo, &item));
+    ASSERT_STREQ(item.rompath, "/r/long.gba");
+    ASSERT_EQ(item.lineNo, 1);
+    ASSERT_TRUE(recent_nextItem(f, &line, &cap, &lineNo, &item));
+    ASSERT_STREQ(item.rompath, "/r/short.gba");
+    ASSERT_EQ(item.lineNo, 2);
+    ASSERT_FALSE(recent_nextItem(f, &line, &cap, &lineNo, &item));
+    free(line);
+    fclose(f);
+    unlink(path);
+}
+
 /* ---- main ---- */
 
 int main(void)
@@ -237,6 +274,8 @@ int main(void)
     RUN_TEST(default_values_clears_strings);
     RUN_TEST(default_values_clears_flags);
     RUN_TEST(default_values_multiple_indices);
+
+    RUN_TEST(next_item_counts_a_long_line_once);
 
     TEST_REPORT();
     return test_failures;

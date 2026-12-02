@@ -7,6 +7,7 @@
 
 #include <SDL/SDL.h>
 #include <stdbool.h>
+#include <stdio.h>
 #include <string.h>
 
 #include "cjson/cJSON.h"
@@ -96,6 +97,21 @@ bool parseJsonToRecentItem(const char *jsonStr, RecentItem *recentItem, int line
 
     cJSON_Delete(json);
     return true;
+}
+
+// The next game in the recent list, its real line number in *lineNo.
+// getline(), as readHistory() and the line helpers in file.c: a fixed fgets()
+// buffer counted a longer line as two, so the first entry's line number did
+// not match readHistory()'s (OnionUI/Onion#1963). *line is the caller's to
+// free.
+bool recent_nextItem(FILE *file, char **line, size_t *cap, int *lineNo, RecentItem *item)
+{
+    while (getline(line, cap, file) != -1) {
+        ++*lineNo;
+        if (parseJsonToRecentItem(*line, item, *lineNo))
+            return true;
+    }
+    return false;
 }
 
 void setEntryDefaultValues(Game_s *game, int index)
