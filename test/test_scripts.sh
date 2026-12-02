@@ -3900,10 +3900,10 @@ import json,sys
 d=json.load(open(sys.argv[1])); c=d['carousel']
 assert c=={'selection':False,'scale_unselected':0.7,'opacity_unselected':0.5,'easing':'smooth','duration_ms':180,'scale':0.7}, c
 " "$TMP/console-view.json"
-check "Games as a carousel, without the game count (Amiga500)" python3 -c "
+check "without the game count; Games still opens as the grid (Amiga500)" python3 -c "
 import json,sys
 d=json.load(open(sys.argv[1]))
-assert d['games']=='carousel' and d['count'] is False, d
+assert 'games' not in d and d['count'] is False, d
 " "$TMP/console-view.json"
 echo '{"games": "carousel"}' > "$TMP/console-view.json"
 CONSOLE_VIEW_CONFIG="$TMP/console-view.json" CONSOLE_PICTURES_DEST="$TMP/consoles" sh "$MIG"
