@@ -4086,7 +4086,19 @@ begin about_shows_the_whole_build_date
 limit=$(sed -n 's/.*if (version_end > \([0-9][0-9]*\)) {.*/\1/p' "$OMUI_ABOUT" | head -n 1)
 check "Open MainUI's version length limit found (if this fails, Open MainUI changed how it cuts the version: review this test)" test -n "$limit"
 check "Open MainUI reads .tmp_update/onionVersion/version.txt" grep -q '".tmp_update/onionVersion/version.txt"' "$OMUI_ABOUT"
-check "the build writes v\$(VERSION) to version.txt" grep -qF 'echo -n "v$(VERSION)" > $(BUILD_DIR)/.tmp_update/onionVersion/version.txt' "$ROOT/Makefile"
+check "the build writes v\$(VERSION_SHOWN) to version.txt" grep -qF 'echo -n "v$(VERSION_SHOWN)" > $(BUILD_DIR)/.tmp_update/onionVersion/version.txt' "$ROOT/Makefile"
+# A pre-release's commit hash after the date made the version 27 characters:
+# About cut it to "v4.5.1-b9-20261201-4" (Amiga500). version.txt is only
+# shown (About, boot screen, diagnostics): it has no hash; the zip's name and
+# installUI --version (the OTA's) keep it.
+onion_make_shown() {
+    env -u MAKEFLAGS -u MFLAGS -u MAKELEVEL -u MAKEOVERRIDES -u VERSION_DATE \
+        -u VERSION_OVERRIDE "$@" make -s -C "$ROOT" version-shown 2> /dev/null
+}
+check "a pre-release shows its version without the commit hash" test "$(onion_make_shown VERSION_OVERRIDE=4.5.1-b9-20261201-4c2f0923)" = "4.5.1-b9-20261201"
+check "and fits in About with its v" test "$(printf 'v%s' "$(onion_make_shown VERSION_OVERRIDE=4.5.1-b9-20261201-4c2f0923)" | wc -c)" -le "${limit:-0}"
+check "a tagged release is shown as it is" test "$(onion_make_shown VERSION_OVERRIDE=4.5.1-20261201)" = "4.5.1-20261201"
+check "a build made by hand too" test "$(onion_make_shown)" = "$(sed -n 's/^VERSION_BASE=//p' "$ROOT/Makefile")-$(date -u +%Y%m%d)"
 base=$(sed -n 's/^VERSION_BASE=//p' "$ROOT/Makefile")
 check "the Makefile sets VERSION_BASE" test -n "$base"
 # What a release writes, before the commit hash: v<base>-<YYYYMMDD>.

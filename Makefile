@@ -20,6 +20,12 @@ RA_SUBVERSION=1.22.2-3
 ifneq ($(VERSION_OVERRIDE),)
 VERSION = $(VERSION_OVERRIDE)
 endif
+
+# What version.txt shows (Settings > About, boot screen, diagnostics): a
+# pre-release's commit hash after the date left out. With it the version was
+# 27 characters and About, which shows 20, cut it to "v4.5.1-b9-20261201-4".
+# The zip's name and installUI --version (the OTA's) keep it.
+VERSION_SHOWN = $(shell echo '$(VERSION)' | sed -E 's/^(.*-[0-9]{8})-[0-9a-f]{7,40}$$/\1/')
  
 RELEASE_NAME := $(TARGET)-v$(VERSION)
 
@@ -71,6 +77,8 @@ all: dist
 
 version: # used by workflow
 	@echo $(VERSION)
+version-shown: # tests
+	@echo $(VERSION_SHOWN)
 print-version:
 	@echo $(TARGET) v$(VERSION)
 	@echo RetroArch sub-v$(RA_SUBVERSION)
@@ -99,7 +107,7 @@ $(CACHE)/.setup:
 	@cp -R $(ROOT_DIR)/lib/. $(DIST_DIR)/miyoo/app/.tmp_update/lib
 # Set version number
 	@mkdir -p $(BUILD_DIR)/.tmp_update/onionVersion
-	@echo -n "v$(VERSION)" > $(BUILD_DIR)/.tmp_update/onionVersion/version.txt
+	@echo -n "v$(VERSION_SHOWN)" > $(BUILD_DIR)/.tmp_update/onionVersion/version.txt
 	@sed -i "s/{VERSION}/$(VERSION)/g" $(BUILD_DIR)/autorun.inf
 # Copy all resources from src folders
 	@find \
