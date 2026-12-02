@@ -63,6 +63,22 @@ static inline bool osd_volume_in_accent(bool accent_theme, bool panel)
     return accent_theme && panel;
 }
 
+// Onion's green volume turns orange from 80 % and red from 90 % (Veuks):
+// a warning before the loudest steps. Only that bar (the edge bar, or any
+// bar with another theme); the panel in the accent keeps one colour.
+enum { OSD_VOLUME_NORMAL, OSD_VOLUME_LOUD, OSD_VOLUME_LOUDEST };
+
+static inline int osd_volume_level(int volume, int volume_max)
+{
+    if (volume_max <= 0)
+        return OSD_VOLUME_NORMAL;
+    if (volume * 10 >= volume_max * 9)
+        return OSD_VOLUME_LOUDEST;
+    if (volume * 10 >= volume_max * 8)
+        return OSD_VOLUME_LOUD;
+    return OSD_VOLUME_NORMAL;
+}
+
 // Size and place of the panel on a screen of screen_w x screen_h, scaled
 // from 640x480: 240x40, centred, 52 px from the bottom edge or, with top,
 // from the top edge (below the menus' top bar). It keeps its look on the

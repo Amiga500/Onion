@@ -243,6 +243,19 @@ TEST(volume_in_accent_only_in_the_panel)
     ASSERT_FALSE(osd_volume_in_accent(false, false));
 }
 
+/* Veuks: on Onion's green bar, orange from 80 % of the volume and red
+ * from 90 %, a warning before the loudest steps (volume 0-20). */
+TEST(loud_volume_levels)
+{
+    ASSERT_EQ(osd_volume_level(0, 20), OSD_VOLUME_NORMAL);
+    ASSERT_EQ(osd_volume_level(15, 20), OSD_VOLUME_NORMAL);
+    ASSERT_EQ(osd_volume_level(16, 20), OSD_VOLUME_LOUD);
+    ASSERT_EQ(osd_volume_level(17, 20), OSD_VOLUME_LOUD);
+    ASSERT_EQ(osd_volume_level(18, 20), OSD_VOLUME_LOUDEST);
+    ASSERT_EQ(osd_volume_level(20, 20), OSD_VOLUME_LOUDEST);
+    ASSERT_EQ(osd_volume_level(5, 0), OSD_VOLUME_NORMAL);
+}
+
 int main(void)
 {
     RUN_TEST(geometry_640x480);
@@ -262,6 +275,7 @@ int main(void)
     RUN_TEST(render_equals_sampling_every_pixel);
     RUN_TEST(panel_not_used_in_a_game);
     RUN_TEST(edge_bar_everywhere_when_chosen);
+    RUN_TEST(loud_volume_levels);
     RUN_TEST(panel_in_the_gameswitcher_over_a_game);
     RUN_TEST(volume_in_accent_only_in_the_panel);
 

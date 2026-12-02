@@ -8819,8 +8819,8 @@ end
 # in Tweaks shows without a restart); brightness white, mute grey
 begin volume_bar_in_the_accent
 OSD="$ROOT/src/common/system/osd.h"
-check "the panel's volume is the accent's light one, mute grey, read now" sh -c "sed -n '/^static uint32_t osd_volumeColor(bool mute, bool panel)/,/^}/p' '$OSD' | grep -q 'return mute ? OSD_MUTE_ACCENT_COLOR : accent_rgb_now(ACCENT_LIGHT);' && grep -q '^#define OSD_MUTE_ACCENT_COLOR OSD_COLOR_GREY$' '$OSD'"
-check "Onion's green and red with another theme, and on the edge bar" sh -c "sed -n '/^static uint32_t osd_volumeColor(bool mute, bool panel)/,/^}/p' '$OSD' | grep -A1 'if (!osd_volume_in_accent(accent_themeActive_now(), panel))' | grep -q 'return mute ? OSD_MUTE_ON_COLOR : OSD_VOLUME_COLOR;'"
+check "the panel's volume is the accent's light one, mute grey, read now" sh -c "sed -n '/^static uint32_t osd_volumeColor(int volume, bool mute, bool panel)/,/^}/p' '$OSD' | grep -q 'return mute ? OSD_MUTE_ACCENT_COLOR : accent_rgb_now(ACCENT_LIGHT);' && grep -q '^#define OSD_MUTE_ACCENT_COLOR OSD_COLOR_GREY$' '$OSD'"
+check "Onion's green and red with another theme, and on the edge bar" sh -c "f=\$(sed -n '/^static uint32_t osd_volumeColor(int volume, bool mute, bool panel)/,/^}/p' '$OSD'); echo \"\$f\" | grep -A2 'if (!osd_volume_in_accent(accent_themeActive_now(), panel))' | grep -q 'return OSD_MUTE_ON_COLOR;' && echo \"\$f\" | grep -q 'return OSD_VOLUME_COLOR;'"
 check "brightness stays white" grep -q '^#define OSD_BRIGHTNESS_COLOR OSD_COLOR_WHITE$' "$OSD"
 end
 
@@ -8919,7 +8919,8 @@ begin osd_volume_green_on_the_edge_bar
 OSD_H="$ROOT/src/common/system/osd.h"
 check "the colour follows the look" grep -q 'if (!osd_volume_in_accent(accent_themeActive_now(), panel))' "$OSD_H"
 check "the look on screen, or the one it will have" sh -c 'grep -A1 "bool panel = osd_thread_active ? _osd_panel" "$1" | grep -q "osd_panel_used(config_flag_get(OSD_EDGE_BAR_FLAG), osd_state);"' _ "$OSD_H"
-check "the volume shown with it" grep -q 'osd_volumeColor(mute, panel), mute);' "$OSD_H"
+check "the volume shown with it" grep -q 'osd_volumeColor(volume, mute, panel), mute);' "$OSD_H"
+check "orange and red when loud, on Onion's bar" sh -c 'sed -n "/^static uint32_t osd_volumeColor/,/^}/p" "$1" | grep -q "switch (osd_volume_level(volume, 20))"' _ "$OSD_H"
 end
 
 # The pages' header icons (20x20) are drawn in the middle of their badge

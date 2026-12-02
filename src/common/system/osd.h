@@ -32,6 +32,10 @@
 // RedOnion (osd_volumeColor).
 #define OSD_VOLUME_COLOR OSD_COLOR_GREEN
 #define OSD_MUTE_ON_COLOR OSD_COLOR_RED
+// 80 % and 90 % of the volume on that bar (osd_volume_level): orange, then
+// a red more orange than the mute's pinkish red, to tell them apart
+#define OSD_VOLUME_LOUD_COLOR 0x00FF9F0A
+#define OSD_VOLUME_LOUDEST_COLOR 0x00FF3B1E
 // Mute with Silky RedOnion: grey, as red looked like the volume with the
 // red accent
 #define OSD_MUTE_ACCENT_COLOR OSD_COLOR_GREY
@@ -772,10 +776,20 @@ void osd_showBar(int value, int value_max, uint32_t color)
 // RedOnion: Onion's green and red (osd_volume_in_accent). Read at each
 // key: keymon runs from the boot, and the colour or the theme can change
 // meanwhile.
-static uint32_t osd_volumeColor(bool mute, bool panel)
+static uint32_t osd_volumeColor(int volume, bool mute, bool panel)
 {
-    if (!osd_volume_in_accent(accent_themeActive_now(), panel))
-        return mute ? OSD_MUTE_ON_COLOR : OSD_VOLUME_COLOR;
+    if (!osd_volume_in_accent(accent_themeActive_now(), panel)) {
+        if (mute)
+            return OSD_MUTE_ON_COLOR;
+        switch (osd_volume_level(volume, 20)) {
+        case OSD_VOLUME_LOUDEST:
+            return OSD_VOLUME_LOUDEST_COLOR;
+        case OSD_VOLUME_LOUD:
+            return OSD_VOLUME_LOUD_COLOR;
+        default:
+            return OSD_VOLUME_COLOR;
+        }
+    }
     return mute ? OSD_MUTE_ACCENT_COLOR : accent_rgb_now(ACCENT_LIGHT);
 }
 
@@ -784,7 +798,7 @@ void osd_showVolumeBar(int volume, bool mute)
     // The look on screen, or the one _osd_showIndicator picks as it appears
     bool panel = osd_thread_active ? _osd_panel
                                    : osd_panel_used(config_flag_get(OSD_EDGE_BAR_FLAG), osd_state);
-    _osd_showIndicator(OSD_PANEL_VOLUME, volume, 20, osd_volumeColor(mute, panel), mute);
+    _osd_showIndicator(OSD_PANEL_VOLUME, volume, 20, osd_volumeColor(volume, mute, panel), mute);
 }
 
 void osd_showBrightnessBar(int brightness)
