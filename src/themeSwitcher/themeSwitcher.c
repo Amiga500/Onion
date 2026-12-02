@@ -351,7 +351,9 @@ static void drawThemes(SDL_Surface *screen, SDL_Surface *preview, int page, int 
         cui_rrect(&c, hx, 441, 40, 26, 13, CUI_ACCENT);
         cui_chevron(&c, hx + 13, 454, -1, CUI_WHITE);
         cui_chevron(&c, hx + 27, 454, 1, CUI_WHITE);
-        cui_text(&c, hx + 47, 454, "BROWSE", 20, CUI_WHITE, CUI_LEFT);
+        /* "PAGE", as every other footer's "< >" (Amiga500): one theme a
+           page, its number on the card */
+        cui_text(&c, hx + 47, 454, "PAGE", 20, CUI_WHITE, CUI_LEFT);
     }
 }
 

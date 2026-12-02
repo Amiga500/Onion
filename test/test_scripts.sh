@@ -6904,14 +6904,16 @@ begin displaycal_battery_charging
 check "over 100: none" grep -q 'return (i && v<=100)?v:-1;' "$ROOT/src/displaycal/displaycal_gui.c"
 end
 
-# The "< >" of Themes (BROWSE) and Activity Tracker (PAGE) in an accent
-# pill as the other footer buttons and the shared footer's: it was grey
-# (Amiga500)
+# The "< >" of Themes and Activity Tracker in an accent pill as the other
+# footer buttons and the shared footer's: it was grey (Amiga500). The word
+# is PAGE everywhere (Themes said BROWSE: Amiga500, one word for all).
 begin footer_arrows_accent
 for f in themeSwitcher/themeSwitcher.c playActivityUI/playActivityUI.c; do
     check "$f: no grey arrows pill" sh -c "! grep -q 'cui_rrect(&c, hx, 442, 36, 24, 6, CUI_TRACK)' '$ROOT/src/$f'"
     check "$f: accent pill" grep -q 'cui_rrect(&c, hx, 441, 40, 26, 13, CUI_ACCENT)' "$ROOT/src/$f"
+    check "$f: < > PAGE" grep -q 'cui_text(&c, hx + 47, 454, "PAGE", 20, CUI_WHITE, CUI_LEFT);' "$ROOT/src/$f"
 done
+check "no BROWSE left" sh -c "! grep -rq '\"BROWSE\"' '$ROOT/src'"
 end
 
 # Clock's MOVE and CHANGE arrows in an accent pill too, as the other
@@ -8761,7 +8763,7 @@ PMR="$ROOT/src/packageManager/render.h"
 check "L1 and R1 at the label size" sh -c "grep -q 'cui_text(c, 25, y, \"L1\", CUI_LABEL_SIZE,' '$PMR' && grep -q 'cui_text(c, 615, y, \"R1\", CUI_LABEL_SIZE,' '$PMR'"
 check "the counts at the detail size" grep -q 'const int size = CUI_DETAIL_SIZE;' "$PMR"
 check "ThemeSwitcher: THEME and the details at the shared sizes" sh -c "grep -q 'cui_text(&c, x, 88, \"THEME\", CUI_LABEL_SIZE,' '$ROOT/src/themeSwitcher/themeSwitcher.c' && test \$(grep -c ', CUI_DETAIL_SIZE, CUI_GREY, CUI_LEFT);' '$ROOT/src/themeSwitcher/themeSwitcher.c') -ge 3"
-check "ThemeSwitcher footer: A, B, then the arrows" sh -c "sed -n '/A and B first, then the arrows/,/BROWSE/p' '$ROOT/src/themeSwitcher/themeSwitcher.c' | awk '/\"B\", \"EXIT\"/{b=NR} /BROWSE/{r=NR} END{exit !(b && r && b < r)}'"
+check "ThemeSwitcher footer: A, B, then the arrows" sh -c "sed -n '/A and B first, then the arrows/,/\"PAGE\"/p' '$ROOT/src/themeSwitcher/themeSwitcher.c' | awk '/\"B\", \"EXIT\"/{b=NR} /\"PAGE\"/{r=NR} END{exit !(b && r && b < r)}'"
 check "Clock footer: START, B, then the arrows" sh -c "sed -n '/the buttons first, then the arrows/,/CHANGE/p' '$ROOT/src/clock/main.c' | awk '/\"B\", \"CANCEL\"/{b=NR} /MOVE/{m=NR} END{exit !(b && m && b < m)}'"
 check "Play Activity: the details at the detail size" grep -q 'cui_text(&c, 164, cy + 17, details, CUI_DETAIL_SIZE, CUI_GREY, CUI_LEFT);' "$ROOT/src/playActivityUI/playActivityUI.c"
 check "Play Activity footer: Y, B, then the arrows" sh -c "sed -n '/the buttons first, then the arrows/,/PAGE/p' '$ROOT/src/playActivityUI/playActivityUI.c' | awk '/\"B\", \"EXIT\"/{b=NR} /PAGE/{p=NR} END{exit !(b && p && b < p)}'"
