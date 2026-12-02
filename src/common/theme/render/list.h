@@ -320,6 +320,17 @@ void theme_renderListCustom(SDL_Surface *screen, List *list, ListRenderParams_s 
     SDL_Rect item_bg_rect = {0, 60.0 * g_scale},
              item_bg_size = {0, 0, params.dim.w, (list_small ? 56.0 : 90.0) * g_scale};
 
+    /* New look: a full-screen small list whose rows have notes shows the
+     * selected row's note in a box under it; the rows get 50 px for room.
+     * A list with a sticky note then shows 6 rows too, with no row kept
+     * for its line (list_stickyRows, zazzagone). */
+    bool with_note = false;
+    if (_list_note_box && list_small && !params.stretch_y && list->scroll_height <= 6 &&
+        params.dim.w >= 600.0 * g_scale && list->active_pos < list->item_count)
+        for (int i = 0; i < list->item_count && !with_note; i++)
+            with_note = list->items[i].info_note[0] != '\0';
+    list_stickyRows(list, with_note);
+
     int list_height = params.stretch_y ? params.dim.h - 10.0 * g_scale : 420.0 * g_scale;
     int item_padding = list_small && params.show_dividers ? 4.0 * g_scale : 0;
     int item_height = params.stretch_y ? list_height / list->scroll_height : (list_small ? 60.0 : 90.0) * g_scale;
@@ -328,13 +339,6 @@ void theme_renderListCustom(SDL_Surface *screen, List *list, ListRenderParams_s 
     int menu_pos_y = params.stretch_y ? params.pos.y + 4.0 * g_scale + (list_height - list->scroll_height * item_height) / 2
                                       : 420.0 * g_scale - list->scroll_height * item_height;
 
-    /* New look: a full-screen small list whose rows have notes shows the
-     * selected row's note in a box under it; the rows get 50 px for room. */
-    bool with_note = false;
-    if (_list_note_box && list_small && !params.stretch_y && list->scroll_height <= 6 &&
-        params.dim.w >= 600.0 * g_scale && list->active_pos < list->item_count)
-        for (int i = 0; i < list->item_count && !with_note; i++)
-            with_note = list->items[i].info_note[0] != '\0';
     if (with_note) {
         item_height = 50.0 * g_scale;
         item_bg_size.h = 50.0 * g_scale;
@@ -365,12 +369,10 @@ void theme_renderListCustom(SDL_Surface *screen, List *list, ListRenderParams_s 
 
     if (list->has_sticky && list_stickyShown(&list->items[list->active_pos], with_note)) {
         ListItem *active_item = &list->items[list->active_pos];
-        // Onion's place for it is the top line, above the rows; with the
-        // note box the rows start there (y 62) and the two were drawn over
-        // each other (zazzagone, Screen recorder: "Profile" over "Turn the
-        // indicator on/off"). Then it goes between the rows and the box.
-        int sticky_y = with_note ? menu_pos_y + list->scroll_height * item_height + 27.0 * g_scale
-                                 : item_bg_rect.y + label_y;
+        // Onion's place for it, the top line above the rows: only without
+        // the note box (list_stickyShown), whose rows start there (y 62);
+        // with it, a status is in the box (list_noteText).
+        int sticky_y = item_bg_rect.y + label_y;
         theme_renderListLabel(screen, active_item->sticky_note, theme()->list.color, 20 * g_scale, sticky_y, false, 640 * g_scale, true);
     }
 
@@ -576,7 +578,7 @@ void theme_renderListCustom(SDL_Surface *screen, List *list, ListRenderParams_s 
     _list_note_whole = false;
     if (with_note) {
         SDL_Rect box = {12.0 * g_scale, 366.0 * g_scale, params.dim.w - 24.0 * g_scale, 50.0 * g_scale};
-        theme_renderListNote(screen, list->items[list->active_pos].info_note, box);
+        theme_renderListNote(screen, list_noteText(list, &list->items[list->active_pos]), box);
     }
 
     if (active_preview != NULL) {

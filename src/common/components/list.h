@@ -200,13 +200,13 @@ void list_updateStickyNote(ListItem *item, const char *message)
     item->sticky_status = true;
 }
 
-// Whether the sticky note line is drawn. With the note box under the list
-// (with_note_box) a row's fixed sticky note said the same as its note
-// (zazzagone: the text twice): there only a status written while the page
-// is open (list_updateStickyNote) is shown.
+// Whether the sticky note line is drawn: only without the note box under
+// the list. With it, a row's fixed sticky note said the same as its note
+// (zazzagone: the text twice), and with no status the row kept for it
+// stayed empty (zazzagone); a status goes in the box (list_noteText).
 static inline bool list_stickyShown(const ListItem *item, bool with_note_box)
 {
-    return item != NULL && (!with_note_box || item->sticky_status);
+    return item != NULL && !with_note_box;
 }
 
 const char *list_getStickyNote(ListItem *item)
@@ -236,6 +236,34 @@ void _list_scroll(List *list, int pos)
 void list_scroll(List *list)
 {
     _list_scroll(list, list->active_pos);
+}
+
+// A list with a sticky note keeps a row for its line (5 rows, the line
+// under or over them); with the note box (with_note_box) there is no line
+// (list_stickyShown) and it shows 6 rows as the others. The scroll follows,
+// so the selected row stays on screen. Called by the renderer each time.
+void list_stickyRows(List *list, bool with_note_box)
+{
+    if (!list->has_sticky)
+        return;
+    int rows = with_note_box ? 6 : 5;
+    if (list->scroll_height == rows)
+        return;
+    list->scroll_height = rows;
+    if (list->item_count > 0)
+        list_scroll(list);
+}
+
+// The note box's text: a status written while the page is open ("Status:
+// Now recording...", list_updateStickyNote) in a list with a sticky note,
+// otherwise the row's note.
+static inline const char *list_noteText(const List *list, const ListItem *item)
+{
+    if (item == NULL)
+        return "";
+    if (list->has_sticky && item->sticky_status)
+        return item->sticky_note;
+    return item->info_note;
 }
 
 bool list_scrollTo(List *list, int active_pos)

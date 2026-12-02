@@ -2074,19 +2074,79 @@ TEST(value_scroll_step)
     }
 }
 
-/* With the note box under the list, a row's fixed sticky note said the
- * same as its note (zazzagone: "Turn the hotkey (MENU+A) on/off" over
- * "Turn the hotkey on or off..."): there only a status written while the
- * page is open is shown. Without the box, as before. */
-TEST(sticky_note_status_only_with_the_note_box)
+/* With the note box under the list, the line kept for the sticky note
+ * is not drawn: its fixed text said the same as the row's note
+ * (zazzagone: the text twice), and with no status it stayed an empty row
+ * (zazzagone: "a row always empty"). Without the box, as before. */
+TEST(sticky_line_only_without_the_note_box)
 {
     ListItem item = {.sticky_note = "Turn the hotkey on/off"};
     ASSERT_TRUE(list_stickyShown(&item, false));
     ASSERT_FALSE(list_stickyShown(&item, true));
     list_updateStickyNote(&item, "Status: Now recording...");
-    ASSERT_TRUE(list_stickyShown(&item, true));
+    ASSERT_FALSE(list_stickyShown(&item, true));
     ASSERT_TRUE(list_stickyShown(&item, false));
     ASSERT_FALSE(list_stickyShown(NULL, false));
+}
+
+/* With the note box, a list with a sticky note shows 6 rows as the others
+ * (no row kept for it); without, 5 and the line, as in Onion. The scroll
+ * follows, the selected row stays on screen. */
+TEST(sticky_list_rows_with_the_note_box)
+{
+    List list = list_createWithSticky(10, "Screen recorder setup");
+    for (int i = 0; i < 8; i++)
+        list_addItem(&list, (ListItem){.label = "row"});
+    ASSERT_EQ(list.scroll_height, 5);
+    list_stickyRows(&list, true);
+    ASSERT_EQ(list.scroll_height, 6);
+    list_stickyRows(&list, false);
+    ASSERT_EQ(list.scroll_height, 5);
+
+    list.active_pos = 7;
+    list_scroll(&list);
+    ASSERT_EQ(list.scroll_pos, 3); /* rows 3-7 */
+    list_stickyRows(&list, true);
+    ASSERT_EQ(list.scroll_pos, 2); /* rows 2-7, the last on screen */
+    list_stickyRows(&list, false);
+    ASSERT_TRUE(list.active_pos >= list.scroll_pos && list.active_pos < list.scroll_pos + list.scroll_height);
+
+    /* A list without a sticky note is left as it is */
+    List plain = list_create(10, LIST_SMALL);
+    list_stickyRows(&plain, true);
+    ASSERT_EQ(plain.scroll_height, 6);
+    List large = list_create(10, LIST_LARGE);
+    list_stickyRows(&large, true);
+    ASSERT_EQ(large.scroll_height, 4);
+    list_free(&list);
+    list_free(&plain);
+    list_free(&large);
+}
+
+/* With the note box, a status written while the page is open ("Now
+ * recording...") is shown in the box instead of the row's note; without
+ * a status, the note. */
+TEST(note_box_shows_the_status)
+{
+    List list = list_createWithSticky(4, "Screen recorder setup");
+    ListItem *item = list_addItemWithInfoNote(&list, (ListItem){.label = "Start recording"}, "Start a recording now.");
+    ASSERT_STREQ(list_noteText(&list, item), "Start a recording now.");
+    list_updateStickyNote(item, "Status: Now recording...");
+    ASSERT_STREQ(list_noteText(&list, item), "Status: Now recording...");
+
+    /* A fixed sticky note (not a status) does not replace the note */
+    ListItem *other = list_addItemWithInfoNote(&list, (ListItem){.label = "Hotkey"}, "MENU+A starts and stops.");
+    strcpy(other->sticky_note, "Turn the hotkey on/off");
+    ASSERT_STREQ(list_noteText(&list, other), "MENU+A starts and stops.");
+
+    /* Without a sticky note in the list, always the note */
+    List plain = list_create(4, LIST_SMALL);
+    ListItem *p = list_addItemWithInfoNote(&plain, (ListItem){.label = "x"}, "note");
+    p->sticky_status = true;
+    ASSERT_STREQ(list_noteText(&plain, p), "note");
+    ASSERT_STREQ(list_noteText(&plain, NULL), "");
+    list_free(&list);
+    list_free(&plain);
 }
 
 int main(void)
@@ -2305,7 +2365,9 @@ int main(void)
     RUN_TEST(empty_list_keys_do_nothing);
     RUN_TEST(empty_list_modulo_and_scroll);
     RUN_TEST(current_item_negative_position);
-    RUN_TEST(sticky_note_status_only_with_the_note_box);
+    RUN_TEST(sticky_line_only_without_the_note_box);
+    RUN_TEST(sticky_list_rows_with_the_note_box);
+    RUN_TEST(note_box_shows_the_status);
 
     TEST_REPORT();
     return test_failures;
