@@ -10,6 +10,7 @@
 
 #include "gs_appState.h"
 #include "gs_longpress.h"
+#include "gs_menu_a.h"
 #include "gs_model.h"
 #include "gs_popMenu.h"
 #include "gs_romscreen.h"
@@ -23,6 +24,7 @@ typedef struct {
     bool select_combo_key;
     SDLKey changed_key;
     LongPress_s button_y;
+    GsMenuA menu_a; // MENU+A, the recorder's hotkey: not a resume
 } AppKeyState_s;
 
 static AppKeyState_s _gs_keystate = {
@@ -303,11 +305,21 @@ void handleKeystate(AppState *state)
         if (_gs_keystate.select_pressed && _gs_keystate.changed_key != SW_BTN_SELECT)
             _gs_keystate.select_combo_key = true;
 
+        // MENU+A starts or stops the recorder (keymon): A's release must
+        // not resume the game, nor MENU's close the GameSwitcher. Read
+        // from the keys' state: changed_key is only the last of the events
+        // read together, and MENU and A can come in the same read.
+        gsMenuA_key(&_gs_keystate.menu_a, true, keystate[SW_BTN_MENU] != RELEASED);
+        gsMenuA_key(&_gs_keystate.menu_a, false, keystate[SW_BTN_A] != RELEASED);
+        if (keystate[SW_BTN_A] == RELEASED && _gs_keystate.menu_a.a_with_menu &&
+            !gsMenuA_aActs(&_gs_keystate.menu_a))
+            _gs_keystate.btn_a_pressed = false;
+
         if (keystate[SW_BTN_MENU] == PRESSED)
             _gs_keystate.menu_pressed = true;
 
         if (_gs_keystate.menu_pressed && keystate[SW_BTN_MENU] == RELEASED) {
-            if (!_gs_keystate.combo_key) {
+            if (!_gs_keystate.combo_key && !gsMenuA_menuWasCombo(&_gs_keystate.menu_a)) {
                 state->quit = true;
                 return;
             }
