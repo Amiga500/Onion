@@ -850,7 +850,7 @@ void menu_lookAndFeel(void *_)
                                      .disabled = !accent_themeIsSilky(),
                                      .value_max = 1,
                                      .value_labels = {"Onion", "Accent"},
-                                     .value = config_flag_get(OSD_VOLUME_ACCENT_FLAG) ? 1 : 0,
+                                     .value = config_flag_get(OSD_VOLUME_ONION_FLAG) ? 0 : 1,
                                      .action = action_setVolumeBarColor},
                                  "The volume on the indicator, panel\n"
                                  "or edge bar. Onion: green, orange\n"

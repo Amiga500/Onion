@@ -134,7 +134,7 @@ void action_meterWidth(void *pt)
 // indicator chosen in Volume/brightness indicator (Amiga500).
 void action_setVolumeBarColor(void *pt)
 {
-    config_flag_set(OSD_VOLUME_ACCENT_FLAG, ((ListItem *)pt)->value == 1);
+    config_flag_set(OSD_VOLUME_ONION_FLAG, ((ListItem *)pt)->value == 0);
     osd_hideBar();
     osd_showVolumeBar(tweaks_volumeNow(), settings.mute);
 }

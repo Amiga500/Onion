@@ -305,10 +305,10 @@ static uint32_t *_bar_savebuf;
 // and its absence meant the edge bar.)
 #define OSD_PANEL_FLAG ".osdPanel"
 #define OSD_EDGE_BAR_FLAG ".osdEdgeBar"
-// Tweaks' "Volume bar color": Accent puts the volume in the accent, in
-// the panel and on the edge bar (osd_volume_in_accent); without it, Onion's
-// colours
-#define OSD_VOLUME_ACCENT_FLAG ".osdVolumeAccent"
+// Tweaks' "Volume bar color": Onion puts Onion's colours in the panel and
+// on the edge bar; without it (the default, Amiga500) the accent
+// (osd_volume_in_accent)
+#define OSD_VOLUME_ONION_FLAG ".osdVolumeOnion"
 
 // What is on screen, told by keymon before a volume or brightness key: in
 // a game the edge bar is shown instead of the panel (osd_panel_used).
@@ -785,7 +785,7 @@ void osd_showBar(int value, int value_max, uint32_t color)
 static uint32_t osd_volumeColor(int volume, bool mute, bool panel)
 {
     (void)panel; // the same colours on both indicators
-    if (!osd_volume_in_accent(accent_themeActive_now(), config_flag_get(OSD_VOLUME_ACCENT_FLAG))) {
+    if (!osd_volume_in_accent(accent_themeActive_now(), !config_flag_get(OSD_VOLUME_ONION_FLAG))) {
         if (mute)
             return OSD_MUTE_ON_COLOR;
         switch (osd_volume_level(volume, 20)) {
