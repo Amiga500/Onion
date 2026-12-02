@@ -124,6 +124,15 @@ void play_activity_db_open(void)
                  "CREATE INDEX IF NOT EXISTS play_activity_rom_id_index ON play_activity(rom_id);",
                  NULL, NULL, NULL);
 
+    // Games removed from the Activity Tracker's list: its plays up to
+    // before_rowid are left out, kept in play_activity. Playing the game
+    // again brings it back with the new plays (robcodedev, after
+    // OnionUI/Onion#1430 by thomasklemenc). A table of its own: rom and
+    // play_activity, read by older code too, are not changed.
+    sqlite3_exec(play_activity_db,
+                 "CREATE TABLE IF NOT EXISTS play_activity_hidden(rom_id INTEGER PRIMARY KEY, before_rowid INTEGER);",
+                 NULL, NULL, NULL);
+
     // Wait instead of failing with SQLITE_BUSY when keymon, the game
     // switcher and runtime.sh touch the database at the same time.
     sqlite3_busy_timeout(play_activity_db, 2000);
@@ -216,7 +225,9 @@ PlayActivities *play_activity_find_all(void)
         "           SUM(play_activity.play_time)/" PLAY_ACTIVITY_PLAYS_SQL " AS play_time_average, "
         "           datetime(MIN(play_activity.created_at), 'unixepoch') AS first_played_at, "
         "           datetime(MAX(play_activity.created_at), 'unixepoch') AS last_played_at "
-        "    FROM rom LEFT JOIN play_activity ON rom.id = play_activity.rom_id "
+        "    FROM rom LEFT JOIN play_activity_hidden ON play_activity_hidden.rom_id = rom.id "
+        "    LEFT JOIN play_activity ON rom.id = play_activity.rom_id "
+        "         AND play_activity.ROWID > IFNULL(play_activity_hidden.before_rowid, 0) "
         "    GROUP BY rom.id) "
         "WHERE play_time_total > 60 "
         "ORDER BY play_time_total DESC;";
@@ -313,6 +324,44 @@ PlayActivities *play_activity_find_all(void)
     play_activity_db_close();
 
     return play_activities;
+}
+
+// Removes a game from the Activity Tracker's list: its plays so far are
+// left out of the list and its total, not deleted.
+bool play_activity_hide(int rom_id)
+{
+    char sql[160];
+    snprintf(sql, sizeof(sql),
+             "INSERT OR REPLACE INTO play_activity_hidden(rom_id, before_rowid) "
+             "SELECT %d, IFNULL(MAX(ROWID), 0) FROM play_activity WHERE rom_id = %d;",
+             rom_id, rom_id);
+    play_activity_db_open();
+    bool ok = play_activity_db != NULL &&
+              sqlite3_exec(play_activity_db, sql, NULL, NULL, NULL) == SQLITE_OK;
+    play_activity_db_close();
+    return ok;
+}
+
+int play_activity_hidden_count(void)
+{
+    int count = 0;
+    play_activity_db_open();
+    sqlite3_stmt *stmt = play_activity_db_prepare("SELECT COUNT(*) FROM play_activity_hidden;");
+    if (stmt != NULL && sqlite3_step(stmt) == SQLITE_ROW)
+        count = sqlite3_column_int(stmt, 0);
+    sqlite3_finalize(stmt);
+    play_activity_db_close();
+    return count;
+}
+
+// Every removed game back in the list, with all its plays
+bool play_activity_unhide_all(void)
+{
+    play_activity_db_open();
+    bool ok = play_activity_db != NULL &&
+              sqlite3_exec(play_activity_db, "DELETE FROM play_activity_hidden;", NULL, NULL, NULL) == SQLITE_OK;
+    play_activity_db_close();
+    return ok;
 }
 
 void free_play_activities(PlayActivities *pa_ptr)
