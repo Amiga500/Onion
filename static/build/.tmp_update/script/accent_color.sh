@@ -225,9 +225,15 @@ theme_extras() {
     _cfg="$theme_path/config.json"
     [ -f "$_cfg" ] || return 0
     grep -q '"align"' "$_cfg" && return 0
-    # "align": "left" as the title's first key, its "{" ending the line
-    awk '{ print } /^[[:space:]]*"title"[[:space:]]*:[[:space:]]*\{[[:space:]]*$/ { print "        \"align\": \"left\"," }' \
-        "$_cfg" > "$_cfg.tmp" && mv -f "$_cfg.tmp" "$_cfg" || rm -f "$_cfg.tmp"
+    # "align": "left" as the title's first key, its "{" ending the line;
+    # no comma when the object is empty. Written only when the key was
+    # added (awk exits 0): a file in another shape was rewritten as it was
+    # at every boot (Fable review).
+    awk 'added == 1 { comma = /^[[:space:]]*}/ ? "" : ","; print "        \"align\": \"left\"" comma; added = 2 }
+        { print }
+        !added && /^[[:space:]]*"title"[[:space:]]*:[[:space:]]*\{[[:space:]]*$/ { added = 1 }
+        END { exit added == 2 ? 0 : 1 }' "$_cfg" > "$_cfg.tmp" &&
+        mv -f "$_cfg.tmp" "$_cfg" || rm -f "$_cfg.tmp"
 }
 theme_extras
 

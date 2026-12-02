@@ -2817,6 +2817,20 @@ check "the moon for the sleep timer" cmp -s "$D/skin/icon-sleep-48.png" "$RES/th
 cp "$D/config.json" "$TMP/dimo.json"
 ac "$D/"
 check "again: config.json not changed (every boot)" cmp -s "$D/config.json" "$TMP/dimo.json"
+# A config.json awk can't place the key in (on one line): left alone, not
+# written again at every boot (Fable review).
+printf '{"name": "Silky", "title": {"size": 25}}\n' > "$D/config.json"
+before=$(ls -i "$D/config.json")
+PATH="$TMP/oldbb:$PATH" ac "$D/"
+check "a config.json it can't change is not rewritten (every boot)" test "$(ls -i "$D/config.json")" = "$before"
+check "and no .tmp left" test ! -e "$D/config.json.tmp"
+# An empty title object: still valid JSON, no comma before its "}"
+printf '{\n    "title": {\n    },\n    "list": {\n        "size": 25\n    }\n}\n' > "$D/config.json"
+PATH="$TMP/oldbb:$PATH" ac "$D/"
+check "an empty title: valid JSON with the key" python3 -c "
+import json,sys
+assert json.load(open(sys.argv[1]))['title']=={'align':'left'}
+" "$D/config.json"
 mkdir -p "$TMP/sd/Themes/Other/skin"
 printf '{\n    "title": {\n        "size": 25\n    }\n}\n' > "$TMP/sd/Themes/Other/config.json"
 ac "$TMP/sd/Themes/Other/"
