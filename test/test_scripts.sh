@@ -8520,6 +8520,34 @@ check "stop: the game's last clock" test "$(cat "$TMP/mhz")" = 1300
 unset -f cpuclock rec_boost_on rec_cpu_overridden rec_cpu_faster rec_cpu_boost rec_cpu_keep rec_cpu_restore
 end
 
+begin recorder_flashes_the_panel_at_start_and_stop
+# The panel's colour pulse (mi_disp, not in the video) came only with the
+# countdown on: with it off (the default) nothing on screen said that the
+# recording had started or stopped. One pulse each time now; the vibration
+# is as it was.
+REC="$ROOT/static/build/.tmp_update/script/screen_recorder.sh"
+eval "$(extract_fn "$REC" pulse_display)"
+sysdir=$TMP; mkdir -p "$TMP/config"
+# each write is a command to mi_disp: caught through a pipe here (a file
+# behind /dev/stdout would be emptied by each one)
+disp_proc=/dev/stdout
+check_disp_init() { :; }
+usleep() { :; }
+pulse_display 1 | cat > "$TMP/disp"
+check "one pulse: 20 colour steps" test "$(wc -l < "$TMP/disp")" -eq 20
+check "it goes to the pulse colour" grep -q "colortemp 0 0 0 0 200 200 200" "$TMP/disp"
+check "and back to the panel's" test "$(tail -n 1 "$TMP/disp")" = "colortemp 0 0 0 0 128 128 128"
+pulse_display 0 | cat > "$TMP/disp"
+check "no count: nothing written" test "$(wc -l < "$TMP/disp")" -eq 0
+TOGGLE=$(sed -n '/^toggle_ffmpeg() {/,/^}/p' "$REC")
+check "stop: always one pulse" sh -c 'printf "%s\n" "$1" | sed -n "/stop_follower/,/rm -f \"\$active_file\"/p" | grep -q "^        show_countdown 1$"' _ "$TOGGLE"
+check "stop: no branch on the countdown left" sh -c '! printf "%s\n" "$1" | grep -q "show_countdown 0"' _ "$TOGGLE"
+check "start without countdown: a pulse after the short vibration" sh -c 'printf "%s\n" "$1" | grep -A1 "short_vibration &" | grep -q "pulse_display 1"' _ "$TOGGLE"
+check "the countdown pulses through pulse_display" sh -c "sed -n '/^show_countdown() {/,/^}/p' '$REC' | grep -q 'pulse_display \"\$count\"'"
+unset -f check_disp_init usleep pulse_display
+unset disp_proc
+end
+
 begin recorder_tweaks_options
 TW="$ROOT/src/tweaks"
 check "Profile: the four, Native fast by default" sh -c 'grep -q "\.value_labels = {\"High quality\", \"Native fast\", \"Balanced\", \"Performance\"}," "$1/menus.h" && sed -n "/^int value_recProfile/,/^}/p" "$1/actions.h" | grep -q "return 1;"' _ "$TW"

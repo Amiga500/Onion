@@ -9,6 +9,7 @@ active_file="/tmp/recorder_active"
 lock_file="/tmp/screen_recorder.lock"
 follow_pid_file="/tmp/recorder_follow.pid"
 rec_icon="$sysdir/res/rec.png"
+disp_proc="/proc/mi_modules/mi_disp/mi_disp0"
 
 # The follower (see follow_geometry) runs beside a recording and takes the
 # lock itself, only while it starts the next file.
@@ -104,6 +105,20 @@ show_countdown() {
         count=0
     fi
 
+    if [ "$count" -gt 1 ]; then
+        pulsating_vibration $(($count * 2)) &
+    else
+        pulsating_vibration 1 &
+    fi
+
+    pulse_display "$count"
+}
+
+# The panel's colour pulses, count times: seen on the screen, never in the
+# video (the panel, not the framebuffer). Also how the recorder shows on
+# the screen that it started or stopped (the icon is in the video).
+pulse_display() {
+    count="${1:-0}"
     check_disp_init
     default_colour="128 128 128"
     pulse_colour="200 200 200"
@@ -122,19 +137,13 @@ show_countdown() {
 
     original_colour=$current_colour
 
-    if [ "$count" -gt 1 ]; then
-        pulsating_vibration $(($count * 2)) &
-    else
-        pulsating_vibration 1 &
-    fi
-
     for i in $(seq 1 "$count"); do
         for step in $(seq 1 10); do
             new_blue=$(echo "$original_colour $pulse_colour" | awk -v step="$step" '{printf "%.0f", $1 + ($4 - $1) * step / 10}')
             new_green=$(echo "$original_colour $pulse_colour" | awk -v step="$step" '{printf "%.0f", $2 + ($5 - $2) * step / 10}')
             new_red=$(echo "$original_colour $pulse_colour" | awk -v step="$step" '{printf "%.0f", $3 + ($6 - $3) * step / 10}')
 
-            echo "colortemp 0 0 0 0 $new_blue $new_green $new_red" >/proc/mi_modules/mi_disp/mi_disp0
+            echo "colortemp 0 0 0 0 $new_blue $new_green $new_red" >"$disp_proc"
             usleep 20000
         done
 
@@ -143,7 +152,7 @@ show_countdown() {
             new_green=$(echo "$pulse_colour $original_colour" | awk -v step="$step" '{printf "%.0f", $2 + ($5 - $2) * step / 10}')
             new_red=$(echo "$pulse_colour $original_colour" | awk -v step="$step" '{printf "%.0f", $3 + ($6 - $3) * step / 10}')
 
-            echo "colortemp 0 0 0 0 $new_blue $new_green $new_red" >/proc/mi_modules/mi_disp/mi_disp0
+            echo "colortemp 0 0 0 0 $new_blue $new_green $new_red" >"$disp_proc"
             usleep 20000
         done
     done
@@ -387,11 +396,8 @@ toggle_ffmpeg() {
         pkill -2 -f "ffmpeg -f fbdev -nostdin"
         killall -9 imgpop
 
-        if [ "$(cat "$sysdir/config/recCountdown")" -lt 1 ]; then
-            show_countdown 0
-        else
-            show_countdown 1
-        fi
+        # one pulse also with the countdown off: the stop is seen
+        show_countdown 1
 
         rm -f "$active_file"
     else
@@ -399,6 +405,7 @@ toggle_ffmpeg() {
             show_countdown $(cat "$sysdir/config/recCountdown")
         else
             short_vibration &
+            pulse_display 1
         fi
 
         if [ -f "$sysdir/config/.recIndicator" ]; then

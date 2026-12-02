@@ -1072,11 +1072,10 @@ void menu_screen_recorder(void *pt)
                                      .value = (int)settings.rec_countdown,
                                      .value_formatter = formatter_recCountdown,
                                      .action = action_toggleScreenRecCountdown},
-                                 "Countdown before recording starts.\n"
-                                 " \n"
-                                 "The screen pulses white once for each\n"
-                                 "second, to show recording has started\n"
-                                 "or stopped.");
+                                 "Countdown before recording starts:\n"
+                                 "the screen pulses white once a second.\n"
+                                 "It also pulses once when recording\n"
+                                 "starts and stops. Not in the video.");
         list_addItemWithInfoNote(&_menu_screen_recorder,
                                  (ListItem){
                                      .label = "Toggle indicator icon",
