@@ -1,4 +1,4 @@
-# set c0f179b1db3e
+# set 46456712fab5
 skin/Empty.png
 skin/bg-game-item-f.png
 skin/bg-io-testing.png
@@ -14,6 +14,7 @@ skin/charging-05.png
 skin/dot-a.png
 skin/extra/Screen_Off.png
 skin/extra/Screen_Off_Save.png
+skin/extra/bootScreen.png
 skin/extra/gs-bottom-bar-alt.png
 skin/extra/gs-bottom-bar.png
 skin/extra/gs-top-bar.png

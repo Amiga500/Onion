@@ -14,8 +14,8 @@ red's, so shading, outlines and transparency stay as they are. Pixels of
 other hues (the greys, white, green) are left alone. The "Red" of the
 RedOnion logo in the top bars (MainUI's and the GameSwitcher's) follows the
 colour too, and so do the shut-down and saving screens (the power and
-save icons); the full-screen brand art (the boot logo, the charging
-animation) stays red.
+save icons) and the boot logo (Veuks: the red clashed with the other
+colours); the charging animation stays red.
 
 Run from the repository root:  python3 tools/accent/gen_accent.py
 """
@@ -54,13 +54,15 @@ COLOURS = {
 # colour. Tweaks shows them in rainbow order (ACCENT_ORDER in actions.h).
 ORDER = ["red", "blue", "purple", "teal", "pink", "orange", "green", "gold", "graphite"]
 
-# Theme images left red: the full-screen brand art (the boot logo; the
-# charging animation, 24 full screens, too big to copy in every colour)
-# and the empty battery, red as a warning whatever the accent. The top bars' logo (miyoo-topbar,
+# Theme images left red: the charging animation (24 full screens, too big
+# to copy in every colour) and the empty battery, red as a warning
+# whatever the accent. The boot logo follows the colour (Veuks), 25 KB a
+# colour; the firmware's own logo (boot/image1.jpg, written to the flash)
+# stays red. The top bars' logo (miyoo-topbar,
 # gs-top-bar) follows the accent: with another colour, its "Red" was the
 # only red left on the menus.
 SKIP = {"power-0%-icon.png"}
-SKIP_EXTRA_PREFIX = ("chargingState", "bootScreen", "gs-legend")
+SKIP_EXTRA_PREFIX = ("chargingState", "gs-legend")
 
 
 def hsv(hexrgb):
