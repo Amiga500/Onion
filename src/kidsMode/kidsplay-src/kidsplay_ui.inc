@@ -5,6 +5,8 @@
  * same FFplay clock and the same SDL2 texture that is presented with vsync.
  */
 
+#include "kp_overlay_blend.h"
+
 typedef struct _TTF_Font TTF_Font;
 extern int TTF_Init(void);
 extern void TTF_Quit(void);
@@ -66,6 +68,9 @@ typedef struct KidsPlayUi {
     int battery_offset_y;
     Uint8 accent[3]; // progress bar: the theme's button colour (VC_ACCENT)
     uint32_t *screen_overlay; // VC_OVERLAY: 640x480 ARGB over every frame
+    uint8_t *screen_overlay_alpha; // or, in one colour, its alpha alone
+    uint32_t screen_overlay_rgb;
+    uint8_t screen_overlay_rows[KP_H]; // rows it draws on
     int startup_osd_pending;
     int clean_ready;
     int clean_pitch;
@@ -271,37 +276,38 @@ static void kp_load_screen_overlay(const char *path)
         av_freep(&kp.screen_overlay);
     }
     SDL_FreeSurface(argb);
-}
-
-/* x / 255, rounded, for x up to 255 * 255 */
-static inline uint32_t kp_div255(uint32_t x)
-{
-    x += 128;
-    return (x + (x >> 8)) >> 8;
-}
-
-/* Blends the overlay into ARGB8888 frame pixels (the texture, locked). Its
- * transparent pixels are skipped: the overlays are grids and lines. */
-static void kp_blend_screen_overlay(uint8_t *pixels, int pitch)
-{
-    int x, y;
-    if (!kp.screen_overlay || !pixels)
+    if (!kp.screen_overlay)
         return;
-    for (y = 0; y < KP_H; y++) {
-        uint32_t *row = (uint32_t *)(pixels + y * pitch);
-        const uint32_t *over = kp.screen_overlay + y * KP_W;
-        for (x = 0; x < KP_W; x++) {
-            uint32_t o = over[x], a = o >> 24, inv, d;
-            if (!a)
-                continue;
-            inv = 255 - a;
-            d = row[x];
-            row[x] = 0xFF000000u |
-                     kp_div255(((d >> 16) & 255) * inv + ((o >> 16) & 255) * a) << 16 |
-                     kp_div255(((d >> 8) & 255) * inv + ((o >> 8) & 255) * a) << 8 |
-                     kp_div255((d & 255) * inv + (o & 255) * a);
+    kp_overlay_rows_used(kp.screen_overlay, KP_W, KP_H, kp.screen_overlay_rows);
+    // One colour (both of Kids Mode's overlays are black): its alpha alone
+    // is read on each frame, a quarter of the bytes (kp_overlay_blend.h)
+    if (kp_overlay_one_colour(kp.screen_overlay, KP_W * KP_H, &kp.screen_overlay_rgb)) {
+        kp.screen_overlay_alpha = av_malloc((size_t)KP_W * KP_H);
+        if (kp.screen_overlay_alpha) {
+            kp_overlay_alpha_plane(kp.screen_overlay, KP_W * KP_H, kp.screen_overlay_alpha);
+            av_freep(&kp.screen_overlay);
         }
     }
+}
+
+static int kp_has_screen_overlay(void)
+{
+    return kp.screen_overlay || kp.screen_overlay_alpha;
+}
+
+/* Blends the overlay into ARGB8888 frame pixels (the texture, locked).
+ * Pixel by pixel with six multiplications and three divisions, the LCD
+ * grid took 12 ms a frame on a Mini Plus: the audio crackled and the video
+ * stuttered (Veuks). kp_overlay_blend.h gives the same frame in 4 ms. */
+static void kp_blend_screen_overlay(uint8_t *pixels, int pitch)
+{
+    if (!pixels)
+        return;
+    if (kp.screen_overlay_alpha)
+        kp_overlay_blend_alpha(pixels, pitch, kp.screen_overlay_alpha, kp.screen_overlay_rgb,
+                               kp.screen_overlay_rows, KP_W, KP_H);
+    else if (kp.screen_overlay)
+        kp_overlay_blend(pixels, pitch, kp.screen_overlay, kp.screen_overlay_rows, KP_W, KP_H);
 }
 
 /* After a new frame is uploaded and its clean copy kept (the copy the OSD
@@ -312,7 +318,7 @@ static void kp_apply_screen_overlay(SDL_Texture *texture)
 {
     void *pixels = NULL;
     int pitch = 0;
-    if (!kp.screen_overlay || kp.startup_osd_pending || !texture ||
+    if (!kp_has_screen_overlay() || kp.startup_osd_pending || !texture ||
         SDL_LockTexture(texture, NULL, &pixels, &pitch) < 0)
         return;
     kp_blend_screen_overlay(pixels, pitch);
@@ -1286,5 +1292,6 @@ static void kp_shutdown(VideoState *is)
     TTF_Quit();
     av_freep(&kp.clean_pixels);
     av_freep(&kp.screen_overlay);
+    av_freep(&kp.screen_overlay_alpha);
     kp.initialized = 0;
 }

@@ -15,6 +15,7 @@ mkdir -p "$cross_dir"
 
 cp "$root/ffplay.c" "$FFMPEG_SRC/fftools/ffplay.c"
 cp "$root/kidsplay_ui.inc" "$FFMPEG_SRC/fftools/kidsplay_ui.inc"
+cp "$root/kp_overlay_blend.h" "$FFMPEG_SRC/fftools/kp_overlay_blend.h"
 
 for tool in gcc ar ranlib nm; do
     wrapper="$cross_dir/arm-linux-gnueabihf-$tool"
