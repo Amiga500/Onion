@@ -123,6 +123,19 @@ if [ "$want_red" -eq 1 ]; then
             break
         done < "$ACCENT_RES/palette.txt"
     fi
+    # Another theme with a colour of its own (themes.txt, "name|accent
+    # light dark"): the programs in it instead of red, no picture copied
+    # (Silky by DiMo, Onion's theme: its purple; Amiga500).
+    if [ "$theme_name" != "$ACCENT_THEME" ] && [ -f "$ACCENT_RES/themes.txt" ]; then
+        while IFS='|' read -r _name _rgb; do
+            case "$_name" in '' | \#*) continue ;; esac
+            if [ "$_name" = "$theme_name" ]; then
+                set -- $_rgb
+                [ "$#" -eq 3 ] && rgb="$1 $2 $3"
+                break
+            fi
+        done < "$ACCENT_RES/themes.txt"
+    fi
 fi
 
 # The style: Classic with another theme, for an unknown number, or when its

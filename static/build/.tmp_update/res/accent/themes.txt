@@ -1,0 +1,5 @@
+# Themes other than Silky RedOnion with a colour of their own for the
+# RedOnion programs (accent_color.sh): "folder name|accent light dark".
+# Not listed: red. Light: text on the dark panels; dark: behind a
+# selected slider.
+Silky by DiMo|7247C2 A879FF 563493
