@@ -34,12 +34,13 @@ typedef struct {
 // over the game, some frames reached the screen without it and it
 // flickered (Bottom and Top, a tester and Amiga500 on the Mini Plus; the
 // edge bar sits on the border the game never draws). In a game the edge
-// bar is shown instead; the panel stays for the menus and the apps. No
-// choice between the two any more (Amiga500): the panel outside a game
-// always, the edge bar in a game; Tweaks picks only Bottom or Top.
-static inline bool osd_panel_used(SystemState state)
+// bar is shown instead; the panel stays for the menus and the apps.
+// Tweaks' "Edge bar" (edge_bar_everywhere) shows Onion's bar everywhere,
+// as before the panel (Veuks: the same look in the menus, the games and
+// Kids Mode's videos).
+static inline bool osd_panel_used(bool edge_bar_everywhere, SystemState state)
 {
-    return state != MODE_GAME && state != MODE_DRASTIC;
+    return !edge_bar_everywhere && state != MODE_GAME && state != MODE_DRASTIC;
 }
 
 // What is in front for the OSD. keymon's state says "game" for as long as

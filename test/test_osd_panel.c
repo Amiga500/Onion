@@ -197,17 +197,26 @@ TEST(render_equals_sampling_every_pixel) {
 }
 
 /* In a game the panel flickered (the game draws over it every frame):
- * the edge bar is shown there instead; menus and apps always get the
- * panel, there is no choice of the edge bar any more. */
+ * the edge bar is shown there instead; menus and apps get the panel,
+ * unless Tweaks' "Edge bar" asks for Onion's bar everywhere (Veuks). */
 TEST(panel_not_used_in_a_game)
 {
-    ASSERT_FALSE(osd_panel_used(MODE_GAME));
-    ASSERT_FALSE(osd_panel_used(MODE_DRASTIC));
-    ASSERT_TRUE(osd_panel_used(MODE_MAIN_UI));
-    ASSERT_TRUE(osd_panel_used(MODE_APPS));
-    ASSERT_TRUE(osd_panel_used(MODE_SWITCHER));
-    ASSERT_TRUE(osd_panel_used(MODE_UNKNOWN)); /* Tweaks */
-    ASSERT_TRUE(osd_panel_used(MODE_ADVMENU));
+    ASSERT_FALSE(osd_panel_used(false, MODE_GAME));
+    ASSERT_FALSE(osd_panel_used(false, MODE_DRASTIC));
+    ASSERT_TRUE(osd_panel_used(false, MODE_MAIN_UI));
+    ASSERT_TRUE(osd_panel_used(false, MODE_APPS));
+    ASSERT_TRUE(osd_panel_used(false, MODE_SWITCHER));
+    ASSERT_TRUE(osd_panel_used(false, MODE_UNKNOWN)); /* Tweaks */
+    ASSERT_TRUE(osd_panel_used(false, MODE_ADVMENU));
+}
+
+TEST(edge_bar_everywhere_when_chosen)
+{
+    ASSERT_FALSE(osd_panel_used(true, MODE_MAIN_UI));
+    ASSERT_FALSE(osd_panel_used(true, MODE_APPS)); /* Kids Mode's videos */
+    ASSERT_FALSE(osd_panel_used(true, MODE_SWITCHER));
+    ASSERT_FALSE(osd_panel_used(true, MODE_UNKNOWN));
+    ASSERT_FALSE(osd_panel_used(true, MODE_GAME));
 }
 
 /* The GameSwitcher opened from a game: RetroArch still runs under it and
@@ -215,9 +224,9 @@ TEST(panel_not_used_in_a_game)
 TEST(panel_in_the_gameswitcher_over_a_game)
 {
     ASSERT_EQ(osd_state_shown(MODE_GAME, true), MODE_SWITCHER);
-    ASSERT_TRUE(osd_panel_used(osd_state_shown(MODE_GAME, true)));
+    ASSERT_TRUE(osd_panel_used(false, osd_state_shown(MODE_GAME, true)));
     ASSERT_EQ(osd_state_shown(MODE_GAME, false), MODE_GAME);
-    ASSERT_FALSE(osd_panel_used(osd_state_shown(MODE_GAME, false)));
+    ASSERT_FALSE(osd_panel_used(false, osd_state_shown(MODE_GAME, false)));
     /* DraStic has no GameSwitcher overlay; the others stay as they are */
     ASSERT_EQ(osd_state_shown(MODE_DRASTIC, true), MODE_DRASTIC);
     ASSERT_EQ(osd_state_shown(MODE_MAIN_UI, true), MODE_MAIN_UI);
@@ -252,6 +261,7 @@ int main(void)
     RUN_TEST(null_or_empty_buffer_is_ignored);
     RUN_TEST(render_equals_sampling_every_pixel);
     RUN_TEST(panel_not_used_in_a_game);
+    RUN_TEST(edge_bar_everywhere_when_chosen);
     RUN_TEST(panel_in_the_gameswitcher_over_a_game);
     RUN_TEST(volume_in_accent_only_in_the_panel);
 

@@ -821,14 +821,15 @@ void menu_lookAndFeel(void *_)
                                  (ListItem){
                                      .label = "Volume/brightness indicator",
                                      .item_type = MULTIVALUE,
-                                     .value_max = 1,
-                                     .value_labels = {"Bottom", "Top"},
+                                     .value_max = 2,
+                                     .value_labels = {"Bottom", "Top", "Edge bar"},
                                      .value = value_osdStyle(),
                                      .action = action_setOsdStyle},
                                  "Shown while you change the brightness,\n"
                                  "or the volume on the Mini Plus: in the\n"
                                  "menus and apps a panel at the bottom or\n"
-                                 "top. In a game: the bar on the edge.");
+                                 "top. In a game: the bar on the edge.\n"
+                                 "Edge bar: Onion's bar everywhere.");
         list_addItemWithInfoNote(&_menu_user_interface,
                                  (ListItem){
                                      .label = "Volume/brightness bar width",
@@ -838,8 +839,9 @@ void menu_lookAndFeel(void *_)
                                      .value = value_meterWidth(),
                                      .action = action_meterWidth},
                                  "Width of the bar on the edge of the\n"
-                                 "screen, shown in a game. 0 px hides\n"
-                                 "the indicator, the panel too.");
+                                 "screen, shown in a game (everywhere\n"
+                                 "with Edge bar). 0 px hides the\n"
+                                 "indicator, the panel too.");
     }
     menu_stack[++menu_level] = &_menu_user_interface;
     header_changed = true;

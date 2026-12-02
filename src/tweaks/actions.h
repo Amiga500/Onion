@@ -66,11 +66,13 @@ void action_meterWidth(void *pt)
     osd_setState(MODE_UNKNOWN);
 }
 
-// Where the panel is, outside a game: 0 at the bottom, 1 at the top (in a
-// game the edge bar). Read by keymon each time the indicator appears, so
-// it changes at once.
+// Outside a game: 0 the panel at the bottom, 1 at the top (in a game the
+// edge bar), 2 the edge bar everywhere. Read by keymon each time the
+// indicator appears, so it changes at once.
 int value_osdStyle(void)
 {
+    if (config_flag_get(OSD_EDGE_BAR_FLAG))
+        return 2;
     return config_flag_get(OSD_PANEL_TOP_FLAG) ? 1 : 0;
 }
 
@@ -79,6 +81,7 @@ void action_setOsdStyle(void *pt)
     int value = ((ListItem *)pt)->value;
     osd_hideBar();
     config_flag_set(OSD_PANEL_TOP_FLAG, value == 1);
+    config_flag_set(OSD_EDGE_BAR_FLAG, value == 2);
     osd_showBrightnessBar(settings.brightness);
 }
 
