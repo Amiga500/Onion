@@ -184,6 +184,14 @@ void tool_screenRecorder(void *pt)
     list_changed = true;
 }
 
+// Tools > Restore removed games: the games removed from the Activity
+// Tracker's list (X there) back in it, with all their play time. Not one of
+// the tools a button can run (NUM_TOOLS): nothing to do in a game.
+void tool_restorePlayActivity(void *pt)
+{
+    _runCommandPopup("Restore removed games", "/mnt/SDCARD/.tmp_update/bin/playActivity unhide_all");
+}
+
 static void (*tools_pt[NUM_TOOLS])(void *) = {
     tool_generateCueFiles,
     tool_generateM3uFiles_sd,

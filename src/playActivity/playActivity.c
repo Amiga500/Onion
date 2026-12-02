@@ -13,7 +13,8 @@ void printUsage()
            "       playActivity stop_all         -> Stop the counter for all roms\n"
            "       playActivity drop_open        -> Drop sessions left open by a power loss (boot)\n"
            "       playActivity migrate          -> Migrate the old database (prior to Onion 4.2.0) to SQLite\n"
-           "       playActivity fix_paths        -> Change all absolute paths to relative paths\n");
+           "       playActivity fix_paths        -> Change all absolute paths to relative paths\n"
+           "       playActivity unhide_all       -> Bring back the games removed from the Activity Tracker\n");
 }
 
 int main(int argc, char *argv[])
@@ -63,6 +64,11 @@ int main(int argc, char *argv[])
         }
         else if (strcmp(argv[i], "list") == 0) {
             play_activity_list_all();
+        }
+        else if (strcmp(argv[i], "unhide_all") == 0) {
+            // Tweaks > Tools > Restore removed games
+            if (!play_activity_unhide_all())
+                return EXIT_FAILURE;
         }
         else {
             printf("Error: Invalid argument '%s'\n", argv[i]);

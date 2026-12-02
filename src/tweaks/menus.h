@@ -1146,7 +1146,7 @@ void menu_tools_m3uGenerator(void *_)
 void menu_tools(void *_)
 {
     if (!_menu_tools._created) {
-        _menu_tools = list_create(NUM_TOOLS, LIST_SMALL);
+        _menu_tools = list_create(NUM_TOOLS + 1, LIST_SMALL);
         strcpy(_menu_tools.title, "Tools");
         list_addItemWithInfoNote(&_menu_tools,
                                  (ListItem){
@@ -1198,6 +1198,13 @@ void menu_tools(void *_)
                                  "(Media/Videos/Recorded): start and stop,\n"
                                  "countdown, MENU+A hotkey, delete\n"
                                  "recordings.");
+        list_addItemWithInfoNote(&_menu_tools,
+                                 (ListItem){
+                                     .label = "Restore removed games",
+                                     .action = tool_restorePlayActivity},
+                                 "Games removed from the Activity\n"
+                                 "Tracker (X there) come back in its\n"
+                                 "list, with all their play time.");
     }
     menu_stack[++menu_level] = &_menu_tools;
     header_changed = true;
