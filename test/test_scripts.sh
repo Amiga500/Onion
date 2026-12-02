@@ -8446,6 +8446,42 @@ unset -f cpuclock rec_cpu_overridden rec_cpu_keep rec_cpu_restore
 unset powersave_state_file
 end
 
+begin recorder_ffmpeg_gone_puts_the_cpu_back
+# ffmpeg ended by itself (card full, write error, a restart that failed):
+# the follower left with the CPU at 1600 MHz and its files behind; the next
+# recording then saved 1600 as the clock to go back to.
+REC="$ROOT/static/build/.tmp_update/script/screen_recorder.sh"
+for fn in rec_boost_on rec_cpu_overridden rec_cpu_boost rec_cpu_keep rec_cpu_restore follow_geometry; do
+    eval "$(extract_fn "$REC" $fn)"
+done
+sysdir=$TMP; mkdir -p "$TMP/config"
+rec_cpu_file=$TMP/cpu; gov_file=$TMP/gov; active_file=$TMP/active
+follow_pid_file=$TMP/follow.pid; lock_file=$TMP/lock
+cpuclock() {
+    if [ $# -eq 1 ]; then echo userspace > "$gov_file"; echo "$1" > "$TMP/mhz"; echo "$1"; return 0; fi
+    cat "$TMP/mhz"
+}
+sleep() { :; }
+fb_geometry() { echo 640x480; }
+ffmpeg_running() { false; }
+echo ondemand > "$gov_file"; echo 1200 > "$TMP/mhz"
+rec_cpu_boost
+: > "$active_file"
+follow_geometry
+check "ffmpeg gone: the governor back" test "$(cat "$gov_file")" = ondemand
+check "ffmpeg gone: nothing left to restore" test ! -e "$rec_cpu_file"
+check "ffmpeg gone: no longer recording" test ! -e "$active_file"
+check "ffmpeg gone: no pid file left" test ! -e "$follow_pid_file"
+# a state saved and never put back: a new boost does not replace it
+echo ondemand > "$gov_file"; echo 1200 > "$TMP/mhz"
+rec_cpu_boost
+rec_cpu_boost
+check "boost twice: the first state kept" test "$(cat "$rec_cpu_file")" = "ondemand 1200"
+rec_cpu_restore
+check "and put back" test "$(cat "$gov_file")" = ondemand
+unset -f cpuclock sleep fb_geometry ffmpeg_running rec_boost_on rec_cpu_overridden rec_cpu_boost rec_cpu_keep rec_cpu_restore follow_geometry
+end
+
 begin recorder_tweaks_options
 TW="$ROOT/src/tweaks"
 check "Profile: the four, Native fast by default" sh -c 'grep -q "\.value_labels = {\"High quality\", \"Native fast\", \"Balanced\", \"Performance\"}," "$1/menus.h" && sed -n "/^int value_recProfile/,/^}/p" "$1/actions.h" | grep -q "return 1;"' _ "$TW"

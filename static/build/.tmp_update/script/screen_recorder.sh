@@ -271,7 +271,9 @@ rec_cpu_boost() {
     case "$mhz" in
     "" | *[!0-9]*) return 0 ;;
     esac
-    echo "$(cat "$gov_file" 2>/dev/null) $mhz" >"$rec_cpu_file"
+    # a state not put back yet stays the one to go back to: saving now
+    # would make the boost's 1600 MHz the usual clock
+    [ -f "$rec_cpu_file" ] || echo "$(cat "$gov_file" 2>/dev/null) $mhz" >"$rec_cpu_file"
     cpuclock 1600 >/dev/null 2>&1
 }
 
@@ -334,8 +336,15 @@ follow_geometry() {
     geometry=$(fb_geometry)
     while [ -f "$active_file" ]; do
         sleep 1
-        # stopped (toggle, hardkill) or ffmpeg gone: nothing to follow
-        if [ ! -f "$active_file" ] || ! ffmpeg_running; then
+        # stopped (toggle, hardkill): they put the CPU back
+        if [ ! -f "$active_file" ]; then
+            break
+        fi
+        # ffmpeg gone by itself (card full, a restart that failed): nobody
+        # else puts the CPU back or ends the recording
+        if ! ffmpeg_running; then
+            rec_cpu_restore
+            rm -f "$active_file" "$follow_pid_file"
             break
         fi
         rec_cpu_keep
