@@ -318,6 +318,7 @@ void osd_setState(SystemState state)
 }
 #define OSD_PANEL_TOP_FLAG ".osdPanelTop"
 static bool _osd_panel = false;
+static bool _osd_edge_fast = false; // osd_edge_bar_fast, when it appears
 static bool _osd_panel_top = false;
 #ifdef PLATFORM_MIYOOMINI
 #define OSD_PANEL_MAX_BUFFERS 3
@@ -687,7 +688,7 @@ static void *_osd_thread(void *_)
             // frames, so it flickered; Onion's 100 us keeps it on screen. The
             // loop only runs for the 2 s after a volume or brightness key.
 #ifdef PLATFORM_MIYOOMINI
-            if (_osd_panel) {
+            if (_osd_panel || _osd_edge_fast) {
                 _panel_wait();
                 continue;
             }
@@ -730,6 +731,7 @@ static void _osd_showIndicator(int kind, int value, int value_max, uint32_t colo
         return;
     }
     _osd_panel = osd_panel_used(config_flag_get(OSD_EDGE_BAR_FLAG), osd_state);
+    _osd_edge_fast = osd_edge_bar_fast(_osd_panel, osd_state);
     _osd_panel_top = config_flag_get(OSD_PANEL_TOP_FLAG);
 #ifdef PLATFORM_MIYOOMINI
     _panel_coarse_sleep = false;

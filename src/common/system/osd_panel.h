@@ -43,6 +43,16 @@ static inline bool osd_panel_used(bool edge_bar_everywhere, SystemState state)
     return !edge_bar_everywhere && state != MODE_GAME && state != MODE_DRASTIC;
 }
 
+// The edge bar outside a game (Tweaks' "Edge bar") flickered in the main
+// menu (Amiga500): MainUI draws the whole screen, the bar's border too, and
+// the bar's usleep(100) can last a 10 ms tick, so it was missing from some
+// frames. There it waits as the panel does (_panel_wait); in a game, where
+// nothing draws the border, as before (no spinning while a game runs).
+static inline bool osd_edge_bar_fast(bool panel, SystemState state)
+{
+    return !panel && state != MODE_GAME && state != MODE_DRASTIC;
+}
+
 // What is in front for the OSD. keymon's state says "game" for as long as
 // RetroArch runs: with the GameSwitcher opened from a game (MENU), the
 // game is paused under it, and closing it with B leaves RetroArch running

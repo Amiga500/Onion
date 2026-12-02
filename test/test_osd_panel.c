@@ -256,6 +256,20 @@ TEST(loud_volume_levels)
     ASSERT_EQ(osd_volume_level(5, 0), OSD_VOLUME_NORMAL);
 }
 
+/* The edge bar in the main menu flickered (Amiga500, "Edge bar"): MainUI
+ * draws the whole screen, the bar's border too, and usleep(100) can last
+ * a 10 ms tick. Outside a game the bar waits as the panel does; in a game,
+ * where nothing draws the border, as before. */
+TEST(edge_bar_fast_redraw_outside_games)
+{
+    ASSERT_TRUE(osd_edge_bar_fast(false, MODE_MAIN_UI));
+    ASSERT_TRUE(osd_edge_bar_fast(false, MODE_APPS));
+    ASSERT_TRUE(osd_edge_bar_fast(false, MODE_SWITCHER));
+    ASSERT_FALSE(osd_edge_bar_fast(false, MODE_GAME));
+    ASSERT_FALSE(osd_edge_bar_fast(false, MODE_DRASTIC));
+    ASSERT_FALSE(osd_edge_bar_fast(true, MODE_MAIN_UI)); /* the panel has its own */
+}
+
 int main(void)
 {
     RUN_TEST(geometry_640x480);
@@ -276,6 +290,7 @@ int main(void)
     RUN_TEST(panel_not_used_in_a_game);
     RUN_TEST(edge_bar_everywhere_when_chosen);
     RUN_TEST(loud_volume_levels);
+    RUN_TEST(edge_bar_fast_redraw_outside_games);
     RUN_TEST(panel_in_the_gameswitcher_over_a_game);
     RUN_TEST(volume_in_accent_only_in_the_panel);
 
