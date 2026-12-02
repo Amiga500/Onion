@@ -8482,6 +8482,44 @@ check "and put back" test "$(cat "$gov_file")" = ondemand
 unset -f cpuclock sleep fb_geometry ffmpeg_running rec_boost_on rec_cpu_overridden rec_cpu_boost rec_cpu_keep rec_cpu_restore follow_geometry
 end
 
+begin recorder_cpu_boost_never_slows_down
+# The boost set 1600 MHz over any other clock, also a faster one: a game
+# at 1800 MHz (keymon's CPU clock hotkey, a core's cpuclock.txt) recorded
+# at 1600.
+REC="$ROOT/static/build/.tmp_update/script/screen_recorder.sh"
+for fn in rec_boost_on rec_cpu_overridden rec_cpu_faster rec_cpu_boost rec_cpu_keep rec_cpu_restore; do
+    eval "$(extract_fn "$REC" $fn)"
+done
+sysdir=$TMP; mkdir -p "$TMP/config"
+rec_cpu_file=$TMP/cpu; gov_file=$TMP/gov; active_file=$TMP/active
+cpuclock() {
+    if [ $# -eq 1 ]; then echo userspace > "$gov_file"; echo "$1" > "$TMP/mhz"; echo "$1"; return 0; fi
+    cat "$TMP/mhz"
+}
+echo userspace > "$gov_file"; echo 1800 > "$TMP/mhz"
+rec_cpu_boost
+check "start at 1800: left at 1800" test "$(cat "$TMP/mhz")" = 1800
+: > "$active_file"
+rec_cpu_keep
+check "while recording: still 1800" test "$(cat "$TMP/mhz")" = 1800
+rec_cpu_restore
+check "stop: 1800" test "$(cat "$TMP/mhz")" = 1800
+# a game raises the clock during the recording
+echo ondemand > "$gov_file"; echo 1200 > "$TMP/mhz"
+rec_cpu_boost
+echo userspace > "$gov_file"; echo 1700 > "$TMP/mhz"
+rec_cpu_keep
+check "raised by the game: left at 1700" test "$(cat "$TMP/mhz")" = 1700
+check "and 1700 is the clock to go back to" test "$(cat "$rec_cpu_file")" = "userspace 1700"
+# and lowered again: boosted
+echo 1300 > "$TMP/mhz"
+rec_cpu_keep
+check "lowered by the game: boosted" test "$(cat "$TMP/mhz")" = 1600
+rec_cpu_restore
+check "stop: the game's last clock" test "$(cat "$TMP/mhz")" = 1300
+unset -f cpuclock rec_boost_on rec_cpu_overridden rec_cpu_faster rec_cpu_boost rec_cpu_keep rec_cpu_restore
+end
+
 begin recorder_tweaks_options
 TW="$ROOT/src/tweaks"
 check "Profile: the four, Native fast by default" sh -c 'grep -q "\.value_labels = {\"High quality\", \"Native fast\", \"Balanced\", \"Performance\"}," "$1/menus.h" && sed -n "/^int value_recProfile/,/^}/p" "$1/actions.h" | grep -q "return 1;"' _ "$TW"

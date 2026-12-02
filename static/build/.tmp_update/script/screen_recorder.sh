@@ -264,6 +264,12 @@ rec_cpu_overridden() { # governor, MHz
     [ "$1" != userspace ] || [ "${2:-0}" -lt 1590 ] || [ "${2:-0}" -gt 1610 ]
 }
 
+# A clock already above the boost's (keymon's CPU clock hotkey goes up to
+# 1800 MHz, a core's cpuclock.txt too): the boost would slow it down.
+rec_cpu_faster() { # governor, MHz
+    [ "$1" = userspace ] && [ "${2:-0}" -gt 1610 ]
+}
+
 rec_cpu_boost() {
     rec_boost_on || return 0
     # cpuclock knows only some models: elsewhere the clock is left alone
@@ -271,10 +277,11 @@ rec_cpu_boost() {
     case "$mhz" in
     "" | *[!0-9]*) return 0 ;;
     esac
+    gov=$(cat "$gov_file" 2>/dev/null)
     # a state not put back yet stays the one to go back to: saving now
     # would make the boost's 1600 MHz the usual clock
-    [ -f "$rec_cpu_file" ] || echo "$(cat "$gov_file" 2>/dev/null) $mhz" >"$rec_cpu_file"
-    cpuclock 1600 >/dev/null 2>&1
+    [ -f "$rec_cpu_file" ] || echo "$gov $mhz" >"$rec_cpu_file"
+    rec_cpu_faster "$gov" "$mhz" || cpuclock 1600 >/dev/null 2>&1
 }
 
 # While recording (the follower, each second)
@@ -291,7 +298,7 @@ rec_cpu_keep() {
     # recheck: the recording may have stopped meanwhile
     [ -f "$active_file" ] || return 0
     echo "$gov $mhz" >"$rec_cpu_file"
-    cpuclock 1600 >/dev/null 2>&1
+    rec_cpu_faster "$gov" "$mhz" || cpuclock 1600 >/dev/null 2>&1
 }
 
 # Back to the governor (ondemand...) or the fixed clock asked for last
