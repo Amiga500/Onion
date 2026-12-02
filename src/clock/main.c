@@ -176,6 +176,9 @@ int main(int argc, char *argv[])
     // B or MENU with the time changed: asked first, the change was lost to
     // one key (Amiga500); A leaves without saving, B stays
     bool asking = false;
+    // B and MENU repeat while held: the question opened and closed every
+    // 50 ms. After either opens or closes it, the next must be a new press.
+    bool back_held = false;
     int battery = battery_getPercentage();
     Uint32 battery_at = SDL_GetTicks();
     while (!quit) {
@@ -185,13 +188,20 @@ int main(int argc, char *argv[])
                 quit = true;
                 break;
             }
+            if (event.type == SDL_KEYUP &&
+                (event.key.keysym.sym == SW_BTN_B || event.key.keysym.sym == SW_BTN_MENU))
+                back_held = false;
             if (event.type != SDL_KEYDOWN)
+                continue;
+            if (back_held &&
+                (event.key.keysym.sym == SW_BTN_B || event.key.keysym.sym == SW_BTN_MENU))
                 continue;
             if (asking) {
                 if (event.key.keysym.sym == SW_BTN_A)
                     quit = true;
                 else if (event.key.keysym.sym == SW_BTN_B || event.key.keysym.sym == SW_BTN_MENU) {
                     asking = false;
+                    back_held = true;
                     dirty = true;
                 }
                 continue;
@@ -222,6 +232,7 @@ int main(int argc, char *argv[])
             case SW_BTN_MENU:
                 if (changed) {
                     asking = true;
+                    back_held = true;
                     dirty = true;
                 }
                 else
