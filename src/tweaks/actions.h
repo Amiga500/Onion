@@ -14,6 +14,9 @@
 #include "utils/config.h"
 #include "utils/file.h"
 #include "utils/msleep.h"
+#ifdef PLATFORM_MIYOOMINI
+#include "shmvar/shmvar.h"
+#endif
 
 #include "./appstate.h"
 #include "./diags.h"
@@ -55,6 +58,26 @@ void action_setAppShortcut(void *pt)
         strcpy(sett_pt, mainui_shortcut_extra_values[value]);
 }
 
+// The volume as it is now. Tweaks' settings.volume is the one saved when it
+// started, and keymon saves a change a little later: a volume changed
+// since then (in Tweaks, or just before) showed the preview at the old
+// level, which jumped to the real one at the first volume key (Amiga500).
+// keymon keeps the live value in shared memory.
+static int tweaks_volumeNow(void)
+{
+#ifdef PLATFORM_MIYOOMINI
+    KeyShmInfo shm = {0};
+    InitKeyShm(&shm);
+    if (shm.addr != NULL && shm.addr != (void *)-1) {
+        int volume = GetKeyShm(&shm, MONITOR_VOLUME);
+        UninitKeyShm(&shm);
+        if (volume >= 0 && volume <= 20)
+            return volume;
+    }
+#endif
+    return settings.volume;
+}
+
 // The width is the edge bar's, shown only in a game now: Tweaks shows the
 // edge bar for a moment (a game's look), then goes back to the panel's.
 void action_meterWidth(void *pt)
@@ -74,7 +97,7 @@ void action_setVolumeBarColor(void *pt)
     config_flag_set(OSD_VOLUME_ACCENT_FLAG, ((ListItem *)pt)->value == 1);
     osd_hideBar();
     osd_setState(MODE_GAME);
-    osd_showVolumeBar(settings.volume, settings.mute);
+    osd_showVolumeBar(tweaks_volumeNow(), settings.mute);
     osd_setState(MODE_UNKNOWN);
 }
 
@@ -96,7 +119,7 @@ void action_setOsdStyle(void *pt)
     config_flag_set(OSD_EDGE_BAR_FLAG, value == 2);
     // Shown with the volume, in its colour (the accent in the panel): the
     // brightness, white, did not show the look (Amiga500)
-    osd_showVolumeBar(settings.volume, settings.mute);
+    osd_showVolumeBar(tweaks_volumeNow(), settings.mute);
 }
 
 void action_blueLight(void *pt)
