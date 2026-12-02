@@ -496,6 +496,12 @@ int main(int argc, char *argv[])
     network_freeSmbShares();
     diags_freeEntries();
 
+    // A bar's preview (width, style, volume color) draws on the screen for
+    // 2 s from its own thread: stopped before the screen's memory goes, or
+    // leaving Tweaks within those 2 s crashed it ("Fatal error occurred",
+    // Amiga500, trying the volume colors).
+    osd_hideBar();
+
     display_close();
 
     lang_free();

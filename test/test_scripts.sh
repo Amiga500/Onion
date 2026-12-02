@@ -8925,6 +8925,7 @@ check "Tweaks: Volume bar color, Onion or Accent" sh -c 'grep -A6 "\.label = \"V
 check "Tweaks: greyed out with another theme" sh -c 'grep -A6 "\.label = \"Volume bar color\"," "$1" | grep -q "\.disabled = !accent_themeIsSilky(),"' _ "$ROOT/src/tweaks/menus.h"
 check "Tweaks: the flag set" sh -c 'sed -n "/^void action_setVolumeBarColor/,/^}/p" "$1" | tr -d "\n " | grep -q "config_flag_set(OSD_VOLUME_ACCENT_FLAG,value>=1);config_flag_set(OSD_VOLUME_ACCENT_DARK_FLAG,value==2);"' _ "$ROOT/src/tweaks/actions.h"
 check "Tweaks: Look and feel has room for all its items" sh -c 'f="$1"; n=$(sed -n "/_menu_user_interface = list_createWithTitle(/,/menu_stack\[++menu_level\] = &_menu_user_interface/p" "$f" | grep -c "list_addItem"); m=$(sed -n "s/.*_menu_user_interface = list_createWithTitle(\([0-9]*\),.*/\1/p" "$f"); [ "$n" -le "$m" ]' _ "$ROOT/src/tweaks/menus.h"
+check "Tweaks stops the bar's preview before closing the screen" sh -c 'sed -n "/^    Mix_CloseAudio();/,/^    display_close();/p" "$1" | grep -q "osd_hideBar();"' _ "$ROOT/src/tweaks/tweaks.c"
 check "the look on screen, or the one it will have" sh -c 'grep -A1 "bool panel = osd_thread_active ? _osd_panel" "$1" | grep -q "osd_panel_used(config_flag_get(OSD_EDGE_BAR_FLAG), osd_state);"' _ "$OSD_H"
 check "the volume shown with it" grep -q 'osd_volumeColor(volume, mute, panel), mute);' "$OSD_H"
 check "orange and red when loud, on Onion's bar" sh -c 'sed -n "/^static uint32_t osd_volumeColor/,/^}/p" "$1" | grep -q "switch (osd_volume_level(volume, 20))"' _ "$OSD_H"
