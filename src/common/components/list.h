@@ -266,12 +266,16 @@ void list_stickyRows(List *list, bool with_note_box)
 
 // The note box's text: a status written while the page is open ("Status:
 // Now recording...", list_updateStickyNote) in a list with a sticky note,
-// otherwise the row's note.
+// otherwise the row's note; a row with no note, its sticky note (Samba's
+// shares have their path only there: with the box it was shown nowhere,
+// Fable review).
 static inline const char *list_noteText(const List *list, const ListItem *item)
 {
     if (item == NULL)
         return "";
     if (list->has_sticky && item->sticky_status)
+        return item->sticky_note;
+    if (list->has_sticky && item->info_note[0] == '\0')
         return item->sticky_note;
     return item->info_note;
 }

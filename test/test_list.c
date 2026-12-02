@@ -2164,6 +2164,19 @@ TEST(note_box_back_to_the_note_after_a_reset)
     list_free(&list);
 }
 
+/* Samba: a share's row has its path only in its sticky note ("SD:/Roms"),
+ * no note: with the note box (another row has one) the path was shown
+ * nowhere (Fable review). The box shows it. */
+TEST(note_box_shows_a_sticky_note_when_there_is_no_note)
+{
+    List list = list_createWithSticky(4, "File sharing (Samba)");
+    list_addItemWithInfoNote(&list, (ListItem){.label = "Enable", .sticky_note = "Enable Samba file sharing"}, "Share folders over Wi-Fi.");
+    ListItem *share = list_addItem(&list, (ListItem){.label = "Share: Roms", .sticky_note = "SD:/Roms"});
+    ASSERT_STREQ(list_noteText(&list, share), "SD:/Roms");
+    ASSERT_STREQ(list_noteText(&list, &list.items[0]), "Share folders over Wi-Fi.");
+    list_free(&list);
+}
+
 int main(void)
 {
     printf("\n=== list.h Unit Tests ===\n\n");
@@ -2384,6 +2397,7 @@ int main(void)
     RUN_TEST(sticky_list_rows_with_the_note_box);
     RUN_TEST(note_box_shows_the_status);
     RUN_TEST(note_box_back_to_the_note_after_a_reset);
+    RUN_TEST(note_box_shows_a_sticky_note_when_there_is_no_note);
 
     TEST_REPORT();
     return test_failures;
