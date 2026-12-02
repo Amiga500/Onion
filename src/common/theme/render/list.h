@@ -365,7 +365,13 @@ void theme_renderListCustom(SDL_Surface *screen, List *list, ListRenderParams_s 
 
     if (list->has_sticky) {
         ListItem *active_item = &list->items[list->active_pos];
-        theme_renderListLabel(screen, active_item->sticky_note, theme()->list.color, 20 * g_scale, item_bg_rect.y + label_y, false, 640 * g_scale, true);
+        // Onion's place for it is the top line, above the rows; with the
+        // note box the rows start there (y 62) and the two were drawn over
+        // each other (zazzagone, Screen recorder: "Profile" over "Turn the
+        // indicator on/off"). Then it goes between the rows and the box.
+        int sticky_y = with_note ? menu_pos_y + list->scroll_height * item_height + 27.0 * g_scale
+                                 : item_bg_rect.y + label_y;
+        theme_renderListLabel(screen, active_item->sticky_note, theme()->list.color, 20 * g_scale, sticky_y, false, 640 * g_scale, true);
     }
 
     // Pre-compute scaled constants used in the loop
