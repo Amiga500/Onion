@@ -8608,6 +8608,20 @@ pulse_display 1 | cat > "$TMP/disp"
 check "one pulse: 20 colour steps" test "$(wc -l < "$TMP/disp")" -eq 20
 check "it goes to the pulse colour" grep -q "colortemp 0 0 0 0 200 200 200" "$TMP/disp"
 check "and back to the panel's" test "$(tail -n 1 "$TMP/disp")" = "colortemp 0 0 0 0 128 128 128"
+# The pulse ends on the neutral 128s: DisplayCal's calibration, written at
+# boot, was gone until a reboot (Fable review). Put back after it, as the
+# filter does when it fades out; not when the filter is on (it owns the
+# colours then; DisplayCal's --apply skips too) and not when nothing was
+# written.
+displaycal_launcher="$TMP/displaycal.sh"
+printf '#!/bin/sh\necho "$1" >> "%s/dc_applied"\n' "$TMP" > "$displaycal_launcher"
+rm -f "$TMP/dc_applied"
+pulse_display 1 > /dev/null
+check "after a pulse DisplayCal's calibration is put back" test "$(cat "$TMP/dc_applied" 2> /dev/null)" = "--apply"
+rm -f "$TMP/dc_applied"
+pulse_display 0 > /dev/null
+check "no pulse: not applied" test ! -e "$TMP/dc_applied"
+unset displaycal_launcher
 pulse_display 0 | cat > "$TMP/disp"
 check "no count: nothing written" test "$(wc -l < "$TMP/disp")" -eq 0
 TOGGLE=$(sed -n '/^toggle_ffmpeg() {/,/^}/p' "$REC")

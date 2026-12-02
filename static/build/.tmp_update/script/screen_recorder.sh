@@ -156,6 +156,14 @@ pulse_display() {
             usleep 20000
         done
     done
+
+    # The pulse ends on the neutral 128s: DisplayCal's calibration, written
+    # at boot, was gone until a reboot (Fable review). Put back, as the
+    # filter does when it fades out; with the filter on its colours stay.
+    _dc=${displaycal_launcher:-/mnt/SDCARD/App/DisplayCal/launch.sh}
+    if [ "$count" -gt 0 ] && [ "$original_colour" = "$default_colour" ] && [ -f "$_dc" ]; then
+        sh "$_dc" --apply
+    fi
 }
 
 show_indicator() {
