@@ -305,6 +305,11 @@ static uint32_t *_bar_savebuf;
 // and its absence meant the edge bar.)
 #define OSD_PANEL_FLAG ".osdPanel"
 #define OSD_EDGE_BAR_FLAG ".osdEdgeBar"
+// Tweaks' "Volume bar color": Accent puts the edge bar's volume in the
+// accent too (osd_volume_in_accent); without it, Onion's colours
+#define OSD_VOLUME_ACCENT_FLAG ".osdVolumeAccent"
+// "Accent+dark": the accent darker from 80 % and 90 % (osd_accent_step)
+#define OSD_VOLUME_ACCENT_DARK_FLAG ".osdVolumeAccentDark"
 
 // What is on screen, told by keymon before a volume or brightness key: in
 // a game the edge bar is shown instead of the panel (osd_panel_used).
@@ -780,7 +785,7 @@ void osd_showBar(int value, int value_max, uint32_t color)
 // meanwhile.
 static uint32_t osd_volumeColor(int volume, bool mute, bool panel)
 {
-    if (!osd_volume_in_accent(accent_themeActive_now(), panel)) {
+    if (!osd_volume_in_accent(accent_themeActive_now(), panel, config_flag_get(OSD_VOLUME_ACCENT_FLAG))) {
         if (mute)
             return OSD_MUTE_ON_COLOR;
         switch (osd_volume_level(volume, 20)) {
@@ -792,7 +797,16 @@ static uint32_t osd_volumeColor(int volume, bool mute, bool panel)
             return OSD_VOLUME_COLOR;
         }
     }
-    return mute ? OSD_MUTE_ACCENT_COLOR : accent_rgb_now(ACCENT_LIGHT);
+    if (mute)
+        return OSD_MUTE_ACCENT_COLOR;
+    switch (osd_accent_step(panel, config_flag_get(OSD_VOLUME_ACCENT_DARK_FLAG), volume, 20)) {
+    case OSD_VOLUME_LOUDEST:
+        return accent_rgb_now(ACCENT_DARK);
+    case OSD_VOLUME_LOUD:
+        return accent_rgb_now(ACCENT_MAIN);
+    default:
+        return accent_rgb_now(ACCENT_LIGHT);
+    }
 }
 
 void osd_showVolumeBar(int volume, bool mute)

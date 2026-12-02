@@ -700,7 +700,7 @@ void menu_lookAndFeel(void *_)
     settings.blue_light_state = config_flag_get(".blfOn");
     all_changed = true;
     if (!_menu_user_interface._created) {
-        _menu_user_interface = list_createWithTitle(12, LIST_SMALL, "Look and feel");
+        _menu_user_interface = list_createWithTitle(13, LIST_SMALL, "Look and feel");
         // The accent colour first: the look's most visible choice (4.5.1,
         // Amiga500).
         int accent_color = 0;
@@ -842,6 +842,20 @@ void menu_lookAndFeel(void *_)
                                  "screen, shown in a game (everywhere\n"
                                  "with Edge bar). 0 px hides the\n"
                                  "indicator, the panel too.");
+        list_addItemWithInfoNote(&_menu_user_interface,
+                                 (ListItem){
+                                     .label = "Volume bar color",
+                                     .item_type = MULTIVALUE,
+                                     // Silky RedOnion only, as the accent
+                                     .disabled = !accent_themeIsSilky(),
+                                     .value_max = 2,
+                                     .value_labels = {"Onion", "Accent", "Accent+dark"},
+                                     .value = value_volumeBarColor(),
+                                     .action = action_setVolumeBarColor},
+                                 "The volume on the bar on the edge.\n"
+                                 "Onion: green, orange from 80% and red\n"
+                                 "from 90%. Accent: the accent color.\n"
+                                 "Accent+dark: darker from 80% and 90%.");
     }
     menu_stack[++menu_level] = &_menu_user_interface;
     header_changed = true;
