@@ -66,9 +66,6 @@ void action_meterWidth(void *pt)
     osd_setState(MODE_UNKNOWN);
 }
 
-// Outside a game: 0 the panel at the bottom, 1 at the top (in a game the
-// edge bar), 2 the edge bar everywhere. Read by keymon each time the
-// indicator appears, so it changes at once.
 // Volume bar color: 0 Onion's (green, orange from 80 %, red from 90 %),
 // 1 the accent. The edge bar's; the panel is always in the accent. Shown
 // on the edge bar, a game's look, for a moment.
@@ -81,6 +78,9 @@ void action_setVolumeBarColor(void *pt)
     osd_setState(MODE_UNKNOWN);
 }
 
+// Outside a game: 0 the panel at the bottom, 1 at the top (in a game the
+// edge bar), 2 the edge bar everywhere. Read by keymon each time the
+// indicator appears, so it changes at once.
 int value_osdStyle(void)
 {
     if (config_flag_get(OSD_EDGE_BAR_FLAG))
@@ -94,7 +94,9 @@ void action_setOsdStyle(void *pt)
     osd_hideBar();
     config_flag_set(OSD_PANEL_TOP_FLAG, value == 1);
     config_flag_set(OSD_EDGE_BAR_FLAG, value == 2);
-    osd_showBrightnessBar(settings.brightness);
+    // Shown with the volume, in its colour (the accent in the panel): the
+    // brightness, white, did not show the look (Amiga500)
+    osd_showVolumeBar(settings.volume, settings.mute);
 }
 
 void action_blueLight(void *pt)
