@@ -363,7 +363,7 @@ void theme_renderListCustom(SDL_Surface *screen, List *list, ListRenderParams_s 
         theme_loadHiddenItems();
     }
 
-    if (list->has_sticky) {
+    if (list->has_sticky && list_stickyShown(&list->items[list->active_pos], with_note)) {
         ListItem *active_item = &list->items[list->active_pos];
         // Onion's place for it is the top line, above the rows; with the
         // note box the rows start there (y 62) and the two were drawn over

@@ -2074,6 +2074,21 @@ TEST(value_scroll_step)
     }
 }
 
+/* With the note box under the list, a row's fixed sticky note said the
+ * same as its note (zazzagone: "Turn the hotkey (MENU+A) on/off" over
+ * "Turn the hotkey on or off..."): there only a status written while the
+ * page is open is shown. Without the box, as before. */
+TEST(sticky_note_status_only_with_the_note_box)
+{
+    ListItem item = {.sticky_note = "Turn the hotkey on/off"};
+    ASSERT_TRUE(list_stickyShown(&item, false));
+    ASSERT_FALSE(list_stickyShown(&item, true));
+    list_updateStickyNote(&item, "Status: Now recording...");
+    ASSERT_TRUE(list_stickyShown(&item, true));
+    ASSERT_TRUE(list_stickyShown(&item, false));
+    ASSERT_FALSE(list_stickyShown(NULL, false));
+}
+
 int main(void)
 {
     printf("\n=== list.h Unit Tests ===\n\n");
@@ -2290,6 +2305,7 @@ int main(void)
     RUN_TEST(empty_list_keys_do_nothing);
     RUN_TEST(empty_list_modulo_and_scroll);
     RUN_TEST(current_item_negative_position);
+    RUN_TEST(sticky_note_status_only_with_the_note_box);
 
     TEST_REPORT();
     return test_failures;

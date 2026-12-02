@@ -43,6 +43,7 @@ typedef struct ListItem {
     void *preview_ptr;
     char preview_path[4096];
     char sticky_note[STR_MAX];
+    bool sticky_status; // sticky_note written while the page is open
     char info_note[STR_MAX];
     void *_label_cache;          // Cached TTF surface for label (internal)
     uint32_t _label_hash;        // Hash of label text for cache invalidation
@@ -196,6 +197,16 @@ void list_updateStickyNote(ListItem *item, const char *message)
 {
     strncpy(item->sticky_note, message, STR_MAX - 1);
     item->sticky_note[STR_MAX - 1] = '\0';
+    item->sticky_status = true;
+}
+
+// Whether the sticky note line is drawn. With the note box under the list
+// (with_note_box) a row's fixed sticky note said the same as its note
+// (zazzagone: the text twice): there only a status written while the page
+// is open (list_updateStickyNote) is shown.
+static inline bool list_stickyShown(const ListItem *item, bool with_note_box)
+{
+    return item != NULL && (!with_note_box || item->sticky_status);
 }
 
 const char *list_getStickyNote(ListItem *item)
