@@ -1080,7 +1080,7 @@ void menu_screen_recorder(void *pt)
                                  "starts and stops. Not in the video.");
         list_addItemWithInfoNote(&_menu_screen_recorder,
                                  (ListItem){
-                                     .label = "Toggle indicator icon",
+                                     .label = "Indicator icon",
                                      .sticky_note = "Turn the indicator on/off",
                                      .item_type = TOGGLE,
                                      .value = (int)settings.rec_indicator,
@@ -1089,7 +1089,7 @@ void menu_screen_recorder(void *pt)
                                  "you're still recording.");
         list_addItemWithInfoNote(&_menu_screen_recorder,
                                  (ListItem){
-                                     .label = "Toggle hotkey",
+                                     .label = "Hotkey",
                                      .sticky_note = "Turn the hotkey (MENU+A) on/off",
                                      .item_type = TOGGLE,
                                      .value = (int)settings.rec_hotkey,
