@@ -252,19 +252,6 @@ TEST(edge_bar_in_accent_when_chosen)
     ASSERT_FALSE(osd_volume_in_accent(false, false, true)); /* another theme */
 }
 
-/* "Accent+dark": the edge bar's accent in two steps as Onion's orange and
- * red (main from 80 %, dark from 90 %); "Accent" one colour; never the
- * panel */
-TEST(accent_darker_when_loud_when_chosen)
-{
-    ASSERT_EQ(osd_accent_step(false, true, 15, 20), OSD_VOLUME_NORMAL);
-    ASSERT_EQ(osd_accent_step(false, true, 16, 20), OSD_VOLUME_LOUD);
-    ASSERT_EQ(osd_accent_step(false, true, 17, 20), OSD_VOLUME_LOUD);
-    ASSERT_EQ(osd_accent_step(false, true, 18, 20), OSD_VOLUME_LOUDEST);
-    ASSERT_EQ(osd_accent_step(false, true, 20, 20), OSD_VOLUME_LOUDEST);
-    ASSERT_EQ(osd_accent_step(false, false, 20, 20), OSD_VOLUME_NORMAL);
-    ASSERT_EQ(osd_accent_step(true, true, 20, 20), OSD_VOLUME_NORMAL);
-}
 
 /* Veuks: on Onion's green bar, orange from 80 % of the volume and red
  * from 90 %, a warning before the loudest steps (volume 0-20). */
@@ -317,7 +304,6 @@ int main(void)
     RUN_TEST(panel_in_the_gameswitcher_over_a_game);
     RUN_TEST(volume_in_accent_only_in_the_panel);
     RUN_TEST(edge_bar_in_accent_when_chosen);
-    RUN_TEST(accent_darker_when_loud_when_chosen);
 
     TEST_REPORT();
     return test_failures;

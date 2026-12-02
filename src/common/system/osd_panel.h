@@ -91,17 +91,6 @@ static inline int osd_volume_level(int volume, int volume_max)
     return OSD_VOLUME_NORMAL;
 }
 
-// The edge bar's volume in the accent with Tweaks' "Accent+dark"
-// (darker_when_loud): two steps as Onion's orange and red (Amiga500), the
-// accent's light shade, its main one from 80 %, its dark one from 90 %.
-// "Accent" and the panel keep the light one (OSD_VOLUME_NORMAL).
-static inline int osd_accent_step(bool panel, bool darker_when_loud, int volume, int volume_max)
-{
-    if (panel || !darker_when_loud)
-        return OSD_VOLUME_NORMAL;
-    return osd_volume_level(volume, volume_max);
-}
-
 // Size and place of the panel on a screen of screen_w x screen_h, scaled
 // from 640x480: 240x40, centred, 52 px from the bottom edge or, with top,
 // from the top edge (below the menus' top bar). It keeps its look on the
