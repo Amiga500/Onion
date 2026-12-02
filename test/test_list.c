@@ -2149,6 +2149,21 @@ TEST(note_box_shows_the_status)
     list_free(&plain);
 }
 
+/* Diagnostics: 5 s after a script its row goes back to "Idle: ...", which
+ * is not a status: with the note box the box shows the script's note again,
+ * not the idle text until Tweaks closes (Fable review). */
+TEST(note_box_back_to_the_note_after_a_reset)
+{
+    List list = list_createWithSticky(4, "Diagnostics");
+    ListItem *item = list_addItemWithInfoNote(&list, (ListItem){.label = "Script"}, "What the script does.");
+    list_updateStickyNote(item, "Script running...");
+    ASSERT_STREQ(list_noteText(&list, item), "Script running...");
+    list_resetStickyNote(item, "Idle: Selected script not running");
+    ASSERT_STREQ(list_noteText(&list, item), "What the script does.");
+    ASSERT_STREQ(item->sticky_note, "Idle: Selected script not running");
+    list_free(&list);
+}
+
 int main(void)
 {
     printf("\n=== list.h Unit Tests ===\n\n");
@@ -2368,6 +2383,7 @@ int main(void)
     RUN_TEST(sticky_line_only_without_the_note_box);
     RUN_TEST(sticky_list_rows_with_the_note_box);
     RUN_TEST(note_box_shows_the_status);
+    RUN_TEST(note_box_back_to_the_note_after_a_reset);
 
     TEST_REPORT();
     return test_failures;

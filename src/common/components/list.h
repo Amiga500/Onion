@@ -200,6 +200,16 @@ void list_updateStickyNote(ListItem *item, const char *message)
     item->sticky_status = true;
 }
 
+// The sticky note back to a fixed text, not a status (Diagnostics' "Idle:
+// ..." 5 s after a script): with the note box, the box shows the row's note
+// again, not that text until Tweaks closes (Fable review).
+void list_resetStickyNote(ListItem *item, const char *message)
+{
+    strncpy(item->sticky_note, message, STR_MAX - 1);
+    item->sticky_note[STR_MAX - 1] = '\0';
+    item->sticky_status = false;
+}
+
 // Whether the sticky note line is drawn: only without the note box under
 // the list. With it, a row's fixed sticky note said the same as its note
 // (zazzagone: the text twice), and with no status the row kept for it

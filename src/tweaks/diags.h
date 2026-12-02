@@ -117,7 +117,7 @@ void *diags_resetStickyNote(void *payload_ptr)
 
     sleep(5);
 
-    list_updateStickyNote(item, "Idle: Selected script not running");
+    list_resetStickyNote(item, "Idle: Selected script not running");
     list_changed = true;
     return NULL;
 }
