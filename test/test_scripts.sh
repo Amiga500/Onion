@@ -2802,7 +2802,12 @@ echo snes > "$TMP/sd/Themes/Silky RedOnion/skin/header/consoles/snes.png"
 echo theirs > "$D/skin/header/apps.png"
 echo red > "$TMP/sd/Themes/Silky RedOnion/skin/header/apps.png"
 printf '{\n    "name": "Silky",\n    "batteryPercentage": {\n        "textAlign": "right",\n        "size": 18\n    },\n    "title": {\n        "size": 25,\n        "color": "#FFFFFF"\n    },\n    "list": {\n        "size": 25\n    }\n}\n' > "$D/config.json"
-ac "$D/"
+# The devices' BusyBox 1.20.2 cp has no -n ("cp: invalid option -- 'n'",
+# Fable review): a cp that refuses it, as theirs, for this run.
+mkdir -p "$TMP/oldbb"
+printf '#!/bin/sh\nfor a; do case "$a" in --*) ;; -*n*) echo "cp: invalid option -- n" >&2; exit 1 ;; esac; done\nexec %s "$@"\n' "$(command -v cp)" > "$TMP/oldbb/cp"
+chmod +x "$TMP/oldbb/cp"
+PATH="$TMP/oldbb:$PATH" ac "$D/"
 check "Silky by DiMo: the title on the left" sh -c "sed -n '/\"title\"/,/}/p' '$D/config.json' | grep -q '\"align\": \"left\",'"
 check "the rest of config.json as it was" test "$(grep -v '"align"' "$D/config.json")" = "$(printf '{\n    "name": "Silky",\n    "batteryPercentage": {\n        "textAlign": "right",\n        "size": 18\n    },\n    "title": {\n        "size": 25,\n        "color": "#FFFFFF"\n    },\n    "list": {\n        "size": 25\n    }\n}')"
 check "Silky RedOnion's header icons" sh -c "grep -q games '$D/skin/header/games.png' && grep -q snes '$D/skin/header/consoles/snes.png'"

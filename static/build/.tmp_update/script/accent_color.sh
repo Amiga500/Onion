@@ -203,12 +203,25 @@ state="$theme_name|$colour|$style|$resized|$files_id"
 # res/accent/themes/) and the sleep timer's moon (it showed About's "i").
 # Only what is missing is added, a file the theme has stays: every boot
 # comes here, and a theme installed again gets them back.
+# The files of folder $1 missing in folder $2, copied (subfolders too).
+# Not cp -n: the devices' BusyBox 1.20.2 has no -n, the copy failed and
+# nothing came (Fable review). Through a .tmp: one cut short by a power-off
+# is not taken for a file the theme has.
+copy_missing() {
+    [ -d "$1" ] || return 0
+    (cd "$1" && find . -type f) | while IFS= read -r _f; do
+        _f=${_f#./}
+        _to="$2/$_f"
+        [ -e "$_to" ] && continue
+        mkdir -p "${_to%/*}"
+        cp "$1/$_f" "$_to.tmp" 2> /dev/null && mv -f "$_to.tmp" "$_to" || rm -f "$_to.tmp"
+    done
+}
+
 theme_extras() {
     [ "$theme_name" = "Silky by DiMo" ] && [ -d "$theme_path/skin" ] || return 0
-    _src="$SDROOT/Themes/$ACCENT_THEME/skin/header"
-    [ -d "$_src" ] && cp -rn "$_src" "$theme_path/skin/" 2> /dev/null
-    _src="$ACCENT_RES/themes/$theme_name/skin"
-    [ -d "$_src" ] && cp -rn "$_src/." "$theme_path/skin/" 2> /dev/null
+    copy_missing "$SDROOT/Themes/$ACCENT_THEME/skin/header" "$theme_path/skin/header"
+    copy_missing "$ACCENT_RES/themes/$theme_name/skin" "$theme_path/skin"
     _cfg="$theme_path/config.json"
     [ -f "$_cfg" ] || return 0
     grep -q '"align"' "$_cfg" && return 0
