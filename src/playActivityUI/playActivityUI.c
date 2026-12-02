@@ -1,4 +1,5 @@
 #include "./playActivityUI.h"
+#include "./activity_nav.h"
 
 static bool quit = false;
 
@@ -28,6 +29,9 @@ static SDL_Color color_grey = {117, 123, 156};
 static SDL_Color color_lightgrey = {214, 223, 246};
 
 static bool show_raw_names = false;
+// The game X removes (activity_nav.h), and whether its question is shown
+static int selected = 0;
+static bool asking_remove = false;
 
 static void loadAccentColor(void)
 {
@@ -157,6 +161,16 @@ SDL_Surface *loadRomImage(const char *image_path)
 /* New UI: drawn with the shared canvas look. Header with the chart icon
  * and the total play time as a chip; 4 games per page, each a row with its
  * rank, picture, name, details and total time; footer with the page. */
+static void cleanRomName(char *out, const ROM *rom)
+{
+    if (show_raw_names) {
+        strncpy(out, rom->name, STR_MAX - 1);
+        out[STR_MAX - 1] = '\0';
+    }
+    else
+        file_cleanName(out, rom->name);
+}
+
 static void renderScreen(int current_page, int num_pages, const char *total_str)
 {
     CuiCanvas c = {(uint32_t *)screen->pixels, screen->pitch / 4};
@@ -188,7 +202,13 @@ static void renderScreen(int current_page, int num_pages, const char *total_str)
         int top = 68 + row * 88;
         float cy = top + 40;
 
-        cui_rrect(&c, 10, top, 620, 80, 12, CUI_RGB(36, 36, 39));
+        if (index == selected) {
+            // the chosen game framed in the accent colour, as Themes' card
+            cui_rrect(&c, 10, top, 620, 80, 12, CUI_ACCENT);
+            cui_rrect(&c, 12, top + 2, 616, 76, 10, CUI_RGB(36, 36, 39));
+        }
+        else
+            cui_rrect(&c, 10, top, 620, 80, 12, CUI_RGB(36, 36, 39));
         char num_str[12];
         snprintf(num_str, sizeof(num_str), "%d", index + 1);
         cui_text(&c, 46, cy, num_str, 26, index < 3 ? CUI_ACCENT : CUI_GREY, CUI_CENTER);
@@ -200,12 +220,7 @@ static void renderScreen(int current_page, int num_pages, const char *total_str)
         }
 
         char rom_name[STR_MAX];
-        if (show_raw_names) {
-            strncpy(rom_name, rom->name, STR_MAX - 1);
-            rom_name[STR_MAX - 1] = '\0';
-        }
-        else
-            file_cleanName(rom_name, rom->name);
+        cleanRomName(rom_name, rom);
 
         char total[25], average[25], details[STR_MAX];
         str_serializeTime(total, entry->play_time_total);
@@ -230,6 +245,8 @@ static void renderScreen(int current_page, int num_pages, const char *total_str)
     /* the buttons first, then the arrows, as the other apps' footers */
     int hx = 16;
     hx += cui_hint(&c, hx, 454, "Y", show_raw_names ? "CLEAN NAMES" : "FILE NAMES", 20);
+    if (play_activities->count > 0)
+        hx += cui_hint(&c, hx, 454, "X", "REMOVE", 20);
     hx += cui_hint(&c, hx, 454, "B", "EXIT", 20);
     if (num_pages > 1) {
         /* the arrows in an accent pill as the other buttons and the shared
@@ -242,6 +259,34 @@ static void renderScreen(int current_page, int num_pages, const char *total_str)
     char pages[24];
     snprintf(pages, sizeof(pages), "%d/%d", current_page + 1, num_pages > 0 ? num_pages : 1);
     cui_text(&c, 624, 454, pages, 17, CUI_GREY, CUI_RIGHT);
+
+    if (asking_remove && selected < play_activities->count) {
+        char name[STR_MAX], fitted[STR_MAX], title[STR_MAX + 16];
+        cleanRomName(name, play_activities->play_activity[selected]->rom);
+        cui_fit(name, 24, 360, fitted, sizeof(fitted));
+        snprintf(title, sizeof(title), "Remove %s?", fitted);
+        cui_confirmBox(&c, title, "Play time is kept. Tweaks > Tools brings it back.",
+                       "CANCEL", "REMOVE");
+    }
+}
+
+// The list read again after a removal: the pages, the total, the pictures
+static void reloadList(int *num_pages, char *total_str)
+{
+    free_play_activities(play_activities);
+    play_activities = play_activity_find_all();
+    if (play_activities == NULL) {
+        quit = true;
+        return;
+    }
+    *num_pages = (int)ceil((double)play_activities->count / (double)ACTIVITY_PER_PAGE);
+    str_serializeTime(total_str, play_activities->play_time_total);
+    // the game after the removed one, or the new last one
+    if (selected > play_activities->count - 1)
+        selected = play_activities->count - 1;
+    if (selected < 0)
+        selected = 0;
+    clearRomImageCache();
 }
 
 int main(int argc, char *argv[])
@@ -251,9 +296,13 @@ int main(int argc, char *argv[])
     init();
 
     play_activities = play_activity_find_all();
+    if (play_activities == NULL) {
+        free_resources();
+        return EXIT_FAILURE;
+    }
     printf_debug("found %d roms\n", play_activities->count);
 
-    int num_pages = (int)ceil((double)play_activities->count / (double)4);
+    int num_pages = (int)ceil((double)play_activities->count / (double)ACTIVITY_PER_PAGE);
     int current_page = 0;
 
     char play_time_total_formatted[STR_MAX];
@@ -277,24 +326,44 @@ int main(int argc, char *argv[])
                 menu_armed = true;
             else if (menu_armed)
                 quit = true;
-            if (keystate[SW_BTN_B] == PRESSED)
-                quit = true;
-            if (keystate[SW_BTN_RIGHT] >= PRESSED) {
-                if (current_page < num_pages - 1) {
-                    current_page++;
+            if (asking_remove) {
+                // "Remove <game>?": A removes it, B stays
+                if (keystate[SW_BTN_A] == PRESSED) {
+                    if (selected < play_activities->count)
+                        play_activity_hide(play_activities->play_activity[selected]->rom->id);
+                    asking_remove = false;
+                    reloadList(&num_pages, play_time_total_formatted);
+                    changed = true;
+                }
+                else if (keystate[SW_BTN_B] == PRESSED) {
+                    asking_remove = false;
                     changed = true;
                 }
             }
-            if (keystate[SW_BTN_LEFT] >= PRESSED) {
-                if (current_page > 0) {
-                    current_page--;
+            else {
+                int before = selected;
+                if (keystate[SW_BTN_B] == PRESSED)
+                    quit = true;
+                if (keystate[SW_BTN_DOWN] >= PRESSED)
+                    selected = activity_move(selected, play_activities->count, ACTIVITY_DOWN);
+                if (keystate[SW_BTN_UP] >= PRESSED)
+                    selected = activity_move(selected, play_activities->count, ACTIVITY_UP);
+                if (keystate[SW_BTN_RIGHT] >= PRESSED)
+                    selected = activity_move(selected, play_activities->count, ACTIVITY_RIGHT);
+                if (keystate[SW_BTN_LEFT] >= PRESSED)
+                    selected = activity_move(selected, play_activities->count, ACTIVITY_LEFT);
+                if (selected != before)
+                    changed = true;
+                if (keystate[SW_BTN_Y] == PRESSED) {
+                    show_raw_names = !show_raw_names;
+                    changed = true;
+                }
+                if (keystate[SW_BTN_X] == PRESSED && play_activities->count > 0) {
+                    asking_remove = true;
                     changed = true;
                 }
             }
-            if (keystate[SW_BTN_Y] == PRESSED) {
-                show_raw_names = !show_raw_names;
-                changed = true;
-            }
+            current_page = activity_page(selected);
         }
 
         if (!changed) {
