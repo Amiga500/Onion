@@ -64,16 +64,14 @@ static inline SystemState osd_state_shown(SystemState state, bool switcher_flag)
     return state == MODE_GAME && switcher_flag ? MODE_SWITCHER : state;
 }
 
-// The volume in the accent colour (mute grey) only with Silky RedOnion
-// (the accent is that theme's): always in the panel; on the edge bar when
-// Tweaks' "Volume bar color" is Accent (edge_accent). Otherwise the edge
-// bar keeps Onion's green, orange and red, mute red (Amiga500, Veuks):
+// The volume in the accent colour (mute grey) only in the panel, and only
+// with Silky RedOnion (the accent is that theme's). The edge bar keeps
+// Onion's green, mute red (Amiga500): it is the bar seen in a game, and
 // green tells it from the brightness, which is white.
-static inline bool osd_volume_in_accent(bool accent_theme, bool panel, bool edge_accent)
+static inline bool osd_volume_in_accent(bool accent_theme, bool panel)
 {
-    return accent_theme && (panel || edge_accent);
+    return accent_theme && panel;
 }
-
 
 // Onion's green volume turns orange from 80 % and red from 90 % (Veuks):
 // a warning before the loudest steps. Only that bar (the edge bar, or any
@@ -89,17 +87,6 @@ static inline int osd_volume_level(int volume, int volume_max)
     if (volume * 10 >= volume_max * 8)
         return OSD_VOLUME_LOUD;
     return OSD_VOLUME_NORMAL;
-}
-
-// The edge bar's volume in the accent with Tweaks' "Accent+dark"
-// (darker_when_loud): two steps as Onion's orange and red (Amiga500), the
-// accent's light shade, its main one from 80 %, its dark one from 90 %.
-// "Accent" and the panel keep the light one (OSD_VOLUME_NORMAL).
-static inline int osd_accent_step(bool panel, bool darker_when_loud, int volume, int volume_max)
-{
-    if (panel || !darker_when_loud)
-        return OSD_VOLUME_NORMAL;
-    return osd_volume_level(volume, volume_max);
 }
 
 // Size and place of the panel on a screen of screen_w x screen_h, scaled

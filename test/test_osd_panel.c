@@ -233,37 +233,14 @@ TEST(panel_in_the_gameswitcher_over_a_game)
     ASSERT_EQ(osd_state_shown(MODE_SWITCHER, false), MODE_SWITCHER);
 }
 
-/* The volume in the accent colour only with Silky RedOnion: always in the
- * panel; on the edge bar (the one seen in a game) when Tweaks' "Volume bar
- * color" says Accent, otherwise Onion's green, orange and red (Amiga500,
- * Veuks) */
+/* The volume in the accent colour only in the panel with Silky RedOnion;
+ * the edge bar (the one seen in a game) keeps Onion's green */
 TEST(volume_in_accent_only_in_the_panel)
 {
-    ASSERT_TRUE(osd_volume_in_accent(true, true, false));
-    ASSERT_FALSE(osd_volume_in_accent(true, false, false));
-    ASSERT_FALSE(osd_volume_in_accent(false, true, false));
-    ASSERT_FALSE(osd_volume_in_accent(false, false, false));
-}
-
-TEST(edge_bar_in_accent_when_chosen)
-{
-    ASSERT_TRUE(osd_volume_in_accent(true, false, true));
-    ASSERT_TRUE(osd_volume_in_accent(true, true, true));
-    ASSERT_FALSE(osd_volume_in_accent(false, false, true)); /* another theme */
-}
-
-/* "Accent+dark": the edge bar's accent in two steps as Onion's orange and
- * red (main from 80 %, dark from 90 %); "Accent" one colour; never the
- * panel */
-TEST(accent_darker_when_loud_when_chosen)
-{
-    ASSERT_EQ(osd_accent_step(false, true, 15, 20), OSD_VOLUME_NORMAL);
-    ASSERT_EQ(osd_accent_step(false, true, 16, 20), OSD_VOLUME_LOUD);
-    ASSERT_EQ(osd_accent_step(false, true, 17, 20), OSD_VOLUME_LOUD);
-    ASSERT_EQ(osd_accent_step(false, true, 18, 20), OSD_VOLUME_LOUDEST);
-    ASSERT_EQ(osd_accent_step(false, true, 20, 20), OSD_VOLUME_LOUDEST);
-    ASSERT_EQ(osd_accent_step(false, false, 20, 20), OSD_VOLUME_NORMAL);
-    ASSERT_EQ(osd_accent_step(true, true, 20, 20), OSD_VOLUME_NORMAL);
+    ASSERT_TRUE(osd_volume_in_accent(true, true));
+    ASSERT_FALSE(osd_volume_in_accent(true, false));
+    ASSERT_FALSE(osd_volume_in_accent(false, true));
+    ASSERT_FALSE(osd_volume_in_accent(false, false));
 }
 
 /* Veuks: on Onion's green bar, orange from 80 % of the volume and red
@@ -316,8 +293,6 @@ int main(void)
     RUN_TEST(edge_bar_fast_redraw_outside_games);
     RUN_TEST(panel_in_the_gameswitcher_over_a_game);
     RUN_TEST(volume_in_accent_only_in_the_panel);
-    RUN_TEST(edge_bar_in_accent_when_chosen);
-    RUN_TEST(accent_darker_when_loud_when_chosen);
 
     TEST_REPORT();
     return test_failures;
