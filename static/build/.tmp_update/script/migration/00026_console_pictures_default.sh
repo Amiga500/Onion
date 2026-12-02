@@ -4,7 +4,9 @@
 # them by default in Open MainUI's carousel and list: without a
 # console-view.json there is no "thumbs" and the theme's pictures show. The
 # carousel gets the look robcodedev recommends for them: no selection box,
-# the other consoles at 70% size and 50% opacity, smooth 180 ms slides. A
+# the other consoles at 70% size and 50% opacity, smooth 180 ms slides;
+# Games opens as that carousel, the selected console at 70% of its size,
+# without the game count (Amiga500: as on his Plus, for new installs). A
 # console-view.json that already exists is left alone: its owner chose
 # (Tweaks > Console view). The grid keeps the theme's icons either way.
 
@@ -13,4 +15,4 @@ THUMBS=${CONSOLE_PICTURES_DEST:-/mnt/SDCARD/miyoo/app/consoles}
 
 [ -e "$CONFIG" ] && exit 0
 [ -f "$THUMBS/_default.png" ] || exit 0
-printf '{\n\t"thumbs":\t"%s",\n\t"carousel":\t{\n\t\t"selection":\tfalse,\n\t\t"scale_unselected":\t0.7,\n\t\t"opacity_unselected":\t0.5,\n\t\t"easing":\t"smooth",\n\t\t"duration_ms":\t180\n\t}\n}\n' "$THUMBS" > "$CONFIG"
+printf '{\n\t"thumbs":\t"%s",\n\t"carousel":\t{\n\t\t"selection":\tfalse,\n\t\t"scale_unselected":\t0.7,\n\t\t"opacity_unselected":\t0.5,\n\t\t"easing":\t"smooth",\n\t\t"duration_ms":\t180,\n\t\t"scale":\t0.7\n\t},\n\t"games":\t"carousel",\n\t"count":\tfalse\n}\n' "$THUMBS" > "$CONFIG"

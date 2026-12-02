@@ -3895,10 +3895,15 @@ check "the installer runs it before the migrations" grep -q 'sh $sysdir/script/c
 MIG="$ROOT/static/build/.tmp_update/script/migration/00026_console_pictures_default.sh"
 CONSOLE_VIEW_CONFIG="$TMP/console-view.json" CONSOLE_PICTURES_DEST="$TMP/consoles" sh "$MIG"
 check "no console-view.json: the pictures are turned on" grep -q "\"thumbs\":	\"$TMP/consoles\"" "$TMP/console-view.json"
-check "and the carousel look: valid JSON with no selection box, 0.7, 0.5, smooth, 180 ms" python3 -c "
+check "and the carousel look: valid JSON with no selection box, 70% size, 0.7, 0.5, smooth, 180 ms" python3 -c "
 import json,sys
 d=json.load(open(sys.argv[1])); c=d['carousel']
-assert c=={'selection':False,'scale_unselected':0.7,'opacity_unselected':0.5,'easing':'smooth','duration_ms':180}, c
+assert c=={'selection':False,'scale_unselected':0.7,'opacity_unselected':0.5,'easing':'smooth','duration_ms':180,'scale':0.7}, c
+" "$TMP/console-view.json"
+check "Games as a carousel, without the game count (Amiga500)" python3 -c "
+import json,sys
+d=json.load(open(sys.argv[1]))
+assert d['games']=='carousel' and d['count'] is False, d
 " "$TMP/console-view.json"
 echo '{"games": "carousel"}' > "$TMP/console-view.json"
 CONSOLE_VIEW_CONFIG="$TMP/console-view.json" CONSOLE_PICTURES_DEST="$TMP/consoles" sh "$MIG"
