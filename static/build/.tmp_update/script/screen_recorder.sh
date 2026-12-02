@@ -251,6 +251,8 @@ start_ffmpeg() {
 # The clock to go back to is the one the system or the game last asked for.
 rec_cpu_file="/tmp/recorder_cpu"
 gov_file="/sys/devices/system/cpu/cpufreq/policy0/scaling_governor"
+# keymon's standby (system_powersave_on): its saved state, then powersave
+powersave_state_file="/tmp/.powersave_state"
 
 rec_boost_on() {
     [ ! -f "$sysdir/config/.recCpuBoostOff" ]
@@ -276,7 +278,12 @@ rec_cpu_boost() {
 # While recording (the follower, each second)
 rec_cpu_keep() {
     [ -f "$rec_cpu_file" ] || return 0
+    # In standby: the follower is not stopped (its parent has ended), and
+    # powersave taken for a game's setting was boosted over, then put back
+    # at the stop. keymon restores its own state on waking.
+    [ -f "$powersave_state_file" ] && return 0
     gov=$(cat "$gov_file" 2>/dev/null)
+    [ "$gov" = powersave ] && return 0
     mhz=$(cpuclock 2>/dev/null)
     rec_cpu_overridden "$gov" "$mhz" || return 0
     # recheck: the recording may have stopped meanwhile

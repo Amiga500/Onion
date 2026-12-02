@@ -8409,6 +8409,43 @@ end
 
 # Tweaks > Screen recorder: the profile, the frame rate and the CPU boost,
 # saved where screen_recorder.sh reads them.
+begin recorder_cpu_boost_leaves_standby_alone
+# keymon's standby sets powersave (system_powersave_on) and the follower is
+# not stopped (ppid 1): it took powersave for "someone else set the CPU",
+# boosted over it and put powersave back at the stop.
+REC="$ROOT/static/build/.tmp_update/script/screen_recorder.sh"
+for fn in rec_cpu_overridden rec_cpu_keep rec_cpu_restore; do
+    eval "$(extract_fn "$REC" $fn)"
+done
+rec_cpu_file=$TMP/cpu; gov_file=$TMP/gov; active_file=$TMP/active
+powersave_state_file=$TMP/powersave_state
+cpuclock() {
+    if [ $# -eq 1 ]; then echo userspace > "$gov_file"; echo "$1" > "$TMP/mhz"; echo "$1"; return 0; fi
+    cat "$TMP/mhz"
+}
+: > "$active_file"
+echo "ondemand 1200" > "$rec_cpu_file"
+# standby: keymon saved its state and set powersave
+echo "1600 userspace" > "$powersave_state_file"
+echo powersave > "$gov_file"; echo 400 > "$TMP/mhz"
+rec_cpu_keep
+check "standby: not boosted" test "$(cat "$TMP/mhz")" = 400
+check "standby: powersave left on" test "$(cat "$gov_file")" = powersave
+check "standby: the state to go back to kept" test "$(cat "$rec_cpu_file")" = "ondemand 1200"
+# powersave without keymon's file (written after the governor): same
+rm -f "$powersave_state_file"
+rec_cpu_keep
+check "powersave: not boosted" test "$(cat "$TMP/mhz")" = 400
+check "powersave: not taken as the state to go back to" test "$(cat "$rec_cpu_file")" = "ondemand 1200"
+# woken up: keymon put back userspace 1600, the stop goes back to ondemand
+echo userspace > "$gov_file"; echo 1600 > "$TMP/mhz"
+rec_cpu_keep
+rec_cpu_restore
+check "after the standby, the stop: ondemand" test "$(cat "$gov_file")" = ondemand
+unset -f cpuclock rec_cpu_overridden rec_cpu_keep rec_cpu_restore
+unset powersave_state_file
+end
+
 begin recorder_tweaks_options
 TW="$ROOT/src/tweaks"
 check "Profile: the four, Native fast by default" sh -c 'grep -q "\.value_labels = {\"High quality\", \"Native fast\", \"Balanced\", \"Performance\"}," "$1/menus.h" && sed -n "/^int value_recProfile/,/^}/p" "$1/actions.h" | grep -q "return 1;"' _ "$TW"
