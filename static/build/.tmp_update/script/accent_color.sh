@@ -197,6 +197,27 @@ case "$files_id" in "# set "*) files_id=${files_id#\# set } ;; *) files_id= ;; e
 
 state="$theme_name|$colour|$style|$resized|$files_id"
 
+# Silky by DiMo (Onion's theme) lacks what Open MainUI 1.2.0 draws in
+# Silky RedOnion (Amiga500): the title on the left with the page's icon,
+# the header icons (Silky RedOnion's, white), their badge (in its purple,
+# res/accent/themes/) and the sleep timer's moon (it showed About's "i").
+# Only what is missing is added, a file the theme has stays: every boot
+# comes here, and a theme installed again gets them back.
+theme_extras() {
+    [ "$theme_name" = "Silky by DiMo" ] && [ -d "$theme_path/skin" ] || return 0
+    _src="$SDROOT/Themes/$ACCENT_THEME/skin/header"
+    [ -d "$_src" ] && cp -rn "$_src" "$theme_path/skin/" 2> /dev/null
+    _src="$ACCENT_RES/themes/$theme_name/skin"
+    [ -d "$_src" ] && cp -rn "$_src/." "$theme_path/skin/" 2> /dev/null
+    _cfg="$theme_path/config.json"
+    [ -f "$_cfg" ] || return 0
+    grep -q '"align"' "$_cfg" && return 0
+    # "align": "left" as the title's first key, its "{" ending the line
+    awk '{ print } /^[[:space:]]*"title"[[:space:]]*:[[:space:]]*\{[[:space:]]*$/ { print "        \"align\": \"left\"," }' \
+        "$_cfg" > "$_cfg.tmp" && mv -f "$_cfg.tmp" "$_cfg" || rm -f "$_cfg.tmp"
+}
+theme_extras
+
 # Nothing changed: nothing to do (every boot comes here).
 # A run cut short (the console turned off) leaves $LIST.busy: then it is
 # done again, even for the same state.
