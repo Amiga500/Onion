@@ -8912,6 +8912,7 @@ check "Tweaks: Bottom, Top and Edge bar" sh -c 'grep -B2 "\.value_labels = {\"Bo
 check "Tweaks: each choice its flag" sh -c 'f=$(sed -n "/^void action_setOsdStyle/,/^}/p" "$1"); echo "$f" | grep -q "config_flag_set(OSD_PANEL_TOP_FLAG, value == 1);" && echo "$f" | grep -q "config_flag_set(OSD_EDGE_BAR_FLAG, value == 2);"' _ "$TW/actions.h"
 check "Tweaks: the style shown with the volume, in its colour (Amiga500)" sh -c 'f=$(sed -n "/^void action_setOsdStyle/,/^}/p" "$1"); echo "$f" | grep -q "osd_showVolumeBar(tweaks_volumeNow(), settings.mute);" && ! echo "$f" | grep -q "osd_showBrightnessBar"' _ "$TW/actions.h"
 check "Tweaks: the previews show the volume as it is now, keymon's" sh -c 'f=$(sed -n "/^static int tweaks_volumeNow/,/^}/p" "$1"); echo "$f" | grep -q "GetKeyShm(&shm, MONITOR_VOLUME)" && sed -n "/^void action_setVolumeBarColor/,/^}/p" "$1" | grep -q "osd_showVolumeBar(tweaks_volumeNow(), settings.mute);"' _ "$TW/actions.h"
+check "Tweaks follows keymon's bar every frame (osd_follow.h)" sh -c 'grep -A3 "if (acc_ticks >= time_step) {" "$1" | grep -q "if (tweaks_followKeymon(ticks)) {"' _ "$TW/tweaks.c"
 check "Tweaks: the value read back" sh -c 'sed -n "/^int value_osdStyle/,/^}/p" "$1" | grep -q "if (config_flag_get(OSD_EDGE_BAR_FLAG))"' _ "$TW/actions.h"
 check "Tweaks: the width shown on the edge bar" sh -c 'sed -n "/^void action_meterWidth/,/^}/p" "$1" | tr -d "\n " | grep -q "osd_hideBar();osd_setState(MODE_GAME);osd_showBrightnessBar(settings.brightness);osd_setState(MODE_UNKNOWN);"' _ "$TW/actions.h"
 end

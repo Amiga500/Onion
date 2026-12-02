@@ -341,6 +341,13 @@ int main(int argc, char *argv[])
         blf_changing = exists("/tmp/blue_light_script.lock");
 
         if (acc_ticks >= time_step) {
+            // A volume or brightness key during a bar preview (osd_follow.h)
+            if (tweaks_followKeymon(ticks)) {
+                header_changed = true;
+                list_changed = true;
+                footer_changed = true;
+                battery_changed = true;
+            }
             // A long value or label on the selected row scrolls: redrawn
             // every frame while it does (2-3 px each, list.h), none
             // otherwise. Every 33 ms it was slow or jerky (robcodedev).

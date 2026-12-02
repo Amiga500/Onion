@@ -19,6 +19,7 @@
 #endif
 
 #include "./appstate.h"
+#include "./osd_follow.h"
 #include "./diags.h"
 #include "./reset.h"
 #include "./values.h"
@@ -63,19 +64,58 @@ void action_setAppShortcut(void *pt)
 // since then (in Tweaks, or just before) showed the preview at the old
 // level, which jumped to the real one at the first volume key (Amiga500).
 // keymon keeps the live value in shared memory.
+// Attached once (read every frame by tweaks_followKeymon); UninitKeyShm
+// only detaches (shmdt), the memory stays keymon's.
+#ifdef PLATFORM_MIYOOMINI
+static KeyShmInfo shm;
+static int _tweaks_shm_state = 0; // 0 not tried, 1 attached, -1 failed
+
+static bool _tweaks_shm(void)
+{
+    if (_tweaks_shm_state == 0) {
+        InitKeyShm(&shm);
+        _tweaks_shm_state = shm.addr != NULL && shm.addr != (void *)-1 ? 1 : -1;
+    }
+    return _tweaks_shm_state == 1;
+}
+#endif
+
 static int tweaks_volumeNow(void)
 {
 #ifdef PLATFORM_MIYOOMINI
-    KeyShmInfo shm = {0};
-    InitKeyShm(&shm);
-    if (shm.addr != NULL && shm.addr != (void *)-1) {
+    if (_tweaks_shm()) {
         int volume = GetKeyShm(&shm, MONITOR_VOLUME);
-        UninitKeyShm(&shm);
         if (volume >= 0 && volume <= 20)
             return volume;
     }
 #endif
     return settings.volume;
+}
+
+static int tweaks_brightnessNow(void)
+{
+#ifdef PLATFORM_MIYOOMINI
+    if (_tweaks_shm())
+        return GetKeyShm(&shm, MONITOR_BRIGHTNESS);
+#endif
+    return settings.brightness;
+}
+
+// Once a frame (osd_follow.h): a volume or brightness key stops Tweaks'
+// own bar preview at once, and once keymon's bar is gone the whole screen
+// is drawn again (true), over the old preview keymon put back.
+static bool tweaks_followKeymon(uint32_t now)
+{
+    static OsdFollow follow;
+    switch (osdFollow_update(&follow, tweaks_volumeNow(), tweaks_brightnessNow(), now)) {
+    case OSD_FOLLOW_CHANGED:
+        osd_hideBar();
+        return false;
+    case OSD_FOLLOW_REDRAW:
+        return true;
+    default:
+        return false;
+    }
 }
 
 // The width is the edge bar's, shown only in a game now: Tweaks shows the
