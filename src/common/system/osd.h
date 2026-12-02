@@ -305,8 +305,9 @@ static uint32_t *_bar_savebuf;
 // and its absence meant the edge bar.)
 #define OSD_PANEL_FLAG ".osdPanel"
 #define OSD_EDGE_BAR_FLAG ".osdEdgeBar"
-// Tweaks' "Volume bar color": Accent puts the edge bar's volume in the
-// accent too (osd_volume_in_accent); without it, Onion's colours
+// Tweaks' "Volume bar color": Accent puts the volume in the accent, in
+// the panel and on the edge bar (osd_volume_in_accent); without it, Onion's
+// colours
 #define OSD_VOLUME_ACCENT_FLAG ".osdVolumeAccent"
 
 // What is on screen, told by keymon before a volume or brightness key: in
@@ -776,14 +777,15 @@ void osd_showBar(int value, int value_max, uint32_t color)
     _osd_showIndicator(OSD_PANEL_BRIGHTNESS, value, value_max, color, false);
 }
 
-// The volume in the panel: the accent chosen in Tweaks (its light colour),
-// mute grey. The edge bar, and any bar with another theme than Silky
-// RedOnion: Onion's green and red (osd_volume_in_accent). Read at each
-// key: keymon runs from the boot, and the colour or the theme can change
-// meanwhile.
+// The volume with Tweaks' Volume bar color on Accent: the accent's light
+// colour, mute grey. On Onion, and with another theme than Silky RedOnion:
+// Onion's green, orange and red, mute red (osd_volume_in_accent). The same
+// in the panel and on the edge bar (Amiga500). Read at each key: keymon
+// runs from the boot, and the colour or the theme can change meanwhile.
 static uint32_t osd_volumeColor(int volume, bool mute, bool panel)
 {
-    if (!osd_volume_in_accent(accent_themeActive_now(), panel, config_flag_get(OSD_VOLUME_ACCENT_FLAG))) {
+    (void)panel; // the same colours on both indicators
+    if (!osd_volume_in_accent(accent_themeActive_now(), config_flag_get(OSD_VOLUME_ACCENT_FLAG))) {
         if (mute)
             return OSD_MUTE_ON_COLOR;
         switch (osd_volume_level(volume, 20)) {

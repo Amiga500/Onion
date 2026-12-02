@@ -130,15 +130,13 @@ void action_meterWidth(void *pt)
 }
 
 // Volume bar color: 0 Onion's (green, orange from 80 %, red from 90 %),
-// 1 the accent. The edge bar's; the panel is always in the accent. Shown
-// on the edge bar, a game's look, for a moment.
+// 1 the accent; the panel's and the edge bar's. Shown for a moment on the
+// indicator chosen in Volume/brightness indicator (Amiga500).
 void action_setVolumeBarColor(void *pt)
 {
     config_flag_set(OSD_VOLUME_ACCENT_FLAG, ((ListItem *)pt)->value == 1);
     osd_hideBar();
-    osd_setState(MODE_GAME);
     osd_showVolumeBar(tweaks_volumeNow(), settings.mute);
-    osd_setState(MODE_UNKNOWN);
 }
 
 // Outside a game: 0 the panel at the bottom, 1 at the top (in a game the

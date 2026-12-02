@@ -65,13 +65,13 @@ static inline SystemState osd_state_shown(SystemState state, bool switcher_flag)
 }
 
 // The volume in the accent colour (mute grey) only with Silky RedOnion
-// (the accent is that theme's): always in the panel; on the edge bar when
-// Tweaks' "Volume bar color" is Accent (edge_accent). Otherwise the edge
-// bar keeps Onion's green, orange and red, mute red (Amiga500, Veuks):
-// green tells it from the brightness, which is white.
-static inline bool osd_volume_in_accent(bool accent_theme, bool panel, bool edge_accent)
+// (the accent is that theme's) and Tweaks' "Volume bar color" on Accent
+// (accent_chosen), in the panel and on the edge bar alike (Amiga500).
+// Otherwise Onion's green, orange and red, mute red (Veuks): green tells
+// it from the brightness, which is white.
+static inline bool osd_volume_in_accent(bool accent_theme, bool accent_chosen)
 {
-    return accent_theme && (panel || edge_accent);
+    return accent_theme && accent_chosen;
 }
 
 
