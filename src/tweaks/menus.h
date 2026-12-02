@@ -848,14 +848,14 @@ void menu_lookAndFeel(void *_)
                                      .item_type = MULTIVALUE,
                                      // Silky RedOnion only, as the accent
                                      .disabled = !accent_themeIsSilky(),
-                                     .value_max = 1,
-                                     .value_labels = {"Onion", "Accent"},
-                                     .value = config_flag_get(OSD_VOLUME_ACCENT_FLAG) ? 1 : 0,
+                                     .value_max = 2,
+                                     .value_labels = {"Onion", "Accent", "Accent+dark"},
+                                     .value = value_volumeBarColor(),
                                      .action = action_setVolumeBarColor},
                                  "The volume on the bar on the edge.\n"
                                  "Onion: green, orange from 80% and red\n"
                                  "from 90%. Accent: the accent color.\n"
-                                 "The panel is always in the accent.");
+                                 "Accent+dark: darker from 80% and 90%.");
     }
     menu_stack[++menu_level] = &_menu_user_interface;
     header_changed = true;

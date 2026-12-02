@@ -70,11 +70,21 @@ void action_meterWidth(void *pt)
 // edge bar), 2 the edge bar everywhere. Read by keymon each time the
 // indicator appears, so it changes at once.
 // Volume bar color: 0 Onion's (green, orange from 80 %, red from 90 %),
-// 1 the accent. The edge bar's; the panel is always in the accent. Shown
-// on the edge bar, a game's look, for a moment.
+// 1 the accent, 2 the accent darker from 80 % and 90 %. The edge
+// bar's; the panel is always in the accent. Shown on the edge bar, a
+// game's look, for a moment.
+int value_volumeBarColor(void)
+{
+    if (!config_flag_get(OSD_VOLUME_ACCENT_FLAG))
+        return 0;
+    return config_flag_get(OSD_VOLUME_ACCENT_DARK_FLAG) ? 2 : 1;
+}
+
 void action_setVolumeBarColor(void *pt)
 {
-    config_flag_set(OSD_VOLUME_ACCENT_FLAG, ((ListItem *)pt)->value == 1);
+    int value = ((ListItem *)pt)->value;
+    config_flag_set(OSD_VOLUME_ACCENT_FLAG, value >= 1);
+    config_flag_set(OSD_VOLUME_ACCENT_DARK_FLAG, value == 2);
     osd_hideBar();
     osd_setState(MODE_GAME);
     osd_showVolumeBar(settings.volume, settings.mute);
