@@ -7925,6 +7925,23 @@ check "and the hidden one is gone" test ! -e "$recentlist_hidden"
 unset -f sync check_hide_recents
 end
 
+# ---- runtime.sh: startup/ and checkoff/ scripts ----
+begin run_scripts_in_runs_names_with_spaces
+eval "$(extract_fn "$RUNTIME" run_scripts_in)"
+mkdir -p "$TMP/startup/my scripts"
+printf 'echo plain >> "%s/ran"\n' "$TMP" > "$TMP/startup/plain.sh"
+printf 'echo spaced >> "%s/ran"\n' "$TMP" > "$TMP/startup/my scripts/second one.sh"
+printf 'cat > /dev/null\necho reader >> "%s/ran"\n' "$TMP" > "$TMP/startup/reader.sh"
+printf 'echo no >> "%s/ran"\n' "$TMP" > "$TMP/startup/notes.txt"
+run_scripts_in "$TMP/startup" < /dev/null
+check "a plain script runs" grep -q '^plain$' "$TMP/ran"
+check "one with spaces in its name and folder runs" grep -q '^spaced$' "$TMP/ran"
+check "a script reading its input does not stop the others" test "$(sort "$TMP/ran" | tr '\n' ' ')" = "plain reader spaced "
+run_scripts_in "$TMP/none"
+check "a missing folder: nothing run, no error" test "$(wc -l < "$TMP/ran")" -eq 3
+unset -f run_scripts_in
+end
+
 # ---- runtime.sh: save_settings (the per-device copy of system.json) ----
 begin save_settings_flushes_before_the_rename
 eval "$(extract_fn "$RUNTIME" read_file_to)"
