@@ -1,0 +1,6 @@
+{
+	"label":	"Controls Guide",
+	"icon":	"/mnt/SDCARD/Icons/Default/app/manual.png",
+	"launch":	"launch.sh",
+	"description":	"Every default shortcut: console, menu, RetroArch, systems"
+}

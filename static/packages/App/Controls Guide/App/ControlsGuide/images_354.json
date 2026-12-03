@@ -1,0 +1,32 @@
+{
+  "images": [
+    {
+      "path": "./page1.png",
+      "title": "Controls Guide"
+    },
+    {
+      "path": "./page2_354.png",
+      "title": "Console (everywhere)"
+    },
+    {
+      "path": "./page3.png",
+      "title": "Main menu and GameSwitcher"
+    },
+    {
+      "path": "./page4.png",
+      "title": "In game: RetroArch systems"
+    },
+    {
+      "path": "./page5.png",
+      "title": "Fast forward and save states"
+    },
+    {
+      "path": "./page6.png",
+      "title": "Buttons of each system"
+    },
+    {
+      "path": "./page7.png",
+      "title": "Battery tips"
+    }
+  ]
+}
