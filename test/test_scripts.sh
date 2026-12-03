@@ -8092,6 +8092,14 @@ check "after A it is put back before Resetting..." sh -c 'printf "%s\n" "$1" | g
 unset cr_body
 end
 
+# Mini v4 (752x560): the backgrounds Tweaks saves under a dialog (reset,
+# tools, icon packs) were 640x480, so the strips right of 640 and below 480
+# were not put back and went darker at each redraw (dialog audit).
+begin tweaks_dialog_backgrounds_whole_screen
+check "no 640x480 saved background left in Tweaks" sh -c '! grep -n "SDL_CreateRGBSurface(SDL_HWSURFACE, 640, 480" "$1"/reset.h "$1"/tools.h "$1"/icons.h' _ "$ROOT/src/tweaks"
+check "the screen's size instead" sh -c 'test "$(cat "$1"/reset.h "$1"/tools.h "$1"/icons.h | grep -c "SDL_CreateRGBSurface(SDL_HWSURFACE, g_display.width, g_display.height, 32, 0, 0, 0, 0);")" = 3' _ "$ROOT/src/tweaks"
+end
+
 # ---- runtime.sh: save_settings (the per-device copy of system.json) ----
 begin save_settings_flushes_before_the_rename
 eval "$(extract_fn "$RUNTIME" read_file_to)"
