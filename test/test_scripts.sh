@@ -8110,6 +8110,13 @@ check "drawn as a dialog, with buttons only when waiting" grep -q "theme_renderD
 check "exit codes kept (B/MENU 255, A 0)" grep -q "return canceled ? 255 : EXIT_SUCCESS;" "$ROOT/src/infoPanel/infoPanel.c"
 end
 
+# Game core with no core for the format said "Game core (.zip)" and "Not
+# available for this game (.zip files)": the format twice and no reason.
+begin game_core_not_available_text
+check "the new text" grep -qF 'infoPanel --title "Game core" --message "No core to choose for\n.$ext files on this console" --auto' "$ROOT/static/build/.tmp_update/script/game_list_options.sh"
+check "the old text gone" sh -c '! grep -q "Not available for this game" "$1"' _ "$ROOT/static/build/.tmp_update/script/game_list_options.sh"
+end
+
 # ---- runtime.sh: save_settings (the per-device copy of system.json) ----
 begin save_settings_flushes_before_the_rename
 eval "$(extract_fn "$RUNTIME" read_file_to)"

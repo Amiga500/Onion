@@ -632,7 +632,7 @@ change_core() {
     log "corenames: $available_corenames"
 
     if [ $is_valid -eq 0 ]; then
-        infoPanel --title "Game core (.$ext)" --message "Not available for this game\n(.$ext files)" --auto
+        infoPanel --title "Game core" --message "No core to choose for\n.$ext files on this console" --auto
         exit 1
     fi
 
