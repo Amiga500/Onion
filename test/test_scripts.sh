@@ -8007,6 +8007,18 @@ check "clear_logs leaves the trace" sh -c '! sed -n "/^clear_logs() {/,/^}/p" "$
 unset -f boot_trace_start boot_trace; unset boot_trace_file main_body
 end
 
+# Resuming a game from the GameSwitcher rewrote cmd_to_run.sh in place: on
+# a quick switch the shell is still running the old one and could read the
+# new one on from the middle (stability review; v5-alpha ba86c834).
+begin resume_writes_cmd_to_run_in_one_step
+ST="$ROOT/src/common/system/state.h"
+rg_body=$(sed -n '/^void resumeGame(int index)/,/^}/p' "$ST")
+check "resumeGame found" test -n "$rg_body"
+check "cmd_to_run.sh written through a rename" sh -c 'printf "%s\n" "$1" | grep -q "if (!file_atomic_write(CMD_TO_RUN_PATH, LaunchCommand, strlen(LaunchCommand))) {"' _ "$rg_body"
+check "rewritten in place only if that fails" sh -c 'printf "%s\n" "$1" | grep -A1 "file_atomic_write(CMD_TO_RUN_PATH" | grep -q "file_put_sync(fp, CMD_TO_RUN_PATH"' _ "$rg_body"
+unset rg_body
+end
+
 # ---- runtime.sh: save_settings (the per-device copy of system.json) ----
 begin save_settings_flushes_before_the_rename
 eval "$(extract_fn "$RUNTIME" read_file_to)"

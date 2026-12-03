@@ -529,7 +529,13 @@ void resumeGame(int index)
                 file_move_line_to_top(recentPath, lineCount);
             }
 
-            file_put_sync(fp, CMD_TO_RUN_PATH, "%s", LaunchCommand);
+            // Through a temporary file and a rename: on a quick switch the
+            // shell is still running the old cmd_to_run.sh, and a file
+            // rewritten in place could be read on from the middle (v5-alpha
+            // ba86c834, stability review).
+            if (!file_atomic_write(CMD_TO_RUN_PATH, LaunchCommand, strlen(LaunchCommand))) {
+                file_put_sync(fp, CMD_TO_RUN_PATH, "%s", LaunchCommand);
+            }
             printf_debug("resume game: %s\n", LaunchCommand);
 
             temp_flag_set("force_auto_load_state", true);
@@ -539,7 +545,7 @@ void resumeGame(int index)
 
             // Was a global sync(). Everything durable here is covered more
             // cheaply: the history move is an fsynced atomic rename (file
-            // and directory), cmd_to_run.sh is fsynced by file_put_sync and
+            // and directory), cmd_to_run.sh is fsynced by its write and
             // flags live in /tmp. What remains is the directory entries for
             // the new cmd_to_run.sh and the removed .runGameSwitcher.
             file_sync_dir("/mnt/SDCARD/.tmp_update");
