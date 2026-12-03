@@ -8019,6 +8019,14 @@ check "rewritten in place only if that fails" sh -c 'printf "%s\n" "$1" | grep -
 unset rg_body
 end
 
+# After a standby (the GameSwitcher is only stopped) SDL's clock is hours
+# ahead, and the frame loop went through every missed frame without
+# sleeping (stability review; v5-alpha ba86c834).
+begin gameswitcher_time_after_standby
+GSC="$ROOT/src/gameSwitcher/gameSwitcher.c"
+check "the time owed is capped right after it is added" sh -c 'grep -A6 "appState.acc_ticks += ticks - appState.last_ticks;" "$1" | grep -A1 "if (appState.acc_ticks > 10 \* appState.time_step)" | grep -q "appState.acc_ticks = appState.time_step;"' _ "$GSC"
+end
+
 # ---- runtime.sh: save_settings (the per-device copy of system.json) ----
 begin save_settings_flushes_before_the_rename
 eval "$(extract_fn "$RUNTIME" read_file_to)"

@@ -92,6 +92,11 @@ int main(int argc, char *argv[])
         uint32_t ticks = SDL_GetTicks();
         appState.acc_ticks += ticks - appState.last_ticks;
         appState.last_ticks = ticks;
+        // After a standby the clock is hours ahead (the GameSwitcher was
+        // only stopped): one frame, not a busy loop through every frame
+        // missed (v5-alpha ba86c834, stability review).
+        if (appState.acc_ticks > 10 * appState.time_step)
+            appState.acc_ticks = appState.time_step;
 
         if (appState.show_legend && ticks - appState.legend_start > appState.legend_timeout) {
             appState.show_legend = false;
