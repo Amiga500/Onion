@@ -35,16 +35,16 @@ void theme_renderDialog_cleanup(void)
 }
 
 /* One button of a dialog: a rounded box with the theme's button image and
- * its word. The safe one (B) is grey with a white outline, as it is the one
- * already chosen; the action (A) is outlined in the error red. */
+ * its word. Both look the same, a thin white outline: the safe one (B) had
+ * a thicker outline and a lighter fill and looked selected, though A and B
+ * are pressed, not chosen (zazzagone). The colour is in the key icons. */
 static void _dialog_button(SDL_Surface *screen, SDL_Rect r, SDL_Surface *button,
                            SDL_Surface *label, bool safe)
 {
-    int rad = 10.0 * g_scale, line = (safe ? 3.0 : 2.0) * g_scale;
-    Uint32 edge = safe ? SDL_MapRGB(screen->format, 255, 255, 255)
-                       : SDL_MapRGB(screen->format, 255, 143, 143);
-    Uint32 fill = safe ? SDL_MapRGB(screen->format, 58, 58, 61)
-                       : SDL_MapRGB(screen->format, 46, 46, 49);
+    (void)safe;
+    int rad = 10.0 * g_scale, line = 2.0 * g_scale;
+    Uint32 edge = SDL_MapRGB(screen->format, 255, 255, 255);
+    Uint32 fill = SDL_MapRGB(screen->format, 46, 46, 49);
     ui_fillRoundRect(screen, r, rad, edge);
     SDL_Rect in = {r.x + line, r.y + line, r.w - 2 * line, r.h - 2 * line};
     ui_fillRoundRect(screen, in, rad - line, fill);
@@ -177,7 +177,7 @@ void theme_renderDialog(SDL_Surface *screen, const char *title_str, const char *
     if (buttons) {
         y += 22.0 * g_scale;
         if (_dialog_label_ok == NULL)
-            _dialog_label_ok = _dialog_label(lang_get(LANG_OK, LANG_FALLBACK_OK), (SDL_Color){255, 143, 143});
+            _dialog_label_ok = _dialog_label(lang_get(LANG_OK, LANG_FALLBACK_OK), (SDL_Color){244, 244, 245});
         if (_dialog_label_cancel == NULL)
             _dialog_label_cancel = _dialog_label(lang_get(LANG_CANCEL, LANG_FALLBACK_CANCEL), (SDL_Color){244, 244, 245});
         int gap = 12.0 * g_scale, bw = (inner_w - gap) / 2;

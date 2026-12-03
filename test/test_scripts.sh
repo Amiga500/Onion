@@ -9222,6 +9222,22 @@ check "state_changed touched however it ended" sh -c 'case "$1" in *"gameSwitche
 unset gs_body gs_cmd
 end
 
+# The two buttons of a confirmation (GameSwitcher, prompt, infoPanel): B
+# had a thick white outline and a lighter fill, A a pink one, and B looked
+# selected though A and B are pressed, not chosen (zazzagone). Both now
+# have the same thin white outline and fill; the colour stays in the key
+# icons.
+begin dialog_buttons_look_the_same
+DLG="$ROOT/src/common/theme/render/dialog.h"
+dlg_body=$(sed -n '/^static void _dialog_button(/,/^}/p' "$DLG")
+check "_dialog_button found" test -n "$dlg_body"
+check "one outline width for both" sh -c 'printf "%s\n" "$1" | grep -q "int rad = 10.0 \* g_scale, line = 2.0 \* g_scale;"' _ "$dlg_body"
+check "a white outline and one fill for both" sh -c 'printf "%s\n" "$1" | grep -q "Uint32 edge = SDL_MapRGB(screen->format, 255, 255, 255);" && printf "%s\n" "$1" | grep -q "Uint32 fill = SDL_MapRGB(screen->format, 46, 46, 49);"' _ "$dlg_body"
+check "no pink outline left" sh -c '! printf "%s\n" "$1" | grep -q "255, 143, 143"' _ "$dlg_body"
+check "the OK word white, as Cancel's" sh -c '! grep -q "255, 143, 143" "$1" && grep -q "_dialog_label_ok = _dialog_label(lang_get(LANG_OK, LANG_FALLBACK_OK), (SDL_Color){244, 244, 245});" "$1"' _ "$DLG"
+unset dlg_body
+end
+
 # Standby on the charger: the power-off waited while battery_isCharging(),
 # and on the Mini Plus and Flip axp_test says charging (3) even with the
 # battery full (Mini Plus measured, 79 % to 100 %): left in standby on the
