@@ -1862,10 +1862,21 @@ mute_theme_bgm() {
 
 create_swap() {
     swapfile="/mnt/SDCARD/cachefile"
-    if [ ! -e "$swapfile" ]; then
+    # Rebuilt unless it is a complete swap file (128 MB, with mkswap's
+    # signature at the end of the first page). It was made only when missing,
+    # so a first creation cut short (power off during the dd) left a file
+    # swapon refused on every boot. Made under another name, renamed when
+    # ready; removed when the dd fails (a full card is not left full).
+    if [ "$(stat -c %s "$swapfile" 2> /dev/null)" != "134217728" ] ||
+        [ "$(dd if="$swapfile" bs=1 skip=4086 count=10 2> /dev/null)" != "SWAPSPACE2" ]; then
         log "Creating swap file"
-        dd if=/dev/zero of="$swapfile" bs=1M count=128
-        mkswap "$swapfile"
+        rm -f "$swapfile" "$swapfile.tmp"
+        if dd if=/dev/zero of="$swapfile.tmp" bs=1M count=128 &&
+            mkswap "$swapfile.tmp"; then
+            mv -f "$swapfile.tmp" "$swapfile"
+        else
+            rm -f "$swapfile.tmp"
+        fi
     fi
     # Nothing in the first seconds of boot needs swap: enable it in the
     # background instead of waiting for swapon to map the 128 MB file.

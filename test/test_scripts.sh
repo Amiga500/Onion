@@ -7823,6 +7823,50 @@ check "and the shell runs it with the real name" test "$(sh -c "printf '%s' \"/m
 unset lg_dollar lg_unescape
 end
 
+# ---- runtime.sh create_swap: an incomplete swap file is made again ----
+# It was made only when missing: a first creation cut short (power lost
+# during the 128 MB dd) left a file swapon refused on every boot, and on
+# a nearly full card the dd filled it to the last cluster (stability
+# review; v5-alpha 9806c469).
+begin create_swap_rebuilds_an_incomplete_file
+eval "$(extract_fn "$RUNTIME" create_swap | sed "s|/mnt/SDCARD/cachefile|$TMP/cachefile|g")"
+log() { :; }
+swapon() { :; }
+cs_made=0
+dd() { # writing: a file with "Z" (whole) or "z" (cut short); reading: the signature
+    case "$*" in
+        *of=*)
+            cs_made=$((cs_made + 1))
+            for a; do case "$a" in of=*) cs_out=${a#of=} ;; esac; done
+            if [ -n "$CS_FULL" ]; then printf z > "$cs_out"; return 1; fi
+            printf Z > "$cs_out"
+            ;;
+        *skip=4086*)
+            for a; do case "$a" in if=*) cs_in=${a#if=} ;; esac; done
+            grep -q SIG "$cs_in" 2> /dev/null && printf SWAPSPACE2
+            ;;
+    esac
+}
+mkswap() { printf SIG >> "$1"; }
+stat() { grep -q Z "$3" 2> /dev/null && echo 134217728 || echo 4096; }
+printf z > "$TMP/cachefile" # cut short at its first creation
+create_swap
+wait
+check "a file cut short: made again" test "$cs_made" = 1
+check "complete now" test "$(cat "$TMP/cachefile")" = ZSIG
+cs_made=0
+create_swap
+wait
+check "a complete one: left alone" test "$cs_made" = 0
+rm -f "$TMP/cachefile"
+CS_FULL=1
+create_swap
+wait
+check "dd failing (card full): no partial file kept" test ! -e "$TMP/cachefile" -a ! -e "$TMP/cachefile.tmp"
+unset CS_FULL cs_made cs_out cs_in
+unset -f create_swap log swapon dd mkswap stat
+end
+
 # ---- runtime.sh: save_settings (the per-device copy of system.json) ----
 begin save_settings_flushes_before_the_rename
 eval "$(extract_fn "$RUNTIME" read_file_to)"
