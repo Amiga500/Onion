@@ -8198,6 +8198,25 @@ check "each package's box over the shown screen" sh -c 'printf "%s\n" "$1" | gre
 check "the installer's picture kept for --auto_update" sh -c 'printf "%s\n" "$1" | grep -A2 "^                else {" | grep -q "SDL_BlitSurface(surfaceBackground, NULL, screen, NULL);"' _ "$ap_body"
 check "the copy freed" sh -c 'printf "%s\n" "$1" | grep -q "SDL_FreeSurface(shown);"' _ "$ap_body"
 unset ap_body
+# SD Card Doctor: short notices ("LOW BATTERY", "REPORT SAVED", "MOVE
+# BLOCKED"...) and the yes/no questions were in the side panel, much bigger
+# than their text. Now in the box of dialog.h (66 % darker screen, 500 px,
+# radius 16, B / A buttons with a 2 px white outline) over the screen B goes
+# back to; texts, safety lines and keys as before (Amiga500).
+begin sdcarddoctor_notices_in_dialog_box
+SDCD="$ROOT/src/sdcarddoctor/sdcarddoctor.c"
+sdcd_draw=$(sed -n '/^static void draw_screen(Canvas \*c) {/,/^}/p' "$SDCD")
+sdcd_box=$(sed -n '/^static void dialog_box(/,/^}/p' "$SDCD")
+sdcd_btn=$(sed -n '/^static void dlg_button(/,/^}/p' "$SDCD")
+check "draw_screen and the box found" sh -c 'test -n "$1" && test -n "$2" && test -n "$3"' _ "$sdcd_draw" "$sdcd_box" "$sdcd_btn"
+check "the screen 66 % darker, a 500 px box with radius 16" sh -c 'grep -q "^#define DLG_W 500$" "$2" && printf "%s\n" "$1" | grep -qF "cui_mix(c->pixels[y*c->pitch+x],0,0.66f)" && printf "%s\n" "$1" | grep -qF "cui_rrect(CUI(c),bx,by,DLG_W,h,16,CUI_PANEL);"' _ "$sdcd_box" "$SDCD"
+check "buttons with a 2 px white outline" sh -c 'printf "%s\n" "$1" | grep -qF "cui_rrect(cc,x,y,w,h,10,CUI_WHITE);" && printf "%s\n" "$1" | grep -qF "cui_rrect(cc,x+2,y+2,w-4,h-4,8,CUI_PANEL);"' _ "$sdcd_btn"
+check "no side panel for notices and questions any more" sh -c '! grep -q "modal_side" "$1"' _ "$SDCD"
+check "a notice over the screen B goes back to" sh -c 'printf "%s\n" "$1" | grep -qF "draw_under(c,notice_back);" && printf "%s\n" "$1" | grep -qF "dialog_box(c,notice_title,notice_body,NULL,\"BACK\",NULL);"' _ "$sdcd_draw"
+check "each question over its B screen" sh -c 'for u in PAGE_SPEED_MENU PAGE_CLEAN_LIST PAGE_DIAGNOSTICS PAGE_FAT_CHECK_RESULT PAGE_REPAIR_MENU; do printf "%s\n" "$1" | grep -qF "draw_under(c,$u);" || exit 1; done; grep -qF "draw_under(c,PAGE_REPAIR_MENU);" "$2"' _ "$sdcd_draw" "$SDCD"
+check "the safety texts word for word" sh -c 'for t in "CREATE A 32 MB TEMPORARY FILE. TEST WRITE SPEED, FLUSH DATA, VERIFY CONTENTS, THEN REMOVE THE FILE." "WRITE TEST REQUIRES 160 MB FREE AND SAFE BATTERY" "REVIEW THE SELECTED ITEM BEFORE PROCEEDING." "QUARANTINE IS REVERSIBLE - DOES NOT FREE SPACE" "SAVE A SMALL DIAGNOSTIC TEXT REPORT IN APP/SDCARDDOCTOR/REPORTS ON THIS SD CARD?" "OPT IN WRITE - NO AUTOMATIC REPORT SAVING" "READ ONLY FSCK.FAT -N. THIS DOES NOT REPAIR FILES. CHECKING A MOUNTED CARD MAY SHOW FALSE ERRORS AND MAY TAKE TIME." "DO NOT TREAT LIVE RESULTS AS AN OFFLINE REPAIR PLAN" "SAVE THE READ-ONLY FAT CHECK RESULTS IN APP/SDCARDDOCTOR/REPORTS? THIS IS AN OPTIONAL WRITE." "ONLY SAVES AFTER CONFIRMATION - NO REPAIR" "REPAIR ONLY OFFLINE. BACK UP YOUR FILES, UNMOUNT THE CARD ON A COMPUTER, AND RUN FSCK.FAT -N BEFORE MAKING CHANGES." "ON-DEVICE WRITING FSCK IS DISABLED FOR SAFETY"; do grep -qF "$t" "$1" || exit 1; done' _ "$SDCD"
+check "B still goes back where it went" sh -c 'grep -qF "case PAGE_CONFIRM_FILE:page=PAGE_CLEAN_LIST;break;" "$1" && grep -qF "case PAGE_REPORT_CONFIRM:page=PAGE_DIAGNOSTICS;break;" "$1" && grep -qF "case PAGE_FAT_REPORT_CONFIRM:page=PAGE_FAT_CHECK_RESULT;break;" "$1" && grep -qF "case PAGE_SPEED_CONFIRM:case PAGE_SPEED_RESULT:page=PAGE_SPEED_MENU;break;" "$1" && grep -qF "case PAGE_NOTICE:page=notice_back;break;" "$1"' _ "$SDCD"
+unset SDCD sdcd_draw sdcd_box sdcd_btn
 end
 
 # ---- runtime.sh: save_settings (the per-device copy of system.json) ----

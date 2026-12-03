@@ -2514,15 +2514,130 @@ static void info_panel_text(Canvas *c,const char *body,const char *controls,uint
         label(c,446,388,"UP/DOWN: SCROLL",1,MUTED);
     }
 }
-static void modal_side(Canvas *c,const char *title,const char *desc,const char *controls) {
-    panel(c,432,103,190,302);
-    panel_heading(c,432,title);
-    info_panel_text(c,desc,controls,WHITE);
+/* Short notices and yes/no questions in the dialog box of the other RedOnion
+ * screens (theme/render/dialog.h), over the screen B goes back to: that
+ * screen 66 % darker, a 500 px box in the middle as tall as its text,
+ * radius 16, the title in capitals, the message in grey under it, then the
+ * page's safety line, and B / A as buttons with a 2 px white outline. The
+ * side panel was much bigger than these one- or two-line texts. */
+#define DLG_W 500
+#define DLG_PAD 24
+#define DLG_TITLE 24
+#define DLG_TEXT 17
+#define DLG_LINE 24
+#define DLG_NOTE_LINE 21
+#define DLG_MAX_LINES 10
+#define DLG_COLS 256
+static void draw_screen(Canvas *c);
+static int dlg_width(const char *s,int size) {
+    if (cui_font(size)) return cui_text_width(s,size);
+    return (int)strlen(s)*SMALL_ADVANCE;
+}
+/* Text with its capitals centred on cy; the bitmap font without Exo 2. */
+static void dlg_text(Canvas *c,int x,int cy,const char *s,int size,uint32_t color) {
+    if (cui_font(size)) cui_text(CUI(c),x,cy,s,size,color,CUI_LEFT);
+    else label(c,x,cy-6,s,1,color);
+}
+/* The text in lines of at most max_w pixels: at spaces and at '\n', a word
+ * wider than a line (a long file name) cut between two characters. */
+static int dlg_wrap(const char *text,int size,int max_w,char lines[][DLG_COLS],int max_lines) {
+    const char *p=text?text:"";
+    char cur[DLG_COLS],try_[DLG_COLS];
+    int n=0;
+    size_t left=0;
+    cur[0]=0;
+    while (*p && n<max_lines) {
+        const char *w;
+        size_t wl;
+        if (*p=='\n') {snprintf(lines[n++],DLG_COLS,"%s",cur);cur[0]=0;p++;continue;}
+        if (*p==' ') {p++;continue;}
+        w=p;
+        while (*p && *p!=' ' && *p!='\n') p++;
+        wl=(size_t)(p-w);
+        while (wl && n<max_lines) {
+            size_t take;
+            int len=snprintf(try_,sizeof(try_),"%s%s%.*s",cur,cur[0]?" ":"",(int)wl,w);
+            if (len>=0 && len<DLG_COLS-1 && dlg_width(try_,size)<=max_w) {
+                snprintf(cur,sizeof(cur),"%s",try_);break;
+            }
+            if (cur[0]) {snprintf(lines[n++],DLG_COLS,"%s",cur);cur[0]=0;continue;}
+            /* alone and still too wide: as many characters as fit (one at
+             * least, whole UTF-8 sequences) */
+            take=0;
+            while (take<wl) {
+                size_t next=take+1;
+                while (next<wl && ((unsigned char)w[next]&0xC0)==0x80) next++;
+                if (take) {
+                    if (next>=DLG_COLS-1) break;
+                    snprintf(try_,sizeof(try_),"%.*s",(int)next,w);
+                    if (dlg_width(try_,size)>max_w) break;
+                }
+                take=next;
+            }
+            snprintf(lines[n++],DLG_COLS,"%.*s",(int)take,w);
+            w+=take;wl-=take;
+        }
+        left=wl;
+    }
+    if (cur[0] && n<max_lines) snprintf(lines[n++],DLG_COLS,"%s",cur);
+    else if ((cur[0] || *p || left) && n==max_lines) {
+        /* more than fits: the last line ends with "..." */
+        snprintf(try_,sizeof(try_),"%.*s ...",DLG_COLS-8,lines[n-1]);
+        cui_fit(try_,size,max_w,lines[n-1],DLG_COLS);
+    }
+    return n;
+}
+static void dlg_button(Canvas *c,int x,int y,int w,int h,const char *key,const char *word) {
+    CuiCanvas *cc=CUI(c);
+    int cw=28+8+dlg_width(word,20),bx=x+(w-cw)/2,cy=y+h/2;
+    cui_rrect(cc,x,y,w,h,10,CUI_WHITE);
+    cui_rrect(cc,x+2,y+2,w-4,h-4,8,CUI_PANEL);
+    cui_disc(cc,bx+14,cy,14,CUI_ACCENT);
+    dlg_text(c,bx+14-dlg_width(key,18)/2,cy,key,18,CUI_WHITE);
+    dlg_text(c,bx+28+8,cy,word,20,CUI_WHITE);
+}
+/* The page B goes back to, drawn under the box. The box has no text to
+ * scroll: UP/DOWN change nothing on it. */
+static void draw_under(Canvas *c,Page under) {
+    Page self=page;
+    if (under!=self) {page=under;draw_screen(c);page=self;}
+    info_page=self;info_scroll=0;info_row_count=0;
+}
+/* a_word NULL: a notice, B alone (centred). */
+static void dialog_box(Canvas *c,const char *title,const char *text,const char *note,
+                       const char *b_word,const char *a_word) {
+    char lines[DLG_MAX_LINES][DLG_COLS],notes[3][DLG_COLS],up[64],fit[64];
+    int inner=DLG_W-2*DLG_PAD,btn_h=46,n,m,i,x,y,h,bx,by,bw=(inner-12)/2;
+    for (y=0;y<H;y++)
+        for (x=0;x<W;x++) c->pixels[y*c->pitch+x]=cui_mix(c->pixels[y*c->pitch+x],0,0.66f);
+    for (i=0;title[i] && i<(int)sizeof(up)-1;i++)
+        up[i]=(char)((title[i]>='a' && title[i]<='z')?title[i]-32:title[i]);
+    up[i]=0;
+    cui_fit(up,DLG_TITLE,inner,fit,sizeof(fit));
+    n=dlg_wrap(text,DLG_TEXT,inner,lines,DLG_MAX_LINES);
+    m=note?dlg_wrap(note,CUI_HELP_SIZE,inner,notes,3):0;
+    h=DLG_PAD+28+10+n*DLG_LINE+(m?10+m*DLG_NOTE_LINE:0)+22+btn_h+DLG_PAD;
+    bx=(W-DLG_W)/2;by=(H-h)/2;
+    cui_rrect(CUI(c),bx,by,DLG_W,h,16,CUI_PANEL);
+    y=by+DLG_PAD;
+    dlg_text(c,bx+DLG_PAD,y+14,fit,DLG_TITLE,CUI_WHITE);
+    y+=28+10;
+    for (i=0;i<n;i++,y+=DLG_LINE) dlg_text(c,bx+DLG_PAD,y+DLG_LINE/2,lines[i],DLG_TEXT,rgb(200,200,206));
+    if (m) {
+        y+=10;
+        for (i=0;i<m;i++,y+=DLG_NOTE_LINE) dlg_text(c,bx+DLG_PAD,y+DLG_NOTE_LINE/2,notes[i],CUI_HELP_SIZE,CUI_GREY);
+    }
+    y+=22;
+    if (a_word) {
+        dlg_button(c,bx+DLG_PAD,y,bw,btn_h,"B",b_word);
+        dlg_button(c,bx+DLG_PAD+bw+12,y,bw,btn_h,"A",a_word);
+    } else dlg_button(c,bx+(DLG_W-bw)/2,y,bw,btn_h,"B",b_word);
 }
 static void live_fat_check_warning(Canvas *c) {
-    modal_side(c,"LIVE FAT CHECK",
+    draw_under(c,PAGE_REPAIR_MENU);
+    dialog_box(c,"LIVE FAT CHECK",
         "READ ONLY FSCK.FAT -N. THIS DOES NOT REPAIR FILES. CHECKING A MOUNTED CARD MAY SHOW FALSE ERRORS AND MAY TAKE TIME.",
-        "A: START B: CANCEL");
+        "DO NOT TREAT LIVE RESULTS AS AN OFFLINE REPAIR PLAN","CANCEL","START");
 }
 static void fatcheck_result_screen(Canvas *c) {
     int i;
@@ -2702,11 +2817,11 @@ static void draw_screen(Canvas *c) {
         return;
     }
     if (page==PAGE_SPEED_CONFIRM) {
-        left_card_info(c);sd_card(c,251,133);
-        modal_side(c,"CONFIRM WRITE",
+        draw_under(c,PAGE_SPEED_MENU);
+        dialog_box(c,"CONFIRM WRITE",
             "CREATE A 32 MB TEMPORARY FILE. TEST WRITE SPEED, FLUSH DATA, VERIFY CONTENTS, THEN REMOVE THE FILE.",
-            "A: CONFIRM\nB: CANCEL");
-        footer(c,"WRITE TEST REQUIRES 160 MB FREE AND SAFE BATTERY");return;
+            "WRITE TEST REQUIRES 160 MB FREE AND SAFE BATTERY","CANCEL","CONFIRM");
+        return;
     }
     if (page==PAGE_REPAIR_MENU) {
         left_card_info(c);sd_card(c,251,133);repair_side(c);
@@ -2719,26 +2834,26 @@ static void draw_screen(Canvas *c) {
     }
     if (page==PAGE_CONFIRM_FILE) {
         const char *name=candidates_selected<candidates_count ? candidates[candidates_selected].name:"UNKNOWN";
-        left_card_info(c);sd_card(c,251,133);
+        draw_under(c,PAGE_CLEAN_LIST);
         if (candidates_selected<candidates_count && candidates[candidates_selected].directory)
             snprintf(sizebuf,sizeof(sizebuf),"FOLDER");
         else human_size(candidates_selected<candidates_count?candidates[candidates_selected].bytes:0,sizebuf,sizeof(sizebuf));
         snprintf(tmp,sizeof(tmp),"%s: %s. SIZE: %s. REVIEW THE SELECTED ITEM BEFORE PROCEEDING.",
                  restore_list?"RESTORE":"QUARANTINE",name,sizebuf);
-        modal_side(c,restore_list?"CONFIRM RESTORE":"CONFIRM MOVE",tmp,
-                   "A: CONFIRM\nB: CANCEL");
-        footer(c,"QUARANTINE IS REVERSIBLE - DOES NOT FREE SPACE");return;
+        dialog_box(c,restore_list?"CONFIRM RESTORE":"CONFIRM MOVE",tmp,
+                   "QUARANTINE IS REVERSIBLE - DOES NOT FREE SPACE","CANCEL","CONFIRM");
+        return;
     }
     if (page==PAGE_DIAGNOSTICS) {
         left_card_info(c);sd_card(c,251,133);diagnostics_side(c);
         footer(c,"A: SAVE REPORT  UP/DOWN: LIST  B: BACK");return;
     }
     if (page==PAGE_REPORT_CONFIRM) {
-        left_card_info(c);sd_card(c,251,133);
-        modal_side(c,"SAVE REPORT",
+        draw_under(c,PAGE_DIAGNOSTICS);
+        dialog_box(c,"SAVE REPORT",
             "SAVE A SMALL DIAGNOSTIC TEXT REPORT IN APP/SDCARDDOCTOR/REPORTS ON THIS SD CARD?",
-            "A: CONFIRM\nB: CANCEL");
-        footer(c,"OPT IN WRITE - NO AUTOMATIC REPORT SAVING");return;
+            "OPT IN WRITE - NO AUTOMATIC REPORT SAVING","CANCEL","CONFIRM");
+        return;
     }
     if (page==PAGE_CARD_ID) {
         left_card_info(c);sd_card(c,251,133);card_id_side(c);
@@ -2749,31 +2864,31 @@ static void draw_screen(Canvas *c) {
         footer(c,"FAT[1] FLAGS ARE STORED METADATA, NOT LIVE HEALTH STATUS");return;
     }
     if (page==PAGE_FAT_CHECK_WARN) {
-        left_card_info(c);sd_card(c,251,133);
-        live_fat_check_warning(c);
-        footer(c,"DO NOT TREAT LIVE RESULTS AS AN OFFLINE REPAIR PLAN");return;
+        live_fat_check_warning(c);return;
     }
     if (page==PAGE_FAT_CHECK_RESULT) {
         fatcheck_result_screen(c);
         footer(c,"A: SAVE REPORT  UP/DOWN: SCROLL  B: BACK");return;
     }
     if (page==PAGE_FAT_REPORT_CONFIRM) {
-        left_card_info(c);sd_card(c,251,133);
-        modal_side(c,"SAVE FAT REPORT",
+        draw_under(c,PAGE_FAT_CHECK_RESULT);
+        dialog_box(c,"SAVE FAT REPORT",
             "SAVE THE READ-ONLY FAT CHECK RESULTS IN APP/SDCARDDOCTOR/REPORTS? THIS IS AN OPTIONAL WRITE.",
-            "A: CONFIRM\nB: CANCEL");
-        footer(c,"ONLY SAVES AFTER CONFIRMATION - NO REPAIR");return;
+            "ONLY SAVES AFTER CONFIRMATION - NO REPAIR","CANCEL","CONFIRM");
+        return;
     }
     if (page==PAGE_FAT_INFO) {
-        left_card_info(c);sd_card(c,251,133);
-        modal_side(c,"FAT32 REPAIR",
+        draw_under(c,PAGE_REPAIR_MENU);
+        dialog_box(c,"FAT32 REPAIR",
             "REPAIR ONLY OFFLINE. BACK UP YOUR FILES, UNMOUNT THE CARD ON A COMPUTER, AND RUN FSCK.FAT -N BEFORE MAKING CHANGES.",
-            "B: BACK");
-        footer(c,"ON-DEVICE WRITING FSCK IS DISABLED FOR SAFETY");return;
+            "ON-DEVICE WRITING FSCK IS DISABLED FOR SAFETY","BACK",NULL);
+        return;
     }
     if (page==PAGE_NOTICE) {
-        left_card_info(c);sd_card(c,251,133);modal_side(c,notice_title,notice_body,"B: BACK");
-        footer(c,"B: BACK ONE SCREEN");return;
+        /* over the screen B goes back to */
+        draw_under(c,notice_back);
+        dialog_box(c,notice_title,notice_body,NULL,"BACK",NULL);
+        return;
     }
 }
 
