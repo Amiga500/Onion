@@ -8040,6 +8040,46 @@ check "standby: the bar hidden first" sh -c 'printf "%s\n" "$1" | grep -v "^ *//
 unset ds_body se_body
 end
 
+# Sort applist moves every app to App.temp and back in label order, then
+# removed App.temp with rm -rf. An app whose move back failed was deleted:
+# a label with ":" (label and folder were split at the first ":"), or any
+# failing mv. A power cut in the middle left apps in App.temp, gone from
+# the menu (stability review).
+begin app_sorter_never_deletes_an_app
+sed "s|/mnt/SDCARD|$TMP|g" "$ROOT/static/build/.tmp_update/script/app_sorter.sh" > "$TMP/app_sorter.sh"
+mkapp() { mkdir -p "$TMP/$1/$2"; printf '{\n"label":"%s",\n"launch":"launch.sh"\n}\n' "$3" > "$TMP/$1/$2/config.json"; }
+mkapp App Zeta "Zeta"
+mkapp App Colon "RetroArch: Expert"
+mkapp App Alpha "alpha"
+mkapp App.temp Left "Left over"
+mkdir -p "$TMP/App/NoConfig"
+mkdir -p "$TMP/logbin"; cat > "$TMP/logbin/mv" <<MV
+#!/bin/sh
+echo "\$1" >> "$TMP/mv.log"
+exec /bin/mv "\$@"
+MV
+chmod +x "$TMP/logbin/mv"
+(cd "$TMP" && PATH="$TMP/logbin:$PATH" sh "$TMP/app_sorter.sh") > /dev/null 2>&1
+check "an app with : in its label is kept" test -f "$TMP/App/Colon/config.json"
+check "the others are kept" test -f "$TMP/App/Zeta/config.json" -a -f "$TMP/App/Alpha/config.json"
+check "an app left by a cut-short sort comes back" test -f "$TMP/App/Left/config.json"
+check "a folder without config.json is not touched" test -d "$TMP/App/NoConfig"
+check "App.temp is gone" test ! -e "$TMP/App.temp"
+check "no list file left" test ! -e "$TMP/temp_labels.txt"
+check "moved back in label order (FAT lists them in that order)" sh -c 'grep "App.temp/" "$1" | sed "s|.*App.temp/||; s|/*$||" | tr "\n" " " | grep -q "Alpha Left Colon Zeta $"' _ "$TMP/mv.log"
+# an app whose move back fails stays in App.temp, never deleted
+mkapp App Stuck "Stuck"
+mkdir -p "$TMP/nobin"; cat > "$TMP/nobin/mv" <<'MV'
+#!/bin/sh
+case "$1" in *App.temp/Stuck*) exit 1 ;; esac
+exec /bin/mv "$@"
+MV
+chmod +x "$TMP/nobin/mv"
+(cd "$TMP" && PATH="$TMP/nobin:$PATH" sh "$TMP/app_sorter.sh") > /dev/null 2>&1
+check "an app that cannot move back is kept" test -f "$TMP/App.temp/Stuck/config.json" -o -f "$TMP/App/Stuck/config.json"
+unset -f mkapp
+end
+
 # ---- runtime.sh: save_settings (the per-device copy of system.json) ----
 begin save_settings_flushes_before_the_rename
 eval "$(extract_fn "$RUNTIME" read_file_to)"
