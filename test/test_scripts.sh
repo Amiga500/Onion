@@ -8080,6 +8080,18 @@ check "an app that cannot move back is kept" test -f "$TMP/App.temp/Stuck/config
 unset -f mkapp
 end
 
+# Tweaks › Reset… and "Delete all recordings": after A, "Resetting..." and
+# then "Done" were drawn over the confirmation, whose box and buttons showed
+# under them (the screen with the confirmation was copied into the saved
+# background). The saved background is now put back first.
+begin tweaks_reset_messages_over_the_screen_before
+RS="$ROOT/src/tweaks/reset.h"
+cr_body=$(sed -n '/^bool _confirmReset(/,/^}/p' "$RS")
+check "the saved background is taken once, before the question" sh -c 'test "$(printf "%s\n" "$1" | grep -c "SDL_BlitSurface(screen, NULL, background_cache, NULL);")" = 1' _ "$cr_body"
+check "after A it is put back before Resetting..." sh -c 'printf "%s\n" "$1" | grep -B1 "theme_renderDialog(screen, title_str, \"Resetting...\", false);" | grep -q "SDL_BlitSurface(background_cache, NULL, screen, NULL);"' _ "$cr_body"
+unset cr_body
+end
+
 # ---- runtime.sh: save_settings (the per-device copy of system.json) ----
 begin save_settings_flushes_before_the_rename
 eval "$(extract_fn "$RUNTIME" read_file_to)"

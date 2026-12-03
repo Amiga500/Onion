@@ -48,7 +48,11 @@ bool _confirmReset(const char *title_str, const char *message_str)
         sound_change();
 
     if (retval) {
-        SDL_BlitSurface(screen, NULL, background_cache, NULL);
+        // The screen from before the question, then "Resetting...": the
+        // confirmation was copied INTO the cache here, and "Resetting..."
+        // and "Done" were drawn over it, its box and buttons showing under
+        // them (with the boxes fitted to their text since the new dialog).
+        SDL_BlitSurface(background_cache, NULL, screen, NULL);
         theme_renderDialog(screen, title_str, "Resetting...", false);
         SDL_BlitSurface(screen, NULL, video, NULL);
         SDL_Flip(video);
