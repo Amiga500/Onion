@@ -1,0 +1,9 @@
+{
+	"label":	"All games",
+	"icon":	"../../Icons/Default/allgames.png",
+	"iconsel":	"../../Icons/Default/allgames.png",
+	"launch":	"launch.sh",
+	"rompath":	"../../App/AllGames/data",
+	"externalcache":	1,
+	"hide":	1
+}

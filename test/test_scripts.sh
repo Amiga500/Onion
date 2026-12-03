@@ -9790,6 +9790,81 @@ begin infopanel_y_ignored_in_the_dialog
 y_case=$(sed -n '/case SW_BTN_Y:/,/case \|default:/p' "$ROOT/src/infoPanel/infoPanel.c" | sed -n '/if (dialog_mode)/{n;p;q}' | tr -d ' \t')
 check "Y in the box waits for another key (found: ${y_case:-nothing})" test "$y_case" = "continue;"
 end
+# ---- All games: one list of every console's games (Tweaks > Look and feel) ----
+
+if ! command -v sqlite3 > /dev/null 2>&1 || ! command -v jq > /dev/null 2>&1; then
+    skip all_games_list "sqlite3 and jq"
+else
+begin all_games_list
+AG="$ROOT/static/build/.tmp_update/script/all_games.sh"
+SD="$TMP/sd"
+mkdir -p "$SD/Emu/GBA" "$SD/Emu/NDS" "$SD/Emu/VB" "$SD/Roms/GBA/Imgs" "$SD/Roms/NDS" "$SD/Roms/VB/Imgs"
+for c in GBA NDS VB; do
+    printf '{\n\t"label":\t"%s",\n\t"launch":\t"launch.sh",\n\t"rompath":\t"../../Roms/%s"\n}\n' "$c" "$c" > "$SD/Emu/$c/config.json"
+done
+mkcache() { # console, then rows: disp|path|type
+    db="$SD/Roms/$1/$1_cache6.db"
+    rm -f "$db"
+    sqlite3 "$db" "CREATE TABLE $1_roms (id INTEGER PRIMARY KEY, disp TEXT, path TEXT, imgpath TEXT, type INTEGER, ppath TEXT, pinyin TEXT, cpinyin TEXT);"
+    shift
+    for row in "$@"; do
+        sqlite3 "$db" "INSERT INTO $(basename "$(dirname "$db")")_roms (disp, path, imgpath, type, ppath, pinyin, cpinyin) VALUES ('${row%%|*}', '$(echo "$row" | cut -d'|' -f2)', '', $(echo "$row" | cut -d'|' -f3), '.', '', '');"
+    done
+}
+mkcache GBA "Metroid|/mnt/SDCARD/Roms/GBA/Metroid.gba|0" "Zelda|/mnt/SDCARD/Roms/GBA/Zelda.gba|0" \
+    "Hacks|/mnt/SDCARD/Roms/GBA/Hacks|1" "~Refresh roms|/mnt/SDCARD/Roms/GBA/refresh.miyoocmd|0"
+# NDS has games but was never opened (its list is an empty file); VB has none
+touch "$SD/Roms/NDS/Mario.nds" "$SD/Roms/NDS/NDS_cache6.db" "$SD/Roms/GBA/Metroid.gba"
+export ALL_GAMES_TEMPLATE="$ROOT/static/build/.tmp_update/res/all_games"
+run() { ALL_GAMES_SD="$SD" ALL_GAMES_SQLITE=sqlite3 ALL_GAMES_JQ=jq ALL_GAMES_RESULT="$TMP/result" sh "$AG" "$@"; }
+LIST="$SD/App/AllGames/data/data_cache6.db"
+jqt() { jq -e "$@" > /dev/null; }
+games() { sqlite3 "$LIST" "SELECT count(*) FROM data_roms;"; }
+
+check "not in the update package (it would reset the user's choice)" test ! -e "$ROOT/static/build/Emu/AllGames"
+check "template hidden, a Search-style list" jqt '.hide == 1 and .externalcache == 1 and .rompath == "../../App/AllGames/data"' "$ALL_GAMES_TEMPLATE/config.json"
+run off
+check "off before ever on: nothing made" test ! -e "$SD/Emu/AllGames"
+run refresh
+check "refresh before ever on: nothing made" test ! -e "$SD/App/AllGames"
+run on; status=$?
+check "on: entry made from the template" test -x "$SD/Emu/AllGames/launch.sh"
+check "on: done (exit $status)" test "$status" -eq 0
+check "on: the games only, no folder, ~ row or command ($(games))" test "$(games)" = 2
+check "on: each game starts from its own console" test "$(sqlite3 "$LIST" "SELECT path FROM data_roms WHERE disp = 'Metroid';")" = "$SD/Emu/GBA/launch.sh:/mnt/SDCARD/Roms/GBA/Metroid.gba"
+check "on: one flat list" test "$(sqlite3 "$LIST" "SELECT count(*) FROM data_roms WHERE ppath = '.' AND type = 0;")" = 2
+check "on: result has the count, then the console never opened" test "$(tr '\n' ' ' < "$TMP/result")" = "2 NDS "
+check "on: shown (no hide)" jqt 'has("hide") | not' "$SD/Emu/AllGames/config.json"
+check "on: the other keys kept" jqt '.externalcache == 1 and .label == "All games"' "$SD/Emu/AllGames/config.json"
+check "on: no .tmp left" test ! -e "$LIST.tmp"
+
+run off
+check "off: hidden" jqt '.hide == 1' "$SD/Emu/AllGames/config.json"
+check "off: the list stays" test "$(games)" = 2
+mkcache GBA "Metroid|/mnt/SDCARD/Roms/GBA/Metroid.gba|0"
+run refresh
+check "refresh while hidden: list not rebuilt" test "$(games)" = 2
+run on
+check "on again: rebuilt from the consoles' lists ($(games))" test "$(games)" = 1
+mkcache GBA "Metroid|/mnt/SDCARD/Roms/GBA/Metroid.gba|0" "Zelda|/mnt/SDCARD/Roms/GBA/Zelda.gba|0" "Golden Sun|/mnt/SDCARD/Roms/GBA/Golden Sun.gba|0"
+run refresh
+check "refresh while shown: rebuilt ($(games))" test "$(games)" = 3
+
+# A list that cannot be made: the old one stays, the entry is not shown.
+run off
+ALL_GAMES_SD="$SD" ALL_GAMES_SQLITE=false ALL_GAMES_JQ=jq ALL_GAMES_RESULT="$TMP/result" sh "$AG" on; status=$?
+check "sqlite failing: exit 1 ($status)" test "$status" -eq 1
+check "sqlite failing: old list kept" test "$(games)" = 3
+check "sqlite failing: still hidden" jqt '.hide == 1' "$SD/Emu/AllGames/config.json"
+rm -f "$SD/Roms/GBA/GBA_cache6.db"
+run on; status=$?
+check "no console opened yet: exit 2 ($status)" test "$status" -eq 2
+check "no console opened yet: old list kept, entry hidden" sh -c "test \"\$(sqlite3 '$LIST' 'SELECT count(*) FROM data_roms;')\" = 3 && jq -e '.hide == 1' '$SD/Emu/AllGames/config.json' > /dev/null"
+check "no console opened yet: result says 0 and names the consoles to open" test "$(tr '\n' ' ' < "$TMP/result")" = "0 GBA NDS "
+unset -f mkcache run games jqt
+unset ALL_GAMES_TEMPLATE
+end
+fi
 
 echo ""
 echo "========================================"
