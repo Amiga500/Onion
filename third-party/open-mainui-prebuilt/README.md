@@ -1,7 +1,7 @@
 # Open MainUI, prebuilt (test builds only)
 
 `MainUI` here is a binary given by robcodedev before its source is on
-GitHub: **Open MainUI 1.2.0 rc3** (the source in `third-party/open-mainui`
+GitHub: **Open MainUI 1.2.0 rc4** (the source in `third-party/open-mainui`
 is 1.1.1). robcodedev, 1/12/2026: "if it works on your device you may use
 it in public test/beta".
 
@@ -20,5 +20,17 @@ New in 1.2.0, from robcodedev's notes:
   again); OK and CANCEL centred in confirmations; under the SELECT menu,
   confirmations and messages, the footer bar's see-through corners are
   darkened like the rest of the screen.
+
+New in rc4 (robcodedev, 3/12/2026: "You may add it to test/beta builds"):
+
+- Settings rows in a new order: Brightness, Menu sound, Sleep timer,
+  Wi-Fi, Tweaks, Display, Themes, Change language, Shutdown, About device.
+- About device: "OS version" (RedOnion's language files) and Open MainUI's
+  own version.
+- Optional modern dialogs, set by a theme's `config.json` `"dialog"` keys:
+  style, background, titlecolor, textcolor, buttoncolor, buttonbackground,
+  bordercolor, overlayopacity.
+- `"externalcache": 1` in an Emu config.json marks a mixed game list
+  (Search-style database), for an "All games" entry.
 
 Remove this folder to build Open MainUI from source again.
