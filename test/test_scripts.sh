@@ -7963,6 +7963,23 @@ check "deeper files are left alone" test -e "$C/filebrowser/theme/img/logo.tmp.p
 unset -f clean_temp_saves
 end
 
+# ---- reset_list.sh (after importing Ports or ScummVM games) ----
+begin reset_list_makes_no_missing_file
+RESET_LIST="$ROOT/static/build/.tmp_update/script/reset_list.sh"
+mkdir -p "$TMP/appconfigs" "$TMP/tmp" "$TMP/Roms/PORTS"
+sed -e "s|/tmp/state.json|$TMP/tmp/state.json|g" -e "s|/appconfigs/|$TMP/appconfigs/|g" "$RESET_LIST" > "$TMP/reset_list.sh"
+: > "$TMP/Roms/PORTS/PORTS_cache6.db"
+sh "$TMP/reset_list.sh" "$TMP/Roms/PORTS" 2> /dev/null
+check "no romwinidx.json: none made" test ! -e "$TMP/appconfigs/romwinidx.json"
+check "no state.json: none made" test ! -e "$TMP/tmp/state.json"
+check "the list cache is still removed" test ! -e "$TMP/Roms/PORTS/PORTS_cache6.db"
+printf '{\n\t"list":\t[{\n\t\t\t"title":\t1,\n\t\t\t"type":\t1,\n\t\t\t"currpos":\t7,\n\t\t\t"pagestart":\t4,\n\t\t\t"pageend":\t9\n\t\t}]\n}\n' > "$TMP/tmp/state.json"
+printf '{\n\t"other":\t1\n}\n' > "$TMP/appconfigs/romwinidx.json"
+sh "$TMP/reset_list.sh" "$TMP/Roms/PORTS" 2> /dev/null
+check "an existing state.json is still reset" grep -q '"currpos":	0,' "$TMP/tmp/state.json"
+check "an existing romwinidx.json is kept" grep -q '"other":	1' "$TMP/appconfigs/romwinidx.json"
+end
+
 # ---- runtime.sh: save_settings (the per-device copy of system.json) ----
 begin save_settings_flushes_before_the_rename
 eval "$(extract_fn "$RUNTIME" read_file_to)"
