@@ -1,6 +1,7 @@
 #ifndef PACMAN_APPLY_H__
 #define PACMAN_APPLY_H__
 
+#include "theme/render/canvas_ui.h"
 #include "utils/file.h"
 #include "utils/log.h"
 
@@ -18,6 +19,11 @@ void applyAllChanges(bool auto_update)
     if (!surfaceBackground)
         surfaceBackground = IMG_Load("/mnt/SDCARD/.tmp_update/res/waitingBG.png");
     SDL_Surface *surfaceMessage;
+    // From the app: each package's name in the dialog box over the screen
+    // shown (kept here, so a box is not drawn over the one before), not
+    // on a page of its own. The installer's run (--auto_update) keeps the
+    // picture with the name, as the installer's screens before it.
+    SDL_Surface *shown = auto_update ? NULL : SDL_ConvertSurface(screen, screen->format, SDL_SWSURFACE);
 
     for (int nT = 0; nT < tab_count; nT++) {
         const char *data_path = layer_dirs[nT];
@@ -42,12 +48,19 @@ void applyAllChanges(bool auto_update)
 
             if (should_install) {
                 printf_debug("Installing %s...\n", package->name);
-                SDL_BlitSurface(surfaceBackground, NULL, screen, NULL);
+                if (shown) {
+                    SDL_BlitSurface(shown, NULL, screen, NULL);
+                    CuiCanvas c = {(uint32_t *)screen->pixels, screen->pitch / 4};
+                    cui_noticeBox(&c, "Installing", package->name);
+                }
+                else {
+                    SDL_BlitSurface(surfaceBackground, NULL, screen, NULL);
 
-                surfaceMessage = TTF_RenderUTF8_Blended(
-                    font35, package->name, color_white);
-                SDL_BlitSurface(surfaceMessage, NULL, screen, &rectMessage);
-                SDL_FreeSurface(surfaceMessage);
+                    surfaceMessage = TTF_RenderUTF8_Blended(
+                        font35, package->name, color_white);
+                    SDL_BlitSurface(surfaceMessage, NULL, screen, &rectMessage);
+                    SDL_FreeSurface(surfaceMessage);
+                }
 
                 SDL_BlitSurface(screen, NULL, video, NULL);
                 SDL_Flip(video);
@@ -69,6 +82,9 @@ void applyAllChanges(bool auto_update)
             }
         }
     }
+
+    if (shown)
+        SDL_FreeSurface(shown);
 }
 
 #endif // PACMAN_APPLY_H__
