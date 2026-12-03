@@ -9781,6 +9781,16 @@ unset native
 unset -f menu_fn ui_busy ui_busy_end cm_clean cm_shellect clear press_a Menu_Main Consoles_List Clean_Media Scrape_All_Consoles infoPanel
 end
 
+# ---- infoPanel: Y does nothing in the dialog box (it answered OK) ----
+
+begin infopanel_y_ignored_in_the_dialog
+# In the box Y has no header or footer to hide. "break" left the switch with
+# navigation_pressed still true: the question closed with exit code 0, as A,
+# and Netplay's "join?" went on (Fable review). "continue" waits for a key.
+y_case=$(sed -n '/case SW_BTN_Y:/,/case \|default:/p' "$ROOT/src/infoPanel/infoPanel.c" | sed -n '/if (dialog_mode)/{n;p;q}' | tr -d ' \t')
+check "Y in the box waits for another key (found: ${y_case:-nothing})" test "$y_case" = "continue;"
+end
+
 echo ""
 echo "========================================"
 echo "  Tests: $tests | Assertions: $asserts | Failures: $fails | Skipped blocks: $skipped"

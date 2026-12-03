@@ -387,9 +387,10 @@ int main(int argc, char *argv[])
                     continue;
                     break;
                 case SW_BTN_Y:
-                    // the dialog has no header or footer to hide
+                    // the dialog has no header or footer to hide; not
+                    // "break": it answered as A (exit code 0)
                     if (dialog_mode)
-                        break;
+                        continue;
                     g_show_theme_controls = !g_show_theme_controls;
                     drawBackground();
 
