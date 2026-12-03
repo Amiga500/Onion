@@ -5,5 +5,6 @@
 	"launch":	"launch.sh",
 	"rompath":	"../../App/AllGames/data",
 	"externalcache":	1,
-	"hide":	1
+	"hide":	1,
+	"order":	20
 }

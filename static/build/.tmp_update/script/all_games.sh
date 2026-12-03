@@ -5,8 +5,8 @@
 # each row is "<console's launch.sh>:<rom>", so a game starts, shows its
 # pictures and is saved in Favorites and Recents as from its own console.
 #
-#   all_games.sh on       build the list, then show the entry (made from
-#                         res/all_games the first time)
+#   all_games.sh on       show the entry (made from res/all_games the first
+#                         time); the list is built only when there is none
 #   all_games.sh off      hide the entry ("hide": 1), the list stays
 #   all_games.sh refresh  build the list again, only when the entry is shown
 #
@@ -15,6 +15,8 @@
 #
 # The list is made from the consoles' own lists (<rom folder>/<name>_cache6.db),
 # which Open MainUI writes when a console is opened: no ROM folder is scanned.
+# Consoles hidden with "hide" are left out, as Search will (robcodedev's plan
+# for Manage consoles).
 # A console never opened has none yet and is left out; its name is written
 # to the result file, for Tweaks to say so. The new list is written to a .tmp
 # file and moved over the old one only when complete.
@@ -41,12 +43,18 @@ is_external() { # file
     grep -q '"externalcache"[[:space:]]*:[[:space:]]*[1-9]' "$1"
 }
 
+# 0 when config.json says "hide": 1 or true (0, false or no "hide": shown).
+is_hidden() { # file
+    grep -q '"hide"[[:space:]]*:[[:space:]]*\(true\|[1-9]\)' "$1"
+}
+
 # SQL for one console's games, or nothing when it has no list yet (its name
 # then goes to the "left out" file). Folders, ~ entries (Onion's shortcuts and
 # commands) and .miyoocmd rows are not games.
 console_sql() { # config.json, left-out file
     emu=${1%/config.json}
     is_external "$1" && return 0
+    is_hidden "$1" && return 0
     rompath=$(config_value rompath "$1")
     launch=$(config_value launch "$1")
     [ -n "$rompath" ] && [ -n "$launch" ] || return 0
@@ -103,23 +111,25 @@ build_list() {
     mv -f "$tmp" "$DB" && sync
 }
 
-# "hide": 1 in Emu/AllGames/config.json, or no "hide": Open MainUI shows the
-# entry only without it.
+# "hide": 1 or 0 in Emu/AllGames/config.json; the other keys are kept.
 set_hidden() { # 1 hide, 0 show
     [ -f "$CONFIG" ] || return 1
-    if [ "$1" = 1 ]; then
-        filter='. + {hide: 1}'
-    else
-        filter='del(.hide)'
-    fi
-    "$JQ" "$filter" "$CONFIG" > "$CONFIG.tmp" && [ -s "$CONFIG.tmp" ] &&
+    "$JQ" ".hide = $1" "$CONFIG" > "$CONFIG.tmp" && [ -s "$CONFIG.tmp" ] &&
         mv -f "$CONFIG.tmp" "$CONFIG" && sync && return 0
     rm -f "$CONFIG.tmp"
     return 1
 }
 
 is_shown() {
-    [ -f "$CONFIG" ] && ! grep -q '"hide"[[:space:]]*:[[:space:]]*[1-9]' "$CONFIG"
+    [ -f "$CONFIG" ] && ! is_hidden "$CONFIG"
+}
+
+# The result file for a list already there: its count, no console named.
+list_count() {
+    # sqlite3 would make an empty file where there is none
+    [ -s "$DB" ] || return 1
+    count=$("$SQL" "$DB" "SELECT count(*) FROM data_roms;" 2> /dev/null) &&
+        [ -n "$count" ] && [ "$count" -gt 0 ] && echo "$count" > "$RESULT"
 }
 
 all_games_main() {
@@ -131,7 +141,8 @@ all_games_main() {
                     cp "$TEMPLATE/config.json" "$CONFIG.tmp" &&
                     mv -f "$CONFIG.tmp" "$CONFIG" || return 1
             fi
-            build_list || return $?
+            # shown again: the list already made is used as it is
+            list_count || build_list || return $?
             set_hidden 0
             ;;
         off)
