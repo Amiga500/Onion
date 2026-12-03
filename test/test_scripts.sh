@@ -9238,6 +9238,15 @@ check "the OK word white, as Cancel's" sh -c '! grep -q "255, 143, 143" "$1" && 
 unset dlg_body
 end
 
+# The recording dot was 24 px and showed in every video (zazzagone): 15 px
+# now, its centre at the height of the footer's B circle, where the big
+# one was across. The screenshot's white dot goes in the same place.
+begin recording_dot_smaller
+REC="$ROOT/static/build/.tmp_update/script/screen_recorder.sh"
+check "the recording dot at 155,442" sh -c "sed -n '/^show_indicator() {/,/^}/p' '$REC' | grep -q 'imgpop 10000 0 \$rec_icon 155 442 '"
+check "rec.png is 15x15" sh -c 'python3 -c "import struct,sys; d=open(sys.argv[1],\"rb\").read(24); sys.exit(0 if struct.unpack(\">II\", d[16:24])==(15,15) else 1)" "$1"' _ "$ROOT/static/build/.tmp_update/res/rec.png"
+end
+
 # Standby on the charger: the power-off waited while battery_isCharging(),
 # and on the Mini Plus and Flip axp_test says charging (3) even with the
 # battery full (Mini Plus measured, 79 % to 100 %): left in standby on the

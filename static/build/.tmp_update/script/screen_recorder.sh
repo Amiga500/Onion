@@ -167,7 +167,7 @@ pulse_display() {
 }
 
 show_indicator() {
-    imgpop 10000 0 $rec_icon 150 435 >/dev/null 2>&1 &
+    imgpop 10000 0 $rec_icon 155 442 >/dev/null 2>&1 &
 }
 
 ffmpeg_running() {
