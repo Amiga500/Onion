@@ -8027,6 +8027,19 @@ GSC="$ROOT/src/gameSwitcher/gameSwitcher.c"
 check "the time owed is capped right after it is added" sh -c 'grep -A6 "appState.acc_ticks += ticks - appState.last_ticks;" "$1" | grep -A1 "if (appState.acc_ticks > 10 \* appState.time_step)" | grep -q "appState.acc_ticks = appState.time_step;"' _ "$GSC"
 end
 
+# POWER with the volume or brightness bar on screen: the bar went into the
+# screenshot taken before the power-off, and its thread went on drawing on
+# the framebuffer while the screen went off for standby (stability review;
+# v5-alpha ba86c834).
+begin osd_bar_hidden_before_standby_and_shutdown
+KM="$ROOT/src/keymon/keymon.c"
+ds_body=$(sed -n '/^void deepsleep(void)/,/^}/p' "$KM")
+se_body=$(sed -n '/^void suspend_exec(int timeout)/,/^}/p' "$KM")
+check "power-off: the bar hidden before the pulse and the screenshot" sh -c 'printf "%s\n" "$1" | grep -A1 "^    osd_hideBar();$" | grep -q "^    short_pulse();$"' _ "$ds_body"
+check "standby: the bar hidden first" sh -c 'printf "%s\n" "$1" | grep -v "^ *//" | sed -n 3p | grep -q "^    osd_hideBar();$"' _ "$se_body"
+unset ds_body se_body
+end
+
 # ---- runtime.sh: save_settings (the per-device copy of system.json) ----
 begin save_settings_flushes_before_the_rename
 eval "$(extract_fn "$RUNTIME" read_file_to)"

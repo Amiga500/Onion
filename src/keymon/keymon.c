@@ -551,6 +551,9 @@ void deepsleep(void)
         return;
     }
 
+    // Not in the screenshot taken below, nor over the shutdown screen
+    // (v5-alpha ba86c834, stability review).
+    osd_hideBar();
     short_pulse();
     set_system_shutdown();
 
@@ -645,6 +648,9 @@ static bool standby_game_without_autosave(void)
 //
 void suspend_exec(int timeout)
 {
+    // Its thread draws on the framebuffer: not while the screen goes off
+    // (v5-alpha ba86c834, stability review).
+    osd_hideBar();
     keyinput_disable();
 
     // Kids Mode: black the backlight before anything is stopped, and keep
