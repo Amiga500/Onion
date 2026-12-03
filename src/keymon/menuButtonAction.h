@@ -245,11 +245,16 @@ static void _saveAndQuitRetroArch(bool quickSwitch)
 #define GS_OVERLAY_START_CMD                                         \
     "(i=0; while pidof gameSwitcher >/dev/null && [ $i -lt 60 ]; do " \
     "usleep 50000; i=$((i+1)); done; "                               \
-    "gameSwitcher --overlay && touch /tmp/state_changed) &"
+    "gameSwitcher --overlay; touch /tmp/state_changed) &"
 
 void action_RA_gameSwitcher(void)
 {
-    if (exists("/mnt/SDCARD/.tmp_update/.runGameSwitcher"))
+    // The flag alone is not enough: one left by a GameSwitcher that ended
+    // badly (crash, out of memory) made every later MENU do nothing, the
+    // game paused, until it was closed. Without a GameSwitcher running it
+    // is set again below and a new one resumes the game.
+    if (exists("/mnt/SDCARD/.tmp_update/.runGameSwitcher") &&
+        process_searchpid("gameSwitcher") != 0)
         return;
     set_gameSwitcher();
     retroarch_pause();

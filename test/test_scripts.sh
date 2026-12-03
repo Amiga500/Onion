@@ -9208,6 +9208,20 @@ unset -f run_gs_cmd
 unset resume_body flag_line unpause_line gs_cmd
 end
 
+# The GameSwitcher over a game ending badly (crash, out of memory): its
+# .runGameSwitcher stayed on the card and RetroArch stayed paused, and every
+# later MENU returned at once: the game frozen, MENU dead (stability review;
+# v5-alpha ba86c834). The flag counts only with a GameSwitcher running, and
+# state_changed is touched however it ended.
+begin gameswitcher_flag_left_by_a_crash
+KEYMON_MENU="$ROOT/src/keymon/menuButtonAction.h"
+gs_body=$(sed -n '/^void action_RA_gameSwitcher(void)/,/^}/p' "$KEYMON_MENU")
+check "the flag alone no longer stops MENU" sh -c 'printf "%s\n" "$1" | grep -A1 "exists(\"/mnt/SDCARD/.tmp_update/.runGameSwitcher\") &&" | grep -q "process_searchpid(\"gameSwitcher\") != 0)"' _ "$gs_body"
+gs_cmd=$(sed -n '/^#define GS_OVERLAY_START_CMD/,/&"$/p' "$KEYMON_MENU" | grep -o '"[^"]*"' | sed 's/^"//; s/"$//' | tr -d '\n')
+check "state_changed touched however it ended" sh -c 'case "$1" in *"gameSwitcher --overlay; touch /tmp/state_changed) &") exit 0 ;; esac; exit 1' _ "$gs_cmd"
+unset gs_body gs_cmd
+end
+
 # Standby on the charger: the power-off waited while battery_isCharging(),
 # and on the Mini Plus and Flip axp_test says charging (3) even with the
 # battery full (Mini Plus measured, 79 % to 100 %): left in standby on the
