@@ -28,8 +28,16 @@ TEST(a_plain_message_uses_the_dialog)
 {
     ASSERT_TRUE(infoPanel_useDialog("Game core (.zip)", "Not available for this game\\n(.zip files)", false));
     ASSERT_TRUE(infoPanel_useDialog(NULL, "Script not found", false));
-    // a titled message that stays up (Ports "Scanning...") too
-    ASSERT_TRUE(infoPanel_useDialog("Ports Import", "Scanning...", true));
+}
+
+TEST(a_message_that_stays_up_keeps_its_page)
+{
+    // Netplay and the Scraper show status after status with --persistent,
+    // each infoPanel over the last one's screen: in the box the screen got
+    // darker each time and the wider boxes before stayed around it.
+    ASSERT_FALSE(infoPanel_useDialog("Netplay", "Connecting to the host...", true));
+    ASSERT_FALSE(infoPanel_useDialog("Scraper", "Deleting...", true));
+    ASSERT_FALSE(infoPanel_useDialog("Ports Import", "Scanning...", true));
 }
 
 TEST(the_loading_screen_option_keeps_its_page)
@@ -87,6 +95,7 @@ int main(void)
     printf("\n=== infoPanel messages in the dialog box ===\n\n");
     RUN_TEST(line_count_counts_both_kinds_of_break);
     RUN_TEST(a_plain_message_uses_the_dialog);
+    RUN_TEST(a_message_that_stays_up_keeps_its_page);
     RUN_TEST(the_loading_screen_option_keeps_its_page);
     RUN_TEST(long_messages_keep_the_page);
     RUN_TEST(no_message_no_dialog);

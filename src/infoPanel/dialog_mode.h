@@ -35,16 +35,19 @@ static inline int infoPanel_lineCount(const char *message)
 }
 
 // The dialog box is used for a message that is not:
-// - the Loading/saving screen "Message only" (a message with no title,
-//   --persistent: the theme's full panel is that option's look);
+// - --persistent: the Loading/saving screen "Message only" (the theme's
+//   full panel is that option's look), and the status lines Netplay and
+//   the Scraper show one after the other: each infoPanel starts from the
+//   screen the last one left, so in the box the screen got darker each
+//   time and the wider boxes before stayed around it (Fable review);
 // - longer than INFOPANEL_DIALOG_MAX_LINES lines.
 // Pictures, the card and --romscreen are decided before this.
 static inline bool infoPanel_useDialog(const char *title, const char *message, bool persistent)
 {
+    (void)title;
     if (message == NULL || message[0] == '\0')
         return false;
-    bool has_title = title != NULL && title[0] != '\0';
-    if (persistent && !has_title)
+    if (persistent)
         return false;
     return infoPanel_lineCount(message) <= INFOPANEL_DIALOG_MAX_LINES;
 }
