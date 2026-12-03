@@ -357,13 +357,18 @@ static void drawThemes(SDL_Surface *screen, SDL_Surface *preview, int page, int 
     }
 }
 
-/* Loading and installing: the header and one line. */
-static void drawThemesMessage(SDL_Surface *video, SDL_Surface *screen, const char *message)
+/* Loading and installing: the standard dialog box over the screen shown
+ * (the theme's details when installing), not a page with one line of big
+ * text. At the start nothing is shown yet: the empty page with the header
+ * goes under it. */
+static void drawThemesMessage(SDL_Surface *video, SDL_Surface *screen, const char *message, bool over_screen)
 {
     CuiCanvas c = {(uint32_t *)screen->pixels, screen->pitch / 4};
-    cui_rect(&c, 0, 0, CUI_W, CUI_H, CUI_BG);
-    cui_header(&c, "palette", "Themes", "Working", cui_batteryLevel());
-    cui_text(&c, 320, 240, message, 22, CUI_GREY, CUI_CENTER);
+    if (!over_screen) {
+        cui_rect(&c, 0, 0, CUI_W, CUI_H, CUI_BG);
+        cui_header(&c, "palette", "Themes", "Working", cui_batteryLevel());
+    }
+    cui_noticeBox(&c, "Themes", message);
     SDL_BlitSurface(screen, NULL, video, NULL);
     SDL_Flip(video);
 }
@@ -407,7 +412,7 @@ int main(int argc, char *argv[])
 
     int levelPage = 0;
 
-    drawThemesMessage(video, screen, "Loading themes...");
+    drawThemesMessage(video, screen, "Loading themes...", false);
 
     char themes[NUMBER_OF_THEMES][STR_MAX];
     int installed_page = 0;
@@ -469,7 +474,7 @@ int main(int argc, char *argv[])
 
         if (keystate[SW_BTN_A]) {
             if (levelPage == 1) {
-                drawThemesMessage(video, screen, "Installing the theme...");
+                drawThemesMessage(video, screen, "Installing the theme...", true);
 
                 // Install theme
                 installTheme(theme.path, apply_icons);

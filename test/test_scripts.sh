@@ -8166,6 +8166,22 @@ check "the title in capitals" sh -c "$CB | grep -q \"title\[n\] - 32\""
 check "the message cut into lines, light grey" sh -c "$CB | grep -q 'cui_wrap(text, size, inner_w, lines, 5)' && $CB | grep -q 'CUI_RGB(200, 200, 206)'"
 check "both buttons with a 2 px white outline, no red" sh -c "$CB | grep -q 'cui_rrect(c, x + 2, y + 2, btn_w - 4, btn_h - 4, 8, CUI_PANEL);' && ! $CB | grep -q 'CUI_BAD\|CUI_TRACK'"
 check "progressUI asks with the same box" sh -c "grep -q 'cui_confirmBox(c, \"Stop now?\", \"What is done so far is kept.\", \"CONTINUE\", \"STOP\");' '$PU' && ! grep -q 'STOP NOW?' '$PU'"
+# Themes' "Loading themes..." and "Installing the theme..." were one line
+# of big text on a whole page; they are in the dialog box now (no buttons),
+# over the theme's details when installing (cui_noticeBox, canvas_ui.h).
+begin themes_messages_in_the_dialog
+TS="$ROOT/src/themeSwitcher/themeSwitcher.c"
+CU="$ROOT/src/common/theme/render/canvas_ui.h"
+nb_body=$(sed -n '/^static inline void cui_noticeBox(/,/^}/p' "$CU")
+check "the notice box: 66 % backdrop" sh -c 'printf "%s\n" "$1" | grep -q "cui_mix(c->px\[y \* c->pitch + x\], 0, 170 / 255.0f)"' _ "$nb_body"
+check "the notice box: 500 px, radius 16, panel colour, centred" sh -c 'printf "%s\n" "$1" | grep -q "bw = 500" && printf "%s\n" "$1" | grep -q "cui_rrect(c, bx, by, bw, bh, 16, CUI_PANEL);" && printf "%s\n" "$1" | grep -q "bx = (CUI_W - bw) / 2, by = (CUI_H - bh) / 2;"' _ "$nb_body"
+check "the notice box: title in capitals, message grey" sh -c 'printf "%s\n" "$1" | grep -q "title\[n\] - 32" && printf "%s\n" "$1" | grep -q "CUI_RGB(200, 200, 206)"' _ "$nb_body"
+tm_body=$(sed -n '/^static void drawThemesMessage(/,/^}/p' "$TS")
+check "the message in the box" sh -c 'printf "%s\n" "$1" | grep -q "cui_noticeBox(&c, \"Themes\", message);"' _ "$tm_body"
+check "no line of big text left" sh -c '! printf "%s\n" "$1" | grep -q "cui_text(&c, 320, 240, message, 22"' _ "$tm_body"
+check "Loading themes... on the empty page" grep -q 'drawThemesMessage(video, screen, "Loading themes...", false);' "$TS"
+check "Installing the theme... over the details" grep -q 'drawThemesMessage(video, screen, "Installing the theme...", true);' "$TS"
+unset nb_body tm_body
 end
 
 # ---- runtime.sh: save_settings (the per-device copy of system.json) ----
