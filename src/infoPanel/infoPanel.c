@@ -4,6 +4,7 @@
 
 #include "appstate.h"
 #include "card.h"
+#include "dialog_mode.h"
 #include "imagesBrowser.h"
 #include "imagesCache.h"
 #include "system/battery.h"
@@ -231,7 +232,34 @@ int main(int argc, char *argv[])
     signal(SIGINT, sigHandler);
     signal(SIGTERM, sigHandler);
 
+    // A plain message in the dialog box, over the screen shown now (read
+    // before init(), which pans back to page 0): dialog_mode.h.
+    bool dialog_mode = !card && image_path[0] == '\0' && images_json_path[0] == '\0' &&
+                       images_dir_path[0] == '\0' && !show_romscreen &&
+                       infoPanel_useDialog(title_str, message_str, is_persistent);
+    int shown_w = 0, shown_h = 0;
+    uint32_t *shown_page = dialog_mode ? infoPanel_captureShownPage(&shown_w, &shown_h) : NULL;
+
     init(INIT_ALL);
+
+    SDL_Surface *dialog_bg = NULL;
+    if (dialog_mode) {
+        no_footer = true;
+        infoPanel_unescapeNewlines(message_str);
+        if (shown_page != NULL && shown_w == g_display.width && shown_h == g_display.height &&
+            !infoPanel_allBlack(shown_page, (size_t)shown_w * (size_t)shown_h)) {
+            dialog_bg = SDL_CreateRGBSurface(SDL_SWSURFACE, shown_w, shown_h, 32,
+                                             0x00FF0000, 0x0000FF00, 0x000000FF, 0);
+            if (dialog_bg != NULL) {
+                SDL_LockSurface(dialog_bg);
+                for (int y = 0; y < shown_h; y++)
+                    memcpy((uint8_t *)dialog_bg->pixels + (size_t)y * (size_t)dialog_bg->pitch,
+                           shown_page + (size_t)y * (size_t)shown_w, (size_t)shown_w * sizeof(uint32_t));
+                SDL_UnlockSurface(dialog_bg);
+            }
+        }
+    }
+    free(shown_page);
 
     settings_load();
     lang_load();
@@ -359,6 +387,9 @@ int main(int argc, char *argv[])
                     continue;
                     break;
                 case SW_BTN_Y:
+                    // the dialog has no header or footer to hide
+                    if (dialog_mode)
+                        break;
                     g_show_theme_controls = !g_show_theme_controls;
                     drawBackground();
 
@@ -419,7 +450,7 @@ int main(int argc, char *argv[])
             battery_changed = true;
 
             if (strlen(message_str) > 0 && !romscreen) {
-                SDL_BlitSurface(theme_background(), NULL, screen, NULL);
+                SDL_BlitSurface(dialog_bg ? dialog_bg : theme_background(), NULL, screen, NULL);
             }
         }
 
@@ -427,13 +458,18 @@ int main(int argc, char *argv[])
             break;
 
         if (acc_ticks >= time_step) {
-            if (g_show_theme_controls && battery_hasChanged(ticks, &battery_percentage))
+            // No battery in the dialog (each redraw would darken it again)
+            if (g_show_theme_controls && !dialog_mode && battery_hasChanged(ticks, &battery_percentage))
                 battery_changed = true;
 
             if (all_changed || header_changed || footer_changed || battery_changed) {
                 if (g_show_theme_controls) {
                     if (header_changed || battery_changed) {
-                        if (strlen(message_str) > 0) {
+                        if (dialog_mode) {
+                            // waiting for A (OK) or B (Cancel): its two buttons
+                            theme_renderDialog(screen, title_str[0] ? title_str : NULL, message_str, wait_confirm);
+                        }
+                        else if (strlen(message_str) > 0) {
                             theme_renderInfoPanel(screen, title_str, message_str, show_romscreen);
                         }
                         else if (g_images_titles) {
@@ -485,7 +521,7 @@ int main(int argc, char *argv[])
                     if (footer_changed && !info_panel_mode && g_images_paths_count > 1)
                         theme_renderFooterStatus(screen, g_image_index + 1, g_images_paths_count);
 
-                    if ((header_changed || battery_changed) && !show_romscreen)
+                    if ((header_changed || battery_changed) && !show_romscreen && !dialog_mode)
                         theme_renderHeaderBattery(screen, battery_percentage);
 
                     if (header_changed || footer_changed || battery_changed) {
@@ -541,6 +577,8 @@ int main(int argc, char *argv[])
     theme_renderStandardHint_cleanup();
     theme_renderDialog_cleanup();
     resources_free();
+    if (dialog_bg != NULL)
+        SDL_FreeSurface(dialog_bg);
 
 #ifndef PLATFORM_MIYOOMINI
     msleep(200); // to clear SDL input on quit

@@ -8100,6 +8100,16 @@ check "no 640x480 saved background left in Tweaks" sh -c '! grep -n "SDL_CreateR
 check "the screen's size instead" sh -c 'test "$(cat "$1"/reset.h "$1"/tools.h "$1"/icons.h | grep -c "SDL_CreateRGBSurface(SDL_HWSURFACE, g_display.width, g_display.height, 32, 0, 0, 0, 0);")" = 3' _ "$ROOT/src/tweaks"
 end
 
+# infoPanel's plain messages were one line on a whole page with a header
+# and a footer; they are now in the dialog box of the other confirmations,
+# over the screen that was shown (dialog_mode.h, test_infopanel_dialog.c).
+begin infopanel_plain_messages_in_the_dialog
+check "the dialog decision used" grep -q "infoPanel_useDialog(title_str, message_str, is_persistent)" "$ROOT/src/infoPanel/infoPanel.c"
+check "the shown screen read before init()" sh -c 'grep -n "infoPanel_captureShownPage\|^    init(INIT_ALL);" "$1" | head -2 | tail -1 | grep -q "init(INIT_ALL)"' _ "$ROOT/src/infoPanel/infoPanel.c"
+check "drawn as a dialog, with buttons only when waiting" grep -q "theme_renderDialog(screen, title_str\[0\] ? title_str : NULL, message_str, wait_confirm);" "$ROOT/src/infoPanel/infoPanel.c"
+check "exit codes kept (B/MENU 255, A 0)" grep -q "return canceled ? 255 : EXIT_SUCCESS;" "$ROOT/src/infoPanel/infoPanel.c"
+end
+
 # ---- runtime.sh: save_settings (the per-device copy of system.json) ----
 begin save_settings_flushes_before_the_rename
 eval "$(extract_fn "$RUNTIME" read_file_to)"
