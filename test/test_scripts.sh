@@ -2172,10 +2172,12 @@ begin boot_removes_interrupted_save_temporaries
 # The first command of load_settings, run on a card with leftovers
 mkdir -p "$TMP/sd/.tmp_update/config"
 touch "$TMP/sd/system.json.tmp.123.1" "$TMP/sd/.tmp_update/config/display.tmp.9.2" "$TMP/sd/system.json" "$TMP/sd/.tmp_update/config/.showRecents"
-eval "$(sed -n '/^load_settings() {/,/^}/p' "$RUNTIME" | grep -m 1 '^    rm -f ' | sed "s#/mnt/SDCARD#$TMP/sd#g")"
+eval "$(extract_fn "$RUNTIME" clean_temp_saves)"
+clean_temp_saves "$TMP/sd"
+unset -f clean_temp_saves
 check "load_settings removes system.json and config temporaries" test ! -e "$TMP/sd/system.json.tmp.123.1" -a ! -e "$TMP/sd/.tmp_update/config/display.tmp.9.2"
 check "and nothing else" test -e "$TMP/sd/system.json" -a -e "$TMP/sd/.tmp_update/config/.showRecents"
-check "it is load_settings' first command" sh -c "sed -n '/^load_settings() {/,/^}/p' \"$RUNTIME\" | grep -v '^[[:space:]]*#' | sed -n 2p | grep -q '^    rm -f /mnt/SDCARD/system.json.tmp'"
+check "it is load_settings' first command" sh -c "sed -n '/^load_settings() {/,/^}/p' \"$RUNTIME\" | grep -v '^[[:space:]]*#' | sed -n 2p | grep -q '^    clean_temp_saves /mnt/SDCARD$'"
 check "before batmon or keymon can save" sh -c "grep -n '^    init_system\|^    batmon &' \"$RUNTIME\" | head -1 | grep -q init_system"
 end
 
@@ -7940,6 +7942,25 @@ check "a script reading its input does not stop the others" test "$(sort "$TMP/r
 run_scripts_in "$TMP/none"
 check "a missing folder: nothing run, no error" test "$(wc -l < "$TMP/ran")" -eq 3
 unset -f run_scripts_in
+end
+
+# ---- runtime.sh: temporary copies of settings saves, removed at boot ----
+begin clean_temp_saves_looks_in_config_folders
+eval "$(extract_fn "$RUNTIME" clean_temp_saves)"
+C="$TMP/.tmp_update/config"
+mkdir -p "$C/battery" "$C/startup" "$C/filebrowser/theme/img"
+: > "$TMP/system.json"; : > "$TMP/system.json.tmp.123.0"
+: > "$C/keymap.json"; : > "$C/keymap.json.tmp.45.1"
+: > "$C/battery/warnAt"; : > "$C/battery/warnAt.tmp.45.2"
+: > "$C/startup/tab.tmp.9.0"
+: > "$C/filebrowser/theme/img/logo.tmp.png"
+clean_temp_saves "$TMP"
+check "system.json's is removed" test ! -e "$TMP/system.json.tmp.123.0"
+check "config's is removed" test ! -e "$C/keymap.json.tmp.45.1"
+check "those in config's folders too" sh -c "! ls '$C'/battery/*.tmp.* '$C'/startup/*.tmp.* 2> /dev/null | grep -q ."
+check "the settings stay" test -e "$TMP/system.json" -a -e "$C/keymap.json" -a -e "$C/battery/warnAt"
+check "deeper files are left alone" test -e "$C/filebrowser/theme/img/logo.tmp.png"
+unset -f clean_temp_saves
 end
 
 # ---- runtime.sh: save_settings (the per-device copy of system.json) ----
