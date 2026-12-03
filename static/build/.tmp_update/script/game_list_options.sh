@@ -589,6 +589,9 @@ change_core() {
 
                 echo "$entry" >> $single_ext_cache_path
             done < $ext_cache_path
+            # No core for this format: an empty list, kept like the others,
+            # or the 110 cores were read again each time (4-5 s of black).
+            [ -f "$single_ext_cache_path" ] || : > "$single_ext_cache_path"
         fi
 
         if [ "$default_core" == "" ]; then

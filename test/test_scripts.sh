@@ -8117,6 +8117,13 @@ check "the new text" grep -qF 'infoPanel --title "Game core" --message "No core 
 check "the old text gone" sh -c '! grep -q "Not available for this game" "$1"' _ "$ROOT/static/build/.tmp_update/script/game_list_options.sh"
 end
 
+# Game core on a format no core takes read the 110 cores again each time
+# (4-5 s of black screen): nothing was saved for it. An empty list is.
+begin game_core_no_core_list_saved
+check "an empty list kept when no core matches" grep -q '\[ -f "\$single_ext_cache_path" \] || : > "\$single_ext_cache_path"' "$ROOT/static/build/.tmp_update/script/game_list_options.sh"
+check "after the loop that fills it" sh -c 'grep -A3 "done < \$ext_cache_path" "$1" | grep -q ": > \"\$single_ext_cache_path\""' _ "$ROOT/static/build/.tmp_update/script/game_list_options.sh"
+end
+
 # ---- runtime.sh: save_settings (the per-device copy of system.json) ----
 begin save_settings_flushes_before_the_rename
 eval "$(extract_fn "$RUNTIME" read_file_to)"
