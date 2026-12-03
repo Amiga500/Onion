@@ -711,6 +711,7 @@ void suspend_exec(int timeout)
     // to start the wait before the power-off again (suspend_timer.h).
     int standby_events = 0;
     int last_type = -1, last_code = -1, last_value = -1;
+    bool charging_logged = false;
     standby_log("standby: start, power-off after %d s (-1: none, stay awake)",
                 timeout < 0 ? -1 : timeout / 1000);
 
@@ -777,11 +778,13 @@ void suspend_exec(int timeout)
                 int current_lid = read_lid_state();
                 bool timed_out = timeout != -1 &&
                                  (getMilliseconds() - suspend_start) >= timeout;
-                // Opening the lid wakes the Flip also while it charges.
-                // Once the timeout has elapsed, power off whatever the lid
-                // state and the charger, like the other models.
+                // Opening the lid wakes the Flip also while it charges; the
+                // charger only holds off the timeout power-off, checked
+                // (axp_test) only once the timeout has elapsed. Same as
+                // OnionUI v4.5-dev: once it has elapsed off the charger,
+                // power off whatever the lid state, like the other models.
                 FlipSuspendStep step = flipSuspend_step(
-                    current_lid, &suspend_lid_state, timed_out);
+                    current_lid, &suspend_lid_state, timed_out, battery_isCharging);
                 if (step == FLIP_SUSPEND_WAKE) {
                     print_debug("Lid opened during suspend, waking up");
                     break;
@@ -804,12 +807,15 @@ void suspend_exec(int timeout)
                 continue;
             }
 
-            // Also on the charger: it used to hold the power-off off, and
-            // on the Mini Plus and Flip axp_test says charging (3) even
-            // with the battery full, so a device left in standby on the
-            // charger never powered off (3 hours, found on and warm). Off,
-            // it charges all the same.
             long standby_sec = (getMilliseconds() - standby_begin) / 1000;
+            if (battery_isCharging()) {
+                // As before: checked again after another timeout
+                if (!charging_logged)
+                    standby_log("standby: %ld s, charging: no power-off while it charges", standby_sec);
+                charging_logged = true;
+                suspend_start = getMilliseconds();
+                continue;
+            }
 
             // Original timeout shutdown behavior (non-flip devices)
             if (standby_game_without_autosave()) {
