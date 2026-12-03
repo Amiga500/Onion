@@ -1,4 +1,4 @@
-# MiniCinema v1.1.45: source-only ARM build. Outputs stay in this directory.
+# MiniCinema v1.1.50: source-only ARM build. Outputs stay in this directory.
 
 CROSS_CC ?= /opt/miyoomini-toolchain/usr/bin/arm-linux-gnueabihf-gcc
 CLANG ?= clang

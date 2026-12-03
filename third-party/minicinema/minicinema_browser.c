@@ -9,6 +9,7 @@
 #include <linux/fb.h>
 #include <linux/types.h>
 #include <asm/fcntl.h> /* ARM-specific O_DIRECTORY / O_NOFOLLOW values */
+#include <asm/stat.h> /* ARM EABI stat64 layout */
 #include "ui_assets.h"
 #include "ui_latin.h"
 
@@ -35,6 +36,7 @@ typedef unsigned long usize;
 #define MAX_OVERLAYS 32
 #define SETTINGS_TEMP "/mnt/SDCARD/App/MiniCinema/data/.player-settings.browser.tmp"
 #define RESTART_FILE "/tmp/minicinema_restart"
+#define DELETE_NEXT_FILE "/tmp/minicinema_delete_next"
 #define MAX_ITEMS 512
 #define NAME_MAXLEN 255
 #define PATH_CAP 1024
@@ -53,6 +55,7 @@ typedef unsigned long usize;
 #define SYS_poll 168
 #define SYS_mmap2 192
 #define SYS_getdents64 217
+#define SYS_fstatat64 327
 #define SYS_unlinkat 328
 #define SYS_renameat 329
 
@@ -201,7 +204,12 @@ static int has_video_ext(const char *name){
            ci_cmp(ext,"flv")==0||ci_cmp(ext,"ts")==0||ci_cmp(ext,"3gp")==0||
            ci_cmp(ext,"ogv")==0;
 }
-struct item {char name[256];u8 is_dir;u8 resumable;u8 percent;u8 done;u8 bad;};
+struct item {char name[256];u8 is_dir;u8 resumable;u8 percent;u8 done;u8 bad;
+    u8 date_valid;u32 mtime,mtime_ns;};
+/* 0: natural A-Z; 1: Z-A; 2: newest; 3: oldest. */
+static int browser_sort;
+static const char *sort_names[]={"Name (A-Z)","Name (Z-A)",
+    "Date (newest first)","Date (oldest first)"};
 static struct item items[MAX_ITEMS];
 static unsigned nitems, cursor, scrollpos;
 #define ROWS_PER_PAGE 8
@@ -257,7 +265,11 @@ static int read_battery_level(void){
 }
 static void uint_to_text(unsigned value,char *out);
 static int battery_visible, battery_value=-1;
-static int restart_confirm;
+/* Actions and Sort are browser-only. Confirmation requires a fresh A press. */
+static int actions_open,actions_selection,sort_open,sort_selection;
+static int restart_confirm,delete_confirm,delete_notice;
+static int selected_video(void){return nitems && !items[cursor].is_dir;}
+static int actions_count(void){return selected_video()?3:1;}
 static int preview_index=-1;
 static int preview_ready=-1;
 static int previews_enabled=1;
@@ -367,6 +379,17 @@ done:
     return total;
 }
 
+static int item_cmp(const struct item *a,const struct item *b){
+    if(a->is_dir!=b->is_dir)return a->is_dir?-1:1;
+    if(a->is_dir || browser_sort==0)return natural_cmp(a->name,b->name);
+    if(browser_sort==1)return natural_cmp(b->name,a->name);
+    if(a->date_valid!=b->date_valid)return a->date_valid?-1:1;
+    if(a->date_valid){
+        if(a->mtime!=b->mtime)return (a->mtime>b->mtime)==(browser_sort==2)?-1:1;
+        if(a->mtime_ns!=b->mtime_ns)return (a->mtime_ns>b->mtime_ns)==(browser_sort==2)?-1:1;
+    }
+    return natural_cmp(a->name,b->name);
+}
 static int scan_dir(void){
     int fd=open_dir(cwd), r;
     char buf[4096];
@@ -401,18 +424,27 @@ static int scan_dir(void){
             items[nitems].resumable=0;
             items[nitems].percent=0;
             items[nitems].done=0;
+            items[nitems].date_valid=0;
+            items[nitems].mtime=items[nitems].mtime_ns=0;
+            if(!dir && browser_sort>=2){
+                struct stat64 st;
+                if(call4(SYS_fstatat64,fd,(long)e->name,(long)&st,0)==0){
+                    items[nitems].date_valid=1;
+                    items[nitems].mtime=(u32)st.st_mtime;
+                    items[nitems].mtime_ns=(u32)st.st_mtime_nsec;
+                }
+            }
             nitems++;
         }
     }
     if(r<0)scan_error("read directory",r,cwd);
     call1(SYS_close,fd);
     if(r<0)return -1;
-    /* Stable, case-insensitive directory-first insertion sort. */
+    /* Stable directory-first insertion sort; names break date ties. */
     for(unsigned i=1;i<nitems;++i){
         struct item tmp=items[i];
         unsigned j=i;
-        while(j>0 && ((items[j-1].is_dir<tmp.is_dir)||
-              (items[j-1].is_dir==tmp.is_dir && natural_cmp(items[j-1].name,tmp.name)>0))){
+        while(j>0 && item_cmp(&items[j-1],&tmp)>0){
             items[j]=items[j-1];--j;
         }
         items[j]=tmp;
@@ -511,7 +543,7 @@ static int parse_setting_number(const char *str,int *out){
 static void load_browser_settings(void){
     char data[8192];unsigned used=0;
     int fd=open_ro(SETTINGS_FILE);
-    previews_enabled=1;remember_resume=1;
+    previews_enabled=1;remember_resume=1;browser_sort=0;
     shoulder_l1_r1=shoulder_l2_r2=0;
     opt_auto_next=opt_sub_delay=opt_sub_position=opt_audio_delay=0;
     opt_sub_size=1;opt_auto_preview=-1;opt_video_scaler=1;opt_default_aspect=0;
@@ -561,6 +593,7 @@ static void load_browser_settings(void){
                 opt_subtitle_language=mc_language_index(sep);
             } else if(parse_setting_number(sep,&value)){
                 if(str_equal(line,"remember_resume") && (value==0 || value==1))remember_resume=value;
+                else if(str_equal(line,"browser_sort") && value>=0 && value<=3)browser_sort=value;
                 else if(str_equal(line,"browser_previews") && (value==0 || value==1))previews_enabled=value;
                 else if(str_equal(line,"shoulder_l1_r1") && (value==0 || value==1))shoulder_l1_r1=value;
                 else if(str_equal(line,"shoulder_l2_r2") && (value==0 || value==1))shoulder_l2_r2=value;
@@ -669,8 +702,7 @@ static void toggle_browser_previews(void){
     preview_ready=-1;
 }
 
-/* Browser owns natural sorting; write the playback sequence once on video
- * selection, so the launcher needs no sort -V or extra binary. */
+/* Browser owns sorting; the playlist follows the displayed video order. */
 static int save_playlist(void){
     int fd=(int)call4(SYS_openat,AT_FDCWD,(long)PLAYLIST_FILE,
                      O_WRONLY|O_CREAT|O_TRUNC|O_CLOEXEC,0644);
@@ -702,24 +734,40 @@ static void select_visible(unsigned i){
     if(cursor>=scrollpos+ROWS_PER_PAGE)scrollpos=cursor-(ROWS_PER_PAGE-1);
 }
 
-/* Browsing page/letter selection within the directory-first sort. */
-static unsigned nav_letter(int forward) {
-    int i=(int)cursor, step=forward?1:-1;
-    int same_type=nitems?(int)items[cursor].is_dir:0;
-    u8 letter=nitems?fold((u8)items[cursor].name[0]):0;
+/* Alphabetic groups for folders/name modes; UTC calendar days in date modes.
+ * Unknown dates form a final group, independent of the sort direction. */
+static int same_nav_group(const struct item *a,const struct item *b){
+    if(a->is_dir!=b->is_dir)return 0;
+    if(!a->is_dir && browser_sort>=2){
+        if(a->date_valid!=b->date_valid)return 0;
+        return !a->date_valid || a->mtime/86400u==b->mtime/86400u;
+    }
+    return fold((u8)a->name[0])==fold((u8)b->name[0]);
+}
+static unsigned nav_letter(int forward){
+    int i=(int)cursor,step=forward?1:-1;
     if(!nitems)return cursor;
-    for(i+=step;i>=0&&i<(int)nitems;i+=step){
-        if((int)items[i].is_dir!=same_type || fold((u8)items[i].name[0])!=letter){
-            if(!forward){
-                u8 target=fold((u8)items[i].name[0]);
-                int kind=items[i].is_dir;
-                while(i>0 && items[i-1].is_dir==kind &&
-                      fold((u8)items[i-1].name[0])==target)--i;
-            }
+    for(i+=step;i>=0 && i<(int)nitems;i+=step){
+        if(!same_nav_group(&items[i],&items[cursor])){
+            if(!forward)while(i>0 && same_nav_group(&items[i-1],&items[i]))--i;
             return (unsigned)i;
         }
     }
     return cursor;
+}
+static int change_sort(int mode){
+    if(mode==browser_sort)return 0;
+    char selected[NAME_MAXLEN+1]="";
+    if(nitems)str_copy(selected,sizeof(selected),items[cursor].name);
+    browser_sort=mode;
+    if(scan_dir()<0)return -1;
+    for(unsigned i=0;i<nitems;i++)if(str_equal(items[i].name,selected)){
+        select_visible(i);break;
+    }
+    load_resume_marks();
+    save_int_setting("browser_sort",browser_sort);
+    if(save_playlist()<0)diag_puts("MiniCinema: cannot write playlist\n");
+    return 0;
 }
 static char preview_path[PATH_CAP];
 static void preview_load(void){
@@ -906,7 +954,7 @@ static int small_text_width(const char *s){
 }
 static void draw_footer_hints(u32 keycolor,u32 textcolor){
     const char *keys[]={"A","B","X","SELECT","MENU"};
-    const char *actions[]={"OPEN","BACK","RESTART","OPTIONS","EXIT"};
+    const char *actions[]={"OPEN","BACK","ACTIONS","OPTIONS","EXIT"};
     int widths[5],total=0;
     int x=12;
     const int key_gap=4;
@@ -1303,6 +1351,75 @@ static void settings_change(int direction,int a_pressed){
     if(key)save_int_setting(key,now);
 }
 
+static void popup_center(const char *text,int y,int max_width,u32 c){
+    int w=small_text_width(text);
+    small(320-(w<max_width?w:max_width)/2,y,text,max_width,c);
+}
+/* Return the end of one filename line without splitting UTF-8 characters. */
+static const char *filename_line_end(const char *start,int width){
+    const char *p=start;
+    int used=0;
+    while(*p){
+        const char *next=p;
+        int advance=(int)char_width(utf8_codepoint(&next),1);
+        if(used+advance>width && p!=start)break;
+        used+=advance;p=next;
+    }
+    return p;
+}
+static void draw_delete_confirm(void){
+    const int left=59,width=522,available=490,step=22;
+    const char *name=items[cursor].name,*p=name;
+    int lines=0;
+    while(*p){p=filename_line_end(p,available);lines++;}
+    int height=160+lines*step,top=(480-height)/2;
+    u32 red=color(251,86,89),white=color(244,246,250),soft=color(198,207,218);
+    rect(left-4,top-4,width+8,height+8,color(8,13,20));
+    rect(left,top,width,height,color(24,33,46));
+    rect(left,top,width,3,red);
+    popup_center("DELETE VIDEO?",top+17,available,red);
+    p=name;
+    for(int i=0;i<lines;i++){
+        char line[NAME_MAXLEN+1];
+        const char *end=filename_line_end(p,available);
+        usize n=(usize)(end-p);
+        for(usize j=0;j<n;j++)line[j]=p[j];
+        line[n]=0;p=end;
+        popup_center(line,top+53+i*step,available,white);
+    }
+    popup_center("This will permanently delete the video.",top+65+lines*step,available,soft);
+    draw_popup_hints("A DELETE    B CANCEL",left,width,top+height-42);
+}
+static void draw_actions_menu(void){
+    const int left=95,width=450,top=sort_open?104:110;
+    u32 white=color(244,246,250),muted=color(174,190,211),red=color(247,107,120);
+    int count=sort_open?4:actions_count();
+    int first_y=top+80, height=119+count*40;
+    rect(left-4,top-4,width+8,height+8,color(8,13,20));
+    rect(left,top,width,height,color(24,33,46));
+    rect(left,top,width,3,red);
+    popup_center(sort_open?"SORT VIDEOS":"ACTIONS",top+17,width-32,white);
+    popup_center(sort_open?"Choose video order":selected_video()?items[cursor].name:
+                 "Browser actions",top+43,width-36,muted);
+    for(int i=0;i<count;i++){
+        int y=first_y+i*40,selected=i==(sort_open?sort_selection:actions_selection);
+        const char *name=sort_open?sort_names[i]:count==1 || i==2?"Sort videos":
+            i==0?"Restart video":"Delete video";
+        if(selected){rect(left+14,y-4,width-28,35,color(47,63,82));
+            rect(left+14,y,3,27,red);}
+        small(left+29,y+4,name,width-65,(!sort_open && count==3 && i==1)?red:
+              selected?white:muted);
+        if(sort_open && i==browser_sort)small(left+width-82,y+4,"Active",66,color(123,206,166));
+        if(!sort_open && (count==1 || i==2)){
+            const char *value=browser_sort==0?"A-Z":browser_sort==1?"Z-A":
+                browser_sort==2?"Newest":"Oldest";
+            int w=small_text_width(value);
+            small(left+width-29-w,y+4,value,w+1,color(123,206,166));
+        }
+    }
+    rect(left+23,top+height-35,width-46,1,color(58,72,92));
+    draw_popup_hints("A SELECT   B BACK",left,width,top+height-27);
+}
 static void display(void){
     if(help_open){
         rect(0,0,640,480,color(10,14,21));
@@ -1334,7 +1451,7 @@ static void display(void){
         for (const char *ch = title; *ch; ++ch)
             advance += ui_title_advance[(unsigned char)*ch - 32];
         rect(88, 62, advance, 2, red);
-        small(87+advance+15,35,"v1.1.45",95,muted);
+        small(87+advance+15,35,"v1.1.50",95,muted);
     }
     rect(22,78,596,1,color(53,62,75));
     const char *folder=cwd;
@@ -1390,7 +1507,7 @@ static void display(void){
         if(items[i].is_dir)small(status_x,y+9,"DIR",39,muted);
     }
     if(previews_enabled) preview_draw(410,113,208,304);
-    if(show_error){
+    if(show_error && !delete_notice){
         if(previews_enabled){
             rect(417,371,194,40,color(85,36,43));
             small(424,377,"Playback error",179,white);
@@ -1439,6 +1556,15 @@ static void display(void){
         small(628-count_width,444,countbuf,count_width+1,muted);
     }
     if(settings_open)draw_settings_menu();
+    if(actions_open || sort_open)draw_actions_menu();
+    if(delete_confirm)draw_delete_confirm();
+    if(delete_notice){
+        rect(55,170,530,140,color(8,13,20));
+        rect(59,174,522,132,color(24,33,46));
+        rect(59,174,522,3,red);
+        popup_center(browser_error,200,490,white);
+        draw_popup_hints("A OK    B CLOSE",59,522,265);
+    }
     if(restart_confirm){
         u32 back=color(24,33,46),white2=color(244,246,250),muted2=color(174,190,211);
         rect(91,169,458,142,color(8,13,20));
@@ -1484,8 +1610,8 @@ static void setup_inputs(void){
     }
 }
 /* Actions: 1 up, 2 down, 3 open, 4 back, 5 exit,
- * 6/7 pages, 8/9 letters, 10/11 endpoints,
- * 13 Y down, 14 X (restart), 15 SELECT (settings), 16 START (previews),
+ * 6/7 pages, 8/9 sort groups, 10/11 endpoints,
+ * 13 Y down, 14 X (actions), 15 SELECT (settings), 16 START (previews),
  * 19 Y released,
  * 17 LEFT, 18 RIGHT (settings). */
 static int decode_button(unsigned code){
@@ -1496,11 +1622,11 @@ static int decode_button(unsigned code){
     case 108: case 545: return 2;
     case 57: case 304: return 3;
     case 56: case 308: return 13; /* Y: battery OSD */
-    case 42: case 307: return 14; /* X: play from beginning */
+    case 42: case 307: return 14; /* X: browser actions */
     case 29: case 305: return 4;
     case 1: case 139: case 316: return 5;
     /* These always navigate in the browser; the Settings toggles apply only
-     * to player chapter/video skips, not browser letters or pages. */
+     * to player chapter/video skips, not browser sort groups or pages. */
     case 15: case 109: case 312: return 6; /* L2 */
     case 14: case 104: case 313: return 7; /* R2 */
     case 18: case 310: return 8; /* L1 */
@@ -1597,6 +1723,23 @@ static void save_selection(const char *file){
     uint_to_text(scrollpos,num);
     write_file(SCROLL_FILE,num);
 }
+/* Launcher owns destructive I/O and history cleanup. A distinct exit code
+ * prevents interpreting a deletion request as a playback selection. */
+static int request_delete(void){
+    char target[PATH_CAP],next[PATH_CAP]="";
+    if(!selected_video() || append_path(target,sizeof(target),cwd,items[cursor].name)<0)return -1;
+    for(const char *p=target;*p;p++)if(*p=='\n'||*p=='\r'||*p=='\t')return -1;
+    unsigned neighbor=cursor+1<nitems?cursor+1:cursor?cursor-1:cursor;
+    if(neighbor!=cursor){
+        if(append_path(next,sizeof(next),cwd,items[neighbor].name)<0)next[0]=0;
+        for(const char *p=next;*p;p++)if(*p=='\n'||*p=='\r'){next[0]=0;break;}
+    }
+    /* Restore the target on failure, or its neighbor on success. */
+    if(write_file(DELETE_NEXT_FILE,next)<0 || write_file(SELECT_FILE,target)<0)return -1;
+    save_selection(target);
+    if(save_playlist()<0)diag_puts("MiniCinema: cannot write playlist\n");
+    return 0;
+}
 static int run(void){
     if(str_copy(cwd,sizeof(cwd),ROOT)<0)return 3;
     char saved[PATH_CAP];
@@ -1604,8 +1747,8 @@ static int run(void){
         int fd=open_dir(saved);
         if(fd>=0){str_copy(cwd,sizeof(cwd),saved);call1(SYS_close,fd);}
     }
-    if(scan_dir()<0)return 4;
     load_browser_settings();
+    if(scan_dir()<0)return 4;
     char lastfile[PATH_CAP];
     if(read_file(LAST_FILE,lastfile,sizeof(lastfile))==0 && path_under_root(lastfile)){
         for(unsigned i=0;i<nitems;i++){
@@ -1619,7 +1762,12 @@ static int run(void){
         scrollpos=saved_scroll;
     load_resume_marks();
     show_error=read_file(ERROR_FILE,browser_error,sizeof(browser_error))==0;
-    if(show_error)call3(SYS_unlinkat,AT_FDCWD,(long)ERROR_FILE,0);
+    if(show_error){
+        call3(SYS_unlinkat,AT_FDCWD,(long)ERROR_FILE,0);
+        delete_notice=str_equal(browser_error,"Video deleted") ||
+            str_equal(browser_error,"Video deleted; cleanup incomplete") ||
+            str_equal(browser_error,"Could not delete video");
+    }
     if(init_fb()<0)return 5;
     setup_inputs();
     if(evcount==0)return 6;
@@ -1650,23 +1798,56 @@ static int run(void){
         /* Y remains visible through navigation until the physical key is released. */
         int dismiss_battery=0;
         int restart_approved=0;
-        if(restart_confirm){
-            if(action==3){restart_confirm=0;restart_approved=1;action=14;}
-            else if(action==4 || action==14 || action==15 || action==5){
-                restart_confirm=0;
-                if(action==5)return 1;
-                full_redraw=1;
-                action=0;
-            }else{
-                /* Ignore movement/other keys until the confirmation closes. */
-                continue;
+        if(delete_notice){
+            if(action==5)return 1;
+            if(action==3 || action==4 || action==14 || action==15){
+                delete_notice=show_error=0;display();flush_full();
             }
+            continue;
         }
-        if(!restart_approved && action==14 && nitems && !items[cursor].is_dir &&
-           !settings_open){
-            restart_confirm=1;
-            full_redraw=1;
-            action=0;
+        if(restart_confirm || delete_confirm){
+            if(action==3){
+                if(delete_confirm){
+                    delete_confirm=actions_open=0;
+                    if(request_delete()==0)return 2;
+                    str_copy(browser_error,sizeof(browser_error),"Could not delete video");
+                    delete_notice=show_error=1;display();flush_full();continue;
+                }
+                restart_confirm=actions_open=0;restart_approved=1;action=14;
+            }else if(action==4 || action==14 || action==15 || action==5){
+                restart_confirm=delete_confirm=0;
+                if(action==5)return 1;
+                if(action!=4)actions_open=0;
+                display();flush_full();continue;
+            }else continue;
+        }
+        if(!restart_approved && (actions_open || sort_open)){
+            if(action==5)return 1;
+            if(action==14 || action==15){actions_open=sort_open=0;}
+            else if(sort_open){
+                if(action==4 || action==17)sort_open=0;
+                else if(action==1)sort_selection=(sort_selection+3)%4;
+                else if(action==2)sort_selection=(sort_selection+1)%4;
+                else if(action==3){
+                    if(change_sort(sort_selection)<0)return 4;
+                    actions_open=sort_open=0;
+                }
+            }else{
+                int count=actions_count();
+                if(action==4 || action==17)actions_open=0;
+                else if(action==1)actions_selection=(actions_selection+count-1)%count;
+                else if(action==2)actions_selection=(actions_selection+1)%count;
+                else if(action==3 || (action==18 && (count==1 || actions_selection==2))){
+                    if(count==1 || actions_selection==2){sort_open=1;sort_selection=browser_sort;}
+                    else if(actions_selection==0)restart_confirm=1;
+                    else delete_confirm=1;
+                }
+            }
+            display();flush_full();continue;
+        }
+        if(!restart_approved && action==14 && !settings_open){
+            actions_open=1;actions_selection=0;show_error=0;
+            display();flush_full();continue;
         }
         /* Dismiss one-shot error notification as soon as navigation resumes. */
         if(show_error){show_error=0;full_redraw=1;}

@@ -1,5 +1,5 @@
 #!/bin/sh
-# MiniCinema 1.1.45 - RedOnion standalone video player (KidsPlay-derived).
+# MiniCinema 1.1.50 - RedOnion standalone video player (KidsPlay-derived).
 # Copyright 2026 MiniCinema contributors; KidsPlay engine by Veuks.
 set -u
 APP=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P) || exit 1
@@ -16,6 +16,7 @@ if [ -z "$FBMODE" ]; then
     FBMODE=$(command -v fbmode 2>/dev/null || true)
 fi
 SELECTED=/tmp/minicinema_selected
+DELETE_NEXT_FILE=/tmp/minicinema_delete_next
 POSRUNTIME="/tmp/minicinema_position.$$"
 EXIT_FILE="/tmp/minicinema_exit.$$"
 BACK_FILE="/tmp/minicinema_back.$$"
@@ -180,7 +181,7 @@ cleanup() {
     if [ "$BATTERY_DISPLAY_OWNED" -eq 1 ]; then rm -f "$BATTERY_DISPLAY_FLAG"; fi
     rm -f "$EXIT_FILE" "$BACK_FILE" "$NEXT_FILE" "$NEXT_CANCEL_FILE" "$PREV_FILE" \
         "$POSRUNTIME" "$DURRUNTIME" "$SEEK_END_FILE" "$FRAME_OK_FILE" \
-        "$SELECTED" "$RESTART_FILE" "$SLEEP_FIRED_FILE"
+        "$SELECTED" "$DELETE_NEXT_FILE" "$RESTART_FILE" "$SLEEP_FIRED_FILE"
 }
 trap cleanup 0
 trap handle_term TERM INT
@@ -225,12 +226,12 @@ position_file() {
     printf '%s/resume/.resume-%s.pos\n' "$APP" "$key"
 }
 
-# Uses the natural order written by the browser. No directory rescans in
+# Uses the selected sort order written by the browser. No directory rescans in
 # the playback engine. Paths are separated by newlines, like the selection file.
 playlist_neighbor() {
     [ -r "$PLAYLIST_FILE" ] || return 0
-    awk -v target="$1" -v direction="$2" '
-        $0 == target {
+    MC_PATH_TARGET="$1" awk -v direction="$2" '
+        $0 == ENVIRON["MC_PATH_TARGET"] {
             seen=1
             if(direction=="previous" && previous!="") {print previous;exit}
             next
@@ -269,6 +270,100 @@ set_completed() {
     if [ "$finished" -eq 1 ]; then printf '%s\n' "$target" >> "$temporary"; fi
     mv -f "$temporary" "$COMPLETED_INDEX" || log 'WARN: completed index update failed'
 }
+
+# Remove exact records, preserving the original index on an I/O failure.
+# ENVIRON avoids awk -v interpreting backslashes in filenames.
+delete_index_entry() (
+    index=$1
+    target=$2
+    kind=$3
+    [ -e "$index" ] || exit 0
+    temp="$index.delete.$$"
+    if MC_PATH_TARGET="$target" awk -F '\t' -v kind="$kind" '
+        (kind == "progress" ? $1 : $0) != ENVIRON["MC_PATH_TARGET"]
+    ' "$index" > "$temp" && mv -f "$temp" "$index"; then
+        exit 0
+    fi
+    rm -f "$temp"
+    exit 1
+)
+
+# Preview names are shared by equal stems across extensions (and FAT case).
+# Examine the entire directory, not just the browser's first 512 entries.
+preview_is_shared() (
+    folder=$1
+    stem=$2
+    preview="$folder/Imgs/$stem.png"
+    for entry in "$folder"/* "$folder"/.[!.]* "$folder"/..?*; do
+        [ -f "$entry" ] || continue
+        name=${entry##*/}
+        case "$name" in
+            *.[mM][pP]4|*.[mM][kK][vV]|*.[aA][vV][iI]|*.[mM][oO][vV]|*.[mM]4[vV]|\
+            *.[wW][eE][bB][mM]|*.[mM][pP][gG]|*.[mM][pP][eE][gG]|*.[wW][mM][vV]|\
+            *.[fF][lL][vV]|*.[tT][sS]|*.3[gG][pP]|*.[oO][gG][vV])
+                candidate="$folder/Imgs/${name%.*}.png"
+                if [ -e "$preview" ] && [ "$candidate" -ef "$preview" ]; then
+                    printf '%s\n' "$stem"
+                else
+                    printf '%s\n' "${name%.*}"
+                fi ;;
+        esac
+    done | LC_ALL=C MC_PREVIEW_STEM="$stem" awk '
+        tolower($0) == tolower(ENVIRON["MC_PREVIEW_STEM"]) { found=1 }
+        END { exit (found ? 0 : 3) }
+    '
+)
+
+# Called only for a confirmed browser deletion (status 2), with no player
+# running. Refuse paths outside the physical media root, symlinks and folders.
+delete_browser_video() (
+    target=$1
+    case "$target" in "$MEDIA"/*) ;; *) exit 1 ;; esac
+    folder=${target%/*}
+    name=${target##*/}
+    case "$name" in ''|.*|*/*) exit 1 ;; esac
+    root_real=$(CDPATH= cd -- "$MEDIA" && pwd -P) || exit 1
+    folder_real=$(CDPATH= cd -- "$folder" && pwd -P) || exit 1
+    case "$folder_real" in "$root_real"|"$root_real"/*) ;; *) exit 1 ;; esac
+    case "$name" in
+        *.[mM][pP]4|*.[mM][kK][vV]|*.[aA][vV][iI]|*.[mM][oO][vV]|*.[mM]4[vV]|\
+        *.[wW][eE][bB][mM]|*.[mM][pP][gG]|*.[mM][pP][eE][gG]|*.[wW][mM][vV]|\
+        *.[fF][lL][vV]|*.[tT][sS]|*.3[gG][pP]|*.[oO][gG][vV]) ;;
+        *) exit 1 ;;
+    esac
+    [ -f "$target" ] && [ ! -L "$target" ] || exit 1
+    # No history or preview mutation until the actual video has been removed.
+    rm -- "$target" || exit 1
+    failed=0
+    if posfile=$(position_file "$target"); then
+        rm -f -- "$posfile" || failed=1
+    else
+        failed=1
+    fi
+    delete_index_entry "$PROGRESS_INDEX" "$target" progress || failed=1
+    delete_index_entry "$COMPLETED_INDEX" "$target" full || failed=1
+    delete_index_entry "$BAD_INDEX" "$target" full || failed=1
+    delete_index_entry "$PLAYLIST_FILE" "$target" full || failed=1
+    stem=${name%.*}
+    if [ ! -L "$folder/Imgs" ] && [ -e "$folder/Imgs/$stem.png" ]; then
+        preview_is_shared "$folder" "$stem"
+        shared=$?
+        case "$shared" in
+            0) ;; # Another video uses this preview.
+            3) rm -f -- "$folder/Imgs/$stem.png" || failed=1 ;;
+            *) failed=1 ;; # Unknown result: keep the preview.
+        esac
+    fi
+    # The browser supplied its neighboring entry before exiting. Keep its
+    # scroll position, and use an empty selection when the directory is empty.
+    if [ -f "$DELETE_NEXT_FILE" ]; then
+        cat "$DELETE_NEXT_FILE" > "$APP/data/.last-file.txt" || failed=1
+    else
+        : > "$APP/data/.last-file.txt" || failed=1
+    fi
+    [ "$failed" -eq 0 ] || exit 2
+    exit 0
+)
 
 ensure_audio() {
     if ! pgrep audioserver >/dev/null 2>&1; then
@@ -648,7 +743,7 @@ fi
 PLAY_CONTEXT=browser
 prepare_display || exit 1
 while :; do
-    rm -f "$SELECTED"
+    rm -f "$SELECTED" "$DELETE_NEXT_FILE"
     log 'BROWSER: starting (Media/Videos)'
     PLAY_CONTEXT=browser
     "$BR" >> "$LOG_DEST" 2>&1 &
@@ -657,6 +752,20 @@ while :; do
     result=$?
     ACTIVE_CHILD=
     if record_shutdown; then exit 0; fi
+    if [ "$result" -eq 2 ]; then
+        selected=
+        if [ -s "$SELECTED" ]; then IFS= read -r selected < "$SELECTED" || :; fi
+        delete_browser_video "$selected"
+        deleted=$?
+        case "$deleted" in
+            0) message='Video deleted' ;;
+            2) message='Video deleted; cleanup incomplete' ;;
+            *) message='Could not delete video' ;;
+        esac
+        log "DELETE: $message: $selected"
+        printf '%s\n' "$message" > "$ERROR_FILE"
+        continue
+    fi
     if [ "$result" -ne 0 ]; then
         if [ "$result" -ne 1 ]; then
             log "ERROR: browser returned $result (4=directory, 5=framebuffer, 6=input)"

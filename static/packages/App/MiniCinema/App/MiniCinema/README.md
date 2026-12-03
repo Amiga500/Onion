@@ -1,6 +1,6 @@
 # MiniCinema
 
-**Version: 1.1.45**
+**Version: 1.1.50**
 
 **Created by Rob and Veuks.**
 
@@ -12,7 +12,7 @@ The original Onion video player is not modified.
 
 ## Supported features
 
-- Lightweight browser for folders and videos, natural filename sorting, resume percentages,
+- Lightweight browser for folders and videos, four video sort modes, resume percentages,
   completed (`END`) and failed (`BAD`) markers, and optional image previews.
 - Non-recursive folder video counts, plus letter-group and page navigation with shoulder buttons.
 - FFmpeg-based video playback with fit, fill, stretch and original-size aspect modes;
@@ -139,16 +139,25 @@ video decoder, and decoding demanding files may exceed the Miyoo's CPU budget.
 | --- | --- |
 | UP / DOWN | Previous / next entry; wraps between first and last |
 | A | Open folder or play selected video (resume if possible) |
-| X | Restart selected video from beginning, after confirmation (A yes, B cancel) |
+| X | Browser Actions: restart, delete or sort videos |
 | SELECT | Open browser Settings menu |
 | START | Toggle video PNG previews on/off (saved globally) |
 | B | Parent folder; at browser root, stay in MiniCinema |
 | L2 / R2 | Previous / next page (8 entries; always available in browser) |
-| L1 / R1 | Previous / next initial-letter group (always available in browser) |
+| L1 / R1 | Previous / next letter or modification-day group (always available) |
 | Hold UP + L2 | First item |
 | Hold DOWN + R2 | Last item |
 | Hold Y | Show battery level while held; release to hide immediately |
 | MENU or START+SELECT | Return to RedOnion MainUI |
+
+X opens Actions for the highlighted video: Restart video, Delete video and Sort videos.
+Restart and permanent deletion each require a separate A confirmation; B cancels. Deletion
+removes the video, its resume/END/BAD records and unshared preview PNG. External subtitles
+and folders are not deleted. Sorting remains available when a folder is selected or the list
+is empty. Choose Name (A-Z, default), Name (Z-A), Date (newest first) or Date (oldest first).
+Date sorting uses filesystem modification time, not embedded video metadata; shoulder jumps
+use UTC modification-day groups. Folders stay first in natural A-Z order in every mode.
+The global sort preference is saved; previous/next playback and Auto Next follow the list.
 
 The footer shows SELECT OPTIONS (or SEL OPTIONS when space is limited). The video count is
 right-aligned and has reserved space even when many videos are listed. START toggles previews.
@@ -159,7 +168,7 @@ number of videos directly in that folder. Subfolders are not counted; results ar
 without writing to SD. The browser remembers the folder, highlighted video, scroll position and
 preview visibility. START hides or restores the entire preview panel, giving filenames the full list
 width. Previews are not
-decoded from SD while disabled. Videos sort naturally: `Episode 2` comes before `Episode 10`.
+decoded from SD while disabled. In default A-Z order, `Episode 2` comes before `Episode 10`.
 Filenames with Latin-1 letters such as å, ä, ö, Å, Ä and Ö render with embedded DejaVu
 Sans glyphs. Other Unicode scripts still need more glyph coverage. Next/previous video during
 playback uses that same order. With resume enabled, the browser displays progress percentage when
@@ -249,7 +258,7 @@ Exit player returns to the MiniCinema browser when launched normally, or exits t
 when launched directly. Live stats show codec/resolution/FPS, dropped frames, A/V difference,
 buffer levels, CPU usage and clock, sampled twice a second only while the panel is enabled.
 Close OSD hides temporary playback information without disabling subtitles or held-Y battery.
-X still restarts the selected video in the browser, regardless of this setting. Saving other
+X opens browser Actions, regardless of this setting. Saving other
 preferences preserves these lines.
 
 ### Custom subtitle font and decoding performance
