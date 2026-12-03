@@ -94,9 +94,38 @@ mini_plus_started_by_cable() { # axp_status, 0x..
     [ $(($1 & 0x1)) -eq 1 ]
 }
 
+# Boot trace: each step up to the boot screen, with the uptime, in
+# logs/boot_trace.txt (the boot before in boot_trace.prev.txt, with its
+# number). The console stayed on the MIYOO logo for minutes once, and /tmp
+# with every log was lost when it was turned off: this tells which step it
+# stopped at. Not synced: the kernel writes it out within 30 s, and a stuck
+# boot is not turned off that soon.
+boot_trace_start() { # logs folder
+    mkdir -p "$1"
+    [ -f "$1/boot_trace.txt" ] && mv -f "$1/boot_trace.txt" "$1/boot_trace.prev.txt"
+    _bt_n=0
+    [ -f "$1/boot_count" ] && read -r _bt_n < "$1/boot_count"
+    case "$_bt_n" in
+        '' | *[!0-9]*) _bt_n=0 ;;
+    esac
+    _bt_n=$((_bt_n + 1))
+    echo "$_bt_n" > "$1/boot_count"
+    boot_trace_file="$1/boot_trace.txt"
+    echo "boot $_bt_n" > "$boot_trace_file"
+    boot_trace "runtime.sh started"
+}
+
+boot_trace() { # step
+    [ -n "$boot_trace_file" ] || return 0
+    read -r _bt_up _bt_idle < /proc/uptime
+    echo "$_bt_up $1" >> "$boot_trace_file"
+}
+
 main() {
+    boot_trace_start "$sysdir/logs"
     DEVICE_ID=$(detect_device_model)
     export DEVICE_ID
+    boot_trace "model $DEVICE_ID"
     echo -n "$DEVICE_ID" > /tmp/deviceModel
 
     # HW capability flags
@@ -107,13 +136,16 @@ main() {
 
     SERIAL_NUMBER=$(read_uuid)
     echo -n "$SERIAL_NUMBER" > /tmp/deviceSN
+    boot_trace "serial read"
 
     touch /tmp/is_booting
     check_installer
+    boot_trace "installer checked"
     # Early, while the kernel's mount message is surely still in dmesg.
     sd_card_was_dirty=0
     sd_card_dirty && sd_card_was_dirty=1
     clear_logs
+    boot_trace "logs cleared (sd dirty: $sd_card_was_dirty)"
 
     if [ -f $sysdir/config/.logging ]; then
         perf_now
@@ -125,7 +157,9 @@ main() {
     perf_end boot_init
     restore_romwinidx
     restore_console_position
+    boot_trace "positions restored"
     update_time
+    boot_trace "time set"
 
     # Remount passwd/group to add our own users
     mount -o bind $sysdir/config/passwd /etc/passwd
@@ -133,6 +167,7 @@ main() {
 
     # Start the battery monitor
     batmon &
+    boot_trace "batmon started"
 
     # Reapply theme when this SD is first used on a device.
     system_theme="$(/customer/app/jsonval theme)"
@@ -151,6 +186,7 @@ main() {
         system_theme="$(/customer/app/jsonval theme)"
         echo -n "$system_theme" > "$theme_device_state"
     fi
+    boot_trace "theme checked"
 
     # Check is charging
     if [ $DEVICE_ID -eq $MODEL_MM ]; then
@@ -165,10 +201,13 @@ main() {
         fi
     fi
 
+    boot_trace "charging checked ($is_charging)"
+
     # Show charging animation
     if [ $is_charging -eq 1 ]; then
         cd $sysdir
         chargingState
+        boot_trace "charging screen closed"
     fi
 
     # Make sure MainUI doesn't show charging animation
@@ -210,7 +249,10 @@ main() {
     ) &
 
     cd $sysdir
+    boot_trace "boot screen"
     bootScreen "Boot"
+    boot_trace "boot screen shown"
+    boot_trace_file=""
 
     # The first process to call SDL_Init(SDL_INIT_VIDEO) after a cold boot
     # pays a one-time MI setup cost of about 2 s. Pay it here in the
@@ -1905,7 +1947,9 @@ init_system() {
     perf_begin boot_swap
     create_swap
     perf_end boot_swap
+    boot_trace "swap file checked"
     load_settings
+    boot_trace "settings loaded"
 
     # init_lcd
     cat /proc/ls
@@ -1919,9 +1963,11 @@ init_system() {
         $sysdir/script/lcdvolt.sh 2> /dev/null
     fi
 
+    boot_trace "audio"
     perf_begin boot_audio
     start_audioserver
     perf_end boot_audio
+    boot_trace "audio started"
 
     brightness=$(sysjson_get brightness)
     brightness_raw=$(awk "BEGIN { print int(3 * exp(0.350656 * $brightness) + 0.5) }")
@@ -1946,6 +1992,7 @@ init_system() {
     perf_begin boot_display
     get_screen_resolution
     perf_end boot_display
+    boot_trace "screen resolution read"
 
     # Establish MainUI's layout before the boot screen is drawn. Doing it here
     # means the boot screen is painted in the mode MainUI will use, so nothing

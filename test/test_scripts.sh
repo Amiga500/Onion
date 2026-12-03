@@ -7980,6 +7980,33 @@ check "an existing state.json is still reset" grep -q '"currpos":	0,' "$TMP/tmp/
 check "an existing romwinidx.json is kept" grep -q '"other":	1' "$TMP/appconfigs/romwinidx.json"
 end
 
+# The console stayed on the MIYOO logo for minutes once and every log was
+# in /tmp, lost when it was turned off: runtime.sh now writes each boot
+# step to logs/boot_trace.txt, the boot before kept with its number.
+begin boot_trace_keeps_the_steps
+eval "$(extract_fn "$RUNTIME" boot_trace_start)"
+eval "$(extract_fn "$RUNTIME" boot_trace)"
+L="$TMP/logs"
+boot_trace_start "$L"
+boot_trace "model 354"
+check "first boot numbered 1" sh -c 'head -1 "$1" | grep -q "^boot 1$"' _ "$L/boot_trace.txt"
+check "the steps with the uptime" sh -c 'grep -q "^[0-9][0-9]*\.[0-9]* runtime.sh started$" "$1" && grep -q "^[0-9][0-9]*\.[0-9]* model 354$" "$1"' _ "$L/boot_trace.txt"
+boot_trace_file=""
+boot_trace "after the boot screen"
+check "nothing written once stopped" sh -c '! grep -q "after the boot screen" "$1"' _ "$L/boot_trace.txt"
+boot_trace_start "$L"
+check "the boot before kept" sh -c 'head -1 "$1" | grep -q "^boot 1$" && grep -q "model 354" "$1"' _ "$L/boot_trace.prev.txt"
+check "this boot numbered 2" sh -c 'head -1 "$1" | grep -q "^boot 2$"' _ "$L/boot_trace.txt"
+echo "x" > "$L/boot_count"
+boot_trace_start "$L"
+check "a damaged counter starts again" sh -c 'head -1 "$1" | grep -q "^boot 1$"' _ "$L/boot_trace.txt"
+main_body=$(sed -n '/^main() {/,/^}/p' "$RUNTIME")
+check "main starts the trace first" sh -c 'printf "%s\n" "$1" | sed -n 2p | grep -q "boot_trace_start \"\$sysdir/logs\""' _ "$main_body"
+check "the trace ends after the boot screen" sh -c 'printf "%s\n" "$1" | grep -A2 "^    bootScreen \"Boot\"$" | grep -q "boot_trace_file=\"\""' _ "$main_body"
+check "clear_logs leaves the trace" sh -c '! sed -n "/^clear_logs() {/,/^}/p" "$1" | grep -q "boot_trace"' _ "$RUNTIME"
+unset -f boot_trace_start boot_trace; unset boot_trace_file main_body
+end
+
 # ---- runtime.sh: save_settings (the per-device copy of system.json) ----
 begin save_settings_flushes_before_the_rename
 eval "$(extract_fn "$RUNTIME" read_file_to)"
