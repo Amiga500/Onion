@@ -423,33 +423,137 @@ static inline void cui_progress(CuiCanvas *c, float x, float y, float w, float h
         cui_rrect(c, x, y, fmaxf(h, w * fraction), h, h / 2, CUI_ACCENT);
 }
 
+/* The size of the confirm box's words: the theme's title and hint size, as
+ * in the standard dialog (theme/render/dialog.h). */
+#define CUI_DIALOG_SIZE 25
+
+/* Draws s with the top of its line at top (the line as tall as the font,
+ * as a textbox line in the standard dialog). */
+static inline void cui_text_line(CuiCanvas *c, int x, int top, const char *s, int size, uint32_t color, int align)
+{
+    CuiFont *f = cui_font(size);
+    if (f)
+        cui_text(c, x, top + f->cap_top + f->cap_h / 2.0f, s, size, color, align);
+}
+
+static inline int cui_line_height(int size)
+{
+    CuiFont *f = cui_font(size);
+    return f ? TTF_FontHeight(f->font) : size * 13 / 10;
+}
+
+/* Cuts text at spaces into lines at most max_w pixels wide, at most
+ * max_lines of them (what is left goes on the last one, cut with "...").
+ * Returns how many lines. */
+static inline int cui_wrap(const char *text, int size, int max_w, char lines[][128], int max_lines)
+{
+    int n = 0;
+    char line[512] = "";
+    const char *p = text ? text : "";
+    while (*p && n < max_lines) {
+        while (*p == ' ' || *p == '\n')
+            p++;
+        if (!*p)
+            break;
+        const char *e = p;
+        while (*e && *e != ' ' && *e != '\n')
+            e++;
+        // next = line, a space and the word (cut at the buffer's end)
+        char next[512];
+        size_t len = strlen(line), word = (size_t)(e - p);
+        memcpy(next, line, len);
+        if (len && len < sizeof(next) - 1)
+            next[len++] = ' ';
+        if (word > sizeof(next) - 1 - len)
+            word = sizeof(next) - 1 - len;
+        memcpy(next + len, p, word);
+        next[len + word] = '\0';
+        if (line[0] && n < max_lines - 1 && cui_text_width(next, size) > max_w) {
+            cui_fit(line, size, max_w, lines[n++], 128);
+            word = (size_t)(e - p) < sizeof(line) - 1 ? (size_t)(e - p) : sizeof(line) - 1;
+            memcpy(line, p, word);
+            line[word] = '\0';
+        }
+        else
+            memcpy(line, next, sizeof(line));
+        p = e;
+    }
+    if (line[0] && n < max_lines)
+        cui_fit(line, size, max_w, lines[n++], 128);
+    return n;
+}
+
 /* A question in a box over the darkened screen, as Package Manager's
- * "Leave without changes?": the title, a line under it, then two buttons,
- * B (staying, already chosen: framed) and A (the action, in red). The
- * caller reads the keys: A does the action, B goes back. */
+ * "Leave without changes?", drawn as the standard dialog
+ * (theme/render/dialog.h): a box as tall as its text, the title in
+ * capitals, the message under it in light grey cut into lines to the box's
+ * width, then two buttons alike, B (staying) on the left and A (the
+ * action) on the right, a thin white outline and the words in capitals.
+ * The caller reads the keys: A does the action, B goes back. */
 static inline void cui_confirmBox(CuiCanvas *c, const char *title, const char *text,
                                   const char *b_label, const char *a_label)
 {
     for (int y = 0; y < CUI_H; y++)
         for (int x = 0; x < CUI_W; x++)
-            c->px[y * c->pitch + x] = cui_mix(c->px[y * c->pitch + x], 0, 0.6f);
-    int bx = 70, by = 150, bw = 500, bh = 170;
+            c->px[y * c->pitch + x] = cui_mix(c->px[y * c->pitch + x], 0, 0xAA / 255.0f);
+
+    const int size = CUI_DIALOG_SIZE, pad = 24, bw = 500, btn_h = 46;
+    const int inner_w = bw - 2 * pad;
+    uint32_t text_color = CUI_RGB(200, 200, 206);
+
+    // The title in capitals; one wider than the box in a smaller size, then
+    // cut with "..." (a long game name).
+    char up[256], title_fit[256] = "";
+    int n = 0;
+    for (; title && title[n] && n < (int)sizeof(up) - 1; n++)
+        up[n] = (title[n] >= 'a' && title[n] <= 'z') ? title[n] - 32 : title[n];
+    up[n] = '\0';
+    int title_size = size;
+    if (n > 0) {
+        int w = cui_text_width(up, size);
+        if (w > inner_w) {
+            title_size = size * inner_w / w < 18 ? 18 : size * inner_w / w;
+            if (title_size > 18 && cui_text_width(up, title_size) > inner_w)
+                title_size--;
+        }
+        cui_fit(up, title_size, inner_w, title_fit, sizeof(title_fit));
+    }
+
+    char lines[5][128];
+    int line_count = cui_wrap(text, size, inner_w, lines, 5);
+    int title_h = title_fit[0] ? cui_line_height(size) : 0, line_h = cui_line_height(size);
+    int bh = pad + (title_h ? title_h + 10 : 0) + line_count * line_h + 22 + btn_h + pad;
+    int bx = (CUI_W - bw) / 2, by = (CUI_H - bh) / 2;
     cui_rrect(c, bx, by, bw, bh, 16, CUI_PANEL);
-    cui_text(c, bx + 24, by + 38, title, 24, CUI_WHITE, CUI_LEFT);
-    cui_text(c, bx + 24, by + 74, text, 17, CUI_GREY, CUI_LEFT);
-    int btn_w = (bw - 48 - 12) / 2, btn_y = by + 100;
-    cui_rrect(c, bx + 24, btn_y, btn_w, 46, 10, CUI_WHITE);
-    cui_rrect(c, bx + 27, btn_y + 3, btn_w - 6, 40, 8, CUI_TRACK);
-    int bw_hint = 28 + 7 + cui_text_width(b_label, 20);
-    cui_hint(c, bx + 24 + (btn_w - bw_hint) / 2, btn_y + 23, "B", b_label, 20);
-    int ax = bx + 24 + btn_w + 12;
-    cui_rrect(c, ax, btn_y, btn_w, 46, 10, CUI_BAD);
-    cui_rrect(c, ax + 2, btn_y + 2, btn_w - 4, 42, 9, CUI_PANEL);
-    int aw_hint = 28 + 7 + cui_text_width(a_label, 20);
-    int a_x = ax + (btn_w - aw_hint) / 2;
-    cui_disc(c, a_x + 14, btn_y + 23, 14, CUI_ACCENT);
-    cui_text(c, a_x + 14, btn_y + 23, "A", 18, CUI_WHITE, CUI_CENTER);
-    cui_text(c, a_x + 35, btn_y + 23, a_label, 20, CUI_BAD, CUI_LEFT);
+
+    int y = by + pad;
+    if (title_h) {
+        cui_text_line(c, bx + pad, y + (title_h - cui_line_height(title_size)) / 2, title_fit, title_size,
+                      CUI_WHITE, CUI_LEFT);
+        y += title_h + 10;
+    }
+    for (int i = 0; i < line_count; i++, y += line_h)
+        cui_text_line(c, bx + pad, y, lines[i], size, text_color, CUI_LEFT);
+    y += 22;
+
+    const char *keys[2] = {"B", "A"}, *labels[2] = {b_label, a_label};
+    int gap = 12, btn_w = (inner_w - gap) / 2;
+    for (int i = 0; i < 2; i++) {
+        int x = bx + pad + i * (btn_w + gap);
+        cui_rrect(c, x, y, btn_w, btn_h, 10, CUI_WHITE);
+        cui_rrect(c, x + 2, y + 2, btn_w - 4, btn_h - 4, 8, CUI_PANEL);
+        char label[64];
+        int k = 0;
+        for (; labels[i] && labels[i][k] && k < (int)sizeof(label) - 1; k++)
+            label[k] = (labels[i][k] >= 'a' && labels[i][k] <= 'z') ? labels[i][k] - 32 : labels[i][k];
+        label[k] = '\0';
+        int w = 28 + 8 + cui_text_width(label, size);
+        int lx = x + (btn_w - w) / 2;
+        float cy = y + btn_h / 2.0f;
+        cui_disc(c, lx + 14, cy, 14, CUI_ACCENT);
+        cui_text(c, lx + 14, cy, keys[i], 18, CUI_WHITE, CUI_CENTER);
+        cui_text(c, lx + 36, cy, label, size, CUI_WHITE, CUI_LEFT);
+    }
 }
 
 #endif // RENDER_CANVAS_UI_H__

@@ -8151,6 +8151,21 @@ check "no blank lines kept for drawn text" sh -c '! printf "%s\n" "$1" | grep -q
 check "the name measured against the dialog's text width" sh -c 'printf "%s\n" "$1" | grep -q "w <= theme_dialogTextWidth()"' _ "$so_body"
 check "the dialog uses the same width" grep -q "int inner_w = theme_dialogTextWidth();" "$ROOT/src/common/theme/render/dialog.h"
 unset so_body
+# The confirm box of the apps drawn on a 640x480 canvas (Package Manager,
+# Activity Tracker, Clock, progressUI's "Stop now?") drawn as the standard
+# dialog (theme/render/dialog.h): 66 % backdrop, a box as tall as its text,
+# the title in capitals, the message cut into lines, two buttons alike with
+# a thin white outline; progressUI used its own copy (Amiga500)
+begin confirm_box_as_the_standard_dialog
+CU="$ROOT/src/common/theme/render/canvas_ui.h"
+PU="$ROOT/src/progressUI/progressUI.c"
+CB="sed -n '/^static inline void cui_confirmBox/,/^}/p' '$CU'"
+check "backdrop 66 % black" sh -c "$CB | grep -q 'cui_mix(c->px\[y \* c->pitch + x\], 0, 0xAA / 255.0f)'"
+check "the box centred, as tall as its text" sh -c "$CB | grep -q 'int bh = pad + (title_h ? title_h + 10 : 0) + line_count \* line_h + 22 + btn_h + pad;' && $CB | grep -q 'int bx = (CUI_W - bw) / 2, by = (CUI_H - bh) / 2;'"
+check "the title in capitals" sh -c "$CB | grep -q \"title\[n\] - 32\""
+check "the message cut into lines, light grey" sh -c "$CB | grep -q 'cui_wrap(text, size, inner_w, lines, 5)' && $CB | grep -q 'CUI_RGB(200, 200, 206)'"
+check "both buttons with a 2 px white outline, no red" sh -c "$CB | grep -q 'cui_rrect(c, x + 2, y + 2, btn_w - 4, btn_h - 4, 8, CUI_PANEL);' && ! $CB | grep -q 'CUI_BAD\|CUI_TRACK'"
+check "progressUI asks with the same box" sh -c "grep -q 'cui_confirmBox(c, \"Stop now?\", \"What is done so far is kept.\", \"CONTINUE\", \"STOP\");' '$PU' && ! grep -q 'STOP NOW?' '$PU'"
 end
 
 # ---- runtime.sh: save_settings (the per-device copy of system.json) ----

@@ -298,25 +298,8 @@ static void draw(CuiCanvas *c, int battery)
     else if (!nostop)
         cui_hint(c, 16, 454, "B", "STOP", 20);
 
-    if (asking) {
-        for (int y = 0; y < CUI_H; y++)
-            for (int x = 0; x < CUI_W; x++)
-                c->px[y * c->pitch + x] = cui_mix(c->px[y * c->pitch + x], 0, 0.6f);
-        int bx = 70, by = 150, bw = 500;
-        cui_rrect(c, bx, by, bw, 170, 16, CUI_PANEL);
-        cui_text(c, bx + 24, by + 38, "STOP NOW?", 24, CUI_WHITE, CUI_LEFT);
-        cui_text(c, bx + 24, by + 74, "What is done so far is kept.", 17, CUI_GREY, CUI_LEFT);
-        int bw2 = (bw - 60) / 2, y = by + 100;
-        cui_rrect(c, bx + 24, y, bw2, 46, 10, CUI_WHITE);
-        cui_rrect(c, bx + 27, y + 3, bw2 - 6, 40, 8, CUI_TRACK);
-        cui_hint(c, bx + 24 + bw2 / 2 - 60, y + 23, "B", "CONTINUE", 20);
-        int ax = bx + 36 + bw2;
-        cui_rrect(c, ax, y, bw2, 46, 10, CUI_BAD);
-        cui_rrect(c, ax + 2, y + 2, bw2 - 4, 42, 9, CUI_PANEL);
-        cui_disc(c, ax + bw2 / 2 - 34, y + 23, 14, CUI_ACCENT);
-        cui_text(c, ax + bw2 / 2 - 34, y + 23, "A", 18, CUI_WHITE, CUI_CENTER);
-        cui_text(c, ax + bw2 / 2 - 13, y + 23, "STOP", 20, CUI_BAD, CUI_LEFT);
-    }
+    if (asking)
+        cui_confirmBox(c, "Stop now?", "What is done so far is kept.", "CONTINUE", "STOP");
 }
 
 #ifndef PROGRESSUI_NO_MAIN
