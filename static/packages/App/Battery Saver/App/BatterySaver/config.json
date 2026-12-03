@@ -1,0 +1,6 @@
+{
+	"label":	"Battery Saver",
+	"icon":	"/mnt/SDCARD/Icons/Default/app/battery_monitor.png",
+	"launch":	"launch.sh",
+	"description":	"One press: dim the screen and turn Wi-Fi off. Again: restore."
+}
