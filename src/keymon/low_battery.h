@@ -5,8 +5,6 @@
 
 #include "system/state_decide.h"
 
-#include "./lowbat.h"
-
 // Tweaks > System > "Low battery: save and quit" (battery/exitAt, a
 // percentage; 0 is Off). keymon checks it every 15 s.
 
@@ -18,19 +16,12 @@ static inline bool lowBattery_levelReached(int level, int exit_at)
     return exit_at > 0 && level >= 0 && level <= exit_at;
 }
 
-// What is in front, for lowbat_action(): a game is saved and closed
-// (RetroArch with its auto save state, DraStic), the menus switch off at
-// once, an app gets .lowBat. That flag once shut the console down after
-// the next game even when charged since; runtime.sh checks the level
-// again now (low_battery_shutdown_due), and keymon removes it once the
-// level is fine (lowBattery_flagStale).
-static inline LowBatWhere lowBattery_where(SystemState state)
+// Only a game is saved and closed: RetroArch (auto save state) or DraStic.
+// In MainUI or an app nothing is closed, and /tmp/.lowBat used to be set
+// anyway, so the next game exited normally shut the console down.
+static inline bool lowBattery_inGame(SystemState state)
 {
-    if (state == MODE_GAME || state == MODE_DRASTIC)
-        return LOWBAT_IN_GAME;
-    if (state == MODE_MAIN_UI || state == MODE_SWITCHER || state == MODE_ADVMENU)
-        return LOWBAT_IN_MENU;
-    return LOWBAT_IN_OTHER;
+    return state == MODE_GAME || state == MODE_DRASTIC;
 }
 
 // keymon removes a /tmp/.lowBat left behind (the level fine again, the

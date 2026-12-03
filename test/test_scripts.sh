@@ -7326,17 +7326,6 @@ check "the boot skips the screen then, on the Mini+ only" grep -q 'if \[ \$DEVIC
 unset -f mini_plus_started_by_cable not_by_cable
 end
 
-# A confirmed low level did nothing in MainUI or in an app: the cell ran
-# flat, the card's file system was left dirty (ksielick, f72d09db)
-begin keymon_low_battery_by_screen
-KM="$ROOT/src/keymon/keymon.c"
-check "the action chosen by what is in front" sh -c "sed -n '/^static void lowBattery_check(void)/,/^}/p' '$KM' | grep -q 'switch (lowbat_action(lowbat_confirmed, lowBattery_where(system_state), check_autosave())) {'"
-check "the menus and the grace switch off" sh -c "sed -n '/^static void lowBattery_check(void)/,/^}/p' '$KM' | grep -A1 'case LOWBAT_ACT_POWER_OFF:' | grep -q 'lowbat_powerOff();'"
-check "an app gets the flag" sh -c "sed -n '/^static void lowBattery_check(void)/,/^}/p' '$KM' | grep -A1 'case LOWBAT_ACT_FLAG:' | grep -q 'temp_flag_set(\".lowBat\", true);'"
-check "the count of confirmed checks restarts" sh -c "sed -n '/^static void lowBattery_check(void)/,/^}/p' '$KM' | grep -A1 'if (result != LOWBAT_UNKNOWN)' | grep -q 'lowbat_confirmed = 0;'"
-check "the power-off: low battery screen, then the sleep timer's way" sh -c "sed -n '/^static void lowbat_powerOff(void)/,/^}/p' '$KM' | tr -d ' \\n' | grep -q 'showBootScreen(\"lowBat\");sleep(3);deepsleep();if(!shutdown_in_progress())force_shutdown();'"
-end
-
 # ---- update_networking.sh: no Play Activity resume behind the GameSwitcher ----
 
 eval "$(extract_fn "$NETWORK" lowest_pid_named)"
