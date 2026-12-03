@@ -8138,6 +8138,19 @@ check "the width computed from the title and the text, 240 px at least" grep -q 
 check "the minimum" grep -q "(int)(240.0 \* g_scale), box_w, buttons);" "$DIALOG_H"
 check "the inside width follows the box" line_follows "$DIALOG_H" "(int)(240.0 * g_scale), box_w, buttons);" "inner_w = box_w - 2 * pad;"
 check "the text still fitted to the 500 px box" sh -c 'grep -n "box_w = dialog_boxWidth\|theme_textboxSurfaceFit(message_str" "$1" | head -1 | grep -q theme_textboxSurfaceFit' _ "$DIALOG_H"
+# Kids Mode's "Start over?" drew its title and the item's name over blank
+# lines of a dialog, at places taken from pop-bg.png and the old 450 px
+# width: they missed the new box, and a theme without pop-bg.png crashed.
+begin kids_mode_start_over_standard_dialog
+so_body=$(sed -n '/^static void renderConfirmRestart(/,/^}/p' "$ROOT/src/kidsMode/videoui.c")
+check "the function found" test -n "$so_body"
+check "the dialog's own title" sh -c 'printf "%s\n" "$1" | grep -qF "theme_renderDialog(screen, \"Start over?\", message, true);"' _ "$so_body"
+check "nothing drawn from pop-bg.png" sh -c '! printf "%s\n" "$1" | grep -q "POP_BG\|pop_bg"' _ "$so_body"
+check "no text drawn over the dialog" sh -c '! printf "%s\n" "$1" | grep -q "drawText\|drawSlantedText"' _ "$so_body"
+check "no blank lines kept for drawn text" sh -c '! printf "%s\n" "$1" | grep -qF "\" \\n"' _ "$so_body"
+check "the name measured against the dialog's text width" sh -c 'printf "%s\n" "$1" | grep -q "w <= theme_dialogTextWidth()"' _ "$so_body"
+check "the dialog uses the same width" grep -q "int inner_w = theme_dialogTextWidth();" "$ROOT/src/common/theme/render/dialog.h"
+unset so_body
 end
 
 # ---- runtime.sh: save_settings (the per-device copy of system.json) ----

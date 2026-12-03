@@ -162,7 +162,6 @@ typedef enum { SCREEN_CAROUSEL,
 #define EPISODE_MAX_LINES 6
 #define EPISODE_MAX_WORDS 128
 #define BIG_VALUE_FONT_SIZE 48
-#define RESTART_TITLE_FONT_OFFSET 4
 // Longer helper sentences use the theme's LIST font (the readable upright
 // face Onion pairs with its display font in the Apps menu) at a controlled
 // size — theme hint fonts are display faces sized for short labels
@@ -446,7 +445,6 @@ static TTF_Font *font_gamelabel = NULL; // theme list font, large + bold
 // episode titles. Most titles keep the normal large carousel font.
 static TTF_Font *font_episode_sizes[GAME_LABEL_FONT_SIZE + 1] = {NULL};
 static TTF_Font *font_bigvalue = NULL;  // theme title font, large
-static TTF_Font *font_restart_title = NULL; // restart dialog, medium-large
 static TTF_Font *font_info = NULL;      // theme list font, sentence-sized
 static TTF_Font *font_help_key = NULL;  // theme hint font, sentence-sized
 
@@ -488,15 +486,6 @@ static TTF_Font *getFontBigValue(void)
         font_bigvalue = theme_loadFont(theme()->path, theme()->title.font,
                                        BIG_VALUE_FONT_SIZE);
     return font_bigvalue;
-}
-
-static TTF_Font *getFontRestartTitle(void)
-{
-    if (font_restart_title == NULL)
-        font_restart_title =
-            theme_loadFont(theme()->path, theme()->title.font,
-                           theme()->title.size + RESTART_TITLE_FONT_OFFSET);
-    return font_restart_title;
 }
 
 static TTF_Font *getFontInfo(void)
@@ -1868,68 +1857,6 @@ static void drawText(const char *text, int center_x, int center_y,
                   TEXT_CENTER);
 }
 
-// SDL_ttf's synthetic TTF_STYLE_ITALIC is ignored by the older SDL build on
-// some Miyoo installations. Slant the rendered pixels directly so the item
-// title is visibly italic on every theme and firmware version.
-static void drawSlantedText(const char *text, int center_x, int center_y,
-                            TTF_Font *font, SDL_Color color, int max_width)
-{
-    if (font == NULL || text == NULL || text[0] == '\0')
-        return;
-
-    char buf[STR_MAX];
-    snprintf(buf, sizeof(buf), "%s", text);
-    int estimated_shear = (TTF_FontHeight(font) + 3) / 4;
-    if (max_width > 0) {
-        int w = 0, h = 0;
-        TTF_SizeUTF8(font, buf, &w, &h);
-        size_t keep = strlen(buf);
-        while (w + estimated_shear > max_width && keep > 1) {
-            keep = ellipsizeStep(buf, text, keep);
-            TTF_SizeUTF8(font, buf, &w, &h);
-        }
-    }
-
-    SDL_Surface *plain = TTF_RenderUTF8_Blended(font, buf, color);
-    if (plain == NULL)
-        return;
-    int shear = (plain->h + 3) / 4;
-    SDL_Surface *slanted = SDL_CreateRGBSurface(
-        SDL_SWSURFACE, plain->w + shear, plain->h, 32,
-        plain->format->Rmask, plain->format->Gmask, plain->format->Bmask,
-        plain->format->Amask);
-    if (slanted == NULL) {
-        SDL_FreeSurface(plain);
-        drawText(buf, center_x, center_y, font, color, max_width);
-        return;
-    }
-    SDL_FillRect(slanted, NULL,
-                 SDL_MapRGBA(slanted->format, 0, 0, 0, 0));
-    if (SDL_LockSurface(plain) == 0) {
-        if (SDL_LockSurface(slanted) == 0) {
-            for (int y = 0; y < plain->h; y++) {
-                int shift = plain->h > 1
-                                ? ((plain->h - 1 - y) * shear) /
-                                      (plain->h - 1)
-                                : 0;
-                uint8_t *source_row = (uint8_t *)plain->pixels +
-                                      y * plain->pitch;
-                uint8_t *target_row = (uint8_t *)slanted->pixels +
-                                      y * slanted->pitch + shift * 4;
-                memcpy(target_row, source_row, (size_t)plain->w * 4);
-            }
-            SDL_UnlockSurface(slanted);
-        }
-        SDL_UnlockSurface(plain);
-    }
-    SDL_SetAlpha(slanted, SDL_SRCALPHA, 255);
-    SDL_Rect pos = {center_x - slanted->w / 2,
-                    center_y - slanted->h / 2};
-    SDL_BlitSurface(slanted, NULL, screen, &pos);
-    SDL_FreeSurface(slanted);
-    SDL_FreeSurface(plain);
-}
-
 static void drawGlowingText(const char *text, int center_x, int center_y,
                             TTF_Font *font, SDL_Color color, int max_width)
 {
@@ -3283,62 +3210,28 @@ static void renderConfirmRestart(const char *label, int remaining)
     // Dialog pops over the carousel, exactly like Onion's own prompts
     renderCarousel(remaining);
 
-    TTF_Font *title_font = resource_getFont(TITLE);
-    int dialog_w = (int)(DIALOG_WIDTH * g_scale);
+    // The item's name, then the question, as the dialog's own text lines.
+    // A name wider than the dialog's text is broken into two balanced
+    // lines; the dialog makes the text smaller if it still does not fit.
+    // (It drew "Start over?" and the name over blank lines, at places
+    // taken from pop-bg.png and the old dialog's width: they missed the
+    // new box, and a theme without pop-bg.png crashed here.)
     char label_line1[STR_MAX] = "";
     char label_line2[STR_MAX] = "";
-    bool label_two_lines = false;
     int w = 0, h = 0;
-    TTF_SizeUTF8(title_font, label, &w, &h);
-    if (w <= dialog_w) {
+    TTF_SizeUTF8(resource_getFont(TITLE), label, &w, &h);
+    if (w <= theme_dialogTextWidth())
         snprintf(label_line1, sizeof(label_line1), "%s", label);
-    }
-    else {
-        label_two_lines = true;
-        splitTwoLines(label, title_font, label_line1, sizeof(label_line1),
-                      label_line2, sizeof(label_line2));
-    }
-
-    char message[STR_MAX];
-    if (current_floor == FLOOR_GAMES)
-        snprintf(message, sizeof(message),
-                 label_two_lines
-                     ? " \n \n\nStart from the beginning?\nIn-game saves are kept."
-                     : " \n\nStart from the beginning?\nIn-game saves are kept.");
     else
-        snprintf(message, sizeof(message),
-                 label_two_lines
-                     ? " \n \n\nStart from the beginning?\nSaved progress will be reset."
-                     : " \n\nStart from the beginning?\nSaved progress will be reset.");
-    // Let the native dialog draw its panel, message and button hints, then
-    // render this short confirmation title with the larger display face.
-    // The normal Onion dialog title is deliberately compact and made this
-    // important destructive action too easy to overlook.
-    theme_renderDialog(screen, " ", message, true);
-    SDL_Surface *pop_bg = resource_getSurface(POP_BG);
-    // The native +25 position hugs the upper edge. +50 centres this heading
-    // in the clear space above the selected content's title.
-    int title_y = (g_display.height - pop_bg->h) / 2 +
-                  (int)(50.0 * g_scale);
-    drawText("Start over?", g_display.width / 2, title_y,
-             getFontRestartTitle(), COLOR_WARNING_RED, dialog_w);
+        splitTwoLines(label, resource_getFont(TITLE), label_line1,
+                      sizeof(label_line1), label_line2, sizeof(label_line2));
 
-    // Reserve the label's original lines in the native textbox above, then
-    // repaint only those lines with an italic font. This keeps Onion's exact
-    // message spacing and works identically for games, video and audio.
-    int line_height = (int)(1.2 * TTF_FontLineSkip(title_font));
-    int paragraph_spacing = (int)(0.5 * TTF_FontLineSkip(title_font));
-    int visible_lines = label_two_lines ? 4 : 3;
-    int textbox_height = visible_lines * line_height + paragraph_spacing;
-    int first_label_y = (g_display.height - pop_bg->h) / 2 +
-                        (int)(160.0 * g_scale) - textbox_height / 2 +
-                        line_height / 2 - (int)(8.0 * g_scale);
-    drawSlantedText(label_line1, g_display.width / 2, first_label_y,
-                    title_font, theme()->grid.color, dialog_w);
-    if (label_two_lines)
-        drawSlantedText(label_line2, g_display.width / 2,
-                        first_label_y + line_height, title_font,
-                        theme()->grid.color, dialog_w);
+    char message[STR_MAX * 2 + 64];
+    snprintf(message, sizeof(message), "%s%s%s\n\nStart from the beginning?\n%s",
+             label_line1, label_line2[0] ? "\n" : "", label_line2,
+             current_floor == FLOOR_GAMES ? "In-game saves are kept."
+                                          : "Saved progress will be reset.");
+    theme_renderDialog(screen, "Start over?", message, true);
 }
 
 static void renderTimesUp(void)
@@ -5234,8 +5127,6 @@ int main(int argc, char *argv[])
     }
     if (font_bigvalue != NULL)
         TTF_CloseFont(font_bigvalue);
-    if (font_restart_title != NULL)
-        TTF_CloseFont(font_restart_title);
     if (font_info != NULL)
         TTF_CloseFont(font_info);
     if (font_help_key != NULL)

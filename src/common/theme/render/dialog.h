@@ -11,6 +11,15 @@
 
 #define DIALOG_WIDTH 450
 #define DIALOG_LINE_HEIGHT 30
+#define DIALOG_BOX_WIDTH 500
+#define DIALOG_PADDING 24
+
+/* The width theme_renderDialog gives its message's lines: a caller that
+ * breaks a long line itself (Kids Mode's "Start over?") measures against it. */
+static inline int theme_dialogTextWidth(void)
+{
+    return (int)(DIALOG_BOX_WIDTH * g_scale) - 2 * (int)(DIALOG_PADDING * g_scale);
+}
 
 static int dialog_progress = 0;
 
@@ -91,8 +100,8 @@ void theme_renderDialog(SDL_Surface *screen, const char *title_str, const char *
      * capitals on the left, the message under it in light grey, and, when
      * the dialog asks something, two buttons: B (safe, already chosen) on
      * the left, A (the action) on the right. */
-    int pad = 24.0 * g_scale, box_w = 500.0 * g_scale, btn_h = 46.0 * g_scale;
-    int inner_w = box_w - 2 * pad;
+    int pad = DIALOG_PADDING * g_scale, box_w = DIALOG_BOX_WIDTH * g_scale, btn_h = 46.0 * g_scale;
+    int inner_w = theme_dialogTextWidth();
 
     char title_up[STR_MAX], title_page[STR_MAX];
     title_str = title_str ? ui_pageTitle(title_str, title_page, sizeof(title_page)) : NULL;
