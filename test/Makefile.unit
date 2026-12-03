@@ -37,6 +37,8 @@ TESTS += test_tweaks_reset_keep
 TESTS += test_powersave_recover
 # Tweaks > Home screen: the last way back to Tweaks stays on
 TESTS += test_tweaks_lockout
+# Tweaks > Look and feel > All games: on/off from its config.json, the message
+TESTS += test_all_games
 # keymon: starts again by itself after a crash
 TESTS += test_keymon_crash_restart
 # themeSettingsIcons: Settings icons a theme lacks
@@ -1141,3 +1143,11 @@ test_osd_follow: $(BUILD_DIR)/test_osd_follow
 $(BUILD_DIR)/test_osd_follow: test_osd_follow.c onion_test.h ../src/tweaks/osd_follow.h
 	@mkdir -p $(BUILD_DIR)
 	$(CC) $(CFLAGS) -o $@ test_osd_follow.c $(LDFLAGS)
+
+test_all_games: $(BUILD_DIR)/test_all_games
+	@echo ""
+	@$(BUILD_DIR)/test_all_games
+
+$(BUILD_DIR)/test_all_games: test_all_games.c onion_test.h ../src/tweaks/all_games.h
+	@mkdir -p $(BUILD_DIR)
+	$(CC) $(CFLAGS) -o $@ test_all_games.c $(LDFLAGS)
