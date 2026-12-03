@@ -4179,10 +4179,11 @@ missing=""
 count=0
 for lang_file in "$ROOT"/static/build/miyoo/app/lang/*.lang; do
     count=$((count + 1))
-    grep -q '"410":[[:space:]]*"[^"]*RedOnion' "$lang_file" || missing="$missing $(basename "$lang_file")"
+    grep -q '"410":[[:space:]]*"RedOnion",' "$lang_file" || missing="$missing $(basename "$lang_file")"
 done
 check "language files found" test "$count" -gt 0
-check "every language names string 410 with RedOnion (missing in:${missing:- none})" test -z "$missing"
+# Next to "Open MainUI" in About device, string 410 is the name alone.
+check "every language has string 410 as \"RedOnion\" alone (not in:${missing:- none})" test -z "$missing"
 # The About row showing version.txt is labelled with string 410: same position
 # in draw_about's ids[] and values[].
 about_row=$(python3 - "$OMUI_ABOUT" << 'PYEOF'
