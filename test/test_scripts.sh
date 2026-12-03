@@ -7296,8 +7296,8 @@ check "both text fonts open at it" sh -c "[ \$(grep -c 'TTF_OpenFont(.*TEXT_FONT
 check "no 12 or 15 px font left" sh -c "! grep -q 'TTF_OpenFont(.*, 1[25])' '$BM'"
 check "the graph's names drawn, not in the picture" sh -c "grep -q 'renderText(\"SESSION:\"' '$BM' && grep -q 'renderTextAlignRight(\"BEST:\"' '$BM'"
 check "the lines under the graph 20 px apart" sh -c "grep -q '^#define LABEL_SESSION_Y 433$' '$BH' && grep -q '^#define LABEL_CURRENT_Y 453$' '$BH'"
-check "the dialogs 560 px wide for their notes" sh -c "[ \$(grep -c 'int mw = 560, mh = ' '$BM') -eq 5 ]"
-check "the battery test's notes 24 px apart" sh -c "grep -q 'ib_y + 58, ib_w - 32, 20' '$BM' && grep -q 'ib_y + 82, ib_w - 32, 20' '$BM'"
+check "the dialogs' notes wrapped to their box" grep -q 'wrapDialogText(mf, lines\[i\].text, inner_w,' "$BM"
+check "the dialogs' notes 24 px apart" grep -q '^#define BM_DIALOG_LINE_H 24$' "$BM"
 check "the green notice's text clear of its frame" grep -q 'col_green, bx, 46, tw + 30);' "$BM"
 BG_SRC="$ROOT/src/batteryMonitorUI/res/background.png"
 BG_PKG="$ROOT/static/packages/App/RedOnion Battery Monitor/App/BatteryMonitorUI/res/background.png"
@@ -8217,6 +8217,26 @@ check "each question over its B screen" sh -c 'for u in PAGE_SPEED_MENU PAGE_CLE
 check "the safety texts word for word" sh -c 'for t in "CREATE A 32 MB TEMPORARY FILE. TEST WRITE SPEED, FLUSH DATA, VERIFY CONTENTS, THEN REMOVE THE FILE." "WRITE TEST REQUIRES 160 MB FREE AND SAFE BATTERY" "REVIEW THE SELECTED ITEM BEFORE PROCEEDING." "QUARANTINE IS REVERSIBLE - DOES NOT FREE SPACE" "SAVE A SMALL DIAGNOSTIC TEXT REPORT IN APP/SDCARDDOCTOR/REPORTS ON THIS SD CARD?" "OPT IN WRITE - NO AUTOMATIC REPORT SAVING" "READ ONLY FSCK.FAT -N. THIS DOES NOT REPAIR FILES. CHECKING A MOUNTED CARD MAY SHOW FALSE ERRORS AND MAY TAKE TIME." "DO NOT TREAT LIVE RESULTS AS AN OFFLINE REPAIR PLAN" "SAVE THE READ-ONLY FAT CHECK RESULTS IN APP/SDCARDDOCTOR/REPORTS? THIS IS AN OPTIONAL WRITE." "ONLY SAVES AFTER CONFIRMATION - NO REPAIR" "REPAIR ONLY OFFLINE. BACK UP YOUR FILES, UNMOUNT THE CARD ON A COMPUTER, AND RUN FSCK.FAT -N BEFORE MAKING CHANGES." "ON-DEVICE WRITING FSCK IS DISABLED FOR SAFETY"; do grep -qF "$t" "$1" || exit 1; done' _ "$SDCD"
 check "B still goes back where it went" sh -c 'grep -qF "case PAGE_CONFIRM_FILE:page=PAGE_CLEAN_LIST;break;" "$1" && grep -qF "case PAGE_REPORT_CONFIRM:page=PAGE_DIAGNOSTICS;break;" "$1" && grep -qF "case PAGE_FAT_REPORT_CONFIRM:page=PAGE_FAT_CHECK_RESULT;break;" "$1" && grep -qF "case PAGE_SPEED_CONFIRM:case PAGE_SPEED_RESULT:page=PAGE_SPEED_MENU;break;" "$1" && grep -qF "case PAGE_NOTICE:page=notice_back;break;" "$1"' _ "$SDCD"
 unset SDCD sdcd_draw sdcd_box sdcd_btn
+# Battery Monitor's confirmations (calibration, shutdown voltage, capacity
+# while charging, counter to 100 %, battery test) were square boxes with an
+# accent frame and the [A] button on the left: they now look like the
+# system's dialogs (common/theme/render/dialog.h): 66 % black backdrop, a
+# box 500 px wide with radius 16 and fill (46,46,49), title on the left,
+# message wrapped, B on the left and A on the right with a white outline.
+begin battery_monitor_confirmations_look_like_dialogs
+BM="$ROOT/src/batteryMonitorUI/batteryMonitorUI.c"
+bm_dlg=$(sed -n '/^static void drawConfirmDialog(/,/^}/p' "$BM")
+bm_btn=$(sed -n '/^static void drawDialogButton(/,/^}/p' "$BM")
+check "one drawing for all the confirmations" test -n "$bm_dlg"
+check "500 px wide, radius 16, fill as the dialog" sh -c 'grep -q "^#define BM_DIALOG_W 500$" "$1" && printf "%s\n" "$2" | grep -q "fillRoundRect(box, 16, SDL_MapRGB(screen->format, 46, 46, 49));"' _ "$BM" "$bm_dlg"
+check "66 % black backdrop" sh -c 'printf "%s\n" "$1" | grep -q "SDL_SetAlpha(dim, SDL_SRCALPHA, 0xAA);"' _ "$bm_dlg"
+check "the message wrapped to the box" sh -c 'printf "%s\n" "$1" | grep -q "wrapDialogText(mf, lines\[i\].text, inner_w,"' _ "$bm_dlg"
+check "B on the left, A on the right" sh -c 'test "$(printf "%s\n" "$1" | grep "drawDialogButton" | sed -n "1s/.*\"B\".*/B/p;2s/.*\"A\".*/A/p" | tr -d "\n")" = BA' _ "$bm_dlg"
+check "buttons outlined in white, 2 px" sh -c 'printf "%s\n" "$1" | grep -q "fillRoundRect(r, 10, SDL_MapRGB(screen->format, 255, 255, 255));" && printf "%s\n" "$1" | grep -q "r.x + 2, r.y + 2, r.w - 4, r.h - 4}, 8, SDL_MapRGB(screen->format, 46, 46, 49)"' _ "$bm_btn"
+check "all five confirmations use it" test "$(grep -c "drawConfirmDialog(\"" "$BM")" = 4 -a "$(grep -c "drawConfirmDialog(voff_title" "$BM")" = 1
+check "no old square confirmation box left" test "$(grep -c "dimScreen(190)" "$BM")" = 1
+check "safety notes kept" sh -c 'for s in "console off at 15-20 %, with no save and no warning." "which reads too high while charging." "On a battery that is not full, the percentage reads too high." "3. Charge to 100% without unplugging (Correction: In progress)." "Clock & brightness restored. Turn Wi-Fi off for accuracy."; do grep -qF "$s" "$1" || exit 1; done' _ "$BM"
+unset bm_dlg bm_btn
 end
 
 # ---- runtime.sh: save_settings (the per-device copy of system.json) ----

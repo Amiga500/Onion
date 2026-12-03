@@ -1,6 +1,7 @@
 #include "./batteryMonitorUI.h"
 #include "system/device_model.h"
 #include "theme/accent.h"
+#include "theme/render/round_aa.h"
 
 #include "../batmon/batmonDB.h"
 #include <pthread.h>
@@ -1926,6 +1927,189 @@ static void drawKeyValueLine(const char *key, const char *val, TTF_Font *font, S
     renderTextAlignRight(val, font, val_col, &(SDL_Rect){x + w, y, 120, 20});
 }
 
+/* The confirmation boxes look like the system's dialogs (common/theme/
+ * render/dialog.h, drawn here with the app's own fonts: it loads no theme):
+ * a 66 % black backdrop, a box 500 px wide in the middle with corners of
+ * radius 16, as tall as its text, the title in capitals on the left, the
+ * message in light grey wrapped to the box, and two buttons, B on the left
+ * and A on the right, outlined in white. */
+#define BM_DIALOG_W 500
+#define BM_DIALOG_PAD 24
+#define BM_DIALOG_LINE_H 24
+#define BM_DIALOG_BTN_H 46
+#define BM_DIALOG_MAX_LINES 14
+
+typedef struct {
+    const char *text;
+    SDL_Color color;
+} bm_dialog_line;
+
+// A pixel of the screen covered cov / ROUND_AA_SAMPLES by color
+static void blendScreenPixel(int x, int y, Uint32 color, int cov)
+{
+    if (cov <= 0 || x < 0 || y < 0 || x >= screen->w || y >= screen->h)
+        return;
+    Uint32 *p = (Uint32 *)((Uint8 *)screen->pixels + y * screen->pitch) + x;
+    if (cov >= ROUND_AA_SAMPLES) {
+        *p = color;
+        return;
+    }
+    Uint8 r, g, b, dr, dg, db;
+    SDL_GetRGB(color, screen->format, &r, &g, &b);
+    SDL_GetRGB(*p, screen->format, &dr, &dg, &db);
+    int k = cov * 256 / ROUND_AA_SAMPLES;
+    *p = SDL_MapRGB(screen->format, dr + (r - dr) * k / 256, dg + (g - dg) * k / 256, db + (b - db) * k / 256);
+}
+
+// A filled box with rounded corners, their edges blended (round_aa.h)
+static void fillRoundRect(SDL_Rect r, int radius, Uint32 color)
+{
+    if (r.w <= 0 || r.h <= 0)
+        return;
+    if (radius * 2 > r.w)
+        radius = r.w / 2;
+    if (radius * 2 > r.h)
+        radius = r.h / 2;
+    if (radius <= 0 || screen->format->BytesPerPixel != 4) {
+        SDL_FillRect(screen, &r, color);
+        return;
+    }
+    SDL_Rect mid = {r.x, r.y + radius, r.w, r.h - 2 * radius};
+    if (mid.h > 0)
+        SDL_FillRect(screen, &mid, color);
+    SDL_Rect band = {r.x + radius, r.y, r.w - 2 * radius, radius};
+    if (band.w > 0) {
+        SDL_FillRect(screen, &band, color);
+        band.y = r.y + r.h - radius;
+        SDL_FillRect(screen, &band, color);
+    }
+    if (SDL_MUSTLOCK(screen) && SDL_LockSurface(screen) != 0)
+        return;
+    for (int y = 0; y < radius; y++)
+        for (int x = 0; x < radius; x++) {
+            int cov = roundAA_coverage(r.w, r.h, radius, x, y);
+            blendScreenPixel(r.x + x, r.y + y, color, cov);
+            blendScreenPixel(r.x + r.w - 1 - x, r.y + y, color, cov);
+            blendScreenPixel(r.x + x, r.y + r.h - 1 - y, color, cov);
+            blendScreenPixel(r.x + r.w - 1 - x, r.y + r.h - 1 - y, color, cov);
+        }
+    if (SDL_MUSTLOCK(screen))
+        SDL_UnlockSurface(screen);
+}
+
+static void upperCopy(char *dst, size_t len, const char *src)
+{
+    size_t n = 0;
+    for (; src[n] && n + 1 < len; n++)
+        dst[n] = (src[n] >= 'a' && src[n] <= 'z') ? src[n] - 32 : src[n];
+    dst[n] = '\0';
+}
+
+/* Splits text into lines no wider than w, at spaces (a word wider than w
+ * gets a line of its own). Returns the number of lines. */
+static int wrapDialogText(TTF_Font *font, const char *text, int w, char out[][128], int max)
+{
+    int n = 0;
+    const char *p = text;
+    while (*p && n < max) {
+        while (*p == ' ')
+            p++;
+        if (!*p)
+            break;
+        int len = 0, fit = 0;
+        for (;;) {
+            int end = len;
+            while (p[end] && p[end] != ' ' && end < 127)
+                end++;
+            char buf[128];
+            memcpy(buf, p, end);
+            buf[end] = '\0';
+            int tw = 0;
+            TTF_SizeUTF8(font, buf, &tw, NULL);
+            if (tw > w && fit > 0)
+                break;
+            fit = end;
+            if (!p[end] || end >= 127 || tw > w)
+                break;
+            len = end + 1;
+        }
+        memcpy(out[n], p, fit);
+        out[n][fit] = '\0';
+        n++;
+        p += fit;
+    }
+    return n;
+}
+
+// A dialog button: white outline, dark fill, the key as in the theme's
+// icons (a disc in the accent colour with its letter) and the word.
+static void drawDialogButton(SDL_Rect r, const char *key, const char *word)
+{
+    fillRoundRect(r, 10, SDL_MapRGB(screen->format, 255, 255, 255));
+    fillRoundRect((SDL_Rect){r.x + 2, r.y + 2, r.w - 4, r.h - 4}, 8, SDL_MapRGB(screen->format, 46, 46, 49));
+    TTF_Font *kf = font_title ? font_title : font_Arkhip;
+    TTF_Font *wf = font_small ? font_small : font_Arkhip;
+    char up[64];
+    upperCopy(up, sizeof(up), word);
+    int disc = 32, gap = 8, ww = 0, wh = 0, kw = 0, kh = 0;
+    TTF_SizeUTF8(wf, up, &ww, &wh);
+    TTF_SizeUTF8(kf, key, &kw, &kh);
+    int x = r.x + (r.w - disc - gap - ww) / 2, cy = r.y + r.h / 2;
+    fillRoundRect((SDL_Rect){x, cy - disc / 2, disc, disc}, disc / 2,
+                  SDL_MapRGB(screen->format, ACCENT_R(ACCENT_MAIN), ACCENT_G(ACCENT_MAIN), ACCENT_B(ACCENT_MAIN)));
+    renderText(key, kf, (SDL_Color){255, 255, 255}, &(SDL_Rect){x + (disc - kw) / 2, cy - kh / 2, kw, kh});
+    renderText(up, wf, (SDL_Color){244, 244, 245}, &(SDL_Rect){x + disc + gap, cy - wh / 2, ww, wh});
+}
+
+/* A confirmation: B (b_word) is the safe key, A (a_word) the action. */
+static void drawConfirmDialog(const char *title, const bm_dialog_line *lines, int count, const char *b_word,
+                              const char *a_word)
+{
+    SDL_Surface *dim = SDL_CreateRGBSurface(SDL_SWSURFACE, 640, 480, 32, 0, 0, 0, 0);
+    if (dim != NULL) {
+        SDL_FillRect(dim, NULL, SDL_MapRGB(dim->format, 0, 0, 0));
+        SDL_SetAlpha(dim, SDL_SRCALPHA, 0xAA); // 66 % black, as dialog.h
+        SDL_BlitSurface(dim, NULL, screen, NULL);
+        SDL_FreeSurface(dim);
+    }
+
+    TTF_Font *tf = font_title ? font_title : font_Arkhip;
+    TTF_Font *mf = font_small ? font_small : font_Arkhip;
+    int pad = BM_DIALOG_PAD, inner_w = BM_DIALOG_W - 2 * BM_DIALOG_PAD, title_gap = 10;
+
+    static char wrapped[BM_DIALOG_MAX_LINES][128];
+    SDL_Color wrapped_col[BM_DIALOG_MAX_LINES];
+    int n = 0;
+    for (int i = 0; i < count && n < BM_DIALOG_MAX_LINES; i++) {
+        int k = wrapDialogText(mf, lines[i].text, inner_w, &wrapped[n], BM_DIALOG_MAX_LINES - n);
+        for (int j = 0; j < k; j++)
+            wrapped_col[n + j] = lines[i].color;
+        n += k;
+    }
+
+    char title_up[64];
+    upperCopy(title_up, sizeof(title_up), title);
+    int title_h = 0;
+    TTF_SizeUTF8(tf, title_up, NULL, &title_h);
+
+    int box_h = pad + title_h + title_gap + n * BM_DIALOG_LINE_H + 22 + BM_DIALOG_BTN_H + pad;
+    SDL_Rect box = {(640 - BM_DIALOG_W) / 2, (480 - box_h) / 2, BM_DIALOG_W, box_h};
+    if (box.y < 0)
+        box.y = 0;
+    fillRoundRect(box, 16, SDL_MapRGB(screen->format, 46, 46, 49));
+
+    int y = box.y + pad;
+    renderText(title_up, tf, (SDL_Color){244, 244, 245}, &(SDL_Rect){box.x + pad, y, inner_w, title_h});
+    y += title_h + title_gap;
+    for (int i = 0; i < n; i++, y += BM_DIALOG_LINE_H)
+        renderText(wrapped[i], mf, wrapped_col[i], &(SDL_Rect){box.x + pad, y, inner_w, BM_DIALOG_LINE_H});
+
+    y += 22;
+    int gap = 12, bw = (inner_w - gap) / 2;
+    drawDialogButton((SDL_Rect){box.x + pad, y, bw, BM_DIALOG_BTN_H}, "B", b_word);
+    drawDialogButton((SDL_Rect){box.x + pad + bw + gap, y, bw, BM_DIALOG_BTN_H}, "A", a_word);
+}
+
 static void axp_save_voff(Uint32 now)
 {
     int res = axp_set_voff(axp_edit_voff);
@@ -1987,6 +2171,7 @@ static void renderAxpMenu(void)
     SDL_Color col_hint = accent_isCustom() ? (SDL_Color){tint_hint >> 16, (tint_hint >> 8) & 0xFF, tint_hint & 0xFF}
                                            : (SDL_Color){235, 205, 214};
     SDL_Color col_warn = {242, 179, 91};
+    SDL_Color col_msg = {200, 200, 206}; // a dialog's message (dialog.h)
 
     // Header
     renderTextAlignRight("PMIC & BATTERY", font_Arkhip, col_sub, &(SDL_Rect){624, 15, 200, 20});
@@ -2201,68 +2386,38 @@ static void renderAxpMenu(void)
 
     // Modal Confirmation Dialog (Calibration)
     if (axp_confirm_calib) {
-        dimScreen(190);
-        // 560 px wide (was 520): the notes at 16 px fit
-        int mw = 560, mh = 290, mx = 40, my = 95;
-        Uint32 m_bg = SDL_MapRGB(screen->format, 39, 39, 39);
-        Uint32 m_border = SDL_MapRGB(screen->format, ACCENT_R(ACCENT_MAIN), ACCENT_G(ACCENT_MAIN), ACCENT_B(ACCENT_MAIN));
-        drawRectFill(mx, my, mw, mh, m_bg);
-        drawFrame2px(mx, my, mw, mh, m_border);
-
         bool calib_saves_cap = !axp_status.cal_en && !axp_status.cap_set;
-        drawCenteredText("BATTERY CALIBRATION", font_title ? font_title : font_Arkhip, col_val, mx, my + 18, mw);
+        bm_dialog_line l[5];
+        int n = 0;
         if (calib_saves_cap && axp_status.is_charging)
-            drawCenteredText("Charging now: counter starts high (sync at 100% later)", font_small ? font_small : font_Arkhip, col_warn, mx, my + 44, mw);
+            l[n++] = (bm_dialog_line){"Charging now: counter starts high (sync at 100% later)", col_warn};
         else
-            drawCenteredText("Teaches the PMIC your battery's real capacity", font_small ? font_small : font_Arkhip, col_title, mx, my + 44, mw);
+            l[n++] = (bm_dialog_line){"Teaches the PMIC your battery's real capacity", col_msg};
 
-        int ib_x = mx + 20, ib_y = my + 72, ib_w = mw - 40, ib_h = 130;
-        Uint32 ib_bg = SDL_MapRGB(screen->format, 46, 46, 49);
-        Uint32 ib_border = SDL_MapRGB(screen->format, 58, 58, 61);
-        drawRectFill(ib_x, ib_y, ib_w, ib_h, ib_bg);
-        drawFrame1px(ib_x, ib_y, ib_w, ib_h, ib_border);
-
+        char step1[80];
         if (axp_status.cal_en) {
-            renderText("Capacity learning is a persistent PMIC setting.", font_small ? font_small : font_Arkhip, col_val, &(SDL_Rect){ib_x + 16, ib_y + 14, ib_w - 32, 20});
-            renderText("It stays enabled and refines capacity on every cycle.", font_small ? font_small : font_Arkhip, col_val, &(SDL_Rect){ib_x + 16, ib_y + 40, ib_w - 32, 20});
-            renderText("Disabling keeps the learned capacity and the counter.", font_small ? font_small : font_Arkhip, col_val, &(SDL_Rect){ib_x + 16, ib_y + 66, ib_w - 32, 20});
-            renderText("Keeping it enabled is safe and recommended.", font_small ? font_small : font_Arkhip, col_green, &(SDL_Rect){ib_x + 16, ib_y + 92, ib_w - 32, 20});
+            l[n++] = (bm_dialog_line){"Capacity learning is a persistent PMIC setting.", col_msg};
+            l[n++] = (bm_dialog_line){"It stays enabled and refines capacity on every cycle.", col_msg};
+            l[n++] = (bm_dialog_line){"Disabling keeps the learned capacity and the counter.", col_msg};
+            l[n++] = (bm_dialog_line){"Keeping it enabled is safe and recommended.", col_green};
         }
         else {
             // The safe order: capacity saved after a finished charge, so the counter starts right.
             // Correction starts when the charger goes in after a discharge to ~1 %; no Voff cut needed (observed on a Mini Plus).
             // With no capacity on the PMIC, [A] saves the Capacity row's value first: shown here.
-            char step1[80];
             if (axp_status.cap_set)
                 snprintf(step1, sizeof(step1), "1. Capacity is set: %d mAh (change it on row 1).", axp_status.capacity_mah);
             else if (axp_status.is_charging)
                 snprintf(step1, sizeof(step1), "1. [A] saves Capacity: %d mAh (set it on row 1).", axp_edit_capacity);
             else
                 snprintf(step1, sizeof(step1), "1. [A] saves Capacity: %d mAh (best at 100%%; set on row 1).", axp_edit_capacity);
-            renderText(step1, font_small ? font_small : font_Arkhip, axp_status.cap_set ? col_val : col_warn, &(SDL_Rect){ib_x + 16, ib_y + 14, ib_w - 32, 20});
-            renderText("2. Discharge to 1%, then charge with the console on.", font_small ? font_small : font_Arkhip, col_val, &(SDL_Rect){ib_x + 16, ib_y + 40, ib_w - 32, 20});
-            renderText("3. Charge to 100% without unplugging (Correction: In progress).", font_small ? font_small : font_Arkhip, col_val, &(SDL_Rect){ib_x + 16, ib_y + 66, ib_w - 32, 20});
-            renderText("4. The PMIC then saves the learned Total Capacity.", font_small ? font_small : font_Arkhip, col_green, &(SDL_Rect){ib_x + 16, ib_y + 92, ib_w - 32, 20});
+            l[n++] = (bm_dialog_line){step1, axp_status.cap_set ? col_msg : col_warn};
+            l[n++] = (bm_dialog_line){"2. Discharge to 1%, then charge with the console on.", col_msg};
+            l[n++] = (bm_dialog_line){"3. Charge to 100% without unplugging (Correction: In progress).", col_msg};
+            l[n++] = (bm_dialog_line){"4. The PMIC then saves the learned Total Capacity.", col_green};
         }
-
-        // Two Action Buttons at Modal bottom
-        int btn_w = 210, btn_h = 38, btn_y = my + 225;
-        // Button 1 (Start/Stop)
-        int b1_x = mx + 35;
-        Uint32 b1_bg = axp_status.cal_en ? SDL_MapRGB(screen->format, 70, 30, 30) : SDL_MapRGB(screen->format, 25, 65, 35);
-        Uint32 b1_border = axp_status.cal_en ? SDL_MapRGB(screen->format, 180, 70, 70) : SDL_MapRGB(screen->format, 60, 180, 90);
-        drawRectFill(b1_x, btn_y, btn_w, btn_h, b1_bg);
-        drawFrame2px(b1_x, btn_y, btn_w, btn_h, b1_border);
-        const char *m_act_txt = axp_status.cal_en ? "[A] Disable" : (calib_saves_cap ? "[A] Save & Enable" : "[A] Enable");
-        drawCenteredText(m_act_txt, font_Arkhip, col_val, b1_x, btn_y + 8, btn_w);
-
-        // Button 2 (Cancel)
-        int b2_x = mx + mw - 35 - btn_w;
-        Uint32 b2_bg = SDL_MapRGB(screen->format, 45, 45, 55);
-        Uint32 b2_border = SDL_MapRGB(screen->format, 90, 90, 110);
-        drawRectFill(b2_x, btn_y, btn_w, btn_h, b2_bg);
-        drawFrame2px(b2_x, btn_y, btn_w, btn_h, b2_border);
-        drawCenteredText("[B] Cancel", font_Arkhip, col_val, b2_x, btn_y + 8, btn_w);
+        const char *m_act_txt = axp_status.cal_en ? "Disable" : (calib_saves_cap ? "Save & Enable" : "Enable");
+        drawConfirmDialog("BATTERY CALIBRATION", l, n, "Cancel", m_act_txt);
     }
 
     // Modal Confirmation Dialog (shutdown voltage above the 2.9 V default). The PMIC compares
@@ -2270,139 +2425,54 @@ static void renderAxpMenu(void)
     // the volume up (no save, no warning); back at 2.9 V it no longer did. See ksielick's
     // docs/TECHNICAL.md ("Raising Voff to 3.0-3.1 V").
     if (axp_confirm_voff) {
-        dimScreen(190);
-        int mw = 560, mh = 250, mx = 40, my = 115;
-        Uint32 m_bg = SDL_MapRGB(screen->format, 39, 39, 39);
-        Uint32 m_border = SDL_MapRGB(screen->format, 220, 140, 50);
-        drawRectFill(mx, my, mw, mh, m_bg);
-        drawFrame2px(mx, my, mw, mh, m_border);
-
         char voff_title[48];
         snprintf(voff_title, sizeof(voff_title), "SHUTDOWN AT %.1f V?", voff_code_to_mv(axp_edit_voff) / 1000.0);
-        drawCenteredText(voff_title, font_title ? font_title : font_Arkhip, col_val, mx, my + 18, mw);
-
-        int ib_x = mx + 20, ib_y = my + 54, ib_w = mw - 40, ib_h = 108;
-        drawRectFill(ib_x, ib_y, ib_w, ib_h, SDL_MapRGB(screen->format, 46, 46, 49));
-        drawFrame1px(ib_x, ib_y, ib_w, ib_h, SDL_MapRGB(screen->format, 58, 58, 61));
-        renderText("The PMIC cuts power at once below this voltage, measured", font_small ? font_small : font_Arkhip, col_val, &(SDL_Rect){ib_x + 16, ib_y + 12, ib_w - 32, 20});
-        renderText("under load: high volume or a heavy game can turn the", font_small ? font_small : font_Arkhip, col_val, &(SDL_Rect){ib_x + 16, ib_y + 36, ib_w - 32, 20});
-        renderText("console off at 15-20 %, with no save and no warning.", font_small ? font_small : font_Arkhip, col_warn, &(SDL_Rect){ib_x + 16, ib_y + 60, ib_w - 32, 20});
-        renderText("2.9 V (default) is safe for the battery.", font_small ? font_small : font_Arkhip, col_green, &(SDL_Rect){ib_x + 16, ib_y + 84, ib_w - 32, 20});
-
-        int btn_w = 210, btn_h = 38, btn_y = my + 190;
-        int b1_x = mx + 35, b2_x = mx + mw - 35 - btn_w;
-        drawRectFill(b1_x, btn_y, btn_w, btn_h, SDL_MapRGB(screen->format, 70, 50, 25));
-        drawFrame2px(b1_x, btn_y, btn_w, btn_h, SDL_MapRGB(screen->format, 220, 140, 50));
-        drawCenteredText("[A] Save anyway", font_Arkhip, col_val, b1_x, btn_y + 8, btn_w);
-        drawRectFill(b2_x, btn_y, btn_w, btn_h, SDL_MapRGB(screen->format, 45, 45, 55));
-        drawFrame2px(b2_x, btn_y, btn_w, btn_h, SDL_MapRGB(screen->format, 90, 90, 110));
-        drawCenteredText("[B] Cancel", font_Arkhip, col_val, b2_x, btn_y + 8, btn_w);
+        bm_dialog_line l[] = {
+            {"The PMIC cuts power at once below this voltage, measured", col_msg},
+            {"under load: high volume or a heavy game can turn the", col_msg},
+            {"console off at 15-20 %, with no save and no warning.", col_warn},
+            {"2.9 V (default) is safe for the battery.", col_green},
+        };
+        drawConfirmDialog(voff_title, l, 4, "Cancel", "Save anyway");
     }
 
     // Modal Confirmation Dialog (capacity saved while charging)
     if (axp_confirm_cap) {
-        dimScreen(190);
-        int mw = 560, mh = 250, mx = 40, my = 115;
-        Uint32 m_bg = SDL_MapRGB(screen->format, 39, 39, 39);
-        Uint32 m_border = SDL_MapRGB(screen->format, 220, 140, 50);
-        drawRectFill(mx, my, mw, mh, m_bg);
-        drawFrame2px(mx, my, mw, mh, m_border);
-
-        drawCenteredText("STILL CHARGING", font_title ? font_title : font_Arkhip, col_val, mx, my + 18, mw);
-
-        int ib_x = mx + 20, ib_y = my + 54, ib_w = mw - 40, ib_h = 108;
-        drawRectFill(ib_x, ib_y, ib_w, ib_h, SDL_MapRGB(screen->format, 46, 46, 49));
-        drawFrame1px(ib_x, ib_y, ib_w, ib_h, SDL_MapRGB(screen->format, 58, 58, 61));
-        renderText("The PMIC starts its counter from the battery voltage,", font_small ? font_small : font_Arkhip, col_val, &(SDL_Rect){ib_x + 16, ib_y + 12, ib_w - 32, 20});
-        renderText("which reads too high while charging.", font_small ? font_small : font_Arkhip, col_val, &(SDL_Rect){ib_x + 16, ib_y + 36, ib_w - 32, 20});
-        renderText("Best: let it finish charging, then save.", font_small ? font_small : font_Arkhip, col_green, &(SDL_Rect){ib_x + 16, ib_y + 60, ib_w - 32, 20});
-        renderText("If you save now, use 'Set counter to 100%' when it is full.", font_small ? font_small : font_Arkhip, col_sub, &(SDL_Rect){ib_x + 16, ib_y + 84, ib_w - 32, 20});
-
-        int btn_w = 210, btn_h = 38, btn_y = my + 190;
-        int b1_x = mx + 35, b2_x = mx + mw - 35 - btn_w;
-        drawRectFill(b1_x, btn_y, btn_w, btn_h, SDL_MapRGB(screen->format, 70, 50, 25));
-        drawFrame2px(b1_x, btn_y, btn_w, btn_h, SDL_MapRGB(screen->format, 220, 140, 50));
-        drawCenteredText("[A] Save anyway", font_Arkhip, col_val, b1_x, btn_y + 8, btn_w);
-        drawRectFill(b2_x, btn_y, btn_w, btn_h, SDL_MapRGB(screen->format, 45, 45, 55));
-        drawFrame2px(b2_x, btn_y, btn_w, btn_h, SDL_MapRGB(screen->format, 90, 90, 110));
-        drawCenteredText("[B] Cancel", font_Arkhip, col_val, b2_x, btn_y + 8, btn_w);
+        bm_dialog_line l[] = {
+            {"The PMIC starts its counter from the battery voltage,", col_msg},
+            {"which reads too high while charging.", col_msg},
+            {"Best: let it finish charging, then save.", col_green},
+            {"If you save now, use 'Set counter to 100%' when it is full.", col_sub},
+        };
+        drawConfirmDialog("STILL CHARGING", l, 4, "Cancel", "Save anyway");
     }
 
     // Modal Confirmation Dialog (counter set to 100 %)
     if (axp_confirm_sync) {
-        dimScreen(190);
-        int mw = 560, mh = 250, mx = 40, my = 115;
-        Uint32 m_bg = SDL_MapRGB(screen->format, 39, 39, 39);
-        Uint32 m_border = SDL_MapRGB(screen->format, 220, 140, 50);
-        drawRectFill(mx, my, mw, mh, m_bg);
-        drawFrame2px(mx, my, mw, mh, m_border);
-
-        drawCenteredText("SET COUNTER TO 100%?", font_title ? font_title : font_Arkhip, col_val, mx, my + 18, mw);
-
-        int ib_x = mx + 20, ib_y = my + 54, ib_w = mw - 40, ib_h = 108;
-        drawRectFill(ib_x, ib_y, ib_w, ib_h, SDL_MapRGB(screen->format, 46, 46, 49));
-        drawFrame1px(ib_x, ib_y, ib_w, ib_h, SDL_MapRGB(screen->format, 58, 58, 61));
-        char sync_line[80];
+        char sync_line[80], sync_volt[80];
         int sync_cap = (axp_status.capacity_mah > 0) ? axp_status.capacity_mah : axp_edit_capacity;
         snprintf(sync_line, sizeof(sync_line), "Energy Remaining: %d mAh  ->  %d mAh", axp_status.cc_mah, sync_cap);
-        renderText(sync_line, font_small ? font_small : font_Arkhip, col_val, &(SDL_Rect){ib_x + 16, ib_y + 12, ib_w - 32, 20});
-        snprintf(sync_line, sizeof(sync_line), "Battery now: %.2f V, not charging.", axp_status.voltage_mv / 1000.0);
-        renderText(sync_line, font_small ? font_small : font_Arkhip, col_val, &(SDL_Rect){ib_x + 16, ib_y + 36, ib_w - 32, 20});
-        renderText("Do this only right after a full charge.", font_small ? font_small : font_Arkhip, col_green, &(SDL_Rect){ib_x + 16, ib_y + 60, ib_w - 32, 20});
-        renderText("On a battery that is not full, the percentage reads too high.", font_small ? font_small : font_Arkhip, col_sub, &(SDL_Rect){ib_x + 16, ib_y + 84, ib_w - 32, 20});
-
-        int btn_w = 210, btn_h = 38, btn_y = my + 190;
-        int b1_x = mx + 35, b2_x = mx + mw - 35 - btn_w;
-        drawRectFill(b1_x, btn_y, btn_w, btn_h, SDL_MapRGB(screen->format, 70, 50, 25));
-        drawFrame2px(b1_x, btn_y, btn_w, btn_h, SDL_MapRGB(screen->format, 220, 140, 50));
-        drawCenteredText("[A] Set to 100%", font_Arkhip, col_val, b1_x, btn_y + 8, btn_w);
-        drawRectFill(b2_x, btn_y, btn_w, btn_h, SDL_MapRGB(screen->format, 45, 45, 55));
-        drawFrame2px(b2_x, btn_y, btn_w, btn_h, SDL_MapRGB(screen->format, 90, 90, 110));
-        drawCenteredText("[B] Cancel", font_Arkhip, col_val, b2_x, btn_y + 8, btn_w);
+        snprintf(sync_volt, sizeof(sync_volt), "Battery now: %.2f V, not charging.", axp_status.voltage_mv / 1000.0);
+        bm_dialog_line l[] = {
+            {sync_line, col_msg},
+            {sync_volt, col_msg},
+            {"Do this only right after a full charge.", col_green},
+            {"On a battery that is not full, the percentage reads too high.", col_sub},
+        };
+        drawConfirmDialog("SET COUNTER TO 100%?", l, 4, "Cancel", "Set to 100%");
     }
 
     // Modal Confirmation Dialog (Battery Health Test)
     if (axp_confirm_btest) {
-        dimScreen(190);
-        int mw = 560, mh = 296, mx = 40, my = 92;
-        Uint32 m_bg = SDL_MapRGB(screen->format, 39, 39, 39);
-        Uint32 m_border = SDL_MapRGB(screen->format, 220, 140, 50);
-        drawRectFill(mx, my, mw, mh, m_bg);
-        drawFrame2px(mx, my, mw, mh, m_border);
-
-        drawCenteredText("BATTERY HEALTH TEST", font_title ? font_title : font_Arkhip, col_val, mx, my + 16, mw);
-        drawCenteredText("Hardware stress test & internal resistance check", font_small ? font_small : font_Arkhip, col_warn, mx, my + 42, mw);
-
-        int ib_x = mx + 20, ib_y = my + 68, ib_w = mw - 40, ib_h = 138;
-        Uint32 ib_bg = SDL_MapRGB(screen->format, 46, 46, 49);
-        Uint32 ib_border = SDL_MapRGB(screen->format, 58, 58, 61);
-        drawRectFill(ib_x, ib_y, ib_w, ib_h, ib_bg);
-        drawFrame1px(ib_x, ib_y, ib_w, ib_h, ib_border);
-
-        // 24 px apart, for the text at 16 px (20-22 at 12 px)
-        renderText(bt_stage_count() > 3 ? "NOTICE (about 60 s, battery only, >= 3.60 V):" : "NOTICE (about 45 s, battery only, >= 3.60 V):", font_small ? font_small : font_Arkhip, col_warn, &(SDL_Rect){ib_x + 16, ib_y + 10, ib_w - 32, 20});
-        renderText("1. Screen dims; 15 s idle baseline is measured.", font_small ? font_small : font_Arkhip, col_val, &(SDL_Rect){ib_x + 16, ib_y + 34, ib_w - 32, 20});
-        renderText(bt_stage_count() > 3 ? "2. Both CPU cores at 100% load: 1200, 1600, 1800 MHz." : "2. Both CPU cores at 100% load: 1200 MHz, then 1600 MHz.", font_small ? font_small : font_Arkhip, col_val, &(SDL_Rect){ib_x + 16, ib_y + 58, ib_w - 32, 20});
-        renderText("3. Internal resistance = voltage sag / current step.", font_small ? font_small : font_Arkhip, col_val, &(SDL_Rect){ib_x + 16, ib_y + 82, ib_w - 32, 20});
-        renderText("Clock & brightness restored. Turn Wi-Fi off for accuracy.", font_small ? font_small : font_Arkhip, col_green, &(SDL_Rect){ib_x + 16, ib_y + 108, ib_w - 32, 20});
-
-        // Two Action Buttons at Modal bottom
-        int btn_w = 210, btn_h = 38, btn_y = my + 232;
-        // Button 1 (Start Test)
-        int b1_x = mx + 35;
-        Uint32 b1_bg = SDL_MapRGB(screen->format, 25, 65, 35);
-        Uint32 b1_border = SDL_MapRGB(screen->format, 60, 180, 90);
-        drawRectFill(b1_x, btn_y, btn_w, btn_h, b1_bg);
-        drawFrame2px(b1_x, btn_y, btn_w, btn_h, b1_border);
-        drawCenteredText("[A] Start Test", font_Arkhip, col_val, b1_x, btn_y + 8, btn_w);
-
-        // Button 2 (Cancel)
-        int b2_x = mx + mw - 35 - btn_w;
-        Uint32 b2_bg = SDL_MapRGB(screen->format, 45, 45, 55);
-        Uint32 b2_border = SDL_MapRGB(screen->format, 90, 90, 110);
-        drawRectFill(b2_x, btn_y, btn_w, btn_h, b2_bg);
-        drawFrame2px(b2_x, btn_y, btn_w, btn_h, b2_border);
-        drawCenteredText("[B] Cancel", font_Arkhip, col_val, b2_x, btn_y + 8, btn_w);
+        bm_dialog_line l[] = {
+            {"Hardware stress test & internal resistance check", col_warn},
+            {bt_stage_count() > 3 ? "NOTICE (about 60 s, battery only, >= 3.60 V):" : "NOTICE (about 45 s, battery only, >= 3.60 V):", col_warn},
+            {"1. Screen dims; 15 s idle baseline is measured.", col_msg},
+            {bt_stage_count() > 3 ? "2. Both CPU cores at 100% load: 1200, 1600, 1800 MHz." : "2. Both CPU cores at 100% load: 1200 MHz, then 1600 MHz.", col_msg},
+            {"3. Internal resistance = voltage sag / current step.", col_msg},
+            {"Clock & brightness restored. Turn Wi-Fi off for accuracy.", col_green},
+        };
+        drawConfirmDialog("BATTERY HEALTH TEST", l, 6, "Cancel", "Start Test");
     }
 
     // Battery health test progress / results
