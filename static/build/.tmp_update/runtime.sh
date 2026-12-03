@@ -718,6 +718,10 @@ launch_game() {
             rompath=$(echo "$cmd" | awk '{ st = index($0,"\" \""); print substr($0,st+3,length($0)-st-3)}')
         fi
 
+        # An earlier launch escaped the $ of the path (\$, "Handle dollar sign"
+        # below): the file name has no such backslash.
+        case "$rompath" in *'\$'*) rompath=$(printf '%s\n' "$rompath" | sed 's/\\\$/$/g') ;; esac
+
         # Check for custom launch script ("script:rom")
         case "$rompath" in
             *:*)
@@ -800,7 +804,8 @@ launch_game() {
         # (regex end-of-line), so cmd_to_run.sh was rewritten on each launch.
         if case "$rompath" in *'$'*) true ;; *) false ;; esac; then
             temp=$(cat $sysdir/cmd_to_run.sh)
-            echo "$temp" | sed 's/\$/\\\$/g' > $sysdir/cmd_to_run.sh
+            # Unescaped first: a command escaped by an earlier launch is not escaped twice.
+            echo "$temp" | sed 's/\\\$/$/g; s/\$/\\$/g' > $sysdir/cmd_to_run.sh
         fi
 
         # Kill services while remaining launch preparation continues.

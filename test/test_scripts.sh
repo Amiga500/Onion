@@ -7800,6 +7800,29 @@ check "mGBA state and a gpSP save: gpSP" test "$(gl_core states/mGBA/Emerald.sta
 unset -f gl_core
 end
 
+# ---- runtime.sh launch_game: a ROM with $ in its name ----
+# cmd_to_run.sh gets its $ escaped (\$) so the shell does not expand them.
+# Resumed at boot, the escaped command came back: the path then had a
+# backslash the file name does not have ("File not found"), and the $ was
+# escaped a second time (stability review; v5-alpha 9806c469).
+begin launch_game_dollar_escaped_once
+lg_dollar=$(sed -n '/^launch_game() {/,/^}/p' "$RUNTIME" | sed -n '/# Handle dollar sign/,/^        fi$/p')
+lg_unescape=$(sed -n '/^launch_game() {/,/^}/p' "$RUNTIME" | grep -A2 'An earlier launch escaped the \$' | grep "case \"\$rompath\"")
+sysdir=$TMP
+rompath='/mnt/SDCARD/Roms/GBA/Ca$h Game.gba'
+printf '%s\n' 'LD_PRELOAD=x ./retroarch -v -L "core" "/mnt/SDCARD/Roms/GBA/Ca$h Game.gba"' > "$TMP/cmd_to_run.sh"
+eval "$lg_dollar"
+check "first launch: the \$ escaped" test "$(cat "$TMP/cmd_to_run.sh")" = 'LD_PRELOAD=x ./retroarch -v -L "core" "/mnt/SDCARD/Roms/GBA/Ca\$h Game.gba"'
+# resumed at boot: the path read back from the escaped command
+rompath='/mnt/SDCARD/Roms/GBA/Ca\$h Game.gba'
+eval "$lg_unescape"
+check "resumed: the path is the file's" test "$rompath" = '/mnt/SDCARD/Roms/GBA/Ca$h Game.gba'
+eval "$lg_dollar"
+check "resumed: escaped once, not twice" test "$(cat "$TMP/cmd_to_run.sh")" = 'LD_PRELOAD=x ./retroarch -v -L "core" "/mnt/SDCARD/Roms/GBA/Ca\$h Game.gba"'
+check "and the shell runs it with the real name" test "$(sh -c "printf '%s' \"/mnt/SDCARD/Roms/GBA/Ca\\\$h Game.gba\"")" = '/mnt/SDCARD/Roms/GBA/Ca$h Game.gba'
+unset lg_dollar lg_unescape
+end
+
 # ---- runtime.sh: save_settings (the per-device copy of system.json) ----
 begin save_settings_flushes_before_the_rename
 eval "$(extract_fn "$RUNTIME" read_file_to)"
