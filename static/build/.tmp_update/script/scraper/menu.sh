@@ -217,7 +217,7 @@ if [ -n "$SCRAPER_NATIVE" ]; then
         fi
         _m="$_m\nIf it freezes, hold POWER for 10 seconds."
         [ -n "$2" ] && _m="$2\n$_m"
-        prompt -p Scraper -t "$_t" -m "$_m" "Start" "Cancel" > /dev/null
+        prompt --dialog -p Scraper -t "$_t" -m "$_m" "Start" "Cancel" > /dev/null
         [ $? -eq 0 ]
     }
 

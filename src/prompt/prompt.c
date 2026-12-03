@@ -25,6 +25,8 @@
 #include "utils/sdl_init.h"
 #include "utils/signal_handler.h"
 
+#include "prompt_dialog.h"
+
 #define FRAMES_PER_SECOND 60
 #define SHUTDOWN_TIMEOUT 500
 
@@ -91,6 +93,7 @@ int main(int argc, char *argv[])
     bool message_left = true;
     int selected = 0;
     bool has_info = false;
+    bool dialog_asked = false;
 
     pargs = malloc(MAX_ELEMENTS * sizeof(char *));
 
@@ -141,6 +144,12 @@ int main(int argc, char *argv[])
             if (strcmp(argv[i], "-i") == 0 ||
                 strcmp(argv[i], "--info") == 0) {
                 has_info = true;
+                continue;
+            }
+            /* A message and two options as a dialog box: A is the first
+             * option, B the second (prompt_dialog.h) */
+            if (strcmp(argv[i], "--dialog") == 0) {
+                dialog_asked = true;
                 continue;
             }
             if (strcmp(argv[i], "-s") == 0 ||
@@ -197,9 +206,12 @@ int main(int argc, char *argv[])
 
     bool has_title = strlen(title_str) > 0;
 
+    bool dialog = prompt_useDialog(dialog_asked, pargc, strlen(message_str) > 0, has_info, required);
+    char *dialog_message = dialog ? str_replace(message_str, "\\n", "\n") : NULL;
+
     SDL_Surface *message = NULL;
     SDL_Rect message_rect;
-    bool has_message = strlen(message_str) > 0;
+    bool has_message = !dialog && strlen(message_str) > 0;
 
     if (has_message) {
         char *str = str_replace(message_str, "\\n", "\n");
@@ -293,7 +305,10 @@ int main(int argc, char *argv[])
             }
             else if (changed_key != SW_BTN_MENU && keystate[SW_BTN_MENU] >= PRESSED)
                 menu_combo = true;
-            if (keystate[SW_BTN_DOWN] >= PRESSED) {
+            if (dialog) {
+                // A and B only: no list to move in
+            }
+            else if (keystate[SW_BTN_DOWN] >= PRESSED) {
                 key_changed =
                     list_keyDown(&list, keystate[SW_BTN_DOWN] == REPEATING);
                 list_changed = true;
@@ -305,10 +320,10 @@ int main(int argc, char *argv[])
             }
 
             if (changed_key == SW_BTN_A && keystate[SW_BTN_A] == RELEASED) {
-                return_code = list_currentItem(&list)->action_id;
+                return_code = dialog ? prompt_dialogCode(true) : list_currentItem(&list)->action_id;
                 quit = true;
             }
-            if (changed_key == SW_BTN_SELECT && keystate[SW_BTN_SELECT] == PRESSED) {
+            if (!dialog && changed_key == SW_BTN_SELECT && keystate[SW_BTN_SELECT] == PRESSED) {
                 if (list_hasInfoNote(&list)) {
                     sound_change();
                     showInfoDialog(&list);
@@ -329,6 +344,8 @@ int main(int argc, char *argv[])
                 quit = true;
             }
             else if (!required && changed_key == SW_BTN_B && keystate[SW_BTN_B] == PRESSED) {
+                if (dialog)
+                    return_code = prompt_dialogCode(false);
                 quit = true;
             }
         }
@@ -344,7 +361,31 @@ int main(int argc, char *argv[])
         if (battery_hasChanged(ticks, &battery_percentage))
             battery_changed = true;
 
-        if (acc_ticks >= time_step) {
+        if (dialog && acc_ticks >= time_step) {
+            // The whole screen again: the dialog darkens what is under it
+            if (header_changed || battery_changed) {
+                theme_backgroundBlit(screen);
+                if (parent_str[0])
+                    theme_renderHeader(screen, parent_str, false);
+                else
+                    theme_renderHeader(screen, NULL, true);
+                theme_renderHeaderBattery(screen, battery_getPercentage());
+                theme_renderFooter(screen);
+                // B's word on the left, A's on the right
+                theme_renderDialogAsk(screen, has_title ? title_str : NULL,
+                                      dialog_message ? dialog_message : message_str,
+                                      pargs[1], pargs[0]);
+                SDL_BlitSurface(screen, NULL, video, NULL);
+                SDL_Flip(video);
+            }
+            header_changed = false;
+            battery_changed = false;
+#ifdef PLATFORM_MIYOOMINI
+            first_draw = false;
+#endif
+            acc_ticks -= time_step;
+        }
+        else if (acc_ticks >= time_step) {
             if (header_changed || battery_changed) {
                 if (parent_str[0] && has_title) {
                     const char *levels[] = {parent_str, title_str};
@@ -431,6 +472,7 @@ int main(int argc, char *argv[])
 
     if (has_message)
         SDL_FreeSurface(message);
+    free(dialog_message);
 
     Mix_CloseAudio();
 

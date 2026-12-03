@@ -87,6 +87,12 @@ static SDL_Surface *_dialog_label(const char *text, SDL_Color color)
 // written in short lines), see theme_renderDialogWrapped.
 static bool _dialog_wrap = false;
 
+// The next dialog's button words and message height, see
+// theme_renderDialogAsk (NULL: OK and CANCEL, 5 lines).
+static const char *_dialog_word_a = NULL;
+static const char *_dialog_word_b = NULL;
+static int _dialog_lines = 5;
+
 void theme_renderDialog(SDL_Surface *screen, const char *title_str, const char *message_str, bool show_hint)
 {
     // Cache transparent background — avoids CreateRGBSurface+FillRect+FreeSurface per call
@@ -156,7 +162,7 @@ void theme_renderDialog(SDL_Surface *screen, const char *title_str, const char *
                                                 (int)(9 * DIALOG_LINE_HEIGHT * g_scale))
                      : theme_textboxSurfaceFit(message_str, (SDL_Color){200, 200, 206, 0},
                                                centred ? ALIGN_CENTER : ALIGN_LEFT, inner_w,
-                                               (int)(5 * DIALOG_LINE_HEIGHT * g_scale));
+                                               (int)(_dialog_lines * DIALOG_LINE_HEIGHT * g_scale));
     SDL_Surface *button_a = resource_getSurface(BUTTON_A);
     SDL_Surface *button_b = resource_getSurface(BUTTON_B);
     bool buttons = show_hint && button_a != NULL && button_a->w < g_display.width;
@@ -198,9 +204,15 @@ void theme_renderDialog(SDL_Surface *screen, const char *title_str, const char *
             _dialog_label_ok = _dialog_label(lang_get(LANG_OK, LANG_FALLBACK_OK), (SDL_Color){244, 244, 245});
         if (_dialog_label_cancel == NULL)
             _dialog_label_cancel = _dialog_label(lang_get(LANG_CANCEL, LANG_FALLBACK_CANCEL), (SDL_Color){244, 244, 245});
+        SDL_Surface *word_b = _dialog_word_b ? _dialog_label(_dialog_word_b, (SDL_Color){244, 244, 245}) : NULL;
+        SDL_Surface *word_a = _dialog_word_a ? _dialog_label(_dialog_word_a, (SDL_Color){244, 244, 245}) : NULL;
         int gap = 12.0 * g_scale, bw = (inner_w - gap) / 2;
-        _dialog_button(screen, (SDL_Rect){box.x + pad, y, bw, btn_h}, button_b, _dialog_label_cancel, true);
-        _dialog_button(screen, (SDL_Rect){box.x + pad + bw + gap, y, bw, btn_h}, button_a, _dialog_label_ok, false);
+        _dialog_button(screen, (SDL_Rect){box.x + pad, y, bw, btn_h}, button_b, word_b ? word_b : _dialog_label_cancel, true);
+        _dialog_button(screen, (SDL_Rect){box.x + pad + bw + gap, y, bw, btn_h}, button_a, word_a ? word_a : _dialog_label_ok, false);
+        if (word_b)
+            SDL_FreeSurface(word_b);
+        if (word_a)
+            SDL_FreeSurface(word_a);
     }
 }
 
@@ -212,6 +224,21 @@ void theme_renderDialogWrapped(SDL_Surface *screen, const char *title_str, const
     _dialog_wrap = true;
     theme_renderDialog(screen, title_str, message_str, false);
     _dialog_wrap = false;
+}
+
+/* A question with its own button words (prompt --dialog): B's on the
+ * left, A's on the right, and room for a message of up to 9 lines (the
+ * Scraper's warning before a long scraping). */
+void theme_renderDialogAsk(SDL_Surface *screen, const char *title_str, const char *message_str,
+                           const char *word_b, const char *word_a)
+{
+    _dialog_word_b = word_b;
+    _dialog_word_a = word_a;
+    _dialog_lines = 9;
+    theme_renderDialog(screen, title_str, message_str, true);
+    _dialog_word_b = NULL;
+    _dialog_word_a = NULL;
+    _dialog_lines = 5;
 }
 
 void theme_renderDialogProgress(SDL_Surface *screen, const char *title_str,

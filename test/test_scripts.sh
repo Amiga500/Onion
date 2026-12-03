@@ -8237,6 +8237,44 @@ check "all five confirmations use it" test "$(grep -c "drawConfirmDialog(\"" "$B
 check "no old square confirmation box left" test "$(grep -c "dimScreen(190)" "$BM")" = 1
 check "safety notes kept" sh -c 'for s in "console off at 15-20 %, with no save and no warning." "which reads too high while charging." "On a battery that is not full, the percentage reads too high." "3. Charge to 100% without unplugging (Correction: In progress)." "Clock & brightness restored. Turn Wi-Fi off for accuracy."; do grep -qF "$s" "$1" || exit 1; done' _ "$BM"
 unset bm_dlg bm_btn
+# prompt --dialog: the Scraper's "Start" "Cancel" before a long scraping was
+# a list on a whole page; it is the dialog box of the other confirmations.
+# Exit codes as the list's: A the first option (0), B and MENU 255. Opt-in:
+# OTA's "No" "Yes" (No selected) and other two-option questions keep the list.
+begin prompt_dialog_two_choices
+PD_C="$TMP/prompt_dialog_test.c"
+cat > "$PD_C" <<'C'
+#include <stdio.h>
+#include "prompt_dialog.h"
+int main(void)
+{
+    int bad = 0;
+    bad |= !prompt_useDialog(true, 2, true, false, false);
+    bad |= prompt_useDialog(false, 2, true, false, false); /* not asked */
+    bad |= prompt_useDialog(true, 3, true, false, false);  /* 3 options */
+    bad |= prompt_useDialog(true, 1, true, false, false);
+    bad |= prompt_useDialog(true, 2, false, false, false); /* no message */
+    bad |= prompt_useDialog(true, 2, true, true, false);   /* -i */
+    bad |= prompt_useDialog(true, 2, true, false, true);   /* -r */
+    bad |= prompt_dialogCode(true) != 0;
+    bad |= (prompt_dialogCode(false) & 0xff) != 255;
+    return bad;
+}
+C
+if cc -w -I"$ROOT/src/prompt" -o "$TMP/prompt_dialog_test" "$PD_C" 2> /dev/null; then
+    check "dialog only when asked, two options, a message, no -i/-r; A 0, B 255" "$TMP/prompt_dialog_test"
+else
+    check "host C compiler for prompt_dialog.h" false
+fi
+P_C="$ROOT/src/prompt/prompt.c"
+check "--dialog parsed" grep -q 'strcmp(argv\[i\], "--dialog") == 0' "$P_C"
+check "the decision used" grep -q "prompt_useDialog(dialog_asked, pargc, strlen(message_str) > 0, has_info, required)" "$P_C"
+check "A returns the dialog's code" grep -q "return_code = dialog ? prompt_dialogCode(true) : list_currentItem(&list)->action_id;" "$P_C"
+check "drawn as a dialog, B's word left, A's right" grep -q "pargs\[1\], pargs\[0\]);" "$P_C"
+check "the dialog takes the button words" grep -q "^void theme_renderDialogAsk(" "$ROOT/src/common/theme/render/dialog.h"
+check "Scraper's Start/Cancel uses it" grep -qF 'prompt --dialog -p Scraper -t "$_t" -m "$_m" "Start" "Cancel"' "$ROOT/static/build/.tmp_update/script/scraper/menu.sh"
+check "OTA does not" sh -c '! grep -q -- "--dialog" "$1"' _ "$ROOT/static/build/.tmp_update/script/ota_update.sh"
+unset PD_C P_C
 end
 
 # ---- runtime.sh: save_settings (the per-device copy of system.json) ----
