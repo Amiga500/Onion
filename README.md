@@ -37,6 +37,19 @@ Your games, saves and BIOS files carry over. RedOnion keeps Onion's file layout.
 3. For the cleanest start, format the card, copy the release onto it, then copy back `Roms`, `Saves`, `BIOS` and `Screenshots`.
 4. Insert the card and power on. Later updates arrive through the OTA app.
 
+<h2 align="center">How RedOnion is made</h2>
+
+RedOnion's code is written with AI (Claude), and the commit history shows it. A person decides and checks everything that goes in:
+
+- **What changes.** Bug reports from users and testers, code reviews and proposals from contributors. Each change is small and has one purpose.
+- **Tests.** A fix comes with a test that fails without it and passes with it; we check that by removing the fix and running the test again. Where a test isn't possible (hardware behaviour), it is checked on the device. Anyone can run the whole suite with `make unit-test`; memory and thread checkers run on part of the code too.
+- **Reviews.** Whole areas (boot, standby, saves, power loss on the SD card) are reviewed regularly for crashes and lost data, and every finding is checked against the code before anything changes.
+- **Devices.** Changes are tested on real Miyoo Minis by the maintainer and a group of testers before a beta, and betas come before stable releases.
+
+AI makes mistakes: nothing goes in because it was generated, only because it was tested and works on the device. If something breaks, please [open an issue](https://github.com/Amiga500/Onion/issues).
+
+Open MainUI is [@robcodedev](https://github.com/robcodedev)'s own project, and other apps, themes and fixes come from the people listed under Thanks below.
+
 <h2 align="center">Disclaimer</h2>
 
 - **Use at your own risk.** RedOnion is provided "as is", without any warranty, as stated in sections 15 and 16 of the [GPL-3.0 license](LICENSE). The authors and contributors are not responsible for any damage to your device, SD card, battery or data, or for any other loss, however it happens.
