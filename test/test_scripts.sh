@@ -8124,6 +8124,22 @@ check "an empty list kept when no core matches" grep -q '\[ -f "\$single_ext_cac
 check "after the loop that fills it" sh -c 'grep -A3 "done < \$ext_cache_path" "$1" | grep -q ": > \"\$single_ext_cache_path\""' _ "$ROOT/static/build/.tmp_update/script/game_list_options.sh"
 end
 
+# A dialog without buttons ("Done", "LOADING", "State saved") was a 500 px
+# box with one short word: it is now as wide as its text, 240..500 px
+# (dialog_width.h, test_dialog_width.c). With buttons it stays 500 px.
+begin dialog_box_fits_its_text
+DIALOG_H="$ROOT/src/common/theme/render/dialog.h"
+if cc -std=c99 -w -o "$TMP/test_dialog_width" "$ROOT/test/test_dialog_width.c" 2> /dev/null; then
+    check "test_dialog_width passes" sh -c '"$1" > /dev/null' _ "$TMP/test_dialog_width"
+else
+    check "test_dialog_width builds (dialog_width.h)" false
+fi
+check "the width computed from the title and the text, 240 px at least" grep -q "box_w = dialog_boxWidth(title ? title->w : 0, textbox ? textbox->w : 0, pad," "$DIALOG_H"
+check "the minimum" grep -q "(int)(240.0 \* g_scale), box_w, buttons);" "$DIALOG_H"
+check "the inside width follows the box" line_follows "$DIALOG_H" "(int)(240.0 * g_scale), box_w, buttons);" "inner_w = box_w - 2 * pad;"
+check "the text still fitted to the 500 px box" sh -c 'grep -n "box_w = dialog_boxWidth\|theme_textboxSurfaceFit(message_str" "$1" | head -1 | grep -q theme_textboxSurfaceFit' _ "$DIALOG_H"
+end
+
 # ---- runtime.sh: save_settings (the per-device copy of system.json) ----
 begin save_settings_flushes_before_the_rename
 eval "$(extract_fn "$RUNTIME" read_file_to)"

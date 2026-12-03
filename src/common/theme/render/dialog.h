@@ -5,6 +5,7 @@
 #include "theme/resources.h"
 #include "utils/surfaceSetAlpha.h"
 
+#include "./dialog_width.h"
 #include "./textbox.h"
 #include "./unified.h"
 
@@ -150,6 +151,14 @@ void theme_renderDialog(SDL_Surface *screen, const char *title_str, const char *
     SDL_Surface *button_a = resource_getSurface(BUTTON_A);
     SDL_Surface *button_b = resource_getSurface(BUTTON_B);
     bool buttons = show_hint && button_a != NULL && button_a->w < g_display.width;
+
+    /* Without buttons the box is as wide as its title or its longest line
+     * ("Done", "SAVING" were a 500 px box with one word), at least 240 px
+     * (the three dots of a progress dialog, 64 px apart, stay inside it).
+     * The text was fitted to the widest box, so a long one keeps it. */
+    box_w = dialog_boxWidth(title ? title->w : 0, textbox ? textbox->w : 0, pad,
+                            (int)(240.0 * g_scale), box_w, buttons);
+    inner_w = box_w - 2 * pad;
 
     // An info note's title 4 px further from its text (Rob).
     int title_gap = (_dialog_wrap ? 14.0 : 10.0) * g_scale;
