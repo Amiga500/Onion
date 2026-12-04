@@ -803,6 +803,11 @@ end
 begin mainui_return_single_sync
 fn=$(extract_fn "$RUNTIME" launch_main_ui)
 check "one global sync per MainUI cycle" test "$(printf '%s\n' "$fn" | grep -c '^ *sync$')" -eq 1
+# The command MainUI left goes to the card before that sync, not after it
+# (v5-alpha ba86c834, not ported): a power cut lost the resume.
+mv_line=$(printf '%s\n' "$fn" | grep -n 'mv -f /tmp/cmd_to_run.sh' | head -1 | cut -d: -f1)
+sync_line=$(printf '%s\n' "$fn" | grep -n '^ *sync$' | head -1 | cut -d: -f1)
+check "the command is moved to the card before the sync" test "${mv_line:-0}" -gt 0 -a "${mv_line:-0}" -lt "${sync_line:-0}"
 end
 
 # ---- runtime.sh: cmd_with_rom_path (vs the rev|sed pipeline) ----
