@@ -12,6 +12,12 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <unistd.h>
+#include <dirent.h>
+#include <signal.h>
+#include <stdint.h>
+#include <string.h>
+#include <sys/types.h>
+#include <sys/wait.h>
 
 #define TEST_DIR "/tmp/onion_test_keymon_actions"
 #define CMD_TO_RUN_PATH TEST_DIR "/cmd_to_run.sh"
@@ -50,7 +56,41 @@ static void kill_mainUI_keepScreen(void)
     mainui_kills++;
 }
 
+/* suspend(): the standby's SIGSTOP round over /proc (the real one of this
+ * PC; kill is the stand-in below, nothing is stopped) */
+#define SUSPEND_STATE_PATH TEST_DIR "/.keymon_suspended"
+#define PIDMAX 256
+#define PF_KTHREAD 0x00200000
+static uint32_t suspendpid[PIDMAX];
+static void screenshot_system(void) {}
+static bool terminate_retroarch(void) { return false; }
+static bool terminate_drastic(void) { return false; }
+static void display_reset(void) {}
+
+static int stops = 0;          /* SIGSTOP sent by suspend() */
+static int stops_unlisted = 0; /* ...to a process not in the list yet */
+static int test_kill(pid_t pid, int sig)
+{
+    if (sig == SIGSTOP) {
+        /* is it already in the list a restarted keymon reads? */
+        bool listed = false;
+        FILE *fp = fopen(SUSPEND_STATE_PATH, "r");
+        unsigned int listed_pid;
+        while (fp != NULL && fscanf(fp, "%u", &listed_pid) == 1)
+            if ((pid_t)listed_pid == pid)
+                listed = true;
+        if (fp != NULL)
+            fclose(fp);
+        stops++;
+        if (!listed)
+            stops_unlisted++;
+    }
+    return 0;
+}
+#define kill test_kill
+
 #include KEYMON_FNS
+#undef kill
 
 /* MENU "Resume game" in MainUI with nothing to resume: MainUI stays (it was
  * killed and started again with no command left, which runtime.sh counts as
@@ -74,11 +114,35 @@ TEST(resume_game_with_a_game_ends_mainui)
     ASSERT_TRUE(exists(CMD_TO_RUN_PATH));
 }
 
+/* Each process is in /tmp/.keymon_suspended before it is stopped: a keymon
+ * that crashes during the round leaves a list its successor can use. */
+TEST(standby_lists_each_process_before_stopping_it)
+{
+    reset_dir();
+    stops = stops_unlisted = 0;
+    /* one process of our own to stop for sure: a bare container may have
+     * nothing else suspend() picks (ppid > 2, not "(sh)") */
+    pid_t child = fork();
+    if (child == 0) {
+        sleep(10);
+        _exit(0);
+    }
+    usleep(50000); /* asleep, state S */
+    int stopped = suspend(0);
+    kill(child, SIGKILL);
+    waitpid(child, NULL, 0);
+    ASSERT_EQ(stops, stopped);
+    ASSERT_TRUE(stopped > 0);
+    ASSERT_EQ(stops_unlisted, 0);
+    ASSERT_TRUE(exists(SUSPEND_STATE_PATH));
+}
+
 int main(void)
 {
     printf("\n=== keymon: actions cut from the sources ===\n\n");
     RUN_TEST(resume_game_without_a_game_leaves_mainui_alone);
     RUN_TEST(resume_game_with_a_game_ends_mainui);
+    RUN_TEST(standby_lists_each_process_before_stopping_it);
     if (system("rm -rf " TEST_DIR) != 0)
         fprintf(stderr, "rm failed\n");
     TEST_REPORT();
