@@ -59,7 +59,7 @@
 #define SHUTDOWN_MIN 1 // Minutes to power off after hibernate
 #define REPEAT_SEC(val) ((val * 1000 - 250) / 50)
 // Kids Mode's video player (KidsPlay) runs many processes and threads.
-#define PIDMAX 128
+#define PIDMAX 256
 
 // MMF headphone jack GPIO detection
 // Credit to Tenlevels for original patch, minor modifications made for device model check.

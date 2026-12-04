@@ -59,9 +59,7 @@ static void kill_mainUI_keepScreen(void)
 /* suspend(): the standby's SIGSTOP round over /proc (the real one of this
  * PC; kill is the stand-in below, nothing is stopped) */
 #define SUSPEND_STATE_PATH TEST_DIR "/.keymon_suspended"
-#define PIDMAX 256
 #define PF_KTHREAD 0x00200000
-static uint32_t suspendpid[PIDMAX];
 static void screenshot_system(void) {}
 static bool terminate_retroarch(void) { return false; }
 static bool terminate_drastic(void) { return false; }
@@ -137,12 +135,20 @@ TEST(standby_lists_each_process_before_stopping_it)
     ASSERT_TRUE(exists(SUSPEND_STATE_PATH));
 }
 
+/* Room for every process of a busy session (Kids Mode with a video has
+ * more than 127): the ones past the list were not stopped in standby. */
+TEST(standby_list_has_room_for_a_busy_session)
+{
+    ASSERT_TRUE(PIDMAX >= 256);
+}
+
 int main(void)
 {
     printf("\n=== keymon: actions cut from the sources ===\n\n");
     RUN_TEST(resume_game_without_a_game_leaves_mainui_alone);
     RUN_TEST(resume_game_with_a_game_ends_mainui);
     RUN_TEST(standby_lists_each_process_before_stopping_it);
+    RUN_TEST(standby_list_has_room_for_a_busy_session);
     if (system("rm -rf " TEST_DIR) != 0)
         fprintf(stderr, "rm failed\n");
     TEST_REPORT();
