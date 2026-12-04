@@ -2693,7 +2693,27 @@ rm -f "$SD_DOCTOR_DIR/launch.sh" "$TMP/offered"; printf '0\n0\n' > "$TMP/answers
 check "without it: two choices" grep -q "^How to repair it on a PC OK$" "$TMP/offered"
 check "the first is the PC page, its OK goes on" sh -c "test \$(wc -l < '$TMP/offered') -eq 2 && test \"\$(sed -n 2p '$TMP/offered')\" = OK"
 check "SD Card Doctor is preinstalled (where the notice looks for it)" sh -c 'grep -qF "cp -a \"\$(PACKAGES_APP_DEST)/SD Card Doctor/.\" \$(BUILD_DIR)/" "$1" && test -f "$2/static/packages/App/SD Card Doctor/App/SDCardDoctor/launch.sh" && grep -q "SD_DOCTOR_DIR:-/mnt/SDCARD/App/SDCardDoctor" "$3"' _ "$ROOT/Makefile" "$ROOT" "$RUNTIME"
-check "the PC page says how on Windows, Mac and Linux" sh -c 'grep -q "Tools > Check" "$1" && grep -q "First Aid" "$1" && grep -q "fsck.fat -a" "$1"' _ "$RUNTIME"
+check "the PC page says how on Windows, Mac and Linux" sh -c 'grep -q "Windows: Scan and fix" "$1" && grep -q "First Aid" "$1" && grep -q "fsck.fat -a" "$1"' _ "$RUNTIME"
+# The PC page answers what testers asked (Reddit, 4/12): a repair usually
+# changes nothing of theirs, Windows calls it "Scan and fix", lost pieces go
+# to FOUND.000. And the notice does not come back while the card stays
+# unrepaired: Linux never clears a flag it found at mount (fat_set_state),
+# so every boot is dirty and .sdDirtyNotified stays.
+pcmsg=$(sed -n 's/^ *_sd_pc_msg="\(.*\)"$/\1/p' "$RUNTIME" | sed 's/\\n/\n/g')
+check "the PC page: usually nothing is damaged, back up first" sh -c 'printf "%s\n" "$1" | grep -q "Usually nothing is damaged" && printf "%s\n" "$1" | grep -q "Back up"' _ "$pcmsg"
+check "the PC page: Windows' own words, and where lost pieces go" sh -c 'printf "%s\n" "$1" | grep -q "Scan and fix" && printf "%s\n" "$1" | grep -q "FOUND.000"' _ "$pcmsg"
+check "the PC page does not promise it comes back after the next unclean shutdown" sh -c '! printf "%s\n" "$1" | grep -q "comes back only after" && printf "%s\n" "$1" | grep -q "only after a repair"' _ "$pcmsg"
+long=$(printf '%s\n' "$pcmsg" | awk 'length > 44' | head -n 1)
+check "PC page lines of 44 characters or less ($long)" test -z "$long"
+check "the PC page fits: 8 lines at most" test "$(printf '%s\n' "$pcmsg" | wc -l)" -le 8
+# prompt draws its message with theme_textboxSurface, which copies it into
+# char[STR_MAX]: past 255 bytes it was cut ("Shown once; o", seen on the
+# Mini Plus, 4/12).
+for _m in "$pcmsg" $(sed -n '/^sd_card_notice()/,/^}/p' "$RUNTIME" | grep -o '\-m "[^"]*"' | sed 's/^-m "//; s/"$//; s/ /_/g'); do
+    _n=$(printf '%b' "$_m" | wc -c)
+    [ "$_n" -le 255 ] || check "a notice message over 255 bytes ($_n): cut on screen" false
+done
+check "every notice message fits the textbox (255 bytes)" true
 long=$(sed -n '/^sd_card_notice()/,/^}/p' "$RUNTIME" | grep -o '\-m "[^"]*"' | sed 's/^-m "//; s/"$//; s/\\n/\n/g' | awk 'length > 44' | head -n 1)
 check "message lines of 44 characters or less ($long)" test -z "$long"
 unset -f prompt sd_card_notice log start_audioserver
