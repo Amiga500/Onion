@@ -9935,6 +9935,24 @@ check "only one migration 00032" test "$(ls "$ROOT/static/build/.tmp_update/scri
 rm -rf "$TMP/cfg32"
 end
 
+# Volume/brightness indicator: the edge bar everywhere by default, in the
+# accent (Volume bar color's default), Amiga500 4.6.0-b1. Once per SD card;
+# a panel chosen in Tweaks before (config_flag_set leaves .osdEdgeBar_) or
+# after is kept.
+begin migration_edge_bar_by_default
+MIG33="$ROOT/static/build/.tmp_update/script/migration/00033_edge_bar_default.sh"
+check "the migration is there" test -f "$MIG33"
+rm -rf "$TMP/cfg33"
+EDGE_BAR_CONFIG="$TMP/cfg33/.osdEdgeBar" sh "$MIG33" 2> /dev/null; rc=$?
+check "the flag made, folder too" test $rc -eq 0 -a -f "$TMP/cfg33/.osdEdgeBar"
+rm -rf "$TMP/cfg33"; mkdir -p "$TMP/cfg33"; : > "$TMP/cfg33/.osdEdgeBar_"
+EDGE_BAR_CONFIG="$TMP/cfg33/.osdEdgeBar" sh "$MIG33" 2> /dev/null
+check "a panel chosen in Tweaks stays" test ! -e "$TMP/cfg33/.osdEdgeBar"
+check "the volume stays in the accent unless Onion was chosen" sh -c "! grep -q osdVolumeOnion '$MIG33'"
+check "only one migration 00033" test "$(ls "$ROOT/static/build/.tmp_update/script/migration/" | grep -c '^00033_')" -eq 1
+rm -rf "$TMP/cfg33"
+end
+
 echo ""
 echo "========================================"
 echo "  Tests: $tests | Assertions: $asserts | Failures: $fails | Skipped blocks: $skipped"
