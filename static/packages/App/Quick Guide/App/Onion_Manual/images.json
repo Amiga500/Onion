@@ -1,8 +1,40 @@
 {
   "images": [
-    { "path": "./page1.png", "title": "Quick Guide" },
-    { "path": "./page2.png", "title": "Features" },
-    { "path": "./page3.png", "title": "Shortcuts" },
-    { "path": "./page4.png", "title": "References" }
+    {
+      "path": "./page1.png",
+      "title": "Quick Guide"
+    },
+    {
+      "path": "./page2.png",
+      "title": "Features"
+    },
+    {
+      "path": "./console_354.png",
+      "title": "Console"
+    },
+    {
+      "path": "./home.png",
+      "title": "Home and GameSwitcher"
+    },
+    {
+      "path": "./ingame.png",
+      "title": "In game"
+    },
+    {
+      "path": "./saves.png",
+      "title": "Fast forward and saves"
+    },
+    {
+      "path": "./systems.png",
+      "title": "Buttons of each system"
+    },
+    {
+      "path": "./battery.png",
+      "title": "Battery tips"
+    },
+    {
+      "path": "./page4.png",
+      "title": "References"
+    }
   ]
 }

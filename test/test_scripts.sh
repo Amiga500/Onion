@@ -3673,6 +3673,48 @@ check "the video call converts with bilinear" sh -c "grep -A2 '\"\$kidsplay\" -h
 check "as MiniCinema's default" grep -q '^    scaler=bilinear$' "$ROOT/static/packages/App/MiniCinema/App/MiniCinema/launch.sh"
 end
 
+begin quick_guide_shortcut_pages
+# Guilhermecmt's Controls Guide (PR #356) in the Quick Guide: its pages in
+# place of the old Shortcuts page (MENU+L1 rewind, off in retroarch.cfg),
+# the console keys of the device's own model, the Silky RedOnion copies with
+# Onion's beside them for the other themes (system_skin.sh).
+QG="$ROOT/static/packages/App/Quick Guide/App/Onion_Manual"
+REL="App/PackageManager/data/App/Quick Guide/App/Onion_Manual"
+QG_SILKY="$ROOT/static/build/Themes/Silky RedOnion/system/$REL"
+QG_DEF="$ROOT/static/build/.tmp_update/res/system-skin-default/$REL"
+missing=
+for j in "$QG"/images.json "$QG"/images_*.json; do
+    for f in $(sed -n 's/.*"path": "\.\/\([^"]*\)".*/\1/p' "$j"); do
+        [ -f "$QG/$f" ] || missing="$missing ${j##*/}:$f"
+    done
+done
+check "every page listed is in the package" test -z "$missing"
+check "nine pages for each model" sh -c "for m in 283 285 354; do [ \$(grep -c '\"path\"' '$QG/images_'\$m'.json') -eq 9 ] && grep -q \"console_\$m.png\" '$QG/images_'\$m'.json' || exit 1; done"
+check "the old Shortcuts page is gone" sh -c "! grep -q 'page3.png' '$QG'/images*.json && [ ! -e '$QG/page3.png' ] && [ ! -e '$QG_SILKY/page3.png' ]"
+check "rewind is not shown (off in retroarch.cfg)" grep -q '^rewind_enable = "false"' "$ROOT/static/configs/RetroArch/.retroarch/retroarch.cfg"
+nodef=
+for f in "$QG_SILKY"/*.png; do
+    [ -f "$QG_DEF/${f##*/}" ] || nodef="$nodef ${f##*/}"
+done
+check "each Silky page has Onion's in the defaults (theme switch)" test -z "$nodef"
+check "and the package has the same" sh -c "for f in '$QG_DEF'/*.png; do cmp -s \"\$f\" '$QG'/\"\${f##*/}\" || exit 1; done"
+# launch.sh: the model's list, images.json for a model it does not know
+mkdir -p "$TMP/qg/App/Onion_Manual"
+cp "$QG"/images*.json "$TMP/qg/App/Onion_Manual/"
+sed "s|/mnt/SDCARD|$TMP/qg|; s|/tmp/deviceModel|$TMP/qg/deviceModel|g" "$QG/launch.sh" > "$TMP/qg/launch.sh"
+printf '#!/bin/sh\necho "$2" > %s/qg/shown\n' "$TMP" > "$TMP/bin/infoPanel" 2> /dev/null || { mkdir -p "$TMP/bin"; printf '#!/bin/sh\necho "$2" > %s/qg/shown\n' "$TMP" > "$TMP/bin/infoPanel"; }
+chmod +x "$TMP/bin/infoPanel"
+printf '285' > "$TMP/qg/deviceModel"
+PATH="$TMP/bin:$PATH" sh "$TMP/qg/launch.sh"
+check "Mini Flip: its own list" test "$(cat "$TMP/qg/shown")" = "$TMP/qg/App/Onion_Manual/images_285.json"
+printf '999' > "$TMP/qg/deviceModel"
+PATH="$TMP/bin:$PATH" sh "$TMP/qg/launch.sh"
+check "an unknown model: images.json" test "$(cat "$TMP/qg/shown")" = "$TMP/qg/App/Onion_Manual/images.json"
+rm -f "$TMP/qg/deviceModel"
+PATH="$TMP/bin:$PATH" sh "$TMP/qg/launch.sh"
+check "no model file: images.json" test "$(cat "$TMP/qg/shown")" = "$TMP/qg/App/Onion_Manual/images.json"
+end
+
 # ---- script/system_skin.sh: system artwork follows the theme ----
 
 SKIN_SCRIPT="$ROOT/static/build/.tmp_update/script/system_skin.sh"
