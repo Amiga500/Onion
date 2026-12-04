@@ -47,6 +47,8 @@ TESTS += test_theme_settings_icons
 TESTS += test_keymon_actions
 # The hash naming the GameSwitcher pictures is upstream's
 TESTS += test_hash_equiv
+# Review fix: stopping the OSD thread
+TESTS += test_osd_stop
 
 BINARIES := $(addprefix $(BUILD_DIR)/, $(TESTS))
 
@@ -1182,3 +1184,11 @@ $(BUILD_DIR)/test_hash_equiv: test_hash_equiv.c onion_test.h ../src/common/utils
 	@mkdir -p $(BUILD_DIR)
 	$(CC) $(CFLAGS) -o $@ test_hash_equiv.c $(LDFLAGS)
 
+test_osd_stop: $(BUILD_DIR)/test_osd_stop
+	@echo ""
+	@$(BUILD_DIR)/test_osd_stop
+
+# The Miyoo drawing code and its thread, on a fake framebuffer.
+$(BUILD_DIR)/test_osd_stop: test_osd_stop.c onion_test.h ../src/common/system/osd.h ../src/common/system/osd_panel.h stubs/SDL/SDL.h $(COMMON_SRCS)
+	@mkdir -p $(BUILD_DIR)
+	$(CC) -Istubs $(CFLAGS) -UPLATFORM_LINUX -DPLATFORM_MIYOOMINI -o $@ test_osd_stop.c $(COMMON_SRCS) ../include/cjson/cJSON.c $(LDFLAGS) -lm -lpthread
