@@ -49,7 +49,7 @@ bool allGames_isShown(const char *config_path)
 // The message after the script, from its exit status and its result file:
 // the number of games, then the consoles left out because they were never
 // opened (Open MainUI makes a console's list the first time it is opened).
-void allGames_message(int status, const char *result, char *out, size_t size)
+static void _allGames_text(int status, const char *result, char *out, size_t size)
 {
     if (!out || size == 0)
         return;
@@ -122,6 +122,19 @@ void allGames_message(int status, const char *result, char *out, size_t size)
         if (used + 6 < size)
             snprintf(out + used, size - used, ", ...");
     }
+}
+
+// The message with the button that closes it, as Tweaks' welcome note
+// (Amiga500: it named none); left out when it does not fit.
+void allGames_message(int status, const char *result, char *out, size_t size)
+{
+    static const char hint[] = "\n \nPress A to close";
+    _allGames_text(status, result, out, size);
+    if (!out || size == 0)
+        return;
+    size_t used = strlen(out);
+    if (used + sizeof(hint) <= size)
+        memcpy(out + used, hint, sizeof(hint));
 }
 
 #endif // TWEAKS_ALL_GAMES_H__

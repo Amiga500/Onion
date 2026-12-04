@@ -99,7 +99,7 @@ void action_rebuildAllGames(void *pt)
 {
     (void)pt;
     if (!allGames_isShown(ALL_GAMES_CONFIG)) {
-        __showInfoDialog("All games", "Turn All games on first.");
+        __showInfoDialog("All games", "Turn All games on first.\n \nPress A to close");
         return;
     }
     _allGames_run("refresh", "Making the list...");

@@ -9896,6 +9896,12 @@ check "the note says A" grep -q '"Press A to close");' "$ROOT/src/tweaks/tweaks.
 check "not any button" sh -c "! grep -q 'Press any button to close' '$ROOT/src/tweaks/tweaks.c'"
 end
 
+# All games' notes in Tweaks named no button (Amiga500); the result's text is
+# tested in test_all_games.c.
+begin all_games_notes_name_their_button
+check "Turn All games on first names A" grep -q 'Turn All games on first.\\n \\nPress A to close' "$ROOT/src/tweaks/all_games_menu.h"
+end
+
 echo ""
 echo "========================================"
 echo "  Tests: $tests | Assertions: $asserts | Failures: $fails | Skipped blocks: $skipped"
