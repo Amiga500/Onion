@@ -183,6 +183,15 @@ TEST(time_str_invalid) {
     ASSERT_EQ(formatter_timeStringToID(NULL), 0);
 }
 
+/* A time out of range (edited config) gave an index past the end of the
+ * Tweaks list (v5-alpha ba86c834, not ported). */
+TEST(time_str_out_of_range) {
+    ASSERT_EQ(formatter_timeStringToID("25:00"), 0);
+    ASSERT_EQ(formatter_timeStringToID("24:00"), 0);
+    ASSERT_EQ(formatter_timeStringToID("12:60"), 0);
+    ASSERT_EQ(formatter_timeStringToID("-1:00"), 0);
+}
+
 TEST(time_str_roundtrip) {
     /* Format then parse should give back the same ID */
     for (int id = 0; id < 96; id++) {
@@ -559,6 +568,7 @@ int main(void)
     RUN_TEST(time_str_0145);
     RUN_TEST(time_str_2345);
     RUN_TEST(time_str_invalid);
+    RUN_TEST(time_str_out_of_range);
     RUN_TEST(time_str_roundtrip);
 
     /* Battery warn/exit */

@@ -76,6 +76,9 @@ int formatter_timeStringToID(const char *time_str)
     int hours = 0, minutes = 0;
     if (time_str == NULL || sscanf(time_str, "%02d:%02d", &hours, &minutes) != 2)
         return 0;
+    // Out of range (edited config): an index past the end of the list.
+    if (hours < 0 || hours > 23 || minutes < 0 || minutes > 59)
+        return 0;
     int intervalsFromHours = hours * 4;
     int intervalsFromMinutes = minutes / 15;
     return intervalsFromHours + intervalsFromMinutes;
