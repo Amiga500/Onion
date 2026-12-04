@@ -583,9 +583,7 @@ change_core() {
             while read entry; do
                 tmp_extensions=$(echo "$entry" | awk '{split($0,a,";"); print a[3]}')
 
-                if ! echo "$tmp_extensions" | tr '|' '\n' | grep -q "$ext"; then
-                    continue
-                fi
+                core_handles_ext "$tmp_extensions" "$ext" || continue
 
                 echo "$entry" >> $single_ext_cache_path
             done < $ext_cache_path
@@ -707,6 +705,17 @@ reset_core() {
         rm -f "$romcfgpath"
         rm -d "$(dirname "$romcfgpath")"
     fi
+}
+
+# True when a core's extension list ("gba|bin") holds the extension whole:
+# a piece of text matched gpSP (gba) for a .gb game.
+# No grep -x: BusyBox 1.20.2 never matches with it.
+core_handles_ext() { # extensions extension
+    [ -n "$2" ] || return 1
+    case "|$(echo "$1" | tr 'A-Z' 'a-z')|" in
+        *"|$(echo "$2" | tr 'A-Z' 'a-z')|"*) return 0 ;;
+    esac
+    return 1
 }
 
 get_core_extensions() {

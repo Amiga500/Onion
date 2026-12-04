@@ -10027,6 +10027,30 @@ check "7z failed: the half theme is not marked installed" test ! -e "$TX/Themes/
 unset -f tx_run
 end
 
+# Game core offered every core whose extension list held the ROM's
+# extension as a piece of text: gpSP (gba|bin) for a .gb game, Genesis Plus
+# for .md through "smd". Whole extensions only now; the per-format lists
+# made before are cleared once by migration 00034.
+begin game_core_whole_extensions
+eval "$(extract_fn "$GLO" core_handles_ext)"
+core_handles_ext "gb|gbc|dmg" gb; check "gb in gb|gbc|dmg" test $? -eq 0
+core_handles_ext "gba|bin" gb; check "gb not in gba|bin" test $? -ne 0
+core_handles_ext "md|smd|bin" md; check "md in md|smd|bin" test $? -eq 0
+core_handles_ext "smd|gen" md; check "md not in smd|gen" test $? -ne 0
+core_handles_ext "GBA|BIN" gba; check "case does not matter" test $? -eq 0
+core_handles_ext "gb|gbc" ""; check "no extension: no core" test $? -ne 0
+check "the filter uses it" grep -q 'core_handles_ext "$tmp_extensions" "$ext" || continue' "$GLO"
+MIG34="$ROOT/static/build/.tmp_update/script/migration/00034_core_lists_whole_extensions.sh"
+rm -rf "$TMP/ra34"; mkdir -p "$TMP/ra34/cores/cache"
+: > "$TMP/ra34/cores/cache/ext_cores_gb.cache"; : > "$TMP/ra34/cores/cache/core_extensions.cache"
+RA_DIR="$TMP/ra34" sh "$MIG34" 2> /dev/null
+check "00034: the per-format lists go" test ! -e "$TMP/ra34/cores/cache/ext_cores_gb.cache"
+check "00034: the list of every core stays" test -e "$TMP/ra34/cores/cache/core_extensions.cache"
+RA_DIR="$TMP/ra34-missing" sh "$MIG34" 2> /dev/null
+check "00034: no cache folder is fine" test $? -eq 0
+unset -f core_handles_ext
+end
+
 echo ""
 echo "========================================"
 echo "  Tests: $tests | Assertions: $asserts | Failures: $fails | Skipped blocks: $skipped"
