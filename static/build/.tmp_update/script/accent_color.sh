@@ -171,6 +171,44 @@ write_rgb() {
     printf '%s\n' "$rgb" > "$ACCENT_RGB.tmp" && mv -f "$ACCENT_RGB.tmp" "$ACCENT_RGB"
 }
 
+# RetroArch's menu title (RGUI, assets/rgui/Onion.cfg) in the accent
+# colour with Silky RedOnion (lucas_mb, 4.6.0-b2). system_skin.sh gives it
+# the theme's red when the theme is applied; here that red becomes the
+# chosen colour's light shade (text on RGUI's black), and red puts the
+# theme's red back. Only a title of ours changes, the theme's red or a
+# colour's shade: one the user set in RetroArch stays. Read with the shell,
+# sed only when it changes (every boot comes here).
+RA_RGUI=${RA_RGUI:-$SDROOT/RetroArch/.retroarch/assets/rgui/Onion.cfg}
+RA_TITLE_RED=0xFFc43b59
+ra_title() {
+    [ "$theme_name" = "$ACCENT_THEME" ] && [ -f "$RA_RGUI" ] || return 0
+    _cur=
+    while IFS= read -r _l || [ -n "$_l" ]; do
+        case "$_l" in
+            "rgui_title_color = "*)
+                _cur=${_l#*\"}
+                _cur=${_cur%\"*}
+                break
+                ;;
+        esac
+    done < "$RA_RGUI"
+    [ -n "$_cur" ] || return 0
+    set -- $rgb
+    _want=0xFF$2
+    [ "$colour" = red ] && _want=$RA_TITLE_RED
+    [ "$_cur" = "$_want" ] && return 0
+    _ours=0
+    [ "$_cur" = "$RA_TITLE_RED" ] && _ours=1
+    if [ "$_ours" -eq 0 ] && [ -f "$ACCENT_RES/palette.txt" ]; then
+        while read -r _name _a _lt _d; do
+            case "$_name" in '' | \#*) continue ;; esac
+            [ "$_cur" = "0xFF$_lt" ] && _ours=1
+        done < "$ACCENT_RES/palette.txt"
+    fi
+    [ "$_ours" -eq 1 ] || return 0
+    sed -i "s/^rgui_title_color = \"$_cur\"/rgui_title_color = \"$_want\"/" "$RA_RGUI"
+}
+
 # PNG IHDR: big-endian width at offset 16, height at offset 20.
 png_size() {
     set -- $(od -An -tu1 -j16 -N8 "$1" 2> /dev/null)
@@ -244,6 +282,7 @@ _first=""
 [ -f "$LIST" ] && read -r _first < "$LIST"
 if [ -f "$LIST" ] && [ "$_first" = "$state" ] && [ ! -f "$LIST.busy" ]; then
     write_rgb
+    ra_title
     exit 0
 fi
 
@@ -415,4 +454,5 @@ case "$FILES" in /tmp/accent_files.*) rm -f "$FILES" ;; esac
 rmdir "$OVERRIDES/skin/extra" "$OVERRIDES/skin" 2> /dev/null
 
 write_rgb
+ra_title
 sync

@@ -59,6 +59,34 @@ replace_in() { # file, sed expression
     return 0
 }
 
+# RetroArch's menu title in the accent colour (accent_color.sh, with Silky
+# RedOnion: a colour's light shade from res/accent/palette.txt) counts as
+# the theme's red here: put back to it first, so the switch below sees it
+# and another theme gets its own title (lucas_mb, 4.6.0-b2).
+ra_title_from_accent() { # rgui preset
+    _pal=${ACCENT_PALETTE:-$SDROOT/.tmp_update/res/accent/palette.txt}
+    [ -f "$1" ] && [ -f "$_pal" ] || return 0
+    _cur=
+    while IFS= read -r _l || [ -n "$_l" ]; do
+        case "$_l" in
+            "rgui_title_color = "*)
+                _cur=${_l#*\"}
+                _cur=${_cur%\"*}
+                break
+                ;;
+        esac
+    done < "$1"
+    [ -n "$_cur" ] || return 0
+    while read -r _n _a _lt _d; do
+        case "$_n" in '' | \#*) continue ;; esac
+        if [ "$_cur" = "0xFF$_lt" ]; then
+            replace_in "$1" "s/^rgui_title_color = \"$_cur\"/rgui_title_color = \"$RA_TITLE_THEME\"/"
+            return 0
+        fi
+    done < "$_pal"
+    return 0
+}
+
 set_text_colors() { # onion | theme
     if [ "$1" = theme ]; then
         ra_from=$RA_TITLE_ONION ra_to=$RA_TITLE_THEME
@@ -69,6 +97,7 @@ set_text_colors() { # onion | theme
         adv_from=$ADVMENU_THEME adv_to=$ADVMENU_ONION
         pcsx_from=$PCSX_THEME pcsx_to=$PCSX_ONION
     fi
+    ra_title_from_accent "$SDROOT/RetroArch/.retroarch/assets/rgui/Onion.cfg"
     replace_in "$SDROOT/RetroArch/.retroarch/assets/rgui/Onion.cfg" \
         "s/^rgui_title_color = \"$ra_from\"/rgui_title_color = \"$ra_to\"/"
     replace_in "$SDROOT/BIOS/.advance/advmenu.rc" "/^ui_color /s/ $adv_from/ $adv_to/g"

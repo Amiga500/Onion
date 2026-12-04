@@ -3615,6 +3615,53 @@ check "no direct LOADING/SAVING infoPanel left" sh -c "! grep -q 'infoPanel --me
 unset -f infoPanel bootScreen touch show_launch_screen
 end
 
+begin retroarch_title_follows_the_accent
+# lucas_mb (4.6.0-b2): RetroArch's menu title in the accent colour with
+# Silky RedOnion. system_skin.sh gives it the theme's red; accent_color.sh
+# turns that into the colour's light shade, red puts it back, a title the
+# user set stays, and another theme gets its own title again.
+AC="$ROOT/static/build/.tmp_update/script/accent_color.sh"
+RES="$ROOT/static/build/.tmp_update/res/accent"
+RGUI="$TMP/sd/RetroArch/.retroarch/assets/rgui/Onion.cfg"
+mkdir -p "$TMP/sd/Themes/Silky RedOnion/skin" "$TMP/sd/Themes/Other/skin" "$TMP/sys/config/display" "$TMP/ov" "${RGUI%/*}"
+printf '{\n\t"theme":\t"%s/sd/Themes/Silky RedOnion/"\n}\n' "$TMP" > "$TMP/system.json"
+printf 'rgui_entry_normal_color = "0xFF565a68"\nrgui_title_color = "0xFFc43b59"\nrgui_bg_dark_color = "0xFF000000"\n' > "$RGUI"
+ac() { SDROOT="$TMP/sd" SYSDIR="$TMP/sys" ACCENT_RES="$RES" OVERRIDES="$TMP/ov" SYSTEM_JSON="$TMP/system.json" PNGRESIZE=/none PNGSCALE=/none sh "$AC" "$@" > /dev/null 2>&1; }
+title() { sed -n 's/^rgui_title_color = "\(.*\)"$/\1/p' "$RGUI"; }
+ac
+check "red: the theme's red stays" test "$(title)" = 0xFFc43b59
+echo 1 > "$TMP/sys/config/display/accentColor"
+ac
+check "blue: the title in blue's light shade" test "$(title)" = 0xFF5E94F2
+check "the other RetroArch colours untouched" sh -c "grep -q '^rgui_entry_normal_color = \"0xFF565a68\"$' '$RGUI' && grep -q '^rgui_bg_dark_color = \"0xFF000000\"$' '$RGUI'"
+ac
+check "every boot: the same, nothing else" test "$(title)" = 0xFF5E94F2
+echo 6 > "$TMP/sys/config/display/accentColor"
+ac
+check "green after blue" test "$(title)" = 0xFF5FB462
+echo 0 > "$TMP/sys/config/display/accentColor"
+ac
+check "red again: the theme's red back" test "$(title)" = 0xFFc43b59
+echo 1 > "$TMP/sys/config/display/accentColor"
+sed -i 's/^rgui_title_color = .*/rgui_title_color = "0xFF123456"/' "$RGUI"
+ac
+check "a title the user set stays" test "$(title)" = 0xFF123456
+sed -i 's/^rgui_title_color = .*/rgui_title_color = "0xFF5E94F2"/' "$RGUI"
+# Another theme with a "system" folder (system_skin.sh, then accent_color.sh)
+mkdir -p "$TMP/sd/Themes/Other/system" "$TMP/sd/.tmp_update/res/accent"
+cp "$RES/palette.txt" "$TMP/sd/.tmp_update/res/accent/"
+(SDROOT="$TMP/sd"; . "$ROOT/static/build/.tmp_update/script/system_skin.sh"; apply_system_skin "$TMP/sd/Themes/Other/")
+ac "$TMP/sd/Themes/Other/"
+check "another theme with a system folder: the theme's red" test "$(title)" = 0xFFc43b59
+# Back to Silky in blue, then a theme without one: Onion's purple
+ac "$TMP/sd/Themes/Silky RedOnion/"
+check "back to Silky RedOnion: blue again" test "$(title)" = 0xFF5E94F2
+rm -rf "$TMP/sd/Themes/Other/system"
+(SDROOT="$TMP/sd"; . "$ROOT/static/build/.tmp_update/script/system_skin.sh"; apply_system_skin "$TMP/sd/Themes/Other/")
+ac "$TMP/sd/Themes/Other/"
+check "a theme without one: Onion's purple" test "$(title)" = 0xFF9160fd
+end
+
 # ---- script/system_skin.sh: system artwork follows the theme ----
 
 SKIN_SCRIPT="$ROOT/static/build/.tmp_update/script/system_skin.sh"
