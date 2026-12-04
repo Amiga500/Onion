@@ -9995,6 +9995,38 @@ begin keymon_favfix_not_with_open_mainui
 check "the favfix call asks open_mainui_active, after the time check" sh -c "grep -q 'if (file_isModified(FAVORITES_PATH, &fav_last_modified) && !open_mainui_active()) {' '$ROOT/src/keymon/keymon.c'"
 end
 
+# A theme archive that 7z could not extract whole (damaged, card full) was
+# deleted all the same when the theme folder existed: the only good copy
+# of the theme was lost.
+begin theme_archive_kept_when_extraction_fails
+TX="$TMP/tx"; rm -rf "$TX"; mkdir -p "$TX/stub" "$TX/Themes/.previews/Neon" "$TX/zips"
+sed -e "s#^theme_dir=.*#theme_dir=\"$TX/Themes\"#" -e "s#/tmp/remove_theme_archive#$TX/remove#g" \
+    "$ROOT/src/themeSwitcher/script/themes_extract_theme.sh" > "$TX/extract.sh"
+# 7z: x makes the theme folder and returns $TX_RC; l lists its config.json
+cat > "$TX/stub/7z" << 'STUB'
+#!/bin/sh
+case "$1" in
+x) mkdir -p "$TX_DIR/Themes/Neon"; exit "$TX_RC" ;;
+l) printf 'Path = %s\nPath = Neon/config.json\n' "$3"; exit 0 ;;
+esac
+STUB
+chmod +x "$TX/stub/7z"
+tx_run() { # 7z status
+    echo zip > "$TX/zips/Neon.7z"
+    echo "$TX/zips/Neon.7z" > "$TX/Themes/.previews/Neon/source"
+    rm -rf "$TX/Themes/Neon"
+    TX_DIR="$TX" TX_RC=$1 PATH="$TX/stub:$PATH" sh "$TX/extract.sh" "$TX/Themes/.previews/Neon" > /dev/null 2>&1
+}
+tx_run 0
+check "extracted whole: the archive goes" test ! -e "$TX/zips/Neon.7z"
+mkdir -p "$TX/Themes/.previews/Neon"
+tx_run 2
+check "7z failed: the archive stays" test -e "$TX/zips/Neon.7z"
+check "7z failed: the preview stays" test -e "$TX/Themes/.previews/Neon/source"
+check "7z failed: the half theme is not marked installed" test ! -e "$TX/Themes/Neon/md5hash"
+unset -f tx_run
+end
+
 echo ""
 echo "========================================"
 echo "  Tests: $tests | Assertions: $asserts | Failures: $fails | Skipped blocks: $skipped"

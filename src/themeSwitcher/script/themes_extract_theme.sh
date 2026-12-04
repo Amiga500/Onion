@@ -20,9 +20,13 @@ main () {
 
     # extract theme from compressed file
     7z x -aoa -bd -o"$theme_dir" "$archive_path" "$theme_name/*"
+    extract_status=$?
     sync
 
-    if [ -d "$theme_dir/$theme_name" ]; then
+    # Only a theme 7z extracted whole: after a failure (damaged archive, card
+    # full) the preview and the archive stay, and no md5hash marks the half
+    # theme as installed (the previews scan would then delete the archive).
+    if [ $extract_status -eq 0 ] && [ -d "$theme_dir/$theme_name" ]; then
         rm -rf "$theme_dir/.previews/$theme_name"
         
         file_list=`7z l -slt "$archive_path" "*/config.json" | grep '^Path = ' | sed 's/^Path = //g' | tail -n +2 | awk -v prefix="$theme_dir/" '$0=prefix $0'`
