@@ -52,7 +52,7 @@ static bool header_changed = false;
 static List _menu_game_lists;
 static List _menu_home_screen, _menu_main_menu_items, _menu_main_context_items, _menu_console_view,
     _menu_carousel_look, _menu_carousel_movement, _menu_game_menus, _menu_game_info_menu, _menu_saved_games,
-    _menu_list_section, _menu_glo;
+    _menu_list_section, _menu_glo, _menu_settings_order;
 static bool test_glo_network = true;
 #define GLO_HAS_NETWORK test_glo_network
 #include "../src/tweaks/main_menu.h"

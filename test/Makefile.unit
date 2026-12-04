@@ -37,6 +37,7 @@ TESTS += test_tweaks_reset_keep
 TESTS += test_powersave_recover
 # Tweaks > Home screen: the last way back to Tweaks stays on
 TESTS += test_tweaks_lockout
+TESTS += test_tweaks_settings_order
 # Tweaks > Look and feel > All games: on/off from its config.json, the message
 TESTS += test_all_games
 # keymon: starts again by itself after a crash
@@ -1137,6 +1138,14 @@ test_tweaks_lockout: $(BUILD_DIR)/test_tweaks_lockout
 $(BUILD_DIR)/test_tweaks_lockout: test_tweaks_lockout.c onion_test.h ../src/tweaks/main_menu.h ../src/common/components/list.h stubs/SDL/SDL.h $(COMMON_SRCS)
 	@mkdir -p $(BUILD_DIR)
 	$(CC) -Istubs $(CFLAGS) -o $@ test_tweaks_lockout.c $(COMMON_SRCS) ../include/cjson/cJSON.c $(LDFLAGS) -lm
+
+test_tweaks_settings_order: $(BUILD_DIR)/test_tweaks_settings_order
+	@echo ""
+	@$(BUILD_DIR)/test_tweaks_settings_order
+
+$(BUILD_DIR)/test_tweaks_settings_order: test_tweaks_settings_order.c onion_test.h ../src/tweaks/main_menu.h ../src/common/components/list.h stubs/SDL/SDL.h $(COMMON_SRCS)
+	@mkdir -p $(BUILD_DIR)
+	$(CC) -Istubs $(CFLAGS) -o $@ test_tweaks_settings_order.c $(COMMON_SRCS) ../include/cjson/cJSON.c $(LDFLAGS) -lm
 
 test_keymon_crash_restart: $(BUILD_DIR)/test_keymon_crash_restart
 	@echo ""

@@ -2556,18 +2556,251 @@ void menu_savedGames(void *_)
     header_changed = true;
 }
 
+/* ---- Settings order: main-menu.json "settings" (Amiga500, 4.6.0-b3) ----
+ *
+ * Open MainUI shows the Settings rows in the order of the keys of the
+ * "settings" object; a key set to false hides its row, and a row the object
+ * doesn't name comes after the others. An array is a closed list: a row it
+ * doesn't name is hidden. Tweaks only changes the order: it writes every row
+ * as an object, each keeping whether it was shown (so nothing it hid comes
+ * back, and nothing is hidden here: hiding Tweaks or Themes could lock the
+ * user out). Keys it doesn't know stay, after the rows. "Default order"
+ * removes "settings", and MainUI's own order comes back. A file that can't
+ * be read is left alone.
+ */
+#define SETORDER_COUNT 10
+// Open MainUI rc5's own order (no main-menu.json, seen on a Mini Plus).
+static const char *setorder_keys[SETORDER_COUNT] = {
+    "shutdown", "brightness", "wifi", "sound", "sleep",
+    "display", "tweaks", "themes", "language", "about"};
+static const char *setorder_labels[SETORDER_COUNT] = {
+    "Shutdown", "Brightness", "Wi-Fi", "Menu sound", "Sleep timer",
+    "Display", "Tweaks", "Themes", "Change language", "About device"};
+static int setorder_current[SETORDER_COUNT];
+
+// The row a key names: Open MainUI's names and the aliases it reads.
+static int setorder_kind(const char *key)
+{
+    if (key == NULL)
+        return -1;
+    for (int i = 0; i < SETORDER_COUNT; i++)
+        if (strcmp(key, setorder_keys[i]) == 0)
+            return i;
+    static const struct {
+        const char *alias;
+        const char *key;
+    } aliases[] = {{"wi-fi", "wifi"}, {"theme", "themes"}, {"fixes", "tweaks"},
+                   {"menuSound", "sound"}, {"menu_sound", "sound"},
+                   {"sleepTimer", "sleep"}, {"sleep_timer", "sleep"},
+                   {"aboutDevice", "about"}, {"about_device", "about"}};
+    for (size_t i = 0; i < sizeof(aliases) / sizeof(aliases[0]); i++)
+        if (strcmp(key, aliases[i].alias) == 0)
+            return setorder_kind(aliases[i].key);
+    return -1;
+}
+
+// The order and the shown rows as Open MainUI reads them from root.
+static void setorder_read(cJSON *root, int order[SETORDER_COUNT],
+                          bool shown[SETORDER_COUNT])
+{
+    bool seen[SETORDER_COUNT] = {false};
+    int count = 0;
+    for (int i = 0; i < SETORDER_COUNT; i++)
+        shown[i] = true;
+    cJSON *object = root ? cJSON_GetObjectItemCaseSensitive(root, "settings") : NULL;
+    cJSON *item;
+    if (cJSON_IsObject(object)) {
+        cJSON_ArrayForEach(item, object)
+        {
+            int kind = setorder_kind(item->string);
+            if (kind < 0)
+                continue;
+            if (!seen[kind])
+                order[count++] = kind;
+            seen[kind] = true;
+            shown[kind] = cJSON_IsTrue(item);
+        }
+    }
+    else if (cJSON_IsArray(object)) {
+        cJSON_ArrayForEach(item, object)
+        {
+            int kind = cJSON_IsString(item) ? setorder_kind(item->valuestring) : -1;
+            if (kind >= 0 && !seen[kind]) {
+                order[count++] = kind;
+                seen[kind] = true;
+            }
+        }
+        for (int i = 0; i < SETORDER_COUNT; i++)
+            shown[i] = seen[i];
+    }
+    for (int i = 0; i < SETORDER_COUNT; i++)
+        if (!seen[i])
+            order[count++] = i;
+}
+
+static void setorder_load(int order[SETORDER_COUNT])
+{
+    bool exists = false, valid = false, shown[SETORDER_COUNT];
+    cJSON *root = mainmenu_load_root(&exists, &valid);
+    setorder_read(valid ? root : NULL, order, shown);
+    cJSON_Delete(root);
+}
+
+// Writes order (NULL: removes "settings", MainUI's own order).
+static bool setorder_store(const int *order)
+{
+    bool exists = false, valid = false;
+    cJSON *root = mainmenu_load_root(&exists, &valid);
+    if (!valid || root == NULL)
+        return false;
+    cJSON *old = cJSON_DetachItemFromObjectCaseSensitive(root, "settings");
+    if (order == NULL) {
+        bool ok = old == NULL || mainmenu_write_root(root);
+        cJSON_Delete(old);
+        cJSON_Delete(root);
+        return ok;
+    }
+    if (!exists && !mainmenu_add_default_sections(root)) {
+        cJSON_Delete(old);
+        cJSON_Delete(root);
+        return false;
+    }
+    cJSON *wrap = cJSON_CreateObject();
+    int old_order[SETORDER_COUNT];
+    bool shown[SETORDER_COUNT];
+    if (wrap != NULL && old != NULL)
+        cJSON_AddItemReferenceToObject(wrap, "settings", old);
+    setorder_read(wrap, old_order, shown);
+    cJSON_Delete(wrap);
+
+    cJSON *settings = cJSON_CreateObject();
+    bool ok = settings != NULL;
+    for (int i = 0; ok && i < SETORDER_COUNT; i++)
+        ok = cJSON_AddBoolToObject(settings, setorder_keys[order[i]], shown[order[i]]) != NULL;
+    if (ok && cJSON_IsObject(old)) {
+        cJSON *item;
+        cJSON_ArrayForEach(item, old)
+        {
+            if (item->string == NULL || setorder_kind(item->string) >= 0)
+                continue;
+            cJSON *copy = cJSON_Duplicate(item, true);
+            if (copy == NULL || !cJSON_AddItemToObject(settings, item->string, copy)) {
+                cJSON_Delete(copy);
+                ok = false;
+                break;
+            }
+        }
+    }
+    cJSON_Delete(old);
+    if (ok)
+        ok = cJSON_AddItemToObject(root, "settings", settings);
+    else
+        cJSON_Delete(settings);
+    ok = ok && mainmenu_write_root(root);
+    cJSON_Delete(root);
+    return ok;
+}
+
+// The setting at position from goes to position to, the others between
+// moving up or down one place.
+static void setorder_move(int order[SETORDER_COUNT], int from, int to)
+{
+    if (from < 0 || from >= SETORDER_COUNT || to < 0 || to >= SETORDER_COUNT)
+        return;
+    int kind = order[from];
+    for (; from < to; from++)
+        order[from] = order[from + 1];
+    for (; from > to; from--)
+        order[from] = order[from - 1];
+    order[to] = kind;
+}
+
+static void setorder_show(List *list, int active)
+{
+    for (int i = 0; i < SETORDER_COUNT && i < list->item_count; i++) {
+        snprintf(list->items[i].label, STR_MAX, "%s", setorder_labels[setorder_current[i]]);
+        list->items[i].value = i;
+    }
+    if (active >= 0 && active < list->item_count) {
+        list->active_pos = active;
+        list_scroll(list);
+    }
+}
+
+// Left/right on a row: the setting one place up or down, the cursor with it
+// (from the first row left goes to the bottom, from the last right to the
+// top). Not saved: the rows as they were.
+static void setorder_action_move(void *pt)
+{
+    ListItem *item = (ListItem *)pt;
+    int from = item->action_id, to = item->value;
+    int order[SETORDER_COUNT];
+    memcpy(order, setorder_current, sizeof(order));
+    setorder_move(order, from, to);
+    if (setorder_store(order)) {
+        memcpy(setorder_current, order, sizeof(order));
+        setorder_show(&_menu_settings_order, to);
+    }
+    else
+        setorder_show(&_menu_settings_order, from);
+}
+
+static void setorder_action_default(void *pt)
+{
+    (void)pt;
+    if (!setorder_store(NULL))
+        return;
+    setorder_load(setorder_current);
+    setorder_show(&_menu_settings_order, -1);
+}
+
+void menu_settingsOrder(void *_)
+{
+    (void)_;
+    if (!_menu_settings_order._created) {
+        _menu_settings_order = list_createWithTitle(SETORDER_COUNT + 1, LIST_SMALL, "Settings order");
+        for (int i = 0; i < SETORDER_COUNT; i++) {
+            ListItem item = {.label = "",
+                             .item_type = MULTIVALUE,
+                             .value_max = SETORDER_COUNT - 1,
+                             .action_id = i,
+                             .action = setorder_action_move};
+            for (int v = 0; v < SETORDER_COUNT; v++)
+                snprintf(item.value_labels[v], STR_MAX, "%d", v + 1);
+            list_addItemWithInfoNote(&_menu_settings_order, item,
+                                     "Left and right move this row up and\n"
+                                     "down in the Settings page. Restart\n"
+                                     "MainUI to see it.");
+        }
+        list_addItemWithInfoNote(&_menu_settings_order,
+                                 (ListItem){.label = "Default order",
+                                            .action = setorder_action_default},
+                                 "MainUI's own order of the Settings\n"
+                                 "page.");
+    }
+    setorder_load(setorder_current);
+    setorder_show(&_menu_settings_order, -1);
+    menu_stack[++menu_level] = &_menu_settings_order;
+    header_changed = true;
+}
+
 // Tweaks > Home screen: what MainUI shows before a game list.
 void menu_homeScreen(void *_)
 {
     (void)_;
     if (!_menu_home_screen._created) {
-        _menu_home_screen = list_createWithTitle(3, LIST_SMALL, "Home screen");
+        _menu_home_screen = list_createWithTitle(4, LIST_SMALL, "Home screen");
         list_addItemWithInfoNote(
             &_menu_home_screen,
             (ListItem){.label = "Tabs...", .action = menu_mainMenuItems},
             "Which tabs MainUI shows: Recents,\n"
             "Favorites, Games, Expert, Apps,\n"
             "Settings. Restart MainUI after changes.");
+        list_addItemWithInfoNote(
+            &_menu_home_screen,
+            (ListItem){.label = "Settings order...", .action = menu_settingsOrder},
+            "The order of the rows in the Settings\n"
+            "page. Restart MainUI after changes.");
         list_addItemWithInfoNote(
             &_menu_home_screen,
             (ListItem){.label = "Console page...", .action = menu_consolePage},
