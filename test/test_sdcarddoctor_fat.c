@@ -379,6 +379,20 @@ TEST(status_pairs_leave_room_for_two_rows)
         ASSERT_EQ(y[i], 158 + i * 51);
 }
 
+/* Mini Plus, 239 GB card: 7,821,407 clusters, 61,105 sectors per FAT
+ * (512 B). fsck.fat -n ran to its end with 83 MB in RAM and 14 MB in swap;
+ * the app had 74 MB of RAM and 128 MB of swap, and refused it. */
+TEST(fsck_memory_on_the_mini_plus_card)
+{
+    unsigned long long fat = 61105ull * 512u, clusters = 7821407ull;
+    unsigned long long need = fc_fsck_required(fat, clusters);
+    ASSERT_TRUE(need >= (83ull + 14ull) * 1024u * 1024u);
+    ASSERT_TRUE(fc_fsck_available(74ull * 1024u, 131016ull) >= need);
+    // without swap, RAM alone: still refused there
+    ASSERT_TRUE(fc_fsck_available(74ull * 1024u, 0) < need);
+    ASSERT_EQ(fc_fsck_available(1000, 0), 1000ull * 1024u);
+}
+
 int main(void)
 {
     RUN_TEST(real_output_is_only_minor);
@@ -398,6 +412,7 @@ int main(void)
     RUN_TEST(fat_status_table);
     RUN_TEST(open_arguments);
     RUN_TEST(status_pairs_leave_room_for_two_rows);
+    RUN_TEST(fsck_memory_on_the_mini_plus_card);
     TEST_REPORT();
     return test_failures;
 }

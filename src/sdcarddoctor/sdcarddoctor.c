@@ -1670,7 +1670,7 @@ static bool move_candidate(bool restore,char *reason,size_t reasonsz) {
 static uint64_t available_ram(void) {
     FILE *f=fopen("/proc/meminfo","r");
     char line[160]; unsigned long long kb=0;
-    uint64_t avail=0,free_kb=0,cached=0,buffers=0,shmem=0;
+    uint64_t avail=0,free_kb=0,cached=0,buffers=0,shmem=0,swap_free=0;
     if (!f) return 0;
     while (fgets(line,sizeof(line),f)) {
         if (sscanf(line,"MemAvailable: %llu kB",&kb)==1) avail=kb;
@@ -1678,6 +1678,7 @@ static uint64_t available_ram(void) {
         else if (sscanf(line,"Cached: %llu kB",&kb)==1) cached=kb;
         else if (sscanf(line,"Buffers: %llu kB",&kb)==1) buffers=kb;
         else if (sscanf(line,"Shmem: %llu kB",&kb)==1) shmem=kb;
+        else if (sscanf(line,"SwapFree: %llu kB",&kb)==1) swap_free=kb;
     }
     fclose(f);
     if (!avail) {
@@ -1687,11 +1688,12 @@ static uint64_t available_ram(void) {
         avail=free_kb+cache+buffers;
         avail=avail>8192u?avail-8192u:0;
     }
-    return avail*1024u;
+    if (!avail) return 0;
+    return fc_fsck_available(avail,swap_free);
 }
 static bool fatcheck_memory_ok(char *reason,size_t len) {
     unsigned char boot[512];
-    uint64_t available,fat_bytes,clusters,total,used_sectors,peak,required;
+    uint64_t available,fat_bytes,clusters,total,used_sectors,required;
     unsigned bps,fats,spc,reserved;uint32_t spf;
     int fd;
     if (!card.device_verified) {
@@ -1716,10 +1718,9 @@ static bool fatcheck_memory_ok(char *reason,size_t len) {
     if (clusters<65525u || clusters+2u>fat_bytes/4u) {
         snprintf(reason,len,"INVALID FAT32 CLUSTER COUNT");return false;
     }
-    /* Add 16 MiB for file/directory bookkeeping and keep 12 MiB spare.
-     * Large cards with unusually small clusters still fail this guard. */
-    peak=(fat_bytes*2u>fat_bytes+4u*clusters)?fat_bytes*2u:fat_bytes+4u*clusters;
-    required=peak+28u*1024u*1024u;
+    /* Files and directories, and a spare: fc_fsck_required. Large cards
+     * with unusually small clusters still fail this guard. */
+    required=fc_fsck_required(fat_bytes,clusters);
     available=available_ram();
     LOG("FAT check RAM: available=%" PRIu64 " MiB estimated required=%" PRIu64 " MiB clusters=%" PRIu64,
         available/1048576u,(required+1048575u)/1048576u,clusters);

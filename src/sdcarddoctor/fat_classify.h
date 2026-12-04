@@ -106,6 +106,28 @@ static inline void fc_status_pairs_y(bool first_wraps,int y[5]) {
     for (i=1;i<5;i++) y[i]=first_wraps?158+66+(i-1)*48:158+i*51;
 }
 
+/* The memory fsck.fat -n needs, in bytes: the larger of two FAT copies or
+ * one FAT plus a 4-byte owner per cluster, then its files and directories
+ * and a spare 12 MiB. Measured on a Mini Plus (239 GB card, 7.8 million
+ * clusters, 253,537 files): 83 MB in RAM and 14 MB in swap, 97 MB in all,
+ * where the old 16 MiB for files and directories said 88 (4.6.0-b3). The
+ * number of files is not known before it runs: 48 MiB for them. */
+#define FC_FSCK_FILES_MIB 48u
+#define FC_FSCK_SPARE_MIB 12u
+static inline unsigned long long fc_fsck_required(unsigned long long fat_bytes,
+                                                  unsigned long long clusters) {
+    unsigned long long two=fat_bytes*2u,owner=fat_bytes+4u*clusters;
+    return (two>owner?two:owner)+(FC_FSCK_FILES_MIB+FC_FSCK_SPARE_MIB)*1048576ull;
+}
+/* What it can have, in bytes: the RAM free for it, and three quarters of
+ * the free swap (Onion's 128 MB swap file). The check ran to its end on
+ * that card using swap, while RAM alone (74 MB) refused it, on the cards
+ * that most need it. No swap: RAM alone, as before. */
+static inline unsigned long long fc_fsck_available(unsigned long long ram_kb,
+                                                   unsigned long long swap_free_kb) {
+    return (ram_kb+swap_free_kb/4u*3u)*1024ull;
+}
+
 /* fsck.fat -n output, one line at a time. */
 typedef enum { FC_LINE_BLANK=0, FC_LINE_ROUTINE, FC_LINE_MOUNT, FC_LINE_MINOR,
                FC_LINE_DAMAGE, FC_LINE_OTHER } FcLine;
