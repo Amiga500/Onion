@@ -1213,9 +1213,9 @@ int main(int argc, char *argv[])
                     comboKey_menu = true;
             }
 
-            // In a game the volume/brightness panel gives way to the edge
-            // bar (osd_panel_used): the game drew over it and it flickered.
-            // Not in the GameSwitcher opened over it (osd_state_shown).
+            // What is on screen, for the OSD's redraw (osd_edge_bar_fast,
+            // the panel's wait): the GameSwitcher opened over a game counts
+            // as the GameSwitcher (osd_state_shown).
             osd_setState(osd_state_shown(system_state,
                                          system_state == MODE_GAME &&
                                              exists("/mnt/SDCARD/.tmp_update/.runGameSwitcher")));

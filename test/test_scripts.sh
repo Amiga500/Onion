@@ -9516,13 +9516,13 @@ check "@@item starts a new item" grep -q 'progress_tallyNextItem(&tally);' "$PUI
 check "no counter of its own left" sh -c "! grep -q 'notfound++\|found++\|skipped++' '$PUI'"
 end
 
-# The volume/brightness panel flickered in games (the game draws over it
-# every frame): there keymon shows the edge bar instead (osd_panel_used,
-# tested in test_osd_panel.c).
-begin osd_panel_not_in_games
+# The look chosen in Tweaks (Bottom, Top or Edge bar) is shown everywhere,
+# the games too (Amiga500; osd_panel_used, tested in test_osd_panel.c). The
+# edge bar stays the default (migration 00033).
+begin osd_panel_chosen_everywhere
 check "the panel is decided with the choice and what is on screen" grep -q '_osd_panel = osd_panel_used(config_flag_get(OSD_EDGE_BAR_FLAG), osd_state);' "$ROOT/src/common/system/osd.h"
 check "keymon tells the OSD before each key, the GameSwitcher over a game as the GameSwitcher" sh -c 'grep -A2 "^ *osd_setState(osd_state_shown(system_state,$" "$1" | grep -q "exists(\"/mnt/SDCARD/.tmp_update/.runGameSwitcher\")));"' _ "$ROOT/src/keymon/keymon.c"
-check "the option's note says so" grep -q 'top. In a game: the bar on the edge.' "$ROOT/src/tweaks/menus.h"
+check "the option's note says so" grep -q 'menus, apps and games: a panel at the' "$ROOT/src/tweaks/menus.h"
 end
 
 # The panel outside a game, the edge bar in a game; Tweaks' third choice,

@@ -29,18 +29,17 @@ typedef struct {
     int x, y, w, h;
 } osd_panel_rect_t;
 
-// The panel is drawn over the picture, and a game draws its whole picture
-// again every frame, unsynchronised with keymon: wherever the panel sits
-// over the game, some frames reached the screen without it and it
-// flickered (Bottom and Top, a tester and Amiga500 on the Mini Plus; the
-// edge bar sits on the border the game never draws). In a game the edge
-// bar is shown instead; the panel stays for the menus and the apps.
-// Tweaks' "Edge bar" (edge_bar_everywhere) shows Onion's bar everywhere,
-// as before the panel (Veuks: the same look in the menus, the games and
-// Kids Mode's videos).
+// The look chosen in Tweaks is shown everywhere, the games too (Amiga500):
+// Bottom or Top the panel, "Edge bar" (edge_bar_everywhere, the default
+// since 4.6.0-b1) Onion's bar. A game draws its whole picture again every
+// frame, unsynchronised with keymon, so the panel over a game may flicker
+// (a tester and Amiga500 on the Mini Plus); the edge bar sits on the
+// border the game never draws. The state no longer counts here (it did:
+// the edge bar in every game).
 static inline bool osd_panel_used(bool edge_bar_everywhere, SystemState state)
 {
-    return !edge_bar_everywhere && state != MODE_GAME && state != MODE_DRASTIC;
+    (void)state;
+    return !edge_bar_everywhere;
 }
 
 // The edge bar outside a game (Tweaks' "Edge bar") flickered in the main

@@ -196,13 +196,12 @@ TEST(render_equals_sampling_every_pixel) {
     }
 }
 
-/* In a game the panel flickered (the game draws over it every frame):
- * the edge bar is shown there instead; menus and apps get the panel,
- * unless Tweaks' "Edge bar" asks for Onion's bar everywhere (Veuks). */
-TEST(panel_not_used_in_a_game)
+/* The look chosen in Tweaks is shown everywhere (Amiga500): Bottom or Top
+ * the panel, in the games too; "Edge bar" (the default) Onion's bar. */
+TEST(panel_chosen_also_in_a_game)
 {
-    ASSERT_FALSE(osd_panel_used(false, MODE_GAME));
-    ASSERT_FALSE(osd_panel_used(false, MODE_DRASTIC));
+    ASSERT_TRUE(osd_panel_used(false, MODE_GAME));
+    ASSERT_TRUE(osd_panel_used(false, MODE_DRASTIC));
     ASSERT_TRUE(osd_panel_used(false, MODE_MAIN_UI));
     ASSERT_TRUE(osd_panel_used(false, MODE_APPS));
     ASSERT_TRUE(osd_panel_used(false, MODE_SWITCHER));
@@ -226,7 +225,7 @@ TEST(panel_in_the_gameswitcher_over_a_game)
     ASSERT_EQ(osd_state_shown(MODE_GAME, true), MODE_SWITCHER);
     ASSERT_TRUE(osd_panel_used(false, osd_state_shown(MODE_GAME, true)));
     ASSERT_EQ(osd_state_shown(MODE_GAME, false), MODE_GAME);
-    ASSERT_FALSE(osd_panel_used(false, osd_state_shown(MODE_GAME, false)));
+    ASSERT_TRUE(osd_panel_used(false, osd_state_shown(MODE_GAME, false)));
     /* DraStic has no GameSwitcher overlay; the others stay as they are */
     ASSERT_EQ(osd_state_shown(MODE_DRASTIC, true), MODE_DRASTIC);
     ASSERT_EQ(osd_state_shown(MODE_MAIN_UI, true), MODE_MAIN_UI);
@@ -291,7 +290,7 @@ int main(void)
     RUN_TEST(mute_draws_the_icon_in_the_bar_color);
     RUN_TEST(null_or_empty_buffer_is_ignored);
     RUN_TEST(render_equals_sampling_every_pixel);
-    RUN_TEST(panel_not_used_in_a_game);
+    RUN_TEST(panel_chosen_also_in_a_game);
     RUN_TEST(edge_bar_everywhere_when_chosen);
     RUN_TEST(loud_volume_levels);
     RUN_TEST(edge_bar_fast_redraw_outside_games);

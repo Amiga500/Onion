@@ -118,8 +118,8 @@ static bool tweaks_followKeymon(uint32_t now)
     }
 }
 
-// The width is the edge bar's, shown only in a game now: Tweaks shows the
-// edge bar for a moment (a game's look), then goes back to the panel's.
+// The width is the edge bar's: Tweaks shows the indicator chosen for a
+// moment as a game shows it, then goes back to the menus' state.
 void action_meterWidth(void *pt)
 {
     config_setNumber("display/meterWidth", ((ListItem *)pt)->value);

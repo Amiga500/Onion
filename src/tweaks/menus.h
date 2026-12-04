@@ -844,10 +844,10 @@ void menu_lookAndFeel(void *_)
                                      .value = value_osdStyle(),
                                      .action = action_setOsdStyle},
                                  "Shown while you change the brightness,\n"
-                                 "or the volume on the Mini Plus: in the\n"
-                                 "menus and apps a panel at the bottom or\n"
-                                 "top. In a game: the bar on the edge.\n"
-                                 "Edge bar: Onion's bar everywhere.");
+                                 "or the volume on the Mini Plus, in the\n"
+                                 "menus, apps and games: a panel at the\n"
+                                 "bottom or top, or Onion's bar on the\n"
+                                 "edge. The panel may flicker in games.");
         list_addItemWithInfoNote(&_menu_user_interface,
                                  (ListItem){
                                      .label = "Volume/brightness bar width",
@@ -857,8 +857,7 @@ void menu_lookAndFeel(void *_)
                                      .value = value_meterWidth(),
                                      .action = action_meterWidth},
                                  "Width of the bar on the edge of the\n"
-                                 "screen, shown in a game (everywhere\n"
-                                 "with Edge bar). 0 px hides the\n"
+                                 "screen (Edge bar). 0 px hides the\n"
                                  "indicator, the panel too.");
         list_addItemWithInfoNote(&_menu_user_interface,
                                  (ListItem){
