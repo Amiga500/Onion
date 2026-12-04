@@ -96,6 +96,14 @@ TEST(nothing_to_list_or_a_failure)
     ASSERT_STREQ(out, "The list could not be made.\n \nPress A to close");
 }
 
+TEST(the_dots_have_room_under_the_text)
+{
+    // as tools.h's "Applying tool...\n \n \n ": the text, then three
+    // empty lines where the dots are drawn
+    const char *busy = ALL_GAMES_BUSY;
+    ASSERT_STREQ(busy, "Making the list...\n \n \n ");
+}
+
 TEST(a_small_buffer_stays_terminated)
 {
     char out[30];
@@ -114,6 +122,7 @@ int main(void)
     RUN_TEST(many_consoles_on_three_short_lines_then_dots);
     RUN_TEST(nothing_to_list_or_a_failure);
     RUN_TEST(a_small_buffer_stays_terminated);
+    RUN_TEST(the_dots_have_room_under_the_text);
     TEST_REPORT();
     return test_failures;
 }

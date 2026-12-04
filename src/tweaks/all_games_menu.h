@@ -82,7 +82,7 @@ void action_setAllGames(void *pt)
 {
     ListItem *item = (ListItem *)pt;
     if (item->value == 1) {
-        if (_allGames_run("on", "Making the list...") != 0)
+        if (_allGames_run("on", ALL_GAMES_BUSY) != 0)
             item->value = 0; // still hidden: no list, or it failed
     }
     else {
@@ -102,7 +102,7 @@ void action_rebuildAllGames(void *pt)
         __showInfoDialog("All games", "Turn All games on first.\n \nPress A to close");
         return;
     }
-    _allGames_run("refresh", "Making the list...");
+    _allGames_run("refresh", ALL_GAMES_BUSY);
 }
 
 #endif // TWEAKS_ALL_GAMES_MENU_H__
