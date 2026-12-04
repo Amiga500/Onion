@@ -9889,6 +9889,13 @@ check "no line of a note centred for its \"::\"" sh -c "! grep -q 'strncmp(lines
 check "the note still has its heading" grep -q '":: TOOLTIPS ::\\n"' "$ROOT/src/tweaks/tweaks.c"
 end
 
+# Tweaks' welcome note said "Press any button to close", and X did nothing:
+# __showInfoDialog closes with A, B or SELECT (Amiga500).
+begin welcome_note_names_its_button
+check "the note says A" grep -q '"Press A to close");' "$ROOT/src/tweaks/tweaks.c"
+check "not any button" sh -c "! grep -q 'Press any button to close' '$ROOT/src/tweaks/tweaks.c'"
+end
+
 echo ""
 echo "========================================"
 echo "  Tests: $tests | Assertions: $asserts | Failures: $fails | Skipped blocks: $skipped"

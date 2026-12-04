@@ -332,7 +332,7 @@ int main(int argc, char *argv[])
                              "at the bottom. Press SELECT to\n"
                              "read it in larger text.\n"
                              " \n"
-                             "Press any button to close");
+                             "Press A to close");
         }
 
         if (battery_hasChanged(ticks, &battery_percentage))
