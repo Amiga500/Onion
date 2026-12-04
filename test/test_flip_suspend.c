@@ -38,7 +38,7 @@ TEST(timeout_needs_check)
     ASSERT_FALSE(flipSuspend_nothingToDo(1, 1, true));
 }
 
-/* flipSuspend_step: the lid wakes a charging Flip (known issue in beta 8). */
+/* flipSuspend_step: the lid wakes a charging Flip. */
 
 static int charging_calls;
 static bool charging_yes(void)

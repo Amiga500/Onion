@@ -363,7 +363,7 @@ void overlay_resume(void)
         // The flag goes before the game resumes: removed at the end (after
         // Play Activity, the PNG and 200 ms), keymon still took the
         // GameSwitcher as open in a game already playing, and MENU pressed
-        // then did nothing (AP, Mini Flip, 4.5.1 beta 8). A new
+        // then did nothing (AP, Mini Flip). A new
         // GameSwitcher waits for this one to exit (keymon).
         remove("/mnt/SDCARD/.tmp_update/.runGameSwitcher");
         retroarch_unpause();

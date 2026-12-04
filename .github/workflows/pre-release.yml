@@ -46,7 +46,7 @@ jobs:
           echo "RELEASE_TITLE=RedOnion V${BUILD_VERSION}"
           echo "ZIP_NAME=RedOnion-v${BUILD_VERSION}-${SHA_SHORT}.zip"
           # The same zip under the old name: updaters before the rename
-          # (beta 8 and earlier) look only for an asset containing OnionPlus-v.
+          # (the older betas) look only for an asset containing OnionPlus-v.
           echo "LEGACY_ZIP_NAME=OnionPlus-v${BUILD_VERSION}-${SHA_SHORT}.zip"
         } >> "$GITHUB_ENV"
     - name: Print version

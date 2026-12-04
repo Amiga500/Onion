@@ -1,6 +1,6 @@
 #!/bin/sh
 
-# Silky RedOnion replaced Silky by DiMo as the default theme in beta 8. An
+# Silky RedOnion replaced Silky by DiMo as the default theme. An
 # update keeps the theme in system.json, so a device that was on the old
 # default stayed on it and showed Onion's purple instead of the RedOnion
 # look. Once, on update: move a device still on the old default to the new

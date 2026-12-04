@@ -1394,7 +1394,7 @@ if command -v jq > /dev/null; then
     printf '[]' > "$TMP/list.json"
     get_release_info > /dev/null
     check "same build with its commit: up to date" test "$?" -eq 1
-    printf '[%s]' "$(ota_asset 4.5.1-b8-20261128-1a2b3c4d false)" > "$TMP/testers.json"
+    printf '[%s]' "$(ota_asset 4.5.1-b9-20261128-1a2b3c4d false)" > "$TMP/testers.json"
     get_release_info > /dev/null
     check "next beta, same day: offered" test "$?" -eq 0
     printf '[%s]' "$(ota_asset 4.5.1-b7-20261129-1a2b3c4d false)" > "$TMP/testers.json"
@@ -1525,26 +1525,26 @@ if command -v jq > /dev/null; then
     printf '[%s]' "$(ota_asset 4.5.1-b6-20261127-d9c698b6 true)" > "$TMP/testers.json"
     get_release_info > /dev/null
     check "testers channel on 4.5.1-b7: b6 not offered back" test "$?" -eq 1
-    # 4.5.1-b8 for the testers, over the b7 as installed (built without its
+    # 4.5.1-b9 for the testers, over the b7 as installed (built without its
     # commit: 4.5.1-b7-20261128) and with it, and not the b7 back
     installUI() { echo "4.5.1-b7-20261128"; }
-    printf '[%s]' "$(ota_asset 4.5.1-b8-20261129-296421bd true)" > "$TMP/testers.json"
+    printf '[%s]' "$(ota_asset 4.5.1-b9-20261129-296421bd true)" > "$TMP/testers.json"
     get_release_info > /dev/null
-    check "testers channel on the b7 as installed: 4.5.1-b8 offered" test "$?" -eq 0 -a "$Release_FullVersion" = 4.5.1-b8-20261129-296421bd
+    check "testers channel on the b7 as installed: 4.5.1-b9 offered" test "$?" -eq 0 -a "$Release_FullVersion" = 4.5.1-b9-20261129-296421bd
     installUI() { echo "4.5.1-b7-20261128-2052d962"; }
     get_release_info > /dev/null
-    check "testers channel on 4.5.1-b7: 4.5.1-b8 offered" test "$?" -eq 0
-    installUI() { echo "4.5.1-b8-20261129-296421bd"; }
-    printf '[%s]' "$(ota_asset 4.5.1-b8-20261129-296421bd true)" > "$TMP/testers.json"
+    check "testers channel on 4.5.1-b7: 4.5.1-b9 offered" test "$?" -eq 0
+    installUI() { echo "4.5.1-b9-20261129-296421bd"; }
+    printf '[%s]' "$(ota_asset 4.5.1-b9-20261129-296421bd true)" > "$TMP/testers.json"
     get_release_info > /dev/null
-    check "testers channel on 4.5.1-b8: itself not offered" test "$?" -eq 1
+    check "testers channel on 4.5.1-b9: itself not offered" test "$?" -eq 1
     printf '[%s]' "$(ota_asset 4.5.1-b7-20261128-2052d962 true)" > "$TMP/testers.json"
     get_release_info > /dev/null
-    check "testers channel on 4.5.1-b8: b7 not offered back" test "$?" -eq 1
-    # 4.5.1-b9 for the testers, over the b8 (built with its commit)
-    printf '[%s]' "$(ota_asset 4.5.1-b9-20261130-1a2b3c4d true)" > "$TMP/testers.json"
+    check "testers channel on 4.5.1-b9: b7 not offered back" test "$?" -eq 1
+    # 4.6.0-b1 for the testers, over the b9 (built with its commit)
+    printf '[%s]' "$(ota_asset 4.6.0-b1-20261130-1a2b3c4d true)" > "$TMP/testers.json"
     get_release_info > /dev/null
-    check "testers channel on 4.5.1-b8: 4.5.1-b9 offered" test "$?" -eq 0 -a "$Release_FullVersion" = 4.5.1-b9-20261130-1a2b3c4d
+    check "testers channel on 4.5.1-b9: 4.6.0-b1 offered" test "$?" -eq 0 -a "$Release_FullVersion" = 4.6.0-b1-20261130-1a2b3c4d
     channel=beta
     installUI() { echo "4.5.1-b2-20261119"; }
     ota_asset 4.5.1-20261201-5e6f7a8b false > "$TMP/latest.json"
@@ -2686,7 +2686,7 @@ unset -f prompt sd_card_notice log start_audioserver
 end
 
 # 4.5.0 made the OTA's last step a plain reboot (the clean shutdown hung
-# there); beta 8 goes back to bin/shutdown -r, as the installer, now that
+# there); the OTA now goes back to bin/shutdown -r, as the installer, now that
 # it ignores the terminal's SIGHUP: see ota_reboot_unmounts_the_card.
 begin ota_reboots_like_the_installer
 check "the OTA ends with the clean shutdown, then a plain reboot" sh -c "grep -A10 'Press A to reboot\"\$' '$OTA' | grep -q 'sleep 1' && grep -A10 'Press A to reboot\"\$' '$OTA' | grep -q 'bin/shutdown\" -r' && grep -q '^			reboot$' '$OTA'"
@@ -4684,7 +4684,7 @@ check "and asks no more ($(cat "$TMP/n"))" test "$(cat "$TMP/n")" -eq 2
 end
 
 begin release_named_redonion_with_onionplus_copy
-# The project is RedOnion. Updaters before the rename (beta 8 and earlier)
+# The project is RedOnion. Updaters before the rename (the older betas)
 # select an asset containing "OnionPlus-v", so every release also carries
 # the same zip under that name; ota_update.sh takes either.
 PRE="$ROOT/.github/workflows/pre-release.yml"
@@ -9275,18 +9275,18 @@ summary() {
         "${R}==================================${N}\n"
     echo -ne "\n\n" \
         "${R}======== Online Version  =========${N}\n" \
-        " Version: RedOnion-v4.5.1-b8-20261129-32510455 \n" \
+        " Version: RedOnion-v4.5.1-b9-20261129-32510455 \n" \
         " Channel: beta \n" \
         " Size:    186MB \n" \
         " Date:    2026-11-29T20:14:02Z \n" \
-        " URL:     https://github.com/Amiga500/Onion/releases/download/x/RedOnion-v4.5.1-b8.zip \n" \
+        " URL:     https://github.com/Amiga500/Onion/releases/download/x/RedOnion-v4.5.1-b9.zip \n" \
         "${R}==================================${N}\n\n\n"
     echo -e "${G}Update available!${N}\n"
 }
 summary > "$ui_screen"
 echo 64 > "$PERCBAT"
 printf '%s\n' "Installed Version: RedOnion-v4.5.1-b2-20261120-ec94ce86" \
-    "Online Version: RedOnion-v4.5.1-b8-20261129-32510455" "Channel: beta" "Size: 186MB" \
+    "Online Version: RedOnion-v4.5.1-b9-20261129-32510455" "Channel: beta" "Size: 186MB" \
     "Date: 2026-11-29  20:14:02" "Battery: 64%" "Update available!" > "$TMP/want.txt"
 ui_message > "$TMP/got.txt"
 check "the summary in 7 short lines" cmp -s "$TMP/got.txt" "$TMP/want.txt"
@@ -9406,7 +9406,7 @@ end
 
 # The update's screens write their own output nowhere: progressUI's SDL
 # lines ("vtpath = /dev/vc/2"...) went into the text of the last question
-# (beta 8, seen on the Mini Plus), and "Update applied" was cut off
+# (seen on the Mini Plus), and "Update applied" was cut off
 begin ota_screens_output_not_in_the_text
 OTA="$ROOT/static/build/.tmp_update/script/ota_update.sh"
 check "both progressUI calls silenced" test "$(grep -c 'bin/progressUI" -t Update -i down > /dev/null 2>&1$' "$OTA")" = 2
@@ -9430,7 +9430,7 @@ end
 
 # The GameSwitcher closed with MENU: the game resumed before
 # .runGameSwitcher was removed (after Play Activity, the PNG and 200 ms),
-# and MENU pressed again then did nothing (AP, Mini Flip, 4.5.1 beta 8).
+# and MENU pressed again then did nothing (AP, Mini Flip).
 # The flag now goes first, and keymon's new GameSwitcher waits for the old
 # one to exit (at most 3 s) so two never run together.
 begin gameswitcher_menu_again_right_after_closing
