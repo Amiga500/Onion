@@ -52,5 +52,6 @@ Your games, saves and BIOS files carry over. RedOnion keeps Onion's file layout.
 - **The Discord team:** [@robcodedev](https://github.com/robcodedev) for Open MainUI, zazzagone, Veuks and lordelan.
 - **[@dredvm](https://github.com/dredvm)** for the RedOnion logo, the Silky RedOnion theme and the name of the project.
 - **[KyleBing](https://github.com/KyleBing/retro-game-console-icons)** for the Retro game console icons, the console pictures of the carousel and the list (CC BY 4.0).
+- **[@Guilhermecmt](https://github.com/Guilhermecmt)** for the Controls Guide: the shortcut pages of the Quick Guide ([#356](https://github.com/Amiga500/Onion/pull/356)).
 - **The [Onion team](https://github.com/OnionUI/Onion):** without their work this project would never have been born. The menus, emulators, themes and almost all of the code are theirs.
 - **The whole community:** everyone who supports this project, reports bugs, opens pull requests and tests RedOnion in depth.
