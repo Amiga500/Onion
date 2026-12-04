@@ -10052,7 +10052,7 @@ run refresh
 check "refresh while hidden: list not rebuilt" test "$(games)" = 2
 run on
 check "on again: the list already made is used ($(games))" test "$(games)" = 2
-check "on again: result has its count" test "$(tr '\n' ' ' < "$TMP/result")" = "2 "
+check "on again: result has its count and the console never opened (Rob)" test "$(tr '\n' ' ' < "$TMP/result")" = "2 NDS "
 run refresh
 check "refresh while shown: rebuilt from the consoles' lists ($(games))" test "$(games)" = 1
 mkcache GBA "Metroid|/mnt/SDCARD/Roms/GBA/Metroid.gba|0" "Zelda|/mnt/SDCARD/Roms/GBA/Zelda.gba|0" "Golden Sun|/mnt/SDCARD/Roms/GBA/Golden Sun.gba|0"

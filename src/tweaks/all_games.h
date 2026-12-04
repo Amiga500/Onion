@@ -97,7 +97,9 @@ static void _allGames_text(int status, const char *result, char *out, size_t siz
         name[n] = '\0';
         rest += strcspn(rest, "\r\n");
 
-        const char *head = names == 0 ? "\nNot in it, never opened:\n" : "";
+        // after an empty line: the note joins lines that follow each other
+        // into one paragraph, and "Not in it" went on the count's line (Rob)
+        const char *head = names == 0 ? "\n \nNot in it, never opened:\n" : "";
         const char *sep = names == 0 ? "" : ", ";
         bool new_line = names > 0 && line_len + strlen(sep) + n > line_max;
         if (new_line && lines + 1 >= lines_max) {

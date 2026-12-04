@@ -124,12 +124,22 @@ is_shown() {
     [ -f "$CONFIG" ] && ! is_hidden "$CONFIG"
 }
 
-# The result file for a list already there: its count, no console named.
+# The result file for a list already there: its count, then the consoles
+# never opened, as after making it (Rob: turning All games on named none).
+# Only their lists are looked at: nothing is made again.
 list_count() {
     # sqlite3 would make an empty file where there is none
     [ -s "$DB" ] || return 1
     count=$("$SQL" "$DB" "SELECT count(*) FROM data_roms;" 2> /dev/null) &&
-        [ -n "$count" ] && [ "$count" -gt 0 ] && echo "$count" > "$RESULT"
+        [ -n "$count" ] && [ "$count" -gt 0 ] || return 1
+    left_out=$RESULT.left
+    : > "$left_out"
+    for config in "$SD"/Emu/*/config.json; do
+        [ -f "$config" ] || continue
+        console_sql "$config" "$left_out" > /dev/null
+    done
+    { echo "$count"; cat "$left_out"; } > "$RESULT"
+    rm -f "$left_out"
 }
 
 all_games_main() {

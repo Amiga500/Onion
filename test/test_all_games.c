@@ -55,7 +55,8 @@ TEST(the_consoles_never_opened_are_named)
 {
     char out[256];
     allGames_message(0, "52\nNDS\nPSX\n", out, sizeof(out));
-    ASSERT_STREQ(out, "52 games in the list.\nNot in it, never opened:\nNDS, PSX");
+    // the heading after an empty line, on its own line in the note (Rob)
+    ASSERT_STREQ(out, "52 games in the list.\n \nNot in it, never opened:\nNDS, PSX");
 }
 
 TEST(many_consoles_on_three_short_lines_then_dots)
@@ -64,14 +65,15 @@ TEST(many_consoles_on_three_short_lines_then_dots)
     allGames_message(0, "9\nARCADE\nATARI\nCOLECO\nCOMMODORE\nCPS3\nDOS\nFC\nFDS\nGB\nGBA\nGBC\nGG\n"
                         "LYNX\nMD\nMS\nNDS\nNEOGEO\nPCE\nPSX\nSATURN\nSFC\n",
                      out, sizeof(out));
-    // the first line is the count, then the heading, then at most 3 lines
+    // the first line is the count, an empty line, the heading, then at
+    // most 3 lines
     int newlines = 0;
     for (const char *p = out; *p; p++) {
         if (*p == '\n')
             newlines++;
     }
     // and no "Press A to close": the dialog draws A's button (Rob)
-    ASSERT_EQ(newlines, 4);
+    ASSERT_EQ(newlines, 5);
     ASSERT_TRUE(strstr(out, "Press A") == NULL);
     const char *last = strrchr(out, '\n') + 1;
     ASSERT_TRUE(strlen(last) <= 34 + 5);
