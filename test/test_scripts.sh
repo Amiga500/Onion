@@ -9917,6 +9917,24 @@ assert d.get("buttoncolor")=="#F4F4F5" and d.get("bordercolor")=="#F4F4F5"
 ' "$CFG"
 end
 
+# Notes under the list off by default (Amiga500, 4.6.0-b1): larger rows,
+# SELECT shows the note. Once per SD card, as 00029: new installs and the
+# update get .tweaksNoteBoxOff, On chosen later in Tweaks stays on.
+begin migration_note_box_off_by_default
+MIG32="$ROOT/static/build/.tmp_update/script/migration/00032_note_box_off_default.sh"
+check "the migration is there" test -f "$MIG32"
+rm -rf "$TMP/cfg32"
+NOTE_BOX_CONFIG="$TMP/cfg32/.tweaksNoteBoxOff" sh "$MIG32" 2> /dev/null; rc=$?
+check "the flag made, folder too" test $rc -eq 0 -a -f "$TMP/cfg32/.tweaksNoteBoxOff"
+# Turned on by hand in Tweaks (config_flag_set leaves .tweaksNoteBoxOff_):
+# that choice is kept.
+rm -rf "$TMP/cfg32"; mkdir -p "$TMP/cfg32"; : > "$TMP/cfg32/.tweaksNoteBoxOff_"
+NOTE_BOX_CONFIG="$TMP/cfg32/.tweaksNoteBoxOff" sh "$MIG32" 2> /dev/null
+check "On chosen in Tweaks stays on" test ! -e "$TMP/cfg32/.tweaksNoteBoxOff"
+check "only one migration 00032" test "$(ls "$ROOT/static/build/.tmp_update/script/migration/" | grep -c '^00032_')" -eq 1
+rm -rf "$TMP/cfg32"
+end
+
 echo ""
 echo "========================================"
 echo "  Tests: $tests | Assertions: $asserts | Failures: $fails | Skipped blocks: $skipped"
