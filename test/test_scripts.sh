@@ -1442,7 +1442,7 @@ if command -v jq > /dev/null; then
     # 4.5.1-b1 for the testers, then the beta channel: offered over the 4.5.0
     # stable there, not on the stable channel, and the 4.5.1 stable offered
     # to it later. Also as a build made by hand (no commit hash).
-    check "the Makefile's version is 4.5.1-b9" test "$(sed -n 's/^VERSION_BASE=//p' "$ROOT/Makefile")" = 4.5.1-b9
+    check "the Makefile's version is 4.6.0-b1" test "$(sed -n 's/^VERSION_BASE=//p' "$ROOT/Makefile")" = 4.6.0-b1
     check "4.5.1 is newer than 4.5.0" test "$(get_version 4.5.1)" -gt "$(get_version 4.5.0)"
     installUI() { echo "4.5.0-20261106-3d9f2add"; }
     channel=beta
