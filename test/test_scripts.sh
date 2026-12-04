@@ -9989,6 +9989,12 @@ check "the SD notice: the boot goes on" sh -c "sh '$TMP/sd.sh' 2> /dev/null | gr
 check "no marker made with : >" sh -c "! grep -n '^ *: > \"\$_sd_notified\"\|^ *: > \"\$_mc_dir/DISABLED\"' '$RUNTIME'"
 end
 
+# favfix after B or X in MainUI only with the stock MainUI (the decision is
+# tested in test_keymon_actions: favfix_only_with_the_stock_mainui).
+begin keymon_favfix_not_with_open_mainui
+check "the favfix call asks open_mainui_active, after the time check" sh -c "grep -q 'if (file_isModified(FAVORITES_PATH, &fav_last_modified) && !open_mainui_active()) {' '$ROOT/src/keymon/keymon.c'"
+end
+
 echo ""
 echo "========================================"
 echo "  Tests: $tests | Assertions: $asserts | Failures: $fails | Skipped blocks: $skipped"

@@ -1170,6 +1170,7 @@ $(BUILD_DIR)/keymon_actions_fns.c: ../src/keymon/menuButtonAction.h ../src/keymo
 	sed -n '/^uint32_t suspendpid\[PIDMAX\];/p' ../src/keymon/keymon.c >> $@
 	sed -n '/^static void suspend_state_save(/,/^}/p' ../src/keymon/keymon.c >> $@
 	sed -n '/^int suspend(/,/^}/p' ../src/keymon/keymon.c >> $@
+	sed -n '/^static bool open_mainui_active(/,/^}/p' ../src/keymon/keymon.c >> $@
 
 $(BUILD_DIR)/test_keymon_actions: test_keymon_actions.c onion_test.h $(BUILD_DIR)/keymon_actions_fns.c
 	@mkdir -p $(BUILD_DIR)

@@ -322,6 +322,17 @@ void takeScreenshot(void)
 // stayed stopped, runtime.sh included.
 #define SUSPEND_STATE_PATH "/tmp/.keymon_suspended"
 
+#ifndef OPEN_MAINUI_DIR
+#define OPEN_MAINUI_DIR "/mnt/SDCARD/.tmp_update/mainui-test"
+#endif
+
+// Open MainUI runs in the MainUI slot unless switched off or missing: the
+// same test as MainUI-wrapper.sh.
+static bool open_mainui_active(void)
+{
+    return !exists(OPEN_MAINUI_DIR "/DISABLED") && access(OPEN_MAINUI_DIR "/MainUI", X_OK) == 0;
+}
+
 static void suspend_state_save(void)
 {
     FILE *fp = fopen(SUSPEND_STATE_PATH, "w");
@@ -1209,9 +1220,13 @@ int main(int argc, char *argv[])
                                          system_state == MODE_GAME &&
                                              exists("/mnt/SDCARD/.tmp_update/.runGameSwitcher")));
 
+            // Not with Open MainUI: it keeps favourite.json itself, and favfix
+            // (no escaping, no lock) lost the games with " in their name.
             if (system_state == MODE_MAIN_UI && (ev.code == HW_BTN_B || ev.code == HW_BTN_X) && val == RELEASED) {
-                // Check if favorite file changed
-                if (file_isModified(FAVORITES_PATH, &fav_last_modified)) {
+                // Check if favorite file changed (the time is kept with Open
+                // MainUI too: after a switch to the stock MainUI favfix must
+                // not take Open MainUI's last change for a new one)
+                if (file_isModified(FAVORITES_PATH, &fav_last_modified) && !open_mainui_active()) {
                     char *const argv[] = {"tools", "favfix", NULL};
                     process_run_wait(argv);
                     sync(); // favfix rewrote a file on the SD card

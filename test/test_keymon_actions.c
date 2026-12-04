@@ -87,6 +87,7 @@ static int test_kill(pid_t pid, int sig)
 }
 #define kill test_kill
 
+#define OPEN_MAINUI_DIR TEST_DIR "/mainui-test"
 #include KEYMON_FNS
 #undef kill
 
@@ -142,6 +143,20 @@ TEST(standby_list_has_room_for_a_busy_session)
     ASSERT_TRUE(PIDMAX >= 256);
 }
 
+/* favfix rewrites favourite.json without escaping and without Open MainUI's
+ * lock: a game with " in its name was lost. Open MainUI keeps the list
+ * itself; favfix is for the stock MainUI only. */
+TEST(favfix_only_with_the_stock_mainui)
+{
+    reset_dir();
+    ASSERT_FALSE(open_mainui_active()); /* not installed: the stock MainUI */
+    if (system("mkdir -p " OPEN_MAINUI_DIR " && touch " OPEN_MAINUI_DIR "/MainUI && chmod +x " OPEN_MAINUI_DIR "/MainUI") != 0)
+        fprintf(stderr, "setup failed\n");
+    ASSERT_TRUE(open_mainui_active());
+    touch(OPEN_MAINUI_DIR "/DISABLED"); /* switched off, or after 3 failed starts */
+    ASSERT_FALSE(open_mainui_active());
+}
+
 int main(void)
 {
     printf("\n=== keymon: actions cut from the sources ===\n\n");
@@ -149,6 +164,7 @@ int main(void)
     RUN_TEST(resume_game_with_a_game_ends_mainui);
     RUN_TEST(standby_lists_each_process_before_stopping_it);
     RUN_TEST(standby_list_has_room_for_a_busy_session);
+    RUN_TEST(favfix_only_with_the_stock_mainui);
     if (system("rm -rf " TEST_DIR) != 0)
         fprintf(stderr, "rm failed\n");
     TEST_REPORT();
