@@ -500,7 +500,9 @@ run_installation() {
 
         # Remove stock folders.
         cd /mnt/SDCARD
+        drastic_saves keep
         rm -rf App Emu RApp miyoo
+        drastic_saves restore
 
     elif [ $system_only -ne 1 ]; then
         echo "Preparing update..." >> /tmp/.update_msg
@@ -510,6 +512,9 @@ run_installation() {
 
         remove_old_search
     fi
+
+    # Saves kept by a reinstall that a power cut stopped (none otherwise).
+    drastic_saves restore
 
     # The OTA update demo (test builds of the new UI only) is gone: its
     # launcher, left on the card, would now start the real updater.
@@ -775,6 +780,34 @@ check_firmware() {
         sleep 10
         exit 0
     fi
+}
+
+# DraStic keeps its saves in Emu/NDS (its HOME): backup/ (cartridge saves)
+# and savestates/. "Reinstall" removes Emu, so they wait in Backup/NDS and go
+# back at once; the DraStic package installs over them (cp -r). A power cut
+# in between leaves them in Backup/NDS: the next installation (update or
+# reinstall, the one offered at the next boot) puts them back.
+drastic_saves() { # keep | restore
+    _nds=/mnt/SDCARD/Emu/NDS
+    _kept=/mnt/SDCARD/Backup/NDS
+    for _d in backup savestates; do
+        if [ "$1" = keep ]; then
+            [ -d "$_nds/$_d" ] || continue
+            mkdir -p "$_kept/$_d"
+            mv -f "$_nds/$_d"/* "$_nds/$_d"/.[!.]* "$_kept/$_d"/ 2> /dev/null
+        elif [ -d "$_kept/$_d" ]; then
+            mkdir -p "$_nds/$_d"
+            # A save made since (none, normally) is newer: kept as it is.
+            for _f in "$_kept/$_d"/* "$_kept/$_d"/.[!.]*; do
+                [ -e "$_f" ] || continue
+                [ -e "$_nds/$_d/${_f##*/}" ] || mv "$_f" "$_nds/$_d/"
+            done
+            rmdir "$_kept/$_d" 2> /dev/null
+        fi
+    done
+    [ "$1" = keep ] || { rmdir "$_kept" && rmdir /mnt/SDCARD/Backup; } 2> /dev/null
+    sync
+    return 0
 }
 
 backup_system() {

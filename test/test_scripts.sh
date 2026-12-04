@@ -10959,6 +10959,41 @@ check "give back: the game unpaused" sh -c 'echo "$1" | grep -q "retroarch_unpau
 check "give back: the play session reopened after stop_all" sh -c 'echo "$1" | grep -A1 "_playActivityStopAllWait();" | grep -q "_playActivityAsync(\"resume\");"' _ "$GB"
 end
 
+# "Reinstall (reset settings)" removes App, Emu, RApp and miyoo. DraStic
+# keeps its saves in Emu/NDS (HOME there): backup/ (the cartridge saves)
+# and savestates/ went with it.
+begin installer_reset_keeps_drastic_saves
+INST="$ROOT/static/dist/miyoo/app/.tmp_update/install.sh"
+check "the reset path keeps them around the rm" test "$(grep -B1 -A1 '^        rm -rf App Emu RApp miyoo$' "$INST" | tr -d ' ' | tr '\n' ';')" = 'drastic_saveskeep;rm-rfAppEmuRAppmiyoo;drastic_savesrestore;'
+SD="$TMP/instsd"; rm -rf "$SD"; mkdir -p "$SD/Emu/NDS/backup" "$SD/Emu/NDS/savestates" "$SD/Emu/GBA"
+echo dsv > "$SD/Emu/NDS/backup/Mario.dsv"; echo st > "$SD/Emu/NDS/savestates/Mario_0.dss"
+eval "$(extract_fn "$INST" drastic_saves | sed "s#/mnt/SDCARD#$SD#g")"
+(cd "$SD" && drastic_saves keep && rm -rf Emu && drastic_saves restore)
+check "the cartridge save is back" test "$(cat "$SD/Emu/NDS/backup/Mario.dsv" 2> /dev/null)" = dsv
+check "the savestate is back" test "$(cat "$SD/Emu/NDS/savestates/Mario_0.dss" 2> /dev/null)" = st
+check "nothing left in Backup" test ! -e "$SD/Backup/NDS"
+# Power lost after keep: the next reinstall puts them back
+rm -rf "$SD"; mkdir -p "$SD/Backup/NDS/backup" "$SD/Emu/GBA"; echo dsv > "$SD/Backup/NDS/backup/Mario.dsv"
+(cd "$SD" && drastic_saves keep && rm -rf Emu && drastic_saves restore)
+check "kept by an interrupted reinstall: back too" test "$(cat "$SD/Emu/NDS/backup/Mario.dsv" 2> /dev/null)" = dsv
+# ... and by the update the next boot offers by default (no rm of Emu)
+rm -rf "$SD"; mkdir -p "$SD/Backup/NDS/savestates" "$SD/Emu/NDS"; echo st > "$SD/Backup/NDS/savestates/Mario_0.dss"
+check "the update path restores them too" sh -c "grep -n 'drastic_saves restore' '$INST' | grep -vc '^[0-9]*:        drastic_saves restore\$' | grep -q '^1\$'"
+(cd "$SD" && drastic_saves restore)
+check "kept by an interrupted reinstall: back after an update" test "$(cat "$SD/Emu/NDS/savestates/Mario_0.dss" 2> /dev/null)" = st
+check "and Backup is gone when empty" test ! -e "$SD/Backup"
+# a newer save in Emu/NDS is not overwritten by a kept one
+rm -rf "$SD"; mkdir -p "$SD/Backup/NDS/backup" "$SD/Emu/NDS/backup"
+echo old > "$SD/Backup/NDS/backup/Mario.dsv"; echo new > "$SD/Emu/NDS/backup/Mario.dsv"
+(cd "$SD" && drastic_saves restore)
+check "a newer save stays" test "$(cat "$SD/Emu/NDS/backup/Mario.dsv")" = new
+# No DraStic: nothing made
+rm -rf "$SD"; mkdir -p "$SD/Emu/GBA"
+(cd "$SD" && drastic_saves keep && rm -rf Emu && drastic_saves restore)
+check "no DraStic: no Emu/NDS made" test ! -e "$SD/Emu/NDS"
+unset -f drastic_saves
+end
+
 echo ""
 echo "========================================"
 echo "  Tests: $tests | Assertions: $asserts | Failures: $fails | Skipped blocks: $skipped"
