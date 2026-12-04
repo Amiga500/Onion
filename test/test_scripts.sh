@@ -2635,6 +2635,28 @@ end
 
 # ---- SD card: a notice when the FAT was not unmounted cleanly ----
 
+begin sd_card_state_kept_for_sd_card_doctor
+# SD Card Doctor runs later, when dmesg may have lost the kernel's line: the
+# boot's answer is kept in /tmp/sd_dirty_at_boot (Rob), none when dmesg
+# could not be read (the app then says it does not know).
+eval "$(extract_fn "$RUNTIME" sd_card_dirty)"
+eval "$(extract_fn "$RUNTIME" sd_card_boot_state)"
+export SD_DIRTY_AT_BOOT="$TMP/state"
+printf '[    2.3] FAT-fs (mmcblk0p1): Volume was not properly unmounted. Some data may be corrupt. Please run fsck.\n' > "$TMP/dirty"
+printf '[    2.4] random: crng init done\n' > "$TMP/clean"
+SD_DMESG_CMD="cat $TMP/dirty"; export SD_DMESG_CMD; sd_card_boot_state
+check "dirty at boot: 1 kept" test "$(cat "$TMP/state" 2> /dev/null)" = 1
+check "and for runtime.sh's notice" test "$sd_card_was_dirty" = 1
+SD_DMESG_CMD="cat $TMP/clean"; sd_card_boot_state
+check "clean at boot: 0 kept" test "$(cat "$TMP/state" 2> /dev/null)" = 0
+check "no notice" test "$sd_card_was_dirty" = 0
+SD_DMESG_CMD="cat $TMP/missing"; sd_card_boot_state
+check "dmesg unreadable: no file, not 0" test ! -e "$TMP/state"
+check "no notice either" test "$sd_card_was_dirty" = 0
+unset SD_DMESG_CMD SD_DIRTY_AT_BOOT
+unset -f sd_card_dirty sd_card_boot_state
+end
+
 begin sd_card_dirty_notice
 eval "$(extract_fn "$RUNTIME" sd_card_dirty)"
 eval "$(extract_fn "$RUNTIME" check_sd_card)"

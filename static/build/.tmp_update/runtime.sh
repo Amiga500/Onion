@@ -131,8 +131,7 @@ main() {
     check_installer
     boot_trace "installer checked"
     # Early, while the kernel's mount message is surely still in dmesg.
-    sd_card_was_dirty=0
-    sd_card_dirty && sd_card_was_dirty=1
+    sd_card_boot_state
     clear_logs
     boot_trace "logs cleared (sd dirty: $sd_card_was_dirty)"
 
@@ -2300,6 +2299,19 @@ queue_network_check() {
 sd_card_dirty() {
     ${SD_DMESG_CMD:-dmesg} 2> /dev/null |
         grep -qE 'FAT-fs \(mmcblk[0-9]+(p[0-9]+)?\): Volume was not properly unmounted'
+}
+
+# sd_card_dirty once at boot: sd_card_was_dirty (0 or 1), and the same in
+# /tmp/sd_dirty_at_boot for SD Card Doctor, which runs later, when dmesg may
+# have lost the kernel's line (Rob, 4.6.0-b3). No file when dmesg cannot be
+# read: the app says it does not know, never that the card was clean.
+sd_card_boot_state() {
+    sd_card_was_dirty=0
+    _sd_state=${SD_DIRTY_AT_BOOT:-/tmp/sd_dirty_at_boot}
+    rm -f "$_sd_state"
+    ${SD_DMESG_CMD:-dmesg} > /dev/null 2>&1 || return 0
+    sd_card_dirty && sd_card_was_dirty=1
+    echo "$sd_card_was_dirty" > "$_sd_state"
 }
 
 # The card stays "dirty" until it is checked on a PC, so the notice shows
