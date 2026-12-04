@@ -43,6 +43,8 @@ TESTS += test_all_games
 TESTS += test_keymon_crash_restart
 # themeSettingsIcons: Settings icons a theme lacks
 TESTS += test_theme_settings_icons
+# keymon functions cut from the real sources, run with stand-ins
+TESTS += test_keymon_actions
 
 BINARIES := $(addprefix $(BUILD_DIR)/, $(TESTS))
 
@@ -1151,3 +1153,16 @@ test_all_games: $(BUILD_DIR)/test_all_games
 $(BUILD_DIR)/test_all_games: test_all_games.c onion_test.h ../src/tweaks/all_games.h
 	@mkdir -p $(BUILD_DIR)
 	$(CC) $(CFLAGS) -o $@ test_all_games.c $(LDFLAGS)
+
+test_keymon_actions: $(BUILD_DIR)/test_keymon_actions
+	@echo ""
+	@$(BUILD_DIR)/test_keymon_actions
+
+# keymon's functions under test, cut from the real sources.
+$(BUILD_DIR)/keymon_actions_fns.c: ../src/keymon/menuButtonAction.h
+	@mkdir -p $(BUILD_DIR)
+	sed -n '/^void action_MainUI_resumeGame(/,/^}/p' ../src/keymon/menuButtonAction.h > $@
+
+$(BUILD_DIR)/test_keymon_actions: test_keymon_actions.c onion_test.h $(BUILD_DIR)/keymon_actions_fns.c
+	@mkdir -p $(BUILD_DIR)
+	$(CC) $(CFLAGS) -DKEYMON_FNS='"$(abspath $(BUILD_DIR))/keymon_actions_fns.c"' -o $@ test_keymon_actions.c $(LDFLAGS)
