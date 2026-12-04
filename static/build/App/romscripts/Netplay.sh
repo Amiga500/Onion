@@ -38,10 +38,11 @@ echo performance > /sys/devices/system/cpu/cpu0/cpufreq/scaling_governor
 
 # The menu runs on ondemand (as runtime.sh sets it after a game). The netplay
 # scripts start RetroArch themselves, so nothing else puts it back: every way
-# out of this script goes through here.
+# out of this script goes through here. A game menu script exits non-zero to
+# go back to the list: a bare exit (0) started the game after B or a session.
 netplay_end() {
 	echo ondemand > /sys/devices/system/cpu/cpu0/cpufreq/scaling_governor
-	exit
+	exit 1
 }
 
 cores_configurator() {

@@ -7544,12 +7544,18 @@ np_run() { # answers...
     echo performance > "$TMP/gov"
     NP_ANSWERS="$TMP/answers" NP_RUN="$TMP/run" PATH="$TMP/stub:$PATH" \
         $np_sh "$TMP/Netplay.sh" /mnt/SDCARD/Roms/SFC/Mario.sfc "" > /dev/null 2>&1
+    np_rc=$?
 }
+# A game menu script exits non-zero to go back to the list: 0 started the
+# game after B (the same bug as the Clock's Set time).
 np_run 255
 check "B at the first question: ondemand" test "$(cat "$TMP/gov")" = ondemand
+check "B at the first question: back to the list" test "$np_rc" -ne 0
 np_run 0 255
 check "B at the second question: ondemand" test "$(cat "$TMP/gov")" = ondemand
+check "B at the second question: back to the list" test "$np_rc" -ne 0
 np_run 0 1
+check "after a session: back to the list" test "$np_rc" -ne 0
 check "host killed by MENU: hotspot cleaned up" test "$(cat "$TMP/run/log" 2> /dev/null)" = cleanup
 check "no hostapd, no tcpsvd left" test ! -e "$TMP/run/hostapd" -a ! -e "$TMP/run/tcpsvd"
 check "a network check is asked for" test -e "$TMP/run/network_changed"
