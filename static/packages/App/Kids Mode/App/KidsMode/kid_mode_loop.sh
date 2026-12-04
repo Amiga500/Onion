@@ -2476,6 +2476,9 @@ play_video() {
                 -vn -autoexit $seek_args -i "$video" \
                 2> "$duration_log" &
     else
+        # Scaled to 640x480 with bilinear, as MiniCinema: the default
+        # (bicubic) costs more CPU, and with it the audio crackled (Veuks,
+        # robcodedev). -sws_flags for the conversion, flags= for the filter.
         VC_START_SECONDS="$start" VC_POSITION_FILE="$runtime_pos" \
             VC_CHECKPOINT_FILE="$posfile" \
             VC_SCREENSHOT_FILE="$screenshot_file" VC_MEDIA_KIND=video \
@@ -2497,8 +2500,8 @@ play_video() {
             LD_PRELOAD="$player_preload" SDL_VIDEODRIVER=mini \
             SDL_AUDIODRIVER=dsp \
             "$kidsplay" -hide_banner -loglevel info -nostats -framedrop \
-                -autoexit \
-                -vf "scale=640:480:force_original_aspect_ratio=decrease,pad=640:480:(ow-iw)/2:(oh-ih)/2" \
+                -autoexit -sws_flags bilinear \
+                -vf "scale=640:480:force_original_aspect_ratio=decrease:flags=bilinear,pad=640:480:(ow-iw)/2:(oh-ih)/2" \
                 $seek_args -i "$video" \
             2> "$duration_log" &
     fi

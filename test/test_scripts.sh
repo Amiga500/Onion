@@ -3662,6 +3662,17 @@ ac "$TMP/sd/Themes/Other/"
 check "a theme without one: Onion's purple" test "$(title)" = 0xFF9160fd
 end
 
+begin kids_mode_video_scaled_with_bilinear
+# Veuks: the audio crackled in Kids Mode and not in MiniCinema. KidsPlay
+# scaled with bicubic (ffmpeg's default), MiniCinema with bilinear, less
+# CPU (robcodedev). Every scale filter of a KidsPlay call names bilinear,
+# and the conversion too.
+KL="$ROOT/static/packages/App/Kids Mode/App/KidsMode/kid_mode_loop.sh"
+check "every scale filter is bilinear" sh -c "grep -o 'scale=[^,\"]*' '$KL' | grep -v 'flags=bilinear' | grep -q . && exit 1; grep -q 'scale=640:480:[^,\"]*flags=bilinear' '$KL'"
+check "the video call converts with bilinear" sh -c "grep -A2 '\"\$kidsplay\" -hide_banner' '$KL' | grep -q -- '-sws_flags bilinear'"
+check "as MiniCinema's default" grep -q '^    scaler=bilinear$' "$ROOT/static/packages/App/MiniCinema/App/MiniCinema/launch.sh"
+end
+
 # ---- script/system_skin.sh: system artwork follows the theme ----
 
 SKIN_SCRIPT="$ROOT/static/build/.tmp_update/script/system_skin.sh"
