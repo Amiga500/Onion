@@ -1,5 +1,5 @@
 #!/bin/sh
-# SD Card Doctor v0.6.3 - run from the same directory as config.json
+# SD Card Doctor v0.7.0 - run from the same directory as config.json
 APP_DIR="$(CDPATH= cd "$(dirname "$0")" && pwd)" || exit 1
 cd "$APP_DIR" || exit 1
 
@@ -10,7 +10,7 @@ export LD_LIBRARY_PATH="/mnt/SDCARD/.tmp_update/lib:/customer/lib${LD_LIBRARY_PA
 # potentially failing card. Copy /tmp/sdcarddoctor.log off-device if needed.
 LOG=/tmp/sdcarddoctor.log
 {
-    echo "========== SD Card Doctor v0.6.3 =========="
+    echo "========== SD Card Doctor v0.7.0 =========="
     date 2>/dev/null
     echo "appdir=$APP_DIR"
     echo "--- app output ---"

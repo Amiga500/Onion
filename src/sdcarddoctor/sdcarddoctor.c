@@ -1,6 +1,6 @@
 /*
- * SD Card Doctor v0.6.3 - Onion / RedOnion SD-card diagnostics.
- * Copyright (c) 2026. MIT License.
+ * SD Card Doctor v0.7.0 - Onion / RedOnion SD-card diagnostics.
+ * Copyright (c) 2026 Rob (robcodedev) and Amiga500 (RedOnion). MIT License.
  *
  * Filesystem scans are read-only. fsck.fat, if available, is run ONLY with -n.
  * This app NEVER unmounts the card or repairs a mounted FAT filesystem.
@@ -227,6 +227,7 @@ typedef struct { uint32_t *pixels; int pitch; } Canvas;
  * shared header, panels, selection and hints of Tweaks. Without the font the
  * built-in bitmap font below is still used. */
 #include "theme/render/canvas_ui.h"
+#include "fat_classify.h"
 #define CUI(c) (&(CuiCanvas){(c)->pixels,(c)->pitch})
 #define UI_SMALL 15
 #define UI_BIG 25
@@ -467,7 +468,8 @@ typedef struct {
      * be silently treated as a clean bill of health. */
     char line[384];
     size_t line_len;
-    bool saw_active_flag, other_messages, reported_damage, output_truncated;
+    FcFindings found;
+    bool output_truncated;
     /* The sole byte-65 bit-0 difference between FAT32 boot and backup boot
      * sectors is a common effect of Linux mounting the card read/write.
      * All other differences must remain visible for offline investigation. */
@@ -826,7 +828,9 @@ static void inspect_kernel_log(void) {
                  strcasestr(pos,"timeout") || strcasestr(pos,"reset") ||
                  strcasestr(pos,"corrupt"));
             if (unclean) {
-                if (++scan.kernel_unclean==1) {
+                /* counted for the mounted SD partition only */
+                if (fc_dmesg_line_unclean(pos,fc_devname(card.device)) &&
+                    ++scan.kernel_unclean==1) {
                     size_t take=n<sizeof(scan.kernel_unclean_sample)-1?n:sizeof(scan.kernel_unclean_sample)-1;
                     memcpy(scan.kernel_unclean_sample,pos,take);
                     scan.kernel_unclean_sample[take]=0;
@@ -844,6 +848,35 @@ static void inspect_kernel_log(void) {
         }
     }
     free(log);
+}
+/* Was the card already dirty when this boot mounted it? The kernel's notice
+ * for this partition, else RedOnion's boot marker; neither: unknown, never
+ * "clean". Needs no scan: read on entering the FAT status and the FAT check. */
+static FcTri unclean_boot=FC_UNKNOWN;
+static void inspect_unclean_boot(void) {
+    char *log=malloc(65536u),marker[16];
+    const char *content=NULL;
+    bool match=false;
+    int fd;
+    if (log) {
+        int count=klogctl(3,log,65535); /* SYSLOG_ACTION_READ_ALL; does not consume */
+        if (count>0) {log[count]=0;match=fc_dmesg_unclean(log,fc_devname(card.device));}
+        free(log);
+    }
+    fd=match?-1:open("/tmp/sd_dirty_at_boot",O_RDONLY|O_CLOEXEC);
+    if (fd>=0) {
+        ssize_t got=read(fd,marker,sizeof(marker)-1);
+        if (got>=0) {marker[got]=0;content=marker;}
+        close(fd);
+    }
+    unclean_boot=fc_unclean_state(match,fc_marker_parse(content));
+    LOG("dirty at boot: %s (kernel notice=%d marker=%s)",fc_tri_name(unclean_boot),
+        match,content?"read":"none");
+}
+static FcResult fatcheck_result(void) {
+    return fc_result(&fatcheck.found,fatcheck.cancelling,fatcheck.exit_code,
+                     fatcheck.output_truncated,fatcheck.boot_backup_mount_only,
+                     fatcheck.boot_backup_other,unclean_boot);
 }
 static void inspect_repair_leftovers(void) {
     DIR *d=open_dir_safe(ROOT_PATH,card.devno);
@@ -983,7 +1016,7 @@ static bool save_scan_report(char *reason,size_t reason_len) {
         close(fd);unlinkat(reportsfd,basename,0);close(reportsfd);
         snprintf(reason,reason_len,"REPORT OPEN FAILED");return false;
     }
-    fprintf(f,"SD Card Doctor v0.6.3 - scan report\n");
+    fprintf(f,"SD Card Doctor v0.7.0 - scan report\n");
     fprintf(f,"Files: %" PRIu64 " Directories: %" PRIu64 " Errors: %" PRIu64 "\n",scan.files,scan.dirs,scan.bad);
     if (scan.limited) fprintf(f,"Quick Sample: full-file reads %" PRIu64
         ", sampled reads %" PRIu64 ", oversized priority files sampled %u\n"
@@ -1032,7 +1065,9 @@ static bool save_fat_report(char *reason,size_t reason_len) {
         close(fd);unlinkat(reportsfd,basename,0);close(reportsfd);
         snprintf(reason,reason_len,"REPORT OPEN FAILED");return false;
     }
-    fprintf(f,"SD Card Doctor v0.6.3 - read-only FAT check report\n");
+    const char *line1,*line2,*line3;
+    fc_result_text(fatcheck_result(),unclean_boot,&line1,&line2,&line3);
+    fprintf(f,"SD Card Doctor v0.7.0 - read-only FAT check report\n");
     fprintf(f,"Partition: %s\nMounted: %s\nFilesystem: %s\n",
             card.device,card.mounted?"yes":"no",card.fstype);
     fprintf(f,"Volume label: %s\n",card.volume_label);
@@ -1040,8 +1075,11 @@ static bool save_fat_report(char *reason,size_t reason_len) {
             fatcheck.exit_code);
     fprintf(f,"Canceled: %s\nOutput truncated: %s\n",
             fatcheck.cancelling?"yes":"no",fatcheck.output_truncated?"yes":"no");
-    fprintf(f,"Result flags: reported_damage=%d backup_diff=%d other_output=%d\n",
-            fatcheck.reported_damage,fatcheck.boot_backup_other,fatcheck.other_messages);
+    fprintf(f,"Result: %s\n%s%s%s\n",line1,line2,line3?" ":"",line3?line3:"");
+    fprintf(f,"Card already dirty when mounted at boot: %s\n",fc_tri_name(unclean_boot));
+    fprintf(f,"Result flags: reported_damage=%d backup_diff=%d other_output=%d minor=%d mount_status=%d\n",
+            fatcheck.found.damage,fatcheck.boot_backup_other,fatcheck.found.other,
+            fatcheck.found.minor,fatcheck.found.mount);
     fprintf(f,"CAUTION: mounted FAT32 checks are provisional.\n\nChecker output:\n%s\n",
             fatcheck.output);
     rc=fflush(f);
@@ -1765,6 +1803,7 @@ static bool begin_fatcheck(void) {
     close(pipes[1]);
     (void)fcntl(pipes[0],F_SETFL,fcntl(pipes[0],F_GETFL,0)|O_NONBLOCK);
     memset(&fatcheck,0,sizeof(fatcheck));
+    inspect_unclean_boot();
     fatcheck.pid=pid;fatcheck.pipe_fd=pipes[0];fatcheck.active=true;
     job=last_job=JOB_FAT_CHECK;page=PAGE_RUNNING;needs_redraw=true;
     LOG("read-only fsck.fat -n started on %s; pid=%ld",card.device,(long)pid);
@@ -1828,40 +1867,14 @@ static void fatcheck_analyze_boot_backup(void) {
 }
 /* Read-only checks on mounted FAT32 often notice an in-use dirty bit.
  * Classify known messages without equating an exit code of 1 to corruption.
- * Unrecognized findings are INCONCLUSIVE, never silently called healthy. */
+ * Unrecognized findings are INCONCLUSIVE, never silently called healthy.
+ * The rules are fat_classify.h's. */
 static void fatcheck_parse_line(void) {
-    char *p=fatcheck.line;
-    char *end;
-    while (*p && isspace((unsigned char)*p)) ++p;
-    end=p+strlen(p);
-    while (end>p && isspace((unsigned char)end[-1])) *--end=0;
-    if (!*p) goto clear;
-    if (strcasestr(p,"Dirty bit is set") || strcasestr(p,"removing dirty bit")) {
-        fatcheck.saw_active_flag=true;
-        goto clear;
-    }
-    if (!strncmp(p,"fsck.fat ",9) || !strncmp(p,"fsck.vfat ",10) ||
-        !strncmp(p,"dosfsck ",8) ||
-        !strcmp(p,"Leaving filesystem unchanged.") ||
-        !strcmp(p,"Checking for unused clusters.") ||
-        !strcmp(p,"Checking free cluster summary.") ||
-        !strcmp(p,"Checking we can access the last sector of the filesystem") ||
-        !strcmp(p,"Not automatically fixing this.") ||
-        !strcmp(p,"There are differences between boot sector and its backup.") ||
-        !strncmp(p,"This is mostly harmless. Differences:",34) ||
-        (strstr(p," files, ") && strstr(p," clusters"))) goto clear;
     /* Parse difference values exactly at completion; while the checker is
      * active, accept only whole lines matching its known offset-list grammar. */
-    if (fatcheck_offset_list(p,p+strlen(p),NULL)) goto clear;
-    /* Explicitly reported read and cluster-chain problems are worth flagging,
-     * but mounted checks still require offline confirmation. */
-    if (strcasestr(p,"cross-linked") || strcasestr(p,"bad cluster") ||
-        strcasestr(p,"FATs differ") || strcasestr(p,"unconnected cluster") ||
-        strcasestr(p,"read error") || strcasestr(p,"cannot read") ||
-        strcasestr(p,"invalid cluster") || strcasestr(p,"file size is") ||
-        strcasestr(p,"contains a free cluster")) fatcheck.reported_damage=true;
-    else fatcheck.other_messages=true;
-clear:
+    if (fatcheck_offset_list(fatcheck.line,fatcheck.line+strlen(fatcheck.line),NULL))
+        fc_feed_routine(&fatcheck.found);
+    else fc_feed(&fatcheck.found,fatcheck.line);
     fatcheck.line_len=0;
     fatcheck.line[0]=0;
 }
@@ -1978,8 +1991,8 @@ static void fatcheck_done(void) {
         WEXITSTATUS(fatcheck.wait_status):-1;
     job=JOB_NONE;page=PAGE_FAT_CHECK_RESULT;needs_redraw=true;
     fatcheck_build_ui_lines();
-    LOG("fsck.fat -n completed exit=%d cancelled=%d output=%s",
-        fatcheck.exit_code,fatcheck.cancelling,fatcheck.output);
+    LOG("fsck.fat -n completed exit=%d cancelled=%d result=%d output=%s",
+        fatcheck.exit_code,fatcheck.cancelling,(int)fatcheck_result(),fatcheck.output);
 }
 static void advance_fatcheck(void) {
     char buf[256];
@@ -2004,7 +2017,7 @@ static void advance_fatcheck(void) {
             else if (fatcheck.line_len+1 < sizeof(fatcheck.line)) {
                 fatcheck.line[fatcheck.line_len++]=c;
                 fatcheck.line[fatcheck.line_len]=0;
-            } else fatcheck.other_messages=true;
+            } else fatcheck.found.other=true;
             if (c=='\r') continue;
             if (c=='\t') c=' ';
             if ((unsigned char)c<32 && c!='\n') c=' ';
@@ -2122,7 +2135,7 @@ static void header(Canvas *c) {
     draw_background(c);
     cui_header(CUI(c),"sd","SD Card Doctor",
                card.mounted?(card.readonly?"Read only":"Mounted RW"):"No card",card.battery);
-    cui_text(CUI(c),60+cui_text_width("SD Card Doctor",25)+10,31,"v0.6.3",CUI_HELP_SIZE,CUI_DIM,CUI_LEFT);
+    cui_text(CUI(c),60+cui_text_width("SD Card Doctor",25)+10,31,"v0.7.0",CUI_HELP_SIZE,CUI_DIM,CUI_LEFT);
 }
 static void footer(Canvas *c,const char *hint) {
     char fit[256];
@@ -2373,17 +2386,17 @@ static void fat_status_side(Canvas *c) {
         info_panel_text(c,fatstatus.detail,"B: BACK",AMBER);
         return;
     }
-    /* The live Linux boot-status flag is intentionally hidden. It can be set
-     * simply because this filesystem is mounted, which confuses users. */
-    small_pair(c,447,158,"FAT CLEAN FLAG",fatstatus.clean?"SET (STORED)":"CLEAR (STORED)");
-    small_pair(c,447,209,"FAT ERROR FLAG",fatstatus.no_hard_error?"NO ERROR FLAG":"ERROR FLAGGED");
-    small_pair(c,447,260,"FSINFO SIGNATURE",fatstatus.fsinfo_valid?"VALID":"UNAVAILABLE");
+    /* The boot sector's dirty bit is not shown raw: it is set simply because
+     * this filesystem is mounted. It is read with what the kernel said when
+     * it mounted the card. FAT[1] below is metadata, not a health verdict. */
+    small_pair(c,447,158,"CARD STATUS",fc_fat_status_label(fc_fat_status(fatstatus.boot_dirty,unclean_boot)));
+    small_pair(c,447,209,"FAT[1] CLEAN BIT",fatstatus.clean?"SET (STORED)":"CLEAR (STORED)");
+    small_pair(c,447,260,"FAT ERROR FLAG",fatstatus.no_hard_error?"NO ERROR FLAG":"ERROR FLAGGED");
+    small_pair(c,447,311,"FSINFO SIGNATURE",fatstatus.fsinfo_valid?"VALID":"UNAVAILABLE");
     if (fatstatus.fsinfo_valid && fatstatus.free_clusters!=UINT32_MAX)
         snprintf(number,sizeof(number),"%" PRIu32,fatstatus.free_clusters);
     else snprintf(number,sizeof(number),"UNKNOWN");
-    small_pair(c,447,311,"FREE CLUSTERS",number);
-    label(c,447,367,"FAT[1] IS STORED",1,MUTED);
-    label(c,447,386,"NOT LIVE OS STATE",1,MUTED);
+    small_pair(c,447,362,"FREE CLUSTERS",number);
 }
 static void card_id_side(Canvas *c) {
     panel(c,432,103,190,302);panel_heading(c,432,"CARD IDENTITY");
@@ -2641,44 +2654,16 @@ static void live_fat_check_warning(Canvas *c) {
 }
 static void fatcheck_result_screen(Canvas *c) {
     int i;
-    const char *line1,*line2;
-    uint32_t color=TEAL;
+    const char *line1,*line2,*line3;
+    FcResult result=fatcheck_result();
+    uint32_t color=fc_result_warns(result)?AMBER:TEAL;
     panel(c,18,103,604,302);
     panel_heading(c,18,"FAT CHECK REPORT");
-    if (fatcheck.cancelling) {
-        line1="CHECK CANCELED";
-        line2="NO REPAIR WRITES WERE MADE.";
-    } else if (fatcheck.exit_code==2) {
-        line1="CHECK COULD NOT COMPLETE";
-        line2="CHECK FILESYSTEM OFFLINE ON A COMPUTER.";
-        color=AMBER;
-    } else if (fatcheck.exit_code!=0 && fatcheck.exit_code!=1) {
-        line1="CHECK UNAVAILABLE OR INCOMPLETE";
-        line2="SEE CHECKER DETAILS BELOW.";
-        color=AMBER;
-    } else if (fatcheck.reported_damage) {
-        line1="CHECKER REPORTED ERRORS";
-        line2="VERIFY WITH THE CARD UNMOUNTED ON A COMPUTER.";
-        color=AMBER;
-    } else if (fatcheck.boot_backup_other) {
-        line1="BOOT SECTOR BACKUP DIFFERS";
-        line2="MAY BE HARMLESS; CONFIRM WHILE UNMOUNTED.";
-        color=AMBER;
-    } else if (!fatcheck.other_messages && !fatcheck.output_truncated &&
-               (fatcheck.saw_active_flag || fatcheck.boot_backup_mount_only)) {
-        line1="ONLY MOUNT-STATUS DIFFERENCES FOUND";
-        line2="NO OTHER ISSUES REPORTED; CHECK OFFLINE TO CONFIRM.";
-    } else if (fatcheck.exit_code==0 && !fatcheck.other_messages &&
-               !fatcheck.output_truncated) {
-        line1="NO ERRORS REPORTED";
-        line2="A MOUNTED-CARD CHECK IS NOT A FINAL HEALTH TEST.";
-    } else {
-        line1="MOUNTED-CARD RESULT IS INCONCLUSIVE";
-        line2="SEE DETAILS; CHECK OFFLINE FOR CERTAINTY.";
-        color=AMBER;
-    }
-    label(c,35,157,line1,1,color);
-    label(c,35,181,line2,1,WHITE);
+    fc_result_text(result,unclean_boot,&line1,&line2,&line3);
+    /* a second row of explanation: the three lines closer together */
+    label(c,35,line3?153:157,line1,1,color);
+    label(c,35,line3?172:181,line2,1,WHITE);
+    if (line3) label(c,35,190,line3,1,WHITE);
     rect(c,34,209,571,1,CUI_TRACK);
     label(c,35,218,"A: SAVE REPORT  UP/DOWN: SCROLL  B: BACK",1,TEAL);
     for(i=0;i<8;i++) {
@@ -2861,7 +2846,8 @@ static void draw_screen(Canvas *c) {
     }
     if (page==PAGE_FAT_STATUS) {
         left_card_info(c);sd_card(c,251,133);fat_status_side(c);
-        footer(c,"FAT[1] FLAGS ARE STORED METADATA, NOT LIVE HEALTH STATUS");return;
+        footer(c,fatstatus.readable?fc_fat_status_hint(fc_fat_status(fatstatus.boot_dirty,unclean_boot)):
+               "FAT[1] FLAGS ARE STORED METADATA, NOT LIVE HEALTH STATUS");return;
     }
     if (page==PAGE_FAT_CHECK_WARN) {
         live_fat_check_warning(c);return;
@@ -2987,7 +2973,7 @@ static void on_press(int id) {
     case PAGE_SPEED_CONFIRM:
         begin_speed_write();break;
     case PAGE_REPAIR_MENU:
-        if (repair_selected==0) {inspect_fat32();page=PAGE_FAT_STATUS;}
+        if (repair_selected==0) {inspect_fat32();inspect_unclean_boot();page=PAGE_FAT_STATUS;}
         else if (repair_selected==1) page=PAGE_FAT_CHECK_WARN;
         else if (repair_selected==2) {read_card_identity();page=PAGE_CARD_ID;}
         else if (repair_selected==5) page=PAGE_FAT_INFO;
@@ -3073,14 +3059,18 @@ int main(int argc,char **argv) {
     /* RedOnion's boot notice after an unclean shutdown opens it with
      * --fat-status: on Safe repair, the cursor on CHECK FAT STATUS (the
      * card's "not unmounted cleanly" flag, read only). B goes back to the
-     * main page, on Safe repair. */
+     * main page, on Safe repair.
+     * --fat-check: the Live FAT Check question over the same menu. A starts
+     * the check, B cancels to the menu: nothing runs without A. */
     if (argc>1 && strcmp(argv[1],"--fat-status")==0) {
         page=PAGE_REPAIR_MENU;main_selected=4;repair_selected=0;
+    } else if (argc>1 && strcmp(argv[1],"--fat-check")==0) {
+        page=PAGE_FAT_CHECK_WARN;main_selected=4;repair_selected=1;
     }
     signal(SIGINT,signal_stop);signal(SIGTERM,signal_stop);
     scan.file_fd=-1;speedtest.fd=-1;
     refresh_card();
-    LOG("v0.6.3 startup: mounted=%d device=%s fs=%s fat32=%d",
+    LOG("v0.7.0 startup: mounted=%d device=%s fs=%s fat32=%d",
          card.mounted,card.device,card.fstype,card.fat32);
     input_fd=open("/dev/input/event0",O_RDONLY|O_NONBLOCK|O_CLOEXEC);
     raw_input=input_fd>=0;

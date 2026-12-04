@@ -40,6 +40,8 @@ TESTS += test_tweaks_lockout
 TESTS += test_tweaks_settings_order
 # Tweaks > Look and feel > All games: on/off from its config.json, the message
 TESTS += test_all_games
+# SD Card Doctor: the Live FAT Check's result, the dirty bit, the boot notice
+TESTS += test_sdcarddoctor_fat
 # keymon: starts again by itself after a crash
 TESTS += test_keymon_crash_restart
 # themeSettingsIcons: Settings icons a theme lacks
@@ -1198,6 +1200,14 @@ test_all_games: $(BUILD_DIR)/test_all_games
 $(BUILD_DIR)/test_all_games: test_all_games.c onion_test.h ../src/tweaks/all_games.h
 	@mkdir -p $(BUILD_DIR)
 	$(CC) $(CFLAGS) -o $@ test_all_games.c $(LDFLAGS)
+
+test_sdcarddoctor_fat: $(BUILD_DIR)/test_sdcarddoctor_fat
+	@echo ""
+	@$(BUILD_DIR)/test_sdcarddoctor_fat
+
+$(BUILD_DIR)/test_sdcarddoctor_fat: test_sdcarddoctor_fat.c onion_test.h ../src/sdcarddoctor/fat_classify.h
+	@mkdir -p $(BUILD_DIR)
+	$(CC) $(CFLAGS) -o $@ test_sdcarddoctor_fat.c $(LDFLAGS)
 
 test_keymon_actions: $(BUILD_DIR)/test_keymon_actions
 	@echo ""

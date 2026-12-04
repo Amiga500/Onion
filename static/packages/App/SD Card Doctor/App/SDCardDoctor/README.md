@@ -6,7 +6,9 @@ read scans, tests storage speed, measures folder sizes, inspects FAT32 metadata,
 identifiers, identifies possible I/O errors, and offers optional reversible cleanup. Nothing is
 formatted or automatically repaired.
 
-**Version:** 0.6.3 | C / SDL 1.2.
+**Version:** 0.7.0 | C / SDL 1.2.
+
+**Authors:** Rob (robcodedev) and Amiga500 (RedOnion).
 
 ## Tools
 
@@ -34,10 +36,20 @@ was found; this does not imply damage.
 
 - **Storage:** reads file metadata and totals logical sizes by top-level folder.
 
-- **Safe Repair / Check FAT Status:** shows FAT[1] stored clean-shutdown and hard-error flags,
-  FSInfo signature and known free cluster count. These stored flags do not necessarily reflect the
-  current Linux mount state. The confusing live Linux boot status indicator is deliberately not
-  displayed.
+- **Safe Repair / Check FAT Status:** shows an interpreted **Card status**, then the FAT[1] stored
+  clean bit and hard-error flag, the FSInfo signature and the known free cluster count. The card
+  status reads the boot sector's dirty bit together with what the kernel said when it mounted the
+  card (its "Volume was not properly unmounted" notice for this partition, or RedOnion's
+  `/tmp/sd_dirty_at_boot` marker):
+  - `NOT UNMOUNTED CLEANLY`: the card was already dirty when this boot mounted it. It was not shut
+    down cleanly, or not repaired since: Linux then leaves the flag set, and the notice comes back
+    at every boot until the card is repaired on a computer.
+  - `CARD IN USE`: the dirty bit is set only because the card is mounted. Normal.
+  - `NO DIRTY FLAG`: the dirty bit is clear.
+  - `UNKNOWN`: the dirty bit is set and neither the kernel log nor the boot marker says how the
+    card was at boot. This is never reported as clean.
+
+  The FAT[1] clean bit is technical metadata, not a health verdict: Linux never changes it.
 
 - **Safe Repair / Live FAT Check:** runs `fsck.fat -n` without writing anything. Requires a verified
   FAT32 block device, an installed checker and sufficient available RAM relative to the FAT size.
@@ -47,8 +59,19 @@ was found; this does not imply damage.
   results page offers scrollable checker details, omits routine mount dirty-bit chatter and
   recognizes a backup boot-sector difference solely at byte 65 (the mounted dirty flag) without
   calling it corruption. Differences elsewhere remain visible and require offline verification.
-  Unknown output is inconclusive, never a definitive corruption diagnosis. Use a computer with the
-  card unmounted for reliable validation. Cancellation sends SIGTERM, then SIGKILL, then releases
+  Unknown output is inconclusive, never a definitive corruption diagnosis. The result is one of:
+  - `NO ERRORS REPORTED`: no filesystem problems reported by the checker.
+  - `ONLY MOUNT-STATUS DIFFERENCES FOUND`: normal mounted filesystem behavior.
+  - `UNCLEAN SHUTDOWN DETECTED`: the card was not shut down cleanly, or not repaired since; no
+    other issues reported.
+  - `ONLY MINOR FILESYSTEM ISSUES REPORTED`: unused clusters or a wrong free-space count ("Reclaimed
+    N unused clusters", "Free cluster summary wrong"). Back up important files and check the card
+    on a computer.
+  - `MOUNTED-CARD RESULT IS INCONCLUSIVE`: unrecognized findings require offline verification.
+  - `FILESYSTEM ERRORS REPORTED`: potential structural or I/O errors. Back up and check offline.
+
+  Whether the card was already dirty at boot is read when the check starts (no Quick or Deep Scan
+  needed). Use a computer with the card unmounted for reliable validation. Cancellation sends SIGTERM, then SIGKILL, then releases
   the UI after a bounded timeout if the kernel is stuck on I/O. If the old checker is still alive, a
   second Live FAT Check is blocked until it exits.
 
@@ -68,12 +91,19 @@ was found; this does not imply damage.
 - **FAT32 Repair:** provides offline instructions only. Neither `fsck.fat -a` nor manual dirty-bit
   clearing is offered on a mounted SD card.
 
+## Launch arguments
+
+- no argument: the main screen.
+- `--fat-status`: Safe Repair, with the cursor on Check FAT Status.
+- `--fat-check`: the Live FAT Check confirmation. **A** starts the check, **B** cancels to the Safe
+  Repair menu; the check never starts by itself.
+
 ## Results and reports
 
 After Quick or Deep Scan, press **A** on the result page to inspect a scrollable list of up to 96
 failed files (additional failures are counted), count suspicious root `FOUND.000` / `FSCK*.REC`
 leftovers, and inspect historical kernel messages for MMC/FAT and I/O problems. Notices that the
-volume was not properly unmounted are shown separately as unclean shutdowns, not as proof of
+mounted SD partition was not properly unmounted are shown separately as unclean shutdowns, not as proof of
 corruption. Kernel-log access may be unavailable, in which case the screen displays N/A. These log
 entries may predate the scan; zero matches is not proof of perfect media health.
 
@@ -84,8 +114,8 @@ capped to about 128 KiB. The app never saves reports automatically.
 
 On the **Live FAT Check** results screen, press **A** to review a confirmation, then press **A**
 again to save `fat-report-*.txt` in the same `reports` directory. The footer explicitly says `A:
-SAVE REPORT`. The saved report includes the checker output (up to its capture limit), exit code and
-diagnostic indicators. It does not repair the card. Press **B** to return without saving.
+SAVE REPORT`. The saved report includes the result, whether the card was already dirty at boot, the
+checker output (up to its capture limit, minor findings included), exit code and diagnostic indicators. It does not repair the card. Press **B** to return without saving.
 
 ## Controls
 
@@ -106,6 +136,15 @@ maintenance.
 No multi-gigabyte fake-capacity fill test or ZIP content verification is implemented. No filesystem
 write-repair is enabled. Full repair requires an unmounted card and a separate maintenance
 environment; user warnings alone do not make live repair safe. Preserve backups of games and saves.
+
+## Changelog
+
+- **0.7.0:** co-authored by Rob (robcodedev) and Amiga500 (RedOnion). Live FAT Check: minor findings
+  (reclaimed unused clusters, wrong free-space count) and an unclean shutdown have their own
+  results instead of "inconclusive". Check FAT Status: interpreted card status (not unmounted
+  cleanly / card in use / no dirty flag / unknown); "FAT clean flag" is now "FAT[1] clean bit". The
+  unclean-shutdown state is read for the mounted SD partition without a scan, from the kernel log
+  or `/tmp/sd_dirty_at_boot`. New `--fat-check` launch argument.
 
 ## License
 

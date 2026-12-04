@@ -1,4 +1,4 @@
-# SD Card Doctor v0.6.3 - Onion/RedOnion Miyoo build
+# SD Card Doctor v0.7.0 - Onion/RedOnion Miyoo build
 # Place this source directory next to your Onion devkit's common/ directory.
 INCLUDE_UTILS=0
 include ../common/config.mk
