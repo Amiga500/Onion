@@ -9963,6 +9963,21 @@ begin scraper_colour_codes_have_their_dollar
 check "no colour code without its \$" sh -c "! grep -rn '[^\$]{\(NONE\|RED\|GREEN\|YELLOW\|BLUE\)}' '$ROOT/static/build/.tmp_update/script/scraper'"
 end
 
+# A marker on a card that went read-only (FAT left dirty) could not be
+# written: `: >` is a special builtin, and a failed redirection on it ends
+# the whole of runtime.sh in ash, so the updater rebooted in a loop.
+begin runtime_markers_on_a_read_only_card
+: > "$TMP/not_a_dir"
+{
+    printf 'log() { :; }\nsd_card_notice() { echo notice; }\nsync() { :; }\ninfoPanel() { :; }\nsleep() { :; }\n'
+    extract_fn "$RUNTIME" check_sd_card
+    printf 'sysdir="%s/not_a_dir"\n' "$TMP"
+    printf 'check_sd_card 1\necho after-sd\n'
+} > "$TMP/sd.sh"
+check "the SD notice: the boot goes on" sh -c "sh '$TMP/sd.sh' 2> /dev/null | grep -q after-sd"
+check "no marker made with : >" sh -c "! grep -n '^ *: > \"\$_sd_notified\"\|^ *: > \"\$_mc_dir/DISABLED\"' '$RUNTIME'"
+end
+
 echo ""
 echo "========================================"
 echo "  Tests: $tests | Assertions: $asserts | Failures: $fails | Skipped blocks: $skipped"

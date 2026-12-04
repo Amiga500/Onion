@@ -1653,7 +1653,7 @@ mainui_check_crash_loop() { # how long MainUI ran, in 1/100 s
     fi
 
     log "Open MainUI exited at start $_mc_n times in a row: using the stock MainUI"
-    : > "$_mc_dir/DISABLED"
+    touch "$_mc_dir/DISABLED" 2> /dev/null # not `: >` (see check_sd_card)
     sync
     infoPanel --title "MAINUI" --message "Open MainUI could not start.\nThe original MainUI is used instead.\n \nTo try Open MainUI again, delete\n.tmp_update/mainui-test/DISABLED\nfrom the SD card."
 }
@@ -2311,7 +2311,9 @@ check_sd_card() { # 1 if the card was dirty at boot
     fi
     [ -f "$_sd_notified" ] && return 0
     log "SD card: the FAT was not unmounted cleanly"
-    : > "$_sd_notified"
+    # touch, not `: >`: on a card gone read-only a failed redirection on a
+    # special builtin ends runtime.sh, and the updater reboots in a loop.
+    touch "$_sd_notified" 2> /dev/null
     sd_card_notice
 }
 
