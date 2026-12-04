@@ -45,6 +45,8 @@ TESTS += test_keymon_crash_restart
 TESTS += test_theme_settings_icons
 # keymon functions cut from the real sources, run with stand-ins
 TESTS += test_keymon_actions
+# The hash naming the GameSwitcher pictures is upstream's
+TESTS += test_hash_equiv
 
 BINARIES := $(addprefix $(BUILD_DIR)/, $(TESTS))
 
@@ -1170,3 +1172,13 @@ $(BUILD_DIR)/keymon_actions_fns.c: ../src/keymon/menuButtonAction.h ../src/keymo
 $(BUILD_DIR)/test_keymon_actions: test_keymon_actions.c onion_test.h $(BUILD_DIR)/keymon_actions_fns.c
 	@mkdir -p $(BUILD_DIR)
 	$(CC) $(CFLAGS) -DKEYMON_FNS='"$(abspath $(BUILD_DIR))/keymon_actions_fns.c"' -o $@ test_keymon_actions.c $(LDFLAGS)
+
+test_hash_equiv: $(BUILD_DIR)/test_hash_equiv
+	@echo ""
+	@$(BUILD_DIR)/test_hash_equiv
+
+# data/hash_old.h is upstream's utils/hash.h, to compare the new one with it.
+$(BUILD_DIR)/test_hash_equiv: test_hash_equiv.c onion_test.h ../src/common/utils/hash.h data/hash_old.h
+	@mkdir -p $(BUILD_DIR)
+	$(CC) $(CFLAGS) -o $@ test_hash_equiv.c $(LDFLAGS)
+
