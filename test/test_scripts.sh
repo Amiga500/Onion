@@ -9902,6 +9902,21 @@ begin all_games_notes_name_their_button
 check "Turn All games on first names A" grep -q 'Turn All games on first.\\n \\nPress A to close' "$ROOT/src/tweaks/all_games_menu.h"
 end
 
+# Open MainUI 1.2.0 rc4 draws its confirmations (Shutdown...) as RedOnion's
+# dialog box when the theme asks for it: Silky RedOnion does, with the
+# colours of theme/render/dialog.h (robcodedev's keys, tried on the Plus).
+begin silky_redonion_modern_dialogs
+CFG="$ROOT/static/build/Themes/Silky RedOnion/config.json"
+check "the theme's config.json is valid JSON" python3 -c 'import json,sys; json.load(open(sys.argv[1]))' "$CFG"
+check "dialog style modern, with the box's colours" python3 -c '
+import json,sys
+d=json.load(open(sys.argv[1])).get("dialog",{})
+assert d.get("style")=="modern"
+assert d.get("background")=="#2E2E31" and d.get("titlecolor")=="#F4F4F5" and d.get("textcolor")=="#C8C8CE"
+assert d.get("buttoncolor")=="#F4F4F5" and d.get("bordercolor")=="#F4F4F5"
+' "$CFG"
+end
+
 echo ""
 echo "========================================"
 echo "  Tests: $tests | Assertions: $asserts | Failures: $fails | Skipped blocks: $skipped"

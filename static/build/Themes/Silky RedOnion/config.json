@@ -42,5 +42,13 @@
     },
     "gamelist": {
         "searchColor": "#9E2C45"
+    },
+    "dialog": {
+        "style": "modern",
+        "background": "#2E2E31",
+        "titlecolor": "#F4F4F5",
+        "textcolor": "#C8C8CE",
+        "buttoncolor": "#F4F4F5",
+        "bordercolor": "#F4F4F5"
     }
 }
