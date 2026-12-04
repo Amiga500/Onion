@@ -1724,7 +1724,9 @@ int main(int argc, char *argv[])
         else if (hibernate_time && !temp_flag_get("stay_awake")) {
             if (ticks - hibernate_start > hibernate_time * 60 * 1000) {
                 suspend_exec(SHUTDOWN_MIN * 60000);
-                hibernate_start = ticks;
+                // Not `ticks`, taken before the standby: after a long one
+                // the device went back to standby at once on waking.
+                hibernate_start = getMilliseconds();
             }
         }
 

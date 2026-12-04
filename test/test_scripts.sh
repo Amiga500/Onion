@@ -9939,6 +9939,13 @@ check "only one migration 00033" test "$(ls "$ROOT/static/build/.tmp_update/scri
 rm -rf "$TMP/cfg33"
 end
 
+# The sleep timer counted from the time taken before its standby: after a
+# standby longer than the timer the device went back to standby at once on
+# waking (v5-alpha ba86c834, not ported). The code is in keymon's main.
+begin sleep_timer_restarts_after_wake
+check "the sleep timer restarts from the time after the standby" sh -c "grep -A3 'suspend_exec(SHUTDOWN_MIN \* 60000);' '$ROOT/src/keymon/keymon.c' | grep -q 'hibernate_start = getMilliseconds();'"
+end
+
 echo ""
 echo "========================================"
 echo "  Tests: $tests | Assertions: $asserts | Failures: $fails | Skipped blocks: $skipped"
