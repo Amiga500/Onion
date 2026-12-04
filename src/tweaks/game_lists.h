@@ -20,7 +20,9 @@
 #include "./appstate.h"
 #include "./game_lists_core.h"
 
+#ifndef GAMELISTS_ROMWINIDX_PATH
 #define GAMELISTS_ROMWINIDX_PATH "/appconfigs/romwinidx.json"
+#endif
 #define GAMELISTS_THEME_RESCALE_SCRIPT "/mnt/SDCARD/.tmp_update/script/rescale_theme_list_icons.sh"
 #define GAMELISTS_PREF_RESCALE_ICONS "gameLists/rescaleThemeListIcons"
 
@@ -122,6 +124,8 @@ static void gamelists_action_rows(void *pt)
     if (stored) {
         // Saved list positions belong to the old row count.
         gamelists_remove_file(GAMELISTS_ROMWINIDX_PATH);
+        // and its copy on the card, which runtime.sh puts back at boot
+        gamelists_remove_file(GAMELISTS_CONFIG_DIR "/romwinidx.json");
         gamelists_rescale_pending = true;
     }
 }

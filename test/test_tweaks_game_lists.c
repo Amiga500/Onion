@@ -31,6 +31,7 @@
 
 #define TEST_DIR "/tmp/onion_test_tweaks_game_lists"
 #define GAMELISTS_CONFIG_DIR TEST_DIR
+#define GAMELISTS_ROMWINIDX_PATH TEST_DIR "/appconfigs-romwinidx.json"
 #define MAINMENU_CONFIG_DIR TEST_DIR
 #define MAINMENU_SD_DIR TEST_DIR "/sd"
 #define CONSOLEVIEW_THUMBS_PARENT TEST_DIR "/app"
@@ -411,6 +412,25 @@ TEST(rows_and_font_menu_values)
     gamelists_write_int(GAMELISTS_FONT_PATH, 24);
     gamelists_label_font(gamelists_value_font(), label, sizeof(label));
     ASSERT_STREQ(label, "24 px");
+}
+
+/* A new row count drops the saved list positions: the device's file and
+ * its copy on the card, which runtime.sh puts back at boot (v5-alpha
+ * ba86c834, not ported: after a power cut the old positions came back). */
+TEST(rows_change_drops_both_saved_positions)
+{
+    reset_dir();
+    char sd_copy[512];
+    snprintf(sd_copy, sizeof(sd_copy), "%s/romwinidx.json", GAMELISTS_CONFIG_DIR);
+    FILE *f = fopen(GAMELISTS_ROMWINIDX_PATH, "w");
+    if (f) fclose(f);
+    f = fopen(sd_copy, "w");
+    if (f) fclose(f);
+    ListItem item = {0};
+    item.value = 2; /* a row count other than the current one */
+    gamelists_action_rows(&item);
+    ASSERT_TRUE(access(GAMELISTS_ROMWINIDX_PATH, F_OK) != 0);
+    ASSERT_TRUE(access(sd_copy, F_OK) != 0);
 }
 
 TEST(write_leaves_no_temporary_file)
@@ -2010,6 +2030,7 @@ int main(void)
     RUN_TEST(pair_parser_accepts_open_mainui_forms);
     RUN_TEST(repeat_stock_values_remove_the_file);
     RUN_TEST(rows_and_font_menu_values);
+    RUN_TEST(rows_change_drops_both_saved_positions);
     RUN_TEST(write_leaves_no_temporary_file);
     RUN_TEST(main_menu_default_shows_apps_not_expert);
     RUN_TEST(main_menu_default_follows_legacy_markers);
