@@ -24,7 +24,7 @@ typedef enum { ALIGN_LEFT,
  * @return An SDL_Surface containing the rendered textbox, or NULL if nothing could be rendered.
  */
 /* Set by theme_textboxSurfaceWrap for one call: the textbox made at least
- * this wide, and a heading line (":: TOOLTIPS ::") centred in it. */
+ * this wide. */
 static int _textbox_width = 0;
 /* Set by theme_textboxSurfaceWrap for one call: the gap an empty line
  * leaves between paragraphs (default half a line). */
@@ -117,7 +117,7 @@ SDL_Surface *theme_textboxSurface(const char *message, TTF_Font *font,
                 SDL_SetAlpha(surf, 0, 0);
                 SDL_Rect r = {0, y};
                 // horizontal alignment
-                if (align == ALIGN_CENTER || (_textbox_width > 0 && strncmp(lines[i], "::", 2) == 0))
+                if (align == ALIGN_CENTER)
                     r.x = (max_width - surf->w) / 2;
                 else if (align == ALIGN_RIGHT)
                     r.x = max_width - surf->w;

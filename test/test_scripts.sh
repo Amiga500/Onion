@@ -9881,6 +9881,14 @@ unset ALL_GAMES_TEMPLATE
 end
 fi
 
+# Tweaks' welcome note: the heading ":: TOOLTIPS ::" was centred over a text
+# on the left (f1787a00); every line of a note is on the left now (Amiga500).
+begin note_heading_on_the_left
+TB="$ROOT/src/common/theme/render/textbox.h"
+check "no line of a note centred for its \"::\"" sh -c "! grep -q 'strncmp(lines\[i\], \"::\", 2)' '$TB'"
+check "the note still has its heading" grep -q '":: TOOLTIPS ::\\n"' "$ROOT/src/tweaks/tweaks.c"
+end
+
 echo ""
 echo "========================================"
 echo "  Tests: $tests | Assertions: $asserts | Failures: $fails | Skipped blocks: $skipped"
