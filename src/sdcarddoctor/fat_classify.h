@@ -95,6 +95,17 @@ static inline const char *fc_fat_status_hint(FcStatus s) {
            "NO KERNEL NOTICE OR BOOT MARKER: LAST SHUTDOWN STATE UNKNOWN";
 }
 
+/* Where CHECK FAT STATUS draws its five pairs (label, then value). They
+ * are 51 px apart; a value on two rows (NOT UNMOUNTED CLEANLY) is 54 px
+ * tall, and its second row touched the next label (Andy, on the Plus): the
+ * pairs under it then start 15 px lower and are 48 px apart, the last one
+ * still inside the panel (its value row at y+18, the panel ends at 405). */
+static inline void fc_status_pairs_y(bool first_wraps,int y[5]) {
+    int i;
+    y[0]=158;
+    for (i=1;i<5;i++) y[i]=first_wraps?158+66+(i-1)*48:158+i*51;
+}
+
 /* fsck.fat -n output, one line at a time. */
 typedef enum { FC_LINE_BLANK=0, FC_LINE_ROUTINE, FC_LINE_MOUNT, FC_LINE_MINOR,
                FC_LINE_DAMAGE, FC_LINE_OTHER } FcLine;

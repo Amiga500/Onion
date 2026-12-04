@@ -2389,14 +2389,17 @@ static void fat_status_side(Canvas *c) {
     /* The boot sector's dirty bit is not shown raw: it is set simply because
      * this filesystem is mounted. It is read with what the kernel said when
      * it mounted the card. FAT[1] below is metadata, not a health verdict. */
-    small_pair(c,447,158,"CARD STATUS",fc_fat_status_label(fc_fat_status(fatstatus.boot_dirty,unclean_boot)));
-    small_pair(c,447,209,"FAT[1] CLEAN BIT",fatstatus.clean?"SET (STORED)":"CLEAR (STORED)");
-    small_pair(c,447,260,"FAT ERROR FLAG",fatstatus.no_hard_error?"NO ERROR FLAG":"ERROR FLAGGED");
-    small_pair(c,447,311,"FSINFO SIGNATURE",fatstatus.fsinfo_valid?"VALID":"UNAVAILABLE");
+    const char *status=fc_fat_status_label(fc_fat_status(fatstatus.boot_dirty,unclean_boot));
+    int y[5];
+    fc_status_pairs_y(strlen(status)>18,y);
+    small_pair(c,447,y[0],"CARD STATUS",status);
+    small_pair(c,447,y[1],"FAT[1] CLEAN BIT",fatstatus.clean?"SET (STORED)":"CLEAR (STORED)");
+    small_pair(c,447,y[2],"FAT ERROR FLAG",fatstatus.no_hard_error?"NO ERROR FLAG":"ERROR FLAGGED");
+    small_pair(c,447,y[3],"FSINFO SIGNATURE",fatstatus.fsinfo_valid?"VALID":"UNAVAILABLE");
     if (fatstatus.fsinfo_valid && fatstatus.free_clusters!=UINT32_MAX)
         snprintf(number,sizeof(number),"%" PRIu32,fatstatus.free_clusters);
     else snprintf(number,sizeof(number),"UNKNOWN");
-    small_pair(c,447,362,"FREE CLUSTERS",number);
+    small_pair(c,447,y[4],"FREE CLUSTERS",number);
 }
 static void card_id_side(Canvas *c) {
     panel(c,432,103,190,302);panel_heading(c,432,"CARD IDENTITY");

@@ -361,6 +361,24 @@ TEST(open_arguments)
     free(src);
 }
 
+/* A value on two rows (NOT UNMOUNTED CLEANLY) touched the next label on the
+ * Plus: 18 px label + two 18 px rows must fit before the next pair, and the
+ * last pair's value must end inside the panel (bottom 405). */
+TEST(status_pairs_leave_room_for_two_rows)
+{
+    int y[5], i;
+    fc_status_pairs_y(true, y);
+    ASSERT_TRUE(y[1] - y[0] >= 18 * 3 + 10);
+    for (i = 2; i < 5; i++)
+        ASSERT_TRUE(y[i] - y[i - 1] >= 18 * 2 + 10);
+    ASSERT_TRUE(y[4] + 18 + 16 <= 405);
+    ASSERT_TRUE(strlen(fc_fat_status_label(FC_ST_NOT_CLEAN)) > 18);
+    // one row each: the old places
+    fc_status_pairs_y(false, y);
+    for (i = 0; i < 5; i++)
+        ASSERT_EQ(y[i], 158 + i * 51);
+}
+
 int main(void)
 {
     RUN_TEST(real_output_is_only_minor);
@@ -379,6 +397,7 @@ int main(void)
     RUN_TEST(unclean_state_never_assumes_clean);
     RUN_TEST(fat_status_table);
     RUN_TEST(open_arguments);
+    RUN_TEST(status_pairs_leave_room_for_two_rows);
     TEST_REPORT();
     return test_failures;
 }
