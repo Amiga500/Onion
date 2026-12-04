@@ -33,9 +33,11 @@ static int _textbox_paragraph = 0;
 SDL_Surface *theme_textboxSurface(const char *message, TTF_Font *font,
                                   SDL_Color fg, text_alignment_e align)
 {
-    char s[STR_MAX];
-    strncpy(s, message, sizeof(s) - 1);
-    s[sizeof(s) - 1] = '\0';
+    /* The whole message: a copy in char[STR_MAX] lost what came past 255
+     * bytes (the SD card notice, the Scraper's warnings; 4/12). */
+    char *s = strdup(message ? message : "");
+    if (s == NULL)
+        return NULL;
 
     int max_lines = 8; // start small, grow if needed
     int line_count = 0, max_width = 0, empty_lines = 0;
@@ -85,6 +87,7 @@ SDL_Surface *theme_textboxSurface(const char *message, TTF_Font *font,
         line_count++;
         start = i + 1;
     }
+    free(s); // the lines are copies
 
     if (line_count == 0) {
         free(lines);
@@ -236,7 +239,8 @@ static int _textbox_wrap(TTF_Font *font, const char *text, int max_w, char *out,
 SDL_Surface *theme_textboxSurfaceWrap(const char *message, SDL_Color fg,
                                       text_alignment_e align, int max_w, int max_h)
 {
-    char joined[STR_MAX], wrapped[STR_MAX * 2];
+    // as long as prompt takes it (message_str[2048])
+    char joined[2048], wrapped[4096];
     textbox_reflow(message ? message : "", joined, sizeof(joined));
     /* The theme's list font, plain (Rob: the title font is bold italic on
      * Silky, and the LIST resource is set bold). Its full size is kept
