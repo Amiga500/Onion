@@ -167,7 +167,7 @@ search_on_screenscraper() {
 
     # Don't check art if screenscraper is closed
     if echo "$Head_api_result" | grep -q "API closed"; then
-        echo -e "${RED}The Screenscraper API is currently down, please try again later.{NONE}"
+        echo -e "${RED}The Screenscraper API is currently down, please try again later.${NONE}"
         let Scrap_Fail++
         press_a "Press A to exit"
         return

@@ -9951,6 +9951,12 @@ begin sleep_timer_restarts_after_wake
 check "the sleep timer restarts from the time after the standby" sh -c "grep -A3 'suspend_exec(SHUTDOWN_MIN \* 60000);' '$ROOT/src/keymon/keymon.c' | grep -q 'hibernate_start = getMilliseconds();'"
 end
 
+# A colour reset written {NONE} printed the braces and left the text red
+# (v5-alpha f91cc093, not ported).
+begin scraper_colour_codes_have_their_dollar
+check "no colour code without its \$" sh -c "! grep -rn '[^\$]{\(NONE\|RED\|GREEN\|YELLOW\|BLUE\)}' '$ROOT/static/build/.tmp_update/script/scraper'"
+end
+
 echo ""
 echo "========================================"
 echo "  Tests: $tests | Assertions: $asserts | Failures: $fails | Skipped blocks: $skipped"
