@@ -852,13 +852,16 @@ void menu_lookAndFeel(void *_)
                                  (ListItem){
                                      .label = "Volume/brightness bar width",
                                      .item_type = MULTIVALUE,
+                                     // the edge bar's width: greyed out with
+                                     // the panel (Bottom, Top)
+                                     .disabled = value_osdStyle() != 2,
                                      .value_max = 15,
                                      .value_formatter = formatter_meterWidth,
                                      .value = value_meterWidth(),
                                      .action = action_meterWidth},
                                  "Width of the bar on the edge of the\n"
-                                 "screen (Edge bar). 0 px hides the\n"
-                                 "indicator, the panel too.");
+                                 "screen, with Edge bar only. 0 px\n"
+                                 "hides the indicator.");
         list_addItemWithInfoNote(&_menu_user_interface,
                                  (ListItem){
                                      .label = "Volume bar color",

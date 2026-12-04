@@ -158,6 +158,9 @@ void action_setOsdStyle(void *pt)
     // Shown with the volume, in its colour (the accent in the panel): the
     // brightness, white, did not show the look (Amiga500)
     osd_showVolumeBar(tweaks_volumeNow(), settings.mute);
+    // The bar width is greyed out unless Edge bar (menus.h)
+    reset_menus = true;
+    all_changed = true;
 }
 
 void action_blueLight(void *pt)

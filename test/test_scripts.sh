@@ -10077,6 +10077,15 @@ check "\$ and backtick together" test "$(cat "$TMP/cmd_to_run.sh")" = '"x" "/mnt
 unset lg_dollar lg_unescape
 end
 
+# The width is Onion's edge bar's: with the panel (Bottom or Top) the row is
+# greyed out, and it follows the style at once (Amiga500).
+begin tweaks_bar_width_only_with_the_edge_bar
+TW="$ROOT/src/tweaks"
+check "greyed out unless Edge bar" sh -c 'grep -A4 "\.label = \"Volume/brightness bar width\"," "$1" | grep -q "\.disabled = value_osdStyle() != 2,"' _ "$TW/menus.h"
+check "the style rebuilds the menu" sh -c 'sed -n "/^void action_setOsdStyle/,/^}/p" "$1" | grep -q "reset_menus = true;"' _ "$TW/actions.h"
+check "the note says so" grep -q 'screen, with Edge bar only. 0 px' "$TW/menus.h"
+end
+
 echo ""
 echo "========================================"
 echo "  Tests: $tests | Assertions: $asserts | Failures: $fails | Skipped blocks: $skipped"
