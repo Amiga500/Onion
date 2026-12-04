@@ -4,8 +4,11 @@
 #include "utils/file.h"
 #include "utils/log.h"
 
+#include "theme/render/accent_surface.h"
+
 #include "./fileActions.h"
 #include "./globals.h"
+#include "./pm_accent.h"
 
 void applyAllChanges(bool auto_update)
 {
@@ -15,8 +18,11 @@ void applyAllChanges(bool auto_update)
     // Package Manager's own copy follows the theme (script/system_skin.sh);
     // the one in .tmp_update/res belongs to the installer.
     SDL_Surface *surfaceBackground = IMG_Load("/mnt/SDCARD/App/PackageManager/res/waitingBG.png");
+    bool from_theme = surfaceBackground != NULL;
     if (!surfaceBackground)
         surfaceBackground = IMG_Load("/mnt/SDCARD/.tmp_update/res/waitingBG.png");
+    if (pm_waitingTakesAccent(from_theme, accent_themeActive_now()))
+        accent_recolourSurface(surfaceBackground);
     SDL_Surface *surfaceMessage;
 
     for (int nT = 0; nT < tab_count; nT++) {
