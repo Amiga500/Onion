@@ -12,5 +12,12 @@
 CONFIG=${EDGE_BAR_CONFIG:-/mnt/SDCARD/.tmp_update/config/.osdEdgeBar}
 
 [ -e "${CONFIG}_" ] && exit 0
+# A panel chosen before b1, when Tweaks had no "Edge bar" outside games:
+# Top (.osdPanelTop), Bottom after Top (.osdPanelTop_), or the panel of the
+# mid-November betas (.osdPanel).
+dir=$(dirname "$CONFIG")
+for f in .osdPanelTop .osdPanelTop_ .osdPanel; do
+    [ -e "$dir/$f" ] && exit 0
+done
 mkdir -p "$(dirname "$CONFIG")"
 : > "$CONFIG"
