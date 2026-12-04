@@ -10051,6 +10051,32 @@ check "00034: no cache folder is fine" test $? -eq 0
 unset -f core_handles_ext
 end
 
+# A backtick in a ROM name: inside the double quotes of cmd_to_run.sh the
+# shell ran the text between two backticks as a command and the game was
+# not found. Escaped like the $, once.
+begin launch_game_backtick_escaped_once
+lg_dollar=$(sed -n '/^launch_game() {/,/^}/p' "$RUNTIME" | sed -n '/# Handle dollar sign/,/^        fi$/p')
+lg_unescape=$(sed -n '/^launch_game() {/,/^}/p' "$RUNTIME" | grep -A2 'An earlier launch escaped the \$' | grep "case \"\$rompath\"")
+sysdir=$TMP
+rompath='/mnt/SDCARD/Roms/GB/Bad`touch pwned`Name.gb'
+printf '%s\n' 'LD_PRELOAD=x ./retroarch -v -L "core" "/mnt/SDCARD/Roms/GB/Bad`touch pwned`Name.gb"' > "$TMP/cmd_to_run.sh"
+eval "$lg_dollar"
+check "first launch: the backticks escaped" test "$(cat "$TMP/cmd_to_run.sh")" = 'LD_PRELOAD=x ./retroarch -v -L "core" "/mnt/SDCARD/Roms/GB/Bad\`touch pwned\`Name.gb"'
+rompath='/mnt/SDCARD/Roms/GB/Bad\`touch pwned\`Name.gb'
+eval "$lg_unescape"
+check "resumed: the path is the file's" test "$rompath" = '/mnt/SDCARD/Roms/GB/Bad`touch pwned`Name.gb'
+eval "$lg_dollar"
+check "resumed: escaped once, not twice" test "$(cat "$TMP/cmd_to_run.sh")" = 'LD_PRELOAD=x ./retroarch -v -L "core" "/mnt/SDCARD/Roms/GB/Bad\`touch pwned\`Name.gb"'
+mkdir -p "$TMP/bt"
+check "the shell passes the real name and runs nothing" test "$(cd "$TMP/bt" && sh -c "printf '%s' $(sed 's/.*-L "core" //' "$TMP/cmd_to_run.sh")"; ls "$TMP/bt")" = '/mnt/SDCARD/Roms/GB/Bad`touch pwned`Name.gb'
+# both in one name
+rompath='/mnt/SDCARD/Roms/GB/A$b`c.gb'
+printf '%s\n' '"x" "/mnt/SDCARD/Roms/GB/A$b`c.gb"' > "$TMP/cmd_to_run.sh"
+eval "$lg_dollar"
+check "\$ and backtick together" test "$(cat "$TMP/cmd_to_run.sh")" = '"x" "/mnt/SDCARD/Roms/GB/A\$b\`c.gb"'
+unset lg_dollar lg_unescape
+end
+
 echo ""
 echo "========================================"
 echo "  Tests: $tests | Assertions: $asserts | Failures: $fails | Skipped blocks: $skipped"
