@@ -23,10 +23,13 @@
 #include "system/settings.h"
 #include "system/system.h"
 #include "theme/config.h"
+#include "theme/render/accent_surface.h"
 #include "utils/file.h"
 #include "utils/log.h"
 #include "utils/msleep.h"
 #include "utils/signal_handler.h"
+
+#include "charging_accent.h"
 
 #define RELEASED 0
 #define PRESSED 1
@@ -135,6 +138,13 @@ int main(void)
     if (frame_delay < min_delay)
         frame_delay = min_delay;
 
+    // Silky RedOnion's red frames in the accent colour, each recoloured
+    // the first time it is shown, so the animation starts at once
+    bool recolour = charging_framesTakeAccent(image_dir, settings.theme,
+                                              accent_themeActive_now(),
+                                              accent_isCustom());
+    bool recoloured[24] = {false};
+
     printf_debug("Frame count: %d\n", frame_count);
     printf_debug("Frame delay: %d ms\n", frame_delay);
 
@@ -214,6 +224,10 @@ int main(void)
 
                 if (current_frame < frame_count) {
                     SDL_Surface *frame = frames[current_frame];
+                    if (recolour && !recoloured[current_frame]) {
+                        accent_recolourSurface(frame);
+                        recoloured[current_frame] = true;
+                    }
                     SDL_Rect frame_rect = {320 - frame->w / 2,
                                            240 - frame->h / 2};
                     SDL_BlitSurface(frame, NULL, screen, &frame_rect);
