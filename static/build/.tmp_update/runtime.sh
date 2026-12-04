@@ -2354,7 +2354,9 @@ sd_card_notice() {
         fi
         case $_sd_choice in
             0)
-                (cd "$SD_DOCTOR_DIR" && ./launch.sh --fat-status) > /dev/null 2>&1
+                # straight to Live FAT Check's question (A starts it): what
+                # the card has, not only its flag (Rob, SD Card Doctor 0.7.0)
+                (cd "$SD_DOCTOR_DIR" && ./launch.sh --fat-check) > /dev/null 2>&1
                 return 0
                 ;;
             1)
@@ -2364,7 +2366,7 @@ sd_card_notice() {
                 _sd_pc_msg="Usually nothing is damaged. Back up\nthe card, then repair it on a PC:\nWindows: Scan and fix\nMac: Disk Utility > First Aid\nLinux: fsck.fat -a, card unmounted\nLost pieces go to FOUND.000.\nShown again only after a repair\nand another unclean shutdown."
                 if [ -x "$SD_DOCTOR_DIR/launch.sh" ]; then
                     LD_PRELOAD="$miyoodir/lib/libpadsp.so" prompt -t "Repair on a PC" -m "$_sd_pc_msg" "OK" "Check it now (SD Card Doctor)"
-                    [ $? -eq 1 ] && (cd "$SD_DOCTOR_DIR" && ./launch.sh --fat-status) > /dev/null 2>&1
+                    [ $? -eq 1 ] && (cd "$SD_DOCTOR_DIR" && ./launch.sh --fat-check) > /dev/null 2>&1
                 else
                     LD_PRELOAD="$miyoodir/lib/libpadsp.so" prompt -t "Repair on a PC" -m "$_sd_pc_msg" "OK"
                 fi

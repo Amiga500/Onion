@@ -2700,11 +2700,12 @@ check "with SD Card Doctor: three choices" grep -q "^Check it now (SD Card Docto
 check "the PC page: OK first, or the check on the console" test "$(sed -n 2p "$TMP/offered")" = "OK Check it now (SD Card Doctor)"
 check "its OK goes on: no question again, nothing opened (it took three presses to leave)" sh -c "test \$(wc -l < '$TMP/offered') -eq 2 && test ! -f '$TMP/doctor_ran'"
 rm -f "$TMP/offered"; printf '1\n1\n' > "$TMP/answers"; sd_card_notice
-check "the check from the PC page opens SD Card Doctor" test -f "$TMP/doctor_ran"
+check "the check from the PC page opens SD Card Doctor's Live FAT Check" test "$(cat "$TMP/doctor_ran" 2> /dev/null)" = "ran --fat-check"
 rm -f "$TMP/offered" "$TMP/doctor_ran"; printf '0\n' > "$TMP/answers"; sd_card_notice
 check "Check it now opens SD Card Doctor" test -f "$TMP/doctor_ran"
-check "on Safe repair, the cursor on CHECK FAT STATUS (--fat-status)" test "$(cat "$TMP/doctor_ran")" = "ran --fat-status"
-check "its launcher passes the option on, the app reads it" sh -c 'grep -qF "./sdcarddoctor \"\$@\"" "$1" && grep -q "strcmp(argv\[1\],\"--fat-status\")==0" "$2"' _ "$ROOT/static/packages/App/SD Card Doctor/App/SDCardDoctor/launch.sh" "$ROOT/src/sdcarddoctor/sdcarddoctor.c"
+check "straight to Live FAT Check's question (--fat-check, Rob)" test "$(cat "$TMP/doctor_ran")" = "ran --fat-check"
+check "its launcher passes the option on, the app reads it" sh -c 'grep -qF "./sdcarddoctor \"\$@\"" "$1" && grep -q "strcmp(argv\[1\],\"--fat-check\")==0" "$2"' _ "$ROOT/static/packages/App/SD Card Doctor/App/SDCardDoctor/launch.sh" "$ROOT/src/sdcarddoctor/sdcarddoctor.c"
+check "--fat-status still opens Check FAT Status" grep -q 'strcmp(argv\[1\],"--fat-status")==0' "$ROOT/src/sdcarddoctor/sdcarddoctor.c"
 # prompt's click without libpadsp.so, with the audio server running: killed
 # by SIGFPE on A (exit 136) at boot, so SD Card Doctor never started.
 check "the audio server is started for the notice" test -s "$TMP/audio"
