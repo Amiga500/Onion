@@ -86,7 +86,7 @@ typedef struct KidsPlayUi {
     int notice_seek;
     int subtitle_size;
     int subtitle_position;
-    int auto_next;
+    int playback_mode;
     int browser_previews;
     int remember_resume;
     int auto_preview_seconds;
@@ -374,14 +374,17 @@ static int mc_overlay_filename_valid(const char *name)
 /* Consistent temporary OSD lifetime, including the low-battery warning. */
 static uint32_t mc_osd_ms(void) { return (uint32_t)kp.osd_duration_seconds * 1000u; }
 
+static const char *mc_playback_modes[] = {"Single video","Play in order","Repeat video","Repeat directory","Shuffle","Shuffle repeat"};
+
 static void mc_settings_load(void)
 {
     char line[768];
     FILE *fp;
+    int legacy_auto_next = 0, explicit_mode = 0;
     /* Defaults when the settings file does not yet exist. */
     kp.subtitle_size = 1; /* Normal */
     kp.subtitle_position = 0; /* Low */
-    kp.auto_next = 0;
+    kp.playback_mode = 0;
     kp.browser_previews = 1;
     kp.remember_resume = 1;
     kp.auto_preview_seconds = -1;
@@ -430,7 +433,11 @@ static void mc_settings_load(void)
         else if (!strcmp(line, "subtitle_delay_ms") && value >= -15000 && value <= 15000)
             mc_srt_delay_ms = value;
         else if (!strcmp(line, "auto_next") && (value == 0 || value == 1))
-            kp.auto_next = value;
+            legacy_auto_next = value;
+        else if (!strcmp(line, "playback_mode") && value >= 0 && value <= 5) {
+            kp.playback_mode = value;
+            explicit_mode = 1;
+        }
         else if (!strcmp(line, "browser_previews") && (value == 0 || value == 1))
             kp.browser_previews = value;
         else if (!strcmp(line, "remember_resume") && (value == 0 || value == 1))
@@ -466,6 +473,7 @@ static void mc_settings_load(void)
             kp.startup_osd_immediate = value;
     }
     fclose(fp);
+    if (!explicit_mode) kp.playback_mode = legacy_auto_next;
 }
 
 /* Preserve unknown and manually edited settings, especially subtitle_font and
@@ -474,7 +482,7 @@ static int mc_setting_is_managed(const char *line)
 {
     static const char *keys[] = {
         "subtitle_size=", "subtitle_position=", "subtitle_delay_ms=",
-        "audio_delay_ms=", "auto_next=", "browser_previews=",
+        "audio_delay_ms=", "auto_next=", "playback_mode=", "browser_previews=",
         "shoulder_l1_r1=", "shoulder_l2_r2=", "remember_resume=",
         "auto_preview_seconds=", "b_second_press_exit=",
         "start_aspect_shortcut=", "a_pause_shortcut=", "screen_overlay="
@@ -512,14 +520,14 @@ static void mc_settings_save(void)
     if (fprintf(fp,
                 "subtitle_size=%d\nsubtitle_position=%d\n"
                 "subtitle_delay_ms=%d\naudio_delay_ms=%d\n"
-                "auto_next=%d\nbrowser_previews=%d\n"
+                "playback_mode=%d\nbrowser_previews=%d\n"
                 "shoulder_l1_r1=%d\nshoulder_l2_r2=%d\n"
                 "remember_resume=%d\nauto_preview_seconds=%d\n"
                 "b_second_press_exit=%d\n"
                 "start_aspect_shortcut=%d\na_pause_shortcut=%d\n"
                 "screen_overlay=%s\n",
                 kp.subtitle_size, kp.subtitle_position, mc_srt_delay_ms,
-                mc_audio_delay_ms, kp.auto_next, kp.browser_previews,
+                mc_audio_delay_ms, kp.playback_mode, kp.browser_previews,
                 kp.shoulder_l1_r1, kp.shoulder_l2_r2,
                 kp.remember_resume, kp.auto_preview_seconds,
                 kp.b_second_press_exit, kp.start_aspect_shortcut,
@@ -2365,7 +2373,7 @@ static const char *mc_option_name(int index)
 {
     static const char *options[] = {
         "Audio track", "Audio delay", "Subtitles", "Subtitle track",
-        "Subtitle delay", "Subtitle size", "Subtitle position", "Auto next video",
+        "Subtitle delay", "Subtitle size", "Subtitle position", "Playback mode",
         "Previous video", "Next video", "Restart video", "Capture preview", "Video actions",
         "Aspect ratio", "Subtitles", "Back to playback", "Controls help",
         "Screen overlay", "Live stats", "Chapters"
@@ -2540,9 +2548,9 @@ static void mc_modify_option(VideoState *is, int index, int direction)
                   kp.subtitle_position == 1 ? "Text: Raised" : "Text: High");
         break;
     case 7:
-        kp.auto_next = !kp.auto_next;
+        kp.playback_mode = (kp.playback_mode + (direction > 0 ? 1 : 5)) % 6;
         mc_settings_save();
-        kp_notice(is, kp.auto_next ? "Auto next: On" : "Auto next: Off");
+        kp_notice(is, mc_playback_modes[kp.playback_mode]);
         break;
     case 8:
         mc_player_neighbor(is, 0);
@@ -3024,7 +3032,7 @@ static void kp_draw_options(SDL_Surface *surface, VideoState *is)
                       kp.subtitle_size==1?"Normal":"Large",sizeof(value));break;
         case 6:av_strlcpy(value,kp.subtitle_position==0?"Low":
                       kp.subtitle_position==1?"Raised":"High",sizeof(value));break;
-        case 7:av_strlcpy(value,kp.auto_next?"On":"Off",sizeof(value));break;
+        case 7:av_strlcpy(value,mc_playback_modes[kp.playback_mode],sizeof(value));break;
         case MC_OPT_STATS:av_strlcpy(value,kp.stats_on?"On":"Off",sizeof(value));break;
         case MC_OPT_OVERLAY:
             mc_overlay_value(kp.screen_overlay, value, sizeof(value));
@@ -3066,15 +3074,22 @@ static void kp_draw_options(SDL_Surface *surface, VideoState *is)
  * while FFplay still owns the SDL renderer. No browser process is launched
  * merely to draw this notice, and cancellation is a marker for the launcher.
  * Return 1 on B/MENU cancellation, 0 after timeout. */
-static int mc_next_countdown(void)
+static int mc_next_countdown(const char *target)
 {
     uint32_t end = SDL_GetTicks() + 5000;
     SDL_Event event;
     int last_seconds = -1;
-    const char *name = getenv("MC_NEXT_TITLE");
-    char label[512];
+    const char *name = strrchr(target, '/');
+    name = name ? name + 1 : target;
+    char label[512], stem[512];
     if (!renderer || !kp.font_small) return 0;
     if (!name || !*name) name = "Next video";
+    const char *dot = strrchr(name, '.');
+    if (dot && dot != name && dot[1] && (size_t)(dot - name) < sizeof(stem)) {
+        memcpy(stem, name, dot - name);
+        stem[dot - name] = '\0';
+        name = stem;
+    }
     kp_ellipsize(kp.font_small, name, 465, label, sizeof(label));
     while (!mc_term_requested && (int32_t)(end - SDL_GetTicks()) > 0) {
         int remaining = ((int32_t)(end - SDL_GetTicks()) + 999) / 1000;
@@ -3120,16 +3135,29 @@ static int mc_next_countdown(void)
 
 static void mc_countdown_on_eof(VideoState *is)
 {
-    const char *has_next = getenv("MC_HAS_NEXT");
+    static const char *const candidates[] = { NULL, "MC_ORDER_NEXT", "MC_REPEAT_VIDEO",
+        "MC_DIRECTORY_NEXT", "MC_SHUFFLE_NEXT", "MC_SHUFFLE_REPEAT_NEXT" };
+    const char *target, *mode_file = getenv("MC_AUTO_MODE_FILE");
     const char *frame = getenv("MC_FRAME_OK_FILE");
     const char *seek_end = getenv("MC_SEEK_END_FILE");
     const char *cancel = getenv("MC_AUTO_NEXT_CANCEL_FILE");
-    if (!is || !is->eof || !kp.auto_next ||
+    if (!is || !is->eof || kp.playback_mode < 1 || kp.playback_mode > 5 ||
         (getenv("MC_SLEEP_END_VIDEO") && !strcmp(getenv("MC_SLEEP_END_VIDEO"), "1")) ||
-        !has_next || strcmp(has_next, "1") ||
         !frame || access(frame, F_OK) != 0 ||
         (seek_end && access(seek_end, F_OK) == 0)) return;
-    if (mc_next_countdown() && cancel && cancel[0]) kp_touch(cancel, 1);
+    target = getenv(candidates[kp.playback_mode]);
+    if (!target || !*target || access(target, F_OK) != 0) return;
+    if (mc_next_countdown(target)) {
+        if (cancel && cancel[0]) kp_touch(cancel, 1);
+        return;
+    }
+    if (!mc_term_requested && mode_file && *mode_file) {
+        FILE *fp = fopen(mode_file, "w");
+        if (fp) {
+            fprintf(fp, "%d\n", kp.playback_mode);
+            fclose(fp);
+        }
+    }
 }
 
 /* A plays / reveals progress; B pauses on first press and returns on second.

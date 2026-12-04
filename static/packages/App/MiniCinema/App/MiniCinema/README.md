@@ -1,6 +1,6 @@
 # MiniCinema
 
-**Version: 1.1.50**
+**Version: 1.2.1**
 
 **Created by Rob and Veuks.**
 
@@ -26,7 +26,8 @@ The original Onion video player is not modified.
 - Configurable X shortcut for track selection, mute, overlay changes, video navigation,
   restart, frame stepping, preview capture, exit, OSD dismissal and session-only live statistics.
 - Optional 640x480 PNG screen bezels, and a shared Controls Help image in browser and player.
-- Five-second cancelable auto-next countdown, optional battery warnings, configurable
+- Six playback modes, including repeat and shuffle, with a five-second cancelable
+  continuation countdown; optional battery warnings, configurable
   temporary OSD duration, and hold-Y battery view.
 - Short-POWER pause/sleep recovery, adjustable pause auto-dimming and a sleep timer,
   controlled-shutdown resume,
@@ -89,6 +90,31 @@ before media loading. The startup progress OSD is Off by default. Browser Settin
 On to display immediately after the first video frame; initial timing values may be inaccurate
 until synchronization settles. Pressing A or seeking still brings up the OSD when requested.
 
+### Playback mode
+
+Choose in browser Settings > Playback or the player's SELECT menu. LEFT/RIGHT or A changes
+and saves the mode; changes during playback apply at natural EOF.
+
+| Mode | Behavior |
+| --- | --- |
+| Single video (default) | Return after the selected video finishes |
+| Play in order | Continue in sorted order until the last video |
+| Repeat video | Restart the current video from the beginning |
+| Repeat directory | Play in sorted order and wrap from the last video to the first |
+| Shuffle | Play unvisited videos in random order, then stop |
+| Shuffle repeat | Start a new shuffled cycle when all videos have been visited |
+
+Shuffle counts the initially selected video and any manually visited videos in the current
+session. A new shuffle-repeat cycle avoids immediately repeating the last video when possible.
+Manual Previous/Next always use the sorted directory order. The five-second countdown shows
+which video will play next; B cancels. All automatic modes respect the End of video sleep timer.
+Other sleep timer durations continue across the whole playback session. Direct-file launches
+reuse the saved playlist only when it contains the requested video; otherwise only Single video
+and Repeat video are available. Sorting another directory or deleting unrelated files preserves
+the saved playback playlist.
+The setting `playback_mode` uses IDs 0 through 5 in the order above. Old `auto_next=0` or `1`
+preferences map to Single video or Play in order unless a valid `playback_mode` is already set.
+
 ### Playback options (SELECT)
 
 Playback Options has three pages: the main menu, Subtitles, and Video Actions. Use UP/DOWN to
@@ -99,7 +125,7 @@ MiniCinema, draws the system volume OSD through keymon; changing that bar's colo
 RedOnion keymon change.
 
 The main page contains Audio Track (only for multiple tracks), Audio Delay, Subtitles (only when
-supported text subtitles exist), Aspect Ratio (current video only), Auto Next, Controls Help and
+supported text subtitles exist), Aspect Ratio (current video only), Playback mode, Controls Help and
 Video Actions.
 The Subtitles page contains On/Off, subtitle track, delay (0.1-second steps, up to 15 seconds each
 way), size and position. Video Actions contains Previous Video, Next Video, Restart and Capture
@@ -124,8 +150,8 @@ with the browser's global default, but pressing START to cycle aspect modes neve
 setting. A video that reaches its natural end after decoding video frames has its resume point
 cleared and is marked `END`. If the player fails, or auto-exits without producing a video frame, it
 is marked `BAD` instead. Retrying a file successfully clears `BAD`. Seeking to the last seconds
-does not mark a video complete or trigger auto-next. Returning manually to the browser preserves
-resume progress. Replaying a completed video and leaving partway through clears its previous `END`
+does not mark a video complete or trigger automatic continuation. Returning manually to the browser
+preserves resume progress. Replaying a completed video and leaving partway through clears its previous `END`
 mark and shows the latest saved position instead.
 
 In addition to H.264/H.265, MiniCinema builds a small set of older MPEG, H.263, AVI and
@@ -153,11 +179,14 @@ video decoder, and decoding demanding files may exceed the Miyoo's CPU budget.
 X opens Actions for the highlighted video: Restart video, Delete video and Sort videos.
 Restart and permanent deletion each require a separate A confirmation; B cancels. Deletion
 removes the video, its resume/END/BAD records and unshared preview PNG. External subtitles
-and folders are not deleted. Sorting remains available when a folder is selected or the list
-is empty. Choose Name (A-Z, default), Name (Z-A), Date (newest first) or Date (oldest first).
+are not deleted. For a selected folder, X offers Delete folder and Sort videos. Folder deletion
+requires confirmation and succeeds only when the directory is completely empty, including hidden
+files, subtitles, previews and subfolders. The media root and symlinks are protected. Sorting
+remains available even when the list is empty. Choose Name (A-Z, default), Name (Z-A),
+Date (newest first) or Date (oldest first).
 Date sorting uses filesystem modification time, not embedded video metadata; shoulder jumps
 use UTC modification-day groups. Folders stay first in natural A-Z order in every mode.
-The global sort preference is saved; previous/next playback and Auto Next follow the list.
+The global sort preference is saved; manual previous/next and ordered playback follow the list.
 
 The footer shows SELECT OPTIONS (or SEL OPTIONS when space is limited). The video count is
 right-aligned and has reserved space even when many videos are listed. START toggles previews.
@@ -187,7 +216,7 @@ SELECT also closes the menu. START toggles previews, and START+SELECT exits to M
 The selected-row background is aligned with the glyphs. The Settings menu uses the same compact
 dark-panel design as the player.
 
-- Playback: remember resume, auto next, video scaler, Performance mode (Quality/Balanced/Speed),
+- Playback: remember resume, playback mode, video scaler, Performance mode (Quality/Balanced/Speed),
   default aspect ratio, Startup OSD On/Off (default Off), OSD duration (1/2/3/5/8/10 seconds;
   default 2 seconds), and Screen overlay (Off or an available PNG).
 - Controls: player-only L1/R1 previous/next chapter and L2/R2 previous/next video, with
@@ -206,7 +235,7 @@ dark-panel design as the player.
   automatically chained videos and fires only once per session, even if pause auto dim is Off.
   The countdown uses kernel uptime, including standby, so clock synchronization cannot alter it.
   Timed expiry closes open menus and Help, blanks the display but does not suspend the OS.
-  End of video returns to the browser instead of auto-next.
+  End of video returns to the browser instead of any automatic continuation.
 - Controls help: opens the same full-screen player-controls PNG used by the playback menu.
 
 Shared preferences are saved to `data/player-settings.conf`. The player loads updated preferences

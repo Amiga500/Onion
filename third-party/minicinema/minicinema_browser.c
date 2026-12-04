@@ -23,6 +23,7 @@ typedef unsigned long usize;
 #define ROOT "/mnt/SDCARD/Media/Videos"
 #define SELECT_FILE "/tmp/minicinema_selected"
 #define FOLDER_FILE "/mnt/SDCARD/App/MiniCinema/data/.last-folder.txt"
+#define BROWSER_SELECTION_FILE "/mnt/SDCARD/App/MiniCinema/data/.browser-selection.txt"
 #define LAST_FILE "/mnt/SDCARD/App/MiniCinema/data/.last-file.txt"
 #define SCROLL_FILE "/mnt/SDCARD/App/MiniCinema/data/.last-scroll.txt"
 #define ERROR_FILE "/tmp/minicinema_error"
@@ -30,6 +31,7 @@ typedef unsigned long usize;
 #define COMPLETED_FILE "/mnt/SDCARD/App/MiniCinema/resume/completed.tsv"
 #define BAD_FILE "/mnt/SDCARD/App/MiniCinema/resume/bad.tsv"
 #define PLAYLIST_FILE "/mnt/SDCARD/App/MiniCinema/data/playlist.txt"
+#define PLAYLIST_TEMP PLAYLIST_FILE ".tmp"
 #define SETTINGS_FILE "/mnt/SDCARD/App/MiniCinema/data/player-settings.conf"
 #define HELP_PNG "/mnt/SDCARD/App/MiniCinema/help/controls.png"
 #define OVERLAY_DIR "/mnt/SDCARD/App/MiniCinema/overlays"
@@ -269,7 +271,7 @@ static int battery_visible, battery_value=-1;
 static int actions_open,actions_selection,sort_open,sort_selection;
 static int restart_confirm,delete_confirm,delete_notice;
 static int selected_video(void){return nitems && !items[cursor].is_dir;}
-static int actions_count(void){return selected_video()?3:1;}
+static int actions_count(void){return selected_video()?3:nitems?2:1;}
 static int preview_index=-1;
 static int preview_ready=-1;
 static int previews_enabled=1;
@@ -277,7 +279,8 @@ static int previews_enabled=1;
  * 4 browser, 5 power & battery; Help is a root-only action. */
 static int settings_open,settings_page=-1,settings_selection;
 static int opt_b_second_exit=1;
-static int opt_auto_next,opt_sub_delay,opt_sub_size=1,opt_sub_position;
+static const char *playback_modes[]={"Single video","Play in order","Repeat video","Repeat directory","Shuffle","Shuffle repeat"};
+static int opt_playback_mode,opt_sub_delay,opt_sub_size=1,opt_sub_position;
 static int opt_audio_delay,opt_auto_preview=-1,opt_video_scaler=1,opt_default_aspect;
 static int opt_performance_mode; /* Quality=0, Balanced=1 (default), Speed=2. */
 static int opt_pause_dim_seconds=30, opt_night_mode;
@@ -545,7 +548,9 @@ static void load_browser_settings(void){
     int fd=open_ro(SETTINGS_FILE);
     previews_enabled=1;remember_resume=1;browser_sort=0;
     shoulder_l1_r1=shoulder_l2_r2=0;
-    opt_auto_next=opt_sub_delay=opt_sub_position=opt_audio_delay=0;
+    int legacy_auto_next=0;
+    opt_playback_mode=-1;
+    opt_sub_delay=opt_sub_position=opt_audio_delay=0;
     opt_sub_size=1;opt_auto_preview=-1;opt_video_scaler=1;opt_default_aspect=0;
     opt_performance_mode=1;
     opt_pause_dim_seconds=30;opt_night_mode=0;
@@ -556,7 +561,7 @@ static void load_browser_settings(void){
     opt_startup_osd_immediate=0;
     opt_start_aspect_shortcut=1;opt_a_pause_shortcut=0;
     opt_b_second_exit=1;
-    if(fd<0)return;
+    if(fd<0){opt_playback_mode=0;return;}
     while(used+1<sizeof(data)){
         long n=call3(SYS_read,fd,(long)data+used,sizeof(data)-1-used);
         if(n<=0)break;
@@ -597,7 +602,8 @@ static void load_browser_settings(void){
                 else if(str_equal(line,"browser_previews") && (value==0 || value==1))previews_enabled=value;
                 else if(str_equal(line,"shoulder_l1_r1") && (value==0 || value==1))shoulder_l1_r1=value;
                 else if(str_equal(line,"shoulder_l2_r2") && (value==0 || value==1))shoulder_l2_r2=value;
-                else if(str_equal(line,"auto_next") && (value==0 || value==1))opt_auto_next=value;
+                else if(str_equal(line,"auto_next") && (value==0 || value==1))legacy_auto_next=value;
+                else if(str_equal(line,"playback_mode") && value>=0 && value<=5)opt_playback_mode=value;
                 else if(str_equal(line,"audio_delay_ms") && value>=-2000 && value<=2000)opt_audio_delay=value;
                 else if(str_equal(line,"subtitle_delay_ms") && value>=-15000 && value<=15000)opt_sub_delay=value;
                 else if(str_equal(line,"subtitle_size") && value>=0 && value<=2)opt_sub_size=value;
@@ -632,6 +638,7 @@ static void load_browser_settings(void){
         if(!saved)break;
         line=end+1;
     }
+    if(opt_playback_mode<0)opt_playback_mode=legacy_auto_next;
 }
 /* Atomic single-key update, retaining unknown keys and manual font paths. */
 static int save_browser_setting(const char *key,const char *value){
@@ -704,8 +711,8 @@ static void toggle_browser_previews(void){
 
 /* Browser owns sorting; the playlist follows the displayed video order. */
 static int save_playlist(void){
-    int fd=(int)call4(SYS_openat,AT_FDCWD,(long)PLAYLIST_FILE,
-                     O_WRONLY|O_CREAT|O_TRUNC|O_CLOEXEC,0644);
+    int fd=(int)call4(SYS_openat,AT_FDCWD,(long)PLAYLIST_TEMP,
+                     O_WRONLY|O_CREAT|O_TRUNC|O_CLOEXEC|O_NOFOLLOW,0644);
     if(fd<0)return -1;
     for(unsigned i=0;i<nitems;i++){
         if(items[i].is_dir)continue;
@@ -714,11 +721,26 @@ static int save_playlist(void){
         usize n=str_len(full);
         full[n++]='\n';
         if(call3(SYS_write,fd,(long)full,n)!=(long)n){
-            call1(SYS_close,fd);return -1;
+            call1(SYS_close,fd);goto failed;
         }
     }
-    call1(SYS_close,fd);
+    if(call1(SYS_close,fd)<0)goto failed;
+    if(call4(SYS_renameat,AT_FDCWD,(long)PLAYLIST_TEMP,AT_FDCWD,(long)PLAYLIST_FILE)<0)
+        goto failed;
     return 0;
+failed:
+    call3(SYS_unlinkat,AT_FDCWD,(long)PLAYLIST_TEMP,0);
+    return -1;
+}
+/* Sorting elsewhere must not replace the last playback directory's list. */
+static int last_played_in_directory(void){
+    char last[PATH_CAP];
+    if(read_file(LAST_FILE,last,sizeof(last))<0)return 0;
+    usize n=str_len(cwd),i=0;
+    while(i<n && last[i]==cwd[i])++i;
+    if(i!=n || last[i++]!='/' || !last[i])return 0;
+    for(usize j=i;last[j];j++)if(last[j]=='/')return 0;
+    return has_video_ext(last+i);
 }
 static int up_directory(void){
     usize n=str_len(cwd);
@@ -766,7 +788,8 @@ static int change_sort(int mode){
     }
     load_resume_marks();
     save_int_setting("browser_sort",browser_sort);
-    if(save_playlist()<0)diag_puts("MiniCinema: cannot write playlist\n");
+    if(last_played_in_directory() && save_playlist()<0)
+        diag_puts("MiniCinema: cannot write playlist\n");
     return 0;
 }
 static char preview_path[PATH_CAP];
@@ -1078,7 +1101,7 @@ static int menu_row_count(void){
 static const char *menu_row_name(int page,int row){
     static const char *sections[]={"Playback","Controls","Audio",
         "Subtitles","Browser & previews","Power & Battery","Controls help"};
-    static const char *play[]={"Remember resume","Auto next video",
+    static const char *play[]={"Remember resume","Playback mode",
         "Video scaler","Performance mode","Default aspect ratio","Startup OSD",
         "OSD duration", "Screen overlay"};
     static const char *controls[]={"L1/R1 prev/next chapter", "L2/R2 prev/next video",
@@ -1102,7 +1125,7 @@ static const char *menu_row_value(int page,int row,char *buff){
     if(page<0)return ">";
     if(page==0){
         if(row==0)return remember_resume?"On":"Off";
-        if(row==1)return opt_auto_next?"On":"Off";
+        if(row==1)return playback_modes[opt_playback_mode];
         if(row==2)return opt_video_scaler==0?"Bicubic (best)":
                          opt_video_scaler==1?"Bilinear (balanced)":"Fast bilinear (fastest)";
         if(row==3)return opt_performance_mode==0?"Quality (normal decode)":
@@ -1241,7 +1264,8 @@ static void settings_change(int direction,int a_pressed){
         switch(row){
         case 0:remember_resume=!remember_resume;key="remember_resume";now=remember_resume;
                load_resume_marks();break;
-        case 1:opt_auto_next=!opt_auto_next;key="auto_next";now=opt_auto_next;break;
+        case 1:opt_playback_mode=(opt_playback_mode+(direction>0?1:5))%6;
+               key="playback_mode";now=opt_playback_mode;break;
         case 2:opt_video_scaler=(opt_video_scaler+(direction>0?1:2))%3;
                if(save_browser_setting("video_scaler",opt_video_scaler==0?"bicubic":
                    opt_video_scaler==1?"bilinear":"fast_bilinear")<0)
@@ -1377,7 +1401,7 @@ static void draw_delete_confirm(void){
     rect(left-4,top-4,width+8,height+8,color(8,13,20));
     rect(left,top,width,height,color(24,33,46));
     rect(left,top,width,3,red);
-    popup_center("DELETE VIDEO?",top+17,available,red);
+    popup_center(selected_video()?"DELETE VIDEO?":"DELETE FOLDER?",top+17,available,red);
     p=name;
     for(int i=0;i<lines;i++){
         char line[NAME_MAXLEN+1];
@@ -1387,7 +1411,8 @@ static void draw_delete_confirm(void){
         line[n]=0;p=end;
         popup_center(line,top+53+i*step,available,white);
     }
-    popup_center("This will permanently delete the video.",top+65+lines*step,available,soft);
+    popup_center(selected_video()?"This will permanently delete the video.":
+                 "Only empty folders can be deleted.",top+65+lines*step,available,soft);
     draw_popup_hints("A DELETE    B CANCEL",left,width,top+height-42);
 }
 static void draw_actions_menu(void){
@@ -1399,18 +1424,18 @@ static void draw_actions_menu(void){
     rect(left,top,width,height,color(24,33,46));
     rect(left,top,width,3,red);
     popup_center(sort_open?"SORT VIDEOS":"ACTIONS",top+17,width-32,white);
-    popup_center(sort_open?"Choose video order":selected_video()?items[cursor].name:
+    popup_center(sort_open?"Choose video order":nitems?items[cursor].name:
                  "Browser actions",top+43,width-36,muted);
     for(int i=0;i<count;i++){
         int y=first_y+i*40,selected=i==(sort_open?sort_selection:actions_selection);
-        const char *name=sort_open?sort_names[i]:count==1 || i==2?"Sort videos":
-            i==0?"Restart video":"Delete video";
+        const char *name=sort_open?sort_names[i]:i==count-1?"Sort videos":
+            count==2?"Delete folder":i==0?"Restart video":"Delete video";
         if(selected){rect(left+14,y-4,width-28,35,color(47,63,82));
             rect(left+14,y,3,27,red);}
-        small(left+29,y+4,name,width-65,(!sort_open && count==3 && i==1)?red:
+        small(left+29,y+4,name,width-65,(!sort_open && i==count-2)?red:
               selected?white:muted);
         if(sort_open && i==browser_sort)small(left+width-82,y+4,"Active",66,color(123,206,166));
-        if(!sort_open && (count==1 || i==2)){
+        if(!sort_open && i==count-1){
             const char *value=browser_sort==0?"A-Z":browser_sort==1?"Z-A":
                 browser_sort==2?"Newest":"Oldest";
             int w=small_text_width(value);
@@ -1451,7 +1476,7 @@ static void display(void){
         for (const char *ch = title; *ch; ++ch)
             advance += ui_title_advance[(unsigned char)*ch - 32];
         rect(88, 62, advance, 2, red);
-        small(87+advance+15,35,"v1.1.50",95,muted);
+        small(87+advance+15,35,"v1.2.1",95,muted);
     }
     rect(22,78,596,1,color(53,62,75));
     const char *folder=cwd;
@@ -1716,10 +1741,9 @@ static unsigned read_scroll(void){
     }
     return n;
 }
-static void save_selection(const char *file){
+static void save_viewport(void){
     char num[16];
     write_file(FOLDER_FILE,cwd);
-    write_file(LAST_FILE,file);
     uint_to_text(scrollpos,num);
     write_file(SCROLL_FILE,num);
 }
@@ -1727,7 +1751,7 @@ static void save_selection(const char *file){
  * prevents interpreting a deletion request as a playback selection. */
 static int request_delete(void){
     char target[PATH_CAP],next[PATH_CAP]="";
-    if(!selected_video() || append_path(target,sizeof(target),cwd,items[cursor].name)<0)return -1;
+    if(!nitems || append_path(target,sizeof(target),cwd,items[cursor].name)<0)return -1;
     for(const char *p=target;*p;p++)if(*p=='\n'||*p=='\r'||*p=='\t')return -1;
     unsigned neighbor=cursor+1<nitems?cursor+1:cursor?cursor-1:cursor;
     if(neighbor!=cursor){
@@ -1736,8 +1760,8 @@ static int request_delete(void){
     }
     /* Restore the target on failure, or its neighbor on success. */
     if(write_file(DELETE_NEXT_FILE,next)<0 || write_file(SELECT_FILE,target)<0)return -1;
-    save_selection(target);
-    if(save_playlist()<0)diag_puts("MiniCinema: cannot write playlist\n");
+    if(write_file(BROWSER_SELECTION_FILE,target)<0)return -1;
+    save_viewport();
     return 0;
 }
 static int run(void){
@@ -1750,7 +1774,8 @@ static int run(void){
     load_browser_settings();
     if(scan_dir()<0)return 4;
     char lastfile[PATH_CAP];
-    if(read_file(LAST_FILE,lastfile,sizeof(lastfile))==0 && path_under_root(lastfile)){
+    if((read_file(BROWSER_SELECTION_FILE,lastfile,sizeof(lastfile))==0 ||
+        read_file(LAST_FILE,lastfile,sizeof(lastfile))==0) && path_under_root(lastfile)){
         for(unsigned i=0;i<nitems;i++){
             if(append_path(filepath,sizeof(filepath),cwd,items[i].name)==0 &&
                str_equal(filepath,lastfile)){select_visible(i);break;}
@@ -1766,7 +1791,9 @@ static int run(void){
         call3(SYS_unlinkat,AT_FDCWD,(long)ERROR_FILE,0);
         delete_notice=str_equal(browser_error,"Video deleted") ||
             str_equal(browser_error,"Video deleted; cleanup incomplete") ||
-            str_equal(browser_error,"Could not delete video");
+            str_equal(browser_error,"Could not delete video") ||
+            str_equal(browser_error,"Folder deleted") ||
+            str_equal(browser_error,"Folder not empty or could not be deleted");
     }
     if(init_fb()<0)return 5;
     setup_inputs();
@@ -1809,8 +1836,9 @@ static int run(void){
             if(action==3){
                 if(delete_confirm){
                     delete_confirm=actions_open=0;
-                    if(request_delete()==0)return 2;
-                    str_copy(browser_error,sizeof(browser_error),"Could not delete video");
+                    if(request_delete()==0)return selected_video()?2:7;
+                    str_copy(browser_error,sizeof(browser_error),selected_video()?"Could not delete video":
+                             "Folder not empty or could not be deleted");
                     delete_notice=show_error=1;display();flush_full();continue;
                 }
                 restart_confirm=actions_open=0;restart_approved=1;action=14;
@@ -1837,9 +1865,9 @@ static int run(void){
                 if(action==4 || action==17)actions_open=0;
                 else if(action==1)actions_selection=(actions_selection+count-1)%count;
                 else if(action==2)actions_selection=(actions_selection+1)%count;
-                else if(action==3 || (action==18 && (count==1 || actions_selection==2))){
-                    if(count==1 || actions_selection==2){sort_open=1;sort_selection=browser_sort;}
-                    else if(actions_selection==0)restart_confirm=1;
+                else if(action==3 || (action==18 && actions_selection==count-1)){
+                    if(actions_selection==count-1){sort_open=1;sort_selection=browser_sort;}
+                    else if(count==3 && actions_selection==0)restart_confirm=1;
                     else delete_confirm=1;
                 }
             }
@@ -1913,7 +1941,8 @@ static int run(void){
                         usize n=str_len(out);
                         out[n]='\n';out[n+1]=0;
                         if(write_file(SELECT_FILE,out)==0){
-                            save_selection(filepath);
+                            save_viewport();
+                            call3(SYS_unlinkat,AT_FDCWD,(long)BROWSER_SELECTION_FILE,0);
                             if(save_playlist()<0)diag_puts("MiniCinema: cannot write playlist\n");
                             /* Immediate visual acknowledgement before video initialization. */
                             rect(417,368,194,43,color(44,53,67));

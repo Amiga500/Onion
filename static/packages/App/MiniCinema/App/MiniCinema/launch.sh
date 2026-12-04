@@ -1,5 +1,5 @@
 #!/bin/sh
-# MiniCinema 1.1.50 - RedOnion standalone video player (KidsPlay-derived).
+# MiniCinema 1.2.1 - RedOnion standalone video player (KidsPlay-derived).
 # Copyright 2026 MiniCinema contributors; KidsPlay engine by Veuks.
 set -u
 APP=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P) || exit 1
@@ -29,6 +29,11 @@ SEEK_END_FILE="/tmp/minicinema_seek_end.$$"
 FRAME_OK_FILE="/tmp/minicinema_frame_ok.$$"
 RESTART_FILE=/tmp/minicinema_restart
 PLAYLIST_FILE="$APP/data/playlist.txt"
+SESSION_LIST="/tmp/minicinema_list.$$"
+SHUFFLE_SEEN="/tmp/minicinema_seen.$$"
+AUTO_MODE_FILE="/tmp/minicinema_auto_mode.$$"
+AUTO_TARGET=
+FORCE_START=0
 COMPLETED_INDEX="$APP/resume/completed.tsv"
 BAD_INDEX="$APP/resume/bad.tsv"
 SETTINGS_FILE="$APP/data/player-settings.conf"
@@ -78,13 +83,6 @@ fi
 log() {
     [ "$LOG_ENABLED" -eq 1 ] || return 0
     printf '%s\n' "$*" >> "$LOG"
-}
-# Read the auto-next preference from the same global file as SRT preferences.
-# Do not source the file as shell code: only the exact boolean setting matters.
-auto_next_enabled() {
-    [ -r "$SETTINGS_FILE" ] || return 1
-    awk -F= '{ sub(/\r$/, "") } $1 == "auto_next" { value=$2 }
-        END { exit (value != "1") }' "$SETTINGS_FILE"
 }
 # Read one key without executing the settings file as shell code.
 mc_setting() {
@@ -181,7 +179,8 @@ cleanup() {
     if [ "$BATTERY_DISPLAY_OWNED" -eq 1 ]; then rm -f "$BATTERY_DISPLAY_FLAG"; fi
     rm -f "$EXIT_FILE" "$BACK_FILE" "$NEXT_FILE" "$NEXT_CANCEL_FILE" "$PREV_FILE" \
         "$POSRUNTIME" "$DURRUNTIME" "$SEEK_END_FILE" "$FRAME_OK_FILE" \
-        "$SELECTED" "$DELETE_NEXT_FILE" "$RESTART_FILE" "$SLEEP_FIRED_FILE"
+        "$SELECTED" "$DELETE_NEXT_FILE" "$RESTART_FILE" "$SLEEP_FIRED_FILE" \
+        "$SESSION_LIST" "$SHUFFLE_SEEN" "$AUTO_MODE_FILE"
 }
 trap cleanup 0
 trap handle_term TERM INT
@@ -229,7 +228,7 @@ position_file() {
 # Uses the selected sort order written by the browser. No directory rescans in
 # the playback engine. Paths are separated by newlines, like the selection file.
 playlist_neighbor() {
-    [ -r "$PLAYLIST_FILE" ] || return 0
+    [ -r "$SESSION_LIST" ] || return 0
     MC_PATH_TARGET="$1" awk -v direction="$2" '
         $0 == ENVIRON["MC_PATH_TARGET"] {
             seen=1
@@ -238,7 +237,62 @@ playlist_neighbor() {
         }
         seen && direction=="next" {print;exit}
         {previous=$0}
-    ' "$PLAYLIST_FILE"
+    ' "$SESSION_LIST"
+}
+
+# Snapshot a matching browser playlist for any playback entry point.
+# Direct and boot launches never inherit an unrelated saved playlist.
+start_playlist_session() {
+    SLEEP_SESSION_ACTIVE=0
+    FORCE_START=0
+    : > "$SHUFFLE_SEEN" || return 1
+    : > "$SESSION_LIST" || return 1
+    [ -r "$PLAYLIST_FILE" ] || return 0
+    MC_PATH_TARGET="$1" awk '$0 == ENVIRON["MC_PATH_TARGET"] {found=1} END {exit !found}' \
+        "$PLAYLIST_FILE" || return 0
+    while IFS= read -r entry || [ -n "$entry" ]; do
+        [ -f "$entry" ] && printf '%s\n' "$entry"
+    done < "$PLAYLIST_FILE" | awk '!seen[$0]++' > "$SESSION_LIST"
+}
+
+# Compute candidates for every mode before starting the player. A setting
+# changed during playback can then select the correct target at EOF without
+# doing a directory scan or starting a shell inside the player.
+plan_playback() {
+    previous=$(playlist_neighbor "$1" previous)
+    following=$(playlist_neighbor "$1" next)
+    [ -f "$previous" ] || previous=
+    [ -f "$following" ] || following=
+    directory_next=$following
+    if [ -z "$directory_next" ] && [ -s "$SESSION_LIST" ]; then
+        IFS= read -r directory_next < "$SESSION_LIST" || :
+        [ -f "$directory_next" ] || directory_next=
+    fi
+    shuffle_next=
+    shuffle_repeat_next=
+    shuffle_new_cycle=0
+    # Count the selected video as visited, including manual navigation. Exact
+    # matching preserves paths containing spaces or literal backslashes.
+    if [ -s "$SESSION_LIST" ]; then
+        if ! MC_PATH_TARGET="$1" awk '$0 == ENVIRON["MC_PATH_TARGET"] {found=1;exit}
+            END {exit !found}' "$SHUFFLE_SEEN"; then
+            printf '%s\n' "$1" >> "$SHUFFLE_SEEN" || return 1
+        fi
+        shuffle_next=$(awk 'BEGIN {srand()}
+            FILENAME==ARGV[1] {seen[$0]=1;next}
+            !seen[$0] {if (rand()*++n<1) pick=$0}
+            END {print pick}' "$SHUFFLE_SEEN" "$SESSION_LIST")
+        [ -f "$shuffle_next" ] || shuffle_next=
+        shuffle_repeat_next=$shuffle_next
+        if [ -z "$shuffle_next" ]; then
+            shuffle_new_cycle=1
+            # Avoid immediately repeating the last video if another exists.
+            shuffle_repeat_next=$(MC_PATH_TARGET="$1" awk 'BEGIN {srand()}
+                $0 != ENVIRON["MC_PATH_TARGET"] {if (rand()*++n<1) pick=$0}
+                END {if(n) print pick; else print ENVIRON["MC_PATH_TARGET"]}' "$SESSION_LIST")
+            [ -f "$shuffle_repeat_next" ] || shuffle_repeat_next=
+        fi
+    fi
 }
 
 # Completed is separate from the resume index, so a video remains marked
@@ -343,7 +397,24 @@ delete_browser_video() (
     delete_index_entry "$PROGRESS_INDEX" "$target" progress || failed=1
     delete_index_entry "$COMPLETED_INDEX" "$target" full || failed=1
     delete_index_entry "$BAD_INDEX" "$target" full || failed=1
-    delete_index_entry "$PLAYLIST_FILE" "$target" full || failed=1
+    if [ -e "$PLAYLIST_FILE" ]; then
+        MC_PATH_TARGET="$target" awk '$0 == ENVIRON["MC_PATH_TARGET"] {found=1}
+            END {if (!found) exit 3}' "$PLAYLIST_FILE"
+        matched=$?
+        case "$matched" in
+            0) delete_index_entry "$PLAYLIST_FILE" "$target" full || failed=1 ;;
+            3) ;; # Unrelated directory: leave the playlist untouched.
+            *) failed=1 ;;
+        esac
+    fi
+    # A deleted last-played video cannot be resumed. Never substitute a neighbor.
+    last_played=
+    if [ -r "$APP/data/.last-file.txt" ]; then
+        IFS= read -r last_played < "$APP/data/.last-file.txt" || :
+        if [ "$last_played" = "$target" ]; then
+            rm -f "$APP/data/.last-file.txt" || failed=1
+        fi
+    fi
     stem=${name%.*}
     if [ ! -L "$folder/Imgs" ] && [ -e "$folder/Imgs/$stem.png" ]; then
         preview_is_shared "$folder" "$stem"
@@ -357,11 +428,32 @@ delete_browser_video() (
     # The browser supplied its neighboring entry before exiting. Keep its
     # scroll position, and use an empty selection when the directory is empty.
     if [ -f "$DELETE_NEXT_FILE" ]; then
-        cat "$DELETE_NEXT_FILE" > "$APP/data/.last-file.txt" || failed=1
+        cat "$DELETE_NEXT_FILE" > "$APP/data/.browser-selection.txt" || failed=1
     else
-        : > "$APP/data/.last-file.txt" || failed=1
+        : > "$APP/data/.browser-selection.txt" || failed=1
     fi
     [ "$failed" -eq 0 ] || exit 2
+    exit 0
+)
+
+# Separate status from video deletion: rmdir is atomic with respect to
+# emptiness and cannot remove a non-empty directory, even with hidden files.
+delete_browser_folder() (
+    target=$1
+    case "$target" in "$MEDIA"/*) ;; *) exit 1 ;; esac
+    name=${target##*/}
+    case "$name" in ''|.*) exit 1 ;; esac
+    [ -d "$target" ] && [ ! -L "$target" ] || exit 1
+    root_real=$(CDPATH= cd -- "$MEDIA" && pwd -P) || exit 1
+    target_real=$(CDPATH= cd -- "$target" && pwd -P) || exit 1
+    case "$target_real" in "$root_real"/*) ;; *) exit 1 ;; esac
+    [ "$target_real" != "$root_real" ] || exit 1
+    rmdir -- "$target" || exit 1
+    if [ -f "$DELETE_NEXT_FILE" ]; then
+        cat "$DELETE_NEXT_FILE" > "$APP/data/.browser-selection.txt" || :
+    else
+        : > "$APP/data/.browser-selection.txt" || :
+    fi
     exit 0
 )
 
@@ -411,6 +503,7 @@ play_video() {
     video=$1
     APP_EXIT_REQUESTED=0
     PLAY_KIND=back
+    AUTO_TARGET=
     if [ ! -f "$video" ]; then
         log "ERROR: video missing: $video"
         return 1
@@ -439,6 +532,7 @@ play_video() {
             set_completed "$video" 0
         fi
     fi
+    if [ "$FORCE_START" -eq 1 ]; then start=0; FORCE_START=0; fi
     checkpoint_output=$posfile
     position_output=$POSRUNTIME
     if [ "$RESUME_ENABLED" -eq 1 ]; then
@@ -454,8 +548,7 @@ play_video() {
     preview_name="${video##*/}"
     preview_name="${preview_name%.*}"
     preview_file="$preview_dir/$preview_name.png"
-    previous=$(playlist_neighbor "$video" previous)
-    following=$(playlist_neighbor "$video" next)
+    plan_playback "$video" || return 1
     has_previous=0
     has_next=0
     if [ -n "$previous" ] && [ -f "$previous" ]; then has_previous=1; fi
@@ -463,6 +556,7 @@ play_video() {
     title=${video##*/}
     title=${title%.*}
     # Covers direct-file launches as well as the internal browser.
+    rm -f "$APP/data/.browser-selection.txt"
     printf '%s\n' "$video" > "$APP/data/.last-file.txt"
     ensure_audio
     player_lib="$APP/libs:/config/lib:/customer/lib:$SYS/lib"
@@ -509,7 +603,7 @@ play_video() {
         log "SUBTITLES: no matching external .srt for $video"
     fi
     prepare_display || return 1
-    rm -f "$EXIT_FILE" "$BACK_FILE" "$NEXT_FILE" "$NEXT_CANCEL_FILE" "$PREV_FILE"
+    rm -f "$EXIT_FILE" "$BACK_FILE" "$NEXT_FILE" "$NEXT_CANCEL_FILE" "$PREV_FILE" "$AUTO_MODE_FILE"
     log "PLAY: $video"
     log "RESUME: $start seconds"
     # A global scaler choice also applies to the explicit aspect-ratio scale
@@ -567,13 +661,14 @@ play_video() {
     if [ "$pref_audio" != auto ]; then set -- "$@" -ast "m:language:$pref_audio"; fi
     if [ "$pref_subtitle" != auto ]; then set -- "$@" -sst "m:language:$pref_subtitle"; fi
     set -- "$@" -i "$video"
-    next_title=${following##*/}
-    next_title=${next_title%.*}
     # Only clean up a video_playing flag that was absent before this player.
     VIDEO_PLAYING_OWNED=0
     if [ ! -e /tmp/video_playing ]; then VIDEO_PLAYING_OWNED=1; fi
     MC_VIDEO_SCALER="$scaler" MC_DEFAULT_ASPECT="$default_aspect" MC_PERF_MODE="$perf_mode" \
-    MC_NIGHT_MODE="$night_mode" MC_SCREEN_OVERLAY="$screen_overlay" MC_NEXT_TITLE="$next_title" \
+    MC_NIGHT_MODE="$night_mode" MC_SCREEN_OVERLAY="$screen_overlay" \
+    MC_ORDER_NEXT="$following" MC_REPEAT_VIDEO="$video" MC_DIRECTORY_NEXT="$directory_next" \
+    MC_SHUFFLE_NEXT="$shuffle_next" MC_SHUFFLE_REPEAT_NEXT="$shuffle_repeat_next" \
+    MC_AUTO_MODE_FILE="$AUTO_MODE_FILE" \
     MC_SLEEP_DEADLINE="$SLEEP_DEADLINE" MC_SLEEP_END_VIDEO="$SLEEP_END_VIDEO" \
     MC_SLEEP_FIRED_FILE="$SLEEP_FIRED_FILE" \
     MC_AUTO_NEXT_CANCEL_FILE="$NEXT_CANCEL_FILE" \
@@ -640,10 +735,28 @@ play_video() {
             rm -f "$posfile"
             set_completed "$video" 1
         fi
-        if [ "$SLEEP_END_VIDEO" -eq 0 ] && auto_next_enabled && [ ! -f "$NEXT_CANCEL_FILE" ]; then
-            PLAY_KIND=next
-        else
-            PLAY_KIND=back
+        PLAY_KIND=back
+        # Only the player's confirmed EOF decision can advance. This keeps the
+        # displayed countdown target and actual next file identical even if
+        # saving a newly selected mode failed or settings changed externally.
+        if [ "$SLEEP_END_VIDEO" -eq 0 ] && [ ! -f "$NEXT_CANCEL_FILE" ] &&
+            [ -r "$AUTO_MODE_FILE" ]; then
+            eof_mode=
+            IFS= read -r eof_mode < "$AUTO_MODE_FILE" || :
+            case "$eof_mode" in
+                1) AUTO_TARGET=$following ;;
+                2) AUTO_TARGET=$video ;;
+                3) AUTO_TARGET=$directory_next ;;
+                4) AUTO_TARGET=$shuffle_next ;;
+                5) AUTO_TARGET=$shuffle_repeat_next ;;
+            esac
+            if [ -n "$AUTO_TARGET" ] && [ -f "$AUTO_TARGET" ]; then
+                PLAY_KIND=auto
+                if [ "$AUTO_TARGET" = "$video" ]; then FORCE_START=1; fi
+                if [ "$eof_mode" = 5 ] && [ "$shuffle_new_cycle" -eq 1 ]; then
+                    : > "$SHUFFLE_SEEN" || PLAY_KIND=back
+                fi
+            fi
         fi
         log 'END: video completed'
     else
@@ -696,11 +809,35 @@ play_video() {
         [ "$status" -eq 0 ] && status=1
     fi
     rm -f "$POSRUNTIME" "$DURRUNTIME" "$SEEK_END_FILE" "$FRAME_OK_FILE" \
-        "$EXIT_FILE" "$BACK_FILE" "$NEXT_FILE" "$NEXT_CANCEL_FILE" "$PREV_FILE"
+        "$EXIT_FILE" "$BACK_FILE" "$NEXT_FILE" "$NEXT_CANCEL_FILE" "$PREV_FILE" "$AUTO_MODE_FILE"
     # A handled termination returns to the browser as an ordinary Back;
     # do not let its nonzero process status create a playback-error popup.
     if [ "$status" -eq 143 ]; then return 0; fi
     return "$status"
+}
+
+# All playback entry points share the transition logic and one sleep session.
+play_chain() {
+    current=$1
+    start_playlist_session "$current" || return 1
+    chain_status=0
+    while [ -f "$current" ]; do
+        play_video "$current"
+        chain_status=$?
+        if [ "$chain_status" -ne 0 ]; then
+            [ -f "$ERROR_FILE" ] || printf '%s\n' 'Video could not be played' > "$ERROR_FILE"
+            break
+        fi
+        if [ "$PLAY_KIND" = shutdown ] || [ "$APP_EXIT_REQUESTED" -eq 1 ]; then break; fi
+        case "$PLAY_KIND" in
+            auto) neighbor=$AUTO_TARGET ;;
+            next|previous) neighbor=$(playlist_neighbor "$current" "$PLAY_KIND") ;;
+            *) break ;;
+        esac
+        [ -n "$neighbor" ] && [ -f "$neighbor" ] || break
+        current=$neighbor
+    done
+    return "$chain_status"
 }
 
 if [ ! -x "$PLAYER" ] || [ ! -r "$APP/libs/libminivsync.so" ]; then
@@ -720,7 +857,7 @@ if [ "$#" -gt 0 ] && [ "$BOOT_KIND" != browser ]; then
         IFS= read -r last_video < "$APP/data/.last-file.txt" || true
         if [ -f "$last_video" ]; then direct_video=$last_video; fi
     fi
-    play_video "$direct_video"
+    play_chain "$direct_video"
     result=$?
     exit "$result"
 fi
@@ -736,7 +873,7 @@ if [ "$BOOT_KIND" = video ] && remember_resume_enabled &&
     IFS= read -r boot_video < "$APP/data/.last-file.txt" || true
     if [ -n "$boot_video" ] && [ -f "$boot_video" ]; then
         log "BOOT RESUME: $boot_video"
-        play_video "$boot_video" || :
+        play_chain "$boot_video" || :
         if [ "$PLAY_KIND" = shutdown ] || [ "$APP_EXIT_REQUESTED" -eq 1 ]; then exit 0; fi
     fi
 fi
@@ -752,16 +889,21 @@ while :; do
     result=$?
     ACTIVE_CHILD=
     if record_shutdown; then exit 0; fi
-    if [ "$result" -eq 2 ]; then
+    if [ "$result" -eq 2 ] || [ "$result" -eq 7 ]; then
         selected=
         if [ -s "$SELECTED" ]; then IFS= read -r selected < "$SELECTED" || :; fi
-        delete_browser_video "$selected"
-        deleted=$?
-        case "$deleted" in
-            0) message='Video deleted' ;;
-            2) message='Video deleted; cleanup incomplete' ;;
-            *) message='Could not delete video' ;;
-        esac
+        if [ "$result" -eq 7 ]; then
+            if delete_browser_folder "$selected"; then message='Folder deleted'
+            else message='Folder not empty or could not be deleted'; fi
+        else
+            delete_browser_video "$selected"
+            deleted=$?
+            case "$deleted" in
+                0) message='Video deleted' ;;
+                2) message='Video deleted; cleanup incomplete' ;;
+                *) message='Could not delete video' ;;
+            esac
+        fi
         log "DELETE: $message: $selected"
         printf '%s\n' "$message" > "$ERROR_FILE"
         continue
@@ -782,26 +924,8 @@ while :; do
         *) log 'ERROR: selected path outside Media/Videos.'; break ;;
     esac
     if [ -f "$selected" ]; then
-        SLEEP_SESSION_ACTIVE=0
-        current="$selected"
-        while [ -f "$current" ]; do
-            printf '%s\n' "$current" > "$APP/data/.last-file.txt"
-            play_video "$current" || {
-                [ -f "$ERROR_FILE" ] || printf '%s\n' 'Video could not be played' > "$ERROR_FILE"
-            }
-            if [ "$PLAY_KIND" = shutdown ]; then exit 0; fi
-            if [ "$APP_EXIT_REQUESTED" -eq 1 ]; then break; fi
-            case "$PLAY_KIND" in
-                next|previous)
-                    neighbor=$(playlist_neighbor "$current" "$PLAY_KIND")
-                    if [ -n "$neighbor" ] && [ -f "$neighbor" ]; then
-                        current=$neighbor
-                        continue
-                    fi
-                    ;;
-            esac
-            break
-        done
+        play_chain "$selected" || :
+        if [ "$PLAY_KIND" = shutdown ]; then exit 0; fi
         if [ "$APP_EXIT_REQUESTED" -eq 1 ]; then break; fi
     else
         log 'ERROR: selected video disappeared.'
