@@ -920,7 +920,7 @@ clear
 cat << 	EOF
 
 ===================================
-      = Screenscraper.fr =
+= Screenscraper.fr =
 ===================================
 
 Maximum number of requests per day:
@@ -951,7 +951,7 @@ clear
 cat << 	EOF
 
 ===================================
-      = Screenscraper.fr =
+= Screenscraper.fr =
 ===================================
 
 Additional information :

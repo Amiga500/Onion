@@ -3843,6 +3843,20 @@ check "OTA menus all go through ota_menu" test "$(grep -c '^	ota_menu "' "$ROOT/
 check "with -m MENU returns 2 instead of closing the terminal" grep -q '\[ -z "\$menu_only_exit" \] || { term_reset; exit 2; }' "$SHELLECT"
 end
 
+begin screenscraper_information_title_on_the_left
+# Its title was indented for the old terminal: in prompt's message box
+# (new UI) it stood alone, off the left edge of the text under it (Andy, 4/12).
+SCRAPER_MENU="$ROOT/static/build/.tmp_update/script/scraper/menu.sh"
+# (written "Screenscraper_information () {", with a space: not extract_fn's form)
+eval "$(sed -n '/^Screenscraper_information () {/,/^}/p' "$SCRAPER_MENU")"
+clear() { :; }
+press_a() { :; }
+Screenscraper_information > "$TMP/ssinfo"
+check "both pages are printed" test "$(grep -c 'Screenscraper.fr' "$TMP/ssinfo")" -eq 2
+check "the title starts at the left edge, as the lines under it" test "$(grep -c '^= Screenscraper.fr =$' "$TMP/ssinfo")" -eq 2
+unset -f clear press_a Screenscraper_information
+end
+
 begin scraper_closes_its_own_terminal_only
 # The scraper menu closed its terminal with "pkill st", which matched any
 # process with "st" in its name (hostapd, installUI).
