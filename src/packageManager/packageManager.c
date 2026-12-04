@@ -31,12 +31,11 @@ int main(int argc, char *argv[])
     initResources();
 
     if (!auto_update) {
-        /* New UI: the header, and what it is doing in the dialog box
-           over it (it was one line of big text on the page) */
+        /* New UI: the header, and what it is doing in the middle */
         CuiCanvas c = {(uint32_t *)screen->pixels, screen->pitch / 4};
         cui_rect(&c, 0, 0, CUI_W, CUI_H, CUI_BG);
         cui_header(&c, "cube", "Package Manager", "Loading", cui_batteryLevel());
-        cui_noticeBox(&c, "Package Manager", "Reading the packages...");
+        cui_text(&c, 320, 240, "Reading the packages...", 22, CUI_GREY, CUI_CENTER);
         SDL_BlitSurface(screen, NULL, video, NULL);
         SDL_Flip(video);
     }

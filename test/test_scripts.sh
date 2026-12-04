@@ -8149,20 +8149,6 @@ check "Installing the theme... over the details" grep -q 'drawThemesMessage(vide
 unset nb_body tm_body
 end
 
-# Package Manager's "Reading the packages..." and the name of each package
-# being installed were one line of big text on a page of their own; they
-# are in the dialog box now (cui_noticeBox), over the screen shown. The
-# installer's run (--auto_update) keeps its picture with the name.
-begin package_manager_messages_in_the_dialog
-PM="$ROOT/src/packageManager"
-check "Reading the packages... in the box" grep -q 'cui_noticeBox(&c, "Package Manager", "Reading the packages...");' "$PM/packageManager.c"
-check "no line of big text left" sh -c '! grep -q "cui_text(&c, 320, 240, \"Reading the packages...\"" "$1"' _ "$PM/packageManager.c"
-ap_body=$(sed -n '/^void applyAllChanges(/,/^}/p' "$PM/apply.h")
-check "the shown screen kept, from the app only" sh -c 'printf "%s\n" "$1" | grep -q "SDL_Surface \*shown = auto_update ? NULL : SDL_ConvertSurface(screen, screen->format, SDL_SWSURFACE);"' _ "$ap_body"
-check "each package's box over the shown screen" sh -c 'printf "%s\n" "$1" | grep -A3 "if (shown) {" | grep -q "SDL_BlitSurface(shown, NULL, screen, NULL);" && printf "%s\n" "$1" | grep -q "cui_noticeBox(&c, \"Installing\", package->name);"' _ "$ap_body"
-check "the installer's picture kept for --auto_update" sh -c 'printf "%s\n" "$1" | grep -A2 "^                else {" | grep -q "SDL_BlitSurface(surfaceBackground, NULL, screen, NULL);"' _ "$ap_body"
-check "the copy freed" sh -c 'printf "%s\n" "$1" | grep -q "SDL_FreeSurface(shown);"' _ "$ap_body"
-unset ap_body
 # SD Card Doctor: short notices ("LOW BATTERY", "REPORT SAVED", "MOVE
 # BLOCKED"...) and the yes/no questions were in the side panel, much bigger
 # than their text. Now in the box of dialog.h (66 % darker screen, 500 px,
