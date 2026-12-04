@@ -72,7 +72,7 @@ static int _allGames_run(const char *arg, const char *busy)
         _tool_bg_cache = NULL;
     }
     if (video != NULL)
-        __showInfoDialog("All games", message);
+        __showInfoDialogButton("All games", message);
     keys_enabled = true;
     all_changed = true;
     return status;
@@ -99,7 +99,7 @@ void action_rebuildAllGames(void *pt)
 {
     (void)pt;
     if (!allGames_isShown(ALL_GAMES_CONFIG)) {
-        __showInfoDialog("All games", "Turn All games on first.\n \nPress A to close");
+        __showInfoDialogButton("All games", "Turn All games on first.");
         return;
     }
     _allGames_run("refresh", ALL_GAMES_BUSY);

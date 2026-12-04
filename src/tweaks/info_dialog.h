@@ -7,14 +7,19 @@
 
 #include "./appstate.h"
 
-void __showInfoDialog(const char *title, const char *message)
+// An info note until A, B or SELECT; with_button: A's button drawn under
+// it (theme_renderDialogNote).
+static void _infoDialog(const char *title, const char *message, bool with_button)
 {
     bool confirm_quit = false;
     SDLKey changed_key = SDLK_UNKNOWN;
 
     keys_enabled = false;
 
-    theme_renderDialogWrapped(screen, title, message);
+    if (with_button)
+        theme_renderDialogNote(screen, title, message, NULL);
+    else
+        theme_renderDialogWrapped(screen, title, message);
     SDL_BlitSurface(screen, NULL, video, NULL);
     SDL_Flip(video);
 
@@ -30,6 +35,17 @@ void __showInfoDialog(const char *title, const char *message)
 
     keys_enabled = true;
     all_changed = true;
+}
+
+void __showInfoDialog(const char *title, const char *message)
+{
+    _infoDialog(title, message, false);
+}
+
+// The note with A's button under it, as the other dialogs' buttons.
+void __showInfoDialogButton(const char *title, const char *message)
+{
+    _infoDialog(title, message, true);
 }
 
 void showInfoDialog(List *list)

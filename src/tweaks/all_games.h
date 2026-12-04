@@ -129,17 +129,12 @@ static void _allGames_text(int status, const char *result, char *out, size_t siz
     }
 }
 
-// The message with the button that closes it, as Tweaks' welcome note
-// (Amiga500: it named none); left out when it does not fit.
+// The message alone: the button that closes it is drawn under it
+// (__showInfoDialogButton). "Press A to close" in the text was not like
+// the other dialogs' buttons (Rob).
 void allGames_message(int status, const char *result, char *out, size_t size)
 {
-    static const char hint[] = "\n \nPress A to close";
     _allGames_text(status, result, out, size);
-    if (!out || size == 0)
-        return;
-    size_t used = strlen(out);
-    if (used + sizeof(hint) <= size)
-        memcpy(out + used, hint, sizeof(hint));
 }
 
 #endif // TWEAKS_ALL_GAMES_H__

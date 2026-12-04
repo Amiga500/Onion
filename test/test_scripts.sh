@@ -3843,6 +3843,16 @@ check "OTA menus all go through ota_menu" test "$(grep -c '^	ota_menu "' "$ROOT/
 check "with -m MENU returns 2 instead of closing the terminal" grep -q '\[ -z "\$menu_only_exit" \] || { term_reset; exit 2; }' "$SHELLECT"
 end
 
+begin all_games_notes_have_the_a_button
+# All games' notes in Tweaks (the result of making the list, "Turn All
+# games on first.") said "Press A to close" in their text; the other
+# dialogs draw their buttons (Rob). A's button is drawn under them now.
+AGM="$ROOT/src/tweaks/all_games_menu.h"
+check "both notes use the dialog with A's button" test "$(grep -c '__showInfoDialogButton("All games"' "$AGM")" -eq 2
+check "no note of All games writes the button in its text" sh -c "! grep -qF '\\nPress A' '$AGM' '$ROOT/src/tweaks/all_games.h'"
+check "the note dialog draws A's button alone" grep -q 'if (!_dialog_a_only)' "$ROOT/src/common/theme/render/dialog.h"
+end
+
 begin pacman_install_keeps_a_label_with_sed_characters
 # An update reinstalls each package, then puts the user's console name and
 # image folder back with sed: an "&" in the name became the text sed had
@@ -10058,10 +10068,10 @@ check "the note says A" grep -q '"Press A to close");' "$ROOT/src/tweaks/tweaks.
 check "not any button" sh -c "! grep -q 'Press any button to close' '$ROOT/src/tweaks/tweaks.c'"
 end
 
-# All games' notes in Tweaks named no button (Amiga500); the result's text is
-# tested in test_all_games.c.
+# All games' notes in Tweaks named no button (Amiga500): A's button is drawn
+# under them (Rob, see all_games_notes_have_the_a_button).
 begin all_games_notes_name_their_button
-check "Turn All games on first names A" grep -q 'Turn All games on first.\\n \\nPress A to close' "$ROOT/src/tweaks/all_games_menu.h"
+check "Turn All games on first shows A's button" grep -q '__showInfoDialogButton("All games", "Turn All games on first.")' "$ROOT/src/tweaks/all_games_menu.h"
 end
 
 # Open MainUI 1.2.0 rc4 draws its confirmations (Shutdown...) as RedOnion's

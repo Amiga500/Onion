@@ -92,6 +92,8 @@ static bool _dialog_wrap = false;
 static const char *_dialog_word_a = NULL;
 static const char *_dialog_word_b = NULL;
 static int _dialog_lines = 5;
+// The next dialog has A's button alone (theme_renderDialogNote).
+static bool _dialog_a_only = false;
 
 void theme_renderDialog(SDL_Surface *screen, const char *title_str, const char *message_str, bool show_hint)
 {
@@ -207,7 +209,8 @@ void theme_renderDialog(SDL_Surface *screen, const char *title_str, const char *
         SDL_Surface *word_b = _dialog_word_b ? _dialog_label(_dialog_word_b, (SDL_Color){244, 244, 245}) : NULL;
         SDL_Surface *word_a = _dialog_word_a ? _dialog_label(_dialog_word_a, (SDL_Color){244, 244, 245}) : NULL;
         int gap = 12.0 * g_scale, bw = (inner_w - gap) / 2;
-        _dialog_button(screen, (SDL_Rect){box.x + pad, y, bw, btn_h}, button_b, word_b ? word_b : _dialog_label_cancel, true);
+        if (!_dialog_a_only)
+            _dialog_button(screen, (SDL_Rect){box.x + pad, y, bw, btn_h}, button_b, word_b ? word_b : _dialog_label_cancel, true);
         _dialog_button(screen, (SDL_Rect){box.x + pad + bw + gap, y, bw, btn_h}, button_a, word_a ? word_a : _dialog_label_ok, false);
         if (word_b)
             SDL_FreeSurface(word_b);
@@ -224,6 +227,22 @@ void theme_renderDialogWrapped(SDL_Surface *screen, const char *title_str, const
     _dialog_wrap = true;
     theme_renderDialog(screen, title_str, message_str, false);
     _dialog_wrap = false;
+}
+
+/* A note closed with A (All games' result in Tweaks): wrapped as an info
+ * note, with A's button where a question has it, on the right, and no B
+ * (Rob: "Press A to close" in the text was not like the other dialogs).
+ * word_a NULL: OK. */
+void theme_renderDialogNote(SDL_Surface *screen, const char *title_str, const char *message_str,
+                            const char *word_a)
+{
+    _dialog_wrap = true;
+    _dialog_a_only = true;
+    _dialog_word_a = word_a;
+    theme_renderDialog(screen, title_str, message_str, true);
+    _dialog_wrap = false;
+    _dialog_a_only = false;
+    _dialog_word_a = NULL;
 }
 
 /* A question with its own button words (prompt --dialog): B's on the

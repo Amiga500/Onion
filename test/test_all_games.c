@@ -46,16 +46,16 @@ TEST(the_count_alone)
 {
     char out[256];
     allGames_message(0, "7402\n", out, sizeof(out));
-    ASSERT_STREQ(out, "7402 games in the list.\n \nPress A to close");
+    ASSERT_STREQ(out, "7402 games in the list.");
     allGames_message(0, "1\n", out, sizeof(out));
-    ASSERT_STREQ(out, "1 game in the list.\n \nPress A to close");
+    ASSERT_STREQ(out, "1 game in the list.");
 }
 
 TEST(the_consoles_never_opened_are_named)
 {
     char out[256];
     allGames_message(0, "52\nNDS\nPSX\n", out, sizeof(out));
-    ASSERT_STREQ(out, "52 games in the list.\nNot in it, never opened:\nNDS, PSX\n \nPress A to close");
+    ASSERT_STREQ(out, "52 games in the list.\nNot in it, never opened:\nNDS, PSX");
 }
 
 TEST(many_consoles_on_three_short_lines_then_dots)
@@ -70,16 +70,12 @@ TEST(many_consoles_on_three_short_lines_then_dots)
         if (*p == '\n')
             newlines++;
     }
-    // then the closing hint after an empty line
-    ASSERT_EQ(newlines, 6);
-    size_t len = strlen(out);
-    const char *hint = "\n \nPress A to close";
-    ASSERT_TRUE(len > strlen(hint));
-    ASSERT_STREQ(out + len - strlen(hint), hint);
-    out[len - strlen(hint)] = '\0';
+    // and no "Press A to close": the dialog draws A's button (Rob)
+    ASSERT_EQ(newlines, 4);
+    ASSERT_TRUE(strstr(out, "Press A") == NULL);
     const char *last = strrchr(out, '\n') + 1;
     ASSERT_TRUE(strlen(last) <= 34 + 5);
-    len = strlen(out);
+    size_t len = strlen(out);
     ASSERT_STREQ(out + len - 5, ", ...");
 }
 
@@ -87,13 +83,13 @@ TEST(nothing_to_list_or_a_failure)
 {
     char out[256];
     allGames_message(2, "0\nGBA\n", out, sizeof(out));
-    ASSERT_STREQ(out, "No game lists yet: open your\nconsoles once, then try again.\n \nPress A to close");
+    ASSERT_STREQ(out, "No game lists yet: open your\nconsoles once, then try again.");
     allGames_message(1, NULL, out, sizeof(out));
-    ASSERT_STREQ(out, "The list could not be made.\n \nPress A to close");
+    ASSERT_STREQ(out, "The list could not be made.");
     allGames_message(0, "", out, sizeof(out));
-    ASSERT_STREQ(out, "The list could not be made.\n \nPress A to close");
+    ASSERT_STREQ(out, "The list could not be made.");
     allGames_message(0, "garbage", out, sizeof(out));
-    ASSERT_STREQ(out, "The list could not be made.\n \nPress A to close");
+    ASSERT_STREQ(out, "The list could not be made.");
 }
 
 TEST(the_dots_have_room_under_the_text)
