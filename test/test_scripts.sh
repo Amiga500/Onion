@@ -3843,6 +3843,28 @@ check "OTA menus all go through ota_menu" test "$(grep -c '^	ota_menu "' "$ROOT/
 check "with -m MENU returns 2 instead of closing the terminal" grep -q '\[ -z "\$menu_only_exit" \] || { term_reset; exit 2; }' "$SHELLECT"
 end
 
+begin pacman_install_keeps_a_label_with_sed_characters
+# An update reinstalls each package, then puts the user's console name and
+# image folder back with sed: an "&" in the name became the text sed had
+# matched, config.json was no longer JSON and Open MainUI left the console
+# out (hokuzhiroku, 4.6.0-b2: the whole SNES gone); a "," ended the sed
+# command and the name went back to the package's.
+PACMAN="$ROOT/src/packageManager/script/pacman_install.sh"
+eval "$(extract_fn "$PACMAN" set_json_value)"
+# The value is the JSON text get_json_value read (A\\B for A\B): it goes
+# back as it was, character for character.
+for name in 'Super Nintendo & SFC' 'SNES, Japan' 'A\\B' 'R&D, 1/2' 'x\&y'; do
+    printf '{\n"label":"SNES",\n"icon":"../../Icons/Default/sfc.png",\n"rompath":"../../Roms/SFC"\n}\n' > "$TMP/config.json"
+    set_json_value label "$name" "$TMP/config.json"
+    check "the name \"$name\" is put back as it was" test "$(sed -n 2p "$TMP/config.json")" = "\"label\": \"$name\","
+    check "the rest of the file stays (\"$name\")" test "$(sed -n '1p;3,5p' "$TMP/config.json")" = "$(printf '{\n"icon":"../../Icons/Default/sfc.png",\n"rompath":"../../Roms/SFC"\n}')"
+done
+printf '{\n"imgpath":"../../Roms/SFC/Imgs"\n}\n' > "$TMP/config.json"
+set_json_value imgpath "../../Roms/SFC/Boxart" "$TMP/config.json"
+check "an image folder is put back as before" grep -q '"imgpath": "../../Roms/SFC/Boxart"' "$TMP/config.json"
+unset -f set_json_value
+end
+
 begin screenscraper_information_title_on_the_left
 # Its title was indented for the old terminal: in prompt's message box
 # (new UI) it stood alone, off the left edge of the text under it (Andy, 4/12).

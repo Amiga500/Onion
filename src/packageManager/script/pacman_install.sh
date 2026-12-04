@@ -11,6 +11,10 @@ set_json_value() {
     key="$1"
     value="$2"
     file="$3"
+    # The value goes in sed's replacement: "\", "&" and the "," closing it
+    # are escaped, or a console named "A & B" left config.json broken and
+    # the console out of the menu (4.6.0-b2).
+    value=$(printf '%s\n' "$value" | sed 's/[\\&,]/\\&/g')
 
     sed -i "s,\"$key\"\s*:\s*\".*\",\"$key\": \"$value\"," "$file"
 }
