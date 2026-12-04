@@ -158,6 +158,10 @@ TEST(command_writes_the_defaults_back)
     setenv("GAME_MENU_CONFIG", env, 1);
     snprintf(env, sizeof(env), "%s/.gameInfoAutoScroll", cfg);
     setenv("GAME_INFO_SCROLL_CONFIG", env, 1);
+    snprintf(env, sizeof(env), "%s/.tweaksNoteBoxOff", cfg);
+    setenv("NOTE_BOX_CONFIG", env, 1);
+    snprintf(env, sizeof(env), "%s/.osdEdgeBar", cfg);
+    setenv("EDGE_BAR_CONFIG", env, 1);
     put("run/consoles/_default.png", "png");
     put("run/config/configs.pak", "pak");
 
@@ -166,6 +170,8 @@ TEST(command_writes_the_defaults_back)
     ASSERT_TRUE(there("run/config/console-view.json"));
     ASSERT_TRUE(there("run/config/game-menu.json"));
     ASSERT_TRUE(there("run/config/.gameInfoAutoScroll"));
+    ASSERT_TRUE(there("run/config/.tweaksNoteBoxOff"));
+    ASSERT_TRUE(there("run/config/.osdEdgeBar"));
 
     /* A missing folder runs nothing. */
     ASSERT_TRUE(reset_migrationCommand(cmd, sizeof(cmd), "/tmp/onion_test_reset_keep_no_such_folder"));
