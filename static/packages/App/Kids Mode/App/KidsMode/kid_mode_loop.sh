@@ -2284,6 +2284,30 @@ watch_media_duration() {
     return 1
 }
 
+# The theme's OSD fonts and battery layout for KidsPlay, from its config.json
+# ($1) with the profile's ($2, if readable) over it, in one jq run: each
+# value was a jq run of its own, ten before every video, about a second on
+# the Mini. Prints eight fields separated by 0x1f (unit separator; empty
+# ones kept): battery font, its size, timer font, its size, fixed, text
+# align, offset x, offset y. Nothing for a broken config.
+theme_osd_values() {
+    if [ -r "$2" ]; then
+        set -- "$1" "$2"
+    else
+        set -- "$1"
+    fi
+    jq -r -s '(if length > 1 then .[0] * .[1] else .[0] end) as $t
+        | [$t.batteryPercentage.font // $t.hint.font // "",
+           $t.batteryPercentage.size // 24,
+           $t.hint.font // $t.batteryPercentage.font // "",
+           $t.hint.size // $t.batteryPercentage.size // 24,
+           $t.batteryPercentage.fixed // false,
+           $t.batteryPercentage.textAlign // "left",
+           $t.batteryPercentage.offsetX // 0,
+           $t.batteryPercentage.offsetY // 0]
+        | map(tostring) | join("\u001f")' "$@" 2> /dev/null
+}
+
 play_video() {
     video="$1" fresh="$2" artwork_file="$3"
     [ -f "$video" ] || return 1
@@ -2383,29 +2407,19 @@ play_video() {
     fi
     theme_config="${theme_path%/}/config.json"
     if [ -r "$theme_config" ]; then
-        profile_theme_config=/mnt/SDCARD/Saves/CurrentProfile/theme/config.json
-        if [ -r "$profile_theme_config" ]; then
-            effective_theme="$(jq -s '.[0] * .[1]' "$theme_config" \
-                "$profile_theme_config" 2> /dev/null)"
-        else
-            effective_theme="$(jq -c '.' "$theme_config" 2> /dev/null)"
+        theme_font=
+        theme_font_size=
+        theme_timer_font=
+        theme_timer_font_size=
+        osd_values="$(theme_osd_values "$theme_config" \
+            /mnt/SDCARD/Saves/CurrentProfile/theme/config.json)"
+        if [ -n "$osd_values" ]; then
+            IFS="$(printf '\037')" read -r theme_font theme_font_size \
+                theme_timer_font theme_timer_font_size battery_fixed \
+                battery_text_align battery_offset_x battery_offset_y << EOF
+$osd_values
+EOF
         fi
-        theme_font="$(printf '%s' "$effective_theme" | jq -r \
-            '.batteryPercentage.font // .hint.font // empty' 2> /dev/null)"
-        theme_font_size="$(printf '%s' "$effective_theme" | jq -r \
-            '.batteryPercentage.size // 24' 2> /dev/null)"
-        theme_timer_font="$(printf '%s' "$effective_theme" | jq -r \
-            '.hint.font // .batteryPercentage.font // empty' 2> /dev/null)"
-        theme_timer_font_size="$(printf '%s' "$effective_theme" | jq -r \
-            '.hint.size // .batteryPercentage.size // 24' 2> /dev/null)"
-        battery_fixed="$(printf '%s' "$effective_theme" | jq -r \
-            '.batteryPercentage.fixed // false' 2> /dev/null)"
-        battery_text_align="$(printf '%s' "$effective_theme" | jq -r \
-            '.batteryPercentage.textAlign // "left"' 2> /dev/null)"
-        battery_offset_x="$(printf '%s' "$effective_theme" | jq -r \
-            '.batteryPercentage.offsetX // 0' 2> /dev/null)"
-        battery_offset_y="$(printf '%s' "$effective_theme" | jq -r \
-            '.batteryPercentage.offsetY // 0' 2> /dev/null)"
         if [ -n "$theme_font" ]; then
             case "$theme_font" in
                 /*) candidate_font="$theme_font" ;;

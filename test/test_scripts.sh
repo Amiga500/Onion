@@ -3705,6 +3705,30 @@ ac "$TMP/sd/Themes/Other/"
 check "a theme without one: Onion's purple" test "$(title)" = 0xFF9160fd
 end
 
+# Kids Mode read the theme's OSD fonts and battery layout for KidsPlay
+# with ten jq runs before every video (about a second on the Mini): now
+# one, with the same values and fallbacks (Veuks asked for a faster Kids
+# Mode).
+begin kids_mode_theme_osd_one_jq
+KL="$ROOT/static/packages/App/Kids Mode/App/KidsMode/kid_mode_loop.sh"
+extract_fn "$KL" theme_osd_values > "$TMP/osd.sh"
+T="$TMP/osdtheme"; mkdir -p "$T"
+printf '{"batteryPercentage":{"font":"f.ttf","size":20,"fixed":true,"textAlign":"right","offsetX":-3,"offsetY":4},"hint":{"font":"h.ttf","size":18}}\n' > "$T/theme.json"
+printf '{"batteryPercentage":{"size":22}}\n' > "$T/profile.json"
+printf '{"hint":{"font":"only-hint.ttf"}}\n' > "$T/hint.json"
+printf '{ broken\n' > "$T/bad.json"
+us=$(printf '\037')
+v=$(sh -c ". '$TMP/osd.sh'; theme_osd_values '$T/theme.json' '$T/none.json'")
+check "all eight from the theme" test "$v" = "f.ttf${us}20${us}h.ttf${us}18${us}true${us}right${us}-3${us}4"
+v=$(sh -c ". '$TMP/osd.sh'; theme_osd_values '$T/theme.json' '$T/profile.json'")
+check "the profile's config over the theme's" test "$v" = "f.ttf${us}22${us}h.ttf${us}18${us}true${us}right${us}-3${us}4"
+v=$(sh -c ". '$TMP/osd.sh'; theme_osd_values '$T/hint.json' ''")
+check "fallbacks: hint font for both, 24, false, left, 0" test "$v" = "only-hint.ttf${us}24${us}only-hint.ttf${us}24${us}false${us}left${us}0${us}0"
+v=$(sh -c ". '$TMP/osd.sh'; theme_osd_values '$T/bad.json' ''")
+check "a broken config: nothing (the defaults stay)" test -z "$v"
+check "play_video: one jq of its own (system.json), the theme in one call" sh -c "f=\$(sed -n '/^play_video() {/,/^}/p' '$KL'); test \"\$(echo \"\$f\" | grep -c 'jq ')\" = 1 && test \"\$(echo \"\$f\" | grep -c 'theme_osd_values ')\" = 1"
+end
+
 begin kids_mode_video_scaled_with_bilinear
 # Veuks: the audio crackled in Kids Mode and not in MiniCinema. KidsPlay
 # scaled with bicubic (ffmpeg's default), MiniCinema with bilinear, less
