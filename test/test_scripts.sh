@@ -8183,6 +8183,22 @@ printf '{\n\t"other":\t1\n}\n' > "$TMP/appconfigs/romwinidx.json"
 sh "$TMP/reset_list.sh" "$TMP/Roms/PORTS" 2> /dev/null
 check "an existing state.json is still reset" grep -q '"currpos":	0,' "$TMP/tmp/state.json"
 check "an existing romwinidx.json is kept" grep -q '"other":	1' "$TMP/appconfigs/romwinidx.json"
+# Open MainUI writes romwinidx.json on one line: the import of Ports emptied
+# it, and every console lost its place in its list. Only the Ports entry goes.
+if command -v jq > /dev/null; then
+    P=/mnt/SDCARD/Emu/PORTS/../../Roms/PORTS/Shortcuts
+    printf '{"list":[{"rompath":"/mnt/SDCARD/Emu/GBA/../../Roms/GBA","currpos":12,"pagestart":10,"pageend":15},{"rompath":"%s","currpos":3,"pagestart":0,"pageend":5},{"rompath":"/mnt/SDCARD/Emu/SFC/../../Roms/SFC","currpos":4,"pagestart":0,"pageend":5}]}\n' "$P" > "$TMP/appconfigs/romwinidx.json"
+    RESET_LIST_JQ=jq sh "$TMP/reset_list.sh" "$P" 2> /dev/null
+    check "one line: the other consoles keep their place" sh -c 'jq -e ".list | length == 2" "$1" > /dev/null && jq -e ".list[0].currpos == 12 and .list[1].rompath == \"/mnt/SDCARD/Emu/SFC/../../Roms/SFC\"" "$1" > /dev/null' _ "$TMP/appconfigs/romwinidx.json"
+    check "the Ports entry is gone" sh -c '! grep -q PORTS "$1"' _ "$TMP/appconfigs/romwinidx.json"
+    check "no temp file left" test ! -e "$TMP/appconfigs/romwinidx.json.tmp"
+    printf '{"list":[{"rompath":"/mnt/SDCARD/Roms/X' > "$TMP/appconfigs/romwinidx.json"
+    RESET_LIST_JQ=jq sh "$TMP/reset_list.sh" "$P" 2> /dev/null
+    check "a file jq cannot read is left as it is" test "$(cat "$TMP/appconfigs/romwinidx.json")" = '{"list":[{"rompath":"/mnt/SDCARD/Roms/X'
+    check "the device's jq by default" grep -q 'RESET_LIST_JQ:-/mnt/SDCARD/.tmp_update/bin/jq' "$RESET_LIST"
+else
+    skip "jq not installed"
+fi
 end
 
 # The console stayed on the MIYOO logo for minutes once and every log was
