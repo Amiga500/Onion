@@ -6542,6 +6542,14 @@ for f in bin/kidsplay bin/fb_reset lib/libminivsync.so; do
 done
 end
 
+begin kids_mode_parent_menu_pill_not_theme_coloured
+# The timer pill's fill is fixed: its text must be too, or a theme with dark
+# text hides it (zazzagone, 4.6.0-b3).
+fn=$(sed -n '/^static void renderMenu(List \*list, int remaining)/,/^}/p' "$ROOT/src/kidsMode/videoui.c")
+check "the pill's text not in a theme colour" sh -c '! printf "%s\n" "$1" | grep -q "chip_font, theme()"' _ "$fn"
+check "the pill's text in its fixed colour" sh -c 'printf "%s\n" "$1" | grep -q "KIDS_PILL_TEXT_R"' _ "$fn"
+end
+
 begin kids_mode_keymon_behaviour_only_while_armed
 check "Kids Mode known by its /tmp flag" grep -q 'return temp_flag_get("kidsmode");' "$KEYMON_C"
 fn=$(sed -n '/^void suspend_exec(int timeout)/,/^}/p' "$KEYMON_C")

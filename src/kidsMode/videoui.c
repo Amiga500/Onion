@@ -77,6 +77,7 @@
 #include "components/JsonGameEntry.h"
 #include "components/list.h"
 #include "system/battery.h"
+#include "header_pill.h"
 #include "system/display.h"
 #include "system/keymap_sw.h"
 #include "theme/background.h"
@@ -3589,8 +3590,11 @@ static void renderMenu(List *list, int remaining)
     TTF_SizeUTF8(chip_font, forms[pick], &tw, &th);
     int h = (int)(28.0 * g_scale), cy = (int)(30.0 * g_scale);
     SDL_Rect pill = {right - tw - 2 * pad, cy - h / 2, tw + 2 * pad, h};
-    ui_fillRoundRect(screen, pill, h / 2, SDL_MapRGB(screen->format, 46, 46, 49));
-    drawTextAlign(forms[pick], pill.x + pad, cy, chip_font, theme()->hint.color,
+    ui_fillRoundRect(screen, pill, h / 2,
+                     SDL_MapRGB(screen->format, KIDS_PILL_FILL_R, KIDS_PILL_FILL_G,
+                                KIDS_PILL_FILL_B));
+    drawTextAlign(forms[pick], pill.x + pad, cy, chip_font,
+                  (SDL_Color){KIDS_PILL_TEXT_R, KIDS_PILL_TEXT_G, KIDS_PILL_TEXT_B},
                   0, TEXT_LEFT);
 }
 
