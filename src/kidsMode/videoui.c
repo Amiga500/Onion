@@ -438,6 +438,10 @@ static int artwork_index = -1;
 // carousel last moved (+1 RIGHT, -1 LEFT).
 static unsigned artwork_prefetch_tried;
 static int artwork_prefetch_direction = 1;
+// Holding LEFT/RIGHT (artwork_prefetch.h): pictures not in the cache left
+// out until the steps stop; artwork_deferred, the selected one was.
+static bool artwork_scroll_fast;
+static bool artwork_deferred;
 
 // Cached title layout: a game title too long for one line is split into
 // two balanced lines instead (see splitTwoLines below). Recomputed only
@@ -2612,8 +2616,23 @@ static SDL_Surface *prepareArtwork(int index)
 
 static void loadArtwork(void)
 {
+    artwork_deferred = false;
     if (artwork_index == current && artwork != NULL)
         return;
+    if (artwork_scroll_fast && games_count > 0) {
+        // Holding LEFT/RIGHT: only a picture already prepared; the others
+        // once the steps stop (the main loop draws again then)
+        const char *imgpath = games[current].item.imgpath;
+        artwork = imgpath[0] != '\0' ? cachedArtwork(imgpath) : NULL;
+        if (artwork != NULL) {
+            artwork_index = current;
+            artwork_prefetch_tried = 0;
+            return;
+        }
+        artwork_index = -1;
+        artwork_deferred = imgpath[0] != '\0';
+        return;
+    }
     artwork_index = current;
     artwork = NULL;
     artwork_prefetch_tried = 0;
@@ -3115,8 +3134,10 @@ static void renderCarousel(int remaining)
             int tile_h = (int)(g_display.height * 0.50);
             fillRect(cx - tile_w / 2, art_cy - tile_h / 2, tile_w, tile_h,
                      PIN_BOX_COLOR);
-            drawText("?", cx, art_cy, getFontBigValue(),
-                     theme()->hint.color, 0);
+            // "?" is for a game without a picture, not one still to come
+            if (!artwork_deferred)
+                drawText("?", cx, art_cy, getFontBigValue(),
+                         theme()->hint.color, 0);
         }
         else {
         // Missing artwork: use a clean black card. For a file inside a
@@ -4519,12 +4540,14 @@ int main(int argc, char *argv[])
                 case SW_BTN_RIGHT:
                     current = (current + 1) % games_count;
                     artwork_prefetch_direction = 1;
+                    artwork_scroll_fast = carousel_navigation_repeat;
                     rememberSelection();
                     dirty = true;
                     break;
                 case SW_BTN_LEFT:
                     current = (current + games_count - 1) % games_count;
                     artwork_prefetch_direction = -1;
+                    artwork_scroll_fast = carousel_navigation_repeat;
                     rememberSelection();
                     dirty = true;
                     break;
@@ -5180,6 +5203,13 @@ int main(int argc, char *argv[])
                 renderHoldBar(ticks - hold_started);
             flip();
             dirty = false;
+        }
+        // Held LEFT/RIGHT has stopped: draw again with the picture
+        if (artwork_scroll_fast &&
+            artwork_scroll_settled(SDL_GetTicks(), carousel_last_activity)) {
+            artwork_scroll_fast = false;
+            if (active_screen == SCREEN_CAROUSEL && artwork_index != current)
+                dirty = true;
         }
         // Idle on the carousel: prepare the pictures next to the selected one
         if (active_screen == SCREEN_CAROUSEL && !dirty)

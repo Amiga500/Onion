@@ -55,12 +55,24 @@ TEST(small_lists)
     ASSERT_EQ(artwork_prefetch_pick(5, 3, 1, 500, 0, &bit), -1); /* out of range */
 }
 
+/* Holding LEFT/RIGHT: pictures left out until the steps stop for 120 ms
+ * (a repeat comes every 50 ms) */
+TEST(scroll_settles_after_the_steps_stop)
+{
+    ASSERT_FALSE(artwork_scroll_settled(1000, 1000));
+    ASSERT_FALSE(artwork_scroll_settled(1050, 1000)); /* next repeat */
+    ASSERT_FALSE(artwork_scroll_settled(1119, 1000));
+    ASSERT_TRUE(artwork_scroll_settled(1120, 1000));
+    ASSERT_TRUE(artwork_scroll_settled(0x00000060u, 0xFFFFFFE0u)); /* tick wrap */
+}
+
 int main(void)
 {
     RUN_TEST(nothing_while_keys_are_pressed);
     RUN_TEST(ahead_then_behind_then_done);
     RUN_TEST(wraps_around);
     RUN_TEST(small_lists);
+    RUN_TEST(scroll_settles_after_the_steps_stop);
     TEST_REPORT();
     return test_failures;
 }

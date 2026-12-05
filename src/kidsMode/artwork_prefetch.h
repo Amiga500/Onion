@@ -8,6 +8,7 @@
 // more for a poster seen the first time (Veuks asked for a faster Kids
 // Mode). Dependency-free: tested on the PC (test/test_kids_prefetch.c).
 
+#include <stdbool.h>
 #include <stdint.h>
 
 #define ARTWORK_PREFETCH_IDLE_MS 150
@@ -41,6 +42,18 @@ static inline int artwork_prefetch_pick(int current, int count, int direction,
         return behind;
     }
     return -1;
+}
+
+// Holding LEFT/RIGHT (a step every 50 ms) each step waited for its picture
+// to be decoded, so the carousel moved 8-12 items a second instead of 20.
+// While the key repeats, a picture not in the cache is left out (the card
+// without it, at once); it is decoded once no step has come for
+// ARTWORK_SCROLL_SETTLE_MS, the key released or held at an end.
+#define ARTWORK_SCROLL_SETTLE_MS 120
+
+static inline bool artwork_scroll_settled(uint32_t now, uint32_t last_step)
+{
+    return (uint32_t)(now - last_step) >= ARTWORK_SCROLL_SETTLE_MS;
 }
 
 #endif // KIDS_ARTWORK_PREFETCH_H__
