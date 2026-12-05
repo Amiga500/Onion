@@ -8898,6 +8898,24 @@ check "the clean-up from a computer too" sh -c 'sed -n "/^cmd_clean""up() {/,/^}
 check "arm keeps the profile before the picker" line_follows "$KL" "printf '%s\\n' \"\$source_profile\" > \"\$entry_profile_file\"" "if ! pick_start_session; then"
 end
 
+# Tweaks > System > Volume: the volume without the volume buttons (a
+# Mini Plus whose buttons broke, asked on Reddit).
+begin tweaks_volume_without_buttons
+TM="$ROOT/src/tweaks/menus.h"; TA="$ROOT/src/tweaks/actions.h"
+if cc -std=c99 -w -o "$TMP/test_tweaks_volume" "$ROOT/test/test_tweaks_volume.c" 2> /dev/null; then
+    check "test_tweaks_volume passes" sh -c '"$1" > /dev/null' _ "$TMP/test_tweaks_volume"
+else
+    check "test_tweaks_volume builds (volume_item.h)" false
+fi
+check "System has a Volume row" sh -c 'sed -n "/^void menu_system(void \*_)/,/^}/p" "$1" | grep -q "\.label = \"Volume\","' _ "$TM"
+check "it shows the volume now (keymon's)" sh -c 'sed -n "/^void menu_system(void \*_)/,/^}/p" "$1" | grep -q "_tweaks_volume_item->value = tweaks_volumeNow();"' _ "$TM"
+fn=$(sed -n '/^void action_setVolume(void \*pt)/,/^}/p' "$TA")
+check "applied at once" sh -c 'printf "%s\n" "$1" | grep -q "setVolume(tweaks_volumeToApply(volume, settings.mute));"' _ "$fn"
+check "saved at once, keymon told" sh -c 'printf "%s\n" "$1" | grep -q "settings_saveSystemProperty(\"vol\", volume);"' _ "$fn"
+check "Tweaks' exit save does not undo a later volume key" sh -c 'printf "%s\n" "$1" | grep -q "__settings.volume = volume;"' _ "$fn"
+check "the row follows the volume keys" sh -c 'sed -n "/^static bool tweaks_followKeymon/,/^}/p" "$1" | grep -q "_tweaks_volume_item->value = tweaks_volumeNow();"' _ "$TA"
+end
+
 # A dialog without buttons ("Done", "LOADING", "State saved") was a 500 px
 # box with one short word: it is now as wide as its text, 240..500 px
 # (dialog_width.h, test_dialog_width.c). With buttons it stays 500 px.

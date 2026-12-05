@@ -23,6 +23,7 @@
 #include "./diags.h"
 #include "./reset.h"
 #include "./values.h"
+#include "./volume_item.h"
 
 void action_setAppShortcut(void *pt)
 {
@@ -101,6 +102,9 @@ static int tweaks_brightnessNow(void)
     return settings.brightness;
 }
 
+// System > Volume's row (volume_item.h), once the System menu is made
+static ListItem *_tweaks_volume_item = NULL;
+
 // Once a frame (osd_follow.h): a volume or brightness key stops Tweaks'
 // own bar preview at once, and once keymon's bar is gone the whole screen
 // is drawn again (true), over the old preview keymon put back.
@@ -110,6 +114,9 @@ static bool tweaks_followKeymon(uint32_t now)
     switch (osdFollow_update(&follow, tweaks_volumeNow(), tweaks_brightnessNow(), now)) {
     case OSD_FOLLOW_CHANGED:
         osd_hideBar();
+        // the Volume row follows the volume keys
+        if (_tweaks_volume_item != NULL)
+            _tweaks_volume_item->value = tweaks_volumeNow();
         return false;
     case OSD_FOLLOW_REDRAW:
         return true;
@@ -674,6 +681,17 @@ void action_setShowRecents(void *pt)
 void action_setShowExpert(void *pt)
 {
     settings.show_expert = ((ListItem *)pt)->value == 1;
+}
+
+void action_setVolume(void *pt)
+{
+    int volume = tweaks_volumeToApply(((ListItem *)pt)->value, false);
+    settings.volume = volume;
+    setVolume(tweaks_volumeToApply(volume, settings.mute));
+    settings_saveSystemProperty("vol", volume);
+    // Saved: Tweaks' own save at exit takes the file's value again, so a
+    // volume key pressed after this is not undone when Tweaks closes
+    __settings.volume = volume;
 }
 
 void action_setLowBatteryWarnAt(void *pt)

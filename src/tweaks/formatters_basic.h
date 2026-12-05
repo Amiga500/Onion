@@ -32,6 +32,12 @@ static void formatter_markDefault(char *out_label, bool is_default)
         strcat(out_label, " (default)");
 }
 
+// System > Volume (volume_item.h): the volume buttons' step, 0-20
+void formatter_volume(void *pt, char *out_label)
+{
+    sprintf(out_label, "%d", ((ListItem *)pt)->value);
+}
+
 void formatter_timezone(void *pt, char *out_label)
 {
     ListItem *item = (ListItem *)pt;

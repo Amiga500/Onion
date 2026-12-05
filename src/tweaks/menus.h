@@ -180,7 +180,7 @@ void menu_datetime(void *_)
 void menu_system(void *_)
 {
     if (!_menu_system._created) {
-        _menu_system = list_createWithTitle(6, LIST_SMALL, "System");
+        _menu_system = list_createWithTitle(7, LIST_SMALL, "System");
         list_addItemWithInfoNote(&_menu_system,
                                  (ListItem){
                                      .label = "Startup...",
@@ -244,7 +244,20 @@ void menu_system(void *_)
                                      .action = action_setVibration},
                                  "Vibration strength for haptic feedback\n"
                                  "when you press system shortcuts.");
+        _tweaks_volume_item = list_addItemWithInfoNote(&_menu_system,
+                                 (ListItem){
+                                     .label = "Volume",
+                                     .item_type = MULTIVALUE,
+                                     .value_max = TWEAKS_VOLUME_MAX,
+                                     .value_formatter = formatter_volume,
+                                     .value = tweaks_volumeNow(),
+                                     .action = action_setVolume},
+                                 "The sound volume, as the volume buttons\n"
+                                 "set it. For a device whose volume\n"
+                                 "buttons do not work.");
     }
+    if (_tweaks_volume_item != NULL)
+        _tweaks_volume_item->value = tweaks_volumeNow();
     menu_stack[++menu_level] = &_menu_system;
     header_changed = true;
 }
