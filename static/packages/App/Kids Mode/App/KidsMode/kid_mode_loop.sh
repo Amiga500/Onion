@@ -161,6 +161,8 @@ last_artwork_file="$profile_state_dir/last_artwork.txt"
 # selected item for every media folder, not only series.
 folder_selections_dir="$profile_state_dir/series_selections"
 folder_selections_index="$folder_selections_dir/selections.tsv"
+# A tab, for the index above (no printf subshell each time)
+tab_char='	'
 folder_history_file=/tmp/kidsmode_folder_history
 artwork_cache_dir="$profile_state_dir/artwork_cache"
 
@@ -2191,14 +2193,13 @@ video_key() {
     fi
 }
 
-# Remember one carousel selection per media folder. A separate file for each
-# level lets Films, Series, individual shows and deeper folders all reopen on
-# their own last selected item, even after browsing elsewhere or rebooting.
-folder_selection_file() {
-    folder_key="$(video_key "$1")" || return 1
-    printf '%s/%s.txt\n' "$folder_selections_dir" "$folder_key"
-}
-
+# Remember one carousel selection per media folder, so Films, Series,
+# individual shows and deeper folders all reopen on their own last selected
+# item, even after browsing elsewhere or rebooting. One index, read by
+# kidui at start: a line per folder, the latest last. Each call made a file
+# of its own per folder too (mkdir, three subshells, sha256sum and awk) and
+# rewrote the index one append at a time; kidui only reads the index (it
+# makes it from those older files once, when it is missing).
 remember_folder_selection() {
     browse_folder="$1"
     selected_item="$2"
@@ -2210,31 +2211,36 @@ remember_folder_selection() {
             ;;
         *) return 0 ;;
     esac
-    mkdir -p "$folder_selections_dir"
-    folder_state_file="$(folder_selection_file "$browse_folder")" || return 0
-    printf '%s\n' "$selected_item" > "$folder_state_file.tmp" &&
-        mv -f "$folder_state_file.tmp" "$folder_state_file"
+    [ -d "$folder_selections_dir" ] || mkdir -p "$folder_selections_dir"
 
-    # Keep one consolidated index for kidui. Reading this single file is much
-    # faster than opening every hashed selection file after each video exits.
-    tab_char="$(printf '\t')"
     index_tmp="$folder_selections_index.tmp"
-    : > "$index_tmp"
+    index_last=
     if [ -f "$folder_selections_index" ]; then
-        while IFS="$tab_char" read -r indexed_folder indexed_selection; do
-            [ "$indexed_folder" = "$browse_folder" ] ||
-                printf '%s\t%s\n' "$indexed_folder" "$indexed_selection" >> "$index_tmp"
+        while IFS= read -r index_line; do
+            index_last="$index_line"
         done < "$folder_selections_index"
     fi
-    printf '%s\t%s\n' "$browse_folder" "$selected_item" >> "$index_tmp"
-    mv -f "$index_tmp" "$folder_selections_index"
+    # Already the last line: the file would come out the same
+    [ "$index_last" = "$browse_folder$tab_char$selected_item" ] && return 0
+    {
+        if [ -f "$folder_selections_index" ]; then
+            while IFS="$tab_char" read -r indexed_folder indexed_selection; do
+                [ "$indexed_folder" = "$browse_folder" ] ||
+                    printf '%s\t%s\n' "$indexed_folder" "$indexed_selection"
+            done < "$folder_selections_index"
+        fi
+        printf '%s\t%s\n' "$browse_folder" "$selected_item"
+    } > "$index_tmp" && mv -f "$index_tmp" "$folder_selections_index"
 }
 
 last_folder_selection() {
     browse_folder="$1"
-    folder_state_file="$(folder_selection_file "$browse_folder")" || return 0
-    [ -f "$folder_state_file" ] || return 0
-    selected_item="$(sed -n 1p "$folder_state_file")"
+    [ -f "$folder_selections_index" ] || return 0
+    selected_item=
+    while IFS="$tab_char" read -r indexed_folder indexed_selection; do
+        [ "$indexed_folder" = "$browse_folder" ] &&
+            selected_item="$indexed_selection"
+    done < "$folder_selections_index"
     case "$selected_item" in
         "$browse_folder"/*)
             selected_parent="${selected_item%/*}"
@@ -2862,7 +2868,6 @@ cmd_run() {
         # Persist every selection touched during that session once kidui
         # eventually returns to the loop.
         if [ -f "$folder_history_file" ]; then
-            tab_char="$(printf '\t')"
             while IFS="$tab_char" read -r history_folder history_selection; do
                 [ -n "$history_folder" ] && [ -n "$history_selection" ] &&
                     remember_folder_selection "$history_folder" "$history_selection"

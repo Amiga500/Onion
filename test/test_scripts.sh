@@ -3848,6 +3848,45 @@ check "play_video uses it, no jq of its own left" sh -c '
     printf "%s\n" "$fn" | grep -q "^ *load_theme_osd$" && ! printf "%s\n" "$fn" | grep -q "jq "' _ "$KL"
 end
 
+# After kidui, every folder visited had its selection remembered with
+# mkdir, three subshells, sha256sum and awk, a file of its own, and the
+# whole index rewritten one append at a time; kidui only reads the index.
+begin kids_mode_folder_selection_light
+KL="$ROOT/static/packages/App/Kids Mode/App/KidsMode/kid_mode_loop.sh"
+W="$TMP/kfsel"; mkdir -p "$W/bin" "$W/v/Films" "$W/v/Series/Show"
+: > "$W/v/Films/a.mp4"; : > "$W/v/Films/b b.mp4"; : > "$W/v/Series/Show/e1.mp4"
+for t in mkdir sha256sum cksum awk mv; do
+    printf '#!/bin/sh\necho %s >> "%s/calls"\nexec %s "$@"\n' "$t" "$W" "$(command -v $t)" > "$W/bin/$t"
+    chmod +x "$W/bin/$t"
+done
+{ extract_fn "$KL" remember_folder_selection; extract_fn "$KL" last_folder_selection; } > "$W/fns.sh"
+tab=$(printf '\t')
+cat > "$W/run.sh" << EOF
+PATH="$W/bin:\$PATH"
+folder_selections_dir="$W/sel"; folder_selections_index="$W/sel/selections.tsv"
+tab_char="$tab"
+. "$W/fns.sh"
+EOF
+: > "$W/calls"
+sh -c ". '$W/run.sh'; remember_folder_selection '$W/v/Films' '$W/v/Films/a.mp4'; remember_folder_selection '$W/v/Series' '$W/v/Series/Show'; remember_folder_selection '$W/v/Films' '$W/v/Films/b b.mp4'"
+check "the index: one line a folder, the latest last" test "$(cat "$W/sel/selections.tsv")" = "$W/v/Series$tab$W/v/Series/Show
+$W/v/Films$tab$W/v/Films/b b.mp4"
+check "no sha256sum, cksum or awk, mkdir once" sh -c '! grep -q "sha256sum\|cksum\|awk" "$1" && test "$(grep -c mkdir "$1")" -eq 1' _ "$W/calls"
+check "no file of its own per folder" test "$(ls "$W/sel" | wc -l)" -eq 1
+: > "$W/calls"
+sh -c ". '$W/run.sh'; remember_folder_selection '$W/v/Films' '$W/v/Films/b b.mp4'"
+check "the same selection again, already last: not rewritten" test ! -s "$W/calls"
+sh -c ". '$W/run.sh'; remember_folder_selection '$W/v/Films' '$W/v/Other/x.mp4'; remember_folder_selection '$W/v/Films' '$W/v/Films/gone.mp4'"
+check "a selection outside the folder, or gone: ignored" test "$(wc -l < "$W/sel/selections.tsv")" -eq 2
+r=$(sh -c ". '$W/run.sh'; last_folder_selection '$W/v/Films'; last_folder_selection '$W/v/Series'; last_folder_selection '$W/v/None'")
+check "last_folder_selection reads the index" test "$r" = "$W/v/Films/b b.mp4
+$W/v/Series/Show"
+rm "$W/v/Films/b b.mp4"
+r=$(sh -c ". '$W/run.sh'; last_folder_selection '$W/v/Films'")
+check "and leaves out one deleted since" test -z "$r"
+check "the main loop: no tab made with printf" sh -c '! sed -n "/^cmd_run() {/,/^}/p" "$1" | grep -q "tab_char=\"\$(printf"' _ "$KL"
+end
+
 begin kids_mode_theme_osd_one_jq
 KL="$ROOT/static/packages/App/Kids Mode/App/KidsMode/kid_mode_loop.sh"
 extract_fn "$KL" theme_osd_values > "$TMP/osd.sh"
