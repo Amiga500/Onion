@@ -140,7 +140,10 @@ static void card_render(SDL_Surface *screen, const char *title, SDL_Surface *ima
         }
     }
 
-    // The console small and grey, the game large and wrapped
+    // The console small and grey, the game large and wrapped; on the
+    // theme's background: grey and white on a dark one, the theme's list
+    // colours on a light one (white on NanoSwitch, Analogue Blanche, System
+    // 9, GBMini was not there)
     char sub[STR_MAX], name[STR_MAX];
     card_splitMessage(message, sub, sizeof(sub), name, sizeof(name));
     TTF_Font *sub_font = theme_loadFont(theme()->path, theme()->title.font, 17);
@@ -148,15 +151,15 @@ static void card_render(SDL_Surface *screen, const char *title, SDL_Surface *ima
     int x = 324.0 * g_scale, max_w = 296.0 * g_scale;
     int y = 96.0 * g_scale;
     if (sub[0] != '\0') {
-        card_text(screen, sub_font, sub, x, y,
-                  (SDL_Color){UI_GREY_R, UI_GREY_G, UI_GREY_B});
+        card_text(screen, sub_font, sub, x, y, ui_secondary());
         y += 36.0 * g_scale;
     }
     if (name_font != NULL) {
         char lines[CARD_TITLE_LINES][STR_MAX];
         int n = card_wrap(name_font, name, max_w, lines, CARD_TITLE_LINES);
         for (int i = 0; i < n; i++) {
-            card_text(screen, name_font, lines[i], x, y, (SDL_Color){255, 255, 255});
+            card_text(screen, name_font, lines[i], x, y,
+                      ui_darkList() ? (SDL_Color){255, 255, 255} : theme()->list.color);
             y += 36.0 * g_scale;
         }
     }

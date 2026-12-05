@@ -8813,6 +8813,15 @@ check "white on the fixed boxes and the black card" grep -q 'SDL_Color fallback_
 check "the active PIN digit in the accent's text colour" grep -q 'getFontBigValue(), active ? ui_onAccent() : COLOR_WHITE, 0);' "$V"
 end
 
+# Random Game's card wrote the console grey and the game white straight on
+# the theme's background: not there on a light theme (NanoSwitch, Analogue
+# Blanche, System 9, GBMini).
+begin random_game_card_on_any_background
+C="$ROOT/src/infoPanel/card.h"
+check "the console in ui_secondary" grep -q 'card_text(screen, sub_font, sub, x, y, ui_secondary());' "$C"
+check "the name white only on a dark list" grep -q 'ui_darkList() ? (SDL_Color){255, 255, 255} : theme()->list.color);' "$C"
+end
+
 # A dialog without buttons ("Done", "LOADING", "State saved") was a 500 px
 # box with one short word: it is now as wide as its text, 240..500 px
 # (dialog_width.h, test_dialog_width.c). With buttons it stays 500 px.
