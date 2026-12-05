@@ -32,9 +32,23 @@ TEST(text_readable_on_the_fill)
     ASSERT_TRUE(ratio >= 4.5);
 }
 
+/* Left of the battery, with the gap, whatever its width: NanoSwitch's
+ * percentage on the left of the icon made it ~118 px wide at 640x480 */
+TEST(right_edge_left_of_the_battery)
+{
+    int widths[] = {60, 100, 118, 160};
+    for (int i = 0; i < 4; i++) {
+        int battery_left = 596 - widths[i] / 2;
+        ASSERT_EQ(kids_pill_right(596, widths[i], 8), battery_left - 8);
+    }
+    /* the old fixed edge was under a 118 px battery */
+    ASSERT_TRUE(540 > 596 - 118 / 2);
+}
+
 int main(void)
 {
     RUN_TEST(text_readable_on_the_fill);
+    RUN_TEST(right_edge_left_of_the_battery);
     TEST_REPORT();
     return test_failures;
 }

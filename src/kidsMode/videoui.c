@@ -3579,6 +3579,12 @@ static void renderMenu(List *list, int remaining)
         return;
     int pad = (int)(12.0 * g_scale);
     int right = (int)(540.0 * g_scale);
+    SDL_Surface *battery = theme_batterySurface(batteryPercentage());
+    if (battery != NULL) {
+        right = kids_pill_right((int)(596.0 * g_scale), battery->w,
+                                (int)(8.0 * g_scale));
+        SDL_FreeSurface(battery);
+    }
     int room = (int)(170.0 * g_scale) - 2 * pad;
     int pick = nforms - 1, tw = 0, th = 0;
     for (int i = 0; i < nforms; i++) {

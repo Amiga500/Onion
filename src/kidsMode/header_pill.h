@@ -12,4 +12,12 @@
 #define KIDS_PILL_TEXT_G 200
 #define KIDS_PILL_TEXT_B 206
 
+// The pill's right edge: left of the header's battery, whose width depends
+// on the theme (a percentage on the left of the icon, as NanoSwitch has it,
+// made it reach under the pill's old fixed edge at 540 px).
+static inline int kids_pill_right(int battery_center_x, int battery_w, int gap)
+{
+    return battery_center_x - battery_w / 2 - gap;
+}
+
 #endif // KIDS_HEADER_PILL_H__
