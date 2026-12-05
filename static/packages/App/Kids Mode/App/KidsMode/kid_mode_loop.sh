@@ -2367,7 +2367,6 @@ play_video() {
     printf '%s\n' "$start" > "$runtime_pos"
     state_save videos running "$video" "$active_folder"
     rm -f "$menu_exit_marker"
-    ensure_audio_server
     # POWER uses the same genuine Onion suspend path for media and carousel.
     # The Kids Mode keymon has enough PID slots to stop and resume KidsPlay
     # reliably, so playback and its controls cannot continue during sleep.

@@ -3761,6 +3761,15 @@ sh -c ". '$W/run.sh'; restore_keymap_override"
 check "disarmed: the keymap back, the check forgotten" sh -c "jq -e '.ingame_single_press == 1' '$W/keymap.json' > /dev/null && test ! -e '$W/keymap_checked'"
 end
 
+# play_video waited for the audio server twice before KidsPlay (pgrep and
+# a FIFO check each time; nothing between the two uses the audio).
+begin kids_mode_audio_server_once
+KL="$ROOT/static/packages/App/Kids Mode/App/KidsMode/kid_mode_loop.sh"
+fn=$(sed -n '/^play_video() {/,/^}/p' "$KL")
+check "play_video: the audio server checked once" test "$(printf '%s\n' "$fn" | grep -c '^ *ensure_audio_server$')" -eq 1
+check "and before KidsPlay starts" sh -c 'printf "%s\n" "$1" | awk "/^ *ensure_audio_server\$/ { a = NR } /player_preload=/ { p = NR } END { exit !(a && p && a < p) }"' _ "$fn"
+end
+
 begin kids_mode_theme_osd_one_jq
 KL="$ROOT/static/packages/App/Kids Mode/App/KidsMode/kid_mode_loop.sh"
 extract_fn "$KL" theme_osd_values > "$TMP/osd.sh"
