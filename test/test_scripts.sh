@@ -8822,6 +8822,12 @@ check "the console in ui_secondary" grep -q 'card_text(screen, sub_font, sub, x,
 check "the name white only on a dark list" grep -q 'ui_darkList() ? (SDL_Color){255, 255, 255} : theme()->list.color);' "$C"
 end
 
+# A switch turned on, on the selected row: its track was always white, so
+# white on a light selection (Analogue Blanche, NanoSwitch, System 9).
+begin switch_on_the_selection_readable
+check "the track in ui_onSelection when selected" grep -q 'track = selected ? ui_onSelection() : accent;' "$ROOT/src/common/theme/render/unified.h"
+end
+
 # A dialog without buttons ("Done", "LOADING", "State saved") was a 500 px
 # box with one short word: it is now as wide as its text, 240..500 px
 # (dialog_width.h, test_dialog_width.c). With buttons it stays 500 px.

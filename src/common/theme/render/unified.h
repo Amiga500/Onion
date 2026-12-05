@@ -535,7 +535,10 @@ static inline int ui_drawSwitch(SDL_Surface *screen, int x_right, int cy, bool o
     SDL_Color accent = ui_accent();
     SDL_Color track, dot;
     if (on) {
-        track = selected ? (SDL_Color){255, 255, 255} : accent;
+        // on the selection: the track in what stands out on it (white on
+        // Silky RedOnion; it was always white, white on white on Analogue
+        // Blanche's and NanoSwitch's light selections, System 9's lavender)
+        track = selected ? ui_onSelection() : accent;
         dot = selected ? accent : (SDL_Color){255, 255, 255};
     }
     else {
