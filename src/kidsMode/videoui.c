@@ -70,6 +70,7 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
+#include "artwork_prefetch.h"
 #include "artwork_scaler.h"
 #include "duration_probe.h"
 
@@ -432,6 +433,11 @@ static SDL_Surface *arrow_up = NULL;
 static SDL_Surface *arrow_down = NULL;
 static bool vertical_arrows_checked = false;
 static int artwork_index = -1;
+// The pictures next to the selected one, prepared while idle
+// (artwork_prefetch.h): the bits done for this selection, and the way the
+// carousel last moved (+1 RIGHT, -1 LEFT).
+static unsigned artwork_prefetch_tried;
+static int artwork_prefetch_direction = 1;
 
 // Cached title layout: a game title too long for one line is split into
 // two balanced lines instead (see splitTwoLines below). Recomputed only
@@ -2463,27 +2469,23 @@ static void drawVideoDurationOnCard(const char *source, int right_x,
                           theme()->hint.color);
 }
 
-static void loadArtwork(void)
+// The picture of games[index], from the artwork cache or prepared (and
+// cached): the selected one (loadArtwork) or one next to it, while idle.
+static SDL_Surface *prepareArtwork(int index)
 {
-    if (artwork_index == current && artwork != NULL)
-        return;
-    artwork_index = current;
-    artwork = NULL;
-    if (games_count == 0)
-        return;
-
-    const char *imgpath = games[current].item.imgpath;
+    SDL_Surface *prepared = NULL;
+    const char *imgpath = games[index].item.imgpath;
     // The same small LRU now serves both floors. Games previously kept only
     // the latest prepared image, so moving back one item decoded, scaled and
     // rotated it all over again. Twelve display-sized surfaces stay well
     // within the Mini's memory budget and remove that repeated CPU burst.
     if (imgpath[0] != '\0') {
-        artwork = cachedArtwork(imgpath);
-        if (artwork != NULL)
-            return;
+        prepared = cachedArtwork(imgpath);
+        if (prepared != NULL)
+            return prepared;
     }
     if (imgpath[0] == '\0')
-        return;
+        return prepared;
     int target_h = (int)(g_display.height * 0.58);
     int target_w = target_h;
     char thumbnail_path[STR_MAX] = "";
@@ -2504,7 +2506,7 @@ static void loadArtwork(void)
         raw = IMG_Load(imgpath);
     }
     if (raw == NULL)
-        return;
+        return prepared;
 
     // Keep the original Kids Mode artwork behaviour on the GAMES floor:
     // preserve each image's aspect ratio and fit it inside the historical
@@ -2525,19 +2527,19 @@ static void loadArtwork(void)
 #ifdef PLATFORM_MIYOOMINI
         rotate180InPlace(raw);
 #endif
-        artwork = SDL_DisplayFormatAlpha(raw);
-        if (artwork == NULL)
-            artwork = raw;
+        prepared = SDL_DisplayFormatAlpha(raw);
+        if (prepared == NULL)
+            prepared = raw;
         else
             SDL_FreeSurface(raw);
-        storeArtwork(imgpath, artwork);
-        return;
+        storeArtwork(imgpath, prepared);
+        return prepared;
     }
 
     if (thumbnail_ready && raw->w == target_w && raw->h == target_h) {
-        artwork = SDL_DisplayFormatAlpha(raw);
-        if (artwork == NULL)
-            artwork = raw;
+        prepared = SDL_DisplayFormatAlpha(raw);
+        if (prepared == NULL)
+            prepared = raw;
         else
             SDL_FreeSurface(raw);
 #ifdef PLATFORM_MIYOOMINI
@@ -2546,10 +2548,10 @@ static void loadArtwork(void)
          * SDL_SaveBMP writes a 24-bit bitmap; convert it to the 32-bit display
          * format first because rotate180InPlace deliberately ignores other
          * pixel layouts. */
-        rotate180InPlace(artwork);
+        rotate180InPlace(prepared);
 #endif
-        storeArtwork(imgpath, artwork);
-        return;
+        storeArtwork(imgpath, prepared);
+        return prepared;
     }
 
     // ScreenScraper Mix V1 artwork is square once fitted to the historical
@@ -2568,14 +2570,14 @@ static void loadArtwork(void)
     SDL_Surface *scaled = scaleSurface(raw, scaled_w, scaled_h);
     SDL_FreeSurface(raw);
     if (scaled == NULL)
-        return;
+        return prepared;
 
     SDL_Surface *framed = SDL_CreateRGBSurface(
         SDL_SWSURFACE, target_w, target_h, 32, 0x000000ff, 0x0000ff00,
         0x00ff0000, 0xff000000);
     if (framed == NULL) {
         SDL_FreeSurface(scaled);
-        return;
+        return prepared;
     }
     SDL_FillRect(framed, NULL, SDL_MapRGBA(framed->format, 0, 0, 0, 255));
     SDL_Rect image_pos = {(target_w - scaled->w) / 2,
@@ -2599,12 +2601,46 @@ static void loadArtwork(void)
 #ifdef PLATFORM_MIYOOMINI
     rotate180InPlace(framed);
 #endif
-    artwork = SDL_DisplayFormatAlpha(framed);
-    if (artwork == NULL)
-        artwork = framed;
+    prepared = SDL_DisplayFormatAlpha(framed);
+    if (prepared == NULL)
+        prepared = framed;
     else
         SDL_FreeSurface(framed);
-    storeArtwork(imgpath, artwork);
+    storeArtwork(imgpath, prepared);
+    return prepared;
+}
+
+static void loadArtwork(void)
+{
+    if (artwork_index == current && artwork != NULL)
+        return;
+    artwork_index = current;
+    artwork = NULL;
+    artwork_prefetch_tried = 0;
+    if (games_count == 0)
+        return;
+    artwork = prepareArtwork(current);
+}
+
+// One picture next to the selected one, prepared while nothing is pressed
+// (one per loop pass), so the next LEFT/RIGHT finds it in the cache.
+static void prefetchArtwork(uint32_t now)
+{
+    if (artwork_index != current || games_count < 2)
+        return;
+    unsigned bit = 0;
+    int next = artwork_prefetch_pick(current, games_count,
+                                     artwork_prefetch_direction,
+                                     now - carousel_last_activity,
+                                     artwork_prefetch_tried, &bit);
+    if (next < 0)
+        return;
+    artwork_prefetch_tried |= bit;
+    // The selected picture the most recent in the cache: never the one
+    // a new picture takes the place of while it is on screen
+    if (games[current].item.imgpath[0] != '\0')
+        cachedArtwork(games[current].item.imgpath);
+    prepareArtwork(next);
 }
 
 static SDL_Surface *loadCrtFallback(int width, int height)
@@ -4482,11 +4518,13 @@ int main(int argc, char *argv[])
                 switch (changed_key) {
                 case SW_BTN_RIGHT:
                     current = (current + 1) % games_count;
+                    artwork_prefetch_direction = 1;
                     rememberSelection();
                     dirty = true;
                     break;
                 case SW_BTN_LEFT:
                     current = (current + games_count - 1) % games_count;
+                    artwork_prefetch_direction = -1;
                     rememberSelection();
                     dirty = true;
                     break;
@@ -5143,6 +5181,9 @@ int main(int argc, char *argv[])
             flip();
             dirty = false;
         }
+        // Idle on the carousel: prepare the pictures next to the selected one
+        if (active_screen == SCREEN_CAROUSEL && !dirty)
+            prefetchArtwork(SDL_GetTicks());
         // OnionPlus uses an idle frame deadline instead of spinning at full
         // speed. kidui already redraws only when dirty, so a 15 ms input poll
         // keeps controls effectively instantaneous while cutting idle loop
