@@ -80,7 +80,7 @@ static SDL_Surface *_dialog_label(const char *text, SDL_Color color)
     for (; text[n] && n < 63; n++)
         up[n] = (text[n] >= 'a' && text[n] <= 'z') ? text[n] - 32 : text[n];
     up[n] = '\0';
-    return TTF_RenderUTF8_Blended(resource_getFont(HINT), up, color);
+    return TTF_RenderUTF8_Blended(resource_getReadableHintFont(), up, color);
 }
 
 // The next dialog's message wrapped to the window's width (an info note

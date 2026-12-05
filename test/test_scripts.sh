@@ -8725,6 +8725,23 @@ check "an empty list kept when no core matches" grep -q '\[ -f "\$single_ext_cac
 check "after the loop that fills it" sh -c 'grep -A3 "done < \$ext_cache_path" "$1" | grep -q ": > \"\$single_ext_cache_path\""' _ "$ROOT/static/build/.tmp_update/script/game_list_options.sh"
 end
 
+# NanoSwitch's hint font is size 1 (its footer picture has the words):
+# text that must be read in it was gone. Below 12 it is used at 20
+# (readable_hint.h, test_readable_hint.c, resource_getReadableHintFont).
+begin hint_text_readable_with_hidden_hints
+DIALOG_H="$ROOT/src/common/theme/render/dialog.h"
+RES_H="$ROOT/src/common/theme/resources.h"
+if cc -std=c99 -w -o "$TMP/test_readable_hint" "$ROOT/test/test_readable_hint.c" 2> /dev/null; then
+    check "test_readable_hint passes" sh -c '"$1" > /dev/null' _ "$TMP/test_readable_hint"
+else
+    check "test_readable_hint builds (readable_hint.h)" false
+fi
+fn=$(sed -n '/^TTF_Font \*resource_getReadableHintFont(void)/,/^}/p' "$RES_H")
+check "the getter sized by hint_readableSize" sh -c 'printf "%s\n" "$1" | grep -q "hint_readableSize(theme()->hint.size)"' _ "$fn"
+fn=$(sed -n '/^static SDL_Surface \*_dialog_label(const char \*text, SDL_Color color)/,/^}/p' "$DIALOG_H")
+check "dialog buttons: the readable hint font" sh -c 'printf "%s\n" "$1" | grep -q "resource_getReadableHintFont()"' _ "$fn"
+end
+
 # A dialog without buttons ("Done", "LOADING", "State saved") was a 500 px
 # box with one short word: it is now as wide as its text, 240..500 px
 # (dialog_width.h, test_dialog_width.c). With buttons it stays 500 px.

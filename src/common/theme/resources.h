@@ -20,6 +20,7 @@
 #include "./config.h"
 
 #include "./button_x.h"
+#include "./readable_hint.h"
 #include "./resource_ids.h"
 
 typedef struct Theme_Resources {
@@ -389,6 +390,20 @@ TTF_Font *resource_getFont(ThemeFonts request)
     if (resources.fonts[request] == NULL)
         resources.fonts[request] = _loadFont(request);
     return resources.fonts[request];
+}
+
+// The hint font for text that must be read (readable_hint.h): the theme's,
+// or its file at a readable size when the theme made it tiny. Kept until
+// the program ends, as the other fonts.
+TTF_Font *resource_getReadableHintFont(void)
+{
+    static TTF_Font *readable = NULL;
+    int size = hint_readableSize(theme()->hint.size);
+    if (size == 0)
+        return resource_getFont(HINT);
+    if (readable == NULL)
+        readable = theme_loadFont(theme()->path, theme()->hint.font, size);
+    return readable != NULL ? readable : resource_getFont(HINT);
 }
 
 void resource_reloadFont(ThemeFonts request)
