@@ -8740,6 +8740,8 @@ fn=$(sed -n '/^TTF_Font \*resource_getReadableHintFont(void)/,/^}/p' "$RES_H")
 check "the getter sized by hint_readableSize" sh -c 'printf "%s\n" "$1" | grep -q "hint_readableSize(theme()->hint.size)"' _ "$fn"
 fn=$(sed -n '/^static SDL_Surface \*_dialog_label(const char \*text, SDL_Color color)/,/^}/p' "$DIALOG_H")
 check "dialog buttons: the readable hint font" sh -c 'printf "%s\n" "$1" | grep -q "resource_getReadableHintFont()"' _ "$fn"
+fn=$(sed -n '/^static void drawVideoDurationOnCard(const char \*source, int right_x,/,/^}/p' "$ROOT/src/kidsMode/videoui.c")
+check "Kids Mode video lengths: the readable hint font" sh -c 'printf "%s\n" "$1" | grep -q "resource_getReadableHintFont()"' _ "$fn"
 end
 
 # A dialog without buttons ("Done", "LOADING", "State saved") was a 500 px

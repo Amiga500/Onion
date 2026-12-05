@@ -2470,8 +2470,8 @@ static void drawVideoDurationOnCard(const char *source, int right_x,
     else
         snprintf(duration, sizeof(duration), "%d:%02d", seconds / 60,
                  seconds % 60);
-    drawOutlinedTextRight(duration, right_x, bottom_y, resource_getFont(HINT),
-                          theme()->hint.color);
+    drawOutlinedTextRight(duration, right_x, bottom_y,
+                          resource_getReadableHintFont(), theme()->hint.color);
 }
 
 // The picture of games[index], from the artwork cache or prepared (and
