@@ -48,6 +48,7 @@ TESTS += test_keymon_crash_restart
 TESTS += test_theme_settings_icons
 # keymon functions cut from the real sources, run with stand-ins
 TESTS += test_keymon_actions
+TESTS += test_menu_double_press
 # The hash naming the GameSwitcher pictures is upstream's
 TESTS += test_hash_equiv
 # Review fix: stopping the OSD thread
@@ -1226,6 +1227,20 @@ $(BUILD_DIR)/keymon_actions_fns.c: ../src/keymon/menuButtonAction.h ../src/keymo
 $(BUILD_DIR)/test_keymon_actions: test_keymon_actions.c onion_test.h $(BUILD_DIR)/keymon_actions_fns.c
 	@mkdir -p $(BUILD_DIR)
 	$(CC) $(CFLAGS) -DKEYMON_FNS='"$(abspath $(BUILD_DIR))/keymon_actions_fns.c"' -o $@ test_keymon_actions.c $(LDFLAGS)
+
+test_menu_double_press: $(BUILD_DIR)/test_menu_double_press
+	@echo ""
+	@$(BUILD_DIR)/test_menu_double_press
+
+# keymon's MENU decision, cut from the real source.
+$(BUILD_DIR)/menu_double_press_fns.c: ../src/keymon/menuButtonAction.h
+	@mkdir -p $(BUILD_DIR)
+	sed -n '/^static SystemState menu_pressed_state/,/^static bool menu_ignore_next/p' ../src/keymon/menuButtonAction.h > $@
+	sed -n '/^bool menuButtonAction(/,/^}/p' ../src/keymon/menuButtonAction.h >> $@
+
+$(BUILD_DIR)/test_menu_double_press: test_menu_double_press.c onion_test.h $(BUILD_DIR)/menu_double_press_fns.c ../src/common/system/state_decide.h
+	@mkdir -p $(BUILD_DIR)
+	$(CC) $(CFLAGS) -DMENU_FNS='"$(abspath $(BUILD_DIR))/menu_double_press_fns.c"' -o $@ test_menu_double_press.c $(LDFLAGS)
 
 test_hash_equiv: $(BUILD_DIR)/test_hash_equiv
 	@echo ""

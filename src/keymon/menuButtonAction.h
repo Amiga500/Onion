@@ -463,7 +463,11 @@ bool menuButtonAction(uint32_t val, bool comboKey)
         menu_pressed_state = system_state;
     }
     else if (val == REPEAT) {
-        if (getMilliseconds() - menu_last_pressed >= menu_long_press_timeout) {
+        // The repeats of a double press's second press, held: the clock
+        // still counts from the first press, and the long press ran after
+        // the double one (in a game: quick switch, then save and exit).
+        if (!menu_ignore_next &&
+            getMilliseconds() - menu_last_pressed >= menu_long_press_timeout) {
             print_debug("LONG-PRESS");
             keyinput_enable();
             menuButtonEvent_longPress();
