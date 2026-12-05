@@ -10112,6 +10112,7 @@ begin search_selection_even_margins
 IF="$ROOT/third-party/SearchFilter/src/kbinput/inputfield.hpp"
 check "the letters' rows are measured" grep -q 'textInkRows(text_surface, &ink_top, &ink_bottom);' "$IF"
 check "pad above them" grep -q 'selrect.y = text_y + ink_top - pad;' "$IF"
+check "the letters centred by the capitals' band, not the font's box" grep -q 'int text_y = fieldTextTop(display->fonts.display, inner_rect.getCenterY(), text_surface->h);' "$IF"
 check "and the same pad under them" grep -q 'selrect.h = ink_bottom - ink_top + 1 + 2 \* pad;' "$IF"
 check "8 px left and right of the letters" sh -c "grep -q 'ink_left - srcrect.x - 8;' '$IF' && grep -q 'ink_right - srcrect.x + 1 + 8;' '$IF'"
 check "rounded and smooth, as the menus' selection" grep -q 'fillRoundRectSmooth(selrect, 10, display->COLOR_SELECTED);' "$IF"
