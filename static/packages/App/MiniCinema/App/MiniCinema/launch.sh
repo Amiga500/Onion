@@ -448,6 +448,11 @@ delete_browser_folder() (
     target_real=$(CDPATH= cd -- "$target" && pwd -P) || exit 1
     case "$target_real" in "$root_real"/*) ;; *) exit 1 ;; esac
     [ "$target_real" != "$root_real" ] || exit 1
+    # The browser hides Imgs (the previews): a folder whose videos are all
+    # deleted showed empty, yet kept an empty Imgs and could not be removed.
+    if [ -d "$target/Imgs" ] && [ ! -L "$target/Imgs" ]; then
+        rmdir -- "$target/Imgs" 2>/dev/null || :
+    fi
     rmdir -- "$target" || exit 1
     if [ -f "$DELETE_NEXT_FILE" ]; then
         cat "$DELETE_NEXT_FILE" > "$APP/data/.browser-selection.txt" || :

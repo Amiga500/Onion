@@ -3716,6 +3716,21 @@ check "the video call converts with bilinear" sh -c "grep -A2 '\"\$kidsplay\" -h
 check "as MiniCinema's default" grep -q '^    scaler=bilinear$' "$ROOT/static/packages/App/MiniCinema/App/MiniCinema/launch.sh"
 end
 
+begin minicinema_deletes_a_folder_left_with_an_empty_imgs
+# The browser hides Imgs: a folder whose videos were all deleted looked
+# empty, but its empty Imgs made "Delete folder" fail. A non-empty Imgs or
+# a link named Imgs still keeps the folder.
+ML="$ROOT/static/packages/App/MiniCinema/App/MiniCinema/launch.sh"
+sed -n '/^delete_browser_folder() (/,/^)/p' "$ML" > "$TMP/fn.sh"
+MEDIA="$TMP/Videos"; APP="$TMP/app"; DELETE_NEXT_FILE="$TMP/none"
+mkdir -p "$MEDIA/Show/Imgs" "$MEDIA/Kept/Imgs" "$MEDIA/Link" "$TMP/elsewhere" "$APP/data"
+: > "$MEDIA/Kept/Imgs/a.png"
+ln -s "$TMP/elsewhere" "$MEDIA/Link/Imgs" 2> /dev/null || : > "$MEDIA/Link/Imgs"
+check "a folder with only an empty Imgs is deleted" sh -c ". '$TMP/fn.sh'; MEDIA='$MEDIA' APP='$APP' DELETE_NEXT_FILE='$DELETE_NEXT_FILE'; delete_browser_folder '$MEDIA/Show' && test ! -e '$MEDIA/Show'"
+check "a preview still in Imgs keeps it" sh -c ". '$TMP/fn.sh'; MEDIA='$MEDIA' APP='$APP' DELETE_NEXT_FILE='$DELETE_NEXT_FILE'; ! delete_browser_folder '$MEDIA/Kept' 2> /dev/null && test -f '$MEDIA/Kept/Imgs/a.png'"
+check "an Imgs link is not followed" sh -c ". '$TMP/fn.sh'; MEDIA='$MEDIA' APP='$APP' DELETE_NEXT_FILE='$DELETE_NEXT_FILE'; ! delete_browser_folder '$MEDIA/Link' 2> /dev/null && test -d '$TMP/elsewhere' && test -d '$MEDIA/Link'"
+end
+
 begin quick_guide_shortcut_pages
 # Guilhermecmt's Controls Guide (PR #356) in the Quick Guide: its pages in
 # place of the old Shortcuts page (MENU+L1 rewind, off in retroarch.cfg),
