@@ -71,6 +71,7 @@
 #include <unistd.h>
 
 #include "artwork_scaler.h"
+#include "duration_probe.h"
 
 #include "components/JsonGameEntry.h"
 #include "components/list.h"
@@ -414,8 +415,16 @@ typedef struct {
 static VideoArtworkCacheEntry video_artwork_cache[VIDEO_ARTWORK_CACHE_SIZE];
 static unsigned long video_artwork_cache_age;
 static bool thumbnail_cache_dir_ready;
-static char duration_probe_path[STR_MAX] = "";
-static uint32_t duration_probe_last_poll;
+// Video durations (duration_probe.h): the one probe running, the video
+// waiting for one, and the last duration read (the card is drawn on every
+// frame: no file read each time).
+static pid_t duration_probe_pid;
+static char duration_probe_cache[STR_MAX];
+static char duration_wanted_source[STR_MAX];
+static char duration_wanted_cache[STR_MAX];
+static uint32_t duration_wanted_since;
+static char duration_known_source[STR_MAX];
+static int duration_known_seconds = DURATION_NONE;
 static SDL_Surface *crt_fallback = NULL;
 static SDL_Surface *screen_reflection = NULL;
 static bool screen_reflection_checked = false;
@@ -2318,33 +2327,30 @@ static bool videoDurationCachePath(const char *source, char *cache,
     return written >= 0 && written < (int)cache_size;
 }
 
-static int readCachedVideoDuration(const char *source)
+// The cached duration: seconds, DURATION_FAILED, or DURATION_NONE (no file)
+static int readCachedVideoDuration(const char *cache)
 {
-    char cache[STR_MAX];
-    if (!videoDurationCachePath(source, cache, sizeof(cache)))
-        return -1;
+    char text[32] = "";
     FILE *fp = fopen(cache, "r");
     if (fp == NULL)
-        return -1;
-    int seconds = -1;
-    if (fscanf(fp, "%d", &seconds) != 1 || seconds < 0)
-        seconds = -1;
+        return DURATION_NONE;
+    if (fgets(text, sizeof(text), fp) == NULL)
+        text[0] = '\0';
     fclose(fp);
-    return seconds;
+    return duration_parse(text);
 }
 
-static void startVideoDurationProbe(const char *source)
+// Started only by serviceVideoDurationProbe: one at a time. KidsPlay prints
+// into "<cache>.part"; the cache itself is written once it has ended.
+static void startVideoDurationProbe(const char *source, const char *cache)
 {
-    char cache[STR_MAX];
-    if (!videoDurationCachePath(source, cache, sizeof(cache)) ||
-        strcmp(duration_probe_path, cache) == 0)
-        return;
-
+    char part[STR_MAX + 8];
+    snprintf(part, sizeof(part), "%s.part", cache);
     pid_t pid = fork();
     if (pid < 0)
         return;
     if (pid == 0) {
-        int output = open(cache, O_WRONLY | O_CREAT | O_TRUNC, 0666);
+        int output = open(part, O_WRONLY | O_CREAT | O_TRUNC, 0666);
         int nullout = open("/dev/null", O_WRONLY);
         if (output < 0)
             _exit(127);
@@ -2360,18 +2366,67 @@ static void startVideoDurationProbe(const char *source)
               (char *)NULL);
         _exit(127);
     }
-    snprintf(duration_probe_path, sizeof(duration_probe_path), "%s", cache);
-    duration_probe_last_poll = SDL_GetTicks();
+    duration_probe_pid = pid;
+    snprintf(duration_probe_cache, sizeof(duration_probe_cache), "%s", cache);
+}
+
+// From the main loop: the probe that has ended written to its cache (its
+// seconds, or "x"), and the waiting video's probe started once none runs.
+// True when a duration was written (the card can show it).
+static bool serviceVideoDurationProbe(uint32_t now)
+{
+    bool written = false;
+    // SIGCHLD is ignored: an ended child is gone at once
+    if (duration_probe_pid > 0 && kill(duration_probe_pid, 0) != 0) {
+        char part[STR_MAX + 8], printed[32] = "", text[16];
+        snprintf(part, sizeof(part), "%s.part", duration_probe_cache);
+        FILE *fp = fopen(part, "r");
+        if (fp != NULL) {
+            if (fgets(printed, sizeof(printed), fp) == NULL)
+                printed[0] = '\0';
+            fclose(fp);
+        }
+        duration_finish(printed, text, sizeof(text));
+        fp = fopen(duration_probe_cache, "w");
+        if (fp != NULL) {
+            fputs(text, fp);
+            fclose(fp);
+        }
+        unlink(part);
+        duration_probe_pid = 0;
+        duration_probe_cache[0] = '\0';
+        written = true;
+    }
+    if (duration_should_start(duration_probe_pid > 0, duration_wanted_source[0] != '\0',
+                              duration_wanted_since, now)) {
+        startVideoDurationProbe(duration_wanted_source, duration_wanted_cache);
+        duration_wanted_source[0] = '\0';
+        duration_wanted_cache[0] = '\0';
+    }
+    return written;
 }
 
 static int videoDurationSeconds(const char *source)
 {
-    int seconds = readCachedVideoDuration(source);
-    if (seconds >= 0) {
-        duration_probe_path[0] = '\0';
-        return seconds;
+    if (duration_known_source[0] != '\0' && strcmp(duration_known_source, source) == 0)
+        return duration_known_seconds >= 0 ? duration_known_seconds : -1;
+    char cache[STR_MAX];
+    if (!videoDurationCachePath(source, cache, sizeof(cache)))
+        return -1;
+    int seconds = readCachedVideoDuration(cache);
+    if (seconds != DURATION_NONE) {
+        snprintf(duration_known_source, sizeof(duration_known_source), "%s", source);
+        duration_known_seconds = seconds;
+        return seconds >= 0 ? seconds : -1;
     }
-    startVideoDurationProbe(source);
+    // Not probed yet: this video waits for its probe (a new selection
+    // starts the wait again; the one running is left to finish)
+    if (strcmp(duration_wanted_cache, cache) != 0 &&
+        strcmp(duration_probe_cache, cache) != 0) {
+        snprintf(duration_wanted_source, sizeof(duration_wanted_source), "%s", source);
+        snprintf(duration_wanted_cache, sizeof(duration_wanted_cache), "%s", cache);
+        duration_wanted_since = SDL_GetTicks();
+    }
     return -1;
 }
 
@@ -4971,14 +5026,10 @@ int main(int argc, char *argv[])
                 dirty = true;
         }
 
-        // A duration probe is a one-shot child process. Poll its tiny cache
-        // file a few times per second so the duration appears on the card as
-        // soon as it is known, without forcing continuous carousel redraws.
-        if (active_screen == SCREEN_CAROUSEL && duration_probe_path[0] != '\0' &&
-            ticks - duration_probe_last_poll >= 250) {
-            duration_probe_last_poll = ticks;
+        // Video durations: one probe at a time, for a video kept selected
+        // (duration_probe.h); the card is redrawn once it is known.
+        if (serviceVideoDurationProbe(ticks) && active_screen == SCREEN_CAROUSEL)
             dirty = true;
-        }
 
         // Parent screens run in their own kidui process. Keep observing the
         // shared timer there as well, otherwise entering the menu just before

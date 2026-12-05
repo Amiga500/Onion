@@ -53,6 +53,8 @@ TESTS += test_menu_double_press
 TESTS += test_hash_equiv
 # Review fix: stopping the OSD thread
 TESTS += test_osd_stop
+# Kids Mode: video duration probes, one at a time
+TESTS += test_kids_duration
 
 BINARIES := $(addprefix $(BUILD_DIR)/, $(TESTS))
 
@@ -997,6 +999,14 @@ test_low_battery: $(BUILD_DIR)/test_low_battery
 $(BUILD_DIR)/test_low_battery: test_low_battery.c onion_test.h ../src/keymon/low_battery.h ../src/common/system/state_decide.h
 	@mkdir -p $(BUILD_DIR)
 	$(CC) $(CFLAGS) -o $@ test_low_battery.c $(LDFLAGS)
+
+test_kids_duration: $(BUILD_DIR)/test_kids_duration
+	@echo ""
+	@$(BUILD_DIR)/test_kids_duration
+
+$(BUILD_DIR)/test_kids_duration: test_kids_duration.c onion_test.h ../src/kidsMode/duration_probe.h
+	@mkdir -p $(BUILD_DIR)
+	$(CC) $(CFLAGS) -o $@ test_kids_duration.c $(LDFLAGS)
 
 test_kp_overlay: $(BUILD_DIR)/test_kp_overlay
 	@echo ""
