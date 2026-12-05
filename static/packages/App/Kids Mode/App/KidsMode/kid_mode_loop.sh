@@ -89,6 +89,11 @@ keymapnone="$backupdir/keymap-was-absent"
 # Set once the keymap is known to be Kids Mode's, until disarmed or the
 # next boot: runtime.sh starts this script again after every game.
 keymap_checked=/tmp/kidsmode_keymap_checked
+# The theme's folder and OSD values for KidsPlay (load_theme_osd), kept
+# until disarmed, a profile switch, or a change to the files they come from.
+theme_osd_cache=/tmp/kidsmode_theme_osd
+onion_system_json=/mnt/SDCARD/system.json
+profile_theme_dir=/mnt/SDCARD/Saves/CurrentProfile/theme
 blfscript=/mnt/SDCARD/.tmp_update/script/blue_light.sh
 blfbackup="$backupdir/blue_light.sh.backup"
 current_profile=/mnt/SDCARD/Saves/CurrentProfile
@@ -1671,6 +1676,8 @@ switch_kids_profile() {
     fi
 
     log "Switching Kids Mode profile: $source_profile -> $target_profile"
+    # The other profile has its own theme
+    rm -f "$theme_osd_cache"
     # The Kids Mode key monitor persists the final brightness value after a
     # short debounce. Reapply that single global Onion value before replacing
     # profile directories so neither a temporary dim/off state nor an old PWM
@@ -2070,7 +2077,7 @@ run_kidui() {
 
 disarm() {
     rm -f "$flagfile" "$kidsmode_active_flag" "$checkoff_dst" \
-        /tmp/kidsmode_ra_lock_checked "$keymap_checked"
+        /tmp/kidsmode_ra_lock_checked "$keymap_checked" "$theme_osd_cache"
     rm -f /tmp/kidsmode_carousel_dimmed /tmp/kidsmode_media_dimmed \
         /tmp/kidsmode_media_playing "$timesup_since_file" \
         "$timesup_resume_file" "$timesup_resume_file.tmp" \
@@ -2109,7 +2116,8 @@ cmd_cleanup() {
     [ -f "$flagfile" ] && return 0
     log "${1:-Kids Mode flag gone (deleted from a computer): restoring Onion.}"
     rm -f "$kidsmode_active_flag" "$checkoff_dst" \
-        /tmp/kidsmode_ra_lock_checked "$keymap_checked" "$timesup_since_file" \
+        /tmp/kidsmode_ra_lock_checked "$keymap_checked" "$theme_osd_cache" \
+        "$timesup_since_file" \
         "$timesup_resume_file" "$timesup_resume_file.tmp"
     restore_ra_lock
     restore_gambatte_remap_lock
@@ -2339,6 +2347,42 @@ theme_osd_values() {
         | map(tostring) | join("\u001f")' "$@" 2> /dev/null
 }
 
+# Sets theme_path (the active theme's folder) and osd_values (from
+# theme_osd_values; empty without a readable config). Each video start read
+# them again, two jq runs (about 0.2 s), though the theme does not change
+# while armed: kept in /tmp, read again when system.json, the theme's or the
+# profile's config.json or currentTheme is newer than the copy.
+load_theme_osd() {
+    if [ -f "$theme_osd_cache" ] &&
+        [ ! "$onion_system_json" -nt "$theme_osd_cache" ] &&
+        [ ! "$profile_theme_dir/config.json" -nt "$theme_osd_cache" ] &&
+        [ ! "$profile_theme_dir/currentTheme" -nt "$theme_osd_cache" ]; then
+        theme_path=
+        osd_values=
+        { IFS= read -r theme_path; IFS= read -r osd_values; } < "$theme_osd_cache"
+        if [ -d "$theme_path" ] &&
+            [ ! "${theme_path%/}/config.json" -nt "$theme_osd_cache" ]; then
+            return 0
+        fi
+    fi
+    theme_path="$(jq -r '.theme // empty' "$onion_system_json" \
+        2> /dev/null)"
+    if [ ! -d "$theme_path" ] &&
+       [ -r "$profile_theme_dir/currentTheme" ]; then
+        IFS= read -r theme_path < \
+            "$profile_theme_dir/currentTheme"
+    fi
+    [ "$theme_path" = "./" ] && theme_path="/mnt/SDCARD/miyoo/app/"
+    [ -d "$theme_path" ] || theme_path="/mnt/SDCARD/miyoo/app/"
+    osd_values=
+    if [ -r "${theme_path%/}/config.json" ]; then
+        osd_values="$(theme_osd_values "${theme_path%/}/config.json" \
+            "$profile_theme_dir/config.json")"
+    fi
+    printf '%s\n%s\n' "$theme_path" "$osd_values" > "$theme_osd_cache.tmp" &&
+        mv -f "$theme_osd_cache.tmp" "$theme_osd_cache"
+}
+
 play_video() {
     video="$1" fresh="$2" artwork_file="$3"
     [ -f "$video" ] || return 1
@@ -2403,15 +2447,7 @@ play_video() {
     battery_text_align=left
     battery_offset_x=0
     battery_offset_y=0
-    theme_path="$(jq -r '.theme // empty' /mnt/SDCARD/system.json \
-        2> /dev/null)"
-    if [ ! -d "$theme_path" ] &&
-       [ -r /mnt/SDCARD/Saves/CurrentProfile/theme/currentTheme ]; then
-        IFS= read -r theme_path < \
-            /mnt/SDCARD/Saves/CurrentProfile/theme/currentTheme
-    fi
-    [ "$theme_path" = "./" ] && theme_path="/mnt/SDCARD/miyoo/app/"
-    [ -d "$theme_path" ] || theme_path="/mnt/SDCARD/miyoo/app/"
+    load_theme_osd
     # The theme's button colour for the progress bar, as kidui worked it out
     # from the theme's A button (RRGGBB): the carousel's marks and the bar
     # match. KidsPlay keeps its violet without it.
@@ -2441,8 +2477,6 @@ play_video() {
         theme_font_size=
         theme_timer_font=
         theme_timer_font_size=
-        osd_values="$(theme_osd_values "$theme_config" \
-            /mnt/SDCARD/Saves/CurrentProfile/theme/config.json)"
         if [ -n "$osd_values" ]; then
             IFS="$(printf '\037')" read -r theme_font theme_font_size \
                 theme_timer_font theme_timer_font_size battery_fixed \

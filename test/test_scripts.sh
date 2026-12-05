@@ -3802,6 +3802,52 @@ sh -c ". '$W/run.sh'; load_state_cache; state_save \"\" \"\" \"\" \"\""
 check "a broken state file: rewritten" jq -e '.version == 2' "$W/state.json"
 end
 
+# Every video start read the theme again: a jq for system.json's theme and
+# one for its OSD values, though the theme does not change while armed.
+begin kids_mode_theme_osd_kept_in_tmp
+KL="$ROOT/static/packages/App/Kids Mode/App/KidsMode/kid_mode_loop.sh"
+W="$TMP/kthemec"; mkdir -p "$W/bin" "$W/theme" "$W/prof"
+printf '#!/bin/sh\necho jq >> "%s/calls"\nexec %s "$@"\n' "$W" "$(command -v jq)" > "$W/bin/jq"
+chmod +x "$W/bin/jq"
+{ extract_fn "$KL" theme_osd_values; extract_fn "$KL" load_theme_osd; } > "$W/fns.sh"
+cat > "$W/run.sh" << EOF
+PATH="$W/bin:\$PATH"
+theme_osd_cache="$W/cache"; onion_system_json="$W/system.json"; profile_theme_dir="$W/prof"
+. "$W/fns.sh"
+EOF
+printf '{"theme": "%s/theme/"}\n' "$W" > "$W/system.json"
+printf '{"batteryPercentage": {"font": "b.ttf", "size": 20}}\n' > "$W/theme/config.json"
+touch -d '-1 hour' "$W/system.json" "$W/theme/config.json"
+show='load_theme_osd; printf "%s|%s\n" "$theme_path" "$osd_values" | tr "\037" ,'
+: > "$W/calls"
+a=$(sh -c ". '$W/run.sh'; $show")
+check "first video: the theme read (two jq)" test "$(grep -c jq "$W/calls")" -eq 2
+check "its folder and values" sh -c 'case "$1" in "$2/theme/|b.ttf,20,"*) ;; *) exit 1 ;; esac' _ "$a" "$W"
+: > "$W/calls"
+b=$(sh -c ". '$W/run.sh'; $show")
+check "next video: no jq, the same values" sh -c 'test "$(grep -c jq "$1/calls")" -eq 0 && test "$2" = "$3"' _ "$W" "$a" "$b"
+printf '{"batteryPercentage": {"font": "c.ttf", "size": 22}}\n' > "$W/theme/config.json"
+touch -d '+1 hour' "$W/theme/config.json"
+c=$(sh -c ". '$W/run.sh'; $show")
+check "the theme's config changed: read again" sh -c 'case "$1" in *"|c.ttf,22,"*) ;; *) exit 1 ;; esac' _ "$c"
+printf '{"batteryPercentage": {"size": 30}}\n' > "$W/prof/config.json"
+touch -d '+2 hour' "$W/prof/config.json"
+c=$(sh -c ". '$W/run.sh'; $show")
+check "the profile's config changed: read again" sh -c 'case "$1" in *"|c.ttf,30,"*) ;; *) exit 1 ;; esac' _ "$c"
+mkdir -p "$W/theme2"
+printf '{"theme": "%s/theme2/"}\n' "$W" > "$W/system.json"
+touch -d '+3 hour' "$W/system.json"
+c=$(sh -c ". '$W/run.sh'; $show")
+check "another theme in system.json: read again, no config there" test "$c" = "$W/theme2/|"
+check "dropped when disarmed, at a clean-up and a profile switch" sh -c '
+    for f in disarm cmd_cleanup switch_kids_profile; do
+        sed -n "/^$f() {/,/^}/p" "$1" | grep -q "theme_osd_cache" || exit 1
+    done' _ "$KL"
+check "play_video uses it, no jq of its own left" sh -c '
+    fn=$(sed -n "/^play_video() {/,/^}/p" "$1")
+    printf "%s\n" "$fn" | grep -q "^ *load_theme_osd$" && ! printf "%s\n" "$fn" | grep -q "jq "' _ "$KL"
+end
+
 begin kids_mode_theme_osd_one_jq
 KL="$ROOT/static/packages/App/Kids Mode/App/KidsMode/kid_mode_loop.sh"
 extract_fn "$KL" theme_osd_values > "$TMP/osd.sh"
@@ -3819,7 +3865,7 @@ v=$(sh -c ". '$TMP/osd.sh'; theme_osd_values '$T/hint.json' ''")
 check "fallbacks: hint font for both, 24, false, left, 0" test "$v" = "only-hint.ttf${us}24${us}only-hint.ttf${us}24${us}false${us}left${us}0${us}0"
 v=$(sh -c ". '$TMP/osd.sh'; theme_osd_values '$T/bad.json' ''")
 check "a broken config: nothing (the defaults stay)" test -z "$v"
-check "play_video: one jq of its own (system.json), the theme in one call" sh -c "f=\$(sed -n '/^play_video() {/,/^}/p' '$KL'); test \"\$(echo \"\$f\" | grep -c 'jq ')\" = 1 && test \"\$(echo \"\$f\" | grep -c 'theme_osd_values ')\" = 1"
+check "load_theme_osd (play_video): one jq of its own (system.json), the theme in one call" sh -c "f=\$(sed -n '/^load_theme_osd() {/,/^}/p' '$KL'); test \"\$(echo \"\$f\" | grep -c 'jq ')\" = 1 && test \"\$(echo \"\$f\" | grep -c 'theme_osd_values ')\" = 1"
 end
 
 begin kids_mode_video_scaled_with_bilinear
