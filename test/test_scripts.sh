@@ -3770,6 +3770,38 @@ check "play_video: the audio server checked once" test "$(printf '%s\n' "$fn" | 
 check "and before KidsPlay starts" sh -c 'printf "%s\n" "$1" | awk "/^ *ensure_audio_server\$/ { a = NR } /player_preload=/ { p = NR } END { exit !(a && p && a < p) }"' _ "$fn"
 end
 
+# After every kidui run and at every start the launcher rewrote state.json
+# with a jq run, almost always with what was already in it.
+begin kids_mode_state_save_only_when_changed
+KL="$ROOT/static/packages/App/Kids Mode/App/KidsMode/kid_mode_loop.sh"
+W="$TMP/kstate"; mkdir -p "$W/bin" "$W/backup" "$W/pos" "$W/videos/Imgs"
+printf '#!/bin/sh\necho jq >> "%s/calls"\nexec %s "$@"\n' "$W" "$(command -v jq)" > "$W/bin/jq"
+chmod +x "$W/bin/jq"
+{ extract_fn "$KL" load_state_cache; extract_fn "$KL" state_save; } > "$W/fns.sh"
+cat > "$W/run.sh" << EOF
+PATH="$W/bin:\$PATH"
+statefile="$W/state.json"; backupdir="$W/backup"; positions="$W/pos"; videosdir="$W/videos"
+. "$W/fns.sh"
+EOF
+: > "$W/calls"
+sh -c ". '$W/run.sh'; state_save games carousel \"/v/a b's.mp4\" /v; state_save games carousel \"/v/a b's.mp4\" /v"
+check "a first save written, the same again not" test "$(grep -c jq "$W/calls")" -eq 1
+check "with its values" jq -e '.version == 2 and .active_floor == "games" and .last_video == "/v/a b'"'"'s.mp4"' "$W/state.json"
+: > "$W/calls"
+sh -c ". '$W/run.sh'; load_state_cache; state_save games carousel \"/v/a b's.mp4\" /v; state_save games running \"/v/a b's.mp4\" /v"
+check "after loading: unchanged skipped, a change written" test "$(grep -c jq "$W/calls")" -eq 2
+check "running on disk" jq -e '.active_mode == "running"' "$W/state.json"
+rm -f "$W/state.json"
+sh -c ". '$W/run.sh'; state_save games running \"/v/a b's.mp4\" /v; rm -f '$W/state.json'; state_save games running \"/v/a b's.mp4\" /v"
+check "a state file gone: written again" test -f "$W/state.json"
+rmdir "$W/videos/Imgs"
+sh -c ". '$W/run.sh'; load_state_cache; state_save games running \"/v/a b's.mp4\" /v"
+check "its folders still made when missing" test -d "$W/videos/Imgs"
+printf '{ broken\n' > "$W/state.json"
+sh -c ". '$W/run.sh'; load_state_cache; state_save \"\" \"\" \"\" \"\""
+check "a broken state file: rewritten" jq -e '.version == 2' "$W/state.json"
+end
+
 begin kids_mode_theme_osd_one_jq
 KL="$ROOT/static/packages/App/Kids Mode/App/KidsMode/kid_mode_loop.sh"
 extract_fn "$KL" theme_osd_values > "$TMP/osd.sh"

@@ -2128,7 +2128,12 @@ cmd_cleanup() {
 
 # ------------------------------ main loop ----------------------------------
 
+# What state.json holds, as state_save compares it: set when it is read and
+# when it is written (a profile switch re-executes the script).
+state_saved=
+
 load_state_cache() {
+    state_saved=
     state_dump="$(jq -r '
         (.active_floor // ""),
         (.active_mode // ""),
@@ -2143,15 +2148,31 @@ load_state_cache() {
     } <<EOF
 $state_dump
 EOF
+    [ -n "$state_dump" ] &&
+        state_saved="$active_floor
+$initial_mode
+$last_video
+$active_folder"
 }
 
+# Written only when it changes: after every kidui run and at every start it
+# was rewritten (a jq run and an SD write) with what was already in it.
 state_save() {
     state_floor="$1" state_mode="$2" state_video="$3" state_folder="$4"
+    state_new="$1
+$2
+$3
+$4"
+    if [ "$state_new" = "$state_saved" ] && [ -f "$statefile" ] &&
+        [ -d "$positions" ] && [ -d "$videosdir/Imgs" ]; then
+        return 0
+    fi
     mkdir -p "$backupdir" "$positions" "$videosdir/Imgs"
     jq -n --arg floor "$state_floor" --arg mode "$state_mode" \
         --arg video "$state_video" --arg folder "$state_folder" \
         '{version:2,active_floor:$floor,active_mode:$mode,last_video:$video,active_folder:$folder}' \
-        > "$statefile.tmp" && mv -f "$statefile.tmp" "$statefile"
+        > "$statefile.tmp" && mv -f "$statefile.tmp" "$statefile" &&
+        state_saved="$state_new"
 }
 
 video_key() {
