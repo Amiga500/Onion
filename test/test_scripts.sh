@@ -7102,6 +7102,33 @@ check "the card, A PLAY, X ANOTHER" grep -q 'infoPanel -t "Random Game" -i "$img
 check "X (2) picks again" grep -q '\[ $retcode -eq 2 \] || break' "$RS"
 end
 
+# Its Recents entry, from randomGamePicker's "key=value" lines: a name with
+# a key's word in it ("Space launch") made it four lines, an "=" cut it
+# ("E=mc2" became "E"), a " or \ left it broken JSON.
+begin random_game_recents_entry_whole
+RS="$ROOT/static/packages/App/Random Game/App/RandomGamePicker/random.sh"
+if command -v jq > /dev/null; then
+    SD="$TMP/sd"; mkdir -p "$SD/.tmp_update/config" "$SD/Roms/GBA/Imgs" "$TMP/bin"
+    : > "$SD/.tmp_update/config/.showRecents"
+    sed "s|/mnt/SDCARD|$SD|g" "$RS" > "$TMP/random.sh"
+    rom="$SD/Roms/GBA/E=mc2 Space launch path img.gba"
+    img="$SD/Roms/GBA/Imgs/E=mc2 Space launch path img.png"; : > "$img"
+    label='Say "Hi" E=mc2 \ launch'
+    printf '#!/bin/sh\nprintf "emu=%%s\\nlabel=%%s\\npath=%%s\\nimg=%%s\\nlaunch=%%s\\n" GBA "$RG_LABEL" "$RG_ROM" "$RG_IMG" "%s/Emu/GBA/launch.sh"\n' "$SD" > "$TMP/bin/randomGamePicker"
+    printf '#!/bin/sh\nexit 0\n' > "$TMP/bin/infoPanel"
+    chmod +x "$TMP/bin/randomGamePicker" "$TMP/bin/infoPanel"
+    RG_LABEL="$label" RG_ROM="$rom" RG_IMG="$img" PATH="$TMP/bin:$PATH" sh "$TMP/random.sh" > /dev/null 2>&1
+    L="$SD/Roms/recentlist.json"
+    check "one line, JSON" sh -c 'test "$(wc -l < "$1")" -eq 1 && head -n 1 "$1" | jq -e . > /dev/null' _ "$L"
+    check "the name whole" test "$(head -n 1 "$L" | jq -r .label 2> /dev/null)" = "$label"
+    check "the game's path whole" test "$(head -n 1 "$L" | jq -r .rompath 2> /dev/null)" = "$rom"
+    check "its picture" test "$(head -n 1 "$L" | jq -r .imgpath 2> /dev/null)" = "$img"
+    check "its launch" test "$(head -n 1 "$L" | jq -r .launch 2> /dev/null)" = "$SD/Emu/GBA/launch.sh"
+else
+    skip "jq not installed"
+fi
+end
+
 # The battery in every new-look app's header, as Tweaks, Clock and SD Card
 # Doctor (Amiga500); the installer alone runs before batmon
 begin header_battery_everywhere

@@ -2,8 +2,18 @@
 echo "> randomGamePicker $*"
 sysdir=/mnt/SDCARD/.tmp_update
 
+# randomGamePicker prints one "key=value" a line. The key was looked for
+# anywhere in the line and the value cut at the next "=": a game named
+# "Space launch" put four lines in the Recents entry (no longer JSON), and
+# "E=mc2" became "E", an entry for no file.
 get_info_value() {
-    echo "$1" | grep "$2\b" | awk '{split($0,a,"="); print a[2]}'
+    printf '%s\n' "$1" | sed -n "s/^$2=//p" | head -n 1
+}
+
+# For a JSON string: a " or \ in a name (from miyoogamelist.xml) left the
+# Recents line broken.
+json_escape() {
+    printf '%s' "$1" | sed 's/[\\"]/\\&/g'
 }
 
 # The game on a card: its picture, console and name; A plays it, X picks
@@ -48,10 +58,14 @@ else
     currentrecentlist=$recentlist
 fi
 
+j_label=$(json_escape "$label")
+j_rompath=$(json_escape "$rompath")
+j_imgpath=$(json_escape "$imgpath")
+j_launch=$(json_escape "$launchpath")
 if [ -e "$imgpath" ]; then
-    recentFileLine="{\"label\":\"$label\",\"rompath\":\"$rompath\",\"imgpath\":\"$imgpath\",\"launch\":\"$launchpath\",\"type\":5}"
+    recentFileLine="{\"label\":\"$j_label\",\"rompath\":\"$j_rompath\",\"imgpath\":\"$j_imgpath\",\"launch\":\"$j_launch\",\"type\":5}"
 else
-    recentFileLine="{\"label\":\"$label\",\"rompath\":\"$rompath\",\"launch\":\"$launchpath\",\"type\":5}"
+    recentFileLine="{\"label\":\"$j_label\",\"rompath\":\"$j_rompath\",\"launch\":\"$j_launch\",\"type\":5}"
 fi
 
 # A new card or profile has no recent list yet: cat failed, the script ended
