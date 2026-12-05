@@ -86,6 +86,9 @@ rabackup="$backupdir/retroarch.cfg.backup"
 keymapcfg=/mnt/SDCARD/.tmp_update/config/keymap.json
 keymapbackup="$backupdir/keymap.json.backup"
 keymapnone="$backupdir/keymap-was-absent"
+# Set once the keymap is known to be Kids Mode's, until disarmed or the
+# next boot: runtime.sh starts this script again after every game.
+keymap_checked=/tmp/kidsmode_keymap_checked
 blfscript=/mnt/SDCARD/.tmp_update/script/blue_light.sh
 blfbackup="$backupdir/blue_light.sh.backup"
 current_profile=/mnt/SDCARD/Saves/CurrentProfile
@@ -181,8 +184,10 @@ cfg_show_music=true
 cfg_show_cartoons=true
 cfg_fav_shortcut=false
 
+# Without forking mkdir and dirname for every line (a few each start):
+# only date runs.
 log() {
-    mkdir -p "$(dirname "$logfile")"
+    [ -d "${logfile%/*}" ] || mkdir -p "${logfile%/*}"
     echo "$(date '+%Y-%m-%d %H:%M:%S') $*" >> "$logfile"
 }
 
@@ -288,8 +293,8 @@ EOF
     case "$cfg_timer_minutes" in
         '' | *[!0-9]*) cfg_timer_minutes=0 ;;
     esac
+    # One jq run: it fails on a broken file, which is left out as before
     if [ -f "$profile_preferences_file" ] &&
-        jq -e . "$profile_preferences_file" > /dev/null 2>&1; then
         profile_dump="$(jq -r '
             ((.lock_current_floor // false) | tostring),
             ((if has("show_stories") then .show_stories else true end) | tostring),
@@ -299,7 +304,7 @@ EOF
             ((if has("show_cartoons") then .show_cartoons else true end) | tostring),
             ((.allow_save_states == true) | tostring),
             (.locked_floor // "")
-        ' "$profile_preferences_file" 2> /dev/null)"
+        ' "$profile_preferences_file" 2> /dev/null)"; then
         {
             IFS= read -r cfg_lock_current_floor
             IFS= read -r cfg_show_stories
@@ -974,11 +979,14 @@ restore_onion_battery_warning() {
 apply_keymap_override() {
     mkdir -p "$backupdir"
     # Already in place (runtime.sh starts this script again after each game):
-    # nothing to write.
-    if { [ -f "$keymapbackup" ] || [ -f "$keymapnone" ]; } &&
-        jq -e '.ingame_single_press == 2 and .ingame_long_press == 0 and .ingame_double_press == 0' \
+    # nothing to write, and once checked not even a jq run.
+    if [ -f "$keymapbackup" ] || [ -f "$keymapnone" ]; then
+        [ -f "$keymap_checked" ] && return 0
+        if jq -e '.ingame_single_press == 2 and .ingame_long_press == 0 and .ingame_double_press == 0' \
             "$keymapcfg" > /dev/null 2>&1; then
-        return 0
+            touch "$keymap_checked"
+            return 0
+        fi
     fi
     if [ -f "$keymapcfg" ]; then
         [ -f "$keymapbackup" ] || cp "$keymapcfg" "$keymapbackup"
@@ -998,10 +1006,12 @@ apply_keymap_override() {
             > "$keymapcfg"
     fi
     restart_keymon
+    touch "$keymap_checked"
     log "MENU short press set to exit-to-launcher; long and double press disabled while armed."
 }
 
 restore_keymap_override() {
+    rm -f "$keymap_checked"
     keymap_restored=0
     if [ -f "$keymapnone" ]; then
         rm -f "$keymapcfg" "$keymapnone"
@@ -2060,7 +2070,7 @@ run_kidui() {
 
 disarm() {
     rm -f "$flagfile" "$kidsmode_active_flag" "$checkoff_dst" \
-        /tmp/kidsmode_ra_lock_checked
+        /tmp/kidsmode_ra_lock_checked "$keymap_checked"
     rm -f /tmp/kidsmode_carousel_dimmed /tmp/kidsmode_media_dimmed \
         /tmp/kidsmode_media_playing "$timesup_since_file" \
         "$timesup_resume_file" "$timesup_resume_file.tmp" \
@@ -2099,7 +2109,7 @@ cmd_cleanup() {
     [ -f "$flagfile" ] && return 0
     log "${1:-Kids Mode flag gone (deleted from a computer): restoring Onion.}"
     rm -f "$kidsmode_active_flag" "$checkoff_dst" \
-        /tmp/kidsmode_ra_lock_checked "$timesup_since_file" \
+        /tmp/kidsmode_ra_lock_checked "$keymap_checked" "$timesup_since_file" \
         "$timesup_resume_file" "$timesup_resume_file.tmp"
     restore_ra_lock
     restore_gambatte_remap_lock

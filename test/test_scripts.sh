@@ -3709,6 +3709,58 @@ end
 # with ten jq runs before every video (about a second on the Mini): now
 # one, with the same values and fallbacks (Veuks asked for a faster Kids
 # Mode).
+# Kids Mode starts again after every game (runtime.sh): each start ran
+# jq to check the keymap it had already written and to check the profile's
+# preferences before reading them, and every log line forked mkdir,
+# dirname and date (Veuks asked for a faster Kids Mode).
+begin kids_mode_start_fewer_programs
+KL="$ROOT/static/packages/App/Kids Mode/App/KidsMode/kid_mode_loop.sh"
+W="$TMP/kstart"; mkdir -p "$W/bin" "$W/logs"
+for t in mkdir dirname; do
+    printf '#!/bin/sh\necho %s >> "%s/calls"\nexec /usr/bin/%s "$@"\n' "$t" "$W" "$t" > "$W/bin/$t"
+    chmod +x "$W/bin/$t"
+done
+printf '#!/bin/sh\necho jq >> "%s/calls"\nexec %s "$@"\n' "$W" "$(command -v jq)" > "$W/bin/jq"
+chmod +x "$W/bin/jq"
+{ extract_fn "$KL" log; extract_fn "$KL" load_config_cache; extract_fn "$KL" apply_keymap_override; extract_fn "$KL" restore_keymap_override; } > "$W/fns.sh"
+cat > "$W/run.sh" << EOF
+PATH="$W/bin:\$PATH"
+logfile="$W/logs/kidsmode.log"
+configfile="$W/kidmode.json"
+profile_preferences_file="$W/prefs.json"
+timer_minutes_file="$W/timer"
+backupdir="$W/backup"
+keymapcfg="$W/keymap.json"
+keymapbackup="$W/backup/keymap.json.backup"
+keymapnone="$W/backup/keymap-was-absent"
+keymap_checked="$W/keymap_checked"
+restart_keymon() { :; }
+sync() { :; }
+. "$W/fns.sh"
+EOF
+: > "$W/calls"
+sh -c ". '$W/run.sh'; log one; log two"
+check "a log line: no mkdir or dirname when the folder is there" test ! -s "$W/calls"
+check "and both lines written" test "$(wc -l < "$W/logs/kidsmode.log")" -eq 2
+printf '{"timer_minutes": 30, "show_music": false}\n' > "$W/kidmode.json"
+printf '{"show_movies": false, "allow_save_states": true, "locked_floor": "games"}\n' > "$W/prefs.json"
+: > "$W/calls"
+r=$(sh -c ". '$W/run.sh'; load_config_cache; echo \"\$cfg_timer_minutes \$cfg_show_music \$cfg_show_movies \$cfg_allow_save_states \$cfg_locked_floor\"")
+check "config and profile read" test "$r" = "30 true false true games"
+check "with one jq each (no separate check)" test "$(grep -c jq "$W/calls")" -eq 2
+printf '{ broken\n' > "$W/prefs.json"
+r=$(sh -c ". '$W/run.sh'; load_config_cache; echo \"\$cfg_show_movies \$cfg_allow_save_states \$cfg_locked_floor\"")
+check "a broken profile file: left out, as before" test "$r" = "true false "
+printf '{\n    "ingame_single_press": 1,\n    "ingame_long_press": 2\n}\n' > "$W/keymap.json"
+sh -c ". '$W/run.sh'; apply_keymap_override"
+check "the keymap set while armed" jq -e '.ingame_single_press == 2 and .ingame_long_press == 0' "$W/keymap.json"
+: > "$W/calls"
+sh -c ". '$W/run.sh'; apply_keymap_override"
+check "after a game: already checked, no jq" test "$(grep -c jq "$W/calls")" -eq 0
+sh -c ". '$W/run.sh'; restore_keymap_override"
+check "disarmed: the keymap back, the check forgotten" sh -c "jq -e '.ingame_single_press == 1' '$W/keymap.json' > /dev/null && test ! -e '$W/keymap_checked'"
+end
+
 begin kids_mode_theme_osd_one_jq
 KL="$ROOT/static/packages/App/Kids Mode/App/KidsMode/kid_mode_loop.sh"
 extract_fn "$KL" theme_osd_values > "$TMP/osd.sh"
