@@ -267,9 +267,9 @@ void action_setLowBatteryAutoSave(void *pt)
 // they start.
 // Tweaks lists the accent colours in rainbow order; the number saved is the
 // colour's line in res/accent/palette.txt (red, blue, purple, teal, pink,
-// orange, green, gold, graphite), where new colours are added at the end so
-// a saved choice keeps its colour.
-static const int ACCENT_ORDER[] = {0, 5, 7, 6, 3, 1, 2, 4, 8};
+// orange, green, gold, graphite, coral, brown, olive, cyan, navy, fuchsia),
+// where new colours are added at the end so a saved choice keeps its colour.
+static const int ACCENT_ORDER[] = {0, 9, 5, 10, 7, 11, 6, 3, 12, 1, 13, 2, 14, 4, 8};
 #define ACCENT_COUNT ((int)(sizeof(ACCENT_ORDER) / sizeof(ACCENT_ORDER[0])))
 
 // The row of Tweaks' list for a saved colour (red for an unknown one)

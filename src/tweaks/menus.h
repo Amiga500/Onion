@@ -714,7 +714,7 @@ void menu_lookAndFeel(void *_)
                                      // with another theme
                                      .disabled = !accent_themeIsSilky(),
                                      .value_max = ACCENT_COUNT - 1,
-                                     .value_labels = {"Red", "Orange", "Gold", "Green", "Teal", "Blue", "Purple", "Pink", "Graphite"},
+                                     .value_labels = {"Red", "Coral", "Orange", "Brown", "Gold", "Olive", "Green", "Teal", "Cyan", "Blue", "Navy", "Purple", "Fuchsia", "Pink", "Graphite"},
                                      .value = accent_listPosition(accent_color),
                                      .action = action_setAccentColor},
                                  "The color of the selection, buttons\n"

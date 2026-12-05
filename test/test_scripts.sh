@@ -2940,7 +2940,7 @@ silky_json "Silky RedOnion"
 ac
 check "Silky RedOnion again: purple again" cmp -s "$TMP/ov/skin/bg-list-s.png" "$RES/purple/skin/bg-list-s.png"
 check "and the volume bar in the accent again" test -f "$TMP/sys/config/display/accentTheme"
-echo 9 > "$TMP/sys/config/display/accentColor"
+echo 99 > "$TMP/sys/config/display/accentColor"
 ac
 check "a value out of range: red" test ! -e "$TMP/ov/skin/bg-list-s.png"
 printf 'skin/../../escape\n' >> "$TMP/ov/.accent_files"
@@ -3026,11 +3026,11 @@ ac
 check "then red: none left" test -z "$(find "$TMP/ov" -name '*.png')"
 unset -f ac silky_json
 # the colours and the pictures
-check "palette: the saved numbers' order, new colours at the end" test "$(grep -v '^#' "$RES/palette.txt" | cut -d' ' -f1 | tr '\n' ' ')" = "red blue purple teal pink orange green gold graphite "
-check "Tweaks: the colours in rainbow order" grep -q '.value_labels = {"Red", "Orange", "Gold", "Green", "Teal", "Blue", "Purple", "Pink", "Graphite"}' "$ROOT/src/tweaks/menus.h"
+check "palette: the saved numbers' order, new colours at the end" test "$(grep -v '^#' "$RES/palette.txt" | cut -d' ' -f1 | tr '\n' ' ')" = "red blue purple teal pink orange green gold graphite coral brown olive cyan navy fuchsia "
+check "Tweaks: the colours in rainbow order" grep -q '.value_labels = {"Red", "Coral", "Orange", "Brown", "Gold", "Olive", "Green", "Teal", "Cyan", "Blue", "Navy", "Purple", "Fuchsia", "Pink", "Graphite"}' "$ROOT/src/tweaks/menus.h"
 # Each row of Tweaks saves the number of the colour it names
 order=$(sed -n 's/^static const int ACCENT_ORDER\[\] = {\(.*\)};$/\1/p' "$ROOT/src/tweaks/actions.h" | tr -d ' ')
-labels=$(sed -n 's/.*\.value_labels = {\("Red", "Orange".*\)},$/\1/p' "$ROOT/src/tweaks/menus.h" | tr -d '" ' | tr 'A-Z' 'a-z')
+labels=$(sed -n 's/.*\.value_labels = {\("Red", "Coral".*\)},$/\1/p' "$ROOT/src/tweaks/menus.h" | tr -d '" ' | tr 'A-Z' 'a-z')
 palette=$(grep -v '^#' "$RES/palette.txt" | cut -d' ' -f1 | tr '\n' ' ')
 i=1
 for n in $(echo "$order" | tr ',' ' '); do
@@ -3039,7 +3039,7 @@ for n in $(echo "$order" | tr ',' ' '); do
     [ "$label" = "$name" ] || echo "row $i: $label saves $name" >> "$TMP/accent_map"
     i=$((i + 1))
 done
-check "every row saves the colour it names (red, orange, gold...)" test ! -e "$TMP/accent_map" -a "$i" -eq 10
+check "every row saves the colour it names (red, orange, gold...)" test ! -e "$TMP/accent_map" -a "$i" -eq 16
 check "a saved number the list does not have is red" grep -q "return 0;" "$ROOT/src/tweaks/actions.h"
 # Stepping through the colours applied each one (eight in a row from Red to
 # Graphite), then each one that stayed 500 ms: the list stuck while
@@ -3076,7 +3076,17 @@ grep -v '^#' "$RES/palette.txt" | while read -r n a l d; do
                 exit (1.05 / (L + 0.05) >= 4.5 ? 0 : 1) }' || echo "$n" >> "$TMP/accent_dim"
 done
 check "white text reads on every colour's selection (4.5:1)" test ! -e "$TMP/accent_dim"
-for c in blue purple teal pink orange green gold graphite; do
+# The light shade (text on the dark panels, RetroArch's title) reads on the
+# theme's near-black (1C1A1B) as well as red's does (4.47:1): navy 263D80
+# gave 3.0:1.
+grep -v '^#' "$RES/palette.txt" | while read -r n a l d; do
+    awk -v h="$l" 'function lin(c) { c /= 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ^ 2.4 }
+        function hx(s,  i, v) { v = 0; for (i = 1; i <= 2; i++) v = v * 16 + index("0123456789ABCDEF", substr(s, i, 1)) - 1; return v }
+        function L(s) { return 0.2126 * lin(hx(substr(s, 1, 2))) + 0.7152 * lin(hx(substr(s, 3, 2))) + 0.0722 * lin(hx(substr(s, 5, 2))) }
+        BEGIN { exit ((L(h) + 0.05) / (L("1C1A1B") + 0.05) >= 4.45 ? 0 : 1) }' || echo "$n" >> "$TMP/accent_light_dim"
+done
+check "every colour's light shade reads on the dark panels (4.45:1)" test ! -e "$TMP/accent_light_dim"
+for c in blue purple teal pink orange green gold graphite coral brown olive cyan navy fuchsia; do
     [ -f "$RES/$c/skin/bg-list-s.png" ] && [ -f "$RES/$c/skin/icon-A-54.png" ] && [ -f "$RES/$c/skin/ic-game-f.png" ] || echo "$c" >> "$TMP/missing"
     [ "$(cd "$RES/$c" && find skin -type f | sort | cksum)" = "$(cd "$RES/blue" && find skin -type f | sort | cksum)" ] || echo "$c" >> "$TMP/differ"
 done
@@ -3085,7 +3095,7 @@ check "and the same files" test ! -e "$TMP/differ"
 check "files.txt lists exactly the pictures of each colour" test "$(grep -v '^#' "$RES/files.txt" | sort | cksum)" = "$(cd "$RES/blue" && find skin -type f | sort | cksum)"
 check "the top bars' logo is among them (MainUI and the GameSwitcher)" sh -c "grep -q '^skin/miyoo-topbar.png$' '$RES/files.txt' && grep -q '^skin/extra/gs-top-bar.png$' '$RES/files.txt'"
 check "the charging animation and the empty battery stay red" sh -c "! find '$RES' -name 'power-0%-icon.png' -o -name 'chargingState*' | grep -q ."
-check "the boot logo follows the colour (Veuks)" sh -c "grep -q '^skin/extra/bootScreen.png\$' '$RES/files.txt' && for c in blue purple teal pink orange green gold graphite; do test -s '$RES/'\$c/skin/extra/bootScreen.png || exit 1; done"
+check "the boot logo follows the colour (Veuks)" sh -c "grep -q '^skin/extra/bootScreen.png\$' '$RES/files.txt' && for c in blue purple teal pink orange green gold graphite coral brown olive cyan navy fuchsia; do test -s '$RES/'\$c/skin/extra/bootScreen.png || exit 1; done"
 check "the boot applies it before MainUI" sh -c "extract_fn() { sed -n \"/^\$2() {/,/^}/p\" \"\$1\"; }; extract_fn '$ROOT/static/build/.tmp_update/runtime.sh' launch_main_ui | grep -q 'script/accent_color.sh'"
 check "and before Kids Mode" sh -c "sed -n '/^launch_kids_mode() {/,/^}/p' '$ROOT/static/build/.tmp_update/runtime.sh' | grep -q 'script/accent_color.sh'"
 check "the Theme Switcher applies it with the theme" grep -q 'accent_color.sh' "$ROOT/src/themeSwitcher/installTheme.h"
@@ -9510,7 +9520,7 @@ begin accent_shutdown_screens
 RES="$ROOT/static/build/.tmp_update/res/accent"
 for f in Screen_Off Screen_Off_Save splash-saving; do
     check "$f listed" grep -q "^skin/extra/$f.png\$" "$RES/files.txt"
-    for c in blue purple teal pink orange green gold graphite; do
+    for c in blue purple teal pink orange green gold graphite coral brown olive cyan navy fuchsia; do
         check "$f in $c" test -s "$RES/$c/skin/extra/$f.png"
     done
 done

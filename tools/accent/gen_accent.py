@@ -48,11 +48,24 @@ COLOURS = {
     "green": "39853C",
     "gold": "917016",
     "graphite": "5E6470",
+    # Added in 4.6.0: six more, each clear of the others (Andy picked them
+    # from previews on a Tweaks screen): coral between red and orange,
+    # brown, olive in the gap between gold and green, cyan between teal and
+    # blue, navy, fuchsia between purple and pink. White text on each
+    # reads at 4.5:1 or more, and its light shade on the dark panels too
+    # (navy: 263D80 was too dark for it, 3.0:1).
+    "coral": "BD5748",
+    "brown": "8C5B38",
+    "olive": "777A18",
+    "cyan": "168191",
+    "navy": "3C509E",
+    "fuchsia": "BF2699",
 }
 # palette.txt's order: the number saved by Tweaks (config/display/accentColor)
 # is a line of it, so new colours go at the end and a saved choice keeps its
 # colour. Tweaks shows them in rainbow order (ACCENT_ORDER in actions.h).
-ORDER = ["red", "blue", "purple", "teal", "pink", "orange", "green", "gold", "graphite"]
+ORDER = ["red", "blue", "purple", "teal", "pink", "orange", "green", "gold", "graphite",
+         "coral", "brown", "olive", "cyan", "navy", "fuchsia"]
 
 # Theme images left red: the charging animation (24 full screens, too big
 # to copy in every colour) and the empty battery, red as a warning
