@@ -8853,6 +8853,51 @@ fi
 check "the message's colour chosen with prompt_messageUsesGrid" grep -q 'prompt_messageUsesGrid(ui_luma(theme()->grid.color), ui_listBackgroundLuma())' "$ROOT/src/prompt/prompt.c"
 end
 
+# A profile switch made inside Kids Mode stayed after the unlock: the parent
+# found the guest's profile (empty GameSwitcher and Activity Tracker, its
+# theme) with no Guest Mode app to go back. Leaving goes back to the
+# profile Kids Mode was armed from.
+begin kids_mode_leaves_in_the_entry_profile
+KL="$ROOT/static/packages/App/Kids Mode/App/KidsMode/kid_mode_loop.sh"
+W="$TMP/kentry"; SV="$W/sd/Saves"
+mkdir -p "$SV/CurrentProfile/lists" "$SV/MainProfile/lists" "$SV/MainProfile/theme" "$SV/KidsMode" "$W/sd/Roms" "$W/sd/App/Guest_Mode/data"
+echo guest > "$SV/CurrentProfile/who"; echo main > "$SV/MainProfile/who"
+echo '{"main":1}' > "$SV/MainProfile/lists/favourite.json"
+echo "/T/NanoSwitch/" > "$SV/MainProfile/theme/currentTheme"
+echo '{"guest":1}' > "$W/sd/Roms/favourite.json"
+printf '{"theme": "/T/Silky/"}\n' > "$W/sd/system.json"
+echo off > "$W/sd/App/Guest_Mode/data/configOFF.json"
+echo Main > "$SV/KidsMode/entry_profile.txt"
+{
+    echo 'log() { echo "$*" >> "$W/log"; }'
+    extract_fn "$KL" return_to_entry_profile
+} > "$W/fn.sh"
+run_rep() { # source profile
+    W="$W" source_profile=$1 current_profile="$SV/CurrentProfile" \
+        entry_profile_file="$SV/KidsMode/entry_profile.txt" \
+        source_profile_file="$SV/KidsMode/source_profile.txt" \
+        onion_system_json="$W/sd/system.json" \
+        sh -c ". '$W/fn.sh'; return_to_entry_profile"
+}
+run_rep Guest
+check "the entry profile is the current one again" test "$(cat "$SV/CurrentProfile/who")" = main
+check "the guest's profile parked as GuestProfile" test "$(cat "$SV/GuestProfile/who" 2> /dev/null)" = guest
+check "no MainProfile left" test ! -e "$SV/MainProfile"
+check "the guest's lists kept in its profile" grep -q guest "$SV/GuestProfile/lists/favourite.json"
+check "the entry profile's lists in Roms" grep -q main "$W/sd/Roms/favourite.json"
+check "its theme in system.json" grep -q '"/T/NanoSwitch/"' "$W/sd/system.json"
+check "the guest's theme saved in its profile" grep -q Silky "$SV/GuestProfile/theme/currentTheme"
+check "Guest Mode's icon set to off" test "$(cat "$W/sd/App/Guest_Mode/config.json" 2> /dev/null)" = off
+check "the origin marker says Main" test "$(cat "$SV/KidsMode/source_profile.txt" 2> /dev/null)" = Main
+check "the entry marker is gone" test ! -e "$SV/KidsMode/entry_profile.txt"
+echo Main > "$SV/KidsMode/entry_profile.txt"
+run_rep Main
+check "already in the entry profile: nothing moved" sh -c 'test "$(cat "$1/CurrentProfile/who")" = main && test -d "$1/GuestProfile"' _ "$SV"
+check "disarm goes back after the kid's saves are back" sh -c 'sed -n "/^disarm() {/,/^}/p" "$1" | awk "/restore_profile_isolation/{a=NR} /return_to_entry_profile/{b=NR} END{exit !(a && b > a)}"' _ "$KL"
+check "the clean-up from a computer too" sh -c 'sed -n "/^cmd_clean""up() {/,/^}/p" "$1" | grep -q return_to_entry_profile' _ "$KL"
+check "arm keeps the profile before the picker" line_follows "$KL" "printf '%s\\n' \"\$source_profile\" > \"\$entry_profile_file\"" "if ! pick_start_session; then"
+end
+
 # A dialog without buttons ("Done", "LOADING", "State saved") was a 500 px
 # box with one short word: it is now as wide as its text, 240..500 px
 # (dialog_width.h, test_dialog_width.c). With buttons it stays 500 px.

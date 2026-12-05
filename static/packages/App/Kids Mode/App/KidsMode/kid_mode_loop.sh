@@ -44,6 +44,8 @@ favfile=/mnt/SDCARD/Roms/favourite.json
 # App/KidsMode during an update can never delete them.
 backupdir=/mnt/SDCARD/Saves/KidsMode
 source_profile_file="$backupdir/source_profile.txt"
+# The Onion profile Kids Mode was armed from, put back when it is left
+entry_profile_file="$backupdir/entry_profile.txt"
 reopen_parent_menu_requested="${KIDSMODE_REOPEN_PARENT:-0}"
 unset KIDSMODE_REOPEN_PARENT
 profile_selection_done="${KIDSMODE_PROFILE_SELECTED:-0}"
@@ -1881,6 +1883,72 @@ switch_kids_profile() {
     exec /bin/sh "$appdir/kid_mode_loop.sh" run
 }
 
+# --------------------------- back to the entry profile ---------------------
+# Leaving Kids Mode goes back to the Onion profile it was armed from. A
+# switch to the other profile (at arm or from the parent menu) stayed after
+# the unlock: the parent found the guest's empty GameSwitcher, Activity
+# Tracker and theme, with no way back when Onion's Guest Mode app is not
+# installed (Amiga500, 5/12). The same swap as Guest Mode's launch.sh, after
+# the kid's saves are back (restore_profile_isolation). Paths come from
+# $current_profile (Saves/CurrentProfile) so the tests can use a folder.
+return_to_entry_profile() {
+    entry="$(sed -n 1p "$entry_profile_file" 2> /dev/null)"
+    rm -f "$entry_profile_file"
+    case "$entry" in
+        Main | Guest) ;;
+        *) return 0 ;;
+    esac
+    [ "$entry" = "$source_profile" ] && return 0
+    rep_saves="${current_profile%/*}"
+    rep_sd="${rep_saves%/*}"
+    if [ "$entry" = Main ]; then
+        rep_in="$rep_saves/MainProfile"
+        rep_park="$rep_saves/GuestProfile"
+        rep_config=configOFF.json
+    else
+        rep_in="$rep_saves/GuestProfile"
+        rep_park="$rep_saves/MainProfile"
+        rep_config=configON.json
+    fi
+    if [ ! -d "$rep_in" ] || [ -e "$rep_park" ]; then
+        log "Left in the $source_profile profile: the $entry profile was not where expected."
+        return 1
+    fi
+    mkdir -p "$current_profile/lists" "$current_profile/theme"
+    for rep_list in "$rep_sd"/Roms/*.json; do
+        [ -f "$rep_list" ] && cp -f "$rep_list" "$current_profile/lists/"
+    done
+    if [ -f "$onion_system_json" ] && command -v jq > /dev/null 2>&1; then
+        jq -r '.theme // empty' "$onion_system_json" > "$current_profile/theme/currentTheme.tmp" 2> /dev/null &&
+            mv -f "$current_profile/theme/currentTheme.tmp" "$current_profile/theme/currentTheme"
+        rm -f "$current_profile/theme/currentTheme.tmp"
+    fi
+    sync
+    mv "$current_profile" "$rep_park" || return 1
+    if ! mv "$rep_in" "$current_profile"; then
+        mv "$rep_park" "$current_profile"
+        log "Left in the $source_profile profile: the $entry profile could not be put back."
+        return 1
+    fi
+    printf '%s\n' "$entry" > "$source_profile_file"
+    rm -f "$rep_sd"/Roms/*.json
+    for rep_list in "$current_profile"/lists/*.json; do
+        [ -f "$rep_list" ] && cp -f "$rep_list" "$rep_sd/Roms/"
+    done
+    rep_theme="$(sed -n 1p "$current_profile/theme/currentTheme" 2> /dev/null)"
+    if [ -n "$rep_theme" ] && [ -f "$onion_system_json" ] &&
+        command -v jq > /dev/null 2>&1; then
+        jq --arg theme "$rep_theme" '.theme = $theme' "$onion_system_json" > "$onion_system_json.tmp" 2> /dev/null &&
+            mv -f "$onion_system_json.tmp" "$onion_system_json"
+        rm -f "$onion_system_json.tmp"
+    fi
+    [ -f "$rep_sd/App/Guest_Mode/data/$rep_config" ] &&
+        cp -f "$rep_sd/App/Guest_Mode/data/$rep_config" "$rep_sd/App/Guest_Mode/config.json"
+    command -v themeSwitcher > /dev/null 2>&1 && themeSwitcher --reapply_icons
+    sync
+    log "Back to the $entry profile Kids Mode was started from."
+}
+
 # ------------------------------ parent menu --------------------------------
 # Shown after a correct PIN: exit Kids Mode, switch Main/Guest or add play
 # time. "Add play time" is an inline value selector on the menu row (LEFT/RIGHT to
@@ -2132,6 +2200,7 @@ disarm() {
     # automatic FavFix watches mtime and would otherwise treat our cleanup as
     # a new user edit on the first B/X press after leaving Kids Mode.
     ensure_fav_shortcut
+    return_to_entry_profile
     restore_keymap_override
     restore_configured_brightness
     rm -f "$game_environment_marker"
@@ -2163,6 +2232,7 @@ cmd_cleanup() {
     restore_blf_lock
     restore_profile_isolation
     restore_onion_battery_warning
+    return_to_entry_profile
     restore_keymap_override
     rm -f "$game_environment_marker"
     sync
@@ -3176,7 +3246,10 @@ cmd_arm() {
     fi
 
     if [ "$profile_selection_done" != 1 ]; then
+        # Before the picker, which can switch profile and run arm again
+        printf '%s\n' "$source_profile" > "$entry_profile_file"
         if ! pick_start_session; then
+            rm -f "$entry_profile_file"
             infoPanel -t "Kids Mode" -m "Session setup canceled.\nThe mode was not armed." --auto
             return 1
         fi
