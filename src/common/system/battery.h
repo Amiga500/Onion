@@ -196,7 +196,16 @@ bool battery_hasChanged(int ticks, int *out_percentage)
         return false;
     }
     else if (battery_is_charging) {
+        // The cable is out: the level now, not the 500 that drew the
+        // charging icon. On the Mini Plus and Flip batmon writes nothing new
+        // then, and the icon stayed until the level changed.
         battery_is_charging = false;
+        *out_percentage = battery_getPercentage();
+        // On the Mini batmon may not have replaced its 500 yet: its next
+        // write is then still seen below as a change
+        if (*out_percentage <= 100)
+            file_isModified("/tmp/percBat", &battery_last_modified);
+        return true;
     }
 
     if (file_isModified("/tmp/percBat", &battery_last_modified)) {

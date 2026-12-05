@@ -51,6 +51,64 @@ TEST(model_missing_file)
     ASSERT_EQ(DEVICE_ID, 0);
 }
 
+/* The charging state as battery_isCharging() has it cached (no axp_test) */
+static void set_charging(bool charging)
+{
+    _charging_cache_val = charging;
+    _charging_cache_valid = true;
+    clock_gettime(CLOCK_MONOTONIC_RAW, &_charging_cache_ts);
+}
+
+static void write_percbat(const char *text)
+{
+    FILE *fp = fopen("/tmp/percBat", "w");
+    if (fp != NULL) {
+        fputs(text, fp);
+        fclose(fp);
+    }
+}
+
+/* Mini Plus and Flip: batmon writes the real level, also while charging,
+ * and nothing new when the cable comes out. The bolt (500) stayed until
+ * the level changed: the GameSwitcher left open showed it for minutes. */
+TEST(bolt_goes_when_the_cable_comes_out)
+{
+    write_percbat("96");
+    battery_is_charging = false;
+    int percentage = 96;
+    set_charging(true);
+    ASSERT_TRUE(battery_hasChanged(0, &percentage));
+    ASSERT_EQ(percentage, 500);
+    /* On the device BATTERY_PERCBAT_PATH is /tmp/percBat: the charging
+     * branch has taken its time (this test points the macro elsewhere) */
+    file_isModified("/tmp/percBat", &battery_last_modified);
+    ASSERT_FALSE(battery_hasChanged(0, &percentage)); /* nothing new */
+    set_charging(false);
+    ASSERT_TRUE(battery_hasChanged(0, &percentage));
+    ASSERT_EQ(percentage, 96);
+    ASSERT_FALSE(battery_hasChanged(0, &percentage));
+    ASSERT_EQ(percentage, 96);
+}
+
+/* The Mini: batmon writes 500 while charging. Out of the cable before it
+ * has written the level: 500 for now, and its next write is still seen. */
+TEST(mini_level_after_its_500)
+{
+    write_percbat("500");
+    battery_is_charging = false;
+    int percentage = 80;
+    set_charging(true);
+    battery_hasChanged(0, &percentage);
+    file_isModified("/tmp/percBat", &battery_last_modified);
+    set_charging(false);
+    ASSERT_TRUE(battery_hasChanged(0, &percentage));
+    ASSERT_EQ(percentage, 500);
+    sleep(1); /* a new second: batmon writes the level */
+    write_percbat("81");
+    ASSERT_TRUE(battery_hasChanged(0, &percentage));
+    ASSERT_EQ(percentage, 81);
+}
+
 int main(void)
 {
     /* Keep the host's /tmp/deviceModel, if any */
@@ -65,6 +123,21 @@ int main(void)
     RUN_TEST(model_read_when_unknown);
     RUN_TEST(model_kept_when_known);
     RUN_TEST(model_missing_file);
+
+    /* Keep the host's /tmp/percBat, if any */
+    char saved_perc[32] = "";
+    bool had_perc = false;
+    fp = fopen("/tmp/percBat", "r");
+    if (fp != NULL) {
+        had_perc = fgets(saved_perc, sizeof(saved_perc), fp) != NULL;
+        fclose(fp);
+    }
+    RUN_TEST(bolt_goes_when_the_cable_comes_out);
+    RUN_TEST(mini_level_after_its_500);
+    if (had_perc)
+        write_percbat(saved_perc);
+    else
+        unlink("/tmp/percBat");
 
     if (had)
         write_model(saved);
