@@ -10381,6 +10381,19 @@ get_ssSystemID POKE >/dev/null
 check "ScreenScraper: Pokemon Mini is system 211" [ "$ssSystemID" = 211 ]
 end
 
+# The GameSwitcher over a game that does not answer (RetroArch still loading,
+# or hung): it ran on with no status, under the game, invisible, and A or MENU
+# reaching it closed the game. It now gives the game back and quits.
+begin gs_overlay_gives_back_without_retroarch
+GS="$ROOT/src/gameSwitcher"
+check "main quits when overlay_init fails" sh -c 'sed -n "/^int main(/,/^}/p" "$1" | grep -A2 "if (!overlay_init())" | grep -q "overlay_giveBack();"' _ "$GS/gameSwitcher.c"
+check "no status from RetroArch: overlay_init fails" sh -c 'sed -n "/^bool overlay_init(void)/,/^}/p" "$1" | grep -A2 "Error getting RetroArch status" | grep -q "return false;"' _ "$GS/gs_overlay.h"
+GB=$(sed -n "/^void overlay_giveBack(void)/,/^}/p" "$GS/gs_overlay.h")
+check "give back: the flag removed" sh -c 'echo "$1" | grep -q "remove(\"/mnt/SDCARD/.tmp_update/.runGameSwitcher\");"' _ "$GB"
+check "give back: the game unpaused" sh -c 'echo "$1" | grep -q "retroarch_unpause();"' _ "$GB"
+check "give back: the play session reopened after stop_all" sh -c 'echo "$1" | grep -A1 "_playActivityStopAllWait();" | grep -q "_playActivityAsync(\"resume\");"' _ "$GB"
+end
+
 echo ""
 echo "========================================"
 echo "  Tests: $tests | Assertions: $asserts | Failures: $fails | Skipped blocks: $skipped"

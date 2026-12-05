@@ -48,7 +48,11 @@ int main(int argc, char *argv[])
     init(INIT_ALL);
 
     readFirstEntry();
-    overlay_init();
+    if (!overlay_init()) {
+        overlay_giveBack();
+        deinit();
+        return EXIT_SUCCESS;
+    }
     // The prefetch worker starts after readHistory() (first render), so it
     // never races with the list being (re)built.
 
