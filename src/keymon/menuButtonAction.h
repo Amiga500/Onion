@@ -382,7 +382,10 @@ void menuButtonEvent_longPress(void)
 {
     switch (menu_pressed_state) {
     case MODE_MAIN_UI:
-        short_pulse();
+        // As in a game: no pulse when no action is set (the default), a
+        // pulse followed by nothing looked like a failure.
+        if (settings.mainui_long_press != 0)
+            short_pulse();
         activate_MainUI_action(settings.mainui_long_press);
         break;
     case MODE_GAME:
