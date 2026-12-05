@@ -6,6 +6,7 @@
 #include "utils/surfaceSetAlpha.h"
 
 #include "./dialog_width.h"
+#include "./icon_box.h"
 #include "./textbox.h"
 #include "./unified.h"
 
@@ -48,8 +49,49 @@ void theme_renderDialog_cleanup(void)
  * its word. Both look the same, a thin white outline: the safe one (B) had
  * a thicker outline and a lighter fill and looked selected, though A and B
  * are pressed, not chosen (zazzagone). The colour is in the key icons. */
+/* The visible part of a key icon (icon_box.h), worked out once per icon */
+static IconBox _dialog_iconBox(SDL_Surface *icon)
+{
+    static SDL_Surface *seen[2] = {NULL, NULL};
+    static IconBox boxes[2];
+    for (int i = 0; i < 2; i++)
+        if (seen[i] == icon)
+            return boxes[i];
+    IconBox b = {0, 0, icon->w, icon->h};
+    if (icon->format->BytesPerPixel == 4 && icon->format->Amask) {
+        if (SDL_MUSTLOCK(icon))
+            SDL_LockSurface(icon);
+        b = icon_visibleBox((const uint32_t *)icon->pixels, icon->w, icon->h,
+                            icon->pitch / 4, icon->format->Amask);
+        if (SDL_MUSTLOCK(icon))
+            SDL_UnlockSurface(icon);
+    }
+    int slot = seen[0] == NULL ? 0 : 1;
+    seen[slot] = icon;
+    boxes[slot] = b;
+    return b;
+}
+
+/* A key drawn by the dialog when the theme's icon is hidden, missing or
+ * does not fit: its letter in a disc of the accent colour, as the footer's
+ * SELECT pill, drawn on the button at x (left edge), cy (middle). */
+static void _dialog_drawKey(SDL_Surface *screen, const char *key, int x, int cy, int d)
+{
+    static TTF_Font *font = NULL;
+    if (font == NULL)
+        font = theme_loadFont(theme()->path, theme()->hint.font, 16);
+    TTF_Font *f = font ? font : resource_getReadableHintFont();
+    ui_fillRoundRect(screen, (SDL_Rect){x, cy - d / 2, d, d}, d / 2, ui_map(screen, ui_accent()));
+    SDL_Surface *letter = f ? TTF_RenderUTF8_Blended(f, key, ui_onAccent()) : NULL;
+    if (letter) {
+        SDL_Rect lr = {x + (d - letter->w) / 2, cy - letter->h / 2};
+        SDL_BlitSurface(letter, NULL, screen, &lr);
+        SDL_FreeSurface(letter);
+    }
+}
+
 static void _dialog_button(SDL_Surface *screen, SDL_Rect r, SDL_Surface *button,
-                           SDL_Surface *label, bool safe)
+                           SDL_Surface *label, bool safe, const char *key)
 {
     (void)safe;
     int rad = 10.0 * g_scale, line = 2.0 * g_scale;
@@ -59,13 +101,28 @@ static void _dialog_button(SDL_Surface *screen, SDL_Rect r, SDL_Surface *button,
     SDL_Rect in = {r.x + line, r.y + line, r.w - 2 * line, r.h - 2 * line};
     ui_fillRoundRect(screen, in, rad - line, fill);
     int gap = 8.0 * g_scale;
-    int w = (button ? button->w + gap : 0) + (label ? label->w : 0);
+    // The theme's drawing alone (its empty margins left out); a hidden,
+    // missing or oversized icon: the dialog's own key.
+    SDL_Rect crop = {0, 0, 0, 0};
+    if (button) {
+        IconBox b = _dialog_iconBox(button);
+        if (icon_fitsButton(b, r.w / 3, r.h - (int)(8.0 * g_scale)))
+            crop = (SDL_Rect){b.x, b.y, b.w, b.h};
+        else
+            button = NULL;
+    }
+    int key_d = (button == NULL && key != NULL) ? (int)(26.0 * g_scale) : 0;
+    int icon_w = button ? crop.w : key_d;
+    int w = (icon_w ? icon_w + gap : 0) + (label ? label->w : 0);
     int x = r.x + (r.w - w) / 2, cy = r.y + r.h / 2;
     if (button) {
-        SDL_Rect br = {x, cy - button->h / 2};
-        SDL_BlitSurface(button, NULL, screen, &br);
-        x += button->w + gap;
+        SDL_Rect br = {x, cy - crop.h / 2};
+        SDL_BlitSurface(button, &crop, screen, &br);
     }
+    else if (key_d)
+        _dialog_drawKey(screen, key, x, cy, key_d);
+    if (icon_w)
+        x += icon_w + gap;
     if (label) {
         SDL_Rect lr = {x, cy - label->h / 2};
         SDL_BlitSurface(label, NULL, screen, &lr);
@@ -167,7 +224,9 @@ void theme_renderDialog(SDL_Surface *screen, const char *title_str, const char *
                                                (int)(_dialog_lines * DIALOG_LINE_HEIGHT * g_scale));
     SDL_Surface *button_a = resource_getSurface(BUTTON_A);
     SDL_Surface *button_b = resource_getSurface(BUTTON_B);
-    bool buttons = show_hint && button_a != NULL && button_a->w < g_display.width;
+    // A theme whose key icons are hidden (transparent, or as wide as the
+    // screen: Analogue, M) still gets its buttons, with drawn keys.
+    bool buttons = show_hint;
 
     /* Without buttons the box is as wide as its title or its longest line
      * ("Done", "SAVING" were a 500 px box with one word), at least 240 px
@@ -210,8 +269,8 @@ void theme_renderDialog(SDL_Surface *screen, const char *title_str, const char *
         SDL_Surface *word_a = _dialog_word_a ? _dialog_label(_dialog_word_a, (SDL_Color){244, 244, 245}) : NULL;
         int gap = 12.0 * g_scale, bw = (inner_w - gap) / 2;
         if (!_dialog_a_only)
-            _dialog_button(screen, (SDL_Rect){box.x + pad, y, bw, btn_h}, button_b, word_b ? word_b : _dialog_label_cancel, true);
-        _dialog_button(screen, (SDL_Rect){box.x + pad + bw + gap, y, bw, btn_h}, button_a, word_a ? word_a : _dialog_label_ok, false);
+            _dialog_button(screen, (SDL_Rect){box.x + pad, y, bw, btn_h}, button_b, word_b ? word_b : _dialog_label_cancel, true, "B");
+        _dialog_button(screen, (SDL_Rect){box.x + pad + bw + gap, y, bw, btn_h}, button_a, word_a ? word_a : _dialog_label_ok, false, "A");
         if (word_b)
             SDL_FreeSurface(word_b);
         if (word_a)

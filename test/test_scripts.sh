@@ -8745,6 +8745,24 @@ check "Kids Mode video lengths: the readable hint font" sh -c 'printf "%s\n" "$1
 check "GameSwitcher hardcore note: the readable hint font" grep -q 'resource_getReadableHintFont(), "Hardcore mode: this game restarts from the beginning"' "$ROOT/src/gameSwitcher/gs_render.h"
 end
 
+# Themes hide their key icons (transparent; Analogue and M: 640 px wide,
+# which left the dialogs with no buttons at all) or draw them low in a bigger
+# square: the buttons use the icon's visible part, or a drawn key
+# (icon_box.h, test_icon_box.c).
+begin dialog_keys_with_any_theme_icon
+DIALOG_H="$ROOT/src/common/theme/render/dialog.h"
+if cc -std=c99 -w -o "$TMP/test_icon_box" "$ROOT/test/test_icon_box.c" 2> /dev/null; then
+    check "test_icon_box passes" sh -c '"$1" > /dev/null' _ "$TMP/test_icon_box"
+else
+    check "test_icon_box builds (icon_box.h)" false
+fi
+check "buttons whatever the icons' size" grep -q '^    bool buttons = show_hint;$' "$DIALOG_H"
+fn=$(sed -n '/^static void _dialog_button(SDL_Surface \*screen, SDL_Rect r, SDL_Surface \*button,/,/^}/p' "$DIALOG_H")
+check "the icon's visible part, when it fits" sh -c 'printf "%s\n" "$1" | grep -q "icon_fitsButton(b, r.w / 3"' _ "$fn"
+check "otherwise a drawn key" sh -c 'printf "%s\n" "$1" | grep -q "_dialog_drawKey(screen, key, x, cy, key_d)"' _ "$fn"
+check "B and A named" grep -q '_dialog_label_cancel, true, "B");' "$DIALOG_H"
+end
+
 # A dialog without buttons ("Done", "LOADING", "State saved") was a 500 px
 # box with one short word: it is now as wide as its text, 240..500 px
 # (dialog_width.h, test_dialog_width.c). With buttons it stays 500 px.
