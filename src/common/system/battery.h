@@ -107,6 +107,12 @@ int battery_getPercentage(void)
 static bool _battery_isCharging_impl(void)
 {
 #ifdef PLATFORM_MIYOOMINI
+    // GameSwitcher, infoPanel and prompt never read the model: with
+    // DEVICE_ID 0 neither branch below ran, and on the Mini Plus and Flip
+    // the charging bolt never showed.
+    if (DEVICE_ID == 0)
+        getDeviceModel();
+
     if (DEVICE_ID == MIYOO283) {
         char charging = 0;
         int fd = open(GPIO_DIR2 "gpio59/value", O_RDONLY);
