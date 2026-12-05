@@ -16,6 +16,7 @@
 #define KP_OVERLAY_BLEND_H
 
 #include <stdint.h>
+#include <string.h>
 
 #if defined(__ARM_NEON) || defined(__ARM_NEON__)
 #include <arm_neon.h>
@@ -172,6 +173,38 @@ static inline void kp_overlay_blend(uint8_t *pixels, int pitch, const uint32_t *
         if (rows && !rows[y])
             continue;
         kp_overlay_blend_row((uint32_t *)(pixels + (long)y * pitch), overlay + (long)y * w, w);
+    }
+}
+
+/* One row of a new frame, uploaded in a single pass (KidsPlay's
+ * upload_texture). With the overlay on, the texture was locked three times
+ * a frame: the frame copied in, the whole texture read back for the clean
+ * copy, then read and written again by the blend; the Mini's texture memory
+ * is slow to read and the audio crackled (Veuks; MiniCinema, which never
+ * reads it back, did not). Here the texture row (dst) is only written:
+ * the source row goes to the clean copy (the OSD and the resume picture,
+ * without the overlay) and is blended in scratch, ordinary memory.
+ * clean and scratch may be NULL; over (ARGB) or alpha (one colour, rgb)
+ * NULL for a row the overlay leaves transparent, both NULL for none. */
+static inline void kp_overlay_upload_row(uint8_t *dst, const uint8_t *src, int w,
+                                         uint8_t *clean, uint32_t *scratch,
+                                         const uint32_t *over, const uint8_t *alpha,
+                                         uint32_t rgb)
+{
+    size_t bytes = (size_t)w * 4;
+    if (!dst || !src || w <= 0)
+        return;
+    if (clean)
+        memcpy(clean, src, bytes);
+    if (scratch && (over || alpha)) {
+        memcpy(scratch, src, bytes);
+        if (alpha)
+            kp_overlay_blend_alpha_row(scratch, alpha, rgb, w);
+        else
+            kp_overlay_blend_row(scratch, over, w);
+        memcpy(dst, scratch, bytes);
+    } else {
+        memcpy(dst, src, bytes);
     }
 }
 

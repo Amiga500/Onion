@@ -325,6 +325,67 @@ static void kp_apply_screen_overlay(SDL_Texture *texture)
     SDL_UnlockTexture(texture);
 }
 
+/* upload_texture's single pass (kp_overlay_upload_row): for a new 640x480
+ * frame the clean copy and the overlay are made while the frame is copied
+ * in, under the one lock upload_texture takes, and the texture is never
+ * read back. Not on the first frame (kp_init: the renderer must present it
+ * first), as kp_capture_uploaded_texture and kp_apply_screen_overlay, which
+ * still do it for a frame that took another way into the texture. */
+static uint32_t kp_upload_scratch[KP_W];
+static int kp_upload_pass; // this frame: clean copy and overlay done here
+
+static int kp_upload_begin(int w, int h, int pitch)
+{
+    size_t size = (size_t)KP_W * KP_H * 4;
+    kp_upload_pass = 0;
+    if (w != KP_W || h != KP_H || pitch < KP_W * 4 || kp.startup_osd_pending)
+        return 0;
+    if (kp.clean_capacity < size) {
+        uint8_t *grown = av_realloc(kp.clean_pixels, size);
+        if (!grown)
+            return 0;
+        kp.clean_pixels = grown;
+        kp.clean_capacity = size;
+    }
+    kp_upload_pass = 1;
+    return 1;
+}
+
+static void kp_upload_row(uint8_t *dst, const uint8_t *src, int y, int bytes)
+{
+    const uint32_t *over = NULL;
+    const uint8_t *alpha = NULL;
+    if (!kp_upload_pass || y < 0 || y >= KP_H || bytes != KP_W * 4) {
+        memcpy(dst, src, bytes);
+        return;
+    }
+    if (kp.screen_overlay_rows[y]) {
+        if (kp.screen_overlay_alpha)
+            alpha = kp.screen_overlay_alpha + (size_t)y * KP_W;
+        else if (kp.screen_overlay)
+            over = kp.screen_overlay + (size_t)y * KP_W;
+    }
+    kp_overlay_upload_row(dst, src, KP_W, kp.clean_pixels + (size_t)y * KP_W * 4,
+                          kp_upload_scratch, over, alpha, kp.screen_overlay_rgb);
+}
+
+static void kp_upload_end(void)
+{
+    if (!kp_upload_pass)
+        return;
+    kp.clean_pitch = KP_W * 4;
+    kp.clean_ready = 1;
+}
+
+/* True once for a frame uploaded in the single pass; otherwise the caller
+ * makes the clean copy and the overlay the old way. */
+static int kp_upload_take(void)
+{
+    int done = kp_upload_pass;
+    kp_upload_pass = 0;
+    return done;
+}
+
 static void kp_init(VideoState *is)
 {
     const char *kind;
@@ -1009,9 +1070,20 @@ static void kp_compose_video(VideoState *is, SDL_Texture *texture)
         return;
     if (!kp.clean_ready || !texture || SDL_LockTexture(texture, NULL, &pixels, &pitch) < 0)
         return;
-    for (y = 0; y < KP_H; y++)
-        memcpy((uint8_t *)pixels + y * pitch, kp.clean_pixels + y * kp.clean_pitch, KP_W * 4);
-    kp_blend_screen_overlay(pixels, pitch); // under the OSD, as on every frame
+    // The clean frame with the overlay under the OSD, as on every frame:
+    // blended in ordinary memory, the texture only written (kp_upload_row)
+    for (y = 0; y < KP_H; y++) {
+        const uint32_t *over = NULL;
+        const uint8_t *alpha = NULL;
+        if (kp.screen_overlay_rows[y]) {
+            if (kp.screen_overlay_alpha)
+                alpha = kp.screen_overlay_alpha + (size_t)y * KP_W;
+            else if (kp.screen_overlay)
+                over = kp.screen_overlay + (size_t)y * KP_W;
+        }
+        kp_overlay_upload_row((uint8_t *)pixels + y * pitch, kp.clean_pixels + y * kp.clean_pitch,
+                              KP_W, NULL, kp_upload_scratch, over, alpha, kp.screen_overlay_rgb);
+    }
     if (kp_overlay_visible(is) && SDL_PixelFormatEnumToMasks(SDL_PIXELFORMAT_ARGB8888, &bpp, &rmask, &gmask, &bmask, &amask)) {
         surface = SDL_CreateRGBSurfaceFrom(pixels, KP_W, KP_H, bpp, pitch, rmask, gmask, bmask, amask);
         if (surface) {

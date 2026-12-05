@@ -434,6 +434,10 @@ static SDL_AudioDeviceID audio_dev;
 static void kp_init(VideoState *is);
 static void kp_capture_uploaded_texture(SDL_Texture *texture);
 static void kp_apply_screen_overlay(SDL_Texture *texture);
+static int kp_upload_begin(int w, int h, int pitch);
+static void kp_upload_row(uint8_t *dst, const uint8_t *src, int y, int bytes);
+static void kp_upload_end(void);
+static int kp_upload_take(void);
 static void kp_compose_video(VideoState *is, SDL_Texture *texture);
 static void kp_after_present(VideoState *is);
 static void kp_audio_display(VideoState *is);
@@ -1042,15 +1046,19 @@ static int upload_texture(SDL_Texture **tex, AVFrame *frame, struct SwsContext *
                 ret = SDL_LockTexture(*tex, NULL, (void **)&dst_pixels,
                                       &dst_pitch);
                 if (ret == 0) {
+                    /* The clean copy and the overlay in the same pass
+                     * (kp_upload_row): the texture is not read back. */
+                    kp_upload_begin(frame->width, frame->height, dst_pitch);
                     for (y = 0; y < frame->height; y++) {
                         int source_y = frame->linesize[0] < 0
                                            ? frame->height - 1 - y
                                            : y;
                         const uint8_t *source = frame->data[0] +
                                                 source_y * frame->linesize[0];
-                        memcpy(dst_pixels + y * dst_pitch, source,
-                               FFMIN(row_bytes, dst_pitch));
+                        kp_upload_row(dst_pixels + y * dst_pitch, source, y,
+                                      FFMIN(row_bytes, dst_pitch));
                     }
+                    kp_upload_end();
                     SDL_UnlockTexture(*tex);
                 } else {
                     av_log(NULL, AV_LOG_ERROR,
@@ -1150,8 +1158,10 @@ static void video_image_display(VideoState *is)
         /* The first texture must reach the panel before KidsPlay locks it a
          * second time for the OSD snapshot.  The Miyoo Mini renderer can
          * otherwise fail inside its first lock/present transition. */
-        kp_capture_uploaded_texture(is->vid_texture);
-        kp_apply_screen_overlay(is->vid_texture);
+        if (!kp_upload_take()) {
+            kp_capture_uploaded_texture(is->vid_texture);
+            kp_apply_screen_overlay(is->vid_texture);
+        }
         vp->uploaded = 1;
         vp->flip_v = vp->frame->linesize[0] < 0;
     }
