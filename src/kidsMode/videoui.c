@@ -543,6 +543,11 @@ static SDL_Color accentColor(void)
     return theme()->currentpage.color;
 }
 
+// Words drawn on the theme's background in the accent (Time's up!, the
+// timer's value, the PIN notice, the unlock bar): helpAccent, which falls
+// back to RedOnion red where the theme's colour would not show.
+static SDL_Color helpAccent(void);
+
 static uint32_t accentHex(void)
 {
     SDL_Color c = accentColor();
@@ -2471,7 +2476,7 @@ static void drawVideoDurationOnCard(const char *source, int right_x,
         snprintf(duration, sizeof(duration), "%d:%02d", seconds / 60,
                  seconds % 60);
     drawOutlinedTextRight(duration, right_x, bottom_y,
-                          resource_getReadableHintFont(), theme()->hint.color);
+                          resource_getReadableHintFont(), COLOR_WHITE);
 }
 
 // The picture of games[index], from the artwork cache or prepared (and
@@ -3006,7 +3011,9 @@ static void renderTimeChip(int remaining)
     int mins = (remaining + 59) / 60;
     char chip[32];
     snprintf(chip, sizeof(chip), "%d min", mins);
-    SDL_Color color = mins <= 5 ? COLOR_WARNING_RED : theme()->hint.color;
+    // The colour the theme gave the battery's percentage, beside it: the
+    // hint colour is the footer's, often the background's own (NanoSwitch)
+    SDL_Color color = mins <= 5 ? COLOR_WARNING_RED : theme()->batteryPercentage.color;
     TTF_Font *battery_font = resource_getFont(BATTERY);
     int timer_y = (int)(30.0 * g_scale) + theme()->batteryPercentage.offsetY;
     const char *family = battery_font != NULL
@@ -3176,8 +3183,7 @@ static void renderCarousel(int remaining)
                      PIN_BOX_COLOR);
             // "?" is for a game without a picture, not one still to come
             if (!artwork_deferred)
-                drawText("?", cx, art_cy, getFontBigValue(),
-                         theme()->hint.color, 0);
+                drawText("?", cx, art_cy, getFontBigValue(), COLOR_WHITE, 0);
         }
         else {
         // Missing artwork: use a clean black card. For a file inside a
@@ -3189,7 +3195,7 @@ static void renderCarousel(int remaining)
             fallback_label = visibleFolderName(
                 slash != NULL ? slash + 1 : current_folder);
         }
-        SDL_Color fallback_color = theme()->grid.selectedcolor;
+        SDL_Color fallback_color = COLOR_WHITE; // on the black card
         int tile_h = (int)(g_display.height * 0.58);
         int tile_w = tile_h;
         SDL_Surface *crt = loadCrtFallback(tile_w, tile_h);
@@ -3393,7 +3399,7 @@ static void renderTimesUp(void)
 
     int cx = g_display.width / 2;
     drawText("Time's up!", cx, (int)(g_display.height * 0.4),
-             getFontBigValue(), accentColor(), g_display.width - 40);
+             getFontBigValue(), helpAccent(), g_display.width - 40);
     drawText("See you next time.", cx, (int)(g_display.height * 0.55),
              getFontInfo(), COLOR_TIMESUP_GREEN, g_display.width - 40);
     // No footer: no button to show, only an empty grey bar (Amiga500)
@@ -3808,11 +3814,12 @@ static int pinInkOffset(TTF_Font *font, char ch)
 }
 
 // A small white triangle, as Clock's, pointing up or down, centred on cx, cy
-static void pinArrow(int cx, int cy, bool up)
+static void pinArrow(int cx, int cy, bool up, SDL_Color c)
 {
+    uint32_t hex = ((uint32_t)c.r << 16) | ((uint32_t)c.g << 8) | c.b;
     for (int row = 0; row < 6; row++) {
         int half = (int)((up ? row : 5 - row) * 0.9 + 0.4);
-        fillRect(cx - half, cy - 3 + row, half * 2 + 1, 1, 0xFFFFFF);
+        fillRect(cx - half, cy - 3 + row, half * 2 + 1, 1, hex);
     }
 }
 
@@ -3826,10 +3833,10 @@ static void renderPin(const char *title, bool show_intro)
 
     if (show_intro) {
         drawText("Kids Mode shows favorite games", cx,
-                 (int)(88.0 * g_scale), getFontInfo(), theme()->hint.color,
+                 (int)(88.0 * g_scale), getFontInfo(), theme()->list.color,
                  g_display.width - 40);
         drawText("and videos with kid-simple controls.", cx,
-                 (int)(114.0 * g_scale), getFontInfo(), theme()->hint.color,
+                 (int)(114.0 * g_scale), getFontInfo(), theme()->list.color,
                  g_display.width - 40);
     }
 
@@ -3861,23 +3868,24 @@ static void renderPin(const char *title, bool show_intro)
         else
             snprintf(digit, sizeof(digit), "*");
         drawText(digit, x + box_w / 2, box_cy - pinInkOffset(getFontBigValue(), digit[0]),
-                 getFontBigValue(), COLOR_WHITE, 0);
+                 getFontBigValue(), active ? ui_onAccent() : COLOR_WHITE, 0);
 
+        // on the accent: its own text colour (dark on System 9's lavender)
         if (active) {
             int step = (int)(18.0 * g_scale);
-            pinArrow(x + box_w / 2, box_cy - box_h / 2 + step, true);
-            pinArrow(x + box_w / 2, box_cy + box_h / 2 - step, false);
+            pinArrow(x + box_w / 2, box_cy - box_h / 2 + step, true, ui_onAccent());
+            pinArrow(x + box_w / 2, box_cy + box_h / 2 - step, false, ui_onAccent());
         }
     }
 
     if (strlen(pin_notice) > 0)
         drawText(pin_notice, cx, (int)(g_display.height * 0.62), getFontInfo(),
-                 accentColor(), g_display.width - 40);
+                 helpAccent(), g_display.width - 40);
 
     if (show_intro)
         drawText("Hold SELECT+START for the parent menu", cx,
                  (int)(g_display.height * 0.725), getFontInfo(),
-                 theme()->hint.color, g_display.width - 30);
+                 theme()->list.color, g_display.width - 30);
 
     theme_renderFooter(screen);
     theme_renderStandardHintNav(screen, "OK", "BACK", "MOVE");
@@ -3891,7 +3899,8 @@ static void renderHoldBar(uint32_t held_ms)
     int w = (int)((double)full_w * ((double)held_ms / UNLOCK_HOLD_MS));
     if (w > full_w)
         w = full_w;
-    fillRect(0, 0, w, 6, accentHex());
+    SDL_Color bar = helpAccent();
+    fillRect(0, 0, w, 6, ((uint32_t)bar.r << 16) | ((uint32_t)bar.g << 8) | bar.b);
 }
 
 static void renderPickTimer(const char *title, int minutes, bool no_off)
@@ -3908,7 +3917,7 @@ static void renderPickTimer(const char *title, int minutes, bool no_off)
         snprintf(value, sizeof(value), "%d min", minutes);
     else
         snprintf(value, sizeof(value), "Off");
-    drawText(value, cx, value_cy, getFontBigValue(), accentColor(), 0);
+    drawText(value, cx, value_cy, getFontBigValue(), helpAccent(), 0);
 
     SDL_Surface *arrow_left = resource_getSurface(LEFT_ARROW);
     SDL_Surface *arrow_right = resource_getSurface(RIGHT_ARROW);

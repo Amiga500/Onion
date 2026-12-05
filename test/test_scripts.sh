@@ -8800,6 +8800,19 @@ check "a dark list on the panel" sh -c 'sed -n "/^static inline bool ui_darkList
 check "the rows' text colour from ui_listText" grep -q 'const SDL_Color list_color = ui_listText();' "$ROOT/src/common/theme/render/list.h"
 end
 
+# Kids Mode drew words on the theme's background or on its own fixed boxes
+# in the footer's colours (hint, currentpage), which many themes make the
+# background's own: invisible with NanoSwitch, PAC-MIYOO, 3DS mini...
+begin kids_mode_colours_with_any_theme
+V="$ROOT/src/kidsMode/videoui.c"
+check "the footer hint colour only in the footer" test "$(grep -c 'theme()->hint.color' "$V")" -eq 1
+check "the carousel timer in the battery's colour" grep -q 'COLOR_WARNING_RED : theme()->batteryPercentage.color;' "$V"
+check "accent words through helpAccent" sh -c '! grep -q "accentColor(), g_display.width\|getFontBigValue(), accentColor()" "$1"' _ "$V"
+check "the unlock bar through helpAccent" sh -c '! grep -q "fillRect(0, 0, w, 6, accentHex());" "$1"' _ "$V"
+check "white on the fixed boxes and the black card" grep -q 'SDL_Color fallback_color = COLOR_WHITE;' "$V"
+check "the active PIN digit in the accent's text colour" grep -q 'getFontBigValue(), active ? ui_onAccent() : COLOR_WHITE, 0);' "$V"
+end
+
 # A dialog without buttons ("Done", "LOADING", "State saved") was a 500 px
 # box with one short word: it is now as wide as its text, 240..500 px
 # (dialog_width.h, test_dialog_width.c). With buttons it stays 500 px.
