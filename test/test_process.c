@@ -276,6 +276,48 @@ TEST(read_first_line_long_output) {
     ASSERT_STREQ("first\n", buf);
 }
 
+/* An axp_test that hangs (the I2C bus): keymon waited on it for good, no
+ * POWER, volume or MENU, a black screen in standby. It is given
+ * PROCESS_READ_TIMEOUT_MS (2 s), then killed. */
+static long rfl_ms_since(const struct timespec *t0)
+{
+    struct timespec t1;
+    clock_gettime(CLOCK_MONOTONIC, &t1);
+    return (long)(t1.tv_sec - t0->tv_sec) * 1000 + (t1.tv_nsec - t0->tv_nsec) / 1000000;
+}
+
+TEST(read_first_line_gives_up_on_a_hung_program) {
+    char buf[64] = "junk";
+    struct timespec t0;
+    rfl_tool("exec sleep 30");
+    clock_gettime(CLOCK_MONOTONIC, &t0);
+    ASSERT_FALSE(process_readFirstLine(rfl_dir, "./tool", buf, sizeof(buf)));
+    ASSERT_TRUE(rfl_ms_since(&t0) < 3000);
+    ASSERT_STREQ("", buf);
+}
+
+/* A line printed, then the program hangs: the line is kept. */
+TEST(read_first_line_keeps_the_line_of_a_program_that_hangs_after) {
+    char buf[64];
+    struct timespec t0;
+    rfl_tool("echo first; exec sleep 30");
+    clock_gettime(CLOCK_MONOTONIC, &t0);
+    ASSERT_TRUE(process_readFirstLine(rfl_dir, "./tool", buf, sizeof(buf)));
+    ASSERT_TRUE(rfl_ms_since(&t0) < 3000);
+    ASSERT_STREQ("first\n", buf);
+}
+
+/* Half a line, then nothing: not a line (a cut JSON read as data). */
+TEST(read_first_line_drops_half_a_line_on_time_out) {
+    char buf[64];
+    struct timespec t0;
+    rfl_tool("printf '{\"battery\":8'; exec sleep 30");
+    clock_gettime(CLOCK_MONOTONIC, &t0);
+    ASSERT_FALSE(process_readFirstLine(rfl_dir, "./tool", buf, sizeof(buf)));
+    ASSERT_TRUE(rfl_ms_since(&t0) < 3000);
+    ASSERT_STREQ("", buf);
+}
+
 int main(void)
 {
     printf("\n=== process.h Unit Tests ===\n\n");
@@ -288,6 +330,9 @@ int main(void)
     RUN_TEST(read_first_line_no_newline_and_empty);
     RUN_TEST(read_first_line_missing_program);
     RUN_TEST(read_first_line_long_output);
+    RUN_TEST(read_first_line_gives_up_on_a_hung_program);
+    RUN_TEST(read_first_line_keeps_the_line_of_a_program_that_hangs_after);
+    RUN_TEST(read_first_line_drops_half_a_line_on_time_out);
     RUN_TEST(process_searchpid_finds_self);
     RUN_TEST(process_searchpid_not_found);
     RUN_TEST(process_searchpid_empty_name);

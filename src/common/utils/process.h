@@ -4,12 +4,14 @@
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <poll.h>
 #include <signal.h>
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/wait.h>
+#include <time.h>
 #include <unistd.h>
 
 #ifndef DT_DIR
@@ -189,11 +191,45 @@ int process_run_wait(char *const argv[])
     return WIFEXITED(status) ? WEXITSTATUS(status) : -1;
 }
 
+// How long process_readFirstLine waits for the program in all. keymon reads
+// the charging state with axp_test on its main loop and in standby: an
+// axp_test that hung (the I2C bus) blocked keymon for good, no POWER, no
+// volume, no MENU, a black screen in standby.
+#ifndef PROCESS_READ_TIMEOUT_MS
+#define PROCESS_READ_TIMEOUT_MS 2000
+#endif
+
+// Milliseconds left until `end` (CLOCK_MONOTONIC), 0 when it is past.
+static int _process_msLeft(const struct timespec *end)
+{
+    struct timespec now;
+    clock_gettime(CLOCK_MONOTONIC, &now);
+    long ms = (long)(end->tv_sec - now.tv_sec) * 1000 +
+              (end->tv_nsec - now.tv_nsec) / 1000000;
+    return ms > 0 ? (int)ms : 0;
+}
+
+// Wait for something to read on fd until `end`: false on time out.
+static bool _process_waitReadable(int fd, const struct timespec *end)
+{
+    for (;;) {
+        struct pollfd p = {fd, POLLIN, 0};
+        int r = poll(&p, 1, _process_msLeft(end));
+        if (r > 0)
+            return true;
+        if (r == 0)
+            return false;
+        if (errno != EINTR)
+            return true; // let read() report it
+    }
+}
+
 //
 //    Run `path` (no shell, no PATH lookup) in directory `dir` and read the
 //    first line of its standard output into buf (at most size - 1 bytes,
 //    newline kept, NUL-terminated), like fgets() on popen("cd dir; path").
-//    Returns false if it could not be started or printed nothing.
+//    Returns false if it could not be started or printed nothing, or if it
+//    printed no line within PROCESS_READ_TIMEOUT_MS (then it is killed).
 //
 bool process_readFirstLine(const char *dir, const char *path, char *buf, size_t size)
 {
@@ -230,8 +266,22 @@ bool process_readFirstLine(const char *dir, const char *path, char *buf, size_t 
     }
 
     close(fds[1]);
+    struct timespec end;
+    clock_gettime(CLOCK_MONOTONIC, &end);
+    end.tv_sec += PROCESS_READ_TIMEOUT_MS / 1000;
+    end.tv_nsec += (long)(PROCESS_READ_TIMEOUT_MS % 1000) * 1000000;
+    if (end.tv_nsec >= 1000000000) {
+        end.tv_sec++;
+        end.tv_nsec -= 1000000000;
+    }
+    bool timed_out = false;
+
     size_t len = 0;
     while (len < size - 1) {
+        if (!_process_waitReadable(fds[0], &end)) {
+            timed_out = true;
+            break;
+        }
         ssize_t n = read(fds[0], buf + len, size - 1 - len);
         if (n < 0 && errno == EINTR)
             continue;
@@ -248,13 +298,27 @@ bool process_readFirstLine(const char *dir, const char *path, char *buf, size_t 
 
     // Drain the rest, as pclose() lets the child finish writing.
     char drain[64];
-    for (;;) {
+    while (!timed_out) {
+        if (!_process_waitReadable(fds[0], &end)) {
+            timed_out = true;
+            break;
+        }
         ssize_t n = read(fds[0], drain, sizeof(drain));
         if (n > 0 || (n < 0 && errno == EINTR))
             continue;
         break;
     }
     close(fds[0]);
+
+    // Out of time: the program is ended, and a line not read whole is not
+    // returned (a cut JSON line read as "not charging" is no better).
+    if (timed_out) {
+        kill(pid, SIGKILL);
+        if (len > 0 && buf[len - 1] != '\n') {
+            len = 0;
+            buf[0] = '\0';
+        }
+    }
 
     int status;
     while (waitpid(pid, &status, 0) < 0 && errno == EINTR) {
