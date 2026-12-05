@@ -3775,12 +3775,13 @@ end
 begin kids_mode_state_save_only_when_changed
 KL="$ROOT/static/packages/App/Kids Mode/App/KidsMode/kid_mode_loop.sh"
 W="$TMP/kstate"; mkdir -p "$W/bin" "$W/backup" "$W/pos" "$W/videos/Imgs"
-printf '#!/bin/sh\necho jq >> "%s/calls"\nexec %s "$@"\n' "$W" "$(command -v jq)" > "$W/bin/jq"
-chmod +x "$W/bin/jq"
-{ extract_fn "$KL" load_state_cache; extract_fn "$KL" state_save; } > "$W/fns.sh"
+# a write is one mv (state.json.tmp to state.json)
+printf '#!/bin/sh\necho jq >> "%s/calls"\nexec %s "$@"\n' "$W" "$(command -v mv)" > "$W/bin/mv"
+chmod +x "$W/bin/mv"
+{ extract_fn "$KL" state_json_safe; extract_fn "$KL" load_state_cache; extract_fn "$KL" state_save; } > "$W/fns.sh"
 cat > "$W/run.sh" << EOF
 PATH="$W/bin:\$PATH"
-statefile="$W/state.json"; backupdir="$W/backup"; positions="$W/pos"; videosdir="$W/videos"
+statefile="$W/state.json"; state_mirror="$W/mirror"; backupdir="$W/backup"; positions="$W/pos"; videosdir="$W/videos"
 . "$W/fns.sh"
 EOF
 : > "$W/calls"
@@ -3789,7 +3790,7 @@ check "a first save written, the same again not" test "$(grep -c jq "$W/calls")"
 check "with its values" jq -e '.version == 2 and .active_floor == "games" and .last_video == "/v/a b'"'"'s.mp4"' "$W/state.json"
 : > "$W/calls"
 sh -c ". '$W/run.sh'; load_state_cache; state_save games carousel \"/v/a b's.mp4\" /v; state_save games running \"/v/a b's.mp4\" /v"
-check "after loading: unchanged skipped, a change written" test "$(grep -c jq "$W/calls")" -eq 2
+check "after loading: unchanged skipped, a change written" test "$(grep -c jq "$W/calls")" -eq 1
 check "running on disk" jq -e '.active_mode == "running"' "$W/state.json"
 rm -f "$W/state.json"
 sh -c ". '$W/run.sh'; state_save games running \"/v/a b's.mp4\" /v; rm -f '$W/state.json'; state_save games running \"/v/a b's.mp4\" /v"
@@ -3963,6 +3964,52 @@ rm -f "$W/kidmode.json"
 check "missing: fails" sh -c ". '$W/run.sh'; ! load_config_cache"
 check "top level: ensure_config only when the read fails" grep -q '^load_config_cache || { ensure_config; load_config_cache || exit 1; }$' "$KL"
 check "run: no jq of its own for the timer" sh -c '! grep -q "has(\"timer_minutes\")\x27 \"\$configfile\"" "$1" && grep -q "\[ \"\$cfg_has_timer\" = false \]" "$1"' _ "$KL"
+end
+
+# state.json was written and read with jq: one at each start, one at
+# each change (a game or a video started or ended).
+begin kids_mode_state_without_jq
+KL="$ROOT/static/packages/App/Kids Mode/App/KidsMode/kid_mode_loop.sh"
+W="$TMP/kstate2"; mkdir -p "$W/bin" "$W/backup" "$W/pos" "$W/videos/Imgs"
+printf '#!/bin/sh\necho jq >> "%s/calls"\nexec %s "$@"\n' "$W" "$(command -v jq)" > "$W/bin/jq"
+chmod +x "$W/bin/jq"
+{ extract_fn "$KL" state_json_safe; extract_fn "$KL" load_state_cache; extract_fn "$KL" state_save; } > "$W/fns.sh"
+tab=$(printf '\t')
+cat > "$W/run.sh" << EOF
+PATH="$W/bin:\$PATH"
+statefile="$W/state.json"; state_mirror="$W/mirror"; backupdir="$W/backup"; positions="$W/pos"; videosdir="$W/videos"
+tab_char="$tab"
+. "$W/fns.sh"
+EOF
+show='load_state_cache; printf "%s|%s|%s|%s\n" "$active_floor" "$initial_mode" "$last_video" "$active_folder"'
+V="/v/Tom & Jerry's è 1.mp4"
+: > "$W/calls"
+sh -c ". '$W/run.sh'; state_save videos running \"$V\" /v"
+check "written without jq" test ! -s "$W/calls"
+check "the same JSON as jq wrote" jq -e --arg v "$V" '. == {version:2,active_floor:"videos",active_mode:"running",last_video:$v,active_folder:"/v"}' "$W/state.json"
+r=$(sh -c ". '$W/run.sh'; $show")
+check "read back from the /tmp copy, without jq" sh -c 'test "$1" = "videos|running|$2|/v" && test ! -s "$3/calls"' _ "$r" "$V" "$W"
+rm -f "$W/mirror"
+r=$(sh -c ". '$W/run.sh'; $show")
+check "no /tmp copy (after a power cut): read with jq" sh -c 'test "$1" = "videos|running|$2|/v" && test "$(grep -c jq "$3/calls")" -eq 1' _ "$r" "$V" "$W"
+: > "$W/calls"
+r=$(sh -c ". '$W/run.sh'; $show")
+check "and the copy made again for the next start" sh -c 'test "$1" = "videos|running|$2|/v" && test ! -s "$3/calls"' _ "$r" "$V" "$W"
+sh -c ". '$W/run.sh'; state_save \"\$@\"" _ games carousel '/v/a"b\c.mp4' /v
+check "a name with a quote or backslash: written by jq, valid" jq -e '.last_video == "/v/a\"b\\c.mp4"' "$W/state.json"
+r=$(sh -c ". '$W/run.sh'; $show")
+check "and read back the same" test "$r" = 'games|carousel|/v/a"b\c.mp4|/v'
+sh -c ". '$W/run.sh'; state_save games carousel '/v/a${tab}b.mp4' /v"
+check "a tab: written by jq, valid" jq -e '.last_video == "/v/a\tb.mp4"' "$W/state.json"
+printf 'partial\n' > "$W/mirror"
+sh -c ". '$W/run.sh'; state_save videos carousel /v/x.mp4 /v"
+: > "$W/calls"
+r=$(sh -c ". '$W/run.sh'; $show")
+check "a copy left half written is never used" test "$r" = "videos|carousel|/v/x.mp4|/v"
+printf 'games\ncarousel\n/old\n\nend\n' > "$W/mirror"
+touch -d '-1 hour' "$W/mirror"
+r=$(sh -c ". '$W/run.sh'; $show")
+check "a copy older than state.json: state.json read" test "$r" = "videos|carousel|/v/x.mp4|/v"
 end
 
 begin kids_mode_theme_osd_one_jq

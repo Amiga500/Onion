@@ -147,6 +147,9 @@ uilog=/tmp/kidmode_ui_log
 # folder, selected video and whether playback was running at shutdown.
 videosdir="/mnt/SDCARD/Media/KidsMode/$source_profile"
 statefile="$profile_state_dir/state.json"
+# state.json's four values in /tmp, read at each start instead of a jq run
+# (load_state_cache); gone after a power cut, then state.json is read.
+state_mirror="/tmp/kidsmode_state_$source_profile"
 positions="$profile_state_dir/video_positions"
 kidsplay="$appdir/bin/kidsplay"
 kidsplay_lib="$appdir/lib"
@@ -2178,6 +2181,25 @@ state_saved=
 
 load_state_cache() {
     state_saved=
+    # The /tmp copy, when complete ("end" last) and not older than the file
+    if [ -f "$state_mirror" ] && [ -f "$statefile" ] &&
+        [ ! "$statefile" -nt "$state_mirror" ]; then
+        mirror_end=
+        {
+            IFS= read -r active_floor
+            IFS= read -r initial_mode
+            IFS= read -r last_video
+            IFS= read -r active_folder
+            IFS= read -r mirror_end
+        } < "$state_mirror"
+        if [ "$mirror_end" = end ]; then
+            state_saved="$active_floor
+$initial_mode
+$last_video
+$active_folder"
+            return 0
+        fi
+    fi
     state_dump="$(jq -r '
         (.active_floor // ""),
         (.active_mode // ""),
@@ -2192,11 +2214,25 @@ load_state_cache() {
     } <<EOF
 $state_dump
 EOF
-    [ -n "$state_dump" ] &&
+    if [ -n "$state_dump" ]; then
         state_saved="$active_floor
 $initial_mode
 $last_video
 $active_folder"
+        printf '%s\n%s\n%s\n%s\nend\n' "$active_floor" "$initial_mode" \
+            "$last_video" "$active_folder" > "$state_mirror" 2> /dev/null
+    fi
+}
+
+# Whether $1 can go into a JSON string as it is: no quote, backslash, tab
+# or newline (otherwise jq writes it). FAT names have none of them, nor
+# any other control character.
+state_json_safe() {
+    case "$1" in
+        *\"* | *\\* | *"$tab_char"* | *"
+"*) return 1 ;;
+    esac
+    return 0
 }
 
 # Written only when it changes: after every kidui run and at every start it
@@ -2212,11 +2248,22 @@ $4"
         return 0
     fi
     mkdir -p "$backupdir" "$positions" "$videosdir/Imgs"
-    jq -n --arg floor "$state_floor" --arg mode "$state_mode" \
-        --arg video "$state_video" --arg folder "$state_folder" \
-        '{version:2,active_floor:$floor,active_mode:$mode,last_video:$video,active_folder:$folder}' \
-        > "$statefile.tmp" && mv -f "$statefile.tmp" "$statefile" &&
-        state_saved="$state_new"
+    # The /tmp copy emptied first: never left with older values than the
+    # file (FAT keeps its time in 2 s steps)
+    : > "$state_mirror" 2> /dev/null
+    if state_json_safe "$1$2$3$4"; then
+        # The same JSON as jq's, without a jq run
+        printf '{"version":2,"active_floor":"%s","active_mode":"%s","last_video":"%s","active_folder":"%s"}\n' \
+            "$state_floor" "$state_mode" "$state_video" "$state_folder" \
+            > "$statefile.tmp"
+    else
+        jq -n --arg floor "$state_floor" --arg mode "$state_mode" \
+            --arg video "$state_video" --arg folder "$state_folder" \
+            '{version:2,active_floor:$floor,active_mode:$mode,last_video:$video,active_folder:$folder}' \
+            > "$statefile.tmp"
+    fi && mv -f "$statefile.tmp" "$statefile" &&
+        state_saved="$state_new" &&
+        printf '%s\nend\n' "$state_new" > "$state_mirror" 2> /dev/null
 }
 
 video_key() {
