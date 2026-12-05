@@ -260,8 +260,15 @@ void action_RA_gameSwitcher(void)
     if (exists("/mnt/SDCARD/.tmp_update/.runGameSwitcher") &&
         process_searchpid("gameSwitcher") != 0)
         return;
+    // RetroArch still loading the game has no command port yet: the PAUSE
+    // was lost, the GameSwitcher could not talk to it and stayed under the
+    // running game, invisible, with every later MENU ignored. Nothing until
+    // RetroArch answers (a slow game: a few seconds after LOADING).
+    if (retroarch_pause() != 0) {
+        print_debug("RetroArch does not answer yet: no GameSwitcher");
+        return;
+    }
     set_gameSwitcher();
-    retroarch_pause();
     system(GS_OVERLAY_START_CMD);
     system_state_update();
 }

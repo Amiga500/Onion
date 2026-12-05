@@ -49,6 +49,8 @@ TESTS += test_theme_settings_icons
 # keymon functions cut from the real sources, run with stand-ins
 TESTS += test_keymon_actions
 TESTS += test_menu_double_press
+# keymon: MENU in a game while RetroArch does not answer yet
+TESTS += test_ra_gameswitcher
 # The hash naming the GameSwitcher pictures is upstream's
 TESTS += test_hash_equiv
 # Review fix: stopping the OSD thread
@@ -1250,6 +1252,19 @@ $(BUILD_DIR)/menu_double_press_fns.c: ../src/keymon/menuButtonAction.h
 $(BUILD_DIR)/test_menu_double_press: test_menu_double_press.c onion_test.h $(BUILD_DIR)/menu_double_press_fns.c ../src/common/system/state_decide.h
 	@mkdir -p $(BUILD_DIR)
 	$(CC) $(CFLAGS) -DMENU_FNS='"$(abspath $(BUILD_DIR))/menu_double_press_fns.c"' -o $@ test_menu_double_press.c $(LDFLAGS)
+
+test_ra_gameswitcher: $(BUILD_DIR)/test_ra_gameswitcher
+	@echo ""
+	@$(BUILD_DIR)/test_ra_gameswitcher
+
+# keymon's MENU in a game, cut from the real source.
+$(BUILD_DIR)/ra_gameswitcher_fns.c: ../src/keymon/menuButtonAction.h
+	@mkdir -p $(BUILD_DIR)
+	sed -n '/^#define GS_OVERLAY_START_CMD/,/^}/p' ../src/keymon/menuButtonAction.h > $@
+
+$(BUILD_DIR)/test_ra_gameswitcher: test_ra_gameswitcher.c onion_test.h $(BUILD_DIR)/ra_gameswitcher_fns.c
+	@mkdir -p $(BUILD_DIR)
+	$(CC) $(CFLAGS) -DRA_GS_FNS='"$(abspath $(BUILD_DIR))/ra_gameswitcher_fns.c"' -o $@ test_ra_gameswitcher.c $(LDFLAGS)
 
 test_hash_equiv: $(BUILD_DIR)/test_hash_equiv
 	@echo ""
