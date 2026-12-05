@@ -281,7 +281,7 @@ void renderFooter(AppState *state)
     Game_s *game = currentGame();
     if (_gs_hardcore() && game != NULL && !game->is_running) {
         SDL_Surface *note = TTF_RenderUTF8_Blended(
-            resource_getFont(HINT), "Hardcore mode: this game restarts from the beginning",
+            resource_getReadableHintFont(), "Hardcore mode: this game restarts from the beginning",
             (SDL_Color){255, 255, 255});
         if (note != NULL) {
             // Above the game name bar (60 px over the footer, renderGameName),

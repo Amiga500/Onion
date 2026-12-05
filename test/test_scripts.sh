@@ -8742,6 +8742,7 @@ fn=$(sed -n '/^static SDL_Surface \*_dialog_label(const char \*text, SDL_Color c
 check "dialog buttons: the readable hint font" sh -c 'printf "%s\n" "$1" | grep -q "resource_getReadableHintFont()"' _ "$fn"
 fn=$(sed -n '/^static void drawVideoDurationOnCard(const char \*source, int right_x,/,/^}/p' "$ROOT/src/kidsMode/videoui.c")
 check "Kids Mode video lengths: the readable hint font" sh -c 'printf "%s\n" "$1" | grep -q "resource_getReadableHintFont()"' _ "$fn"
+check "GameSwitcher hardcore note: the readable hint font" grep -q 'resource_getReadableHintFont(), "Hardcore mode: this game restarts from the beginning"' "$ROOT/src/gameSwitcher/gs_render.h"
 end
 
 # A dialog without buttons ("Done", "LOADING", "State saved") was a 500 px
