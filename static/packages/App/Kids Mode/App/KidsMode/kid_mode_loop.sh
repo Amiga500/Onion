@@ -89,6 +89,8 @@ keymapnone="$backupdir/keymap-was-absent"
 # Set once the keymap is known to be Kids Mode's, until disarmed or the
 # next boot: runtime.sh starts this script again after every game.
 keymap_checked=/tmp/kidsmode_keymap_checked
+# Set once the shutdown hook is known to be in place (install_hook)
+hook_checked=/tmp/kidsmode_hook_checked
 # The theme's folder and OSD values for KidsPlay (load_theme_osd), kept
 # until disarmed, a profile switch, or a change to the files they come from.
 theme_osd_cache=/tmp/kidsmode_theme_osd
@@ -173,8 +175,13 @@ export KIDSMODE_FOLDER_SELECTIONS_DIR="$folder_selections_dir"
 export KIDSMODE_ARTWORK_CACHE_DIR="$artwork_cache_dir"
 export KIDSMODE_LAST_MEDIA_INDEX="$last_media_index"
 
-mkdir -p "$backupdir" "$profile_state_dir" "$positions" \
-    "$folder_selections_dir" "$artwork_cache_dir" "$videosdir/Imgs"
+# A mkdir only when one is missing (this runs again after every game)
+if [ ! -d "$backupdir" ] || [ ! -d "$profile_state_dir" ] ||
+    [ ! -d "$positions" ] || [ ! -d "$folder_selections_dir" ] ||
+    [ ! -d "$artwork_cache_dir" ] || [ ! -d "$videosdir/Imgs" ]; then
+    mkdir -p "$backupdir" "$profile_state_dir" "$positions" \
+        "$folder_selections_dir" "$artwork_cache_dir" "$videosdir/Imgs"
+fi
 timer_state_date="$(date +%Y-%m-%d)"
 
 cfg_pin_hash=""
@@ -1481,15 +1488,33 @@ is_game_cmd() {
 # runtime.sh starts Kids Mode itself: the standalone version's boot hook goes.
 # Its shutdown scripts (checkoff) save the play time used during a game.
 
+# After the first check, no program runs (rm, mkdir, cmp) until the hook
+# is removed (disarm, the clean-up) or the app's copy is newer.
 install_hook() {
-    rm -f "$sysdir/startup/kidmode_boot.sh"
+    [ -e "$sysdir/startup/kidmode_boot.sh" ] &&
+        rm -f "$sysdir/startup/kidmode_boot.sh"
     [ -f "$checkoff_src" ] || return 1
-    mkdir -p "$sysdir/checkoff"
+    if [ -f "$hook_checked" ] && [ -f "$checkoff_dst" ] &&
+        [ ! "$checkoff_src" -nt "$hook_checked" ]; then
+        return 0
+    fi
+    [ -d "$sysdir/checkoff" ] || mkdir -p "$sysdir/checkoff"
     if ! cmp -s "$checkoff_src" "$checkoff_dst" 2> /dev/null; then
         cp "$checkoff_src" "$checkoff_dst"
         log "Shutdown hook installed to $checkoff_dst"
     fi
+    : > "$hook_checked"
     return 0
+}
+
+# Hundredths of a second since boot in uptime_cs, without a program (the
+# log's start timing; date +%s forks and counts whole seconds).
+uptime_cs() {
+    uptime_now=0.00
+    read -r uptime_now _ < /proc/uptime 2> /dev/null
+    uptime_cs="${uptime_now%.*}${uptime_now#*.}"
+    uptime_cs="${uptime_cs#"${uptime_cs%%[!0]*}"}"
+    case "$uptime_cs" in '' | *[!0-9]*) uptime_cs=0 ;; esac
 }
 
 # ------------------------ MainUI favorites shortcut ------------------------
@@ -2079,7 +2104,8 @@ run_kidui() {
 
 disarm() {
     rm -f "$flagfile" "$kidsmode_active_flag" "$checkoff_dst" \
-        /tmp/kidsmode_ra_lock_checked "$keymap_checked" "$theme_osd_cache"
+        /tmp/kidsmode_ra_lock_checked "$keymap_checked" "$theme_osd_cache" \
+        "$hook_checked"
     rm -f /tmp/kidsmode_carousel_dimmed /tmp/kidsmode_media_dimmed \
         /tmp/kidsmode_media_playing "$timesup_since_file" \
         "$timesup_resume_file" "$timesup_resume_file.tmp" \
@@ -2119,7 +2145,7 @@ cmd_cleanup() {
     log "${1:-Kids Mode flag gone (deleted from a computer): restoring Onion.}"
     rm -f "$kidsmode_active_flag" "$checkoff_dst" \
         /tmp/kidsmode_ra_lock_checked "$keymap_checked" "$theme_osd_cache" \
-        "$timesup_since_file" \
+        "$hook_checked" "$timesup_since_file" \
         "$timesup_resume_file" "$timesup_resume_file.tmp"
     restore_ra_lock
     restore_gambatte_remap_lock
@@ -2697,8 +2723,10 @@ cmd_run() {
             "Kids Mode is incomplete and was turned off.\nReinstall Kids Mode."
         return 1
     fi
-    chmod a+x "$kidui_bin" 2> /dev/null
-    chmod a+x "$kidsplay" "$kidsplay_fb_reset" 2> /dev/null
+    # On the SD card's FAT every file is executable already: no chmod
+    [ -x "$kidui_bin" ] || chmod a+x "$kidui_bin" 2> /dev/null
+    { [ -x "$kidsplay" ] && [ -x "$kidsplay_fb_reset" ]; } ||
+        chmod a+x "$kidsplay" "$kidsplay_fb_reset" 2> /dev/null
     touch "$kidsmode_active_flag"
     install_hook
     rm -f /tmp/kidsmode_carousel_dimmed /tmp/kidsmode_media_dimmed \
@@ -2714,7 +2742,8 @@ cmd_run() {
     # while Kids Mode is already armed and that persistent marker still exists.
     apply_keymap_override
 
-    startup_started_at="$(date +%s)"
+    uptime_cs
+    startup_started_at="$uptime_cs"
     # This lock was added after some installations were already armed. Their
     # persistent game_environment_ready marker legitimately skips the older
     # preparation work, but must never skip a newly introduced safety lock.
@@ -2741,8 +2770,9 @@ cmd_run() {
     fi
 
     start_ticker
-    startup_ready_at="$(date +%s)"
-    log "Startup: blocking work completed in $((startup_ready_at - startup_started_at))s."
+    uptime_cs
+    startup_ready_at="$uptime_cs"
+    log "Startup: blocking work completed in $(((startup_ready_at - startup_started_at) * 10)) ms."
 
     load_state_cache
     # Back from a game: the launcher again, on that game.

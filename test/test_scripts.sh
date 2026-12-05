@@ -3887,6 +3887,52 @@ check "and leaves out one deleted since" test -z "$r"
 check "the main loop: no tab made with printf" sh -c '! sed -n "/^cmd_run() {/,/^}/p" "$1" | grep -q "tab_char=\"\$(printf"' _ "$KL"
 end
 
+# Each start (after every game too) ran programs whose work was already
+# done: chmod on FAT, cmp of the shutdown hook, rm and mkdir of what was
+# gone or there, two date runs only for a log line.
+begin kids_mode_start_no_idle_programs
+KL="$ROOT/static/packages/App/Kids Mode/App/KidsMode/kid_mode_loop.sh"
+W="$TMP/kidle"; mkdir -p "$W/bin" "$W/app" "$W/sys/startup"
+for t in cmp cp rm mkdir chmod date; do
+    printf '#!/bin/sh\necho %s >> "%s/calls"\nexec %s "$@"\n' "$t" "$W" "$(command -v $t)" > "$W/bin/$t"
+    chmod +x "$W/bin/$t"
+done
+{ extract_fn "$KL" install_hook; extract_fn "$KL" uptime_cs; } > "$W/fns.sh"
+cat > "$W/run.sh" << EOF
+PATH="$W/bin:\$PATH"
+sysdir="$W/sys"; checkoff_src="$W/app/kidmode_checkoff.sh"; checkoff_dst="$W/sys/checkoff/kidmode_checkoff.sh"
+hook_checked="$W/hook_checked"
+log() { :; }
+. "$W/fns.sh"
+EOF
+echo 'echo v1' > "$W/app/kidmode_checkoff.sh"; : > "$W/sys/startup/kidmode_boot.sh"
+touch -d '-1 hour' "$W/app/kidmode_checkoff.sh"
+sh -c ". '$W/run.sh'; install_hook"
+check "first start: the hook copied, the old boot hook gone" sh -c 'cmp -s "$1/app/kidmode_checkoff.sh" "$1/sys/checkoff/kidmode_checkoff.sh" && test ! -e "$1/sys/startup/kidmode_boot.sh"' _ "$W"
+: > "$W/calls"
+sh -c ". '$W/run.sh'; install_hook"
+check "the next start: no program run" test ! -s "$W/calls"
+rm -f "$W/sys/checkoff/kidmode_checkoff.sh"
+sh -c ". '$W/run.sh'; install_hook"
+check "the hook removed (disarmed): copied again" test -f "$W/sys/checkoff/kidmode_checkoff.sh"
+echo 'echo v2' > "$W/app/kidmode_checkoff.sh"; touch -d '+1 hour' "$W/app/kidmode_checkoff.sh"
+sh -c ". '$W/run.sh'; install_hook"
+check "the app updated: the new hook copied" grep -q v2 "$W/sys/checkoff/kidmode_checkoff.sh"
+rm -f "$W/app/kidmode_checkoff.sh"
+check "no hook in the app: fails, as before" sh -c ". '$W/run.sh'; ! install_hook"
+: > "$W/calls"
+r=$(sh -c ". '$W/run.sh'; uptime_cs; echo \$uptime_cs")
+check "uptime in hundredths, without a program" sh -c 'case "$1" in ""|*[!0-9]*) exit 1 ;; esac; test ! -s "$2/calls"' _ "$r" "$W"
+check "dropped when disarmed and at the clean-up" sh -c '
+    for f in disarm cmd_cleanup; do
+        sed -n "/^$f() {/,/^}/p" "$1" | grep -q "hook_checked" || exit 1
+    done' _ "$KL"
+fn=$(sed -n '/^cmd_run() {/,/^}/p' "$KL")
+check "cmd_run: chmod only when not executable" sh -c '! printf "%s\n" "$1" | grep -q "^    chmod a+x" && printf "%s\n" "$1" | grep -q "\[ -x \"\$kidui_bin\" \] ||" && printf "%s\n" "$1" | grep -q "\[ -x \"\$kidsplay_fb_reset\" \]; } ||"' _ "$fn"
+check "cmd_run: the start timed without date" sh -c '! printf "%s\n" "$1" | grep -q "startup_.*date +%s"' _ "$fn"
+check "top level: mkdir only when a folder is missing" grep -q '^    mkdir -p "\$backupdir" "\$profile_state_dir" "\$positions"' "$KL"
+end
+
 begin kids_mode_theme_osd_one_jq
 KL="$ROOT/static/packages/App/Kids Mode/App/KidsMode/kid_mode_loop.sh"
 extract_fn "$KL" theme_osd_values > "$TMP/osd.sh"
@@ -6327,6 +6373,7 @@ begin kids_mode_loop_redonion_hooks
 sysdir=$TMP
 checkoff_src="$KIDS_APP/kidmode_checkoff.sh"
 checkoff_dst=$TMP/checkoff/kidmode_checkoff.sh
+hook_checked=$TMP/hook_checked
 eval "$(extract_fn "$KIDS_LOOP" install_hook)"
 log() { :; }
 mkdir -p "$TMP/startup"
