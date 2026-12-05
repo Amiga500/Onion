@@ -10372,6 +10372,15 @@ ra=$( (remoteSystem=""; get_ra_alias SATURN >/dev/null; echo "$remoteSystem") )
 check "RetroArch thumbnails: Sega - Saturn" [ "$ra" = "Sega - Saturn" ]
 end
 
+# Pokemon Mini: LaunchBox and RetroArch had it, ScreenScraper did not
+# ("Unknown platform", every game not found). System 211, as in ES-DE.
+begin scraper_pokemon_mini_system
+eval "$(extract_fn "$ROOT/static/build/.tmp_update/script/scraper/scrap_screenscraper.sh" get_ssSystemID)"
+ssSystemID=""
+get_ssSystemID POKE >/dev/null
+check "ScreenScraper: Pokemon Mini is system 211" [ "$ssSystemID" = 211 ]
+end
+
 echo ""
 echo "========================================"
 echo "  Tests: $tests | Assertions: $asserts | Failures: $fails | Skipped blocks: $skipped"
