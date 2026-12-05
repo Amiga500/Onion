@@ -150,7 +150,7 @@ static int _theme_renderListDescRight(SDL_Surface *screen, const char *desc,
 {
     if (desc == NULL || desc[0] == '\0')
         return right_x;
-    SDL_Color c = active ? ui_onAccent() : ui_secondary();
+    SDL_Color c = active ? ui_onSelection() : ui_secondary();
     SDL_Surface *text = TTF_RenderUTF8_Blended(_theme_listDescFont(), desc, c);
     if (text == NULL)
         return right_x;
@@ -474,7 +474,7 @@ void theme_renderListCustom(SDL_Surface *screen, List *list, ListRenderParams_s 
         }
         else if (item->item_type == ACTION &&
                  (ui_opensPage(item->label) || (list_small && item->description[0] != '\0'))) {
-            SDL_Color c = i == list->active_pos ? ui_onAccent()
+            SDL_Color c = i == list->active_pos ? ui_onSelection()
                           : ui_lightList()      ? ui_secondary()
                                                 : (SDL_Color){122, 122, 128};
             int half = 7.0 * g_scale;
@@ -560,7 +560,7 @@ void theme_renderListCustom(SDL_Surface *screen, List *list, ListRenderParams_s 
         // out on the selection when it does not (ui_onAccent; the same on
         // Silky RedOnion)
         _theme_renderListLabelCached(screen, item,
-                                     i == list->active_pos ? ui_onAccent() : list_color,
+                                     i == list->active_pos ? ui_onSelection() : list_color,
                                      offset_x, item_bg_rect.y + label_y,
                                      label_end, show_disabled,
                                      i == list->active_pos, was_scrolling);

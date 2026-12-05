@@ -8763,6 +8763,24 @@ check "otherwise a drawn key" sh -c 'printf "%s\n" "$1" | grep -q "_dialog_drawK
 check "B and A named" grep -q '_dialog_label_cancel, true, "B");' "$DIALOG_H"
 end
 
+# RetroRama's selection picture is a marker with a see-through middle: the
+# selected row's text was white (made for the fallback accent) on the
+# list's beige. It takes the list's colour then (selection_text.h).
+begin selection_text_on_a_see_through_selection
+UNI_H="$ROOT/src/common/theme/render/unified.h"
+LIST_H="$ROOT/src/common/theme/render/list.h"
+if cc -std=c99 -w -o "$TMP/test_selection_text" "$ROOT/test/test_selection_text.c" 2> /dev/null; then
+    check "test_selection_text passes" sh -c '"$1" > /dev/null' _ "$TMP/test_selection_text"
+else
+    check "test_selection_text builds (selection_text.h)" false
+fi
+fn=$(sed -n '/^static inline SDL_Color ui_onSelection(void)/,/^}/p' "$UNI_H")
+check "ui_onSelection decides with selection_textOnList" sh -c 'printf "%s\n" "$1" | grep -q "selection_textOnList(s->w, s->h, count, a)"' _ "$fn"
+check "the selected row's name, description and chevron use it" test "$(grep -c 'ui_onSelection()' "$LIST_H")" -ge 3
+check "no row text left on ui_onAccent" sh -c '! grep -q "active_pos ? ui_onAccent()" "$1"' _ "$LIST_H"
+check "the selected row's icon too" sh -c 'sed -n "/^static inline SDL_Color ui_iconColour(bool selected)/,/^}/p" "$1" | grep -q "return ui_onSelection();"' _ "$UNI_H"
+end
+
 # A dialog without buttons ("Done", "LOADING", "State saved") was a 500 px
 # box with one short word: it is now as wide as its text, 240..500 px
 # (dialog_width.h, test_dialog_width.c). With buttons it stays 500 px.

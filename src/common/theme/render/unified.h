@@ -19,6 +19,7 @@
 #include "round_aa.h"
 #include "selection_fit.h"
 #include <SDL/SDL_rotozoom.h>
+#include "./selection_text.h"
 
 #define UI_GREY_R 163
 #define UI_GREY_G 163
@@ -168,8 +169,11 @@ static inline void _ui_selectionFree(void)
     _ui_sel_owned = false;
 }
 
+static bool _ui_sel_text_done = false;
+
 static inline void ui_resetColors(void)
 {
+    _ui_sel_text_done = false;
     _ui_accent_done = false;
     _ui_bar_done = false;
     _ui_accent_preview = false;
@@ -296,6 +300,32 @@ static inline SDL_Color ui_onAccent(void)
     return a > 140 ? (SDL_Color){28, 28, 30} : (SDL_Color){255, 255, 255};
 }
 
+// What is drawn on the selected row: as ui_onAccent, but the list's own
+// text colour when the theme's selection picture has a see-through middle
+// and the row shows the list's background (selection_text.h, RetroRama).
+static inline SDL_Color ui_onSelection(void)
+{
+    static bool on_list = false;
+    if (!_ui_sel_text_done) {
+        on_list = false;
+        SDL_Surface *s = resource_getSurface(BG_LIST_S);
+        if (s != NULL && s->pixels != NULL && s->w > 1 && s->h > 1 &&
+            !(SDL_MUSTLOCK(s) && SDL_LockSurface(s) != 0)) {
+            Uint8 r, g, b, a = 255;
+            SDL_GetRGBA(_ui_getPixel(s, s->w / 2, s->h / 2), s->format, &r, &g, &b, &a);
+            if (SDL_MUSTLOCK(s))
+                SDL_UnlockSurface(s);
+            int first, count;
+            ui_pictureRows(s, &first, &count);
+            on_list = selection_textOnList(s->w, s->h, count, a);
+        }
+        _ui_sel_text_done = true;
+    }
+    if (on_list && !_ui_accent_preview)
+        return theme()->list.color;
+    return ui_onAccent();
+}
+
 // Descriptions and values beside the rows: grey on a dark list, else the
 // theme's list text colour.
 static inline SDL_Color ui_secondary(void)
@@ -309,7 +339,7 @@ static inline SDL_Color ui_secondary(void)
 static inline SDL_Color ui_iconColour(bool selected)
 {
     if (selected)
-        return ui_onAccent();
+        return ui_onSelection();
     return ui_darkList() ? (SDL_Color){255, 255, 255} : theme()->list.color;
 }
 
