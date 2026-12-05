@@ -276,7 +276,11 @@ load_config_cache() {
     cfg_allow_save_states=false
     cfg_locked_floor=""
     [ -f "$configfile" ] || return 1
+    # One jq run is also the validity check (ensure_config's jq ran only
+    # when this one fails) and tells whether timer_minutes is there (a jq
+    # of its own at every start): first line the type, last that.
     config_dump="$(jq -r '
+        type,
         (.pin_hash // ""),
         (.pin_salt // ""),
         (.pin_plain // ""),
@@ -287,9 +291,11 @@ load_config_cache() {
         ((if has("show_series") then .show_series else true end) | tostring),
         ((if has("show_music") then .show_music else true end) | tostring),
         ((if has("show_cartoons") then .show_cartoons else true end) | tostring),
-        ((.fav_shortcut // false) | tostring)
+        ((.fav_shortcut // false) | tostring),
+        (has("timer_minutes") | tostring)
     ' "$configfile" 2> /dev/null)" || return 1
     {
+        IFS= read -r config_type
         IFS= read -r cfg_pin_hash
         IFS= read -r cfg_pin_salt
         IFS= read -r cfg_pin_plain
@@ -301,9 +307,11 @@ load_config_cache() {
         IFS= read -r cfg_show_music
         IFS= read -r cfg_show_cartoons
         IFS= read -r cfg_fav_shortcut
+        IFS= read -r cfg_has_timer
     } <<EOF
 $config_dump
 EOF
+    [ "$config_type" = object ] || return 1
     case "$cfg_timer_minutes" in
         '' | *[!0-9]*) cfg_timer_minutes=0 ;;
     esac
@@ -3147,8 +3155,7 @@ cmd_arm() {
 acquire_loop_lock || exit 0
 trap release_loop_lock EXIT
 
-ensure_config
-load_config_cache || exit 1
+load_config_cache || { ensure_config; load_config_cache || exit 1; }
 
 case "${1:-run}" in
     arm)
@@ -3169,7 +3176,7 @@ case "${1:-run}" in
         # The same update took the play timer with it: no timer was left
         # (or, with play time added before, only that bonus)
         if [ -f "$timer_backup" ] &&
-            [ "$(jq -r 'has("timer_minutes")' "$configfile" 2> /dev/null)" = false ]; then
+            [ "$cfg_has_timer" = false ]; then
             IFS= read -r tm_bk < "$timer_backup"
             case "$tm_bk" in
                 '' | *[!0-9]*) ;;

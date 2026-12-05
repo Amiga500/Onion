@@ -3933,6 +3933,38 @@ check "cmd_run: the start timed without date" sh -c '! printf "%s\n" "$1" | grep
 check "top level: mkdir only when a folder is missing" grep -q '^    mkdir -p "\$backupdir" "\$profile_state_dir" "\$positions"' "$KL"
 end
 
+# Each start ran four jq on kidmode.json: a validity check, the config,
+# the profile's preferences and has("timer_minutes"). Now the config read
+# itself is the check, and says whether the timer is there.
+begin kids_mode_config_two_jq
+KL="$ROOT/static/packages/App/Kids Mode/App/KidsMode/kid_mode_loop.sh"
+W="$TMP/kcfg2"; mkdir -p "$W/bin"
+printf '#!/bin/sh\necho jq >> "%s/calls"\nexec %s "$@"\n' "$W" "$(command -v jq)" > "$W/bin/jq"
+chmod +x "$W/bin/jq"
+extract_fn "$KL" load_config_cache > "$W/fns.sh"
+cat > "$W/run.sh" << EOF
+PATH="$W/bin:\$PATH"
+configfile="$W/kidmode.json"; profile_preferences_file="$W/none.json"; timer_minutes_file="$W/timer"
+. "$W/fns.sh"
+EOF
+printf '{"pin_hash": "h", "timer_minutes": 45}\n' > "$W/kidmode.json"
+: > "$W/calls"
+r=$(sh -c ". '$W/run.sh'; load_config_cache && echo \"\$cfg_pin_hash \$cfg_timer_minutes \$cfg_has_timer \$cfg_fav_shortcut\"")
+check "the config read, timer there" test "$r" = "h 45 true false"
+check "with one jq" test "$(grep -c jq "$W/calls")" -eq 1
+printf '{"pin_plain": "1234"}\n' > "$W/kidmode.json"
+r=$(sh -c ". '$W/run.sh'; load_config_cache && echo \"\$cfg_pin_plain \$cfg_timer_minutes \$cfg_has_timer\"")
+check "no timer_minutes: said so (0 as before)" test "$r" = "1234 0 false"
+for bad in 'null' '[1]' '"x"' '{ broken'; do
+    printf '%s\n' "$bad" > "$W/kidmode.json"
+    check "not an object ($bad): fails, so it is reset" sh -c ". '$W/run.sh'; ! load_config_cache"
+done
+rm -f "$W/kidmode.json"
+check "missing: fails" sh -c ". '$W/run.sh'; ! load_config_cache"
+check "top level: ensure_config only when the read fails" grep -q '^load_config_cache || { ensure_config; load_config_cache || exit 1; }$' "$KL"
+check "run: no jq of its own for the timer" sh -c '! grep -q "has(\"timer_minutes\")\x27 \"\$configfile\"" "$1" && grep -q "\[ \"\$cfg_has_timer\" = false \]" "$1"' _ "$KL"
+end
+
 begin kids_mode_theme_osd_one_jq
 KL="$ROOT/static/packages/App/Kids Mode/App/KidsMode/kid_mode_loop.sh"
 extract_fn "$KL" theme_osd_values > "$TMP/osd.sh"
@@ -6157,10 +6189,16 @@ configfile=$TMP/kidmode.json
 printf '{"pin_hash": ""}\n' > "$configfile"
 rm -f "$TMP/merges"
 if command -v jq > /dev/null; then
+    # The start reads kidmode.json first (load_config_cache: cfg_has_timer)
+    eval "$(extract_fn "$KIDS_LOOP" load_config_cache)"
+    profile_preferences_file=$TMP/no-prefs.json
+    timer_minutes_file=$TMP/timer_minutes_now
+    load_config_cache
     eval "$restore"
     check "after an update: the timer comes back" grep -q 'timer_minutes = \$m' "$TMP/merges"
     printf '{"timer_minutes": 10}\n' > "$configfile"
     rm -f "$TMP/merges"
+    load_config_cache
     eval "$restore"
     check "a timer in kidmode.json is left as it is" test ! -e "$TMP/merges"
 else
