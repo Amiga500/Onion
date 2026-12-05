@@ -3588,7 +3588,7 @@ static void renderMenu(List *list, int remaining)
     SDL_Surface *battery = theme_batterySurface(batteryPercentage());
     if (battery != NULL) {
         right = kids_pill_right((int)(596.0 * g_scale), battery->w,
-                                (int)(8.0 * g_scale));
+                                (int)(8.0 * g_scale), (int)(200.0 * g_scale), right);
         SDL_FreeSurface(battery);
     }
     int room = (int)(170.0 * g_scale) - 2 * pad;

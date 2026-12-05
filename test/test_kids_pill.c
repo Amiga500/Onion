@@ -39,16 +39,24 @@ TEST(right_edge_left_of_the_battery)
     int widths[] = {60, 100, 118, 160};
     for (int i = 0; i < 4; i++) {
         int battery_left = 596 - widths[i] / 2;
-        ASSERT_EQ(kids_pill_right(596, widths[i], 8), battery_left - 8);
+        ASSERT_EQ(kids_pill_right(596, widths[i], 8, 200, 540), battery_left - 8);
     }
     /* the old fixed edge was under a 118 px battery */
     ASSERT_TRUE(540 > 596 - 118 / 2);
+}
+
+/* System 9's battery picture is a 982x900 frame: the fixed edge */
+TEST(a_frame_is_not_a_battery)
+{
+    ASSERT_EQ(kids_pill_right(596, 982, 8, 200, 540), 540);
+    ASSERT_EQ(kids_pill_right(596, 200, 8, 200, 540), 596 - 100 - 8); /* RetroRama */
 }
 
 int main(void)
 {
     RUN_TEST(text_readable_on_the_fill);
     RUN_TEST(right_edge_left_of_the_battery);
+    RUN_TEST(a_frame_is_not_a_battery);
     TEST_REPORT();
     return test_failures;
 }
