@@ -6,9 +6,11 @@
 #ifndef SDCARDDOCTOR_FAT_CLASSIFY_H
 #define SDCARDDOCTOR_FAT_CLASSIFY_H
 #include <ctype.h>
+#include <fcntl.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <string.h>
+#include <unistd.h>
 
 /* Was the card already dirty when this boot mounted it? Never guessed. */
 typedef enum { FC_UNKNOWN=0, FC_NO, FC_YES } FcTri;
@@ -126,6 +128,18 @@ static inline unsigned long long fc_fsck_required(unsigned long long fat_bytes,
 static inline unsigned long long fc_fsck_available(unsigned long long ram_kb,
                                                    unsigned long long swap_free_kb) {
     return (ram_kb+swap_free_kb/4u*3u)*1024ull;
+}
+
+/* In the checker's child, before exec: if memory still runs out (the
+ * guard above is an estimate, the swap is shared), the kernel ends fsck.fat
+ * first, not MainUI, keymon or the app. path: /proc/self/oom_score_adj. */
+static inline bool fc_mark_oom_first(const char *path) {
+    int fd=open(path,O_WRONLY|O_CLOEXEC);
+    bool ok;
+    if (fd<0) return false;
+    ok=write(fd,"1000",4)==4;
+    close(fd);
+    return ok;
 }
 
 /* fsck.fat -n output, one line at a time. */

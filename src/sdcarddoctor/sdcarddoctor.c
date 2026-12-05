@@ -1797,6 +1797,7 @@ static bool begin_fatcheck(void) {
         close(pipes[0]);
         if (dup2(pipes[1],STDOUT_FILENO)<0 || dup2(pipes[1],STDERR_FILENO)<0) _exit(127);
         close(pipes[1]);
+        (void)fc_mark_oom_first("/proc/self/oom_score_adj");
         /* This command can never perform FAT repairs. */
         execl(binary,binary,"-n",card.device,(char *)NULL);
         _exit(127);

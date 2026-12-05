@@ -393,6 +393,37 @@ TEST(fsck_memory_on_the_mini_plus_card)
     ASSERT_EQ(fc_fsck_available(1000, 0), 1000ull * 1024u);
 }
 
+/* If memory still runs out, the kernel ends fsck.fat first: its child
+ * writes 1000 to its own oom_score_adj before exec. */
+TEST(fsck_is_the_first_to_go_without_memory)
+{
+    char path[] = "/tmp/sdd_oom_XXXXXX", got[8] = {0}, src[200000];
+    int fd = mkstemp(path);
+    FILE *f;
+    size_t n;
+    const char *mark, *exec;
+    ASSERT_TRUE(fd >= 0);
+    close(fd);
+    ASSERT_TRUE(fc_mark_oom_first(path));
+    f = fopen(path, "r");
+    ASSERT_TRUE(f != NULL);
+    n = fread(got, 1, sizeof(got) - 1, f);
+    fclose(f);
+    unlink(path);
+    ASSERT_EQ((int)n, 4);
+    ASSERT_STREQ(got, "1000");
+    ASSERT_FALSE(fc_mark_oom_first("/nonexistent/oom_score_adj"));
+    // the child does it, before it becomes fsck.fat
+    f = fopen("../src/sdcarddoctor/sdcarddoctor.c", "r");
+    ASSERT_TRUE(f != NULL);
+    n = fread(src, 1, sizeof(src) - 1, f);
+    fclose(f);
+    src[n] = 0;
+    mark = strstr(src, "fc_mark_oom_first(\"/proc/self/oom_score_adj\")");
+    exec = strstr(src, "execl(binary,binary,\"-n\"");
+    ASSERT_TRUE(mark != NULL && exec != NULL && mark < exec);
+}
+
 int main(void)
 {
     RUN_TEST(real_output_is_only_minor);
@@ -413,6 +444,7 @@ int main(void)
     RUN_TEST(open_arguments);
     RUN_TEST(status_pairs_leave_room_for_two_rows);
     RUN_TEST(fsck_memory_on_the_mini_plus_card);
+    RUN_TEST(fsck_is_the_first_to_go_without_memory);
     TEST_REPORT();
     return test_failures;
 }
