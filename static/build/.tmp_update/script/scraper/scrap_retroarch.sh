@@ -69,7 +69,7 @@ case $1 in
 	MD)                  remoteSystem="Sega - Mega Drive - Genesis" ;;
 	# genesiswide)       remoteSystem="Sega - Mega Drive - Genesis" ;;
 	SEGACD)              remoteSystem="Sega - Mega-CD - Sega CD" ;;
-	# saturn)            remoteSystem="Sega - Saturn" ;;
+	SATURN)              remoteSystem="Sega - Saturn" ;;
 	PS)                  remoteSystem="Sony - PlayStation" ;;
 	# ps2)               remoteSystem="Sony - PlayStation 2" ;;
 	# psp)               remoteSystem="Sony - PlayStation Portable" ;;

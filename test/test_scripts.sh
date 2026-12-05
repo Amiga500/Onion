@@ -10358,6 +10358,20 @@ check "the style rebuilds the menu" sh -c 'sed -n "/^void action_setOsdStyle/,/^
 check "the note says so" grep -q 'screen, with Edge bar only. 0 px' "$TW/menus.h"
 end
 
+# Sega Saturn (Package Manager, Yabadabadoo) had no ScreenScraper system:
+# "Unknown platform", no request, every game "not found". RetroArch's
+# thumbnails have it too; LaunchBox has no Saturn database.
+begin scraper_saturn_systems
+SCR="$ROOT/static/build/.tmp_update/script/scraper"
+eval "$(extract_fn "$SCR/scrap_screenscraper.sh" get_ssSystemID)"
+ssSystemID=""
+get_ssSystemID SATURN >/dev/null
+check "ScreenScraper: Saturn is system 22" [ "$ssSystemID" = 22 ]
+eval "$(sed -n '/^get_ra_alias()/,/^}/p' "$SCR/scrap_retroarch.sh")"
+ra=$( (remoteSystem=""; get_ra_alias SATURN >/dev/null; echo "$remoteSystem") )
+check "RetroArch thumbnails: Sega - Saturn" [ "$ra" = "Sega - Saturn" ]
+end
+
 echo ""
 echo "========================================"
 echo "  Tests: $tests | Assertions: $asserts | Failures: $fails | Skipped blocks: $skipped"

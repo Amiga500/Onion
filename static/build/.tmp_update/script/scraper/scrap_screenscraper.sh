@@ -261,6 +261,7 @@ get_ssSystemID() {
     PORTS)              ssSystemID="137";;   # PC Win9X
     PS)                 ssSystemID="57";;    # Sony Playstation
     SATELLAVIEW)        ssSystemID="107";;   # Satellaview
+    SATURN)             ssSystemID="22";;    # Sega Saturn
     SCUMMVM)            ssSystemID="123";;   # ScummVM
     SEGACD)             ssSystemID="20";;    # Sega CD
     SEGASGONE)          ssSystemID="109";;   # Sega SG-1000
