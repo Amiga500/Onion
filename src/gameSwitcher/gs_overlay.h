@@ -281,10 +281,12 @@ void overlay_finishWorkers(void)
     _playActivityStopAllWait();
 }
 
-void overlay_init()
+// False when RetroArch gave no status at all: the caller gives the game back
+// (overlay_giveBack) and quits instead of running blind under it.
+bool overlay_init(void)
 {
     if (!appState.is_overlay) {
-        return;
+        return true;
     }
 
     // Remember the RetroArch instance this overlay belongs to.
@@ -309,7 +311,7 @@ void overlay_init()
         status_result = retroarch_getStatus(&status);
     if (status_result == -1) {
         print_debug("Error getting RetroArch status");
-        return;
+        return false;
     }
 
     printf_debug("RetroArch status: %d\n", status.state);
@@ -317,7 +319,7 @@ void overlay_init()
 
     if (status.state == RETROARCH_STATE_CONTENTLESS || status.state == RETROARCH_STATE_UNKNOWN) {
         print_debug("RetroArch is not running a game");
-        return;
+        return true;
     }
 
     if (status.state == RETROARCH_STATE_PLAYING) {
@@ -340,6 +342,19 @@ void overlay_init()
         autosave_thread_started = true;
     else
         _autosaveFirstThread(NULL); // still save on low-memory/thread failure
+    return true;
+}
+
+// RetroArch did not answer (still loading the game, or hung): the game is
+// left as it was, not paused by us, and its play session, closed by
+// overlay_init's stop_all, is opened again. keymon takes MENU again once
+// the flag is gone and this GameSwitcher has exited.
+void overlay_giveBack(void)
+{
+    remove("/mnt/SDCARD/.tmp_update/.runGameSwitcher");
+    retroarch_unpause();
+    _playActivityStopAllWait();
+    _playActivityAsync("resume");
 }
 
 void overlay_resume(void)

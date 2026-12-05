@@ -258,9 +258,11 @@ get_ssSystemID() {
     PCFX)               ssSystemID="72";;    # NEC PC-FX
     PCNINETYEIGHT)      ssSystemID="208";;   # NEC PC-98 / NEC PC-9801
     PICO)               ssSystemID="234";;   # PICO
+    POKE)               ssSystemID="211";;   # Pokemon Mini
     PORTS)              ssSystemID="137";;   # PC Win9X
     PS)                 ssSystemID="57";;    # Sony Playstation
     SATELLAVIEW)        ssSystemID="107";;   # Satellaview
+    SATURN)             ssSystemID="22";;    # Sega Saturn
     SCUMMVM)            ssSystemID="123";;   # ScummVM
     SEGACD)             ssSystemID="20";;    # Sega CD
     SEGASGONE)          ssSystemID="109";;   # Sega SG-1000

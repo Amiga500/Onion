@@ -107,6 +107,12 @@ int battery_getPercentage(void)
 static bool _battery_isCharging_impl(void)
 {
 #ifdef PLATFORM_MIYOOMINI
+    // GameSwitcher, infoPanel and prompt never read the model: with
+    // DEVICE_ID 0 neither branch below ran, and on the Mini Plus and Flip
+    // the charging bolt never showed.
+    if (DEVICE_ID == 0)
+        getDeviceModel();
+
     if (DEVICE_ID == MIYOO283) {
         char charging = 0;
         int fd = open(GPIO_DIR2 "gpio59/value", O_RDONLY);
@@ -190,7 +196,16 @@ bool battery_hasChanged(int ticks, int *out_percentage)
         return false;
     }
     else if (battery_is_charging) {
+        // The cable is out: the level now, not the 500 that drew the
+        // charging icon. On the Mini Plus and Flip batmon writes nothing new
+        // then, and the icon stayed until the level changed.
         battery_is_charging = false;
+        *out_percentage = battery_getPercentage();
+        // On the Mini batmon may not have replaced its 500 yet: its next
+        // write is then still seen below as a change
+        if (*out_percentage <= 100)
+            file_isModified("/tmp/percBat", &battery_last_modified);
+        return true;
     }
 
     if (file_isModified("/tmp/percBat", &battery_last_modified)) {
