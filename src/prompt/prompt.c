@@ -26,6 +26,7 @@
 #include "utils/signal_handler.h"
 
 #include "prompt_dialog.h"
+#include "prompt_colour.h"
 
 #define FRAMES_PER_SECOND 60
 #define SHUTDOWN_TIMEOUT 500
@@ -224,7 +225,11 @@ int main(int argc, char *argv[])
          * scrolled off under a long message). */
         int shown = list.item_count < 3 ? list.item_count : 3;
         message = theme_textboxSurfaceFit(
-            str ? str : message_str, theme()->grid.color, message_left ? ALIGN_LEFT : ALIGN_CENTER,
+            str ? str : message_str,
+            prompt_messageUsesGrid(ui_luma(theme()->grid.color), ui_listBackgroundLuma())
+                ? theme()->grid.color
+                : theme()->list.color,
+            message_left ? ALIGN_LEFT : ALIGN_CENTER,
             g_display.width - (int)(40.0 * g_scale),
             (int)((340.0 - shown * 60.0) * g_scale));
         free(str);

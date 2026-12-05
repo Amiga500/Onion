@@ -8842,6 +8842,17 @@ check "no theme picture for the dots" sh -c '! grep -q "resource_getSurface(PROG
 check "the colour chosen with progress_dotUsesAccent" grep -q 'progress_dotUsesAccent(a.r, a.g, a.b) ? a : (SDL_Color){244, 244, 245};' "$DIALOG_H"
 end
 
+# prompt's message in the theme's grid colour: the background's own with
+# Onion Boy, Analogue, Analogue Blanche (prompt_colour.h).
+begin prompt_message_readable
+if cc -std=c99 -w -o "$TMP/test_prompt_colour" "$ROOT/test/test_prompt_colour.c" 2> /dev/null; then
+    check "test_prompt_colour passes" sh -c '"$1" > /dev/null' _ "$TMP/test_prompt_colour"
+else
+    check "test_prompt_colour builds (prompt_colour.h)" false
+fi
+check "the message's colour chosen with prompt_messageUsesGrid" grep -q 'prompt_messageUsesGrid(ui_luma(theme()->grid.color), ui_listBackgroundLuma())' "$ROOT/src/prompt/prompt.c"
+end
+
 # A dialog without buttons ("Done", "LOADING", "State saved") was a 500 px
 # box with one short word: it is now as wide as its text, 240..500 px
 # (dialog_width.h, test_dialog_width.c). With buttons it stays 500 px.
