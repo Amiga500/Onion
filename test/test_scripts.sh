@@ -3910,7 +3910,23 @@ done
 printf '{\n"imgpath":"../../Roms/SFC/Imgs"\n}\n' > "$TMP/config.json"
 set_json_value imgpath "../../Roms/SFC/Boxart" "$TMP/config.json"
 check "an image folder is put back as before" grep -q '"imgpath": "../../Roms/SFC/Boxart"' "$TMP/config.json"
-unset -f set_json_value
+# The whole way, as an update does it: read from the user's file, then put
+# into the package's. get_json_value cut the name at the first ":" ("Game
+# Boy: Color" came back "Game Boy") and at an escaped quote (config.json
+# broken, the console out of the menu).
+eval "$(extract_fn "$PACMAN" get_json_value)"
+for name in 'Game Boy: Color' 'Say \"hi\" games' 'A\\B' 'Super Nintendo & SFC' 'SNES, Japan'; do
+    printf '{\n  "label" : "%s",\n  "icon": "a:b"\n}\n' "$name" > "$TMP/user.json"
+    printf '{\n"label":"SNES",\n"icon":"a:b"\n}\n' > "$TMP/config.json"
+    got=$(get_json_value label < "$TMP/user.json")
+    check "the name '$name' is read whole" test "$got" = "$name"
+    set_json_value label "$got" "$TMP/config.json"
+    check "and comes back as it was ('$name')" test "$(sed -n 2p "$TMP/config.json")" = "\"label\": \"$name\","
+done
+check "a name not in the file: nothing" test -z "$(printf '{"icon":"a"}\n' | get_json_value label)"
+check "the first of two" test "$(printf '"imgpath":"x",\n"imgpath":"y"\n' | get_json_value imgpath)" = x
+check "it uses sed -r, as the firmware's BusyBox 1.20.2 (no -E)" sh -c 'extract_fn() { sed -n "/^$2() {/,/^}/p" "$1"; }; extract_fn "$1" get_json_value | grep -q "sed -nr "' _ "$PACMAN"
+unset -f set_json_value get_json_value
 end
 
 begin screenscraper_information_title_on_the_left

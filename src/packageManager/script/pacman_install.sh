@@ -3,8 +3,13 @@ datadir="$1"
 package="$2"
 layer=$(basename "$datadir")
 
+# The JSON text of the first "key": "value", escapes kept (\" and \\ stay
+# as they are, for set_json_value to put back). It was cut at the first ":"
+# and the first quote: "Game Boy: Color" came back "Game Boy", and a \" in
+# the name left config.json broken. sed -r: the firmware's BusyBox 1.20.2
+# has no -E.
 get_json_value() {
-    grep "\"$1\"\s*:" | awk '{split($0,a,/\s*:\s*/); print a[2]}' | awk -F'"' '{print $2}' | tr -d '\n'
+    sed -nr "s/.*\"$1\"[[:space:]]*:[[:space:]]*\"(([^\"\\\\]|\\\\.)*)\".*/\1/p" | head -n 1
 }
 
 set_json_value() {
