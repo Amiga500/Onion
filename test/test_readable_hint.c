@@ -29,10 +29,20 @@ TEST(the_theme_size_kept_otherwise)
     ASSERT_EQ(hint_readableSize(25), 0); /* Silky RedOnion */
 }
 
+/* Hint 36-40: taller than the buttons, the note wider than the screen */
+TEST(a_huge_hint_font_gets_a_readable_size)
+{
+    ASSERT_EQ(hint_readableSize(29), 20);
+    ASSERT_EQ(hint_readableSize(36), 20); /* RetroRama */
+    ASSERT_EQ(hint_readableSize(40), 20); /* Hippo Stock, Oransje, GBMini */
+    ASSERT_EQ(hint_readableSize(28), 0);
+}
+
 int main(void)
 {
     RUN_TEST(a_hidden_hint_font_gets_a_readable_size);
     RUN_TEST(the_theme_size_kept_otherwise);
+    RUN_TEST(a_huge_hint_font_gets_a_readable_size);
     TEST_REPORT();
     return test_failures;
 }

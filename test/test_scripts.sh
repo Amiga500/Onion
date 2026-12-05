@@ -8742,7 +8742,8 @@ fn=$(sed -n '/^static SDL_Surface \*_dialog_label(const char \*text, SDL_Color c
 check "dialog buttons: the readable hint font" sh -c 'printf "%s\n" "$1" | grep -q "resource_getReadableHintFont()"' _ "$fn"
 fn=$(sed -n '/^static void drawVideoDurationOnCard(const char \*source, int right_x,/,/^}/p' "$ROOT/src/kidsMode/videoui.c")
 check "Kids Mode video lengths: the readable hint font" sh -c 'printf "%s\n" "$1" | grep -q "resource_getReadableHintFont()"' _ "$fn"
-check "GameSwitcher hardcore note: the readable hint font" grep -q 'resource_getReadableHintFont(), "Hardcore mode: this game restarts from the beginning"' "$ROOT/src/gameSwitcher/gs_render.h"
+check "GameSwitcher hardcore note: the readable hint font" grep -q 'note = TTF_RenderUTF8_Blended(resource_getReadableHintFont(), note_text,' "$ROOT/src/gameSwitcher/gs_render.h"
+check "GameSwitcher hardcore note: smaller when wider than the screen" grep -q 'if (note != NULL && note->w > g_display.width - (int)(32.0 \* g_scale)) {' "$ROOT/src/gameSwitcher/gs_render.h"
 end
 
 # Themes hide their key icons (transparent; Analogue and M: 640 px wide,

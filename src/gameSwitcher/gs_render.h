@@ -280,9 +280,21 @@ void renderFooter(AppState *state)
     // In every theme: theme bottom bars are pictures, without text
     Game_s *game = currentGame();
     if (_gs_hardcore() && game != NULL && !game->is_running) {
-        SDL_Surface *note = TTF_RenderUTF8_Blended(
-            resource_getReadableHintFont(), "Hardcore mode: this game restarts from the beginning",
-            (SDL_Color){255, 255, 255});
+        const char *note_text = "Hardcore mode: this game restarts from the beginning";
+        SDL_Surface *note = TTF_RenderUTF8_Blended(resource_getReadableHintFont(), note_text,
+                                                   (SDL_Color){255, 255, 255});
+        // Wider than the screen less its margins (Silky RedOnion's hint 25
+        // is about 639 px): at size 20, as the readable hint font's
+        if (note != NULL && note->w > g_display.width - (int)(32.0 * g_scale)) {
+            static TTF_Font *small = NULL;
+            if (small == NULL)
+                small = theme_loadFont(theme()->path, theme()->hint.font,
+                                       HINT_READABLE_FALLBACK_SIZE);
+            if (small != NULL) {
+                SDL_FreeSurface(note);
+                note = TTF_RenderUTF8_Blended(small, note_text, (SDL_Color){255, 255, 255});
+            }
+        }
         if (note != NULL) {
             // Above the game name bar (60 px over the footer, renderGameName),
             // which is redrawn alone while a long name scrolls.
