@@ -386,7 +386,7 @@ void theme_renderListCustom(SDL_Surface *screen, List *list, ListRenderParams_s 
     const int scaled_226 = 226 * g_scale;
 
     // Hoist theme colors out of per-item loop
-    const SDL_Color list_color = theme()->list.color;
+    const SDL_Color list_color = ui_listText();
     const SDL_Color grid_color = theme()->grid.color;
 
     for (int i = list->scroll_pos; i < last_item; i++) {

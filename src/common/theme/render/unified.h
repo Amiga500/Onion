@@ -276,8 +276,25 @@ static inline int ui_listBackgroundLuma(void)
 }
 
 // A dark list (the new look's own case): grey and white as designed.
+// A list drawn on the new look's dark panel (the GameSwitcher's pop menu,
+// pop_menu.h): its text as on a dark list, whatever the theme's colours.
+static bool _ui_on_dark_panel = false;
+
+static inline void ui_setOnDarkPanel(bool on)
+{
+    _ui_on_dark_panel = on;
+}
+
+// The list's text colour: the theme's, or white on the dark panel.
+static inline SDL_Color ui_listText(void)
+{
+    return _ui_on_dark_panel ? (SDL_Color){244, 244, 245} : theme()->list.color;
+}
+
 static inline bool ui_darkList(void)
 {
+    if (_ui_on_dark_panel)
+        return true;
     return ui_listBackgroundLuma() < 70;
 }
 
@@ -322,7 +339,7 @@ static inline SDL_Color ui_onSelection(void)
         _ui_sel_text_done = true;
     }
     if (on_list && !_ui_accent_preview)
-        return theme()->list.color;
+        return ui_listText();
     return ui_onAccent();
 }
 

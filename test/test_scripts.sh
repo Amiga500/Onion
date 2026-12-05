@@ -8781,6 +8781,25 @@ check "no row text left on ui_onAccent" sh -c '! grep -q "active_pos ? ui_onAcce
 check "the selected row's icon too" sh -c 'sed -n "/^static inline SDL_Color ui_iconColour(bool selected)/,/^}/p" "$1" | grep -q "return ui_onSelection();"' _ "$UNI_H"
 end
 
+# The GameSwitcher's pop menu (START) is drawn on a fixed dark panel: its
+# rows took the theme's list colours (dark on dark with NanoSwitch, Analogue
+# Blanche, System 9, RetroRama), and its size from bg-pop-menu pictures that
+# some themes make full screen (M, RetroRama, GBMini).
+begin pop_menu_on_its_dark_panel
+POP_H="$ROOT/src/common/theme/render/pop_menu.h"
+UNI_H="$ROOT/src/common/theme/render/unified.h"
+if cc -std=c99 -w -o "$TMP/test_pop_menu_size" "$ROOT/test/test_pop_menu_size.c" 2> /dev/null; then
+    check "test_pop_menu_size passes" sh -c '"$1" > /dev/null' _ "$TMP/test_pop_menu_size"
+else
+    check "test_pop_menu_size builds (pop_menu_size.h)" false
+fi
+check "a full screen picture not used for the size" grep -q 'if (bg && !popmenu_pictureSizeUsable(bg->w, bg->h, size, g_scale))' "$POP_H"
+check "the rows drawn as on a dark list" line_follows "$POP_H" "ui_setOnDarkPanel(true);" "theme_renderListCustom(screen, list, params);"
+check "and back after" line_follows "$POP_H" "theme_renderListCustom(screen, list, params);" "ui_setOnDarkPanel(false);"
+check "a dark list on the panel" sh -c 'sed -n "/^static inline bool ui_darkList(void)/,/^}/p" "$1" | grep -q "if (_ui_on_dark_panel)"' _ "$UNI_H"
+check "the rows' text colour from ui_listText" grep -q 'const SDL_Color list_color = ui_listText();' "$ROOT/src/common/theme/render/list.h"
+end
+
 # A dialog without buttons ("Done", "LOADING", "State saved") was a 500 px
 # box with one short word: it is now as wide as its text, 240..500 px
 # (dialog_width.h, test_dialog_width.c). With buttons it stays 500 px.

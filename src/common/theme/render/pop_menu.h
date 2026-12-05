@@ -9,6 +9,7 @@
 
 #include "footer.h"
 #include "list.h"
+#include "pop_menu_size.h"
 #include "unified.h"
 
 // x_hint: label of an X hint in the footer, or NULL for none.
@@ -17,6 +18,8 @@ void theme_renderPopMenuX(SDL_Surface *screen, int y_pos, List *list, SDL_Surfac
 {
     int size = list->scroll_height < 4 ? list->scroll_height : 4;
     SDL_Surface *bg = resource_getPopMenuBg(size);
+    if (bg && !popmenu_pictureSizeUsable(bg->w, bg->h, size, g_scale))
+        bg = NULL; // a full screen picture (M, RetroRama): the plain size
 
     if (bg && bg->h > (g_display.height - y_pos - 60.0 * g_scale)) {
         y_pos = 0;
@@ -57,7 +60,11 @@ void theme_renderPopMenuX(SDL_Surface *screen, int y_pos, List *list, SDL_Surfac
         params.dim.h = bg->h;
     }
 
+    // On the dark panel, whatever the theme's list colours (dark text on
+    // it with NanoSwitch, Analogue Blanche, System 9, RetroRama)
+    ui_setOnDarkPanel(true);
     theme_renderListCustom(screen, list, params);
+    ui_setOnDarkPanel(false);
 }
 
 void theme_renderPopMenu(SDL_Surface *screen, int y_pos, List *list, SDL_Surface *transparent_bg)
