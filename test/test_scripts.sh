@@ -3715,6 +3715,333 @@ ac "$TMP/sd/Themes/Other/"
 check "a theme without one: Onion's purple" test "$(title)" = 0xFF9160fd
 end
 
+# Kids Mode read the theme's OSD fonts and battery layout for KidsPlay
+# with ten jq runs before every video (about a second on the Mini): now
+# one, with the same values and fallbacks (Veuks asked for a faster Kids
+# Mode).
+# Kids Mode starts again after every game (runtime.sh): each start ran
+# jq to check the keymap it had already written and to check the profile's
+# preferences before reading them, and every log line forked mkdir,
+# dirname and date (Veuks asked for a faster Kids Mode).
+begin kids_mode_start_fewer_programs
+KL="$ROOT/static/packages/App/Kids Mode/App/KidsMode/kid_mode_loop.sh"
+W="$TMP/kstart"; mkdir -p "$W/bin" "$W/logs"
+for t in mkdir dirname; do
+    printf '#!/bin/sh\necho %s >> "%s/calls"\nexec /usr/bin/%s "$@"\n' "$t" "$W" "$t" > "$W/bin/$t"
+    chmod +x "$W/bin/$t"
+done
+printf '#!/bin/sh\necho jq >> "%s/calls"\nexec %s "$@"\n' "$W" "$(command -v jq)" > "$W/bin/jq"
+chmod +x "$W/bin/jq"
+{ extract_fn "$KL" log; extract_fn "$KL" load_config_cache; extract_fn "$KL" apply_keymap_override; extract_fn "$KL" restore_keymap_override; } > "$W/fns.sh"
+cat > "$W/run.sh" << EOF
+PATH="$W/bin:\$PATH"
+logfile="$W/logs/kidsmode.log"
+configfile="$W/kidmode.json"
+profile_preferences_file="$W/prefs.json"
+timer_minutes_file="$W/timer"
+backupdir="$W/backup"
+keymapcfg="$W/keymap.json"
+keymapbackup="$W/backup/keymap.json.backup"
+keymapnone="$W/backup/keymap-was-absent"
+keymap_checked="$W/keymap_checked"
+restart_keymon() { :; }
+sync() { :; }
+. "$W/fns.sh"
+EOF
+: > "$W/calls"
+sh -c ". '$W/run.sh'; log one; log two"
+check "a log line: no mkdir or dirname when the folder is there" test ! -s "$W/calls"
+check "and both lines written" test "$(wc -l < "$W/logs/kidsmode.log")" -eq 2
+printf '{"timer_minutes": 30, "show_music": false}\n' > "$W/kidmode.json"
+printf '{"show_movies": false, "allow_save_states": true, "locked_floor": "games"}\n' > "$W/prefs.json"
+: > "$W/calls"
+r=$(sh -c ". '$W/run.sh'; load_config_cache; echo \"\$cfg_timer_minutes \$cfg_show_music \$cfg_show_movies \$cfg_allow_save_states \$cfg_locked_floor\"")
+check "config and profile read" test "$r" = "30 true false true games"
+check "with one jq each (no separate check)" test "$(grep -c jq "$W/calls")" -eq 2
+printf '{ broken\n' > "$W/prefs.json"
+r=$(sh -c ". '$W/run.sh'; load_config_cache; echo \"\$cfg_show_movies \$cfg_allow_save_states \$cfg_locked_floor\"")
+check "a broken profile file: left out, as before" test "$r" = "true false "
+printf '{\n    "ingame_single_press": 1,\n    "ingame_long_press": 2\n}\n' > "$W/keymap.json"
+sh -c ". '$W/run.sh'; apply_keymap_override"
+check "the keymap set while armed" jq -e '.ingame_single_press == 2 and .ingame_long_press == 0' "$W/keymap.json"
+: > "$W/calls"
+sh -c ". '$W/run.sh'; apply_keymap_override"
+check "after a game: already checked, no jq" test "$(grep -c jq "$W/calls")" -eq 0
+sh -c ". '$W/run.sh'; restore_keymap_override"
+check "disarmed: the keymap back, the check forgotten" sh -c "jq -e '.ingame_single_press == 1' '$W/keymap.json' > /dev/null && test ! -e '$W/keymap_checked'"
+end
+
+# play_video waited for the audio server twice before KidsPlay (pgrep and
+# a FIFO check each time; nothing between the two uses the audio).
+begin kids_mode_audio_server_once
+KL="$ROOT/static/packages/App/Kids Mode/App/KidsMode/kid_mode_loop.sh"
+fn=$(sed -n '/^play_video() {/,/^}/p' "$KL")
+check "play_video: the audio server checked once" test "$(printf '%s\n' "$fn" | grep -c '^ *ensure_audio_server$')" -eq 1
+check "and before KidsPlay starts" sh -c 'printf "%s\n" "$1" | awk "/^ *ensure_audio_server\$/ { a = NR } /player_preload=/ { p = NR } END { exit !(a && p && a < p) }"' _ "$fn"
+end
+
+# After every kidui run and at every start the launcher rewrote state.json
+# with a jq run, almost always with what was already in it.
+begin kids_mode_state_save_only_when_changed
+KL="$ROOT/static/packages/App/Kids Mode/App/KidsMode/kid_mode_loop.sh"
+W="$TMP/kstate"; mkdir -p "$W/bin" "$W/backup" "$W/pos" "$W/videos/Imgs"
+# a write is one mv (state.json.tmp to state.json)
+printf '#!/bin/sh\necho jq >> "%s/calls"\nexec %s "$@"\n' "$W" "$(command -v mv)" > "$W/bin/mv"
+chmod +x "$W/bin/mv"
+{ extract_fn "$KL" state_json_safe; extract_fn "$KL" load_state_cache; extract_fn "$KL" state_save; } > "$W/fns.sh"
+cat > "$W/run.sh" << EOF
+PATH="$W/bin:\$PATH"
+statefile="$W/state.json"; state_mirror="$W/mirror"; backupdir="$W/backup"; positions="$W/pos"; videosdir="$W/videos"
+. "$W/fns.sh"
+EOF
+: > "$W/calls"
+sh -c ". '$W/run.sh'; state_save games carousel \"/v/a b's.mp4\" /v; state_save games carousel \"/v/a b's.mp4\" /v"
+check "a first save written, the same again not" test "$(grep -c jq "$W/calls")" -eq 1
+check "with its values" jq -e '.version == 2 and .active_floor == "games" and .last_video == "/v/a b'"'"'s.mp4"' "$W/state.json"
+: > "$W/calls"
+sh -c ". '$W/run.sh'; load_state_cache; state_save games carousel \"/v/a b's.mp4\" /v; state_save games running \"/v/a b's.mp4\" /v"
+check "after loading: unchanged skipped, a change written" test "$(grep -c jq "$W/calls")" -eq 1
+check "running on disk" jq -e '.active_mode == "running"' "$W/state.json"
+rm -f "$W/state.json"
+sh -c ". '$W/run.sh'; state_save games running \"/v/a b's.mp4\" /v; rm -f '$W/state.json'; state_save games running \"/v/a b's.mp4\" /v"
+check "a state file gone: written again" test -f "$W/state.json"
+rmdir "$W/videos/Imgs"
+sh -c ". '$W/run.sh'; load_state_cache; state_save games running \"/v/a b's.mp4\" /v"
+check "its folders still made when missing" test -d "$W/videos/Imgs"
+printf '{ broken\n' > "$W/state.json"
+sh -c ". '$W/run.sh'; load_state_cache; state_save \"\" \"\" \"\" \"\""
+check "a broken state file: rewritten" jq -e '.version == 2' "$W/state.json"
+end
+
+# Every video start read the theme again: a jq for system.json's theme and
+# one for its OSD values, though the theme does not change while armed.
+begin kids_mode_theme_osd_kept_in_tmp
+KL="$ROOT/static/packages/App/Kids Mode/App/KidsMode/kid_mode_loop.sh"
+W="$TMP/kthemec"; mkdir -p "$W/bin" "$W/theme" "$W/prof"
+printf '#!/bin/sh\necho jq >> "%s/calls"\nexec %s "$@"\n' "$W" "$(command -v jq)" > "$W/bin/jq"
+chmod +x "$W/bin/jq"
+{ extract_fn "$KL" theme_osd_values; extract_fn "$KL" load_theme_osd; } > "$W/fns.sh"
+cat > "$W/run.sh" << EOF
+PATH="$W/bin:\$PATH"
+theme_osd_cache="$W/cache"; onion_system_json="$W/system.json"; profile_theme_dir="$W/prof"
+. "$W/fns.sh"
+EOF
+printf '{"theme": "%s/theme/"}\n' "$W" > "$W/system.json"
+printf '{"batteryPercentage": {"font": "b.ttf", "size": 20}}\n' > "$W/theme/config.json"
+touch -d '-1 hour' "$W/system.json" "$W/theme/config.json"
+show='load_theme_osd; printf "%s|%s\n" "$theme_path" "$osd_values" | tr "\037" ,'
+: > "$W/calls"
+a=$(sh -c ". '$W/run.sh'; $show")
+check "first video: the theme read (two jq)" test "$(grep -c jq "$W/calls")" -eq 2
+check "its folder and values" sh -c 'case "$1" in "$2/theme/|b.ttf,20,"*) ;; *) exit 1 ;; esac' _ "$a" "$W"
+: > "$W/calls"
+b=$(sh -c ". '$W/run.sh'; $show")
+check "next video: no jq, the same values" sh -c 'test "$(grep -c jq "$1/calls")" -eq 0 && test "$2" = "$3"' _ "$W" "$a" "$b"
+printf '{"batteryPercentage": {"font": "c.ttf", "size": 22}}\n' > "$W/theme/config.json"
+touch -d '+1 hour' "$W/theme/config.json"
+c=$(sh -c ". '$W/run.sh'; $show")
+check "the theme's config changed: read again" sh -c 'case "$1" in *"|c.ttf,22,"*) ;; *) exit 1 ;; esac' _ "$c"
+printf '{"batteryPercentage": {"size": 30}}\n' > "$W/prof/config.json"
+touch -d '+2 hour' "$W/prof/config.json"
+c=$(sh -c ". '$W/run.sh'; $show")
+check "the profile's config changed: read again" sh -c 'case "$1" in *"|c.ttf,30,"*) ;; *) exit 1 ;; esac' _ "$c"
+mkdir -p "$W/theme2"
+printf '{"theme": "%s/theme2/"}\n' "$W" > "$W/system.json"
+touch -d '+3 hour' "$W/system.json"
+c=$(sh -c ". '$W/run.sh'; $show")
+check "another theme in system.json: read again, no config there" test "$c" = "$W/theme2/|"
+check "dropped when disarmed, at a clean-up and a profile switch" sh -c '
+    for f in disarm cmd_cleanup switch_kids_profile; do
+        sed -n "/^$f() {/,/^}/p" "$1" | grep -q "theme_osd_cache" || exit 1
+    done' _ "$KL"
+check "play_video uses it, no jq of its own left" sh -c '
+    fn=$(sed -n "/^play_video() {/,/^}/p" "$1")
+    printf "%s\n" "$fn" | grep -q "^ *load_theme_osd$" && ! printf "%s\n" "$fn" | grep -q "jq "' _ "$KL"
+end
+
+# After kidui, every folder visited had its selection remembered with
+# mkdir, three subshells, sha256sum and awk, a file of its own, and the
+# whole index rewritten one append at a time; kidui only reads the index.
+begin kids_mode_folder_selection_light
+KL="$ROOT/static/packages/App/Kids Mode/App/KidsMode/kid_mode_loop.sh"
+W="$TMP/kfsel"; mkdir -p "$W/bin" "$W/v/Films" "$W/v/Series/Show"
+: > "$W/v/Films/a.mp4"; : > "$W/v/Films/b b.mp4"; : > "$W/v/Series/Show/e1.mp4"
+for t in mkdir sha256sum cksum awk mv; do
+    printf '#!/bin/sh\necho %s >> "%s/calls"\nexec %s "$@"\n' "$t" "$W" "$(command -v $t)" > "$W/bin/$t"
+    chmod +x "$W/bin/$t"
+done
+{ extract_fn "$KL" remember_folder_selection; extract_fn "$KL" last_folder_selection; } > "$W/fns.sh"
+tab=$(printf '\t')
+cat > "$W/run.sh" << EOF
+PATH="$W/bin:\$PATH"
+folder_selections_dir="$W/sel"; folder_selections_index="$W/sel/selections.tsv"
+tab_char="$tab"
+. "$W/fns.sh"
+EOF
+: > "$W/calls"
+sh -c ". '$W/run.sh'; remember_folder_selection '$W/v/Films' '$W/v/Films/a.mp4'; remember_folder_selection '$W/v/Series' '$W/v/Series/Show'; remember_folder_selection '$W/v/Films' '$W/v/Films/b b.mp4'"
+check "the index: one line a folder, the latest last" test "$(cat "$W/sel/selections.tsv")" = "$W/v/Series$tab$W/v/Series/Show
+$W/v/Films$tab$W/v/Films/b b.mp4"
+check "no sha256sum, cksum or awk, mkdir once" sh -c '! grep -q "sha256sum\|cksum\|awk" "$1" && test "$(grep -c mkdir "$1")" -eq 1' _ "$W/calls"
+check "no file of its own per folder" test "$(ls "$W/sel" | wc -l)" -eq 1
+: > "$W/calls"
+sh -c ". '$W/run.sh'; remember_folder_selection '$W/v/Films' '$W/v/Films/b b.mp4'"
+check "the same selection again, already last: not rewritten" test ! -s "$W/calls"
+sh -c ". '$W/run.sh'; remember_folder_selection '$W/v/Films' '$W/v/Other/x.mp4'; remember_folder_selection '$W/v/Films' '$W/v/Films/gone.mp4'"
+check "a selection outside the folder, or gone: ignored" test "$(wc -l < "$W/sel/selections.tsv")" -eq 2
+r=$(sh -c ". '$W/run.sh'; last_folder_selection '$W/v/Films'; last_folder_selection '$W/v/Series'; last_folder_selection '$W/v/None'")
+check "last_folder_selection reads the index" test "$r" = "$W/v/Films/b b.mp4
+$W/v/Series/Show"
+rm "$W/v/Films/b b.mp4"
+r=$(sh -c ". '$W/run.sh'; last_folder_selection '$W/v/Films'")
+check "and leaves out one deleted since" test -z "$r"
+check "the main loop: no tab made with printf" sh -c '! sed -n "/^cmd_run() {/,/^}/p" "$1" | grep -q "tab_char=\"\$(printf"' _ "$KL"
+end
+
+# Each start (after every game too) ran programs whose work was already
+# done: chmod on FAT, cmp of the shutdown hook, rm and mkdir of what was
+# gone or there, two date runs only for a log line.
+begin kids_mode_start_no_idle_programs
+KL="$ROOT/static/packages/App/Kids Mode/App/KidsMode/kid_mode_loop.sh"
+W="$TMP/kidle"; mkdir -p "$W/bin" "$W/app" "$W/sys/startup"
+for t in cmp cp rm mkdir chmod date; do
+    printf '#!/bin/sh\necho %s >> "%s/calls"\nexec %s "$@"\n' "$t" "$W" "$(command -v $t)" > "$W/bin/$t"
+    chmod +x "$W/bin/$t"
+done
+{ extract_fn "$KL" install_hook; extract_fn "$KL" uptime_cs; } > "$W/fns.sh"
+cat > "$W/run.sh" << EOF
+PATH="$W/bin:\$PATH"
+sysdir="$W/sys"; checkoff_src="$W/app/kidmode_checkoff.sh"; checkoff_dst="$W/sys/checkoff/kidmode_checkoff.sh"
+hook_checked="$W/hook_checked"
+log() { :; }
+. "$W/fns.sh"
+EOF
+echo 'echo v1' > "$W/app/kidmode_checkoff.sh"; : > "$W/sys/startup/kidmode_boot.sh"
+touch -d '-1 hour' "$W/app/kidmode_checkoff.sh"
+sh -c ". '$W/run.sh'; install_hook"
+check "first start: the hook copied, the old boot hook gone" sh -c 'cmp -s "$1/app/kidmode_checkoff.sh" "$1/sys/checkoff/kidmode_checkoff.sh" && test ! -e "$1/sys/startup/kidmode_boot.sh"' _ "$W"
+: > "$W/calls"
+sh -c ". '$W/run.sh'; install_hook"
+check "the next start: no program run" test ! -s "$W/calls"
+rm -f "$W/sys/checkoff/kidmode_checkoff.sh"
+sh -c ". '$W/run.sh'; install_hook"
+check "the hook removed (disarmed): copied again" test -f "$W/sys/checkoff/kidmode_checkoff.sh"
+echo 'echo v2' > "$W/app/kidmode_checkoff.sh"; touch -d '+1 hour' "$W/app/kidmode_checkoff.sh"
+sh -c ". '$W/run.sh'; install_hook"
+check "the app updated: the new hook copied" grep -q v2 "$W/sys/checkoff/kidmode_checkoff.sh"
+rm -f "$W/app/kidmode_checkoff.sh"
+check "no hook in the app: fails, as before" sh -c ". '$W/run.sh'; ! install_hook"
+: > "$W/calls"
+r=$(sh -c ". '$W/run.sh'; uptime_cs; echo \$uptime_cs")
+check "uptime in hundredths, without a program" sh -c 'case "$1" in ""|*[!0-9]*) exit 1 ;; esac; test ! -s "$2/calls"' _ "$r" "$W"
+check "dropped when disarmed and at the clean-up" sh -c '
+    for f in disarm cmd_cleanup; do
+        sed -n "/^$f() {/,/^}/p" "$1" | grep -q "hook_checked" || exit 1
+    done' _ "$KL"
+fn=$(sed -n '/^cmd_run() {/,/^}/p' "$KL")
+check "cmd_run: chmod only when not executable" sh -c '! printf "%s\n" "$1" | grep -q "^    chmod a+x" && printf "%s\n" "$1" | grep -q "\[ -x \"\$kidui_bin\" \] ||" && printf "%s\n" "$1" | grep -q "\[ -x \"\$kidsplay_fb_reset\" \]; } ||"' _ "$fn"
+check "cmd_run: the start timed without date" sh -c '! printf "%s\n" "$1" | grep -q "startup_.*date +%s"' _ "$fn"
+check "top level: mkdir only when a folder is missing" grep -q '^    mkdir -p "\$backupdir" "\$profile_state_dir" "\$positions"' "$KL"
+end
+
+# Each start ran four jq on kidmode.json: a validity check, the config,
+# the profile's preferences and has("timer_minutes"). Now the config read
+# itself is the check, and says whether the timer is there.
+begin kids_mode_config_two_jq
+KL="$ROOT/static/packages/App/Kids Mode/App/KidsMode/kid_mode_loop.sh"
+W="$TMP/kcfg2"; mkdir -p "$W/bin"
+printf '#!/bin/sh\necho jq >> "%s/calls"\nexec %s "$@"\n' "$W" "$(command -v jq)" > "$W/bin/jq"
+chmod +x "$W/bin/jq"
+extract_fn "$KL" load_config_cache > "$W/fns.sh"
+cat > "$W/run.sh" << EOF
+PATH="$W/bin:\$PATH"
+configfile="$W/kidmode.json"; profile_preferences_file="$W/none.json"; timer_minutes_file="$W/timer"
+. "$W/fns.sh"
+EOF
+printf '{"pin_hash": "h", "timer_minutes": 45}\n' > "$W/kidmode.json"
+: > "$W/calls"
+r=$(sh -c ". '$W/run.sh'; load_config_cache && echo \"\$cfg_pin_hash \$cfg_timer_minutes \$cfg_has_timer \$cfg_fav_shortcut\"")
+check "the config read, timer there" test "$r" = "h 45 true false"
+check "with one jq" test "$(grep -c jq "$W/calls")" -eq 1
+printf '{"pin_plain": "1234"}\n' > "$W/kidmode.json"
+r=$(sh -c ". '$W/run.sh'; load_config_cache && echo \"\$cfg_pin_plain \$cfg_timer_minutes \$cfg_has_timer\"")
+check "no timer_minutes: said so (0 as before)" test "$r" = "1234 0 false"
+for bad in 'null' '[1]' '"x"' '{ broken'; do
+    printf '%s\n' "$bad" > "$W/kidmode.json"
+    check "not an object ($bad): fails, so it is reset" sh -c ". '$W/run.sh'; ! load_config_cache"
+done
+rm -f "$W/kidmode.json"
+check "missing: fails" sh -c ". '$W/run.sh'; ! load_config_cache"
+check "top level: ensure_config only when the read fails" grep -q '^load_config_cache || { ensure_config; load_config_cache || exit 1; }$' "$KL"
+check "run: no jq of its own for the timer" sh -c '! grep -q "has(\"timer_minutes\")\x27 \"\$configfile\"" "$1" && grep -q "\[ \"\$cfg_has_timer\" = false \]" "$1"' _ "$KL"
+end
+
+# state.json was written and read with jq: one at each start, one at
+# each change (a game or a video started or ended).
+begin kids_mode_state_without_jq
+KL="$ROOT/static/packages/App/Kids Mode/App/KidsMode/kid_mode_loop.sh"
+W="$TMP/kstate2"; mkdir -p "$W/bin" "$W/backup" "$W/pos" "$W/videos/Imgs"
+printf '#!/bin/sh\necho jq >> "%s/calls"\nexec %s "$@"\n' "$W" "$(command -v jq)" > "$W/bin/jq"
+chmod +x "$W/bin/jq"
+{ extract_fn "$KL" state_json_safe; extract_fn "$KL" load_state_cache; extract_fn "$KL" state_save; } > "$W/fns.sh"
+tab=$(printf '\t')
+cat > "$W/run.sh" << EOF
+PATH="$W/bin:\$PATH"
+statefile="$W/state.json"; state_mirror="$W/mirror"; backupdir="$W/backup"; positions="$W/pos"; videosdir="$W/videos"
+tab_char="$tab"
+. "$W/fns.sh"
+EOF
+show='load_state_cache; printf "%s|%s|%s|%s\n" "$active_floor" "$initial_mode" "$last_video" "$active_folder"'
+V="/v/Tom & Jerry's è 1.mp4"
+: > "$W/calls"
+sh -c ". '$W/run.sh'; state_save videos running \"$V\" /v"
+check "written without jq" test ! -s "$W/calls"
+check "the same JSON as jq wrote" jq -e --arg v "$V" '. == {version:2,active_floor:"videos",active_mode:"running",last_video:$v,active_folder:"/v"}' "$W/state.json"
+r=$(sh -c ". '$W/run.sh'; $show")
+check "read back from the /tmp copy, without jq" sh -c 'test "$1" = "videos|running|$2|/v" && test ! -s "$3/calls"' _ "$r" "$V" "$W"
+rm -f "$W/mirror"
+r=$(sh -c ". '$W/run.sh'; $show")
+check "no /tmp copy (after a power cut): read with jq" sh -c 'test "$1" = "videos|running|$2|/v" && test "$(grep -c jq "$3/calls")" -eq 1' _ "$r" "$V" "$W"
+: > "$W/calls"
+r=$(sh -c ". '$W/run.sh'; $show")
+check "and the copy made again for the next start" sh -c 'test "$1" = "videos|running|$2|/v" && test ! -s "$3/calls"' _ "$r" "$V" "$W"
+sh -c ". '$W/run.sh'; state_save \"\$@\"" _ games carousel '/v/a"b\c.mp4' /v
+check "a name with a quote or backslash: written by jq, valid" jq -e '.last_video == "/v/a\"b\\c.mp4"' "$W/state.json"
+r=$(sh -c ". '$W/run.sh'; $show")
+check "and read back the same" test "$r" = 'games|carousel|/v/a"b\c.mp4|/v'
+sh -c ". '$W/run.sh'; state_save games carousel '/v/a${tab}b.mp4' /v"
+check "a tab: written by jq, valid" jq -e '.last_video == "/v/a\tb.mp4"' "$W/state.json"
+printf 'partial\n' > "$W/mirror"
+sh -c ". '$W/run.sh'; state_save videos carousel /v/x.mp4 /v"
+: > "$W/calls"
+r=$(sh -c ". '$W/run.sh'; $show")
+check "a copy left half written is never used" test "$r" = "videos|carousel|/v/x.mp4|/v"
+printf 'games\ncarousel\n/old\n\nend\n' > "$W/mirror"
+touch -d '-1 hour' "$W/mirror"
+r=$(sh -c ". '$W/run.sh'; $show")
+check "a copy older than state.json: state.json read" test "$r" = "videos|carousel|/v/x.mp4|/v"
+end
+
+begin kids_mode_theme_osd_one_jq
+KL="$ROOT/static/packages/App/Kids Mode/App/KidsMode/kid_mode_loop.sh"
+extract_fn "$KL" theme_osd_values > "$TMP/osd.sh"
+T="$TMP/osdtheme"; mkdir -p "$T"
+printf '{"batteryPercentage":{"font":"f.ttf","size":20,"fixed":true,"textAlign":"right","offsetX":-3,"offsetY":4},"hint":{"font":"h.ttf","size":18}}\n' > "$T/theme.json"
+printf '{"batteryPercentage":{"size":22}}\n' > "$T/profile.json"
+printf '{"hint":{"font":"only-hint.ttf"}}\n' > "$T/hint.json"
+printf '{ broken\n' > "$T/bad.json"
+us=$(printf '\037')
+v=$(sh -c ". '$TMP/osd.sh'; theme_osd_values '$T/theme.json' '$T/none.json'")
+check "all eight from the theme" test "$v" = "f.ttf${us}20${us}h.ttf${us}18${us}true${us}right${us}-3${us}4"
+v=$(sh -c ". '$TMP/osd.sh'; theme_osd_values '$T/theme.json' '$T/profile.json'")
+check "the profile's config over the theme's" test "$v" = "f.ttf${us}22${us}h.ttf${us}18${us}true${us}right${us}-3${us}4"
+v=$(sh -c ". '$TMP/osd.sh'; theme_osd_values '$T/hint.json' ''")
+check "fallbacks: hint font for both, 24, false, left, 0" test "$v" = "only-hint.ttf${us}24${us}only-hint.ttf${us}24${us}false${us}left${us}0${us}0"
+v=$(sh -c ". '$TMP/osd.sh'; theme_osd_values '$T/bad.json' ''")
+check "a broken config: nothing (the defaults stay)" test -z "$v"
+check "load_theme_osd (play_video): one jq of its own (system.json), the theme in one call" sh -c "f=\$(sed -n '/^load_theme_osd() {/,/^}/p' '$KL'); test \"\$(echo \"\$f\" | grep -c 'jq ')\" = 1 && test \"\$(echo \"\$f\" | grep -c 'theme_osd_values ')\" = 1"
+end
+
 begin kids_mode_video_scaled_with_bilinear
 # Veuks: the audio crackled in Kids Mode and not in MiniCinema. KidsPlay
 # scaled with bicubic (ffmpeg's default), MiniCinema with bilinear, less
@@ -5919,10 +6246,16 @@ configfile=$TMP/kidmode.json
 printf '{"pin_hash": ""}\n' > "$configfile"
 rm -f "$TMP/merges"
 if command -v jq > /dev/null; then
+    # The start reads kidmode.json first (load_config_cache: cfg_has_timer)
+    eval "$(extract_fn "$KIDS_LOOP" load_config_cache)"
+    profile_preferences_file=$TMP/no-prefs.json
+    timer_minutes_file=$TMP/timer_minutes_now
+    load_config_cache
     eval "$restore"
     check "after an update: the timer comes back" grep -q 'timer_minutes = \$m' "$TMP/merges"
     printf '{"timer_minutes": 10}\n' > "$configfile"
     rm -f "$TMP/merges"
+    load_config_cache
     eval "$restore"
     check "a timer in kidmode.json is left as it is" test ! -e "$TMP/merges"
 else
@@ -6135,6 +6468,7 @@ begin kids_mode_loop_redonion_hooks
 sysdir=$TMP
 checkoff_src="$KIDS_APP/kidmode_checkoff.sh"
 checkoff_dst=$TMP/checkoff/kidmode_checkoff.sh
+hook_checked=$TMP/hook_checked
 eval "$(extract_fn "$KIDS_LOOP" install_hook)"
 log() { :; }
 mkdir -p "$TMP/startup"

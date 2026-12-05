@@ -86,6 +86,16 @@ rabackup="$backupdir/retroarch.cfg.backup"
 keymapcfg=/mnt/SDCARD/.tmp_update/config/keymap.json
 keymapbackup="$backupdir/keymap.json.backup"
 keymapnone="$backupdir/keymap-was-absent"
+# Set once the keymap is known to be Kids Mode's, until disarmed or the
+# next boot: runtime.sh starts this script again after every game.
+keymap_checked=/tmp/kidsmode_keymap_checked
+# Set once the shutdown hook is known to be in place (install_hook)
+hook_checked=/tmp/kidsmode_hook_checked
+# The theme's folder and OSD values for KidsPlay (load_theme_osd), kept
+# until disarmed, a profile switch, or a change to the files they come from.
+theme_osd_cache=/tmp/kidsmode_theme_osd
+onion_system_json=/mnt/SDCARD/system.json
+profile_theme_dir=/mnt/SDCARD/Saves/CurrentProfile/theme
 blfscript=/mnt/SDCARD/.tmp_update/script/blue_light.sh
 blfbackup="$backupdir/blue_light.sh.backup"
 current_profile=/mnt/SDCARD/Saves/CurrentProfile
@@ -137,6 +147,9 @@ uilog=/tmp/kidmode_ui_log
 # folder, selected video and whether playback was running at shutdown.
 videosdir="/mnt/SDCARD/Media/KidsMode/$source_profile"
 statefile="$profile_state_dir/state.json"
+# state.json's four values in /tmp, read at each start instead of a jq run
+# (load_state_cache); gone after a power cut, then state.json is read.
+state_mirror="/tmp/kidsmode_state_$source_profile"
 positions="$profile_state_dir/video_positions"
 kidsplay="$appdir/bin/kidsplay"
 kidsplay_lib="$appdir/lib"
@@ -153,6 +166,8 @@ last_artwork_file="$profile_state_dir/last_artwork.txt"
 # selected item for every media folder, not only series.
 folder_selections_dir="$profile_state_dir/series_selections"
 folder_selections_index="$folder_selections_dir/selections.tsv"
+# A tab, for the index above (no printf subshell each time)
+tab_char='	'
 folder_history_file=/tmp/kidsmode_folder_history
 artwork_cache_dir="$profile_state_dir/artwork_cache"
 
@@ -163,8 +178,13 @@ export KIDSMODE_FOLDER_SELECTIONS_DIR="$folder_selections_dir"
 export KIDSMODE_ARTWORK_CACHE_DIR="$artwork_cache_dir"
 export KIDSMODE_LAST_MEDIA_INDEX="$last_media_index"
 
-mkdir -p "$backupdir" "$profile_state_dir" "$positions" \
-    "$folder_selections_dir" "$artwork_cache_dir" "$videosdir/Imgs"
+# A mkdir only when one is missing (this runs again after every game)
+if [ ! -d "$backupdir" ] || [ ! -d "$profile_state_dir" ] ||
+    [ ! -d "$positions" ] || [ ! -d "$folder_selections_dir" ] ||
+    [ ! -d "$artwork_cache_dir" ] || [ ! -d "$videosdir/Imgs" ]; then
+    mkdir -p "$backupdir" "$profile_state_dir" "$positions" \
+        "$folder_selections_dir" "$artwork_cache_dir" "$videosdir/Imgs"
+fi
 timer_state_date="$(date +%Y-%m-%d)"
 
 cfg_pin_hash=""
@@ -181,8 +201,10 @@ cfg_show_music=true
 cfg_show_cartoons=true
 cfg_fav_shortcut=false
 
+# Without forking mkdir and dirname for every line (a few each start):
+# only date runs.
 log() {
-    mkdir -p "$(dirname "$logfile")"
+    [ -d "${logfile%/*}" ] || mkdir -p "${logfile%/*}"
     echo "$(date '+%Y-%m-%d %H:%M:%S') $*" >> "$logfile"
 }
 
@@ -257,7 +279,11 @@ load_config_cache() {
     cfg_allow_save_states=false
     cfg_locked_floor=""
     [ -f "$configfile" ] || return 1
+    # One jq run is also the validity check (ensure_config's jq ran only
+    # when this one fails) and tells whether timer_minutes is there (a jq
+    # of its own at every start): first line the type, last that.
     config_dump="$(jq -r '
+        type,
         (.pin_hash // ""),
         (.pin_salt // ""),
         (.pin_plain // ""),
@@ -268,9 +294,11 @@ load_config_cache() {
         ((if has("show_series") then .show_series else true end) | tostring),
         ((if has("show_music") then .show_music else true end) | tostring),
         ((if has("show_cartoons") then .show_cartoons else true end) | tostring),
-        ((.fav_shortcut // false) | tostring)
+        ((.fav_shortcut // false) | tostring),
+        (has("timer_minutes") | tostring)
     ' "$configfile" 2> /dev/null)" || return 1
     {
+        IFS= read -r config_type
         IFS= read -r cfg_pin_hash
         IFS= read -r cfg_pin_salt
         IFS= read -r cfg_pin_plain
@@ -282,14 +310,16 @@ load_config_cache() {
         IFS= read -r cfg_show_music
         IFS= read -r cfg_show_cartoons
         IFS= read -r cfg_fav_shortcut
+        IFS= read -r cfg_has_timer
     } <<EOF
 $config_dump
 EOF
+    [ "$config_type" = object ] || return 1
     case "$cfg_timer_minutes" in
         '' | *[!0-9]*) cfg_timer_minutes=0 ;;
     esac
+    # One jq run: it fails on a broken file, which is left out as before
     if [ -f "$profile_preferences_file" ] &&
-        jq -e . "$profile_preferences_file" > /dev/null 2>&1; then
         profile_dump="$(jq -r '
             ((.lock_current_floor // false) | tostring),
             ((if has("show_stories") then .show_stories else true end) | tostring),
@@ -299,7 +329,7 @@ EOF
             ((if has("show_cartoons") then .show_cartoons else true end) | tostring),
             ((.allow_save_states == true) | tostring),
             (.locked_floor // "")
-        ' "$profile_preferences_file" 2> /dev/null)"
+        ' "$profile_preferences_file" 2> /dev/null)"; then
         {
             IFS= read -r cfg_lock_current_floor
             IFS= read -r cfg_show_stories
@@ -974,11 +1004,14 @@ restore_onion_battery_warning() {
 apply_keymap_override() {
     mkdir -p "$backupdir"
     # Already in place (runtime.sh starts this script again after each game):
-    # nothing to write.
-    if { [ -f "$keymapbackup" ] || [ -f "$keymapnone" ]; } &&
-        jq -e '.ingame_single_press == 2 and .ingame_long_press == 0 and .ingame_double_press == 0' \
+    # nothing to write, and once checked not even a jq run.
+    if [ -f "$keymapbackup" ] || [ -f "$keymapnone" ]; then
+        [ -f "$keymap_checked" ] && return 0
+        if jq -e '.ingame_single_press == 2 and .ingame_long_press == 0 and .ingame_double_press == 0' \
             "$keymapcfg" > /dev/null 2>&1; then
-        return 0
+            touch "$keymap_checked"
+            return 0
+        fi
     fi
     if [ -f "$keymapcfg" ]; then
         [ -f "$keymapbackup" ] || cp "$keymapcfg" "$keymapbackup"
@@ -998,10 +1031,12 @@ apply_keymap_override() {
             > "$keymapcfg"
     fi
     restart_keymon
+    touch "$keymap_checked"
     log "MENU short press set to exit-to-launcher; long and double press disabled while armed."
 }
 
 restore_keymap_override() {
+    rm -f "$keymap_checked"
     keymap_restored=0
     if [ -f "$keymapnone" ]; then
         rm -f "$keymapcfg" "$keymapnone"
@@ -1464,15 +1499,33 @@ is_game_cmd() {
 # runtime.sh starts Kids Mode itself: the standalone version's boot hook goes.
 # Its shutdown scripts (checkoff) save the play time used during a game.
 
+# After the first check, no program runs (rm, mkdir, cmp) until the hook
+# is removed (disarm, the clean-up) or the app's copy is newer.
 install_hook() {
-    rm -f "$sysdir/startup/kidmode_boot.sh"
+    [ -e "$sysdir/startup/kidmode_boot.sh" ] &&
+        rm -f "$sysdir/startup/kidmode_boot.sh"
     [ -f "$checkoff_src" ] || return 1
-    mkdir -p "$sysdir/checkoff"
+    if [ -f "$hook_checked" ] && [ -f "$checkoff_dst" ] &&
+        [ ! "$checkoff_src" -nt "$hook_checked" ]; then
+        return 0
+    fi
+    [ -d "$sysdir/checkoff" ] || mkdir -p "$sysdir/checkoff"
     if ! cmp -s "$checkoff_src" "$checkoff_dst" 2> /dev/null; then
         cp "$checkoff_src" "$checkoff_dst"
         log "Shutdown hook installed to $checkoff_dst"
     fi
+    : > "$hook_checked"
     return 0
+}
+
+# Hundredths of a second since boot in uptime_cs, without a program (the
+# log's start timing; date +%s forks and counts whole seconds).
+uptime_cs() {
+    uptime_now=0.00
+    read -r uptime_now _ < /proc/uptime 2> /dev/null
+    uptime_cs="${uptime_now%.*}${uptime_now#*.}"
+    uptime_cs="${uptime_cs#"${uptime_cs%%[!0]*}"}"
+    case "$uptime_cs" in '' | *[!0-9]*) uptime_cs=0 ;; esac
 }
 
 # ------------------------ MainUI favorites shortcut ------------------------
@@ -1661,6 +1714,8 @@ switch_kids_profile() {
     fi
 
     log "Switching Kids Mode profile: $source_profile -> $target_profile"
+    # The other profile has its own theme
+    rm -f "$theme_osd_cache"
     # The Kids Mode key monitor persists the final brightness value after a
     # short debounce. Reapply that single global Onion value before replacing
     # profile directories so neither a temporary dim/off state nor an old PWM
@@ -2060,7 +2115,8 @@ run_kidui() {
 
 disarm() {
     rm -f "$flagfile" "$kidsmode_active_flag" "$checkoff_dst" \
-        /tmp/kidsmode_ra_lock_checked
+        /tmp/kidsmode_ra_lock_checked "$keymap_checked" "$theme_osd_cache" \
+        "$hook_checked"
     rm -f /tmp/kidsmode_carousel_dimmed /tmp/kidsmode_media_dimmed \
         /tmp/kidsmode_media_playing "$timesup_since_file" \
         "$timesup_resume_file" "$timesup_resume_file.tmp" \
@@ -2099,7 +2155,8 @@ cmd_cleanup() {
     [ -f "$flagfile" ] && return 0
     log "${1:-Kids Mode flag gone (deleted from a computer): restoring Onion.}"
     rm -f "$kidsmode_active_flag" "$checkoff_dst" \
-        /tmp/kidsmode_ra_lock_checked "$timesup_since_file" \
+        /tmp/kidsmode_ra_lock_checked "$keymap_checked" "$theme_osd_cache" \
+        "$hook_checked" "$timesup_since_file" \
         "$timesup_resume_file" "$timesup_resume_file.tmp"
     restore_ra_lock
     restore_gambatte_remap_lock
@@ -2118,7 +2175,31 @@ cmd_cleanup() {
 
 # ------------------------------ main loop ----------------------------------
 
+# What state.json holds, as state_save compares it: set when it is read and
+# when it is written (a profile switch re-executes the script).
+state_saved=
+
 load_state_cache() {
+    state_saved=
+    # The /tmp copy, when complete ("end" last) and not older than the file
+    if [ -f "$state_mirror" ] && [ -f "$statefile" ] &&
+        [ ! "$statefile" -nt "$state_mirror" ]; then
+        mirror_end=
+        {
+            IFS= read -r active_floor
+            IFS= read -r initial_mode
+            IFS= read -r last_video
+            IFS= read -r active_folder
+            IFS= read -r mirror_end
+        } < "$state_mirror"
+        if [ "$mirror_end" = end ]; then
+            state_saved="$active_floor
+$initial_mode
+$last_video
+$active_folder"
+            return 0
+        fi
+    fi
     state_dump="$(jq -r '
         (.active_floor // ""),
         (.active_mode // ""),
@@ -2133,15 +2214,56 @@ load_state_cache() {
     } <<EOF
 $state_dump
 EOF
+    if [ -n "$state_dump" ]; then
+        state_saved="$active_floor
+$initial_mode
+$last_video
+$active_folder"
+        printf '%s\n%s\n%s\n%s\nend\n' "$active_floor" "$initial_mode" \
+            "$last_video" "$active_folder" > "$state_mirror" 2> /dev/null
+    fi
 }
 
+# Whether $1 can go into a JSON string as it is: no quote, backslash, tab
+# or newline (otherwise jq writes it). FAT names have none of them, nor
+# any other control character.
+state_json_safe() {
+    case "$1" in
+        *\"* | *\\* | *"$tab_char"* | *"
+"*) return 1 ;;
+    esac
+    return 0
+}
+
+# Written only when it changes: after every kidui run and at every start it
+# was rewritten (a jq run and an SD write) with what was already in it.
 state_save() {
     state_floor="$1" state_mode="$2" state_video="$3" state_folder="$4"
+    state_new="$1
+$2
+$3
+$4"
+    if [ "$state_new" = "$state_saved" ] && [ -f "$statefile" ] &&
+        [ -d "$positions" ] && [ -d "$videosdir/Imgs" ]; then
+        return 0
+    fi
     mkdir -p "$backupdir" "$positions" "$videosdir/Imgs"
-    jq -n --arg floor "$state_floor" --arg mode "$state_mode" \
-        --arg video "$state_video" --arg folder "$state_folder" \
-        '{version:2,active_floor:$floor,active_mode:$mode,last_video:$video,active_folder:$folder}' \
-        > "$statefile.tmp" && mv -f "$statefile.tmp" "$statefile"
+    # The /tmp copy emptied first: never left with older values than the
+    # file (FAT keeps its time in 2 s steps)
+    : > "$state_mirror" 2> /dev/null
+    if state_json_safe "$1$2$3$4"; then
+        # The same JSON as jq's, without a jq run
+        printf '{"version":2,"active_floor":"%s","active_mode":"%s","last_video":"%s","active_folder":"%s"}\n' \
+            "$state_floor" "$state_mode" "$state_video" "$state_folder" \
+            > "$statefile.tmp"
+    else
+        jq -n --arg floor "$state_floor" --arg mode "$state_mode" \
+            --arg video "$state_video" --arg folder "$state_folder" \
+            '{version:2,active_floor:$floor,active_mode:$mode,last_video:$video,active_folder:$folder}' \
+            > "$statefile.tmp"
+    fi && mv -f "$statefile.tmp" "$statefile" &&
+        state_saved="$state_new" &&
+        printf '%s\nend\n' "$state_new" > "$state_mirror" 2> /dev/null
 }
 
 video_key() {
@@ -2152,14 +2274,13 @@ video_key() {
     fi
 }
 
-# Remember one carousel selection per media folder. A separate file for each
-# level lets Films, Series, individual shows and deeper folders all reopen on
-# their own last selected item, even after browsing elsewhere or rebooting.
-folder_selection_file() {
-    folder_key="$(video_key "$1")" || return 1
-    printf '%s/%s.txt\n' "$folder_selections_dir" "$folder_key"
-}
-
+# Remember one carousel selection per media folder, so Films, Series,
+# individual shows and deeper folders all reopen on their own last selected
+# item, even after browsing elsewhere or rebooting. One index, read by
+# kidui at start: a line per folder, the latest last. Each call made a file
+# of its own per folder too (mkdir, three subshells, sha256sum and awk) and
+# rewrote the index one append at a time; kidui only reads the index (it
+# makes it from those older files once, when it is missing).
 remember_folder_selection() {
     browse_folder="$1"
     selected_item="$2"
@@ -2171,31 +2292,36 @@ remember_folder_selection() {
             ;;
         *) return 0 ;;
     esac
-    mkdir -p "$folder_selections_dir"
-    folder_state_file="$(folder_selection_file "$browse_folder")" || return 0
-    printf '%s\n' "$selected_item" > "$folder_state_file.tmp" &&
-        mv -f "$folder_state_file.tmp" "$folder_state_file"
+    [ -d "$folder_selections_dir" ] || mkdir -p "$folder_selections_dir"
 
-    # Keep one consolidated index for kidui. Reading this single file is much
-    # faster than opening every hashed selection file after each video exits.
-    tab_char="$(printf '\t')"
     index_tmp="$folder_selections_index.tmp"
-    : > "$index_tmp"
+    index_last=
     if [ -f "$folder_selections_index" ]; then
-        while IFS="$tab_char" read -r indexed_folder indexed_selection; do
-            [ "$indexed_folder" = "$browse_folder" ] ||
-                printf '%s\t%s\n' "$indexed_folder" "$indexed_selection" >> "$index_tmp"
+        while IFS= read -r index_line; do
+            index_last="$index_line"
         done < "$folder_selections_index"
     fi
-    printf '%s\t%s\n' "$browse_folder" "$selected_item" >> "$index_tmp"
-    mv -f "$index_tmp" "$folder_selections_index"
+    # Already the last line: the file would come out the same
+    [ "$index_last" = "$browse_folder$tab_char$selected_item" ] && return 0
+    {
+        if [ -f "$folder_selections_index" ]; then
+            while IFS="$tab_char" read -r indexed_folder indexed_selection; do
+                [ "$indexed_folder" = "$browse_folder" ] ||
+                    printf '%s\t%s\n' "$indexed_folder" "$indexed_selection"
+            done < "$folder_selections_index"
+        fi
+        printf '%s\t%s\n' "$browse_folder" "$selected_item"
+    } > "$index_tmp" && mv -f "$index_tmp" "$folder_selections_index"
 }
 
 last_folder_selection() {
     browse_folder="$1"
-    folder_state_file="$(folder_selection_file "$browse_folder")" || return 0
-    [ -f "$folder_state_file" ] || return 0
-    selected_item="$(sed -n 1p "$folder_state_file")"
+    [ -f "$folder_selections_index" ] || return 0
+    selected_item=
+    while IFS="$tab_char" read -r indexed_folder indexed_selection; do
+        [ "$indexed_folder" = "$browse_folder" ] &&
+            selected_item="$indexed_selection"
+    done < "$folder_selections_index"
     case "$selected_item" in
         "$browse_folder"/*)
             selected_parent="${selected_item%/*}"
@@ -2284,6 +2410,66 @@ watch_media_duration() {
     return 1
 }
 
+# The theme's OSD fonts and battery layout for KidsPlay, from its config.json
+# ($1) with the profile's ($2, if readable) over it, in one jq run: each
+# value was a jq run of its own, ten before every video, about a second on
+# the Mini. Prints eight fields separated by 0x1f (unit separator; empty
+# ones kept): battery font, its size, timer font, its size, fixed, text
+# align, offset x, offset y. Nothing for a broken config.
+theme_osd_values() {
+    if [ -r "$2" ]; then
+        set -- "$1" "$2"
+    else
+        set -- "$1"
+    fi
+    jq -r -s '(if length > 1 then .[0] * .[1] else .[0] end) as $t
+        | [$t.batteryPercentage.font // $t.hint.font // "",
+           $t.batteryPercentage.size // 24,
+           $t.hint.font // $t.batteryPercentage.font // "",
+           $t.hint.size // $t.batteryPercentage.size // 24,
+           $t.batteryPercentage.fixed // false,
+           $t.batteryPercentage.textAlign // "left",
+           $t.batteryPercentage.offsetX // 0,
+           $t.batteryPercentage.offsetY // 0]
+        | map(tostring) | join("\u001f")' "$@" 2> /dev/null
+}
+
+# Sets theme_path (the active theme's folder) and osd_values (from
+# theme_osd_values; empty without a readable config). Each video start read
+# them again, two jq runs (about 0.2 s), though the theme does not change
+# while armed: kept in /tmp, read again when system.json, the theme's or the
+# profile's config.json or currentTheme is newer than the copy.
+load_theme_osd() {
+    if [ -f "$theme_osd_cache" ] &&
+        [ ! "$onion_system_json" -nt "$theme_osd_cache" ] &&
+        [ ! "$profile_theme_dir/config.json" -nt "$theme_osd_cache" ] &&
+        [ ! "$profile_theme_dir/currentTheme" -nt "$theme_osd_cache" ]; then
+        theme_path=
+        osd_values=
+        { IFS= read -r theme_path; IFS= read -r osd_values; } < "$theme_osd_cache"
+        if [ -d "$theme_path" ] &&
+            [ ! "${theme_path%/}/config.json" -nt "$theme_osd_cache" ]; then
+            return 0
+        fi
+    fi
+    theme_path="$(jq -r '.theme // empty' "$onion_system_json" \
+        2> /dev/null)"
+    if [ ! -d "$theme_path" ] &&
+       [ -r "$profile_theme_dir/currentTheme" ]; then
+        IFS= read -r theme_path < \
+            "$profile_theme_dir/currentTheme"
+    fi
+    [ "$theme_path" = "./" ] && theme_path="/mnt/SDCARD/miyoo/app/"
+    [ -d "$theme_path" ] || theme_path="/mnt/SDCARD/miyoo/app/"
+    osd_values=
+    if [ -r "${theme_path%/}/config.json" ]; then
+        osd_values="$(theme_osd_values "${theme_path%/}/config.json" \
+            "$profile_theme_dir/config.json")"
+    fi
+    printf '%s\n%s\n' "$theme_path" "$osd_values" > "$theme_osd_cache.tmp" &&
+        mv -f "$theme_osd_cache.tmp" "$theme_osd_cache"
+}
+
 play_video() {
     video="$1" fresh="$2" artwork_file="$3"
     [ -f "$video" ] || return 1
@@ -2333,7 +2519,6 @@ play_video() {
     printf '%s\n' "$start" > "$runtime_pos"
     state_save videos running "$video" "$active_folder"
     rm -f "$menu_exit_marker"
-    ensure_audio_server
     # POWER uses the same genuine Onion suspend path for media and carousel.
     # The Kids Mode keymon has enough PID slots to stop and resume KidsPlay
     # reliably, so playback and its controls cannot continue during sleep.
@@ -2349,15 +2534,7 @@ play_video() {
     battery_text_align=left
     battery_offset_x=0
     battery_offset_y=0
-    theme_path="$(jq -r '.theme // empty' /mnt/SDCARD/system.json \
-        2> /dev/null)"
-    if [ ! -d "$theme_path" ] &&
-       [ -r /mnt/SDCARD/Saves/CurrentProfile/theme/currentTheme ]; then
-        IFS= read -r theme_path < \
-            /mnt/SDCARD/Saves/CurrentProfile/theme/currentTheme
-    fi
-    [ "$theme_path" = "./" ] && theme_path="/mnt/SDCARD/miyoo/app/"
-    [ -d "$theme_path" ] || theme_path="/mnt/SDCARD/miyoo/app/"
+    load_theme_osd
     # The theme's button colour for the progress bar, as kidui worked it out
     # from the theme's A button (RRGGBB): the carousel's marks and the bar
     # match. KidsPlay keeps its violet without it.
@@ -2383,29 +2560,17 @@ play_video() {
     fi
     theme_config="${theme_path%/}/config.json"
     if [ -r "$theme_config" ]; then
-        profile_theme_config=/mnt/SDCARD/Saves/CurrentProfile/theme/config.json
-        if [ -r "$profile_theme_config" ]; then
-            effective_theme="$(jq -s '.[0] * .[1]' "$theme_config" \
-                "$profile_theme_config" 2> /dev/null)"
-        else
-            effective_theme="$(jq -c '.' "$theme_config" 2> /dev/null)"
+        theme_font=
+        theme_font_size=
+        theme_timer_font=
+        theme_timer_font_size=
+        if [ -n "$osd_values" ]; then
+            IFS="$(printf '\037')" read -r theme_font theme_font_size \
+                theme_timer_font theme_timer_font_size battery_fixed \
+                battery_text_align battery_offset_x battery_offset_y << EOF
+$osd_values
+EOF
         fi
-        theme_font="$(printf '%s' "$effective_theme" | jq -r \
-            '.batteryPercentage.font // .hint.font // empty' 2> /dev/null)"
-        theme_font_size="$(printf '%s' "$effective_theme" | jq -r \
-            '.batteryPercentage.size // 24' 2> /dev/null)"
-        theme_timer_font="$(printf '%s' "$effective_theme" | jq -r \
-            '.hint.font // .batteryPercentage.font // empty' 2> /dev/null)"
-        theme_timer_font_size="$(printf '%s' "$effective_theme" | jq -r \
-            '.hint.size // .batteryPercentage.size // 24' 2> /dev/null)"
-        battery_fixed="$(printf '%s' "$effective_theme" | jq -r \
-            '.batteryPercentage.fixed // false' 2> /dev/null)"
-        battery_text_align="$(printf '%s' "$effective_theme" | jq -r \
-            '.batteryPercentage.textAlign // "left"' 2> /dev/null)"
-        battery_offset_x="$(printf '%s' "$effective_theme" | jq -r \
-            '.batteryPercentage.offsetX // 0' 2> /dev/null)"
-        battery_offset_y="$(printf '%s' "$effective_theme" | jq -r \
-            '.batteryPercentage.offsetY // 0' 2> /dev/null)"
         if [ -n "$theme_font" ]; then
             case "$theme_font" in
                 /*) candidate_font="$theme_font" ;;
@@ -2613,8 +2778,10 @@ cmd_run() {
             "Kids Mode is incomplete and was turned off.\nReinstall Kids Mode."
         return 1
     fi
-    chmod a+x "$kidui_bin" 2> /dev/null
-    chmod a+x "$kidsplay" "$kidsplay_fb_reset" 2> /dev/null
+    # On the SD card's FAT every file is executable already: no chmod
+    [ -x "$kidui_bin" ] || chmod a+x "$kidui_bin" 2> /dev/null
+    { [ -x "$kidsplay" ] && [ -x "$kidsplay_fb_reset" ]; } ||
+        chmod a+x "$kidsplay" "$kidsplay_fb_reset" 2> /dev/null
     touch "$kidsmode_active_flag"
     install_hook
     rm -f /tmp/kidsmode_carousel_dimmed /tmp/kidsmode_media_dimmed \
@@ -2630,7 +2797,8 @@ cmd_run() {
     # while Kids Mode is already armed and that persistent marker still exists.
     apply_keymap_override
 
-    startup_started_at="$(date +%s)"
+    uptime_cs
+    startup_started_at="$uptime_cs"
     # This lock was added after some installations were already armed. Their
     # persistent game_environment_ready marker legitimately skips the older
     # preparation work, but must never skip a newly introduced safety lock.
@@ -2657,8 +2825,9 @@ cmd_run() {
     fi
 
     start_ticker
-    startup_ready_at="$(date +%s)"
-    log "Startup: blocking work completed in $((startup_ready_at - startup_started_at))s."
+    uptime_cs
+    startup_ready_at="$uptime_cs"
+    log "Startup: blocking work completed in $(((startup_ready_at - startup_started_at) * 10)) ms."
 
     load_state_cache
     # Back from a game: the launcher again, on that game.
@@ -2784,7 +2953,6 @@ cmd_run() {
         # Persist every selection touched during that session once kidui
         # eventually returns to the loop.
         if [ -f "$folder_history_file" ]; then
-            tab_char="$(printf '\t')"
             while IFS="$tab_char" read -r history_folder history_selection; do
                 [ -n "$history_folder" ] && [ -n "$history_selection" ] &&
                     remember_folder_selection "$history_folder" "$history_selection"
@@ -3034,8 +3202,7 @@ cmd_arm() {
 acquire_loop_lock || exit 0
 trap release_loop_lock EXIT
 
-ensure_config
-load_config_cache || exit 1
+load_config_cache || { ensure_config; load_config_cache || exit 1; }
 
 case "${1:-run}" in
     arm)
@@ -3056,7 +3223,7 @@ case "${1:-run}" in
         # The same update took the play timer with it: no timer was left
         # (or, with play time added before, only that bonus)
         if [ -f "$timer_backup" ] &&
-            [ "$(jq -r 'has("timer_minutes")' "$configfile" 2> /dev/null)" = false ]; then
+            [ "$cfg_has_timer" = false ]; then
             IFS= read -r tm_bk < "$timer_backup"
             case "$tm_bk" in
                 '' | *[!0-9]*) ;;

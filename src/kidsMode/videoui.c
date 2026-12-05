@@ -70,7 +70,9 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
+#include "artwork_prefetch.h"
 #include "artwork_scaler.h"
+#include "duration_probe.h"
 
 #include "components/JsonGameEntry.h"
 #include "components/list.h"
@@ -414,8 +416,16 @@ typedef struct {
 static VideoArtworkCacheEntry video_artwork_cache[VIDEO_ARTWORK_CACHE_SIZE];
 static unsigned long video_artwork_cache_age;
 static bool thumbnail_cache_dir_ready;
-static char duration_probe_path[STR_MAX] = "";
-static uint32_t duration_probe_last_poll;
+// Video durations (duration_probe.h): the one probe running, the video
+// waiting for one, and the last duration read (the card is drawn on every
+// frame: no file read each time).
+static pid_t duration_probe_pid;
+static char duration_probe_cache[STR_MAX];
+static char duration_wanted_source[STR_MAX];
+static char duration_wanted_cache[STR_MAX];
+static uint32_t duration_wanted_since;
+static char duration_known_source[STR_MAX];
+static int duration_known_seconds = DURATION_NONE;
 static SDL_Surface *crt_fallback = NULL;
 static SDL_Surface *screen_reflection = NULL;
 static bool screen_reflection_checked = false;
@@ -423,6 +433,15 @@ static SDL_Surface *arrow_up = NULL;
 static SDL_Surface *arrow_down = NULL;
 static bool vertical_arrows_checked = false;
 static int artwork_index = -1;
+// The pictures next to the selected one, prepared while idle
+// (artwork_prefetch.h): the bits done for this selection, and the way the
+// carousel last moved (+1 RIGHT, -1 LEFT).
+static unsigned artwork_prefetch_tried;
+static int artwork_prefetch_direction = 1;
+// Holding LEFT/RIGHT (artwork_prefetch.h): pictures not in the cache left
+// out until the steps stop; artwork_deferred, the selected one was.
+static bool artwork_scroll_fast;
+static bool artwork_deferred;
 
 // Cached title layout: a game title too long for one line is split into
 // two balanced lines instead (see splitTwoLines below). Recomputed only
@@ -2318,33 +2337,30 @@ static bool videoDurationCachePath(const char *source, char *cache,
     return written >= 0 && written < (int)cache_size;
 }
 
-static int readCachedVideoDuration(const char *source)
+// The cached duration: seconds, DURATION_FAILED, or DURATION_NONE (no file)
+static int readCachedVideoDuration(const char *cache)
 {
-    char cache[STR_MAX];
-    if (!videoDurationCachePath(source, cache, sizeof(cache)))
-        return -1;
+    char text[32] = "";
     FILE *fp = fopen(cache, "r");
     if (fp == NULL)
-        return -1;
-    int seconds = -1;
-    if (fscanf(fp, "%d", &seconds) != 1 || seconds < 0)
-        seconds = -1;
+        return DURATION_NONE;
+    if (fgets(text, sizeof(text), fp) == NULL)
+        text[0] = '\0';
     fclose(fp);
-    return seconds;
+    return duration_parse(text);
 }
 
-static void startVideoDurationProbe(const char *source)
+// Started only by serviceVideoDurationProbe: one at a time. KidsPlay prints
+// into "<cache>.part"; the cache itself is written once it has ended.
+static void startVideoDurationProbe(const char *source, const char *cache)
 {
-    char cache[STR_MAX];
-    if (!videoDurationCachePath(source, cache, sizeof(cache)) ||
-        strcmp(duration_probe_path, cache) == 0)
-        return;
-
+    char part[STR_MAX + 8];
+    snprintf(part, sizeof(part), "%s.part", cache);
     pid_t pid = fork();
     if (pid < 0)
         return;
     if (pid == 0) {
-        int output = open(cache, O_WRONLY | O_CREAT | O_TRUNC, 0666);
+        int output = open(part, O_WRONLY | O_CREAT | O_TRUNC, 0666);
         int nullout = open("/dev/null", O_WRONLY);
         if (output < 0)
             _exit(127);
@@ -2360,18 +2376,67 @@ static void startVideoDurationProbe(const char *source)
               (char *)NULL);
         _exit(127);
     }
-    snprintf(duration_probe_path, sizeof(duration_probe_path), "%s", cache);
-    duration_probe_last_poll = SDL_GetTicks();
+    duration_probe_pid = pid;
+    snprintf(duration_probe_cache, sizeof(duration_probe_cache), "%s", cache);
+}
+
+// From the main loop: the probe that has ended written to its cache (its
+// seconds, or "x"), and the waiting video's probe started once none runs.
+// True when a duration was written (the card can show it).
+static bool serviceVideoDurationProbe(uint32_t now)
+{
+    bool written = false;
+    // SIGCHLD is ignored: an ended child is gone at once
+    if (duration_probe_pid > 0 && kill(duration_probe_pid, 0) != 0) {
+        char part[STR_MAX + 8], printed[32] = "", text[16];
+        snprintf(part, sizeof(part), "%s.part", duration_probe_cache);
+        FILE *fp = fopen(part, "r");
+        if (fp != NULL) {
+            if (fgets(printed, sizeof(printed), fp) == NULL)
+                printed[0] = '\0';
+            fclose(fp);
+        }
+        duration_finish(printed, text, sizeof(text));
+        fp = fopen(duration_probe_cache, "w");
+        if (fp != NULL) {
+            fputs(text, fp);
+            fclose(fp);
+        }
+        unlink(part);
+        duration_probe_pid = 0;
+        duration_probe_cache[0] = '\0';
+        written = true;
+    }
+    if (duration_should_start(duration_probe_pid > 0, duration_wanted_source[0] != '\0',
+                              duration_wanted_since, now)) {
+        startVideoDurationProbe(duration_wanted_source, duration_wanted_cache);
+        duration_wanted_source[0] = '\0';
+        duration_wanted_cache[0] = '\0';
+    }
+    return written;
 }
 
 static int videoDurationSeconds(const char *source)
 {
-    int seconds = readCachedVideoDuration(source);
-    if (seconds >= 0) {
-        duration_probe_path[0] = '\0';
-        return seconds;
+    if (duration_known_source[0] != '\0' && strcmp(duration_known_source, source) == 0)
+        return duration_known_seconds >= 0 ? duration_known_seconds : -1;
+    char cache[STR_MAX];
+    if (!videoDurationCachePath(source, cache, sizeof(cache)))
+        return -1;
+    int seconds = readCachedVideoDuration(cache);
+    if (seconds != DURATION_NONE) {
+        snprintf(duration_known_source, sizeof(duration_known_source), "%s", source);
+        duration_known_seconds = seconds;
+        return seconds >= 0 ? seconds : -1;
     }
-    startVideoDurationProbe(source);
+    // Not probed yet: this video waits for its probe (a new selection
+    // starts the wait again; the one running is left to finish)
+    if (strcmp(duration_wanted_cache, cache) != 0 &&
+        strcmp(duration_probe_cache, cache) != 0) {
+        snprintf(duration_wanted_source, sizeof(duration_wanted_source), "%s", source);
+        snprintf(duration_wanted_cache, sizeof(duration_wanted_cache), "%s", cache);
+        duration_wanted_since = SDL_GetTicks();
+    }
     return -1;
 }
 
@@ -2408,27 +2473,23 @@ static void drawVideoDurationOnCard(const char *source, int right_x,
                           theme()->hint.color);
 }
 
-static void loadArtwork(void)
+// The picture of games[index], from the artwork cache or prepared (and
+// cached): the selected one (loadArtwork) or one next to it, while idle.
+static SDL_Surface *prepareArtwork(int index)
 {
-    if (artwork_index == current && artwork != NULL)
-        return;
-    artwork_index = current;
-    artwork = NULL;
-    if (games_count == 0)
-        return;
-
-    const char *imgpath = games[current].item.imgpath;
+    SDL_Surface *prepared = NULL;
+    const char *imgpath = games[index].item.imgpath;
     // The same small LRU now serves both floors. Games previously kept only
     // the latest prepared image, so moving back one item decoded, scaled and
     // rotated it all over again. Twelve display-sized surfaces stay well
     // within the Mini's memory budget and remove that repeated CPU burst.
     if (imgpath[0] != '\0') {
-        artwork = cachedArtwork(imgpath);
-        if (artwork != NULL)
-            return;
+        prepared = cachedArtwork(imgpath);
+        if (prepared != NULL)
+            return prepared;
     }
     if (imgpath[0] == '\0')
-        return;
+        return prepared;
     int target_h = (int)(g_display.height * 0.58);
     int target_w = target_h;
     char thumbnail_path[STR_MAX] = "";
@@ -2449,7 +2510,7 @@ static void loadArtwork(void)
         raw = IMG_Load(imgpath);
     }
     if (raw == NULL)
-        return;
+        return prepared;
 
     // Keep the original Kids Mode artwork behaviour on the GAMES floor:
     // preserve each image's aspect ratio and fit it inside the historical
@@ -2470,19 +2531,19 @@ static void loadArtwork(void)
 #ifdef PLATFORM_MIYOOMINI
         rotate180InPlace(raw);
 #endif
-        artwork = SDL_DisplayFormatAlpha(raw);
-        if (artwork == NULL)
-            artwork = raw;
+        prepared = SDL_DisplayFormatAlpha(raw);
+        if (prepared == NULL)
+            prepared = raw;
         else
             SDL_FreeSurface(raw);
-        storeArtwork(imgpath, artwork);
-        return;
+        storeArtwork(imgpath, prepared);
+        return prepared;
     }
 
     if (thumbnail_ready && raw->w == target_w && raw->h == target_h) {
-        artwork = SDL_DisplayFormatAlpha(raw);
-        if (artwork == NULL)
-            artwork = raw;
+        prepared = SDL_DisplayFormatAlpha(raw);
+        if (prepared == NULL)
+            prepared = raw;
         else
             SDL_FreeSurface(raw);
 #ifdef PLATFORM_MIYOOMINI
@@ -2491,10 +2552,10 @@ static void loadArtwork(void)
          * SDL_SaveBMP writes a 24-bit bitmap; convert it to the 32-bit display
          * format first because rotate180InPlace deliberately ignores other
          * pixel layouts. */
-        rotate180InPlace(artwork);
+        rotate180InPlace(prepared);
 #endif
-        storeArtwork(imgpath, artwork);
-        return;
+        storeArtwork(imgpath, prepared);
+        return prepared;
     }
 
     // ScreenScraper Mix V1 artwork is square once fitted to the historical
@@ -2513,14 +2574,14 @@ static void loadArtwork(void)
     SDL_Surface *scaled = scaleSurface(raw, scaled_w, scaled_h);
     SDL_FreeSurface(raw);
     if (scaled == NULL)
-        return;
+        return prepared;
 
     SDL_Surface *framed = SDL_CreateRGBSurface(
         SDL_SWSURFACE, target_w, target_h, 32, 0x000000ff, 0x0000ff00,
         0x00ff0000, 0xff000000);
     if (framed == NULL) {
         SDL_FreeSurface(scaled);
-        return;
+        return prepared;
     }
     SDL_FillRect(framed, NULL, SDL_MapRGBA(framed->format, 0, 0, 0, 255));
     SDL_Rect image_pos = {(target_w - scaled->w) / 2,
@@ -2544,12 +2605,61 @@ static void loadArtwork(void)
 #ifdef PLATFORM_MIYOOMINI
     rotate180InPlace(framed);
 #endif
-    artwork = SDL_DisplayFormatAlpha(framed);
-    if (artwork == NULL)
-        artwork = framed;
+    prepared = SDL_DisplayFormatAlpha(framed);
+    if (prepared == NULL)
+        prepared = framed;
     else
         SDL_FreeSurface(framed);
-    storeArtwork(imgpath, artwork);
+    storeArtwork(imgpath, prepared);
+    return prepared;
+}
+
+static void loadArtwork(void)
+{
+    artwork_deferred = false;
+    if (artwork_index == current && artwork != NULL)
+        return;
+    if (artwork_scroll_fast && games_count > 0) {
+        // Holding LEFT/RIGHT: only a picture already prepared; the others
+        // once the steps stop (the main loop draws again then)
+        const char *imgpath = games[current].item.imgpath;
+        artwork = imgpath[0] != '\0' ? cachedArtwork(imgpath) : NULL;
+        if (artwork != NULL) {
+            artwork_index = current;
+            artwork_prefetch_tried = 0;
+            return;
+        }
+        artwork_index = -1;
+        artwork_deferred = imgpath[0] != '\0';
+        return;
+    }
+    artwork_index = current;
+    artwork = NULL;
+    artwork_prefetch_tried = 0;
+    if (games_count == 0)
+        return;
+    artwork = prepareArtwork(current);
+}
+
+// One picture next to the selected one, prepared while nothing is pressed
+// (one per loop pass), so the next LEFT/RIGHT finds it in the cache.
+static void prefetchArtwork(uint32_t now)
+{
+    if (artwork_index != current || games_count < 2)
+        return;
+    unsigned bit = 0;
+    int next = artwork_prefetch_pick(current, games_count,
+                                     artwork_prefetch_direction,
+                                     now - carousel_last_activity,
+                                     artwork_prefetch_tried, &bit);
+    if (next < 0)
+        return;
+    artwork_prefetch_tried |= bit;
+    // The selected picture the most recent in the cache: never the one
+    // a new picture takes the place of while it is on screen
+    if (games[current].item.imgpath[0] != '\0')
+        cachedArtwork(games[current].item.imgpath);
+    prepareArtwork(next);
 }
 
 static SDL_Surface *loadCrtFallback(int width, int height)
@@ -2594,11 +2704,50 @@ static void drawLastPlayedMarker(int x, int y, int w, int h)
 
 // Active theme background, like every native Onion screen (guarded: a
 // broken theme must not crash the kid launcher)
+// The background as renderBase draws it, made once: every redraw filled the
+// screen and blended the theme's background over it pixel by pixel (its
+// PNG has an alpha channel). Same format and flags as the screen, without
+// SDL_SRCALPHA, so drawing it is a plain copy of the same pixels.
+static SDL_Surface *base_surface = NULL;
+
 static void renderBase(void)
 {
-    // Always clear the complete software surface first. Some theme
-    // backgrounds contain transparent pixels; blitting them directly over
-    // the previous folder left parts of its artwork visible as a ghost image.
+    if (base_surface != NULL &&
+        (base_surface->w != screen->w || base_surface->h != screen->h ||
+         base_surface->format->BitsPerPixel != screen->format->BitsPerPixel ||
+         base_surface->format->Rmask != screen->format->Rmask ||
+         base_surface->format->Gmask != screen->format->Gmask ||
+         base_surface->format->Bmask != screen->format->Bmask ||
+         base_surface->format->Amask != screen->format->Amask)) {
+        SDL_FreeSurface(base_surface);
+        base_surface = NULL;
+    }
+    if (base_surface == NULL) {
+        base_surface = SDL_CreateRGBSurface(
+            screen->flags & SDL_HWSURFACE, screen->w, screen->h,
+            screen->format->BitsPerPixel, screen->format->Rmask,
+            screen->format->Gmask, screen->format->Bmask,
+            screen->format->Amask);
+        if (base_surface != NULL) {
+            SDL_SetAlpha(base_surface, 0, 0);
+            // Clear it completely first. Some theme backgrounds contain
+            // transparent pixels; blitting them directly over the previous
+            // folder left parts of its artwork visible as a ghost image.
+            SDL_FillRect(base_surface, NULL,
+                         SDL_MapRGB(base_surface->format,
+                                    (FALLBACK_BG >> 16) & 0xFF,
+                                    (FALLBACK_BG >> 8) & 0xFF,
+                                    FALLBACK_BG & 0xFF));
+            SDL_Surface *bg = theme_background();
+            if (bg != NULL)
+                SDL_BlitSurface(bg, NULL, base_surface, NULL);
+        }
+    }
+    if (base_surface != NULL) {
+        SDL_BlitSurface(base_surface, NULL, screen, NULL);
+        return;
+    }
+    // No memory for it: as before, on the screen itself
     fillRect(0, 0, g_display.width, g_display.height, FALLBACK_BG);
     SDL_Surface *bg = theme_background();
     if (bg != NULL)
@@ -3024,8 +3173,10 @@ static void renderCarousel(int remaining)
             int tile_h = (int)(g_display.height * 0.50);
             fillRect(cx - tile_w / 2, art_cy - tile_h / 2, tile_w, tile_h,
                      PIN_BOX_COLOR);
-            drawText("?", cx, art_cy, getFontBigValue(),
-                     theme()->hint.color, 0);
+            // "?" is for a game without a picture, not one still to come
+            if (!artwork_deferred)
+                drawText("?", cx, art_cy, getFontBigValue(),
+                         theme()->hint.color, 0);
         }
         else {
         // Missing artwork: use a clean black card. For a file inside a
@@ -4427,11 +4578,15 @@ int main(int argc, char *argv[])
                 switch (changed_key) {
                 case SW_BTN_RIGHT:
                     current = (current + 1) % games_count;
+                    artwork_prefetch_direction = 1;
+                    artwork_scroll_fast = carousel_navigation_repeat;
                     rememberSelection();
                     dirty = true;
                     break;
                 case SW_BTN_LEFT:
                     current = (current + games_count - 1) % games_count;
+                    artwork_prefetch_direction = -1;
+                    artwork_scroll_fast = carousel_navigation_repeat;
                     rememberSelection();
                     dirty = true;
                     break;
@@ -4971,14 +5126,10 @@ int main(int argc, char *argv[])
                 dirty = true;
         }
 
-        // A duration probe is a one-shot child process. Poll its tiny cache
-        // file a few times per second so the duration appears on the card as
-        // soon as it is known, without forcing continuous carousel redraws.
-        if (active_screen == SCREEN_CAROUSEL && duration_probe_path[0] != '\0' &&
-            ticks - duration_probe_last_poll >= 250) {
-            duration_probe_last_poll = ticks;
+        // Video durations: one probe at a time, for a video kept selected
+        // (duration_probe.h); the card is redrawn once it is known.
+        if (serviceVideoDurationProbe(ticks) && active_screen == SCREEN_CAROUSEL)
             dirty = true;
-        }
 
         // Parent screens run in their own kidui process. Keep observing the
         // shared timer there as well, otherwise entering the menu just before
@@ -5092,6 +5243,16 @@ int main(int argc, char *argv[])
             flip();
             dirty = false;
         }
+        // Held LEFT/RIGHT has stopped: draw again with the picture
+        if (artwork_scroll_fast &&
+            artwork_scroll_settled(SDL_GetTicks(), carousel_last_activity)) {
+            artwork_scroll_fast = false;
+            if (active_screen == SCREEN_CAROUSEL && artwork_index != current)
+                dirty = true;
+        }
+        // Idle on the carousel: prepare the pictures next to the selected one
+        if (active_screen == SCREEN_CAROUSEL && !dirty)
+            prefetchArtwork(SDL_GetTicks());
         // OnionPlus uses an idle frame deadline instead of spinning at full
         // speed. kidui already redraws only when dirty, so a 15 ms input poll
         // keeps controls effectively instantaneous while cutting idle loop
@@ -5112,6 +5273,8 @@ int main(int argc, char *argv[])
         free(video_list_cache[i].entries);
     if (crt_fallback != NULL)
         SDL_FreeSurface(crt_fallback);
+    if (base_surface != NULL)
+        SDL_FreeSurface(base_surface);
     if (screen_reflection != NULL)
         SDL_FreeSurface(screen_reflection);
     if (arrow_up != NULL)

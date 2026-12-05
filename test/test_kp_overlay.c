@@ -216,6 +216,73 @@ TEST(one_colour_wider_pitch_and_null)
     ASSERT_TRUE(frames_equal());
 }
 
+/* The single-pass upload (kp_overlay_upload_row): the texture row the same
+ * as copying then blending in place, the clean copy the frame without the
+ * overlay, and the texture only written (dst never read: filled with junk
+ * first, the result must not depend on it). */
+static uint32_t src_frame[W * H], tex[W * H], clean[W * H], scratch[W];
+
+static void upload_all(const uint32_t *ov, const uint8_t *alpha, uint32_t rgb,
+                       const uint8_t *used, int with_clean)
+{
+    int y;
+    for (y = 0; y < W * H; y++)
+        tex[y] = rnd(); /* junk: must be overwritten, never read */
+    for (y = 0; y < H; y++) {
+        int draw = used ? used[y] : 1;
+        kp_overlay_upload_row((uint8_t *)(tex + y * W), (const uint8_t *)(src_frame + y * W), W,
+                              with_clean ? (uint8_t *)(clean + y * W) : NULL, scratch,
+                              draw && ov ? ov + y * W : NULL,
+                              draw && alpha ? alpha + y * W : NULL, rgb);
+    }
+}
+
+TEST(upload_row_same_frame_and_clean_copy)
+{
+    int i;
+    for (i = 0; i < W * H; i++) {
+        src_frame[i] = rnd();
+        overlay[i] = (rnd() & 3) ? (rnd() & 0xff000000u) | (rnd() & 0xffffffu) : 0;
+    }
+    kp_overlay_rows_used(overlay, W, H, rows);
+    memcpy(frame_a, src_frame, sizeof(frame_a));
+    ref_blend((uint8_t *)frame_a, W * 4, overlay);
+    upload_all(overlay, NULL, 0, rows, 1);
+    ASSERT_TRUE(memcmp(tex, frame_a, sizeof(tex)) == 0);
+    ASSERT_TRUE(memcmp(clean, src_frame, sizeof(clean)) == 0);
+}
+
+TEST(upload_row_one_colour_lcd_grid)
+{
+    int x, y;
+    uint32_t rgb = 1;
+    for (y = 0; y < H; y++)
+        for (x = 0; x < W; x++) {
+            src_frame[y * W + x] = rnd();
+            overlay[y * W + x] = (x % 2 && y % 2) ? 0 : 36u << 24;
+        }
+    ASSERT_TRUE(kp_overlay_one_colour(overlay, W * H, &rgb));
+    kp_overlay_alpha_plane(overlay, W * H, alpha_plane);
+    kp_overlay_rows_used(overlay, W, H, rows);
+    memcpy(frame_a, src_frame, sizeof(frame_a));
+    ref_blend((uint8_t *)frame_a, W * 4, overlay);
+    upload_all(NULL, alpha_plane, rgb, rows, 1);
+    ASSERT_TRUE(memcmp(tex, frame_a, sizeof(tex)) == 0);
+    ASSERT_TRUE(memcmp(clean, src_frame, sizeof(clean)) == 0);
+}
+
+/* No overlay, or a row it leaves transparent: a plain copy */
+TEST(upload_row_without_overlay)
+{
+    int i;
+    for (i = 0; i < W * H; i++)
+        src_frame[i] = rnd();
+    upload_all(NULL, NULL, 0, NULL, 0);
+    ASSERT_TRUE(memcmp(tex, src_frame, sizeof(tex)) == 0);
+    kp_overlay_upload_row(NULL, (const uint8_t *)src_frame, W, NULL, NULL, NULL, NULL, 0);
+    kp_overlay_upload_row((uint8_t *)tex, NULL, W, NULL, NULL, NULL, NULL, 0); /* no crash */
+}
+
 int main(void)
 {
     printf("\n=== kp_overlay_blend.h Unit Tests (%s) ===\n\n",
@@ -234,6 +301,9 @@ int main(void)
     RUN_TEST(one_colour_same_frame);
     RUN_TEST(two_colours_or_none_are_not_one);
     RUN_TEST(one_colour_wider_pitch_and_null);
+    RUN_TEST(upload_row_same_frame_and_clean_copy);
+    RUN_TEST(upload_row_one_colour_lcd_grid);
+    RUN_TEST(upload_row_without_overlay);
     TEST_REPORT();
     return test_failures;
 }
