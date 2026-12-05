@@ -2704,11 +2704,50 @@ static void drawLastPlayedMarker(int x, int y, int w, int h)
 
 // Active theme background, like every native Onion screen (guarded: a
 // broken theme must not crash the kid launcher)
+// The background as renderBase draws it, made once: every redraw filled the
+// screen and blended the theme's background over it pixel by pixel (its
+// PNG has an alpha channel). Same format and flags as the screen, without
+// SDL_SRCALPHA, so drawing it is a plain copy of the same pixels.
+static SDL_Surface *base_surface = NULL;
+
 static void renderBase(void)
 {
-    // Always clear the complete software surface first. Some theme
-    // backgrounds contain transparent pixels; blitting them directly over
-    // the previous folder left parts of its artwork visible as a ghost image.
+    if (base_surface != NULL &&
+        (base_surface->w != screen->w || base_surface->h != screen->h ||
+         base_surface->format->BitsPerPixel != screen->format->BitsPerPixel ||
+         base_surface->format->Rmask != screen->format->Rmask ||
+         base_surface->format->Gmask != screen->format->Gmask ||
+         base_surface->format->Bmask != screen->format->Bmask ||
+         base_surface->format->Amask != screen->format->Amask)) {
+        SDL_FreeSurface(base_surface);
+        base_surface = NULL;
+    }
+    if (base_surface == NULL) {
+        base_surface = SDL_CreateRGBSurface(
+            screen->flags & SDL_HWSURFACE, screen->w, screen->h,
+            screen->format->BitsPerPixel, screen->format->Rmask,
+            screen->format->Gmask, screen->format->Bmask,
+            screen->format->Amask);
+        if (base_surface != NULL) {
+            SDL_SetAlpha(base_surface, 0, 0);
+            // Clear it completely first. Some theme backgrounds contain
+            // transparent pixels; blitting them directly over the previous
+            // folder left parts of its artwork visible as a ghost image.
+            SDL_FillRect(base_surface, NULL,
+                         SDL_MapRGB(base_surface->format,
+                                    (FALLBACK_BG >> 16) & 0xFF,
+                                    (FALLBACK_BG >> 8) & 0xFF,
+                                    FALLBACK_BG & 0xFF));
+            SDL_Surface *bg = theme_background();
+            if (bg != NULL)
+                SDL_BlitSurface(bg, NULL, base_surface, NULL);
+        }
+    }
+    if (base_surface != NULL) {
+        SDL_BlitSurface(base_surface, NULL, screen, NULL);
+        return;
+    }
+    // No memory for it: as before, on the screen itself
     fillRect(0, 0, g_display.width, g_display.height, FALLBACK_BG);
     SDL_Surface *bg = theme_background();
     if (bg != NULL)
@@ -5234,6 +5273,8 @@ int main(int argc, char *argv[])
         free(video_list_cache[i].entries);
     if (crt_fallback != NULL)
         SDL_FreeSurface(crt_fallback);
+    if (base_surface != NULL)
+        SDL_FreeSurface(base_surface);
     if (screen_reflection != NULL)
         SDL_FreeSurface(screen_reflection);
     if (arrow_up != NULL)
