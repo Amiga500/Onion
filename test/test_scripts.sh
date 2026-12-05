@@ -7334,7 +7334,7 @@ begin kids_pin_boxes_as_clock
 VUI="$ROOT/src/kidsMode/videoui.c"
 check "rounded PIN boxes" sh -c "sed -n '/^static void renderPin/,/^}/p' '$VUI' | grep -q 'ui_fillRoundRect'"
 check "the active box in the selection's accent" sh -c "sed -n '/^static void renderPin/,/^}/p' '$VUI' | grep -q 'ui_accent()'"
-check "arrows up and down on the active box" sh -c "sed -n '/^static void renderPin/,/^}/p' '$VUI' | grep -q 'pinArrow(.*true)' && sed -n '/^static void renderPin/,/^}/p' '$VUI' | grep -q 'pinArrow(.*false)'"
+check "arrows up and down on the active box" sh -c "sed -n '/^static void renderPin/,/^}/p' '$VUI' | grep -q 'pinArrow(.*true, ' && sed -n '/^static void renderPin/,/^}/p' '$VUI' | grep -q 'pinArrow(.*false, '"
 check "no help line, < > MOVE in the footer" sh -c "! grep -q 'UP / DOWN changes' '$VUI' && sed -n '/^static void renderPin/,/^}/p' '$VUI' | grep -q 'theme_renderStandardHintNav(screen, \"OK\", \"BACK\", \"MOVE\")'"
 end
 
