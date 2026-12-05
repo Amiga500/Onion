@@ -7,6 +7,7 @@
 
 #include "./dialog_width.h"
 #include "./icon_box.h"
+#include "./progress_dot.h"
 #include "./textbox.h"
 #include "./unified.h"
 
@@ -324,18 +325,17 @@ void theme_renderDialogProgress(SDL_Surface *screen, const char *title_str,
 {
     theme_renderDialog(screen, title_str, message_str, show_hint);
 
-    SDL_Surface *dot = resource_getSurface(PROGRESS_DOT);
-    /* Test branch: in the middle of the card (the screen's middle). */
-    SDL_Rect dot_rect = {(g_display.width - dot->w) / 2 - 32.0 * g_scale, g_display.height / 2 + 10.0 * g_scale - dot->h / 2};
-
-    if (dialog_progress >= 1)
-        SDL_BlitSurface(dot, NULL, screen, &dot_rect);
-    dot_rect.x += 32.0 * g_scale;
-    if (dialog_progress >= 2)
-        SDL_BlitSurface(dot, NULL, screen, &dot_rect);
-    dot_rect.x += 32.0 * g_scale;
-    if (dialog_progress >= 3)
-        SDL_BlitSurface(dot, NULL, screen, &dot_rect);
+    /* In the middle of the card (the screen's middle), drawn
+     * (progress_dot.h): the theme's picture could be dark or empty. */
+    SDL_Color a = ui_accent();
+    SDL_Color c = progress_dotUsesAccent(a.r, a.g, a.b) ? a : (SDL_Color){244, 244, 245};
+    int d = 8.0 * g_scale;
+    SDL_Rect dot_rect = {(g_display.width - d) / 2 - 32.0 * g_scale, g_display.height / 2 + 10.0 * g_scale - d / 2, d, d};
+    for (int i = 1; i <= 3; i++) {
+        if (dialog_progress >= i)
+            ui_fillRoundRect(screen, dot_rect, d / 2, ui_map(screen, c));
+        dot_rect.x += 32.0 * g_scale;
+    }
 
     dialog_progress = (dialog_progress + 1) % 4;
 }

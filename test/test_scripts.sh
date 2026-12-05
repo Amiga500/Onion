@@ -8828,6 +8828,19 @@ begin switch_on_the_selection_readable
 check "the track in ui_onSelection when selected" grep -q 'track = selected ? ui_onSelection() : accent;' "$ROOT/src/common/theme/render/unified.h"
 end
 
+# The progress dialog's dots were the theme's picture on the dark panel:
+# dark or missing with 7 themes. They are drawn (progress_dot.h).
+begin progress_dots_drawn
+DIALOG_H="$ROOT/src/common/theme/render/dialog.h"
+if cc -std=c99 -w -o "$TMP/test_progress_dot" "$ROOT/test/test_progress_dot.c" 2> /dev/null; then
+    check "test_progress_dot passes" sh -c '"$1" > /dev/null' _ "$TMP/test_progress_dot"
+else
+    check "test_progress_dot builds (progress_dot.h)" false
+fi
+check "no theme picture for the dots" sh -c '! grep -q "resource_getSurface(PROGRESS_DOT)" "$1"' _ "$DIALOG_H"
+check "the colour chosen with progress_dotUsesAccent" grep -q 'progress_dotUsesAccent(a.r, a.g, a.b) ? a : (SDL_Color){244, 244, 245};' "$DIALOG_H"
+end
+
 # A dialog without buttons ("Done", "LOADING", "State saved") was a 500 px
 # box with one short word: it is now as wide as its text, 240..500 px
 # (dialog_width.h, test_dialog_width.c). With buttons it stays 500 px.
