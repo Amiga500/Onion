@@ -753,7 +753,10 @@ void suspend_exec(int timeout)
                 else if (ev.value == PRESSED)
                     repeat_power = 0;
                 else if (ev.value == REPEAT) {
-                    if (++repeat_power >= REPEAT_SEC(5)) {
+                    // Not in Kids Mode: the app killed from standby is
+                    // kidui, and three of them disarmed Kids Mode without
+                    // the PIN ("Interface failed", stability review b3)
+                    if (!kids && ++repeat_power >= REPEAT_SEC(5)) {
                         short_pulse();
                         killexit = 1;
                         break;

@@ -8842,6 +8842,15 @@ check "no theme picture for the dots" sh -c '! grep -q "resource_getSurface(PROG
 check "the colour chosen with progress_dotUsesAccent" grep -q 'progress_dotUsesAccent(a.r, a.g, a.b) ? a : (SDL_Color){244, 244, 245};' "$DIALOG_H"
 end
 
+# In standby, POWER held 5 s kills the app. In Kids Mode the app is kidui:
+# killed three times, the launcher took it for a broken interface and
+# disarmed Kids Mode, without the PIN (stability review b3).
+begin kids_mode_no_kill_from_standby
+KM="$ROOT/src/keymon/keymon.c"
+check "the 5 s POWER kill only outside Kids Mode" grep -q 'if (!kids && ++repeat_power >= REPEAT_SEC(5)) {' "$KM"
+check "no other way to set killexit" test "$(grep -c 'killexit = 1;' "$KM")" = 1
+end
+
 # The description under a row's name in a large list (Tweaks > Icons >
 # Edit app icon) was in the theme's grid colour, also on the selection.
 begin large_list_description_readable
