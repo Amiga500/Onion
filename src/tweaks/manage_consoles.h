@@ -1,0 +1,214 @@
+#ifndef TWEAKS_MANAGE_CONSOLES_H__
+#define TWEAKS_MANAGE_CONSOLES_H__
+
+// Tweaks > Home screen > Manage consoles (robcodedev's plan, first part):
+// the consoles of Games (Emu) or Expert (RApp), hidden ones too, shown or
+// hidden with "hide" in their own config.json, which Open MainUI reads. No
+// other key is touched and nothing is removed. These helpers have no SDL,
+// so they are tested on the PC (test_manage_consoles.c).
+
+#include <dirent.h>
+#include <stdbool.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <strings.h>
+
+#include "cjson/cJSON.h"
+#include "utils/file.h"
+#include "utils/str.h"
+
+#define MC_MAX 128
+
+typedef struct {
+    char dir[STR_MAX];    // the console's folder (Emu/GBA), never its label
+    char config[STR_MAX]; // its config.json
+    char label[STR_MAX];  // as Open MainUI sorts it (" Search " with its spaces)
+    char shown[STR_MAX];  // the label without the spaces around it
+    char icon[STR_MAX];   // full path, or empty
+    char icon_rel[STR_MAX]; // as written in config.json
+    bool hidden;
+    bool external; // "externalcache": a list made elsewhere (All games, Search)
+} ManagedConsole;
+
+static char *_mc_readText(const char *path)
+{
+    FILE *fp = fopen(path, "rb");
+    if (fp == NULL)
+        return NULL;
+    char *text = NULL;
+    size_t size = 0, used = 0;
+    for (;;) {
+        if (used + 4096 + 1 > size) {
+            size_t want = size ? size * 2 : 8192;
+            if (want > 1 << 20) // a config.json, not a megabyte
+                break;
+            char *grown = (char *)realloc(text, want);
+            if (grown == NULL)
+                break;
+            text = grown;
+            size = want;
+        }
+        size_t n = fread(text + used, 1, size - used - 1, fp);
+        used += n;
+        if (n == 0)
+            break;
+    }
+    fclose(fp);
+    if (text != NULL)
+        text[used] = '\0';
+    return text;
+}
+
+// "hide": true or any number but 0
+static bool _mc_isHidden(const cJSON *json)
+{
+    const cJSON *hide = cJSON_GetObjectItemCaseSensitive(json, "hide");
+    return cJSON_IsTrue(hide) || (cJSON_IsNumber(hide) && hide->valueint != 0);
+}
+
+static const char *_mc_string(const cJSON *json, const char *key)
+{
+    const cJSON *item = cJSON_GetObjectItemCaseSensitive(json, key);
+    return cJSON_IsString(item) && item->valuestring != NULL ? item->valuestring : "";
+}
+
+// dir joined with a path relative to it, "../" and "./" taken out by
+// hand: the folder may not exist yet (All games before it is made), where
+// the system could not walk through it.
+void mc_join(char *out, size_t size, const char *dir, const char *rel)
+{
+    if (rel[0] == '/') {
+        snprintf(out, size, "%s", rel);
+        return;
+    }
+    char base[STR_MAX];
+    snprintf(base, sizeof(base), "%s", dir);
+    size_t len = strlen(base);
+    while (len > 1 && base[len - 1] == '/')
+        base[--len] = '\0';
+    for (;;) {
+        if (strncmp(rel, "./", 2) == 0)
+            rel += 2;
+        else if (strncmp(rel, "../", 3) == 0) {
+            char *slash = strrchr(base, '/');
+            if (slash != NULL && slash != base)
+                *slash = '\0';
+            rel += 3;
+        }
+        else
+            break;
+    }
+    snprintf(out, size, "%s/%s", base, rel);
+}
+
+// One console from its config.json. False when Open MainUI would not list it
+// even shown: not a JSON object, no rompath (Games), no rompath and no launch
+// (Expert: standalone launchers too).
+bool mc_load(ManagedConsole *mc, const char *dir, bool expert)
+{
+    memset(mc, 0, sizeof(*mc));
+    snprintf(mc->dir, sizeof(mc->dir), "%s", dir);
+    snprintf(mc->config, sizeof(mc->config), "%s/config.json", dir);
+    char *text = _mc_readText(mc->config);
+    cJSON *json = text ? cJSON_Parse(text) : NULL;
+    free(text);
+    if (!cJSON_IsObject(json)) {
+        cJSON_Delete(json);
+        return false;
+    }
+    const char *rompath = _mc_string(json, "rompath");
+    if (!*rompath && !(expert && *_mc_string(json, "launch"))) {
+        cJSON_Delete(json);
+        return false;
+    }
+    const char *label = _mc_string(json, "label");
+    if (!*label) { // as Open MainUI: the folder's name
+        label = strrchr(dir, '/') ? strrchr(dir, '/') + 1 : dir;
+    }
+    snprintf(mc->label, sizeof(mc->label), "%s", label);
+    const char *start = mc->label;
+    while (*start == ' ')
+        start++;
+    snprintf(mc->shown, sizeof(mc->shown), "%s", start);
+    size_t len = strlen(mc->shown);
+    while (len > 0 && mc->shown[len - 1] == ' ')
+        mc->shown[--len] = '\0';
+    snprintf(mc->icon_rel, sizeof(mc->icon_rel), "%s", _mc_string(json, "icon"));
+    if (mc->icon_rel[0])
+        mc_join(mc->icon, sizeof(mc->icon), dir, mc->icon_rel);
+    mc->hidden = _mc_isHidden(json);
+    const cJSON *external = cJSON_GetObjectItemCaseSensitive(json, "externalcache");
+    mc->external = cJSON_IsTrue(external) || (cJSON_IsNumber(external) && external->valueint != 0);
+    cJSON_Delete(json);
+    return true;
+}
+
+// Open MainUI's order: the label without regard to case, then the folder.
+static int _mc_compare(const void *a, const void *b)
+{
+    const ManagedConsole *x = (const ManagedConsole *)a, *y = (const ManagedConsole *)b;
+    int n = strcasecmp(x->label, y->label);
+    return n ? n : strcmp(x->dir, y->dir);
+}
+
+void mc_sort(ManagedConsole *list, int count)
+{
+    if (list != NULL && count > 1)
+        qsort(list, (size_t)count, sizeof(*list), _mc_compare);
+}
+
+// Every console under root (Emu or RApp), sorted. Returns how many.
+int mc_scan(const char *root, bool expert, ManagedConsole *out, int max)
+{
+    DIR *d = opendir(root);
+    if (d == NULL)
+        return 0;
+    int count = 0;
+    struct dirent *e;
+    while (count < max && (e = readdir(d)) != NULL) {
+        if (e->d_name[0] == '.')
+            continue;
+        char dir[STR_MAX];
+        if (snprintf(dir, sizeof(dir), "%s/%s", root, e->d_name) >= (int)sizeof(dir))
+            continue;
+        if (mc_load(&out[count], dir, expert))
+            count++;
+    }
+    closedir(d);
+    mc_sort(out, count);
+    return count;
+}
+
+// "hide" set in the console's config.json, the other keys as they were. A
+// boolean stays a boolean; otherwise 1 or 0. Written whole to a temporary
+// file and renamed over the old one. False when the file is unreadable, not
+// a JSON object (left as it is), or cannot be written.
+bool mc_setHidden(const char *config_path, bool hidden)
+{
+    char *text = _mc_readText(config_path);
+    cJSON *json = text ? cJSON_Parse(text) : NULL;
+    free(text);
+    if (!cJSON_IsObject(json)) {
+        cJSON_Delete(json);
+        return false;
+    }
+    if (_mc_isHidden(json) == hidden) {
+        cJSON_Delete(json);
+        return true; // nothing to write
+    }
+    const cJSON *old = cJSON_GetObjectItemCaseSensitive(json, "hide");
+    cJSON *value = cJSON_IsBool(old) ? cJSON_CreateBool(hidden) : cJSON_CreateNumber(hidden ? 1 : 0);
+    bool ok = value != NULL &&
+              (old ? cJSON_ReplaceItemInObjectCaseSensitive(json, "hide", value)
+                   : cJSON_AddItemToObject(json, "hide", value));
+    if (!ok)
+        cJSON_Delete(value);
+    char *out = ok ? cJSON_Print(json) : NULL;
+    cJSON_Delete(json);
+    ok = out != NULL && file_atomic_write(config_path, out, strlen(out));
+    free(out);
+    return ok;
+}
+
+#endif // TWEAKS_MANAGE_CONSOLES_H__
