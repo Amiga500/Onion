@@ -8851,6 +8851,16 @@ check "the 5 s POWER kill only outside Kids Mode" grep -q 'if (!kids && ++repeat
 check "no other way to set killexit" test "$(grep -c 'killexit = 1;' "$KM")" = 1
 end
 
+# PC Tools: Favorites Editor (robcodedev) on the SD card, opened on a PC.
+# Shipped as given (version 1.2), with its license; it must stay offline.
+begin pc_tools_favorites_editor
+PCT="$ROOT/static/build/PC Tools"
+check "the editor is there" test -s "$PCT/Favorites Editor.html"
+check "its GPL-3.0 license next to it" grep -q 'GNU GENERAL PUBLIC LICENSE' "$PCT/Favorites Editor LICENSE.txt"
+check "a README saying how to use it" grep -q 'Favorites Editor.html' "$PCT/README.txt"
+check "no network: connect-src 'none'" grep -q "connect-src 'none'" "$PCT/Favorites Editor.html"
+end
+
 # The description under a row's name in a large list (Tweaks > Icons >
 # Edit app icon) was in the theme's grid colour, also on the selection.
 begin large_list_description_readable
