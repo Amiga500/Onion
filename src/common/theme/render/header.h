@@ -6,6 +6,7 @@
 #include "theme/resources.h"
 #include "utils/surfaceSetAlpha.h"
 
+#include "./title_edge.h"
 #include "./unified.h"
 
 void theme_renderHeaderBackground(SDL_Surface *screen)
@@ -79,6 +80,29 @@ void theme_renderHeader_cleanup(void)
         TTF_CloseFont(_header_path_font);
         _header_path_font = NULL;
     }
+}
+
+/* Where the title ends: 540 px, or before a battery that reaches further
+ * left (title_edge.h). Measured once per theme on the full battery, the
+ * widest ("100%"), so no level of the battery goes under the title. */
+static SDL_Surface *_header_edge_icon = NULL;
+static int _header_edge = 0;
+
+static int _header_titleRight(void)
+{
+    SDL_Surface *icon = resource_getSurface(BATTERY_100);
+    if (_header_edge > 0 && icon == _header_edge_icon)
+        return _header_edge;
+    _header_edge_icon = icon;
+    _header_edge = (int)(540.0 * g_scale);
+    SDL_Surface *battery = theme_batterySurface(100);
+    if (battery != NULL) {
+        _header_edge = header_titleRight((int)(596.0 * g_scale), battery->w,
+                                         (int)(8.0 * g_scale), (int)(200.0 * g_scale),
+                                         _header_edge);
+        SDL_FreeSurface(battery);
+    }
+    return _header_edge;
 }
 
 /* A theme whose title bar carries art on its left (TechDweeb Orange's logo)
@@ -269,8 +293,8 @@ static bool _header_titlebarHasArt(void)
 static int _header_classicX(int w)
 {
     int x = (int)(320.0 * g_scale) - w / 2;
-    if (x + w > 540.0 * g_scale)
-        x = 540.0 * g_scale - w;
+    if (x + w > _header_titleRight())
+        x = _header_titleRight() - w;
     int after = _header_art_end > 0 ? _header_art_end + (int)(12.0 * g_scale) : 0;
     if (x < after)
         x = after;
@@ -296,7 +320,7 @@ static void _header_classicTitle(SDL_Surface *screen, SDL_Surface *title, const 
     if (title == NULL)
         return;
     int after = _header_art_end > 0 ? _header_art_end + (int)(12.0 * g_scale) : (int)(16.0 * g_scale);
-    int room = 540.0 * g_scale - after;
+    int room = _header_titleRight() - after;
     SDL_Surface *shown = title;
     TTF_Font *small = str ? _header_pathFont() : NULL;
     if (title->w > room && small) {
@@ -323,7 +347,7 @@ static void _header_classicTitle(SDL_Surface *screen, SDL_Surface *title, const 
             shown = _cached_header_small;
     }
     int x = _header_classicX(shown->w);
-    SDL_Rect crop = {0, 0, 540.0 * g_scale - x, shown->h};
+    SDL_Rect crop = {0, 0, _header_titleRight() - x, shown->h};
     SDL_Rect r = {x, 29.0 * g_scale - shown->h / 2};
     SDL_BlitSurface(shown, &crop, screen, &r);
 }
@@ -402,7 +426,7 @@ static int _theme_renderHeaderTitleText(SDL_Surface *screen, SDL_Surface *title,
 {
     if (title) {
         // Room up to the battery, on the right.
-        SDL_Rect crop = {0, 0, 540.0 * g_scale - x, title->h};
+        SDL_Rect crop = {0, 0, _header_titleRight() - x, title->h};
         SDL_Rect title_rect = {x, 29.0 * g_scale - title->h / 2};
         SDL_BlitSurface(title, &crop, screen, &title_rect);
     }
@@ -546,7 +570,7 @@ void theme_renderHeaderPath(SDL_Surface *screen, const char *const *levels, int 
     int x = _theme_renderHeaderTitle(screen, NULL, levels[0], false);
     _header_pathFont();
     SDL_Surface *title = _cached_header_title;
-    int title_w = title ? title->w : 0, avail = 540.0 * g_scale - x;
+    int title_w = title ? title->w : 0, avail = _header_titleRight() - x;
     int from = 0, prefix_w = _header_pathWidth(levels, count, from);
     while (prefix_w + title_w > avail && from < count - 1) {
         from++;
@@ -569,7 +593,7 @@ void theme_renderHeaderPath(SDL_Surface *screen, const char *const *levels, int 
             x = _header_pathPiece(screen, levels[i], x, baseline);
     }
     if (title) {
-        SDL_Rect crop = {0, 0, 540.0 * g_scale - x, title->h};
+        SDL_Rect crop = {0, 0, _header_titleRight() - x, title->h};
         SDL_Rect title_rect = {x, title_y};
         SDL_BlitSurface(title, &crop, screen, &title_rect);
     }

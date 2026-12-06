@@ -8849,6 +8849,19 @@ check "the description's colour as the small list's" grep -q 'i == list->active_
 check "not in the grid colour" sh -c '! grep -q "item->description, grid_color" "$1"' _ "$ROOT/src/common/theme/render/list.h"
 end
 
+# The header's title ended at 540 px whatever the theme's battery: a wider
+# battery (a percentage beside the icon) went under it (title_edge.h).
+begin header_title_before_the_battery
+HEADER_H="$ROOT/src/common/theme/render/header.h"
+if cc -std=c99 -w -o "$TMP/test_title_edge" "$ROOT/test/test_title_edge.c" 2> /dev/null; then
+    check "test_title_edge passes" sh -c '"$1" > /dev/null' _ "$TMP/test_title_edge"
+else
+    check "test_title_edge builds (title_edge.h)" false
+fi
+check "the edge from header_titleRight" grep -q '_header_edge = header_titleRight(' "$HEADER_H"
+check "540 only as the fallback" sh -c '[ "$(grep -c "540.0 \\* g_scale" "$1")" = 1 ]' _ "$HEADER_H"
+end
+
 # prompt's message in the theme's grid colour: the background's own with
 # Onion Boy, Analogue, Analogue Blanche (prompt_colour.h).
 begin prompt_message_readable
