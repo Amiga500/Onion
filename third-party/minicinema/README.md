@@ -1,6 +1,6 @@
 # MiniCinema source
 
-Source of **MiniCinema 1.2.1** by Rob (@robcodedev) and Veuks, as given
+Source of **MiniCinema 1.2.2** by Rob (@robcodedev) and Veuks, as given
 with its release (its `src/` folder). GPL-3.0, see
 `static/packages/App/MiniCinema/App/MiniCinema/LICENSE`.
 

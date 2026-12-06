@@ -1,11 +1,13 @@
 #!/bin/sh
-# MiniCinema 1.2.1 - RedOnion standalone video player (KidsPlay-derived).
+# MiniCinema 1.2.2 - RedOnion standalone video player (KidsPlay-derived).
 # Copyright 2026 MiniCinema contributors; KidsPlay engine by Veuks.
 set -u
 APP=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P) || exit 1
 SYS=/mnt/SDCARD/.tmp_update
 MIYOO=/mnt/SDCARD/miyoo
-MEDIA=/mnt/SDCARD/Media/Videos
+SD_ROOT=/mnt/SDCARD
+DEFAULT_MEDIA="$SD_ROOT/Media/Videos"
+MEDIA=$DEFAULT_MEDIA
 BR="$APP/minicinema"
 PLAYER="$APP/minicinema-player"
 FBMODE=
@@ -59,7 +61,9 @@ SAVED_COMMAND="$APP/data/cmd_to_run.saved"
 ONION_COMMAND="$SYS/cmd_to_run.sh"
 PATH="$SYS/bin:$PATH"
 export PATH
-mkdir -p "$APP/resume" "$APP/data" "$MEDIA" "$APP/overlays" || exit 1
+mkdir -p "$APP/resume" "$APP/data" "$APP/overlays" || exit 1
+# Keep the original default available for the folder picker and fallback.
+mkdir -p "$DEFAULT_MEDIA" 2>/dev/null || :
 # Respect RedOnion's global diagnostic switch. Without it, never create,
 # truncate or append the on-card log, and discard program diagnostics.
 LOG_ENABLED=0
@@ -88,8 +92,41 @@ log() {
 mc_setting() {
     [ -r "$SETTINGS_FILE" ] || return 0
     awk -F= -v wanted="$1" '{ sub(/\r$/, "") }
-        $1 == wanted { value=$2 } END { print value }' "$SETTINGS_FILE"
+        $1 == wanted && index($0, "=") { value=substr($0, index($0, "=")+1) } END { print value }' "$SETTINGS_FILE"
 }
+# Match the browser's canonical SD-card paths and reject symlink components.
+# cd -P can hide traversals, so reject their lexical forms before resolving.
+valid_media_root() (
+    candidate=$1
+    LC_ALL=C; export LC_ALL
+    [ "${#candidate}" -le 750 ] || exit 1
+    case "$candidate" in "$SD_ROOT"|"$SD_ROOT"/*) ;; *) exit 1 ;; esac
+    case "$candidate" in */|*//*|*/./*|*/../*|*/.|*/..|*"$(printf '\t')"*|*"$(printf '\r')"*) exit 1 ;; esac
+    # Check every component, including links that resolve back to the same path.
+    remaining=${candidate#"$SD_ROOT"}
+    checked=$SD_ROOT
+    while [ -n "$remaining" ]; do
+        remaining=${remaining#/}
+        component=${remaining%%/*}
+        checked="$checked/$component"
+        [ -d "$checked" ] && [ ! -L "$checked" ] || exit 1
+        case "$remaining" in */*) remaining=${remaining#"$component"} ;; *) remaining= ;; esac
+    done
+    [ -d "$candidate" ] || exit 1
+    sd_real=$(CDPATH= cd -- "$SD_ROOT" && pwd -P) || exit 1
+    candidate_real=$(CDPATH= cd -- "$candidate" && pwd -P) || exit 1
+    case "$candidate_real" in "$sd_real"|"$sd_real"/*) exit 0 ;; *) exit 1 ;; esac
+)
+refresh_media_root() {
+    candidate=$(mc_setting video_root)
+    if valid_media_root "$candidate"; then
+        MEDIA=$candidate
+    else
+        MEDIA=$DEFAULT_MEDIA
+        valid_media_root "$MEDIA" || return 1
+    fi
+}
+
 # A sleep timer covers the complete auto-next chain, not each new video.
 # Refresh it after returning to the browser and selecting a new video.
 start_sleep_session() {
@@ -886,7 +923,8 @@ PLAY_CONTEXT=browser
 prepare_display || exit 1
 while :; do
     rm -f "$SELECTED" "$DELETE_NEXT_FILE"
-    log 'BROWSER: starting (Media/Videos)'
+    refresh_media_root || { log 'ERROR: video directory unavailable.'; break; }
+    log "BROWSER: starting ($MEDIA)"
     PLAY_CONTEXT=browser
     "$BR" >> "$LOG_DEST" 2>&1 &
     ACTIVE_CHILD=$!
@@ -894,6 +932,10 @@ while :; do
     result=$?
     ACTIVE_CHILD=
     if record_shutdown; then exit 0; fi
+    # Settings may have changed while this browser process was running.
+    case "$result" in
+        0|2|7) refresh_media_root || { log 'ERROR: video directory unavailable.'; break; } ;;
+    esac
     if [ "$result" -eq 2 ] || [ "$result" -eq 7 ]; then
         selected=
         if [ -s "$SELECTED" ]; then IFS= read -r selected < "$SELECTED" || :; fi
@@ -926,7 +968,7 @@ while :; do
     IFS= read -r selected < "$SELECTED" || true
     case "$selected" in
         "$MEDIA"/*) ;;
-        *) log 'ERROR: selected path outside Media/Videos.'; break ;;
+        *) log 'ERROR: selected path outside video directory.'; break ;;
     esac
     if [ -f "$selected" ]; then
         play_chain "$selected" || :

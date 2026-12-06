@@ -20,7 +20,8 @@ typedef unsigned short u16;
 typedef unsigned char u8;
 typedef unsigned long usize;
 #include "minicinema_png.h"
-#define ROOT "/mnt/SDCARD/Media/Videos"
+#define SD_ROOT "/mnt/SDCARD"
+#define DEFAULT_ROOT SD_ROOT "/Media/Videos"
 #define SELECT_FILE "/tmp/minicinema_selected"
 #define FOLDER_FILE "/mnt/SDCARD/App/MiniCinema/data/.last-folder.txt"
 #define BROWSER_SELECTION_FILE "/mnt/SDCARD/App/MiniCinema/data/.browser-selection.txt"
@@ -42,6 +43,9 @@ typedef unsigned long usize;
 #define MAX_ITEMS 512
 #define NAME_MAXLEN 255
 #define PATH_CAP 1024
+/* Keep the complete setting within the player's existing 768-byte line reader. */
+#define ROOT_MAXLEN 750
+static char video_root[PATH_CAP]=DEFAULT_ROOT;
 #define AT_FDCWD (-100)
 #define PROT_READ 1
 #define PROT_WRITE 2
@@ -161,10 +165,42 @@ static int natural_cmp(const char *a, const char *b){
 static int str_equal(const char *a,const char *b){
     while(*a&&*b&&*a==*b){++a;++b;}return *a==*b;
 }
-static int path_under_root(const char *p){
+static int path_under(const char *root,const char *p){
     usize i=0;
-    while(ROOT[i] && ROOT[i]==p[i])++i;
-    return ROOT[i]==0 && (p[i]==0||p[i]=='/');
+    while(root[i] && root[i]==p[i])++i;
+    return root[i]==0 && (p[i]==0||p[i]=='/');
+}
+static int path_under_root(const char *p){return path_under(video_root,p);}
+/* Walk each component without following symlinks. No lexical traversal,
+ * trailing separators or line-protocol control characters are accepted. */
+static int open_sd_directory(const char *path){
+    if(!path_under(SD_ROOT,path) || str_len(path)>=PATH_CAP)return -1;
+    int fd=open_dir(SD_ROOT);
+    if(fd<0)return -1;
+    const char *q=path+sizeof(SD_ROOT)-1;
+    while(*q){
+        char component[NAME_MAXLEN+1];unsigned n=0;
+        ++q;
+        while(*q && *q!='/'){
+            if(n>=NAME_MAXLEN || *q=='\r' || *q=='\n' || *q=='\t')goto bad;
+            component[n++]=*q++;
+        }
+        component[n]=0;
+        if(!n || str_equal(component,".") || str_equal(component,".."))goto bad;
+        int next=(int)call4(SYS_openat,fd,(long)component,
+                            O_RDONLY|O_DIRECTORY|O_NOFOLLOW|O_CLOEXEC,0);
+        if(next<0)goto bad;
+        call1(SYS_close,fd);fd=next;
+    }
+    return fd;
+bad:
+    call1(SYS_close,fd);return -1;
+}
+static int valid_video_root(const char *path){
+    if(str_len(path)>ROOT_MAXLEN)return 0;
+    int fd=open_sd_directory(path);
+    if(fd<0)return 0;
+    call1(SYS_close,fd);return 1;
 }
 /* Direct stderr diagnostics (no libc): the launcher captures these in
  * App/MiniCinema/reports/last-play.log only with RedOnion logging enabled.
@@ -216,6 +252,10 @@ static struct item items[MAX_ITEMS];
 static unsigned nitems, cursor, scrollpos;
 #define ROWS_PER_PAGE 8
 static char cwd[PATH_CAP], filepath[PATH_CAP];
+static int picker_open;
+static char picker_dir[PATH_CAP];
+static unsigned picker_old_cursor,picker_old_scroll;
+static const char *picker_error;
 static int omitted;
 static int show_error;
 static char browser_error[96];
@@ -394,10 +434,11 @@ static int item_cmp(const struct item *a,const struct item *b){
     return natural_cmp(a->name,b->name);
 }
 static int scan_dir(void){
-    int fd=open_dir(cwd), r;
+    const char *dirpath=picker_open?picker_dir:cwd;
+    int fd=open_sd_directory(dirpath), r;
     char buf[4096];
     nitems=cursor=scrollpos=0;omitted=0;preview_index=-1;preview_ready=-1;
-    if(fd<0){scan_error("open directory",fd,cwd);return -1;}
+    if(fd<0){scan_error("open directory",fd,dirpath);return -1;}
     while((r=(int)call3(SYS_getdents64,fd,(long)buf,sizeof(buf)))>0){
         int p=0;
         while(p<r){
@@ -414,13 +455,16 @@ static int scan_dir(void){
             if(e->type==4) dir=1;
             else if(e->type==8) dir=0;
             else {
-                int f;
-                if(append_path(filepath,sizeof(filepath),cwd,e->name)<0)continue;
-                f=open_dir(filepath);
+                int f=(int)call4(SYS_openat,fd,(long)e->name,
+                                 O_RDONLY|O_DIRECTORY|O_NOFOLLOW|O_CLOEXEC,0);
                 if(f>=0){dir=1;call1(SYS_close,f);}
             }
-            if(dir && ci_cmp(e->name,"Imgs")==0)continue;
-            if(!dir&&!has_video_ext(e->name))continue;
+            if(picker_open){
+                if(!dir)continue;
+            }else{
+                if(dir && ci_cmp(e->name,"Imgs")==0)continue;
+                if(!dir&&!has_video_ext(e->name))continue;
+            }
             if(nitems>=MAX_ITEMS){omitted=1;continue;}
             str_copy(items[nitems].name,sizeof(items[nitems].name),e->name);
             items[nitems].is_dir=dir;
@@ -440,7 +484,7 @@ static int scan_dir(void){
             nitems++;
         }
     }
-    if(r<0)scan_error("read directory",r,cwd);
+    if(r<0)scan_error("read directory",r,dirpath);
     call1(SYS_close,fd);
     if(r<0)return -1;
     /* Stable directory-first insertion sort; names break date ties. */
@@ -546,6 +590,7 @@ static int parse_setting_number(const char *str,int *out){
 static void load_browser_settings(void){
     char data[8192];unsigned used=0;
     int fd=open_ro(SETTINGS_FILE);
+    str_copy(video_root,sizeof(video_root),DEFAULT_ROOT);
     previews_enabled=1;remember_resume=1;browser_sort=0;
     shoulder_l1_r1=shoulder_l2_r2=0;
     int legacy_auto_next=0;
@@ -579,7 +624,10 @@ static void load_browser_settings(void){
         if(*sep){
             *sep++=0;
             int value;
-            if(str_equal(line,"video_scaler")){
+            if(str_equal(line,"video_root")){
+                str_copy(video_root,sizeof(video_root),DEFAULT_ROOT);
+                if(valid_video_root(sep))str_copy(video_root,sizeof(video_root),sep);
+            }else if(str_equal(line,"video_scaler")){
                 if(str_equal(sep,"bicubic"))opt_video_scaler=0;
                 else if(str_equal(sep,"bilinear"))opt_video_scaler=1;
                 else if(str_equal(sep,"fast_bilinear"))opt_video_scaler=2;
@@ -673,7 +721,8 @@ static int save_browser_setting(const char *key,const char *value){
         cursor=*end?end+1:end;
     }
     usize value_len=str_len(value);
-    if(out+key_len+value_len+3>=sizeof(output))return -1;
+    if(out+key_len+value_len+3>=sizeof(output) ||
+       out+key_len+value_len+3>sizeof(data))return -1;
     for(usize i=0;i<key_len;i++)output[out++]=key[i];
     output[out++]='=';
     for(usize i=0;i<value_len;i++)output[out++]=value[i];
@@ -744,9 +793,9 @@ static int last_played_in_directory(void){
 }
 static int up_directory(void){
     usize n=str_len(cwd);
-    if(str_equal(cwd,ROOT))return 0;
+    if(str_equal(cwd,video_root))return 0;
     while(n>0 && cwd[n-1]!='/')--n;
-    if(n>str_len(ROOT)){cwd[n-1]=0;}else str_copy(cwd,sizeof(cwd),ROOT);
+    if(n>str_len(video_root)){cwd[n-1]=0;}else str_copy(cwd,sizeof(cwd),video_root);
     return scan_dir();
 }
 static void select_visible(unsigned i){
@@ -790,6 +839,92 @@ static int change_sort(int mode){
     save_int_setting("browser_sort",browser_sort);
     if(last_played_in_directory() && save_playlist()<0)
         diag_puts("MiniCinema: cannot write playlist\n");
+    return 0;
+}
+static void save_viewport(void);
+static int start_root_picker(void){
+    picker_old_cursor=cursor;picker_old_scroll=scrollpos;
+    picker_error=0;picker_open=1;
+    str_copy(picker_dir,sizeof(picker_dir),SD_ROOT);
+    if(scan_dir()==0)return 0;
+    picker_open=0;
+    if(scan_dir()<0)return -1;
+    select_visible(picker_old_cursor);
+    if(picker_old_scroll<=cursor && cursor<picker_old_scroll+ROWS_PER_PAGE)
+        scrollpos=picker_old_scroll;
+    load_resume_marks();
+    return 0;
+}
+static int close_root_picker(int changed){
+    picker_open=0;picker_error=0;
+    if(scan_dir()<0)return -1;
+    if(changed){
+        /* Do not change LAST_FILE or PLAYLIST_FILE. The next actual video
+         * selection will generate its own playlist as usual. */
+        save_viewport();
+        write_file(BROWSER_SELECTION_FILE,"");
+        for(unsigned i=0;i<FOLDER_CACHE_SIZE;i++)folder_cache[i].valid=0;
+        settings_open=0;settings_page=-1;settings_selection=0;
+    }else{
+        select_visible(picker_old_cursor);
+        if(picker_old_scroll<=cursor && cursor<picker_old_scroll+ROWS_PER_PAGE)
+            scrollpos=picker_old_scroll;
+    }
+    load_resume_marks();
+    return 0;
+}
+static int choose_video_root(const char *path){
+    if(!valid_video_root(path)){
+        picker_error="Directory unavailable or path too long";return 0;
+    }
+    if(save_browser_setting("video_root",path)<0){
+        picker_error="Could not save video directory";return 0;
+    }
+    str_copy(video_root,sizeof(video_root),path);
+    str_copy(cwd,sizeof(cwd),video_root);
+    return close_root_picker(1);
+}
+static int picker_navigate(int action){
+    picker_error=0;
+    if(action==15)return close_root_picker(0);
+    if(action==14)return choose_video_root(picker_dir);
+    if(action==13)return choose_video_root(DEFAULT_ROOT);
+    if(action==1 && nitems)select_visible(cursor?cursor-1:nitems-1);
+    else if(action==2 && nitems)select_visible(cursor+1<nitems?cursor+1:0);
+    else if(action==6)select_visible(cursor>ROWS_PER_PAGE?cursor-ROWS_PER_PAGE:0);
+    else if(action==7 && nitems)select_visible(cursor+ROWS_PER_PAGE<nitems?cursor+ROWS_PER_PAGE:nitems-1);
+    else if(action==8 || action==9)select_visible(nav_letter(action==9));
+    else if(action==10)select_visible(0);
+    else if(action==11 && nitems)select_visible(nitems-1);
+    else if(action==4 || action==17 || ((action==3 || action==18) && nitems)){
+        char previous[PATH_CAP],next[PATH_CAP];
+        unsigned oldcursor=cursor,oldscroll=scrollpos;
+        str_copy(previous,sizeof(previous),picker_dir);
+        if(action==4 || action==17){
+            if(str_equal(picker_dir,SD_ROOT))return close_root_picker(0);
+            str_copy(next,sizeof(next),picker_dir);
+            usize n=str_len(next);
+            while(n && next[n-1]!='/')--n;
+            next[n-1]=0;
+        }else if(append_path(next,sizeof(next),picker_dir,items[cursor].name)<0){
+            picker_error="Directory path too long";return 0;
+        }
+        if(!valid_video_root(next)){picker_error="Directory unavailable or path too long";return 0;}
+        str_copy(picker_dir,sizeof(picker_dir),next);
+        if(scan_dir()<0){
+            str_copy(picker_dir,sizeof(picker_dir),previous);
+            if(scan_dir()<0)return close_root_picker(0);
+            select_visible(oldcursor);scrollpos=oldscroll;
+            picker_error="Could not open directory";return 0;
+        }
+        if(action==4 || action==17){
+            const char *name=previous;
+            for(const char *q=previous;*q;q++)if(*q=='/')name=q+1;
+            for(unsigned i=0;i<nitems;i++)if(str_equal(items[i].name,name)){
+                select_visible(i);break;
+            }
+        }
+    }
     return 0;
 }
 static char preview_path[PATH_CAP];
@@ -1096,7 +1231,7 @@ static void draw_battery(void){
 static int menu_row_count(void){
     return settings_page<0?7:settings_page==0?8:
            settings_page==1?6:settings_page==2?3:
-           settings_page==3?5:settings_page==4?2:settings_page==5?3:0;
+           settings_page==3?5:settings_page==4?3:settings_page==5?3:0;
 }
 static const char *menu_row_name(int page,int row){
     static const char *sections[]={"Playback","Controls","Audio",
@@ -1109,7 +1244,7 @@ static const char *menu_row_name(int page,int row){
     static const char *audio[]={"Audio delay","Preferred language","Dialogue boost"};
     static const char *subs[]={"Subtitles On/Off","Subtitle delay","Subtitle size",
         "Subtitle position","Preferred language"};
-    static const char *browse[]={"Show previews","Auto capture preview"};
+    static const char *browse[]={"Show previews","Auto capture preview","Video directory"};
     static const char *power[]={"Pause auto dim","Low battery notice","Sleep timer"};
     if(page<0)return sections[row];
     if(page==0)return play[row];
@@ -1155,6 +1290,7 @@ static const char *menu_row_value(int page,int row,char *buff){
         if(row==4)return mc_languages[opt_subtitle_language];
     }else if(page==4){
         if(row==0)return previews_enabled?"On":"Off";
+        if(row==2)return ">";
         if(row==1 && opt_auto_preview<0)return "Off";
         if(row==1){int_to_text(opt_auto_preview,buff);
             usize k=str_len(buff);if(k+1<24){buff[k++]='s';buff[k]=0;}return buff;}
@@ -1253,8 +1389,16 @@ static void draw_settings_menu(void){
         small(left+29,y+8,name,width-85-w,i==settings_selection?white:muted);
         small(left+width-29-w,y+8,value,w+1,i==settings_selection?accent:white);
     }
+    if(settings_page==4){
+        const char *path=video_root+sizeof(SD_ROOT)-1;
+        while(*path && small_text_width(path)>width-58){
+            ++path;while(((u8)*path&0xc0)==0x80)++path;
+        }
+        small(left+29,top+205,*path?path:"/ (SD card)",width-58,muted);
+    }
     rect(left+23,top+389,width-46,1,color(58,72,92));
     const char *hint=settings_page<0?"A OPEN   RIGHT OPEN   B CLOSE":
+        settings_page==4 && settings_selection==2?"A OPEN   RIGHT OPEN   B BACK":
         "UP/DOWN MOVE   LEFT/RIGHT CHANGE   B BACK";
     draw_popup_hints(hint,left,width,top+397);
 }
@@ -1445,7 +1589,36 @@ static void draw_actions_menu(void){
     rect(left+23,top+height-35,width-46,1,color(58,72,92));
     draw_popup_hints("A SELECT   B BACK",left,width,top+height-27);
 }
+static void draw_root_picker(void){
+    u32 white=color(244,246,250),muted=color(174,190,211),red=color(251,86,89);
+    rect(0,0,640,480,color(10,14,21));
+    rect(22,16,596,448,color(25,34,47));
+    rect(22,16,596,3,red);
+    small(38,30,"SELECT VIDEO DIRECTORY",550,white);
+    const char *path=picker_dir;
+    /* Preserve the final folder name when the path is wider than the screen. */
+    while(*path && small_text_width(path)>550){
+        ++path;while(((u8)*path&0xc0)==0x80)++path;
+    }
+    small(38,57,path,550,muted);
+    if(omitted)small(545,30,"512+",64,red);
+    rect(38,81,564,1,color(58,72,92));
+    if(!nitems)small(42,112,"No subfolders",550,muted);
+    for(unsigned i=scrollpos;i<nitems && i<scrollpos+ROWS_PER_PAGE;i++){
+        int y=90+(int)(i-scrollpos)*36;
+        if(i==cursor){rect(35,y,570,33,color(47,63,82));rect(35,y,3,33,red);}
+        rect(48,y+10,20,15,color(129,151,177));
+        rect(49,y+7,9,4,color(129,151,177));
+        small(81,y+7,items[i].name,505,i==cursor?white:muted);
+    }
+    if(picker_error)small(38,385,picker_error,560,red);
+    else small(38,385,"X selects the folder shown above",560,muted);
+    rect(38,412,564,1,color(58,72,92));
+    draw_popup_hints("A OPEN    X USE CURRENT FOLDER    B BACK",22,596,419);
+    draw_popup_hints("Y RESTORE DEFAULT    SELECT CANCEL",22,596,442);
+}
 static void display(void){
+    if(picker_open){draw_root_picker();return;}
     if(help_open){
         rect(0,0,640,480,color(10,14,21));
         if(help_ready){
@@ -1476,7 +1649,7 @@ static void display(void){
         for (const char *ch = title; *ch; ++ch)
             advance += ui_title_advance[(unsigned char)*ch - 32];
         rect(88, 62, advance, 2, red);
-        small(87+advance+15,35,"v1.2.1",95,muted);
+        small(87+advance+15,35,"v1.2.2",95,muted);
     }
     rect(22,78,596,1,color(53,62,75));
     const char *folder=cwd;
@@ -1487,7 +1660,7 @@ static void display(void){
     if(omitted)small(previews_enabled?330:557,89,"512+",60,red);
     if(nitems==0){
         label(33,187,"No videos found",356,white);
-        small(34,215,"Add videos to Media/Videos",360,soft);
+        small(34,215,"Add videos to this directory",360,soft);
     }
     for(unsigned i=scrollpos;i<nitems&&i<scrollpos+ROWS_PER_PAGE;++i){
         int y=113+(int)(i-scrollpos)*38,selected=i==cursor;
@@ -1765,13 +1938,13 @@ static int request_delete(void){
     return 0;
 }
 static int run(void){
-    if(str_copy(cwd,sizeof(cwd),ROOT)<0)return 3;
+    load_browser_settings();
+    if(str_copy(cwd,sizeof(cwd),video_root)<0)return 3;
     char saved[PATH_CAP];
     if(read_file(FOLDER_FILE,saved,sizeof(saved))==0 && path_under_root(saved)){
-        int fd=open_dir(saved);
+        int fd=open_sd_directory(saved);
         if(fd>=0){str_copy(cwd,sizeof(cwd),saved);call1(SYS_close,fd);}
     }
-    load_browser_settings();
     if(scan_dir()<0)return 4;
     char lastfile[PATH_CAP];
     if((read_file(BROWSER_SELECTION_FILE,lastfile,sizeof(lastfile))==0 ||
@@ -1804,6 +1977,11 @@ static int run(void){
         unsigned oldcursor=cursor, oldscroll=scrollpos;
         int full_redraw=0;
         int action=next_button();
+        if(picker_open){
+            if(action==5)return 1;
+            if(picker_navigate(action)<0)return 4;
+            display();flush_full();continue;
+        }
         if(help_open){
             if(action==4 || action==15){
                 help_open=0;help_ready=0;preview_ready=-1;
@@ -1899,9 +2077,13 @@ static int run(void){
                     if(settings_selection==6){help_open=1;load_controls_help();}
                     else {settings_page=settings_selection;settings_selection=0;}
                 }
-                else settings_change(1,action==3);
+                else if(settings_page==4 && settings_selection==2){
+                    if(start_root_picker()<0)return 4;
+                }else settings_change(1,action==3);
             }else if(action==17 || action==18){
-                if(settings_page>=0)settings_change(action==17?-1:1,0);
+                if(settings_page==4 && settings_selection==2){
+                    if(action==18 && start_root_picker()<0)return 4;
+                }else if(settings_page>=0)settings_change(action==17?-1:1,0);
             }
             full_redraw=1;
         }
@@ -1914,7 +2096,7 @@ static int run(void){
         else if(action==10){select_visible(0);}
         else if(action==11){if(nitems)select_visible(nitems-1);}
         else if(action==4){
-            if(str_equal(cwd,ROOT))continue; /* B never exits MiniCinema. */
+            if(str_equal(cwd,video_root))continue; /* B never exits MiniCinema. */
             char previous[PATH_CAP];
             str_copy(previous,sizeof(previous),cwd);
             if(up_directory()<0)return 4;
@@ -1928,7 +2110,10 @@ static int run(void){
                  (action!=14 || !items[cursor].is_dir)){
             if(append_path(filepath,sizeof(filepath),cwd,items[cursor].name)==0){
                 if(items[cursor].is_dir){
-                    if(str_copy(cwd,sizeof(cwd),filepath)==0){
+                    int fd=open_sd_directory(filepath);
+                    if(fd>=0){
+                        call1(SYS_close,fd);
+                        str_copy(cwd,sizeof(cwd),filepath);
                         if(scan_dir()<0)return 4;
                         load_resume_marks();
                         full_redraw=1;

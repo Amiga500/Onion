@@ -1,6 +1,6 @@
 # MiniCinema
 
-**Version: 1.2.1**
+**Version: 1.2.2**
 
 **Created by Rob and Veuks.**
 
@@ -39,8 +39,9 @@ Install MiniCinema under `App/MiniCinema/` on the SD card. Normal app use needs 
 `minicinema` browser and the `minicinema-player` playback engine, along with the compatible runtime
 libraries expected under `App/MiniCinema/libs/`. Direct-file playback skips the browser.
 
-Videos belong in `/mnt/SDCARD/Media/Videos/` or any of its subfolders. The launcher requires
-RedOnion's existing `fbmode` utility. It does not install or replace system libraries.
+The default video directory is `/mnt/SDCARD/Media/Videos/`. Choose another SD-card directory
+in Settings > Browser & previews > Video directory. The launcher requires RedOnion's existing
+`fbmode` utility. It does not install or replace system libraries.
 
 To play a file directly (for example, from a RedOnion Emu launcher), pass its path to the app:
 
@@ -227,7 +228,15 @@ dark-panel design as the player.
 - Audio: audio delay, preferred audio language, and Dialogue boost On/Off (default Off).
 - Subtitles: On/Off default for new videos (default On), delay, size, vertical position and
   preferred subtitle language.
-- Browser & previews: show previews and automatic PNG capture after N seconds.
+- Browser & previews: show previews, automatic PNG capture after N seconds, and Video directory.
+  The folder picker starts at the SD-card root. A opens a folder, X uses the current folder,
+  B goes back (or cancels at the SD-card root), SELECT cancels and Y restores the default.
+  The chosen directory is saved as `video_root` in `data/player-settings.conf`. Paths must
+  be real directories on the SD card, without symlink components, and at most 750 bytes long.
+  Hidden folders are not shown in the picker. If the saved root is unavailable, the browser
+  uses the default without erasing the preference. B cannot navigate above the active root,
+  and the root itself cannot be deleted. Changing the root preserves the last-played video,
+  its playlist, and all resume/history data; direct-file and boot-resume playback are unchanged.
 - Power & Battery: pause auto dim (Off/15/30/60/90/120 seconds, default 30), low-battery
   notice (Off/5/10/15%, default Off), and Sleep timer (Off/15/30/60/90 minutes or End of video;
   default Off). The timed option pauses and checkpoints before turning off the backlight.
