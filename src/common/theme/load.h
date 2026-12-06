@@ -72,7 +72,13 @@ TTF_Font *theme_loadFont(const char *theme_path, const char *font, int size)
         snprintf(font_path, STR_MAX * 2, "%s%s", theme_path, font);
     if (g_scale != 1.0)
         size = (int)(size * g_scale);
-    return TTF_OpenFont(exists(font_path) ? font_path : FALLBACK_FONT, size);
+    TTF_Font *opened = TTF_OpenFont(exists(font_path) ? font_path : FALLBACK_FONT, size);
+    // A theme font that is there but cannot be opened (damaged, cut, not a
+    // font) gave NULL to every program, which drew no text or crashed
+    // (stability review b3): the fallback font instead.
+    if (opened == NULL && strcmp(font_path, FALLBACK_FONT) != 0)
+        opened = TTF_OpenFont(FALLBACK_FONT, size);
+    return opened;
 }
 
 char *theme_getPath(char *theme_path)
