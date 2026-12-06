@@ -4305,6 +4305,12 @@ check "our apps read lang/, not the old lang_backup" sh -c "! grep -q 'lang_back
 check "the footer still hides its hints from the theme" grep -q 'if (!theme()->hideLabels.hints) {' "$ROOT/src/common/theme/render/footer.h"
 end
 
+# The installer deleted lang_backup before the migrations ran: the strings
+# blanked in a language the user added could not be put back (00035).
+begin installer_keeps_lang_backup
+check "lang_backup not deleted" sh -c "! grep -q 'rm -rf /mnt/SDCARD/miyoo/app/lang_backup' '$ROOT/static/dist/miyoo/app/.tmp_update/install.sh'"
+end
+
 # Tweaks > Home screen > Manage consoles (robcodedev's plan, Amiga500
 # 4.6.0-b3): Games and Expert, each console a switch ("hide" in its
 # config.json, manage_consoles.h, tested by test_manage_consoles); All

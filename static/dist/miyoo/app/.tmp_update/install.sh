@@ -657,8 +657,9 @@ install_core() {
         $sysdir/bin/prompt \
         /mnt/SDCARD/miyoo/app/.isExpert
 
-    # Remove old lang files
-    rm -rf /mnt/SDCARD/miyoo/app/lang_backup 2> /dev/null
+    # lang_backup is kept: it holds the strings hidden labels used to blank
+    # (before 4.6.0), which migration 00035 puts back. Its files are no
+    # longer copied over lang/, so an old copy does no harm.
 
     # Onion core installation / update.
     cd /
