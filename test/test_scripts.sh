@@ -4298,6 +4298,15 @@ check "the lists freed with the others" sh -c "grep -q 'list_free(&_menu_manage_
 check "the unit test is in the suite" grep -q 'test_manage_consoles' "$ROOT/test/Makefile.unit"
 end
 
+# Search left out consoles hidden in Manage consoles and searched All games,
+# whose games came twice (robcodedev's plan): SearchFilter skips "hide" and
+# "externalcache" (tested there: make -C test test-skip).
+begin search_skips_hidden_and_all_games
+SF="$ROOT/third-party/SearchFilter/src"
+check "hide and externalcache read" sh -c "grep -q 'config.hide = isSet(\"hide\");' '$SF/common/ConfigEmu.hpp' && grep -q 'config.externalcache = isSet(\"externalcache\");' '$SF/common/ConfigEmu.hpp'"
+check "skipped before the list is opened" grep -q 'if (name.length() == 0 || searchSkips(config))' "$SF/search/search.hpp"
+end
+
 begin icon_pack_redonion_consoles
 # KyleBing's console pictures as an icon pack for the Games grid (Tweaks >
 # Icons > Apply icon pack), in the build: each picture under a Default
