@@ -1,2 +1,3 @@
 Add optional cartoon covers to this folder.
 
+Covers must be PNG files, at most 2048 x 2048 pixels.

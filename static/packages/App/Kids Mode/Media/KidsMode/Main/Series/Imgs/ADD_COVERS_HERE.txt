@@ -1,1 +1,2 @@
 Add series artwork here, using the exact same base name as the media file or folder.
+Covers must be PNG files, at most 2048 x 2048 pixels.

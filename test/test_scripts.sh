@@ -6561,6 +6561,14 @@ check "covers opened through the size check" sh -c 'printf "%s\n" "$1" | grep -q
 check "no cover opened without it" sh -c '! printf "%s\n" "$1" | grep -q "IMG_Load("' _ "$fn"
 end
 
+begin kids_mode_covers_hint_png_only
+# kidui shows PNG covers only, up to 2048 a side (artwork_size.h; the
+# Mini's image library cannot open JPEG): the hint in every Imgs says so.
+for f in "$ROOT/static/packages/App/Kids Mode/Media/KidsMode"/*/*/Imgs/ADD_COVERS_HERE.txt; do
+    check "${f#$ROOT/}: PNG only, 2048 at most" grep -q 'PNG files, at most 2048 x 2048' "$f"
+done
+end
+
 begin kids_mode_keymon_behaviour_only_while_armed
 check "Kids Mode known by its /tmp flag" grep -q 'return temp_flag_get("kidsmode");' "$KEYMON_C"
 fn=$(sed -n '/^void suspend_exec(int timeout)/,/^}/p' "$KEYMON_C")
