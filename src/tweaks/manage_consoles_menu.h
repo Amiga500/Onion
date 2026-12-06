@@ -96,6 +96,8 @@ static void _mc_action_showAll(void *pt)
         else
             failed = true;
     }
+    // _confirmReset() turned the keys off: "Done", and the keys on again
+    _notifyResetDone("Manage consoles");
     int active = _menu_manage_list.active_pos;
     _mc_build(_mc_expert);
     _menu_manage_list.active_pos = active < _menu_manage_list.item_count ? active : 0;

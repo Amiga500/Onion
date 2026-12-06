@@ -4293,6 +4293,10 @@ check "a failed write puts the switch back" sh -c "sed -n '/^static void _mc_act
 check "All games' row makes its list (all_games.sh)" sh -c "sed -n '/^static void _mc_action_allGames/,/^}/p' '$MC' | grep -q 'action_setAllGames(pt);'"
 check "Refresh All games on the Games page" grep -q '.label = "Refresh All games",' "$MC"
 check "Show all consoles asks first" sh -c "sed -n '/^static void _mc_action_showAll/,/^}/p' '$MC' | grep -q '_confirmReset('"
+# _confirmReset() leaves the keys off when A says yes, for the reset to
+# end with _notifyResetDone(): without it Up and Down did nothing
+# afterwards, Tweaks stuck (Amiga500, Mini Plus, 6/12).
+check "Show all consoles turns the keys on again" sh -c "sed -n '/^static void _mc_action_showAll/,/^}/p' '$MC' | grep -q '_notifyResetDone(\"Manage consoles\");'"
 check "All games left out of Look and feel" sh -c "! sed -n '/^void menu_lookAndFeel/,/^}/p' '$ROOT/src/tweaks/menus.h' | grep -q 'action_setAllGames'"
 check "the lists freed with the others" sh -c "grep -q 'list_free(&_menu_manage_list);' '$ROOT/src/tweaks/appstate.h'"
 check "the unit test is in the suite" grep -q 'test_manage_consoles' "$ROOT/test/Makefile.unit"
