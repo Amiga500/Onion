@@ -39,6 +39,8 @@ static List _menu_home_screen, _menu_main_menu_items, _menu_main_context_items, 
 static bool test_glo_network = true;
 #define GLO_HAS_NETWORK test_glo_network
 #include "../src/tweaks/main_menu.h"
+/* Home screen > Manage consoles: its page is manage_consoles_menu.h (SDL) */
+void menu_manageConsoles(void *_) { (void)_; }
 
 void SDL_FreeSurface(SDL_Surface *surface) { (void)surface; }
 

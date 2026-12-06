@@ -4278,6 +4278,26 @@ done
 check "the classic pack has only console icons" sh -c 'test "$(ls "$1"/*.png | wc -l)" -eq "$(ls "$2"/*.png | wc -l)"' _ "$C" "$K"
 end
 
+# Tweaks > Home screen > Manage consoles (robcodedev's plan, Amiga500
+# 4.6.0-b3): Games and Expert, each console a switch ("hide" in its
+# config.json, manage_consoles.h, tested by test_manage_consoles); All
+# games is one of its rows, no longer in Look and feel.
+begin manage_consoles_in_tweaks
+MM="$ROOT/src/tweaks/main_menu.h"
+MC="$ROOT/src/tweaks/manage_consoles_menu.h"
+check "Home screen opens Manage consoles" grep -q '.label = "Manage consoles...", .action = menu_manageConsoles' "$MM"
+check "Expert only with a system in it" grep -q 'if (mc_scan(MC_RAPP, true, _mc_items, MC_MAX) > 0)' "$MC"
+check "Games and Expert" sh -c "grep -q '.label = \"Games...\", .action = menu_manageGames' '$MC' && grep -q '.label = \"Expert...\", .action = menu_manageExpert' '$MC'"
+check "a console's switch writes hide" sh -c "sed -n '/^static void _mc_action_toggle/,/^}/p' '$MC' | grep -q 'mc_setHidden(_mc_items\[i\].config, hidden)'"
+check "a failed write puts the switch back" sh -c "sed -n '/^static void _mc_action_toggle/,/^}/p' '$MC' | grep -q 'item->value = _mc_items\[i\].hidden ? 0 : 1;'"
+check "All games' row makes its list (all_games.sh)" sh -c "sed -n '/^static void _mc_action_allGames/,/^}/p' '$MC' | grep -q 'action_setAllGames(pt);'"
+check "Refresh All games on the Games page" grep -q '.label = "Refresh All games",' "$MC"
+check "Show all consoles asks first" sh -c "sed -n '/^static void _mc_action_showAll/,/^}/p' '$MC' | grep -q '_confirmReset('"
+check "All games left out of Look and feel" sh -c "! sed -n '/^void menu_lookAndFeel/,/^}/p' '$ROOT/src/tweaks/menus.h' | grep -q 'action_setAllGames'"
+check "the lists freed with the others" sh -c "grep -q 'list_free(&_menu_manage_list);' '$ROOT/src/tweaks/appstate.h'"
+check "the unit test is in the suite" grep -q 'test_manage_consoles' "$ROOT/test/Makefile.unit"
+end
+
 begin icon_pack_redonion_consoles
 # KyleBing's console pictures as an icon pack for the Games grid (Tweaks >
 # Icons > Apply icon pack), in the build: each picture under a Default
@@ -10988,7 +11008,7 @@ end
 # All games' notes in Tweaks named no button (Amiga500): A's button is drawn
 # under them (Rob, see all_games_notes_have_the_a_button).
 begin all_games_notes_name_their_button
-check "Turn All games on first shows A's button" grep -q '__showInfoDialogButton("All games", "Turn All games on first.")' "$ROOT/src/tweaks/all_games_menu.h"
+check "Show All games first shows A's button" grep -q '__showInfoDialogButton("All games", "Show All games first.")' "$ROOT/src/tweaks/all_games_menu.h"
 end
 
 # Open MainUI 1.2.0 rc4 draws its confirmations (Shutdown...) as RedOnion's

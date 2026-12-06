@@ -13,7 +13,8 @@
 #include "./info_dialog.h"
 #include "./tools.h"
 
-// Tweaks > Look and feel: "All games" (on/off) and "Rebuild All games".
+// Tweaks > Home screen > Manage consoles: the All games row (on/off) and
+// "Refresh All games" (manage_consoles_menu.h).
 // script/all_games.sh does the work in a thread, under the dialog with the
 // dots (tools.h); its result is shown until A or B.
 
@@ -99,7 +100,7 @@ void action_rebuildAllGames(void *pt)
 {
     (void)pt;
     if (!allGames_isShown(ALL_GAMES_CONFIG)) {
-        __showInfoDialogButton("All games", "Turn All games on first.");
+        __showInfoDialogButton("All games", "Show All games first.");
         return;
     }
     _allGames_run("refresh", ALL_GAMES_BUSY);

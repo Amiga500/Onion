@@ -27,6 +27,7 @@
 #include "./reset.h"
 #include "./tools.h"
 #include "./all_games_menu.h"
+#include "./manage_consoles_menu.h"
 #include "./values.h"
 
 void menu_systemStartup(void *_)
@@ -714,7 +715,7 @@ void menu_lookAndFeel(void *_)
     settings.blue_light_state = config_flag_get(".blfOn");
     all_changed = true;
     if (!_menu_user_interface._created) {
-        _menu_user_interface = list_createWithTitle(15, LIST_SMALL, "Look and feel");
+        _menu_user_interface = list_createWithTitle(13, LIST_SMALL, "Look and feel");
         // The accent colour first: the look's most visible choice (4.5.1,
         // Amiga500).
         int accent_color = 0;
@@ -788,23 +789,6 @@ void menu_lookAndFeel(void *_)
                                  "Console, app and expert icons: apply an\n"
                                  "icon pack (from Icons or a theme), or\n"
                                  "change one icon at a time.");
-        list_addItemWithInfoNote(&_menu_user_interface,
-                                 (ListItem){
-                                     .label = "All games",
-                                     .item_type = TOGGLE,
-                                     .value = allGames_isShown(ALL_GAMES_CONFIG),
-                                     .action = action_setAllGames},
-                                 "A Games entry with the games of every\n"
-                                 "console in one list. It is made from\n"
-                                 "the consoles opened at least once;\n"
-                                 "hidden consoles are left out.");
-        list_addItemWithInfoNote(&_menu_user_interface,
-                                 (ListItem){
-                                     .label = "Rebuild All games",
-                                     .action = action_rebuildAllGames},
-                                 "Make the All games list again, after\n"
-                                 "adding games or opening a console for\n"
-                                 "the first time.");
         list_addItemWithInfoNote(&_menu_user_interface,
                                  (ListItem){
                                      .label = "Blue light filter...",

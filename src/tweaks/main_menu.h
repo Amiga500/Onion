@@ -2784,18 +2784,26 @@ void menu_settingsOrder(void *_)
     header_changed = true;
 }
 
+void menu_manageConsoles(void *_); // manage_consoles_menu.h
+
 // Tweaks > Home screen: what MainUI shows before a game list.
 void menu_homeScreen(void *_)
 {
     (void)_;
     if (!_menu_home_screen._created) {
-        _menu_home_screen = list_createWithTitle(4, LIST_SMALL, "Home screen");
+        _menu_home_screen = list_createWithTitle(5, LIST_SMALL, "Home screen");
         list_addItemWithInfoNote(
             &_menu_home_screen,
             (ListItem){.label = "Tabs...", .action = menu_mainMenuItems},
             "Which tabs MainUI shows: Recents,\n"
             "Favorites, Games, Expert, Apps,\n"
             "Settings. Restart MainUI after changes.");
+        list_addItemWithInfoNote(
+            &_menu_home_screen,
+            (ListItem){.label = "Manage consoles...", .action = menu_manageConsoles},
+            "Show or hide the consoles of Games\n"
+            "and Expert, All games included.\n"
+            "Nothing is removed.");
         list_addItemWithInfoNote(
             &_menu_home_screen,
             (ListItem){.label = "Settings order...", .action = menu_settingsOrder},
