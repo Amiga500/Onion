@@ -14,7 +14,8 @@
 # res/accent/files.txt), are copied into the theme overrides
 # (Saves/CurrentProfile/theme/skin), which both read before the theme's own
 # files. Only with Silky RedOnion: another theme keeps its own colours, and
-# the copies are removed.
+# the copies are removed; there the colour chosen (not red) goes only to
+# the programs that read accentRGB (below).
 #
 # The files copied are listed in the overrides' .accent_files, after a first
 # line with the state they were made for; only those are ever removed, so
@@ -37,8 +38,8 @@
 # (RRGGBB): the programs that draw without theme images read it (red when
 # it is missing). config/display/accentTheme exists only while Silky
 # RedOnion is active: keymon's volume bar takes the accent only then, and
-# Onion's own green with another theme (where accentRGB is red, for the
-# RedOnion apps).
+# Onion's own green with another theme (where accentRGB is the colour
+# chosen, or red or the theme's own in themes.txt, for the RedOnion apps).
 #
 # Speed: Tweaks runs this on every change of the colour, and the boot before
 # every MainUI start. A command started here costs a few milliseconds on the
@@ -115,6 +116,8 @@ else
     want_red=0
 fi
 if [ "$want_red" -eq 1 ]; then
+    chosen=$colour
+    chosen_rgb=$rgb
     colour=red
     if [ -f "$ACCENT_RES/palette.txt" ]; then
         while read -r _name _a _l _d; do
@@ -135,6 +138,13 @@ if [ "$want_red" -eq 1 ]; then
                 break
             fi
         done < "$ACCENT_RES/themes.txt"
+    fi
+    # Another theme with a colour chosen in Tweaks (not red): that colour
+    # for the RedOnion apps that draw their own (accentRGB: Search, File
+    # Explorer, Activity...), so they match the theme; still no picture
+    # copied, nothing of the theme changed (zazzagone, 4.6.0-b3).
+    if [ "$theme_name" != "$ACCENT_THEME" ] && [ "$chosen" != red ]; then
+        rgb=$chosen_rgb
     fi
 fi
 

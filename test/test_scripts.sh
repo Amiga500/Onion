@@ -2883,16 +2883,25 @@ ac
 check "purple" cmp -s "$TMP/ov/skin/bg-list-s.png" "$RES/purple/skin/bg-list-s.png"
 ac "$TMP/sd/Themes/Other/"
 check "another theme (themeSwitcher's argument): the copies removed" test ! -e "$TMP/ov/skin/bg-list-s.png"
-check "and red for the programs" test "$(cat "$TMP/sys/config/display/accentRGB")" = "9E2C45 D65670 782036"
-check "and the volume bar in Onion's colours (Amiga500: red with another theme)" test ! -e "$TMP/sys/config/display/accentTheme"
-# Onion's own theme: its purple for the programs, as its selection (Amiga500)
+# zazzagone: with another theme the colour chosen goes to the RedOnion apps
+# only (accentRGB), nothing of the theme changes
+check "and the colour chosen for the programs (purple)" test "$(cat "$TMP/sys/config/display/accentRGB")" = "6A3FA0 9C6CD9 502F7A"
+check "still no picture copied" sh -c "test ! -e '$TMP/ov/skin/bg-list-s.png' && test \"\$(sed -n 1p '$TMP/ov/.accent_files' 2> /dev/null | cut -d'|' -f2)\" != purple"
+check "and the volume bar in Onion's colours (Amiga500: another theme)" test ! -e "$TMP/sys/config/display/accentTheme"
 mkdir -p "$TMP/sd/Themes/Silky by DiMo/skin"
+ac "$TMP/sd/Themes/Silky by DiMo/"
+check "Silky by DiMo with a colour chosen: that colour" test "$(cat "$TMP/sys/config/display/accentRGB")" = "6A3FA0 9C6CD9 502F7A"
+echo 0 > "$TMP/sys/config/display/accentColor"
+ac "$TMP/sd/Themes/Other/"
+check "another theme, red (no colour chosen): red for the programs" test "$(cat "$TMP/sys/config/display/accentRGB")" = "9E2C45 D65670 782036"
+# Onion's own theme: its purple for the programs, as its selection (Amiga500)
 ac "$TMP/sd/Themes/Silky by DiMo/"
 check "Silky by DiMo: its purple for the programs" test "$(cat "$TMP/sys/config/display/accentRGB")" = "7247C2 A879FF 563493"
 check "and no accent picture copied" test ! -e "$TMP/ov/skin/bg-list-s.png"
 check "the volume bar still in Onion's colours" test ! -e "$TMP/sys/config/display/accentTheme"
 ac "$TMP/sd/Themes/Other/"
 check "back to a theme not listed: red" test "$(cat "$TMP/sys/config/display/accentRGB")" = "9E2C45 D65670 782036"
+echo 2 > "$TMP/sys/config/display/accentColor" # purple chosen again
 # Silky by DiMo gets what it lacks for Open MainUI 1.2.0 (Amiga500): the
 # title on the left, the header icons (Silky RedOnion's) with a purple
 # badge, the sleep timer's moon. What the theme has stays as it is.
