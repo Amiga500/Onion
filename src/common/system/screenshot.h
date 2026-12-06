@@ -219,8 +219,12 @@ bool screenshot_save(const uint32_t *buffer, const char *screenshot_path, bool d
  * not read or update g_display, so the caller's buffer size and the encoded
  * size can never disagree.
  */
-bool screenshot_save_buffer_atomic(const uint32_t *buffer, const char *path,
-                                   uint32_t width, uint32_t height)
+// As screenshot_save_buffer_atomic, with a text chunk key=text before the
+// picture data (none when key or text is NULL): the mark of a cover made
+// here (romscreen_cover.h).
+bool screenshot_save_buffer_atomic_text(const uint32_t *buffer, const char *path,
+                                        uint32_t width, uint32_t height,
+                                        const char *key, const char *text)
 {
     if (buffer == NULL || path == NULL || width == 0 || height == 0)
         return false;
@@ -256,6 +260,14 @@ bool screenshot_save_buffer_atomic(const uint32_t *buffer, const char *path,
     png_set_IHDR(png_ptr, info_ptr, width, height, 8,
                  PNG_COLOR_TYPE_RGBA, PNG_INTERLACE_NONE,
                  PNG_COMPRESSION_TYPE_DEFAULT, PNG_FILTER_TYPE_DEFAULT);
+    if (key != NULL && text != NULL) {
+        png_text chunk;
+        memset(&chunk, 0, sizeof(chunk));
+        chunk.compression = PNG_TEXT_COMPRESSION_NONE;
+        chunk.key = (png_charp)key;
+        chunk.text = (png_charp)text;
+        png_set_text(png_ptr, info_ptr, &chunk, 1);
+    }
     png_write_info(png_ptr, info_ptr);
 
     for (uint32_t y = 0; y < height; y++) {
@@ -271,6 +283,24 @@ bool screenshot_save_buffer_atomic(const uint32_t *buffer, const char *path,
 
     // fflush + fsync + rename + directory fsync; removes tmp on failure.
     return file_atomic_commit(fp, tmp_path, path);
+}
+
+bool screenshot_save_buffer_atomic(const uint32_t *buffer, const char *path,
+                                   uint32_t width, uint32_t height)
+{
+    return screenshot_save_buffer_atomic_text(buffer, path, width, height, NULL, NULL);
+}
+
+// Whether the cover at path is one made here (its text chunk).
+static bool _screenshot_coverIsOurs(const char *path)
+{
+    unsigned char head[ROMSCREEN_COVER_HEAD];
+    FILE *fp = fopen(path, "rb");
+    if (fp == NULL)
+        return false;
+    size_t n = fread(head, 1, sizeof(head), fp);
+    fclose(fp);
+    return romscreen_cover_isOurs(head, n);
 }
 
 bool __screenshot_perform(bool(get_path)(char *), pid_t p_id)
@@ -328,13 +358,22 @@ bool screenshot_romscreen_cover(const uint32_t *buffer, int w, int h, bool rotat
         rom_path = colon + 1;
 
     char cover[PATH_MAX];
-    if (!romscreen_cover_path(rom_path, cover, sizeof(cover)) || exists(cover))
+    if (!romscreen_cover_path(rom_path, cover, sizeof(cover)))
+        return false;
+    // a picture already there: replaced only when it is a cover made here
+    // and the option keeps them updated (never scraped or hand-made ones)
+    bool there = exists(cover);
+    if (!romscreen_cover_shouldWrite(there,
+                                     there && _screenshot_coverIsOurs(cover),
+                                     config_flag_get(ROMSCREEN_COVER_UPDATE_FLAG)))
         return false;
 
     int cw = 0, ch = 0;
     uint32_t *pixels = romscreen_cover_make(buffer, w, h, w, rotate180, &cw, &ch);
     bool saved = pixels != NULL &&
-                 screenshot_save_buffer_atomic(pixels, cover, (uint32_t)cw, (uint32_t)ch);
+                 screenshot_save_buffer_atomic_text(pixels, cover, (uint32_t)cw, (uint32_t)ch,
+                                                    ROMSCREEN_COVER_TEXT_KEY,
+                                                    ROMSCREEN_COVER_TEXT);
     free(pixels);
     printf_debug("romscreen cover %s: %s\n", saved ? "saved" : "not saved", cover);
     return saved;

@@ -8,8 +8,11 @@
 // as the GameSwitcher picture; with the option on and no picture yet in the
 // console's Imgs folder, the same frame is saved there too, as
 // Roms/<console>/Imgs/<ROM name>.png, the name Open MainUI looks for.
-// An existing picture (scraped box art, one added by hand, or one made here
-// earlier) is never replaced: delete it to get a new one.
+// An existing picture (scraped box art, one added by hand) is never
+// replaced. A cover made here carries a PNG text chunk (ROMSCREEN_COVER_TEXT):
+// with "Keep updated" (the second flag) those, and only those, follow the
+// latest frame. A cover put there by the user has no chunk and stays; covers
+// made before the chunk existed (4.6.0-b2) stay too: delete them once.
 //
 // The frame is shrunk to the cover box (250 wide, at most 360 high; Open
 // MainUI only ever shrinks), with black borders around the game cut off
@@ -26,6 +29,12 @@
 #include <strings.h>
 
 #define ROMSCREEN_COVER_FLAG ".romscreenCover"
+#define ROMSCREEN_COVER_UPDATE_FLAG ".romscreenCoverUpdate"
+#define ROMSCREEN_COVER_TEXT_KEY "Software"
+#define ROMSCREEN_COVER_TEXT "RedOnion screenshot cover"
+// How much of a cover is read to find the chunk: it is written before the
+// picture data, right after the 33-byte signature and header.
+#define ROMSCREEN_COVER_HEAD 512
 #define ROMSCREEN_COVER_MAX_W 250
 #define ROMSCREEN_COVER_MAX_H 360
 
@@ -207,6 +216,42 @@ static inline uint32_t *romscreen_cover_make(const uint32_t *src, int w, int h, 
     *out_w = dw;
     *out_h = dh;
     return dst;
+}
+
+// Whether the first n bytes of a PNG hold the text chunk of a cover made
+// here (ROMSCREEN_COVER_TEXT_KEY, ROMSCREEN_COVER_TEXT), before its picture
+// data. False for anything else: another PNG, a cut or damaged file.
+static inline bool romscreen_cover_isOurs(const unsigned char *b, size_t n)
+{
+    static const unsigned char sig[8] = {137, 80, 78, 71, 13, 10, 26, 10};
+    const size_t klen = strlen(ROMSCREEN_COVER_TEXT_KEY);
+    const size_t vlen = strlen(ROMSCREEN_COVER_TEXT);
+    if (b == NULL || n < 8 || memcmp(b, sig, 8) != 0)
+        return false;
+    size_t p = 8;
+    while (p + 8 <= n) {
+        uint32_t len = ((uint32_t)b[p] << 24) | ((uint32_t)b[p + 1] << 16) |
+                       ((uint32_t)b[p + 2] << 8) | (uint32_t)b[p + 3];
+        const unsigned char *type = b + p + 4;
+        if (memcmp(type, "IDAT", 4) == 0 || memcmp(type, "IEND", 4) == 0)
+            return false;
+        if (len > n)
+            return false; // past what was read (or damaged)
+        if (memcmp(type, "tEXt", 4) == 0 && len == klen + 1 + vlen &&
+            p + 8 + len <= n && memcmp(b + p + 8, ROMSCREEN_COVER_TEXT_KEY, klen) == 0 &&
+            b[p + 8 + klen] == 0 &&
+            memcmp(b + p + 9 + klen, ROMSCREEN_COVER_TEXT, vlen) == 0)
+            return true;
+        p += 12 + (size_t)len;
+    }
+    return false;
+}
+
+// Whether the cover is written: when there is none, or when it is one made
+// here and the option keeps them updated.
+static inline bool romscreen_cover_shouldWrite(bool exists, bool ours, bool keep_updated)
+{
+    return !exists || (keep_updated && ours);
 }
 
 #endif // ROMSCREEN_COVER_H__

@@ -155,6 +155,99 @@ TEST(size_fits_cover_box)
     ASSERT_EQ(ch, 144);
 }
 
+/* PNG bytes: the signature, then chunks (length, type, data, a CRC that
+ * romscreen_cover_isOurs does not check). */
+static size_t png_start(unsigned char *b)
+{
+    static const unsigned char sig[8] = {137, 80, 78, 71, 13, 10, 26, 10};
+    memcpy(b, sig, 8);
+    return 8;
+}
+
+static size_t png_chunk(unsigned char *b, size_t p, const char *type,
+                        const void *data, uint32_t len)
+{
+    b[p] = (unsigned char)(len >> 24);
+    b[p + 1] = (unsigned char)(len >> 16);
+    b[p + 2] = (unsigned char)(len >> 8);
+    b[p + 3] = (unsigned char)len;
+    memcpy(b + p + 4, type, 4);
+    if (len)
+        memcpy(b + p + 8, data, len);
+    memset(b + p + 8 + len, 0, 4);
+    return p + 12 + len;
+}
+
+static size_t png_text(unsigned char *b, size_t p, const char *key, const char *text)
+{
+    unsigned char data[128];
+    size_t k = strlen(key), v = strlen(text);
+    memcpy(data, key, k);
+    data[k] = 0;
+    memcpy(data + k + 1, text, v);
+    return png_chunk(b, p, "tEXt", data, (uint32_t)(k + 1 + v));
+}
+
+TEST(a_cover_made_here_is_recognised)
+{
+    unsigned char b[256], ihdr[13] = {0};
+    size_t p = png_start(b);
+    p = png_chunk(b, p, "IHDR", ihdr, 13);
+    p = png_text(b, p, ROMSCREEN_COVER_TEXT_KEY, ROMSCREEN_COVER_TEXT);
+    p = png_chunk(b, p, "IDAT", "x", 1);
+    ASSERT_TRUE(romscreen_cover_isOurs(b, p));
+}
+
+TEST(scraped_or_hand_made_covers_are_not_ours)
+{
+    unsigned char b[256], ihdr[13] = {0};
+    size_t p = png_start(b);
+    p = png_chunk(b, p, "IHDR", ihdr, 13);
+    p = png_chunk(b, p, "IDAT", "x", 1);
+    ASSERT_FALSE(romscreen_cover_isOurs(b, p)); /* no text at all */
+
+    p = png_start(b);
+    p = png_chunk(b, p, "IHDR", ihdr, 13);
+    p = png_text(b, p, "Software", "GIMP 2.10"); /* another program's */
+    p = png_chunk(b, p, "IDAT", "x", 1);
+    ASSERT_FALSE(romscreen_cover_isOurs(b, p));
+
+    p = png_start(b);
+    p = png_chunk(b, p, "IHDR", ihdr, 13);
+    p = png_chunk(b, p, "IDAT", "x", 1);
+    p = png_text(b, p, ROMSCREEN_COVER_TEXT_KEY, ROMSCREEN_COVER_TEXT); /* after the data */
+    ASSERT_FALSE(romscreen_cover_isOurs(b, p));
+}
+
+TEST(damaged_or_cut_files_are_not_ours)
+{
+    unsigned char b[256], ihdr[13] = {0};
+    size_t p = png_start(b);
+    p = png_chunk(b, p, "IHDR", ihdr, 13);
+    size_t text_at = p;
+    p = png_text(b, p, ROMSCREEN_COVER_TEXT_KEY, ROMSCREEN_COVER_TEXT);
+    ASSERT_FALSE(romscreen_cover_isOurs(b, text_at + 10)); /* cut inside the text */
+    ASSERT_FALSE(romscreen_cover_isOurs(b, 4));            /* cut in the signature */
+    ASSERT_FALSE(romscreen_cover_isOurs(NULL, 0));
+    b[0] = 'G'; /* not a PNG */
+    ASSERT_FALSE(romscreen_cover_isOurs(b, p));
+    p = png_start(b);
+    b[p] = 0xFF; /* a huge length */
+    b[p + 1] = b[p + 2] = b[p + 3] = 0xFF;
+    memcpy(b + p + 4, "tEXt", 4);
+    ASSERT_FALSE(romscreen_cover_isOurs(b, 64));
+}
+
+TEST(only_our_covers_are_kept_updated)
+{
+    ASSERT_TRUE(romscreen_cover_shouldWrite(false, false, false));  /* none yet */
+    ASSERT_TRUE(romscreen_cover_shouldWrite(false, false, true));
+    ASSERT_FALSE(romscreen_cover_shouldWrite(true, true, false));   /* Missing only */
+    ASSERT_TRUE(romscreen_cover_shouldWrite(true, true, true));     /* Keep updated */
+    ASSERT_FALSE(romscreen_cover_shouldWrite(true, false, true));   /* scraped: never */
+    ASSERT_FALSE(romscreen_cover_shouldWrite(true, false, false));
+}
+
 int main(void)
 {
     printf("\n=== romscreen cover Unit Tests ===\n\n");
@@ -168,6 +261,10 @@ int main(void)
     RUN_TEST(dark_scene_is_kept_whole);
     RUN_TEST(rotated_frame_comes_out_upright);
     RUN_TEST(size_fits_cover_box);
+    RUN_TEST(a_cover_made_here_is_recognised);
+    RUN_TEST(scraped_or_hand_made_covers_are_not_ours);
+    RUN_TEST(damaged_or_cut_files_are_not_ours);
+    RUN_TEST(only_our_covers_are_kept_updated);
     TEST_REPORT();
     return test_failures;
 }

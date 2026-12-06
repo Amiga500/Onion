@@ -233,11 +233,40 @@ static void gamelists_action_fixed_favorite_position(void *pt)
         gamelists_write_text(GAMELISTS_DYNAMIC_FAV_PATH, "");
 }
 
-// Tweaks > Game lists > Previews > Screenshot as missing cover: keymon and
-// the GameSwitcher read the flag each time they save a game's picture.
+// Tweaks > Game lists > Previews > Screenshot as missing cover: Off, Missing
+// only (a game without a cover gets one, never changed), Keep updated (the
+// covers made here follow the latest picture; others are never replaced).
+// keymon and the GameSwitcher read the flags each time they save a picture.
+#define GAMELISTS_COVER_OFF 0
+#define GAMELISTS_COVER_MISSING 1
+#define GAMELISTS_COVER_UPDATED 2
+
+static int gamelists_romscreen_cover_mode(void)
+{
+    if (!config_flag_get(ROMSCREEN_COVER_FLAG))
+        return GAMELISTS_COVER_OFF;
+    return config_flag_get(ROMSCREEN_COVER_UPDATE_FLAG) ? GAMELISTS_COVER_UPDATED
+                                                       : GAMELISTS_COVER_MISSING;
+}
+
+static void gamelists_set_romscreen_cover_mode(int mode)
+{
+    config_flag_set(ROMSCREEN_COVER_UPDATE_FLAG, mode == GAMELISTS_COVER_UPDATED);
+    config_flag_set(ROMSCREEN_COVER_FLAG, mode != GAMELISTS_COVER_OFF);
+}
+
 static void gamelists_action_romscreen_cover(void *pt)
 {
-    config_flag_set(ROMSCREEN_COVER_FLAG, ((ListItem *)pt)->value);
+    gamelists_set_romscreen_cover_mode(((ListItem *)pt)->value);
+}
+
+static void gamelists_formatter_romscreen_cover(void *pt, char *out_label)
+{
+    int v = ((ListItem *)pt)->value;
+    strncpy(out_label, v == GAMELISTS_COVER_UPDATED ? "Keep updated" : v == GAMELISTS_COVER_MISSING ? "Missing only"
+                                                                                                    : "Off",
+            STR_MAX - 1);
+    out_label[STR_MAX - 1] = '\0';
 }
 
 // An option that only matters while another is on is greyed out while that
@@ -453,12 +482,15 @@ void menu_gameListsPreviews(void *_)
             &_menu_game_lists_previews,
             (ListItem){
                 .label = "Screenshot as missing cover",
-                .item_type = TOGGLE,
-                .value = config_flag_get(ROMSCREEN_COVER_FLAG),
+                .item_type = MULTIVALUE,
+                .value_max = GAMELISTS_COVER_UPDATED,
+                .value_formatter = gamelists_formatter_romscreen_cover,
+                .value = gamelists_romscreen_cover_mode(),
                 .action = gamelists_action_romscreen_cover},
             "A game without a cover gets the picture\n"
             "the GameSwitcher keeps when you leave it.\n"
-            "Existing covers are never replaced.");
+            "Keep updated: covers made this way follow\n"
+            "the latest one. Others are never replaced.");
         gamelists_update_list(&_menu_game_lists_previews);
     }
     menu_stack[++menu_level] = &_menu_game_lists_previews;

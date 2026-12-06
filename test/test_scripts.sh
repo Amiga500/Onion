@@ -8851,6 +8851,21 @@ check "the 5 s POWER kill only outside Kids Mode" grep -q 'if (!kids && ++repeat
 check "no other way to set killexit" test "$(grep -c 'killexit = 1;' "$KM")" = 1
 end
 
+# Screenshot as missing cover: Off / Missing only / Keep updated (Rob,
+# Reddit). Covers made here carry a PNG text chunk; with Keep updated only
+# those follow the latest picture, never scraped or hand-made covers.
+begin screenshot_cover_keep_updated
+SH="$ROOT/src/common/system/screenshot.h"
+GL="$ROOT/src/tweaks/game_lists.h"
+check "an existing cover only when ours and kept updated" grep -q 'romscreen_cover_shouldWrite(there,' "$SH"
+check "ours: read from the file's head" grep -q 'there && _screenshot_coverIsOurs(cover),' "$SH"
+check "the mode from its own flag" grep -q 'config_flag_get(ROMSCREEN_COVER_UPDATE_FLAG)))' "$SH"
+check "covers written with the mark" grep -q 'ROMSCREEN_COVER_TEXT);' "$SH"
+check "the text chunk set before png_write_info" sh -c 'grep -n "png_set_text(png_ptr, info_ptr, &chunk, 1);\|png_write_info(png_ptr, info_ptr);" "$1" | tail -2 | head -1 | grep -q png_set_text' _ "$SH"
+check "Tweaks: three values" grep -q '.value_max = GAMELISTS_COVER_UPDATED,' "$GL"
+check "Tweaks: Keep updated sets the second flag" grep -q 'config_flag_set(ROMSCREEN_COVER_UPDATE_FLAG, mode == GAMELISTS_COVER_UPDATED);' "$GL"
+end
+
 # PC Tools: Favorites Editor (robcodedev) on the SD card, opened on a PC.
 # Shipped as given (version 1.2), with its license; it must stay offline.
 begin pc_tools_favorites_editor
