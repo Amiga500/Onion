@@ -4254,6 +4254,30 @@ check "the path takes the title colour over the bar" sh -c 'printf "%s\n" "$1" |
 check "no fixed grey left" sh -c '! printf "%s\n" "$1" | grep -q "{100, 100, 106}"' _ "$fn"
 end
 
+# Silky RedOnion's console icons are KyleBing's pictures, as its carousel
+# (Amiga500, 4.6.0-b3): an update replaces the files the consoles point to.
+# The old ones stay as an icon pack, Silky RedOnion classic.
+begin silky_icons_are_kylebing
+T="$ROOT/static/build/Themes/Silky RedOnion/icons"
+K="$ROOT/static/build/Icons/RedOnion Consoles by KyleBing"
+C="$ROOT/static/build/Icons/Silky RedOnion classic"
+differ=""; kept=""; same=""
+for f in "$K"/*.png; do
+    b=${f##*/}
+    cmp -s "$f" "$T/$b" || differ="$differ $b"
+    [ -f "$C/$b" ] || kept="$kept $b"
+    cmp -s "$f" "$C/$b" && same="$same $b"
+done
+check "the theme's console icons are KyleBing's:$differ" test -z "$differ"
+check "the old ones kept as a pack:$kept" test -z "$kept"
+check "and they are the old pictures:$same" test -z "$same"
+check "the pack says how to have them back" grep -q 'Apply icon pack > Silky RedOnion classic' "$C/README.txt"
+for f in allgames.png search.png gametank.png; do
+    check "the theme's own $f stays" test -f "$T/$f"
+done
+check "the classic pack has only console icons" sh -c 'test "$(ls "$1"/*.png | wc -l)" -eq "$(ls "$2"/*.png | wc -l)"' _ "$C" "$K"
+end
+
 begin icon_pack_redonion_consoles
 # KyleBing's console pictures as an icon pack for the Games grid (Tweaks >
 # Icons > Apply icon pack), in the build: each picture under a Default
