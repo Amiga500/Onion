@@ -387,7 +387,6 @@ void theme_renderListCustom(SDL_Surface *screen, List *list, ListRenderParams_s 
 
     // Hoist theme colors out of per-item loop
     const SDL_Color list_color = ui_listText();
-    const SDL_Color grid_color = theme()->grid.color;
 
     for (int i = list->scroll_pos; i < last_item; i++) {
         if (_list_only_active && i != list->active_pos)
@@ -565,9 +564,13 @@ void theme_renderListCustom(SDL_Surface *screen, List *list, ListRenderParams_s 
                                      label_end, show_disabled,
                                      i == list->active_pos, was_scrolling);
 
+        // the description under the name: as the small list's beside it,
+        // the theme's grid colour was unreadable on some selections and
+        // backgrounds
         if (!list_small && item->description[0] != '\0') {
             theme_renderListLabel(
-                screen, item->description, grid_color, offset_x,
+                screen, item->description,
+                i == list->active_pos ? ui_onSelection() : ui_secondary(), offset_x,
                 item_bg_rect.y + scaled_62, list->active_pos == i, label_end, show_disabled);
         }
     }

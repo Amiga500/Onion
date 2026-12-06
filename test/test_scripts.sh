@@ -8842,6 +8842,13 @@ check "no theme picture for the dots" sh -c '! grep -q "resource_getSurface(PROG
 check "the colour chosen with progress_dotUsesAccent" grep -q 'progress_dotUsesAccent(a.r, a.g, a.b) ? a : (SDL_Color){244, 244, 245};' "$DIALOG_H"
 end
 
+# The description under a row's name in a large list (Tweaks > Icons >
+# Edit app icon) was in the theme's grid colour, also on the selection.
+begin large_list_description_readable
+check "the description's colour as the small list's" grep -q 'i == list->active_pos ? ui_onSelection() : ui_secondary(), offset_x,' "$ROOT/src/common/theme/render/list.h"
+check "not in the grid colour" sh -c '! grep -q "item->description, grid_color" "$1"' _ "$ROOT/src/common/theme/render/list.h"
+end
+
 # prompt's message in the theme's grid colour: the background's own with
 # Onion Boy, Analogue, Analogue Blanche (prompt_colour.h).
 begin prompt_message_readable
