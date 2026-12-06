@@ -18,7 +18,7 @@
 // Games and Expert, each console a row with its icon and a switch, hidden
 // ones too. A shows or hides it ("hide" in its config.json, manage_
 // consoles.h). All games is one of the rows: shown the first time, its list
-// is made (all_games.sh); "Refresh All games" makes it again. Moving and
+// is made (all_games.sh); Refresh "All games" collection makes it again. Moving and
 // renaming consoles come with Open MainUI's "order".
 
 #define MC_EMU "/mnt/SDCARD/Emu"
@@ -158,7 +158,7 @@ static void _mc_build(bool expert)
     }
     if (!expert)
         list_addItemWithInfoNote(&_menu_manage_list,
-                                 (ListItem){.label = "Refresh All games",
+                                 (ListItem){.label = "Refresh \"All games\" collection",
                                             .action = action_rebuildAllGames},
                                  "Make the All games list again, after\n"
                                  "adding games, showing or hiding a\n"

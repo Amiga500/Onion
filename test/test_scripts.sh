@@ -4358,7 +4358,8 @@ check "Games and Expert" sh -c "grep -q '.label = \"Games...\", .action = menu_m
 check "a console's switch writes hide" sh -c "sed -n '/^static void _mc_action_toggle/,/^}/p' '$MC' | grep -q 'mc_setHidden(_mc_items\[i\].config, hidden)'"
 check "a failed write puts the switch back" sh -c "sed -n '/^static void _mc_action_toggle/,/^}/p' '$MC' | grep -q 'item->value = _mc_items\[i\].hidden ? 0 : 1;'"
 check "All games' row makes its list (all_games.sh)" sh -c "sed -n '/^static void _mc_action_allGames/,/^}/p' '$MC' | grep -q 'action_setAllGames(pt);'"
-check "Refresh All games on the Games page" grep -q '.label = "Refresh All games",' "$MC"
+# named as the collection it makes (robcodedev, 6/12)
+check "Refresh \"All games\" collection on the Games page" grep -q '.label = "Refresh \\"All games\\" collection",' "$MC"
 check "Show all consoles asks first" sh -c "sed -n '/^static void _mc_action_showAll/,/^}/p' '$MC' | grep -q '_confirmReset('"
 # _confirmReset() leaves the keys off when A says yes, for the reset to
 # end with _notifyResetDone(): without it Up and Down did nothing

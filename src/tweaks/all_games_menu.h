@@ -14,7 +14,7 @@
 #include "./tools.h"
 
 // Tweaks > Home screen > Manage consoles: the All games row (on/off) and
-// "Refresh All games" (manage_consoles_menu.h).
+// Refresh "All games" collection (manage_consoles_menu.h).
 // script/all_games.sh does the work in a thread, under the dialog with the
 // dots (tools.h); its result is shown until A or B.
 
