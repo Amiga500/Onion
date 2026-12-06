@@ -6,6 +6,7 @@
 #include <sys/file.h>
 #include <sys/types.h>
 
+#include "utils/console_keys.h"
 #include "utils/file.h"
 #include "utils/json.h"
 #include "utils/log.h"
@@ -40,6 +41,26 @@ IconMode_e icons_getIconMode(const char *config_path)
     return ICON_MODE_EMU;
 }
 
+// Search's console entry, Emu/SEARCH/config.json, made again from the one
+// an icon was applied to: the name, "hide" and "order" the user set
+// (Manage consoles) kept; they went back to the package's with a plain
+// copy. The plain copy when the console's file can't be read.
+static void _copySearchConfig(const char *content)
+{
+    cJSON *fresh = cJSON_Parse(content);
+    cJSON *user = json_load(SEARCH_CONFIG);
+    char *merged = NULL;
+    if (fresh != NULL && user != NULL && console_keepUserKeys(fresh, user))
+        merged = cJSON_Print(fresh);
+    if (merged != NULL)
+        file_atomic_write(SEARCH_CONFIG, merged, strlen(merged));
+    else
+        file_atomic_write(SEARCH_CONFIG, content, strlen(content));
+    cJSON_free(merged);
+    cJSON_Delete(fresh);
+    cJSON_Delete(user);
+}
+
 void _saveConfigFile(const char *config_path, const char *content)
 {
     // Temporary file, fsync, rename: the old config.json stays until the new
@@ -52,7 +73,7 @@ void _saveConfigFile(const char *config_path, const char *content)
         return;
 
     if (strcmp(SEARCH_CONFIG_SRC, config_path) == 0 && is_file(SEARCH_CONFIG))
-        system("cp \"" SEARCH_CONFIG_SRC "\" \"" SEARCH_CONFIG "\"");
+        _copySearchConfig(content);
     else if (strcmp(GUEST_OFF_CONFIG, config_path) == 0) {
         if (is_dir(GUEST_DIR)) // main profile
             system("cp \"" GUEST_OFF_CONFIG "\" \"" GUEST_CONFIG "\"");

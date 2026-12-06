@@ -4228,6 +4228,30 @@ check "no note of All games writes the button in its text" sh -c "! grep -qF '\\
 check "the note dialog draws A's button alone" grep -q 'if (!_dialog_a_only)' "$ROOT/src/common/theme/render/dialog.h"
 end
 
+begin search_entry_keeps_the_users_keys
+# Search's console entry (Emu/SEARCH/config.json) is copied again at each
+# update (its install.sh) and after an icon is applied (apply_icons.h):
+# the name, hide and order set in Manage consoles went back to the package's.
+SI="$ROOT/static/packages/App/Search (Find your games)/App/Search/install.sh"
+eval "$(extract_fn "$SI" install_search_config)"
+printf '{\n"label":" Search ",\n"icon":"new.png",\n"rompath":"../../App/Search/data"\n}\n' > "$TMP/pkg.json"
+printf '{\n"label":"Find",\n"icon":"old.png",\n"hide":1,\n"order":40\n}\n' > "$TMP/emu.json"
+JQ=jq install_search_config "$TMP/pkg.json" "$TMP/emu.json"
+check "name, hide and order kept" sh -c 'jq -e ".label == \"Find\" and .hide == 1 and .order == 40" "$1" > /dev/null' _ "$TMP/emu.json"
+check "the rest from the package" sh -c 'jq -e ".icon == \"new.png\" and .rompath == \"../../App/Search/data\"" "$1" > /dev/null' _ "$TMP/emu.json"
+check "no tmp file left" test ! -e "$TMP/emu.json.tmp"
+printf '{ broken\n' > "$TMP/emu.json"
+JQ=jq install_search_config "$TMP/pkg.json" "$TMP/emu.json"
+check "a damaged entry: the package's copy" cmp -s "$TMP/pkg.json" "$TMP/emu.json"
+rm -f "$TMP/emu.json"
+JQ=jq install_search_config "$TMP/pkg.json" "$TMP/emu.json"
+check "no entry yet: the package's copy" cmp -s "$TMP/pkg.json" "$TMP/emu.json"
+check "install.sh uses it" grep -q '^    install_search_config \$sysdir/res/search_config.json \$emudir/config.json$' "$SI"
+AI="$ROOT/src/common/utils/apply_icons.h"
+check "an icon applied: the user's keys kept" grep -q '        _copySearchConfig(content);' "$AI"
+check "no plain copy over Search's entry" sh -c '! grep -q "cp .*SEARCH_CONFIG_SRC" "$1"' _ "$AI"
+end
+
 begin pacman_install_keeps_hide_and_order
 # Manage consoles (Tweaks) writes "hide" and "order" in a console's
 # config.json; an update reinstalls every package with cp -rf and kept only
