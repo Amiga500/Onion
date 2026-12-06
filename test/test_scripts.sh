@@ -4360,6 +4360,7 @@ check "a failed write puts the switch back" sh -c "sed -n '/^static void _mc_act
 check "All games' row makes its list (all_games.sh)" sh -c "sed -n '/^static void _mc_action_allGames/,/^}/p' '$MC' | grep -q 'action_setAllGames(pt);'"
 # named as the collection it makes (robcodedev, 6/12)
 check "Refresh \"All games\" collection on the Games page" grep -q '.label = "Refresh \\"All games\\" collection",' "$MC"
+check "Refresh and Show all consoles above the consoles" sh -c "sed -n '/^static void _mc_build/,/^}/p' '$MC' | awk '/Show all consoles/{s=NR} /ListItem item = \{.item_type = TOGGLE/{if(!f)f=NR} END{exit !(s && f && s < f)}'"
 check "Show all consoles asks first" sh -c "sed -n '/^static void _mc_action_showAll/,/^}/p' '$MC' | grep -q '_confirmReset('"
 # _confirmReset() leaves the keys off when A says yes, for the reset to
 # end with _notifyResetDone(): without it Up and Down did nothing

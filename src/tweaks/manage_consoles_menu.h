@@ -133,6 +133,19 @@ static void _mc_build(bool expert)
 
     list_free(&_menu_manage_list);
     _menu_manage_list = list_createWithTitle(_mc_count + 2, LIST_SMALL, expert ? "Expert" : "Games");
+    // first the two rows for the whole page, then the consoles (Amiga500)
+    if (!expert)
+        list_addItemWithInfoNote(&_menu_manage_list,
+                                 (ListItem){.label = "Refresh \"All games\" collection",
+                                            .action = action_rebuildAllGames},
+                                 "Make the All games list again, after\n"
+                                 "adding games, showing or hiding a\n"
+                                 "console, or opening one the first time.");
+    list_addItemWithInfoNote(&_menu_manage_list,
+                             (ListItem){.label = "Show all consoles",
+                                        .action = _mc_action_showAll},
+                             "Every console of this page shown again\n"
+                             "(All games aside: it needs its list).");
     for (int i = 0; i < _mc_count; i++) {
         ManagedConsole *mc = &_mc_items[i];
         ListItem item = {.item_type = TOGGLE,
@@ -156,18 +169,6 @@ static void _mc_build(bool expert)
                                      "stay. Seen when Tweaks closes.");
         }
     }
-    if (!expert)
-        list_addItemWithInfoNote(&_menu_manage_list,
-                                 (ListItem){.label = "Refresh \"All games\" collection",
-                                            .action = action_rebuildAllGames},
-                                 "Make the All games list again, after\n"
-                                 "adding games, showing or hiding a\n"
-                                 "console, or opening one the first time.");
-    list_addItemWithInfoNote(&_menu_manage_list,
-                             (ListItem){.label = "Show all consoles",
-                                        .action = _mc_action_showAll},
-                             "Every console of this page shown again\n"
-                             "(All games aside: it needs its list).");
 }
 
 // Order: each console a row, its place as the value; Left and Right move it
