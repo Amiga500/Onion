@@ -476,7 +476,8 @@ kids_mode_cleanup_if_disarmed() {
     for kids_mark in game_environment_ready profile_isolation_active \
         retroarch.cfg.backup keymap.json.backup keymap-was-absent \
         blue_light.sh.backup gambatte-remaps.active \
-        profile-parked-saves profile-parked-states profile-parked-romScreens; do
+        profile-parked-saves profile-parked-states profile-parked-romScreens \
+        entry_profile.txt; do
         if [ -e "/mnt/SDCARD/Saves/KidsMode/$kids_mark" ]; then
             kids_left=$kids_mark
             break

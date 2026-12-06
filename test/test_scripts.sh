@@ -8968,6 +8968,33 @@ check "already in the entry profile: nothing moved" sh -c 'test "$(cat "$1/Curre
 check "disarm goes back after the kid's saves are back" sh -c 'sed -n "/^disarm() {/,/^}/p" "$1" | awk "/restore_profile_isolation/{a=NR} /return_to_entry_profile/{b=NR} END{exit !(a && b > a)}"' _ "$KL"
 check "the clean-up from a computer too" sh -c 'sed -n "/^cmd_clean""up() {/,/^}/p" "$1" | grep -q return_to_entry_profile' _ "$KL"
 check "arm keeps the profile before the picker" line_follows "$KL" "printf '%s\\n' \"\$source_profile\" > \"\$entry_profile_file\"" "if ! pick_start_session; then"
+# Power lost while going back (stability review b3): the marker stays until
+# the end, and the clean-up at the next boot finishes the swap.
+rm -rf "$SV" "$W/sd/Roms"/*.json "$W/sd/App/Guest_Mode/config.json"
+mkdir -p "$SV/CurrentProfile/lists" "$SV/MainProfile/lists" "$SV/MainProfile/theme" "$SV/KidsMode"
+echo guest > "$SV/CurrentProfile/who"; echo main > "$SV/MainProfile/who"
+echo '{"main":1}' > "$SV/MainProfile/lists/favourite.json"
+echo Main > "$SV/KidsMode/entry_profile.txt"
+# the power goes at the last step (themeSwitcher)
+W="$W" source_profile=Guest current_profile="$SV/CurrentProfile" \
+    entry_profile_file="$SV/KidsMode/entry_profile.txt" \
+    source_profile_file="$SV/KidsMode/source_profile.txt" \
+    onion_system_json="$W/sd/system.json" \
+    sh -c ". '$W/fn.sh'; themeSwitcher() { exit 9; }; return_to_entry_profile" 2> /dev/null
+check "cut short: the entry marker is still there" test -f "$SV/KidsMode/entry_profile.txt"
+run_rep Guest
+check "next boot: finished, marker gone" sh -c 'test ! -e "$1/KidsMode/entry_profile.txt" && test "$(cat "$1/CurrentProfile/who")" = main' _ "$SV"
+check "next boot: the entry profile's lists in Roms" grep -q main "$W/sd/Roms/favourite.json"
+# cut between the two moves: no CurrentProfile
+rm -rf "$SV"
+mkdir -p "$SV/MainProfile/lists" "$SV/GuestProfile/lists" "$SV/KidsMode"
+echo main > "$SV/MainProfile/who"; echo guest > "$SV/GuestProfile/who"
+echo Main > "$SV/KidsMode/entry_profile.txt"
+run_rep Guest
+check "no CurrentProfile: the entry profile put in place" test "$(cat "$SV/CurrentProfile/who" 2> /dev/null)" = main
+check "the guest's stays parked" sh -c 'test "$(cat "$1/GuestProfile/who")" = guest && test ! -e "$1/MainProfile"' _ "$SV"
+check "and the marker gone" test ! -e "$SV/KidsMode/entry_profile.txt"
+check "the boot clean-up runs while the marker is there" grep -q '^        entry_profile.txt; do$' "$ROOT/static/build/.tmp_update/runtime.sh"
 end
 
 # Tweaks > System > Volume: the volume without the volume buttons (a

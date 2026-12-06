@@ -1893,12 +1893,17 @@ switch_kids_profile() {
 # $current_profile (Saves/CurrentProfile) so the tests can use a folder.
 return_to_entry_profile() {
     entry="$(sed -n 1p "$entry_profile_file" 2> /dev/null)"
-    rm -f "$entry_profile_file"
     case "$entry" in
         Main | Guest) ;;
-        *) return 0 ;;
+        *)
+            rm -f "$entry_profile_file"
+            return 0
+            ;;
     esac
-    [ "$entry" = "$source_profile" ] && return 0
+    if [ "$entry" = "$source_profile" ]; then
+        rm -f "$entry_profile_file"
+        return 0
+    fi
     rep_saves="${current_profile%/*}"
     rep_sd="${rep_saves%/*}"
     if [ "$entry" = Main ]; then
@@ -1910,24 +1915,39 @@ return_to_entry_profile() {
         rep_park="$rep_saves/MainProfile"
         rep_config=configON.json
     fi
-    if [ ! -d "$rep_in" ] || [ -e "$rep_park" ]; then
+    # The entry marker is removed only at the end: with the power lost on
+    # the way (a flat battery), the clean-up at the next boot (runtime.sh)
+    # finds it and finishes the swap from where it stopped, instead of
+    # leaving the parent in the kid's profile, or with no CurrentProfile
+    # between the two moves (stability review b3).
+    if [ -d "$current_profile" ] && [ -d "$rep_in" ] && [ ! -e "$rep_park" ]; then
+        mkdir -p "$current_profile/lists" "$current_profile/theme"
+        for rep_list in "$rep_sd"/Roms/*.json; do
+            [ -f "$rep_list" ] && cp -f "$rep_list" "$current_profile/lists/"
+        done
+        if [ -f "$onion_system_json" ] && command -v jq > /dev/null 2>&1; then
+            jq -r '.theme // empty' "$onion_system_json" > "$current_profile/theme/currentTheme.tmp" 2> /dev/null &&
+                mv -f "$current_profile/theme/currentTheme.tmp" "$current_profile/theme/currentTheme"
+            rm -f "$current_profile/theme/currentTheme.tmp"
+        fi
+        sync
+        mv "$current_profile" "$rep_park" || return 1
+        if ! mv "$rep_in" "$current_profile"; then
+            mv "$rep_park" "$current_profile"
+            rm -f "$entry_profile_file"
+            log "Left in the $source_profile profile: the $entry profile could not be put back."
+            return 1
+        fi
+    elif [ ! -e "$current_profile" ] && [ -d "$rep_in" ] && [ -d "$rep_park" ]; then
+        # Stopped between the two moves
+        mv "$rep_in" "$current_profile" || return 1
+        log "The $entry profile put back after an interrupted swap."
+    elif [ -d "$current_profile" ] && [ ! -e "$rep_in" ] && [ -d "$rep_park" ]; then
+        # Stopped after the swap: the rest below
+        log "The swap to the $entry profile was done: finishing it."
+    else
+        rm -f "$entry_profile_file"
         log "Left in the $source_profile profile: the $entry profile was not where expected."
-        return 1
-    fi
-    mkdir -p "$current_profile/lists" "$current_profile/theme"
-    for rep_list in "$rep_sd"/Roms/*.json; do
-        [ -f "$rep_list" ] && cp -f "$rep_list" "$current_profile/lists/"
-    done
-    if [ -f "$onion_system_json" ] && command -v jq > /dev/null 2>&1; then
-        jq -r '.theme // empty' "$onion_system_json" > "$current_profile/theme/currentTheme.tmp" 2> /dev/null &&
-            mv -f "$current_profile/theme/currentTheme.tmp" "$current_profile/theme/currentTheme"
-        rm -f "$current_profile/theme/currentTheme.tmp"
-    fi
-    sync
-    mv "$current_profile" "$rep_park" || return 1
-    if ! mv "$rep_in" "$current_profile"; then
-        mv "$rep_park" "$current_profile"
-        log "Left in the $source_profile profile: the $entry profile could not be put back."
         return 1
     fi
     printf '%s\n' "$entry" > "$source_profile_file"
@@ -1945,6 +1965,7 @@ return_to_entry_profile() {
     [ -f "$rep_sd/App/Guest_Mode/data/$rep_config" ] &&
         cp -f "$rep_sd/App/Guest_Mode/data/$rep_config" "$rep_sd/App/Guest_Mode/config.json"
     command -v themeSwitcher > /dev/null 2>&1 && themeSwitcher --reapply_icons
+    rm -f "$entry_profile_file"
     sync
     log "Back to the $entry profile Kids Mode was started from."
 }
