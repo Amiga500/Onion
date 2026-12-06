@@ -1,7 +1,7 @@
 # Open MainUI, prebuilt (test builds only)
 
 `MainUI` here is a binary given by robcodedev before its source is on
-GitHub: **Open MainUI 1.2.0 rc5** (the source in `third-party/open-mainui`
+GitHub: **Open MainUI 1.2.0 rc6** (the source in `third-party/open-mainui`
 is 1.1.1). robcodedev, 1/12/2026: "if it works on your device you may use
 it in public test/beta".
 
@@ -37,5 +37,9 @@ rc5 (4/12/2026, md5 2fb5b6b2...): the Settings rows in another order
 (robcodedev). Its strings are the same as rc4's (no new texts, keys or
 files). robcodedev allows it in the test/beta builds (Amiga500,
 4/12/2026).
+
+rc6 (6/12/2026, md5 b5210c29...): reads "order" in an Emu config.json,
+to put consoles in the order the user chooses (robcodedev: "Have not
+really tested it"). Its strings are the same as rc5's but one.
 
 Remove this folder to build Open MainUI from source again.
