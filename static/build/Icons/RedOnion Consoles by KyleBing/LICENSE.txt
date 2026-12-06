@@ -1,0 +1,13 @@
+RedOnion Consoles icon pack (preview build)
+
+Console pictures: "Retro game console icons" by KyleBing
+https://github.com/KyleBing/retro-game-console-icons
+Licensed under CC BY 4.0: https://creativecommons.org/licenses/by/4.0/
+
+Changes made for RedOnion: the pictures are trimmed, scaled down and placed
+on 120 x 130 transparent canvases where the Default icon pack draws each
+console, under the Default pack's file names. Expert keeps its own icons.
+_default.png (used for consoles without a picture) was made for RedOnion
+in the same style.
+pico.png: made from RedOnion's console picture (res/consoles/pico.png), whose
+PICO-8 logo is redrawn with the PICO-8 palette and an empty centre.

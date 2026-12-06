@@ -4228,6 +4228,23 @@ check "no note of All games writes the button in its text" sh -c "! grep -qF '\\
 check "the note dialog draws A's button alone" grep -q 'if (!_dialog_a_only)' "$ROOT/src/common/theme/render/dialog.h"
 end
 
+begin icon_pack_redonion_consoles
+# KyleBing's console pictures as an icon pack for the Games grid (Tweaks >
+# Icons > Apply icon pack), in the build: each picture under a Default
+# pack name (else it is never applied), 120x130 as Default's, CC BY 4.0
+# credited in the folder.
+PACK="$ROOT/static/build/Icons/RedOnion Consoles by KyleBing"
+DEF="$ROOT/static/build/Icons/Default"
+check "the pack is there" test -d "$PACK"
+check "its licence names KyleBing and CC BY 4.0" sh -c 'grep -q KyleBing "$1/LICENSE.txt" && grep -q "CC BY 4.0" "$1/LICENSE.txt"' _ "$PACK"
+for f in "$PACK"/*.png; do
+    n=${f##*/}
+    case "$n" in saturn.png) continue ;; esac  # Default has none: Saturn gets one
+    check "$n: a Default icon name" test -f "$DEF/$n"
+done
+check "about 55 pictures" test "$(ls "$PACK"/*.png | wc -l)" -ge 50
+end
+
 begin search_entry_keeps_the_users_keys
 # Search's console entry (Emu/SEARCH/config.json) is copied again at each
 # update (its install.sh) and after an icon is applied (apply_icons.h):
