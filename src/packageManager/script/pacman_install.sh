@@ -24,16 +24,43 @@ set_json_value() {
     sed -i "s,\"$key\"\s*:\s*\".*\",\"$key\": \"$value\"," "$file"
 }
 
+# "hide" and "order" (Tweaks > Home screen > Manage consoles) are a number
+# or true/false, not a string: the JSON text of the first one, or nothing.
+# "hidebios" is another key.
+get_json_number() {
+    sed -nr "s/.*\"$1\"[[:space:]]*:[[:space:]]*(-?[0-9]+|true|false).*/\1/p" | head -n 1
+}
+
+# Put a number or true/false back: in place of the package's value, or
+# added after the opening brace when the package's config.json has none.
+set_json_number() {
+    key="$1"
+    value="$2"
+    file="$3"
+    if grep -q "\"$key\"[[:space:]]*:" "$file"; then
+        sed -i -r "s/\"$key\"[[:space:]]*:[[:space:]]*(-?[0-9]+|true|false)/\"$key\": $value/" "$file"
+    else
+        awk -v k="$key" -v v="$value" '!done && /\{/ { sub(/\{/, "{\"" k "\": " v ","); done = 1 } { print }' \
+            "$file" > "$file.tmp" && [ -s "$file.tmp" ] && mv -f "$file.tmp" "$file"
+        rm -f "$file.tmp"
+    fi
+}
+
 cd "$datadir"
 
 config=$(find "./$package" -name config.json -print | head -n 1)
 config="/mnt/SDCARD/$(echo "$config" | sed "s:./$package::g")"
 preserved_label=""
 preserved_imgpath=""
+preserved_hide=""
+preserved_order=""
 
 if [ -f "$config" ]; then
     preserved_label=$(cat "$config" | get_json_value label)
     preserved_imgpath=$(cat "$config" | get_json_value imgpath)
+    # A console hidden or moved in Manage consoles stays so after an update
+    preserved_hide=$(get_json_number hide < "$config")
+    preserved_order=$(get_json_number order < "$config")
 fi
 
 for FILE in ./"$package"/*; do
@@ -46,6 +73,12 @@ if [ -f "$config" ]; then
     fi
     if [ -n "$preserved_imgpath" ]; then
         set_json_value imgpath "$preserved_imgpath" "$config"
+    fi
+    if [ -n "$preserved_hide" ]; then
+        set_json_number hide "$preserved_hide" "$config"
+    fi
+    if [ -n "$preserved_order" ]; then
+        set_json_number order "$preserved_order" "$config"
     fi
 fi
 

@@ -4228,6 +4228,38 @@ check "no note of All games writes the button in its text" sh -c "! grep -qF '\\
 check "the note dialog draws A's button alone" grep -q 'if (!_dialog_a_only)' "$ROOT/src/common/theme/render/dialog.h"
 end
 
+begin pacman_install_keeps_hide_and_order
+# Manage consoles (Tweaks) writes "hide" and "order" in a console's
+# config.json; an update reinstalls every package with cp -rf and kept only
+# the name and the image folder: a hidden console came back after each OTA.
+PACMAN="$ROOT/src/packageManager/script/pacman_install.sh"
+eval "$(extract_fn "$PACMAN" get_json_number)"
+eval "$(extract_fn "$PACMAN" set_json_number)"
+printf '{\n  "label": "SNES",\n  "hidebios": 1,\n  "hide" : 1,\n  "order": 30\n}\n' > "$TMP/user.json"
+check "hide read, not hidebios" test "$(get_json_number hide < "$TMP/user.json")" = 1
+check "order read" test "$(get_json_number order < "$TMP/user.json")" = 30
+printf '{\n  "label": "SNES"\n}\n' > "$TMP/none.json"
+check "nothing read when the key is missing" test -z "$(get_json_number hide < "$TMP/none.json")"
+printf '{\n  "hide": true\n}\n' > "$TMP/b.json"
+check "true read as true" test "$(get_json_number hide < "$TMP/b.json")" = true
+# into a package's config.json without the keys
+printf '{\n"label":"SNES",\n"hidebios": 0,\n"rompath":"../../Roms/SFC"\n}\n' > "$TMP/config.json"
+set_json_number hide 1 "$TMP/config.json"
+set_json_number order 30 "$TMP/config.json"
+check "added: hide" sh -c 'jq -e ".hide == 1" "$1" > /dev/null' _ "$TMP/config.json"
+check "added: order" sh -c 'jq -e ".order == 30" "$1" > /dev/null' _ "$TMP/config.json"
+check "the rest kept (hidebios, rompath)" sh -c 'jq -e ".hidebios == 0 and .rompath == \"../../Roms/SFC\" and .label == \"SNES\"" "$1" > /dev/null' _ "$TMP/config.json"
+# into one that has them
+printf '{\n"label":"SNES",\n"hide": 0,\n"order": 5\n}\n' > "$TMP/config.json"
+set_json_number hide 1 "$TMP/config.json"
+set_json_number order 30 "$TMP/config.json"
+check "replaced: hide and order" sh -c 'jq -e ".hide == 1 and .order == 30" "$1" > /dev/null' _ "$TMP/config.json"
+check "no tmp file left" test ! -e "$TMP/config.json.tmp"
+fn=$(cat "$PACMAN")
+check "the update reads them from the user's file" sh -c 'printf "%s\n" "$1" | grep -q "preserved_hide=\$(get_json_number hide < \"\$config\")"' _ "$fn"
+check "and puts them back after the copy" sh -c 'awk "/cp -rf \"\\\$FILE\"/{a=NR} /set_json_number hide \"\\\$preserved_hide\"/{b=NR} /set_json_number order \"\\\$preserved_order\"/{c=NR} END{exit !(a && b > a && c > a)}" "$1"' _ "$PACMAN"
+end
+
 begin pacman_install_keeps_a_label_with_sed_characters
 # An update reinstalls each package, then puts the user's console name and
 # image folder back with sed: an "&" in the name became the text sed had
