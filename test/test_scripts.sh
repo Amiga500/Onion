@@ -6551,6 +6551,16 @@ check "the pill's text in its fixed colour" sh -c 'printf "%s\n" "$1" | grep -q 
 check "the pill placed left of the theme's battery" sh -c 'printf "%s\n" "$1" | grep -q "right = kids_pill_right("' _ "$fn"
 end
 
+begin kids_mode_huge_covers_left_out
+# A 4000x3000 PNG cover took kidui to 81 MB on a Mini Plus (stability
+# review b3): every cover goes through the size check (artwork_size.h).
+fn=$(sed -n '/^static SDL_Surface \*loadArtworkImage(const char \*path)/,/^}/p' "$ROOT/src/kidsMode/videoui.c")
+check "the loader reads the PNG size first" sh -c 'printf "%s\n" "$1" | grep -q "artwork_size_ok(head, n, &w, &h)"' _ "$fn"
+fn=$(sed -n '/^static SDL_Surface \*prepareArtwork(int index)/,/^}/p' "$ROOT/src/kidsMode/videoui.c")
+check "covers opened through the size check" sh -c 'printf "%s\n" "$1" | grep -q "loadArtworkImage(imgpath)"' _ "$fn"
+check "no cover opened without it" sh -c '! printf "%s\n" "$1" | grep -q "IMG_Load("' _ "$fn"
+end
+
 begin kids_mode_keymon_behaviour_only_while_armed
 check "Kids Mode known by its /tmp flag" grep -q 'return temp_flag_get("kidsmode");' "$KEYMON_C"
 fn=$(sed -n '/^void suspend_exec(int timeout)/,/^}/p' "$KEYMON_C")

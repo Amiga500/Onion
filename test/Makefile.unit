@@ -63,6 +63,8 @@ TESTS += test_kids_duration
 TESTS += test_kids_prefetch
 # Kids Mode: the parent menu's timer pill readable with any theme
 TESTS += test_kids_pill
+# Kids Mode: covers too large to open left out
+TESTS += test_kids_cover_size
 
 BINARIES := $(addprefix $(BUILD_DIR)/, $(TESTS))
 
@@ -1024,6 +1026,14 @@ test_kids_pill: $(BUILD_DIR)/test_kids_pill
 $(BUILD_DIR)/test_kids_pill: test_kids_pill.c onion_test.h ../src/kidsMode/header_pill.h
 	@mkdir -p $(BUILD_DIR)
 	$(CC) $(CFLAGS) -o $@ test_kids_pill.c $(LDFLAGS) -lm
+
+test_kids_cover_size: $(BUILD_DIR)/test_kids_cover_size
+	@echo ""
+	@$(BUILD_DIR)/test_kids_cover_size
+
+$(BUILD_DIR)/test_kids_cover_size: test_kids_cover_size.c onion_test.h ../src/kidsMode/artwork_size.h
+	@mkdir -p $(BUILD_DIR)
+	$(CC) $(CFLAGS) -o $@ test_kids_cover_size.c $(LDFLAGS)
 
 test_kids_prefetch: $(BUILD_DIR)/test_kids_prefetch
 	@echo ""

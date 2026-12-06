@@ -72,6 +72,7 @@
 
 #include "artwork_prefetch.h"
 #include "artwork_scaler.h"
+#include "artwork_size.h"
 #include "duration_probe.h"
 
 #include "components/JsonGameEntry.h"
@@ -2481,6 +2482,26 @@ static void drawVideoDurationOnCard(const char *source, int right_x,
 
 // The picture of games[index], from the artwork cache or prepared (and
 // cached): the selected one (loadArtwork) or one next to it, while idle.
+// A cover too large to open (artwork_size.h) is not loaded: the card's
+// own picture is drawn instead.
+static SDL_Surface *loadArtworkImage(const char *path)
+{
+    unsigned char head[ARTWORK_HEAD_BYTES];
+    size_t n = 0;
+    FILE *fp = fopen(path, "rb");
+    if (fp != NULL) {
+        n = fread(head, 1, sizeof(head), fp);
+        fclose(fp);
+    }
+    unsigned w, h;
+    if (!artwork_size_ok(head, n, &w, &h)) {
+        fprintf(stderr, "Cover too large (%ux%u, max %u a side): %s\n", w,
+                h, ARTWORK_MAX_SIDE, path);
+        return NULL;
+    }
+    return IMG_Load(path);
+}
+
 static SDL_Surface *prepareArtwork(int index)
 {
     SDL_Surface *prepared = NULL;
@@ -2507,13 +2528,13 @@ static SDL_Surface *prepareArtwork(int index)
                                  sizeof(thumbnail_path), thumbnail_metadata,
                                  sizeof(thumbnail_metadata)) &&
         videoThumbnailIsCurrent(imgpath, thumbnail_path, thumbnail_metadata);
-    SDL_Surface *raw = IMG_Load(thumbnail_ready ? thumbnail_path : imgpath);
+    SDL_Surface *raw = loadArtworkImage(thumbnail_ready ? thumbnail_path : imgpath);
     if (raw == NULL && thumbnail_ready) {
         // A partially written/corrupt cache must never hide the real poster.
         remove(thumbnail_path);
         remove(thumbnail_metadata);
         thumbnail_ready = false;
-        raw = IMG_Load(imgpath);
+        raw = loadArtworkImage(imgpath);
     }
     if (raw == NULL)
         return prepared;
