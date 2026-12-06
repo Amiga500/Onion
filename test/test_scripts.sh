@@ -4311,6 +4311,40 @@ begin installer_keeps_lang_backup
 check "lang_backup not deleted" sh -c "! grep -q 'rm -rf /mnt/SDCARD/miyoo/app/lang_backup' '$ROOT/static/dist/miyoo/app/.tmp_update/install.sh'"
 end
 
+# Migration 00035: the strings hidden labels blanked before 4.6.0 put back
+# from lang_backup, only those, only when blank (themefix_red.md).
+begin migration_restores_blanked_lang_labels
+MIG35="$ROOT/static/build/.tmp_update/script/migration/00035_restore_lang_labels.sh"
+L="$TMP/l35/lang"; B="$TMP/l35/lang_backup"
+mkdir -p "$L" "$B"
+printf '{"lang":"English","0":" ","2":"Juegos","15":" ","88":" ","200":" ","999":"Mine"}\n' > "$L/en.lang"
+printf '{"lang":"English","0":"Expert","2":"Games","15":"Settings","88":" ","200":"Kept?","999":"Old"}\n' > "$B/en.lang"
+printf '{"lang":"Mine","15":" "}\n' > "$L/my.lang"
+printf '{"lang":"Clean","15":"Settings"}\n' > "$L/clean.lang"
+printf '{"lang":"Clean","15":"Settings"}\n' > "$B/clean.lang"
+printf '{"lang":' > "$L/bad.lang"; printf '{"15":"Settings"}\n' > "$B/bad.lang"
+cp "$L/my.lang" "$TMP/l35/my.before"; cp "$L/clean.lang" "$TMP/l35/clean.before"
+touch -d '2000-01-01 00:00:00' "$L/clean.lang"
+LANG_DIR="$L" LANG_BACKUP="$B" JQ=jq sh "$MIG35"; rc=$?
+check "runs to the end" test $rc -eq 0
+jq35() { jq -e "$@" > /dev/null; }
+check "blanked tab and footer strings back" jq35 '."0" == "Expert" and ."15" == "Settings"' "$L/en.lang"
+check "a string blank in the copy too stays blank" jq35 '."88" == " "' "$L/en.lang"
+check "a translation the user changed is kept" jq35 '."2" == "Juegos"' "$L/en.lang"
+check "another blank string is not one of the 14: left" jq35 '."200" == " "' "$L/en.lang"
+check "custom ids kept" jq35 '."999" == "Mine" and .lang == "English"' "$L/en.lang"
+check "a language with no copy left as it is" cmp -s "$L/my.lang" "$TMP/l35/my.before"
+check "nothing to put back: not written" sh -c "cmp -s '$L/clean.lang' '$TMP/l35/clean.before' && [ -z \"\$(find '$L/clean.lang' -newer '$MIG35')\" ]"
+check "a broken file left as it is" test "$(cat "$L/bad.lang")" = '{"lang":'
+check "lang_backup kept" test -f "$B/en.lang"
+check "no temporary file left" sh -c "! ls '$L'/*.tmp 2> /dev/null | grep -q ."
+cp "$L/en.lang" "$TMP/l35/en.after"
+LANG_DIR="$L" LANG_BACKUP="$B" JQ=jq sh "$MIG35"
+check "a second run changes nothing" cmp -s "$L/en.lang" "$TMP/l35/en.after"
+LANG_DIR="$L" LANG_BACKUP="$TMP/l35/none" JQ=jq sh "$MIG35"; rc=$?
+check "no lang_backup: nothing to do" test $rc -eq 0
+end
+
 # Tweaks > Home screen > Manage consoles (robcodedev's plan, Amiga500
 # 4.6.0-b3): Games and Expert, each console a switch ("hide" in its
 # config.json, manage_consoles.h, tested by test_manage_consoles); All
