@@ -29,6 +29,9 @@ typedef struct {
     char icon_rel[STR_MAX]; // as written in config.json
     bool hidden;
     bool external; // "externalcache": a list made elsewhere (All games, Search)
+    bool has_order; // "order": a number; those with one come first
+    int order;
+    bool missing; // no config.json yet (All games before it is made)
 } ManagedConsole;
 
 static char *_mc_readText(const char *path)
@@ -140,14 +143,23 @@ bool mc_load(ManagedConsole *mc, const char *dir, bool expert)
     mc->hidden = _mc_isHidden(json);
     const cJSON *external = cJSON_GetObjectItemCaseSensitive(json, "externalcache");
     mc->external = cJSON_IsTrue(external) || (cJSON_IsNumber(external) && external->valueint != 0);
+    const cJSON *order = cJSON_GetObjectItemCaseSensitive(json, "order");
+    mc->has_order = cJSON_IsNumber(order);
+    mc->order = mc->has_order ? order->valueint : 0;
     cJSON_Delete(json);
     return true;
 }
 
-// Open MainUI's order: the label without regard to case, then the folder.
+// Open MainUI's order (rc6, robcodedev): the consoles with "order" first,
+// the lower number first; for the same number, and for those without one,
+// the label without regard to case, then the folder.
 static int _mc_compare(const void *a, const void *b)
 {
     const ManagedConsole *x = (const ManagedConsole *)a, *y = (const ManagedConsole *)b;
+    if (x->has_order != y->has_order)
+        return x->has_order ? -1 : 1;
+    if (x->has_order && x->order != y->order)
+        return x->order < y->order ? -1 : 1;
     int n = strcasecmp(x->label, y->label);
     return n ? n : strcmp(x->dir, y->dir);
 }
@@ -209,6 +221,69 @@ bool mc_setHidden(const char *config_path, bool hidden)
     ok = out != NULL && file_atomic_write(config_path, out, strlen(out));
     free(out);
     return ok;
+}
+
+// "order" set in the console's config.json (none: order < 0), the other
+// keys as they were, written as mc_setHidden() does. Nothing written when
+// it is already so.
+bool mc_setOrder(const char *config_path, int order)
+{
+    char *text = _mc_readText(config_path);
+    cJSON *json = text ? cJSON_Parse(text) : NULL;
+    free(text);
+    if (!cJSON_IsObject(json)) {
+        cJSON_Delete(json);
+        return false;
+    }
+    const cJSON *old = cJSON_GetObjectItemCaseSensitive(json, "order");
+    bool same = order < 0 ? old == NULL : (cJSON_IsNumber(old) && old->valueint == order && old->valuedouble == order);
+    if (same) {
+        cJSON_Delete(json);
+        return true;
+    }
+    bool ok = true;
+    if (order < 0)
+        cJSON_DeleteItemFromObjectCaseSensitive(json, "order");
+    else {
+        cJSON *value = cJSON_CreateNumber(order);
+        ok = value != NULL && (old ? cJSON_ReplaceItemInObjectCaseSensitive(json, "order", value)
+                                   : cJSON_AddItemToObject(json, "order", value));
+        if (!ok)
+            cJSON_Delete(value);
+    }
+    char *out = ok ? cJSON_Print(json) : NULL;
+    cJSON_Delete(json);
+    ok = out != NULL && file_atomic_write(config_path, out, strlen(out));
+    free(out);
+    return ok;
+}
+
+// The "order" of the console at position i once the list is numbered.
+static inline int mc_orderAt(int i) { return (i + 1) * 10; }
+
+// The console at from moved to to, the others between one place up or
+// down. Returns the last position to number (mc_orderAt): the farther of
+// the two, or the last console that had an order. Those after it have
+// none and stay in their order by name. -1 when nothing moves.
+int mc_move(ManagedConsole *list, int count, int from, int to)
+{
+    if (list == NULL || from < 0 || from >= count || to < 0 || to >= count || from == to)
+        return -1;
+    int last = from > to ? from : to;
+    for (int i = 0; i < count; i++)
+        if (list[i].has_order && i > last)
+            last = i;
+    ManagedConsole moved = list[from];
+    if (from < to)
+        memmove(&list[from], &list[from + 1], (size_t)(to - from) * sizeof(*list));
+    else
+        memmove(&list[to + 1], &list[to], (size_t)(from - to) * sizeof(*list));
+    list[to] = moved;
+    for (int i = 0; i <= last; i++) {
+        list[i].has_order = true;
+        list[i].order = mc_orderAt(i);
+    }
+    return last;
 }
 
 #endif // TWEAKS_MANAGE_CONSOLES_H__

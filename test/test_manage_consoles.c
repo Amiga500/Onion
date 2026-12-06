@@ -126,6 +126,74 @@ TEST(hide_written_alone)
     cJSON_Delete(j);
 }
 
+/* As Open MainUI rc6: with "order" first, lower first, the same number
+ * by name; then the others by name (robcodedev, 6/12) */
+TEST(order_first_then_names)
+{
+    ManagedConsole l[5];
+    memset(l, 0, sizeof(l));
+    const char *names[] = {"Atari", "gba", "Game Boy", "Arcade", "NES"};
+    for (int i = 0; i < 5; i++) {
+        snprintf(l[i].label, sizeof(l[i].label), "%s", names[i]);
+        snprintf(l[i].dir, sizeof(l[i].dir), "/Emu/%d", i);
+    }
+    l[1].has_order = true; l[1].order = 1;  /* gba */
+    l[2].has_order = true; l[2].order = 5;  /* Game Boy */
+    l[3].has_order = true; l[3].order = 5;  /* Arcade */
+    mc_sort(l, 5);
+    ASSERT_STREQ(l[0].label, "gba");
+    ASSERT_STREQ(l[1].label, "Arcade"); /* 5, before Game Boy by name */
+    ASSERT_STREQ(l[2].label, "Game Boy");
+    ASSERT_STREQ(l[3].label, "Atari");  /* no order, by name */
+    ASSERT_STREQ(l[4].label, "NES");
+}
+
+/* A move numbers the consoles up to the farther place (or the last with an
+ * order); those after keep no order */
+TEST(move_numbers_only_the_top)
+{
+    ManagedConsole l[5];
+    memset(l, 0, sizeof(l));
+    for (int i = 0; i < 5; i++)
+        snprintf(l[i].label, sizeof(l[i].label), "%c", 'A' + i);
+    ASSERT_EQ(mc_move(l, 5, 3, 0), 3); /* D to the top */
+    ASSERT_STREQ(l[0].label, "D");
+    ASSERT_STREQ(l[1].label, "A");
+    ASSERT_STREQ(l[3].label, "C");
+    ASSERT_EQ(l[0].order, 10);
+    ASSERT_EQ(l[3].order, 40);
+    ASSERT_FALSE(l[4].has_order);
+    mc_sort(l, 5); /* as MainUI will list them */
+    ASSERT_STREQ(l[0].label, "D");
+    ASSERT_STREQ(l[4].label, "E");
+
+    ASSERT_EQ(mc_move(l, 5, 0, 1), 3); /* D down one: up to C, last with order */
+    ASSERT_STREQ(l[0].label, "A");
+    ASSERT_STREQ(l[1].label, "D");
+    ASSERT_EQ(l[1].order, 20);
+    ASSERT_EQ(mc_move(l, 5, 2, 2), -1);
+    ASSERT_EQ(mc_move(l, 5, 0, 9), -1);
+}
+
+/* "order" written alone, removed with -1, nothing written when the same */
+TEST(order_written_alone)
+{
+    char path[400];
+    snprintf(path, sizeof(path), "%s/GBA/config.json", root);
+    ASSERT_TRUE(mc_setOrder(path, 30));
+    ManagedConsole mc;
+    char dir[300];
+    snprintf(dir, sizeof(dir), "%s/GBA", root);
+    ASSERT_TRUE(mc_load(&mc, dir, false));
+    ASSERT_TRUE(mc.has_order);
+    ASSERT_EQ(mc.order, 30);
+    ASSERT_STREQ(mc.icon_rel, "gba.png");
+    ASSERT_TRUE(mc_setOrder(path, -1));
+    ASSERT_TRUE(mc_load(&mc, dir, false));
+    ASSERT_FALSE(mc.has_order);
+    ASSERT_TRUE(mc_setOrder(path, -1)); /* already none */
+}
+
 /* A broken config.json is not rewritten */
 TEST(broken_config_left_as_it_is)
 {
@@ -145,6 +213,9 @@ int main(void)
     RUN_TEST(icon_paths);
     RUN_TEST(join_without_the_folder);
     RUN_TEST(hide_written_alone);
+    RUN_TEST(order_first_then_names);
+    RUN_TEST(move_numbers_only_the_top);
+    RUN_TEST(order_written_alone);
     RUN_TEST(broken_config_left_as_it_is);
     teardown();
     TEST_REPORT();

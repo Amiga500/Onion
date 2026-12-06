@@ -4311,6 +4311,7 @@ begin installer_keeps_lang_backup
 check "lang_backup not deleted" sh -c "! grep -q 'rm -rf /mnt/SDCARD/miyoo/app/lang_backup' '$ROOT/static/dist/miyoo/app/.tmp_update/install.sh'"
 end
 
+
 # Migration 00035: the strings hidden labels blanked before 4.6.0 put back
 # from lang_backup, only those, only when blank (themefix_red.md).
 begin migration_restores_blanked_lang_labels
@@ -4344,7 +4345,6 @@ check "a second run changes nothing" cmp -s "$L/en.lang" "$TMP/l35/en.after"
 LANG_DIR="$L" LANG_BACKUP="$TMP/l35/none" JQ=jq sh "$MIG35"; rc=$?
 check "no lang_backup: nothing to do" test $rc -eq 0
 end
-
 # Tweaks > Home screen > Manage consoles (robcodedev's plan, Amiga500
 # 4.6.0-b3): Games and Expert, each console a switch ("hide" in its
 # config.json, manage_consoles.h, tested by test_manage_consoles); All
@@ -4367,6 +4367,14 @@ check "Show all consoles turns the keys on again" sh -c "sed -n '/^static void _
 check "All games left out of Look and feel" sh -c "! sed -n '/^void menu_lookAndFeel/,/^}/p' '$ROOT/src/tweaks/menus.h' | grep -q 'action_setAllGames'"
 check "the lists freed with the others" sh -c "grep -q 'list_free(&_menu_manage_list);' '$ROOT/src/tweaks/appstate.h'"
 check "the unit test is in the suite" grep -q 'test_manage_consoles' "$ROOT/test/Makefile.unit"
+# Moving consoles (Open MainUI rc6's "order", robcodedev's rules 6/12):
+# Games order / Expert order, Left and Right move a console one place,
+# written at once; Default order asks first and keeps All games first.
+check "Games order in Manage consoles" grep -q '.label = "Games order...", .action = menu_orderGames' "$MC"
+check "a move writes order for the places that changed" sh -c "sed -n '/^static void _mc_action_move/,/^}/p' '$MC' | grep -q 'mc_setOrder(_mc_items\[i\].config, mc_orderAt(i))'"
+check "held at the top: nothing read again" sh -c "sed -n '/^static void _mc_action_move/,/^}/p' '$MC' | grep -q 'if (last < 0) { // held at the top or the bottom'"
+check "Default order asks, then turns the keys on" sh -c "sed -n '/^static void _mc_action_defaultOrder/,/^}/p' '$MC' | grep -q '_confirmReset(' && sed -n '/^static void _mc_action_defaultOrder/,/^}/p' '$MC' | grep -q '_notifyResetDone(\"Order\");'"
+check "the order page freed with the others" grep -q 'list_free(&_menu_manage_order);' "$ROOT/src/tweaks/appstate.h"
 end
 
 # Search left out consoles hidden in Manage consoles and searched All games,

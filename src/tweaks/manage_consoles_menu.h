@@ -125,6 +125,7 @@ static void _mc_build(bool expert)
             snprintf(mc->dir, sizeof(mc->dir), "%s", MC_ALL_GAMES_DIR);
             snprintf(mc->config, sizeof(mc->config), "%s/config.json", MC_ALL_GAMES_DIR);
             mc->hidden = true;
+            mc->missing = true;
             _mc_count++;
             mc_sort(_mc_items, _mc_count);
         }
@@ -169,6 +170,144 @@ static void _mc_build(bool expert)
                              "(All games aside: it needs its list).");
 }
 
+// Order: each console a row, its place as the value; Left and Right move it
+// up and down one place (Settings order's way), written at once as "order"
+// in the config.json of the consoles whose place changed (manage_
+// consoles.h). All games before it is made has no file yet: left out.
+static void _mc_order_show(int active)
+{
+    for (int i = 0; i < _mc_count && i < _menu_manage_order.item_count; i++) {
+        ListItem *row = &_menu_manage_order.items[i];
+        snprintf(row->label, STR_MAX, "%s", _mc_items[i].shown);
+        row->value = i;
+    }
+    if (active >= 0 && active < _menu_manage_order.item_count) {
+        _menu_manage_order.active_pos = active;
+        list_scroll(&_menu_manage_order);
+    }
+}
+
+static void _mc_order_value(void *pt, char *out_label)
+{
+    snprintf(out_label, STR_MAX, "%d", ((ListItem *)pt)->value + 1);
+}
+
+static void _mc_order_scan(bool expert)
+{
+    _mc_expert = expert;
+    _mc_count = mc_scan(expert ? MC_RAPP : MC_EMU, expert, _mc_items, MC_MAX);
+}
+
+// The consoles read again, each row with its own name and icon (after a
+// failed write, or Default order).
+static void _mc_order_reload(int active)
+{
+    _mc_order_scan(_mc_expert);
+    for (int i = 0; i < _mc_count && i < _menu_manage_order.item_count; i++) {
+        ListItem *row = &_menu_manage_order.items[i];
+        if (row->icon_ptr != NULL)
+            SDL_FreeSurface((SDL_Surface *)row->icon_ptr);
+        row->icon_ptr = _mc_icon(_mc_items[i].icon);
+    }
+    _mc_order_show(active);
+}
+
+static void _mc_action_move(void *pt)
+{
+    ListItem *item = (ListItem *)pt;
+    int from = item->action_id, to = item->value;
+    if (from < 0 || from >= _mc_count)
+        return;
+    int last = mc_move(_mc_items, _mc_count, from, to);
+    if (last < 0) { // held at the top or the bottom: nothing moves
+        item->value = from;
+        return;
+    }
+    bool failed = false;
+    for (int i = 0; i <= last; i++)
+        if (!mc_setOrder(_mc_items[i].config, mc_orderAt(i)))
+            failed = true;
+    if (failed) {
+        // as they are on the card now
+        _mc_order_reload(from);
+        if (failed)
+            __showInfoDialogButton("Order", "Could not save the change:\nthe SD card could not be written.");
+        return;
+    }
+    // each row's icon goes with its console
+    void *icons[MC_MAX];
+    for (int i = 0; i < _mc_count; i++)
+        icons[i] = _menu_manage_order.items[i].icon_ptr;
+    void *moved = icons[from];
+    if (from < to)
+        memmove(&icons[from], &icons[from + 1], (size_t)(to - from) * sizeof(void *));
+    else
+        memmove(&icons[to + 1], &icons[to], (size_t)(from - to) * sizeof(void *));
+    icons[to] = moved;
+    for (int i = 0; i < _mc_count; i++)
+        _menu_manage_order.items[i].icon_ptr = icons[i];
+    _mc_order_show(to);
+    all_changed = true;
+}
+
+static void _mc_action_defaultOrder(void *pt)
+{
+    (void)pt;
+    if (!_confirmReset("Order", "Consoles back in order\nby name?"))
+        return;
+    bool failed = false;
+    for (int i = 0; i < _mc_count; i++) {
+        // All games first, as when it is made (its template's 20)
+        int order = _mc_isAllGames(&_mc_items[i]) ? 20 : -1;
+        if (!mc_setOrder(_mc_items[i].config, order))
+            failed = true;
+    }
+    _notifyResetDone("Order");
+    _mc_order_reload(0);
+    if (failed)
+        __showInfoDialogButton("Order", "Some consoles could not be saved:\nthe SD card could not be written.");
+}
+
+static void _mc_order_open(bool expert)
+{
+    _mc_order_scan(expert);
+    list_free(&_menu_manage_order);
+    _menu_manage_order = list_createWithTitle(_mc_count + 1, LIST_SMALL, expert ? "Expert order" : "Games order");
+    for (int i = 0; i < _mc_count; i++) {
+        ListItem item = {.item_type = MULTIVALUE,
+                         .value = i,
+                         .value_max = _mc_count - 1,
+                         .value_formatter = _mc_order_value,
+                         .action_id = i,
+                         .action = _mc_action_move,
+                         .icon_ptr = _mc_icon(_mc_items[i].icon)};
+        snprintf(item.label, sizeof(item.label), "%s", _mc_items[i].shown);
+        list_addItemWithInfoNote(&_menu_manage_order, item,
+                                 "Left and right move this console up\n"
+                                 "and down, saved at once. MainUI shows\n"
+                                 "it the next time the page opens.");
+    }
+    list_addItemWithInfoNote(&_menu_manage_order,
+                             (ListItem){.label = "Default order",
+                                        .action = _mc_action_defaultOrder},
+                             "The consoles in order by name again,\n"
+                             "All games first.");
+    menu_stack[++menu_level] = &_menu_manage_order;
+    header_changed = true;
+}
+
+static void menu_orderGames(void *_)
+{
+    (void)_;
+    _mc_order_open(false);
+}
+
+static void menu_orderExpert(void *_)
+{
+    (void)_;
+    _mc_order_open(true);
+}
+
 static void _mc_open(bool expert)
 {
     _mc_build(expert);
@@ -192,16 +331,25 @@ void menu_manageConsoles(void *_)
 {
     (void)_;
     if (!_menu_manage_consoles._created) {
-        _menu_manage_consoles = list_createWithTitle(2, LIST_SMALL, "Manage consoles");
+        _menu_manage_consoles = list_createWithTitle(4, LIST_SMALL, "Manage consoles");
         list_addItemWithInfoNote(&_menu_manage_consoles,
                                  (ListItem){.label = "Games...", .action = menu_manageGames},
                                  "Show or hide the consoles of Games,\n"
                                  "Search and All games included.");
+        list_addItemWithInfoNote(&_menu_manage_consoles,
+                                 (ListItem){.label = "Games order...", .action = menu_orderGames},
+                                 "The order of the consoles in Games:\n"
+                                 "move each one up or down.");
         // Expert only with a system in it (no RApp folder on most cards)
-        if (mc_scan(MC_RAPP, true, _mc_items, MC_MAX) > 0)
+        if (mc_scan(MC_RAPP, true, _mc_items, MC_MAX) > 0) {
             list_addItemWithInfoNote(&_menu_manage_consoles,
                                      (ListItem){.label = "Expert...", .action = menu_manageExpert},
                                      "Show or hide the systems of Expert.");
+            list_addItemWithInfoNote(&_menu_manage_consoles,
+                                     (ListItem){.label = "Expert order...", .action = menu_orderExpert},
+                                     "The order of the systems in Expert:\n"
+                                     "move each one up or down.");
+        }
     }
     menu_stack[++menu_level] = &_menu_manage_consoles;
     header_changed = true;
