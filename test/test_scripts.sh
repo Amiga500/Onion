@@ -4228,6 +4228,20 @@ check "no note of All games writes the button in its text" sh -c "! grep -qF '\\
 check "the note dialog draws A's button alone" grep -q 'if (!_dialog_a_only)' "$ROOT/src/common/theme/render/dialog.h"
 end
 
+begin header_path_in_the_title_colour
+# The earlier levels of the header's path ("Tweaks >") were a fixed grey:
+# foreign on a theme with a strong tint (zazzagone, light green bar, dark
+# green titles). Now the title colour, 65% over the bar (path_colour.h).
+if cc -std=c99 -w -o "$TMP/test_path_colour" "$ROOT/test/test_path_colour.c" 2> /dev/null; then
+    check "test_path_colour passes" sh -c '"$1" > /dev/null' _ "$TMP/test_path_colour"
+else
+    check "test_path_colour builds (path_colour.h)" false
+fi
+fn=$(sed -n '/^static int _header_pathPiece(/,/^}/p' "$ROOT/src/common/theme/render/header.h")
+check "the path takes the title colour over the bar" sh -c 'printf "%s\n" "$1" | grep -q "header_pathChannel(t.r, b.r)"' _ "$fn"
+check "no fixed grey left" sh -c '! printf "%s\n" "$1" | grep -q "{100, 100, 106}"' _ "$fn"
+end
+
 begin icon_pack_redonion_consoles
 # KyleBing's console pictures as an icon pack for the Games grid (Tweaks >
 # Icons > Apply icon pack), in the build: each picture under a Default

@@ -6,6 +6,7 @@
 #include "theme/resources.h"
 #include "utils/surfaceSetAlpha.h"
 
+#include "./path_colour.h"
 #include "./title_edge.h"
 #include "./unified.h"
 
@@ -522,10 +523,11 @@ static int _header_pathWidth(const char *const *levels, int count, int from)
 
 static int _header_pathPiece(SDL_Surface *screen, const char *text, int x, int baseline)
 {
-    // the earlier levels: grey, darker on a light bar
+    // the earlier levels: the title's colour, softened (path_colour.h)
     _header_titlebarHasArt();
-    SDL_Color grey = ui_luma(_header_bar_mean) > 150 ? (SDL_Color){100, 100, 106}
-                                                     : (SDL_Color){163, 163, 168};
+    SDL_Color t = theme()->title.color, b = _header_bar_mean;
+    SDL_Color grey = {header_pathChannel(t.r, b.r), header_pathChannel(t.g, b.g),
+                      header_pathChannel(t.b, b.b)};
     char shown[STR_MAX];
     SDL_Surface *piece = TTF_RenderUTF8_Blended(_header_path_font, ui_pageTitle(text, shown, sizeof(shown)), grey);
     if (piece == NULL)
