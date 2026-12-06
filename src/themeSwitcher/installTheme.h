@@ -206,11 +206,6 @@ void installTheme(char *theme_path, bool apply_icons)
     file_put_sync(fp, ACTIVE_THEME, "%s", theme_path);
     theme_markApplied(theme_path, THEME_MARKER_SN_FILE, THEME_MARKER_DIR);
 
-    Theme_s with_overrides = theme_loadFromPath(theme_path, true);
-
-    lang_removeIconLabels(with_overrides.hideLabels.icons,
-                          with_overrides.hideLabels.hints);
-
     installNonDynamicElement(settings.theme, "bg-io-testing");
     installNonDynamicElement(settings.theme, "ic-MENU+A");
     installNonDynamicElement(settings.theme, "progress-dot");

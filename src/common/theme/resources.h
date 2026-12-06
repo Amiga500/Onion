@@ -492,16 +492,6 @@ void resources_free()
         Mix_FreeMusic(resources.bgm);
 #endif
 
-    if (_theme_overrides_changed) {
-        bool hide_labels_icons = resources.theme_back.hideLabels.icons,
-             hide_labels_hints = resources.theme_back.hideLabels.hints;
-        theme_getOverride("hideLabels", "icons", &hide_labels_icons,
-                          cJSON_True);
-        theme_getOverride("hideLabels", "hints", &hide_labels_hints,
-                          cJSON_True);
-        lang_removeIconLabels(hide_labels_icons, hide_labels_hints);
-    }
-
     theme_saveOverrides();
     theme_freeOverrides();
 }

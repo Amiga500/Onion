@@ -13,7 +13,6 @@
 #define LANG_DEFAULT "en.lang"
 #define LANG_DIR "/mnt/SDCARD/miyoo/app/lang"
 #define LANG_DIR_FALLBACK "/customer/app/lang"
-#define LANG_DIR_BACKUP "/mnt/SDCARD/miyoo/app/lang_backup"
 
 #define LANG_FALLBACK_SELECT "SELECT"
 #define LANG_FALLBACK_BACK "BACK"
@@ -70,82 +69,17 @@ typedef enum {
     LANG_DELETE_UC = 304
 } lang_hash;
 
-void lang_removeIconLabels(bool remove_icon_labels, bool remove_hints)
-{
-    DIR *dp;
-    struct dirent *ep;
+// Hidden labels (a theme's or Tweaks' "hideLabels") are no longer made by
+// blanking the strings of every .lang file: the same strings are the page
+// titles in Open MainUI, which hid them too (NanoSwitch, robcodedev's
+// themefix_red.md). Open MainUI and RedOnion's apps read "hideLabels" from
+// the theme and its overrides. Files blanked before are repaired once by
+// migration 00035.
 
-    if ((dp = opendir(LANG_DIR)) == NULL)
-        return;
-
-    if (!remove_icon_labels || !remove_hints) {
-        // restore original lang files
-        if (exists(LANG_DIR_BACKUP)) {
-            system("mv -f " LANG_DIR_BACKUP "/* " LANG_DIR "");
-            remove(LANG_DIR_BACKUP);
-        }
-    }
-
-    if (!remove_icon_labels && !remove_hints) {
-        closedir(dp);
-        return;
-    }
-
-    // backup lang files
-    if (!exists(LANG_DIR_BACKUP))
-        system("cp -R " LANG_DIR " " LANG_DIR_BACKUP "");
-
-    while ((ep = readdir(dp))) {
-        if (ep->d_type != DT_REG)
-            continue; // skip non-regular files and folders
-        if (strcmp("lang", file_getExtension(ep->d_name)) != 0)
-            continue; // skip files not having the `.lang` extension
-
-        char file_path[STR_MAX * 2];
-        snprintf(file_path, STR_MAX * 2 - 1, LANG_DIR "/%s", ep->d_name);
-
-        char *json_data = file_read(file_path);
-        cJSON *root = cJSON_Parse(json_data);
-        free(json_data);
-
-        if (!root)
-            continue;
-
-        printf_debug("Lang: %s (%s)\n",
-                     cJSON_GetStringValue(cJSON_GetObjectItem(root, "lang")),
-                     ep->d_name);
-
-        if (remove_icon_labels) {
-            json_setString(root, "0", " ");   // Expert
-            json_setString(root, "1", " ");   // Favorites
-            json_setString(root, "2", " ");   // Games
-            json_setString(root, "15", " ");  // Settings
-            json_setString(root, "18", " ");  // Recents
-            json_setString(root, "107", " "); // Apps
-        }
-
-        if (remove_hints) {
-            json_setString(root, "45", " ");  // CANCEL
-            json_setString(root, "46", " ");  // OK
-            json_setString(root, "88", " ");  // SELECT
-            json_setString(root, "89", " ");  // BACK
-            json_setString(root, "111", " "); // EXIT
-            json_setString(root, "112", " "); // SAVE AND EXIT
-            json_setString(root, "300", " "); // NEXT
-            json_setString(root, "304", " "); // DELETE (GameSwitcher Load)
-        }
-
-        json_save(root, file_path);
-        cJSON_Delete(root);
-    }
-    closedir(dp);
-}
-
+// lang_backup is not read: it held the strings before they were blanked,
+// and is no longer kept up to date (an update brings new lang files only).
 bool lang_getFilePath(const char *lang_name, char *lang_path)
 {
-    sprintf(lang_path, LANG_DIR_BACKUP "/%s", lang_name);
-    if (exists(lang_path))
-        return true;
     sprintf(lang_path, LANG_DIR "/%s", lang_name);
     if (exists(lang_path))
         return true;

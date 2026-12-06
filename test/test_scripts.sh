@@ -4293,6 +4293,18 @@ check "no empty lines under Applying tool" grep -q 'msg_apply\[\] = "Applying to
 check "the first frame as tall as the others" sh -c "grep -q '_toolDialog(tool_name, msg_apply, true); // its box' '$ROOT/src/tweaks/tools.h' && grep -q '_toolDialog(\"All games\", busy, true); // its box' '$ROOT/src/tweaks/all_games_menu.h'"
 end
 
+# Hidden labels blanked the strings of every .lang file (Expert, Games,
+# Settings..., the footer's OK, BACK...); Open MainUI uses the same strings
+# for page titles, which went too (NanoSwitch). Open MainUI and our apps
+# read "hideLabels" from the theme: no language file is changed any more
+# (robcodedev's themefix_red.md, 6/12).
+begin hidden_labels_leave_languages_alone
+check "no strings blanked anywhere" sh -c "! grep -rn 'lang_removeIconLabels' '$ROOT/src'"
+check "ThemeSwitcher applies a theme without it" sh -c "! grep -q 'json_setString(root, \"15\", \" \")' '$ROOT/src/common/system/lang.h'"
+check "our apps read lang/, not the old lang_backup" sh -c "! grep -q 'lang_backup' '$ROOT/src/common/system/lang.h' || ! sed -n '/^bool lang_getFilePath/,/^}/p' '$ROOT/src/common/system/lang.h' | grep -q BACKUP"
+check "the footer still hides its hints from the theme" grep -q 'if (!theme()->hideLabels.hints) {' "$ROOT/src/common/theme/render/footer.h"
+end
+
 # Tweaks > Home screen > Manage consoles (robcodedev's plan, Amiga500
 # 4.6.0-b3): Games and Expert, each console a switch ("hide" in its
 # config.json, manage_consoles.h, tested by test_manage_consoles); All
