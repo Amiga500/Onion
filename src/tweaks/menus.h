@@ -723,17 +723,18 @@ void menu_lookAndFeel(void *_)
                                  (ListItem){
                                      .label = "Accent color",
                                      .item_type = MULTIVALUE,
-                                     // Silky RedOnion only: greyed out
-                                     // with another theme
-                                     .disabled = !accent_themeIsSilky(),
+                                     // every theme: with another than
+                                     // Silky RedOnion only the RedOnion
+                                     // apps take it (zazzagone)
                                      .value_max = ACCENT_COUNT - 1,
                                      .value_labels = {"Red", "Coral", "Orange", "Brown", "Gold", "Olive", "Green", "Teal", "Cyan", "Blue", "Navy", "Purple", "Fuchsia", "Pink", "Graphite"},
                                      .value = accent_listPosition(accent_color),
                                      .action = action_setAccentColor},
                                  "The color of the selection, buttons\n"
                                  "and menu icons, in the menus and the\n"
-                                 "RedOnion apps. Silky RedOnion only:\n"
-                                 "other themes keep their own colors.");
+                                 "RedOnion apps. Other themes keep\n"
+                                 "their own: only the RedOnion apps\n"
+                                 "(Search, Activity...) take it.");
         int theme_style = 0;
         config_get("display/themeStyle", CONFIG_INT, &theme_style);
         list_addItemWithInfoNote(&_menu_user_interface,
