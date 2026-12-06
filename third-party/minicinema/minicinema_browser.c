@@ -312,8 +312,6 @@ static int actions_open,actions_selection,sort_open,sort_selection;
 static int restart_confirm,delete_confirm,delete_notice;
 static int selected_video(void){return nitems && !items[cursor].is_dir;}
 static int actions_count(void){return selected_video()?3:nitems?2:1;}
-static int preview_index=-1;
-static int preview_ready=-1;
 static int previews_enabled=1;
 /* Settings: -1 root; 0 playback, 1 controls, 2 audio, 3 subtitles,
  * 4 browser, 5 power & battery; Help is a root-only action. */
@@ -437,7 +435,7 @@ static int scan_dir(void){
     const char *dirpath=picker_open?picker_dir:cwd;
     int fd=open_sd_directory(dirpath), r;
     char buf[4096];
-    nitems=cursor=scrollpos=0;omitted=0;preview_index=-1;preview_ready=-1;
+    nitems=cursor=scrollpos=0;omitted=0;
     if(fd<0){scan_error("open directory",fd,dirpath);return -1;}
     while((r=(int)call3(SYS_getdents64,fd,(long)buf,sizeof(buf)))>0){
         int p=0;
@@ -755,7 +753,6 @@ static void save_int_setting(const char *key,int value){
 static void toggle_browser_previews(void){
     previews_enabled=!previews_enabled;
     save_int_setting("browser_previews",previews_enabled);
-    preview_ready=-1;
 }
 
 /* Browser owns sorting; the playlist follows the displayed video order. */
@@ -926,44 +923,6 @@ static int picker_navigate(int action){
         }
     }
     return 0;
-}
-static char preview_path[PATH_CAP];
-static void preview_load(void){
-    int fd;
-    long n;
-    unsigned got=0;
-    char base[NAME_MAXLEN+1];
-    const char *name;
-    usize cut;
-    if(preview_index==(int)cursor && preview_ready!=-1)return;
-    preview_index=(int)cursor;
-    preview_ready=0;
-    if(cursor>=nitems || items[cursor].is_dir)return;
-    name=items[cursor].name;
-    cut=str_len(name);
-    while(cut && name[cut-1]!='.')--cut;
-    if(!cut)return;
-    cut--;
-    if(cut+5>sizeof(base))return;
-    for(usize i=0;i<cut;i++)base[i]=name[i];
-    base[cut]=0;
-    if(append_path(preview_path,sizeof(preview_path),cwd,"Imgs")<0)return;
-    if(append_path(filepath,sizeof(filepath),preview_path,base)<0)return;
-    /* append .png without ever truncating a long path */
-    usize len=str_len(filepath);
-    if(len+5>sizeof(filepath))return;
-    filepath[len++]='.';filepath[len++]='p';filepath[len++]='n';filepath[len++]='g';filepath[len]=0;
-    fd=open_ro(filepath);
-    if(fd<0)return;
-    for(;;){
-        if(got==MC_PNG_MAX_FILE){got=0;n=-1;break;}
-        n=call3(SYS_read,fd,(long)(mc_png_file+got),MC_PNG_MAX_FILE-got);
-        if(n<=0)break;
-        got+=(unsigned)n;
-    }
-    call1(SYS_close,fd);
-    if(n<0 || !got)return;
-    if(mc_png_decode(mc_png_file,got)==0)preview_ready=1;
 }
 /* 32-bit framebuffer only: both original Mini and Mini Plus report it. */
 static void load_controls_help(void){
@@ -1155,27 +1114,99 @@ static void draw_icon(int x,int y){
         }
     }
 }
-static void preview_draw(int px,int py,int pw,int ph){
+/* Keep only display-sized, preblended pixels; the PNG decoder scratch buffers
+ * are shared with Controls Help and may be overwritten at any time. */
+#define PREVIEW_CACHE_COUNT 20
+#define PREVIEW_WIDTH 186
+#define PREVIEW_HEIGHT 237
+#define PREVIEW_PANEL_W (PREVIEW_WIDTH+22)
+#define PREVIEW_PANEL_H (PREVIEW_HEIGHT+67)
+struct preview_entry {
+    char path[PATH_CAP];
+    unsigned width,height; /* Zero dimensions cache missing/unsupported previews. */
+    u32 pixels[PREVIEW_WIDTH*PREVIEW_HEIGHT];
+};
+static struct preview_entry preview_cache[PREVIEW_CACHE_COUNT];
+/* Only move slot numbers, never the large pixel buffers. MRU first. */
+static unsigned preview_order[PREVIEW_CACHE_COUNT],preview_count;
+static struct preview_entry *preview_lookup(const char *path,int *hit){
+    unsigned pos=0,slot;
+    for(;pos<preview_count;pos++){
+        slot=preview_order[pos];
+        if(str_equal(preview_cache[slot].path,path))break;
+    }
+    *hit=pos<preview_count;
+    if(*hit)slot=preview_order[pos];
+    else{
+        if(preview_count<PREVIEW_CACHE_COUNT){slot=preview_count++;}
+        else{pos=PREVIEW_CACHE_COUNT-1;slot=preview_order[pos];}
+        str_copy(preview_cache[slot].path,PATH_CAP,path);
+        preview_cache[slot].width=preview_cache[slot].height=0;
+    }
+    while(pos){preview_order[pos]=preview_order[pos-1];--pos;}
+    preview_order[0]=slot;
+    return &preview_cache[slot];
+}
+static struct preview_entry *preview_load(u32 panel){
+    int fd,hit;
+    long n;
+    unsigned got=0;
+    char base[NAME_MAXLEN+1],dir[PATH_CAP],path[PATH_CAP];
+    const char *name;
+    usize cut,len;
+    if(cursor>=nitems || items[cursor].is_dir)return 0;
+    name=items[cursor].name;
+    cut=str_len(name);
+    while(cut && name[cut-1]!='.')--cut;
+    if(!cut)return 0;
+    cut--;
+    if(cut+5>sizeof(base))return 0;
+    for(usize i=0;i<cut;i++)base[i]=name[i];
+    base[cut]=0;
+    if(append_path(dir,sizeof(dir),cwd,"Imgs")<0 ||
+       append_path(path,sizeof(path),dir,base)<0)return 0;
+    len=str_len(path);
+    if(len+5>sizeof(path))return 0;
+    path[len++]='.';path[len++]='p';path[len++]='n';path[len++]='g';path[len]=0;
+    struct preview_entry *entry=preview_lookup(path,&hit);
+    if(hit)return entry;
+    fd=open_ro(path);
+    if(fd<0)return entry;
+    for(;;){
+        if(got==MC_PNG_MAX_FILE){got=0;n=-1;break;}
+        n=call3(SYS_read,fd,(long)(mc_png_file+got),MC_PNG_MAX_FILE-got);
+        if(n<=0)break;
+        got+=(unsigned)n;
+    }
+    call1(SYS_close,fd);
+    if(n<0 || !got || mc_png_decode(mc_png_file,got)!=0)return entry;
+    unsigned iw=mc_png.width,ih=mc_png.height;
+    unsigned outw=PREVIEW_WIDTH,outh=ih*PREVIEW_WIDTH/iw;
+    if(outh>PREVIEW_HEIGHT){outh=PREVIEW_HEIGHT;outw=iw*PREVIEW_HEIGHT/ih;}
+    if(!outw || !outh)return entry;
+    for(unsigned y=0;y<outh;y++)for(unsigned x=0;x<outw;x++){
+        u8 rgba[4];
+        mc_png_pixel(x*iw/outw,y*ih/outh,rgba);
+        entry->pixels[y*outw+x]=rgba[3]?
+            blend(panel,color(rgba[0],rgba[1],rgba[2]),rgba[3]):panel;
+    }
+    entry->width=outw;entry->height=outh;
+    return entry;
+}
+static void preview_draw(int px,int py){
+    const int pw=PREVIEW_PANEL_W,ph=PREVIEW_PANEL_H;
     u32 panel=color(26,33,45),muted=color(125,140,160);
     rect(px,py,pw,ph,panel);
     small(px+(pw-small_text_width("PREVIEW"))/2,py+6,"PREVIEW",pw-26,muted);
     rect(px+13,py+36,pw-26,1,color(57,68,84));
-    if(previews_enabled)preview_load();
-    if(previews_enabled && preview_ready==1){
-        const int frame_x=px+11,frame_y=py+48,frame_w=pw-22,frame_h=ph-67;
-        unsigned iw=mc_png.width,ih=mc_png.height;
-        unsigned outw=(unsigned)frame_w,outh=ih*(unsigned)frame_w/iw;
-        if(outh>(unsigned)frame_h){outh=(unsigned)frame_h;outw=iw*(unsigned)frame_h/ih;}
-        if(outw<1 || outh<1)return;
-        int x0=frame_x+(frame_w-outw)/2,y0=frame_y+(frame_h-outh)/2;
-        for(unsigned y=0;y<outh;y++)for(unsigned x=0;x<outw;x++){
-            u8 rgba[4];
-            mc_png_pixel((unsigned)x*iw/outw,(unsigned)y*ih/outh,rgba);
-            if(rgba[3]){
-                u32 *dst=&canvas[(y0+y)*640+x0+x];
-                u32 fg=color(rgba[0],rgba[1],rgba[2]);
-                *dst=rgba[3]==255?fg:blend(*dst,fg,rgba[3]);
-            }
+    const struct preview_entry *entry=previews_enabled?preview_load(panel):0;
+    if(entry && entry->width && entry->height){
+        int x0=px+11+(PREVIEW_WIDTH-(int)entry->width)/2;
+        int y0=py+48+(PREVIEW_HEIGHT-(int)entry->height)/2;
+        for(unsigned y=0;y<entry->height;y++){
+            const u32 *src=entry->pixels+y*entry->width;
+            u32 *dst=canvas+(y0+y)*640+x0;
+            for(unsigned x=0;x<entry->width;x++)dst[x]=src[x];
         }
     }else{
         const char *message=!previews_enabled ? "Previews off" :
@@ -1649,7 +1680,7 @@ static void display(void){
         for (const char *ch = title; *ch; ++ch)
             advance += ui_title_advance[(unsigned char)*ch - 32];
         rect(88, 62, advance, 2, red);
-        small(87+advance+15,35,"v1.2.2",95,muted);
+        small(87+advance+15,35,"v1.2.3",95,muted);
     }
     rect(22,78,596,1,color(53,62,75));
     const char *folder=cwd;
@@ -1704,7 +1735,7 @@ static void display(void){
         }else if(items[i].resumable)rect(previews_enabled?384:602,y+15,5,5,red);
         if(items[i].is_dir)small(status_x,y+9,"DIR",39,muted);
     }
-    if(previews_enabled) preview_draw(410,113,208,304);
+    if(previews_enabled) preview_draw(410,113);
     if(show_error && !delete_notice){
         if(previews_enabled){
             rect(417,371,194,40,color(85,36,43));
@@ -1984,7 +2015,7 @@ static int run(void){
         }
         if(help_open){
             if(action==4 || action==15){
-                help_open=0;help_ready=0;preview_ready=-1;
+                help_open=0;help_ready=0;
                 display();flush_full();
             }
             continue;
@@ -2141,7 +2172,6 @@ static int run(void){
         }
         if(!full_redraw && oldcursor==cursor && oldscroll==scrollpos &&
            !dismiss_battery)continue;
-        if(previews_enabled && (oldcursor!=cursor || full_redraw))preview_ready=-1;
         display();
         if(full_redraw)flush_full();
         else {

@@ -1,6 +1,6 @@
 # MiniCinema
 
-**Version: 1.2.2**
+**Version: 1.2.3**
 
 **Created by Rob and Veuks.**
 
@@ -13,7 +13,7 @@ The original Onion video player is not modified.
 ## Supported features
 
 - Lightweight browser for folders and videos, four video sort modes, resume percentages,
-  completed (`END`) and failed (`BAD`) markers, and optional image previews.
+  completed (`END`) and failed (`BAD`) markers, and optional cached image previews.
 - Non-recursive folder video counts, plus letter-group and page navigation with shoulder buttons.
 - FFmpeg-based video playback with fit, fill, stretch and original-size aspect modes;
   selectable scaler and Quality, Balanced (default) and Speed performance profiles.
@@ -152,8 +152,8 @@ setting. A video that reaches its natural end after decoding video frames has it
 cleared and is marked `END`. If the player fails, or auto-exits without producing a video frame, it
 is marked `BAD` instead. Retrying a file successfully clears `BAD`. Seeking to the last seconds
 does not mark a video complete or trigger automatic continuation. Returning manually to the browser
-preserves resume progress. Replaying a completed video and leaving partway through clears its previous `END`
-mark and shows the latest saved position instead.
+preserves resume progress. Replaying a completed video and leaving partway through clears its
+previous `END` mark and shows the latest saved position instead.
 
 In addition to H.264/H.265, MiniCinema builds a small set of older MPEG, H.263, AVI and
 Windows Media decoders. Common audio formats include AAC, MP3, MP2, AC-3/E-AC-3, DTS, WMA,
@@ -181,8 +181,9 @@ X opens Actions for the highlighted video: Restart video, Delete video and Sort 
 Restart and permanent deletion each require a separate A confirmation; B cancels. Deletion
 removes the video, its resume/END/BAD records and unshared preview PNG. External subtitles
 are not deleted. For a selected folder, X offers Delete folder and Sort videos. Folder deletion
-requires confirmation and succeeds only when the directory is completely empty, including hidden
-files, subtitles, previews and subfolders. The media root and symlinks are protected. Sorting
+requires confirmation. An empty, non-symlink `Imgs` preview directory is removed first; all other
+contents, including hidden files, subtitles and non-empty subfolders, prevent folder deletion.
+The media root and symlinks are protected. Sorting
 remains available even when the list is empty. Choose Name (A-Z, default), Name (Z-A),
 Date (newest first) or Date (oldest first).
 Date sorting uses filesystem modification time, not embedded video metadata; shoulder jumps
@@ -472,7 +473,12 @@ exists, the row changes to Replace preview; A opens a confirmation and B cancels
 uses the same temporary-file process. Automatic captures never overwrite existing previews.
 Capture may still cause a brief one-time interruption during playback, especially on slow cards.
 The browser also supports RGB, RGBA, grayscale and indexed PNG previews. Missing or
-unsupported images show a text placeholder.
+unsupported images show a text placeholder. The browser keeps the 20 most recently accessed
+preview paths in RAM, including missing images. Only display-sized, preblended pixels are
+cached (up to 186x237, about 3.36 MiB of pixel storage in total). Revisiting a cached preview
+avoids reading, decoding and scaling it again. The cache uses least-recently-used eviction,
+works across folder navigation and menus, and resets when the browser process restarts.
+There are no file-change checks, background loads or additional SD writes.
 
 The battery indicator reads RedOnion's `/tmp/percBat` first (0-100), then
 `/sys/class/power_supply/*/capacity` from a battery-type power supply. Unknown appears as `--%`.

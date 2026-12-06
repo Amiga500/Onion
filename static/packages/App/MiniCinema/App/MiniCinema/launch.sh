@@ -1,5 +1,5 @@
 #!/bin/sh
-# MiniCinema 1.2.2 - RedOnion standalone video player (KidsPlay-derived).
+# MiniCinema 1.2.3 - RedOnion standalone video player (KidsPlay-derived).
 # Copyright 2026 MiniCinema contributors; KidsPlay engine by Veuks.
 set -u
 APP=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P) || exit 1
@@ -485,8 +485,7 @@ delete_browser_folder() (
     target_real=$(CDPATH= cd -- "$target" && pwd -P) || exit 1
     case "$target_real" in "$root_real"/*) ;; *) exit 1 ;; esac
     [ "$target_real" != "$root_real" ] || exit 1
-    # The browser hides Imgs (the previews): a folder whose videos are all
-    # deleted showed empty, yet kept an empty Imgs and could not be removed.
+    # The browser hides Imgs; remove it only if empty and not a symlink.
     if [ -d "$target/Imgs" ] && [ ! -L "$target/Imgs" ]; then
         rmdir -- "$target/Imgs" 2>/dev/null || :
     fi
