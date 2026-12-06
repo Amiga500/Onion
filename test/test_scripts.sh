@@ -6775,6 +6775,21 @@ for f in bin/kidsplay bin/fb_reset lib/libminivsync.so; do
 done
 end
 
+begin kids_mode_balanced_decoding
+# MiniCinema 1.2.4's Balanced in KidsPlay (robcodedev): fast decoding and
+# the loop filter skipped on non-reference frames at every size, all
+# frames above 720p, for video only. The binary is built from it: "+fast"
+# is only in the decoder options this code sets.
+KP="$ROOT/src/kidsMode/kidsplay-src/ffplay.c"
+KB="$ROOT/static/packages/App/Kids Mode/App/KidsMode/bin/kidsplay"
+sed -n '/^static int stream_component_open/,/avcodec_open2(avctx/p' "$KP" > "$TMP/open.c"
+check "video only" grep -q 'if (avctx->codec_type == AVMEDIA_TYPE_VIDEO) {' "$TMP/open.c"
+check "loop filter: noref, all above 720p" grep -q 'av_dict_set(&opts, "skip_loop_filter", big ? "all" : "noref", 0);' "$TMP/open.c"
+check "fast decoding at every size" grep -q 'av_dict_set(&opts, "flags2", "+fast", 0);' "$TMP/open.c"
+check "no frame skipped on purpose" sh -c "! grep -q 'skip_frame' '$TMP/open.c'"
+check "kidsplay built with it" sh -c "strings '$KB' | grep -qx '+fast'"
+end
+
 begin kids_mode_parent_menu_pill_not_theme_coloured
 # The timer pill's fill is fixed: its text must be too, or a theme with dark
 # text hides it (zazzagone, 4.6.0-b3).
