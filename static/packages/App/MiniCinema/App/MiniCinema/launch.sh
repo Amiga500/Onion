@@ -1,5 +1,5 @@
 #!/bin/sh
-# MiniCinema 1.2.3 - RedOnion standalone video player (KidsPlay-derived).
+# MiniCinema 1.2.4 - RedOnion standalone video player (KidsPlay-derived).
 # Copyright 2026 MiniCinema contributors; KidsPlay engine by Veuks.
 set -u
 APP=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P) || exit 1

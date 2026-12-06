@@ -2800,8 +2800,8 @@ static int stream_component_open(VideoState *is, int stream_index)
 
     /* Global performance preference, applied individually to each video
      * decoder after stream parameters are known. Audio is never affected.
-     * Quality keeps normal FFplay behavior, Balanced selectively optimizes
-     * larger sources, and Speed trades image quality/frames for decode speed.
+     * Quality keeps normal FFplay behavior, Balanced optimizes every resolution
+     * without intentional frame skipping, and Speed trades quality/frames for speed.
      * Lowres is only for supported codecs and sources wider than 640 pixels. */
     if (avctx->codec_type == AVMEDIA_TYPE_VIDEO) {
         const char *mode = getenv("MC_PERF_MODE"); /* quality | balanced | speed */
@@ -2816,10 +2816,9 @@ static int stream_component_open(VideoState *is, int stream_index)
             int hd  = pixels > 854LL * 480;  /* above SD */
             if (is_max || big)
                 av_dict_set(&opts, "skip_loop_filter", "all", 0);
-            else if (hd)
+            else
                 av_dict_set(&opts, "skip_loop_filter", "noref", 0);
-            if (is_max || hd)
-                av_dict_set(&opts, "flags2", "+fast", 0);
+            av_dict_set(&opts, "flags2", "+fast", 0);
             if ((is_max || hd) && avctx->width > 640 && codec->max_lowres > 0) {
                 stream_lowres = FFMIN(1, codec->max_lowres);
                 avctx->lowres = stream_lowres;

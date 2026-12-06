@@ -925,21 +925,32 @@ static int picker_navigate(int action){
     return 0;
 }
 /* 32-bit framebuffer only: both original Mini and Mini Plus report it. */
-static void load_controls_help(void){
-    int fd=open_ro(HELP_PNG);long n;unsigned got=0;
-    help_ready=0;
-    if(fd<0)return;
-    for(;;){
-        if(got>=MC_PNG_MAX_FILE){n=-1;break;}
-        n=call3(SYS_read,fd,(long)(mc_png_file+got),MC_PNG_MAX_FILE-got);
+/* Help retains only its required 640x480 source pixels for subsequent redraws. */
+#define HELP_PNG_MAX_FILE (2u*1024u*1024u)
+static u8 help_pixels[640*480*4];
+static unsigned read_png_file(const char *path,unsigned limit){
+    int fd=open_ro(path);unsigned got=0;long n=0;
+    if(fd<0)return 0;
+    while(got<limit){
+        n=call3(SYS_read,fd,(long)(mc_png_file+got),limit-got);
         if(n<=0)break;
         got+=(unsigned)n;
     }
+    if(got==limit){u8 extra;n=call3(SYS_read,fd,(long)&extra,1);if(n!=0)got=0;}
     call1(SYS_close,fd);
-    if(n<0 || !got)return;
-    if(mc_png_decode(mc_png_file,got)==0 && mc_png.width==640 && mc_png.height==480 &&
-       (mc_png.ctype==2 || mc_png.ctype==6))
-        help_ready=1;
+    return n<0?0:got;
+}
+static int help_row(void *ctx,unsigned y,const u8 *row){
+    (void)ctx;
+    if(mc_png.width!=640 || mc_png.height!=480 ||
+       (mc_png.ctype!=2 && mc_png.ctype!=6))return -1;
+    u8 *dst=help_pixels+y*mc_png.stride;
+    for(unsigned x=0;x<mc_png.stride;x++)dst[x]=row[x];
+    return 0;
+}
+static void load_controls_help(void){
+    unsigned got=read_png_file(HELP_PNG,HELP_PNG_MAX_FILE);
+    help_ready=got && mc_png_decode(mc_png_file,got,640,480,help_row,0)==0;
 }
 static struct fb_var_screeninfo vinfo;
 static struct fb_fix_screeninfo finfo;
@@ -1147,10 +1158,38 @@ static struct preview_entry *preview_lookup(const char *path,int *hit){
     preview_order[0]=slot;
     return &preview_cache[slot];
 }
+struct preview_decode {
+    struct preview_entry *entry;
+    u32 panel;
+    unsigned width,height,next_y;
+    unsigned xs[PREVIEW_WIDTH],ys[PREVIEW_HEIGHT];
+};
+static int preview_row(void *opaque,unsigned y,const u8 *row){
+    struct preview_decode *d=opaque;
+    if(!y){
+        unsigned iw=mc_png.width,ih=mc_png.height;
+        d->width=PREVIEW_WIDTH;d->height=ih*PREVIEW_WIDTH/iw;
+        if(d->height>PREVIEW_HEIGHT){d->height=PREVIEW_HEIGHT;d->width=iw*PREVIEW_HEIGHT/ih;}
+        if(!d->width || !d->height)return -1;
+        for(unsigned x=0;x<d->width;x++)d->xs[x]=x*iw/d->width;
+        for(unsigned j=0;j<d->height;j++)d->ys[j]=j*ih/d->height;
+    }
+    if(d->next_y<d->height && d->ys[d->next_y]==y){
+        u32 *dst=d->entry->pixels+d->next_y*d->width;
+        for(unsigned x=0;x<d->width;x++){
+            u8 rgba[4];mc_png_pixel(row,d->xs[x],rgba);
+            dst[x]=rgba[3]?blend(d->panel,color(rgba[0],rgba[1],rgba[2]),rgba[3]):d->panel;
+        }
+        /* Small source images may map to multiple identical output rows. */
+        while(++d->next_y<d->height && d->ys[d->next_y]==y){
+            u32 *repeat=d->entry->pixels+d->next_y*d->width;
+            for(unsigned x=0;x<d->width;x++)repeat[x]=dst[x];
+        }
+    }
+    return 0;
+}
 static struct preview_entry *preview_load(u32 panel){
-    int fd,hit;
-    long n;
-    unsigned got=0;
+    int hit;
     char base[NAME_MAXLEN+1],dir[PATH_CAP],path[PATH_CAP];
     const char *name;
     usize cut,len;
@@ -1170,27 +1209,13 @@ static struct preview_entry *preview_load(u32 panel){
     path[len++]='.';path[len++]='p';path[len++]='n';path[len++]='g';path[len]=0;
     struct preview_entry *entry=preview_lookup(path,&hit);
     if(hit)return entry;
-    fd=open_ro(path);
-    if(fd<0)return entry;
-    for(;;){
-        if(got==MC_PNG_MAX_FILE){got=0;n=-1;break;}
-        n=call3(SYS_read,fd,(long)(mc_png_file+got),MC_PNG_MAX_FILE-got);
-        if(n<=0)break;
-        got+=(unsigned)n;
-    }
-    call1(SYS_close,fd);
-    if(n<0 || !got || mc_png_decode(mc_png_file,got)!=0)return entry;
-    unsigned iw=mc_png.width,ih=mc_png.height;
-    unsigned outw=PREVIEW_WIDTH,outh=ih*PREVIEW_WIDTH/iw;
-    if(outh>PREVIEW_HEIGHT){outh=PREVIEW_HEIGHT;outw=iw*PREVIEW_HEIGHT/ih;}
-    if(!outw || !outh)return entry;
-    for(unsigned y=0;y<outh;y++)for(unsigned x=0;x<outw;x++){
-        u8 rgba[4];
-        mc_png_pixel(x*iw/outw,y*ih/outh,rgba);
-        entry->pixels[y*outw+x]=rgba[3]?
-            blend(panel,color(rgba[0],rgba[1],rgba[2]),rgba[3]):panel;
-    }
-    entry->width=outw;entry->height=outh;
+    unsigned got=read_png_file(path,MC_PNG_MAX_FILE);
+    if(!got)return entry;
+    struct preview_decode d;
+    d.entry=entry;d.panel=panel;d.width=d.height=d.next_y=0;
+    /* Publish the cache dimensions only after the entire PNG succeeds. */
+    if(mc_png_decode(mc_png_file,got,MC_PNG_MAX_DIM,MC_PNG_MAX_DIM,preview_row,&d)==0 &&
+       d.next_y==d.height){entry->width=d.width;entry->height=d.height;}
     return entry;
 }
 static void preview_draw(int px,int py){
@@ -1654,7 +1679,7 @@ static void display(void){
         rect(0,0,640,480,color(10,14,21));
         if(help_ready){
             for(unsigned y=0;y<480;y++)for(unsigned x=0;x<640;x++){
-                u8 rgba[4];mc_png_pixel(x,y,rgba);
+                u8 rgba[4];mc_png_pixel(help_pixels+y*mc_png.stride,x,rgba);
                 if(rgba[3]){
                     u32 fg=color(rgba[0],rgba[1],rgba[2]);
                     u32 *px=&canvas[y*640+x];
@@ -1680,7 +1705,7 @@ static void display(void){
         for (const char *ch = title; *ch; ++ch)
             advance += ui_title_advance[(unsigned char)*ch - 32];
         rect(88, 62, advance, 2, red);
-        small(87+advance+15,35,"v1.2.3",95,muted);
+        small(87+advance+15,35,"v1.2.4",95,muted);
     }
     rect(22,78,596,1,color(53,62,75));
     const char *folder=cwd;

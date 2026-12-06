@@ -1,6 +1,6 @@
 # MiniCinema
 
-**Version: 1.2.3**
+**Version: 1.2.4**
 
 **Created by Rob and Veuks.**
 
@@ -255,8 +255,9 @@ absent settings file uses defaults. Custom SDL_ttf font paths remain manual-only
 negotiates BGRA output with FFmpeg for the Mini renderer, so there is no color-conversion setting.
 The scaler menu labels Bicubic as best quality, Bilinear as balanced and Fast Bilinear as fastest;
 actual sharpness and speed depend on the source video. Performance mode is Balanced by default.
-The menu describes Quality as normal decoding, Balanced as faster decoding for larger sources, and
-Speed as a mode that may skip frames. Speed may also reduce image quality.
+The menu describes Quality as normal decoding, Balanced as faster HD decoding, and Speed as a
+mode that may skip frames. In this v1.2.4 test build, Balanced also optimizes SD-sized sources.
+Speed may also reduce image quality.
 
 `startup_osd_immediate=0` (default) disables the automatic startup progress OSD entirely.
 Set `startup_osd_immediate=1` to display it immediately after the first video frame; its initial
@@ -332,8 +333,8 @@ source file:
 
 | Decoder optimization | Balanced | Speed |
 | --- | --- | --- |
-| Skip loop filtering | Non-reference frames above SD; all above 720p | All |
-| Fast decoding flag | Above SD | All resolutions |
+| Skip loop filtering | Non-reference frames up to 720p; all above 720p | All |
+| Fast decoding flag | All resolutions | All resolutions |
 | Half-resolution decode | Above SD if width > 640 and codec supports it | Width/codec limit |
 | Skip non-reference frames | No | Yes |
 
@@ -342,7 +343,7 @@ Half-resolution decoding uses the decoder's supported lowres level, never exceed
 H.264, HEVC and VP9 generally do not support it in this FFmpeg build. On supported older codecs,
 it can reduce clarity, even in Speed, so it is never applied to sources 640 pixels wide or less.
 Speed can reduce image quality and motion smoothness (particularly with B-frames). Balanced makes
-less aggressive trade-offs and leaves SD-sized videos unchanged. Quality disables the additional
+less aggressive trade-offs without intentionally skipping frames. Quality disables the additional
 decoder optimizations; actual results depend on the codec, video and device.
 
 `audio_delay_ms` ranges from -2000 to +2000 in 100 ms steps. Positive delays make audio play later
@@ -472,7 +473,9 @@ In SELECT > Video Actions, Capture preview saves immediately when there is no im
 exists, the row changes to Replace preview; A opens a confirmation and B cancels. Replacement
 uses the same temporary-file process. Automatic captures never overwrite existing previews.
 Capture may still cause a brief one-time interruption during playback, especially on slow cards.
-The browser also supports RGB, RGBA, grayscale and indexed PNG previews. Missing or
+The browser supports 8-bit, non-interlaced RGB, RGBA, grayscale and indexed PNG previews
+up to 2048x2048 pixels and 8 MiB per file. PNG scanlines are decoded and sampled directly
+into the preview cache, without a full-resolution decoded image buffer. Missing or
 unsupported images show a text placeholder. The browser keeps the 20 most recently accessed
 preview paths in RAM, including missing images. Only display-sized, preblended pixels are
 cached (up to 186x237, about 3.36 MiB of pixel storage in total). Revisiting a cached preview

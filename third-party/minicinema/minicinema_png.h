@@ -6,36 +6,39 @@
  */
 #ifndef MC_PNG_H
 #define MC_PNG_H
-#define MC_PNG_MAX_FILE (2u * 1024u * 1024u)
-#define MC_PNG_MAX_RAW (4u * 1024u * 1024u)
-#define MC_PNG_MAX_ZLIB (2u * 1024u * 1024u)
+#define MC_PNG_MAX_FILE (8u * 1024u * 1024u)
+#define MC_PNG_MAX_DIM 2048u
+#define MC_PNG_MAX_STRIDE (MC_PNG_MAX_DIM * 4u)
+/* IDAT chunks are compacted into the input buffer in place. The DEFLATE
+ * window keeps 32 KiB of history and batches up to 32 KiB of new output. */
 static u8 mc_png_file[MC_PNG_MAX_FILE];
-static u8 mc_png_zlib[MC_PNG_MAX_ZLIB];
-static u8 mc_png_raw[MC_PNG_MAX_RAW];
+static u8 mc_window[65536+258];
+static u8 mc_rows[2][MC_PNG_MAX_STRIDE+1];
 struct mc_png_info {
     unsigned width,height,bpp,ctype,stride;
     u8 palette[256*4];
     unsigned palette_size;
 };
 static struct mc_png_info mc_png;
-struct mc_bitreader { const u8 *src; unsigned count,pos; int failed; };
-struct mc_huff { unsigned short counts[16], symbols[320]; };
+struct mc_bitreader { const u8 *src; unsigned count,next,hold,bits; int failed; };
+#define MC_HUFF_BITS 9u
+struct mc_huff { unsigned short counts[16], symbols[320], fast[1u<<MC_HUFF_BITS]; };
 static unsigned mc_be32(const u8 *s) {
     return ((unsigned)s[0]<<24)|((unsigned)s[1]<<16)|((unsigned)s[2]<<8)|s[3];
 }
-static unsigned mc_bit(struct mc_bitreader *b, unsigned n) {
-    unsigned result=0;
-    if (n>16 || (unsigned long)b->pos+n > (unsigned long)b->count*8u) {
-        b->failed=1;return 0;
+static inline void mc_fill(struct mc_bitreader *b,unsigned n) {
+    while(b->bits<n && b->next<b->count) {
+        b->hold|=(unsigned)b->src[b->next++]<<b->bits;b->bits+=8;
     }
-    for (unsigned i=0;i<n;i++) {
-        result|=((b->src[b->pos>>3]>>(b->pos&7))&1u)<<i;
-        b->pos++;
-    }
-    return result;
+}
+static inline unsigned mc_bit(struct mc_bitreader *b,unsigned n) {
+    mc_fill(b,n);
+    if(b->bits<n){b->failed=1;return 0;}
+    unsigned v=b->hold&((1u<<n)-1u);
+    b->hold>>=n;b->bits-=n;return v;
 }
 static int mc_huff_build(struct mc_huff *h, const u8 *lens, unsigned n) {
-    unsigned next[16],sum=0,left=1;
+    unsigned next[16],codes[16],sum=0,left=1,code=0;
     if (n>320)return -1;
     for(unsigned i=0;i<16;i++)h->counts[i]=0;
     for(unsigned i=0;i<n;i++) {
@@ -49,9 +52,25 @@ static int mc_huff_build(struct mc_huff *h, const u8 *lens, unsigned n) {
     }
     for(unsigned i=1;i<=15;i++) { next[i]=sum; sum+=h->counts[i]; }
     for(unsigned i=0;i<n;i++)if(lens[i]) h->symbols[next[lens[i]]++]=(unsigned short)i;
+    for(unsigned i=0;i<(1u<<MC_HUFF_BITS);i++)h->fast[i]=0;
+    for(unsigned i=1;i<=15;i++){code=(code+h->counts[i-1])<<1;codes[i]=code;}
+    for(unsigned i=0;i<n;i++)if(lens[i]){
+        unsigned len=lens[i],c=codes[len]++;
+        if(len<=MC_HUFF_BITS){
+            unsigned rev=0;
+            for(unsigned k=0;k<len;k++){rev=(rev<<1)|(c&1u);c>>=1;}
+            for(unsigned k=rev;k<(1u<<MC_HUFF_BITS);k+=1u<<len)
+                h->fast[k]=(unsigned short)((len<<9)|i);
+        }
+    }
     return 0;
 }
 static int mc_huff_get(struct mc_bitreader *b,const struct mc_huff *h) {
+    mc_fill(b,MC_HUFF_BITS);
+    if(b->bits>=MC_HUFF_BITS){
+        unsigned v=h->fast[b->hold&((1u<<MC_HUFF_BITS)-1u)];
+        if(v){unsigned n=v>>9;b->hold>>=n;b->bits-=n;return (int)(v&511u);}
+    }
     unsigned code=0,first=0,index=0;
     for(unsigned len=1;len<=15;len++) {
         code|=mc_bit(b,1);
@@ -63,7 +82,72 @@ static int mc_huff_get(struct mc_bitreader *b,const struct mc_huff *h) {
     }
     return -1;
 }
-static int mc_inflate(const u8 *z,unsigned nz,u8 *out,unsigned cap,unsigned *got) {
+/* A row callback sees reconstructed pixels only, never the DEFLATE history.
+ * It may sample the row or retain it (Controls Help). */
+typedef int (*mc_row_fn)(void *,unsigned,const u8 *);
+struct mc_stream {
+    unsigned used,sent,total,cap,row,fill;
+    mc_row_fn consume;
+    void *ctx;
+};
+static inline unsigned mc_paeth(unsigned a,unsigned b,unsigned c){
+    int pa=(int)b-(int)c,pb=(int)a-(int)c,pc=pa+pb;
+    if(pa<0)pa=-pa;
+    if(pb<0)pb=-pb;
+    if(pc<0)pc=-pc;
+    return pa<=pb&&pa<=pc?a:pb<=pc?b:c;
+}
+static int mc_unfilter(u8 *p,const u8 *up,unsigned n,unsigned bpp,unsigned mode){
+    switch(mode){
+    case 0: break;
+    case 1:
+        for(unsigned x=bpp;x<n;x++)p[x]=(u8)(p[x]+p[x-bpp]);
+        break;
+    case 2:
+        if(up)for(unsigned x=0;x<n;x++)p[x]=(u8)(p[x]+up[x]);
+        break;
+    case 3:
+        if(up){
+            for(unsigned x=0;x<bpp;x++)p[x]=(u8)(p[x]+(up[x]>>1));
+            for(unsigned x=bpp;x<n;x++)p[x]=(u8)(p[x]+((p[x-bpp]+up[x])>>1));
+        }else for(unsigned x=bpp;x<n;x++)p[x]=(u8)(p[x]+(p[x-bpp]>>1));
+        break;
+    case 4:
+        if(up){
+            for(unsigned x=0;x<bpp;x++)p[x]=(u8)(p[x]+up[x]);
+            for(unsigned x=bpp;x<n;x++)p[x]=(u8)(p[x]+mc_paeth(p[x-bpp],up[x],up[x-bpp]));
+        }else for(unsigned x=bpp;x<n;x++)p[x]=(u8)(p[x]+p[x-bpp]);
+        break;
+    default:return -1;
+    }
+    return 0;
+}
+static int mc_drain(struct mc_stream *s){
+    unsigned size=mc_png.stride+1;
+    while(s->sent<s->used){
+        if(s->row>=mc_png.height)return -1;
+        u8 *r=mc_rows[s->row&1u];
+        unsigned n=size-s->fill,avail=s->used-s->sent;
+        if(n>avail)n=avail;
+        for(unsigned i=0;i<n;i++)r[s->fill+i]=mc_window[s->sent+i];
+        s->sent+=n;s->fill+=n;
+        if(s->fill==size){
+            const u8 *up=s->row?mc_rows[(s->row-1)&1u]+1:0;
+            if(mc_unfilter(r+1,up,mc_png.stride,mc_png.bpp,r[0])<0 ||
+               s->consume(s->ctx,s->row,r+1)<0)return -1;
+            s->row++;s->fill=0;
+        }
+    }
+    return 0;
+}
+static int mc_flush(struct mc_stream *s){
+    if(mc_drain(s)<0)return -1;
+    /* Source starts at or above 32768, so these regions do not overlap. */
+    for(unsigned i=0;i<32768;i++)mc_window[i]=mc_window[s->used-32768+i];
+    s->used=s->sent=32768;
+    return 0;
+}
+static int mc_inflate(const u8 *z,unsigned nz,struct mc_stream *s) {
     static const unsigned short lbase[29]={3,4,5,6,7,8,9,10,11,13,15,17,19,23,27,31,35,43,51,59,67,83,99,115,131,163,195,227,258};
     static const u8 lextra[29]={0,0,0,0,0,0,0,0,1,1,1,1,2,2,2,2,3,3,3,3,4,4,4,4,5,5,5,5,0};
     static const unsigned short dbase[30]={1,2,3,4,5,7,9,13,17,25,33,49,65,97,129,193,257,385,513,769,1025,1537,2049,3073,4097,6145,8193,12289,16385,24577};
@@ -72,17 +156,19 @@ static int mc_inflate(const u8 *z,unsigned nz,u8 *out,unsigned cap,unsigned *got
     struct mc_bitreader br;
     struct mc_huff lit,dist,clen;
     u8 lengths[320], codelens[19];
-    unsigned written=0;
-    if(nz<6 || (z[0]&15)!=8 || ((z[0]<<8)|z[1])%31 || (z[1]&32))return -1;
-    br.src=z+2;br.count=nz-6;br.pos=0;br.failed=0;
+    if(nz<6 || (z[0]&15)!=8 || (z[0]>>4)>7 || ((z[0]<<8)|z[1])%31 || (z[1]&32))return -1;
+    br.src=z+2;br.count=nz-6;br.next=br.hold=br.bits=0;br.failed=0;
     for(;;) {
         unsigned last=mc_bit(&br,1),type=mc_bit(&br,2);
         if(br.failed)return -1;
         if(type==0) {
-            br.pos=(br.pos+7u)&~7u;
+            (void)mc_bit(&br,br.bits&7u);
             unsigned size=mc_bit(&br,16), nsize=mc_bit(&br,16);
-            if(br.failed || ((size^nsize)&65535)!=65535 || size>cap-written)return -1;
-            for(unsigned i=0;i<size;i++)out[written++]=(u8)mc_bit(&br,8);
+            if(br.failed || ((size^nsize)&65535)!=65535 || size>s->cap-s->total)return -1;
+            for(unsigned i=0;i<size;i++){
+                mc_window[s->used++]=(u8)mc_bit(&br,8);s->total++;
+                if(s->used>=65536 && mc_flush(s)<0)return -1;
+            }
             if(br.failed)return -1;
         } else if(type==1 || type==2) {
             unsigned nl=288,nd=32;
@@ -118,7 +204,10 @@ static int mc_inflate(const u8 *z,unsigned nz,u8 *out,unsigned cap,unsigned *got
             for(;;) {
                 int sym=mc_huff_get(&br,&lit);
                 if(sym<0)return -1;
-                if(sym<256) {if(written>=cap)return -1;out[written++]=(u8)sym;}
+                if(sym<256) {
+                    if(s->total>=s->cap)return -1;
+                    mc_window[s->used++]=(u8)sym;s->total++;
+                }
                 else if(sym==256)break;
                 else {
                     if(sym>285)return -1;
@@ -127,19 +216,24 @@ static int mc_inflate(const u8 *z,unsigned nz,u8 *out,unsigned cap,unsigned *got
                     int d=mc_huff_get(&br,&dist);
                     if(d<0||d>=30)return -1;
                     unsigned back=dbase[d]+mc_bit(&br,dextra[d]);
-                    if(br.failed||back>written||count>cap-written)return -1;
-                    while(count--) {out[written]=out[written-back];written++;}
+                    if(br.failed||back>s->used||count>s->cap-s->total)return -1;
+                    s->total+=count;
+                    unsigned dst=s->used,src=dst-back;
+                    while(count--)mc_window[dst++]=mc_window[src++];
+                    s->used=dst;
                 }
+                if(s->used>=65536 && mc_flush(s)<0)return -1;
             }
         } else return -1;
         if(last)break;
     }
     if(br.failed)return -1;
-    *got=written;
+    if(s->total!=s->cap || mc_drain(s)<0 || s->fill || s->row!=mc_png.height)return -1;
     return 0;
 }
-static int mc_png_decode(const u8 *buf,unsigned n) {
-    unsigned off=8,zlen=0,w=0,h=0,bpp=0,ctype=0,rawlen=0;
+static int mc_png_decode(u8 *buf,unsigned n,unsigned maxw,unsigned maxh,
+                         mc_row_fn consume,void *ctx) {
+    unsigned off=8,zlen=0,w=0,h=0,bpp=0,ctype=0;
     int seen_header=0,seen_end=0;
     if(n<45 || buf[0]!=137 || buf[1]!=80 || buf[2]!=78 || buf[3]!=71 ||
        buf[4]!=13 || buf[5]!=10 || buf[6]!=26 || buf[7]!=10)return -1;
@@ -153,11 +247,10 @@ static int mc_png_decode(const u8 *buf,unsigned n) {
         if(type[0]=='I'&&type[1]=='H'&&type[2]=='D'&&type[3]=='R') {
             if(seen_header || clen!=13)return -1;
             w=mc_be32(data);h=mc_be32(data+4);ctype=data[9];
-            if(data[8]!=8||data[10]||data[11]||data[12]||w==0||h==0||w>1024||h>1024)return -1;
+            if(data[8]!=8||data[10]||data[11]||data[12]||w==0||h==0||w>maxw||h>maxh||w>MC_PNG_MAX_DIM||h>MC_PNG_MAX_DIM)return -1;
             bpp=ctype==6?4:ctype==2?3:ctype==0||ctype==3?1:ctype==4?2:0;
-            if(!bpp || (unsigned long)w*bpp>4096)return -1;
+            if(!bpp)return -1;
             mc_png.stride=w*bpp;
-            if(((unsigned long)mc_png.stride+1)*h>MC_PNG_MAX_RAW)return -1;
             seen_header=1;
         } else if(type[0]=='P'&&type[1]=='L'&&type[2]=='T'&&type[3]=='E') {
             if(clen%3 || clen>768)return -1;
@@ -169,8 +262,8 @@ static int mc_png_decode(const u8 *buf,unsigned n) {
             if(clen>mc_png.palette_size)return -1;
             for(unsigned i=0;i<clen;i++)mc_png.palette[4*i+3]=data[i];
         } else if(type[0]=='I'&&type[1]=='D'&&type[2]=='A'&&type[3]=='T') {
-            if(!seen_header||clen>MC_PNG_MAX_ZLIB-zlen)return -1;
-            for(unsigned i=0;i<clen;i++)mc_png_zlib[zlen+i]=data[i];
+            if(!seen_header||clen>n-zlen)return -1;
+            for(unsigned i=0;i<clen;i++)buf[zlen+i]=data[i];
             zlen+=clen;
         } else if(type[0]=='I'&&type[1]=='E'&&type[2]=='N'&&type[3]=='D') {
             seen_end=1;break;
@@ -178,36 +271,12 @@ static int mc_png_decode(const u8 *buf,unsigned n) {
         off+=clen+12;
     }
     if(!seen_header||!seen_end||zlen<6||(ctype==3&&!mc_png.palette_size))return -1;
-    if(mc_inflate(mc_png_zlib,zlen,mc_png_raw,MC_PNG_MAX_RAW,&rawlen)<0)return -1;
-    if(rawlen!=(mc_png.stride+1)*h)return -1;
-    for(unsigned y=0;y<h;y++) {
-        unsigned row=y*(mc_png.stride+1);
-        u8 mode=mc_png_raw[row];
-        if(mode>4)return -1;
-        for(unsigned x=0;x<mc_png.stride;x++) {
-            unsigned p=row+1+x;
-            unsigned left=x>=bpp?mc_png_raw[p-bpp]:0;
-            unsigned up=y?mc_png_raw[p-(mc_png.stride+1)]:0;
-            unsigned ul=y&&x>=bpp?mc_png_raw[p-(mc_png.stride+1)-bpp]:0;
-            int add=0;
-            if(mode==1)add=left;
-            else if(mode==2)add=up;
-            else if(mode==3)add=(left+up)/2;
-            else if(mode==4) {
-                int t=(int)left+(int)up-(int)ul;
-                int pa=t-(int)left;if(pa<0)pa=-pa;
-                int pb=t-(int)up;if(pb<0)pb=-pb;
-                int pc=t-(int)ul;if(pc<0)pc=-pc;
-                add=pa<=pb&&pa<=pc?left:pb<=pc?up:ul;
-            }
-            mc_png_raw[p]=(u8)(mc_png_raw[p]+add);
-        }
-    }
     mc_png.width=w;mc_png.height=h;mc_png.ctype=ctype;mc_png.bpp=bpp;
-    return 0;
+    struct mc_stream stream={0,0,0,(mc_png.stride+1)*h,0,0,consume,ctx};
+    return mc_inflate(buf,zlen,&stream);
 }
-static void mc_png_pixel(unsigned x,unsigned y,u8 *rgba) {
-    const u8 *p=mc_png_raw+y*(mc_png.stride+1)+1+x*mc_png.bpp;
+static void mc_png_pixel(const u8 *row,unsigned x,u8 *rgba) {
+    const u8 *p=row+x*mc_png.bpp;
     rgba[3]=255;
     if(mc_png.ctype==6){rgba[0]=p[0];rgba[1]=p[1];rgba[2]=p[2];rgba[3]=p[3];}
     else if(mc_png.ctype==2){rgba[0]=p[0];rgba[1]=p[1];rgba[2]=p[2];}
