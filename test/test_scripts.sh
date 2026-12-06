@@ -4278,6 +4278,21 @@ done
 check "the classic pack has only console icons" sh -c 'test "$(ls "$1"/*.png | wc -l)" -eq "$(ls "$2"/*.png | wc -l)"' _ "$C" "$K"
 end
 
+# Tweaks' busy dialogs ("Making the list...", "Applying tool...") had three
+# empty lines under the text for the dots, drawn in the screen's middle: a
+# box half the screen high (Amiga500). The dots now go in the box under the
+# text, and the box ends under them.
+begin busy_dialog_closed_under_the_dots
+DH="$ROOT/src/common/theme/render/dialog.h"
+check "the box has room for the dots" grep -q '(buttons ? 22.0 \* g_scale + btn_h : 0) + _dialog_dots_room + pad;' "$DH"
+check "the dots drawn under the text" sh -c "sed -n '/^void theme_renderDialogBusy/,/^}/p' '$DH' | grep -q '_dialog_dots(screen, _dialog_dots_y);'"
+check "Tweaks' tools use it" grep -q 'theme_renderDialogBusy(screen, title_str, message_str);' "$ROOT/src/tweaks/tools.h"
+check "the GameSwitcher's Saving too, its dots under the title" grep -q 'theme_renderDialogBusy(screen, "Saving", "");' "$ROOT/src/gameSwitcher/gs_popMenu.h"
+check "no text: no empty line" grep -q 'bool no_text = _dialog_dots_room > 0 && (message_str == NULL || !\*message_str);' "$DH"
+check "no empty lines under Applying tool" grep -q 'msg_apply\[\] = "Applying tool...";' "$ROOT/src/tweaks/tools.h"
+check "the first frame as tall as the others" sh -c "grep -q '_toolDialog(tool_name, msg_apply, true); // its box' '$ROOT/src/tweaks/tools.h' && grep -q '_toolDialog(\"All games\", busy, true); // its box' '$ROOT/src/tweaks/all_games_menu.h'"
+end
+
 # Tweaks > Home screen > Manage consoles (robcodedev's plan, Amiga500
 # 4.6.0-b3): Games and Expert, each console a switch ("hide" in its
 # config.json, manage_consoles.h, tested by test_manage_consoles); All

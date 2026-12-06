@@ -45,7 +45,7 @@ void _toolDialog(const char *title_str, const char *message_str,
     SDL_BlitSurface(_tool_bg_cache, NULL, screen, NULL);
 
     if (show_progress)
-        theme_renderDialogProgress(screen, title_str, message_str, false);
+        theme_renderDialogBusy(screen, title_str, message_str);
     else
         theme_renderDialog(screen, title_str, message_str, false);
 
@@ -55,10 +55,11 @@ void _toolDialog(const char *title_str, const char *message_str,
 
 void _runCommandPopup(const char *tool_name, const char *_cmd)
 {
-    static char msg_apply[] = "Applying tool...\n \n \n ";
+    static char msg_apply[] = "Applying tool...";
 
     keys_enabled = false;
-    _toolDialog(tool_name, msg_apply, false);
+    theme_clearDialogProgress();
+    _toolDialog(tool_name, msg_apply, true); // its box as tall as with dots
 
     char cmd[STR_MAX];
     strncpy(cmd, _cmd, STR_MAX - 1);

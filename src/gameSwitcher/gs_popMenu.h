@@ -363,7 +363,7 @@ void action_saveGame(void *_)
     // for the CPU and the dots advanced too fast to read.
     while (g_save_thread_running) {
         SDL_BlitSurface(bg, NULL, screen, NULL);
-        theme_renderDialogProgress(screen, "Saving", " ", false);
+        theme_renderDialogBusy(screen, "Saving", ""); // the dots under the title
         render();
         msleep(300);
     }

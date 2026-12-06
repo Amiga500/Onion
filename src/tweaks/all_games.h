@@ -14,11 +14,9 @@
 #define ALL_GAMES_CONFIG "/mnt/SDCARD/Emu/AllGames/config.json"
 #define ALL_GAMES_SCRIPT "/mnt/SDCARD/.tmp_update/script/all_games.sh"
 #define ALL_GAMES_RESULT "/tmp/all_games_result"
-// The text over the dots while the list is made: three empty lines under
-// it, as Tweaks' tools ("Applying tool..."), where the dots go (theme_
-// renderDialogProgress draws them in the middle of the screen). On one line
-// alone they sat over the text (Rob).
-#define ALL_GAMES_BUSY "Making the list...\n \n \n "
+// The text over the dots while the list is made, which go under it in the
+// dialog (theme_renderDialogBusy): no empty lines for them.
+#define ALL_GAMES_BUSY "Making the list..."
 
 // "hide": 1 (any number but 0) or true in a config.json's text
 bool allGames_hiddenIn(const char *json)

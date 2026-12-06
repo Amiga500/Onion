@@ -96,10 +96,11 @@ TEST(nothing_to_list_or_a_failure)
 
 TEST(the_dots_have_room_under_the_text)
 {
-    // as tools.h's "Applying tool...\n \n \n ": the text, then three
-    // empty lines where the dots are drawn
+    // the dots are drawn in the dialog under the text
+    // (theme_renderDialogBusy): no empty lines for them, which made the
+    // box half the screen high (Amiga500)
     const char *busy = ALL_GAMES_BUSY;
-    ASSERT_STREQ(busy, "Making the list...\n \n \n ");
+    ASSERT_STREQ(busy, "Making the list...");
 }
 
 TEST(a_small_buffer_stays_terminated)

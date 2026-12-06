@@ -38,8 +38,8 @@ static int _allGames_run(const char *arg, const char *busy)
     remove(ALL_GAMES_RESULT);
 
     keys_enabled = false;
-    _toolDialog("All games", busy, false);
     theme_clearDialogProgress();
+    _toolDialog("All games", busy, true); // its box as tall as with dots
 
     pthread_t thread;
     _allGames_running = true;
