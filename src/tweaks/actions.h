@@ -443,7 +443,7 @@ void action_setAccentColor(void *pt)
 void action_setThemeStyle(void *pt)
 {
     int value = ((ListItem *)pt)->value;
-    if (value < 0 || value > 3)
+    if (value < 0 || value > 6)
         value = 0;
     config_setNumber("display/themeStyle", value);
     accent_pending = true;

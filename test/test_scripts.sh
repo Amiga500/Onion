@@ -7921,8 +7921,61 @@ else
     skip "theme_style_minimal: no python3 with PIL"
 fi
 check "accent_color.sh: 3 is Minimal" grep -q '3) style=minimal ;;' "$ROOT/static/build/.tmp_update/script/accent_color.sh"
-check "Tweaks: four values" grep -q '{"Classic", "Tinted", "Focus", "Minimal"}' "$ROOT/src/tweaks/menus.h"
-check "Tweaks keeps 3" sh -c "sed -n '/^void action_setThemeStyle/,/^}/p' '$ROOT/src/tweaks/actions.h' | grep -q 'value > 3'"
+check "Tweaks: Minimal the fourth value" grep -q '{"Classic", "Tinted", "Focus", "Minimal",' "$ROOT/src/tweaks/menus.h"
+end
+
+# Three more styles (Amiga500, 4.6.0-b3, picked from ten previews): Dark
+# (black, dark cards, the selected one outlined in the accent), Gradient
+# (the accent fading into black, faint white cards) and Soft (Minimal's
+# icons on Gradient's background). Made by tools/accent/gen_accent.py.
+begin theme_styles_dark_gradient_soft
+RES="$ROOT/static/build/.tmp_update/res/accent"
+AC="$ROOT/static/build/.tmp_update/script/accent_color.sh"
+for st in dark gradient soft; do
+    check "$st listed for accent_color.sh" test -f "$RES/files-$st.txt"
+    missing=""
+    for c in $(grep -v '^#' "$RES/palette.txt" | cut -d' ' -f1); do
+        while read -r f; do
+            case "$f" in '' | \#*) continue ;; esac
+            [ -f "$RES/$c/$st/$f" ] || missing="$missing $c/$st/$f"
+        done < "$RES/files-$st.txt"
+    done
+    check "$st: every picture for every colour:$missing" test -z "$missing"
+done
+check "accent_color.sh: 4 Dark, 5 Gradient, 6 Soft" sh -c "grep -q '4) style=dark ;;' '$AC' && grep -q '5) style=gradient ;;' '$AC' && grep -q '6) style=soft ;;' '$AC'"
+check "Tweaks: seven values" grep -q '{"Classic", "Tinted", "Focus", "Minimal", "Dark", "Gradient", "Soft"}' "$ROOT/src/tweaks/menus.h"
+check "Tweaks keeps 6" sh -c "sed -n '/^void action_setThemeStyle/,/^}/p' '$ROOT/src/tweaks/actions.h' | grep -q 'value > 6'"
+check "the generator makes them" grep -q 'STYLES = ("tinted", "focus", "minimal", "dark", "gradient", "soft")' "$ROOT/tools/accent/gen_accent.py"
+# the note fits its buffer (STR_MAX, 256): a longer one was cut
+check "the Theme style note fits in 255 bytes" sh -c "sed -n '/\.label = \"Theme style\"/,/RedOnion only.\");/p' '$ROOT/src/tweaks/menus.h' | sed -n '/^ *\"/p' | sed 's/^ *\"//; s/\");\$//; s/\"\$//; s/\\\\n\$/ /' | tr -d '\n' | awk '{ exit !(length(\$0) <= 255) }'"
+if command -v python3 > /dev/null 2>&1 && python3 -c 'import PIL' 2> /dev/null; then
+    check "Dark black, Gradient and Soft lit by the accent at the top" python3 -I -c '
+import sys
+from PIL import Image
+res = sys.argv[1]
+for line in open(res + "/palette.txt"):
+    if not line.strip() or line.startswith("#"):
+        continue
+    name, acc = line.split()[:2]
+    acc = [int(acc[i:i + 2], 16) for i in (0, 2, 4)]
+    if Image.open("%s/%s/dark/skin/background.png" % (res, name)).convert("RGB").getpixel((320, 240)) != (0, 0, 0):
+        sys.exit("%s: dark background not black" % name)
+    for st in ("gradient", "soft"):
+        bg = Image.open("%s/%s/%s/skin/background.png" % (res, name, st)).convert("RGB")
+        top, bottom = bg.getpixel((320, 0)), bg.getpixel((320, 479))
+        if sum(top) <= sum(bottom) + 30:
+            sys.exit("%s %s: not lighter at the top" % (name, st))
+        m = sum(top) / 3
+        if sum((u - m) * (v - sum(acc) / 3) for u, v in zip(top, acc)) <= 0:
+            sys.exit("%s %s: top not in the colour %s" % (name, st, top))
+    # Soft: Minimal'"'"'s cards
+    for card in ("ic-app-n.png", "ic-app-f.png"):
+        if open("%s/%s/soft/skin/%s" % (res, name, card), "rb").read() != open("%s/%s/minimal/skin/%s" % (res, name, card), "rb").read():
+            sys.exit("%s soft: %s not Minimal'"'"'s" % (name, card))
+' "$RES"
+else
+    skip "theme_styles_dark_gradient_soft: no python3 with PIL"
+fi
 end
 
 # Tweaks > Look and feel > Theme style: accent_color.sh copies the style's

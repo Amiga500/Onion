@@ -25,7 +25,7 @@ import os
 import shutil
 import sys
 
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFilter
 
 THEME = "static/build/Themes/Silky RedOnion"
 OUT = "static/build/.tmp_update/res/accent"
@@ -149,13 +149,21 @@ def has_accent(im):
 #   minimal: the home cards taken away, the icons alone on the background,
 #     a faint rounded halo behind the selected one; background and bars as
 #     Tinted (Amiga500).
-# All three have the SELECT menus (bg-pop-menu-*) rounded at every corner,
+#   dark: a black background and top bar, dark cards, the icon in the
+#     accent (a softer shade on the cards not selected), the selected card
+#     outlined in the accent.
+#   gradient: the accent fading into black from the top, see-through top
+#     bar, a dark see-through bottom bar, faint white cards with white
+#     icons, the selected one lighter and lifted by a shadow.
+#   soft: Minimal's icons and halo on Gradient's background, the top bar
+#     see-through, the bottom bar a faint white (Amiga500, 4.6.0-b3).
+# All of them have the SELECT menus (bg-pop-menu-*) rounded at every corner,
 # as their bottom bar; Classic keeps the theme's, rounded at one corner.
 # They are made from neutral pictures (red icons on grey cards, the flat
 # background, the bar apart from the edges, the rounded menus) kept in
 # NEUTRAL.
 NEUTRAL = "tools/accent/neutral"
-STYLES = ("tinted", "focus", "minimal")
+STYLES = ("tinted", "focus", "minimal", "dark", "gradient", "soft")
 CARDS = []
 for _card in ("app", "favorite", "game", "recent", "retroarch", "setting"):
     CARDS += ["skin/ic-%s-n.png" % _card, "skin/ic-%s-f.png" % _card]
@@ -268,6 +276,48 @@ def gradient():
     return out
 
 
+def mix(c, k, base=(0, 0, 0)):
+    return tuple(int(base[i] + (c[i] - base[i]) * k) for i in range(3))
+
+
+def accent_gradient(acc):
+    """Gradient's and Soft's background: the accent fading into black."""
+    out = Image.new("RGBA", (640, 480))
+    draw = ImageDraw.Draw(out)
+    for y in range(480):
+        draw.line((0, y, 640, y), fill=mix(acc, 0.42 * (1 - y / 479) + 0.04, (8, 8, 10)) + (255,))
+    return out
+
+
+def plain_bar(fill, pill, line=None):
+    """A 640x60 bar: full width (a line at its foot if given) or a pill."""
+    out = Image.new("RGBA", (640, 60))
+    draw = ImageDraw.Draw(out)
+    if pill:
+        draw.rounded_rectangle((7, 7, 633, 53), 14, fill=fill)
+    else:
+        draw.rectangle((0, 0, 640, 60), fill=fill)
+        if line:
+            draw.line((0, 59, 640, 59), fill=line, width=1)
+    return out
+
+
+def flat_card(rel, target, fill, outline=None, width=0, shadow=False, glyph=(255, 255, 255)):
+    """A card drawn flat (156x328, as the theme's) with the icon in one
+    colour: its shape is Minimal's icon for the same card."""
+    mask = minimal(neutral(rel.replace("-f.png", "-n.png")), rel.replace("-f.png", "-n.png")).split()[3]
+    out = Image.new("RGBA", mask.size)
+    box = (10, 24, 146, 272)
+    if shadow:
+        s = Image.new("RGBA", mask.size)
+        ImageDraw.Draw(s).rounded_rectangle((box[0], box[1] + 6, box[2], box[3] + 8), 16, fill=(0, 0, 0, 110))
+        out = Image.alpha_composite(out, s.filter(ImageFilter.GaussianBlur(6)))
+    ImageDraw.Draw(out).rounded_rectangle(box, 16, fill=fill, outline=outline, width=width)
+    icon = Image.new("RGBA", mask.size, glyph + (255,))
+    icon.putalpha(mask)
+    return Image.alpha_composite(out, icon)
+
+
 def style_image(style, name, base, rel):
     src = neutral(rel)
     target = None if name == "red" else hsv(base)
@@ -275,6 +325,29 @@ def style_image(style, name, base, rel):
     card = rel in CARDS
     if rel in POP_MENUS:
         return src
+    selected = rel.endswith("-f.png")
+    if style == "dark":
+        if rel == "skin/background.png":
+            return Image.new("RGBA", (640, 480), (0, 0, 0, 255))
+        if rel == "skin/bg-title.png":
+            return plain_bar((0, 0, 0, 255), False, (28, 28, 28, 255))
+        if rel == "skin/tips-bar-bg.png":
+            return plain_bar((18, 18, 18, 255), True)
+        if selected:
+            return flat_card(rel, target, (30, 30, 30, 255), acc + (255,), 2, glyph=acc)
+        return flat_card(rel, target, (14, 14, 14, 255), glyph=mix(acc, .75))
+    if style in ("gradient", "soft"):
+        if rel == "skin/background.png":
+            return accent_gradient(acc)
+        if rel == "skin/bg-title.png":
+            return plain_bar((0, 0, 0, 0), False)
+        if rel == "skin/tips-bar-bg.png":
+            return plain_bar((0, 0, 0, 90) if style == "gradient" else (255, 255, 255, 16), True)
+        if style == "soft":
+            return coloured(minimal(src, rel), target)
+        if selected:
+            return flat_card(rel, target, (255, 255, 255, 46), shadow=True)
+        return flat_card(rel, target, (255, 255, 255, 16), glyph=(225, 228, 235))
     if style == "minimal":
         if card:
             return coloured(minimal(src, rel), target)

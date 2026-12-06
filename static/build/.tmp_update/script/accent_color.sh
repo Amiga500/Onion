@@ -28,7 +28,8 @@
 # image would be used.
 #
 # The style (Tweaks > Look and feel > Theme style, config/display/
-# themeStyle: 0 Classic, 1 Tinted, 2 Focus, 3 Minimal): Classic is the theme's own
+# themeStyle: 0 Classic, 1 Tinted, 2 Focus, 3 Minimal, 4 Dark, 5 Gradient,
+# 6 Soft): Classic is the theme's own
 # pictures; the others' (background, bars, main menu cards, made for every
 # colour, red too: res/accent/<colour>/<style>/, listed in
 # res/accent/files-<style>.txt) are copied over the colour's, the same way
@@ -156,6 +157,9 @@ case "$style_index" in
     1) style=tinted ;;
     2) style=focus ;;
     3) style=minimal ;;
+    4) style=dark ;;
+    5) style=gradient ;;
+    6) style=soft ;;
     *) style=classic ;;
 esac
 if [ "$theme_name" != "$ACCENT_THEME" ] || [ ! -d "$ACCENT_RES/$colour/$style" ] ||

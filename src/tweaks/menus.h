@@ -742,16 +742,18 @@ void menu_lookAndFeel(void *_)
                                      .label = "Theme style",
                                      .item_type = MULTIVALUE,
                                      .disabled = !accent_themeIsSilky(),
-                                     .value_max = 3,
-                                     .value_labels = {"Classic", "Tinted", "Focus", "Minimal"},
-                                     .value = theme_style >= 0 && theme_style <= 3 ? theme_style : 0,
+                                     .value_max = 6,
+                                     .value_labels = {"Classic", "Tinted", "Focus", "Minimal", "Dark", "Gradient", "Soft"},
+                                     .value = theme_style >= 0 && theme_style <= 6 ? theme_style : 0,
                                      .action = action_setThemeStyle},
                                  "Background, bars and home cards.\n"
-                                 "Classic: as the theme comes. Tinted:\n"
-                                 "a little of the accent color in the\n"
-                                 "greys. Focus: only the selected card\n"
-                                 "in color. Minimal: no cards, the\n"
-                                 "icons alone. Silky RedOnion only.");
+                                 "Classic: the theme's. Tinted: a\n"
+                                 "little color in the greys. Focus:\n"
+                                 "only the selected card in color.\n"
+                                 "Minimal: the icons alone. Dark:\n"
+                                 "black. Gradient: color into black.\n"
+                                 "Soft: Minimal on Gradient. Silky\n"
+                                 "RedOnion only.");
         list_addItemWithInfoNote(&_menu_user_interface,
                                  (ListItem){
                                      .label = "SELECT INFO in the footer",
