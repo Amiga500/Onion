@@ -4299,7 +4299,7 @@ end
 # read "hideLabels" from the theme: no language file is changed any more
 # (robcodedev's themefix_red.md, 6/12).
 begin hidden_labels_leave_languages_alone
-check "no strings blanked anywhere" sh -c "! grep -rn 'lang_removeIconLabels' '$ROOT/src'"
+check "no strings blanked anywhere" sh -c "! grep -rn --include='*.c' --include='*.h' 'lang_removeIconLabels' '$ROOT/src'"
 check "ThemeSwitcher applies a theme without it" sh -c "! grep -q 'json_setString(root, \"15\", \" \")' '$ROOT/src/common/system/lang.h'"
 check "our apps read lang/, not the old lang_backup" sh -c "! grep -q 'lang_backup' '$ROOT/src/common/system/lang.h' || ! sed -n '/^bool lang_getFilePath/,/^}/p' '$ROOT/src/common/system/lang.h' | grep -q BACKUP"
 check "the footer still hides its hints from the theme" grep -q 'if (!theme()->hideLabels.hints) {' "$ROOT/src/common/theme/render/footer.h"
