@@ -687,7 +687,7 @@ void compute_graph(void)
                     // caught the entry before it, as the newest one has duration 0 until
                     // batmon updates it, so CURRENT showed the previous level.
                     if (current_percentage[0] == '\0') {
-                        sprintf(current_percentage, "%d%%", bat_perc);
+                        battery_level_text(bat_perc, current_percentage, sizeof(current_percentage));
                     }
 
                     current_index = (graph_max_size - 1) - duration_to_pixel(total_duration);

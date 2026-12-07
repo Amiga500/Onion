@@ -66,12 +66,30 @@ TEST(left_estimate_with_damaged_levels_stays_in_bounds)
     ASSERT_EQ(left, estimate_left_seconds(good, 5));
 }
 
+TEST(current_level_text)
+{
+    char t[10];
+    battery_level_text(73, t, sizeof(t));
+    ASSERT_STREQ(t, "73%");
+    battery_level_text(100, t, sizeof(t));
+    ASSERT_STREQ(t, "100%");
+    /* batmon logs 500 on the Mini while charging: not a percentage */
+    battery_level_text(500, t, sizeof(t));
+    ASSERT_STREQ(t, "Charging");
+    /* a damaged log: nothing past the 10-byte buffer, no made-up level */
+    battery_level_text(123456789, t, sizeof(t));
+    ASSERT_STREQ(t, "Charging");
+    battery_level_text(-1, t, sizeof(t));
+    ASSERT_STREQ(t, "-");
+}
+
 int main(void)
 {
     RUN_TEST(sync_threshold_follows_the_charge_limit);
     RUN_TEST(sync_refusals_kept);
     RUN_TEST(poll_with_a_failed_status_or_voltage_read_is_not_usable);
     RUN_TEST(left_estimate_with_damaged_levels_stays_in_bounds);
+    RUN_TEST(current_level_text);
     TEST_REPORT();
     return test_failures;
 }

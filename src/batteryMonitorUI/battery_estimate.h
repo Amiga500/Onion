@@ -5,6 +5,7 @@
 #ifndef BATTERYMONITORUI_BATTERY_ESTIMATE_H
 #define BATTERYMONITORUI_BATTERY_ESTIMATE_H
 #include <stdbool.h>
+#include <stdio.h>
 #include <string.h>
 
 // LEFT from the history (see estimate_left_seconds): a drop of more than this many
@@ -121,6 +122,18 @@ static int estimate_left_seconds(const log_row *rows, int n)
     if (here < 0)
         here = 0;
     return (int)(below * factor + here);
+}
+
+// CURRENT, from the newest log row: a level above 100 is batmon's "charging" on the Mini (500), not a
+// percentage (it showed "500%"), and a damaged log's huge value went past the 10-byte buffer.
+static void battery_level_text(int level, char *out, size_t size)
+{
+    if (level > 100)
+        snprintf(out, size, "Charging");
+    else if (level < 0)
+        snprintf(out, size, "-");
+    else
+        snprintf(out, size, "%d%%", level);
 }
 
 #endif
