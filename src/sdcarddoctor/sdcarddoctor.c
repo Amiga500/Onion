@@ -1409,15 +1409,20 @@ static int compare_groups(const void *aa,const void *bb) {
 }
 
 /* Speed read: a read-only O_DIRECT stream from the card's partition. */
-static void speed_cleanup(void) {
+/* False when the write test's file could not be removed. */
+static bool speed_cleanup(void) {
+    bool removed=true;
     if (speedtest.fd>=0) {close(speedtest.fd);speedtest.fd=-1;}
     if (speedtest.file[0]) {
-        if (unlink(speedtest.file)<0 && errno!=ENOENT)
+        if (unlink(speedtest.file)<0 && errno!=ENOENT) {
             LOG("temporary test file removal FAILED: %s: %s",speedtest.file,strerror(errno));
+            removed=false;
+        }
         speedtest.file[0]=0;
     }
     free(speedtest.data);speedtest.data=NULL;
     speedtest.stage=SPEED_NONE;
+    return removed;
 }
 static void finish_speed(const char *message) {
     snprintf(speedtest.message,sizeof(speedtest.message),"%s",message);
@@ -1425,6 +1430,13 @@ static void finish_speed(const char *message) {
     job=JOB_NONE;page=PAGE_SPEED_RESULT;needs_redraw=true;
     LOG("speed test finished: %s read=%.2f write=%.2f verified=%d",
         message,speedtest.read_mbps,speedtest.write_mbps,speedtest.verified);
+}
+/* A failed write or flush: the message says whether the file went. */
+static void finish_speed_failed(const char *what) {
+    bool removed=speed_cleanup();
+    char message[sizeof(speedtest.message)];
+    sd_speed_end_message(message,sizeof(message),what,removed);
+    finish_speed(message);
 }
 static bool speed_prepare(void) {
     memset(&speedtest,0,sizeof(speedtest));speedtest.fd=-1;
@@ -1535,10 +1547,10 @@ static void advance_speed(void) {
         }
     } else if (speedtest.stage==SPEED_WRITE) {
         n=write(speedtest.fd,speedtest.done==0?test_header:test_pattern,IO_CHUNK);
-        if (n!=IO_CHUNK) {finish_speed("WRITE FAILED - FILE CLEANED");return;}
+        if (n!=IO_CHUNK) {finish_speed_failed("WRITE FAILED");return;}
         speedtest.done+=(uint64_t)n;
         if (speedtest.done>=speedtest.size) {
-            if (fsync(speedtest.fd)<0) {finish_speed("FLUSH FAILED - FILE CLEANED");return;}
+            if (fsync(speedtest.fd)<0) {finish_speed_failed("FLUSH FAILED");return;}
             speedtest.finished=SDL_GetTicks();
             speedtest.write_mbps=(double)speedtest.done/1000000.0/
                 (((speedtest.finished-speedtest.started)?speedtest.finished-speedtest.started:1)/1000.0);

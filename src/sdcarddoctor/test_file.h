@@ -6,6 +6,7 @@
 #define SDCARDDOCTOR_TEST_FILE_H
 #include <ctype.h>
 #include <stdbool.h>
+#include <stdio.h>
 #include <string.h>
 
 #define TEST_PREFIX ".sdcarddoctor-test-"
@@ -27,5 +28,10 @@ static inline bool sd_test_name_ours(const char *name) {
         ++p;
     }
     return !strcmp(p,"tmp");
+}
+/* The speed result after a failed write: "FILE CLEANED" only when the
+ * test file was really removed (a card gone read-only keeps it). */
+static inline void sd_speed_end_message(char *out,size_t size,const char *what,bool removed) {
+    snprintf(out,size,"%s - %s",what,removed?"FILE CLEANED":"FILE NOT REMOVED");
 }
 #endif

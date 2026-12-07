@@ -197,6 +197,18 @@ TEST(leftover_write_test_files_are_recognised)
     ASSERT_FALSE(sd_test_name_ours(""));
 }
 
+TEST(failed_test_file_removal_is_not_called_cleaned)
+{
+    char msg[64];
+    sd_speed_end_message(msg, sizeof(msg), "WRITE FAILED", true);
+    ASSERT_STREQ(msg, "WRITE FAILED - FILE CLEANED");
+    /* the card went read-only: the file is still there */
+    sd_speed_end_message(msg, sizeof(msg), "WRITE FAILED", false);
+    ASSERT_STREQ(msg, "WRITE FAILED - FILE NOT REMOVED");
+    sd_speed_end_message(msg, sizeof(msg), "FLUSH FAILED", false);
+    ASSERT_STREQ(msg, "FLUSH FAILED - FILE NOT REMOVED");
+}
+
 TEST(auto_correcting_alone_is_not_minor)
 {
     const char *alone =
@@ -491,6 +503,7 @@ int main(void)
     RUN_TEST(real_damage_messages_are_errors);
     RUN_TEST(lost_child_status_is_not_a_clean_exit);
     RUN_TEST(leftover_write_test_files_are_recognised);
+    RUN_TEST(failed_test_file_removal_is_not_called_cleaned);
     RUN_TEST(auto_correcting_alone_is_not_minor);
     RUN_TEST(minor_lines_recognised);
     RUN_TEST(other_result_cases_kept);
