@@ -4390,6 +4390,9 @@ check "MENU still closes Tweaks" sh -c "sed -n '/^static bool mc_orderKeys/,/^}/
 check "Default order above the consoles" sh -c "sed -n '/^static void _mc_order_open/,/^}/p' '$MC' | awk '/\\.label = \"Default order\"/{d=NR} /for \\(int i = 0; i < _mc_count; i\\+\\+\\)/{f=NR} END{exit !(d && f && d < f)}'"
 check "the cursor on the first console" sh -c "sed -n '/^static void _mc_order_open/,/^}/p' '$MC' | grep -q '_mc_order_show(0);'"
 check "A on Default order picks nothing up" sh -c "sed -n '/^static bool mc_orderKeys/,/^}/p' '$MC' | grep -q 'int at = list->active_pos - MC_ORDER_TOP;'"
+# Settings order picks up the same way (main_menu.h), its keys also
+# before Tweaks' own (test_tweaks_settings_order runs the rest)
+check "Settings order keys before Tweaks' own" sh -c "awk '/setorder_pickKey\(order_key\(keystate, changed_key\), &key_changed\)/{k=NR} /list_keyUp\(menu_stack/{u=NR} END{exit !(k && u && k < u)}' '$TW'"
 end
 
 # Search left out consoles hidden in Manage consoles and searched All games,

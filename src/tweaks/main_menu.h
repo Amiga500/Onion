@@ -2719,16 +2719,36 @@ static void setorder_move(int order[SETORDER_COUNT], int from, int to)
 // the setting at place i is row SETORDER_TOP + i.
 #define SETORDER_TOP 1
 
-static void setorder_show(List *list, int active)
+// Pick up, as Games order (robcodedev, 6/12): A picks a setting up, Up and
+// Down carry it, A puts it down and saves, B puts it back.
+static int setorder_pick = -1;    // the place it was picked up from, -1 none
+static int setorder_pick_at = -1; // where it is now
+
+static void setorder_showOrder(List *list, const int order[SETORDER_COUNT], int active)
 {
     for (int i = 0; i < SETORDER_COUNT && SETORDER_TOP + i < list->item_count; i++) {
-        snprintf(list->items[SETORDER_TOP + i].label, STR_MAX, "%s", setorder_labels[setorder_current[i]]);
+        snprintf(list->items[SETORDER_TOP + i].label, STR_MAX, "%s", setorder_labels[order[i]]);
         list->items[SETORDER_TOP + i].value = i;
     }
     if (active >= 0 && active < SETORDER_COUNT) {
         list->active_pos = SETORDER_TOP + active;
         list_scroll(list);
     }
+}
+
+static void setorder_show(List *list, int active)
+{
+    setorder_showOrder(list, setorder_current, active);
+}
+
+// The place, "[n]" on the setting carried
+static void setorder_value(void *pt, char *out_label)
+{
+    ListItem *row = (ListItem *)pt;
+    if (setorder_pick >= 0 && row - _menu_settings_order.items == SETORDER_TOP + setorder_pick_at)
+        snprintf(out_label, STR_MAX, "[%d]", row->value + 1);
+    else
+        snprintf(out_label, STR_MAX, "%d", row->value + 1);
 }
 
 // Left/right on a row: the setting one place up or down, the cursor with it
@@ -2747,6 +2767,76 @@ static void setorder_action_move(void *pt)
     }
     else
         setorder_show(&_menu_settings_order, from);
+}
+
+// The rows as they will be once it is put down; nothing written
+static void setorder_pickShow(void)
+{
+    int order[SETORDER_COUNT];
+    memcpy(order, setorder_current, sizeof(order));
+    setorder_move(order, setorder_pick, setorder_pick_at);
+    setorder_showOrder(&_menu_settings_order, order, setorder_pick_at);
+}
+
+// The keys of the order pages, as tweaks.c reads them (order_key)
+enum { ORDER_KEY_OTHER, ORDER_KEY_A, ORDER_KEY_B, ORDER_KEY_UP, ORDER_KEY_DOWN, ORDER_KEY_MENU };
+
+// Keys on Settings order, before Tweaks' own: true when used
+static bool setorder_pickKey(int key, bool *changed)
+{
+    if (menu_level < 0 || menu_stack[menu_level] != &_menu_settings_order)
+        return false;
+    List *list = &_menu_settings_order;
+    if (setorder_pick < 0) {
+        int at = list->active_pos - SETORDER_TOP; // a setting, not Default order
+        if (key != ORDER_KEY_A || at < 0 || at >= SETORDER_COUNT)
+            return false;
+        setorder_pick = setorder_pick_at = at;
+        setorder_pickShow();
+        *changed = true;
+        return true;
+    }
+    switch (key) {
+    case ORDER_KEY_UP:
+        if (setorder_pick_at > 0) {
+            setorder_pick_at--;
+            setorder_pickShow();
+            *changed = true;
+        }
+        break;
+    case ORDER_KEY_DOWN:
+        if (setorder_pick_at < SETORDER_COUNT - 1) {
+            setorder_pick_at++;
+            setorder_pickShow();
+            *changed = true;
+        }
+        break;
+    case ORDER_KEY_A: {
+        int from = setorder_pick, to = setorder_pick_at;
+        setorder_pick = setorder_pick_at = -1;
+        if (from != to) {
+            ListItem *row = &list->items[SETORDER_TOP + from];
+            row->value = to;
+            setorder_action_move(row); // written as with Left and Right
+        }
+        else
+            setorder_show(list, from);
+        *changed = true;
+        break;
+    }
+    case ORDER_KEY_B: {
+        int from = setorder_pick;
+        setorder_pick = setorder_pick_at = -1;
+        setorder_show(list, from);
+        *changed = true;
+        break;
+    }
+    case ORDER_KEY_MENU:
+        return false; // Tweaks closes: nothing was written
+    default:
+        break; // other keys wait until it is put down
+    }
+    return true;
 }
 
 static void setorder_action_default(void *pt)
@@ -2772,16 +2862,17 @@ void menu_settingsOrder(void *_)
             ListItem item = {.label = "",
                              .item_type = MULTIVALUE,
                              .value_max = SETORDER_COUNT - 1,
+                             .value_formatter = setorder_value,
                              .action_id = i,
                              .action = setorder_action_move};
-            for (int v = 0; v < SETORDER_COUNT; v++)
-                snprintf(item.value_labels[v], STR_MAX, "%d", v + 1);
             list_addItemWithInfoNote(&_menu_settings_order, item,
-                                     "Left and right move this row up and\n"
-                                     "down in the Settings page. Restart\n"
-                                     "MainUI to see it.");
+                                     "A picks it up, up and down carry it,\n"
+                                     "A puts it down and saves, B puts it\n"
+                                     "back. Left and right move it one place.\n"
+                                     "Restart MainUI to see it.");
         }
     }
+    setorder_pick = setorder_pick_at = -1;
     setorder_load(setorder_current);
     setorder_show(&_menu_settings_order, -1);
     // the cursor on a setting, the first when the page is new

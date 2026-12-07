@@ -26,6 +26,22 @@
 #include "./info_dialog.h"
 #include "./menus.h"
 
+// The key of an order page's pick-up (main_menu.h), in mc_orderKeys' order
+static int order_key(KeyState *ks, SDLKey changed)
+{
+    if (ks[SW_BTN_UP] >= PRESSED)
+        return ORDER_KEY_UP;
+    if (ks[SW_BTN_DOWN] >= PRESSED)
+        return ORDER_KEY_DOWN;
+    if (ks[SW_BTN_A] == PRESSED)
+        return ORDER_KEY_A;
+    if (ks[SW_BTN_B] == PRESSED)
+        return ORDER_KEY_B;
+    if (changed == SW_BTN_MENU)
+        return ORDER_KEY_MENU;
+    return ORDER_KEY_OTHER;
+}
+
 #define FRAMES_PER_SECOND 60
 
 bool check_menuHasChanges(List *menu)
@@ -237,6 +253,9 @@ int main(int argc, char *argv[])
 
             // Games order: a console picked up with A (manage_consoles_menu.h)
             if (mc_orderKeys(keystate, changed_key, &key_changed)) {
+            }
+            // Settings order: the same with a setting (main_menu.h)
+            else if (setorder_pickKey(order_key(keystate, changed_key), &key_changed)) {
             }
             else if (keystate[SW_BTN_UP] >= PRESSED) {
                 key_changed = list_keyUp(menu_stack[menu_level], keystate[SW_BTN_UP] == REPEATING);

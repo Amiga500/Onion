@@ -210,6 +210,58 @@ TEST(default_order_removes_only_settings)
     ASSERT_TRUE(strstr(text, "\"apps\"") != NULL);
 }
 
+/* Pick up (robcodedev, 6/12): A on Wi-Fi, Up twice, the rows show the new
+   order and nothing is written until A puts it down. */
+TEST(a_setting_carried_and_put_down)
+{
+    open_page(NULL);
+    bool changed = false;
+    _menu_settings_order.active_pos = SETORDER_TOP + 2;
+    ASSERT_TRUE(setorder_pickKey(ORDER_KEY_A, &changed));
+    ASSERT_TRUE(setorder_pickKey(ORDER_KEY_UP, &changed));
+    ASSERT_TRUE(setorder_pickKey(ORDER_KEY_UP, &changed));
+    ASSERT_TRUE(setorder_pickKey(ORDER_KEY_UP, &changed)); /* held at the top */
+    ASSERT_TRUE(row_is(0, WIFI));
+    ASSERT_TRUE(row_is(1, SHUTDOWN));
+    ASSERT_TRUE(row_is(2, BRIGHTNESS));
+    ASSERT_EQ(_menu_settings_order.active_pos, SETORDER_TOP);
+    char value[STR_MAX];
+    setorder_value(&_menu_settings_order.items[SETORDER_TOP], value);
+    ASSERT_STREQ(value, "[1]");
+    ASSERT_TRUE(setorder_pickKey(ORDER_KEY_OTHER, &changed)); /* waits */
+    ASSERT_TRUE(access(CONFIG, F_OK) != 0);
+    ASSERT_TRUE(setorder_pickKey(ORDER_KEY_A, &changed));
+    int order[SETORDER_COUNT];
+    bool shown[SETORDER_COUNT];
+    file_order(order, shown);
+    ASSERT_EQ(order[0], WIFI);
+    ASSERT_EQ(order[1], SHUTDOWN);
+    ASSERT_EQ(order[2], BRIGHTNESS);
+    setorder_value(&_menu_settings_order.items[SETORDER_TOP], value);
+    ASSERT_STREQ(value, "1");
+    ASSERT_FALSE(setorder_pickKey(ORDER_KEY_UP, &changed)); /* Tweaks' own again */
+}
+
+/* B puts it back, nothing written; MENU still closes Tweaks; A on Default
+   order is Default order's */
+TEST(b_puts_it_back)
+{
+    open_page(NULL);
+    bool changed = false;
+    _menu_settings_order.active_pos = SETORDER_TOP + 0;
+    ASSERT_TRUE(setorder_pickKey(ORDER_KEY_A, &changed));
+    ASSERT_TRUE(setorder_pickKey(ORDER_KEY_DOWN, &changed));
+    ASSERT_TRUE(row_is(1, SHUTDOWN));
+    ASSERT_FALSE(setorder_pickKey(ORDER_KEY_MENU, &changed));
+    ASSERT_TRUE(setorder_pickKey(ORDER_KEY_B, &changed));
+    ASSERT_TRUE(row_is(0, SHUTDOWN));
+    ASSERT_TRUE(row_is(1, BRIGHTNESS));
+    ASSERT_EQ(_menu_settings_order.active_pos, SETORDER_TOP);
+    ASSERT_TRUE(access(CONFIG, F_OK) != 0);
+    _menu_settings_order.active_pos = 0;
+    ASSERT_FALSE(setorder_pickKey(ORDER_KEY_A, &changed));
+}
+
 /* Default order first (Andy, 6/12), the cursor on the first setting */
 TEST(default_order_first_cursor_on_a_setting)
 {
@@ -261,6 +313,8 @@ int main(void)
     RUN_TEST(an_array_keeps_its_hidden_rows_hidden);
     RUN_TEST(default_order_removes_only_settings);
     RUN_TEST(default_order_first_cursor_on_a_setting);
+    RUN_TEST(a_setting_carried_and_put_down);
+    RUN_TEST(b_puts_it_back);
     RUN_TEST(a_damaged_file_is_left_alone);
     RUN_TEST(keys_are_open_mainui_ones);
     RUN_TEST(home_screen_opens_the_page);
