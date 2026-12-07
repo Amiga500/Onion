@@ -2709,7 +2709,10 @@ static void stat_box(Canvas *c,int x,const char *title,const char *value,uint32_
 }
 static void running_screen(Canvas *c) {
     CuiCanvas *cc=CUI(c);
-    char name[64],pct_s[16],line[160],fit[160],v1[32],s1[48],v2[32],s2[48],v3[32],s3[48];
+    char name[64],pct_s[16],line[160],fit[160],v1[32],s1[48],v2[32],s2[48];
+    /* set below only for the FAT check or once a job has started: a frame
+     * drawn right after a cancel, or before a scan's start, has these */
+    char v3[32]="00:00",s3[48]="elapsed";
     float frac=-1;
     Uint32 began=scan.began;
     uint64_t used=card.total>card.available?card.total-card.available:0;
