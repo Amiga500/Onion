@@ -175,15 +175,19 @@ static void _mc_build(bool expert)
 // up and down one place (Settings order's way), written at once as "order"
 // in the config.json of the consoles whose place changed (manage_
 // consoles.h). All games before it is made has no file yet: left out.
+// Default order is the first row, the consoles after it (Andy, 6/12):
+// console i is row MC_ORDER_TOP + i, the cursor on a console.
+#define MC_ORDER_TOP 1
+
 static void _mc_order_show(int active)
 {
-    for (int i = 0; i < _mc_count && i < _menu_manage_order.item_count; i++) {
-        ListItem *row = &_menu_manage_order.items[i];
+    for (int i = 0; i < _mc_count && MC_ORDER_TOP + i < _menu_manage_order.item_count; i++) {
+        ListItem *row = &_menu_manage_order.items[MC_ORDER_TOP + i];
         snprintf(row->label, STR_MAX, "%s", _mc_items[i].shown);
         row->value = i;
     }
-    if (active >= 0 && active < _menu_manage_order.item_count) {
-        _menu_manage_order.active_pos = active;
+    if (active >= 0 && active < _mc_count) {
+        _menu_manage_order.active_pos = MC_ORDER_TOP + active;
         list_scroll(&_menu_manage_order);
     }
 }
@@ -197,7 +201,7 @@ static void *_mc_pick_icons[MC_MAX];
 static void _mc_order_value(void *pt, char *out_label)
 {
     ListItem *row = (ListItem *)pt;
-    if (_mc_pick >= 0 && row - _menu_manage_order.items == _mc_pick_at)
+    if (_mc_pick >= 0 && row - _menu_manage_order.items == MC_ORDER_TOP + _mc_pick_at)
         snprintf(out_label, STR_MAX, "[%d]", row->value + 1);
     else
         snprintf(out_label, STR_MAX, "%d", row->value + 1);
@@ -214,8 +218,8 @@ static void _mc_order_scan(bool expert)
 static void _mc_order_reload(int active)
 {
     _mc_order_scan(_mc_expert);
-    for (int i = 0; i < _mc_count && i < _menu_manage_order.item_count; i++) {
-        ListItem *row = &_menu_manage_order.items[i];
+    for (int i = 0; i < _mc_count && MC_ORDER_TOP + i < _menu_manage_order.item_count; i++) {
+        ListItem *row = &_menu_manage_order.items[MC_ORDER_TOP + i];
         if (row->icon_ptr != NULL)
             SDL_FreeSurface((SDL_Surface *)row->icon_ptr);
         row->icon_ptr = _mc_icon(_mc_items[i].icon);
@@ -248,7 +252,7 @@ static void _mc_action_move(void *pt)
     // each row's icon goes with its console
     void *icons[MC_MAX];
     for (int i = 0; i < _mc_count; i++)
-        icons[i] = _menu_manage_order.items[i].icon_ptr;
+        icons[i] = _menu_manage_order.items[MC_ORDER_TOP + i].icon_ptr;
     void *moved = icons[from];
     if (from < to)
         memmove(&icons[from], &icons[from + 1], (size_t)(to - from) * sizeof(void *));
@@ -256,7 +260,7 @@ static void _mc_action_move(void *pt)
         memmove(&icons[to + 1], &icons[to], (size_t)(from - to) * sizeof(void *));
     icons[to] = moved;
     for (int i = 0; i < _mc_count; i++)
-        _menu_manage_order.items[i].icon_ptr = icons[i];
+        _menu_manage_order.items[MC_ORDER_TOP + i].icon_ptr = icons[i];
     _mc_order_show(to);
     all_changed = true;
 }
@@ -264,14 +268,14 @@ static void _mc_action_move(void *pt)
 // The rows as they will be once it is put down; nothing written
 static void _mc_pick_preview(void)
 {
-    for (int i = 0; i < _mc_count && i < _menu_manage_order.item_count; i++) {
+    for (int i = 0; i < _mc_count && MC_ORDER_TOP + i < _menu_manage_order.item_count; i++) {
         int src = mc_pickSource(_mc_pick, _mc_pick_at, i);
-        ListItem *row = &_menu_manage_order.items[i];
+        ListItem *row = &_menu_manage_order.items[MC_ORDER_TOP + i];
         snprintf(row->label, STR_MAX, "%s", _mc_items[src].shown);
         row->icon_ptr = _mc_pick_icons[src];
         row->value = i;
     }
-    _menu_manage_order.active_pos = _mc_pick_at;
+    _menu_manage_order.active_pos = MC_ORDER_TOP + _mc_pick_at;
     list_scroll(&_menu_manage_order);
 }
 
@@ -279,8 +283,8 @@ static void _mc_pick_preview(void)
 static int _mc_pick_end(void)
 {
     int from = _mc_pick;
-    for (int i = 0; i < _mc_count && i < _menu_manage_order.item_count; i++)
-        _menu_manage_order.items[i].icon_ptr = _mc_pick_icons[i];
+    for (int i = 0; i < _mc_count && MC_ORDER_TOP + i < _menu_manage_order.item_count; i++)
+        _menu_manage_order.items[MC_ORDER_TOP + i].icon_ptr = _mc_pick_icons[i];
     _mc_pick = _mc_pick_at = -1;
     _mc_order_show(from);
     return from;
@@ -293,11 +297,12 @@ static bool mc_orderKeys(KeyState *ks, SDLKey key, bool *changed)
         return false;
     List *list = &_menu_manage_order;
     if (_mc_pick < 0) {
-        if (ks[SW_BTN_A] != PRESSED || list->active_pos < 0 || list->active_pos >= _mc_count)
+        int at = list->active_pos - MC_ORDER_TOP; // a console, not Default order
+        if (ks[SW_BTN_A] != PRESSED || at < 0 || at >= _mc_count)
             return false;
-        for (int i = 0; i < _mc_count && i < list->item_count; i++)
-            _mc_pick_icons[i] = list->items[i].icon_ptr;
-        _mc_pick = _mc_pick_at = list->active_pos;
+        for (int i = 0; i < _mc_count && MC_ORDER_TOP + i < list->item_count; i++)
+            _mc_pick_icons[i] = list->items[MC_ORDER_TOP + i].icon_ptr;
+        _mc_pick = _mc_pick_at = at;
         _mc_pick_preview();
         *changed = true;
         return true;
@@ -320,7 +325,7 @@ static bool mc_orderKeys(KeyState *ks, SDLKey key, bool *changed)
         int to = _mc_pick_at;
         int from = _mc_pick_end();
         if (from != to) {
-            ListItem *row = &list->items[from];
+            ListItem *row = &list->items[MC_ORDER_TOP + from];
             row->value = to;
             _mc_action_move(row); // written as with Left and Right
             ks[SW_BTN_A] = keystate_resync(SW_BTN_A);
@@ -360,7 +365,12 @@ static void _mc_order_open(bool expert)
     _mc_order_scan(expert);
     _mc_pick = _mc_pick_at = -1;
     list_free(&_menu_manage_order);
-    _menu_manage_order = list_createWithTitle(_mc_count + 1, LIST_SMALL, expert ? "Expert order" : "Games order");
+    _menu_manage_order = list_createWithTitle(MC_ORDER_TOP + _mc_count, LIST_SMALL, expert ? "Expert order" : "Games order");
+    list_addItemWithInfoNote(&_menu_manage_order,
+                             (ListItem){.label = "Default order",
+                                        .action = _mc_action_defaultOrder},
+                             "The consoles in order by name again,\n"
+                             "All games first.");
     for (int i = 0; i < _mc_count; i++) {
         ListItem item = {.item_type = MULTIVALUE,
                          .value = i,
@@ -375,11 +385,7 @@ static void _mc_order_open(bool expert)
                                  "A puts it down and saves, B puts it\n"
                                  "back. Left and right move it one place.");
     }
-    list_addItemWithInfoNote(&_menu_manage_order,
-                             (ListItem){.label = "Default order",
-                                        .action = _mc_action_defaultOrder},
-                             "The consoles in order by name again,\n"
-                             "All games first.");
+    _mc_order_show(0); // the cursor on the first console
     menu_stack[++menu_level] = &_menu_manage_order;
     header_changed = true;
 }

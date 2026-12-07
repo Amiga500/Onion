@@ -4385,6 +4385,11 @@ check "order keys before Tweaks' own" sh -c "awk '/mc_orderKeys\(keystate, chang
 check "A puts it down through the move" sh -c "sed -n '/^static bool mc_orderKeys/,/^}/p' '$MC' | grep -q '_mc_action_move(row);'"
 check "B puts it back" sh -c "sed -n '/^static bool mc_orderKeys/,/^}/p' '$MC' | grep -A1 'SW_BTN_B\] == PRESSED' | grep -q '_mc_pick_end();'"
 check "MENU still closes Tweaks" sh -c "sed -n '/^static bool mc_orderKeys/,/^}/p' '$MC' | grep -A1 'key == SW_BTN_MENU' | grep -q 'return false;'"
+# Default order at the top (Andy, 6/12), the consoles after it, the
+# cursor on the first console; A on Default order is not a pick-up.
+check "Default order above the consoles" sh -c "sed -n '/^static void _mc_order_open/,/^}/p' '$MC' | awk '/\\.label = \"Default order\"/{d=NR} /for \\(int i = 0; i < _mc_count; i\\+\\+\\)/{f=NR} END{exit !(d && f && d < f)}'"
+check "the cursor on the first console" sh -c "sed -n '/^static void _mc_order_open/,/^}/p' '$MC' | grep -q '_mc_order_show(0);'"
+check "A on Default order picks nothing up" sh -c "sed -n '/^static bool mc_orderKeys/,/^}/p' '$MC' | grep -q 'int at = list->active_pos - MC_ORDER_TOP;'"
 end
 
 # Search left out consoles hidden in Manage consoles and searched All games,
