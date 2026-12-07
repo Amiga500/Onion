@@ -368,8 +368,6 @@ void saveFakeAxpResult(int current_percentage)
     }
 }
 
-#define HISTORY_SIZE 5 // Number of values to smooth battery percentage
-
 // value 0: start the average again (after a charge or a standby the old
 // samples say nothing about the battery: no sample is taken while
 // charging, so the five from before the charge stayed and held the level
@@ -377,14 +375,10 @@ void saveFakeAxpResult(int current_percentage)
 int updateADCValue(int value)
 {
     static SAR_ADC_CONFIG_READ adcConfig;
-    static int history[HISTORY_SIZE] = {0}; // Array to store history
-    static int historyIndex = 0;            // Current index in the history
-    static int historyCount = 0;            // Number of valid entries in history
+    static AdcWindow window; // the last readings (adc_filter.h)
 
-    if (value == 0) {
-        historyIndex = 0;
-        historyCount = 0;
-    }
+    if (value == 0)
+        adc_window_reset(&window);
 
     if (battery_isCharging())
         return 100;
@@ -395,21 +389,18 @@ int updateADCValue(int value)
             ioctl(sar_fd, IOCTL_SAR_INIT, NULL);
     }
 
-    if (sar_fd >= 0)
+    // One reading per check; three after a reset, 20 ms apart, so the
+    // median holds from the first level. An impossible read is left out (a
+    // 0 read as 0 %, and the lowest level is kept until the next charge).
+    for (int n = adc_window_reads(&window); sar_fd >= 0 && n > 0; n--) {
         ioctl(sar_fd, IOCTL_SAR_SET_CHANNEL_READ_VALUE, &adcConfig);
-
-    // Update history buffer: an impossible read is left out (a 0 read as
-    // 0 %, and the lowest level is kept until the next charge)
-    if (sar_fd >= 0 && adc_reading_ok(adcConfig.adc_value)) {
-        history[historyIndex] = adcConfig.adc_value;
-        historyIndex = (historyIndex + 1) % HISTORY_SIZE; // Wrap around
-        if (historyCount < HISTORY_SIZE) {
-            historyCount++;
-        }
+        adc_window_add(&window, adcConfig.adc_value);
+        if (n > 1)
+            usleep(20000);
     }
 
     // -1 with no good sample yet: the callers keep the level they have
-    return adc_smoothed(history, historyCount);
+    return adc_window_level(&window);
 }
 
 int getBatPercMMP(void)

@@ -39,11 +39,50 @@ TEST(few_samples)
     ASSERT_EQ(adc_smoothed(none, 0), -1);
 }
 
+/* batmon's way: after a reset (boot, standby, charger unplugged) the
+ * readings it takes at once, then one per check */
+static int take(AdcWindow *w, const int *reads, int *next)
+{
+    for (int n = adc_window_reads(w); n > 0; n--)
+        adc_window_add(w, reads[(*next)++]);
+    return adc_window_level(w);
+}
+
+TEST(a_bad_reading_after_a_reset_does_not_set_the_level)
+{
+    AdcWindow w;
+    int level;
+    adc_window_reset(&w);
+    /* the second reading dips: with one or two readings the level was its
+     * mean, 410 (2.62 V, 0 %), kept until the next charge */
+    const int reads[] = {520, 300, 520, 519, 518};
+    int next = 0;
+    level = take(&w, reads, &next);
+    ASSERT_EQ(level, 520);
+    level = take(&w, reads, &next);
+    ASSERT_EQ(level, 519);
+    /* a reset after a standby starts again from three */
+    adc_window_reset(&w);
+    const int wake[] = {505, 340, 506};
+    next = 0;
+    level = take(&w, wake, &next);
+    ASSERT_EQ(level, 505);
+    /* nothing plausible: no level, and three are tried again next time */
+    adc_window_reset(&w);
+    const int none[] = {0, 0, 0, 512, 513, 511};
+    next = 0;
+    level = take(&w, none, &next);
+    ASSERT_EQ(level, -1);
+    level = take(&w, none, &next);
+    ASSERT_EQ(level, 512);
+}
+
 int main(void)
 {
     RUN_TEST(impossible_reading_is_not_used);
     RUN_TEST(one_bad_sample_does_not_move_the_level);
     RUN_TEST(few_samples);
+    RUN_TEST(a_bad_reading_after_a_reset_does_not_set_the_level);
     TEST_REPORT();
     return test_failures;
 }

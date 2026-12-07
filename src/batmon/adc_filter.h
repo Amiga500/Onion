@@ -40,4 +40,40 @@ static inline int adc_smoothed(const int *values, int count)
         return v[count / 2];
     return (v[count / 2 - 1] + v[count / 2]) / 2;
 }
+// The last readings, as batmon keeps them. After a reset (boot, standby,
+// charger unplugged) three are taken at once, so the median works from the
+// first level: with one or two, one bad reading was the level (the mean of
+// [520, 300] is 410, 0 %), and batmon keeps the lowest until the next charge.
+#define ADC_HISTORY 5
+#define ADC_SEED_READS 3
+typedef struct {
+    int values[ADC_HISTORY];
+    int index, count;
+} AdcWindow;
+
+static inline void adc_window_reset(AdcWindow *w)
+{
+    w->index = w->count = 0;
+}
+
+// How many readings to take now: three while none is kept, else one.
+static inline int adc_window_reads(const AdcWindow *w)
+{
+    return w->count == 0 ? ADC_SEED_READS : 1;
+}
+
+static inline void adc_window_add(AdcWindow *w, int value)
+{
+    if (!adc_reading_ok(value))
+        return;
+    w->values[w->index] = value;
+    w->index = (w->index + 1) % ADC_HISTORY;
+    if (w->count < ADC_HISTORY)
+        w->count++;
+}
+
+static inline int adc_window_level(const AdcWindow *w)
+{
+    return adc_smoothed(w->values, w->count);
+}
 #endif
