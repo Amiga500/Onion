@@ -4344,6 +4344,19 @@ LANG_DIR="$L" LANG_BACKUP="$B" JQ=jq sh "$MIG35"
 check "a second run changes nothing" cmp -s "$L/en.lang" "$TMP/l35/en.after"
 LANG_DIR="$L" LANG_BACKUP="$TMP/l35/none" JQ=jq sh "$MIG35"; rc=$?
 check "no lang_backup: nothing to do" test $rc -eq 0
+# A write cut short with no error (a full card): the language kept whole
+printf '{"lang":"Short","15":" "}\n' > "$L/short.lang"
+printf '{"15":"Settings"}\n' > "$B/short.lang"
+cp "$L/short.lang" "$TMP/l35/short.before"
+cat > "$TMP/l35/jqcut" << 'EOF'
+#!/bin/sh
+case "$*" in *reduce*) jq "$@" | head -c 12; exit 0 ;; esac
+exec jq "$@"
+EOF
+chmod +x "$TMP/l35/jqcut"
+LANG_DIR="$L" LANG_BACKUP="$B" JQ="$TMP/l35/jqcut" sh "$MIG35"
+check "a write cut short is not put in place" cmp -s "$L/short.lang" "$TMP/l35/short.before"
+check "and its temporary file removed" test ! -e "$L/short.lang.tmp"
 end
 # Tweaks > Home screen > Manage consoles (robcodedev's plan, Amiga500
 # 4.6.0-b3): Games and Expert, each console a switch ("hide" in its

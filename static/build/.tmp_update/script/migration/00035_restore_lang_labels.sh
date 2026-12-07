@@ -29,7 +29,10 @@ for file in "$LANG_DIR"/*.lang; do
     [ -n "$keys" ] && [ "$keys" != "[]" ] || continue
     if "$JQ" --argjson keys "$keys" --slurpfile bk "$backup" \
         'reduce $keys[] as $k (.; .[$k] = $bk[0][$k])' "$file" > "$file.tmp" 2> /dev/null &&
-        [ -s "$file.tmp" ]; then
+        [ -s "$file.tmp" ] &&
+        "$JQ" -e 'type == "object"' "$file.tmp" > /dev/null 2>&1; then
+        # read back whole first: a write cut short (a full card) is not
+        # put in place of the language
         sync
         mv -f "$file.tmp" "$file"
     else
