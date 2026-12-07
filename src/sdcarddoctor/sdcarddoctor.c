@@ -3020,6 +3020,8 @@ static void on_press(int id) {
             set_notice("CARD READ ONLY","CANNOT MOVE FILES");
         } else if (move_candidate(restore_list,msg,sizeof(msg))) {
             set_notice("OPERATION COMPLETE",msg);
+            /* the list the notice goes back to, without the item moved */
+            load_candidates(restore_list);
         } else {
             set_notice("MOVE BLOCKED",msg[0]?msg:"NO CHANGE MADE");
         }
