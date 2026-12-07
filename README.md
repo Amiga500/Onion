@@ -1,4 +1,4 @@
-<p align="center"><img src="docs/redonion.jpg" alt="RedOnion" width="480"></p>
+<p align="center"><img src="docs/redonion.jpg" alt="RedOnion" width="100%"></p>
 
 <h1 align="center">RedOnion</h1>
 
