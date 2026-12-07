@@ -1,7 +1,7 @@
 # Open MainUI, prebuilt (test builds only)
 
 `MainUI` here is a binary given by robcodedev before its source is on
-GitHub: **Open MainUI 1.2.0 rc7** (the source in `third-party/open-mainui`
+GitHub: **Open MainUI 1.2.0 rc8** (the source in `third-party/open-mainui`
 is 1.1.1). robcodedev, 1/12/2026: "if it works on your device you may use
 it in public test/beta".
 
@@ -46,5 +46,13 @@ rc7 (6/12/2026, md5 6c935362...): fixes for themes such as NanoSwitch
 (robcodedev: "Theme is fixed but it really needs your fixes too" for full
 language support, see RedOnion's ThemeSwitcher and language changes). Its
 strings are the same as rc6's.
+
+rc8 (7/12/2026, md5 07123e2e...): console-view.json `list.row_icon`
+("folder", the default; "console"; "none"); a valid row_icon wins over
+`folder_icon`. With "console" each console list row shows a small icon:
+the theme's consoles/small/<folder>.png, then <thumbs>/small/<folder>.png,
+then the same two _default.png, then the folder icon. It never scales
+them (RedOnion makes them at the folder icon's size). Its strings are
+rc7's plus these and some timing counters.
 
 Remove this folder to build Open MainUI from source again.
