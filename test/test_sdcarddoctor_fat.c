@@ -10,6 +10,7 @@
 
 #include "../src/sdcarddoctor/fat_classify.h"
 #include "../src/sdcarddoctor/test_file.h"
+#include "../src/sdcarddoctor/scan_verdict.h"
 #include "onion_test.h"
 
 /* fsck.fat -n on the mounted card, exit code 1 */
@@ -207,6 +208,21 @@ TEST(failed_test_file_removal_is_not_called_cleaned)
     ASSERT_STREQ(msg, "WRITE FAILED - FILE NOT REMOVED");
     sd_speed_end_message(msg, sizeof(msg), "FLUSH FAILED", false);
     ASSERT_STREQ(msg, "FLUSH FAILED - FILE NOT REMOVED");
+}
+
+TEST(scan_with_unread_folders_does_not_say_no_errors)
+{
+    const char *l1, *l2;
+    sd_scan_findings(0, 0, &l1, &l2);
+    ASSERT_STREQ(l1, "NO READ ERRORS");
+    ASSERT_STREQ(l2, "OBSERVED");
+    /* folders deeper than the scan goes, or paths too long: not read */
+    sd_scan_findings(0, 3, &l1, &l2);
+    ASSERT_STREQ(l1, "SOME FOLDERS");
+    ASSERT_STREQ(l2, "NOT READ");
+    /* an error is still the first thing said */
+    sd_scan_findings(2, 3, &l1, &l2);
+    ASSERT_STREQ(l1, "FIRST ERROR FILE");
 }
 
 TEST(auto_correcting_alone_is_not_minor)
@@ -504,6 +520,7 @@ int main(void)
     RUN_TEST(lost_child_status_is_not_a_clean_exit);
     RUN_TEST(leftover_write_test_files_are_recognised);
     RUN_TEST(failed_test_file_removal_is_not_called_cleaned);
+    RUN_TEST(scan_with_unread_folders_does_not_say_no_errors);
     RUN_TEST(auto_correcting_alone_is_not_minor);
     RUN_TEST(minor_lines_recognised);
     RUN_TEST(other_result_cases_kept);

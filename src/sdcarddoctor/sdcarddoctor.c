@@ -228,6 +228,7 @@ typedef struct { uint32_t *pixels; int pitch; } Canvas;
 #include "theme/render/canvas_ui.h"
 #include "fat_classify.h"
 #include "test_file.h"
+#include "scan_verdict.h"
 #define CUI(c) (&(CuiCanvas){(c)->pixels,(c)->pitch})
 #define UI_SMALL 15
 #define UI_BIG 25
@@ -368,6 +369,7 @@ typedef struct {
     int depth, file_fd;
     bool quick_full_pending;
     uint64_t file_left, files, dirs, bytes, bad, skipped, entries;
+    uint64_t unread; /* card folders not entered: too deep, path too long */
     uint64_t file_reads;
     char last_error[PATH_MAX], reading[PATH_MAX];
     TopGroup groups[MAX_GROUPS];
@@ -1347,7 +1349,7 @@ static void advance_scan(void) {
         ++scan.entries;
         if (!scan.deep && !scan.storage) ++scan.quick_root_entries;
         if (e->d_type==DT_LNK) {++scan.skipped;continue;}
-        if (!path_join(path,sizeof(path),f->path,e->d_name)) {++scan.skipped;continue;}
+        if (!path_join(path,sizeof(path),f->path,e->d_name)) {++scan.skipped;++scan.unread;continue;}
         /* Avoid repeated absolute-path lookups inside large FAT32 directories. */
         if (fstatat(dirfd(f->dir),e->d_name,&st,AT_SYMLINK_NOFOLLOW)<0) {
             scan_error(path,errno);continue;
@@ -1361,7 +1363,9 @@ static void advance_scan(void) {
             ++scan.dirs;
             if (scan.depth>=MAX_DIR_DEPTH || (!scan.deep && !scan.storage &&
                 (scan.depth>=4 || !quick_targets[scan.quick_index-1].rel[0]))) {
-                ++scan.skipped;continue;
+                ++scan.skipped;
+                if (scan.depth>=MAX_DIR_DEPTH) ++scan.unread;
+                continue;
             }
             child=open_dir_safe(path,card.devno);
             if (!child) {scan_error(path,errno);continue;}
@@ -2328,8 +2332,10 @@ static void result_details(Canvas *c) {
         limited_label(c,447,220,"FIRST ERROR FILE",19,MUTED);
         limited_label(c,447,245,tmp,19,WHITE);
     } else {
-        limited_label(c,447,231,"NO READ ERRORS",19,WHITE);
-        limited_label(c,447,250,"OBSERVED",19,WHITE);
+        const char *l1,*l2;
+        sd_scan_findings(scan.bad,scan.limited?0:scan.unread,&l1,&l2);
+        limited_label(c,447,231,l1,19,scan.unread && !scan.limited?AMBER:WHITE);
+        limited_label(c,447,250,l2,19,scan.unread && !scan.limited?AMBER:WHITE);
     }
     if (scan.limited) {
         snprintf(tmp,sizeof(tmp),"%u SYSTEM FOLDERS",scan.system_dirs_found);

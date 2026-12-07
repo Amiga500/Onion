@@ -1293,7 +1293,7 @@ test_sdcarddoctor_fat: $(BUILD_DIR)/test_sdcarddoctor_fat
 	@echo ""
 	@$(BUILD_DIR)/test_sdcarddoctor_fat
 
-$(BUILD_DIR)/test_sdcarddoctor_fat: test_sdcarddoctor_fat.c onion_test.h ../src/sdcarddoctor/fat_classify.h ../src/sdcarddoctor/test_file.h
+$(BUILD_DIR)/test_sdcarddoctor_fat: test_sdcarddoctor_fat.c onion_test.h ../src/sdcarddoctor/fat_classify.h ../src/sdcarddoctor/test_file.h ../src/sdcarddoctor/scan_verdict.h
 	@mkdir -p $(BUILD_DIR)
 	$(CC) $(CFLAGS) -o $@ test_sdcarddoctor_fat.c $(LDFLAGS)
 
