@@ -2144,7 +2144,7 @@ static void renderAxpMenu(void)
     drawKeyValueLine("Correction:", cal_stat_str, tbl_font, col_lbl, axp_status.cal_active ? col_cyan : col_sub, rx + 12, 92 + 4 * 34, card_w - 24);
 
     // Section 2: Settings & Actions (6 rows, 25 px pitch, fits above the footer at y=444)
-    renderText("BATTERY SETTINGS & ACTIONS", font_Arkhip, col_header, &(SDL_Rect){25, 270, 300, 18});
+    renderText("BATTERY SETTINGS & ACTIONS", font_Arkhip, col_header, &(SDL_Rect){25, 267, 300, 18});
     // What to do next, on the right of the section header
     const char *next_hint = NULL;
     if (!axp_status.cap_set)
@@ -2154,8 +2154,9 @@ static void renderAxpMenu(void)
                                                                                : "Charge to 100%, then save capacity";
     else if (cc_over)
         next_hint = axp_status.is_charging ? "Counter high: sync when charging ends" : "Counter high: sync at 100%";
+    // y 264: from 273 the hint's lower part (g, y) went under the first row, which starts at y 288
     if (next_hint)
-        renderTextAlignRight(next_hint, font_small ? font_small : font_Arkhip, col_warn, &(SDL_Rect){615, 273, 300, 16});
+        renderTextAlignRight(next_hint, font_small ? font_small : font_Arkhip, col_warn, &(SDL_Rect){615, 264, 300, 16});
 
     const int row_y0 = 288, row_pitch = 25, row_h = 23, txt_dy = 2;
     for (int i = 0; i < AXP_MENU_COUNT; i++) {
