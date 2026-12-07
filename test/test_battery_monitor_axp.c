@@ -6,6 +6,7 @@
 #include <stdbool.h>
 
 #include "../src/batteryMonitorUI/axp_logic.h"
+#include "../src/batteryMonitorUI/battery_estimate.h"
 #include "onion_test.h"
 
 TEST(sync_threshold_follows_the_charge_limit)
@@ -44,11 +45,33 @@ TEST(poll_with_a_failed_status_or_voltage_read_is_not_usable)
     ASSERT_FALSE(axp_poll_usable(0xC0, -1, 0x0E10, 0x40));
 }
 
+TEST(left_estimate_with_damaged_levels_stays_in_bounds)
+{
+    /* a damaged log: negative levels used to index sum[] and cnt[] below 0 */
+    log_row rows[] = {
+        {80, 600, false}, {79, 600, false}, {78, 600, false},
+        {-3, 600, false}, {-5, 600, false},
+        {100, 0, true},
+        {70, 300, false},
+    };
+    int n = (int)(sizeof(rows) / sizeof(rows[0]));
+    int left = estimate_left_seconds(rows, n);
+    ASSERT_TRUE(left >= 0);
+    /* the good rows alone give the same estimate: the bad ones are skipped */
+    log_row good[] = {
+        {80, 600, false}, {79, 600, false}, {78, 600, false},
+        {100, 0, true},
+        {70, 300, false},
+    };
+    ASSERT_EQ(left, estimate_left_seconds(good, 5));
+}
+
 int main(void)
 {
     RUN_TEST(sync_threshold_follows_the_charge_limit);
     RUN_TEST(sync_refusals_kept);
     RUN_TEST(poll_with_a_failed_status_or_voltage_read_is_not_usable);
+    RUN_TEST(left_estimate_with_damaged_levels_stays_in_bounds);
     TEST_REPORT();
     return test_failures;
 }

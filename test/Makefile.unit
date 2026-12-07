@@ -1377,9 +1377,9 @@ test_battery_monitor_axp: $(BUILD_DIR)/test_battery_monitor_axp
 	@echo ""
 	@$(BUILD_DIR)/test_battery_monitor_axp
 
-$(BUILD_DIR)/test_battery_monitor_axp: test_battery_monitor_axp.c onion_test.h ../src/batteryMonitorUI/axp_logic.h
+$(BUILD_DIR)/test_battery_monitor_axp: test_battery_monitor_axp.c onion_test.h ../src/batteryMonitorUI/axp_logic.h ../src/batteryMonitorUI/battery_estimate.h
 	@mkdir -p $(BUILD_DIR)
-	$(CC) $(CFLAGS) -o $@ test_battery_monitor_axp.c $(LDFLAGS)
+	$(CC) $(CFLAGS) -fsanitize=address,undefined -fno-sanitize-recover=all -o $@ test_battery_monitor_axp.c $(LDFLAGS)
 
 test_battery_log_busy: $(BUILD_DIR)/test_battery_log_busy
 	@echo ""

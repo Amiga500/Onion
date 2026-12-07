@@ -50,12 +50,6 @@
 #define INPUT_POLL_ACTIVE_MS 16
 #define INPUT_ACTIVE_MS 1000
 
-// LEFT from the history (see estimate_left_seconds): a drop of more than this many
-// percent at once is a gauge jump; levels average neighbours within the window; the
-// session's own load is fully trusted once it has drained this many percent
-#define LEFT_MAX_STEP 5
-#define LEFT_CURVE_WINDOW 2
-#define LEFT_FULL_TRUST_PCT 60
 
 // Sessions picked with L1/R1: at most this many marked; the chosen one shown by tinting
 // the area under its curve with this colour (strength out of 256), its start
