@@ -1,6 +1,7 @@
 #include "batmon.h"
 #include "./warn_reload.h"
 #include "./warn_show.h"
+#include "./adc_filter.h"
 #include "system/device_model.h"
 #include "utils/process.h"
 #include <stdio.h>
@@ -78,8 +79,10 @@ int main(int argc, char *argv[])
 
             if (DEVICE_ID == MIYOO283) {
                 adc_value_g = updateADCValue(0);
-                current_percentage = batteryPercentage(adc_value_g);
-                saveFakeAxpResult(current_percentage);
+                if (adc_value_g >= 0) { // else read at the next check
+                    current_percentage = batteryPercentage(adc_value_g);
+                    saveFakeAxpResult(current_percentage);
+                }
             }
             else if (HAS_AXP()) {
                 current_percentage = getBatPercMMP();
@@ -98,14 +101,16 @@ int main(int argc, char *argv[])
                 config_get("battery/warnAt", CONFIG_INT, &warn_at);
                 if (DEVICE_ID == MIYOO283) {
                     adc_value_g = updateADCValue(adc_value_g);
-                    current_percentage = batteryPercentage(adc_value_g);
-                    // Avvoid battery increasing from tiny voltage changes, assume lowest until it drops below it.
-                    // This is better than assuming the max cpu and screen power consumption and trying to calculate the battery drain.
-                    if (current_percentage < lowest_percentage_after_charge) {
-                        lowest_percentage_after_charge = current_percentage;
-                    }
-                    else {
-                        current_percentage = lowest_percentage_after_charge;
+                    if (adc_value_g >= 0) { // no good sample yet: the level stays
+                        current_percentage = batteryPercentage(adc_value_g);
+                        // Avvoid battery increasing from tiny voltage changes, assume lowest until it drops below it.
+                        // This is better than assuming the max cpu and screen power consumption and trying to calculate the battery drain.
+                        if (current_percentage < lowest_percentage_after_charge) {
+                            lowest_percentage_after_charge = current_percentage;
+                        }
+                        else {
+                            current_percentage = lowest_percentage_after_charge;
+                        }
                     }
                 }
                 else if (HAS_AXP()) {
@@ -390,23 +395,21 @@ int updateADCValue(int value)
             ioctl(sar_fd, IOCTL_SAR_INIT, NULL);
     }
 
-    ioctl(sar_fd, IOCTL_SAR_SET_CHANNEL_READ_VALUE, &adcConfig);
+    if (sar_fd >= 0)
+        ioctl(sar_fd, IOCTL_SAR_SET_CHANNEL_READ_VALUE, &adcConfig);
 
-    // Update history buffer
-    history[historyIndex] = adcConfig.adc_value;
-    historyIndex = (historyIndex + 1) % HISTORY_SIZE; // Wrap around
-    if (historyCount < HISTORY_SIZE) {
-        historyCount++;
+    // Update history buffer: an impossible read is left out (a 0 read as
+    // 0 %, and the lowest level is kept until the next charge)
+    if (sar_fd >= 0 && adc_reading_ok(adcConfig.adc_value)) {
+        history[historyIndex] = adcConfig.adc_value;
+        historyIndex = (historyIndex + 1) % HISTORY_SIZE; // Wrap around
+        if (historyCount < HISTORY_SIZE) {
+            historyCount++;
+        }
     }
 
-    // Calculate the average of the history
-    int sum = 0;
-    for (int i = 0; i < historyCount; i++) {
-        sum += history[i];
-    }
-    int smoothedValue = sum / historyCount;
-
-    return smoothedValue;
+    // -1 with no good sample yet: the callers keep the level they have
+    return adc_smoothed(history, historyCount);
 }
 
 int getBatPercMMP(void)
