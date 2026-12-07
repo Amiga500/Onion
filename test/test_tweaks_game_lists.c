@@ -1052,7 +1052,7 @@ static bool home_screen_greyed(const char *label)
 static const char *const console_view_checked_labels[] = {
     "Games tab view", "Expert tab view", "Remember last console", "Game count",
     "Console page menu", "Wrap around", "Grid navigation", "Console pictures",
-    "List: folder icons", "Vertical position", "Carousel look...", "Carousel movement..."};
+    "List: row icons", "Vertical position", "Carousel look...", "Carousel movement..."};
 static const char *const home_screen_checked_labels[] = {
     "Tabs...", "Console page...", "SELECT menu..."};
 
@@ -1096,6 +1096,7 @@ TEST(console_view_option_views)
             expected = CONSOLEVIEW_FOR_GRID;
             break;
         case CONSOLEVIEW_FOLDER_ICON:
+        case CONSOLEVIEW_ROW_ICON:
             expected = CONSOLEVIEW_FOR_LIST;
             break;
         default: /* the carousel's look and movement */
@@ -1122,7 +1123,7 @@ TEST(console_view_greys_out_unused_options)
     ASSERT_FALSE(home_screen_greyed("Console page..."));
     ASSERT_FALSE(home_screen_greyed("SELECT menu..."));
     ASSERT_TRUE(console_view_greyed("Console pictures"));
-    ASSERT_TRUE(console_view_greyed("List: folder icons"));
+    ASSERT_TRUE(console_view_greyed("List: row icons"));
     ASSERT_FALSE(console_view_greyed("Wrap around"));
     ASSERT_FALSE(console_view_greyed("Grid navigation"));
     ASSERT_FALSE(console_view_greyed("Game count"));
@@ -1136,7 +1137,7 @@ TEST(console_view_greys_out_unused_options)
     ASSERT_TRUE(console_view_greyed("Carousel look..."));
     ASSERT_TRUE(console_view_greyed("Vertical position"));
     ASSERT_FALSE(console_view_greyed("Console pictures"));
-    ASSERT_FALSE(console_view_greyed("List: folder icons"));
+    ASSERT_FALSE(console_view_greyed("List: row icons"));
     ASSERT_FALSE(console_view_greyed("Grid navigation"));
     ASSERT_FALSE(console_view_greyed("Wrap around"));
 
@@ -1151,7 +1152,7 @@ TEST(console_view_greys_out_unused_options)
     ASSERT_FALSE(console_view_greyed("Carousel movement..."));
     ASSERT_FALSE(console_view_greyed("Wrap around"));
     ASSERT_TRUE(console_view_greyed("Grid navigation"));
-    ASSERT_FALSE(console_view_greyed("List: folder icons"));
+    ASSERT_FALSE(console_view_greyed("List: row icons"));
 
     /* Both lists: wrap around only moves the carousel and the grid. */
     console_view_set_layout(CONSOLEVIEW_EXPERT, CONSOLEVIEW_LIST);
@@ -1164,7 +1165,7 @@ TEST(console_view_greys_out_unused_options)
     ASSERT_TRUE(consoleview_store_option(CONSOLEVIEW_GAP, 3));
     console_view_menus_build();
     ASSERT_TRUE(console_view_greyed("Carousel look..."));
-    ASSERT_FALSE(console_view_greyed("List: folder icons"));
+    ASSERT_FALSE(console_view_greyed("List: row icons"));
     ASSERT_EQ(consoleview_option(CONSOLEVIEW_GAP), 3);
 
     console_view_menus_free();
@@ -1210,7 +1211,61 @@ TEST(console_size_option)
     console_view_menus_free();
 }
 
-/* Game count, Wrap around, List: folder icons, Console names and VSync are
+TEST(console_view_row_icon)
+{
+    reset_dir();
+    char text[512];
+    /* Open MainUI's list.row_icon: Folder (its default, nothing written),
+     * Console, None */
+    ASSERT_EQ(consoleview_option(CONSOLEVIEW_ROW_ICON), 0);
+    /* the old switch, off: no icon, shown as None */
+    gamelists_write_text(CONSOLEVIEW_CONFIG_PATH, "{\"list\": {\"folder_icon\": false}}");
+    ASSERT_EQ(consoleview_option(CONSOLEVIEW_ROW_ICON), 2);
+    /* a valid row_icon wins over it */
+    gamelists_write_text(CONSOLEVIEW_CONFIG_PATH,
+                         "{\"list\": {\"folder_icon\": false, \"row_icon\": \"console\"}}");
+    ASSERT_EQ(consoleview_option(CONSOLEVIEW_ROW_ICON), 1);
+    /* one Open MainUI ignores (case-sensitive): folder_icon still applies */
+    gamelists_write_text(CONSOLEVIEW_CONFIG_PATH,
+                         "{\"list\": {\"folder_icon\": false, \"row_icon\": \"Console\"}}");
+    ASSERT_EQ(consoleview_option(CONSOLEVIEW_ROW_ICON), 2);
+    /* a choice drops folder_icon, so the two never disagree; the rest stays */
+    gamelists_write_text(CONSOLEVIEW_CONFIG_PATH,
+                         "{\"games\": \"list\", \"list\": {\"folder_icon\": false, \"thumbs\": true}}");
+    ASSERT_TRUE(consoleview_store_option(CONSOLEVIEW_ROW_ICON, 1));
+    read_file(CONSOLEVIEW_CONFIG_PATH, text, sizeof(text));
+    ASSERT_TRUE(strstr(text, "\"row_icon\":\t\"console\"") != NULL);
+    ASSERT_TRUE(strstr(text, "folder_icon") == NULL);
+    ASSERT_TRUE(strstr(text, "\"thumbs\":\ttrue") != NULL);
+    ASSERT_TRUE(strstr(text, "\"games\":\t\"list\"") != NULL);
+    ASSERT_EQ(consoleview_option(CONSOLEVIEW_ROW_ICON), 1);
+    /* None is written as such */
+    ASSERT_TRUE(consoleview_store_option(CONSOLEVIEW_ROW_ICON, 2));
+    read_file(CONSOLEVIEW_CONFIG_PATH, text, sizeof(text));
+    ASSERT_TRUE(strstr(text, "\"row_icon\":\t\"none\"") != NULL);
+    /* Folder: neither key, a list section left empty goes */
+    gamelists_write_text(CONSOLEVIEW_CONFIG_PATH, "{\"games\": \"list\", \"list\": {\"folder_icon\": false}}");
+    ASSERT_TRUE(consoleview_store_option(CONSOLEVIEW_ROW_ICON, 0));
+    read_file(CONSOLEVIEW_CONFIG_PATH, text, sizeof(text));
+    ASSERT_TRUE(strstr(text, "folder_icon") == NULL);
+    ASSERT_TRUE(strstr(text, "row_icon") == NULL);
+    ASSERT_TRUE(strstr(text, "\"list\":") == NULL);
+    ASSERT_EQ(consoleview_option(CONSOLEVIEW_ROW_ICON), 0);
+    /* Tweaks' item: three values, stored through the option */
+    console_view_menus_build();
+    ListItem *item = menu_item(&_menu_console_view, "List: row icons");
+    ASSERT_TRUE(item != NULL);
+    if (item != NULL) {
+        ASSERT_EQ(item->item_type, MULTIVALUE);
+        ASSERT_EQ(item->value_max, 2);
+        item->value = 1;
+        item->action(item);
+        ASSERT_EQ(consoleview_option(CONSOLEVIEW_ROW_ICON), 1);
+    }
+    console_view_menus_free();
+}
+
+/* Game count, Wrap around, Console names and VSync are
  * switches: on is the option's default (no key), off writes false. */
 TEST(console_view_on_off_switches)
 {
@@ -1228,7 +1283,6 @@ TEST(console_view_on_off_switches)
     struct { List *list; const char *label; int option; const char *key; } sw[] = {
         {&_menu_console_view, "Game count", CONSOLEVIEW_COUNT, "\"count\":\tfalse"},
         {&_menu_console_view, "Wrap around", CONSOLEVIEW_WRAP, "\"wrap\":\tfalse"},
-        {&_menu_console_view, "List: folder icons", CONSOLEVIEW_FOLDER_ICON, "\"folder_icon\":\tfalse"},
         {&_menu_carousel_look, "Console names", CONSOLEVIEW_LABELS, "\"labels\":\tfalse"},
         {&_menu_carousel_movement, "VSync", CONSOLEVIEW_VSYNC, "\"vsync\":\tfalse"},
     };
@@ -2005,6 +2059,7 @@ int main(void)
     RUN_TEST(every_tweaks_menu_has_room_for_its_items);
     RUN_TEST(main_menu_descriptions_fit);
     RUN_TEST(console_view_options_written_and_read);
+    RUN_TEST(console_view_row_icon);
     RUN_TEST(console_view_motion_and_slide_time);
     RUN_TEST(console_view_layout_keys);
     RUN_TEST(console_view_option_views);

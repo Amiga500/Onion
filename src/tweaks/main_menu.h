@@ -1072,7 +1072,7 @@ static bool consoleview_store_layout(int screen, int layout)
  * written as a boolean ("true", "false"), a number, or else a string. A key
  * whose value Tweaks doesn't offer shows as the first one and is kept until
  * the option is changed; a section left empty is removed. */
-#define CONSOLEVIEW_OPTION_COUNT 18
+#define CONSOLEVIEW_OPTION_COUNT 19
 #define CONSOLEVIEW_COUNT 0
 #define CONSOLEVIEW_LABELS 1
 #define CONSOLEVIEW_SELECTION 2
@@ -1091,6 +1091,7 @@ static bool consoleview_store_layout(int screen, int layout)
 #define CONSOLEVIEW_FOLDER_ICON 15
 #define CONSOLEVIEW_MENU 16
 #define CONSOLEVIEW_SIZE 17
+#define CONSOLEVIEW_ROW_ICON 18
 
 typedef struct {
     const char *sections[2]; // NULL: the root
@@ -1119,6 +1120,7 @@ static const ConsoleViewOption consoleview_options[CONSOLEVIEW_OPTION_COUNT] = {
     {{"list"}, 1, "folder_icon", 2, {NULL, "false"}},
     {{NULL}, 1, "menu", 4, {NULL, "[\"refresh_all\"]", "[\"refresh\"]", "[]"}},
     {{"carousel"}, 1, "scale", 4, {NULL, "0.85", "0.7", "0.5"}},
+    {{"list"}, 1, "row_icon", 3, {NULL, "console", "none"}},
 };
 
 static cJSON *consoleview_value_json(const char *text)
@@ -1172,11 +1174,15 @@ static int consoleview_option_of(cJSON *root, int option)
     const ConsoleViewOption *o = &consoleview_options[option];
     cJSON *where = o->sections[0] ? cJSON_GetObjectItemCaseSensitive(root, o->sections[0]) : root;
     cJSON *item = cJSON_IsObject(where) ? cJSON_GetObjectItemCaseSensitive(where, o->key) : NULL;
-    if (item == NULL)
-        return consoleview_default_index(option);
-    for (int i = 0; i < o->count; i++)
-        if (o->values[i] != NULL && consoleview_value_matches(item, o->values[i]))
-            return i;
+    if (item != NULL)
+        for (int i = 0; i < o->count; i++)
+            if (o->values[i] != NULL && consoleview_value_matches(item, o->values[i]))
+                return i;
+    // List row icons (Open MainUI's list.row_icon): without a valid one, the
+    // older "folder_icon": false still means no icon, as Open MainUI reads it.
+    if (option == CONSOLEVIEW_ROW_ICON && cJSON_IsObject(where) &&
+        cJSON_IsFalse(cJSON_GetObjectItemCaseSensitive(where, "folder_icon")))
+        return 2; // None
     return consoleview_default_index(option);
 }
 
@@ -1247,6 +1253,10 @@ static bool consoleview_store_option(int option, int value)
             }
         }
         ok = consoleview_set_in(section, o->key, text);
+        // List row icons: the older folder_icon goes with any choice, so the
+        // two keys never disagree (row_icon wins in Open MainUI anyway).
+        if (ok && option == CONSOLEVIEW_ROW_ICON)
+            cJSON_DeleteItemFromObjectCaseSensitive(section, "folder_icon");
         if (ok && section->child == NULL)
             cJSON_DeleteItemFromObjectCaseSensitive(root, name);
     }
@@ -1507,13 +1517,16 @@ void menu_consolePage(void *_)
         list_addItemWithInfoNote(
             &_menu_console_view,
             (ListItem){
-                .label = "List: folder icons",
-                .item_type = TOGGLE,
-                .value = !consoleview_option(CONSOLEVIEW_FOLDER_ICON),
-                .action_id = CONSOLEVIEW_FOLDER_ICON,
-                .action = consoleview_action_switch},
-            "Show a folder icon beside each console\n"
-            "in the List view.");
+                .label = "List: row icons",
+                .item_type = MULTIVALUE,
+                .value_max = 2,
+                .value_labels = {"Folder", "Console", "None"},
+                .value = consoleview_option(CONSOLEVIEW_ROW_ICON),
+                .action_id = CONSOLEVIEW_ROW_ICON,
+                .action = consoleview_action_option},
+            "The icon beside each console in the List\n"
+            "view: a folder, the console's picture\n"
+            "(the carousel's), or none.");
         list_addItemWithInfoNote(
             &_menu_console_view,
             (ListItem){
