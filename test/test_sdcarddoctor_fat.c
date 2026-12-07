@@ -142,6 +142,30 @@ TEST(cross_linked_line_is_errors)
     ASSERT_EQ(result_of(with_all, 1, FC_YES), FC_RES_ERRORS);
 }
 
+TEST(real_damage_messages_are_errors)
+{
+    /* What the fsck.fat 4.2 in .tmp_update/bin prints for structural
+     * damage with -n (its own strings): cross-linked files come as three
+     * lines ("a", "  and", "b", "  share clusters."). Each one alone must
+     * give FILESYSTEM ERRORS, not an inconclusive result. */
+    static const char *damage[] = {
+        "/Roms/GBA/a.gba\n  and\n/Roms/GBA/b.gba\n  share clusters.\n",
+        "/Roms/GBA/a.gba\n  Circular cluster chain. Truncating to 12 clusters.\n",
+        "Cluster 77 out of range (8000000 > 7821409). Setting to EOF.\n",
+        "/Roms/GBA/a.gba\n  Start cluster beyond limit (8000000 > 7821409). Truncating file.\n",
+        "/Roms/GBA/a.gba\n  Bad start cluster 1. Truncating file.\n",
+        "/Roms/GBA\n  Has a large number of bad entries. (40/64)\n",
+        "Both FATs appear to be corrupt. Giving up. Run fsck.fat with non-zero -F option.\n",
+        "/Roms/GBA/a.gba\n  Cluster 5 (6) is unreadable. Skipping it.\n",
+    };
+    for (size_t i = 0; i < sizeof(damage) / sizeof(damage[0]); i++) {
+        char out[512];
+        snprintf(out, sizeof(out), "fsck.fat 4.2+git (2021-01-31)\n%s"
+                 "/dev/mmcblk0p1: 253517 files, 4508647/7821407 clusters\n", damage[i]);
+        ASSERT_EQ(result_of(out, 1, FC_NO), FC_RES_ERRORS);
+    }
+}
+
 TEST(auto_correcting_alone_is_not_minor)
 {
     const char *alone =
@@ -433,6 +457,7 @@ int main(void)
     RUN_TEST(clean_output_is_no_errors);
     RUN_TEST(unknown_line_is_inconclusive);
     RUN_TEST(cross_linked_line_is_errors);
+    RUN_TEST(real_damage_messages_are_errors);
     RUN_TEST(auto_correcting_alone_is_not_minor);
     RUN_TEST(minor_lines_recognised);
     RUN_TEST(other_result_cases_kept);

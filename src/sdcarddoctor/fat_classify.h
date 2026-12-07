@@ -182,7 +182,13 @@ static inline FcLine fc_line_kind(const char *p,FcLine last) {
         fc_ifind(p,"FATs differ") || fc_ifind(p,"unconnected cluster") ||
         fc_ifind(p,"read error") || fc_ifind(p,"cannot read") ||
         fc_ifind(p,"invalid cluster") || fc_ifind(p,"file size is") ||
-        fc_ifind(p,"contains a free cluster")) return FC_LINE_DAMAGE;
+        fc_ifind(p,"contains a free cluster") ||
+        /* fsck.fat 4.2's own wording (cross-linked files end with
+         * "share clusters."), from the binary in .tmp_update/bin */
+        fc_ifind(p,"share clusters") || fc_ifind(p,"Circular cluster chain") ||
+        fc_ifind(p,"out of range") || fc_ifind(p,"Start cluster beyond limit") ||
+        fc_ifind(p,"Bad start cluster") || fc_ifind(p,"large number of bad entries") ||
+        fc_ifind(p,"FATs appear to be corrupt") || fc_ifind(p,"is unreadable")) return FC_LINE_DAMAGE;
     return FC_LINE_OTHER;
 }
 /* Leading and trailing blanks do not count. */
