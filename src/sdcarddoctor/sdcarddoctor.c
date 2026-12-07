@@ -54,7 +54,6 @@
 #define ROOT_PATH "/mnt/SDCARD"
 #endif
 #define QDIR ROOT_PATH "/.sdcarddoctor-quarantine"
-#define TEST_PREFIX ".sdcarddoctor-test-"
 #define TEST_SIG "SDCARD_DOCTOR_V01_TEST_FILE_DO_NOT_EDIT"
 #define TEST_BYTES (32u * 1024u * 1024u)
 #define IO_CHUNK (256u * 1024u)
@@ -228,6 +227,7 @@ typedef struct { uint32_t *pixels; int pitch; } Canvas;
  * built-in bitmap font below is still used. */
 #include "theme/render/canvas_ui.h"
 #include "fat_classify.h"
+#include "test_file.h"
 #define CUI(c) (&(CuiCanvas){(c)->pixels,(c)->pitch})
 #define UI_SMALL 15
 #define UI_BIG 25
@@ -3057,6 +3057,25 @@ static void poll_sdl(SDL_Event *event) {
         }
     }
 }
+/* A speed test file left by a run that was killed or cut by a power loss
+ * (sd_test_name_ours): removed at start, as this run's own would be. Only
+ * regular files on the card, in its root, no larger than a test file. */
+static void remove_leftover_tests(void) {
+    DIR *d;struct dirent *e;
+    if (!card.mounted) return;
+    d=open_dir_safe(ROOT_PATH,card.devno);
+    if (!d) return;
+    while ((e=readdir(d))) {
+        char path[PATH_MAX];struct stat st;
+        if (!sd_test_name_ours(e->d_name)) continue;
+        if (snprintf(path,sizeof(path),ROOT_PATH "/%s",e->d_name)>=(int)sizeof(path)) continue;
+        if (lstat(path,&st)<0 || !S_ISREG(st.st_mode) || st.st_dev!=card.devno ||
+            st.st_size>(off_t)TEST_BYTES) continue;
+        if (unlink(path)==0) LOG("leftover speed test file removed: %s",path);
+        else LOG("leftover speed test file NOT removed: %s: %s",path,strerror(errno));
+    }
+    closedir(d);
+}
 int main(int argc,char **argv) {
     SDL_Surface *screen=NULL;
     uint32_t *pixels=NULL;
@@ -3078,6 +3097,7 @@ int main(int argc,char **argv) {
     refresh_card();
     LOG("v0.7.0 startup: mounted=%d device=%s fs=%s fat32=%d",
          card.mounted,card.device,card.fstype,card.fat32);
+    remove_leftover_tests();
     input_fd=open("/dev/input/event0",O_RDONLY|O_NONBLOCK|O_CLOEXEC);
     raw_input=input_fd>=0;
     if (!raw_input) LOG("evdev inaccessible, SDL keyboard fallback");

@@ -9,6 +9,7 @@
 #include <stdlib.h>
 
 #include "../src/sdcarddoctor/fat_classify.h"
+#include "../src/sdcarddoctor/test_file.h"
 #include "onion_test.h"
 
 /* fsck.fat -n on the mounted card, exit code 1 */
@@ -177,6 +178,23 @@ TEST(lost_child_status_is_not_a_clean_exit)
     ASSERT_EQ(fc_exit_code(true, true, 1 << 8), 1);
     ASSERT_EQ(fc_exit_code(true, true, SIGKILL), -1);
     ASSERT_EQ(result_of(DIRTY_ONLY, fc_exit_code(true, false, 0), FC_NO), FC_RES_UNAVAILABLE);
+}
+
+TEST(leftover_write_test_files_are_recognised)
+{
+    /* What the speed test creates: .sdcarddoctor-test-<pid>-<ticks>-<n>.tmp */
+    ASSERT_TRUE(sd_test_name_ours(".sdcarddoctor-test-1234-567890-0.tmp"));
+    ASSERT_TRUE(sd_test_name_ours(".sdcarddoctor-test-1-2-31.tmp"));
+    /* anything else is left alone */
+    ASSERT_FALSE(sd_test_name_ours(".sdcarddoctor-test-.tmp"));
+    ASSERT_FALSE(sd_test_name_ours(".sdcarddoctor-test-1234-567890.tmp"));
+    ASSERT_FALSE(sd_test_name_ours(".sdcarddoctor-test-1234-567890-0.tmp.bak"));
+    ASSERT_FALSE(sd_test_name_ours(".sdcarddoctor-test-12a4-567890-0.tmp"));
+    ASSERT_FALSE(sd_test_name_ours(".sdcarddoctor-test-1234-567890-0-1.tmp"));
+    ASSERT_FALSE(sd_test_name_ours("sdcarddoctor-test-1234-567890-0.tmp"));
+    ASSERT_FALSE(sd_test_name_ours(".sdcarddoctor-test-1234-567890-0"));
+    ASSERT_FALSE(sd_test_name_ours("Roms"));
+    ASSERT_FALSE(sd_test_name_ours(""));
 }
 
 TEST(auto_correcting_alone_is_not_minor)
@@ -472,6 +490,7 @@ int main(void)
     RUN_TEST(cross_linked_line_is_errors);
     RUN_TEST(real_damage_messages_are_errors);
     RUN_TEST(lost_child_status_is_not_a_clean_exit);
+    RUN_TEST(leftover_write_test_files_are_recognised);
     RUN_TEST(auto_correcting_alone_is_not_minor);
     RUN_TEST(minor_lines_recognised);
     RUN_TEST(other_result_cases_kept);
