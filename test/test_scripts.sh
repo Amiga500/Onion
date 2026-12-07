@@ -3800,6 +3800,36 @@ check "play_video: the audio server checked once" test "$(printf '%s\n' "$fn" | 
 check "and before KidsPlay starts" sh -c 'printf "%s\n" "$1" | awk "/^ *ensure_audio_server\$/ { a = NR } /player_preload=/ { p = NR } END { exit !(a && p && a < p) }"' _ "$fn"
 end
 
+# KidsPlay ran under ondemand, which kept the CPU at 600-800 MHz during a
+# video: frames dropped and the audio crackled (Veuks). The stock 1200 MHz
+# (performance) while playing, the governor it had back after; no overclock.
+begin kids_mode_cpu_stock_clock_while_playing
+KL="$ROOT/static/packages/App/Kids Mode/App/KidsMode/kid_mode_loop.sh"
+W="$TMP/kgov"; mkdir -p "$W"
+{ extract_fn "$KL" playback_cpu_start; extract_fn "$KL" playback_cpu_end; } > "$W/fns.sh"
+G="$W/governor"
+run() { sh -c "cpu_governor_file='$G'; . '$W/fns.sh'; $1"; }
+echo ondemand > "$G"
+run 'playback_cpu_start; cat "$cpu_governor_file" > "$cpu_governor_file.during"; playback_cpu_end'
+check "ondemand: performance while playing" test "$(cat "$G.during")" = performance
+check "and ondemand back after" test "$(cat "$G")" = ondemand
+echo conservative > "$G"
+run 'playback_cpu_start; playback_cpu_end'
+check "conservative back after" test "$(cat "$G")" = conservative
+echo userspace > "$G"
+run 'playback_cpu_start; cat "$cpu_governor_file" > "$cpu_governor_file.during"; playback_cpu_end'
+check "a fixed clock (userspace) is left alone" test "$(cat "$G.during") $(cat "$G")" = "userspace userspace"
+echo ondemand > "$G"
+run 'playback_cpu_start; echo powersave > "$cpu_governor_file"; playback_cpu_end'
+check "changed by someone else meanwhile: left as it is" test "$(cat "$G")" = powersave
+rm -f "$G"
+check "no governor file: nothing fails" run 'playback_cpu_start; playback_cpu_end'
+fn=$(sed -n '/^play_video() {/,/^}/p' "$KL")
+check "play_video: set before KidsPlay starts" sh -c 'printf "%s\n" "$1" | awk "/^ *playback_cpu_start\$/ { a = NR } /player_preload=/ { p = NR } END { exit !(a && p && a < p) }"' _ "$fn"
+check "and put back after it ends" sh -c 'printf "%s\n" "$1" | awk "/wait \"\\\$pid\"/ { w = NR } /^ *playback_cpu_end\$/ { e = NR } END { exit !(w && e && w < e) }"' _ "$fn"
+unset -f run
+end
+
 # After every kidui run and at every start the launcher rewrote state.json
 # with a jq run, almost always with what was already in it.
 begin kids_mode_state_save_only_when_changed

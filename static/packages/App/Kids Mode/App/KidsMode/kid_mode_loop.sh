@@ -2561,6 +2561,37 @@ load_theme_osd() {
         mv -f "$theme_osd_cache.tmp" "$theme_osd_cache"
 }
 
+# KidsPlay under ondemand ran at 600-800 MHz: ondemand raises the clock only
+# under heavy load, which video decoding does not reach, so frames dropped
+# and the audio crackled (Veuks). While playing, performance keeps the stock
+# 1200 MHz, no overclock; the governor it had goes back after. A fixed clock
+# (userspace, performance) is left alone, and so is one changed meanwhile.
+# Standby saves and restores the governor (keymon), runtime.sh puts ondemand
+# back when the app ends.
+cpu_governor_file=${cpu_governor_file:-/sys/devices/system/cpu/cpu0/cpufreq/scaling_governor}
+playback_cpu_governor=
+playback_cpu_start() {
+    playback_cpu_governor=
+    playback_cpu_now=
+    read -r playback_cpu_now < "$cpu_governor_file" 2> /dev/null || return 0
+    case "$playback_cpu_now" in
+        ondemand | conservative | schedutil | interactive) ;;
+        *) return 0 ;;
+    esac
+    echo performance > "$cpu_governor_file" 2> /dev/null || return 0
+    playback_cpu_governor=$playback_cpu_now
+}
+
+playback_cpu_end() {
+    [ -n "$playback_cpu_governor" ] || return 0
+    playback_cpu_now=
+    read -r playback_cpu_now < "$cpu_governor_file" 2> /dev/null
+    [ "$playback_cpu_now" = performance ] &&
+        echo "$playback_cpu_governor" > "$cpu_governor_file" 2> /dev/null
+    playback_cpu_governor=
+    return 0
+}
+
 play_video() {
     video="$1" fresh="$2" artwork_file="$3"
     [ -f "$video" ] || return 1
@@ -2699,6 +2730,7 @@ EOF
     # exactly like Onion's FFplay launcher. The codec therefore stays open
     # across carousel -> media -> carousel transitions, avoiding speaker pops.
     ensure_audio_server
+    playback_cpu_start
 
     player_library_path="$kidsplay_lib:/config/lib:/customer/lib:$sysdir/lib"
     player_preload="$kidsplay_vsync:$miyoodir/lib/libpadsp.so"
@@ -2768,6 +2800,7 @@ EOF
     duration_watcher=$!
     wait "$pid"
     player_status=$?
+    playback_cpu_end
     if [ "$player_status" -ne 0 ]; then
         log "KidsPlay stopped with status $player_status; see $duration_log"
     fi
