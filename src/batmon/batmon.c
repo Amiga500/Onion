@@ -86,8 +86,8 @@ int main(int argc, char *argv[])
                 }
                 else {
                     // No plausible reading yet: the level is still the charging one (500). Not
-                    // logged as a level on battery; the check below reads again now, and logs
-                    // the level when it changes.
+                    // logged as a level on battery; the check below reads again now (then at
+                    // every pass until a reading), and logs the level when it changes.
                     level_known = false;
                     ticks = CHECK_BATTERY_TIMEOUT_S;
                 }
@@ -130,6 +130,11 @@ int main(int argc, char *argv[])
                     is_suspended, current_percentage, warn_at);
 
                 ticks = -1;
+                // No plausible reading on the Mini yet (the charger just unplugged, a dead
+                // read): again at the next pass, not 15 s later, so the charging level (500)
+                // does not stay that long.
+                if (DEVICE_ID == MIYOO283 && adc_value_g < 0)
+                    ticks = CHECK_BATTERY_TIMEOUT_S - 1;
             }
 
             if (current_percentage >= 0 && current_percentage != old_percentage) {
