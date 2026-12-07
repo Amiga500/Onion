@@ -1,5 +1,5 @@
 #!/bin/sh
-# MiniCinema 1.2.8 - RedOnion standalone video player (KidsPlay-derived).
+# MiniCinema 1.2.9 - RedOnion standalone video player (KidsPlay-derived).
 # Copyright 2026 MiniCinema contributors; KidsPlay engine by Veuks.
 set -u
 APP=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P) || exit 1
@@ -52,12 +52,19 @@ PLAY_CONTEXT=browser
 SHUTDOWN_CAPTURED=0
 ACTIVE_CHILD=
 CPU_POLICY=/sys/devices/system/cpu/cpufreq/policy0
+if [ ! -r "$CPU_POLICY/scaling_governor" ]; then
+    CPU_POLICY=/sys/devices/system/cpu/cpu0/cpufreq
+fi
 CPU_BOOST_ATTEMPTED=0
-CPU_BOOST_OWNED=0
-CPU_BOOST_GOVERNOR=
-CPU_BOOST_MHZ=0
-CPU_BOOST_VERIFIED=0
-CPU_BOOST_PREVIOUS=0
+CPU_STATE=/tmp/minicinema_cpu_state
+CPU_KIND=
+CPU_ORIGINAL_GOV=
+CPU_ORIGINAL_MAX=0
+CPU_REQUEST=0
+CPU_PREVIOUS=0
+CPU_PHASE=pending
+CPU_TIMEOUT_STYLE=unknown
+CPU_TIMEOUT_BUSYBOX=0
 SLEEP_SESSION_ACTIVE=0
 SLEEP_DEADLINE=0
 SLEEP_END_VIDEO=0
@@ -101,109 +108,249 @@ mc_setting() {
     awk -F= -v wanted="$1" '{ sub(/\r$/, "") }
         $1 == wanted && index($0, "=") { value=substr($0, index($0, "=")+1) } END { print value }' "$SETTINGS_FILE"
 }
-# cpuclock reads the real PLL frequency in MHz (sysfs alone can miss an
-# overclock). It also switches the governor to userspace when setting a clock.
-# Only touch a known stock policy, once per playback chain. Do not retry at
-# playlist transitions or after an external clock change.
+# CPU policy ownership is per playback chain. The marker is RAM-only and is
+# written before changing the policy, so a later launch can recover a kill.
+# Never execute marker contents as shell code. A live owner is left alone.
+cpu_dynamic_governor() {
+    case "$1" in ondemand|conservative|schedutil|interactive) return 0 ;; esac
+    return 1
+}
+cpu_stock_clock() {
+    case "$1" in 1199|1200) return 0 ;; esac
+    return 1
+}
+cpu_read_policy() {
+    cpu_now_governor= cpu_now_max=
+    IFS= read -r cpu_now_governor < "$CPU_POLICY/scaling_governor" 2>/dev/null &&
+        IFS= read -r cpu_now_max < "$CPU_POLICY/scaling_max_freq" 2>/dev/null || return 1
+    case "$cpu_now_max" in ''|*[!0-9]*) return 1 ;; esac
+    [ -n "$cpu_now_governor" ]
+}
+# BusyBox 1.20 uses -t SECS; modern BusyBox/coreutils use positional SECS.
+# No unbounded fallback if timeout is absent or unrecognized.
+cpu_timeout_run() {
+    if [ "$CPU_TIMEOUT_BUSYBOX" -eq 1 ]; then busybox timeout "$@";
+    else timeout "$@"; fi
+}
+cpu_timeout_init() {
+    [ "$CPU_TIMEOUT_STYLE" != unknown ] && [ "$CPU_TIMEOUT_STYLE" != none ] && return 0
+    [ "$CPU_TIMEOUT_STYLE" = none ] && return 1
+    CPU_TIMEOUT_STYLE=none
+    command -v cpuclock >/dev/null 2>&1 || return 1
+    if ! command -v timeout >/dev/null 2>&1; then
+        command -v busybox >/dev/null 2>&1 || return 1
+        CPU_TIMEOUT_BUSYBOX=1
+    fi
+    cpu_timeout_help=$(cpu_timeout_run --help 2>&1 || :)
+    case "$cpu_timeout_help" in
+        *'-t SECS'*|*'-t SECONDS'*) CPU_TIMEOUT_STYLE=legacy ;;
+        *SECS*|*DURATION*|*SECONDS*) CPU_TIMEOUT_STYLE=modern ;;
+        *) return 1 ;;
+    esac
+}
+cpu_clock() {
+    cpu_timeout_init || return 1
+    case "$CPU_TIMEOUT_STYLE" in
+        legacy) cpu_timeout_run -t 3 -s KILL cpuclock "$@" ;;
+        modern) cpu_timeout_run -s KILL 3 cpuclock "$@" ;;
+        *) return 1 ;;
+    esac
+}
+cpu_read_clock() {
+    clock_read=$(cpu_clock 2>/dev/null) || return 1
+    case "$clock_read" in
+        [0-9][0-9][0-9]|[0-9][0-9][0-9][0-9]) printf '%s\n' "$clock_read" ;;
+        *) return 1 ;;
+    esac
+}
+cpu_save_state() {
+    # phase: pending before mutation; active after readback; restoring before
+    # the stock PLL write. The last phase makes an interrupted restore retryable.
+    (umask 077; printf '%s %s %s %s %s %s %s\n' "$$" "$CPU_KIND" \
+        "$CPU_ORIGINAL_GOV" "$CPU_ORIGINAL_MAX" "$CPU_REQUEST" "$CPU_PREVIOUS" \
+        "$CPU_PHASE" > "$CPU_STATE.$$" && mv -f "$CPU_STATE.$$" "$CPU_STATE") || {
+        rm -f "$CPU_STATE.$$"; return 1;
+    }
+}
+cpu_clear_state() {
+    rm -f "$CPU_STATE" "$CPU_STATE.$$" || return 1
+    CPU_KIND=
+}
+# Restore the governor-only ownership first, even when no PLL boost was used.
+# Keep ownership on I/O failure, so cleanup/TERM or the next launch can retry.
+restore_cpu_boost() {
+    [ -n "$CPU_KIND" ] || return 0
+    if ! cpu_read_policy; then
+        log 'CPU: cannot read policy for restoration; retaining recovery state'
+        return 0
+    fi
+    if [ "$cpu_now_max" != "$CPU_ORIGINAL_MAX" ]; then
+        log 'CPU: frequency limit changed externally; leaving policy alone'
+        cpu_clear_state || :; return 0
+    fi
+    if [ "$CPU_KIND" = performance ]; then
+        if [ "$cpu_now_governor" != performance ]; then
+            log 'CPU: governor already restored or changed externally'
+            cpu_clear_state || :; return 0
+        fi
+        if printf '%s\n' "$CPU_ORIGINAL_GOV" > "$CPU_POLICY/scaling_governor" 2>/dev/null; then
+            log "CPU: restored $CPU_ORIGINAL_GOV governor"
+            cpu_clear_state || :
+        else
+            log 'CPU: governor restore failed; retaining recovery state'
+        fi
+        return 0
+    fi
+    if [ "$cpu_now_governor" != userspace ]; then
+        log 'CPU BOOST: governor already restored or changed externally; leaving clock alone'
+        cpu_clear_state || :; return 0
+    fi
+    boost_now=$(cpu_read_clock) || boost_now=
+    if [ -z "$boost_now" ]; then
+        log 'CPU BOOST: unknown readback; retaining recovery state'
+        return 0
+    fi
+    if [ "$boost_now" != "$CPU_REQUEST" ]; then
+        # A partial application can pin the stock (or previous dynamic) clock.
+        # A verified overclock returning to stock is ours only after we have
+        # explicitly started restoration. Other overclocks are never touched.
+        if [ "$CPU_PHASE" = pending ] && { cpu_stock_clock "$boost_now" ||
+            [ "$boost_now" = "$CPU_PREVIOUS" ]; }; then
+            log "CPU BOOST: recovering unverified state ($boost_now MHz)"
+        elif [ "$CPU_PHASE" = restoring ] && cpu_stock_clock "$boost_now"; then
+            :
+        else
+            log 'CPU BOOST: current clock changed externally; not restoring'
+            cpu_clear_state || :; return 0
+        fi
+    fi
+    # Commit restore intent before touching PLL. In-memory ownership stays
+    # armed until governor restoration succeeds, including during TERM traps.
+    if [ "$CPU_PHASE" != restoring ]; then
+        # Pending attempts at a previous dynamic clock need a stock PLL write.
+        # Keep the pending phase until that write is verified, so it remains
+        # retryable if the set command fails without changing the clock.
+        if [ "$CPU_PHASE" != pending ] || [ "$boost_now" = "$CPU_REQUEST" ] ||
+            cpu_stock_clock "$boost_now"; then
+            cpu_old_phase=$CPU_PHASE
+            CPU_PHASE=restoring
+            if ! cpu_save_state; then CPU_PHASE=$cpu_old_phase; return 0; fi
+        fi
+    fi
+    if ! cpu_stock_clock "$boost_now"; then
+        cpu_clock 1200 >> "$LOG_DEST" 2>&1 || log 'CPU BOOST: stock set command failed'
+    fi
+    boost_restored=$(cpu_read_clock) || boost_restored=
+    if ! cpu_stock_clock "$boost_restored"; then
+        log 'CPU BOOST: could not verify stock clock restoration; retaining recovery state'
+        return 0
+    fi
+    # Recheck the policy after the command before touching the governor.
+    if ! cpu_read_policy; then return 0; fi
+    if [ "$cpu_now_governor" != userspace ] || [ "$cpu_now_max" != "$CPU_ORIGINAL_MAX" ]; then
+        log 'CPU BOOST: policy changed during restoration; leaving it alone'
+        cpu_clear_state || :; return 0
+    fi
+    if printf '%s\n' "$CPU_ORIGINAL_GOV" > "$CPU_POLICY/scaling_governor" 2>/dev/null; then
+        log "CPU BOOST: restored stock clock and $CPU_ORIGINAL_GOV governor"
+        cpu_clear_state || :
+    else
+        log 'CPU BOOST: could not restore governor; retaining recovery state'
+    fi
+    return 0
+}
+recover_cpu_state() {
+    [ -f "$CPU_STATE" ] && [ ! -L "$CPU_STATE" ] || return 0
+    cpu_pid= cpu_kind= cpu_gov= cpu_max= cpu_req= cpu_prev= cpu_phase= cpu_extra=
+    if ! IFS=' ' read -r cpu_pid cpu_kind cpu_gov cpu_max cpu_req cpu_prev cpu_phase cpu_extra < "$CPU_STATE"; then
+        log 'CPU: unreadable recovery marker; not changing policy'; return 0
+    fi
+    case "$cpu_pid" in ''|*[!0-9]*|0|1) return 0 ;; esac
+    [ -z "$cpu_extra" ] || return 0
+    case "$cpu_max" in ''|*[!0-9]*) return 0 ;; esac
+    case "$cpu_phase" in pending|active|restoring) ;; *) return 0 ;; esac
+    case "$cpu_kind" in
+        performance)
+            cpu_dynamic_governor "$cpu_gov" && [ "$cpu_req" = 0 ] && [ "$cpu_prev" = 0 ] || return 0 ;;
+        boost)
+            case "$cpu_gov" in userspace|performance|ondemand|conservative|schedutil|interactive) ;; *) return 0 ;; esac
+            case "$cpu_req" in 1400|1600|1800) ;; *) return 0 ;; esac
+            case "$cpu_prev" in [0-9][0-9][0-9]|[0-9][0-9][0-9][0-9]) ;; *) return 0 ;; esac
+            [ "$cpu_prev" -ge 100 ] && [ "$cpu_prev" -le 1200 ] && [ "$cpu_max" = 1200000 ] || return 0 ;;
+        *) return 0 ;;
+    esac
+    if kill -0 "$cpu_pid" 2>/dev/null; then
+        log 'CPU: recovery marker has a live owner; leaving policy alone'; return 0
+    fi
+    CPU_KIND=$cpu_kind CPU_ORIGINAL_GOV=$cpu_gov CPU_ORIGINAL_MAX=$cpu_max
+    CPU_REQUEST=$cpu_req CPU_PREVIOUS=$cpu_prev CPU_PHASE=$cpu_phase
+    log "CPU: recovering stale $CPU_KIND state"
+    restore_cpu_boost
+}
+start_stock_performance() {
+    [ -z "$CPU_KIND" ] && [ ! -e "$CPU_STATE" ] && [ ! -L "$CPU_STATE" ] || return 0
+    cpu_read_policy && cpu_dynamic_governor "$cpu_now_governor" &&
+        [ -w "$CPU_POLICY/scaling_governor" ] || return 0
+    CPU_KIND=performance CPU_ORIGINAL_GOV=$cpu_now_governor CPU_ORIGINAL_MAX=$cpu_now_max
+    CPU_REQUEST=0 CPU_PREVIOUS=0 CPU_PHASE=pending
+    if ! cpu_save_state; then CPU_KIND=; return 0; fi
+    if printf '%s\n' performance > "$CPU_POLICY/scaling_governor" 2>/dev/null; then
+        log "CPU: performance governor during playback (limit $CPU_ORIGINAL_MAX kHz)"
+    else
+        log 'CPU: performance governor unavailable; recovering'
+        restore_cpu_boost
+    fi
+    return 0
+}
 start_cpu_boost() {
     [ "$CPU_BOOST_ATTEMPTED" -eq 0 ] || return 0
     CPU_BOOST_ATTEMPTED=1
+    [ -z "$CPU_KIND" ] && [ ! -e "$CPU_STATE" ] && [ ! -L "$CPU_STATE" ] || return 0
     boost_requested=$(mc_setting cpu_boost)
-    case "$boost_requested" in 1400|1600|1800) ;; *) return 0 ;; esac
-    if ! command -v cpuclock >/dev/null 2>&1; then
-        log 'CPU BOOST: cpuclock unavailable; skipped'
-        return 0
-    fi
-    boost_governor= boost_max= boost_clock=
-    if ! IFS= read -r boost_governor < "$CPU_POLICY/scaling_governor" ||
-       ! IFS= read -r boost_max < "$CPU_POLICY/scaling_max_freq" ||
-       [ "$boost_max" != 1200000 ] ||
-       [ ! -w "$CPU_POLICY/scaling_governor" ] ||
-       [ ! -w "$CPU_POLICY/scaling_setspeed" ]; then
-        log 'CPU BOOST: unknown or non-stock CPU policy; skipped'
-        return 0
-    fi
-    boost_clock=$(cpuclock 2>/dev/null) || return 0
-    case "$boost_clock" in
-        [0-9][0-9][0-9]|[0-9][0-9][0-9][0-9]) ;;
-        *) log 'CPU BOOST: invalid clock reading; skipped'; return 0 ;;
+    case "$boost_requested" in
+        1400|1600|1800) ;;
+        *) start_stock_performance; return 0 ;;
     esac
-    # A fixed underclock is a user choice as well. For dynamic stock governors,
-    # the current frequency may be below 1200 MHz when the CPU is idle.
+    if ! cpu_timeout_init || ! cpu_read_policy || [ "$cpu_now_max" != 1200000 ] ||
+       [ ! -w "$CPU_POLICY/scaling_governor" ] || [ ! -w "$CPU_POLICY/scaling_setspeed" ]; then
+        log 'CPU BOOST: missing bounded clock utility or unknown/non-stock policy; skipped'
+        start_stock_performance; return 0
+    fi
+    boost_governor=$cpu_now_governor
+    boost_clock=$(cpu_read_clock) || boost_clock=
+    if [ -z "$boost_clock" ]; then
+        log 'CPU BOOST: invalid clock readback; skipped'
+        # Unknown PLL state: do not change the governor as a fallback.
+        return 0
+    fi
     case "$boost_governor" in
-        userspace|performance)
-            case "$boost_clock" in 1199|1200) ;; *) return 0 ;; esac ;;
+        userspace|performance) cpu_stock_clock "$boost_clock" || return 0 ;;
         ondemand|conservative|schedutil|interactive)
             [ "$boost_clock" -ge 100 ] && [ "$boost_clock" -le 1200 ] || return 0 ;;
         *) return 0 ;;
     esac
-    # Arm cleanup before invoking cpuclock: TERM may arrive while it runs.
-    CPU_BOOST_GOVERNOR=$boost_governor
-    CPU_BOOST_MHZ=$boost_requested
-    CPU_BOOST_OWNED=1
-    CPU_BOOST_VERIFIED=0
-    CPU_BOOST_PREVIOUS=$boost_clock
-    log "CPU BOOST: requested $CPU_BOOST_MHZ MHz; previous $boost_clock MHz, $boost_governor governor"
-    if ! cpuclock "$CPU_BOOST_MHZ" >> "$LOG_DEST" 2>&1; then
-        log 'CPU BOOST: set command failed; checking for partial application'
+    CPU_KIND=boost CPU_ORIGINAL_GOV=$boost_governor CPU_ORIGINAL_MAX=$cpu_now_max
+    CPU_REQUEST=$boost_requested CPU_PREVIOUS=$boost_clock CPU_PHASE=pending
+    if ! cpu_save_state; then CPU_KIND=; return 0; fi
+    log "CPU BOOST: requested $CPU_REQUEST MHz; previous $boost_clock MHz, $boost_governor governor"
+    if ! cpu_clock "$CPU_REQUEST" >> "$LOG_DEST" 2>&1; then
+        log 'CPU BOOST: set command failed or timed out; checking partial application'
     fi
-    boost_after=$(cpuclock 2>/dev/null) || boost_after=
+    boost_after=$(cpu_read_clock) || boost_after=
     log "CPU BOOST: readback ${boost_after:-unavailable} MHz"
-    if [ "$boost_after" = "$CPU_BOOST_MHZ" ]; then
-        CPU_BOOST_VERIFIED=1
-        log "CPU BOOST: $CPU_BOOST_MHZ MHz applied"
+    if [ "$boost_after" = "$CPU_REQUEST" ]; then
+        CPU_PHASE=active
+        cpu_save_state || log 'CPU BOOST: could not update recovery marker'
+        log "CPU BOOST: $CPU_REQUEST MHz applied"
     else
-        case "$boost_after" in
-            [0-9][0-9][0-9]|[0-9][0-9][0-9][0-9])
-                log "CPU BOOST: could not verify $CPU_BOOST_MHZ MHz; recovering partial attempt"
-                restore_cpu_boost ;;
-            *) log 'CPU BOOST: clock read failed; will check again on exit' ;;
-        esac
-    fi
-    return 0
-}
-
-restore_cpu_boost() {
-    [ "$CPU_BOOST_OWNED" -eq 1 ] || return 0
-    CPU_BOOST_OWNED=0
-    boost_now=$(cpuclock 2>/dev/null) || boost_now=
-    boost_now_governor= boost_now_max=
-    if ! IFS= read -r boost_now_governor < "$CPU_POLICY/scaling_governor" ||
-       [ "$boost_now_governor" != userspace ] ||
-       ! IFS= read -r boost_now_max < "$CPU_POLICY/scaling_max_freq" ||
-       [ "$boost_now_max" != 1200000 ]; then
-        log 'CPU BOOST: current state changed or unknown; not restoring'
-        return 0
-    fi
-    if [ "$boost_now" != "$CPU_BOOST_MHZ" ]; then
-        # An unverified attempt may have switched the governor and pinned the
-        # stock clock, even when the previous dynamic reading was below 1200.
-        # Never touch another overclock or a changed verified state.
-        case "$boost_now" in
-            [0-9][0-9][0-9]|[0-9][0-9][0-9][0-9]) ;;
-            *) log 'CPU BOOST: unknown readback; not restoring'; return 0 ;;
-        esac
-        if [ "$CPU_BOOST_VERIFIED" -ne 0 ] || [ "$boost_now" -lt 100 ] ||
-           [ "$boost_now" -gt 1200 ] ||
-           { [ "$boost_now" != 1200 ] && [ "$boost_now" != "$CPU_BOOST_PREVIOUS" ]; }; then
-            log 'CPU BOOST: current clock changed; not restoring'
-            return 0
+        log 'CPU BOOST: could not verify requested clock; recovering partial attempt'
+        restore_cpu_boost
+        # Only fall back when we know the PLL returned to stock (or the set
+        # never changed it), not when another process changed the clock.
+        if [ -z "$CPU_KIND" ] && cpu_read_policy && cpu_dynamic_governor "$cpu_now_governor" &&
+            boost_after=$(cpu_read_clock) && [ "$boost_after" -ge 100 ] && [ "$boost_after" -le 1200 ]; then
+            start_stock_performance
         fi
-        log "CPU BOOST: recovering unverified stock state ($boost_now MHz)"
-    fi
-    # Restore stock PLL before the original governor. Dynamic governors then
-    # choose the appropriate idle/load frequency again.
-    if [ "$boost_now" != 1200 ]; then
-        cpuclock 1200 >> "$LOG_DEST" 2>&1 || :
-    fi
-    if [ "$(cpuclock 2>/dev/null)" = 1200 ]; then
-        if printf '%s\n' "$CPU_BOOST_GOVERNOR" > "$CPU_POLICY/scaling_governor" 2>/dev/null; then
-            log "CPU BOOST: restored stock clock and $CPU_BOOST_GOVERNOR governor"
-        else
-            log 'CPU BOOST: could not restore governor'
-        fi
-    else
-        log 'CPU BOOST: could not verify stock clock restoration'
     fi
     return 0
 }
@@ -337,6 +484,7 @@ cleanup() {
 }
 trap cleanup 0
 trap handle_term TERM INT
+recover_cpu_state
 # Suppress RedOnion's duplicate low-battery icon while MiniCinema is running.
 # Noclobber makes creation exclusive: never claim or remove an existing flag.
 if (set -C; : > "$BATTERY_DISPLAY_FLAG") 2>/dev/null; then

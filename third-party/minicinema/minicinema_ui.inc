@@ -1642,7 +1642,7 @@ static void kp_draw_battery(SDL_Surface *surface)
 /* ---- Live stats ---------------------------------------------------------
  * Diagnostic panel (top-left). Values are sampled every 500 ms from data the
  * player already has; /proc/stat supplies CPU usage. Hardware clock readback
- * is sampled separately every five seconds, without waiting on the UI loop.
+ * is sampled every five seconds only under the userspace governor.
  * Text surfaces are re-rendered only when a line actually changes. */
 static int mc_stats_read_cpu(unsigned long long *busy, unsigned long long *total)
 {
@@ -1666,6 +1666,7 @@ static int mc_clock_fd = -1;
 static int mc_clock_mhz;
 static uint32_t mc_clock_next, mc_clock_deadline;
 static int mc_clock_timed_out;
+static int mc_clock_failed;
 extern char **environ;
 
 static void mc_clock_close_pipe(void)
@@ -1692,6 +1693,7 @@ static void mc_clock_reset(void)
     mc_clock_mhz = 0;
     mc_clock_next = 0;
     mc_clock_timed_out = 0;
+    mc_clock_failed = 0;
 }
 
 static int mc_clock_parse(const char *buf, size_t n)
@@ -1755,42 +1757,67 @@ close_failed:
     close(fd[1]);
 failed:
     mc_clock_mhz = 0;
+    mc_clock_failed = 1;
 }
 
-static int mc_stats_cpu_mhz(uint32_t now, int *hardware)
+/* RedOnion's PLL writer selects userspace; dynamic and performance
+ * governors can use the inexpensive kernel frequency directly. */
+static int mc_clock_governor(void)
+{
+    char gov[32];
+    FILE *fp = fopen("/sys/devices/system/cpu/cpufreq/policy0/scaling_governor", "r");
+    if (!fp) fp = fopen("/sys/devices/system/cpu/cpu0/cpufreq/scaling_governor", "r");
+    if (!fp) return -1;
+    int ok = fscanf(fp, "%31s", gov) == 1;
+    fclose(fp);
+    if (!ok) return -1;
+    return !strcmp(gov, "userspace");
+}
+
+static int mc_stats_cpu_mhz(uint32_t now, int *uncertain)
 {
     long khz = 0;
     FILE *fp;
-    *hardware = 0;
-    if (mc_clock_pid > 0) {
-        int status;
-        pid_t result = waitpid(mc_clock_pid, &status, WNOHANG);
-        if (result == mc_clock_pid) {
-            char buf[64];
-            ssize_t n = read(mc_clock_fd, buf, sizeof(buf));
-            mc_clock_mhz = !mc_clock_timed_out && WIFEXITED(status) &&
-                           WEXITSTATUS(status) == 0 && n > 0 && n < (ssize_t)sizeof(buf)
-                           ? mc_clock_parse(buf, (size_t)n) : 0;
-            mc_clock_pid = 0;
-            mc_clock_close_pipe();
-        } else if (result < 0 && errno != EINTR) {
-            mc_clock_pid = 0;
-            mc_clock_close_pipe();
-            mc_clock_mhz = 0;
-        } else if (result == 0 && !mc_clock_timed_out &&
-                   SDL_TICKS_PASSED(now, mc_clock_deadline)) {
-            kill(mc_clock_pid, SIGKILL);
-            mc_clock_timed_out = 1;
-            mc_clock_mhz = 0;
+    int gov = mc_clock_governor();
+    *uncertain = 0;
+    if (gov != 1) {
+        /* A governor change invalidates cached PLL readings. */
+        if (mc_clock_pid || mc_clock_next || mc_clock_mhz || mc_clock_failed)
+            mc_clock_reset();
+        *uncertain = gov < 0;
+    } else {
+        if (mc_clock_pid > 0) {
+            int status;
+            pid_t result = waitpid(mc_clock_pid, &status, WNOHANG);
+            if (result == mc_clock_pid) {
+                char buf[64];
+                ssize_t n = read(mc_clock_fd, buf, sizeof(buf));
+                mc_clock_mhz = !mc_clock_timed_out && WIFEXITED(status) &&
+                               WEXITSTATUS(status) == 0 && n > 0 && n < (ssize_t)sizeof(buf)
+                               ? mc_clock_parse(buf, (size_t)n) : 0;
+                mc_clock_failed = mc_clock_mhz == 0;
+                mc_clock_pid = 0;
+                mc_clock_close_pipe();
+            } else if (result < 0 && errno != EINTR) {
+                mc_clock_pid = 0;
+                mc_clock_close_pipe();
+                mc_clock_mhz = 0;
+                mc_clock_failed = 1;
+            } else if (result == 0 && !mc_clock_timed_out &&
+                       SDL_TICKS_PASSED(now, mc_clock_deadline)) {
+                kill(mc_clock_pid, SIGKILL);
+                mc_clock_timed_out = 1;
+                mc_clock_mhz = 0;
+                mc_clock_failed = 1;
+            }
         }
-    }
-    if (!mc_clock_pid && (!mc_clock_next || SDL_TICKS_PASSED(now, mc_clock_next)))
-        mc_clock_start(now);
-    if (mc_clock_mhz > 0) {
-        *hardware = 1;
-        return mc_clock_mhz;
+        if (!mc_clock_pid && (!mc_clock_next || SDL_TICKS_PASSED(now, mc_clock_next)))
+            mc_clock_start(now);
+        if (mc_clock_mhz > 0) return mc_clock_mhz;
+        *uncertain = mc_clock_failed;
     }
     fp = fopen("/sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq", "r");
+    if (!fp) fp = fopen("/sys/devices/system/cpu/cpufreq/policy0/scaling_cur_freq", "r");
     if (!fp) return -1;
     if (fscanf(fp, "%ld", &khz) != 1 || khz < 1000 || khz > 3000000) khz = -1000;
     fclose(fp);
@@ -1852,10 +1879,10 @@ static void mc_stats_update(VideoState *is, uint32_t now)
         kp.stats_cpu_busy = busy;
         kp.stats_cpu_total = total;
     }
-    int hardware;
-    mhz = mc_stats_cpu_mhz(now, &hardware);
+    int uncertain;
+    mhz = mc_stats_cpu_mhz(now, &uncertain);
     if (mhz > 0) snprintf(line[5], 64, "CPU %d%% @ %d MHz%s", kp.stats_cpu_percent, mhz,
-                          hardware ? "" : " (kernel)");
+                          uncertain ? "?" : "");
     else snprintf(line[5], 64, "CPU %d%%", kp.stats_cpu_percent);
 }
 static void mc_stats_tick(VideoState *is, uint32_t now)

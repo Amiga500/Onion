@@ -139,7 +139,7 @@ typedef struct PacketQueue {
 
 #define VIDEO_PICTURE_QUEUE_SIZE 3
 #define SUBPICTURE_QUEUE_SIZE 16
-#define SAMPLE_QUEUE_SIZE 9
+#define SAMPLE_QUEUE_SIZE 16
 #define FRAME_QUEUE_SIZE FFMAX(SAMPLE_QUEUE_SIZE, FFMAX(VIDEO_PICTURE_QUEUE_SIZE, SUBPICTURE_QUEUE_SIZE))
 
 typedef struct AudioParams {
@@ -2214,6 +2214,10 @@ static int audio_thread(void *arg)
     AVRational tb;
     int ret = 0;
 
+    /* Audio must stay ahead of the SDL callback even under video load. */
+    if (SDL_SetThreadPriority(SDL_THREAD_PRIORITY_HIGH) != 0)
+        av_log(NULL, AV_LOG_WARNING, "MiniCinema audio thread priority: %s\n", SDL_GetError());
+
     if (!frame)
         return AVERROR(ENOMEM);
 
@@ -2723,9 +2727,9 @@ static int audio_open(void *opaque, int64_t wanted_channel_layout, int wanted_nb
         }
     }
 
-    av_log(NULL, AV_LOG_INFO,
-           "KidsPlay audio output: %d Hz, %d channel(s), %d samples\n",
-           spec.freq, spec.channels, spec.samples);
+    av_log(NULL, AV_LOG_WARNING,
+           "MiniCinema audio output: %d Hz, %d channel(s), %d samples (requested %d), %u bytes\n",
+           spec.freq, spec.channels, spec.samples, wanted_spec.samples, (unsigned)spec.size);
     audio_hw_params->fmt = AV_SAMPLE_FMT_S16;
     audio_hw_params->freq = spec.freq;
     audio_hw_params->channel_layout = wanted_channel_layout;

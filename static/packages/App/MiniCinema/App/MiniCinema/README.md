@@ -1,6 +1,6 @@
 # MiniCinema
 
-**Version: 1.2.8**
+**Version: 1.2.9**
 
 **Created by Rob and Veuks.**
 
@@ -301,8 +301,9 @@ replaces an existing preview without confirmation and saves a clean frame withou
 Exit player returns to the MiniCinema browser when launched normally, or exits the application
 when launched directly. Live stats show codec/resolution/FPS, dropped frames, A/V difference,
 buffer levels and CPU usage, sampled twice a second only while the panel is enabled.
-The CPU clock uses hardware readback from `cpuclock` every five seconds when available.
-A kernel-reported fallback is marked `(kernel)` and may underreport an overclock.
+The CPU clock uses the kernel reading normally. Under the userspace governor, hardware
+readback from `cpuclock` is attempted every five seconds; the initial kernel reading is shown
+until the result arrives. A failed hardware readback adds `?` after the fallback frequency.
 Close OSD hides temporary playback information without disabling subtitles or held-Y battery.
 X opens browser Actions, regardless of this setting. Saving other
 preferences preserves these lines.
@@ -373,9 +374,22 @@ or app exit, the launcher restores the stock clock and original governor only if
 state is still present. Dynamic governors resume normal frequency selection. If another process
 changes the clock or governor, MiniCinema leaves the changed state alone. There is no shared
 clock ownership API: identical external settings cannot be distinguished from the app's own,
-and an uncatchable kill or a failed clock utility can prevent restoration.
+and an uncatchable kill or a failed clock utility can prevent immediate restoration.
+Clock commands have a three-second timeout when a compatible `timeout` utility is available;
+otherwise overclocking is skipped. A timeout cannot recover a device that has frozen.
 A partially applied, unverified boost is recovered only under a recognized stock policy.
+A temporary ownership record allows a later launch to retry recovery if the state still matches.
 With system logging enabled, the launcher records the requested, previous and readback clocks.
+
+### Stock-frequency playback
+
+Even with CPU boost Off, playback temporarily selects the performance governor when the
+current governor is ondemand, conservative, schedutil or interactive. This uses the existing
+CPU frequency limit, not an overclock. It can reduce audio crackling caused by CPU scheduling
+and slow frequency ramp-up, at the cost of higher battery usage. The previous governor is
+restored after the playback chain. Existing fixed governors and frequency limits are preserved.
+The audio decoder uses a larger decoded sample queue and requests higher thread priority.
+The negotiated SDL audio configuration is included in diagnostic logs.
 
 ### Audio and subtitle preferences
 
