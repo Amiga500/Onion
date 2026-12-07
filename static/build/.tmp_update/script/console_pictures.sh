@@ -20,6 +20,44 @@
 src=${CONSOLE_PICTURES_SRC:-/mnt/SDCARD/.tmp_update/res/consoles}
 dest=${CONSOLE_PICTURES_DEST:-/mnt/SDCARD/miyoo/app/consoles}
 sd=${CONSOLE_PICTURES_SD:-/mnt/SDCARD}
+PNGRESIZE=${PNGRESIZE:-/mnt/SDCARD/.tmp_update/bin/pngresize}
+
+# Small console icons, Open MainUI's console list (list.row_icon "console"):
+# small-src/ holds the 96x96 masters, small/ the icons drawn, at the folder
+# icon's size (48x48 shipped, for 6 rows). rescale_theme_list_icons.sh makes
+# small/ again from the masters in small.tmp/, then swaps it in through
+# small.old/; at boot an interrupted swap is put right here.
+small_recover() {
+    if [ -d "$dest/small" ]; then
+        rm -rf "$dest/small.old"
+    elif [ -d "$dest/small.old" ]; then
+        mv "$dest/small.old" "$dest/small"
+    fi
+    rm -rf "$dest/small.tmp"
+}
+
+# PNG IHDR width (offset 16, big-endian), or nothing.
+png_width() {
+    set -- $(od -An -tu1 -j16 -N4 "$1" 2> /dev/null)
+    [ "$#" -eq 4 ] && echo $(($1 * 16777216 + $2 * 65536 + $3 * 256 + $4))
+}
+
+# The small icons for a picture: the master, and the icon at the size of the
+# set already there (a console added by an update matches the others).
+copy_small() { # shipped name, name
+    [ -f "$src/small-src/$1.png" ] || return 0
+    mkdir -p "$dest/small-src" "$dest/small"
+    [ -e "$dest/small-src/$2.png" ] || cp "$src/small-src/$1.png" "$dest/small-src/$2.png"
+    [ -e "$dest/small/$2.png" ] && return 0
+    size=$(png_width "$dest/small/_default.png")
+    shipped=$(png_width "$src/small/$1.png")
+    if [ -n "$size" ] && [ "$size" != "$shipped" ] && [ -x "$PNGRESIZE" ]; then
+        "$PNGRESIZE" --quiet --overwrite --stretch "$src/small-src/$1.png" \
+            "$dest/small/$2.png" "$size" "$size" > /dev/null 2>&1 && return 0
+        rm -f "$dest/small/$2.png"
+    fi
+    cp "$src/small/$1.png" "$dest/small/$2.png"
+}
 
 [ -f "$src/map.txt" ] || exit 0
 
@@ -84,6 +122,7 @@ copy_renamed() {
             [ -n "$picture" ] || continue
             if [ -f "$src/$picture.png" ]; then
                 cp "$src/$picture.png" "$dest/$name.png"
+                copy_small "$picture" "$name"
                 break
             fi
         done
@@ -91,23 +130,29 @@ copy_renamed() {
 }
 
 if [ "$1" = renamed ]; then
-    [ -d "$dest" ] && copy_renamed
+    [ -d "$dest" ] || exit 0
+    small_recover
+    copy_renamed
     exit 0
 fi
 
 mkdir -p "$dest" || exit 1
+small_recover
 
 copy_new() { # source, destination
     [ -e "$2" ] || cp "$1" "$2"
 }
 
 [ -f "$src/_default.png" ] && copy_new "$src/_default.png" "$dest/_default.png"
+# _default first: the size of the set is read from it
+copy_small _default _default
 
 while read -r name icon _; do
     case "$name" in
         '' | '#'*) continue ;;
     esac
     [ -f "$src/$icon.png" ] && copy_new "$src/$icon.png" "$dest/$name.png"
+    copy_small "$icon" "$name"
 done < "$src/map.txt"
 
 copy_renamed

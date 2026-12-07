@@ -16,6 +16,8 @@ set -u
 
 PNGRESIZE="${PNGRESIZE:-/mnt/SDCARD/.tmp_update/bin/pngresize}"
 PNGSCALE="${PNGSCALE:-/mnt/SDCARD/.tmp_update/bin/pngScale}"
+CONSOLE_PICTURES="${CONSOLE_PICTURES:-/mnt/SDCARD/miyoo/app/consoles}"
+SMALL_MAX=48
 
 theme_path=${1:-}
 max_height=${2:-}
@@ -45,10 +47,11 @@ if [ "$row_count" -eq 6 ]; then
     restore_one "skin/icon-folder.png" || status=1
     restore_one "skin/icon-game.png" || status=1
     restore_one "skin/ic-favorite-mark.png" || status=1
-    exit "$status"
+    RESTORED=1
+    RESTORED_STATUS=$status
 fi
 
-if [ ! -x "$PNGRESIZE" ] && [ ! -x "$PNGSCALE" ]; then
+if [ -z "${RESTORED:-}" ] && [ ! -x "$PNGRESIZE" ] && [ ! -x "$PNGSCALE" ]; then
     echo "pngresize and pngScale not found: $PNGRESIZE, $PNGSCALE" >&2
     exit 3
 fi
@@ -137,10 +140,64 @@ resize_row_background() {
     fi
 }
 
+# Small console icons for Open MainUI's console list (list.row_icon
+# "console"): consoles/small/ made from the 96x96 masters in
+# consoles/small-src/ as squares of the folder icon's height, at most 48
+# (the size shipped, for 6 rows). Nothing is done when the set has that size
+# already. The new set is written to small.tmp/ and swapped in through
+# small.old/ (a FAT rename cannot replace a folder): an interrupted run leaves
+# small/ or small.old/, which console_pictures.sh puts back at boot. An icon
+# in small/ without a master (put there by hand) is kept as it is.
+small_icons() {
+    dir=$CONSOLE_PICTURES
+    [ -d "$dir/small-src" ] || return 0
+    size=$SMALL_MAX
+    folder=$(png_size "$theme_path/skin/icon-folder.png") || folder=
+    if [ -n "$folder" ]; then
+        set -- $folder
+        [ "$2" -gt 0 ] && [ "$2" -lt "$size" ] && size=$2
+    elif [ "$max_height" -lt "$size" ]; then
+        size=$max_height
+    fi
+    have=$(png_size "$dir/small/_default.png") || have=
+    [ "$have" = "$size $size" ] && return 0
+    [ -x "$PNGRESIZE" ] || [ -x "$PNGSCALE" ] || return 1
+
+    rm -rf "$dir/small.tmp"
+    mkdir "$dir/small.tmp" || return 1
+    for master in "$dir/small-src/"*.png; do
+        [ -f "$master" ] || continue
+        if ! scale "$master" "$dir/small.tmp/${master##*/}" "$size" "$size" stretch > /dev/null 2>&1 ||
+            [ ! -s "$dir/small.tmp/${master##*/}" ]; then
+            rm -rf "$dir/small.tmp"
+            return 1
+        fi
+    done
+    for icon in "$dir/small/"*.png; do
+        [ -f "$icon" ] || continue
+        [ -e "$dir/small-src/${icon##*/}" ] || cp "$icon" "$dir/small.tmp/" || {
+            rm -rf "$dir/small.tmp"
+            return 1
+        }
+    done
+    sync
+    rm -rf "$dir/small.old"
+    if [ -d "$dir/small" ]; then
+        mv "$dir/small" "$dir/small.old" || return 1
+    fi
+    mv "$dir/small.tmp" "$dir/small" || return 1
+    rm -rf "$dir/small.old"
+}
+
 status=0
-resize_icon "skin/icon-folder.png" || status=1
-resize_icon "skin/icon-game.png" || status=1
-resize_icon "skin/ic-favorite-mark.png" || status=1
-resize_row_background || status=1
+if [ -n "${RESTORED:-}" ]; then
+    status=$RESTORED_STATUS
+else
+    resize_icon "skin/icon-folder.png" || status=1
+    resize_icon "skin/icon-game.png" || status=1
+    resize_icon "skin/ic-favorite-mark.png" || status=1
+    resize_row_background || status=1
+fi
+small_icons || status=1
 sync
 exit "$status"

@@ -11603,6 +11603,80 @@ check "a folder for each colour but red" test "$(ls -d "$ROOT/static/packages/Ap
 unset -f qg_setup qg_setup_nopal guide_json
 end
 
+# ---- small console icons (Open MainUI's console list, list.row_icon "console") ----
+
+begin "Small console icons: shipped, copied, made again at the folder icon's size"
+CP="$ROOT/static/build/.tmp_update/script/console_pictures.sh"
+RESCALE="$ROOT/static/build/.tmp_update/script/rescale_theme_list_icons.sh"
+RES="$ROOT/static/build/.tmp_update/res/consoles"
+# a PNG header of the given size (the scripts read only IHDR)
+mkpng() { python3 -c "
+import struct,sys
+open(sys.argv[1],'wb').write(b'\x89PNG\r\n\x1a\n'+struct.pack('>I',13)+b'IHDR'+struct.pack('>II',int(sys.argv[2]),int(sys.argv[3]))+b'\x08\x06\x00\x00\x00')
+" "$@"; }
+pngw() { python3 -c "
+import struct,sys
+d=open(sys.argv[1],'rb').read(24); print('%dx%d' % struct.unpack('>II',d[16:24]))
+" "$1"; }
+# a stand-in pngresize: writes a PNG of the size asked, notes it; "fail" in FAKE_FAIL fails
+mkdir -p "$TMP/bin"
+cat > "$TMP/bin/pngresize" << EOF
+#!/bin/sh
+for a; do case "\$a" in --*) ;; *) set -- "\$@" "\$a" ;; esac; shift; done
+[ -n "\${FAKE_FAIL:-}" ] && exit 1
+python3 -c "
+import struct,sys
+open(sys.argv[1],'wb').write(b'\x89PNG\r\n\x1a\n'+struct.pack('>I',13)+b'IHDR'+struct.pack('>II',int(sys.argv[2]),int(sys.argv[3]))+b'\x08\x06\x00\x00\x00')
+" "\$2" "\$3" "\$4"
+echo "\$3x\$4" >> "$TMP/resized"
+EOF
+chmod +x "$TMP/bin/pngresize"
+n_src=$(ls "$RES/small-src" 2> /dev/null | wc -l)
+n_big=$(ls "$RES"/*.png | wc -l)
+check "a master and a small icon for every picture" sh -c "[ $n_src -eq $n_big ] && [ \$(ls '$RES/small' | wc -l) -eq $n_big ]"
+check "masters are 96x96" test "$(pngw "$RES/small-src/gba.png")" = 96x96
+check "small icons are 48x48, for 6 rows" test "$(pngw "$RES/small/gba.png")" = 48x48
+D=$TMP/consoles
+mkdir -p "$D/small"
+echo mine > "$D/small/gba.png"
+CONSOLE_PICTURES_SRC="$RES" CONSOLE_PICTURES_DEST="$D" PNGRESIZE="$TMP/bin/pngresize" sh "$CP"
+check "Emu PSX: the PlayStation master and small icon" sh -c "cmp -s '$RES/small-src/ps.png' '$D/small-src/psx.png' && cmp -s '$RES/small/ps.png' '$D/small/psx.png'"
+check "_default too" test -f "$D/small/_default.png"
+check "a small icon put there by hand stays" test "$(cat "$D/small/gba.png")" = mine
+# the set made at 32 px (8 rows): a console added by an update gets 32 px too
+rm -f "$D/small/"*.png
+mkpng "$D/small/_default.png" 32 32
+rm -f "$D/small/fc.png" "$TMP/resized"
+CONSOLE_PICTURES_SRC="$RES" CONSOLE_PICTURES_DEST="$D" PNGRESIZE="$TMP/bin/pngresize" sh "$CP"
+check "a new one at the set's size" test "$(pngw "$D/small/fc.png")" = 32x32
+# an interrupted regeneration: small/ moved away, the new set not in place
+rm -rf "$D/small.old"; mv "$D/small" "$D/small.old"; mkdir "$D/small.tmp"
+CONSOLE_PICTURES_SRC="$RES" CONSOLE_PICTURES_DEST="$D" sh "$CP" renamed
+check "at boot the old set comes back" sh -c "[ -f '$D/small/_default.png' ] && [ ! -e '$D/small.old' ] && [ ! -e '$D/small.tmp' ]"
+mkdir "$D/small.old"
+CONSOLE_PICTURES_SRC="$RES" CONSOLE_PICTURES_DEST="$D" sh "$CP" renamed
+check "a set already in place: the old one goes" sh -c "[ -f '$D/small/_default.png' ] && [ ! -e '$D/small.old' ]"
+# rescale_theme_list_icons.sh: small/ follows the folder icon, at most 48 px
+theme=$TMP/theme
+mkdir -p "$theme/skin"
+mkpng "$theme/skin/icon-folder.png" 60 60
+rm -rf "$D/small"; mkdir "$D/small"; cp "$RES/small/"*.png "$D/small/"
+echo mine > "$D/small/zzmine.png"
+rm -f "$TMP/resized"
+CONSOLE_PICTURES="$D" PNGRESIZE="$TMP/bin/pngresize" PNGSCALE=/none sh "$RESCALE" "$theme" 60 6 > /dev/null 2>&1
+check "6 rows, a 60 px folder icon: the shipped 48 px set stays, nothing made" sh -c "[ ! -f '$TMP/resized' ] && cmp -s '$RES/small/gba.png' '$D/small/gba.png'"
+CONSOLE_PICTURES="$D" PNGRESIZE="$TMP/bin/pngresize" PNGSCALE=/none sh "$RESCALE" "$theme" 30 12 > /dev/null 2>&1
+check "12 rows: the folder icon at 30 px, the small icons at 30x30" test "$(pngw "$D/small/gba.png") $(pngw "$D/small/_default.png")" = "30x30 30x30"
+check "one for every master" test "$(ls "$D/small-src" | wc -l)" -le "$(ls "$D/small" | wc -l)"
+check "a small icon without a master is kept" test "$(cat "$D/small/zzmine.png")" = mine
+check "no small.tmp or small.old left" sh -c "[ ! -e '$D/small.tmp' ] && [ ! -e '$D/small.old' ]"
+FAKE_FAIL=1 CONSOLE_PICTURES="$D" PNGRESIZE="$TMP/bin/pngresize" PNGSCALE=/none sh "$RESCALE" "$theme" 60 6 > /dev/null 2>&1
+check "a failed run keeps the set it had" test "$(pngw "$D/small/gba.png") $(ls -d "$D/small.tmp" 2> /dev/null)" = "30x30 "
+CONSOLE_PICTURES="$D" PNGRESIZE="$TMP/bin/pngresize" PNGSCALE=/none sh "$RESCALE" "$theme" 60 6 > /dev/null 2>&1
+check "back to 6 rows: 48x48 again" test "$(pngw "$D/small/gba.png")" = 48x48
+unset -f mkpng pngw
+end
+
 echo ""
 echo "========================================"
 echo "  Tests: $tests | Assertions: $asserts | Failures: $fails | Skipped blocks: $skipped"
