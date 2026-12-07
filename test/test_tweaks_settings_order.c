@@ -42,6 +42,21 @@ static bool test_glo_network = true;
 #include "../src/tweaks/main_menu.h"
 /* Home screen > Manage consoles: its page is manage_consoles_menu.h (SDL) */
 void menu_manageConsoles(void *_) { (void)_; }
+/* Default order's question and "Done" (reset.h, SDL): the answer set here */
+static bool confirm_answer = true;
+static int confirm_asked = 0, reset_notified = 0;
+bool _confirmReset(const char *t, const char *m)
+{
+    (void)t;
+    (void)m;
+    confirm_asked++;
+    return confirm_answer;
+}
+void _notifyResetDone(const char *t)
+{
+    (void)t;
+    reset_notified++;
+}
 
 void SDL_FreeSurface(SDL_Surface *surface) { (void)surface; }
 
@@ -198,6 +213,25 @@ TEST(an_array_keeps_its_hidden_rows_hidden)
     ASSERT_FALSE(shown[ABOUT]);
 }
 
+/* Default order asks first (Andy, 6/12): No leaves the file as it was */
+TEST(default_order_asks_first)
+{
+    const char *custom = "{\"settings\": {\"about\": true}}\n";
+    open_page(custom);
+    confirm_asked = reset_notified = 0;
+    confirm_answer = false;
+    _menu_settings_order.items[0].action(&_menu_settings_order.items[0]);
+    confirm_answer = true;
+    ASSERT_EQ(confirm_asked, 1);
+    ASSERT_EQ(reset_notified, 0);
+    ASSERT_TRUE(strcmp(read_file(CONFIG), custom) == 0);
+    ASSERT_TRUE(row_is(0, ABOUT));
+    _menu_settings_order.items[0].action(&_menu_settings_order.items[0]);
+    ASSERT_EQ(confirm_asked, 2);
+    ASSERT_EQ(reset_notified, 1);
+    ASSERT_TRUE(row_is(0, SHUTDOWN));
+}
+
 TEST(default_order_removes_only_settings)
 {
     open_page("{\"menu\": {\"apps\": true}, \"settings\": {\"about\": true}}\n");
@@ -311,6 +345,7 @@ int main(void)
     RUN_TEST(the_first_row_left_goes_to_the_bottom);
     RUN_TEST(other_keys_and_hidden_rows_are_kept);
     RUN_TEST(an_array_keeps_its_hidden_rows_hidden);
+    RUN_TEST(default_order_asks_first);
     RUN_TEST(default_order_removes_only_settings);
     RUN_TEST(default_order_first_cursor_on_a_setting);
     RUN_TEST(a_setting_carried_and_put_down);

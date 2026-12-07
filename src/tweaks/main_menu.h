@@ -2839,10 +2839,19 @@ static bool setorder_pickKey(int key, bool *changed)
     return true;
 }
 
+bool _confirmReset(const char *title_str, const char *message_str); // reset.h
+void _notifyResetDone(const char *title_str);
+
+// Asks first, as Games order's (Andy, 6/12): the first row, easy to press.
+// _confirmReset leaves the keys off until _notifyResetDone.
 static void setorder_action_default(void *pt)
 {
     (void)pt;
-    if (!setorder_store(NULL))
+    if (!_confirmReset("Settings order", "Settings back in\nMainUI's own order?"))
+        return;
+    bool stored = setorder_store(NULL);
+    _notifyResetDone("Settings order");
+    if (!stored)
         return;
     setorder_load(setorder_current);
     setorder_show(&_menu_settings_order, 0);

@@ -58,6 +58,9 @@ static bool test_glo_network = true;
 #include "../src/tweaks/main_menu.h"
 /* Home screen > Manage consoles: its page is manage_consoles_menu.h (SDL) */
 void menu_manageConsoles(void *_) { (void)_; }
+/* Settings order's Default order asks with reset.h's dialogs (SDL) */
+bool _confirmReset(const char *t, const char *m) { (void)t; (void)m; return true; }
+void _notifyResetDone(const char *t) { (void)t; }
 
 /* game_lists.h: its menus, with appstate.h's lists declared here. */
 #define TWEAKS_APPSTATE_H__
