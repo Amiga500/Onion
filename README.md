@@ -1,60 +1,106 @@
 <p align="center"><img src="docs/redonion.jpg" alt="RedOnion" width="480"></p>
 
-# RedOnion
+<h1 align="center">RedOnion</h1>
 
-### Onion, the same you know but still growing to bring you more.
+<p align="center"><b>Supported devices: Miyoo Mini, Mini v4, Mini+ and Mini Flip</b></p>
 
-**Supported devices: Miyoo Mini, Mini v4, Mini Plus and Mini Flip.**
+RedOnion is an independent fork of [Onion](https://github.com/OnionUI/Onion) for the Miyoo Mini family. It keeps Onion's menus, themes, emulators and folder layout, and adds fixes, performance improvements and new features developed and tested on real hardware.
 
-RedOnion (formerly OnionPlus) is an independent build of [Onion](https://github.com/OnionUI/Onion) for the Miyoo Mini family. Same menus, same themes, same emulators, same folders, while changing things underneath.
+Games, saves, BIOS files and themes from Onion carry over without changes.
 
-## Why RedOnion?
+**Important:** Always back up your SD card before installing or updating.
 
-Onion is one of the best things that ever happened to the Miyoo Mini, and RedOnion is built on it. Its goal is to make Onion as optimized as possible, with as few bugs as possible, and to keep it moving: bugs get fixed quickly and new features keep coming.
+## About the project
 
-RedOnion started as my personal build to test fixes on real devices, and has become a build others can use too. Every change stays public, so the Onion team can take anything they want from it if they wish to continue the original project.
+RedOnion started as a personal build for testing fixes on real devices and is now maintained as a public fork. It does not aim to replace Onion: every change is published, and the Onion team is free to adopt any of it.
 
-## Why make the switch?
+## Features
 
-- 🐞 **Quick fixes.** Bug reports are looked at and fixed ASAP, and feature requests and pull requests are welcome: if they are feasible, they get in.
-- ⚡ **A faster everyday.** Game launches, menus, sleep, volume and the GameSwitcher were all rebuilt for speed, and the launcher idles at a fraction of the CPU.
-- 🆕 **Open MainUI.** An open-source launcher by [@robcodedev](https://github.com/robcodedev/onionos-mainui-opensource) replaces Miyoo's closed one: about 300 KB instead of 1.4 MB, menus at about 1% CPU instead of 5%, scrolling titles, letter jump, configurable rows and main menu, safer ROM deletion. The stock MainUI stays on the card, one file away.
-- 🛡️ **Fixes for issues still present in Onion.** Dozens of bugs fixed in the shared code: crashes, memory leaks, lost settings, a wrong clock, play history that could be deleted.
-- 🔌 **Settings that survive a power cut.** Settings, key map, recents and play history are written safely, even if the battery dies mid-save.
-- 🎨 **Your layout, your buttons.** A footer with the hints in button order (B then A) that the whole system follows, X and Y shortcuts for a game's options or Favorites, and SELECT menu labels that fit in every language.
-- 🕹️ **A GameSwitcher that knows big games.** Pictures, Save and Load work for Neo Geo, arcade, PS1 and large GBA games, and no more crash in Game & Watch and 11 other cores.
-- 🔋 **Longer battery with Wi-Fi.** Wi-Fi power saving is on by default, and turns off by itself during netplay and while a file-transfer service (FTP, SSH, Samba, the web file manager) is on, so those stay fast.
-- 🎮 **Mini Flip support** ported from Onion's development branch, with lid and suspend fixes.
-- 📡 **Updates over Wi-Fi.** A stable channel for everyone and a beta channel for early testers, straight from the device.
-- 🧪 **Tested on every change.** More than 1,600 automated tests run on each update before it ships.
+### User interface
 
-## Switching from Onion
+- Open MainUI, an open-source launcher by [robcodedev](https://github.com/robcodedev/onionos-mainui-opensource), in place of Miyoo's closed-source MainUI. The stock MainUI remains on the card as a fallback.
+- Console views as a carousel, grid or list, with video previews in the game lists.
+- Game Info menu with box art, screenshots, game maps, walkthroughs and PDF manuals.
+- Saved Games with a preview of every save state.
+- Selectable accent colours and theme styles.
+- A consistent button layout across the system, with hints in button order.
 
-Your games, saves and BIOS files carry over. RedOnion keeps Onion's file layout.
+### Performance and reliability
 
-1. Back up your SD card, at least `Roms`, `Saves`, `BIOS` and `Screenshots`.
+- Faster game launches, menus, sleep, volume control and GameSwitcher.
+- Lower CPU use while the launcher is idle.
+- Settings, key mapping, recent games and play history are written safely and recovered after a power loss.
+- Fixes for crashes, memory leaks, lost settings, clock errors and play history issues inherited from Onion.
+
+### Games and emulation
+
+- GameSwitcher previews, Save and Load for Neo Geo, arcade, PS1 and large GBA games.
+- Resolved GameSwitcher crashes in Game & Watch and eleven other cores.
+- Additional cores and emulators.
+
+### Connectivity and updates
+
+- Wi-Fi power saving enabled by default. It is suspended automatically during netplay and while file transfer services (FTP, SSH, Samba, web file manager) are running.
+- Updates over Wi-Fi through the OTA application, with a stable channel and a beta channel.
+
+### Device support
+
+- Mini Flip support, ported from Onion's development branch, with lid and suspend fixes.
+
+### Testing
+
+- More than 2,000 automated tests run before every release, in addition to testing on Miyoo Mini, Mini+ and Mini Flip hardware.
+
+## Development
+
+RedOnion is developed by a small team of developers and testers with long experience in software, embedded systems and custom firmware. The codebase combines hand-written, AI-assisted and AI-generated code. Every change is reviewed, covered by automated tests where possible, and tested on real Miyoo hardware before release. The full approach is described in [Development philosophy](docs/DEVELOPMENT.md).
+
+## Installation
+
+### New installation or switching from Onion
+
+1. Back up your SD card, at least the `Roms`, `Saves`, `BIOS` and `Screenshots` folders.
 2. Download the latest release from the [Releases page](https://github.com/Amiga500/Onion/releases).
-3. For the cleanest start, format the card, copy the release onto it, then copy back `Roms`, `Saves`, `BIOS` and `Screenshots`.
-4. Insert the card and power on. Later updates arrive through the OTA app.
+3. For the cleanest result, format the card, extract the release onto it, then copy back `Roms`, `Saves`, `BIOS` and `Screenshots`.
+4. Insert the card and power on the device.
+
+### Updates
+
+Later versions are installed through the OTA application on the device.
 
 ## Disclaimer
 
-- **Use at your own risk.** RedOnion is provided "as is", without any warranty, as stated in sections 15 and 16 of the [GPL-3.0 license](LICENSE). The authors and contributors are not responsible for any damage to your device, SD card, battery or data, or for any other loss, however it happens.
-- **Overclocking, undervolting and similar settings** (CPU clock changes, LCD undervolt, display or power tweaks, custom cores and scripts) run the hardware outside its default limits. They can cause instability, data corruption, overheating, faster battery wear or permanent damage. If you change them, you do so entirely at your own risk.
-- **Always back up your SD card** before installing or updating, at least `Roms`, `Saves`, `BIOS` and `Screenshots`. An update, a power cut or a faulty card can lose data.
-- **No games or BIOS files are included.** You are responsible for the content you put on your device and for following the laws of your country.
-- **Not an official Onion release.** RedOnion is not affiliated with the Onion team, with Miyoo, or with the authors of the emulators and apps it includes. Onion's [documentation](https://onionui.github.io/docs) still describes how everything works.
-- **Found a bug?** [Open an issue](https://github.com/Amiga500/Onion/issues) with your model, version and steps to reproduce.
-- **Want the details?** The [technical reference](docs/TECHNICAL.md) lists every change, measurement and test.
+- RedOnion is provided "as is", without warranty, as stated in sections 15 and 16 of the [GPL-3.0 licence](LICENSE). The authors and contributors are not responsible for damage to devices, SD cards, batteries or data.
+- Overclocking, undervolting and similar settings run the hardware outside its default limits and may cause instability, data corruption, overheating, faster battery wear or permanent damage. They are used at your own risk.
+- No games or BIOS files are included. Users are responsible for the content on their devices and for complying with local laws.
+- RedOnion is not an official Onion release and is not affiliated with the Onion team, Miyoo, or the authors of the included emulators and applications.
 
-## Thanks
+## Documentation
 
-Thanks to the Discord team: [@robcodedev](https://github.com/robcodedev) for Open MainUI, zazzagone, Veuks and lordelan.
+- [Onion documentation](https://onionui.github.io/docs), which still describes most features.
+- [Technical reference](docs/TECHNICAL.md), with a detailed list of changes, measurements and tests.
 
-Thanks to [@dredvm](https://github.com/dredvm) for the RedOnion logo, the Silky RedOnion theme and the name of the project.
+## Reporting issues
 
-Console pictures for the carousel and the list: [Retro game console icons](https://github.com/KyleBing/retro-game-console-icons) by [KyleBing](https://github.com/KyleBing), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) (recompressed losslessly and renamed after RedOnion's emulator folders).
+[Open an issue](https://github.com/Amiga500/Onion/issues) with your device model, RedOnion version and the steps to reproduce the problem. Diagnostic logs are particularly helpful.
 
-Thanks to the [Onion team](https://github.com/OnionUI/Onion): without their work this project would never have been born. The menus, emulators, themes and almost all of the code are theirs.
+## Acknowledgements
 
-And thanks to the whole community: everyone who supports this project, reports bugs, opens pull requests and tests RedOnion in depth.
+We extend our gratitude to the original Onion team and its contributors. The menus, emulators, themes and most of the code are their work, and RedOnion would not exist without it.
+
+Special thanks to robcodedev for Open MainUI; dredvm for the RedOnion logo, the Silky RedOnion theme and the project name; KyleBing for the retro game console icons (CC BY 4.0); and zazzagone, Veuks and lordelan for their development work, testing and feedback.
+
+We also thank the wider community for its bug reports, contributions and continued support.
+
+## Support RedOnion
+
+If you appreciate the project and would like to support its continued development, donations are welcome through [Ko-fi](https://ko-fi.com/redonion) or [PayPal](https://www.paypal.com/donate/?hosted_button_id=8AYM4PQA2R7MY).
+
+Bug reports, contributions and GitHub stars are equally appreciated.
+
+## Links
+
+- [Releases](https://github.com/Amiga500/Onion/releases)
+- [Report an issue](https://github.com/Amiga500/Onion/issues)
+- [Open MainUI](https://github.com/robcodedev/onionos-mainui-opensource)
+- [Original Onion project](https://github.com/OnionUI/Onion)
