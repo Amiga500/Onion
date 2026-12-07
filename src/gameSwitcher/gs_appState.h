@@ -21,6 +21,7 @@ typedef struct {
     bool show_total;
     bool show_legend;
     bool is_overlay;
+    bool retroarch_gone;
     int view_mode;
     int view_restore;
     int pop_menu_game_index;
@@ -61,6 +62,7 @@ static AppState appState = {
     .show_total = true,
     .show_legend = true,
     .is_overlay = false,
+    .retroarch_gone = false,
     .view_mode = VIEW_NORMAL,
     .view_restore = VIEW_NORMAL,
     .pop_menu_game_index = 0,

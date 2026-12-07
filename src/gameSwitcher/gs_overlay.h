@@ -21,6 +21,7 @@
 #include "gs_appState.h"
 #include "gs_content_match.h"
 #include "gs_model.h"
+#include "gs_overlay_orphan.h"
 #include "gs_render.h"
 #include "gs_romscreen.h"
 
@@ -398,6 +399,13 @@ static bool _processPidExists(pid_t pid)
         return true;
 
     return errno == EPERM;
+}
+
+// The RetroArch under this overlay ended (gs_overlay_orphan.h).
+bool overlay_retroarchGone(void)
+{
+    return gs_overlayOrphaned(appState.is_overlay, overlay_retroarch_pid,
+                              _processPidExists(overlay_retroarch_pid));
 }
 
 void overlay_exit(void)

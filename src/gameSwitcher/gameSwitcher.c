@@ -121,6 +121,11 @@ int main(int argc, char *argv[])
             last_battery_check = ticks;
             if (battery_hasChanged(ticks, &battery_percentage))
                 appState.changed = true;
+            if (overlay_retroarchGone()) {
+                print_debug("RetroArch ended under the overlay: runtime.sh takes over");
+                appState.retroarch_gone = true;
+                appState.quit = true;
+            }
         }
 
         // Idle until the next frame instead of spinning on a CPU core
@@ -202,7 +207,10 @@ int main(int argc, char *argv[])
 
     Game_s *current_game = currentGame();
 
-    if (appState.exit_to_menu) {
+    if (appState.retroarch_gone) {
+        // Nothing to resume or close: runtime.sh's GameSwitcher follows.
+    }
+    else if (appState.exit_to_menu) {
         print_debug("Exiting to menu");
         remove("/mnt/SDCARD/.tmp_update/.runGameSwitcher");
         // A shutdown with a game paused under the overlay: cmd_to_run.sh is
