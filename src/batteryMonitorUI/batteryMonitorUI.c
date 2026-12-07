@@ -2767,7 +2767,11 @@ int main(int argc, char *argv[])
             sigcont_received = 0;
             if (bt.state == BT_RUNNING)
                 bt_abort("Interrupted by sleep");
-            axp_poll_data();
+            if (!axp_poll_data()) {
+                // "not available" now: no confirmation stays open to take A when it comes back
+                axp_confirm_calib = axp_confirm_btest = axp_confirm_cap = false;
+                axp_confirm_sync = axp_confirm_voff = false;
+            }
             reset_graph();
             compute_graph();
             read_battery_voltage();
