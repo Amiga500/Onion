@@ -286,4 +286,19 @@ int mc_move(ManagedConsole *list, int count, int from, int to)
     return last;
 }
 
+// While a console is carried (Games order, A then Up and Down), the row
+// i shows the console that was at this place before: the one carried at
+// "to", those it passed one place closer to "from", the rest where they
+// were. Nothing is written until it is put down (mc_move).
+static inline int mc_pickSource(int from, int to, int i)
+{
+    if (i == to)
+        return from;
+    if (from < to && i >= from && i < to)
+        return i + 1;
+    if (from > to && i > to && i <= from)
+        return i - 1;
+    return i;
+}
+
 #endif // TWEAKS_MANAGE_CONSOLES_H__

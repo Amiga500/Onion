@@ -235,7 +235,10 @@ int main(int argc, char *argv[])
             if (keystate[SW_BTN_MENU] >= PRESSED && changed_key != SW_BTN_MENU)
                 menu_combo_pressed = true;
 
-            if (keystate[SW_BTN_UP] >= PRESSED) {
+            // Games order: a console picked up with A (manage_consoles_menu.h)
+            if (mc_orderKeys(keystate, changed_key, &key_changed)) {
+            }
+            else if (keystate[SW_BTN_UP] >= PRESSED) {
                 key_changed = list_keyUp(menu_stack[menu_level], keystate[SW_BTN_UP] == REPEATING);
             }
             else if (keystate[SW_BTN_DOWN] >= PRESSED) {

@@ -175,6 +175,30 @@ TEST(move_numbers_only_the_top)
     ASSERT_EQ(mc_move(l, 5, 0, 9), -1);
 }
 
+/* A console carried from 1 to 3, then from 3 to 0: each row shows the
+   console it will have once it is put down, as mc_move leaves them */
+TEST(carried_rows_as_after_the_move)
+{
+    ManagedConsole l[5];
+    for (int from = 0; from < 5; from++)
+        for (int to = 0; to < 5; to++) {
+            if (from == to)
+                continue;
+            memset(l, 0, sizeof(l));
+            for (int i = 0; i < 5; i++)
+                snprintf(l[i].label, sizeof(l[i].label), "%c", 'A' + i);
+            ASSERT_TRUE(mc_move(l, 5, from, to) >= 0);
+            for (int i = 0; i < 5; i++)
+                ASSERT_EQ(l[i].label[0], 'A' + mc_pickSource(from, to, i));
+        }
+    ASSERT_EQ(mc_pickSource(1, 3, 3), 1);
+    ASSERT_EQ(mc_pickSource(1, 3, 1), 2);
+    ASSERT_EQ(mc_pickSource(3, 0, 0), 3);
+    ASSERT_EQ(mc_pickSource(3, 0, 1), 0);
+    ASSERT_EQ(mc_pickSource(3, 0, 4), 4);
+    ASSERT_EQ(mc_pickSource(2, 2, 2), 2);
+}
+
 /* "order" written alone, removed with -1, nothing written when the same */
 TEST(order_written_alone)
 {
@@ -215,6 +239,7 @@ int main(void)
     RUN_TEST(hide_written_alone);
     RUN_TEST(order_first_then_names);
     RUN_TEST(move_numbers_only_the_top);
+    RUN_TEST(carried_rows_as_after_the_move);
     RUN_TEST(order_written_alone);
     RUN_TEST(broken_config_left_as_it_is);
     teardown();

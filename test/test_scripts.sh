@@ -4377,6 +4377,14 @@ check "a move writes order for the places that changed" sh -c "sed -n '/^static 
 check "held at the top: nothing read again" sh -c "sed -n '/^static void _mc_action_move/,/^}/p' '$MC' | grep -q 'if (last < 0) { // held at the top or the bottom'"
 check "Default order asks, then turns the keys on" sh -c "sed -n '/^static void _mc_action_defaultOrder/,/^}/p' '$MC' | grep -q '_confirmReset(' && sed -n '/^static void _mc_action_defaultOrder/,/^}/p' '$MC' | grep -q '_notifyResetDone(\"Order\");'"
 check "the order page freed with the others" grep -q 'list_free(&_menu_manage_order);' "$ROOT/src/tweaks/appstate.h"
+# Pick up (robcodedev, 6/12): A picks a console up, Up and Down carry it,
+# A puts it down through the same move, B puts it back; Tweaks' own keys
+# come after, and MENU still closes it.
+TW="$ROOT/src/tweaks/tweaks.c"
+check "order keys before Tweaks' own" sh -c "awk '/mc_orderKeys\(keystate, changed_key, &key_changed\)/{k=NR} /list_keyUp\(menu_stack/{u=NR} END{exit !(k && u && k < u)}' '$TW'"
+check "A puts it down through the move" sh -c "sed -n '/^static bool mc_orderKeys/,/^}/p' '$MC' | grep -q '_mc_action_move(row);'"
+check "B puts it back" sh -c "sed -n '/^static bool mc_orderKeys/,/^}/p' '$MC' | grep -A1 'SW_BTN_B\] == PRESSED' | grep -q '_mc_pick_end();'"
+check "MENU still closes Tweaks" sh -c "sed -n '/^static bool mc_orderKeys/,/^}/p' '$MC' | grep -A1 'key == SW_BTN_MENU' | grep -q 'return false;'"
 end
 
 # Search left out consoles hidden in Manage consoles and searched All games,

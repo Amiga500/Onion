@@ -188,9 +188,19 @@ static void _mc_order_show(int active)
     }
 }
 
+// Pick up (robcodedev, 6/12): A on a console picks it up, Up and Down
+// carry it, A puts it down and saves, B puts it back where it was.
+static int _mc_pick = -1;    // the place it was picked up from, -1 none
+static int _mc_pick_at = -1; // where it is now
+static void *_mc_pick_icons[MC_MAX];
+
 static void _mc_order_value(void *pt, char *out_label)
 {
-    snprintf(out_label, STR_MAX, "%d", ((ListItem *)pt)->value + 1);
+    ListItem *row = (ListItem *)pt;
+    if (_mc_pick >= 0 && row - _menu_manage_order.items == _mc_pick_at)
+        snprintf(out_label, STR_MAX, "[%d]", row->value + 1);
+    else
+        snprintf(out_label, STR_MAX, "%d", row->value + 1);
 }
 
 static void _mc_order_scan(bool expert)
@@ -251,6 +261,82 @@ static void _mc_action_move(void *pt)
     all_changed = true;
 }
 
+// The rows as they will be once it is put down; nothing written
+static void _mc_pick_preview(void)
+{
+    for (int i = 0; i < _mc_count && i < _menu_manage_order.item_count; i++) {
+        int src = mc_pickSource(_mc_pick, _mc_pick_at, i);
+        ListItem *row = &_menu_manage_order.items[i];
+        snprintf(row->label, STR_MAX, "%s", _mc_items[src].shown);
+        row->icon_ptr = _mc_pick_icons[src];
+        row->value = i;
+    }
+    _menu_manage_order.active_pos = _mc_pick_at;
+    list_scroll(&_menu_manage_order);
+}
+
+// Each row its own console and icon again, as before it was picked up
+static int _mc_pick_end(void)
+{
+    int from = _mc_pick;
+    for (int i = 0; i < _mc_count && i < _menu_manage_order.item_count; i++)
+        _menu_manage_order.items[i].icon_ptr = _mc_pick_icons[i];
+    _mc_pick = _mc_pick_at = -1;
+    _mc_order_show(from);
+    return from;
+}
+
+// Keys on the order page, before Tweaks' own (tweaks.c): true when used
+static bool mc_orderKeys(KeyState *ks, SDLKey key, bool *changed)
+{
+    if (menu_level < 0 || menu_stack[menu_level] != &_menu_manage_order)
+        return false;
+    List *list = &_menu_manage_order;
+    if (_mc_pick < 0) {
+        if (ks[SW_BTN_A] != PRESSED || list->active_pos < 0 || list->active_pos >= _mc_count)
+            return false;
+        for (int i = 0; i < _mc_count && i < list->item_count; i++)
+            _mc_pick_icons[i] = list->items[i].icon_ptr;
+        _mc_pick = _mc_pick_at = list->active_pos;
+        _mc_pick_preview();
+        *changed = true;
+        return true;
+    }
+    if (ks[SW_BTN_UP] >= PRESSED) {
+        if (_mc_pick_at > 0) {
+            _mc_pick_at--;
+            _mc_pick_preview();
+            *changed = true;
+        }
+    }
+    else if (ks[SW_BTN_DOWN] >= PRESSED) {
+        if (_mc_pick_at < _mc_count - 1) {
+            _mc_pick_at++;
+            _mc_pick_preview();
+            *changed = true;
+        }
+    }
+    else if (ks[SW_BTN_A] == PRESSED) {
+        int to = _mc_pick_at;
+        int from = _mc_pick_end();
+        if (from != to) {
+            ListItem *row = &list->items[from];
+            row->value = to;
+            _mc_action_move(row); // written as with Left and Right
+            ks[SW_BTN_A] = keystate_resync(SW_BTN_A);
+        }
+        *changed = true;
+    }
+    else if (ks[SW_BTN_B] == PRESSED) {
+        _mc_pick_end();
+        *changed = true;
+    }
+    else if (key == SW_BTN_MENU) {
+        return false; // Tweaks closes: nothing was written
+    }
+    return true; // other keys wait until it is put down
+}
+
 static void _mc_action_defaultOrder(void *pt)
 {
     (void)pt;
@@ -272,6 +358,7 @@ static void _mc_action_defaultOrder(void *pt)
 static void _mc_order_open(bool expert)
 {
     _mc_order_scan(expert);
+    _mc_pick = _mc_pick_at = -1;
     list_free(&_menu_manage_order);
     _menu_manage_order = list_createWithTitle(_mc_count + 1, LIST_SMALL, expert ? "Expert order" : "Games order");
     for (int i = 0; i < _mc_count; i++) {
@@ -284,9 +371,9 @@ static void _mc_order_open(bool expert)
                          .icon_ptr = _mc_icon(_mc_items[i].icon)};
         snprintf(item.label, sizeof(item.label), "%s", _mc_items[i].shown);
         list_addItemWithInfoNote(&_menu_manage_order, item,
-                                 "Left and right move this console up\n"
-                                 "and down, saved at once. MainUI shows\n"
-                                 "it the next time the page opens.");
+                                 "A picks it up, up and down carry it,\n"
+                                 "A puts it down and saves, B puts it\n"
+                                 "back. Left and right move it one place.");
     }
     list_addItemWithInfoNote(&_menu_manage_order,
                              (ListItem){.label = "Default order",
