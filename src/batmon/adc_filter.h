@@ -18,12 +18,26 @@ static inline bool adc_reading_ok(int value)
     return value >= ADC_MIN_PLAUSIBLE;
 }
 
-// The level from the samples: their mean; -1 with none.
+// The level from the samples: their median, so one bad read or spike
+// does not move it (the mean of [520, 520, 520, 520, 300] was 476: 3.28 V,
+// 9 %, kept until the next charge); the mean of the two middle ones for an
+// even count (two samples after a standby). -1 with none.
+#define ADC_MAX_SAMPLES 16
 static inline int adc_smoothed(const int *values, int count)
 {
-    int sum = 0;
-    for (int i = 0; i < count; i++)
-        sum += values[i];
-    return count > 0 ? sum / count : -1;
+    if (count <= 0)
+        return -1;
+    if (count > ADC_MAX_SAMPLES)
+        count = ADC_MAX_SAMPLES;
+    int v[ADC_MAX_SAMPLES];
+    for (int i = 0; i < count; i++) {
+        int x = values[i], j = i;
+        for (; j > 0 && v[j - 1] > x; j--)
+            v[j] = v[j - 1];
+        v[j] = x;
+    }
+    if (count % 2)
+        return v[count / 2];
+    return (v[count / 2 - 1] + v[count / 2]) / 2;
 }
 #endif
