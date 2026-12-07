@@ -5,6 +5,7 @@
  *
  * The fsck.fat -n output is a real one, from a mounted card on the device.
  */
+#include <signal.h>
 #include <stdlib.h>
 
 #include "../src/sdcarddoctor/fat_classify.h"
@@ -164,6 +165,18 @@ TEST(real_damage_messages_are_errors)
                  "/dev/mmcblk0p1: 253517 files, 4508647/7821407 clusters\n", damage[i]);
         ASSERT_EQ(result_of(out, 1, FC_NO), FC_RES_ERRORS);
     }
+}
+
+TEST(lost_child_status_is_not_a_clean_exit)
+{
+    /* waitpid() failing with ECHILD leaves no status: the check must not
+     * read as exit code 0 (a clean or mount-only result). */
+    ASSERT_EQ(fc_exit_code(true, false, 0), -1);
+    ASSERT_EQ(fc_exit_code(false, false, 0), -1);
+    ASSERT_EQ(fc_exit_code(true, true, 0), 0);
+    ASSERT_EQ(fc_exit_code(true, true, 1 << 8), 1);
+    ASSERT_EQ(fc_exit_code(true, true, SIGKILL), -1);
+    ASSERT_EQ(result_of(DIRTY_ONLY, fc_exit_code(true, false, 0), FC_NO), FC_RES_UNAVAILABLE);
 }
 
 TEST(auto_correcting_alone_is_not_minor)
@@ -458,6 +471,7 @@ int main(void)
     RUN_TEST(unknown_line_is_inconclusive);
     RUN_TEST(cross_linked_line_is_errors);
     RUN_TEST(real_damage_messages_are_errors);
+    RUN_TEST(lost_child_status_is_not_a_clean_exit);
     RUN_TEST(auto_correcting_alone_is_not_minor);
     RUN_TEST(minor_lines_recognised);
     RUN_TEST(other_result_cases_kept);

@@ -10,6 +10,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <string.h>
+#include <sys/wait.h>
 #include <unistd.h>
 
 /* Was the card already dirty when this boot mounted it? Never guessed. */
@@ -154,6 +155,13 @@ static inline bool fc_is_reclaimed(const char *p) {
     if (strncmp(p,"Reclaimed ",10) || !isdigit((unsigned char)p[10])) return false;
     for (p+=10;isdigit((unsigned char)*p);++p) {}
     return !strncmp(p," unused cluster",15) && strchr(p,'(')!=NULL;
+}
+/* fsck.fat's exit code from waitpid(): -1 unless it ended normally and its
+ * status was really read (waitpid() failing with ECHILD leaves none, and
+ * a zero status would pass for a clean check). */
+static inline int fc_exit_code(bool exited,bool status_known,int wait_status) {
+    if (!exited || !status_known) return -1;
+    return WIFEXITED(wait_status)?WEXITSTATUS(wait_status):-1;
 }
 /* Classify without equating an exit code of 1 to corruption. Unrecognized
  * lines are FC_LINE_OTHER, never silently called healthy. */

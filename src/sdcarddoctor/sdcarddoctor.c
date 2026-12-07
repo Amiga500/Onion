@@ -460,6 +460,7 @@ typedef struct {
     pid_t pid;
     int pipe_fd, exit_code, wait_status;
     bool active, cancelling, complete, exited, killed;
+    bool status_known; /* wait_status was filled by waitpid() */
     Uint32 cancel_at;
     char output[8192];
     size_t output_len;
@@ -1989,8 +1990,7 @@ static void fatcheck_done(void) {
     fatcheck_analyze_boot_backup();
     if (fatcheck.pipe_fd>=0) {close(fatcheck.pipe_fd);fatcheck.pipe_fd=-1;}
     fatcheck.active=false;fatcheck.complete=true;
-    fatcheck.exit_code=!fatcheck.exited?-1:WIFEXITED(fatcheck.wait_status)?
-        WEXITSTATUS(fatcheck.wait_status):-1;
+    fatcheck.exit_code=fc_exit_code(fatcheck.exited,fatcheck.status_known,fatcheck.wait_status);
     job=JOB_NONE;page=PAGE_FAT_CHECK_RESULT;needs_redraw=true;
     fatcheck_build_ui_lines();
     LOG("fsck.fat -n completed exit=%d cancelled=%d result=%d output=%s",
@@ -2008,6 +2008,7 @@ static void advance_fatcheck(void) {
     if (!fatcheck.exited && fatcheck.pid>0) {
         pid_t done=waitpid(fatcheck.pid,&fatcheck.wait_status,WNOHANG);
         if (done==fatcheck.pid || (done<0 && errno==ECHILD)) {
+            fatcheck.status_known=(done==fatcheck.pid);
             fatcheck.exited=true;fatcheck.pid=-1;
         }
     }
