@@ -9,6 +9,8 @@
 #include <strings.h>
 #include <dlfcn.h>
 #include <sys/stat.h>
+#include <sys/wait.h>
+#include <spawn.h>
 #include <linux/input.h>
 #include "minicinema_menu_font.h"
 
@@ -1639,7 +1641,8 @@ static void kp_draw_battery(SDL_Surface *surface)
 
 /* ---- Live stats ---------------------------------------------------------
  * Diagnostic panel (top-left). Values are sampled every 500 ms from data the
- * player already has; only /proc/stat and cpufreq (RAM-backed) are read.
+ * player already has; /proc/stat supplies CPU usage. Hardware clock readback
+ * is sampled separately every five seconds, without waiting on the UI loop.
  * Text surfaces are re-rendered only when a line actually changes. */
 static int mc_stats_read_cpu(unsigned long long *busy, unsigned long long *total)
 {
@@ -1655,12 +1658,141 @@ static int mc_stats_read_cpu(unsigned long long *busy, unsigned long long *total
     *busy = *total - v[3] - v[4];            /* minus idle and iowait */
     return 1;
 }
-static int mc_stats_cpu_mhz(void)
+/* Use the system's model-aware PLL reader, not the requested boost value.
+ * No shell, no frequency argument, no clock writes, and no blocking reads.
+ * Keep the child state separate from kp's zero-initialized UI state. */
+static pid_t mc_clock_pid;
+static int mc_clock_fd = -1;
+static int mc_clock_mhz;
+static uint32_t mc_clock_next, mc_clock_deadline;
+static int mc_clock_timed_out;
+extern char **environ;
+
+static void mc_clock_close_pipe(void)
+{
+    if (mc_clock_fd >= 0) close(mc_clock_fd);
+    mc_clock_fd = -1;
+}
+
+static void mc_clock_reset(void)
+{
+    if (mc_clock_pid > 0) {
+        int status;
+        pid_t result;
+        /* Reap first: never signal a child that has already been reaped. */
+        do { result = waitpid(mc_clock_pid, &status, WNOHANG); }
+        while (result < 0 && errno == EINTR);
+        if (result == 0) {
+            kill(mc_clock_pid, SIGKILL);
+            while (waitpid(mc_clock_pid, &status, 0) < 0 && errno == EINTR) {}
+        }
+        mc_clock_pid = 0;
+    }
+    mc_clock_close_pipe();
+    mc_clock_mhz = 0;
+    mc_clock_next = 0;
+    mc_clock_timed_out = 0;
+}
+
+static int mc_clock_parse(const char *buf, size_t n)
+{
+    unsigned value = 0;
+    size_t i = 0;
+    while (i < n && buf[i] >= '0' && buf[i] <= '9') {
+        value = value * 10 + (unsigned)(buf[i++] - '0');
+        if (value > 2400) return 0;
+    }
+    if (!i || value < 100) return 0;
+    while (i < n && (buf[i] == '\n' || buf[i] == '\r' || buf[i] == ' ' || buf[i] == '\t')) i++;
+    return i == n ? (int)value : 0;
+}
+
+static void mc_clock_start(uint32_t now)
+{
+    int fd[2], err;
+    size_t count = 0, used = 0;
+    char **child_env;
+    pid_t pid;
+    posix_spawn_file_actions_t actions;
+    char *args[] = { "cpuclock", NULL };
+    mc_clock_next = now + 5000;
+    if (pipe(fd) < 0) goto failed;
+    /* Stdout/stderr are open in the launcher. Avoid descriptor aliasing if
+     * invoked outside the launcher with a closed standard descriptor. */
+    if (fd[0] <= STDERR_FILENO || fd[1] <= STDERR_FILENO ||
+        fcntl(fd[0], F_SETFL, O_NONBLOCK) < 0 ||
+        fcntl(fd[0], F_SETFD, FD_CLOEXEC) < 0 ||
+        fcntl(fd[1], F_SETFD, FD_CLOEXEC) < 0) goto close_failed;
+    if (posix_spawn_file_actions_init(&actions)) goto close_failed;
+    err = posix_spawn_file_actions_adddup2(&actions, fd[1], STDOUT_FILENO);
+    if (!err) err = posix_spawn_file_actions_addclose(&actions, fd[0]);
+    if (!err) err = posix_spawn_file_actions_addclose(&actions, fd[1]);
+    if (!err) err = posix_spawn_file_actions_addopen(&actions, STDERR_FILENO,
+                                                      "/dev/null", O_WRONLY, 0);
+    /* Do not inject the player's framebuffer/audio preload into cpuclock. */
+    if (!err) {
+        while (environ[count]) count++;
+        child_env = malloc((count + 1) * sizeof(*child_env));
+        if (!child_env) err = ENOMEM;
+        else {
+            for (size_t i = 0; i < count; i++)
+                if (strncmp(environ[i], "LD_PRELOAD=", 11)) child_env[used++] = environ[i];
+            child_env[used] = NULL;
+            err = posix_spawnp(&pid, args[0], &actions, NULL, args, child_env);
+            free(child_env);
+        }
+    }
+    posix_spawn_file_actions_destroy(&actions);
+    if (err) goto close_failed;
+    close(fd[1]);
+    mc_clock_fd = fd[0];
+    mc_clock_pid = pid;
+    mc_clock_deadline = now + 1500;
+    mc_clock_timed_out = 0;
+    return;
+close_failed:
+    close(fd[0]);
+    close(fd[1]);
+failed:
+    mc_clock_mhz = 0;
+}
+
+static int mc_stats_cpu_mhz(uint32_t now, int *hardware)
 {
     long khz = 0;
-    FILE *fp = fopen("/sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq", "r");
+    FILE *fp;
+    *hardware = 0;
+    if (mc_clock_pid > 0) {
+        int status;
+        pid_t result = waitpid(mc_clock_pid, &status, WNOHANG);
+        if (result == mc_clock_pid) {
+            char buf[64];
+            ssize_t n = read(mc_clock_fd, buf, sizeof(buf));
+            mc_clock_mhz = !mc_clock_timed_out && WIFEXITED(status) &&
+                           WEXITSTATUS(status) == 0 && n > 0 && n < (ssize_t)sizeof(buf)
+                           ? mc_clock_parse(buf, (size_t)n) : 0;
+            mc_clock_pid = 0;
+            mc_clock_close_pipe();
+        } else if (result < 0 && errno != EINTR) {
+            mc_clock_pid = 0;
+            mc_clock_close_pipe();
+            mc_clock_mhz = 0;
+        } else if (result == 0 && !mc_clock_timed_out &&
+                   SDL_TICKS_PASSED(now, mc_clock_deadline)) {
+            kill(mc_clock_pid, SIGKILL);
+            mc_clock_timed_out = 1;
+            mc_clock_mhz = 0;
+        }
+    }
+    if (!mc_clock_pid && (!mc_clock_next || SDL_TICKS_PASSED(now, mc_clock_next)))
+        mc_clock_start(now);
+    if (mc_clock_mhz > 0) {
+        *hardware = 1;
+        return mc_clock_mhz;
+    }
+    fp = fopen("/sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq", "r");
     if (!fp) return -1;
-    if (fscanf(fp, "%ld", &khz) != 1) khz = -1000;
+    if (fscanf(fp, "%ld", &khz) != 1 || khz < 1000 || khz > 3000000) khz = -1000;
     fclose(fp);
     return (int)(khz / 1000);
 }
@@ -1720,8 +1852,10 @@ static void mc_stats_update(VideoState *is, uint32_t now)
         kp.stats_cpu_busy = busy;
         kp.stats_cpu_total = total;
     }
-    mhz = mc_stats_cpu_mhz();
-    if (mhz > 0) snprintf(line[5], 64, "CPU %d%% @ %d MHz", kp.stats_cpu_percent, mhz);
+    int hardware;
+    mhz = mc_stats_cpu_mhz(now, &hardware);
+    if (mhz > 0) snprintf(line[5], 64, "CPU %d%% @ %d MHz%s", kp.stats_cpu_percent, mhz,
+                          hardware ? "" : " (kernel)");
     else snprintf(line[5], 64, "CPU %d%%", kp.stats_cpu_percent);
 }
 static void mc_stats_tick(VideoState *is, uint32_t now)
@@ -1740,6 +1874,7 @@ static void mc_stats_tick(VideoState *is, uint32_t now)
 }
 static void mc_stats_set(VideoState *is, int on)
 {
+    mc_clock_reset();
     kp.stats_on = on;
     kp.stats_next = 0;               /* sample immediately */
     kp.stats_last_ticks = 0;
@@ -3610,6 +3745,7 @@ static void kp_shutdown(VideoState *is)
     kp_save_position(is, 1);
     kp_touch(KP_MEDIA_PLAYING, 0);
     kp_set_video_playing(0);
+    mc_clock_reset();
     mc_srt_shutdown();
     if (kp.sleep_black_texture) SDL_DestroyTexture(kp.sleep_black_texture);
     if (kp.audio_texture) SDL_DestroyTexture(kp.audio_texture);

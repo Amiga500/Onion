@@ -1,6 +1,6 @@
 # MiniCinema
 
-**Version: 1.2.7**
+**Version: 1.2.8**
 
 **Created by Rob and Veuks.**
 
@@ -300,7 +300,9 @@ Restart video asks for confirmation. Next frame works only when paused. Take pre
 replaces an existing preview without confirmation and saves a clean frame without subtitles or OSD.
 Exit player returns to the MiniCinema browser when launched normally, or exits the application
 when launched directly. Live stats show codec/resolution/FPS, dropped frames, A/V difference,
-buffer levels, CPU usage and clock, sampled twice a second only while the panel is enabled.
+buffer levels and CPU usage, sampled twice a second only while the panel is enabled.
+The CPU clock uses hardware readback from `cpuclock` every five seconds when available.
+A kernel-reported fallback is marked `(kernel)` and may underreport an overclock.
 Close OSD hides temporary playback information without disabling subtitles or held-Y battery.
 X opens browser Actions, regardless of this setting. Saving other
 preferences preserves these lines.
@@ -372,6 +374,8 @@ state is still present. Dynamic governors resume normal frequency selection. If 
 changes the clock or governor, MiniCinema leaves the changed state alone. There is no shared
 clock ownership API: identical external settings cannot be distinguished from the app's own,
 and an uncatchable kill or a failed clock utility can prevent restoration.
+A partially applied, unverified boost is recovered only under a recognized stock policy.
+With system logging enabled, the launcher records the requested, previous and readback clocks.
 
 ### Audio and subtitle preferences
 

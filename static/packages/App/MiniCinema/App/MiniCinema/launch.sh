@@ -1,5 +1,5 @@
 #!/bin/sh
-# MiniCinema 1.2.7 - RedOnion standalone video player (KidsPlay-derived).
+# MiniCinema 1.2.8 - RedOnion standalone video player (KidsPlay-derived).
 # Copyright 2026 MiniCinema contributors; KidsPlay engine by Veuks.
 set -u
 APP=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P) || exit 1
@@ -56,6 +56,8 @@ CPU_BOOST_ATTEMPTED=0
 CPU_BOOST_OWNED=0
 CPU_BOOST_GOVERNOR=
 CPU_BOOST_MHZ=0
+CPU_BOOST_VERIFIED=0
+CPU_BOOST_PREVIOUS=0
 SLEEP_SESSION_ACTIVE=0
 SLEEP_DEADLINE=0
 SLEEP_END_VIDEO=0
@@ -139,26 +141,24 @@ start_cpu_boost() {
     CPU_BOOST_GOVERNOR=$boost_governor
     CPU_BOOST_MHZ=$boost_requested
     CPU_BOOST_OWNED=1
+    CPU_BOOST_VERIFIED=0
+    CPU_BOOST_PREVIOUS=$boost_clock
+    log "CPU BOOST: requested $CPU_BOOST_MHZ MHz; previous $boost_clock MHz, $boost_governor governor"
     if ! cpuclock "$CPU_BOOST_MHZ" >> "$LOG_DEST" 2>&1; then
         log 'CPU BOOST: set command failed; checking for partial application'
     fi
     boost_after=$(cpuclock 2>/dev/null) || boost_after=
+    log "CPU BOOST: readback ${boost_after:-unavailable} MHz"
     if [ "$boost_after" = "$CPU_BOOST_MHZ" ]; then
+        CPU_BOOST_VERIFIED=1
         log "CPU BOOST: $CPU_BOOST_MHZ MHz applied"
-    elif [ -z "$boost_after" ]; then
-        # A failed read is not proof the set failed. Recheck on exit.
-        log 'CPU BOOST: clock read failed; will check again on exit'
     else
-        log "CPU BOOST: could not verify $CPU_BOOST_MHZ MHz; abandoning boost"
-        # If the utility only switched the governor, undo that partial change
-        # when the actual clock still matches our pre-boost observation.
-        boost_now_governor=
-        if [ "$boost_after" = "$boost_clock" ] &&
-           IFS= read -r boost_now_governor < "$CPU_POLICY/scaling_governor" &&
-           [ "$boost_now_governor" = userspace ]; then
-            printf '%s\n' "$CPU_BOOST_GOVERNOR" > "$CPU_POLICY/scaling_governor" 2>/dev/null || :
-        fi
-        CPU_BOOST_OWNED=0
+        case "$boost_after" in
+            [0-9][0-9][0-9]|[0-9][0-9][0-9][0-9])
+                log "CPU BOOST: could not verify $CPU_BOOST_MHZ MHz; recovering partial attempt"
+                restore_cpu_boost ;;
+            *) log 'CPU BOOST: clock read failed; will check again on exit' ;;
+        esac
     fi
     return 0
 }
@@ -166,21 +166,36 @@ start_cpu_boost() {
 restore_cpu_boost() {
     [ "$CPU_BOOST_OWNED" -eq 1 ] || return 0
     CPU_BOOST_OWNED=0
-    # Never reset someone else's clock or governor. There is no shared clock
-    # ownership API, so only restore while our exact boosted state remains.
     boost_now=$(cpuclock 2>/dev/null) || boost_now=
     boost_now_governor= boost_now_max=
-    if [ "$boost_now" != "$CPU_BOOST_MHZ" ] ||
-       ! IFS= read -r boost_now_governor < "$CPU_POLICY/scaling_governor" ||
+    if ! IFS= read -r boost_now_governor < "$CPU_POLICY/scaling_governor" ||
        [ "$boost_now_governor" != userspace ] ||
        ! IFS= read -r boost_now_max < "$CPU_POLICY/scaling_max_freq" ||
        [ "$boost_now_max" != 1200000 ]; then
         log 'CPU BOOST: current state changed or unknown; not restoring'
         return 0
     fi
+    if [ "$boost_now" != "$CPU_BOOST_MHZ" ]; then
+        # An unverified attempt may have switched the governor and pinned the
+        # stock clock, even when the previous dynamic reading was below 1200.
+        # Never touch another overclock or a changed verified state.
+        case "$boost_now" in
+            [0-9][0-9][0-9]|[0-9][0-9][0-9][0-9]) ;;
+            *) log 'CPU BOOST: unknown readback; not restoring'; return 0 ;;
+        esac
+        if [ "$CPU_BOOST_VERIFIED" -ne 0 ] || [ "$boost_now" -lt 100 ] ||
+           [ "$boost_now" -gt 1200 ] ||
+           { [ "$boost_now" != 1200 ] && [ "$boost_now" != "$CPU_BOOST_PREVIOUS" ]; }; then
+            log 'CPU BOOST: current clock changed; not restoring'
+            return 0
+        fi
+        log "CPU BOOST: recovering unverified stock state ($boost_now MHz)"
+    fi
     # Restore stock PLL before the original governor. Dynamic governors then
     # choose the appropriate idle/load frequency again.
-    cpuclock 1200 >> "$LOG_DEST" 2>&1 || :
+    if [ "$boost_now" != 1200 ]; then
+        cpuclock 1200 >> "$LOG_DEST" 2>&1 || :
+    fi
     if [ "$(cpuclock 2>/dev/null)" = 1200 ]; then
         if printf '%s\n' "$CPU_BOOST_GOVERNOR" > "$CPU_POLICY/scaling_governor" 2>/dev/null; then
             log "CPU BOOST: restored stock clock and $CPU_BOOST_GOVERNOR governor"
