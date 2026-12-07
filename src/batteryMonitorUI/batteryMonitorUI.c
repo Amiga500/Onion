@@ -2817,8 +2817,16 @@ int main(int argc, char *argv[])
         }
         else if (show_axp_menu && (Sint32)(now - axp_last_poll) >= 1000) {
             axp_last_poll = now;
+            bool was_available = axp_status.available;
             if (axp_poll_data())
                 changed = true;
+            else if (was_available) {
+                // The "not available" panel replaces the menu: a confirmation left open under it
+                // would still take A, and write, with nothing on the screen asking for it.
+                axp_confirm_calib = axp_confirm_btest = axp_confirm_cap = false;
+                axp_confirm_sync = axp_confirm_voff = false;
+                changed = true;
+            }
         }
         if (axp_feedback_until > 0 && (Sint32)(now - axp_feedback_until) >= 0) {
             axp_feedback_until = 0;
