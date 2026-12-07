@@ -1120,7 +1120,7 @@ static const ConsoleViewOption consoleview_options[CONSOLEVIEW_OPTION_COUNT] = {
     {{"list"}, 1, "folder_icon", 2, {NULL, "false"}},
     {{NULL}, 1, "menu", 4, {NULL, "[\"refresh_all\"]", "[\"refresh\"]", "[]"}},
     {{"carousel"}, 1, "scale", 4, {NULL, "0.85", "0.7", "0.5"}},
-    {{"list"}, 1, "row_icon", 3, {NULL, "console", "none"}},
+    {{"list"}, 1, "row_icon", 3, {"folder", "console", "none"}},
 };
 
 static cJSON *consoleview_value_json(const char *text)

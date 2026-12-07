@@ -886,8 +886,12 @@ TEST(console_view_options_written_and_read)
      * MainUI's own), wherever it is in its list. */
     for (int i = 0; i < CONSOLEVIEW_OPTION_COUNT; i++) {
         ASSERT_EQ(consoleview_option(i), consoleview_default_index(i));
-        ASSERT_TRUE(consoleview_options[i].values[consoleview_default_index(i)] == NULL);
+        /* but List row icons: every choice is written, as RedOnion's default
+         * (Console, migration 00036) is not Open MainUI's (Folder) */
+        if (i != CONSOLEVIEW_ROW_ICON)
+            ASSERT_TRUE(consoleview_options[i].values[consoleview_default_index(i)] == NULL);
     }
+    ASSERT_EQ(consoleview_default_index(CONSOLEVIEW_ROW_ICON), 0); /* Folder, Open MainUI's */
     ASSERT_EQ(consoleview_default_index(CONSOLEVIEW_ANIMATION), 0); /* Slide */
     ASSERT_EQ(consoleview_default_index(CONSOLEVIEW_OPACITY), 1);   /* Dimmed, 50% */
     ASSERT_EQ(consoleview_default_index(CONSOLEVIEW_SCALE), 2);     /* 70% */
@@ -1250,13 +1254,14 @@ TEST(console_view_row_icon)
     ASSERT_TRUE(consoleview_store_option(CONSOLEVIEW_ROW_ICON, 1));
     read_file(CONSOLEVIEW_CONFIG_PATH, text, sizeof(text));
     ASSERT_TRUE(strstr(text, "folder_icon") == NULL);
-    /* Folder: neither key, a list section left empty goes */
+    /* Folder is written as such: RedOnion's default is Console (migration
+     * 00036 writes it once), so a missing row_icon only means never chosen */
     gamelists_write_text(CONSOLEVIEW_CONFIG_PATH, "{\"games\": \"list\", \"list\": {\"folder_icon\": false}}");
     ASSERT_TRUE(consoleview_store_option(CONSOLEVIEW_ROW_ICON, 0));
     read_file(CONSOLEVIEW_CONFIG_PATH, text, sizeof(text));
     ASSERT_TRUE(strstr(text, "folder_icon") == NULL);
-    ASSERT_TRUE(strstr(text, "row_icon") == NULL);
-    ASSERT_TRUE(strstr(text, "\"list\":") == NULL);
+    ASSERT_TRUE(strstr(text, "\"row_icon\":\t\"folder\"") != NULL);
+    ASSERT_EQ(consoleview_option(CONSOLEVIEW_ROW_ICON), 0);
     ASSERT_EQ(consoleview_option(CONSOLEVIEW_ROW_ICON), 0);
     /* Tweaks' item: three values, stored through the option */
     console_view_menus_build();

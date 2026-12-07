@@ -11345,6 +11345,40 @@ end
 # accent (Volume bar color's default), Amiga500 4.6.0-b1. Once per SD card;
 # a panel chosen in Tweaks before (config_flag_set leaves .osdEdgeBar_) or
 # after is kept.
+# Console list rows: RedOnion shows the console pictures (list.row_icon
+# "console") by default, Open MainUI the folder icon (Amiga500, 7/12).
+begin migration_00036_row_icons_console_default
+MIG="$ROOT/static/build/.tmp_update/script/migration/00036_row_icons_console_default.sh"
+C="$TMP/console-view.json"
+m36() { CONSOLE_VIEW_CONFIG="$C" JQ="$(command -v jq)" sh "$MIG"; }
+check "the migration exists" test -f "$MIG"
+check "only one migration 00036" test "$(ls "$ROOT/static/build/.tmp_update/script/migration/" | grep -c '^00036_')" -eq 1
+# as migration 00026 writes it for a new install
+printf '{\n\t"thumbs":\t"/mnt/SDCARD/miyoo/app/consoles",\n\t"count":\tfalse\n}\n' > "$C"
+m36
+check "new install: Console" jq -e '.list.row_icon == "console" and .thumbs == "/mnt/SDCARD/miyoo/app/consoles" and .count == false' "$C"
+printf '{"games": "list", "list": {"thumbs": true}}\n' > "$C"
+m36
+check "an update: Console, the rest kept" jq -e '.list.row_icon == "console" and .list.thumbs == true and .games == "list"' "$C"
+printf '{"list": {"row_icon": "folder"}}\n' > "$C"
+m36
+check "a choice already made stays" jq -e '.list.row_icon == "folder"' "$C"
+printf '{"list": {"folder_icon": false}}\n' > "$C"
+m36
+check "the old switch off (no icons) stays" jq -e '.list.row_icon == null and .list.folder_icon == false' "$C"
+printf '{ broken\n' > "$C"
+m36
+check "a file jq cannot read is left alone" test "$(cat "$C")" = "{ broken"
+printf '{"list": 3}\n' > "$C"
+m36
+check "a list that is not an object is left alone" jq -e '.list == 3' "$C"
+rm -f "$C"
+m36
+check "no console-view.json (no console pictures): nothing made" test ! -e "$C"
+check "no temporary file left" test -z "$(ls "$TMP" | grep 'console-view.json.tmp')"
+unset -f m36
+end
+
 begin migration_edge_bar_by_default
 MIG33="$ROOT/static/build/.tmp_update/script/migration/00033_edge_bar_default.sh"
 check "the migration is there" test -f "$MIG33"
