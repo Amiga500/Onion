@@ -9623,6 +9623,36 @@ unset -f system_json_whole replace_file_safely
 unset sysdir DEVICE_ID device_settings part
 end
 
+# ---- bin/shutdown: a broken system.json is not moved over the per-device copy ----
+begin shutdown_keeps_the_copy_from_a_broken_system_json
+SD_SH="$ROOT/static/build/.tmp_update/bin/shutdown"
+eval "$(extract_fn "$SD_SH" system_json_whole)"
+check "the same check as runtime.sh (indent aside)" test "$(extract_fn "$SD_SH" system_json_whole | sed 's/^[[:space:]]*//')" = "$(extract_fn "$RUNTIME" system_json_whole | sed 's/^[[:space:]]*//')"
+read_uuid() { echo dev; }
+mkdir -p "$TMP/sd/.tmp_update/config/system"
+# The block of bin/shutdown that moves system.json, on the test card
+part=$(sed -n '/^\tif \[ -f \/mnt\/SDCARD\/system.json \]/,/^\tfi$/p' "$SD_SH" | sed "s#/mnt/SDCARD/#$TMP/sd/#g")
+check "the block is found" test -n "$part"
+copy="$TMP/sd/.tmp_update/config/system/dev.json"
+mine='{"vol":7,"theme":"/mnt/SDCARD/Themes/Silky/"}'
+echo "$mine" > "$copy"
+printf '{{{ not json at all\n\001\002' > "$TMP/sd/system.json"
+eval "$part"
+check "junk: the copy stays" test "$(cat "$copy")" = "$mine"
+printf '{"vol":7,"the' > "$TMP/sd/system.json"
+eval "$part"
+check "cut short: the copy stays" test "$(cat "$copy")" = "$mine"
+: > "$TMP/sd/system.json"
+eval "$part"
+check "empty: the copy stays" test "$(cat "$copy")" = "$mine"
+new='{"vol":9,"theme":"/mnt/SDCARD/Themes/Silky/"}'
+echo "$new" > "$TMP/sd/system.json"
+eval "$part"
+check "whole: moved over the copy" test "$(cat "$copy")" = "$new" -a ! -e "$TMP/sd/system.json"
+unset -f system_json_whole read_uuid
+unset SD_SH part copy mine new
+end
+
 # ---- runtime.sh load_settings: /appconfigs/system.json becomes the link ----
 
 begin load_settings_links_system_json

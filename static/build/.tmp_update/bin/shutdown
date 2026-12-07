@@ -24,6 +24,25 @@ task_killer() {
 	return $r
 }
 
+# system.json is one flat object: a "{" and, after it, a "}" last. A save cut
+# short by a power loss never ends in "}", nor does an empty file or junk,
+# and MainUI and keymon then run on their defaults (theme, volume, keys...).
+# Spaces and line ends after the "}" (a file saved on Windows ends "}\r")
+# and anything before the "{" (a BOM) are left to the JSON reader.
+system_json_whole() {
+	_sjw=$1
+	while :; do
+		case "$_sjw" in
+			*[[:space:]]) _sjw=${_sjw%?} ;;
+			*) break ;;
+		esac
+	done
+	case "$_sjw" in
+		*"{"*"}") return 0 ;;
+	esac
+	return 1
+}
+
 kill_hooked_tasks() {
 	c=0
 	while [ $c -lt 5 ]; do
@@ -57,7 +76,9 @@ if [ "$0" = "/tmp/_shutdown" ]; then
 
 	sync
 
-	if [ -f /mnt/SDCARD/system.json ]; then
+	# Only a whole system.json: a broken one (a save cut short) replaced the
+	# per-device copy, and load_settings had no good copy to put back.
+	if [ -f /mnt/SDCARD/system.json ] && system_json_whole "$(cat /mnt/SDCARD/system.json)"; then
 		mkdir -p /mnt/SDCARD/.tmp_update/config/system
 		mv -f /mnt/SDCARD/system.json "/mnt/SDCARD/.tmp_update/config/system/$(read_uuid).json"
 		sync
