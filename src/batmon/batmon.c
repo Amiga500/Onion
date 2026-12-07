@@ -77,18 +77,27 @@ int main(int argc, char *argv[])
                 "Charging stopped: suspended = %d, perc = %d, warn = %d\n",
                 is_suspended, current_percentage, warn_at);
 
+            bool level_known = true;
             if (DEVICE_ID == MIYOO283) {
                 adc_value_g = updateADCValue(0);
-                if (adc_value_g >= 0) { // else read at the next check
+                if (adc_value_g >= 0) {
                     current_percentage = batteryPercentage(adc_value_g);
                     saveFakeAxpResult(current_percentage);
+                }
+                else {
+                    // No plausible reading yet: the level is still the charging one (500). Not
+                    // logged as a level on battery; the check below reads again now, and logs
+                    // the level when it changes.
+                    level_known = false;
+                    ticks = CHECK_BATTERY_TIMEOUT_S;
                 }
             }
             else if (HAS_AXP()) {
                 current_percentage = getBatPercMMP();
             }
             update_current_duration();
-            log_new_percentage(current_percentage, is_charging);
+            if (level_known)
+                log_new_percentage(current_percentage, is_charging);
         }
 
         if (!is_suspended) {
