@@ -43,7 +43,8 @@ TEST(few_samples)
  * readings it takes at once, then one per check */
 static int take(AdcWindow *w, const int *reads, int *next)
 {
-    for (int n = adc_window_reads(w); n > 0; n--)
+    int start = w->count;
+    for (int tries = 0; adc_window_more(w, start, tries); tries++)
         adc_window_add(w, reads[(*next)++]);
     return adc_window_level(w);
 }
@@ -67,14 +68,34 @@ TEST(a_bad_reading_after_a_reset_does_not_set_the_level)
     next = 0;
     level = take(&w, wake, &next);
     ASSERT_EQ(level, 505);
-    /* nothing plausible: no level, and three are tried again next time */
+    /* nothing plausible in six tries: no level, and it tries again next time */
     adc_window_reset(&w);
-    const int none[] = {0, 0, 0, 512, 513, 511};
+    const int none[] = {0, 0, 0, 0, 0, 0, 512, 513, 511};
     next = 0;
     level = take(&w, none, &next);
     ASSERT_EQ(level, -1);
     level = take(&w, none, &next);
     ASSERT_EQ(level, 512);
+}
+
+TEST(three_plausible_readings_after_a_reset)
+{
+    AdcWindow w;
+    int level;
+    adc_window_reset(&w);
+    /* two of the first three are dropped (0) or pass (320): three attempts
+     * kept [520, 320], whose mean, 420, is 0 % */
+    const int reads[] = {520, 0, 320, 518, 519, 517};
+    int next = 0;
+    level = take(&w, reads, &next);
+    ASSERT_EQ(level, 518);
+    /* a dead ADC: bounded, no level */
+    adc_window_reset(&w);
+    const int dead[] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
+    next = 0;
+    level = take(&w, dead, &next);
+    ASSERT_EQ(level, -1);
+    ASSERT_TRUE(next <= 8);
 }
 
 int main(void)
@@ -83,6 +104,7 @@ int main(void)
     RUN_TEST(one_bad_sample_does_not_move_the_level);
     RUN_TEST(few_samples);
     RUN_TEST(a_bad_reading_after_a_reset_does_not_set_the_level);
+    RUN_TEST(three_plausible_readings_after_a_reset);
     TEST_REPORT();
     return test_failures;
 }

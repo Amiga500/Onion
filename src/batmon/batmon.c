@@ -398,14 +398,16 @@ int updateADCValue(int value)
             ioctl(sar_fd, IOCTL_SAR_INIT, NULL);
     }
 
-    // One reading per check; three after a reset, 20 ms apart, so the
-    // median holds from the first level. An impossible read is left out (a
-    // 0 read as 0 %, and the lowest level is kept until the next charge).
-    for (int n = adc_window_reads(&window); sar_fd >= 0 && n > 0; n--) {
+    // One reading per check; after a reset, until three plausible ones are
+    // kept (at most six tries, 20 ms apart), so the median holds from the
+    // first level. An impossible read is left out (a 0 read as 0 %, and the
+    // lowest level is kept until the next charge).
+    int start = window.count;
+    for (int tries = 0; sar_fd >= 0 && adc_window_more(&window, start, tries); tries++) {
+        if (tries > 0)
+            usleep(20000);
         ioctl(sar_fd, IOCTL_SAR_SET_CHANNEL_READ_VALUE, &adcConfig);
         adc_window_add(&window, adcConfig.adc_value);
-        if (n > 1)
-            usleep(20000);
     }
 
     // -1 with no good sample yet: the callers keep the level they have

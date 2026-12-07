@@ -56,10 +56,16 @@ static inline void adc_window_reset(AdcWindow *w)
     w->index = w->count = 0;
 }
 
-// How many readings to take now: three while none is kept, else one.
-static inline int adc_window_reads(const AdcWindow *w)
+// Whether to take one more reading now, after `tries` taken in this call,
+// which began with `start` readings kept: one per check once three are
+// kept; until three plausible ones are, while fewer are (a dropped reading
+// is not one), at most ADC_SEED_TRIES times.
+#define ADC_SEED_TRIES 6
+static inline bool adc_window_more(const AdcWindow *w, int start, int tries)
 {
-    return w->count == 0 ? ADC_SEED_READS : 1;
+    if (start >= ADC_SEED_READS)
+        return tries < 1;
+    return w->count < ADC_SEED_READS && tries < ADC_SEED_TRIES;
 }
 
 static inline void adc_window_add(AdcWindow *w, int value)
