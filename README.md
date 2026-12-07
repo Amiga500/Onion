@@ -10,6 +10,26 @@ Games, saves, BIOS files and themes from Onion carry over without changes.
 
 **Important:** Always back up your SD card before installing or updating.
 
+## Screenshots
+
+<p align="center">
+  <img src="docs/screenshots/main-menu-blue.png" alt="Main menu with the blue accent" width="32%">
+  <img src="docs/screenshots/main-menu-dark.png" alt="Main menu in the Dark style" width="32%">
+  <img src="docs/screenshots/main-menu-red.png" alt="Main menu with the red accent" width="32%">
+</p>
+<p align="center">
+  <img src="docs/screenshots/games-grid-fuchsia.png" alt="Console grid with the fuchsia accent" width="32%">
+  <img src="docs/screenshots/game-list.png" alt="PICO-8 game list with cartridge preview" width="32%">
+  <img src="docs/screenshots/search-red.png" alt="Search keyboard with the red accent" width="32%">
+</p>
+<p align="center">
+  <img src="docs/screenshots/main-menu-gradient.png" alt="Main menu in the Gradient style" width="32%">
+  <img src="docs/screenshots/look-and-feel.png" alt="Accent color and theme style settings" width="32%">
+  <img src="docs/screenshots/apps-blue.png" alt="Apps list with the blue accent" width="32%">
+</p>
+
+<p align="center">15 accent colours and 7 theme styles, all changed from Tweaks.</p>
+
 ## About the project
 
 RedOnion started as a personal build for testing fixes on real devices and is now maintained as a public fork. It does not aim to replace Onion: every change is published, and the Onion team is free to adopt any of it.
