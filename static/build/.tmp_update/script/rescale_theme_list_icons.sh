@@ -5,7 +5,9 @@
 # Adapted from robcodedev/onionos-mainui-patcher. Scales with pngresize
 # (alpha-aware, rounded sizes); Onion's pngScale if pngresize is missing.
 #
-# Usage: rescale_theme_list_icons.sh THEME_PATH MAX_HEIGHT ROW_COUNT
+# Usage: rescale_theme_list_icons.sh THEME_PATH MAX_HEIGHT ROW_COUNT [small]
+#
+# "small" (the option is off) makes only the console list's small icons.
 #
 # The three icons keep a one-time .bak original and are always made from it,
 # never larger than the original. bg-list-s.png is never changed: for a row
@@ -17,11 +19,13 @@ set -u
 PNGRESIZE="${PNGRESIZE:-/mnt/SDCARD/.tmp_update/bin/pngresize}"
 PNGSCALE="${PNGSCALE:-/mnt/SDCARD/.tmp_update/bin/pngScale}"
 CONSOLE_PICTURES="${CONSOLE_PICTURES:-/mnt/SDCARD/miyoo/app/consoles}"
-SMALL_MAX=48
+THEME_OVERRIDES="${THEME_OVERRIDES:-/mnt/SDCARD/Saves/CurrentProfile/theme}"
+BUILTIN_THEME="${BUILTIN_THEME:-/mnt/SDCARD/miyoo/app}"
 
 theme_path=${1:-}
 max_height=${2:-}
 row_count=${3:-}
+mode=${4:-}
 
 case "$max_height" in '' | *[!0-9]*) echo "Invalid max height: $max_height" >&2; exit 2 ;; esac
 case "$row_count" in '' | *[!0-9]*) echo "Invalid row count: $row_count" >&2; exit 2 ;; esac
@@ -42,7 +46,10 @@ restore_one() {
     cp "$file.bak" "$file"
 }
 
-if [ "$row_count" -eq 6 ]; then
+if [ "$mode" = small ]; then
+    RESTORED=1
+    RESTORED_STATUS=0
+elif [ "$row_count" -eq 6 ]; then
     status=0
     restore_one "skin/icon-folder.png" || status=1
     restore_one "skin/icon-game.png" || status=1
@@ -142,22 +149,30 @@ resize_row_background() {
 
 # Small console icons for Open MainUI's console list (list.row_icon
 # "console"): consoles/small/ made from the 96x96 masters in
-# consoles/small-src/ as squares of the folder icon's height, at most 48
-# (the size shipped, for 6 rows). Nothing is done when the set has that size
-# already. The new set is written to small.tmp/ and swapped in through
+# consoles/small-src/, fitted in the folder icon's width and the smaller of
+# its height and the row's (Open MainUI's slot is the folder icon's width and
+# never scales them). The folder icon is the one Open MainUI draws: the
+# profile's override, the theme's, the built-in theme's. The masters are
+# square, so the icons are too. Nothing is done when the set has that size
+# already (60 px shipped: Silky RedOnion at 6 rows). The new set is written to small.tmp/ and swapped in through
 # small.old/ (a FAT rename cannot replace a folder): an interrupted run leaves
 # small/ or small.old/, which console_pictures.sh puts back at boot. An icon
 # in small/ without a master (put there by hand) is kept as it is.
 small_icons() {
     dir=$CONSOLE_PICTURES
     [ -d "$dir/small-src" ] || return 0
-    size=$SMALL_MAX
-    folder=$(png_size "$theme_path/skin/icon-folder.png") || folder=
+    size=$max_height
+    folder=
+    for icon in "$THEME_OVERRIDES/skin/icon-folder.png" "$theme_path/skin/icon-folder.png" \
+        "$BUILTIN_THEME/skin/icon-folder.png"; do
+        [ -f "$icon" ] || continue
+        folder=$(png_size "$icon") || folder=
+        break
+    done
     if [ -n "$folder" ]; then
         set -- $folder
+        [ "$1" -gt 0 ] && [ "$1" -lt "$size" ] && size=$1
         [ "$2" -gt 0 ] && [ "$2" -lt "$size" ] && size=$2
-    elif [ "$max_height" -lt "$size" ]; then
-        size=$max_height
     fi
     have=$(png_size "$dir/small/_default.png") || have=
     [ "$have" = "$size $size" ] && return 0

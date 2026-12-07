@@ -42,7 +42,9 @@ static int gamelists_row_height_for_rows(int rows)
     return 360 / gamelists_clamp(rows, GAMELISTS_ROWS_MIN, GAMELISTS_ROWS_MAX);
 }
 
-static bool gamelists_run_theme_rescale(int rows)
+// small_only: "Resize theme icons to fit" is off, only the console list's
+// small icons follow the theme's folder icon and the row height.
+static bool gamelists_run_theme_rescale(int rows, bool small_only)
 {
     if (settings.theme[0] == '\0')
         return false;
@@ -56,7 +58,7 @@ static bool gamelists_run_theme_rescale(int rows)
         return false;
     if (pid == 0) {
         execl("/bin/sh", "sh", GAMELISTS_THEME_RESCALE_SCRIPT, settings.theme, height,
-              row_count, (char *)NULL);
+              row_count, small_only ? "small" : (char *)NULL, (char *)NULL);
         _exit(127);
     }
 
@@ -313,7 +315,7 @@ static void gamelists_on_menu_exit(void)
 {
     if (!gamelists_rescale_pending)
         return;
-    if (!gamelists_value_rescale_icons() || gamelists_run_theme_rescale(gamelists_rows()))
+    if (gamelists_run_theme_rescale(gamelists_rows(), !gamelists_value_rescale_icons()))
         gamelists_rescale_pending = false;
 }
 

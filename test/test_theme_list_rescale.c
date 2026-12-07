@@ -102,13 +102,15 @@ TEST(row_count_clamped_as_tweaks)
     expect_args("60 6");
 }
 
-TEST(option_off_runs_nothing)
+TEST(option_off_makes_only_the_small_console_icons)
 {
     reset();
     write_file(".romListRows", "8");
     write_file("gameLists/rescaleThemeListIcons", "0");
-    ASSERT_FALSE(theme_listRescale(theme, dir, script));
-    ASSERT_FALSE(access(args_file, F_OK) == 0);
+    /* the theme's icons stay as they are, the console list's icons still
+     * follow the theme's folder icon */
+    ASSERT_TRUE(theme_listRescale(theme, dir, script));
+    expect_args("45 8 small");
     write_file("gameLists/rescaleThemeListIcons", "1");
     ASSERT_TRUE(theme_listRescale(theme, dir, script));
     expect_args("45 8");
@@ -166,7 +168,7 @@ int main(void)
     RUN_TEST(default_six_rows);
     RUN_TEST(row_count_from_tweaks);
     RUN_TEST(row_count_clamped_as_tweaks);
-    RUN_TEST(option_off_runs_nothing);
+    RUN_TEST(option_off_makes_only_the_small_console_icons);
     RUN_TEST(missing_script_or_theme);
     RUN_TEST(script_failure_reported);
     RUN_TEST(path_with_spaces_is_one_argument);

@@ -58,15 +58,17 @@ static bool theme_listRescaleEnabled(const char *config_dir)
 
 // Resize theme_path's list icons for the current row count, as Tweaks does.
 // Also runs for 6 rows: the script then puts back originals that an earlier
-// row count resized. False when the option is off, the script is missing or
-// it fails; the theme is installed either way.
+// row count resized. With the option off the script still makes the console
+// list's small icons at the theme's folder icon size ("small"). False when
+// the script is missing or fails; the theme is installed either way.
 static bool theme_listRescale(const char *theme_path, const char *config_dir,
                               const char *script)
 {
     if (theme_path == NULL || theme_path[0] == '\0')
         return false;
-    if (!theme_listRescaleEnabled(config_dir) || access(script, R_OK) != 0)
+    if (access(script, R_OK) != 0)
         return false;
+    bool small_only = !theme_listRescaleEnabled(config_dir);
 
     int rows = theme_listRows(config_dir);
     char height[16], row_count[16];
@@ -77,7 +79,8 @@ static bool theme_listRescale(const char *theme_path, const char *config_dir,
     if (pid < 0)
         return false;
     if (pid == 0) {
-        execl("/bin/sh", "sh", script, theme_path, height, row_count, (char *)NULL);
+        execl("/bin/sh", "sh", script, theme_path, height, row_count,
+              small_only ? "small" : (char *)NULL, (char *)NULL);
         _exit(127);
     }
 

@@ -8,12 +8,14 @@ From the console pictures in .tmp_update/res/consoles (KyleBing's icons,
   - res/consoles/small-src/<name>.png: the masters, 96x96 (twice the largest
     size Open MainUI draws), the picture's visible part fitted with its
     aspect kept and centred on a transparent square;
-  - res/consoles/small/<name>.png: 48x48 from the masters, the size for the
-    default 6 rows, so a default install never has to make them.
+  - res/consoles/small/<name>.png: 60x60 from the masters, the size of
+    Silky RedOnion's folder icon at the default 6 rows, so a default install
+    never has to make them.
 
 console_pictures.sh copies both to miyoo/app/consoles with the large ones,
 under the same names; rescale_theme_list_icons.sh makes small/ again from
-the masters when the folder icon's size changes (rows, theme).
+the masters at the folder icon's size, when the theme or the row count
+changes.
 
   python3 tools/artwork/console_small_icons.py
 
@@ -28,7 +30,7 @@ from PIL import Image
 ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 SRC = os.path.join(ROOT, "static/build/.tmp_update/res/consoles")
 MASTER = 96
-SMALL = 48
+SMALL = 60
 
 
 def fit(im, size):
