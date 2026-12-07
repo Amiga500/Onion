@@ -82,10 +82,11 @@ static void open_page(const char *config)
     menu_settingsOrder(NULL);
 }
 
-/* Left (-1) or right (+1) on a row, as list_keyLeft/Right do. */
+/* Left (-1) or right (+1) on the setting at a place, as list_keyLeft/Right
+   do; Default order is the first row, the settings after it. */
 static void press(int row, int direction)
 {
-    _menu_settings_order.active_pos = row;
+    _menu_settings_order.active_pos = SETORDER_TOP + row;
     if (direction < 0)
         list_keyLeft(&_menu_settings_order, false);
     else
@@ -103,7 +104,7 @@ static void file_order(int order[SETORDER_COUNT], bool shown[SETORDER_COUNT])
 
 static bool row_is(int row, int kind)
 {
-    return strcmp(_menu_settings_order.items[row].label, setorder_labels[kind]) == 0;
+    return strcmp(_menu_settings_order.items[SETORDER_TOP + row].label, setorder_labels[kind]) == 0;
 }
 
 TEST(no_file_shows_mainui_own_order)
@@ -122,7 +123,7 @@ TEST(a_row_moved_up_is_written)
     press(2, -1); /* Wi-Fi above Brightness */
     ASSERT_TRUE(row_is(1, WIFI));
     ASSERT_TRUE(row_is(2, BRIGHTNESS));
-    ASSERT_EQ(_menu_settings_order.active_pos, 1);
+    ASSERT_EQ(_menu_settings_order.active_pos, SETORDER_TOP + 1);
     int order[SETORDER_COUNT];
     bool shown[SETORDER_COUNT];
     file_order(order, shown);
@@ -144,7 +145,7 @@ TEST(the_first_row_left_goes_to_the_bottom)
     press(0, -1);
     ASSERT_TRUE(row_is(0, BRIGHTNESS));
     ASSERT_TRUE(row_is(9, SHUTDOWN));
-    ASSERT_EQ(_menu_settings_order.active_pos, 9);
+    ASSERT_EQ(_menu_settings_order.active_pos, SETORDER_TOP + 9);
     press(9, +1);
     ASSERT_TRUE(row_is(0, SHUTDOWN));
     ASSERT_TRUE(row_is(1, BRIGHTNESS));
@@ -201,12 +202,22 @@ TEST(default_order_removes_only_settings)
 {
     open_page("{\"menu\": {\"apps\": true}, \"settings\": {\"about\": true}}\n");
     ASSERT_TRUE(row_is(0, ABOUT));
-    _menu_settings_order.items[SETORDER_COUNT].action(&_menu_settings_order.items[SETORDER_COUNT]);
+    _menu_settings_order.items[0].action(&_menu_settings_order.items[0]);
     ASSERT_TRUE(row_is(0, SHUTDOWN));
     ASSERT_TRUE(row_is(9, ABOUT));
     char *text = read_file(CONFIG);
     ASSERT_TRUE(strstr(text, "\"settings\"") == NULL);
     ASSERT_TRUE(strstr(text, "\"apps\"") != NULL);
+}
+
+/* Default order first (Andy, 6/12), the cursor on the first setting */
+TEST(default_order_first_cursor_on_a_setting)
+{
+    open_page(NULL);
+    ASSERT_STREQ(_menu_settings_order.items[0].label, "Default order");
+    ASSERT_EQ(_menu_settings_order.active_pos, SETORDER_TOP);
+    ASSERT_TRUE(row_is(0, SHUTDOWN));
+    ASSERT_TRUE(row_is(9, ABOUT));
 }
 
 TEST(a_damaged_file_is_left_alone)
@@ -217,7 +228,7 @@ TEST(a_damaged_file_is_left_alone)
     press(2, -1);
     ASSERT_TRUE(strcmp(read_file(CONFIG), bad) == 0);
     ASSERT_TRUE(row_is(2, WIFI));
-    ASSERT_EQ(_menu_settings_order.active_pos, 2);
+    ASSERT_EQ(_menu_settings_order.active_pos, SETORDER_TOP + 2);
 }
 
 /* Every key written is one Open MainUI reads. */
@@ -249,6 +260,7 @@ int main(void)
     RUN_TEST(other_keys_and_hidden_rows_are_kept);
     RUN_TEST(an_array_keeps_its_hidden_rows_hidden);
     RUN_TEST(default_order_removes_only_settings);
+    RUN_TEST(default_order_first_cursor_on_a_setting);
     RUN_TEST(a_damaged_file_is_left_alone);
     RUN_TEST(keys_are_open_mainui_ones);
     RUN_TEST(home_screen_opens_the_page);

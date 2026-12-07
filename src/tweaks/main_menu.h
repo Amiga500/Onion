@@ -2715,14 +2715,18 @@ static void setorder_move(int order[SETORDER_COUNT], int from, int to)
     order[to] = kind;
 }
 
+// Default order is the first row, the settings after it (Andy, 6/12):
+// the setting at place i is row SETORDER_TOP + i.
+#define SETORDER_TOP 1
+
 static void setorder_show(List *list, int active)
 {
-    for (int i = 0; i < SETORDER_COUNT && i < list->item_count; i++) {
-        snprintf(list->items[i].label, STR_MAX, "%s", setorder_labels[setorder_current[i]]);
-        list->items[i].value = i;
+    for (int i = 0; i < SETORDER_COUNT && SETORDER_TOP + i < list->item_count; i++) {
+        snprintf(list->items[SETORDER_TOP + i].label, STR_MAX, "%s", setorder_labels[setorder_current[i]]);
+        list->items[SETORDER_TOP + i].value = i;
     }
-    if (active >= 0 && active < list->item_count) {
-        list->active_pos = active;
+    if (active >= 0 && active < SETORDER_COUNT) {
+        list->active_pos = SETORDER_TOP + active;
         list_scroll(list);
     }
 }
@@ -2751,14 +2755,19 @@ static void setorder_action_default(void *pt)
     if (!setorder_store(NULL))
         return;
     setorder_load(setorder_current);
-    setorder_show(&_menu_settings_order, -1);
+    setorder_show(&_menu_settings_order, 0);
 }
 
 void menu_settingsOrder(void *_)
 {
     (void)_;
     if (!_menu_settings_order._created) {
-        _menu_settings_order = list_createWithTitle(SETORDER_COUNT + 1, LIST_SMALL, "Settings order");
+        _menu_settings_order = list_createWithTitle(SETORDER_TOP + SETORDER_COUNT, LIST_SMALL, "Settings order");
+        list_addItemWithInfoNote(&_menu_settings_order,
+                                 (ListItem){.label = "Default order",
+                                            .action = setorder_action_default},
+                                 "MainUI's own order of the Settings\n"
+                                 "page.");
         for (int i = 0; i < SETORDER_COUNT; i++) {
             ListItem item = {.label = "",
                              .item_type = MULTIVALUE,
@@ -2772,14 +2781,12 @@ void menu_settingsOrder(void *_)
                                      "down in the Settings page. Restart\n"
                                      "MainUI to see it.");
         }
-        list_addItemWithInfoNote(&_menu_settings_order,
-                                 (ListItem){.label = "Default order",
-                                            .action = setorder_action_default},
-                                 "MainUI's own order of the Settings\n"
-                                 "page.");
     }
     setorder_load(setorder_current);
     setorder_show(&_menu_settings_order, -1);
+    // the cursor on a setting, the first when the page is new
+    if (_menu_settings_order.active_pos < SETORDER_TOP)
+        setorder_show(&_menu_settings_order, 0);
     menu_stack[++menu_level] = &_menu_settings_order;
     header_changed = true;
 }
