@@ -6795,7 +6795,7 @@ check "video only" grep -q 'if (avctx->codec_type == AVMEDIA_TYPE_VIDEO) {' "$TM
 check "loop filter: noref, all above 720p" grep -q 'av_dict_set(&opts, "skip_loop_filter", big ? "all" : "noref", 0);' "$TMP/open.c"
 check "fast decoding at every size" grep -q 'av_dict_set(&opts, "flags2", "+fast", 0);' "$TMP/open.c"
 check "no frame skipped on purpose" sh -c "! grep -q 'skip_frame' '$TMP/open.c'"
-check "kidsplay built with it" sh -c "strings '$KB' | grep -qx '+fast'"
+check "kidsplay built with it" sh -c "strings '$KB' | grep -q '^+fast$'"
 end
 
 begin kids_mode_parent_menu_pill_not_theme_coloured
