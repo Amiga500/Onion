@@ -9516,6 +9516,7 @@ end
 # ---- runtime.sh: save_settings (the per-device copy of system.json) ----
 begin save_settings_flushes_before_the_rename
 eval "$(extract_fn "$RUNTIME" read_file_to)"
+eval "$(extract_fn "$RUNTIME" system_json_whole)"
 eval "$(extract_fn "$RUNTIME" save_settings | sed "s|/mnt/SDCARD/system.json|$TMP/system.json|g")"
 device_settings="$TMP/device.json"
 syncs=0
@@ -9546,7 +9547,80 @@ save_settings
 unset -f cp
 check "a copy cut short: the old copy stays" test "$(cat "$device_settings")" = "$new"
 rm -f "$device_settings.tmp"
-unset -f sync save_settings
+unset -f sync save_settings system_json_whole
+end
+
+# ---- runtime.sh: a system.json cut short or overwritten is not saved over the per-device copy ----
+begin save_settings_keeps_the_copy_from_a_broken_system_json
+eval "$(extract_fn "$RUNTIME" read_file_to)"
+eval "$(extract_fn "$RUNTIME" system_json_whole)"
+eval "$(extract_fn "$RUNTIME" save_settings | sed "s|/mnt/SDCARD/system.json|$TMP/system.json|g")"
+device_settings="$TMP/device.json"
+good=$(printf '{\n\t"vol":\t10,\n\t"theme":\t"/mnt/SDCARD/Themes/X/"\n}')
+printf '%s\n' "$good" > "$device_settings"
+printf '{\n\t"vol":\t10,\n\t"the' > "$TMP/system.json"      # cut short
+save_settings
+check "a system.json cut short: the copy stays" test "$(cat "$device_settings")" = "$good"
+printf '{{{ not json at all\n\001\002' > "$TMP/system.json"   # junk
+save_settings
+check "junk: the copy stays" test "$(cat "$device_settings")" = "$good"
+: > "$TMP/system.json"                                         # empty
+save_settings
+check "empty: the copy stays" test "$(cat "$device_settings")" = "$good"
+head -c 200 /dev/zero > "$TMP/system.json"                     # zeros
+save_settings
+check "zeros: the copy stays" test "$(cat "$device_settings")" = "$good"
+printf '{\n\t"vol":\t12\n}\n' > "$TMP/system.json"
+save_settings
+check "a whole one is still copied" test "$(cat "$device_settings")" = "$(printf '{\n\t"vol":\t12\n}')"
+# Whole files as a Windows editor saves them: line ends "\r\n", a BOM first
+printf '{\r\n\t"vol":\t13\r\n}\r\n' > "$TMP/system.json"
+save_settings
+check "line ends \\r\\n: copied" grep -q '"vol":.13' "$device_settings"
+printf '\357\273\277{"vol":14} \n\n' > "$TMP/system.json"
+save_settings
+check "a BOM first, spaces last: copied" grep -q '"vol":14' "$device_settings"
+unset -f save_settings system_json_whole
+end
+
+# ---- runtime.sh load_settings: a broken system.json is put back from a whole copy, or the defaults ----
+begin load_settings_repairs_a_broken_system_json
+eval "$(extract_fn "$RUNTIME" read_file_to)"
+eval "$(extract_fn "$RUNTIME" replace_file_safely)"
+eval "$(extract_fn "$RUNTIME" system_json_whole)"
+mkdir -p "$TMP/sd/res" "$TMP/sd/config/system"
+sysdir="$TMP/sd"; DEVICE_ID=354
+device_settings="$TMP/sd/config/system/dev.json"
+# load_settings up to the /appconfigs link, on the test card
+part=$(sed -n '/^load_settings() {/,/^}/p' "$RUNTIME" | sed -n '4,/# link \/appconfigs\/system.json/p' |
+    sed "s#/mnt/SDCARD/#$TMP/sd/#g; s#/appconfigs/#$TMP/appconfigs/#g")
+defaults='{"vol":5,"theme":"default"}'
+echo "$defaults" > "$TMP/sd/res/miyoo354_system.json"
+mine='{"vol":8,"theme":"/mnt/SDCARD/Themes/Silky/"}'
+junk=$(printf '{{{ not json at all')
+# A whole copy and a broken system.json: the copy comes back
+echo "$mine" > "$device_settings"; echo "$junk" > "$TMP/sd/system.json"
+eval "$part"
+check "broken system.json, whole copy: the copy is put back" test "$(cat "$TMP/sd/system.json")" = "$mine"
+# A broken copy (an older build saved it) and a whole system.json: system.json stays
+echo "$junk" > "$device_settings"; echo "$mine" > "$TMP/sd/system.json"
+eval "$part"
+check "broken copy: the whole system.json stays" test "$(cat "$TMP/sd/system.json")" = "$mine"
+# Both broken: the model's defaults
+echo "$junk" > "$device_settings"; printf '{"vol":8,"the' > "$TMP/sd/system.json"
+eval "$part"
+check "both broken: the defaults" test "$(cat "$TMP/sd/system.json")" = "$defaults"
+# No copy and an empty system.json: the defaults
+rm -f "$device_settings"; : > "$TMP/sd/system.json"
+eval "$part"
+check "no copy, empty system.json: the defaults" test "$(cat "$TMP/sd/system.json")" = "$defaults"
+# A whole one saved on Windows stays as it is
+printf '{"vol":8,"theme":"x"}\r\n' > "$TMP/sd/system.json"; win=$(cat "$TMP/sd/system.json")
+eval "$part"
+check "line ends \\r\\n: system.json stays" test "$(cat "$TMP/sd/system.json")" = "$win"
+check "no temporary left" test ! -e "$TMP/sd/system.json.tmp"
+unset -f system_json_whole replace_file_safely
+unset sysdir DEVICE_ID device_settings part
 end
 
 # ---- runtime.sh load_settings: /appconfigs/system.json becomes the link ----

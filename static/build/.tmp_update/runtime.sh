@@ -2030,11 +2030,33 @@ clean_temp_saves() { # SD card
     rm -f "$1"/.tmp_update/config/*.tmp.* "$1"/.tmp_update/config/*/*.tmp.* 2> /dev/null
 }
 
+# system.json is one flat object: a "{" and, after it, a "}" last. A save cut
+# short by a power loss never ends in "}", nor does an empty file or junk,
+# and MainUI and keymon then run on their defaults (theme, volume, keys...).
+# Spaces and line ends after the "}" (a file saved on Windows ends "}\r")
+# and anything before the "{" (a BOM) are left to the JSON reader.
+system_json_whole() {
+    _sjw=$1
+    while :; do
+        case "$_sjw" in
+            *[[:space:]]) _sjw=${_sjw%?} ;;
+            *) break ;;
+        esac
+    done
+    case "$_sjw" in
+        *"{"*"}") return 0 ;;
+    esac
+    return 1
+}
+
 load_settings() {
     # Nothing else saves settings this early in the boot.
     clean_temp_saves /mnt/SDCARD
 
-    if [ -f "$device_settings" ]; then
+    # Only a whole per-device copy: a broken one (saved by an older build)
+    # would replace a good system.json.
+    read_file_to _ls_dev "$device_settings"
+    if system_json_whole "$_ls_dev"; then
         cp -f "$device_settings" /mnt/SDCARD/system.json.tmp &&
             replace_file_safely /mnt/SDCARD/system.json.tmp /mnt/SDCARD/system.json
     fi
@@ -2046,6 +2068,14 @@ load_settings() {
         else
             cp -f $sysdir/res/miyoo${DEVICE_ID}_system.json /mnt/SDCARD/system.json
         fi
+    fi
+
+    # Still broken (no whole copy to put back): the model's defaults, as on a
+    # first start, in place of a file every program reads as defaults anyway.
+    read_file_to _ls_sys /mnt/SDCARD/system.json
+    if ! system_json_whole "$_ls_sys"; then
+        cp -f $sysdir/res/miyoo${DEVICE_ID}_system.json /mnt/SDCARD/system.json.tmp &&
+            replace_file_safely /mnt/SDCARD/system.json.tmp /mnt/SDCARD/system.json
     fi
 
     # link /appconfigs/system.json to SD card. Whatever is there goes first:
@@ -2086,6 +2116,9 @@ save_settings() {
     if [ -f /mnt/SDCARD/system.json ]; then
         # Nothing to do when the copy is the same (nearly every launch).
         read_file_to _ss_new /mnt/SDCARD/system.json
+        # A broken system.json is not saved over the copy load_settings
+        # puts back at the next start.
+        system_json_whole "$_ss_new" || return 0
         read_file_to _ss_old "$device_settings"
         [ -n "$_ss_new" ] && [ "$_ss_new" = "$_ss_old" ] && return 0
         # Through a sibling and a rename: a power cut during the copy left a
