@@ -1,5 +1,5 @@
 #!/bin/sh
-# MiniCinema 1.2.4 - RedOnion standalone video player (KidsPlay-derived).
+# MiniCinema 1.2.6 - RedOnion standalone video player (KidsPlay-derived).
 # Copyright 2026 MiniCinema contributors; KidsPlay engine by Veuks.
 set -u
 APP=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P) || exit 1
@@ -51,6 +51,11 @@ FB_PROBED=0
 PLAY_CONTEXT=browser
 SHUTDOWN_CAPTURED=0
 ACTIVE_CHILD=
+CPU_POLICY=/sys/devices/system/cpu/cpufreq/policy0
+CPU_BOOST_ATTEMPTED=0
+CPU_BOOST_OWNED=0
+CPU_BOOST_GOVERNOR=
+CPU_BOOST_MHZ=0
 SLEEP_SESSION_ACTIVE=0
 SLEEP_DEADLINE=0
 SLEEP_END_VIDEO=0
@@ -94,6 +99,100 @@ mc_setting() {
     awk -F= -v wanted="$1" '{ sub(/\r$/, "") }
         $1 == wanted && index($0, "=") { value=substr($0, index($0, "=")+1) } END { print value }' "$SETTINGS_FILE"
 }
+# cpuclock reads the real PLL frequency in MHz (sysfs alone can miss an
+# overclock). It also switches the governor to userspace when setting a clock.
+# Only touch a known stock policy, once per playback chain. Do not retry at
+# playlist transitions or after an external clock change.
+start_cpu_boost() {
+    [ "$CPU_BOOST_ATTEMPTED" -eq 0 ] || return 0
+    CPU_BOOST_ATTEMPTED=1
+    boost_requested=$(mc_setting cpu_boost)
+    case "$boost_requested" in 1400|1600|1800) ;; *) return 0 ;; esac
+    if ! command -v cpuclock >/dev/null 2>&1; then
+        log 'CPU BOOST: cpuclock unavailable; skipped'
+        return 0
+    fi
+    boost_governor= boost_max= boost_clock=
+    if ! IFS= read -r boost_governor < "$CPU_POLICY/scaling_governor" ||
+       ! IFS= read -r boost_max < "$CPU_POLICY/scaling_max_freq" ||
+       [ "$boost_max" != 1200000 ] ||
+       [ ! -w "$CPU_POLICY/scaling_governor" ] ||
+       [ ! -w "$CPU_POLICY/scaling_setspeed" ]; then
+        log 'CPU BOOST: unknown or non-stock CPU policy; skipped'
+        return 0
+    fi
+    boost_clock=$(cpuclock 2>/dev/null) || return 0
+    case "$boost_clock" in
+        [0-9][0-9][0-9]|[0-9][0-9][0-9][0-9]) ;;
+        *) log 'CPU BOOST: invalid clock reading; skipped'; return 0 ;;
+    esac
+    # A fixed underclock is a user choice as well. For dynamic stock governors,
+    # the current frequency may be below 1200 MHz when the CPU is idle.
+    case "$boost_governor" in
+        userspace|performance)
+            case "$boost_clock" in 1199|1200) ;; *) return 0 ;; esac ;;
+        ondemand|conservative|schedutil|interactive)
+            [ "$boost_clock" -ge 100 ] && [ "$boost_clock" -le 1200 ] || return 0 ;;
+        *) return 0 ;;
+    esac
+    # Arm cleanup before invoking cpuclock: TERM may arrive while it runs.
+    CPU_BOOST_GOVERNOR=$boost_governor
+    CPU_BOOST_MHZ=$boost_requested
+    CPU_BOOST_OWNED=1
+    if ! cpuclock "$CPU_BOOST_MHZ" >> "$LOG_DEST" 2>&1; then
+        log 'CPU BOOST: set command failed; checking for partial application'
+    fi
+    boost_after=$(cpuclock 2>/dev/null) || boost_after=
+    if [ "$boost_after" = "$CPU_BOOST_MHZ" ]; then
+        log "CPU BOOST: $CPU_BOOST_MHZ MHz applied"
+    elif [ -z "$boost_after" ]; then
+        # A failed read is not proof the set failed. Recheck on exit.
+        log 'CPU BOOST: clock read failed; will check again on exit'
+    else
+        log "CPU BOOST: could not verify $CPU_BOOST_MHZ MHz; abandoning boost"
+        # If the utility only switched the governor, undo that partial change
+        # when the actual clock still matches our pre-boost observation.
+        boost_now_governor=
+        if [ "$boost_after" = "$boost_clock" ] &&
+           IFS= read -r boost_now_governor < "$CPU_POLICY/scaling_governor" &&
+           [ "$boost_now_governor" = userspace ]; then
+            printf '%s\n' "$CPU_BOOST_GOVERNOR" > "$CPU_POLICY/scaling_governor" 2>/dev/null || :
+        fi
+        CPU_BOOST_OWNED=0
+    fi
+    return 0
+}
+
+restore_cpu_boost() {
+    [ "$CPU_BOOST_OWNED" -eq 1 ] || return 0
+    CPU_BOOST_OWNED=0
+    # Never reset someone else's clock or governor. There is no shared clock
+    # ownership API, so only restore while our exact boosted state remains.
+    boost_now=$(cpuclock 2>/dev/null) || boost_now=
+    boost_now_governor= boost_now_max=
+    if [ "$boost_now" != "$CPU_BOOST_MHZ" ] ||
+       ! IFS= read -r boost_now_governor < "$CPU_POLICY/scaling_governor" ||
+       [ "$boost_now_governor" != userspace ] ||
+       ! IFS= read -r boost_now_max < "$CPU_POLICY/scaling_max_freq" ||
+       [ "$boost_now_max" != 1200000 ]; then
+        log 'CPU BOOST: current state changed or unknown; not restoring'
+        return 0
+    fi
+    # Restore stock PLL before the original governor. Dynamic governors then
+    # choose the appropriate idle/load frequency again.
+    cpuclock 1200 >> "$LOG_DEST" 2>&1 || :
+    if [ "$(cpuclock 2>/dev/null)" = 1200 ]; then
+        if printf '%s\n' "$CPU_BOOST_GOVERNOR" > "$CPU_POLICY/scaling_governor" 2>/dev/null; then
+            log "CPU BOOST: restored stock clock and $CPU_BOOST_GOVERNOR governor"
+        else
+            log 'CPU BOOST: could not restore governor'
+        fi
+    else
+        log 'CPU BOOST: could not verify stock clock restoration'
+    fi
+    return 0
+}
+
 # Match the browser's canonical SD-card paths and reject symlink components.
 # cd -P can hide traversals, so reject their lexical forms before resolving.
 valid_media_root() (
@@ -204,12 +303,14 @@ handle_term() {
         ACTIVE_CHILD=
     fi
     restore_backlight
+    restore_cpu_boost
     if record_shutdown; then exit 0; fi
     exit 143
 }
 
 cleanup() {
     restore_backlight
+    restore_cpu_boost
     if [ -f /tmp/.offOrder ]; then record_shutdown || :; fi
     # Leave a pre-existing flag belonging to another process untouched.
     if [ "$VIDEO_PLAYING_OWNED" -eq 1 ]; then rm -f /tmp/video_playing; fi
@@ -405,6 +506,18 @@ preview_is_shared() (
     '
 )
 
+# Keep the deletion neighbor update atomic, including an explicit empty selection.
+save_delete_selection() (
+    state="$APP/data/.browser-selection.txt"
+    temporary="$state.tmp.$$"
+    trap 'rm -f "$temporary"' 0
+    next_selection=
+    if [ -f "$DELETE_NEXT_FILE" ]; then
+        IFS= read -r next_selection < "$DELETE_NEXT_FILE" || :
+    fi
+    printf '%s\n' "$next_selection" > "$temporary" && mv -f "$temporary" "$state"
+)
+
 # Called only for a confirmed browser deletion (status 2), with no player
 # running. Refuse paths outside the physical media root, symlinks and folders.
 delete_browser_video() (
@@ -464,11 +577,7 @@ delete_browser_video() (
     fi
     # The browser supplied its neighboring entry before exiting. Keep its
     # scroll position, and use an empty selection when the directory is empty.
-    if [ -f "$DELETE_NEXT_FILE" ]; then
-        cat "$DELETE_NEXT_FILE" > "$APP/data/.browser-selection.txt" || failed=1
-    else
-        : > "$APP/data/.browser-selection.txt" || failed=1
-    fi
+    save_delete_selection || failed=1
     [ "$failed" -eq 0 ] || exit 2
     exit 0
 )
@@ -490,11 +599,7 @@ delete_browser_folder() (
         rmdir -- "$target/Imgs" 2>/dev/null || :
     fi
     rmdir -- "$target" || exit 1
-    if [ -f "$DELETE_NEXT_FILE" ]; then
-        cat "$DELETE_NEXT_FILE" > "$APP/data/.browser-selection.txt" || :
-    else
-        : > "$APP/data/.browser-selection.txt" || :
-    fi
+    save_delete_selection || :
     exit 0
 )
 
@@ -596,8 +701,8 @@ play_video() {
     if [ -n "$following" ] && [ -f "$following" ]; then has_next=1; fi
     title=${video##*/}
     title=${title%.*}
-    # Covers direct-file launches as well as the internal browser.
-    rm -f "$APP/data/.browser-selection.txt"
+    # Browser selection is independent of playback history. The browser
+    # clears its selection when it explicitly starts a video, not here.
     printf '%s\n' "$video" > "$APP/data/.last-file.txt"
     ensure_audio
     player_lib="$APP/libs:/config/lib:/customer/lib:$SYS/lib"
@@ -705,6 +810,7 @@ play_video() {
     # Only clean up a video_playing flag that was absent before this player.
     VIDEO_PLAYING_OWNED=0
     if [ ! -e /tmp/video_playing ]; then VIDEO_PLAYING_OWNED=1; fi
+    start_cpu_boost
     MC_VIDEO_SCALER="$scaler" MC_DEFAULT_ASPECT="$default_aspect" MC_PERF_MODE="$perf_mode" \
     MC_NIGHT_MODE="$night_mode" MC_SCREEN_OVERLAY="$screen_overlay" \
     MC_ORDER_NEXT="$following" MC_REPEAT_VIDEO="$video" MC_DIRECTORY_NEXT="$directory_next" \
@@ -861,6 +967,7 @@ play_video() {
 play_chain() {
     current=$1
     start_playlist_session "$current" || return 1
+    CPU_BOOST_ATTEMPTED=0
     chain_status=0
     while [ -f "$current" ]; do
         play_video "$current"
@@ -878,6 +985,7 @@ play_chain() {
         [ -n "$neighbor" ] && [ -f "$neighbor" ] || break
         current=$neighbor
     done
+    restore_cpu_boost
     return "$chain_status"
 }
 

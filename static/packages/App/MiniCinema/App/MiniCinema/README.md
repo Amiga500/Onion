@@ -1,6 +1,6 @@
 # MiniCinema
 
-**Version: 1.2.4**
+**Version: 1.2.6**
 
 **Created by Rob and Veuks.**
 
@@ -196,10 +196,12 @@ right-aligned and has reserved space even when many videos are listed. START tog
 The bottom-right browser counter shows the selected video's number among the files in the
 current folder (for example, `3/12`). When a folder is selected, it instead shows `(n)`, the
 number of videos directly in that folder. Subfolders are not counted; results are cached in RAM
-without writing to SD. The browser remembers the folder, highlighted video, scroll position and
-preview visibility. START hides or restores the entire preview panel, giving filenames the full list
-width. Previews are not
-decoded from SD while disabled. In default A-Z order, `Episode 2` comes before `Episode 10`.
+without writing to SD. The browser remembers the current folder, highlighted video or folder,
+and exact scroll position on normal exit, including when no video was played. State is saved
+separately from playback history and the playlist, not on each navigation action. Preview
+visibility is also remembered. START hides or restores the entire preview panel, giving filenames
+the full list width. Previews are not decoded from SD while disabled. In default A-Z order,
+`Episode 2` comes before `Episode 10`.
 Filenames with Latin-1 letters such as å, ä, ö, Å, Ä and Ö render with embedded DejaVu
 Sans glyphs. Other Unicode scripts still need more glyph coverage. Next/previous video during
 playback uses that same order. With resume enabled, the browser displays progress percentage when
@@ -219,8 +221,10 @@ The selected-row background is aligned with the glyphs. The Settings menu uses t
 dark-panel design as the player.
 
 - Playback: remember resume, playback mode, video scaler, Performance mode (Quality/Balanced/Speed),
-  default aspect ratio, Startup OSD On/Off (default Off), OSD duration (1/2/3/5/8/10 seconds;
-  default 2 seconds), and Screen overlay (Off or an available PNG).
+  CPU boost (Off, 1400, 1600 or 1800 MHz; default Off), default aspect ratio, Startup OSD On/Off
+  (default Off),
+  OSD duration (1/2/3/5/8/10 seconds; default 2 seconds), and Screen overlay
+  (Off or an available PNG).
 - Controls: player-only L1/R1 previous/next chapter and L2/R2 previous/next video, with
   descriptions directly beside the button labels and On/Off at the right. Also includes START
   aspect shortcut (default On), A pause/resume shortcut (default Off), second B exits
@@ -256,7 +260,7 @@ negotiates BGRA output with FFmpeg for the Mini renderer, so there is no color-c
 The scaler menu labels Bicubic as best quality, Bilinear as balanced and Fast Bilinear as fastest;
 actual sharpness and speed depend on the source video. Performance mode is Balanced by default.
 The menu describes Quality as normal decoding, Balanced as faster HD decoding, and Speed as a
-mode that may skip frames. In this v1.2.4 test build, Balanced also optimizes SD-sized sources.
+mode that may skip frames. Balanced also optimizes SD-sized sources.
 Speed may also reduce image quality.
 
 `startup_osd_immediate=0` (default) disables the automatic startup progress OSD entirely.
@@ -345,6 +349,19 @@ it can reduce clarity, even in Speed, so it is never applied to sources 640 pixe
 Speed can reduce image quality and motion smoothness (particularly with B-frames). Balanced makes
 less aggressive trade-offs without intentionally skipping frames. Quality disables the additional
 decoder optimizations; actual results depend on the codec, video and device.
+
+CPU boost (Browser Settings > Playback) is Off by default (`cpu_boost=0`). Set it to
+1400, 1600 or 1800 MHz (`cpu_boost=1400`, `1600` or `1800`) to request a temporary overclock
+during playback. It uses RedOnion's
+`cpuclock` utility only with a recognized stock 1200 MHz CPU policy and a supported governor.
+A pre-existing overclock, fixed underclock, unknown reading or unavailable utility is left alone.
+The boost stays active across automatic and manual playlist transitions. On return to the browser
+or app exit, the launcher restores the stock clock and original governor only if the boosted
+state is still present. Dynamic governors resume normal frequency selection. If another process
+changes the clock or governor, MiniCinema leaves the changed state alone. There is no shared
+clock ownership API: identical external settings cannot be distinguished from the app's own,
+and an uncatchable kill or a failed clock utility can prevent restoration. Overclocking can
+increase battery drain and heat. Stability is device-dependent, especially at 1800 MHz.
 
 `audio_delay_ms` ranges from -2000 to +2000 in 100 ms steps. Positive delays make audio play later
 relative to video; negative delays make it earlier. This adjusts FFplay's audio clock for video
@@ -474,11 +491,11 @@ exists, the row changes to Replace preview; A opens a confirmation and B cancels
 uses the same temporary-file process. Automatic captures never overwrite existing previews.
 Capture may still cause a brief one-time interruption during playback, especially on slow cards.
 The browser supports 8-bit, non-interlaced RGB, RGBA, grayscale and indexed PNG previews
-up to 2048x2048 pixels and 8 MiB per file. PNG scanlines are decoded and sampled directly
+up to 4096x4096 pixels and 8 MiB per file. PNG scanlines are decoded and sampled directly
 into the preview cache, without a full-resolution decoded image buffer. Missing or
-unsupported images show a text placeholder. The browser keeps the 20 most recently accessed
+unsupported images show a text placeholder. The browser keeps the 50 most recently accessed
 preview paths in RAM, including missing images. Only display-sized, preblended pixels are
-cached (up to 186x237, about 3.36 MiB of pixel storage in total). Revisiting a cached preview
+cached (up to 186x237, about 8.41 MiB of pixel storage in total). Revisiting a cached preview
 avoids reading, decoding and scaling it again. The cache uses least-recently-used eviction,
 works across folder navigation and menus, and resets when the browser process restarts.
 There are no file-change checks, background loads or additional SD writes.

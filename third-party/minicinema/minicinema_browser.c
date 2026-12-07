@@ -320,6 +320,10 @@ static int opt_b_second_exit=1;
 static const char *playback_modes[]={"Single video","Play in order","Repeat video","Repeat directory","Shuffle","Shuffle repeat"};
 static int opt_playback_mode,opt_sub_delay,opt_sub_size=1,opt_sub_position;
 static int opt_audio_delay,opt_auto_preview=-1,opt_video_scaler=1,opt_default_aspect;
+/* Store the actual MHz; only the four supported values are accepted. */
+static const int cpu_boost_values[]={0,1400,1600,1800};
+static const char *cpu_boost_names[]={"Off","1400 MHz","1600 MHz","1800 MHz"};
+static int opt_cpu_boost; /* Index into cpu_boost_values. */
 static int opt_performance_mode; /* Quality=0, Balanced=1 (default), Speed=2. */
 static int opt_pause_dim_seconds=30, opt_night_mode;
 static int opt_sleep_timer_minutes; /* -1: end of video; 0: off */
@@ -595,7 +599,7 @@ static void load_browser_settings(void){
     opt_playback_mode=-1;
     opt_sub_delay=opt_sub_position=opt_audio_delay=0;
     opt_sub_size=1;opt_auto_preview=-1;opt_video_scaler=1;opt_default_aspect=0;
-    opt_performance_mode=1;
+    opt_performance_mode=1;opt_cpu_boost=0;
     opt_pause_dim_seconds=30;opt_night_mode=0;
     opt_audio_language=opt_subtitle_language=0;
     opt_low_battery_notice=0;opt_x_action=0;opt_osd_seconds=2;
@@ -658,6 +662,9 @@ static void load_browser_settings(void){
                 else if(str_equal(line,"pause_dim_seconds") &&
                     (value==0 || value==15 || value==30 || value==60 || value==90 || value==120))
                     opt_pause_dim_seconds=value;
+                else if(str_equal(line,"cpu_boost")){
+                    for(int i=0;i<4;i++)if(value==cpu_boost_values[i])opt_cpu_boost=i;
+                }
                 else if(str_equal(line,"night_mode") && (value==0 || value==1))opt_night_mode=value;
                 else if(str_equal(line,"low_battery_notice") &&
                     (value==0 || value==5 || value==10 || value==15))opt_low_battery_notice=value;
@@ -839,6 +846,7 @@ static int change_sort(int mode){
     return 0;
 }
 static void save_viewport(void);
+static void save_browser_position(void);
 static int start_root_picker(void){
     picker_old_cursor=cursor;picker_old_scroll=scrollpos;
     picker_error=0;picker_open=1;
@@ -858,8 +866,7 @@ static int close_root_picker(int changed){
     if(changed){
         /* Do not change LAST_FILE or PLAYLIST_FILE. The next actual video
          * selection will generate its own playlist as usual. */
-        save_viewport();
-        write_file(BROWSER_SELECTION_FILE,"");
+        save_browser_position();
         for(unsigned i=0;i<FOLDER_CACHE_SIZE;i++)folder_cache[i].valid=0;
         settings_open=0;settings_page=-1;settings_selection=0;
     }else{
@@ -1127,7 +1134,7 @@ static void draw_icon(int x,int y){
 }
 /* Keep only display-sized, preblended pixels; the PNG decoder scratch buffers
  * are shared with Controls Help and may be overwritten at any time. */
-#define PREVIEW_CACHE_COUNT 20
+#define PREVIEW_CACHE_COUNT 50
 #define PREVIEW_WIDTH 186
 #define PREVIEW_HEIGHT 237
 #define PREVIEW_PANEL_W (PREVIEW_WIDTH+22)
@@ -1285,7 +1292,7 @@ static void draw_battery(void){
 /* Browser settings use the same DejaVu bitmap font and dark selected rows
  * as the player's SELECT menu. Pages keep the text readable on 640x480. */
 static int menu_row_count(void){
-    return settings_page<0?7:settings_page==0?8:
+    return settings_page<0?7:settings_page==0?9:
            settings_page==1?6:settings_page==2?3:
            settings_page==3?5:settings_page==4?3:settings_page==5?3:0;
 }
@@ -1293,7 +1300,7 @@ static const char *menu_row_name(int page,int row){
     static const char *sections[]={"Playback","Controls","Audio",
         "Subtitles","Browser & previews","Power & Battery","Controls help"};
     static const char *play[]={"Remember resume","Playback mode",
-        "Video scaler","Performance mode","Default aspect ratio","Startup OSD",
+        "Video scaler","Performance mode","CPU boost","Default aspect ratio","Startup OSD",
         "OSD duration", "Screen overlay"};
     static const char *controls[]={"L1/R1 prev/next chapter", "L2/R2 prev/next video",
         "START aspect shortcut","A pause/resume shortcut","B twice exits video","X button"};
@@ -1321,12 +1328,13 @@ static const char *menu_row_value(int page,int row,char *buff){
                          opt_video_scaler==1?"Bilinear (balanced)":"Fast bilinear (fastest)";
         if(row==3)return opt_performance_mode==0?"Quality (normal decode)":
                          opt_performance_mode==1?"Balanced (faster HD)":"Speed (may skip frames)";
-        if(row==4)return opt_default_aspect==0?"Fit":opt_default_aspect==1?"Fill":
+        if(row==4)return cpu_boost_names[opt_cpu_boost];
+        if(row==5)return opt_default_aspect==0?"Fit":opt_default_aspect==1?"Fill":
                          opt_default_aspect==2?"Stretch":"Original";
-        if(row==5)return opt_startup_osd_immediate?"On":"Off";
-        if(row==6){int_to_text(opt_osd_seconds,buff);
+        if(row==6)return opt_startup_osd_immediate?"On":"Off";
+        if(row==7){int_to_text(opt_osd_seconds,buff);
             usize k=str_len(buff);buff[k++]='s';buff[k]=0;return buff;}
-        if(row==7)return opt_screen_overlay[0]?opt_screen_overlay:"Off";
+        if(row==8)return opt_screen_overlay[0]?opt_screen_overlay:"Off";
     }else if(page==1){
         if(row==0)return shoulder_l1_r1?"On":"Off";
         if(row==1)return shoulder_l2_r2?"On":"Off";
@@ -1410,6 +1418,29 @@ static const char *overlay_row_text(const char *name, int max_px, char out[64]){
     out[n++]='.';out[n++]='.';out[n++]='.';out[n]=0;
     return out;
 }
+/* Measure the visible ink, not the padded 24px glyph box. Match text_face's
+ * UTF-8 fallback and width clipping, and ignore very faint antialias pixels. */
+static void settings_ink_bounds(const char *text,int maxwidth,int *top,int *bottom){
+    int used=0;
+    while(*text){
+        unsigned ch=utf8_codepoint(&text);
+        int advance=(int)char_width(ch,1);
+        if(used+advance>maxwidth)break;
+        const u8 *glyph;
+        if(ch>=0xc0 && ch<=0xff)glyph=ui_latin_small_glyph[ch-0xc0];
+        else{
+            if(ch<32 || ch>126)ch='?';
+            glyph=ui_small_glyph[ch-32];
+        }
+        for(int y=0;y<UI_SMALL_H;y++){
+            for(int x=0;x<UI_SMALL_W;x++)if(glyph[y*UI_SMALL_W+x]>=32){
+                if(y<*top)*top=y;
+                if(y>*bottom)*bottom=y;
+            }
+        }
+        used+=advance;
+    }
+}
 static void draw_settings_menu(void){
     const int left=43,top=26,width=554,height=428;
     u32 white=color(238,243,250),muted=color(172,186,207);
@@ -1428,20 +1459,31 @@ static void draw_settings_menu(void){
     rect(left+23,top+46,width-46,1,color(58,72,92));
     int count=menu_row_count();
     for(int i=0;i<count;i++){
-        int row_step=count>7?39:43;
+        int row_step=count>8?35:count>7?39:43;
         int y=top+67+i*row_step;
-        if(i==settings_selection){
-            rect(left+13,y-2,width-26,row_step-4,color(47,63,82));
-            rect(left+13,y+2,3,row_step-12,color(247,107,120));
-        }
         char number[64], filename[64];
         const char *name=menu_row_name(settings_page,i);
         const char *value=menu_row_value(settings_page,i,number);
-        if(settings_page==0 && i==7){
+        if(settings_page==0 && i==8){
             int free_px=width-85-small_text_width(name)-16;
             value=overlay_row_text(value,free_px,filename);
         }
         int w=small_text_width(value);
+        if(i==settings_selection){
+            int highlight_h=row_step-4;
+            int highlight_y=y-2+(43-row_step)/2;
+            if(count>8){
+                int ink_top=UI_SMALL_H,ink_bottom=-1;
+                settings_ink_bounds(name,width-85-w,&ink_top,&ink_bottom);
+                settings_ink_bounds(value,w+1,&ink_top,&ink_bottom);
+                /* Pixel-inclusive bounds: center the background and marker
+                 * on the visible label/value pair, to the nearest pixel. */
+                if(ink_bottom>=ink_top)
+                    highlight_y=y+8+(ink_top+ink_bottom+1)/2-(highlight_h-1)/2;
+            }
+            rect(left+13,highlight_y,width-26,highlight_h,color(47,63,82));
+            rect(left+13,highlight_y+4,3,highlight_h-8,color(247,107,120));
+        }
         small(left+29,y+8,name,width-85-w,i==settings_selection?white:muted);
         small(left+width-29-w,y+8,value,w+1,i==settings_selection?accent:white);
     }
@@ -1476,15 +1518,17 @@ static void settings_change(int direction,int a_pressed){
                    opt_performance_mode==1?"balanced":"speed")<0)
                    diag_puts("MiniCinema: performance mode not saved\n");
                return;
-        case 4:opt_default_aspect=(opt_default_aspect+(direction>0?1:3))%4;
+        case 4:opt_cpu_boost=(opt_cpu_boost+(direction>0?1:3))%4;
+               key="cpu_boost";now=cpu_boost_values[opt_cpu_boost];break;
+        case 5:opt_default_aspect=(opt_default_aspect+(direction>0?1:3))%4;
                key="default_aspect_ratio";now=opt_default_aspect;break;
-        case 5:opt_startup_osd_immediate=!opt_startup_osd_immediate;
+        case 6:opt_startup_osd_immediate=!opt_startup_osd_immediate;
                key="startup_osd_immediate";now=opt_startup_osd_immediate;break;
-        case 6:{static const int times[]={1,2,3,5,8,10};int idx=1;
+        case 7:{static const int times[]={1,2,3,5,8,10};int idx=1;
                for(int i=0;i<6;i++)if(opt_osd_seconds==times[i])idx=i;
                opt_osd_seconds=times[(idx+(direction>0?1:5))%6];
                key="osd_duration_seconds";now=opt_osd_seconds;break;}
-        case 7:{int idx=-1;
+        case 8:{int idx=-1;
                for(unsigned i=0;i<overlay_count;i++)
                    if(str_equal(opt_screen_overlay,overlay_names[i]))idx=(int)i;
                idx+=direction>0?1:-1;
@@ -1705,7 +1749,7 @@ static void display(void){
         for (const char *ch = title; *ch; ++ch)
             advance += ui_title_advance[(unsigned char)*ch - 32];
         rect(88, 62, advance, 2, red);
-        small(87+advance+15,35,"v1.2.4",95,muted);
+        small(87+advance+15,35,"v1.2.6",95,muted);
     }
     rect(22,78,596,1,color(53,62,75));
     const char *folder=cwd;
@@ -1970,11 +2014,54 @@ static unsigned read_scroll(void){
     }
     return n;
 }
+/* Replace each small state file atomically, retaining its old contents on
+ * a failed write or rename. These independent files are also used by the
+ * launcher; do not touch LAST_FILE or the saved playlist here. */
+static int write_state_file(const char *path,const char *data){
+    char temp[PATH_CAP];
+    if(str_copy(temp,sizeof(temp),path)<0)return -1;
+    usize n=str_len(temp);
+    if(n+4>=sizeof(temp))return -1;
+    str_copy(temp+n,sizeof(temp)-n,".tmp");
+    int fd=(int)call4(SYS_openat,AT_FDCWD,(long)temp,
+                     O_WRONLY|O_CREAT|O_TRUNC|O_CLOEXEC|O_NOFOLLOW,0644);
+    if(fd<0)return -1;
+    usize len=str_len(data),done=0;
+    while(done<len){
+        long w=call3(SYS_write,fd,(long)(data+done),len-done);
+        if(w<=0)break;
+        done+=(usize)w;
+    }
+    if(call1(SYS_close,fd)==0 && done==len &&
+       call4(SYS_renameat,AT_FDCWD,(long)temp,AT_FDCWD,(long)path)==0)return 0;
+    call3(SYS_unlinkat,AT_FDCWD,(long)temp,0);
+    return -1;
+}
 static void save_viewport(void){
     char num[16];
-    write_file(FOLDER_FILE,cwd);
+    if(write_state_file(FOLDER_FILE,cwd)<0)diag_puts("MiniCinema: folder not saved\n");
     uint_to_text(scrollpos,num);
-    write_file(SCROLL_FILE,num);
+    if(write_state_file(SCROLL_FILE,num)<0)diag_puts("MiniCinema: scroll not saved\n");
+}
+static void save_browser_position(void){
+    char selection[PATH_CAP+2]="";
+    if(nitems && append_path(selection,PATH_CAP,cwd,items[cursor].name)<0)
+        selection[0]=0;
+    for(const char *p=selection;*p;p++)if(*p=='\n'||*p=='\r'){
+        selection[0]=0;break;
+    }
+    /* A newline represents an explicitly empty selection (not a missing file). */
+    usize n=str_len(selection);
+    selection[n++]='\n';selection[n]=0;
+    if(write_state_file(BROWSER_SELECTION_FILE,selection)<0)
+        diag_puts("MiniCinema: selection not saved\n");
+    save_viewport();
+}
+static void save_exit_position(void){
+    /* Picker scan results are not the video browser's list. Restore the
+     * original directory and viewport before saving an exit from the picker. */
+    if(picker_open && close_root_picker(0)<0)return;
+    save_browser_position();
 }
 /* Launcher owns destructive I/O and history cleanup. A distinct exit code
  * prevents interpreting a deletion request as a playback selection. */
@@ -1989,11 +2076,11 @@ static int request_delete(void){
     }
     /* Restore the target on failure, or its neighbor on success. */
     if(write_file(DELETE_NEXT_FILE,next)<0 || write_file(SELECT_FILE,target)<0)return -1;
-    if(write_file(BROWSER_SELECTION_FILE,target)<0)return -1;
+    if(write_state_file(BROWSER_SELECTION_FILE,target)<0)return -1;
     save_viewport();
     return 0;
 }
-static int run(void){
+static int restore_browser_position(void){
     load_browser_settings();
     if(str_copy(cwd,sizeof(cwd),video_root)<0)return 3;
     char saved[PATH_CAP];
@@ -2014,6 +2101,11 @@ static int run(void){
     unsigned saved_scroll=read_scroll();
     if(nitems && saved_scroll<=cursor && cursor<saved_scroll+ROWS_PER_PAGE)
         scrollpos=saved_scroll;
+    return 0;
+}
+static int run(void){
+    int restored=restore_browser_position();
+    if(restored)return restored;
     load_resume_marks();
     show_error=read_file(ERROR_FILE,browser_error,sizeof(browser_error))==0;
     if(show_error){
@@ -2215,6 +2307,7 @@ static int run(void){
 }
 void _start(void){
     int result=run();
+    if(result==1)save_exit_position();
     call1(SYS_exit,result);
     __builtin_unreachable();
 }

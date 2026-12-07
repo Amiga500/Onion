@@ -7,7 +7,7 @@
 #ifndef MC_PNG_H
 #define MC_PNG_H
 #define MC_PNG_MAX_FILE (8u * 1024u * 1024u)
-#define MC_PNG_MAX_DIM 2048u
+#define MC_PNG_MAX_DIM 4096u
 #define MC_PNG_MAX_STRIDE (MC_PNG_MAX_DIM * 4u)
 /* IDAT chunks are compacted into the input buffer in place. The DEFLATE
  * window keeps 32 KiB of history and batches up to 32 KiB of new output. */
