@@ -174,6 +174,11 @@ small_icons() {
         [ "$1" -gt 0 ] && [ "$1" -lt "$size" ] && size=$1
         [ "$2" -gt 0 ] && [ "$2" -lt "$size" ] && size=$2
     fi
+    # 75% of it: a picture fills its square, a folder icon only part of its own
+    # (Silky RedOnion: about 42x36 of 60x60), and at 100% a square console
+    # went past the 50 px selection bar at 6 rows
+    size=$((size * 3 / 4))
+    [ "$size" -ge 1 ] || size=1
     have=$(png_size "$dir/small/_default.png") || have=
     [ "$have" = "$size $size" ] && return 0
     [ -x "$PNGRESIZE" ] || [ -x "$PNGSCALE" ] || return 1

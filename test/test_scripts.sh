@@ -11669,7 +11669,7 @@ end
 
 # ---- small console icons (Open MainUI's console list, list.row_icon "console") ----
 
-begin "Small console icons: shipped, copied, made again at the folder icon's size"
+begin "Small console icons: shipped, copied, made again at 75% of the folder icon's size"
 CP="$ROOT/static/build/.tmp_update/script/console_pictures.sh"
 RESCALE="$ROOT/static/build/.tmp_update/script/rescale_theme_list_icons.sh"
 RES="$ROOT/static/build/.tmp_update/res/consoles"
@@ -11699,7 +11699,7 @@ n_src=$(ls "$RES/small-src" 2> /dev/null | wc -l)
 n_big=$(ls "$RES"/*.png | wc -l)
 check "a master and a small icon for every picture" sh -c "[ $n_src -eq $n_big ] && [ \$(ls '$RES/small' | wc -l) -eq $n_big ]"
 check "masters are 96x96" test "$(pngw "$RES/small-src/gba.png")" = 96x96
-check "small icons are 60x60: Silky RedOnion's folder icon at 6 rows" test "$(pngw "$RES/small/gba.png")" = 60x60
+check "small icons are 45x45: 75% of Silky RedOnion's folder icon at 6 rows" test "$(pngw "$RES/small/gba.png")" = 45x45
 D=$TMP/consoles
 mkdir -p "$D/small"
 echo mine > "$D/small/gba.png"
@@ -11720,7 +11720,8 @@ check "at boot the old set comes back" sh -c "[ -f '$D/small/_default.png' ] && 
 mkdir "$D/small.old"
 CONSOLE_PICTURES_SRC="$RES" CONSOLE_PICTURES_DEST="$D" sh "$CP" renamed
 check "a set already in place: the old one goes" sh -c "[ -f '$D/small/_default.png' ] && [ ! -e '$D/small.old' ]"
-# rescale_theme_list_icons.sh: small/ follows the folder icon, at most 48 px
+# rescale_theme_list_icons.sh: small/ at 75% of the folder icon (the row
+# height at most): at 100% a square picture went past the 50 px selection bar
 theme=$TMP/theme
 mkdir -p "$theme/skin"
 mkpng "$theme/skin/icon-folder.png" 60 60
@@ -11729,44 +11730,44 @@ echo mine > "$D/small/zzmine.png"
 rm -f "$TMP/resized"
 sm() { CONSOLE_PICTURES="$D" THEME_OVERRIDES="$TMP/profile" BUILTIN_THEME="$TMP/builtin" PNGRESIZE="$TMP/bin/pngresize" PNGSCALE=/none sh "$RESCALE" "$@" > /dev/null 2>&1; }
 sm "$theme" 60 6
-check "6 rows, a 60 px folder icon: the shipped 60 px set stays, nothing made" sh -c "[ ! -f '$TMP/resized' ] && cmp -s '$RES/small/gba.png' '$D/small/gba.png'"
+check "6 rows, a 60 px folder icon: the shipped 45 px set stays, nothing made" sh -c "[ ! -f '$TMP/resized' ] && cmp -s '$RES/small/gba.png' '$D/small/gba.png'"
 sm "$theme" 30 12
-check "12 rows: the folder icon at 30 px, the small icons at 30x30" test "$(pngw "$D/small/gba.png") $(pngw "$D/small/_default.png")" = "30x30 30x30"
+check "12 rows: the folder icon at 30 px, the small icons at 22x22" test "$(pngw "$D/small/gba.png") $(pngw "$D/small/_default.png")" = "22x22 22x22"
 check "one for every master" test "$(ls "$D/small-src" | wc -l)" -le "$(ls "$D/small" | wc -l)"
 check "a small icon without a master is kept" test "$(cat "$D/small/zzmine.png")" = mine
 check "no small.tmp or small.old left" sh -c "[ ! -e '$D/small.tmp' ] && [ ! -e '$D/small.old' ]"
 FAKE_FAIL=1 sm "$theme" 60 6
-check "a failed run keeps the set it had" test "$(pngw "$D/small/gba.png") $(ls -d "$D/small.tmp" 2> /dev/null)" = "30x30 "
+check "a failed run keeps the set it had" test "$(pngw "$D/small/gba.png") $(ls -d "$D/small.tmp" 2> /dev/null)" = "22x22 "
 sm "$theme" 60 6
-check "back to 6 rows: 60x60 again" test "$(pngw "$D/small/gba.png")" = 60x60
+check "back to 6 rows: 45x45 again" test "$(pngw "$D/small/gba.png")" = 45x45
 # a theme with a 40 px folder icon: 40 px, also at 6 rows
 theme2=$TMP/theme2
 mkdir -p "$theme2/skin"
 mkpng "$theme2/skin/icon-folder.png" 40 40
 sm "$theme2" 60 6
-check "a 40 px folder icon: 40x40" test "$(pngw "$D/small/gba.png")" = 40x40
+check "a 40 px folder icon: 30x30" test "$(pngw "$D/small/gba.png")" = 30x30
 # a 64x48 folder icon at 6 rows: the box is 64 wide and 48 tall
 mkpng "$theme2/skin/icon-folder.png" 64 48
 sm "$theme2" 60 6
-check "a 64x48 folder icon: 48x48, nothing cut off" test "$(pngw "$D/small/gba.png")" = 48x48
+check "a 64x48 folder icon: 36x36, nothing cut off" test "$(pngw "$D/small/gba.png")" = 36x36
 # the profile override wins, as in Open MainUI
 mkdir -p "$TMP/profile/skin"
 mkpng "$TMP/profile/skin/icon-folder.png" 36 36
 sm "$theme2" 60 6
-check "the profile's folder icon wins" test "$(pngw "$D/small/gba.png")" = 36x36
+check "the profile's folder icon wins" test "$(pngw "$D/small/gba.png")" = 27x27
 rm -rf "$TMP/profile"
 # a theme without a folder icon: the built-in theme's (miyoo/app)
 rm "$theme2/skin/icon-folder.png"
 mkdir -p "$TMP/builtin/skin"
 mkpng "$TMP/builtin/skin/icon-folder.png" 52 52
 sm "$theme2" 60 6
-check "no folder icon in the theme: the built-in theme's" test "$(pngw "$D/small/gba.png")" = 52x52
+check "no folder icon in the theme: the built-in theme's" test "$(pngw "$D/small/gba.png")" = 39x39
 # "small": the console list's icons only (Resize theme icons to fit off)
 mkpng "$theme2/skin/icon-folder.png" 60 60
 rm -f "$theme2/skin/"*.bak
 sm "$theme2" 30 12 small
 check "small only: the theme's folder icon untouched" sh -c "[ ! -e '$theme2/skin/icon-folder.png.bak' ]"
-check "small only: the icons fit the 30 px row" test "$(pngw "$D/small/gba.png")" = 30x30
+check "small only: the icons fit the 30 px row" test "$(pngw "$D/small/gba.png")" = 22x22
 unset -f sm
 unset -f mkpng pngw
 end
