@@ -342,6 +342,7 @@ main() {
     set_startup_tab
     # Main runtime loop
     while true; do
+        check_batmon
         state_change check_main_ui
         state_change check_game_menu
         state_change check_game
@@ -1569,6 +1570,16 @@ check_hide_recents() {
             sync
         fi
     fi
+}
+
+# batmon is started once, at boot, and nothing started it again: ended (a
+# crash, out of memory) the battery level stood still, with no low battery
+# warning and no save and shutdown before the battery ran out. A process
+# stopped for a standby (SIGSTOP) is still there and is left alone.
+check_batmon() {
+    pidof batmon > /dev/null && return
+    log "batmon was not running: started again"
+    batmon &
 }
 
 mainui_target=$miyoodir/app/MainUI

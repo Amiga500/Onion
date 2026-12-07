@@ -11536,6 +11536,27 @@ check "no DraStic: no Emu/NDS made" test ! -e "$SD/Emu/NDS"
 unset -f drastic_saves
 end
 
+# ---- runtime.sh: batmon started again when it is gone ----
+
+begin batmon_restarted_when_gone
+bm_run() { # pidof's exit status -> what was started
+    rm -f "$TMP/bm_log"
+    (
+        eval "$(extract_fn "$RUNTIME" check_batmon)"
+        pidof() { return "$BM_PIDOF"; }
+        batmon() { echo started >> "$TMP/bm_log"; }
+        log() { :; }
+        BM_PIDOF=$1 check_batmon
+        wait
+    ) 2> /dev/null
+    cat "$TMP/bm_log" 2> /dev/null
+}
+check "batmon running (or stopped for a standby): left alone" test -z "$(bm_run 0)"
+check "batmon gone: started again" test "$(bm_run 1)" = started
+check "the main loop checks it" sh -c "sed -n '/^    while true; do\$/,/^    done\$/p' '$RUNTIME' | grep -q '^        check_batmon\$'"
+unset -f bm_run
+end
+
 echo ""
 echo "========================================"
 echo "  Tests: $tests | Assertions: $asserts | Failures: $fails | Skipped blocks: $skipped"
