@@ -4439,7 +4439,23 @@ check "a damaged entry: the package's copy" cmp -s "$TMP/pkg.json" "$TMP/emu.jso
 rm -f "$TMP/emu.json"
 JQ=jq install_search_config "$TMP/pkg.json" "$TMP/emu.json"
 check "no entry yet: the package's copy" cmp -s "$TMP/pkg.json" "$TMP/emu.json"
-check "install.sh uses it" grep -q '^    install_search_config \$sysdir/res/search_config.json \$emudir/config.json$' "$SI"
+check "install.sh uses it" grep -q '^    install_search_config \$sysdir/res/search_config.json \$emudir/config.json \$sysdir/config/.search_kept.json$' "$SI"
+# A full update removes Emu/SEARCH first (installer remove_old_search): the
+# entry kept aside, then put back by install_search_config, the copy gone.
+IN="$ROOT/static/dist/miyoo/app/.tmp_update/install.sh"
+eval "$(extract_fn "$IN" remove_old_search)"
+mkdir -p "$TMP/Emu/SEARCH"
+printf '{\n"label":"Find",\n"icon":"old.png",\n"hide":1,\n"order":40\n}\n' > "$TMP/Emu/SEARCH/config.json"
+SEARCH_DIR="$TMP/Emu/SEARCH" SEARCH_KEPT="$TMP/kept.json" remove_old_search > /dev/null
+check "update: Emu/SEARCH removed, its entry kept" sh -c 'test ! -e "$1" && test -f "$2"' _ "$TMP/Emu/SEARCH" "$TMP/kept.json"
+rm -rf "$TMP/Emu/SEARCH" # as the update leaves it
+mkdir -p "$TMP/Emu/SEARCH"
+JQ=jq install_search_config "$TMP/pkg.json" "$TMP/Emu/SEARCH/config.json" "$TMP/kept.json"
+check "update: name, hide and order back" sh -c 'jq -e ".label == \"Find\" and .hide == 1 and .order == 40 and .icon == \"new.png\"" "$1" > /dev/null' _ "$TMP/Emu/SEARCH/config.json"
+check "update: the kept copy removed" test ! -e "$TMP/kept.json"
+rm -rf "$TMP/Emu/SEARCH"
+SEARCH_DIR="$TMP/Emu/SEARCH" SEARCH_KEPT="$TMP/kept.json" remove_old_search > /dev/null
+check "no entry before the update: nothing kept" test ! -e "$TMP/kept.json"
 AI="$ROOT/src/common/utils/apply_icons.h"
 check "an icon applied: the user's keys kept" grep -q '        _copySearchConfig(content);' "$AI"
 check "no plain copy over Search's entry" sh -c '! grep -q "cp .*SEARCH_CONFIG_SRC" "$1"' _ "$AI"

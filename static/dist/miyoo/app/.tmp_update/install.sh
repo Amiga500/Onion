@@ -841,8 +841,21 @@ backup_system() {
 
 remove_old_search() {
     echo ":: Remove old search"
+    local search_dir=${SEARCH_DIR:-/mnt/SDCARD/Emu/SEARCH}
+    local search_kept=${SEARCH_KEPT:-/mnt/SDCARD/.tmp_update/config/.search_kept.json}
 
-    rm -rf /mnt/SDCARD/Emu/SEARCH 2> /dev/null
+    # Its console entry with the name, hide and order set in Manage
+    # consoles, kept for Search's install.sh (install_search_config): gone
+    # with the folder, they went back to the package's at each update.
+    if [ -f "$search_dir/config.json" ] &&
+        cp -f "$search_dir/config.json" "$search_kept.tmp" 2> /dev/null; then
+        sync
+        mv -f "$search_kept.tmp" "$search_kept"
+    else
+        rm -f "$search_kept.tmp" "$search_kept"
+    fi
+
+    rm -rf "$search_dir" 2> /dev/null
     rm -f /mnt/SDCARD/App/Search/data/data_cache6.db 2> /dev/null
 }
 
