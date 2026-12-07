@@ -324,6 +324,8 @@ static int opt_audio_delay,opt_auto_preview=-1,opt_video_scaler=1,opt_default_as
 static const int cpu_boost_values[]={0,1400,1600,1800};
 static const char *cpu_boost_names[]={"Off","1400 MHz","1600 MHz","1800 MHz"};
 static int opt_cpu_boost; /* Index into cpu_boost_values. */
+/* Nonzero only while an increase awaits explicit confirmation. */
+static int cpu_boost_pending;
 static int opt_performance_mode; /* Quality=0, Balanced=1 (default), Speed=2. */
 static int opt_pause_dim_seconds=30, opt_night_mode;
 static int opt_sleep_timer_minutes; /* -1: end of video; 0: off */
@@ -1500,6 +1502,23 @@ static void draw_settings_menu(void){
         "UP/DOWN MOVE   LEFT/RIGHT CHANGE   B BACK";
     draw_popup_hints(hint,left,width,top+397);
 }
+/* Keep the saved and displayed setting unchanged until a warning is accepted.
+ * If the atomic settings write fails, retain the previous selection. */
+static void commit_cpu_boost(int index){
+    char text[16];int_to_text(cpu_boost_values[index],text);
+    if(save_browser_setting("cpu_boost",text)==0)opt_cpu_boost=index;
+    else diag_puts("MiniCinema: CPU boost setting not saved\n");
+}
+static void change_cpu_boost(int direction){
+    int next=(opt_cpu_boost+(direction>0?1:3))%4;
+    if(next>opt_cpu_boost)cpu_boost_pending=next;
+    else commit_cpu_boost(next);
+}
+static void finish_cpu_boost_warning(int accept){
+    int next=cpu_boost_pending;
+    cpu_boost_pending=0;
+    if(accept && next>opt_cpu_boost && next<4)commit_cpu_boost(next);
+}
 static void settings_change(int direction,int a_pressed){
     int row=settings_selection,now=0;const char *key=0;
     if(settings_page==0){
@@ -1518,8 +1537,7 @@ static void settings_change(int direction,int a_pressed){
                    opt_performance_mode==1?"balanced":"speed")<0)
                    diag_puts("MiniCinema: performance mode not saved\n");
                return;
-        case 4:opt_cpu_boost=(opt_cpu_boost+(direction>0?1:3))%4;
-               key="cpu_boost";now=cpu_boost_values[opt_cpu_boost];break;
+        case 4:change_cpu_boost(direction);return;
         case 5:opt_default_aspect=(opt_default_aspect+(direction>0?1:3))%4;
                key="default_aspect_ratio";now=opt_default_aspect;break;
         case 6:opt_startup_osd_immediate=!opt_startup_osd_immediate;
@@ -1622,6 +1640,24 @@ static void settings_change(int direction,int a_pressed){
 static void popup_center(const char *text,int y,int max_width,u32 c){
     int w=small_text_width(text);
     small(320-(w<max_width?w:max_width)/2,y,text,max_width,c);
+}
+/* Same centered modal style as Restart/Delete, with room for the warning. */
+static void draw_cpu_boost_warning(void){
+    const int left=43,width=554,top=90,height=300,available=width-32;
+    u32 red=color(251,86,89),white=color(244,246,250),soft=color(198,207,218);
+    rect(left-4,top-4,width+8,height+8,color(8,13,20));
+    rect(left,top,width,height,color(24,33,46));
+    rect(left,top,width,3,red);
+    popup_center("CPU BOOST WARNING",top+14,available,red);
+    popup_center(cpu_boost_names[cpu_boost_pending],top+43,available,white);
+    popup_center("Overclocking may cause crashes, instability,",top+76,available,soft);
+    popup_center("heat, battery drain and data loss.",top+98,available,soft);
+    popup_center("1800 MHz: some Miyoo Mini Plus units only.",top+132,available,
+                 cpu_boost_pending==3?red:white);
+    popup_center("Do not use 1800 MHz on other models.",top+154,available,soft);
+    popup_center("Start at 1400 MHz. Use at your own risk.",top+191,available,white);
+    rect(left+23,top+245,width-46,1,color(58,72,92));
+    draw_popup_hints("A CONFIRM    B CANCEL",left,width,top+260);
 }
 /* Return the end of one filename line without splitting UTF-8 characters. */
 static const char *filename_line_end(const char *start,int width){
@@ -1749,7 +1785,7 @@ static void display(void){
         for (const char *ch = title; *ch; ++ch)
             advance += ui_title_advance[(unsigned char)*ch - 32];
         rect(88, 62, advance, 2, red);
-        small(87+advance+15,35,"v1.2.6",95,muted);
+        small(87+advance+15,35,"v1.2.7",95,muted);
     }
     rect(22,78,596,1,color(53,62,75));
     const char *folder=cwd;
@@ -1854,6 +1890,7 @@ static void display(void){
         small(628-count_width,444,countbuf,count_width+1,muted);
     }
     if(settings_open)draw_settings_menu();
+    if(cpu_boost_pending)draw_cpu_boost_warning();
     if(actions_open || sort_open)draw_actions_menu();
     if(delete_confirm)draw_delete_confirm();
     if(delete_notice){
@@ -2146,6 +2183,17 @@ static int run(void){
         if(action==19){
             battery_visible=0;
             display();flush_rect(510,10,120,50);
+            continue;
+        }
+        /* A fresh press confirms. Left/right and held navigation keys cannot
+         * advance the choice or dismiss the warning. Exit never commits it. */
+        if(cpu_boost_pending){
+            if(action==5){finish_cpu_boost_warning(0);return 1;}
+            if(action==3 || action==4 || action==14 || action==15){
+                finish_cpu_boost_warning(action==3);
+                if(action==15){settings_open=0;settings_page=-1;settings_selection=0;}
+                display();flush_full();
+            }
             continue;
         }
         /* Y remains visible through navigation until the physical key is released. */

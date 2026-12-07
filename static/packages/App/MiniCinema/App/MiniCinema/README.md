@@ -1,6 +1,6 @@
 # MiniCinema
 
-**Version: 1.2.6**
+**Version: 1.2.7**
 
 **Created by Rob and Veuks.**
 
@@ -350,18 +350,30 @@ Speed can reduce image quality and motion smoothness (particularly with B-frames
 less aggressive trade-offs without intentionally skipping frames. Quality disables the additional
 decoder optimizations; actual results depend on the codec, video and device.
 
+### CPU boost (experimental)
+
 CPU boost (Browser Settings > Playback) is Off by default (`cpu_boost=0`). Set it to
 1400, 1600 or 1800 MHz (`cpu_boost=1400`, `1600` or `1800`) to request a temporary overclock
-during playback. It uses RedOnion's
-`cpuclock` utility only with a recognized stock 1200 MHz CPU policy and a supported governor.
+during playback. Enabling boost or increasing the frequency requires confirmation in the app.
+Lowering the frequency or turning boost off does not require confirmation.
+
+**WARNING:** Overclocking may cause system instability, crashes, increased heat, higher battery
+consumption and potential data loss. Stable frequencies vary between individual devices.
+Start at 1400 MHz and increase only if needed. **1800 MHz is supported only by some Miyoo Mini
+Plus units; do not use 1800 MHz on any other Miyoo model.** Even on the Mini Plus it is not
+guaranteed to be stable. CPU boost is experimental; enable it at your own risk.
+
+It uses RedOnion's `cpuclock` utility only with a recognized stock 1200 MHz CPU policy and a
+supported governor.
 A pre-existing overclock, fixed underclock, unknown reading or unavailable utility is left alone.
 The boost stays active across automatic and manual playlist transitions. On return to the browser
 or app exit, the launcher restores the stock clock and original governor only if the boosted
 state is still present. Dynamic governors resume normal frequency selection. If another process
 changes the clock or governor, MiniCinema leaves the changed state alone. There is no shared
 clock ownership API: identical external settings cannot be distinguished from the app's own,
-and an uncatchable kill or a failed clock utility can prevent restoration. Overclocking can
-increase battery drain and heat. Stability is device-dependent, especially at 1800 MHz.
+and an uncatchable kill or a failed clock utility can prevent restoration.
+
+### Audio and subtitle preferences
 
 `audio_delay_ms` ranges from -2000 to +2000 in 100 ms steps. Positive delays make audio play later
 relative to video; negative delays make it earlier. This adjusts FFplay's audio clock for video
