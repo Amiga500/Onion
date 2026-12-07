@@ -11557,6 +11557,52 @@ check "the main loop checks it" sh -c "sed -n '/^    while true; do\$/,/^    don
 unset -f bm_run
 end
 
+# ---- Quick Guide launch.sh: the pages in the accent colour ----
+
+begin "Quick Guide: pages in the accent colour with Silky RedOnion"
+QG="$ROOT/static/packages/App/Quick Guide/App/Onion_Manual/launch.sh"
+eval "$(extract_fn "$QG" guide_json)"
+qg_setup() { # accent index, theme flag (1/0), colour folders...
+    rm -rf "$TMP/app" "$TMP/sys"
+    mkdir -p "$TMP/app" "$TMP/sys/config/display" "$TMP/sys/res/accent"
+    printf '# name accent light dark\nred 9E2C45 D65670 782036\nblue 2F5FB3 5E94F2 224788\nteal 1F7A75 3FA5A0 165D59\n' > "$TMP/sys/res/accent/palette.txt"
+    echo "$1" > "$TMP/sys/config/display/accentColor"
+    [ "$2" = 1 ] && : > "$TMP/sys/config/display/accentTheme"
+    shift 2
+    for c in "" "$@"; do
+        d=$TMP/app${c:+/accent/$c}
+        mkdir -p "$d"
+        : > "$d/images.json"
+        : > "$d/images_354.json"
+    done
+}
+qg_setup 1 1 blue teal
+check "blue: its folder, the model's page" test "$(guide_json "$TMP/app" 354 "$TMP/sys")" = "$TMP/app/accent/blue/images_354.json"
+check "blue, model without its own json: the folder's images.json" test "$(guide_json "$TMP/app" 285 "$TMP/sys")" = "$TMP/app/accent/blue/images.json"
+check "no model known" test "$(guide_json "$TMP/app" "" "$TMP/sys")" = "$TMP/app/accent/blue/images.json"
+qg_setup 2 1 blue teal
+check "teal" test "$(guide_json "$TMP/app" 354 "$TMP/sys")" = "$TMP/app/accent/teal/images_354.json"
+qg_setup 0 1 blue teal
+check "red: the theme's own pages" test "$(guide_json "$TMP/app" 354 "$TMP/sys")" = "$TMP/app/images_354.json"
+qg_setup 1 0 blue teal
+check "another theme (no accentTheme flag): Onion's pages" test "$(guide_json "$TMP/app" 354 "$TMP/sys")" = "$TMP/app/images_354.json"
+qg_setup 2 1 blue
+check "a colour without its folder: the theme's pages" test "$(guide_json "$TMP/app" 354 "$TMP/sys")" = "$TMP/app/images_354.json"
+qg_setup x9 1 blue teal
+check "a damaged accentColor: red" test "$(guide_json "$TMP/app" 354 "$TMP/sys")" = "$TMP/app/images_354.json"
+qg_setup 7 1 blue teal
+check "an index past the palette: red" test "$(guide_json "$TMP/app" 354 "$TMP/sys")" = "$TMP/app/images_354.json"
+rm -f "$TMP/sys/res/accent/palette.txt"
+qg_setup_nopal() { :; }
+check "no palette: the theme's pages" test "$(guide_json "$TMP/app" 354 "$TMP/sys")" = "$TMP/app/images_354.json"
+check "launch.sh opens what guide_json picks" grep -q 'infoPanel --images-json "$(guide_json ' "$QG"
+for m in 283 285 354; do
+    check "every colour has images_$m.json" sh -c "for d in '$ROOT/static/packages/App/Quick Guide/App/Onion_Manual/accent/'*/; do [ -f \"\$d/images_$m.json\" ] || exit 1; done"
+done
+check "a folder for each colour but red" test "$(ls -d "$ROOT/static/packages/App/Quick Guide/App/Onion_Manual/accent/"*/ 2> /dev/null | wc -l)" -eq 14
+unset -f qg_setup qg_setup_nopal guide_json
+end
+
 echo ""
 echo "========================================"
 echo "  Tests: $tests | Assertions: $asserts | Failures: $fails | Skipped blocks: $skipped"
