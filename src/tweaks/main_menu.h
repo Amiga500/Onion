@@ -1253,10 +1253,12 @@ static bool consoleview_store_option(int option, int value)
             }
         }
         ok = consoleview_set_in(section, o->key, text);
-        // List row icons: the older folder_icon goes with any choice, so the
-        // two keys never disagree (row_icon wins in Open MainUI anyway).
+        // List row icons: folder_icon follows the choice, false with None and
+        // gone otherwise. An Open MainUI without row_icon (1.2.0 rc7) reads
+        // only folder_icon, so None hides the icons there too; with row_icon,
+        // a valid one wins over it.
         if (ok && option == CONSOLEVIEW_ROW_ICON)
-            cJSON_DeleteItemFromObjectCaseSensitive(section, "folder_icon");
+            ok = consoleview_set_in(section, "folder_icon", value == 2 ? "false" : NULL);
         if (ok && section->child == NULL)
             cJSON_DeleteItemFromObjectCaseSensitive(root, name);
     }

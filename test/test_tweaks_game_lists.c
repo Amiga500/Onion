@@ -1239,10 +1239,17 @@ TEST(console_view_row_icon)
     ASSERT_TRUE(strstr(text, "\"thumbs\":\ttrue") != NULL);
     ASSERT_TRUE(strstr(text, "\"games\":\t\"list\"") != NULL);
     ASSERT_EQ(consoleview_option(CONSOLEVIEW_ROW_ICON), 1);
-    /* None is written as such */
+    /* None is written as such, with folder_icon: false for an Open MainUI
+     * without row_icon (1.2.0 rc7 reads only folder_icon) */
     ASSERT_TRUE(consoleview_store_option(CONSOLEVIEW_ROW_ICON, 2));
     read_file(CONSOLEVIEW_CONFIG_PATH, text, sizeof(text));
     ASSERT_TRUE(strstr(text, "\"row_icon\":\t\"none\"") != NULL);
+    ASSERT_TRUE(strstr(text, "\"folder_icon\":\tfalse") != NULL);
+    ASSERT_EQ(consoleview_option(CONSOLEVIEW_ROW_ICON), 2);
+    /* and Console takes it away again */
+    ASSERT_TRUE(consoleview_store_option(CONSOLEVIEW_ROW_ICON, 1));
+    read_file(CONSOLEVIEW_CONFIG_PATH, text, sizeof(text));
+    ASSERT_TRUE(strstr(text, "folder_icon") == NULL);
     /* Folder: neither key, a list section left empty goes */
     gamelists_write_text(CONSOLEVIEW_CONFIG_PATH, "{\"games\": \"list\", \"list\": {\"folder_icon\": false}}");
     ASSERT_TRUE(consoleview_store_option(CONSOLEVIEW_ROW_ICON, 0));
