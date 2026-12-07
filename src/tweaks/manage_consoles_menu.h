@@ -298,7 +298,14 @@ static bool mc_orderKeys(KeyState *ks, SDLKey key, bool *changed)
     List *list = &_menu_manage_order;
     if (_mc_pick < 0) {
         int at = list->active_pos - MC_ORDER_TOP; // a console, not Default order
-        if (ks[SW_BTN_A] != PRESSED || at < 0 || at >= _mc_count)
+        if (at < 0 || at >= _mc_count)
+            return false;
+        // Left on the first console or Right on the last went round to the
+        // other end, every console renumbered and written: it stays
+        if ((at == 0 && ks[SW_BTN_LEFT] >= PRESSED) ||
+            (at == _mc_count - 1 && ks[SW_BTN_RIGHT] >= PRESSED))
+            return true;
+        if (ks[SW_BTN_A] != PRESSED)
             return false;
         for (int i = 0; i < _mc_count && MC_ORDER_TOP + i < list->item_count; i++)
             _mc_pick_icons[i] = list->items[MC_ORDER_TOP + i].icon_ptr;

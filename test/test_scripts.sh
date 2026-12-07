@@ -4403,6 +4403,9 @@ check "MENU still closes Tweaks" sh -c "sed -n '/^static bool mc_orderKeys/,/^}/
 check "Default order above the consoles" sh -c "sed -n '/^static void _mc_order_open/,/^}/p' '$MC' | awk '/\\.label = \"Default order\"/{d=NR} /for \\(int i = 0; i < _mc_count; i\\+\\+\\)/{f=NR} END{exit !(d && f && d < f)}'"
 check "the cursor on the first console" sh -c "sed -n '/^static void _mc_order_open/,/^}/p' '$MC' | grep -q '_mc_order_show(0);'"
 check "A on Default order picks nothing up" sh -c "sed -n '/^static bool mc_orderKeys/,/^}/p' '$MC' | grep -q 'int at = list->active_pos - MC_ORDER_TOP;'"
+# Left on the first console, Right on the last: no move to the other end
+# (every console renumbered, some 56 files written)
+check "no wrap at the ends" sh -c "sed -n '/^static bool mc_orderKeys/,/^}/p' '$MC' | grep -A2 'at == 0 && ks\[SW_BTN_LEFT\] >= PRESSED' | grep -q 'return true;'"
 # Settings order picks up the same way (main_menu.h), its keys also
 # before Tweaks' own (test_tweaks_settings_order runs the rest)
 check "Settings order keys before Tweaks' own" sh -c "awk '/setorder_pickKey\(order_key\(keystate, changed_key\), &key_changed\)/{k=NR} /list_keyUp\(menu_stack/{u=NR} END{exit !(k && u && k < u)}' '$TW'"
