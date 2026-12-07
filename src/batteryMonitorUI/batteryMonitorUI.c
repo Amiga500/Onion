@@ -1195,6 +1195,11 @@ static bool axp_poll_data(void)
 
     close(fd);
 
+    if (!axp_poll_usable(b8, b9, v12, st01)) {
+        axp_status.available = false;
+        return false;
+    }
+
     axp_status.voff_code = (r31 >= 0) ? (r31 & 0x07) : -1;
     axp_status.chgv_code = (r33 >= 0) ? ((r33 >> 5) & 0x03) : -1;
 
@@ -3104,8 +3109,12 @@ int main(int argc, char *argv[])
                             }
                         }
                         else if (keystate[SW_BTN_A] == PRESSED) {
-                            axp_poll_data();
-                            if (axp_status.cap_set && axp_edit_capacity == axp_status.capacity_mah) {
+                            if (!axp_poll_data()) {
+                                // the charging state is not known: nothing is written
+                                snprintf(axp_feedback_msg, sizeof(axp_feedback_msg), "I2C error: PMIC not read");
+                                axp_feedback_until = now + 3000;
+                            }
+                            else if (axp_status.cap_set && axp_edit_capacity == axp_status.capacity_mah) {
                                 // Nothing to save: a write would only make the PMIC refill the
                                 // counter from the voltage.
                                 snprintf(axp_feedback_msg, sizeof(axp_feedback_msg), "Capacity unchanged: %d mAh",

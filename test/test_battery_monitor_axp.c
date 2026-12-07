@@ -31,10 +31,24 @@ TEST(sync_refusals_kept)
     ASSERT_EQ(axp_sync_check(true, true, false, 0, 2), AXP_SYNC_NOT_FULL);
 }
 
+TEST(poll_with_a_failed_status_or_voltage_read_is_not_usable)
+{
+    /* B8H, B9H, 78H (voltage) and 01H (charging) all read */
+    ASSERT_TRUE(axp_poll_usable(0xC0, 0x64, 0x0E10, 0x40));
+    /* 01H failed: it used to read as "not charging", and the counter sync,
+     * the capacity save and the battery test went on with the charger in */
+    ASSERT_FALSE(axp_poll_usable(0xC0, 0x64, 0x0E10, -1));
+    /* 78H failed: the voltage read 0 V (the test's 3.5 V abort skipped it) */
+    ASSERT_FALSE(axp_poll_usable(0xC0, 0x64, -1, 0x40));
+    ASSERT_FALSE(axp_poll_usable(-1, 0x64, 0x0E10, 0x40));
+    ASSERT_FALSE(axp_poll_usable(0xC0, -1, 0x0E10, 0x40));
+}
+
 int main(void)
 {
     RUN_TEST(sync_threshold_follows_the_charge_limit);
     RUN_TEST(sync_refusals_kept);
+    RUN_TEST(poll_with_a_failed_status_or_voltage_read_is_not_usable);
     TEST_REPORT();
     return test_failures;
 }

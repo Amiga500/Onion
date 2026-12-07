@@ -44,4 +44,11 @@ static inline int axp_sync_check(bool available, bool cap_set, bool charging, in
         return AXP_SYNC_NOT_FULL;
     return AXP_SYNC_OK;
 }
+// Whether a poll of the PMIC can be used: the gauge (B8H, B9H), the voltage (78H) and the charging
+// state (01H) all read. A failed 01H read used to count as "not charging" (the counter sync, the
+// capacity save and the battery test then went on with the charger in), and a failed 78H read as 0 V.
+static inline bool axp_poll_usable(int b8, int b9, int v12, int st01)
+{
+    return b8 >= 0 && b9 >= 0 && v12 >= 0 && st01 >= 0;
+}
 #endif
