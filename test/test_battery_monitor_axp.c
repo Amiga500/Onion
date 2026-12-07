@@ -1,0 +1,40 @@
+/**
+ * @file test_battery_monitor_axp.c
+ * @brief Battery Monitor: when the PMIC's coulomb counter may be set to
+ *        100 % (src/batteryMonitorUI/axp_logic.h).
+ */
+#include <stdbool.h>
+
+#include "../src/batteryMonitorUI/axp_logic.h"
+#include "onion_test.h"
+
+TEST(sync_threshold_follows_the_charge_limit)
+{
+    /* 4.10 V limit (code 0): a full cell rests near 4.08 V */
+    ASSERT_EQ(axp_sync_check(true, true, false, 4050, 0), AXP_SYNC_OK);
+    ASSERT_EQ(axp_sync_check(true, true, false, 3990, 0), AXP_SYNC_NOT_FULL);
+    /* 4.20 V limit (code 2): 4.00-4.09 V is a cell at roughly 80-90 %,
+     * not a full one; setting the counter to 100 % there makes the gauge
+     * read high and the low battery warning come late */
+    ASSERT_EQ(axp_sync_check(true, true, false, 4050, 2), AXP_SYNC_NOT_FULL);
+    ASSERT_EQ(axp_sync_check(true, true, false, 4150, 2), AXP_SYNC_OK);
+    /* limit not read: the stricter threshold */
+    ASSERT_EQ(axp_sync_check(true, true, false, 4050, -1), AXP_SYNC_NOT_FULL);
+    ASSERT_EQ(axp_sync_check(true, true, false, 4150, -1), AXP_SYNC_OK);
+}
+
+TEST(sync_refusals_kept)
+{
+    ASSERT_EQ(axp_sync_check(false, true, false, 4150, 2), AXP_SYNC_NO_PMIC);
+    ASSERT_EQ(axp_sync_check(true, false, false, 4150, 2), AXP_SYNC_NO_CAP);
+    ASSERT_EQ(axp_sync_check(true, true, true, 4150, 2), AXP_SYNC_CHARGING);
+    ASSERT_EQ(axp_sync_check(true, true, false, 0, 2), AXP_SYNC_NOT_FULL);
+}
+
+int main(void)
+{
+    RUN_TEST(sync_threshold_follows_the_charge_limit);
+    RUN_TEST(sync_refusals_kept);
+    TEST_REPORT();
+    return test_failures;
+}
