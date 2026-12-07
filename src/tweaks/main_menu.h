@@ -2796,6 +2796,17 @@ static bool setorder_pickKey(int key, bool *changed)
         if ((key == ORDER_KEY_LEFT && at == 0) ||
             (key == ORDER_KEY_RIGHT && at == SETORDER_COUNT - 1))
             return true;
+        // Left and Right move it one place here too: through the list
+        // (list_keyLeft/Right) the row under the cursor showed the same
+        // number again after the move, Tweaks saw no change and the screen
+        // kept the old order until the next key
+        if (key == ORDER_KEY_LEFT || key == ORDER_KEY_RIGHT) {
+            ListItem *row = &list->items[SETORDER_TOP + at];
+            row->value = at + (key == ORDER_KEY_LEFT ? -1 : 1);
+            setorder_action_move(row);
+            *changed = true;
+            return true;
+        }
         if (key != ORDER_KEY_A)
             return false;
         setorder_pick = setorder_pick_at = at;

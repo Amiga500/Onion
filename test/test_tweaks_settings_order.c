@@ -170,6 +170,30 @@ TEST(the_ends_stay)
     ASSERT_TRUE(access(CONFIG, F_OK) != 0);
 }
 
+TEST(left_and_right_redraw_the_page)
+{
+    /* Left on Wi-Fi: moved, written, and Tweaks told to redraw (through
+       the list the row showed the same number, the screen stayed old) */
+    open_page(NULL);
+    bool changed = false;
+    _menu_settings_order.active_pos = SETORDER_TOP + 2;
+    ASSERT_TRUE(setorder_pickKey(ORDER_KEY_LEFT, &changed));
+    ASSERT_TRUE(changed);
+    ASSERT_TRUE(row_is(1, WIFI));
+    ASSERT_TRUE(row_is(2, BRIGHTNESS));
+    ASSERT_EQ(_menu_settings_order.active_pos, SETORDER_TOP + 1);
+    changed = false;
+    ASSERT_TRUE(setorder_pickKey(ORDER_KEY_RIGHT, &changed));
+    ASSERT_TRUE(changed);
+    ASSERT_TRUE(row_is(2, WIFI));
+    ASSERT_EQ(_menu_settings_order.active_pos, SETORDER_TOP + 2);
+    int order[SETORDER_COUNT];
+    bool shown[SETORDER_COUNT];
+    file_order(order, shown);
+    ASSERT_EQ(order[1], BRIGHTNESS);
+    ASSERT_EQ(order[2], WIFI);
+}
+
 TEST(other_keys_and_hidden_rows_are_kept)
 {
     open_page("{\n\t\"menu\": {\"apps\": false, \"games\": true},\n"
@@ -347,6 +371,7 @@ int main(void)
     RUN_TEST(no_file_shows_mainui_own_order);
     RUN_TEST(a_row_moved_up_is_written);
     RUN_TEST(the_ends_stay);
+    RUN_TEST(left_and_right_redraw_the_page);
     RUN_TEST(other_keys_and_hidden_rows_are_kept);
     RUN_TEST(an_array_keeps_its_hidden_rows_hidden);
     RUN_TEST(default_order_asks_first);
