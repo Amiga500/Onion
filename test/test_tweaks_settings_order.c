@@ -154,16 +154,20 @@ TEST(a_row_moved_up_is_written)
     ASSERT_TRUE(strstr(text, "\"context\"") != NULL);
 }
 
-TEST(the_first_row_left_goes_to_the_bottom)
+TEST(the_ends_stay)
 {
+    /* Left on the first setting, Right on the last: nothing moves, nothing
+       is written (the list's wrap took it to the other end) */
     open_page(NULL);
-    press(0, -1);
-    ASSERT_TRUE(row_is(0, BRIGHTNESS));
-    ASSERT_TRUE(row_is(9, SHUTDOWN));
-    ASSERT_EQ(_menu_settings_order.active_pos, SETORDER_TOP + 9);
-    press(9, +1);
+    bool changed = false;
+    _menu_settings_order.active_pos = SETORDER_TOP + 0;
+    ASSERT_TRUE(setorder_pickKey(ORDER_KEY_LEFT, &changed));
+    _menu_settings_order.active_pos = SETORDER_TOP + 9;
+    ASSERT_TRUE(setorder_pickKey(ORDER_KEY_RIGHT, &changed));
     ASSERT_TRUE(row_is(0, SHUTDOWN));
-    ASSERT_TRUE(row_is(1, BRIGHTNESS));
+    ASSERT_TRUE(row_is(9, ABOUT));
+    ASSERT_EQ(_menu_settings_order.active_pos, SETORDER_TOP + 9);
+    ASSERT_TRUE(access(CONFIG, F_OK) != 0);
 }
 
 TEST(other_keys_and_hidden_rows_are_kept)
@@ -342,7 +346,7 @@ int main(void)
 {
     RUN_TEST(no_file_shows_mainui_own_order);
     RUN_TEST(a_row_moved_up_is_written);
-    RUN_TEST(the_first_row_left_goes_to_the_bottom);
+    RUN_TEST(the_ends_stay);
     RUN_TEST(other_keys_and_hidden_rows_are_kept);
     RUN_TEST(an_array_keeps_its_hidden_rows_hidden);
     RUN_TEST(default_order_asks_first);

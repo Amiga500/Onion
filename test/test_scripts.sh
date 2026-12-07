@@ -4417,6 +4417,8 @@ check "no wrap at the ends" sh -c "sed -n '/^static bool mc_orderKeys/,/^}/p' '$
 # Settings order picks up the same way (main_menu.h), its keys also
 # before Tweaks' own (test_tweaks_settings_order runs the rest)
 check "Settings order keys before Tweaks' own" sh -c "awk '/setorder_pickKey\(order_key\(keystate, changed_key\), &key_changed\)/{k=NR} /list_keyUp\(menu_stack/{u=NR} END{exit !(k && u && k < u)}' '$TW'"
+# Left and Right reach it too: the ends stay (no wrap), as in Games order
+check "Left and Right go to Settings order" sh -c "sed -n '/^static int order_key/,/^}/p' '$TW' | grep -q 'return ORDER_KEY_LEFT;' && sed -n '/^static int order_key/,/^}/p' '$TW' | grep -q 'return ORDER_KEY_RIGHT;'"
 end
 
 # Search left out consoles hidden in Manage consoles and searched All games,

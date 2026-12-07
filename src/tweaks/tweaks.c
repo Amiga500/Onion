@@ -33,6 +33,10 @@ static int order_key(KeyState *ks, SDLKey changed)
         return ORDER_KEY_UP;
     if (ks[SW_BTN_DOWN] >= PRESSED)
         return ORDER_KEY_DOWN;
+    if (ks[SW_BTN_LEFT] >= PRESSED)
+        return ORDER_KEY_LEFT;
+    if (ks[SW_BTN_RIGHT] >= PRESSED)
+        return ORDER_KEY_RIGHT;
     if (ks[SW_BTN_A] == PRESSED)
         return ORDER_KEY_A;
     if (ks[SW_BTN_B] == PRESSED)

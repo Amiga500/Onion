@@ -2779,7 +2779,7 @@ static void setorder_pickShow(void)
 }
 
 // The keys of the order pages, as tweaks.c reads them (order_key)
-enum { ORDER_KEY_OTHER, ORDER_KEY_A, ORDER_KEY_B, ORDER_KEY_UP, ORDER_KEY_DOWN, ORDER_KEY_MENU };
+enum { ORDER_KEY_OTHER, ORDER_KEY_A, ORDER_KEY_B, ORDER_KEY_UP, ORDER_KEY_DOWN, ORDER_KEY_MENU, ORDER_KEY_LEFT, ORDER_KEY_RIGHT };
 
 // Keys on Settings order, before Tweaks' own: true when used
 static bool setorder_pickKey(int key, bool *changed)
@@ -2789,7 +2789,14 @@ static bool setorder_pickKey(int key, bool *changed)
     List *list = &_menu_settings_order;
     if (setorder_pick < 0) {
         int at = list->active_pos - SETORDER_TOP; // a setting, not Default order
-        if (key != ORDER_KEY_A || at < 0 || at >= SETORDER_COUNT)
+        if (at < 0 || at >= SETORDER_COUNT)
+            return false;
+        // Left on the first setting or Right on the last went round to the
+        // other end (the list's wrap for a value): it stays, as in Games order
+        if ((key == ORDER_KEY_LEFT && at == 0) ||
+            (key == ORDER_KEY_RIGHT && at == SETORDER_COUNT - 1))
+            return true;
+        if (key != ORDER_KEY_A)
             return false;
         setorder_pick = setorder_pick_at = at;
         setorder_pickShow();
