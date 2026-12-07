@@ -1,6 +1,8 @@
 #ifndef BATMON_DB_H
 #define BATMON_DB_H
+#ifndef BATTERY_LOG_FILE
 #define BATTERY_LOG_FILE "/mnt/SDCARD/Saves/Common/battery_logs/battery_logs.sqlite"
+#endif
 // start_time values before this (2020-01-01) mean an unset clock
 #define BATTERY_LOG_MIN_TIME 1577836800LL
 
@@ -19,6 +21,11 @@ int open_battery_log_db(void)
         bat_log_db = NULL;
         return -1;
     }
+
+    // batmon writes and Battery Monitor reads the same file: one waits up
+    // to a second for the other's lock instead of failing at once (a lost
+    // battery log row, an empty graph) with SQLITE_BUSY.
+    sqlite3_busy_timeout(bat_log_db, 1000);
 
     // On every open, and never DROP: an empty file left by a failed first
     // write gets its tables, and a failed stat() of a good file no longer
