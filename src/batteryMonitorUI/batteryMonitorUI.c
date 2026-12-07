@@ -2859,6 +2859,12 @@ int main(int argc, char *argv[])
                 }
             }
             else if (show_axp_menu) {
+                // The "not available" panel hides every confirmation: whichever poll failed (the
+                // 1 s one, the one on wake), none of them takes A without a question on the screen.
+                if (!axp_status.available) {
+                    axp_confirm_calib = axp_confirm_btest = axp_confirm_cap = false;
+                    axp_confirm_sync = axp_confirm_voff = false;
+                }
                 if (axp_confirm_calib) {
                     if (keystate[SW_BTN_B] == PRESSED) {
                         axp_confirm_calib = false;
