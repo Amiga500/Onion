@@ -1674,8 +1674,12 @@ static void bt_start(Uint32 now)
 
     bt.saved_brightness = display_getBrightnessRaw();
     bt_save_state(); // before anything changes
-    bt.brightness_changed = true;
-    display_setBrightnessRaw(BT_DIM_RAW);
+    // 0: the backlight's duty cycle could not be read. Dimmed anyway, the test's end then wrote 0
+    // back and left the screen black; the test runs at the brightness in use instead.
+    if (bt.saved_brightness > 0) {
+        bt.brightness_changed = true;
+        display_setBrightnessRaw(BT_DIM_RAW);
+    }
 
     bt_enter_stage(0, now);
 }
