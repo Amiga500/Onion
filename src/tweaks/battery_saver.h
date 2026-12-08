@@ -15,6 +15,7 @@
 
 #include "system/settings.h"
 #include "utils/config.h"
+#include "utils/msleep.h"
 
 #define BATTERY_SAVER_BRIGHTNESS 4
 #define BATTERY_SAVER_NOT_KEPT -1
@@ -63,6 +64,40 @@ void batterySaver_restore(BatterySaverNow *now, BatterySaverKept kept)
         now->wifi_on = 1;
 }
 
+// keymon writes a brightness or volume key's change to system.json a moment
+// later (SETTINGS_SAVE_DELAY_MS, 500 ms after the last key of a burst), and
+// that save writes its own brightness, never taken from the file. Before
+// deciding, wait for it: until system.json holds the brightness and volume
+// keymon shows (its shared memory), a second at most. False when it gave up.
+#define BATTERY_SAVER_KEYMON_WAIT_MS 1000
+#define BATTERY_SAVER_KEYMON_POLL_MS 50
+
+static bool _batterySaver_savedAre(int brightness, int volume)
+{
+    cJSON *json = json_load(MAIN_UI_SETTINGS);
+    if (json == NULL)
+        return false;
+    int saved_brightness = -1;
+    int saved_volume = -1;
+    json_getInt(json, "brightness", &saved_brightness);
+    json_getInt(json, "vol", &saved_volume);
+    cJSON_Delete(json);
+    return saved_brightness == brightness && saved_volume == volume;
+}
+
+bool batterySaver_waitForKeymon(int brightness, int volume)
+{
+    // Numbers keymon cannot have: its shared memory is not readable
+    if (brightness < 0 || brightness > MAX_BRIGHTNESS || volume < 0 || volume > MAX_VOLUME)
+        return true;
+    for (int waited = 0; !_batterySaver_savedAre(brightness, volume); waited += BATTERY_SAVER_KEYMON_POLL_MS) {
+        if (waited >= BATTERY_SAVER_KEYMON_WAIT_MS)
+            return false;
+        msleep(BATTERY_SAVER_KEYMON_POLL_MS);
+    }
+    return true;
+}
+
 // What changed in system.json, for the caller to apply (screen, network)
 typedef struct {
     bool brightness;
@@ -82,9 +117,11 @@ BatterySaverChange batterySaver_set(bool on, bool has_wifi)
     if (on == batterySaver_isOn())
         return changed;
 
-    // Tweaks loaded the settings when it opened: take from system.json, under
-    // its lock, what the brightness keys (keymon) or MainUI saved since.
-    _settings_save_mainui_force();
+    // Tweaks loaded the settings when it opened. Save what it changed itself,
+    // then load again what the keys (keymon) or MainUI saved since: the
+    // brightness, but also a mute, which a save does not take from the file.
+    settings_save();
+    settings_load();
 
     BatterySaverNow before = {settings.brightness, settings.wifi_on};
     BatterySaverNow now = before;

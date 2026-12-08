@@ -24,6 +24,8 @@
 #include <stdio.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <sys/wait.h>
+#include <time.h>
 #include <unistd.h>
 
 #include "../src/tweaks/battery_saver.h"
@@ -126,18 +128,26 @@ TEST(restore_ignores_a_damaged_kept_brightness)
 
 /* ---- turned on and off through the settings code ---- */
 
-/* system.json as another program (keymon, MainUI) saves it. */
-static void write_system_json(const char *language, int brightness, int wifi)
+/* system.json as another program (keymon, MainUI) saves it: written aside,
+ * then put in place at once, as file_atomic_write does. */
+static void write_system_json_with(const char *language, int brightness, int wifi, int mute,
+                                   int volume)
 {
-    FILE *fp = fopen(MAIN_UI_SETTINGS, "w");
+    FILE *fp = fopen(MAIN_UI_SETTINGS ".tmp", "w");
     fprintf(fp,
-            "{\n\t\"vol\":\t20,\n\t\"keymap\":\t\"L2,L,R2,R,X,A,B,Y\",\n\t\"mute\":\t0,\n"
+            "{\n\t\"vol\":\t%d,\n\t\"keymap\":\t\"L2,L,R2,R,X,A,B,Y\",\n\t\"mute\":\t%d,\n"
             "\t\"bgmvol\":\t8,\n\t\"brightness\":\t%d,\n\t\"language\":\t\"%s\",\n"
             "\t\"hibernate\":\t5,\n\t\"lumination\":\t7,\n\t\"hue\":\t10,\n"
             "\t\"saturation\":\t10,\n\t\"contrast\":\t10,\n\t\"theme\":\t\"" THEME "\",\n"
             "\t\"fontsize\":\t24,\n\t\"audiofix\":\t1,\n\t\"wifi\":\t%d\n}",
-            brightness, language, wifi);
+            volume, mute, brightness, language, wifi);
     fclose(fp);
+    rename(MAIN_UI_SETTINGS ".tmp", MAIN_UI_SETTINGS);
+}
+
+static void write_system_json(const char *language, int brightness, int wifi)
+{
+    write_system_json_with(language, brightness, wifi, 0, 20);
 }
 
 static void write_text(const char *path, const char *text)
@@ -308,6 +318,25 @@ TEST(a_key_change_after_the_toggle_survives_the_exit_save)
     ASSERT_EQ(saved_int("brightness"), 6);
 }
 
+/* A Tweaks option changed before the switch, not saved yet (Tweaks saves
+ * on exit): the switch loads the settings again, and the change stays. */
+TEST(a_tweaks_change_before_the_toggle_is_kept)
+{
+    tweaks_starts(7, 1);
+    settings.vibration = 3;
+    strcpy(settings.theme, "/mnt/SDCARD/Themes/Silky by DiMo/");
+
+    batterySaver_set(true, true);
+
+    ASSERT_EQ(settings.vibration, 3);
+    int vibration = 0;
+    ASSERT_TRUE(config_get("vibration", CONFIG_INT, &vibration));
+    ASSERT_EQ(vibration, 3);
+    char theme[128];
+    saved_string("theme", theme, sizeof(theme));
+    ASSERT_STREQ(theme, "/mnt/SDCARD/Themes/Silky by DiMo/");
+}
+
 TEST(turning_on_twice_keeps_the_first_values)
 {
     tweaks_starts(7, 1);
@@ -352,6 +381,21 @@ TEST(missing_system_json_is_written)
     ASSERT_TRUE(batterySaver_isOn());
 }
 
+/* Muted with the volume keys while Tweaks was open (keymon saved the flag
+ * and system.json), then the battery saver turned on with nothing to lower:
+ * the mute stays. */
+TEST(turning_on_keeps_a_mute_set_with_the_keys)
+{
+    tweaks_starts(3, 0);
+    write_text(CONFIG_PATH ".muteVolume", "");
+    write_system_json_with("en.lang", 3, 0, 1, 20);
+
+    batterySaver_set(true, true);
+
+    ASSERT_EQ(saved_int("mute"), 1);
+    ASSERT_TRUE(batterySaver_isOn());
+}
+
 /* A Mini: the "wifi" of its system.json is not the battery saver's. */
 TEST(without_wifi_only_the_brightness)
 {
@@ -367,6 +411,103 @@ TEST(without_wifi_only_the_brightness)
     ASSERT_FALSE(changed.wifi);
     ASSERT_EQ(saved_int("brightness"), 7);
     ASSERT_EQ(saved_int("wifi"), 1);
+}
+
+/* ---- a key change keymon has not saved yet ---- */
+
+static long now_ms(void)
+{
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return ts.tv_sec * 1000L + ts.tv_nsec / 1000000L;
+}
+
+/* keymon, a moment after the keys: it writes system.json in its own process. */
+static pid_t keymon_saves_later(int brightness, int wifi, int volume)
+{
+    pid_t pid = fork();
+    if (pid == 0) {
+        usleep(300 * 1000);
+        write_system_json_with("en.lang", brightness, wifi, 0, volume);
+        _exit(0);
+    }
+    return pid;
+}
+
+/* Battery saver on (4), then the brightness keys to 6, and turned off before
+ * keymon's save (500 ms after the last key): it waits for the save, and the
+ * 6 set by hand stays. */
+TEST(turning_off_waits_for_a_brightness_keymon_has_not_saved)
+{
+    tweaks_starts(7, 1);
+    batterySaver_set(true, true);
+    pid_t keymon = keymon_saves_later(6, 0, 20);
+
+    ASSERT_TRUE(batterySaver_waitForKeymon(6, 20));
+    BatterySaverChange changed = batterySaver_set(false, true);
+    waitpid(keymon, NULL, 0);
+
+    ASSERT_FALSE(changed.brightness);
+    ASSERT_EQ(saved_int("brightness"), 6);
+    ASSERT_EQ(saved_int("wifi"), 1);
+}
+
+/* The brightness keys from 7 to 3, then turned on before keymon's save: the
+ * 3 is not raised to 4, and turning it off later gives nothing back. */
+TEST(turning_on_waits_for_a_brightness_keymon_has_not_saved)
+{
+    tweaks_starts(7, 1);
+    pid_t keymon = keymon_saves_later(3, 1, 20);
+
+    ASSERT_TRUE(batterySaver_waitForKeymon(3, 20));
+    BatterySaverChange changed = batterySaver_set(true, true);
+    waitpid(keymon, NULL, 0);
+
+    ASSERT_FALSE(changed.brightness);
+    ASSERT_EQ(saved_int("brightness"), 3);
+    batterySaver_set(false, true);
+    ASSERT_EQ(saved_int("brightness"), 3);
+}
+
+/* A volume key just before: keymon's save, when it comes, writes its own
+ * brightness too (it never takes it from the file). It goes first. */
+TEST(waits_for_a_volume_keymon_has_not_saved)
+{
+    tweaks_starts(7, 1);
+    pid_t keymon = keymon_saves_later(7, 1, 12);
+
+    ASSERT_TRUE(batterySaver_waitForKeymon(7, 12));
+    ASSERT_EQ(saved_int("vol"), 12);
+    waitpid(keymon, NULL, 0);
+}
+
+/* keymon not saving (or not running): a second at most. */
+TEST(waits_a_second_at_most)
+{
+    tweaks_starts(7, 1);
+    long start = now_ms();
+
+    ASSERT_FALSE(batterySaver_waitForKeymon(9, 20));
+
+    long waited = now_ms() - start;
+    ASSERT_GE(waited, 900);
+    ASSERT_TRUE(waited < 1500);
+}
+
+/* Nothing waiting to be saved, or numbers keymon cannot have (its shared
+ * memory not readable): no wait. */
+TEST(no_wait_when_nothing_is_waiting)
+{
+    tweaks_starts(7, 1);
+    long start = now_ms();
+
+    ASSERT_TRUE(batterySaver_waitForKeymon(7, 20));
+    ASSERT_TRUE(batterySaver_waitForKeymon(-1, 20));
+    ASSERT_TRUE(batterySaver_waitForKeymon(11, 20));
+    ASSERT_TRUE(batterySaver_waitForKeymon(7, -1));
+    ASSERT_TRUE(batterySaver_waitForKeymon(7, 21));
+
+    ASSERT_TRUE(now_ms() - start < 200);
 }
 
 int main(void)
@@ -389,10 +530,17 @@ int main(void)
     RUN_TEST(turning_off_keeps_wifi_turned_on_by_hand);
     RUN_TEST(state_survives_a_restart);
     RUN_TEST(a_key_change_after_the_toggle_survives_the_exit_save);
+    RUN_TEST(a_tweaks_change_before_the_toggle_is_kept);
     RUN_TEST(turning_on_twice_keeps_the_first_values);
     RUN_TEST(turning_off_with_a_damaged_kept_file);
     RUN_TEST(missing_system_json_is_written);
+    RUN_TEST(turning_on_keeps_a_mute_set_with_the_keys);
     RUN_TEST(without_wifi_only_the_brightness);
+    RUN_TEST(turning_off_waits_for_a_brightness_keymon_has_not_saved);
+    RUN_TEST(turning_on_waits_for_a_brightness_keymon_has_not_saved);
+    RUN_TEST(waits_for_a_volume_keymon_has_not_saved);
+    RUN_TEST(waits_a_second_at_most);
+    RUN_TEST(no_wait_when_nothing_is_waiting);
     file_remove_recursive(TEST_DIR);
     remove("/tmp/settings_changed");
     TEST_REPORT();
