@@ -47,8 +47,13 @@ png_width() {
 copy_small() { # shipped name, name
     [ -f "$src/small-src/$1.png" ] || return 0
     mkdir -p "$dest/small-src" "$dest/small"
-    [ -e "$dest/small-src/$2.png" ] || cp "$src/small-src/$1.png" "$dest/small-src/$2.png"
-    [ -e "$dest/small/$2.png" ] && return 0
+    if [ -n "$small_newer" ]; then
+        # newer masters shipped: replaced, and their icons made again
+        cp -f "$src/small-src/$1.png" "$dest/small-src/$2.png"
+    else
+        [ -e "$dest/small-src/$2.png" ] || cp "$src/small-src/$1.png" "$dest/small-src/$2.png"
+        [ -e "$dest/small/$2.png" ] && return 0
+    fi
     size=$(png_width "$dest/small/_default.png")
     shipped=$(png_width "$src/small/$1.png")
     if [ -n "$size" ] && [ "$size" != "$shipped" ] && [ -x "$PNGRESIZE" ]; then
@@ -139,6 +144,19 @@ fi
 mkdir -p "$dest" || exit 1
 small_recover
 
+# small-src/.version: a number raised when the shipped masters are redrawn
+# (robcodedev). Newer than the one on the SD card, the masters are replaced
+# and their icons made again; the number is copied last, so an interrupted
+# run does it again at the next update. None on the SD card is 1, the masters
+# of 4.6.0 beta 4, which came without it: an icon put there by hand stays.
+small_version() { # file: its number, 1 when missing or not a number
+    v=$(cat "$1" 2> /dev/null)
+    case "$v" in '' | *[!0-9]*) v=1 ;; esac
+    echo "$v"
+}
+small_newer=
+[ "$(small_version "$src/small-src/.version")" -gt "$(small_version "$dest/small-src/.version")" ] && small_newer=1
+
 copy_new() { # source, destination
     [ -e "$2" ] || cp "$1" "$2"
 }
@@ -156,6 +174,10 @@ while read -r name icon _; do
 done < "$src/map.txt"
 
 copy_renamed
+
+if [ -d "$dest/small-src" ] && { [ -n "$small_newer" ] || [ ! -f "$dest/small-src/.version" ]; }; then
+    cp -f "$src/small-src/.version" "$dest/small-src/.version"
+fi
 
 [ -f "$src/LICENSE.txt" ] && cp -f "$src/LICENSE.txt" "$dest/LICENSE-console-icons.txt"
 exit 0

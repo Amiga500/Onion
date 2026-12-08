@@ -11752,6 +11752,26 @@ mkpng "$D/small/_default.png" 32 32
 rm -f "$D/small/fc.png" "$TMP/resized"
 CONSOLE_PICTURES_SRC="$RES" CONSOLE_PICTURES_DEST="$D" PNGRESIZE="$TMP/bin/pngresize" sh "$CP"
 check "a new one at the set's size" test "$(pngw "$D/small/fc.png")" = 32x32
+# small-src/.version (robcodedev): newer masters replace the old ones, their
+# icons made again at the set's size; a hand-made icon without a master stays
+check "the shipped masters have a version" sh -c 'case "$(cat "$1")" in "" | *[!0-9]*) exit 1 ;; esac' _ "$RES/small-src/.version"
+check "and the SD card has it after an install" cmp -s "$RES/small-src/.version" "$D/small-src/.version"
+RES2=$TMP/res2
+cp -r "$RES" "$RES2"
+echo $(($(cat "$RES/small-src/.version") + 1)) > "$RES2/small-src/.version"
+cp "$RES2/small-src/fc.png" "$TMP/fc-old.png"
+mkpng "$RES2/small-src/fc.png" 96 96
+echo mine > "$D/small/zzhand.png"
+rm -f "$TMP/resized"
+CONSOLE_PICTURES_SRC="$RES2" CONSOLE_PICTURES_DEST="$D" PNGRESIZE="$TMP/bin/pngresize" sh "$CP"
+check "a newer version: the redrawn master replaces the old one" cmp -s "$RES2/small-src/fc.png" "$D/small-src/fc.png"
+check "its icon made again, at the set's size" sh -c "grep -q '^32x32$' '$TMP/resized' && [ \"\$(python3 -c \"import struct,sys; print('%dx%d' % struct.unpack('>II', open(sys.argv[1],'rb').read()[16:24]))\" '$D/small/fc.png')\" = 32x32 ]"
+check "the version copied" cmp -s "$RES2/small-src/.version" "$D/small-src/.version"
+check "a hand-made icon without a master stays" test "$(cat "$D/small/zzhand.png")" = mine
+cp "$TMP/fc-old.png" "$D/small-src/fc.png"
+CONSOLE_PICTURES_SRC="$RES2" CONSOLE_PICTURES_DEST="$D" PNGRESIZE="$TMP/bin/pngresize" sh "$CP"
+check "the same version again: masters left as they are" cmp -s "$TMP/fc-old.png" "$D/small-src/fc.png"
+rm -f "$D/small/zzhand.png"
 # an interrupted regeneration: small/ moved away, the new set not in place
 rm -rf "$D/small.old"; mv "$D/small" "$D/small.old"; mkdir "$D/small.tmp"
 CONSOLE_PICTURES_SRC="$RES" CONSOLE_PICTURES_DEST="$D" sh "$CP" renamed
