@@ -5297,6 +5297,19 @@ chunk = lambda t, d: struct.pack('>I', len(d)) + t + d + struct.pack('>I', zlib.
 open(sys.argv[1], 'wb').write(b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', 8, 8, 8, 6, 0, 0, 0))
     + chunk(b'IDAT', zlib.compress(rows)) + chunk(b'IEND', b''))" "$TMP/empty.png"
     check "--opaque-height: 0 when nothing is visible" test "$("$TMP/pngresize" --opaque-height "$TMP/empty.png")" = 0
+    # --stretch-dir: every master in one run, the same pictures as one by one
+    mkdir -p "$TMP/src" "$TMP/dst" "$TMP/one"
+    real_png "$TMP/src/a.png" 96 96
+    real_png "$TMP/src/b.png" 80 60
+    real_png "$TMP/src/.hidden.png" 96 96
+    "$TMP/pngresize" --stretch-dir 25 25 "$TMP/src" "$TMP/dst"
+    check "--stretch-dir: succeeds" test $? -eq 0
+    check "--stretch-dir: every picture at the size asked" test "$(png_wh "$TMP/dst/a.png") $(png_wh "$TMP/dst/b.png")" = "25x25 25x25"
+    check "--stretch-dir: names starting with a dot left out" test ! -e "$TMP/dst/.hidden.png"
+    "$TMP/pngresize" --quiet --stretch "$TMP/src/b.png" "$TMP/one/b.png" 25 25
+    check "--stretch-dir: the same bytes as --stretch" cmp -s "$TMP/one/b.png" "$TMP/dst/b.png"
+    echo broken > "$TMP/src/c.png"
+    check "--stretch-dir: a damaged picture fails the run" sh -c '! "$1" --stretch-dir 25 25 "$2" "$3" 2> /dev/null' _ "$TMP/pngresize" "$TMP/src" "$TMP/dst"
     check "--opaque-height: a missing file fails" sh -c '! "$1" --opaque-height "$2" 2> /dev/null' _ "$TMP/pngresize" "$TMP/none.png"
 else
     check "host C compiler for pngresize" false
@@ -11725,6 +11738,16 @@ cat > "$TMP/bin/pngresize" << EOF
 #!/bin/sh
 # --opaque-height: the bar's visible height, from FILE.opaque (none: fails, as an old pngresize)
 [ "\$1" = --opaque-height ] && exec cat "\$2.opaque"
+# --stretch-dir W H SRC DST: every SRC/*.png (FAKE_NODIR: an older pngresize without it)
+if [ "\$1" = --stretch-dir ]; then
+    [ -n "\${FAKE_NODIR:-}\${FAKE_FAIL:-}" ] && exit 1
+    echo dir >> "$TMP/calls"
+    for f in "\$4"/*.png; do
+        [ -f "\$f" ] || continue
+        "\$0" --stretch "\$f" "\$5/\${f##*/}" "\$2" "\$3" || exit 1
+    done
+    exit 0
+fi
 for a; do case "\$a" in --*) ;; *) set -- "\$@" "\$a" ;; esac; shift; done
 [ -n "\${FAKE_FAIL:-}" ] && exit 1
 python3 -c "
@@ -11812,11 +11835,16 @@ rm -f "$TMP/resized"
 sm() { CONSOLE_PICTURES="$D" THEME_OVERRIDES="$TMP/profile" BUILTIN_THEME="$TMP/builtin" PNGRESIZE="$TMP/bin/pngresize" PNGSCALE=/none sh "$RESCALE" "$@" > /dev/null 2>&1; }
 sm "$theme" 60 6
 check "6 rows, a 60 px folder icon: the shipped 45 px set stays, nothing made" sh -c "[ ! -f '$TMP/resized' ] && cmp -s '$RES/small/gba.png' '$D/small/gba.png'"
+rm -f "$TMP/calls"
 sm "$theme" 30 12
 check "12 rows: the folder icon at 30 px, the small icons at 22x22" test "$(pngw "$D/small/gba.png") $(pngw "$D/small/_default.png")" = "22x22 22x22"
+check "all the masters in one pngresize run" test "$(cat "$TMP/calls" 2> /dev/null)" = dir
 check "one for every master" test "$(ls "$D/small-src" | wc -l)" -le "$(ls "$D/small" | wc -l)"
 check "a small icon without a master is kept" test "$(cat "$D/small/zzmine.png")" = mine
 check "no small.tmp or small.old left" sh -c "[ ! -e '$D/small.tmp' ] && [ ! -e '$D/small.old' ]"
+FAKE_NODIR=1 sm "$theme" 40 9
+check "a pngresize without --stretch-dir: one by one, same result" test "$(pngw "$D/small/gba.png") $(pngw "$D/small/_default.png")" = "30x30 30x30"
+sm "$theme" 30 12
 FAKE_FAIL=1 sm "$theme" 60 6
 check "a failed run keeps the set it had" test "$(pngw "$D/small/gba.png") $(ls -d "$D/small.tmp" 2> /dev/null)" = "22x22 "
 sm "$theme" 60 6

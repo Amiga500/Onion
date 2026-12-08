@@ -236,10 +236,16 @@ small_set() {
 
     rm -rf "$dir/small.tmp"
     mkdir "$dir/small.tmp" || return 1
+    # pngresize does the whole folder in one run: starting it once per master
+    # cost more than the resizing (about 0.8 s of 2 for 119 on a Mini Plus)
+    batch=
+    [ -x "$PNGRESIZE" ] && "$PNGRESIZE" --stretch-dir "$size" "$size" "$dir/small-src" "$dir/small.tmp" \
+        > /dev/null 2>&1 && batch=1
     for master in "$dir/small-src/"*.png; do
         [ -f "$master" ] || continue
-        if ! scale "$master" "$dir/small.tmp/${master##*/}" "$size" "$size" stretch > /dev/null 2>&1 ||
-            [ ! -s "$dir/small.tmp/${master##*/}" ]; then
+        # one by one with an older pngresize, or pngScale
+        [ -n "$batch" ] || scale "$master" "$dir/small.tmp/${master##*/}" "$size" "$size" stretch > /dev/null 2>&1
+        if [ ! -s "$dir/small.tmp/${master##*/}" ]; then
             rm -rf "$dir/small.tmp"
             return 1
         fi

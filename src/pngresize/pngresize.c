@@ -37,6 +37,11 @@
  *       Print the height of the visible part of the picture: from the first
  *       to the last row with a pixel at least half opaque (0 when none).
  *
+ *   pngresize --stretch-dir WIDTH HEIGHT SRC_DIR DST_DIR
+ *       Every SRC_DIR/<name>.png (not starting with '.') stretched to
+ *       exactly WIDTH x HEIGHT into DST_DIR/<name>.png, in one run.
+ *       Exit status 1 when any of them fails.
+ *
  * Required headers:
  *   stb_image.h
  *   stb_image_resize2.h
@@ -49,6 +54,7 @@
 #include <string.h>
 #include <limits.h>
 #include <errno.h>
+#include <dirent.h>
 
 #define STBI_ONLY_PNG
 #define STB_IMAGE_IMPLEMENTATION
@@ -84,8 +90,10 @@ static void usage(const char *program)
         "  --                     Stop option parsing\n"
         "\n"
         "  %s --opaque-height input.png\n"
-        "      Print the height of the visible part (alpha >= 128)\n",
-        program, program);
+        "      Print the height of the visible part (alpha >= 128)\n"
+        "  %s --stretch-dir WIDTH HEIGHT SRC_DIR DST_DIR\n"
+        "      Stretch every SRC_DIR/*.png into DST_DIR, in one run\n",
+        program, program, program);
 }
 
 
@@ -275,6 +283,91 @@ static int print_opaque_height(const char *path)
 }
 
 
+/*
+ * One picture stretched to exactly w x h, alpha-aware, as --stretch does.
+ */
+static int stretch_file(const char *in, const char *out, int w, int h)
+{
+    int src_w;
+    int src_h;
+    unsigned char *src = stbi_load(in, &src_w, &src_h, NULL, 4);
+    unsigned char *dst;
+    int ok;
+
+    if (!src) {
+        const char *reason = stbi_failure_reason();
+
+        fprintf(stderr, "Failed to load '%s': %s\n", in,
+                reason ? reason : "unknown error");
+        return 0;
+    }
+
+    dst = malloc((size_t)w * (size_t)h * 4);
+    if (!dst) {
+        fprintf(stderr, "Out of memory.\n");
+        stbi_image_free(src);
+        return 0;
+    }
+
+    ok = stbir_resize_uint8_srgb(src, src_w, src_h, 0, dst, w, h, 0, STBIR_RGBA) != NULL &&
+         stbi_write_png(out, w, h, 4, dst, w * 4);
+    if (!ok)
+        fprintf(stderr, "Failed to write '%s'.\n", out);
+
+    free(dst);
+    stbi_image_free(src);
+    return ok;
+}
+
+
+/*
+ * The console list's small icons: 119 masters were one pngresize each, and
+ * starting it cost more than the resize (about 7 ms against 4 on a Mini
+ * Plus). One run does the whole folder.
+ */
+static int stretch_dir(int argc, char **argv)
+{
+    int w;
+    int h;
+    DIR *dir;
+    struct dirent *entry;
+    int status = 0;
+
+    if (argc != 6 || !parse_positive_int(argv[2], &w) || !parse_positive_int(argv[3], &h) ||
+        w > 4096 || h > 4096) {
+        usage(argv[0]);
+        return 1;
+    }
+
+    dir = opendir(argv[4]);
+    if (!dir) {
+        fprintf(stderr, "Cannot open '%s'.\n", argv[4]);
+        return 1;
+    }
+
+    while ((entry = readdir(dir)) != NULL) {
+        const char *name = entry->d_name;
+        size_t len = strlen(name);
+        char in[PATH_MAX];
+        char out[PATH_MAX];
+
+        if (name[0] == '.' || len < 5 || strcmp(name + len - 4, ".png") != 0)
+            continue;
+        if (snprintf(in, sizeof(in), "%s/%s", argv[4], name) >= (int)sizeof(in) ||
+            snprintf(out, sizeof(out), "%s/%s", argv[5], name) >= (int)sizeof(out)) {
+            fprintf(stderr, "Path too long: %s\n", name);
+            status = 1;
+            continue;
+        }
+        if (!stretch_file(in, out, w, h))
+            status = 1;
+    }
+
+    closedir(dir);
+    return status;
+}
+
+
 int main(int argc, char **argv)
 {
     const char *input_path;
@@ -305,6 +398,8 @@ int main(int argc, char **argv)
 
     if (argc == 3 && strcmp(argv[1], "--opaque-height") == 0)
         return print_opaque_height(argv[2]);
+    if (argc > 1 && strcmp(argv[1], "--stretch-dir") == 0)
+        return stretch_dir(argc, argv);
 
     /*
      * Parse options.
