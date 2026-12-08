@@ -1,6 +1,6 @@
 # MiniCinema
 
-**Version: 1.2.9**
+**Version: 1.2.10**
 
 **Created by Rob and Veuks.**
 
@@ -12,26 +12,183 @@ The original Onion video player is not modified.
 
 ## Supported features
 
-- Lightweight browser for folders and videos, four video sort modes, resume percentages,
-  completed (`END`) and failed (`BAD`) markers, and optional cached image previews.
-- Non-recursive folder video counts, plus letter-group and page navigation with shoulder buttons.
-- FFmpeg-based video playback with fit, fill, stretch and original-size aspect modes;
-  selectable scaler and Quality, Balanced (default) and Speed performance profiles.
-- Automatic resume, 15-second checkpoints, 3-second startup rewind, restart confirmation,
-  chapter navigation and optional previous/next video controls.
-- Audio and text-subtitle track selection, preferred languages, delays, subtitle size and
-  position, and optional Dialogue boost for movies with quiet speech.
-- External and embedded text subtitles, including language-tagged SRT files.
-- Manual and automatic lossless PNG previews, fast compression, and confirmed replacement.
-- Configurable X shortcut for track selection, mute, overlay changes, video navigation,
-  restart, frame stepping, preview capture, exit, OSD dismissal and session-only live statistics.
-- Optional 640x480 PNG screen bezels, and a shared Controls Help image in browser and player.
-- Six playback modes, including repeat and shuffle, with a five-second cancelable
-  continuation countdown; optional battery warnings, configurable
-  temporary OSD duration, and hold-Y battery view.
-- Short-POWER pause/sleep recovery, adjustable pause auto-dimming and a sleep timer,
-  controlled-shutdown resume,
-  direct-file launch and optional diagnostic logging.
+### Video and audio formats
+
+MiniCinema plays a wide range of video files, with MP4 and MKV recommended for everyday use.
+
+- **Video files:** MP4, MKV, AVI, MOV, M4V, WebM, MPG/MPEG, WMV, FLV, TS, 3GP and OGV.
+- **Video codecs:** H.264 (AVC), H.265 (HEVC), MPEG-1/2/4, H.263, VP8, VP9, Theora,
+  Motion JPEG and selected Windows Media and legacy codecs.
+- **Audio codecs:** AAC, MP3, MP2, AC-3, E-AC-3, DTS, Opus, Vorbis, FLAC, ALAC, WMA,
+  PCM and selected ADPCM formats.
+- **Subtitles:** External SRT files, including language-tagged files, and embedded text
+  subtitles. Bitmap subtitles and advanced ASS styling are not supported.
+
+Compatibility depends on the combination of container, codecs and encoding settings.
+Not every file using a supported extension will play smoothly.
+
+### Playback quality and performance
+
+- Optimized video playback for the Miyoo Mini, Mini Plus and Mini Flip, with improved audio
+  buffering and CPU scheduling to improve playback at stock CPU frequencies.
+- Three performance modes: Quality for normal decoding, Balanced (default) for efficient
+  playback, and Speed for demanding videos, with possible reductions in image quality and
+  motion smoothness.
+- Three scaling options: Bicubic, Bilinear (default) and Fast Bilinear.
+- Four display modes: Fit, Fill, Stretch and Original.
+- Optional experimental CPU boost for demanding files, disabled by default.
+
+**For the best experience:** Use MP4 with H.264 video at up to 640x480 (640x360 for widescreen),
+the original constant frame rate and AAC stereo audio. Higher-resolution videos and more
+complex codecs can be considerably harder to decode. See the Recommended video format section
+for encoding settings and conversion guides.
+
+### Core playback features
+
+- Automatically resume videos from where you left off, with a short rewind for context.
+- Quick and accelerated seeking, chapter navigation and a selectable chapter list.
+- Six playback modes: single video, play in order, repeat video, repeat directory, shuffle
+  and shuffle repeat. Automatic transitions include a cancelable five-second countdown.
+- Previous/next video shortcuts, restart, pause and single-frame stepping.
+- Adjustable playback information display and direct-file launch from external launchers.
+
+### Audio and subtitles
+
+- Switch between available audio and subtitle tracks during playback.
+- Set preferred audio and subtitle languages for automatic track selection.
+- Adjust audio and subtitle timing to correct synchronization.
+- Customize subtitle size, position, visibility and font.
+- Optional Dialogue boost to make quiet speech easier to hear and soften loud effects.
+
+### Video library and previews
+
+- Fast folder-based browser with a customizable video directory.
+- Sort videos by name or modification date, with quick letter, date and page navigation.
+- View playback progress, completed videos, failed videos and folder video counts.
+- Optional PNG artwork previews (up to 4096x4096 and 8 MiB), with manual or automatic
+  capture from the video itself.
+- Remember the last browsed folder, selected item and scroll position.
+- Restart or delete videos and remove empty folders, with confirmation.
+
+### Controls and customization
+
+- Configurable playback shortcuts, including shoulder buttons and a customizable X button.
+- Optional transparent PNG screen overlays and bezels.
+- Support for an in-app Controls Help image in both the browser and player.
+
+### Power and battery
+
+- Pause and resume around supported device standby and wake operations.
+- Adjustable automatic screen dimming while paused.
+- Sleep timer with timed and end-of-video options.
+- On-demand battery display and optional low-battery warnings.
+- Experimental playback resume after a controlled shutdown.
+
+### Advanced features
+
+- Live playback statistics, including codec, resolution, frame rate, dropped frames,
+  audio/video synchronization and CPU usage.
+- Optional diagnostic logging for troubleshooting.
+
+## Controls and shortcuts
+
+### Playback controls
+
+| Button | Action |
+| --- | --- |
+| A | Resume if paused; reveal progress while playing (optional pause shortcut) |
+| B | Pause; next B exits if enabled, otherwise show progress while paused |
+| POWER (short) | Pause and blank; resume on wake if previously playing |
+| LEFT / RIGHT | Seek back/forward 10 seconds; hold to seek repeatedly, then faster |
+| UP / DOWN | Tap for +/-5 minutes; hold for repeated +/-10-minute jumps |
+| L1 / R1 | Optional previous / next chapter (disabled by default) |
+| L2 / R2 | Optional previous / next video (disabled by default) |
+| Hold Y | Show battery level while held; release to hide immediately |
+| START (release) | Cycle Fit, Fill, Stretch and Original, if shortcut enabled (default On) |
+| SELECT (release) | Open or close the playback options menu |
+| MENU (one tap) | Return to the MiniCinema browser |
+| MENU (double tap) | Exit MiniCinema to RedOnion MainUI |
+| START+SELECT | Immediate exit to RedOnion MainUI |
+| X | Configurable action, default Off; see Settings > Controls |
+
+### Browser controls
+
+| Button | Action |
+| --- | --- |
+| UP / DOWN | Previous / next entry; wraps between first and last |
+| A | Open folder or play selected video (resume if possible) |
+| X | Browser Actions: restart, delete or sort videos |
+| SELECT | Open browser Settings menu |
+| START | Toggle video PNG previews on/off (saved globally) |
+| B | Parent folder; at browser root, stay in MiniCinema |
+| L2 / R2 | Previous / next page (8 entries; always available in browser) |
+| L1 / R1 | Previous / next letter or modification-day group (always available) |
+| Hold UP + L2 | First item |
+| Hold DOWN + R2 | Last item |
+| Hold Y | Show battery level while held; release to hide immediately |
+| MENU or START+SELECT | Return to RedOnion MainUI |
+
+### Playback shortcuts and seeking
+
+MENU double-tap is recognized within 320 ms. Holding MENU does not exit. A single tap
+returns to the browser. MENU combined with RedOnion's system brightness shortcut does not exit
+MiniCinema; brightness remains controlled by RedOnion keymon. Explicit MENU and START+SELECT exits
+start a three-second teardown watchdog after saving the checkpoint and exit marker. B returns to the
+browser on the next B press while paused if `b_second_press_exit=1` (the default),
+regardless of the delay between presses. With this shortcut disabled, B shows progress
+while paused instead of exiting. A always resumes a paused video.
+By default, pressing A during playback only reveals progress. Enable its optional shortcut to
+pause with A and resume with another A. START aspect cycling can also be disabled; the aspect
+option remains available in the playback menu. START+SELECT still exits with either setting.
+
+UP jumps forward five minutes and DOWN jumps back five minutes. Holding for 650 ms repeats
+10-minute jumps approximately every 700 ms until released. Shoulder buttons do not perform
+time-based seeking. If enabled chapter controls find no chapters, L1/R1 show a short message.
+
+### Configurable shortcuts
+
+Both shoulder pairs are always available in the browser for letter-group and page navigation.
+Only their **playback** actions are disabled by default. Enable them in browser Settings >
+Controls, or edit these shared preferences in `App/MiniCinema/data/player-settings.conf`:
+
+```ini
+shoulder_l1_r1=1
+shoulder_l2_r2=1
+start_aspect_shortcut=1
+a_pause_shortcut=0
+b_second_press_exit=1
+x_button_action=0
+```
+
+Use `0` to disable the associated shoulder pair while playing video; missing or invalid values
+also disable it in playback. Browser letter-group and page navigation remain available. Set
+`b_second_press_exit=0` to disable second-B exit while paused. In playback,
+L1/R1 skip chapters and L2/R2 change videos when enabled.
+`start_aspect_shortcut=0` disables the START aspect toggle, while `a_pause_shortcut=1` lets A
+pause and resume playback. Their default values are 1 and 0, respectively. In Controls,
+`x_button_action` has these choices: Off (0), Audio track (1), Subtitles (2), Screen overlay
+On/Off (3), Mute (4), Cycle overlays (5), Live stats (6), Close OSD (7), Restart video (8),
+Next video (9), Next chapter (10), Exit player (11), Next frame (12), Take preview (13).
+
+Cycle overlays includes Off as a choice; Screen overlay (3) only toggles the selected image.
+Restart video asks for confirmation. Next frame works only when paused. Take preview deliberately
+replaces an existing preview without confirmation and saves a clean frame without subtitles or OSD.
+Exit player returns to the MiniCinema browser when launched normally, or exits the application
+when launched directly. Close OSD hides temporary playback information without disabling
+subtitles or the held-Y battery indicator. X always opens Actions in the browser.
+
+### Controls Help
+
+Both the browser Settings root and the player Playback Options main menu have a **Controls help**
+entry. They display the same `App/MiniCinema/help/controls.png` image, an 8-bit, non-interlaced
+640x480 RGB/RGBA PNG up to 2 MB. B or SELECT closes help and returns to the previous menu; other
+buttons are ignored except POWER, which retains its normal sleep behavior. The player pauses
+while help is open and resumes only if the video was already playing. The image never appears
+in previews. A missing or unsupported image shows a help-unavailable message.
+
+Supply your own `App/MiniCinema/help/controls.png` image. The source package intentionally does
+not include a default image or artwork export files. Use neutral descriptions for configurable
+shortcuts so the same picture remains accurate in both the browser and player.
 
 ## Installation
 
@@ -52,44 +209,7 @@ To play a file directly (for example, from a RedOnion Emu launcher), pass its pa
 This mode does not open or require the browser executable. Normal app launches without a file
 argument still open the MiniCinema browser. Playlist navigation needs a playlist from the browser.
 
-## Playback controls
-
-| Button | Action |
-| --- | --- |
-| A | Resume if paused; reveal progress while playing (optional pause shortcut) |
-| B | Pause; next B exits if enabled, otherwise show progress while paused |
-| POWER (short) | Pause/checkpoint and immediately blank the video; resume on wake |
-| LEFT / RIGHT | Seek back/forward 10 seconds; hold to seek repeatedly, then faster |
-| UP / DOWN | Tap for +/-5 minutes; hold for repeated +/-10-minute jumps |
-| L1 / R1 | Optional previous / next chapter (disabled by default) |
-| L2 / R2 | Optional previous / next video (disabled by default) |
-| Hold Y | Show battery level while held; release to hide immediately |
-| START (release) | Cycle Fit, Fill, Stretch and Original, if shortcut enabled (default On) |
-| SELECT (release) | Open or close the playback options menu |
-| MENU (one tap) | Return to the MiniCinema browser |
-| MENU (double tap) | Exit MiniCinema to RedOnion MainUI |
-| START+SELECT | Immediate exit to RedOnion MainUI |
-| X | Configurable action, default Off; see Settings > Controls |
-
-MENU double-tap is recognized within 320 ms. Holding MENU does not exit. A single tap
-returns to the browser. MENU combined with RedOnion's system brightness shortcut does not exit
-MiniCinema; brightness remains controlled by RedOnion keymon. Explicit MENU and START+SELECT exits
-start a three-second teardown watchdog after saving the checkpoint and exit marker. B returns to the
-browser on the next B press while paused if `b_second_press_exit=1` (the default),
-regardless of the delay between presses. With this shortcut disabled, B shows progress
-while paused instead of exiting. A always resumes a paused video.
-By default, pressing A during playback only reveals progress. Enable its optional shortcut to
-pause with A and resume with another A. START aspect cycling can also be disabled; the aspect
-option remains available in the playback menu. START+SELECT still exits with either setting.
-
-UP jumps forward five minutes and DOWN jumps back five minutes. Holding for 650 ms repeats
-10-minute jumps approximately every 700 ms until released. Shoulder buttons do not perform
-time-based seeking. If enabled chapter controls find no chapters, L1/R1 show a short message.
-Rewind notices appear on the left and forward notices on the right. The progress bar has a small
-position marker. The player clears the display to black as soon as its SDL renderer starts,
-before media loading. The startup progress OSD is Off by default. Browser Settings can turn it
-On to display immediately after the first video frame; initial timing values may be inaccurate
-until synchronization settles. Pressing A or seeking still brings up the OSD when requested.
+## Playback settings
 
 ### Playback mode
 
@@ -126,8 +246,8 @@ MiniCinema, draws the system volume OSD through keymon; changing that bar's colo
 RedOnion keymon change.
 
 The main page contains Audio Track (only for multiple tracks), Audio Delay, Subtitles (only when
-supported text subtitles exist), Aspect Ratio (current video only), Playback mode, Controls Help and
-Video Actions.
+supported text subtitles exist), Aspect Ratio (current video only), Playback mode, Screen overlay,
+Controls Help and Video Actions.
 The Subtitles page contains On/Off, subtitle track, delay (0.1-second steps, up to 15 seconds each
 way), size and position. Video Actions contains Previous Video, Next Video, Restart and Capture
 Preview and session-only Live stats. A Chapter list appears when chapter metadata exists and
@@ -137,45 +257,73 @@ Restart and Replace preview ask for A to confirm or B to cancel. Changing Aspect
 in the player never changes the browser's saved default. Undefined audio-language metadata (`und`)
 is not displayed. The menu does not include a Video Information screen.
 
-Automatic next-video playback is **off by default**. After natural completion, if another video
-is available, MiniCinema displays a five-second next-video countdown. Press B to cancel and
-return to the browser; the finished video is still marked `END`.
+### Progress display (OSD)
 
-Audio and subtitle delay, subtitle size and position, automatic-next, browser previews, shoulder
-preferences, resume and auto capture are stored in `data/player-settings.conf`. They are loaded
-on subsequent plays or browser launches.
-The browser's Subtitles On/Off preference controls whether subtitles start enabled for new videos
-(default On). The player's Subtitles menu can change visibility for the current video without
-rewriting that global default. Selected audio/subtitle tracks are not remembered. Aspect mode starts
-with the browser's global default, but pressing START to cycle aspect modes never changes that
-setting. A video that reaches its natural end after decoding video frames has its resume point
-cleared and is marked `END`. If the player fails, or auto-exits without producing a video frame, it
-is marked `BAD` instead. Retrying a file successfully clears `BAD`. Seeking to the last seconds
-does not mark a video complete or trigger automatic continuation. Returning manually to the browser
-preserves resume progress. Replaying a completed video and leaving partway through clears its
-previous `END` mark and shows the latest saved position instead.
+Rewind notices appear on the left and forward notices on the right. The progress bar has a small
+position marker. The player clears the display to black as soon as its SDL renderer starts,
+before media loading. The startup progress OSD is Off by default. Browser Settings can turn it
+On to display immediately after the first video frame; initial timing values may be inaccurate
+until synchronization settles. Pressing A or seeking still brings up the OSD when requested.
 
-In addition to H.264/H.265, MiniCinema builds a small set of older MPEG, H.263, AVI and
-Windows Media decoders. Common audio formats include AAC, MP3, MP2, AC-3/E-AC-3, DTS, WMA,
-PCM and several ADPCM variants. The actual file must still have a supported container and
-video decoder, and decoding demanding files may exceed the Miyoo's CPU budget.
+`startup_osd_immediate=0` (default) disables the automatic startup progress OSD entirely.
+Set `startup_osd_immediate=1` to display it immediately after the first video frame; its initial
+timing values may be inaccurate. This setting does not affect manually requested progress OSD.
+Set OSD duration to 1, 2, 3, 5, 8 or 10 seconds (default: 2 seconds).
+The OSD duration also controls the separate low-battery warning. It does not time-limit subtitles,
+open menus, or the battery icon shown while holding Y.
 
-## Browser controls
+### Display and aspect ratio
 
-| Button | Action |
+Seek and chapter notices appear in the upper right, away from the bottom progress bar. START cycles
+four fixed 640x480 outputs: Fit preserves aspect with borders, Fill crops, Stretch fills without
+preserving aspect, and Original centers the original pixels (cropping large sources). The browser
+Settings menu chooses the default mode for new videos (Fit when unset). START only changes the
+current video's mode. Changing modes rebuilds a video-filter graph, so a brief hiccup is possible.
+RedOnion's `fbmode` performs display ownership changes; the launcher does not modify the system
+video player or shared libraries.
+
+## Browser Settings (SELECT)
+
+SELECT opens Settings. Choose a section with UP/DOWN and A or RIGHT. Inside each section,
+UP/DOWN selects an option and LEFT/RIGHT changes its value; A also adjusts. B goes back to the
+section list, then closes the menu. SELECT also closes the menu.
+
+| Section | Settings |
 | --- | --- |
-| UP / DOWN | Previous / next entry; wraps between first and last |
-| A | Open folder or play selected video (resume if possible) |
-| X | Browser Actions: restart, delete or sort videos |
-| SELECT | Open browser Settings menu |
-| START | Toggle video PNG previews on/off (saved globally) |
-| B | Parent folder; at browser root, stay in MiniCinema |
-| L2 / R2 | Previous / next page (8 entries; always available in browser) |
-| L1 / R1 | Previous / next letter or modification-day group (always available) |
-| Hold UP + L2 | First item |
-| Hold DOWN + R2 | Last item |
-| Hold Y | Show battery level while held; release to hide immediately |
-| MENU or START+SELECT | Return to RedOnion MainUI |
+| Playback | Resume, playback mode, scaler, performance, CPU boost, aspect, OSD, overlay |
+| Controls | Shoulder buttons, A/B/START shortcuts, X button action |
+| Audio | Audio delay, preferred language, Dialogue boost |
+| Subtitles | Default visibility, delay, size, position, preferred language |
+| Browser & previews | Show previews, automatic capture, video directory |
+| Power & Battery | Pause auto dim, low-battery notice, sleep timer |
+| Controls help | Show the shared controls image |
+
+Shared preferences are saved in `App/MiniCinema/data/player-settings.conf`. Missing settings use
+the defaults. Changes in Browser Settings apply to subsequent videos. Scaler and default aspect
+changes take effect on the next video. The default aspect is Fit (0), Fill (1), Stretch (2) or
+Original (3), editable only from browser Settings. The current video's aspect, subtitle visibility
+and selected audio/subtitle tracks do not replace the global defaults. Track choices are not saved.
+Audio and subtitle timing, subtitle size and position, playback mode, browser previews, shortcut
+preferences, resume and automatic capture settings are saved globally.
+
+## Video library
+
+### Video directory
+
+The default is `/mnt/SDCARD/Media/Videos/`. To change it, open Settings > Browser & previews >
+Video directory. The folder picker starts at the SD-card root.
+
+- A opens a folder; X uses the current folder.
+- B goes back, or cancels at the SD-card root; SELECT cancels.
+- Y restores the default directory.
+
+The chosen directory is saved as `video_root` in `data/player-settings.conf`. Paths must be real
+SD-card directories without symlink components, and at most 750 bytes long. Hidden folders are
+not shown. If the saved root is unavailable, the browser uses the default without erasing the
+preference. B cannot navigate above the active root, and the root cannot be deleted. Changing
+root preserves the last-played video, playlist, resume/history data and direct-file/boot resume.
+
+### Sorting and file management
 
 X opens Actions for the highlighted video: Restart video, Delete video and Sort videos.
 Restart and permanent deletion each require a separate A confirmation; B cancels. Deletion
@@ -183,155 +331,235 @@ removes the video, its resume/END/BAD records and unshared preview PNG. External
 are not deleted. For a selected folder, X offers Delete folder and Sort videos. Folder deletion
 requires confirmation. An empty, non-symlink `Imgs` preview directory is removed first; all other
 contents, including hidden files, subtitles and non-empty subfolders, prevent folder deletion.
-The media root and symlinks are protected. Sorting
-remains available even when the list is empty. Choose Name (A-Z, default), Name (Z-A),
+The media root and symlinks are protected. Sorting remains available even when the list is
+empty. Choose Name (A-Z, default), Name (Z-A),
 Date (newest first) or Date (oldest first).
 Date sorting uses filesystem modification time, not embedded video metadata; shoulder jumps
 use UTC modification-day groups. Folders stay first in natural A-Z order in every mode.
 The global sort preference is saved; manual previous/next and ordered playback follow the list.
 
-The footer shows SELECT OPTIONS (or SEL OPTIONS when space is limited). The video count is
-right-aligned and has reserved space even when many videos are listed. START toggles previews.
+### Browser navigation and status
 
-The bottom-right browser counter shows the selected video's number among the files in the
-current folder (for example, `3/12`). When a folder is selected, it instead shows `(n)`, the
-number of videos directly in that folder. Subfolders are not counted; results are cached in RAM
-without writing to SD. The browser remembers the current folder, highlighted video or folder,
-and exact scroll position on normal exit, including when no video was played. State is saved
-separately from playback history and the playlist, not on each navigation action. Preview
-visibility is also remembered. START hides or restores the entire preview panel, giving filenames
-the full list width. Previews are not decoded from SD while disabled. In default A-Z order,
-`Episode 2` comes before `Episode 10`.
-Filenames with Latin-1 letters such as å, ä, ö, Å, Ä and Ö render with embedded DejaVu
-Sans glyphs. Other Unicode scripts still need more glyph coverage. Next/previous video during
-playback uses that same order. With resume enabled, the browser displays progress percentage when
-duration is known, `END` for completed videos, and `BAD` for failed videos. With resume disabled,
-progress and `END` are hidden. All marks fit in three characters. For older resume files without
-duration information, a red dot is shown until the video is played again. Watched indicators never
-require probing or decoding media while browsing.
+The bottom-right counter shows the selected video's number within the folder (for example,
+`3/12`), or the number of videos directly in a selected folder (`(n)`). Subfolders are not
+counted. Folder counts are cached in RAM without writing to SD.
 
-### Browser Settings (SELECT)
+The browser remembers the current folder, highlighted item and scroll position on normal exit,
+even if no video was played. State is saved separately from playback history and the playlist.
+In the default A-Z sort order, `Episode 2` comes before `Episode 10`. Latin-1 filenames (including
+å, ä, ö, Å, Ä and Ö) render with embedded DejaVu Sans glyphs; other scripts have limited coverage.
 
-SELECT opens Settings. Choose a section with UP/DOWN and A or RIGHT. Inside each section,
-UP/DOWN selects an option and LEFT/RIGHT changes its value; A also adjusts.
-B goes back to the section list, then closes the menu. It preserves the previously selected
-section. Subtitles is a separate main Settings section; B returns directly to the section list.
-SELECT also closes the menu. START toggles previews, and START+SELECT exits to MainUI.
-The selected-row background is aligned with the glyphs. The Settings menu uses the same compact
-dark-panel design as the player.
+With resume enabled, the browser displays progress when duration is known, `END` for completed
+videos and `BAD` for failed videos. Older resume files without duration show a red dot until the
+video is played again. These indicators do not require probing or decoding videos while browsing.
 
-- Playback: remember resume, playback mode, video scaler, Performance mode (Quality/Balanced/Speed),
-  CPU boost (Off, 1400, 1600 or 1800 MHz; default Off), default aspect ratio, Startup OSD On/Off
-  (default Off),
-  OSD duration (1/2/3/5/8/10 seconds; default 2 seconds), and Screen overlay
-  (Off or an available PNG).
-- Controls: player-only L1/R1 previous/next chapter and L2/R2 previous/next video, with
-  descriptions directly beside the button labels and On/Off at the right. Also includes START
-  aspect shortcut (default On), A pause/resume shortcut (default Off), second B exits
-  (default On), and X button action (default Off). These toggles do not disable the shoulder
-  buttons in the browser.
-- Audio: audio delay, preferred audio language, and Dialogue boost On/Off (default Off).
-- Subtitles: On/Off default for new videos (default On), delay, size, vertical position and
-  preferred subtitle language.
-- Browser & previews: show previews, automatic PNG capture after N seconds, and Video directory.
-  The folder picker starts at the SD-card root. A opens a folder, X uses the current folder,
-  B goes back (or cancels at the SD-card root), SELECT cancels and Y restores the default.
-  The chosen directory is saved as `video_root` in `data/player-settings.conf`. Paths must
-  be real directories on the SD card, without symlink components, and at most 750 bytes long.
-  Hidden folders are not shown in the picker. If the saved root is unavailable, the browser
-  uses the default without erasing the preference. B cannot navigate above the active root,
-  and the root itself cannot be deleted. Changing the root preserves the last-played video,
-  its playlist, and all resume/history data; direct-file and boot-resume playback are unchanged.
-- Power & Battery: pause auto dim (Off/15/30/60/90/120 seconds, default 30), low-battery
-  notice (Off/5/10/15%, default Off), and Sleep timer (Off/15/30/60/90 minutes or End of video;
-  default Off). The timed option pauses and checkpoints before turning off the backlight.
-  A wakes and resumes; other controls wake the screen without resuming. The timer applies across
-  automatically chained videos and fires only once per session, even if pause auto dim is Off.
-  The countdown uses kernel uptime, including standby, so clock synchronization cannot alter it.
-  Timed expiry closes open menus and Help, blanks the display but does not suspend the OS.
-  End of video returns to the browser instead of any automatic continuation.
-- Controls help: opens the same full-screen player-controls PNG used by the playback menu.
+## Video previews
 
-Shared preferences are saved to `data/player-settings.conf`. The player loads updated preferences
-when a video starts; scaler and default aspect changes take effect on the next video. The default
-aspect is Fit (0), Fill (1), Stretch (2) or Original (3), editable only from browser Settings. An
-absent settings file uses defaults. Custom SDL_ttf font paths remain manual-only. The player always
-negotiates BGRA output with FFmpeg for the Mini renderer, so there is no color-conversion setting.
-The scaler menu labels Bicubic as best quality, Bilinear as balanced and Fast Bilinear as fastest;
-actual sharpness and speed depend on the source video. Performance mode is Balanced by default.
-The menu describes Quality as normal decoding, Balanced as faster HD decoding, and Speed as a
-mode that may skip frames. Balanced also optimizes SD-sized sources.
-Speed may also reduce image quality.
+MiniCinema supports custom PNG cover art and video thumbnails in the file browser. Use START to
+show or hide the preview panel. When hidden, filenames use the full list width and the browser
+does not read preview images from the SD card. This preference is saved globally.
 
-`startup_osd_immediate=0` (default) disables the automatic startup progress OSD entirely.
-Set `startup_osd_immediate=1` to display it immediately after the first video frame; its initial
-timing values may be inaccurate. This setting does not affect manually requested progress OSD.
-The OSD duration also controls the separate low-battery warning. It does not time-limit subtitles,
-open menus, or the battery icon shown while holding Y. Changes in Browser Settings are saved
-globally
-and apply to subsequent videos.
+### Supported image formats and limitations
 
-### Player shoulder buttons and shortcuts
+| Property | Requirement or limit |
+| --- | --- |
+| File format | PNG (.png) only |
+| Bit depth | 8-bit PNG |
+| Color types | RGB, RGBA, grayscale (with or without alpha), indexed color |
+| Interlacing | Non-interlaced only |
+| Maximum dimensions | 4096 x 4096 pixels |
+| Maximum file size | 8 MiB (8,388,608 bytes) |
+| Display area | Up to 186 x 237 pixels, preserving aspect ratio |
+| Recommended landscape image | 320 x 240 pixels |
+| Recommended portrait image | 240 x 320 pixels |
+| Captured preview size | 320 x 240 pixels, RGB PNG |
+| In-memory cache | 50 most recently accessed preview paths |
 
-Both shoulder pairs are always available in the browser for letter-group and page navigation.
-Only their **playback** actions are disabled by default. Enable them in browser Settings >
-Controls, or edit these shared preferences in `App/MiniCinema/data/player-settings.conf`:
+**Not supported:** JPEG/JPG, WebP, BMP, GIF, interlaced PNG, or PNG with bit depths other than 8.
+Images exceeding the size or dimension limits are unsupported. Missing or unsupported artwork
+shows a placeholder instead.
 
-```ini
-shoulder_l1_r1=1
-shoulder_l2_r2=1
-start_aspect_shortcut=1
-a_pause_shortcut=0
-b_second_press_exit=1
-x_button_action=0
+**Tip:** Use small PNGs close to the display size. Large images take longer to load the first time
+and provide no visible benefit beyond the preview panel's resolution.
+
+### Adding your own artwork
+
+Create an `Imgs` folder alongside your video files. Use the same filename as the video, replacing
+its extension with `.png`. Both portrait and landscape artwork are supported.
+
+```text
+Media/Videos/Movies/
+    Movie One.mp4
+    Movie Two.mkv
+    Imgs/
+        Movie One.png
+        Movie Two.png
 ```
 
-Use `0` to disable the associated shoulder pair while playing video; missing or invalid values
-also disable it in playback. Browser letter-group and page navigation remain available. Set
-`b_second_press_exit=0` to disable second-B exit while paused. In playback,
-L1/R1 skip chapters and L2/R2 change videos when enabled.
-`start_aspect_shortcut=0` disables the START aspect toggle, while `a_pause_shortcut=1` lets A
-pause and resume playback. Their default values are 1 and 0, respectively. In Controls,
-`x_button_action` has these choices: Off (0), Audio track (1), Subtitles (2), Screen overlay
-On/Off (3), Mute (4), Cycle overlays (5), Live stats (6), Close OSD (7), Restart video (8),
-Next video (9), Next chapter (10), Exit player (11), Next frame (12), Take preview (13).
-Cycle overlays includes Off as a choice; Screen overlay (3) only toggles the selected image.
-Restart video asks for confirmation. Next frame works only when paused. Take preview deliberately
-replaces an existing preview without confirmation and saves a clean frame without subtitles or OSD.
-Exit player returns to the MiniCinema browser when launched normally, or exits the application
-when launched directly. Live stats show codec/resolution/FPS, dropped frames, A/V difference,
-buffer levels and CPU usage, sampled twice a second only while the panel is enabled.
-The CPU clock uses the kernel reading normally. Under the userspace governor, hardware
-readback from `cpuclock` is attempted every five seconds; the initial kernel reading is shown
-until the result arrives. A failed hardware readback adds `?` after the fallback frequency.
-Close OSD hides temporary playback information without disabling subtitles or held-Y battery.
-X opens browser Actions, regardless of this setting. Saving other
-preferences preserves these lines.
+### Manual preview capture
 
-### Custom subtitle font and decoding performance
+During playback, open SELECT > Video Actions > Capture preview. If artwork already exists, the
+option changes to Replace preview and asks for confirmation. Capture saves a clean frame without
+subtitles, screen overlays or OSD. The configurable X button action Take preview can also capture
+an image, but deliberately replaces existing artwork without confirmation.
 
-A custom subtitle font is manual-only; add it to the same global settings file if needed:
+Captured previews are saved as lossless 320x240 RGB PNG files in the same `Imgs/` folder. A capture
+may cause a brief one-time playback interruption, particularly on a slow SD card.
+
+### Automatic preview capture
+
+`auto_preview_seconds=-1` (or a missing entry) disables automatic screenshots. Set it to a number
+from `0` to `3600` to capture a clean frame after that many seconds of video playback, but only
+when starting from the beginning and no matching PNG preview exists. Existing artwork is never
+replaced. In Browser Settings, A from Off or 0 selects 5s; RIGHT progresses Off, 0, 5s, 10s,
+and so on. LEFT from 0 returns to Off. Preview capture works independently of the preview panel.
+
+### Preview cache and storage
+
+The browser caches the 50 most recently accessed preview paths in RAM, including missing or
+invalid images. Revisiting a cached item avoids reading, decoding and scaling it again.
+Only display-sized pixels are cached (about 8.41 MiB of pixel storage in total). The PNG decoder
+samples scanlines directly without allocating a full-resolution decoded image buffer.
+
+The cache survives folder navigation, menus and preview toggling, but is cleared when the browser
+process restarts (including after playback). If artwork is changed externally while the browser
+is open, reopen the browser to refresh it. The cache uses least-recently-used eviction and does
+not write cache files to SD or check file modification times.
+
+Automatic capture uses PNG Sub filtering and zlib level 1; manual capture uses level 3. Stored
+DEFLATE blocks are used if zlib is unavailable. Captures are saved to a temporary `.png.tmp` file
+and renamed atomically to protect existing previews from interrupted writes.
+
+## Audio
+
+### Audio tracks and synchronization
+
+`audio_delay_ms` ranges from -2000 to +2000 in 100 ms steps. Positive delays make audio play later
+relative to video; negative delays make it earlier. This adjusts FFplay's audio clock for video
+synchronization, not the underlying audio samples. Verify lip sync and seeking on hardware.
+
+Audio decoders request stereo output where supported, avoiding unnecessary multichannel
+conversion on the Miyoo. Select Audio Track in the player menu when multiple tracks exist.
+Undefined audio-language metadata (`und`) is not displayed.
+
+### Dialogue boost
+
+`night_mode=1` enables Dialogue boost, using a light compressor and gain to make quieter speech
+more audible and soften sudden loud effects. On supported 5.1 streams it also weights the centre
+(dialogue) channel in the stereo downmix, keeping all six decoded channels until the filter.
+Default `night_mode=0` uses ordinary audio handling. This feature changes the sound and should
+be tested with actual speakers and headphones; it is not loudness normalization.
+
+### Preferred languages
+
+The Audio and Subtitles Settings sections offer preferred stream language: Auto (default),
+English, Spanish, French, German, Arabic, Chinese, Danish, Dutch, Finnish, Italian,
+Japanese, Norwegian, Polish, Portuguese, Swedish or Turkish. When a language is absent,
+FFplay falls back to its regular best-stream choice rather than disabling audio or subtitles.
+The preferences are saved as `preferred_audio_language` and `preferred_subtitle_language` using
+three-letter tags such as `eng`, `swe`, `nld`, `nor`, `dan`, `fin`, `zho`, `por`, `ara`, `tur`
+and `pol`. Common alternate two-letter codes are recognized in language-tagged SRT filenames.
+They apply to initial track selection; you can still change supported tracks in the player menu.
+
+## Subtitles
+
+### Supported subtitle formats
+
+- External SRT in UTF-8 (preferred) or Windows-1252.
+- Embedded text subtitles, such as MKV SubRip or MP4 mov_text.
+- Bitmap subtitles (PGS, DVD/VobSub, DVB) and advanced ASS positioning/styling are not supported.
+
+### Adding external subtitles
+
+For an external SRT, use the video basename with `.srt` or a language suffix such as `.sv.srt`,
+`.swe.srt`, `.en.srt` or `.eng.srt`. MiniCinema tries the preferred subtitle language first,
+then the plain `.srt`, then another matching language-suffixed file. Windows-1252 is used only
+when the file fails UTF-8 validation.
+
+```text
+Media/Videos/Movies/
+    Movie One.mp4
+    Movie One.srt
+    Movie One.sv.srt
+    Movie One.en.srt
+```
+
+External SRT takes precedence unless an embedded track is explicitly selected. When no external
+SRT is loaded, supported embedded text tracks can be displayed. Preferred subtitle language is
+set in Browser Settings > Subtitles; see Preferred languages for the available choices.
+
+### Display and synchronization
+
+Subtitles default to On for new videos, unless disabled in Browser Settings > Subtitles. Use
+SELECT > Subtitles during playback to switch tracks, toggle visibility, change size or position,
+and adjust subtitle delay in 100 ms steps up to 15 seconds in either direction. Visibility and
+track changes are specific to the current video; size, position and timing are saved globally.
+
+Subtitle cues use regular-weight system fonts with a dark backing panel. Long lines wrap by
+measured pixel width without splitting UTF-8 characters, up to six displayed lines. Common SRT
+timestamps, UTF-8 BOM, CRLF and files without blank lines between cues are supported. Numeric-only
+dialogue is preserved. If text does not appear, enable RedOnion logging and check
+`reports/last-play.log`.
+
+### Custom subtitle font
+
+A custom subtitle font is manual-only; add it to `data/player-settings.conf` if needed:
 
 ```ini
 subtitle_font=/mnt/SDCARD/Fonts/MyFont.ttf
 ```
 
-The video scaler and audio delay are both available in the browser Settings GUI (Playback >
-Video scaler and Audio > Audio delay). They may also be specified in `player-settings.conf` as
-`video_scaler=bilinear` and `audio_delay_ms=0`, respectively.
-
 `subtitle_font` is optional. Invalid or missing fonts fall back to the default subtitle font. Only
 subtitles use this custom font; the player OSD remains on its normal font and both menus keep the
-embedded DejaVu font. Numeric-only subtitle dialogue is preserved, including when SRT cue
-separators are missing. The player caches clean frames for OSD redraw but avoids restoring a
-freshly uploaded clean frame before drawing its first overlay. Automatic PNG preview capture
-remains synchronous. The filter graph requests BGRA output directly, matching the Miyoo's ARGB8888
-texture path.
+embedded DejaVu font.
 
-`video_scaler` accepts `bicubic`, `bilinear` (default) or `fast_bilinear`. The setting controls
-explicit aspect-ratio scaling filters as well as the fallback swscale conversion. The sharper
-bicubic mode costs more CPU; fast bilinear may look softer. The actual speed improvement depends on
-the source video and the Miyoo device.
+## Resume and playback history
+
+When resume is enabled, periodic checkpoints are written every 15 seconds.
+Pausing, seeking and exiting also save an immediate checkpoint at the actual position. Each new
+player launch that restores a saved position starts three seconds earlier, including after a full
+shutdown or reopening from MainUI. Seeking to an earlier keyframe may increase the actual rewind.
+Normal pause/resume and sleep/wake do not apply this rewind.
+
+Resume is enabled by default. Set `remember_resume=0` to start every video from the beginning
+without writing periodic position files or updating playback progress. Existing saved positions and
+completed marks are retained on
+SD, but hidden while this setting is off. The separate `BAD` status is still displayed.
+`remember_resume=1` restores normal resume and progress behavior.
+
+Change Remember resume in Browser Settings > Playback, or edit `remember_resume` manually in
+`App/MiniCinema/data/player-settings.conf`.
+
+A video that reaches its natural end after decoding video frames has its resume point cleared and
+is marked `END`. A player failure or exit without a decoded video frame is marked `BAD`. Retrying
+successfully clears `BAD`. Seeking near the end does not mark a video complete or trigger
+continuation. Returning manually to the browser preserves resume progress. Replaying a completed
+video and leaving partway through clears its previous `END` mark and shows the new position.
+
+## Performance and CPU settings
+
+### Stock-frequency playback
+
+Even with CPU boost Off, playback temporarily selects the performance governor when the
+current governor is ondemand, conservative, schedutil or interactive. This uses the existing
+CPU frequency limit, not an overclock. It can reduce audio crackling caused by CPU scheduling
+and slow frequency ramp-up, at the cost of higher battery usage. The previous governor is
+restored after the playback chain. Existing fixed governors and frequency limits are preserved.
+The audio decoder uses a larger decoded sample queue and requests higher thread priority.
+The negotiated SDL audio configuration is included in diagnostic logs.
+
+### Video scaler
+
+Choose Bicubic, Bilinear (default) or Fast Bilinear under Browser Settings > Playback. The scaler
+controls both resizing and color conversion for the Miyoo renderer. Bicubic provides sharper
+scaling at higher CPU cost; Fast Bilinear trades some sharpness for speed. The actual difference
+depends on the source video and device.
+
+Manual settings: `video_scaler=bicubic`, `bilinear` or `fast_bilinear`. The player requests BGRA
+output directly, matching the Miyoo's ARGB8888 texture path; no separate color-conversion setting
+is needed.
+
+### Decoder performance modes
 
 Performance mode is available under Browser Settings > Playback and is saved globally as
 `performance_mode=quality`, `balanced` (default) or `speed`. The selected mode is evaluated
@@ -381,66 +609,9 @@ A partially applied, unverified boost is recovered only under a recognized stock
 A temporary ownership record allows a later launch to retry recovery if the state still matches.
 With system logging enabled, the launcher records the requested, previous and readback clocks.
 
-### Stock-frequency playback
+## Power and battery
 
-Even with CPU boost Off, playback temporarily selects the performance governor when the
-current governor is ondemand, conservative, schedutil or interactive. This uses the existing
-CPU frequency limit, not an overclock. It can reduce audio crackling caused by CPU scheduling
-and slow frequency ramp-up, at the cost of higher battery usage. The previous governor is
-restored after the playback chain. Existing fixed governors and frequency limits are preserved.
-The audio decoder uses a larger decoded sample queue and requests higher thread priority.
-The negotiated SDL audio configuration is included in diagnostic logs.
-
-### Audio and subtitle preferences
-
-`audio_delay_ms` ranges from -2000 to +2000 in 100 ms steps. Positive delays make audio play later
-relative to video; negative delays make it earlier. This adjusts FFplay's audio clock for video
-synchronization, not the underlying audio samples. Verify lip sync and seeking on hardware.
-
-The Audio and Subtitles Settings sections offer preferred stream language: Auto (default),
-English, Spanish, French, German, Arabic, Chinese, Danish, Dutch, Finnish, Italian,
-Japanese, Norwegian, Polish, Portuguese, Swedish or Turkish. When a language is absent,
-FFplay falls back to its regular best-stream choice rather than disabling audio or subtitles.
-The preferences are saved as `preferred_audio_language` and `preferred_subtitle_language` using
-three-letter tags such as `eng`, `swe`, `nld`, `nor`, `dan`, `fin`, `zho`, `por`, `ara`, `tur`
-and `pol`. Common alternate two-letter codes are recognized in language-tagged SRT filenames.
-They apply to the initial track selection; you can
-still change supported tracks through the player menu. Audio decoders request stereo output
-where supported, avoiding unnecessary multichannel conversion on the Miyoo.
-
-`night_mode=1` enables Dialogue boost, using a light compressor and gain to make quieter speech
-more audible and soften sudden loud effects. On supported 5.1 streams it also weights the centre
-(dialogue) channel in the stereo downmix, keeping all six decoded channels until the filter.
-Default `night_mode=0` uses ordinary audio handling. This feature changes the sound and should
-be tested with actual speakers and headphones; it is not loudness normalization.
-
-When resume is enabled, periodic checkpoints are written every 15 seconds.
-Pausing, seeking and exiting also save an immediate checkpoint at the actual position. Each new
-player launch that restores a saved position starts three seconds earlier, including after a full
-shutdown or reopening from MainUI. Seeking to an earlier keyframe may increase the actual rewind.
-Normal pause/resume and sleep/wake do not apply this rewind.
-Paused playback wakes the UI at roughly 50 ms intervals to reduce unnecessary work.
-
-### Resume and automatic preview preferences
-
-These preferences may also be changed in browser Settings, or manually in
-`App/MiniCinema/data/player-settings.conf`:
-
-```ini
-remember_resume=1
-auto_preview_seconds=-1
-```
-
-Set `remember_resume=0` to start every video from the beginning without writing periodic position
-files or updating playback progress. Existing saved positions and completed marks are retained on
-SD, but hidden while this setting is off. The separate `BAD` status is still displayed.
-`remember_resume=1` restores normal resume and progress behavior.
-
-`auto_preview_seconds=-1` (or a missing entry) disables automatic screenshots. Set it to a number
-from `0` to `3600` to capture a clean frame after that many seconds of video playback, but only
-when starting from the beginning and no matching PNG preview exists. Existing artwork is never
-replaced. In Browser Settings, A from Off or 0 selects 5s; RIGHT progresses Off, 0, 5s, 10s,
-and so on. LEFT from 0 returns to Off. Preview capture works independently of the preview panel.
+### Standby and wake
 
 While video is playing, MiniCinema creates `/tmp/video_playing` to report playback activity to
 RedOnion keymon. On versions of keymon that support this flag, it prevents idle sleep while still
@@ -460,16 +631,32 @@ subtitles and enabled Live stats remain active. For configurations without SIGST
 clock and backlight fallbacks remain. Another player key can recover a missed wake; that key is
 consumed to avoid unintended seeks or exits. Hardware testing is needed on each Miyoo model.
 
+Paused playback wakes the UI at roughly 50 ms intervals to reduce unnecessary work.
+
+### Automatic dimming
+
 While normally paused, the backlight dims to duty cycle 3 after the chosen pause dim interval
 (default 30 seconds), then switches off 15 seconds later. Settings > Power & Battery offers
 Off, 15, 30, 60, 90 and 120 seconds; Off disables both automatic steps. A while auto-dimmed wakes
-and resumes
-immediately unless a menu is open. Other keys restore brightness without acting; their releases are
-also consumed. The automatic pause dimmer
-does not run during POWER-initiated sleep, where keymon controls the display. Playback, menu
-interaction, changes to system brightness, or leaving the player cancel normal pause dimming.
+and resumes immediately unless a menu is open. Other keys restore brightness without acting;
+their releases are also consumed. The automatic pause dimmer does not run during POWER-initiated
+sleep, where keymon controls the display. Playback, menu interaction, changes to system brightness,
+or leaving the player cancel normal pause dimming.
 The launcher uses `/tmp/minicinema_backlight` as a crash-recovery safety net. Device-specific PWM
 paths and power events need checking on the Mini, Mini Plus and Mini Flip before public release.
+
+### Sleep timer
+
+Choose Off (default), 15, 30, 60 or 90 minutes, or End of video in Settings > Power & Battery.
+A timed sleep timer pauses playback, saves the position and turns off the backlight. A wakes and
+resumes; other controls wake the screen without resuming.
+
+The timer continues across automatically chained videos and fires once per session, even if pause
+auto dim is Off. It uses kernel uptime, including standby, so clock synchronization cannot affect
+it. Timed expiry closes menus and Help and blanks the display, but does not suspend the OS.
+End of video returns to the browser (or exits direct playback) instead of automatic continuation.
+
+### Resume after shutdown (experimental)
 
 On a controlled power shutdown, MiniCinema attempts to restore the original Onion launch command
 and record whether it was showing a video or the browser. The next boot should return to that
@@ -478,57 +665,7 @@ view; videos reload their saved checkpoint when `remember_resume=1`. This uses O
 MENU at boot and disabling Onion's auto-resume still take precedence. Normal exits do not create
 a boot-resume marker, and a consumed marker is deleted immediately to avoid restart loops.
 
-### Video previews and subtitles
-
-For an external UTF-8 or Windows-1252 SRT, use the video basename with `.srt` or a language
-suffix such as `.sv.srt`, `.swe.srt`, `.en.srt` or `.eng.srt`. MiniCinema tries the preferred
-subtitle language first, then the plain `.srt`, then another matching language-suffixed file.
-Windows-1252 is a fallback only when the SRT fails UTF-8 validation. For a browser preview,
-place a PNG
-inside an `Imgs/` directory under the video's directory:
-
-```text
-Media/Videos/Movies/
-    Movie One.mp4
-    Movie One.sv.srt
-    Movie Two.mkv
-    Imgs/
-        Movie One.png
-        Movie Two.png
-```
-
-Subtitles default to On for new videos unless disabled under Browser Settings > Subtitles.
-They can also be toggled for the current video from SELECT > Subtitles. External SRT
-takes precedence unless an embedded subtitle track is explicitly selected. When no SRT was loaded,
-basic embedded text subtitles (such as MKV SubRip or MP4 mov_text) can be displayed without
-advanced ASS positioning and styling. The build enables text subtitle decoders, but **not bitmap
-subtitle decoders** (PGS, DVD/VobSub or DVB). Those tracks cannot currently be displayed. Subtitle
-cues use regular-weight system fonts with a dark backing panel. If text does not appear, enable
-RedOnion logging and check `reports/last-play.log`. Common SRT timestamps, UTF-8 BOM and CRLF are
-supported, as are SRT files that omit a blank line after a cue. Long subtitle lines wrap by
-measured pixel width without splitting UTF-8 characters; the display is limited to six lines to
-avoid covering too much video. Font size, position and timing use the SELECT menu; these
-preferences are saved globally for subsequent videos.
-
-Capture preview samples a clean decoded frame at 320x240 and stores a lossless RGB PNG in
-`Imgs/<video name>.png`. PNG Sub filtering and zlib compression reduce SD usage; automatic
-captures use fast level 1 and manual captures level 3, never stronger compression. If zlib is
-unavailable, stored DEFLATE blocks are used. Captures write a `.png.tmp` file and rename it
-atomically so interrupted writes cannot damage an existing preview.
-
-In SELECT > Video Actions, Capture preview saves immediately when there is no image. Once one
-exists, the row changes to Replace preview; A opens a confirmation and B cancels. Replacement
-uses the same temporary-file process. Automatic captures never overwrite existing previews.
-Capture may still cause a brief one-time interruption during playback, especially on slow cards.
-The browser supports 8-bit, non-interlaced RGB, RGBA, grayscale and indexed PNG previews
-up to 4096x4096 pixels and 8 MiB per file. PNG scanlines are decoded and sampled directly
-into the preview cache, without a full-resolution decoded image buffer. Missing or
-unsupported images show a text placeholder. The browser keeps the 50 most recently accessed
-preview paths in RAM, including missing images. Only display-sized, preblended pixels are
-cached (up to 186x237, about 8.41 MiB of pixel storage in total). Revisiting a cached preview
-avoids reading, decoding and scaling it again. The cache uses least-recently-used eviction,
-works across folder navigation and menus, and resets when the browser process restarts.
-There are no file-change checks, background loads or additional SD writes.
+### Battery indicator and warnings
 
 The battery indicator reads RedOnion's `/tmp/percBat` first (0-100), then
 `/sys/class/power_supply/*/capacity` from a battery-type power supply. Unknown appears as `--%`.
@@ -541,18 +678,10 @@ MiniCinema checks the battery every 30 seconds while playing and shows a red LOW
 and percentage once per player session. Its display time uses Playback > OSD duration
 (default 2 seconds). It does not pause playback.
 
-### Controls Help and screen overlays
+Hold Y to display the battery level. The icon and percentage (or LOW notice) are centered
+together in the dark panel.
 
-Both the browser Settings root and the player Playback Options main menu have a **Controls help**
-entry. They display the same `App/MiniCinema/help/controls.png` image, an 8-bit, non-interlaced
-640x480 RGB/RGBA PNG up to 2 MB. B or SELECT closes help and returns to the previous menu; other
-buttons are ignored except POWER, which retains its normal sleep behavior. The player pauses
-while help is open and resumes only if the video was already playing. The image never appears
-in previews. A missing or unsupported image shows a help-unavailable message.
-
-Supply your own `App/MiniCinema/help/controls.png` image. The source package intentionally does
-not include a default image or artwork export files. Use neutral descriptions for configurable
-shortcuts so the same picture remains accurate in both the browser and player.
+## Screen overlays
 
 Screen overlays are optional user-provided PNGs in `App/MiniCinema/overlays/`, exactly 640x480.
 With RGBA transparency, a bezel can cover the borders of Fit mode without obscuring the picture.
@@ -564,18 +693,7 @@ Transparent areas are skipped, and fully opaque areas are copied efficiently. A 
 semi-transparent overlay can cost significant CPU time, especially in Speed mode with demanding
 videos. Overlays remain available in all performance modes. X can toggle the selected overlay or
 cycle through Off and all overlay files when configured.
-Both shortcuts work while playing or paused. The battery OSD centers its icon and percentage
-(or LOW notice) as a group within the existing dark box.
-
-### Display and aspect ratio
-
-Seek and chapter notices appear in the upper right, away from the bottom progress bar. START cycles
-four fixed 640x480 outputs: Fit preserves aspect with borders, Fill crops, Stretch fills without
-preserving aspect, and Original centers the original pixels (cropping large sources). The browser
-Settings menu chooses the default mode for new videos (Fit when unset). START only changes the
-current video's mode. Changing modes rebuilds a video-filter graph, so a brief hiccup is possible.
-RedOnion's `fbmode` performs display ownership changes; the launcher does not modify the system
-video player or shared libraries.
+Both overlay shortcuts work while playing or paused.
 
 ## Recommended video format
 
@@ -667,10 +785,23 @@ For exact loudness targets, use two-pass `loudnorm`: first measure with `print_f
 pass the reported `measured_I`, `measured_TP`, `measured_LRA` and `measured_thresh` back to the
 second pass together with `linear=true`. Check the final AAC file using a loudness meter.
 
-## Runtime files
+## Diagnostics
+
+### Live stats
+
+Open SELECT > Video Actions > Live stats, or assign Live stats to the X button. The session-only
+panel shows codec, resolution, FPS, decoder performance mode, scaler, dropped frames, drops per
+second, audio/video difference, buffer levels, CPU usage/frequency and active overlay. Stats are
+sampled twice per second only while the panel is enabled.
+
+The CPU clock normally uses the kernel reading. Under the userspace governor, hardware readback
+from `cpuclock` is attempted every five seconds. The kernel reading is shown until a result
+arrives. Failed hardware readback adds `?` after the fallback frequency.
+
+### Runtime files and logging
 
 - `App/MiniCinema/data/`: browser state, playlist, global `player-settings.conf`, and optional
-controlled-shutdown `boot_resume` / `cmd_to_run.saved` files.
+  controlled-shutdown `boot_resume` / `cmd_to_run.saved` files.
 - `App/MiniCinema/resume/`: saved positions, percentage index and completed-video list.
 - `App/MiniCinema/reports/last-play.log`: current diagnostic session, when logging is enabled.
 - `App/MiniCinema/reports/last-play.prev.log`: previous diagnostic session, when enabled.
@@ -681,8 +812,9 @@ that flag, MiniCinema leaves existing reports untouched and sends diagnostics to
 When enabled, `last-play.log` becomes `last-play.prev.log` before a new log is created, keeping
 one prior session. Logging is optional and playback does not depend on it.
 
-The launcher creates the `data/`, `resume/` and `reports/` directories if absent. It requests a
-640x480, two-page framebuffer handoff through RedOnion `fbmode`. RedOnion's runtime is responsible
+The launcher creates `data/` and `resume/` if absent, and `reports/` when logging is enabled.
+It requests a 640x480, two-page framebuffer handoff through RedOnion `fbmode`.
+RedOnion's runtime is responsible
 for restoring the native MainUI display mode after the app exits, including on 752x560 panels.
 
 ## Build the modified player on your Linux VM
