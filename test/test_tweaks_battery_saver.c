@@ -7,14 +7,32 @@
  * it gives back what it changed, but only what is still as it left it: a
  * brightness or a Wi-Fi state set by hand meanwhile stays.
  *
+ * The first tests are the decision alone. The others turn it on and off with
+ * the real settings code on a folder of their own, where "another program"
+ * (keymon after the brightness keys, MainUI) is the test writing system.json.
+ *
  * Build and run: make -f Makefile.unit test_tweaks_battery_saver
  */
+
+#define TEST_DIR "/tmp/onion_test_tweaks_battery_saver"
+#define MAIN_UI_SETTINGS TEST_DIR "/system.json"
+#define CONFIG_PATH TEST_DIR "/config/"
+#define SETTINGS_DEVICE_MODEL_PATH TEST_DIR "/deviceModel"
 
 #include "onion_test.h"
 #include <stdbool.h>
 #include <stdio.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <unistd.h>
 
 #include "../src/tweaks/battery_saver.h"
+
+#define THEME "/mnt/SDCARD/Themes/Silky RedOnion/"
+#define KEPT_BRIGHTNESS CONFIG_PATH "batterySaver/brightness"
+#define KEPT_WIFI CONFIG_PATH "batterySaver/wifi"
+
+/* ---- the decision ---- */
 
 TEST(lower_from_brightness_7_with_wifi)
 {
@@ -106,6 +124,251 @@ TEST(restore_ignores_a_damaged_kept_brightness)
     }
 }
 
+/* ---- turned on and off through the settings code ---- */
+
+/* system.json as another program (keymon, MainUI) saves it. */
+static void write_system_json(const char *language, int brightness, int wifi)
+{
+    FILE *fp = fopen(MAIN_UI_SETTINGS, "w");
+    fprintf(fp,
+            "{\n\t\"vol\":\t20,\n\t\"keymap\":\t\"L2,L,R2,R,X,A,B,Y\",\n\t\"mute\":\t0,\n"
+            "\t\"bgmvol\":\t8,\n\t\"brightness\":\t%d,\n\t\"language\":\t\"%s\",\n"
+            "\t\"hibernate\":\t5,\n\t\"lumination\":\t7,\n\t\"hue\":\t10,\n"
+            "\t\"saturation\":\t10,\n\t\"contrast\":\t10,\n\t\"theme\":\t\"" THEME "\",\n"
+            "\t\"fontsize\":\t24,\n\t\"audiofix\":\t1,\n\t\"wifi\":\t%d\n}",
+            brightness, language, wifi);
+    fclose(fp);
+}
+
+static void write_text(const char *path, const char *text)
+{
+    FILE *fp = fopen(path, "w");
+    fputs(text, fp);
+    fclose(fp);
+}
+
+static int saved_int(const char *key)
+{
+    cJSON *root = json_load(MAIN_UI_SETTINGS);
+    int value = root == NULL ? -100 : (int)cJSON_GetNumberValue(cJSON_GetObjectItem(root, key));
+    cJSON_Delete(root);
+    return value;
+}
+
+static void saved_string(const char *key, char *dest, size_t size)
+{
+    cJSON *root = json_load(MAIN_UI_SETTINGS);
+    const char *value = root == NULL ? NULL : cJSON_GetStringValue(cJSON_GetObjectItem(root, key));
+    snprintf(dest, size, "%s", value == NULL ? "" : value);
+    cJSON_Delete(root);
+}
+
+/* Tweaks starts on a card with this brightness and Wi-Fi, a Mini Plus. */
+static void tweaks_starts(int brightness, int wifi)
+{
+    file_remove_recursive(TEST_DIR);
+    mkdir(TEST_DIR, 0700);
+    mkdir(TEST_DIR "/config", 0700);
+    write_text(SETTINGS_DEVICE_MODEL_PATH, "354");
+    write_system_json("en.lang", brightness, wifi);
+    settings_load();
+    remove("/tmp/settings_changed");
+}
+
+TEST(turning_on_writes_brightness_and_wifi)
+{
+    tweaks_starts(7, 1);
+    ASSERT_FALSE(batterySaver_isOn());
+
+    BatterySaverChange changed = batterySaver_set(true, true);
+
+    ASSERT_TRUE(changed.brightness);
+    ASSERT_TRUE(changed.wifi);
+    ASSERT_EQ(saved_int("brightness"), 4);
+    ASSERT_EQ(saved_int("wifi"), 0);
+    ASSERT_EQ(settings.brightness, 4);
+    ASSERT_EQ(settings.wifi_on, 0);
+    ASSERT_TRUE(batterySaver_isOn());
+    int kept_brightness = 0, kept_wifi = 0;
+    ASSERT_TRUE(config_get("batterySaver/brightness", CONFIG_INT, &kept_brightness));
+    ASSERT_TRUE(config_get("batterySaver/wifi", CONFIG_INT, &kept_wifi));
+    ASSERT_EQ(kept_brightness, 7);
+    ASSERT_EQ(kept_wifi, 1);
+    /* keymon reloads when it sees this: its brightness keys go on from 4 */
+    ASSERT_TRUE(exists("/tmp/settings_changed"));
+}
+
+/* MainUI saved another language since Tweaks loaded the settings. */
+TEST(turning_on_keeps_what_another_program_saved)
+{
+    tweaks_starts(7, 1);
+    write_system_json("ar.lang", 7, 1);
+
+    batterySaver_set(true, true);
+
+    char language[64];
+    saved_string("language", language, sizeof(language));
+    ASSERT_STREQ(language, "ar.lang");
+    ASSERT_EQ(saved_int("brightness"), 4);
+    ASSERT_EQ(saved_int("wifi"), 0);
+}
+
+/* The brightness keys took it to 3 with Tweaks open: 3 is not raised to 4,
+ * and not "given back" as the 7 Tweaks had loaded. */
+TEST(turning_on_uses_the_brightness_saved_meanwhile)
+{
+    tweaks_starts(7, 1);
+    write_system_json("en.lang", 3, 1);
+
+    BatterySaverChange changed = batterySaver_set(true, true);
+    ASSERT_FALSE(changed.brightness);
+    ASSERT_TRUE(changed.wifi);
+    ASSERT_EQ(saved_int("brightness"), 3);
+
+    changed = batterySaver_set(false, true);
+    ASSERT_FALSE(changed.brightness);
+    ASSERT_EQ(saved_int("brightness"), 3);
+    ASSERT_EQ(saved_int("wifi"), 1);
+}
+
+TEST(turning_off_gives_both_back)
+{
+    tweaks_starts(7, 1);
+    batterySaver_set(true, true);
+    remove("/tmp/settings_changed");
+
+    BatterySaverChange changed = batterySaver_set(false, true);
+
+    ASSERT_TRUE(changed.brightness);
+    ASSERT_TRUE(changed.wifi);
+    ASSERT_EQ(saved_int("brightness"), 7);
+    ASSERT_EQ(saved_int("wifi"), 1);
+    ASSERT_FALSE(batterySaver_isOn());
+    ASSERT_FALSE(exists(KEPT_BRIGHTNESS));
+    ASSERT_FALSE(exists(KEPT_WIFI));
+    ASSERT_TRUE(exists("/tmp/settings_changed"));
+}
+
+TEST(turning_off_keeps_a_brightness_set_by_hand)
+{
+    tweaks_starts(7, 1);
+    batterySaver_set(true, true);
+    write_system_json("en.lang", 6, 0);
+
+    BatterySaverChange changed = batterySaver_set(false, true);
+
+    ASSERT_FALSE(changed.brightness);
+    ASSERT_EQ(saved_int("brightness"), 6);
+    ASSERT_EQ(saved_int("wifi"), 1);
+}
+
+TEST(turning_off_keeps_wifi_turned_on_by_hand)
+{
+    tweaks_starts(7, 1);
+    batterySaver_set(true, true);
+    write_system_json("en.lang", 4, 1);
+
+    BatterySaverChange changed = batterySaver_set(false, true);
+
+    ASSERT_FALSE(changed.wifi);
+    ASSERT_TRUE(changed.brightness);
+    ASSERT_EQ(saved_int("brightness"), 7);
+    ASSERT_EQ(saved_int("wifi"), 1);
+}
+
+/* The device is turned off and on with the battery saver on. */
+TEST(state_survives_a_restart)
+{
+    tweaks_starts(7, 1);
+    batterySaver_set(true, true);
+
+    settings_load();
+    ASSERT_TRUE(batterySaver_isOn());
+    ASSERT_EQ(settings.brightness, 4);
+
+    batterySaver_set(false, true);
+    ASSERT_EQ(saved_int("brightness"), 7);
+    ASSERT_EQ(saved_int("wifi"), 1);
+}
+
+/* Battery saver on, then the brightness keys (keymon saves 6), then Tweaks
+ * is closed and saves a change of its own: the 6 stays. */
+TEST(a_key_change_after_the_toggle_survives_the_exit_save)
+{
+    tweaks_starts(7, 1);
+    batterySaver_set(true, true);
+    write_system_json("en.lang", 6, 0);
+
+    strcpy(settings.theme, "/mnt/SDCARD/Themes/Silky by DiMo/");
+    settings_save();
+
+    char theme[128];
+    saved_string("theme", theme, sizeof(theme));
+    ASSERT_STREQ(theme, "/mnt/SDCARD/Themes/Silky by DiMo/");
+    ASSERT_EQ(saved_int("brightness"), 6);
+}
+
+TEST(turning_on_twice_keeps_the_first_values)
+{
+    tweaks_starts(7, 1);
+    batterySaver_set(true, true);
+
+    BatterySaverChange changed = batterySaver_set(true, true);
+    ASSERT_FALSE(changed.brightness);
+    ASSERT_FALSE(changed.wifi);
+
+    batterySaver_set(false, true);
+    ASSERT_EQ(saved_int("brightness"), 7);
+    ASSERT_EQ(saved_int("wifi"), 1);
+}
+
+TEST(turning_off_with_a_damaged_kept_file)
+{
+    const char *const damaged[] = {"abc", "99", ""};
+    for (int i = 0; i < 3; i++) {
+        tweaks_starts(7, 1);
+        batterySaver_set(true, true);
+        write_text(KEPT_BRIGHTNESS, damaged[i]);
+
+        BatterySaverChange changed = batterySaver_set(false, true);
+
+        ASSERT_FALSE(changed.brightness);
+        ASSERT_EQ(saved_int("brightness"), 4);
+        ASSERT_EQ(saved_int("wifi"), 1);
+        ASSERT_FALSE(batterySaver_isOn());
+    }
+}
+
+TEST(missing_system_json_is_written)
+{
+    tweaks_starts(7, 1);
+    unlink(MAIN_UI_SETTINGS);
+
+    batterySaver_set(true, true);
+
+    ASSERT_TRUE(exists(MAIN_UI_SETTINGS));
+    ASSERT_EQ(saved_int("brightness"), 4);
+    ASSERT_EQ(saved_int("wifi"), 0);
+    ASSERT_TRUE(batterySaver_isOn());
+}
+
+/* A Mini: the "wifi" of its system.json is not the battery saver's. */
+TEST(without_wifi_only_the_brightness)
+{
+    tweaks_starts(7, 1);
+
+    BatterySaverChange changed = batterySaver_set(true, false);
+    ASSERT_TRUE(changed.brightness);
+    ASSERT_FALSE(changed.wifi);
+    ASSERT_EQ(saved_int("brightness"), 4);
+    ASSERT_EQ(saved_int("wifi"), 1);
+
+    changed = batterySaver_set(false, false);
+    ASSERT_FALSE(changed.wifi);
+    ASSERT_EQ(saved_int("brightness"), 7);
+    ASSERT_EQ(saved_int("wifi"), 1);
+}
+
 int main(void)
 {
     printf("\n=== Tweaks battery saver Unit Tests ===\n\n");
@@ -118,6 +381,20 @@ int main(void)
     RUN_TEST(restore_keeps_wifi_turned_on_by_hand);
     RUN_TEST(restore_touches_nothing_it_did_not_change);
     RUN_TEST(restore_ignores_a_damaged_kept_brightness);
+    RUN_TEST(turning_on_writes_brightness_and_wifi);
+    RUN_TEST(turning_on_keeps_what_another_program_saved);
+    RUN_TEST(turning_on_uses_the_brightness_saved_meanwhile);
+    RUN_TEST(turning_off_gives_both_back);
+    RUN_TEST(turning_off_keeps_a_brightness_set_by_hand);
+    RUN_TEST(turning_off_keeps_wifi_turned_on_by_hand);
+    RUN_TEST(state_survives_a_restart);
+    RUN_TEST(a_key_change_after_the_toggle_survives_the_exit_save);
+    RUN_TEST(turning_on_twice_keeps_the_first_values);
+    RUN_TEST(turning_off_with_a_damaged_kept_file);
+    RUN_TEST(missing_system_json_is_written);
+    RUN_TEST(without_wifi_only_the_brightness);
+    file_remove_recursive(TEST_DIR);
+    remove("/tmp/settings_changed");
     TEST_REPORT();
     return test_failures;
 }
