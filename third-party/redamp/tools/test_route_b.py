@@ -49,6 +49,15 @@ def settings_case(root):
     ini=(data/'settings.ini').read_text();assert 'classic_player=1\n' in ini and 'insecure_https=1\n' in ini and 'destination=1\n' in ini,ini
     print('PASS grouped Settings, Winamp appearance, HTTPS opt-in and destination persistence',flush=True)
 
+def audio_settings_case(root):
+    data,songs,q=fixture(root,3)
+    # Audio & Equalizer -> diagnostics, then Power & Standby -> CPU policy.
+    k=Keys().tap(A).down(5).tap(A).tap(B).down(4).tap(A).down(3).tap(A).exit()
+    run(root,k)
+    ini=(data/'settings.ini').read_text()
+    assert 'audio_diagnostics=1\n' in ini and 'performance_cpu=1\n' in ini,ini
+    print('PASS audio diagnostics and CPU policy persistence',flush=True)
+
 def radio_case(root):
     data,songs,q=fixture(root)
     k=Keys().wait(1200).down(3).tap(RIGHT).tap(A).tap(X).exit();run(root,k)
@@ -83,7 +92,7 @@ def eq_quit_case(root):
 
 def main():
     with tempfile.TemporaryDirectory(prefix='redamp-route-b-') as tmp:
-        cases=[library_case,queue_case,settings_case,radio_case,search_case,shortcut_case,eq_quit_case]
+        cases=[library_case,queue_case,settings_case,audio_settings_case,radio_case,search_case,shortcut_case,eq_quit_case]
         def check(fn):
             p=Path(tmp)/fn.__name__;p.mkdir();fn(p)
         with ThreadPoolExecutor(max_workers=5) as pool:list(pool.map(check,cases))

@@ -1,5 +1,5 @@
 # RedAmp
-Version 1.2.1
+Version 1.2.2
 
 Powerful music player for Miyoo handhelds, designed for RedOnion and compatible OnionOS setups.
 
@@ -125,7 +125,7 @@ without sharing renderer surfaces between threads.
 
 Modern Now Playing displays artwork at 236x236 when enabled; Winamp mode uses a smaller
 cover below the classic skin. A two-slot image cache keeps browsing artwork independent
-of the currently playing song. When artwork is unavailable, Modern shows a generic record icon.
+of the currently playing song. When artwork is unavailable, Modern shows a smooth music-note icon.
 
 ## Skins
 
@@ -223,11 +223,33 @@ Audio completion and error events also wake the UI without waiting for its next 
 The scaled main skin window is cached, and only changed areas are rescaled. Host screenshot
 tests retain their frame-based input cadence; a separate timed-input test exercises the new loop.
 
-The OSS output requests six 8 KB fragments (about 256 ms at 48 kHz stereo), with 8 KB writes
-when accepted. This reduces the frequency of writes; pause and seek can take longer to be heard
-because more audio may be queued. Actual buffering depends on the device and audioserver.
-Sample rate, decoder and resampling quality are unchanged. The game-music ring retains its
-previous output chunk size.
+Foreground playback uses a separate audio output worker and a decoded PCM buffer of up to
+512 ms to absorb temporary decoder, CPU or SD card delays. Playback starts after a short
+prefill (about 171 ms of decoded audio, or the end of a shorter track). The output worker
+requests higher scheduling priority than the decoder; background scans and cover fetching
+run at lower priority on the Miyoo. Volume and balance are applied at output time. Pause keeps
+the decoded buffer; stop, track changes and successful seeks discard it. EQ changes can take
+up to the queued audio duration to be heard. The OSS output still requests six 8 KB fragments
+(about 256 ms at 48 kHz stereo) and logs the actual driver response. Audio already submitted
+to the device may continue briefly after pause or seek, depending on the driver. Output remains
+48 kHz stereo; no new compression, limiter or resampling algorithm is used. The game-music
+shared ring remains separate.
+
+In Settings > Power & Standby, **Playback CPU policy** defaults to Normal (leave the system
+governor alone). Performance requests the performance governor only while foreground audio is
+playing and never raises the existing frequency limit. It restores the previous governor on
+pause, stop or exit when the policy has not been changed externally. Recovery is attempted on
+the next launch after a crash. Fixed governors and unsupported policies are left alone.
+Performance may increase battery use; try Normal first.
+
+If you hear crackling, enable Settings > Audio & Equalizer > **Audio diagnostics** (default Off).
+Play the affected track, then quit RedAmp and inspect `log.txt`. The `[audio-diag]` summaries
+include decoded queue occupancy (frames), queue starvation events (not confirmed hardware
+underruns), saturated/invalid PCM samples, maximum decode and output-write times (microseconds),
+and write failures. Counters are cumulative for the session; timing maxima and occupancy
+ranges are reset after each summary. DSP negotiation, scheduler results and the CPU governor
+are also logged. `MA_AUDIO_DIAG=1` forces diagnostics for development. Logging is periodic, not
+per audio block. Hardware output quality and battery impact still require device testing.
 
 The mini spectrum/scope and full-screen visualizer require FFT analysis and frequent redraws,
 and are particularly costly. For maximum battery life, turn **Mini visualizer** off in Settings > Display & Skins, use screen-off playback, lower the backlight, and disable automatic cover downloads when
@@ -259,7 +281,7 @@ The source and build scripts are in `src/`; the runtime assets are in `App/RedAm
 App directory required there. The default FFmpeg source path is `/root/workspace/ffmpeg-4.4.8`. See
 `src/docs/BUILDING.md` and `src/docs/FFMPEG_AUDIO.md`. To install, combine the assets with matching
 ARM `redamp`, `libpadsp_wrap.so`, `lib/*.so*` and `cacert.pem` from the build output. Don't
-distribute host x86 binaries to the Miyoo. For v1.2.1, run `make player` and copy the updated player
+distribute host x86 binaries to the Miyoo. For v1.2.2, run `make player` and copy the updated player
 to the app. The v1.1.10 private FFmpeg libraries, dependency and game-wrapper builds can remain.
 When upgrading from an earlier release, run `make ffmpeg-audio` as well for the v1.1.10 HTTPS
 policy patch and bridge. Older corrected bridges work in verified mode, but explicitly insecure

@@ -158,13 +158,13 @@ static void draw_queue(void){
 #define SET_MAINT 200
 static const char *const groups[]={"Audio & Equalizer","Display & Skins","Album Covers","Internet & Radio","Power & Standby","Music in Games","Library Management","Quit RedAmp"};
 static const int group_items[][10]={
-    {OPT_VOLUME,OPT_BALANCE,OPT_EQ,OPT_SHUFFLE,OPT_REPEAT,-1},
+    {OPT_VOLUME,OPT_BALANCE,OPT_EQ,OPT_SHUFFLE,OPT_REPEAT,OPT_DIAG,-1},
     {DISP(D_APPEARANCE),DISP(D_SKIN),DISP(D_SMOOTH),DISP(D_VIS),DISP(D_TIME),DISP(D_LIST),-1},
     {DISP(D_FETCH),DISP(D_FOLDER),DISP(D_PLAYER),DISP(D_LIBRARY),-1},
-    {OPT_INSECURE,-1}, {OPT_SCREEN,OPT_SLEEP,OPT_STANDBY,-1},
+    {OPT_INSECURE,-1}, {OPT_SCREEN,OPT_SLEEP,OPT_STANDBY,OPT_CPU,-1},
     {OPT_GAMEMUSIC,OPT_GAMEVOL,-1},{SET_MAINT,-1},{OPT_QUIT,-1}
 };
-static const char *const opt_labels[OPT_N]={"Turn screen off","Music in games","Game music level","Shuffle","Repeat","Sleep timer","Volume","Balance","Display","Play during standby","Allow insecure HTTPS","Clear play queue","Quit RedAmp","Equalizer"};
+static const char *const opt_labels[OPT_N]={"Turn screen off","Music in games","Game music level","Shuffle","Repeat","Sleep timer","Volume","Balance","Display","Play during standby","Allow insecure HTTPS","Clear play queue","Quit RedAmp","Equalizer","Playback CPU policy","Audio diagnostics"};
 static const char *const disp_labels[D_N]={"Winamp skin","Smooth scaling","Classic mini visualizer","Classic time display","List text size","Download album covers","Save covers in album folders","Show cover on player","Show covers in Library","Playing appearance"};
 static int group_count(void){int n=0;while(group_items[settings_group][n]>=0)n++;return n;}
 static void route_setting_value(int id,char *v,int n,int *on){

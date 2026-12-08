@@ -1,4 +1,4 @@
-# RedAmp v1.2.1: source-only ARM build, following MiniCinema's VM workflow.
+# RedAmp v1.2.2: source-only ARM build, following MiniCinema's VM workflow.
 # No App/ directory is required. Build outputs remain here in src/RedAmp.
 # make / make all: player, game-music wrapper, private FFmpeg audio libraries.
 
@@ -85,7 +85,11 @@ test: host check
 	./tools/test_album_art.sh
 	./tools/test_netclock.sh
 	$${HOST_CC:-gcc} -std=gnu11 -Wall -Wextra -Werror -I. tools/test_audio_switch.c audio.c -o build/test_audio_switch -lpthread -lm
-	./build/test_audio_switch
+	MA_NO_DSP=1 ./build/test_audio_switch
+	$${HOST_CC:-gcc} -std=gnu11 -Wall -Wextra -Werror -I. tools/test_audio_buffer.c audio.c -o build/test_audio_buffer -lpthread -lm
+	@for case in drain stall seek failed-seek switch high clip; do ./build/test_audio_buffer "$$case" || exit 1; done
+	$${HOST_CC:-gcc} -std=gnu11 -Wall -Wextra -Werror -DM2D_HOST -I. tools/test_cpu_policy.c cpu_policy.c -o build/test_cpu_policy
+	./build/test_cpu_policy
 	python3 ./tools/test_covers.py
 	python3 ./tools/test_https_policy.py
 	$${HOST_CC:-gcc} -O1 -I. tools/test_radio_offline.c radio.c netclock.c -DM2D_HOST -o build/test_radio_offline -lcurl -lpthread

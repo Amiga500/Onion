@@ -12,6 +12,7 @@ typedef struct {
     int remaining;
     int skin_smooth;             // 1 bilinear scaling, 0 classic sharp pixels
     int list_size;              // 0 small, 1 medium (default), 2 large
+    int performance_cpu, audio_diagnostics; /* opt-in foreground policy and logging */
     int play_standby;            // 1 keep audio running with screen off (default)
     int insecure_https;          // explicit opt-in; default verified TLS
     int cover_fetch, cover_save_to_folder, cover_player, cover_library;

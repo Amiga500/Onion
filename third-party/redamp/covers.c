@@ -119,7 +119,7 @@ static int get_url(const char *url,response *r,long *http)
     r->n=0;r->retry_after=0;*http=0;
     char ua[256];
     snprintf(ua,sizeof ua,"RedAmp/%s (https://github.com/Amiga500/Onion)",
-             getenv("MA_VERSION")?getenv("MA_VERSION"):"1.2.1");
+             getenv("MA_VERSION")?getenv("MA_VERSION"):"1.2.2");
     curl_easy_setopt(c,CURLOPT_URL,url);
     curl_easy_setopt(c,CURLOPT_USERAGENT,ua);
     curl_easy_setopt(c,CURLOPT_FOLLOWLOCATION,1L);
@@ -421,6 +421,10 @@ static int request(const char *url,response *r,long *http)
 static void *worker(void *unused)
 {
     (void)unused;
+#ifndef M2D_HOST
+    /* Linux nice is per-thread; keep foreground audio/UI ahead of background work. */
+    (void)nice(5);
+#endif
     cover_result res={.total=n_jobs};
     int prepared=0;
     if(curl_global_init(CURL_GLOBAL_DEFAULT)!=CURLE_OK){res.status=COVER_NETWORK;goto done;}

@@ -30,6 +30,8 @@ void audio_last_error(char *out,int cap);           // 1 once after a file faile
 void audio_stream_info(int *rate, int *channels, int *kbps);
 void audio_stream_title(char *out,int cap); /* live ICY song title or empty */
 
+void audio_set_diagnostics(int on);
+void audio_log_diagnostics(int force);
 void audio_set_volume(int v);         // 0..100
 void audio_set_balance(int b);        // -100..100
 void audio_set_eq(int on, float preamp_db, const float bands_db[EQ_BANDS]);

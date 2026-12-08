@@ -1,5 +1,13 @@
 # RedAmp source
-Version 1.2.1
+Version 1.2.2
+
+Version 1.2.2 separates foreground audio decoding/EQ from output using a 512 ms float PCM
+queue, with 8192-frame prefill and condition-variable waits. Volume and balance are applied at
+output time; track switches, stop and successful seeks invalidate queued PCM. Pause retains
+queued PCM and EOF waits for all PCM to be submitted. The game-music shared ring is unchanged.
+The output thread requests higher scheduling priority than the decoder. Audio diagnostics and
+an optional existing-limit performance governor are available in Settings. Native codec quality
+and the ARM optimization flags are unchanged. Use `make player` and update App assets.
 
 Version 1.2.1 refines Now Playing typography, adds a cached antialiased artwork fallback,
 standalone Modern EQ, bolder playback strips, Library Views shortcuts and direct Settings Quit.

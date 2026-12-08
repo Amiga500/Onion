@@ -32,6 +32,7 @@
 #include "gamemusic.h"
 #include "bgm_shm.h"
 #include "stayawake.h"
+#include "cpu_policy.h"
 
 #define SCREEN_W 640
 #define SCREEN_H 480
@@ -760,7 +761,7 @@ static void pill(int right_x, int cy, const char *val, int on)
 
 // ---------------------------------------------------------------- options
 enum { OPT_SCREEN, OPT_GAMEMUSIC, OPT_GAMEVOL, OPT_SHUFFLE, OPT_REPEAT, OPT_SLEEP,
-       OPT_VOLUME, OPT_BALANCE, OPT_DISPLAY, OPT_STANDBY, OPT_INSECURE, OPT_CLEAR, OPT_QUIT, OPT_EQ, OPT_N };
+       OPT_VOLUME, OPT_BALANCE, OPT_DISPLAY, OPT_STANDBY, OPT_INSECURE, OPT_CLEAR, OPT_QUIT, OPT_EQ, OPT_CPU, OPT_DIAG, OPT_N };
 enum { D_SKIN, D_SMOOTH, D_VIS, D_TIME, D_LIST, D_FETCH, D_FOLDER, D_PLAYER, D_LIBRARY, D_APPEARANCE, D_N };
 static int display_sel, library_menu_sel;
 static int opt_sel;
@@ -791,6 +792,8 @@ static void opt_value(int i, char *out, int n, int *on)
         if (S.balance == 0) snprintf(out, n, "Center");
         else snprintf(out, n, "%d%% %s", abs(S.balance), S.balance < 0 ? "Left" : "Right");
         break;
+    case OPT_CPU: snprintf(out,n,"%s",S.performance_cpu?"Performance":"Normal"); *on=S.performance_cpu; break;
+    case OPT_DIAG: snprintf(out,n,"%s",S.audio_diagnostics?"On":"Off"); *on=S.audio_diagnostics; break;
     case OPT_STANDBY: snprintf(out,n,"%s",S.play_standby?"On":"Off"); *on=S.play_standby; break;
     case OPT_INSECURE: snprintf(out,n,"%s",S.insecure_https?"On":"Off"); *on=S.insecure_https; break;
     case OPT_DISPLAY: snprintf(out,n,"Open"); break;
@@ -800,7 +803,7 @@ static void opt_value(int i, char *out, int n, int *on)
 static void draw_options(void)
 {
     static const char *labels[OPT_N] = { "Turn screen off", "Music in games", "Game music level", "Shuffle", "Repeat", "Sleep timer", "Volume", "Balance",
-                                         "Display...", "Play during standby", "Allow insecure HTTPS", "Clear play queue", "Quit RedAmp", "Equalizer" };
+                                         "Display...", "Play during standby", "Allow insecure HTTPS", "Clear play queue", "Quit RedAmp", "Equalizer", "Playback CPU policy", "Audio diagnostics" };
     const int x = 85, y = 14, w = 470, h = 420, rh = 26;
     card(x, y, w, h, "OPTIONS");
     for (int i = 0; i < OPT_N; i++) {
@@ -891,6 +894,20 @@ static void option_change(int dir, int activate)
         if (S.balance < -100) S.balance = -100;
         if (S.balance > 100) S.balance = 100;
         apply_audio_settings();
+        break;
+    case OPT_CPU:
+        if(!activate)break;
+        S.performance_cpu=!S.performance_cpu;
+        cpu_policy_update(S.performance_cpu&&audio_state()==A_PLAYING);
+        settings_save();
+        show_toast("%s",S.performance_cpu?"Performance: existing CPU limit":"Normal CPU policy");
+        break;
+    case OPT_DIAG:
+        if(!activate)break;
+        S.audio_diagnostics=!S.audio_diagnostics;
+        audio_set_diagnostics(S.audio_diagnostics);
+        if(S.audio_diagnostics)cpu_policy_log();
+        settings_save();
         break;
     case OPT_STANDBY:
         if (!activate) break;
@@ -2487,11 +2504,15 @@ int main(int argc, char **argv)
     const char *rd = getenv("MA_ROOT");
     snprintf(root_dir, sizeof root_dir, "%s", rd ? rd : dir_exists("/mnt/SDCARD") ? "/mnt/SDCARD" : (getenv("HOME") ? getenv("HOME") : "/"));
     if (strlen(root_dir) > 1 && root_dir[strlen(root_dir) - 1] == '/') root_dir[strlen(root_dir) - 1] = 0;
+    if (argc > 1 && !strcmp(argv[1], "--cleanup-cpu-policy")) {
+        cpu_policy_recover(); return 0;
+    }
     if (argc > 1 && !strcmp(argv[1], "--cleanup-stay-awake")) {
         stayawake_cleanup_stale(); return 0;
     }
     if (argc > 1 && !strcmp(argv[1], "--service")) return service_main();
     if (argc > 1 && !strcmp(argv[1], "--uninstall")) {
+        cpu_policy_recover();
         // undo everything outside the app folder (run by Mixtape before it erases RedAmp)
         if (!service_stop()) {
             fprintf(stderr, "uninstall: background service is still alive; refusing unsafe restore\n");
@@ -2515,6 +2536,7 @@ int main(int argc, char **argv)
     signal(SIGCONT, on_continue);
 
     stayawake_cleanup_stale();
+    cpu_policy_recover();
     if (!service_stop()) {
         fprintf(stderr, "[gm] background service did not stop; cannot start player safely\n");
         return 1;
@@ -2576,6 +2598,8 @@ int main(int argc, char **argv)
     album_art_set_resolver(resolve_cover_album);
     netclock_set_insecure(S.insecure_https);
     netclock_start(); /* silent, asynchronous; survives station changes */
+    audio_set_diagnostics(S.audio_diagnostics);
+    cpu_policy_log();
     has_dsp = audio_init();
     apply_audio_settings();
     pl_init();
@@ -2809,12 +2833,15 @@ int main(int argc, char **argv)
             save_all();
             show_toast("%s", "Sleep timer: paused");
         }
-        stayawake_update(audio_state() == A_PLAYING, S.play_standby);
+        int playing_now=audio_state()==A_PLAYING;
+        stayawake_update(playing_now, S.play_standby);
+        cpu_policy_update(S.performance_cpu&&playing_now);
         if (now_t - last_save > 60) { save_all(); last_save = now_t; }
         if (screen == SCR_SKINS) skins_update();
         int library_changed=0,downloaded=0;
         int housekeeping=now_t>=housekeeping_due||was_off!=screen_off;
         if(housekeeping){
+            audio_log_diagnostics(0);
             library_changed=library_poll();
             if(library_changed>0){
                 metadata_revision++;
@@ -2947,6 +2974,7 @@ int main(int argc, char **argv)
     }
     if(profile)fprintf(stderr,"[profile] total loops %lu frames %d elapsed %.2f s\n",loop_count,m2d_frame_count(),now()-started_at);
     stayawake_release();
+    cpu_policy_update(0);
     m2d_surface_free(mw_scaled);
     if (screen_off) set_screen_off(0);
     /* Streaming network service is not handed into the system-wide game hook. */

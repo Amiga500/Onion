@@ -50,6 +50,7 @@ void settings_load(void)
 {
     S.insecure_https = 0;
     S.play_standby = 1;
+    S.performance_cpu = S.audio_diagnostics = 0;
     clean_stale_settings();
     char p[1024];
     path_join(p, sizeof p, data_dir, "settings.ini");
@@ -81,6 +82,8 @@ void settings_load(void)
         else if (!strcmp(k, "remaining")) S.remaining = atoi(v);
         else if (!strcmp(k, "skin_smooth")) S.skin_smooth = atoi(v);
         else if (!strcmp(k, "list_text_size")) S.list_size = atoi(v);
+        else if (!strcmp(k, "performance_cpu")) S.performance_cpu = !strcmp(v,"1");
+        else if (!strcmp(k, "audio_diagnostics")) S.audio_diagnostics = !strcmp(v,"1");
         else if (!strcmp(k, "play_standby")) S.play_standby = strcmp(v,"0") != 0;
         else if (!strcmp(k, "insecure_https")) S.insecure_https = !strcmp(v,"1");
         else if (!strcmp(k, "cover_fetch")) S.cover_fetch = atoi(v);
@@ -159,8 +162,8 @@ void settings_save(void)
     int ok = fprintf(f, "volume=%d\nbalance=%d\neq_on=%d\neq_pre=%.1f\neq=", S.volume, S.balance, S.eq_on, S.eq_pre) >= 0;
     for (int i = 0; i < EQ_BANDS; i++)
         if (fprintf(f, "%s%.1f", i ? "," : "", S.eq[i]) < 0) ok = 0;
-    if (fprintf(f, "\neq_preset=%s\nshuffle=%d\nrepeat=%d\nvis_mode=%d\nvis_preset=%d\nremaining=%d\nskin_smooth=%d\nlist_text_size=%d\ninsecure_https=%d\nplay_standby=%d\ncover_fetch=%d\ncover_save_to_folder=%d\ncover_player=%d\ncover_library=%d\nplaylist_expanded=%d\ndestination=%d\nclassic_player=%d\nlast_view=%d\nskin=%s\nlast_dir=%s\ncur_index=%d\ncur_pos_ms=%d\ngame_music=%d\ngame_mix_volume=%d\ngame_hotkeys=%d\nresume_playing=%d\n",
-                S.eq_preset, S.shuffle, S.repeat, S.vis_mode, S.vis_preset, S.remaining, S.skin_smooth, S.list_size, S.insecure_https, S.play_standby, S.cover_fetch, S.cover_save_to_folder,
+    if (fprintf(f, "\neq_preset=%s\nshuffle=%d\nrepeat=%d\nvis_mode=%d\nvis_preset=%d\nremaining=%d\nskin_smooth=%d\nlist_text_size=%d\ninsecure_https=%d\nplay_standby=%d\nperformance_cpu=%d\naudio_diagnostics=%d\ncover_fetch=%d\ncover_save_to_folder=%d\ncover_player=%d\ncover_library=%d\nplaylist_expanded=%d\ndestination=%d\nclassic_player=%d\nlast_view=%d\nskin=%s\nlast_dir=%s\ncur_index=%d\ncur_pos_ms=%d\ngame_music=%d\ngame_mix_volume=%d\ngame_hotkeys=%d\nresume_playing=%d\n",
+                S.eq_preset, S.shuffle, S.repeat, S.vis_mode, S.vis_preset, S.remaining, S.skin_smooth, S.list_size, S.insecure_https, S.play_standby, S.performance_cpu, S.audio_diagnostics, S.cover_fetch, S.cover_save_to_folder,
                 S.cover_player, S.cover_library, S.playlist_expanded, S.destination, S.classic_player, S.last_view, S.skin, S.last_dir, S.cur_index, S.cur_pos_ms, S.game_music, S.game_mix_volume, S.game_hotkeys, S.resume_playing) < 0) ok = 0;
     if (ferror(f) || fflush(f) != 0 || fsync(fd) != 0) ok = 0;
     if (fclose(f) != 0) ok = 0;

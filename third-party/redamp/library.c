@@ -181,6 +181,10 @@ static int load_cache(index_data *d)
 static void *worker(void *unused)
 {
     (void)unused;
+#ifndef M2D_HOST
+    /* Linux nice is per-thread; keep foreground audio/UI ahead of background work. */
+    (void)nice(5);
+#endif
     index_data d={0};scan_dir(&d,scan_root,0);
     if(!stopped() && build_groups(&d)){
         store_cache(&d);
