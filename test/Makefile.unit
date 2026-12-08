@@ -22,6 +22,16 @@ LDFLAGS :=
 
 BUILD_DIR := ../build_test
 
+# Without the SearchFilter submodule make never ended and built nothing:
+# test_search_accent's .d names the missing accent_rgb.h with an empty rule
+# (-MG -MP below), so make remade the .d and started again, dozens of times
+# a second (Guilhermecmt, #360). A message instead; clean still works.
+ifeq (,$(wildcard ../third-party/SearchFilter/src/common/accent_rgb.h))
+ifneq (,$(filter-out clean,$(or $(MAKECMDGOALS),all)))
+$(error third-party/SearchFilter is missing: run "git submodule update --init third-party/SearchFilter")
+endif
+endif
+
 # Source files for common utils (no SDL dependency)
 COMMON_SRCS := ../src/common/utils/str.c ../src/common/utils/log.c ../src/common/utils/file.c
 
