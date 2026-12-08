@@ -18,7 +18,7 @@ Games, saves, BIOS files and themes from Onion carry over without changes.
   <img src="docs/screenshots/games-carousel-gold.png" alt="Console carousel with the gold accent" width="32%">
 </p>
 <p align="center">
-  <img src="docs/screenshots/games-grid-fuchsia.png" alt="Console grid with the fuchsia accent" width="32%">
+  <img src="docs/screenshots/games-grid-purple.png" alt="Console grid with the purple accent" width="32%">
   <img src="docs/screenshots/games-list-fuchsia.png" alt="Console list with console pictures and the fuchsia accent" width="32%">
   <img src="docs/screenshots/search-red.png" alt="Search keyboard with the red accent" width="32%">
 </p>
