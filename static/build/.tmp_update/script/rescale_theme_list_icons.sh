@@ -40,10 +40,70 @@ fi
 
 theme_path=${theme_path%/}
 
+# What this script wrote last, in skin/.rescaled: one line per file, its
+# name, its MD5 and, for a bg-list-s_N.png, the MD5 of the bg-list-s.png it
+# was made from. A theme file that is no longer what was written came from
+# the theme since (an update, the theme installed again): it is the new
+# original. Without it the .bak made the first time stayed the original for
+# good, and an update's new picture was replaced at once by the old one
+# (robcodedev, 4.6.0 beta 5: Silky RedOnion's folder icon and row bar from
+# before 4.6.0 beta 2). A file with no line (written before the record, or
+# never) is left as it was.
+RECORD="$theme_path/skin/.rescaled"
+
+md5() {
+    sum=$(md5sum < "$1" 2> /dev/null) || return 1
+    echo "${sum%% *}"
+}
+
+# recorded NAME: the line's MD5s, nothing when there is no line
+recorded() {
+    [ -f "$RECORD" ] || return 1
+    while read -r rec_name rec_sums; do
+        [ "$rec_name" = "$1" ] && echo "$rec_sums" && return 0
+    done < "$RECORD"
+    return 1
+}
+
+# remember NAME [SOURCE]: NAME as it is now, made from SOURCE
+remember() {
+    sum=$(md5 "$theme_path/$1") || return 0
+    src=
+    [ -n "${2:-}" ] && src=$(md5 "$theme_path/$2")
+    {
+        if [ -f "$RECORD" ]; then
+            while read -r rec_name rec_sums; do
+                [ "$rec_name" = "$1" ] || echo "$rec_name $rec_sums"
+            done < "$RECORD"
+        fi
+        echo "$1 $sum${src:+ $src}"
+    } > "$RECORD.tmp" && mv -f "$RECORD.tmp" "$RECORD" || rm -f "$RECORD.tmp"
+}
+
+# replaced NAME: the file is there and is not what this script wrote last
+replaced() {
+    [ -f "$theme_path/$1" ] || return 1
+    want=$(recorded "$1") || return 1
+    set -- "$theme_path/$1" $want
+    [ "$(md5 "$1")" != "${2:-}" ]
+}
+
+# new_original NAME: a file the theme replaced becomes the .bak original
+new_original() {
+    replaced "$1" || return 0
+    cp "$theme_path/$1" "$theme_path/$1.bak.tmp" &&
+        mv -f "$theme_path/$1.bak.tmp" "$theme_path/$1.bak" || {
+        rm -f "$theme_path/$1.bak.tmp"
+        return 1
+    }
+}
+
 restore_one() {
     file="$theme_path/$1"
     [ -f "$file.bak" ] || return 0
-    cp "$file.bak" "$file"
+    new_original "$1" || return 1
+    cp "$file.bak" "$file" || return 1
+    remember "$1"
 }
 
 if [ "$mode" = small ]; then
@@ -94,15 +154,18 @@ is_wide_icon() {
 }
 
 resize_icon() {
+    name=$1
     file="$theme_path/$1"
     backup="$file.bak"
     if [ ! -f "$backup" ]; then
         [ -f "$file" ] || return 0
         cp "$file" "$backup" || return 1
+    else
+        new_original "$name" || return 1
     fi
 
     if [ "$1" = "skin/icon-game.png" ] && is_wide_icon "$backup"; then
-        cp "$backup" "$file"
+        cp "$backup" "$file" && remember "$name"
         return
     fi
 
@@ -112,13 +175,13 @@ resize_icon() {
     height=$2
     if [ "$height" -le "$max_height" ]; then
         # Already fits: never upscale.
-        cp "$backup" "$file"
+        cp "$backup" "$file" && remember "$name"
         return
     fi
 
     tmp="$file.tmp.$$"
     if scale "$backup" "$tmp" "$width" "$max_height" > /dev/null 2>&1 && [ -s "$tmp" ]; then
-        mv -f "$tmp" "$file"
+        mv -f "$tmp" "$file" && remember "$name"
     else
         rm -f "$tmp"
         return 1
@@ -128,19 +191,32 @@ resize_icon() {
 resize_row_background() {
     source="$theme_path/skin/bg-list-s.png"
     target="$theme_path/skin/bg-list-s_${row_count}.png"
+    name="skin/bg-list-s_${row_count}.png"
     [ -f "$source" ] || return 0
-    [ -f "$target" ] && return 0
+    if [ -f "$target" ]; then
+        # The theme's own, or one made before the record: kept.
+        made=$(recorded "$name") || return 0
+        set -- $made
+        # Replaced since it was made: no longer this script's.
+        [ "$(md5 "$target")" = "$1" ] || return 0
+        # Made from this bg-list-s.png already.
+        [ "$(md5 "$source")" = "${2:-}" ] && return 0
+    fi
 
     size=$(png_size "$source") || return 1
     set -- $size
     width=$1
-    # Fits the row already: Open MainUI uses bg-list-s.png as it is.
-    [ "$2" -gt "$max_height" ] || return 0
+    # Fits the row already: Open MainUI uses bg-list-s.png as it is (one
+    # made here from an earlier bg-list-s.png would be used instead).
+    if [ "$2" -le "$max_height" ]; then
+        [ -f "$target" ] && rm -f "$target"
+        return 0
+    fi
 
     # Same width, row height: stretched, as the row is.
     tmp="$target.tmp.$$"
     if scale "$source" "$tmp" "$width" "$max_height" stretch > /dev/null 2>&1 && [ -s "$tmp" ]; then
-        mv -f "$tmp" "$target"
+        mv -f "$tmp" "$target" && remember "$name" skin/bg-list-s.png
     else
         rm -f "$tmp"
         return 1

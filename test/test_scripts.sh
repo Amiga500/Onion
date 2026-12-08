@@ -5316,6 +5316,63 @@ else
 fi
 end
 
+# ---- rescale_theme_list_icons.sh: a theme file an update replaced ----
+
+begin rescale_takes_new_theme_files
+# robcodedev, 4.6.0 beta 5: the .bak made the first time stayed the
+# original, so an update's new folder icon was replaced at once by the old
+# one, and bg-list-s_N.png was never made again from a new bg-list-s.png.
+RESCALE="$ROOT/static/build/.tmp_update/script/rescale_theme_list_icons.sh"
+theme="$TMP/theme"
+mkdir -p "$theme/skin"
+# PNG header with the size, then a tag: tells the pictures apart
+tagpng() { # file width height tag
+    python3 -c "import struct,sys; open(sys.argv[1],'wb').write(b'\x89PNG\r\n\x1a\n'+struct.pack('>I',13)+b'IHDR'+struct.pack('>II',int(sys.argv[2]),int(sys.argv[3]))+bytes(5)+sys.argv[4].encode())" "$@"
+}
+# pngScale stand-in: the size asked, then the source's tag
+cat > "$TMP/pngScale" << 'EOF'
+#!/bin/sh
+python3 -c "import struct,sys; d=open(sys.argv[1],'rb').read(); open(sys.argv[2],'wb').write(d[:16]+struct.pack('>II',int(sys.argv[3]),int(sys.argv[4]))+d[24:])" "$1" "$2" "$3" "$4"
+EOF
+chmod +x "$TMP/pngScale"
+tag() { tail -c +30 "$1"; }
+rs() { CONSOLE_PICTURES="$TMP/none" PNGRESIZE="$TMP/none" PNGSCALE="$TMP/pngScale" sh "$RESCALE" "$theme" "$@" > /dev/null 2>&1; }
+tagpng "$theme/skin/icon-folder.png" 60 60 oldfolder
+tagpng "$theme/skin/icon-game.png" 60 60 game
+tagpng "$theme/skin/bg-list-s.png" 640 60 oldbar
+rs 36 10
+check "10 rows: the folder icon made from the theme's" test "$(tag "$theme/skin/icon-folder.png")" = oldfolder
+check "and bg-list-s_10.png from its bar" test "$(tag "$theme/skin/bg-list-s_10.png")" = oldbar
+# an update: the theme's new pictures over the resized ones
+tagpng "$theme/skin/icon-folder.png" 60 60 newfolder
+tagpng "$theme/skin/bg-list-s.png" 640 60 newbar
+rs 36 10
+check "the update's folder icon is the new original" test "$(tag "$theme/skin/icon-folder.png.bak")" = newfolder
+check "the icon is made from it, 36 px tall" test "$(tag "$theme/skin/icon-folder.png") $(od -An -tu1 -j20 -N4 "$theme/skin/icon-folder.png" | tr -s ' ')" = "newfolder  0 0 0 36"
+check "an icon the update did not change keeps its original" test "$(tag "$theme/skin/icon-game.png.bak")" = game
+check "bg-list-s_10.png made again from the new bar" test "$(tag "$theme/skin/bg-list-s_10.png")" = newbar
+# back at 6 rows after another update: the new icon, not the .bak's
+tagpng "$theme/skin/icon-folder.png" 60 60 newerfolder
+rs 60 6
+check "6 rows: the update's icon stays" test "$(tag "$theme/skin/icon-folder.png") $(tag "$theme/skin/icon-folder.png.bak")" = "newerfolder newerfolder"
+# a theme's own bg-list-s_12.png (never written here) is kept
+tagpng "$theme/skin/bg-list-s_12.png" 640 30 themes12
+rs 30 12
+check "a theme's own bg-list-s_12.png kept" test "$(tag "$theme/skin/bg-list-s_12.png")" = themes12
+# one made here, then replaced by hand: kept too
+rs 36 10
+tagpng "$theme/skin/bg-list-s_10.png" 640 36 mine
+tagpng "$theme/skin/bg-list-s.png" 640 60 newestbar
+rs 36 10
+check "a bg-list-s_10.png replaced by hand is kept" test "$(tag "$theme/skin/bg-list-s_10.png")" = mine
+# files from before the record (older versions): left as they were
+rm "$theme/skin/.rescaled"
+tagpng "$theme/skin/icon-folder.png" 36 36 resizedbefore
+rs 36 10
+check "without a record the .bak stays the original" test "$(tag "$theme/skin/icon-folder.png.bak")" = newerfolder
+unset -f tagpng tag rs
+end
+
 # ---- Tweaks: a pending icon resize also runs when Tweaks exits ----
 
 begin tweaks_exit_runs_pending_icon_resize
