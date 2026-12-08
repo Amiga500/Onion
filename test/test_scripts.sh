@@ -11486,6 +11486,31 @@ check "no temporary file left" test -z "$(ls "$TMP" | grep 'console-view.json.tm
 unset -f m36
 end
 
+# Silky RedOnion's copies made before the resize kept a record
+# (robcodedev, 4.6.0 beta 5): the old folder icon came back from its .bak
+# at every update, and the old bg-list-s_10.png stayed.
+begin migration_00037_silky_redonion_resized_copies
+MIG="$ROOT/static/build/.tmp_update/script/migration/00037_silky_redonion_resized_copies.sh"
+check "only one migration 00037" test "$(ls "$ROOT/static/build/.tmp_update/script/migration/" | grep -c '^00037_')" -eq 1
+S="$TMP/silky/skin"
+mkdir -p "$S"
+echo newfolder > "$S/icon-folder.png"; echo oldfolder > "$S/icon-folder.png.bak"
+echo game > "$S/icon-game.png"; echo game > "$S/icon-game.png.bak"
+echo star > "$S/ic-favorite-mark.png"
+echo oldbar10 > "$S/bg-list-s_10.png"; echo oldbar12 > "$S/bg-list-s_12.png"
+echo bar > "$S/bg-list-s.png"
+SILKY_REDONION="$TMP/silky" sh "$MIG"; rc=$?
+check "exits 0" test "$rc" -eq 0
+check "the folder icon's old .bak becomes the icon just installed" test "$(cat "$S/icon-folder.png.bak")" = newfolder
+check "a .bak already right stays" test "$(cat "$S/icon-game.png.bak")" = game
+check "no .bak made where there was none" test ! -e "$S/ic-favorite-mark.png.bak"
+check "the old row bars go" sh -c "! ls '$S'/bg-list-s_*.png > /dev/null 2>&1"
+check "the theme's bg-list-s.png stays" test "$(cat "$S/bg-list-s.png")" = bar
+check "no .tmp left" sh -c "! ls '$S'/*.tmp > /dev/null 2>&1"
+SILKY_REDONION="$TMP/none" sh "$MIG"; rc=$?
+check "no Silky RedOnion: nothing, exit 0" test "$rc" -eq 0
+end
+
 begin migration_edge_bar_by_default
 MIG33="$ROOT/static/build/.tmp_update/script/migration/00033_edge_bar_default.sh"
 check "the migration is there" test -f "$MIG33"
