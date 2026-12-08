@@ -2689,11 +2689,10 @@ static void fatcheck_result_screen(Canvas *c) {
     label(c,35,line3?172:181,line2,1,WHITE);
     if (line3) label(c,35,190,line3,1,WHITE);
     rect(c,34,209,571,1,CUI_TRACK);
-    label(c,35,218,"A: SAVE REPORT  UP/DOWN: SCROLL  B: BACK",1,TEAL);
     for(i=0;i<8;i++) {
         int line=i+fat_ui_scroll;
         if (line>=fat_ui_count) break;
-        label(c,35,243+i*18,fat_ui_lines[line],1,WHITE);
+        label(c,35,218+i*18,fat_ui_lines[line],1,WHITE);
     }
     if (fatcheck.output_truncated)
         label(c,35,386,"OUTPUT CAP REACHED - SOME LINES OMITTED",1,AMBER);

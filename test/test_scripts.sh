@@ -7857,6 +7857,15 @@ check "AudioTune" grep -q 'if (page!=PAGE_HOME) {' "$ROOT/src/audiotune/audiotun
 check "SD Card Doctor" grep -q 'if (page!=PAGE_MAIN) {' "$ROOT/src/sdcarddoctor/sdcarddoctor.c"
 end
 
+# The FAT check report says its keys once, in the help line under the panel
+# as on every page, not again inside the panel (Andy)
+begin fat_report_hint_once
+SDD="$ROOT/src/sdcarddoctor/sdcarddoctor.c"
+check "the keys once" test "$(grep -c '"A: SAVE REPORT  UP/DOWN: SCROLL  B: BACK"' "$SDD")" = 1
+check "in the help line" grep -q 'footer(c,"A: SAVE REPORT  UP/DOWN: SCROLL  B: BACK");return;' "$SDD"
+check "fsck's lines right under the panel's rule" grep -q 'label(c,35,218+i\*18,fat_ui_lines\[line\],1,WHITE);' "$SDD"
+end
+
 # AudioTune's version "v0.2.9", as SD Card Doctor, Button Lab, DisplayCal
 begin audiotune_version_lower_v
 check "v, not V" grep -q '^#define VERSION "v[0-9]' "$ROOT/src/audiotune/audiotune.c"
