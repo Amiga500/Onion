@@ -19,6 +19,8 @@ BIOS_DIR=$SD/BIOS
 # by tabs. "\n" in the note is a line break.
 ROWS=${BIOS_CHECK_ROWS:-/tmp/bios_check.rows}
 WORK=/tmp/bios_check.$$
+# Given to awk as it is (-F "$TAB"): the firmware's BusyBox 1.20.2 awk takes
+# -F '\t' as the letter t
 TAB=$(printf '\t')
 
 # What a core's .info cannot say, because the core runs several machines:
@@ -357,7 +359,7 @@ EOF
             finding "$_cc_kind" "$_cc_group" "$_cc_where"
             continue
         fi
-        _cc_sums=$(CS_PATH=$_cc_path awk -F '\t' '$1 == ENVIRON["CS_PATH"] { print $2 }' "$WORK/sums")
+        _cc_sums=$(CS_PATH=$_cc_path awk -F "$TAB" '$1 == ENVIRON["CS_PATH"] { print $2 }' "$WORK/sums")
         _cc_kind=ok
         other_copy "$_cc_found" "$_cc_sums" && _cc_kind=different
         finding "$_cc_kind" "$_cc_path" "$_cc_where"
@@ -371,7 +373,7 @@ EOF
 # fits Tweaks' own (STR_MAX). The sum of it all ("2 missing, 1 optional")
 # goes in $WORK/summary.
 write_rows() {
-    BC_SUMMARY=$WORK/summary awk -F '\t' '
+    BC_SUMMARY=$WORK/summary awk -F "$TAB" '
         function where(folder) {
             return (folder == "BIOS" ? "the BIOS folder" : folder) " on the SD card."
         }
@@ -509,7 +511,7 @@ write_report() {
     echo "BIOS check"
     cat "$WORK/summary"
     echo "The files go in the BIOS folder of the SD card, unless a line names another."
-    awk -F '\t' '
+    awk -F "$TAB" '
         {
             console = $2 " (" $3 ")"
             if (console != last) {
@@ -529,7 +531,7 @@ write_report() {
     [ -s "$WORK/skipped" ] || return 0
     echo
     echo "Not checked:"
-    awk -F '\t' '
+    awk -F "$TAB" '
         $1 == "core" { print "  " $2 ": its own emulator, not a RetroArch core" }
         $1 == "list" { print "  " $2 ": the core has no list of BIOS files" }
         $1 == "games" { empty = (empty == "" ? "" : empty ", ") $2 }

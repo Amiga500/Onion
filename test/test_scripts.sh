@@ -10144,7 +10144,7 @@ bios_info() { # sd core display-name [path required|optional md5]...
 
 # The row with LABEL (the second field) in the rows written for Tweaks.
 bios_row() { # label
-    BR_LABEL=$1 awk -F '\t' '$2 == ENVIRON["BR_LABEL"]' "$TMP/rows" 2> /dev/null
+    BR_LABEL=$1 awk -F "$BC_TAB" '$2 == ENVIRON["BR_LABEL"]' "$TMP/rows" 2> /dev/null
 }
 
 bios_note_has() { # label, a text in its note
@@ -10545,6 +10545,16 @@ check "and it says so" test "$(cat "$TMP/out")" = "No BIOS file is missing"
 check "nothing is left in /tmp" test -z "$(ls -d /tmp/bios_check.[0-9]* 2> /dev/null)"
 end
 
+begin bios_check_reads_its_lists_with_the_consoles_awk
+# BusyBox 1.20.2's awk (the firmware's) takes -F '\t' as the letter "t", not
+# as a tab: the findings were split at every t ("op", "ional"), none was
+# counted and the check said "No BIOS file is missing" on any card.
+found=$(grep -nE "[-]F *['\"]?\\\\t" "$BIOS_CHECK" | grep -vE '^[0-9]+:[[:space:]]*#' | cut -d : -f 1 | tr '\n' ' ')
+check "awk is given the tab as an escape in line: ${found:-none}" test -z "$found"
+# The form used instead, as the console's awk runs it
+check "a tab itself splits at the tab only" test "$(printf 'optional\tnes.pal\n' | awk -F "$BC_TAB" '{ print $1 "+" $2 }')" = "optional+nes.pal"
+end
+
 begin bios_check_rules_are_about_packaged_consoles
 bios_load "$TMP/sd"
 # Rom folder and core of every console in the packages
@@ -10566,7 +10576,7 @@ if [ -s "$TMP/packaged" ]; then
     _bad=$(awk '$3 == "free" { print $2 " " $4 }' "$TMP/rules" | while read -r _core _files; do
         core_firmware "$ROOT/static/build/RetroArch/.retroarch/cores/${_core}_libretro.info" > "$TMP/firmware"
         for _file in $(echo "$_files" | tr '|' ' '); do
-            BR_FILE=$_file awk -F '\t' '$1 == ENVIRON["BR_FILE"] && $2 == 1 { found = 1 } END { exit !found }' "$TMP/firmware" || echo "$_core:$_file"
+            BR_FILE=$_file awk -F "$BC_TAB" '$1 == ENVIRON["BR_FILE"] && $2 == 1 { found = 1 } END { exit !found }' "$TMP/firmware" || echo "$_core:$_file"
         done
     done)
     check "a freed file is one its core requires ($_bad)" test -z "$_bad"
