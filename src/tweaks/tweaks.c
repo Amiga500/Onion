@@ -184,6 +184,20 @@ static void tweaks_putRow(SDL_Rect *row)
     tweaks_unlockBoth();
 }
 
+// Game lists: "Resizing icons..." while a row change makes the icons again
+// (game_lists.h), over the menu being left.
+static void tweaks_rescaleBusy(bool shown)
+{
+    if (shown) {
+        theme_clearDialogProgress();
+        _toolDialog("Game lists", "Resizing icons...", false);
+        return;
+    }
+    SDL_FreeSurface(_tool_bg_cache);
+    _tool_bg_cache = NULL;
+    all_changed = true;
+}
+
 int main(int argc, char *argv[])
 {
     log_setName("tweaks");
@@ -227,6 +241,7 @@ int main(int argc, char *argv[])
     int footer_info_shown = -1; // the SELECT hint as last drawn (-1: never)
 
     menu_main();
+    gamelists_busy = tweaks_rescaleBusy;
 
     uint32_t acc_ticks = 0, last_ticks = SDL_GetTicks(),
              time_step = 1000 / FRAMES_PER_SECOND;
@@ -510,7 +525,8 @@ int main(int argc, char *argv[])
 
     // Rows changed and Tweaks closed with MENU, without going back from
     // Game lists with B: resize the theme's list icons now. Does nothing
-    // when no resize is pending.
+    // when no resize is pending. No message: the screen is cleared already.
+    gamelists_busy = NULL;
     gamelists_on_menu_exit();
 
     settings_save();

@@ -11,6 +11,7 @@
 
 #include <sys/types.h>
 #include <sys/wait.h>
+#include <time.h>
 
 #include "components/list.h"
 #include "system/romscreen_cover.h"
@@ -23,10 +24,28 @@
 #ifndef GAMELISTS_ROMWINIDX_PATH
 #define GAMELISTS_ROMWINIDX_PATH "/appconfigs/romwinidx.json"
 #endif
+#ifndef GAMELISTS_THEME_RESCALE_SCRIPT
 #define GAMELISTS_THEME_RESCALE_SCRIPT "/mnt/SDCARD/.tmp_update/script/rescale_theme_list_icons.sh"
+#endif
+// "Resizing icons..." only when the script runs longer than this: with the
+// icons at the size already it ends in about 50 ms, and a message shown that
+// briefly looked like a glitch.
+#define GAMELISTS_BUSY_AFTER_MS 150
 #define GAMELISTS_PREF_RESCALE_ICONS "gameLists/rescaleThemeListIcons"
 
 static bool gamelists_rescale_pending = false;
+
+// Set by tweaks.c: shows "Resizing icons..." (true) while the icons are made
+// again after a row change, about 1.5 s on a Mini Plus with nothing on the
+// screen before, and takes it away (false). NULL: nothing shown.
+static void (*gamelists_busy)(bool shown) = NULL;
+
+static long gamelists_now_ms(void)
+{
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return ts.tv_sec * 1000L + ts.tv_nsec / 1000000L;
+}
 
 static int gamelists_value_rescale_icons(void)
 {
@@ -63,10 +82,28 @@ static bool gamelists_run_theme_rescale(int rows, bool small_only)
     }
 
     int status = 0;
-    while (waitpid(pid, &status, 0) < 0) {
-        if (errno != EINTR)
+    long started = gamelists_now_ms();
+    bool shown = false;
+    for (;;) {
+        pid_t done = waitpid(pid, &status, gamelists_busy != NULL && !shown ? WNOHANG : 0);
+        if (done == pid)
+            break;
+        if (done < 0) {
+            if (errno == EINTR)
+                continue;
+            if (shown)
+                gamelists_busy(false);
             return false;
+        }
+        if (gamelists_now_ms() - started >= GAMELISTS_BUSY_AFTER_MS) {
+            gamelists_busy(true);
+            shown = true;
+        }
+        else
+            usleep(10000);
     }
+    if (shown)
+        gamelists_busy(false);
     return WIFEXITED(status) && WEXITSTATUS(status) == 0;
 }
 

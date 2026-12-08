@@ -35,6 +35,7 @@
 #define MAINMENU_CONFIG_DIR TEST_DIR
 #define MAINMENU_SD_DIR TEST_DIR "/sd"
 #define CONSOLEVIEW_THUMBS_PARENT TEST_DIR "/app"
+#define GAMELISTS_THEME_RESCALE_SCRIPT TEST_DIR "/rescale.sh"
 
 #include "../src/tweaks/game_lists_core.h"
 
@@ -2035,8 +2036,67 @@ TEST(console_view_option_damaged_file_left_alone)
     ASSERT_STREQ(text, "{\"carousel\": 5}");
 }
 
+/* After a row change, B waits for the icons to be made again (about 1.5 s):
+ * "Resizing icons..." is shown over the menu while the script runs long,
+ * and not for a run that ends at once (icons at the size already). */
+static int busy_on, busy_off;
+static void busy_hook(bool shown)
+{
+    if (shown)
+        busy_on++;
+    else
+        busy_off++;
+}
+
+static void write_rescale_script(const char *body)
+{
+    mkdir(TEST_DIR, 0755);
+    FILE *f = fopen(TEST_DIR "/rescale.sh", "w");
+    fprintf(f, "%s\n", body);
+    fclose(f);
+}
+
+TEST(rescale_long_shows_the_busy_message) {
+    write_rescale_script("sleep 0.4");
+    snprintf(settings.theme, sizeof(settings.theme), "%s", "/mnt/SDCARD/Themes/Test");
+    gamelists_busy = busy_hook;
+    busy_on = busy_off = 0;
+    gamelists_rescale_pending = true;
+    gamelists_on_menu_exit();
+    ASSERT_EQ(busy_on, 1);
+    ASSERT_EQ(busy_off, 1);
+    ASSERT_FALSE(gamelists_rescale_pending);
+}
+
+TEST(rescale_quick_shows_nothing) {
+    write_rescale_script("exit 0");
+    gamelists_busy = busy_hook;
+    busy_on = busy_off = 0;
+    gamelists_rescale_pending = true;
+    gamelists_on_menu_exit();
+    ASSERT_EQ(busy_on, 0);
+    ASSERT_EQ(busy_off, 0);
+    ASSERT_FALSE(gamelists_rescale_pending);
+}
+
+TEST(rescale_failed_takes_the_message_away) {
+    write_rescale_script("sleep 0.4; exit 1");
+    gamelists_busy = busy_hook;
+    busy_on = busy_off = 0;
+    gamelists_rescale_pending = true;
+    gamelists_on_menu_exit();
+    ASSERT_EQ(busy_on, 1);
+    ASSERT_EQ(busy_off, 1);
+    ASSERT_TRUE(gamelists_rescale_pending); /* tried again on the next exit */
+    gamelists_busy = NULL;
+    gamelists_rescale_pending = false;
+}
+
 int main(void)
 {
+    RUN_TEST(rescale_long_shows_the_busy_message);
+    RUN_TEST(rescale_quick_shows_nothing);
+    RUN_TEST(rescale_failed_takes_the_message_away);
     RUN_TEST(scroll_off_keeps_the_file);
     RUN_TEST(scroll_off_reads_back_as_off_with_its_speed);
     RUN_TEST(scroll_on_again_keeps_the_speed);
