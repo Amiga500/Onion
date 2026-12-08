@@ -37,6 +37,11 @@ small_recover() {
         mv "$dest/small.old" "$dest/small"
     fi
     rm -rf "$dest/small.tmp"
+    # an old set whose deletion a power cut stopped
+    for trash in "$dest"/small.trash.*; do
+        [ -d "$trash" ] && rm -rf "$trash"
+    done
+    return 0
 }
 
 # PNG IHDR width (offset 16, big-endian), or nothing.

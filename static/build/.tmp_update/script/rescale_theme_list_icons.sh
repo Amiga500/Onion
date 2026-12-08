@@ -233,6 +233,11 @@ small_set() {
     have=$(png_size "$dir/small/$ref") || have=
     [ "$have" = "$size $size" ] && return 0
     [ -x "$PNGRESIZE" ] || [ -x "$PNGSCALE" ] || return 1
+    # an old set whose deletion a power cut stopped (a theme's set is not
+    # looked at boot); not one a run still going is deleting
+    for trash in "$dir"/small.trash.*; do
+        [ -d "$trash" ] && ! kill -0 "${trash##*.}" 2> /dev/null && rm -rf "$trash" > /dev/null 2>&1 &
+    done
 
     rm -rf "$dir/small.tmp"
     mkdir "$dir/small.tmp" || return 1
@@ -263,7 +268,13 @@ small_set() {
         mv "$dir/small" "$dir/small.old" || return 1
     fi
     mv "$dir/small.tmp" "$dir/small" || return 1
-    rm -rf "$dir/small.old"
+    # The new set is in place: deleting the old one (about 0.4 s for 119 on
+    # the SD card) is left out of the wait Tweaks shows after a row change.
+    # A name of its own, so a second change does not meet a deletion still
+    # running; one left by a power cut goes at boot (console_pictures.sh).
+    mv "$dir/small.old" "$dir/small.trash.$$" 2> /dev/null || rm -rf "$dir/small.old"
+    [ -d "$dir/small.trash.$$" ] && rm -rf "$dir/small.trash.$$" > /dev/null 2>&1 &
+    return 0
 }
 
 status=0

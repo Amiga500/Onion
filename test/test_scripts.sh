@@ -11842,6 +11842,25 @@ check "all the masters in one pngresize run" test "$(cat "$TMP/calls" 2> /dev/nu
 check "one for every master" test "$(ls "$D/small-src" | wc -l)" -le "$(ls "$D/small" | wc -l)"
 check "a small icon without a master is kept" test "$(cat "$D/small/zzmine.png")" = mine
 check "no small.tmp or small.old left" sh -c "[ ! -e '$D/small.tmp' ] && [ ! -e '$D/small.old' ]"
+# the old set is deleted after the script ends: a slow rm is still going when it returns
+mkdir -p "$TMP/slowbin"
+printf '#!/bin/sh\ncase "$*" in *small.trash*) sleep 1 ;; esac\nexec /bin/rm "$@"\n' > "$TMP/slowbin/rm"
+chmod +x "$TMP/slowbin/rm"
+PATH="$TMP/slowbin:$PATH" sm "$theme" 36 10
+check "the old set's deletion does not hold up the script" sh -c "ls -d '$D'/small.trash.* > /dev/null 2>&1"
+check "the new set is in place meanwhile" test "$(pngw "$D/small/gba.png")" = "27x27"
+i=0
+while ls -d "$D"/small.trash.* > /dev/null 2>&1 && [ $i -lt 50 ]; do sleep 0.1; i=$((i + 1)); done
+check "and the old set goes" sh -c "! ls -d '$D'/small.trash.* > /dev/null 2>&1"
+# one a power cut left: at boot, and on the next run that makes a set (a theme's)
+mkdir -p "$D/small.trash.99999/x"
+CONSOLE_PICTURES_SRC="$RES" CONSOLE_PICTURES_DEST="$D" sh "$CP" renamed
+check "at boot an old set a power cut left goes" test ! -e "$D/small.trash.99999"
+mkdir -p "$D/small.trash.99999/x"
+sm "$theme" 30 12
+i=0
+while ls -d "$D"/small.trash.* > /dev/null 2>&1 && [ $i -lt 50 ]; do sleep 0.1; i=$((i + 1)); done
+check "the next run deletes it too" test ! -e "$D/small.trash.99999"
 FAKE_NODIR=1 sm "$theme" 40 9
 check "a pngresize without --stretch-dir: one by one, same result" test "$(pngw "$D/small/gba.png") $(pngw "$D/small/_default.png")" = "30x30 30x30"
 sm "$theme" 30 12
