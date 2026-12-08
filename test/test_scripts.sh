@@ -11772,6 +11772,28 @@ cp "$TMP/fc-old.png" "$D/small-src/fc.png"
 CONSOLE_PICTURES_SRC="$RES2" CONSOLE_PICTURES_DEST="$D" PNGRESIZE="$TMP/bin/pngresize" sh "$CP"
 check "the same version again: masters left as they are" cmp -s "$TMP/fc-old.png" "$D/small-src/fc.png"
 rm -f "$D/small/zzhand.png"
+# an update on a device set to 10 rows (robcodedev): the shipped 6-row set
+# made again at the 10-row size; at 6 rows nothing is made
+UPD=$TMP/upd
+mkdir -p "$UPD/sd/.tmp_update/config" "$UPD/theme/skin"
+mkpng "$UPD/theme/skin/icon-folder.png" 60 60
+printf '{\n\t"theme":\t"%s/",\n\t"vol":\t15\n}\n' "$UPD/theme" > "$UPD/system.json"
+echo 10 > "$UPD/sd/.tmp_update/config/.romListRows"
+up() { CONSOLE_PICTURES_SRC="$RES" CONSOLE_PICTURES_DEST="$UPD/consoles" CONSOLE_PICTURES_SD="$UPD/sd" SYSTEM_JSON="$UPD/system.json" RESCALE="$RESCALE" PNGRESIZE="$TMP/bin/pngresize" sh "$CP"; }
+up
+check "10 rows: after the update the icons are at the 10-row size, 27x27" test "$(pngw "$UPD/consoles/small/gba.png") $(pngw "$UPD/consoles/small/_default.png")" = "27x27 27x27"
+rm -f "$TMP/resized"
+up
+check "the next update: right already, nothing made" test ! -f "$TMP/resized"
+rm -rf "$UPD/consoles"
+echo 6 > "$UPD/sd/.tmp_update/config/.romListRows"
+up
+check "6 rows: the shipped set, nothing made" sh -c "[ ! -f '$TMP/resized' ] && cmp -s '$RES/small/gba.png' '$UPD/consoles/small/gba.png'"
+rm -rf "$UPD/consoles"
+rm "$UPD/sd/.tmp_update/config/.romListRows"
+up
+check "no row count saved: 6 rows" test ! -f "$TMP/resized"
+unset -f up
 # an interrupted regeneration: small/ moved away, the new set not in place
 rm -rf "$D/small.old"; mv "$D/small" "$D/small.old"; mkdir "$D/small.tmp"
 CONSOLE_PICTURES_SRC="$RES" CONSOLE_PICTURES_DEST="$D" sh "$CP" renamed

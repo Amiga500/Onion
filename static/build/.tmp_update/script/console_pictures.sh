@@ -21,6 +21,9 @@ src=${CONSOLE_PICTURES_SRC:-/mnt/SDCARD/.tmp_update/res/consoles}
 dest=${CONSOLE_PICTURES_DEST:-/mnt/SDCARD/miyoo/app/consoles}
 sd=${CONSOLE_PICTURES_SD:-/mnt/SDCARD}
 PNGRESIZE=${PNGRESIZE:-/mnt/SDCARD/.tmp_update/bin/pngresize}
+SYSTEM_JSON=${SYSTEM_JSON:-/appconfigs/system.json}
+ROWS_FILE=${ROWS_FILE:-$sd/.tmp_update/config/.romListRows}
+RESCALE=${RESCALE:-$sd/.tmp_update/script/rescale_theme_list_icons.sh}
 
 # Small console icons, Open MainUI's console list (list.row_icon "console"):
 # small-src/ holds the 96x96 masters, small/ the icons drawn, at the folder
@@ -178,6 +181,35 @@ copy_renamed
 if [ -d "$dest/small-src" ] && { [ -n "$small_newer" ] || [ ! -f "$dest/small-src/.version" ]; }; then
     cp -f "$src/small-src/.version" "$dest/small-src/.version"
 fi
+
+# The small icons at the size the device needs (robcodedev): the shipped set
+# is for 6 rows, and an update on a device set to 10 rows kept it. The same
+# step as Tweaks and Themes, small icons only, for the active theme and the
+# row count; it makes nothing when the sizes are right already.
+small_for_device() {
+    json=$SYSTEM_JSON
+    [ -f "$json" ] || json=$sd/system.json
+    theme=
+    while IFS= read -r line || [ -n "$line" ]; do
+        case "$line" in
+            *\"theme\"*:*\"*\"*)
+                line=${line#*\"theme\"}
+                line=${line#*\"}
+                theme=${line%%\"*}
+                break
+                ;;
+        esac
+    done < "$json"
+    [ -n "$theme" ] && [ -d "$theme" ] || return 0
+    rows=$(cat "$ROWS_FILE" 2> /dev/null)
+    case "$rows" in '' | *[!0-9]*) rows=6 ;; esac
+    [ "$rows" -lt 6 ] && rows=6
+    [ "$rows" -gt 20 ] && rows=20
+    CONSOLE_PICTURES="$dest" THEME_OVERRIDES="$sd/Saves/CurrentProfile/theme" \
+        BUILTIN_THEME="$sd/miyoo/app" PNGRESIZE="$PNGRESIZE" PNGSCALE="$sd/.tmp_update/bin/pngScale" \
+        sh "$RESCALE" "$theme" $((360 / rows)) "$rows" small > /dev/null 2>&1
+}
+[ -f "$RESCALE" ] && { [ -f "$SYSTEM_JSON" ] || [ -f "$sd/system.json" ]; } && small_for_device
 
 [ -f "$src/LICENSE.txt" ] && cp -f "$src/LICENSE.txt" "$dest/LICENSE-console-icons.txt"
 exit 0
