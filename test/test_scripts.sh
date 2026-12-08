@@ -10095,6 +10095,486 @@ check "the style rebuilds the menu" sh -c 'sed -n "/^void action_setOsdStyle/,/^
 check "the note says so" grep -q 'screen, with Edge bar only. 0 px' "$TW/menus.h"
 end
 
+# ---- bios_check.sh: the BIOS files the consoles with games lack ----
+
+BIOS_CHECK="$ROOT/static/build/.tmp_update/script/bios_check.sh"
+BC_TAB=$(printf '\t')
+
+bios_load() { # SD folder: the script's functions, for a card in $TMP
+    BIOS_CHECK_SD=$1 BIOS_CHECK_NO_MAIN=1 BIOS_CHECK_ROWS=$TMP/rows
+    export BIOS_CHECK_SD BIOS_CHECK_NO_MAIN BIOS_CHECK_ROWS
+    . "$BIOS_CHECK"
+}
+
+# A console on the card, as Package Manager installs it: its folder (in Emu,
+# or "RApp/name"), label, core, rom folder and, when given, a game in it.
+bios_console() { # sd folder label core romfolder [game]
+    case "$2" in
+        */*) _bc_dir=$1/$2 ;;
+        *) _bc_dir=$1/Emu/$2 ;;
+    esac
+    mkdir -p "$_bc_dir" "$1/Roms/$5" "$1/RetroArch/.retroarch/cores" "$1/BIOS"
+    printf '{\n"label":"%s",\n"launch":"launch.sh",\n"rompath":"../../Roms/%s",\n"extlist":"gba|gb|bin|cue|chd|zip|7z"\n}\n' "$3" "$5" > "$_bc_dir/config.json"
+    printf '%s\n' '#!/bin/sh' 'progdir=`dirname "$0"`' 'cd /mnt/SDCARD/RetroArch/' \
+        "HOME=/mnt/SDCARD/RetroArch/ \$progdir/../../RetroArch/retroarch -v -L \$progdir/../../RetroArch/.retroarch/cores/$4_libretro.so \"\$1\"" > "$_bc_dir/launch.sh"
+    : > "$1/RetroArch/.retroarch/cores/$4_libretro.so"
+    [ -z "$6" ] || : > "$1/Roms/$5/$6"
+}
+
+# A core's .info on the card: its display name, then for each BIOS file its
+# path, "required" or "optional", and the md5 in the notes ("-": none).
+bios_info() { # sd core display-name [path required|optional md5]...
+    _bi_file=$1/RetroArch/.retroarch/cores/$2_libretro.info
+    mkdir -p "${_bi_file%/*}"
+    printf 'display_name = "%s"\n' "$3" > "$_bi_file"
+    shift 3
+    _bi_n=0
+    _bi_notes=
+    while [ $# -ge 3 ]; do
+        _bi_opt=true
+        [ "$2" = required ] && _bi_opt=false
+        printf 'firmware%s_desc = "%s"\nfirmware%s_path = "%s"\nfirmware%s_opt = "%s"\n' \
+            "$_bi_n" "$1" "$_bi_n" "$1" "$_bi_n" "$_bi_opt" >> "$_bi_file"
+        [ "$3" = - ] || _bi_notes="$_bi_notes(!) $1 (md5): $3|"
+        _bi_n=$((_bi_n + 1))
+        shift 3
+    done
+    printf 'firmware_count = %s\nnotes = "%s[i] A note."\n' "$_bi_n" "$_bi_notes" >> "$_bi_file"
+}
+
+# The row with LABEL (the second field) in the rows written for Tweaks.
+bios_row() { # label
+    BR_LABEL=$1 awk -F '\t' '$2 == ENVIRON["BR_LABEL"]' "$TMP/rows" 2> /dev/null
+}
+
+bios_note_has() { # label, a text in its note
+    case "$(bios_row "$1" | cut -f 4)" in
+        *"$2"*) return 0 ;;
+    esac
+    return 1
+}
+
+begin bios_check_names_a_required_file_that_is_missing
+bios_load "$TMP/sd"
+bios_console "$TMP/sd" INTELLIVISION IntelliVis freeintv INTELLIVISION game.bin
+bios_info "$TMP/sd" freeintv "Mattel - Intellivision (FreeIntv)" exec.bin required -
+bios_check > "$TMP/out" 2>&1
+_rc=$?
+check "it ends well" test "$_rc" -eq 0
+check "one row for the file, as missing" test "$(bios_row exec.bin | cut -f 1,3)" = "missing${BC_TAB}missing"
+check "its note names the console and the core" bios_note_has exec.bin "IntelliVis (FreeIntv)"
+check "and where the file goes" bios_note_has exec.bin "BIOS folder"
+check "nothing else is listed" test "$(wc -l < "$TMP/rows")" -eq 1
+end
+
+begin bios_check_passes_a_required_file_that_is_there
+bios_load "$TMP/sd"
+bios_console "$TMP/sd" INTELLIVISION IntelliVis freeintv INTELLIVISION game.bin
+bios_info "$TMP/sd" freeintv "Mattel - Intellivision (FreeIntv)" exec.bin required -
+: > "$TMP/sd/BIOS/exec.bin"
+bios_check > "$TMP/out" 2>&1
+check "no row for it" test -z "$(bios_row exec.bin)"
+check "one row says that nothing is missing" test "$(cut -f 1 "$TMP/rows" 2> /dev/null)" = ok
+end
+
+begin bios_check_leaves_out_a_console_without_games
+bios_load "$TMP/sd"
+bios_console "$TMP/sd" INTELLIVISION IntelliVis freeintv INTELLIVISION
+bios_info "$TMP/sd" freeintv "Mattel - Intellivision (FreeIntv)" exec.bin required -
+mkdir -p "$TMP/sd/Roms/INTELLIVISION/Imgs"
+: > "$TMP/sd/Roms/INTELLIVISION/Imgs/game.png"
+: > "$TMP/sd/Roms/INTELLIVISION/miyoogamelist.xml"
+bios_check > "$TMP/out" 2>&1
+check "box art and the game list are not games: nothing asked for" test "$(cut -f 1 "$TMP/rows" 2> /dev/null)" = ok
+mkdir -p "$TMP/sd/Roms/INTELLIVISION/Hacks"
+: > "$TMP/sd/Roms/INTELLIVISION/Hacks/game.bin"
+bios_check > "$TMP/out" 2>&1
+check "a game in a subfolder counts" test -n "$(bios_row exec.bin)"
+# A console that does not list its extensions
+rm -rf "$TMP/sd/Roms/INTELLIVISION/Hacks"
+printf '{\n"label":"IntelliVis",\n"rompath":"../../Roms/INTELLIVISION"\n}\n' > "$TMP/sd/Emu/INTELLIVISION/config.json"
+: > "$TMP/sd/Roms/INTELLIVISION/INTELLIVISION_cache6.db"
+bios_check > "$TMP/out" 2>&1
+check "no extension list: the game list, its cache and box art are still not games" test "$(cut -f 1 "$TMP/rows" 2> /dev/null)" = ok
+: > "$TMP/sd/Roms/INTELLIVISION/game.int"
+bios_check > "$TMP/out" 2>&1
+check "any other file is" test -n "$(bios_row exec.bin)"
+end
+
+begin bios_check_reads_the_core_as_the_game_list_options_do
+bios_load "$TMP/sd"
+# The GBA launcher names its core in a variable
+bios_console "$TMP/sd" GBA GBA gpsp GBA game.gba
+printf '%s\n' '#!/bin/sh' 'default_core=gpsp' 'if [ -f "$mgba_state" ]; then' '    default_core=mgba' 'fi' \
+    'HOME=/mnt/SDCARD/RetroArch/ ./retroarch -v -L ".retroarch/cores/${default_core}_libretro.so" "$1"' > "$TMP/sd/Emu/GBA/launch.sh"
+bios_info "$TMP/sd" gpsp "Nintendo - Game Boy Advance (gpSP)" gba_bios.bin required -
+bios_info "$TMP/sd" mgba "Nintendo - Game Boy Advance (mGBA)" gba_bios.bin optional -
+bios_check > "$TMP/out" 2>&1
+check "default_core= names the core" bios_note_has gba_bios.bin "GBA (gpSP)"
+# Game core > All games: mGBA for the whole console
+mkdir -p "$TMP/sd/.tmp_update/config/system_cores"
+echo mgba_libretro > "$TMP/sd/.tmp_update/config/system_cores/Emu-GBA"
+bios_check > "$TMP/out" 2>&1
+check "a core chosen for the console that is not installed: the launcher's" bios_note_has gba_bios.bin "GBA (gpSP)"
+: > "$TMP/sd/RetroArch/.retroarch/cores/mgba_libretro.so"
+bios_check > "$TMP/out" 2>&1
+check "installed: its list is the one read (optional for mGBA)" test "$(cut -f 1,2 "$TMP/rows")" = "optional${BC_TAB}GBA (mGBA)"
+end
+
+begin bios_check_skips_what_it_cannot_judge
+bios_load "$TMP/sd"
+# An emulator of its own (DraStic): no core, so no list
+bios_console "$TMP/sd" NDS NDS drastic NDS game.zip
+printf '%s\n' '#!/bin/sh' 'cd "$progdir"' './drastic "$1"' > "$TMP/sd/Emu/NDS/launch.sh"
+# A core without an .info
+bios_console "$TMP/sd" SATURN Saturn yabadabadoo SATURN game.chd
+# A folder that is not a console
+mkdir -p "$TMP/sd/Emu/notes"
+bios_check > "$TMP/out" 2>&1
+_rc=$?
+check "it ends well" test "$_rc" -eq 0
+check "and asks for nothing" test "$(cut -f 1 "$TMP/rows" 2> /dev/null)" = ok
+end
+
+begin bios_check_reads_any_console_folder_and_config
+bios_load "$TMP/sd"
+bios_console "$TMP/sd" "RApp/gpSP two" x gpsp GBA game.gba
+printf '{ "label": "GBA two", "launch": "launch.sh", "rompath": "../../Roms/GBA", "extlist": "gba|zip" }\n' > "$TMP/sd/RApp/gpSP two/config.json"
+bios_info "$TMP/sd" gpsp "Nintendo - Game Boy Advance (gpSP)" gba_bios.bin required -
+bios_check > "$TMP/out" 2>&1
+check "a console in RApp, a space in its folder, config.json on one line" bios_note_has gba_bios.bin "GBA two (gpSP)"
+end
+
+begin bios_check_optional_files_one_row_for_the_console
+bios_load "$TMP/sd"
+bios_console "$TMP/sd" GB GB gambatte GB game.gb
+bios_info "$TMP/sd" gambatte "Nintendo - Game Boy / Color (Gambatte)" gb_bios.bin optional - gbc_bios.bin optional -
+bios_check > "$TMP/out" 2>&1
+check "one row, for the console" test "$(cut -f 1,2,3 "$TMP/rows")" = "optional${BC_TAB}GB (Gambatte)${BC_TAB}2 optional"
+check "its note lists the files" bios_note_has "GB (Gambatte)" "gb_bios.bin, gbc_bios.bin"
+: > "$TMP/sd/BIOS/gb_bios.bin"
+bios_check > "$TMP/out" 2>&1
+check "one of them copied: one left" test "$(bios_row "GB (Gambatte)" | cut -f 3)" = "1 optional"
+: > "$TMP/sd/BIOS/gbc_bios.bin"
+bios_check > "$TMP/out" 2>&1
+check "both: nothing to say" test "$(cut -f 1 "$TMP/rows")" = ok
+# A second console on the same core
+bios_console "$TMP/sd" GBC GBC gambatte GBC game.gb
+rm "$TMP/sd/BIOS/gb_bios.bin"
+bios_check > "$TMP/out" 2>&1
+check "two consoles on one core, the same file: one row for both" test "$(cut -f 2,3 "$TMP/rows")" = "GB, GBC (Gambatte)${BC_TAB}1 optional"
+end
+
+begin bios_check_note_fits_the_note_of_tweaks
+bios_load "$TMP/sd"
+bios_console "$TMP/sd" ARCADE Arcade fbneo ARCADE game.zip
+set --
+for _i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21; do
+    set -- "$@" "fbneo/a_long_bios_name_$_i.zip" optional -
+done
+bios_info "$TMP/sd" fbneo "Arcade (FinalBurn Neo)" "$@"
+bios_check > "$TMP/out" 2>&1
+check "all are counted" test "$(bios_row "Arcade (FinalBurn Neo)" | cut -f 3)" = "21 optional"
+# STR_MAX (256) with its end: 255 characters, each "\n" being one
+_note=$(bios_row "Arcade (FinalBurn Neo)" | cut -f 4 | sed 's/\\n/#/g')
+check "the note is cut to fit" test "${#_note}" -le 255
+check "and says so" bios_note_has "Arcade (FinalBurn Neo)" "..."
+end
+
+begin bios_check_tells_a_different_copy
+bios_load "$TMP/sd"
+bios_console "$TMP/sd" GBA GBA gpsp GBA game.gba
+printf 'the right dump' > "$TMP/right"
+printf 'another dump' > "$TMP/other"
+_md5=$(md5sum "$TMP/right" | cut -d ' ' -f 1)
+bios_info "$TMP/sd" gpsp "Nintendo - Game Boy Advance (gpSP)" gba_bios.bin required "$_md5"
+cp "$TMP/other" "$TMP/sd/BIOS/gba_bios.bin"
+bios_check > "$TMP/out" 2>&1
+check "not the copy in the core's notes" test "$(bios_row gba_bios.bin | cut -f 1,3)" = "different${BC_TAB}different copy"
+check "its note says that it may work" bios_note_has gba_bios.bin "may still work"
+cp "$TMP/right" "$TMP/sd/BIOS/gba_bios.bin"
+bios_check > "$TMP/out" 2>&1
+check "the copy the core expects: no row" test "$(cut -f 1 "$TMP/rows")" = ok
+# Two sums for one file, the right one in capitals
+printf 'display_name = "Nintendo - Game Boy Advance (gpSP)"\nfirmware_count = 1\nfirmware0_path = "gba_bios.bin"\nfirmware0_opt = "false"\nnotes = "(!) gba_bios.bin (md5): 00000000000000000000000000000000|(!) gba_bios.bin (md5): %s"\n' \
+    "$(printf '%s' "$_md5" | tr a-f A-F)" > "$TMP/sd/RetroArch/.retroarch/cores/gpsp_libretro.info"
+bios_check > "$TMP/out" 2>&1
+check "one of two sums in the notes, in capitals: no row" test "$(cut -f 1 "$TMP/rows")" = ok
+cp "$TMP/other" "$TMP/sd/BIOS/gba_bios.bin"
+bios_check > "$TMP/out" 2>&1
+check "neither of the two: a different copy" test "$(bios_row gba_bios.bin | cut -f 1)" = different
+end
+
+begin bios_check_says_where_a_file_goes
+bios_load "$TMP/sd"
+bios_console "$TMP/sd" X68000 X68000 px68k X68000 game.zip
+bios_info "$TMP/sd" px68k "Sharp - X68000 (PX68k)" keropi/iplrom.dat required -
+bios_check > "$TMP/out" 2>&1
+check "a file in a folder of BIOS: the label is its name" test "$(bios_row iplrom.dat | cut -f 1)" = missing
+check "and the note names the folder" bios_note_has iplrom.dat "BIOS/keropi"
+mkdir -p "$TMP/sd/BIOS/keropi"
+: > "$TMP/sd/BIOS/keropi/iplrom.dat"
+bios_check > "$TMP/out" 2>&1
+check "found there" test "$(cut -f 1 "$TMP/rows")" = ok
+end
+
+begin bios_check_one_row_for_a_file_two_consoles_need
+bios_load "$TMP/sd"
+bios_console "$TMP/sd" LYNX Lynx handy LYNX game.zip
+bios_console "$TMP/sd" "RApp/mednafen_lynx" "Beetle Lynx" mednafen_lynx LYNX game.zip
+bios_info "$TMP/sd" handy "Atari - Lynx (Handy)" lynxboot.img required -
+bios_info "$TMP/sd" mednafen_lynx "Atari - Lynx (Beetle Lynx)" lynxboot.img required -
+bios_check > "$TMP/out" 2>&1
+check "one row" test "$(wc -l < "$TMP/rows")" -eq 1
+check "naming both" bios_note_has lynxboot.img "Lynx (Handy), Beetle Lynx (Beetle Lynx)"
+end
+
+begin bios_check_lists_what_matters_first
+bios_load "$TMP/sd"
+bios_console "$TMP/sd" AAA Aaa one AAA game.zip
+bios_console "$TMP/sd" BBB Bbb two BBB game.zip
+bios_console "$TMP/sd" CCC Ccc three CCC game.zip
+printf 'x' > "$TMP/x"
+bios_info "$TMP/sd" one "One (One)" one.bin optional -
+bios_info "$TMP/sd" two "Two (Two)" two.bin required 00000000000000000000000000000000
+bios_info "$TMP/sd" three "Three (Three)" three.bin required -
+cp "$TMP/x" "$TMP/sd/BIOS/two.bin"
+bios_check > "$TMP/out" 2>&1
+check "missing, then a different copy, then the optional ones" test "$(cut -f 1 "$TMP/rows" | tr '\n' ' ')" = "missing different optional "
+end
+
+begin bios_check_console_needs_a_file_its_core_calls_optional
+bios_load "$TMP/sd"
+# FCEUmm: the disk system's BIOS is optional for the NES, a disk needs it
+bios_console "$TMP/sd" FC NES fceumm FC game.zip
+bios_console "$TMP/sd" FDS FDS fceumm FDS game.zip
+bios_info "$TMP/sd" fceumm "Nintendo - NES / Famicom (FCEUmm)" disksys.rom optional - nes.pal optional -
+bios_check > "$TMP/out" 2>&1
+check "missing" test "$(bios_row disksys.rom | cut -f 1)" = missing
+check "for the disk system alone" bios_note_has disksys.rom 'Needed by: FDS (FCEUmm)\n'
+check "optional for the NES" bios_note_has "NES (FCEUmm)" "disksys.rom, nes.pal"
+check "the disk system's other file stays optional" bios_note_has "FDS (FCEUmm)" "not found:\\nnes.pal"
+: > "$TMP/sd/BIOS/disksys.rom"
+bios_check > "$TMP/out" 2>&1
+check "copied: no row for it" test -z "$(bios_row disksys.rom)"
+end
+
+begin bios_check_any_one_of_a_group_is_enough
+bios_load "$TMP/sd"
+# Sega CD: a BIOS for each region
+bios_console "$TMP/sd" SEGACD "Sega CD" picodrive SEGACD game.chd
+bios_info "$TMP/sd" picodrive "Sega - MS/MD/CD/32X (PicoDrive)" bios_CD_E.bin optional - bios_CD_U.bin optional - bios_CD_J.bin optional -
+bios_check > "$TMP/out" 2>&1
+check "none of the three: one row, as missing" test "$(cut -f 1,2 "$TMP/rows")" = "missing${BC_TAB}bios_CD_U.bin"
+check "naming the three" bios_note_has bios_CD_U.bin "One of: bios_CD_U.bin, bios_CD_E.bin, bios_CD_J.bin"
+: > "$TMP/sd/BIOS/bios_CD_J.bin"
+bios_check > "$TMP/out" 2>&1
+check "one of them is enough, and the others are not asked for" test "$(cut -f 1 "$TMP/rows")" = ok
+# The copy found is compared as any other
+printf 'x' > "$TMP/sd/BIOS/bios_CD_J.bin"
+bios_info "$TMP/sd" picodrive "Sega - MS/MD/CD/32X (PicoDrive)" bios_CD_E.bin optional - bios_CD_U.bin optional - bios_CD_J.bin optional 00000000000000000000000000000000
+bios_check > "$TMP/out" 2>&1
+check "not the copy in the notes" test "$(cut -f 1,2 "$TMP/rows")" = "different${BC_TAB}bios_CD_J.bin"
+end
+
+begin bios_check_core_requires_what_the_console_does_not
+bios_load "$TMP/sd"
+# O2EM asks for the BIOS of its four machines: an Odyssey2 needs one
+bios_console "$TMP/sd" ODYSSEY Odyssey2 o2em ODYSSEY game.zip
+bios_info "$TMP/sd" o2em "Magnavox - Odyssey2 / Phillips Videopac+ (O2EM)" o2rom.bin required - c52.bin required - g7400.bin required - jopac.bin required -
+: > "$TMP/sd/BIOS/o2rom.bin"
+bios_check > "$TMP/out" 2>&1
+check "with o2rom.bin, the others are optional there" test "$(cut -f 1,3 "$TMP/rows")" = "optional${BC_TAB}3 optional"
+rm "$TMP/sd/BIOS/o2rom.bin"
+bios_check > "$TMP/out" 2>&1
+check "without it, it alone is missing" test "$(cut -f 1,2 "$TMP/rows" | head -n 1)" = "missing${BC_TAB}o2rom.bin"
+check "the others still optional" test "$(sed -n 2p "$TMP/rows" | cut -f 1,3)" = "optional${BC_TAB}3 optional"
+# The same core for another folder of games: the core's word
+bios_console "$TMP/sd" OTHER Other o2em OTHER game.zip
+rm -rf "$TMP/sd/Emu/ODYSSEY"
+bios_check > "$TMP/out" 2>&1
+check "another console on that core: the four are required" test "$(cut -f 1 "$TMP/rows" | tr '\n' ' ')" = "missing missing missing missing "
+end
+
+begin bios_check_neogeo_bios_next_to_the_games
+bios_load "$TMP/sd"
+bios_console "$TMP/sd" NEOGEO NeoGeo fbalpha2012_neogeo NEOGEO mslug.zip
+bios_info "$TMP/sd" fbalpha2012_neogeo "Arcade (FB Alpha 2012 Neo Geo)"
+bios_check > "$TMP/out" 2>&1
+check "a core without a list, a console with a rule: missing" test "$(cut -f 1,2 "$TMP/rows")" = "missing${BC_TAB}neogeo.zip"
+check "either folder will do" bios_note_has neogeo.zip "BIOS or Roms/NEOGEO"
+: > "$TMP/sd/Roms/NEOGEO/neogeo.zip"
+bios_check > "$TMP/out" 2>&1
+check "with the games: found" test "$(cut -f 1 "$TMP/rows")" = ok
+rm "$TMP/sd/Roms/NEOGEO/neogeo.zip"
+: > "$TMP/sd/BIOS/neogeo.zip"
+bios_check > "$TMP/out" 2>&1
+check "in BIOS: found" test "$(cut -f 1 "$TMP/rows")" = ok
+# The core has no .info at all: the rule still holds
+rm "$TMP/sd/BIOS/neogeo.zip" "$TMP/sd/RetroArch/.retroarch/cores/fbalpha2012_neogeo_libretro.info"
+bios_check > "$TMP/out" 2>&1
+check "no .info: the core's file name in its place" bios_note_has neogeo.zip "NeoGeo (fbalpha2012_neogeo)"
+end
+
+begin bios_check_playstation_bios_is_recommended
+bios_load "$TMP/sd"
+bios_console "$TMP/sd" PSX PSX pcsx_rearmed PS game.chd
+bios_info "$TMP/sd" pcsx_rearmed "Sony - PlayStation (PCSX ReARMed)" scph5500.bin optional - scph5501.bin optional - scph5502.bin optional -
+bios_check > "$TMP/out" 2>&1
+check "no BIOS: one row, not as missing" test "$(cut -f 1,2,3 "$TMP/rows")" = "wanted${BC_TAB}PSXONPSP660.bin${BC_TAB}may be needed"
+check "naming the console and the files" bios_note_has PSXONPSP660.bin "PSX (PCSX ReARMed)"
+check "all of them" bios_note_has PSXONPSP660.bin "scph1001.bin"
+: > "$TMP/sd/BIOS/scph1001.bin"
+bios_check > "$TMP/out" 2>&1
+check "any of them: nothing to say" test "$(cut -f 1 "$TMP/rows")" = ok
+end
+
+begin bios_check_bluemsx_folders
+bios_load "$TMP/sd"
+bios_console "$TMP/sd" MSX MSX bluemsx MSX game.zip
+bios_info "$TMP/sd" bluemsx "MSX/SVI/ColecoVision/SG-1000 (blueMSX)"
+bios_check > "$TMP/out" 2>&1
+check "its two folders" test "$(cut -f 1,2 "$TMP/rows" | tr '\n' ' ')" = "missing${BC_TAB}Machines missing${BC_TAB}Databases "
+check "called folders" bios_note_has Machines "Copy the folder to the BIOS folder"
+mkdir -p "$TMP/sd/BIOS/Machines" "$TMP/sd/BIOS/Databases"
+bios_check > "$TMP/out" 2>&1
+check "there: nothing to say" test "$(cut -f 1 "$TMP/rows")" = ok
+# fMSX on the same games: the rule is blueMSX's
+rm -rf "$TMP/sd/BIOS/Machines" "$TMP/sd/BIOS/Databases" "$TMP/sd/Emu/MSX"
+bios_console "$TMP/sd" RApp/fMSX fMSX fmsx MSX game.zip
+bios_info "$TMP/sd" fmsx "Microsoft - MSX (fMSX)" MSX.ROM required -
+bios_check > "$TMP/out" 2>&1
+check "another core on those games: its own list" test "$(cut -f 1,2 "$TMP/rows")" = "missing${BC_TAB}MSX.ROM"
+end
+
+begin bios_check_gpsp_has_a_bios_of_its_own
+bios_load "$TMP/sd"
+# Its .info requires gba_bios.bin, but without the file the core starts the
+# games on its built-in BIOS ("using built-in BIOS")
+bios_console "$TMP/sd" GBA GBA gpsp GBA game.gba
+bios_console "$TMP/sd" "RApp/gpsp_hacks" "GBA hacks" gpsp GBAHACKS game.gba
+bios_info "$TMP/sd" gpsp "Nintendo - Game Boy Advance (gpSP)" gba_bios.bin required -
+bios_check > "$TMP/out" 2>&1
+check "not missing: some games need it" test "$(cut -f 1,2,3 "$TMP/rows")" = "wanted${BC_TAB}gba_bios.bin${BC_TAB}may be needed"
+check "on any folder of games" bios_note_has gba_bios.bin "GBA (gpSP), GBA hacks (gpSP)"
+: > "$TMP/sd/BIOS/gba_bios.bin"
+bios_check > "$TMP/out" 2>&1
+check "copied: nothing to say" test "$(cut -f 1 "$TMP/rows")" = ok
+end
+
+begin bios_check_names_the_core_and_the_consoles_briefly
+bios_load "$TMP/sd"
+# A core whose name ends in a bracket that is not its short name
+bios_console "$TMP/sd" BK BK bk BK game.bin
+bios_info "$TMP/sd" bk "Elektronika - BK-0010/BK-0011(M)" bk/MONIT10.ROM optional -
+bios_check > "$TMP/out" 2>&1
+check "the whole name" test "$(cut -f 2 "$TMP/rows")" = "BK (Elektronika - BK-0010/BK-0011(M))"
+rm -rf "$TMP/sd/Emu/BK"
+# Four consoles on one core, lacking the same optional file
+for _c in "GG:Game Gear" "MD:Genesis" "MS:Sega MS" "THIRTYTWOX:Sega 32X"; do
+    bios_console "$TMP/sd" "${_c%%:*}" "${_c#*:}" picodrive "${_c%%:*}" game.zip
+done
+bios_info "$TMP/sd" picodrive "Sega - MS/MD/CD/32X (PicoDrive)" bios_CD_U.bin optional -
+bios_check > "$TMP/out" 2>&1
+check "one row: the first console and how many more" test "$(cut -f 2,3 "$TMP/rows")" = "Game Gear +3 (PicoDrive)${BC_TAB}1 optional"
+check "all of them in its note" bios_note_has "Game Gear +3 (PicoDrive)" "Game Gear, Genesis, Sega MS, Sega 32X: optional"
+end
+
+begin bios_check_writes_a_report_on_the_card
+bios_load "$TMP/sd"
+bios_console "$TMP/sd" INTELLIVISION IntelliVis freeintv INTELLIVISION game.bin
+bios_info "$TMP/sd" freeintv "Mattel - Intellivision (FreeIntv)" exec.bin required -
+bios_console "$TMP/sd" GB GB gambatte GB game.gb
+bios_info "$TMP/sd" gambatte "Nintendo - Game Boy / Color (Gambatte)" gb_bios.bin optional - gbc_bios.bin optional -
+: > "$TMP/sd/BIOS/gbc_bios.bin"
+bios_console "$TMP/sd" X68000 X68000 px68k X68000 game.zip
+bios_info "$TMP/sd" px68k "Sharp - X68000 (PX68k)" keropi/iplrom.dat required -
+bios_console "$TMP/sd" SEGACD "Sega CD" picodrive SEGACD game.chd
+bios_info "$TMP/sd" picodrive "Sega - MS/MD/CD/32X (PicoDrive)" bios_CD_E.bin optional - bios_CD_U.bin optional - bios_CD_J.bin optional -
+bios_console "$TMP/sd" NEOGEO NeoGeo fbalpha2012_neogeo NEOGEO mslug.zip
+bios_console "$TMP/sd" NDS NDS drastic NDS game.zip
+printf '%s\n' '#!/bin/sh' 'cd "$progdir"' './drastic "$1"' > "$TMP/sd/Emu/NDS/launch.sh"
+bios_console "$TMP/sd" SATURN Saturn yabadabadoo SATURN game.chd
+bios_console "$TMP/sd" LYNX Lynx handy LYNX
+bios_console "$TMP/sd" WS WonderSwan mednafen_wswan WS
+bios_check > "$TMP/out" 2>&1
+_report=$TMP/sd/BIOS/bios_check.txt
+check "a report in the BIOS folder" test -s "$_report"
+check "a console, then its files" line_follows "$_report" "IntelliVis (FreeIntv)" "missing    exec.bin"
+check "a file that is there is listed too" has_line "$_report" "  ok         gbc_bios.bin"
+check "and an optional one" has_line "$_report" "  optional   gb_bios.bin"
+check "a file in a folder of BIOS: its path" has_line "$_report" "  missing    keropi/iplrom.dat"
+check "a rule not met: its files" has_line "$_report" "  missing    one of: bios_CD_U.bin, bios_CD_E.bin, bios_CD_J.bin"
+check "another folder that will do" has_line "$_report" "  missing    neogeo.zip (BIOS or Roms/NEOGEO)"
+check "an emulator of its own is not checked" has_line "$_report" "  NDS: its own emulator, not a RetroArch core"
+check "nor a core without a list" has_line "$_report" "  Saturn (yabadabadoo): the core has no list of BIOS files"
+check "nor the consoles without games, on one line" has_line "$_report" "  No games: Lynx, WonderSwan"
+check "the sum is printed, alone" test "$(cat "$TMP/out")" = "4 missing, 1 optional"
+check "and in the report" has_line "$_report" "4 missing, 1 optional"
+end
+
+begin bios_check_sums_up_what_it_found
+bios_load "$TMP/sd"
+bios_console "$TMP/sd" INTELLIVISION IntelliVis freeintv INTELLIVISION game.bin
+bios_info "$TMP/sd" freeintv "Mattel - Intellivision (FreeIntv)" exec.bin required -
+bios_console "$TMP/sd" GB GB gambatte GB game.gb
+bios_info "$TMP/sd" gambatte "Nintendo - Game Boy / Color (Gambatte)" gb_bios.bin optional 00000000000000000000000000000000 gbc_bios.bin optional -
+printf 'x' > "$TMP/sd/BIOS/gb_bios.bin"
+bios_console "$TMP/sd" GBC GBC gambatte GBC game.gb
+bios_console "$TMP/sd" PSX PSX pcsx_rearmed PS game.chd
+bios_info "$TMP/sd" pcsx_rearmed "Sony - PlayStation (PCSX ReARMed)" scph5500.bin optional -
+bios_check > "$TMP/out" 2>&1
+check "one of each: an optional file two consoles lack is one" test "$(cat "$TMP/out")" = "1 missing, 1 different copy, 1 may be needed, 1 optional"
+check "a different copy in the report" has_line "$TMP/sd/BIOS/bios_check.txt" "  different  gb_bios.bin"
+check "a file some games need" has_line "$TMP/sd/BIOS/bios_check.txt" "  may need   one of: PSXONPSP660.bin, scph101.bin, scph7001.bin, scph5501.bin, scph1001.bin, scph5500.bin, scph5502.bin"
+printf 'y' > "$TMP/sd/BIOS/exec.bin"
+bios_info "$TMP/sd" freeintv "Mattel - Intellivision (FreeIntv)" exec.bin required 00000000000000000000000000000000
+bios_check > "$TMP/out" 2>&1
+check "two of a kind" test "$(cat "$TMP/out")" = "2 different copies, 1 may be needed, 1 optional"
+end
+
+begin bios_check_on_a_card_without_consoles
+bios_load "$TMP/sd"
+mkdir -p "$TMP/sd"
+echo "an old run" > "$TMP/rows"
+bios_check > "$TMP/out" 2>&1
+_rc=$?
+check "it ends well" test "$_rc" -eq 0
+check "the rows of the run before are replaced" test "$(cut -f 1 "$TMP/rows")" = ok
+check "and it says so" test "$(cat "$TMP/out")" = "No BIOS file is missing"
+check "nothing is left in /tmp" test -z "$(ls -d /tmp/bios_check.[0-9]* 2> /dev/null)"
+end
+
+begin bios_check_rules_are_about_packaged_consoles
+bios_load "$TMP/sd"
+# Rom folder and core of every console in the packages
+for _cfg in "$ROOT"/static/packages/Emu/*/Emu/*/config.json "$ROOT"/static/packages/RApp/*/RApp/*/config.json; do
+    [ -f "$_cfg" ] || continue
+    _roms=$(console_config "$_cfg" | sed -n 2p)
+    _core=$(launcher_core "${_cfg%/*}/launch.sh" "${_cfg%/*}")
+    echo "${_roms##*/} ${_core%_libretro}"
+done > "$TMP/packaged"
+if [ -s "$TMP/packaged" ]; then
+    console_rules > "$TMP/rules"
+    check "there are rules" test -s "$TMP/rules"
+    _bad=$(awk 'NR == FNR { any[$1] = 1; core[$2] = 1; pair[$1 " " $2] = 1; next }
+        $1 == "*" ? !($2 in core) : ($2 == "*" ? !($1 in any) : !(($1 " " $2) in pair)) { print $1 " " $2 }' "$TMP/packaged" "$TMP/rules")
+    check "each names a rom folder, and a core, of a packaged console ($_bad)" test -z "$_bad"
+    _bad=$(awk '$3 != "need" && $3 != "want" && $3 != "free" || NF < 4 || NF > 5 || (NF == 5 && $5 != "roms") { print }' "$TMP/rules")
+    check "and is well formed ($_bad)" test -z "$_bad"
+    # "free" is for a file the core's .info requires
+    _bad=$(awk '$3 == "free" { print $2 " " $4 }' "$TMP/rules" | while read -r _core _files; do
+        core_firmware "$ROOT/static/build/RetroArch/.retroarch/cores/${_core}_libretro.info" > "$TMP/firmware"
+        for _file in $(echo "$_files" | tr '|' ' '); do
+            BR_FILE=$_file awk -F '\t' '$1 == ENVIRON["BR_FILE"] && $2 == 1 { found = 1 } END { exit !found }' "$TMP/firmware" || echo "$_core:$_file"
+        done
+    done)
+    check "a freed file is one its core requires ($_bad)" test -z "$_bad"
+else
+    skip "$current: no packages in this tree"
+fi
+end
+
 echo ""
 echo "========================================"
 echo "  Tests: $tests | Assertions: $asserts | Failures: $fails | Skipped blocks: $skipped"
