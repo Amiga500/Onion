@@ -11924,6 +11924,12 @@ check "a 40 px folder icon under a 50 px bar: 40x40" test "$(pngw "$D/small/gba.
 rm "$theme3/skin/bg-list-s.png.opaque"
 sm "$theme3" 60 6
 check "a bar that cannot be read: 75% of the slot, 30x30" test "$(pngw "$D/small/gba.png")" = 30x30
+# "Resize theme icons" off: no bg-list-s_10.png, Open MainUI draws the 60 px
+# bar cut to the 36 px row; its 50 visible px are not the row's
+echo 50 > "$theme3/skin/bg-list-s.png.opaque"
+sm "$theme3" 36 10 small
+check "a bar taller than the row (not resized): 75% of the row, 27x27" test "$(pngw "$D/small/gba.png")" = 27x27
+rm "$theme3/skin/bg-list-s.png.opaque"
 # a theme's own masters (consoles/small-src, robcodedev): its consoles/small/
 # made at the same size, RedOnion's set too
 theme4=$TMP/theme4

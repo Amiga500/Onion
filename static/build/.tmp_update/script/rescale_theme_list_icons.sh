@@ -171,6 +171,12 @@ bar_height() {
         break
     done
     [ -n "$bar" ] && [ -x "$PNGRESIZE" ] || return 0
+    # A bar taller than the row (no bg-list-s_N.png: "Resize theme icons" off)
+    # is drawn cut to the row, not scaled: its visible height says nothing of
+    # the row's, and at 10 rows Silky's 50 px gave icons as tall as the row.
+    h=$(png_size "$bar") || return 0
+    set -- $h
+    [ -n "$max_height" ] && [ "$2" -gt "$max_height" ] && return 0
     h=$("$PNGRESIZE" --opaque-height "$bar" 2> /dev/null) || return 0
     case "$h" in '' | *[!0-9]*) return 0 ;; esac
     echo "$h"
