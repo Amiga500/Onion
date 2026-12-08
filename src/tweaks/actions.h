@@ -19,6 +19,7 @@
 #endif
 
 #include "./appstate.h"
+#include "./battery_saver.h"
 #include "./osd_follow.h"
 #include "./diags.h"
 #include "./reset.h"
@@ -258,6 +259,22 @@ void action_setVibration(void *pt)
 void action_setLowBatteryAutoSave(void *pt)
 {
     settings.low_battery_autosave_at = battery_exitLevelPercent(((ListItem *)pt)->value);
+}
+
+// Tweaks > System > Battery saver (battery_saver.h). The brightness changes
+// on the screen at once. Wi-Fi goes off, or back on, when Tweaks is closed:
+// the network check that follows a change in the Network menu does it.
+void action_setBatterySaver(void *pt)
+{
+    BatterySaverChange changed = batterySaver_set(((ListItem *)pt)->value == 1, HAS_WIFI());
+    if (changed.brightness)
+        display_setBrightness(settings.brightness);
+    if (changed.wifi) {
+        temp_flag_set("network_changed", true);
+        // The rows of the Network menu follow settings.wifi_on
+        reset_menus = true;
+        all_changed = true;
+    }
 }
 
 // Tweaks > Look and feel > Accent colour (Silky RedOnion). Written at once,
