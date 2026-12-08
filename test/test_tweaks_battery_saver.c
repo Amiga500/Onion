@@ -413,6 +413,39 @@ TEST(without_wifi_only_the_brightness)
     ASSERT_EQ(saved_int("wifi"), 1);
 }
 
+/* system.json cannot be written (here a folder in its place): turning off
+ * gives nothing up, it stays on and keeps what to give back. */
+TEST(turning_off_gives_nothing_up_when_system_json_is_not_written)
+{
+    tweaks_starts(7, 1);
+    batterySaver_set(true, true);
+    remove(MAIN_UI_SETTINGS);
+    mkdir(MAIN_UI_SETTINGS, 0700);
+
+    BatterySaverChange changed = batterySaver_set(false, true);
+
+    ASSERT_FALSE(changed.brightness);
+    ASSERT_FALSE(changed.wifi);
+    ASSERT_TRUE(batterySaver_isOn());
+    ASSERT_TRUE(exists(KEPT_BRIGHTNESS));
+    ASSERT_TRUE(exists(KEPT_WIFI));
+}
+
+/* Turned on in a Plus (Wi-Fi off and kept), the card then in a Mini, which
+ * has no Wi-Fi: turning off there does not write Wi-Fi on. */
+TEST(turning_off_on_a_model_without_wifi_leaves_wifi_alone)
+{
+    tweaks_starts(7, 1);
+    batterySaver_set(true, true);
+
+    BatterySaverChange changed = batterySaver_set(false, false);
+
+    ASSERT_FALSE(changed.wifi);
+    ASSERT_EQ(saved_int("wifi"), 0);
+    ASSERT_EQ(saved_int("brightness"), 7);
+    ASSERT_FALSE(batterySaver_isOn());
+}
+
 /* ---- a key change keymon has not saved yet ---- */
 
 static long now_ms(void)
@@ -536,6 +569,8 @@ int main(void)
     RUN_TEST(missing_system_json_is_written);
     RUN_TEST(turning_on_keeps_a_mute_set_with_the_keys);
     RUN_TEST(without_wifi_only_the_brightness);
+    RUN_TEST(turning_off_gives_nothing_up_when_system_json_is_not_written);
+    RUN_TEST(turning_off_on_a_model_without_wifi_leaves_wifi_alone);
     RUN_TEST(turning_off_waits_for_a_brightness_keymon_has_not_saved);
     RUN_TEST(turning_on_waits_for_a_brightness_keymon_has_not_saved);
     RUN_TEST(waits_for_a_volume_keymon_has_not_saved);
