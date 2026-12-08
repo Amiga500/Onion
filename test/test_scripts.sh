@@ -10164,6 +10164,8 @@ check "it ends well" test "$_rc" -eq 0
 check "one row for the file, as missing" test "$(bios_row exec.bin | cut -f 1,3)" = "missing${BC_TAB}missing"
 check "its note names the console and the core" bios_note_has exec.bin "IntelliVis (FreeIntv)"
 check "and where the file goes" bios_note_has exec.bin "BIOS folder"
+# The info dialog of Tweaks joins a single line break: paragraphs
+check "each in a paragraph" bios_note_has exec.bin 'Needed by: IntelliVis (FreeIntv)\n\nCopy it to the BIOS folder on the SD card.'
 check "nothing else is listed" test "$(wc -l < "$TMP/rows")" -eq 1
 end
 
@@ -10291,7 +10293,7 @@ bios_info "$TMP/sd" gpsp "Nintendo - Game Boy Advance (gpSP)" gba_bios.bin requi
 cp "$TMP/other" "$TMP/sd/BIOS/gba_bios.bin"
 bios_check > "$TMP/out" 2>&1
 check "not the copy in the core's notes" test "$(bios_row gba_bios.bin | cut -f 1,3)" = "different${BC_TAB}different copy"
-check "its note says that it may work" bios_note_has gba_bios.bin "may still work"
+check "its note says that it may work" bios_note_has gba_bios.bin '(gpSP)\n\nNot the copy the core expects (md5). It may still work.'
 cp "$TMP/right" "$TMP/sd/BIOS/gba_bios.bin"
 bios_check > "$TMP/out" 2>&1
 check "the copy the core expects: no row" test "$(cut -f 1 "$TMP/rows")" = ok
@@ -10341,6 +10343,8 @@ bios_info "$TMP/sd" three "Three (Three)" three.bin required -
 cp "$TMP/x" "$TMP/sd/BIOS/two.bin"
 bios_check > "$TMP/out" 2>&1
 check "missing, then a different copy, then the optional ones" test "$(cut -f 1 "$TMP/rows" | tr '\n' ' ')" = "missing different optional "
+# Tweaks' info dialog keeps a line break after ":" and between paragraphs
+check "no line break that the dialog would join" test -z "$(cut -f 4 "$TMP/rows" | sed 's/\\n\\n//g; s/:\\n//g' | grep -F '\n')"
 end
 
 begin bios_check_console_needs_a_file_its_core_calls_optional
@@ -10366,7 +10370,7 @@ bios_console "$TMP/sd" SEGACD "Sega CD" picodrive SEGACD game.chd
 bios_info "$TMP/sd" picodrive "Sega - MS/MD/CD/32X (PicoDrive)" bios_CD_E.bin optional - bios_CD_U.bin optional - bios_CD_J.bin optional -
 bios_check > "$TMP/out" 2>&1
 check "none of the three: one row, as missing" test "$(cut -f 1,2 "$TMP/rows")" = "missing${BC_TAB}bios_CD_U.bin"
-check "naming the three" bios_note_has bios_CD_U.bin "One of: bios_CD_U.bin, bios_CD_E.bin, bios_CD_J.bin"
+check "naming the three" bios_note_has bios_CD_U.bin '\n\nOne of: bios_CD_U.bin, bios_CD_E.bin, bios_CD_J.bin\n\nCopy it to'
 : > "$TMP/sd/BIOS/bios_CD_J.bin"
 bios_check > "$TMP/out" 2>&1
 check "one of them is enough, and the others are not asked for" test "$(cut -f 1 "$TMP/rows")" = ok
@@ -10457,6 +10461,7 @@ bios_info "$TMP/sd" gpsp "Nintendo - Game Boy Advance (gpSP)" gba_bios.bin requi
 bios_check > "$TMP/out" 2>&1
 check "not missing: some games need it" test "$(cut -f 1,2,3 "$TMP/rows")" = "wanted${BC_TAB}gba_bios.bin${BC_TAB}may be needed"
 check "on any folder of games" bios_note_has gba_bios.bin "GBA (gpSP), GBA hacks (gpSP)"
+check "and says why" bios_note_has gba_bios.bin '\n\nGames start without it, some need it.\n\nCopy it to'
 : > "$TMP/sd/BIOS/gba_bios.bin"
 bios_check > "$TMP/out" 2>&1
 check "copied: nothing to say" test "$(cut -f 1 "$TMP/rows")" = ok
