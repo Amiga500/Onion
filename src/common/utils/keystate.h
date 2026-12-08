@@ -48,6 +48,13 @@ bool updateKeystate(KeyState keystate[320], bool *quit_flag, bool enabled,
                 *changed_key = SDLK_UNKNOWN;
             break;
         }
+
+        // One key event a call, the rest left for the next: a press and its
+        // release read together in a slow frame left only the release, and
+        // the press was lost (Tweaks, while it drew its whole screen as
+        // keymon's brightness bar went: #363).
+        if (retval)
+            break;
     }
 
     msleep(4);

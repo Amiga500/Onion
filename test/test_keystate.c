@@ -128,6 +128,49 @@ TEST(press_after_a_dialog_is_not_lost) {
     ASSERT_EQ(actions, 2);
 }
 
+/* Press and release of A queued together, as in a slow frame (Tweaks drew
+ * its whole screen when keymon's brightness bar went, about 140 ms a
+ * frame): one call saw only the release, and the press was lost (#363). */
+TEST(press_and_release_in_one_frame_is_not_lost) {
+    reset();
+    bool quit = false;
+    SDLKey changed = SDLK_UNKNOWN;
+    push(SDL_KEYDOWN, SDLK_SPACE);
+    push(SDL_KEYUP, SDLK_SPACE);
+    ASSERT_TRUE(updateKeystate(keystate, &quit, true, &changed));
+    ASSERT_EQ(keystate[SDLK_SPACE], PRESSED);
+    ASSERT_EQ(changed, SDLK_SPACE);
+    ASSERT_TRUE(updateKeystate(keystate, &quit, true, &changed));
+    ASSERT_EQ(keystate[SDLK_SPACE], RELEASED);
+    ASSERT_FALSE(updateKeystate(keystate, &quit, true, &changed));
+}
+
+/* Two keys in one frame: each reported in its own call, so changed_key
+ * names the key that changed. */
+TEST(two_keys_in_one_frame_one_each_call) {
+    reset();
+    bool quit = false;
+    SDLKey changed = SDLK_UNKNOWN;
+    push(SDL_KEYDOWN, (SDLKey)273); /* UP */
+    push(SDL_KEYDOWN, SDLK_SPACE);
+    ASSERT_TRUE(updateKeystate(keystate, &quit, true, &changed));
+    ASSERT_EQ(changed, (SDLKey)273);
+    ASSERT_EQ(keystate[SDLK_SPACE], RELEASED);
+    ASSERT_TRUE(updateKeystate(keystate, &quit, true, &changed));
+    ASSERT_EQ(changed, SDLK_SPACE);
+    ASSERT_EQ(keystate[SDLK_SPACE], PRESSED);
+}
+
+/* Disabled: the events are still all read and dropped. */
+TEST(disabled_drops_every_event) {
+    reset();
+    bool quit = false;
+    push(SDL_KEYDOWN, SDLK_SPACE);
+    push(SDL_KEYUP, SDLK_SPACE);
+    ASSERT_FALSE(updateKeystate(keystate, &quit, false, NULL));
+    ASSERT_EQ(queue_pos, 2);
+}
+
 TEST(resync_follows_sdl) {
     reset();
     ASSERT_EQ(keystate_resync(SDLK_SPACE), RELEASED);
@@ -142,6 +185,9 @@ int main(void)
     RUN_TEST(held_key_runs_the_action_once);
     RUN_TEST(each_new_press_runs_the_action);
     RUN_TEST(press_after_a_dialog_is_not_lost);
+    RUN_TEST(press_and_release_in_one_frame_is_not_lost);
+    RUN_TEST(two_keys_in_one_frame_one_each_call);
+    RUN_TEST(disabled_drops_every_event);
     RUN_TEST(resync_follows_sdl);
 
     TEST_REPORT();
