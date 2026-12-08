@@ -3902,6 +3902,118 @@ unset -f curl ask_leave download_file stop_download read_button onion_draw onion
 unset YELLOW NC ANSWER
 end
 
+# ---- ota_update.sh: the package checked against the release's SHA-256 ----
+
+begin ota_reads_the_package_sha256
+if command -v jq > /dev/null 2>&1; then
+    eval "$(extract_fn "$OTA_SCRIPT" asset_sha256)"
+    _sum=ca1dccbca002f53bcf64e7ec977eec83919fe4e94a2023e9a778aa1e11fbe5e2
+    check "GitHub's digest of the package" test "$(asset_sha256 "{\"name\":\"RedOnion-v4.6.0.zip\",\"size\":12,\"digest\":\"sha256:$_sum\"}")" = "$_sum"
+    check "in small letters, as sha256sum prints it" test "$(asset_sha256 "{\"digest\":\"sha256:$(echo "$_sum" | tr 'a-f' 'A-F')\"}")" = "$_sum"
+    check "a package without one (uploaded before GitHub gave it): nothing" test -z "$(asset_sha256 '{"name":"RedOnion-v4.4.0.zip","size":12}')"
+    check "null: nothing" test -z "$(asset_sha256 '{"digest":null}')"
+    check "another kind of digest: nothing" test -z "$(asset_sha256 "{\"digest\":\"sha512:$_sum$_sum\"}")"
+    check "not a whole SHA-256: nothing" test -z "$(asset_sha256 '{"digest":"sha256:abc123"}')"
+    check "not JSON: nothing" test -z "$(asset_sha256 'Not Found')"
+    # (an echo that reads "\n", dash's, broke the JSON before jq saw it)
+    check "a backslash in the asset's text is left alone" test "$(asset_sha256 '{"label":"two\nlines","digest":"sha256:'"$_sum"'"}')" = "$_sum"
+    check "read for the release's package" grep -q 'Release_sha256=$(asset_sha256 "$Release_asset")' "$OTA_SCRIPT"
+    unset -f asset_sha256
+else
+    skip "$current: no jq"
+fi
+end
+
+begin ota_verifies_the_download
+if command -v sha256sum > /dev/null 2>&1; then
+    eval "$(extract_fn "$OTA_SCRIPT" verify_download)"
+    printf 'the package' > "$TMP/u.zip"
+    _sum=$(sha256sum "$TMP/u.zip")
+    _sum=${_sum%% *}
+    verify_download "$TMP/u.zip" "$_sum"
+    check "the release's SHA-256: checked" test $? -eq 0
+    printf 'the packagf' > "$TMP/u.zip"
+    verify_download "$TMP/u.zip" "$_sum"
+    check "the same size, one byte off: damaged" test $? -eq 1
+    verify_download "$TMP/none.zip" "$_sum"
+    check "a file that cannot be read: damaged" test $? -eq 1
+    verify_download "$TMP/u.zip" ""
+    check "no SHA-256 for the package: not checked" test $? -eq 2
+    # A system without sha256sum
+    sha256sum() { return 127; }
+    verify_download "$TMP/u.zip" "$_sum"
+    check "no sha256sum: not checked" test $? -eq 2
+    unset -f sha256sum verify_download
+else
+    skip "$current: no sha256sum"
+fi
+end
+
+begin ota_damaged_download_is_not_installed
+if command -v sha256sum > /dev/null 2>&1; then
+    printf 'the package' > "$TMP/good.zip"
+    _sum=$(sha256sum "$TMP/good.zip")
+    _sum=${_sum%% *}
+    # download_update with a release of 11 bytes: prints its exit code
+    # ("returned" in $TMP/out when it went on to the installation)
+    ota_download() { # the release's SHA-256, what the download writes, 1 for the new UI
+        rm -rf "$TMP/sys" "$TMP/pressed" "$TMP/busy"
+        mkdir -p "$TMP/sys"
+        (
+            for f in download_update verify_download; do eval "$(extract_fn "$OTA_SCRIPT" $f)"; done
+            sysdir=$TMP/sys
+            OTA_NATIVE=$3
+            RED= GREEN= YELLOW= NC=
+            Release_Version=4.6.0 Release_size_MB=0MB Release_url=https://x/u.zip channel=stable
+            Release_size=11
+            Release_sha256=$1
+            DL_CONTENT=$2
+            wait_key() { return 0; }
+            ota_menu() { menu_choice=Yes; }
+            clear() { :; }
+            sync() { :; }
+            sleep() { :; }
+            onion_layout() { onion_msg_row=1; }
+            keys_red() { :; }
+            ui_busy() { echo "$1" >> "$TMP/busy"; }
+            press_a() { echo "$1" >> "$TMP/pressed"; }
+            download_file() { printf '%s' "$DL_CONTENT" > "$2"; }
+            download_update
+            echo returned
+        ) > "$TMP/out" 2> /dev/null
+        echo $?
+    }
+    _zip=$TMP/sys/download/4.6.0.zip
+
+    check "the package as released: goes on" test "$(ota_download "$_sum" 'the package' 1)" -eq 0
+    check "to the installation" grep -q returned "$TMP/out"
+    check "said checked" grep -q 'file checked (SHA-256)' "$TMP/out"
+    check "the package is kept" test -s "$_zip"
+    check "the new UI says what it is doing meanwhile" grep -q 'Checking the downloaded file' "$TMP/busy"
+
+    check "the same size, one byte off: the updater ends (5)" test "$(ota_download "$_sum" 'the packagf' 1)" -eq 5
+    check "nothing installed" sh -c "! grep -q returned '$TMP/out'"
+    check "said damaged" grep -q 'downloaded file is damaged' "$TMP/out"
+    check "the package is removed" test ! -e "$_zip"
+    check "after A" grep -q 'Press A to exit' "$TMP/pressed"
+
+    check "in the terminal too" test "$(ota_download "$_sum" 'the packagf' '')" -eq 5
+    check "which says what it is doing in its own text" grep -q 'Checking the downloaded file' "$TMP/out"
+    check "the terminal, the package as released: goes on" test "$(ota_download "$_sum" 'the package' '')" -eq 0
+
+    check "a release without a SHA-256: the size, as before" test "$(ota_download '' 'the packagf' 1)" -eq 0
+    check "said so" grep -q 'file size OK' "$TMP/out"
+    check "nothing checked" test ! -e "$TMP/busy"
+
+    check "the wrong size: as before (5)" test "$(ota_download "$_sum" 'short' 1)" -eq 5
+    check "its own error" grep -q 'wrong download size' "$TMP/out"
+    check "not read to check it" test ! -e "$TMP/busy"
+    unset -f ota_download
+else
+    skip "$current: no sha256sum"
+fi
+end
+
 # ---- runtime.sh: the console last selected survives a shutdown ----
 
 begin console_position_kept_with_the_option

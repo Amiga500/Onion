@@ -32,6 +32,7 @@ Once installed run it from Apps section.
 - compare current Onion version vs last released version on Github
 - displays the size of the release before downloading
 - verify the size of the downloaded file before applying
+- verify its SHA-256 against the one GitHub gives for the release's package: a damaged download is removed, not installed
 - check the current space available before applying update (currently 1GB is required)
 - check disk integrity with fsck.fat, important to avoid SD card FAT file system corruption
 - generate different exit error codes
