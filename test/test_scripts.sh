@@ -10671,22 +10671,19 @@ ESC=$(printf '\033')
 ui_screen="$TMP/screen.txt"
 PERCBAT="$TMP/percBat"
 G="${ESC}[1;32m" R="${ESC}[1;31m" N="${ESC}[0m"
+# What ota_update.sh's echo -n/-e/-ne print on the console, written with
+# printf: dash's echo (Ubuntu's sh, the CI runner's) prints "-e" as text
+# (Guilhermecmt, #360). echo -ne joins its arguments with a space.
 summary() {
-    echo -n "Retrieving release information... "
-    echo -e "${G}DONE${N}"
-    echo -ne "\n\n" \
-        "${R}======= Installed Version ========${N}\n" \
-        " Version: RedOnion-v4.5.1-b2-20261120-ec94ce86 \n" \
-        "${R}==================================${N}\n"
-    echo -ne "\n\n" \
-        "${R}======== Online Version  =========${N}\n" \
-        " Version: RedOnion-v4.5.1-b9-20261129-32510455 \n" \
-        " Channel: beta \n" \
-        " Size:    186MB \n" \
-        " Date:    2026-11-29T20:14:02Z \n" \
-        " URL:     https://github.com/Amiga500/Onion/releases/download/x/RedOnion-v4.5.1-b9.zip \n" \
-        "${R}==================================${N}\n\n\n"
-    echo -e "${G}Update available!${N}\n"
+    printf '%s' "Retrieving release information... "
+    printf '%s\n' "${G}DONE${N}"
+    printf '\n\n %s\n  Version: RedOnion-v4.5.1-b2-20261120-ec94ce86 \n %s\n' \
+        "${R}======= Installed Version ========${N}" \
+        "${R}==================================${N}"
+    printf '\n\n %s\n  Version: RedOnion-v4.5.1-b9-20261129-32510455 \n  Channel: beta \n  Size:    186MB \n  Date:    2026-11-29T20:14:02Z \n  URL:     https://github.com/Amiga500/Onion/releases/download/x/RedOnion-v4.5.1-b9.zip \n %s\n\n\n' \
+        "${R}======== Online Version  =========${N}" \
+        "${R}==================================${N}"
+    printf '%s\n\n' "${G}Update available!${N}"
 }
 summary > "$ui_screen"
 echo 64 > "$PERCBAT"
