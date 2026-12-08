@@ -16,7 +16,8 @@ sysdir=$SD/.tmp_update
 radir=$SD/RetroArch/.retroarch
 BIOS_DIR=$SD/BIOS
 # For Tweaks, one finding per line: kind, label, status and note, separated
-# by tabs. "\n" in the note is a line break.
+# by tabs. "\n" in the note is a line break. Its dialog joins a single one:
+# the parts of a note are paragraphs ("\n\n"), or come after a ":".
 ROWS=${BIOS_CHECK_ROWS:-/tmp/bios_check.rows}
 WORK=/tmp/bios_check.$$
 # Given to awk as it is (-F "$TAB"): the firmware's BusyBox 1.20.2 awk takes
@@ -411,19 +412,20 @@ write_rows() {
             return out
         }
         # The note of a row about files: who uses them, a remark, the files
-        # when any of several will do, and where to copy one. At most 255
-        # characters: the lists are cut to fit, the consoles first.
+        # when any of several will do, and where to copy one, each in a
+        # paragraph. At most 255 characters: the lists are cut to fit, the
+        # consoles first.
         function about(head, users, remark, group, folder,    tail, list, room) {
-            tail = "\\nCopy " (group ~ /\/$/ ? "the folder" : "it") " to " where(folder)
+            tail = "\\n\\nCopy " (group ~ /\/$/ ? "the folder" : "it") " to " where(folder)
             list = names(group)
             if (list !~ /, /)
                 list = ""
             room = 255 - shown(head remark tail)
             if (list != "")
-                room -= shown("\\nOne of: ")
+                room -= shown("\\n\\nOne of: ")
             users = fit(users, list == "" ? room : (room > 180 ? 90 : int(room / 2)))
             if (list != "")
-                list = "\\nOne of: " fit(list, room - length(users))
+                list = "\\n\\nOne of: " fit(list, room - length(users))
             return head users remark list tail
         }
         $1 == "missing" || $1 == "different" || $1 == "wanted" {
@@ -467,11 +469,11 @@ write_rows() {
             for (i = 1; i <= count["different"]; i++) {
                 key = "different" SUBSEP file["different", i]
                 head = "Used by: "
-                tail = "\\nNot the copy the core expects (md5).\\nIt may still work."
+                tail = "\\n\\nNot the copy the core expects (md5). It may still work."
                 print "different\t" names(file["different", i]) "\tdifferent copy\t" head fit(users[key], 255 - shown(head tail)) tail
                 rows++
             }
-            rows_of("wanted", "may be needed", "Used by: ", "\\nGames start without it, some need it.")
+            rows_of("wanted", "may be needed", "Used by: ", "\\n\\nGames start without it, some need it.")
             for (i = 1; i <= consoles; i++) {
                 key = console[i]
                 group = core[key] SUBSEP lacks[key]
@@ -496,7 +498,7 @@ write_rows() {
                 rows++
             }
             if (!rows)
-                print "ok\tNo BIOS file is missing\t\tThe consoles with games have the BIOS\\nfiles their cores require."
+                print "ok\tNo BIOS file is missing\t\tThe consoles with games have the BIOS files their cores require."
             sum_of("missing", "missing", "missing")
             sum_of("different", "different copy", "different copies")
             sum_of("wanted", "may be needed", "may be needed")

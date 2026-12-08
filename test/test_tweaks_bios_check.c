@@ -10,7 +10,8 @@
  *  - the list: the label, the status at its right, the note behind A and
  *    SELECT; one row that says so when the check did not run;
  *  - the real script, run by sh on a card with one console, writes rows the
- *    page reads.
+ *    page reads, with notes that keep their lines in the dialog that shows
+ *    them (it joins a single line break: textbox_reflow).
  *
  * Build and run: make -f Makefile.unit test_tweaks_bios_check
  */
@@ -41,6 +42,7 @@ void SDL_FreeSurface(SDL_Surface *surface)
 }
 
 #include "../src/tweaks/bios_check_rows.h"
+#include "theme/render/textbox_fit.h"
 
 #define BIOS_CHECK_SH "../static/build/.tmp_update/script/bios_check.sh"
 
@@ -69,6 +71,15 @@ static void show_note(void *item)
 {
     (void)item;
     shown_count++;
+}
+
+// A note as the info dialog writes it: single line breaks joined
+static const char *in_the_dialog(const char *note)
+{
+    static char out[STR_MAX * 2];
+    (void)textbox_fit_size; // the header's other function, not used here
+    textbox_reflow(note, out, sizeof(out));
+    return out;
 }
 
 TEST(a_row)
@@ -260,6 +271,9 @@ TEST(the_script_writes_rows_the_page_reads)
         ASSERT_STREQ(rows[1].label, "IntelliVis (FreeIntv)");
         ASSERT_STREQ(rows[1].status, "1 optional");
         ASSERT_NOT_NULL(strstr(rows[1].note, "\necs.bin"));
+        // Who needs the file and where it goes stay apart in the dialog
+        ASSERT_STREQ(in_the_dialog(rows[0].note), rows[0].note);
+        ASSERT_STREQ(in_the_dialog(rows[1].note), rows[1].note);
     }
     free(rows);
 }
