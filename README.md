@@ -19,7 +19,7 @@ Games, saves, BIOS files and themes from Onion carry over without changes.
 </p>
 <p align="center">
   <img src="docs/screenshots/games-grid-fuchsia.png" alt="Console grid with the fuchsia accent" width="32%">
-  <img src="docs/screenshots/game-list.png" alt="PICO-8 game list with cartridge preview" width="32%">
+  <img src="docs/screenshots/games-list-fuchsia.png" alt="Console list with console pictures and the fuchsia accent" width="32%">
   <img src="docs/screenshots/search-red.png" alt="Search keyboard with the red accent" width="32%">
 </p>
 <p align="center">
