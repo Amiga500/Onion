@@ -177,8 +177,7 @@ bar_height() {
 }
 
 small_icons() {
-    dir=$CONSOLE_PICTURES
-    [ -d "$dir/small-src" ] || return 0
+    [ -d "$CONSOLE_PICTURES/small-src" ] || [ -d "$theme_path/consoles/small-src" ] || return 0
     size=$max_height
     folder=
     for icon in "$THEME_OVERRIDES/skin/icon-folder.png" "$theme_path/skin/icon-folder.png" \
@@ -203,7 +202,35 @@ small_icons() {
         size=$((size * 3 / 4))
     fi
     [ "$size" -ge 1 ] || size=1
-    have=$(png_size "$dir/small/_default.png") || have=
+    status=0
+    # The theme's own masters (consoles/small-src, docs/THEMES.md): Open MainUI
+    # reads the theme's consoles/small/ first (robcodedev). RedOnion's set too,
+    # always: it fills in the consoles the theme's masters leave out.
+    if [ -d "$theme_path/consoles/small-src" ]; then
+        small_set "$theme_path/consoles" "$size" || status=1
+    fi
+    if [ -d "$CONSOLE_PICTURES/small-src" ]; then
+        small_set "$CONSOLE_PICTURES" "$size" || status=1
+    fi
+    return $status
+}
+
+# small_set DIR SIZE: DIR/small/ made from DIR/small-src/ at SIZE x SIZE,
+# nothing when it has that size already.
+small_set() {
+    dir=$1
+    size=$2
+    # an interrupted swap (small/ moved away, the new set not in place)
+    [ ! -d "$dir/small" ] && [ -d "$dir/small.old" ] && mv "$dir/small.old" "$dir/small"
+    # the set's size: its _default.png, or the first master's icon for a
+    # theme's set without one
+    ref=_default.png
+    if [ ! -f "$dir/small-src/$ref" ]; then
+        for master in "$dir/small-src/"*.png; do
+            [ -f "$master" ] && ref=${master##*/} && break
+        done
+    fi
+    have=$(png_size "$dir/small/$ref") || have=
     [ "$have" = "$size $size" ] && return 0
     [ -x "$PNGRESIZE" ] || [ -x "$PNGSCALE" ] || return 1
 

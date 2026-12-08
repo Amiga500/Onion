@@ -11835,6 +11835,28 @@ check "a 40 px folder icon under a 50 px bar: 40x40" test "$(pngw "$D/small/gba.
 rm "$theme3/skin/bg-list-s.png.opaque"
 sm "$theme3" 60 6
 check "a bar that cannot be read: 75% of the slot, 30x30" test "$(pngw "$D/small/gba.png")" = 30x30
+# a theme's own masters (consoles/small-src, robcodedev): its consoles/small/
+# made at the same size, RedOnion's set too
+theme4=$TMP/theme4
+mkdir -p "$theme4/skin" "$theme4/consoles/small-src"
+mkpng "$theme4/skin/icon-folder.png" 60 60
+mkpng "$theme4/consoles/small-src/gba.png" 96 96
+mkpng "$theme4/consoles/small-src/snes.png" 96 96
+sm "$theme4" 60 6 small
+check "the theme's masters made into its consoles/small/" test "$(pngw "$theme4/consoles/small/gba.png") $(pngw "$theme4/consoles/small/snes.png")" = "45x45 45x45"
+check "RedOnion's set at the same size" test "$(pngw "$D/small/gba.png")" = 45x45
+rm -f "$TMP/resized"
+sm "$theme4" 60 6 small
+check "already that size: nothing made again" test ! -f "$TMP/resized"
+sm "$theme4" 30 12 small
+check "12 rows: the theme's set follows" test "$(pngw "$theme4/consoles/small/gba.png")" = 22x22
+FAKE_FAIL=1 sm "$theme4" 60 6 small
+check "a failed run keeps the theme's set" test "$(pngw "$theme4/consoles/small/gba.png") $(ls -d "$theme4/consoles/small.tmp" 2> /dev/null)" = "22x22 "
+mv "$theme4/consoles/small" "$theme4/consoles/small.old"
+sm "$theme4" 30 12 small
+check "an interrupted swap in the theme: the set comes back" sh -c "[ -f '$theme4/consoles/small/gba.png' ] && [ ! -e '$theme4/consoles/small.old' ]"
+sm "$theme3" 60 6 small
+check "a theme without masters gets no consoles/small/" test ! -e "$theme3/consoles"
 unset -f sm
 unset -f mkpng pngw
 end
