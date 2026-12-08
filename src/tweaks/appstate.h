@@ -111,6 +111,7 @@ static List _menu_reset_settings;
 static List _menu_tools;
 static List _menu_tools_m3uGenerator;
 static List _menu_diagnostics;
+static List _menu_bios_check;
 static List _menu_screen_recorder;
 static List _menu_user_blue_light;
 // The simple page (simple_mode.h): the tiles and their short lists
@@ -171,6 +172,7 @@ void menu_free_all(void)
     list_free(&_menu_tools);
     list_free(&_menu_tools_m3uGenerator);
     list_free(&_menu_diagnostics);
+    list_free(&_menu_bios_check);
     list_free(&_menu_screen_recorder);
     list_free(&_menu_user_blue_light);
 

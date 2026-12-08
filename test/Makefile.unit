@@ -58,6 +58,8 @@ TESTS += test_tweaks_search
 TESTS += test_tweaks_home_preview
 # Tweaks > Manage consoles > Show all consoles: no crash after "Done"
 TESTS += test_mc_show_all
+# Tweaks > Advanced > Diagnostics > BIOS check: the script's rows in the page
+TESTS += test_tweaks_bios_check
 # Tweaks > Look and feel > All games: on/off from its config.json, the message
 TESTS += test_all_games
 # SD Card Doctor: the Live FAT Check's result, the dirty bit, the boot notice
@@ -1315,6 +1317,14 @@ test_tweaks_settings_order: $(BUILD_DIR)/test_tweaks_settings_order
 $(BUILD_DIR)/test_tweaks_settings_order: test_tweaks_settings_order.c onion_test.h ../src/tweaks/main_menu.h ../src/common/components/list.h stubs/SDL/SDL.h $(COMMON_SRCS)
 	@mkdir -p $(BUILD_DIR)
 	$(CC) -Istubs $(CFLAGS) -o $@ test_tweaks_settings_order.c $(COMMON_SRCS) ../include/cjson/cJSON.c $(LDFLAGS) -lm
+test_tweaks_bios_check: $(BUILD_DIR)/test_tweaks_bios_check
+	@echo ""
+	@$(BUILD_DIR)/test_tweaks_bios_check
+
+# The last test runs the real script on a card with one console.
+$(BUILD_DIR)/test_tweaks_bios_check: test_tweaks_bios_check.c onion_test.h ../src/tweaks/bios_check_rows.h ../src/common/components/list.h stubs/SDL/SDL.h ../static/build/.tmp_update/script/bios_check.sh $(COMMON_SRCS)
+	@mkdir -p $(BUILD_DIR)
+	$(CC) -Istubs $(CFLAGS) -o $@ test_tweaks_bios_check.c $(COMMON_SRCS) $(LDFLAGS)
 
 test_keymon_crash_restart: $(BUILD_DIR)/test_keymon_crash_restart
 	@echo ""
