@@ -5279,6 +5279,25 @@ if cc -O1 -w -o "$TMP/pngresize" "$ROOT/src/pngresize/pngresize.c" -lm 2> /dev/n
     check "favorite mark already fits, kept ($(png_wh "$theme/skin/ic-favorite-mark.png"))" test "$(png_wh "$theme/skin/ic-favorite-mark.png")" = "24x24"
     check "row background stretched ($(png_wh "$theme/skin/bg-list-s_12.png"))" test "$(png_wh "$theme/skin/bg-list-s_12.png")" = "640x30"
     check "originals kept as .bak" test "$(png_wh "$theme/skin/icon-game.png.bak")" = "47x45"
+    # --opaque-height: the visible part of a selection bar, as Silky
+    # RedOnion's (50 px opaque in 60, soft edges under half opaque)
+    python3 -c "
+import struct, sys, zlib
+w, h = 64, 60
+alpha = lambda y: 255 if 5 <= y < 55 else (100 if y in (3, 4, 55, 56) else 0)
+rows = b''.join(b'\0' + bytes([200, 40, 60, alpha(y)]) * w for y in range(h))
+chunk = lambda t, d: struct.pack('>I', len(d)) + t + d + struct.pack('>I', zlib.crc32(t + d))
+open(sys.argv[1], 'wb').write(b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', w, h, 8, 6, 0, 0, 0))
+    + chunk(b'IDAT', zlib.compress(rows)) + chunk(b'IEND', b''))" "$TMP/bar.png"
+    check "--opaque-height: 50 px visible in a 60 px bar" test "$("$TMP/pngresize" --opaque-height "$TMP/bar.png")" = 50
+    python3 -c "
+import struct, sys, zlib
+rows = b''.join(b'\0' + b'\0\0\0\0' * 8 for y in range(8))
+chunk = lambda t, d: struct.pack('>I', len(d)) + t + d + struct.pack('>I', zlib.crc32(t + d))
+open(sys.argv[1], 'wb').write(b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', 8, 8, 8, 6, 0, 0, 0))
+    + chunk(b'IDAT', zlib.compress(rows)) + chunk(b'IEND', b''))" "$TMP/empty.png"
+    check "--opaque-height: 0 when nothing is visible" test "$("$TMP/pngresize" --opaque-height "$TMP/empty.png")" = 0
+    check "--opaque-height: a missing file fails" sh -c '! "$1" --opaque-height "$2" 2> /dev/null' _ "$TMP/pngresize" "$TMP/none.png"
 else
     check "host C compiler for pngresize" false
 fi
@@ -11704,6 +11723,8 @@ d=open(sys.argv[1],'rb').read(24); print('%dx%d' % struct.unpack('>II',d[16:24])
 mkdir -p "$TMP/bin"
 cat > "$TMP/bin/pngresize" << EOF
 #!/bin/sh
+# --opaque-height: the bar's visible height, from FILE.opaque (none: fails, as an old pngresize)
+[ "\$1" = --opaque-height ] && exec cat "\$2.opaque"
 for a; do case "\$a" in --*) ;; *) set -- "\$@" "\$a" ;; esac; shift; done
 [ -n "\${FAKE_FAIL:-}" ] && exit 1
 python3 -c "
@@ -11786,6 +11807,34 @@ rm -f "$theme2/skin/"*.bak
 sm "$theme2" 30 12 small
 check "small only: the theme's folder icon untouched" sh -c "[ ! -e '$theme2/skin/icon-folder.png.bak' ]"
 check "small only: the icons fit the 30 px row" test "$(pngw "$D/small/gba.png")" = 22x22
+# the visible selection bar, 5 px less (robcodedev); 75% only without one
+theme3=$TMP/theme3
+mkdir -p "$theme3/skin"
+mkpng "$theme3/skin/icon-folder.png" 60 60
+mkpng "$theme3/skin/bg-list-s.png" 640 60; echo 50 > "$theme3/skin/bg-list-s.png.opaque"
+sm "$theme3" 60 6
+check "Silky's bar, 50 px visible in 60, at 6 rows: 45x45, the shipped set" test "$(pngw "$D/small/gba.png")" = 45x45
+echo 60 > "$theme3/skin/bg-list-s.png.opaque"
+sm "$theme3" 60 6
+check "a bar as tall as the row: 55x55" test "$(pngw "$D/small/gba.png")" = 55x55
+mkpng "$theme3/skin/bg-list-s_12.png" 640 30; echo 24 > "$theme3/skin/bg-list-s_12.png.opaque"
+sm "$theme3" 30 12
+check "12 rows: the theme's bg-list-s_12.png, 24 px visible: 19x19" test "$(pngw "$D/small/gba.png")" = 19x19
+mkdir -p "$TMP/profile/skin"
+mkpng "$TMP/profile/skin/bg-list-s.png" 640 60; echo 40 > "$TMP/profile/skin/bg-list-s.png.opaque"
+sm "$theme3" 60 6
+check "the profile's bar wins over the theme's bg-list-s.png: 35x35" test "$(pngw "$D/small/gba.png")" = 35x35
+sm "$theme3" 30 12
+check "but not over the theme's bg-list-s_12.png: 19x19" test "$(pngw "$D/small/gba.png")" = 19x19
+rm -rf "$TMP/profile"
+rm -f "$theme3/skin/"*.bak
+mkpng "$theme3/skin/icon-folder.png" 40 40
+echo 50 > "$theme3/skin/bg-list-s.png.opaque"
+sm "$theme3" 60 6
+check "a 40 px folder icon under a 50 px bar: 40x40" test "$(pngw "$D/small/gba.png")" = 40x40
+rm "$theme3/skin/bg-list-s.png.opaque"
+sm "$theme3" 60 6
+check "a bar that cannot be read: 75% of the slot, 30x30" test "$(pngw "$D/small/gba.png")" = 30x30
 unset -f sm
 unset -f mkpng pngw
 end

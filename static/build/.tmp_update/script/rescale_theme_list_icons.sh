@@ -158,6 +158,24 @@ resize_row_background() {
 # small.old/ (a FAT rename cannot replace a folder): an interrupted run leaves
 # small/ or small.old/, which console_pictures.sh puts back at boot. An icon
 # in small/ without a master (put there by hand) is kept as it is.
+# The visible height of the selection bar Open MainUI draws: the active
+# theme's bg-list-s_N.png for this row count, else bg-list-s.png from the
+# profile's override, the theme, the built-in theme. Empty when there is none
+# or it cannot be read (pngresize without --opaque-height).
+bar_height() {
+    bar=
+    for file in "$theme_path/skin/bg-list-s_${row_count}.png" "$THEME_OVERRIDES/skin/bg-list-s.png" \
+        "$theme_path/skin/bg-list-s.png" "$BUILTIN_THEME/skin/bg-list-s.png"; do
+        [ -f "$file" ] || continue
+        bar=$file
+        break
+    done
+    [ -n "$bar" ] && [ -x "$PNGRESIZE" ] || return 0
+    h=$("$PNGRESIZE" --opaque-height "$bar" 2> /dev/null) || return 0
+    case "$h" in '' | *[!0-9]*) return 0 ;; esac
+    echo "$h"
+}
+
 small_icons() {
     dir=$CONSOLE_PICTURES
     [ -d "$dir/small-src" ] || return 0
@@ -174,10 +192,16 @@ small_icons() {
         [ "$1" -gt 0 ] && [ "$1" -lt "$size" ] && size=$1
         [ "$2" -gt 0 ] && [ "$2" -lt "$size" ] && size=$2
     fi
-    # 75% of it: a picture fills its square, a folder icon only part of its own
-    # (Silky RedOnion: about 42x36 of 60x60), and at 100% a square console
-    # went past the 50 px selection bar at 6 rows
-    size=$((size * 3 / 4))
+    # Inside the visible selection bar, 5 px less (robcodedev): a picture fills
+    # its square, a folder icon only part of its own, and at the slot's full
+    # size a square console went past Silky RedOnion's bar (50 px visible in a
+    # 60 px picture) at 6 rows. Without a bar to read, 75% of the slot.
+    bar=$(bar_height)
+    if [ -n "$bar" ] && [ "$bar" -gt 5 ]; then
+        [ $((bar - 5)) -lt "$size" ] && size=$((bar - 5))
+    else
+        size=$((size * 3 / 4))
+    fi
     [ "$size" -ge 1 ] || size=1
     have=$(png_size "$dir/small/_default.png") || have=
     [ "$have" = "$size $size" ] && return 0

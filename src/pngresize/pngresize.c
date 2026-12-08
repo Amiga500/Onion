@@ -32,6 +32,11 @@
  *   --
  *       Stop parsing options. Useful if a filename begins with '-'.
  *
+ * Other mode:
+ *   pngresize --opaque-height input.png
+ *       Print the height of the visible part of the picture: from the first
+ *       to the last row with a pixel at least half opaque (0 when none).
+ *
  * Required headers:
  *   stb_image.h
  *   stb_image_resize2.h
@@ -76,8 +81,11 @@ static void usage(const char *program)
         "  --overwrite           Replace existing output file\n"
         "  --quiet               Suppress success output\n"
         "  --help                 Show this help\n"
-        "  --                     Stop option parsing\n",
-        program);
+        "  --                     Stop option parsing\n"
+        "\n"
+        "  %s --opaque-height input.png\n"
+        "      Print the height of the visible part (alpha >= 128)\n",
+        program, program);
 }
 
 
@@ -218,6 +226,55 @@ static int set_resize_mode(
 }
 
 
+/*
+ * Rows from the first to the last one with a pixel at least half opaque:
+ * the visible height of a selection bar drawn inside a taller transparent
+ * picture (Silky RedOnion's: 50 of 60 px). 0 when no pixel is.
+ */
+static int opaque_height(const unsigned char *rgba, int w, int h)
+{
+    int first = -1;
+    int last = -1;
+    int y;
+
+    for (y = 0; y < h; y++) {
+        const unsigned char *row = rgba + (size_t)y * (size_t)w * 4;
+        int x;
+
+        for (x = 0; x < w; x++) {
+            if (row[(size_t)x * 4 + 3] >= 128) {
+                if (first < 0)
+                    first = y;
+                last = y;
+                break;
+            }
+        }
+    }
+
+    return first < 0 ? 0 : last - first + 1;
+}
+
+
+static int print_opaque_height(const char *path)
+{
+    int w;
+    int h;
+    unsigned char *rgba = stbi_load(path, &w, &h, NULL, 4);
+
+    if (!rgba) {
+        const char *reason = stbi_failure_reason();
+
+        fprintf(stderr, "Failed to load '%s': %s\n", path,
+                reason ? reason : "unknown error");
+        return 1;
+    }
+
+    printf("%d\n", opaque_height(rgba, w, h));
+    stbi_image_free(rgba);
+    return 0;
+}
+
+
 int main(int argc, char **argv)
 {
     const char *input_path;
@@ -245,6 +302,9 @@ int main(int argc, char **argv)
     unsigned char *dst = NULL;
 
     size_t dst_size;
+
+    if (argc == 3 && strcmp(argv[1], "--opaque-height") == 0)
+        return print_opaque_height(argv[2]);
 
     /*
      * Parse options.
