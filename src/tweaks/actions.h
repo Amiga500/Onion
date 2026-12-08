@@ -266,6 +266,11 @@ void action_setLowBatteryAutoSave(void *pt)
 // the network check that follows a change in the Network menu does it.
 void action_setBatterySaver(void *pt)
 {
+#ifdef PLATFORM_MIYOOMINI
+    // A brightness or volume key pressed just before: keymon's save first
+    if (_tweaks_shm())
+        batterySaver_waitForKeymon(GetKeyShm(&shm, MONITOR_BRIGHTNESS), GetKeyShm(&shm, MONITOR_VOLUME));
+#endif
     BatterySaverChange changed = batterySaver_set(((ListItem *)pt)->value == 1, HAS_WIFI());
     if (changed.brightness)
         display_setBrightness(settings.brightness);
