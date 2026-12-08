@@ -85,6 +85,20 @@ static bool _batterySaver_savedAre(int brightness, int volume)
     return saved_brightness == brightness && saved_volume == volume;
 }
 
+// system.json holds this brightness and Wi-Fi (false when it cannot be read)
+static bool _batterySaver_savedState(int brightness, int wifi_on)
+{
+    cJSON *json = json_load(MAIN_UI_SETTINGS);
+    if (json == NULL)
+        return false;
+    int saved_brightness = -1;
+    int saved_wifi = -1;
+    json_getInt(json, "brightness", &saved_brightness);
+    json_getInt(json, "wifi", &saved_wifi);
+    cJSON_Delete(json);
+    return saved_brightness == brightness && saved_wifi == wifi_on;
+}
+
 bool batterySaver_waitForKeymon(int brightness, int volume)
 {
     // Numbers keymon cannot have: its shared memory is not readable
@@ -135,12 +149,14 @@ BatterySaverChange batterySaver_set(bool on, bool has_wifi)
         int kept_wifi = 0;
         config_get(BATTERY_SAVER_KEPT_BRIGHTNESS, CONFIG_INT, &kept.brightness);
         config_get(BATTERY_SAVER_KEPT_WIFI, CONFIG_INT, &kept_wifi);
-        kept.wifi = kept_wifi == 1;
+        // On a model without Wi-Fi (the card moved from a Plus), Wi-Fi stays
+        kept.wifi = has_wifi && kept_wifi == 1;
         batterySaver_restore(&now, kept);
-        remove(CONFIG_PATH BATTERY_SAVER_KEPT_BRIGHTNESS);
-        remove(CONFIG_PATH BATTERY_SAVER_KEPT_WIFI);
     }
-    config_flag_set(BATTERY_SAVER_FLAG, on);
+    // Turned on, what to give back is written before system.json: lost
+    // power in between leaves it on with nothing lowered yet.
+    if (on)
+        config_flag_set(BATTERY_SAVER_FLAG, true);
 
     // Saved now, not when Tweaks is closed: the save locks and merges, and
     // tells keymon, whose brightness keys then go on from the new value.
@@ -149,6 +165,15 @@ BatterySaverChange batterySaver_set(bool on, bool has_wifi)
     settings.brightness = now.brightness;
     settings.wifi_on = now.wifi_on;
     settings_save();
+
+    // Turned off, what to give back goes only once system.json holds it
+    if (!on) {
+        if (!_batterySaver_savedState(now.brightness, now.wifi_on))
+            return changed;
+        config_flag_set(BATTERY_SAVER_FLAG, false);
+        remove(CONFIG_PATH BATTERY_SAVER_KEPT_BRIGHTNESS);
+        remove(CONFIG_PATH BATTERY_SAVER_KEPT_WIFI);
+    }
 
     changed.brightness = now.brightness != before.brightness;
     changed.wifi = now.wifi_on != before.wifi_on;
