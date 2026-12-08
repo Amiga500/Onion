@@ -71,7 +71,9 @@ fi
 # A new card or profile has no recent list yet: cat failed, the script ended
 # with an error and the game it showed was never started.
 [ -f "$currentrecentlist" ] || : > "$currentrecentlist"
-echo "$recentFileLine" | cat - "$currentrecentlist" > $recentlist_temp && mv $recentlist_temp "$currentrecentlist"
+# printf, not echo: an echo that reads backslashes (dash, a host's sh) turned
+# the escaped \\ of a name back into \ and broke the JSON (Guilhermecmt, #360)
+printf '%s\n' "$recentFileLine" | cat - "$currentrecentlist" > $recentlist_temp && mv $recentlist_temp "$currentrecentlist"
 
 # The game was chosen (cmd_to_run.sh is written): a list that could not be
 # updated must not cancel it.
