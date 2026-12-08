@@ -24,7 +24,7 @@ Games, saves, BIOS files and themes from Onion carry over without changes.
 </p>
 <p align="center">
   <img src="docs/screenshots/main-menu-gradient.png" alt="Main menu in the Gradient style" width="32%">
-  <img src="docs/screenshots/look-and-feel.png" alt="Accent color and theme style settings" width="32%">
+  <img src="docs/screenshots/look-and-feel.png" alt="Accent color and theme style settings with the red accent" width="32%">
   <img src="docs/screenshots/apps-blue.png" alt="Apps list with the blue accent" width="32%">
 </p>
 
