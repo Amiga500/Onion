@@ -6878,6 +6878,18 @@ check "no frame skipped on purpose" sh -c "! grep -q 'skip_frame' '$TMP/open.c'"
 check "kidsplay built with it" sh -c "strings '$KB' | grep -q '^+fast$'"
 end
 
+begin kids_mode_audio_ahead_of_video
+# MiniCinema 1.2.9's audio side in KidsPlay (robcodedev): 16 decoded audio
+# frames instead of 9, and the audio decoder at high priority, so video
+# decoding does not starve the sound (Veuks). The binary is built from it.
+KP="$ROOT/src/kidsMode/kidsplay-src/ffplay.c"
+KB="$ROOT/static/packages/App/Kids Mode/App/KidsMode/bin/kidsplay"
+check "16 decoded audio frames" grep -q '^#define SAMPLE_QUEUE_SIZE 16$' "$KP"
+sed -n '/^static int audio_thread(void \*arg)/,/^    do {/p' "$KP" > "$TMP/audio_thread.c"
+check "audio thread at high priority, before decoding" grep -q 'SDL_SetThreadPriority(SDL_THREAD_PRIORITY_HIGH)' "$TMP/audio_thread.c"
+check "kidsplay built with it" sh -c "strings '$KB' | grep -q 'KidsPlay audio thread priority'"
+end
+
 begin kids_mode_parent_menu_pill_not_theme_coloured
 # The timer pill's fill is fixed: its text must be too, or a theme with dark
 # text hides it (zazzagone, 4.6.0-b3).

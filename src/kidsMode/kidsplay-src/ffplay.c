@@ -134,7 +134,9 @@ typedef struct PacketQueue {
 
 #define VIDEO_PICTURE_QUEUE_SIZE 3
 #define SUBPICTURE_QUEUE_SIZE 16
-#define SAMPLE_QUEUE_SIZE 9
+/* 16, not 9, as MiniCinema 1.2.9 (robcodedev): more decoded audio ready
+ * when video decoding holds the CPU, the audio crackled less (Veuks). */
+#define SAMPLE_QUEUE_SIZE 16
 #define FRAME_QUEUE_SIZE FFMAX(SAMPLE_QUEUE_SIZE, FFMAX(VIDEO_PICTURE_QUEUE_SIZE, SUBPICTURE_QUEUE_SIZE))
 
 typedef struct AudioParams {
@@ -2192,6 +2194,11 @@ static int audio_thread(void *arg)
     int got_frame = 0;
     AVRational tb;
     int ret = 0;
+
+    /* Audio must stay ahead of the SDL callback even under video load, as in
+     * MiniCinema 1.2.9 (robcodedev). */
+    if (SDL_SetThreadPriority(SDL_THREAD_PRIORITY_HIGH) != 0)
+        av_log(NULL, AV_LOG_WARNING, "KidsPlay audio thread priority: %s\n", SDL_GetError());
 
     if (!frame)
         return AVERROR(ENOMEM);
