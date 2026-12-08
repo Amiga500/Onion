@@ -7905,8 +7905,8 @@ end
 # as on every page, not again inside the panel (Andy)
 begin fat_report_hint_once
 SDD="$ROOT/src/sdcarddoctor/sdcarddoctor.c"
-check "the keys once" test "$(grep -c '"A: SAVE REPORT  UP/DOWN: SCROLL  B: BACK"' "$SDD")" = 1
-check "in the help line" grep -q 'footer(c,"A: SAVE REPORT  UP/DOWN: SCROLL  B: BACK");return;' "$SDD"
+check "A and B not in the help line: the buttons under it say them" test "$(grep -c 'A: SAVE REPORT  UP/DOWN: SCROLL' "$SDD")" = 0
+check "the help line only says how to scroll" grep -q 'footer(c,"UP/DOWN: SCROLL");return;' "$SDD"
 check "fsck's lines right under the panel's rule" grep -q 'label(c,35,218+i\*18,fat_ui_lines\[line\],1,WHITE);' "$SDD"
 end
 

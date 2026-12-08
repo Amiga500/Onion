@@ -2880,7 +2880,8 @@ static void draw_screen(Canvas *c) {
     }
     if (page==PAGE_FAT_CHECK_RESULT) {
         fatcheck_result_screen(c);
-        footer(c,"A: SAVE REPORT  UP/DOWN: SCROLL  B: BACK");return;
+        /* A and B are in the buttons under it (Andy) */
+        footer(c,"UP/DOWN: SCROLL");return;
     }
     if (page==PAGE_FAT_REPORT_CONFIRM) {
         draw_under(c,PAGE_FAT_CHECK_RESULT);
