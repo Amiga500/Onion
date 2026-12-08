@@ -26,7 +26,7 @@ jobs:
       with:
         submodules: recursive
     - name: Install gcc sanitizer runtimes and the tools the script tests use
-      run: sudo apt-get update && sudo apt-get install -y gcc libasan8 libubsan1 p7zip-full jq python3 bash busybox
+      run: sudo apt-get update && sudo apt-get install -y gcc libasan8 libubsan1 p7zip-full jq python3 python3-pil bash busybox
     - name: Run unit tests
       # Every tool is installed here: a block of the script tests that is
       # skipped all the same fails the run.
