@@ -46,6 +46,9 @@ int SDL_PollEvent(SDL_Event *event)
     return 1;
 }
 
+static Uint32 ticks = 0;
+Uint32 SDL_GetTicks(void) { return ticks; }
+
 Uint8 *SDL_GetKeyState(int *numkeys)
 {
     if (numkeys != NULL)
@@ -171,6 +174,43 @@ TEST(disabled_drops_every_event) {
     ASSERT_EQ(queue_pos, 2);
 }
 
+/* A tap made while the program was busy (no call for over 0.5 s: a script,
+ * a tool) is dropped, as before: a second B during "Resizing icons..."
+ * left one more menu, a second A during "Applying tool..." ran it again. */
+TEST(tap_during_a_wait_is_dropped) {
+    reset();
+    bool quit = false;
+    SDLKey changed = SDLK_UNKNOWN;
+    ticks = 1000;
+    updateKeystate(keystate, &quit, true, &changed); /* the frame before the wait */
+    ticks = 2600;                                    /* 1.6 s later */
+    push(SDL_KEYDOWN, SDLK_SPACE);
+    push(SDL_KEYUP, SDLK_SPACE);
+    updateKeystate(keystate, &quit, true, &changed);
+    ASSERT_EQ(keystate[SDLK_SPACE], RELEASED);
+    ASSERT_EQ(queue_pos, 2); /* both read in that call */
+    /* back to normal frames: a quick tap in a slow frame is still seen */
+    ticks = 2740;
+    push(SDL_KEYDOWN, SDLK_SPACE);
+    push(SDL_KEYUP, SDLK_SPACE);
+    updateKeystate(keystate, &quit, true, &changed);
+    ASSERT_EQ(keystate[SDLK_SPACE], PRESSED);
+    ticks = 0;
+}
+
+/* A key pressed during the wait and still held afterwards counts as pressed. */
+TEST(key_held_through_a_wait_is_pressed) {
+    reset();
+    bool quit = false;
+    ticks = 1000;
+    updateKeystate(keystate, &quit, true, NULL);
+    ticks = 3000;
+    push(SDL_KEYDOWN, SDLK_SPACE);
+    updateKeystate(keystate, &quit, true, NULL);
+    ASSERT_EQ(keystate[SDLK_SPACE], PRESSED);
+    ticks = 0;
+}
+
 TEST(resync_follows_sdl) {
     reset();
     ASSERT_EQ(keystate_resync(SDLK_SPACE), RELEASED);
@@ -188,6 +228,8 @@ int main(void)
     RUN_TEST(press_and_release_in_one_frame_is_not_lost);
     RUN_TEST(two_keys_in_one_frame_one_each_call);
     RUN_TEST(disabled_drops_every_event);
+    RUN_TEST(tap_during_a_wait_is_dropped);
+    RUN_TEST(key_held_through_a_wait_is_pressed);
     RUN_TEST(resync_follows_sdl);
 
     TEST_REPORT();

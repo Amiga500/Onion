@@ -11,10 +11,22 @@ typedef enum { RELEASED,
 
 static SDL_Event keystate_event;
 
+// A call this long after the previous one comes after a wait (a script, a
+// tool, a dialog drawn without reading keys): the keys pressed meanwhile are
+// read all at once and a tap comes to nothing, as before one event a call
+// was read. Read one at a time, a second B during "Resizing icons..." left
+// one more menu, and a second A during "Applying tool..." ran it again.
+#define KEYSTATE_STALE_MS 500
+static Uint32 keystate_last_call = 0;
+
 bool updateKeystate(KeyState keystate[320], bool *quit_flag, bool enabled,
                     SDLKey *changed_key)
 {
     bool retval = false;
+
+    Uint32 keystate_now = SDL_GetTicks();
+    bool keystate_stale = keystate_last_call != 0 && keystate_now - keystate_last_call > KEYSTATE_STALE_MS;
+    keystate_last_call = keystate_now;
 
     while (SDL_PollEvent(&keystate_event)) {
         SDLKey key = keystate_event.key.keysym.sym;
@@ -53,7 +65,7 @@ bool updateKeystate(KeyState keystate[320], bool *quit_flag, bool enabled,
         // release read together in a slow frame left only the release, and
         // the press was lost (Tweaks, while it drew its whole screen as
         // keymon's brightness bar went: #363).
-        if (retval)
+        if (retval && !keystate_stale)
             break;
     }
 

@@ -63,5 +63,6 @@ void SDL_FreeSurface(SDL_Surface *surface);
 int SDL_LockSurface(SDL_Surface *surface);
 void SDL_UnlockSurface(SDL_Surface *surface);
 int SDL_SetAlpha(SDL_Surface *surface, Uint32 flag, Uint8 alpha);
+Uint32 SDL_GetTicks(void);
 
 #endif /* ONION_TEST_STUB_SDL_H */
