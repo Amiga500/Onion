@@ -358,8 +358,12 @@ test: external-libs
 	@cp -R $(TEST_SRC_DIR)/infoPanel_test_data $(BUILD_TEST_DIR)/
 	cd $(BUILD_TEST_DIR) && LD_LIBRARY_PATH=$(ROOT_DIR)/lib/ ./test_infoPanel
 
+# --config-exclude: not every STBIW_* combination of the stb header that
+# pngresize keeps (Ubuntu 24.04's cppcheck 2.13 crashed on pdflight.c's,
+# exit 139, and the infoPanel tests after it never ran); its code is still
+# checked in the files that include it.
 static-analysis: external-libs
-	@cd $(ROOT_DIR) && cppcheck -I $(INCLUDE_DIR) --enable=all $(SRC_DIR)
+	@cd $(ROOT_DIR) && cppcheck -I $(INCLUDE_DIR) --config-exclude=$(SRC_DIR)/pngresize --enable=all $(SRC_DIR)
 
 format:
 	@find ./src -regex '.*\.\(c\|h\|cpp\|hpp\)' -exec clang-format -style=file -i {} \;
