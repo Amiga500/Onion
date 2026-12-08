@@ -11930,6 +11930,11 @@ echo 50 > "$theme3/skin/bg-list-s.png.opaque"
 sm "$theme3" 36 10 small
 check "a bar taller than the row (not resized): 75% of the row, 27x27" test "$(pngw "$D/small/gba.png")" = 27x27
 rm "$theme3/skin/bg-list-s.png.opaque"
+# a thin bar, an 8 px underline in a 60 px picture: not the row's height
+echo 8 > "$theme3/skin/bg-list-s.png.opaque"
+sm "$theme3" 60 6
+check "an 8 px underline: 75% of the slot, 30x30" test "$(pngw "$D/small/gba.png")" = 30x30
+rm "$theme3/skin/bg-list-s.png.opaque"
 # a theme's own masters (consoles/small-src, robcodedev): its consoles/small/
 # made at the same size, RedOnion's set too
 theme4=$TMP/theme4

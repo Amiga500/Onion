@@ -201,7 +201,10 @@ small_icons() {
     # its square, a folder icon only part of its own, and at the slot's full
     # size a square console went past Silky RedOnion's bar (50 px visible in a
     # 60 px picture) at 6 rows. Without a bar to read, 75% of the slot.
+    # A bar under half the row (an underline, a thin frame) is not the row's
+    # height either: an 8 px underline gave 3x3 icons.
     bar=$(bar_height)
+    [ -n "$bar" ] && [ -n "$max_height" ] && [ $((bar * 2)) -lt "$max_height" ] && bar=
     if [ -n "$bar" ] && [ "$bar" -gt 5 ]; then
         [ $((bar - 5)) -lt "$size" ] && size=$((bar - 5))
     else
