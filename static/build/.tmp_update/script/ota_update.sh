@@ -403,6 +403,7 @@ get_release_info() {
 	Release_FullVersion=$(echo $Release_asset | jq -r '.name' | sed -e "s/^$_prefix//" -e 's/\.zip$//')
 	Release_Version=$(echo $Release_FullVersion | sed 's/-.*$//g')
 	Release_size=$(echo $Release_asset | jq -r '.size')
+	Release_sha256=$(asset_sha256 "$Release_asset")
 	Release_size_MB=$(echo "$(($Release_size / 1024 / 1024))MB")
 	Release_Date=$(echo $Release_asset | jq -r '.created_at')
 	Release_info=$(echo $Release_assets_info | jq '.body')
@@ -823,6 +824,28 @@ stop_download() {
 	_dl_pid=
 }
 
+# GitHub's SHA-256 of a release's package ("digest": "sha256:<64 hex>" in
+# the asset), or nothing: a package uploaded before GitHub gave one, or
+# another kind of digest.
+asset_sha256() { # the asset (JSON)
+	printf '%s\n' "$1" | jq -r '.digest // empty' 2> /dev/null | tr 'A-F' 'a-f' |
+		sed -n 's/^sha256:\([0-9a-f]\{64\}\)$/\1/p'
+}
+
+# Is the downloaded package the one of the release? The size alone let a
+# package through whose bytes had changed on the way or on the card, and
+# the extraction then wrote over the installed system with it.
+# 0: its SHA-256 is the release's; 1: it is not (or the file cannot be
+# read); 2: not checked (the release gives none, or no sha256sum here).
+verify_download() { # file, the release's SHA-256
+	[ -n "$2" ] || return 2
+	_vd_sum=$(sha256sum "$1" 2> /dev/null)
+	case $? in
+		126 | 127) return 2 ;;
+	esac
+	[ "${_vd_sum%% *}" = "$2" ]
+}
+
 download_update() {
 	echo -ne "${YELLOW}"
 	wait_key "Press A to continue, MENU to exit" || exit 0
@@ -879,7 +902,27 @@ download_update() {
 	Downloaded_size=$(stat -c %s "$sysdir/download/$Release_Version.zip" 2> /dev/null || echo 0)
 	# Up to 3 rows: they fit under the onion.
 	if [ "$Downloaded_size" -eq "$Release_size" ]; then
-		echo -e "${GREEN}Download done, file size OK.${NC}"
+		# Reading the whole package back takes a while: the new UI says so
+		# on a panel, the terminal on a row that the result then replaces.
+		if [ -n "$Release_sha256" ]; then
+			ui_busy "Checking the downloaded file..."
+			[ -z "$OTA_NATIVE" ] && printf 'Checking the downloaded file...'
+		fi
+		verify_download "$sysdir/download/$Release_Version.zip" "$Release_sha256"
+		_vd_result=$?
+		[ -n "$Release_sha256" ] && [ -z "$OTA_NATIVE" ] && printf '\r\033[K'
+		case $_vd_result in
+			0) echo -e "${GREEN}Download done, file checked (SHA-256).${NC}" ;;
+			1)
+				echo -e "${RED}Error: the downloaded file is damaged${NC}"
+				echo -e "(not the SHA-256 of the release). Try again.\n"
+				rm -f "$sysdir/download/$Release_Version.zip"
+				echo -ne "${YELLOW}"
+				press_a "Press A to exit"
+				exit 5
+				;;
+			*) echo -e "${GREEN}Download done, file size OK.${NC}" ;;
+		esac
 		sleep 3
 	elif [ "${_dl_result:-0}" -ne 0 ]; then
 		# curl runs quietly (-s), so its error is told here.
