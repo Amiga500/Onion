@@ -4887,6 +4887,15 @@ check "an existing console-view.json is left alone" test "$(cat "$TMP/console-vi
 rm -f "$TMP/console-view.json"
 CONSOLE_VIEW_CONFIG="$TMP/console-view.json" CONSOLE_PICTURES_DEST="$TMP/none" sh "$MIG"
 check "no pictures: nothing written" test ! -e "$TMP/console-view.json"
+# Written beside it and synced before the rename (power cuts): a sync stub
+# notes whether console-view.json is still missing and the new file ready
+mkdir -p "$TMP/syncbin"
+printf '#!/bin/sh\n[ ! -e "%s" ] && [ -s "%s.tmp" ] && echo before >> "%s"\n' \
+    "$TMP/console-view.json" "$TMP/console-view.json" "$TMP/synced" > "$TMP/syncbin/sync"
+chmod +x "$TMP/syncbin/sync"
+PATH="$TMP/syncbin:$PATH" CONSOLE_VIEW_CONFIG="$TMP/console-view.json" CONSOLE_PICTURES_DEST="$TMP/consoles" sh "$MIG"
+check "synced while console-view.json waits beside it" grep -q before "$TMP/synced"
+check "then in place, no temporary file left" sh -c '[ -s "$1" ] && [ ! -e "$1.tmp" ]' _ "$TMP/console-view.json"
 end
 
 # ---- console_pictures.sh: folders renamed or copied by hand ----

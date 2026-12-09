@@ -16,4 +16,9 @@ THUMBS=${CONSOLE_PICTURES_DEST:-/mnt/SDCARD/miyoo/app/consoles}
 
 [ -e "$CONFIG" ] && exit 0
 [ -f "$THUMBS/_default.png" ] || exit 0
-printf '{\n\t"thumbs":\t"%s",\n\t"carousel":\t{\n\t\t"selection":\tfalse,\n\t\t"scale_unselected":\t0.7,\n\t\t"opacity_unselected":\t0.5,\n\t\t"easing":\t"smooth",\n\t\t"duration_ms":\t180,\n\t\t"scale":\t0.7\n\t},\n\t"count":\tfalse\n}\n' "$THUMBS" > "$CONFIG"
+# Written beside it, synced, then renamed: a power cut must not leave an
+# empty console-view.json, which stays (the check above) and which Tweaks
+# refuses to write over.
+printf '{\n\t"thumbs":\t"%s",\n\t"carousel":\t{\n\t\t"selection":\tfalse,\n\t\t"scale_unselected":\t0.7,\n\t\t"opacity_unselected":\t0.5,\n\t\t"easing":\t"smooth",\n\t\t"duration_ms":\t180,\n\t\t"scale":\t0.7\n\t},\n\t"count":\tfalse\n}\n' "$THUMBS" > "$CONFIG.tmp" &&
+    [ -s "$CONFIG.tmp" ] && sync && mv -f "$CONFIG.tmp" "$CONFIG"
+rm -f "$CONFIG.tmp"
