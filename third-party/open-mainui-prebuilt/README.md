@@ -1,7 +1,7 @@
 # Open MainUI, prebuilt (test builds only)
 
 `MainUI` here is a binary given by robcodedev before its source is on
-GitHub: **Open MainUI 1.2.0 rc8** (the source in `third-party/open-mainui`
+GitHub: **Open MainUI 1.2.0 rc10** (the source in `third-party/open-mainui`
 is 1.1.1). robcodedev, 1/12/2026: "if it works on your device you may use
 it in public test/beta".
 
@@ -54,5 +54,16 @@ the theme's consoles/small/<folder>.png, then <thumbs>/small/<folder>.png,
 then the same two _default.png, then the folder icon. It never scales
 them (RedOnion makes them at the folder icon's size). Its strings are
 rc7's plus these and some timing counters.
+
+rc9 (9/12/2026, md5 73f164c9...): an optional rounded style for list
+previews, from `preview.json` (`style` "classic" or "rounded", `radius`,
+`padding`, `color`, `opacity`; not a JSON object: previews stay classic).
+It applies to the large console pictures in list mode too. A tall
+`skin/preview-bg.png` runs on beneath the footer. In list mode the console
+pictures are all loaded before the list is shown, as in the carousel.
+
+rc10 (9/12/2026, md5 94266b41...): the console list's counter aligned
+with two and three digits, and the shoulder buttons in the console list
+(robcodedev: "Final rc this time"). Its strings are the same as rc9's.
 
 Remove this folder to build Open MainUI from source again.
