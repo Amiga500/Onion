@@ -5373,6 +5373,53 @@ check "without a record the .bak stays the original" test "$(tag "$theme/skin/ic
 unset -f tagpng tag rs
 end
 
+# ---- rescale_theme_list_icons.sh: a run cut short keeps the original ----
+
+begin rescale_record_survives_a_cut_run
+# Fable review: the file was written before its record line was updated. A
+# run cut there (a power cut, a full card) left a stale line, and the next
+# run took the resized or half-written icon for the theme's new one: it
+# became the .bak, and the icons stayed small (or empty) for good.
+RESCALE="$ROOT/static/build/.tmp_update/script/rescale_theme_list_icons.sh"
+theme="$TMP/theme"
+mkdir -p "$theme/skin"
+tagpng() { # file width height tag
+    python3 -c "import struct,sys; open(sys.argv[1],'wb').write(b'\x89PNG\r\n\x1a\n'+struct.pack('>I',13)+b'IHDR'+struct.pack('>II',int(sys.argv[2]),int(sys.argv[3]))+bytes(5)+sys.argv[4].encode())" "$@"
+}
+cat > "$TMP/pngScale" << 'EOF'
+#!/bin/sh
+python3 -c "import struct,sys; d=open(sys.argv[1],'rb').read(); open(sys.argv[2],'wb').write(d[:16]+struct.pack('>II',int(sys.argv[3]),int(sys.argv[4]))+d[24:])" "$1" "$2" "$3" "$4"
+EOF
+chmod +x "$TMP/pngScale"
+wh() { od -An -tu1 -j16 -N8 "$1" | awk '{ print $4 + 256 * $3 "x" $8 + 256 * $7 }'; }
+rs() { CONSOLE_PICTURES="$TMP/none" PNGRESIZE="$TMP/none" PNGSCALE="$TMP/pngScale" sh "$RESCALE" "$theme" "$@" > /dev/null 2>&1; }
+tagpng "$theme/skin/icon-folder.png" 60 60 folder
+tagpng "$theme/skin/bg-list-s.png" 640 60 bar
+rs 36 10
+# a full card: the record cannot be written
+mkdir "$theme/skin/.rescaled.tmp"
+rs 30 12
+rmdir "$theme/skin/.rescaled.tmp"
+rs 25 14
+check "a record that could not be written: the .bak stays the original" test "$(wh "$theme/skin/icon-folder.png.bak")" = 60x60
+rs 60 6
+check "and 6 rows puts the full icon back" test "$(wh "$theme/skin/icon-folder.png")" = 60x60
+# a copy cut short: an empty icon
+rs 36 10
+: > "$theme/skin/icon-folder.png"
+rs 60 6
+check "an icon left empty does not become the original" test "$(wh "$theme/skin/icon-folder.png.bak")" = 60x60
+check "6 rows puts the full icon back" test "$(wh "$theme/skin/icon-folder.png")" = 60x60
+# a damaged record line (a name, no MD5): the script goes on
+rs 36 10
+grep -v '^skin/bg-list-s_10.png ' "$theme/skin/.rescaled" > "$TMP/rec"
+echo "skin/bg-list-s_10.png" >> "$TMP/rec"
+cp "$TMP/rec" "$theme/skin/.rescaled"
+rs 36 10; rc=$?
+check "a record line without its MD5: the script ends normally" test "$rc" -eq 0
+unset -f tagpng wh rs
+end
+
 # ---- Tweaks: a pending icon resize also runs when Tweaks exits ----
 
 begin tweaks_exit_runs_pending_icon_resize

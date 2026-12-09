@@ -40,6 +40,13 @@ fi
 
 theme_path=${theme_path%/}
 
+# PNG IHDR: big-endian width at offset 16, height at offset 20.
+png_size() {
+    set -- $(od -An -tu1 -j16 -N8 "$1" 2> /dev/null)
+    [ "$#" -eq 8 ] || return 1
+    echo "$(($1 * 16777216 + $2 * 65536 + $3 * 256 + $4)) $(($5 * 16777216 + $6 * 65536 + $7 * 256 + $8))"
+}
+
 # What this script wrote last, in skin/.rescaled: one line per file, its
 # name, its MD5 and, for a bg-list-s_N.png, the MD5 of the bg-list-s.png it
 # was made from. A theme file that is no longer what was written came from
@@ -49,6 +56,12 @@ theme_path=${theme_path%/}
 # (robcodedev, 4.6.0 beta 5: Silky RedOnion's folder icon and row bar from
 # before 4.6.0 beta 2). A file with no line (written before the record, or
 # never) is left as it was.
+#
+# A file's line goes before the file is written, and comes back after: a
+# run cut short (a power cut, a full card) leaves no line, and the .bak stays
+# the original, as before the record. With a stale line, the resized or
+# half-written icon was taken for the theme's new one and became the .bak
+# for good (Fable review).
 RECORD="$theme_path/skin/.rescaled"
 
 md5() {
@@ -65,19 +78,45 @@ recorded() {
     return 1
 }
 
-# remember NAME [SOURCE]: NAME as it is now, made from SOURCE
-remember() {
-    sum=$(md5 "$theme_path/$1") || return 0
-    src=
-    [ -n "${2:-}" ] && src=$(md5 "$theme_path/$2")
+# write_record NAME [LINE]: the record without NAME's line, LINE added
+write_record() {
+    [ -f "$RECORD" ] || [ -n "${2:-}" ] || return 0
     {
         if [ -f "$RECORD" ]; then
             while read -r rec_name rec_sums; do
                 [ "$rec_name" = "$1" ] || echo "$rec_name $rec_sums"
             done < "$RECORD"
         fi
-        echo "$1 $sum${src:+ $src}"
-    } > "$RECORD.tmp" && mv -f "$RECORD.tmp" "$RECORD" || rm -f "$RECORD.tmp"
+        [ -n "${2:-}" ] && echo "$2"
+        :
+    } > "$RECORD.tmp" && mv -f "$RECORD.tmp" "$RECORD" || {
+        rm -f "$RECORD.tmp"
+        return 1
+    }
+}
+
+# forget NAME: before NAME is written. Fails when the record keeps the line
+# (NAME is then not written).
+forget() {
+    recorded "$1" > /dev/null || return 0
+    write_record "$1"
+}
+
+# remember NAME [SOURCE]: NAME as it is now, made from SOURCE
+remember() {
+    sum=$(md5 "$theme_path/$1") || return 0
+    src=
+    [ -n "${2:-}" ] && src=$(md5 "$theme_path/$2")
+    write_record "$1" "$1 $sum${src:+ $src}"
+}
+
+# put SRC NAME: SRC copied to NAME through a sibling and a rename, so a cut
+# copy never takes NAME's place
+put() {
+    cp "$1" "$theme_path/$2.tmp.$$" && mv -f "$theme_path/$2.tmp.$$" "$theme_path/$2" || {
+        rm -f "$theme_path/$2.tmp.$$"
+        return 1
+    }
 }
 
 # replaced NAME: the file is there and is not what this script wrote last
@@ -89,8 +128,10 @@ replaced() {
 }
 
 # new_original NAME: a file the theme replaced becomes the .bak original
+# (only a picture: a damaged one is not)
 new_original() {
     replaced "$1" || return 0
+    png_size "$theme_path/$1" > /dev/null || return 0
     cp "$theme_path/$1" "$theme_path/$1.bak.tmp" &&
         mv -f "$theme_path/$1.bak.tmp" "$theme_path/$1.bak" || {
         rm -f "$theme_path/$1.bak.tmp"
@@ -102,7 +143,8 @@ restore_one() {
     file="$theme_path/$1"
     [ -f "$file.bak" ] || return 0
     new_original "$1" || return 1
-    cp "$file.bak" "$file" || return 1
+    forget "$1" || return 1
+    put "$file.bak" "$1" || return 1
     remember "$1"
 }
 
@@ -137,13 +179,6 @@ scale() {
     fi
 }
 
-# PNG IHDR: big-endian width at offset 16, height at offset 20.
-png_size() {
-    set -- $(od -An -tu1 -j16 -N8 "$1" 2> /dev/null)
-    [ "$#" -eq 8 ] || return 1
-    echo "$(($1 * 16777216 + $2 * 65536 + $3 * 256 + $4)) $(($5 * 16777216 + $6 * 65536 + $7 * 256 + $8))"
-}
-
 # A deliberate wide spacer game icon (at least 120 px and 3:1) keeps its
 # geometry, as Open MainUI expects (docs/THEMES.md). The rule is for
 # skin/icon-game.png only: a wide folder icon or favorite mark is resized.
@@ -163,9 +198,10 @@ resize_icon() {
     else
         new_original "$name" || return 1
     fi
+    forget "$name" || return 1
 
     if [ "$1" = "skin/icon-game.png" ] && is_wide_icon "$backup"; then
-        cp "$backup" "$file" && remember "$name"
+        put "$backup" "$name" && remember "$name"
         return
     fi
 
@@ -175,7 +211,7 @@ resize_icon() {
     height=$2
     if [ "$height" -le "$max_height" ]; then
         # Already fits: never upscale.
-        cp "$backup" "$file" && remember "$name"
+        put "$backup" "$name" && remember "$name"
         return
     fi
 
@@ -198,7 +234,7 @@ resize_row_background() {
         made=$(recorded "$name") || return 0
         set -- $made
         # Replaced since it was made: no longer this script's.
-        [ "$(md5 "$target")" = "$1" ] || return 0
+        [ "$(md5 "$target")" = "${1:-}" ] || return 0
         # Made from this bg-list-s.png already.
         [ "$(md5 "$source")" = "${2:-}" ] && return 0
     fi
@@ -214,6 +250,7 @@ resize_row_background() {
     fi
 
     # Same width, row height: stretched, as the row is.
+    forget "$name" || return 1
     tmp="$target.tmp.$$"
     if scale "$source" "$tmp" "$width" "$max_height" stretch > /dev/null 2>&1 && [ -s "$tmp" ]; then
         mv -f "$tmp" "$target" && remember "$name" skin/bg-list-s.png
