@@ -212,10 +212,10 @@ static inline void ui_pictureRows(SDL_Surface *s, int *first, int *count)
 /* The theme's own picture for the selected row, as MainUI draws it (Rob:
  * use the theme's assets as much as possible): bg-list-l.png for large
  * rows, else bg-list-s.png. The part that shows is kept at its size and
- * centred in the w x h row when it fits (Silky RedOnion: a 50 px bar in
- * a 60 px picture, 50 px in the 56 and 50 px rows as the pill was), and
- * made smaller only when it is taller than the row (a full 56 px picture
- * in a 50 px row); the width is the row's. Made once and kept. *crop is
+ * centred in the w x h row when it fits (a 50 px bar in a 60 px picture,
+ * 50 px in the 56 and 50 px rows), and made smaller only when it is taller
+ * than the row (Silky RedOnion's full 60 px bar: 56 px on most pages, 50
+ * with the note box); the width is the row's. Made once and kept. *crop is
  * the part of the returned surface to draw at the row's top left.
  * NULL when there is none worth drawing (a missing picture, a 1 x 1 or
  * see-through placeholder), or while Tweaks previews an accent colour its

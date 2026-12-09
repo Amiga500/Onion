@@ -15,7 +15,7 @@
 
 TEST(silky_bar_keeps_its_50_px_in_a_56_px_row)
 {
-    // Silky RedOnion: 640 x 60, the bar on rows 5-54
+    // Silky RedOnion before 4.6.0 beta 6: 640 x 60, the bar on rows 5-54
     double zy;
     int y = selectionFit(5, 50, 56, &zy);
     ASSERT_TRUE(zy == 1.0);
@@ -26,6 +26,21 @@ TEST(silky_bar_fills_a_50_px_row)
 {
     double zy;
     ASSERT_EQ(selectionFit(5, 50, 50, &zy), 5);
+    ASSERT_TRUE(zy == 1.0);
+}
+
+TEST(silky_full_bar_fits_every_row)
+{
+    // Silky RedOnion since 4.6.0 beta 6: the bar on all 60 rows, 90 for
+    // the large rows
+    double zy;
+    ASSERT_EQ(selectionFit(0, 60, 56, &zy), 0); // 56 px, from the row's top
+    ASSERT_TRUE(zy > 0.933 && zy < 0.934);
+    ASSERT_EQ(selectionFit(0, 60, 50, &zy), 0); // the note box's rows
+    ASSERT_TRUE(zy > 0.833 && zy < 0.834);
+    ASSERT_EQ(selectionFit(0, 90, 90, &zy), 0); // large rows: as it is
+    ASSERT_TRUE(zy == 1.0);
+    ASSERT_EQ(selectionFit(0, 60, 65, &zy), -2); // Mini v4: centred, kept
     ASSERT_TRUE(zy == 1.0);
 }
 
@@ -89,6 +104,7 @@ int main(void)
     RUN_TEST(nothing_half_opaque_shows_nothing);
     RUN_TEST(silky_bar_keeps_its_50_px_in_a_56_px_row);
     RUN_TEST(silky_bar_fills_a_50_px_row);
+    RUN_TEST(silky_full_bar_fits_every_row);
     RUN_TEST(a_full_picture_taller_than_the_row_is_made_smaller);
     RUN_TEST(a_short_picture_sits_in_the_middle);
     RUN_TEST(nothing_shown_changes_nothing);

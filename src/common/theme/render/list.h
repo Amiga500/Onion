@@ -416,10 +416,12 @@ void theme_renderListCustom(SDL_Surface *screen, List *list, ListRenderParams_s 
         }
 
         if (i == list->active_pos) {
-            /* New look: the selected row is a rounded pill in the theme's
-             * selection colour, 10 px in from each side. With the note box
-             * the rows are 50 px: the pill fills them, so it is 50 px high
-             * as on the other pages (it was 44, Rob). */
+            /* New look: the selected row is the theme's picture (Silky
+             * RedOnion: a full bar with rounded corners, the row's size).
+             * For a theme without one, and while Tweaks previews an accent
+             * colour, a rounded pill in the selection colour, 10 px in from
+             * each side; with the note box the rows are 50 px and the pill
+             * fills them, 50 px high as on the other pages (it was 44, Rob). */
             int inset = 10.0 * g_scale, vpad = with_note ? 0 : 3.0 * g_scale;
             // The theme's own picture first (Rob), made the row's size; the
             // pill only for a theme without one.
