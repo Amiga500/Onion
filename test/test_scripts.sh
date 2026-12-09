@@ -9652,6 +9652,33 @@ rm -rf "$SD"
 SDCARD="$SD" sh "$MIG"
 check "no PC Tools at all: nothing to do, exits 0" test $? -eq 0
 end
+begin migration_00039_renamed_apps_new_labels
+MIG="$ROOT/static/build/.tmp_update/script/migration/00039_renamed_apps_new_labels.sh"
+check "only one migration 00039" test "$(ls "$ROOT/static/build/.tmp_update/script/migration/" | grep -c '^00039_')" -eq 1
+SD=$TMP/sd
+mkdir -p "$SD/App/BatteryMonitorUI" "$SD/App/240pSuite" "$SD/App/OtaUpdate" "$SD/App/DisplayCal"
+printf '{\n\t"label":\t"Battery Monitor",\n\t"launch":\t"launch.sh"\n}\n' > "$SD/App/BatteryMonitorUI/config.json"
+printf '{\n"label":"Display Calibration",\n"launch":"launch.sh"\n}\n' > "$SD/App/240pSuite/config.json"
+printf '{\n\t"label": "Onion OTA update",\n\t"launch": "launch.sh"\n}\n' > "$SD/App/OtaUpdate/config.json"
+printf '{\n"label":"Display Calibration"\n}\n' > "$SD/App/DisplayCal/config.json"
+SDCARD="$SD" sh "$MIG"
+check "exits 0" test $? -eq 0
+check "Battery Monitor gets its new name" grep -q '"label":	"RedOnion Battery Monitor",' "$SD/App/BatteryMonitorUI/config.json"
+check "the 240p Test Suite is no longer called Display Calibration" grep -q '"label":"240p Test Suite",' "$SD/App/240pSuite/config.json"
+check "Onion's OTA name becomes the new one" grep -q '"label": "RedOnion OTA Update",' "$SD/App/OtaUpdate/config.json"
+check "the rest of config.json stays" grep -q '"launch":	"launch.sh"' "$SD/App/BatteryMonitorUI/config.json"
+check "Rob's Display Calibration is not touched" grep -q '"label":"Display Calibration"' "$SD/App/DisplayCal/config.json"
+check "no temporary file left" test -z "$(find "$SD" -name '*.tmp')"
+printf '{\n\t"label": "RedOnion OTA update"\n}\n' > "$SD/App/OtaUpdate/config.json"
+printf '{\n"label":"My battery"\n}\n' > "$SD/App/BatteryMonitorUI/config.json"
+SDCARD="$SD" sh "$MIG"
+check "RedOnion 4.5.1's OTA name becomes the new one" grep -q '"label": "RedOnion OTA Update"' "$SD/App/OtaUpdate/config.json"
+check "a name the user chose stays" grep -q '"label":"My battery"' "$SD/App/BatteryMonitorUI/config.json"
+rm -rf "$SD"
+SDCARD="$SD" sh "$MIG"
+check "apps not installed: nothing to do, exits 0" test $? -eq 0
+end
+
 
 # The description under a row's name in a large list (Tweaks > Icons >
 # Edit app icon) was in the theme's grid colour, also on the selection.
