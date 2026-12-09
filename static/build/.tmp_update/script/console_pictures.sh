@@ -26,8 +26,8 @@ ROWS_FILE=${ROWS_FILE:-$sd/.tmp_update/config/.romListRows}
 RESCALE=${RESCALE:-$sd/.tmp_update/script/rescale_theme_list_icons.sh}
 
 # Small console icons, Open MainUI's console list (list.row_icon "console"):
-# small-src/ holds the 96x96 masters, small/ the icons drawn, at the folder
-# icon's size (48x48 shipped, for 6 rows). rescale_theme_list_icons.sh makes
+# small-src/ holds the 96x96 masters, small/ the icons drawn, at 75% of the
+# folder icon's size (45x45 shipped, for 6 rows). rescale_theme_list_icons.sh makes
 # small/ again from the masters in small.tmp/, then swaps it in through
 # small.old/; at boot an interrupted swap is put right here.
 small_recover() {

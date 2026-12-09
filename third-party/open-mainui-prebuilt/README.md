@@ -52,7 +52,7 @@ rc8 (7/12/2026, md5 07123e2e...): console-view.json `list.row_icon`
 `folder_icon`. With "console" each console list row shows a small icon:
 the theme's consoles/small/<folder>.png, then <thumbs>/small/<folder>.png,
 then the same two _default.png, then the folder icon. It never scales
-them (RedOnion makes them at the folder icon's size). Its strings are
+them (RedOnion makes them at 75% of the folder icon's size). Its strings are
 rc7's plus these and some timing counters.
 
 rc9 (9/12/2026, md5 73f164c9...): an optional rounded style for list
