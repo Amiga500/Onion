@@ -180,7 +180,7 @@ void menu_datetime(void *_)
 void menu_system(void *_)
 {
     if (!_menu_system._created) {
-        _menu_system = list_createWithTitle(6, LIST_SMALL, "System");
+        _menu_system = list_createWithTitle(7, LIST_SMALL, "System");
         list_addItemWithInfoNote(&_menu_system,
                                  (ListItem){
                                      .label = "Startup...",
@@ -222,6 +222,22 @@ void menu_system(void *_)
                                  "(RetroArch auto save state) and closed,\n"
                                  "then the console turns off. 10-20 %:\n"
                                  "stop early, with a clean save.");
+        list_addItemWithInfoNote(&_menu_system,
+                                 (ListItem){
+                                     .label = "Battery saver",
+                                     .item_type = TOGGLE,
+                                     .value = (int)batterySaver_isOn(),
+                                     .action = action_setBatterySaver},
+                                 HAS_WIFI() ? "Uses less battery: lowers the brightness\n"
+                                              "to 4 and turns Wi-Fi off.\n\n"
+                                              "Turn it off to get both back as they\n"
+                                              "were. What you changed yourself in the\n"
+                                              "meantime is kept."
+                                            : "Uses less battery: lowers the brightness\n"
+                                              "to 4.\n\n"
+                                              "Turn it off to get it back as it was. A\n"
+                                              "brightness you set yourself in the\n"
+                                              "meantime is kept.");
         // Flip-specific: Lid close action
         if (DEVICE_ID == MIYOO285) {
             list_addItemWithInfoNote(&_menu_system,
