@@ -1,7 +1,7 @@
 # Open MainUI, prebuilt (test builds only)
 
 `MainUI` here is a binary given by robcodedev before its source is on
-GitHub: **Open MainUI 1.2.0 rc10** (the source in `third-party/open-mainui`
+GitHub: **Open MainUI 1.2.0 rc11** (the source in `third-party/open-mainui`
 is 1.1.1). robcodedev, 1/12/2026: "if it works on your device you may use
 it in public test/beta".
 
@@ -65,5 +65,10 @@ pictures are all loaded before the list is shown, as in the carousel.
 rc10 (9/12/2026, md5 94266b41...): the console list's counter aligned
 with two and three digits, and the shoulder buttons in the console list
 (robcodedev: "Final rc this time"). Its strings are the same as rc9's.
+
+rc11 (9/12/2026, md5 8dcf07c9...): a game counter on folders in the game
+lists, counted from the list cache (type 0 rows directly in the folder,
+names starting with "~" left out), and minor fixes. Its strings are
+rc10's plus the count query and a "folder-count-queries" timing counter.
 
 Remove this folder to build Open MainUI from source again.
