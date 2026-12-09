@@ -4124,6 +4124,16 @@ check "a preview still in Imgs keeps it" sh -c ". '$TMP/fn.sh'; MEDIA='$MEDIA' A
 check "an Imgs link is not followed" sh -c ". '$TMP/fn.sh'; MEDIA='$MEDIA' APP='$APP' DELETE_NEXT_FILE='$DELETE_NEXT_FILE'; ! delete_browser_folder '$MEDIA/Link' 2> /dev/null && test -d '$TMP/elsewhere' && test -d '$MEDIA/Link'"
 end
 
+# BusyBox 1.20.2's awk reads -F '\t' as the letter t: the resume index was
+# split on "t" and its lines piled up (MiniCinema 1.2.11, robcodedev).
+begin minicinema_awk_tab_separator
+ML="$ROOT/static/packages/App/MiniCinema/App/MiniCinema/launch.sh"
+OLD=$(printf "awk -F '%s'" '\t')
+NEW=$(printf 'awk -F "$(printf %s%s%s)"' "'" '\t' "'")
+check "no awk -F '\\t' in MiniCinema's launch.sh" sh -c '! grep -qF "$1" "$2"' _ "$OLD" "$ML"
+check "a real tab instead, both times" test "$(grep -cF "$NEW" "$ML")" -eq 2
+end
+
 begin quick_guide_shortcut_pages
 # Guilhermecmt's Controls Guide (PR #356) in the Quick Guide: its pages in
 # place of the old Shortcuts page (MENU+L1 rewind, off in retroarch.cfg),

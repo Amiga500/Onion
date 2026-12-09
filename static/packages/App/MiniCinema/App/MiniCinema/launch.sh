@@ -1,5 +1,5 @@
 #!/bin/sh
-# MiniCinema 1.2.10 - RedOnion standalone video player (KidsPlay-derived).
+# MiniCinema 1.2.11 - RedOnion standalone video player (KidsPlay-derived).
 # Copyright 2026 MiniCinema contributors; KidsPlay engine by Veuks.
 set -u
 APP=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P) || exit 1
@@ -634,7 +634,7 @@ delete_index_entry() (
     kind=$3
     [ -e "$index" ] || exit 0
     temp="$index.delete.$$"
-    if MC_PATH_TARGET="$target" awk -F '\t' -v kind="$kind" '
+    if MC_PATH_TARGET="$target" awk -F "$(printf '\t')" -v kind="$kind" '
         (kind == "progress" ? $1 : $0) != ENVIRON["MC_PATH_TARGET"]
     ' "$index" > "$temp" && mv -f "$temp" "$index"; then
         exit 0
@@ -1092,7 +1092,7 @@ play_video() {
     fi
     temp_index="$APP/resume/.index.$$"
     if [ -f "$PROGRESS_INDEX" ]; then
-        awk -F '\t' -v target="$video" '$1 != target' "$PROGRESS_INDEX" > "$temp_index" || : > "$temp_index"
+        awk -F "$(printf '\t')" -v target="$video" '$1 != target' "$PROGRESS_INDEX" > "$temp_index" || : > "$temp_index"
     else
         : > "$temp_index"
     fi

@@ -1,6 +1,6 @@
 # MiniCinema
 
-**Version: 1.2.10**
+**Version: 1.2.11**
 
 **Created by Rob and Veuks.**
 
