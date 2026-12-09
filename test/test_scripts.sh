@@ -9674,6 +9674,16 @@ printf '{\n"label":"My battery"\n}\n' > "$SD/App/BatteryMonitorUI/config.json"
 SDCARD="$SD" sh "$MIG"
 check "RedOnion 4.5.1's OTA name becomes the new one" grep -q '"label": "RedOnion OTA Update"' "$SD/App/OtaUpdate/config.json"
 check "a name the user chose stays" grep -q '"label":"My battery"' "$SD/App/BatteryMonitorUI/config.json"
+# The new file is synced before it replaces config.json (FAT, power cuts):
+# a sync stub notes what is on the card when it is called
+mkdir -p "$TMP/syncbin"
+printf '#!/bin/sh\n[ -s "%s.tmp" ] && grep -q "Display Calibration" "%s" && echo before >> "%s"\n' \
+    "$SD/App/240pSuite/config.json" "$SD/App/240pSuite/config.json" "$TMP/synced" > "$TMP/syncbin/sync"
+chmod +x "$TMP/syncbin/sync"
+printf '{\n"label":"Display Calibration"\n}\n' > "$SD/App/240pSuite/config.json"
+PATH="$TMP/syncbin:$PATH" SDCARD="$SD" sh "$MIG"
+check "synced while the new file waits and the old one is still in place" grep -q before "$TMP/synced"
+check "then renamed" grep -q '"label":"240p Test Suite"' "$SD/App/240pSuite/config.json"
 rm -rf "$SD"
 SDCARD="$SD" sh "$MIG"
 check "apps not installed: nothing to do, exits 0" test $? -eq 0

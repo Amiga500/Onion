@@ -7,7 +7,9 @@
 # app on update (pacman_install.sh), so the old names stayed until the app
 # was removed and installed again (tester report, 4.6.0-b4). Once, before
 # Package Manager updates the apps: an old default name becomes the new
-# one; a name the user chose stays.
+# one; a name the user chose stays. The new file is synced before it
+# replaces the old one: a power cut on FAT must not leave config.json
+# empty (the app would be gone from Apps).
 
 SDCARD=${SDCARD:-/mnt/SDCARD}
 
@@ -20,7 +22,7 @@ rename() {
     for old in "$@"; do
         grep -q "\"label\"[[:space:]]*:[[:space:]]*\"$old\"" "$config" || continue
         sed -r "s/(\"label\"[[:space:]]*:[[:space:]]*)\"$old\"/\1\"$new\"/" "$config" > "$config.tmp" &&
-            [ -s "$config.tmp" ] && mv -f "$config.tmp" "$config"
+            [ -s "$config.tmp" ] && sync && mv -f "$config.tmp" "$config"
         rm -f "$config.tmp"
         return 0
     done
