@@ -366,17 +366,17 @@ small_icons() {
     fi
     [ "$slot" -lt "$size" ] && size=$slot
     [ "$size" -ge 1 ] || size=1
-    status=0
+    small_status=0
     # The theme's own masters (consoles/small-src, docs/THEMES.md): Open MainUI
     # reads the theme's consoles/small/ first (robcodedev). RedOnion's set too,
     # always: it fills in the consoles the theme's masters leave out.
     if [ -d "$theme_path/consoles/small-src" ]; then
-        small_set "$theme_path/consoles" "$size" || status=1
+        small_set "$theme_path/consoles" "$size" || small_status=1
     fi
     if [ -d "$CONSOLE_PICTURES/small-src" ]; then
-        small_set "$CONSOLE_PICTURES" "$size" || status=1
+        small_set "$CONSOLE_PICTURES" "$size" || small_status=1
     fi
-    return $status
+    return $small_status
 }
 
 # small_set DIR SIZE: DIR/small/ made from DIR/small-src/ at SIZE x SIZE,

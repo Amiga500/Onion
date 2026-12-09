@@ -12229,6 +12229,14 @@ sm "$theme4" 30 12 small
 check "an interrupted swap in the theme: the set comes back" sh -c "[ -f '$theme4/consoles/small/gba.png' ] && [ ! -e '$theme4/consoles/small.old' ]"
 sm "$theme3" 60 6 small
 check "a theme without masters gets no consoles/small/" test ! -e "$theme3/consoles"
+# a failed icon resize is reported even when the small set needs nothing:
+# small_icons kept its own status in the script's, and reset it to 0
+theme5=$TMP/theme5
+mkdir -p "$theme5/skin"
+mkpng "$theme5/skin/icon-folder.png" 60 60
+sm "$theme5" 36 10
+FAKE_FAIL=1 sm "$theme5" 36 10
+check "the folder icon could not be resized: the run fails" test $? -ne 0
 unset -f sm
 unset -f mkpng pngw
 end
