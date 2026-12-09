@@ -11675,6 +11675,20 @@ check "the theme's bg-list-s.png stays" test "$(cat "$S/bg-list-s.png")" = bar
 check "no .tmp left" sh -c "! ls '$S'/*.tmp > /dev/null 2>&1"
 SILKY_REDONION="$TMP/none" sh "$MIG"; rc=$?
 check "no Silky RedOnion: nothing, exit 0" test "$rc" -eq 0
+# Its safety rests on the installer's order: the theme's files extracted
+# (install_core), then the migrations, then the theme reapplied
+# (themeSwitcher, which runs the resize). Run before the extraction, or
+# after the resize, it would make a resized icon the .bak (Fable review).
+INST="$ROOT/static/dist/miyoo/app/.tmp_update/install.sh"
+order() { awk -v pat="$2" '$0 ~ pat { print NR; exit }' "$1"; }
+inst_order() {
+    core=$(order "$1" '^[ \t]+install_core "')
+    mig=$(order "$1" '^[ \t]+run_migration_scripts$')
+    theme=$(order "$1" '^[ \t]+themeSwitcher --update')
+    [ -n "$core" ] && [ -n "$mig" ] && [ -n "$theme" ] && [ "$core" -lt "$mig" ] && [ "$mig" -lt "$theme" ]
+}
+check "the installer: files, then migrations, then the theme reapplied" inst_order "$INST"
+unset -f order inst_order
 end
 
 begin migration_edge_bar_by_default
