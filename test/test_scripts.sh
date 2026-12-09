@@ -10192,8 +10192,20 @@ mkdir -p "$TMP/sd/Roms/INTELLIVISION/Hacks"
 : > "$TMP/sd/Roms/INTELLIVISION/Hacks/game.bin"
 bios_check > "$TMP/out" 2>&1
 check "a game in a subfolder counts" test -n "$(bios_row exec.bin)"
-# A console that does not list its extensions
 rm -rf "$TMP/sd/Roms/INTELLIVISION/Hacks"
+mkdir -p "$TMP/sd/Roms/INTELLIVISION/Collection/Crash"
+: > "$TMP/sd/Roms/INTELLIVISION/Collection/Crash/game.bin"
+bios_check > "$TMP/out" 2>&1
+check "and one more folders down" test -n "$(bios_row exec.bin)"
+rm -rf "$TMP/sd/Roms/INTELLIVISION/Collection"
+mkdir -p "$TMP/sd/Roms/INTELLIVISION/Hacks/Imgs" "$TMP/sd/Roms/INTELLIVISION/.hidden"
+: > "$TMP/sd/Roms/INTELLIVISION/Hacks/Imgs/game.bin"
+: > "$TMP/sd/Roms/INTELLIVISION/.hidden/game.bin"
+: > "$TMP/sd/Roms/INTELLIVISION/Hacks/.game.bin"
+bios_check > "$TMP/out" 2>&1
+check "but not box art deeper down, nor hidden files and folders" test "$(cut -f 1 "$TMP/rows" 2> /dev/null)" = ok
+# A console that does not list its extensions
+rm -rf "$TMP/sd/Roms/INTELLIVISION/Hacks" "$TMP/sd/Roms/INTELLIVISION/.hidden"
 printf '{\n"label":"IntelliVis",\n"rompath":"../../Roms/INTELLIVISION"\n}\n' > "$TMP/sd/Emu/INTELLIVISION/config.json"
 : > "$TMP/sd/Roms/INTELLIVISION/INTELLIVISION_cache6.db"
 bios_check > "$TMP/out" 2>&1
@@ -10235,7 +10247,96 @@ mkdir -p "$TMP/sd/Emu/notes"
 bios_check > "$TMP/out" 2>&1
 _rc=$?
 check "it ends well" test "$_rc" -eq 0
-check "and asks for nothing" test "$(cut -f 1 "$TMP/rows" 2> /dev/null)" = ok
+check "and asks for nothing" test "$(cut -f 1 "$TMP/rows" 2> /dev/null | head -n 1)" = ok
+# "No BIOS file is missing" would hide the consoles it did not check
+check "nor says that nothing is missing" test "$(cut -f 2 "$TMP/rows" | head -n 1)" = "Checked consoles: none missing"
+check "a row says how many were not checked" test "$(bios_row "Not checked" | cut -f 1,3)" = "unchecked${BC_TAB}2 consoles"
+check "it is the last row" test "$(tail -n 1 "$TMP/rows" | cut -f 2)" = "Not checked"
+check "its note names them, and why" bios_note_has "Not checked" 'No RetroArch core found: NDS\n\nThe core has no list of BIOS files: Saturn (yabadabadoo)'
+check "and points to the report" bios_note_has "Not checked" '\n\nThe whole report is in BIOS/bios_check.txt on the SD card.'
+check "the sum says so too" test "$(cat "$TMP/out")" = "Checked consoles: none missing, 2 consoles not checked"
+rm -rf "$TMP/sd/Emu/NDS"
+bios_check > "$TMP/out" 2>&1
+check "one console" test "$(bios_row "Not checked" | cut -f 3)" = "1 console"
+# A console without games is not one that was not checked
+rm -rf "$TMP/sd/Roms/SATURN"
+bios_check > "$TMP/out" 2>&1
+check "none: no such row" test -z "$(bios_row "Not checked")"
+check "and nothing is missing" test "$(cut -f 2 "$TMP/rows")" = "No BIOS file is missing"
+end
+
+begin bios_check_not_checked_note_fits_the_note_of_tweaks
+bios_load "$TMP/sd"
+_i=0
+while [ $_i -lt 40 ]; do
+    bios_console "$TMP/sd" "C$_i" "A console named $_i" "nolist$_i" "C$_i" game.zip
+    _i=$((_i + 1))
+done
+bios_check > "$TMP/out" 2>&1
+_note=$(bios_row "Not checked" | cut -f 4)
+check "the count" test "$(bios_row "Not checked" | cut -f 3)" = "40 consoles"
+check "at most 255 characters" test "$(printf '%s' "$_note" | sed 's/\\n/x/g' | wc -c)" -le 255
+check "the list cut short" bios_note_has "Not checked" ", ..."
+check "the report still named" bios_note_has "Not checked" "BIOS/bios_check.txt"
+end
+
+begin bios_check_one_file_whatever_its_case
+bios_load "$TMP/sd"
+# The FAT card does not tell PSXONPSP660.bin from psxonpsp660.bin
+bios_console "$TMP/sd" PSX PSX pcsx_rearmed PS game.chd
+bios_info "$TMP/sd" pcsx_rearmed "Sony - PlayStation (PCSX ReARMed)" scph5500.bin optional -
+bios_console "$TMP/sd" RApp/swanstation SwanStation km_duckswanstation_xtreme_amped PS game.chd
+bios_info "$TMP/sd" km_duckswanstation_xtreme_amped "Sony - PSX (km_DuckSwanStation Xtreme Amped)" psxonpsp660.bin required c53ca5908936d412331790f4426c6c33
+bios_console "$TMP/sd" RApp/another Other otherpsx PS game.chd
+bios_info "$TMP/sd" otherpsx "Sony - PSX (Other)" PSXONPSP660.BIN required 00000000000000000000000000000000
+bios_check > "$TMP/out" 2>&1
+check "one row for the missing file, for both consoles" test "$(cut -f 1 "$TMP/rows" | grep -c missing)" -eq 1
+check "named as the first console writes it, its note names both" bios_note_has PSXONPSP660.BIN "Other (Other), SwanStation (km_DuckSwanStation Xtreme Amped)"
+# On the host's file system, links stand for the card's one file
+printf 'x' > "$TMP/sd/BIOS/PSXONPSP660.bin"
+ln -s PSXONPSP660.bin "$TMP/sd/BIOS/psxonpsp660.bin"
+ln -s PSXONPSP660.bin "$TMP/sd/BIOS/PSXONPSP660.BIN"
+bios_check > "$TMP/out" 2>&1
+check "a different copy: one row" test "$(cut -f 1 "$TMP/rows" | grep -c different)" -eq 1
+check "for both consoles" bios_note_has PSXONPSP660.BIN "Other (Other), SwanStation (km_DuckSwanStation Xtreme Amped)"
+# A rule and a core's list that write one file in two ways
+rm -rf "$TMP/sd/RApp" "$TMP/sd/BIOS"/*
+bios_info "$TMP/sd" pcsx_rearmed "Sony - PlayStation (PCSX ReARMed)" psxonpsp660.bin optional -
+bios_check > "$TMP/out" 2>&1
+check "the rule's file is not also an optional one" test "$(cut -f 1 "$TMP/rows")" = wanted
+# An optional file two cores write in two ways is one optional file
+rm -rf "$TMP/sd/Emu/PSX"
+bios_console "$TMP/sd" GB GB gambatte GB game.gb
+bios_info "$TMP/sd" gambatte "Nintendo - Game Boy / Color (Gambatte)" GB_BIOS.BIN optional -
+bios_console "$TMP/sd" RApp/sameboy SameBoy sameboy GB game.gb
+bios_info "$TMP/sd" sameboy "Nintendo - Game Boy / Color (SameBoy)" gb_bios.bin optional -
+bios_check > "$TMP/out" 2>&1
+check "in the sum" test "$(cat "$TMP/out")" = "1 optional"
+end
+
+begin bios_check_amiga_starts_without_a_kickstart
+bios_load "$TMP/sd"
+# PUAE and UAE4ARM start the games on their built-in AROS Kickstart when
+# none is found ("No Kickstart file found - add for better compatibility")
+bios_console "$TMP/sd" AMIGA Amiga puae2021 AMIGA game.zip
+bios_info "$TMP/sd" puae2021 "Commodore - Amiga (PUAE 2021)" kick34005.A500 required - kick37175.A500 required - kick40063.A600 required - kick40068.A1200 required - kick40060.CD32 optional - kick40060.CD32.ext optional -
+bios_check > "$TMP/out" 2>&1
+check "not missing: one row, some games need one" test "$(cut -f 1,2,3 "$TMP/rows" | head -n 1)" = "wanted${BC_TAB}kick34005.A500${BC_TAB}may be needed"
+check "any of them" bios_note_has kick34005.A500 "One of: kick34005.A500, kick37175.A500, kick40063.A600, kick40068.A1200"
+check "nothing is missing" test -z "$(cut -f 1 "$TMP/rows" | grep missing)"
+: > "$TMP/sd/BIOS/kick40068.A1200"
+bios_check > "$TMP/out" 2>&1
+check "one of them copied: no such row" test -z "$(bios_row kick34005.A500)"
+# UAE4ARM requires the CD32 files too, which only the CD32 games need
+rm -rf "$TMP/sd/Emu/AMIGA" "$TMP/sd/BIOS"/*
+bios_console "$TMP/sd" RApp/uae4arm uae4arm uae4arm AMIGA game.zip
+bios_console "$TMP/sd" RApp/uae4arm_cd32 uae4arm_cd32 uae4arm AMIGACD game.chd
+bios_info "$TMP/sd" uae4arm "Commodore - Amiga (UAE4ARM)" kick34005.A500 required - kick40063.A600 required - kick40068.A1200 required - kick40060.CD32 required - kick40060.CD32.ext required -
+bios_check > "$TMP/out" 2>&1
+check "the Amiga games: may need a Kickstart" bios_note_has kick34005.A500 "Used by: uae4arm (UAE4ARM)"
+check "the CD32 games need its two files" test "$(cut -f 1,2 "$TMP/rows" | grep missing | tr '\n' ' ')" = "missing${BC_TAB}kick40060.CD32 missing${BC_TAB}kick40060.CD32.ext "
+check "for the CD32 only" bios_note_has kick40060.CD32 'Needed by: uae4arm_cd32 (UAE4ARM)\n'
+check "which needs no other Kickstart" test "$(cut -f 1 "$TMP/rows" | grep -c wanted)" -eq 1
 end
 
 begin bios_check_reads_any_console_folder_and_config
@@ -10514,8 +10615,8 @@ check "another folder that will do" has_line "$_report" "  missing    neogeo.zip
 check "an emulator of its own is not checked" has_line "$_report" "  NDS: its own emulator, not a RetroArch core"
 check "nor a core without a list" has_line "$_report" "  Saturn (yabadabadoo): the core has no list of BIOS files"
 check "nor the consoles without games, on one line" has_line "$_report" "  No games: Lynx, WonderSwan"
-check "the sum is printed, alone" test "$(cat "$TMP/out")" = "4 missing, 1 optional"
-check "and in the report" has_line "$_report" "4 missing, 1 optional"
+check "the sum is printed, alone" test "$(cat "$TMP/out")" = "4 missing, 1 optional, 2 consoles not checked"
+check "and in the report" has_line "$_report" "4 missing, 1 optional, 2 consoles not checked"
 end
 
 begin bios_check_sums_up_what_it_found
