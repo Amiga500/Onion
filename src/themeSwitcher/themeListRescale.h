@@ -59,8 +59,9 @@ static bool theme_listRescaleEnabled(const char *config_dir)
 // Resize theme_path's list icons for the current row count, as Tweaks does.
 // Also runs for 6 rows: the script then puts back originals that an earlier
 // row count resized. With the option off the script still makes the console
-// list's small icons at the theme's folder icon size ("small"). False when
-// the script is missing or fails; the theme is installed either way.
+// list's small icons, at 75% of the theme's folder icon size ("small").
+// False when the script is missing or fails; the theme is installed either
+// way.
 static bool theme_listRescale(const char *theme_path, const char *config_dir,
                               const char *script)
 {

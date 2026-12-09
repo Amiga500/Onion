@@ -301,12 +301,13 @@ resize_row_background() {
 
 # Small console icons for Open MainUI's console list (list.row_icon
 # "console"): consoles/small/ made from the 96x96 masters in
-# consoles/small-src/, fitted in the folder icon's width and the smaller of
-# its height and the row's (Open MainUI's slot is the folder icon's width and
-# never scales them). The folder icon is the one Open MainUI draws: the
+# consoles/small-src/, at 75% of the slot (the folder icon's width and the
+# smaller of its height and the row's: Open MainUI's slot is the folder
+# icon's width and it never scales them), smaller under a shorter selection
+# bar (see small_icons). The folder icon is the one Open MainUI draws: the
 # profile's override, the theme's, the built-in theme's. The masters are
 # square, so the icons are too. Nothing is done when the set has that size
-# already (60 px shipped: Silky RedOnion at 6 rows). The new set is written to small.tmp/ and swapped in through
+# already (45 px shipped: Silky RedOnion at 6 rows). The new set is written to small.tmp/ and swapped in through
 # small.old/ (a FAT rename cannot replace a folder): an interrupted run leaves
 # small/ or small.old/, which console_pictures.sh puts back at boot. An icon
 # in small/ without a master (put there by hand) is kept as it is.
