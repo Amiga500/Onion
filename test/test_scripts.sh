@@ -9578,13 +9578,40 @@ check "Tweaks: Keep updated sets the second flag" grep -q 'config_flag_set(ROMSC
 end
 
 # PC Tools: Favorites Editor (robcodedev) on the SD card, opened on a PC.
-# Shipped as given (version 1.2), with its license; it must stay offline.
+# Shipped as given (version 1.2), in a folder of its own with every file
+# of its repository (robcodedev); it must stay offline.
 begin pc_tools_favorites_editor
 PCT="$ROOT/static/build/PC Tools"
-check "the editor is there" test -s "$PCT/Favorites Editor.html"
-check "its GPL-3.0 license next to it" grep -q 'GNU GENERAL PUBLIC LICENSE' "$PCT/Favorites Editor LICENSE.txt"
-check "a README saying how to use it" grep -q 'Favorites Editor.html' "$PCT/README.txt"
-check "no network: connect-src 'none'" grep -q "connect-src 'none'" "$PCT/Favorites Editor.html"
+FE="$PCT/Favorites Editor"
+check "the editor is there" test -s "$FE/onionos-favorites-editor.html"
+check "its GPL-3.0 license next to it" grep -q 'GNU GENERAL PUBLIC LICENSE' "$FE/LICENSE"
+check "its README and screenshot, as in its repository" sh -c '[ -s "$1/README.md" ] && [ -s "$1/screendump.png" ]' _ "$FE"
+check "nothing else in its folder" test "$(LC_ALL=C ls "$FE" | tr '\n' ' ')" = "LICENSE README.md onionos-favorites-editor.html screendump.png "
+check "no copy left in PC Tools itself" sh -c '[ ! -e "$1/Favorites Editor.html" ] && [ ! -e "$1/Favorites Editor LICENSE.txt" ]' _ "$PCT"
+check "a README saying how to use it" grep -q 'Favorites Editor/onionos-favorites-editor.html' "$PCT/README.txt"
+check "no network: connect-src 'none'" grep -q "connect-src 'none'" "$FE/onionos-favorites-editor.html"
+end
+
+# Migration 00038: an update adds the folder but leaves the two files of
+# the editor's old place; they go, only when the new folder is there.
+begin migration_00038_pc_tools_favorites_editor_folder
+MIG="$ROOT/static/build/.tmp_update/script/migration/00038_pc_tools_favorites_editor_folder.sh"
+check "only one migration 00038" test "$(ls "$ROOT/static/build/.tmp_update/script/migration/" | grep -c '^00038_')" -eq 1
+SD=$TMP/sd
+mkdir -p "$SD/PC Tools/Favorites Editor"
+echo old > "$SD/PC Tools/Favorites Editor.html"
+echo old > "$SD/PC Tools/Favorites Editor LICENSE.txt"
+echo mine > "$SD/PC Tools/notes.txt"
+SDCARD="$SD" sh "$MIG"
+check "without the new folder's editor the old one stays" test -f "$SD/PC Tools/Favorites Editor.html"
+echo new > "$SD/PC Tools/Favorites Editor/onionos-favorites-editor.html"
+SDCARD="$SD" sh "$MIG"
+check "exits 0" test $? -eq 0
+check "the old editor and its license go" sh -c '[ ! -e "$1/Favorites Editor.html" ] && [ ! -e "$1/Favorites Editor LICENSE.txt" ]' _ "$SD/PC Tools"
+check "the new folder and other files stay" sh -c '[ -f "$1/Favorites Editor/onionos-favorites-editor.html" ] && [ -f "$1/notes.txt" ]' _ "$SD/PC Tools"
+rm -rf "$SD"
+SDCARD="$SD" sh "$MIG"
+check "no PC Tools at all: nothing to do, exits 0" test $? -eq 0
 end
 
 # The description under a row's name in a large list (Tweaks > Icons >
