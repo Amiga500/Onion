@@ -14,11 +14,10 @@ Favorites Editor (by robcodedev, version 1.2)
      It works offline and never connects to the internet.
   3. Choose the card's Roms folder.
   4. Edit, then Save.
-  Opened this way, Save downloads the two files: copy them into the
-  card's Roms folder, replacing the old ones. To save straight to the
-  card, open it from a local web server in Chrome or Edge, as README.md
-  in its folder explains; with "Keep a timestamped backup" on, the old
-  files are then kept as .bak first.
+  In Chrome or Edge it can write the files back to the card; with
+  "Keep a timestamped backup" on, the old files are kept as .bak first.
+  In other browsers Save downloads the two files: copy them into the
+  card's Roms folder, replacing the old ones.
   Help: README.md in its folder.
   Source: https://github.com/robcodedev/onionos-favorites-editor
   License: GPL-3.0, see LICENSE in its folder.
