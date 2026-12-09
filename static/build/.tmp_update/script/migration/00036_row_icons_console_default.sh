@@ -20,7 +20,7 @@ JQ=${JQ:-/mnt/SDCARD/.tmp_update/bin/jq}
 
 tmp="$CONFIG.tmp"
 if "$JQ" --tab '.list.row_icon = "console"' "$CONFIG" > "$tmp" 2> /dev/null &&
-    [ -s "$tmp" ]; then
+    [ -s "$tmp" ] && sync; then
     mv -f "$tmp" "$CONFIG"
 else
     rm -f "$tmp"

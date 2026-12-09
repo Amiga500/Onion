@@ -11803,6 +11803,16 @@ rm -f "$C"
 m36
 check "no console-view.json (no console pictures): nothing made" test ! -e "$C"
 check "no temporary file left" test -z "$(ls "$TMP" | grep 'console-view.json.tmp')"
+# Synced before the rename (power cuts): a sync stub notes whether the old
+# console-view.json is still in place and the new one ready beside it
+mkdir -p "$TMP/syncbin36"
+printf '#!/bin/sh\n[ -s "%s.tmp" ] && ! grep -q row_icon "%s" && echo before >> "%s"\n' \
+    "$C" "$C" "$TMP/synced36" > "$TMP/syncbin36/sync"
+chmod +x "$TMP/syncbin36/sync"
+printf '{"list": {"thumbs": true}}\n' > "$C"
+PATH="$TMP/syncbin36:$PATH" m36
+check "synced while the new file waits beside the old one" grep -q before "$TMP/synced36"
+check "then in place, no temporary file left" sh -c '[ "$(jq -r .list.row_icon "$1")" = console ] && [ ! -e "$1.tmp" ]' _ "$C"
 unset -f m36
 end
 
