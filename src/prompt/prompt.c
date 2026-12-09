@@ -263,6 +263,7 @@ int main(int argc, char *argv[])
     bool key_changed = false;
     bool info_showned = false;
     int footer_info_shown = -1;
+    bool footer_preview_shown = false; // the preview-bg under the footer, as last drawn
     bool menu_combo = false;
     /* MENU's press seen here: a release left over from the screen before
      * (MENU still held when this prompt opened) must not answer it. */
@@ -416,9 +417,15 @@ int main(int argc, char *argv[])
                            !config_flag_get(".tweaksInfoHintOff");
             if (info_now != footer_info_shown)
                 footer_changed = true;
+            // A list with a preview-bg taller than the list: the footer
+            // draws the rest of it beneath its bar (render/footer.h), so it
+            // is drawn again when that comes or goes.
+            if (footer_preview_bg != footer_preview_shown)
+                footer_changed = true;
 
             if (footer_changed) {
                 footer_info_shown = info_now;
+                footer_preview_shown = footer_preview_bg;
                 theme_renderFooter(screen);
                 theme_renderStandardHintSelect(
                     screen, lang_get(LANG_SELECT, LANG_FALLBACK_SELECT),

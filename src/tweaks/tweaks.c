@@ -239,6 +239,7 @@ int main(int argc, char *argv[])
 
     int battery_percentage = battery_getPercentage();
     int footer_info_shown = -1; // the SELECT hint as last drawn (-1: never)
+    bool footer_preview_shown = false; // the preview-bg under the footer, as last drawn
 
     menu_main();
     gamelists_busy = tweaks_rescaleBusy;
@@ -477,9 +478,15 @@ int main(int argc, char *argv[])
                                : 0;
             if (info_now != footer_info_shown)
                 footer_changed = true;
+            // A list with a preview-bg taller than the list: the footer
+            // draws the rest of it beneath its bar (render/footer.h), so it
+            // is drawn again when that comes or goes.
+            if (footer_preview_bg != footer_preview_shown)
+                footer_changed = true;
 
             if (footer_changed) {
                 footer_info_shown = info_now;
+                footer_preview_shown = footer_preview_bg;
                 theme_renderFooter(screen);
                 theme_renderStandardHintSelect(screen, lang_get(LANG_SELECT, LANG_FALLBACK_SELECT),
                                                lang_get(LANG_BACK, LANG_FALLBACK_BACK),

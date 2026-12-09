@@ -8317,6 +8317,13 @@ check "the picture's room ends at the list's bottom" sh -c 'printf "%s\n" "$1" |
 check "a taller picture is cut to it" sh -c 'printf "%s\n" "$1" | grep -q "preview_bg_src.h = preview_bg_room;"' _ "$fn"
 check "the blit takes the cut part" sh -c 'printf "%s\n" "$1" | grep -q "SDL_BlitSurface(preview_bg, &preview_bg_src, screen, &preview_bg_rect);"' _ "$fn"
 check "no whole-picture blit left" sh -c '! printf "%s\n" "$1" | grep -q "SDL_BlitSurface(preview_bg, NULL,"' _ "$fn"
+# the rest beneath the footer, as Open MainUI 1.2.0 rc9 (render/footer.h,
+# test_footer_layout): the list says when there is a rest, every time
+check "the list tells the footer when the picture runs on below it" sh -c 'printf "%s\n" "$1" | grep -q "footer_preview_bg = preview_bg_room >= 0 && preview_bg_src.h > preview_bg_room;"' _ "$fn"
+check "and that there is none, in a list without a picture" sh -c 'printf "%s\n" "$1" | grep -A1 -q "if (params.preview_bg)" && printf "%s\n" "$1" | grep -q "        footer_preview_bg = false;"' _ "$fn"
+for prog in tweaks/tweaks.c prompt/prompt.c; do
+    check "$prog draws the footer again when that changes" sh -c 'grep -q "if (footer_preview_bg != footer_preview_shown)" "$1" && grep -q "footer_preview_shown = footer_preview_bg;" "$1"' _ "$ROOT/src/$prog"
+done
 end
 
 # Every console package's icon has one in Silky RedOnion: Saturn had none

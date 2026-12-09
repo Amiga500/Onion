@@ -586,6 +586,8 @@ void theme_renderListCustom(SDL_Surface *screen, List *list, ListRenderParams_s 
         theme_renderListNote(screen, list_noteText(list, &list->items[list->active_pos]), box);
     }
 
+    if (params.preview_bg)
+        footer_preview_bg = false;
     if (active_preview != NULL) {
         int preview_width = (double)params.preview_width * g_scale;
         int preview_x = scaled_640;
@@ -599,7 +601,8 @@ void theme_renderListCustom(SDL_Surface *screen, List *list, ListRenderParams_s 
             // redraw, so the picture covered it.
             SDL_Rect preview_bg_src = {0, 0, preview_bg->w, preview_bg->h};
             int preview_bg_room = params.dim.y + params.dim.h - scaled_60;
-            if (preview_bg_room >= 0 && preview_bg_src.h > preview_bg_room)
+            footer_preview_bg = preview_bg_room >= 0 && preview_bg_src.h > preview_bg_room;
+            if (footer_preview_bg)
                 preview_bg_src.h = preview_bg_room;
             SDL_BlitSurface(preview_bg, &preview_bg_src, screen, &preview_bg_rect);
             preview_x -= preview_bg->w;

@@ -339,11 +339,39 @@ void theme_renderStandardHint(SDL_Surface *screen, const char *btn_a_str,
     theme_renderStandardHintX(screen, btn_a_str, btn_b_str, NULL);
 }
 
+// A list's preview-bg.png taller than the list (Silky RedOnion's runs on
+// beneath Open MainUI's footer): the list sets this, and the footer draws
+// the rest of the picture between the background and its bar, as Open
+// MainUI does. The list cuts it at its bottom (render/list.h).
+static bool footer_preview_bg = false;
+
+// The part of that picture inside area (screen coordinates), over the
+// background just put back there; nothing without one.
+static void footer_previewBgUnder(SDL_Surface *screen, SDL_Rect area)
+{
+    if (!footer_preview_bg)
+        return;
+    SDL_Surface *preview_bg = resource_getSurface(PREVIEW_BG);
+    if (preview_bg == NULL)
+        return;
+    int left = g_display.width - preview_bg->w, top = 60.0 * g_scale;
+    int x0 = area.x > left ? area.x : left;
+    int y0 = area.y > top ? area.y : top;
+    int x1 = area.x + area.w < left + preview_bg->w ? area.x + area.w : left + preview_bg->w;
+    int y1 = area.y + area.h < top + preview_bg->h ? area.y + area.h : top + preview_bg->h;
+    if (x1 <= x0 || y1 <= y0)
+        return;
+    SDL_Rect src = {x0 - left, y0 - top, x1 - x0, y1 - y0};
+    SDL_Rect dst = {x0, y0, 0, 0};
+    SDL_BlitSurface(preview_bg, &src, screen, &dst);
+}
+
 void theme_renderFooter(SDL_Surface *screen)
 {
     int footer_height = 60.0 * g_scale;
     SDL_Rect footer_rect = {0, g_display.height - footer_height, g_display.width, footer_height};
     SDL_BlitSurface(theme_background(), &footer_rect, screen, &footer_rect);
+    footer_previewBgUnder(screen, footer_rect);
     SDL_BlitSurface(resource_getSurface(BG_FOOTER), NULL, screen, &footer_rect);
 }
 
@@ -371,7 +399,10 @@ void theme_renderFooterStatus(SDL_Surface *screen, int current_num,
 
         SDL_Rect status_size = {status_pos.x, 0, old_status_width, 60.0 * g_scale};
 
+        SDL_Rect status_area = status_pos;
         SDL_BlitSurface(theme_background(), &status_pos, screen, &status_pos);
+        footer_previewBgUnder(screen, status_area);
+        status_pos = status_area;
         SDL_BlitSurface(resource_getSurface(BG_FOOTER), &status_size, screen, &status_pos);
     }
 

@@ -50,7 +50,8 @@ typedef enum { HINT } FontType;
 typedef enum { BUTTON_A,
                BUTTON_B,
                BUTTON_X,
-               BG_FOOTER } ResourceType;
+               BG_FOOTER,
+               PREVIEW_BG } ResourceType;
 
 typedef struct {
     struct {
@@ -74,6 +75,9 @@ static SDL_Rect theme_scaleRect(SDL_Rect rect) { return rect; }
 static SDL_Surface button_a = {.w = 54, .h = 40}, button_b = {.w = 54, .h = 40},
                    button_x = {.w = 54, .h = 40};
 static SDL_Surface bg_footer = {.w = 640, .h = 60}, background = {.w = 640, .h = 480};
+/* A theme's preview-bg.png drawn from y 60 down to the bottom (Silky
+ * RedOnion's, for Open MainUI 1.2.0 rc9 and later). */
+static SDL_Surface preview_bg = {.w = 256, .h = 420};
 static bool no_b_button = false;
 static bool no_x_button = false;
 
@@ -86,6 +90,8 @@ static SDL_Surface *resource_getSurface(ResourceType type)
         return no_b_button ? NULL : &button_b;
     case BUTTON_X:
         return no_x_button ? NULL : &button_x;
+    case PREVIEW_BG:
+        return &preview_bg;
     default:
         return &bg_footer;
     }
@@ -130,7 +136,7 @@ static SDL_Surface *TTF_RenderUTF8_Blended(TTF_Font *font, const char *text, SDL
 void SDL_FreeSurface(SDL_Surface *surface)
 {
     if (surface != &button_a && surface != &button_b && surface != &button_x && surface != &bg_footer &&
-        surface != &background)
+        surface != &background && surface != &preview_bg)
         free(surface);
 }
 
@@ -197,6 +203,15 @@ static void reset(bool alt)
     theme_footerSetAltLayout(alt);
     theme_renderStandardHint_cleanup();
     old_status_width = -1;
+    footer_preview_bg = false;
+}
+
+static int index_of(SDL_Surface *src)
+{
+    for (int i = 0; i < blit_count; i++)
+        if (blits[i].src == src)
+            return i;
+    return -1;
 }
 
 /* ---- tests ---- */
@@ -472,6 +487,56 @@ TEST(layout_change_does_not_clear_over_hints)
     ASSERT_EQ(count_clears(), 1);
 }
 
+/* A list's preview-bg taller than the list (render/list.h sets the flag):
+ * the footer draws the rest of it between the background and its bar, as
+ * Open MainUI 1.2.0 rc9 does; the bar and hints stay on top. */
+TEST(footer_draws_the_preview_bg_beneath_its_bar)
+{
+    reset(false);
+    footer_preview_bg = true;
+    theme_renderFooter(&screen);
+    int bg = index_of(&background), pb = index_of(&preview_bg), bar = index_of(&bg_footer);
+    ASSERT_TRUE(bg >= 0 && pb > bg && bar > pb);
+    ASSERT_EQ(blits[pb].x, 640 - 256);
+    ASSERT_EQ(blits[pb].y, 420);
+    ASSERT_EQ(blits[pb].w, 256);
+}
+
+TEST(footer_without_a_preview_bg_is_unchanged)
+{
+    reset(false);
+    theme_renderFooter(&screen);
+    ASSERT_EQ(index_of(&preview_bg), -1);
+    ASSERT_EQ(blit_count, 2);
+}
+
+/* Clearing the old page number puts back the background and the bar: the
+ * gradient between them too, or a dark box stayed behind the number. */
+TEST(status_clear_puts_the_preview_bg_back)
+{
+    reset(false);
+    footer_preview_bg = true;
+    theme_renderFooterStatus(&screen, 4, 9);
+    blit_count = 0;
+    theme_renderFooterStatus(&screen, 5, 9);
+    int bg = index_of(&background), pb = index_of(&preview_bg), bar = -1;
+    for (int i = 0; i < blit_count; i++)
+        if (blits[i].clipped && blits[i].src == &bg_footer)
+            bar = i;
+    ASSERT_TRUE(bg >= 0 && pb > bg && bar > pb);
+    ASSERT_EQ(blits[pb].x, 620 - 30);
+    ASSERT_EQ(blits[pb].w, 30);
+    ASSERT_EQ(blits[pb].y, 420);
+
+    /* An old number outside the picture: nothing of it drawn. */
+    reset(true);
+    footer_preview_bg = true;
+    theme_renderFooterStatus(&screen, 4, 9);
+    blit_count = 0;
+    theme_renderFooterStatus(&screen, 5, 9);
+    ASSERT_EQ(index_of(&preview_bg), -1);
+}
+
 /* The layout is read from the flag file, once per process. */
 TEST(flag_file_is_read_once)
 {
@@ -516,6 +581,9 @@ int main(void)
     RUN_TEST(hidden_labels_keep_icon_order);
     RUN_TEST(status_clears_its_old_place);
     RUN_TEST(layout_change_does_not_clear_over_hints);
+    RUN_TEST(footer_draws_the_preview_bg_beneath_its_bar);
+    RUN_TEST(footer_without_a_preview_bg_is_unchanged);
+    RUN_TEST(status_clear_puts_the_preview_bg_back);
     RUN_TEST(flag_file_is_read_once);
     RUN_TEST(default_flag_path);
 
