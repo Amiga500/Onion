@@ -127,7 +127,7 @@ with tempfile.TemporaryDirectory() as tmp:
     subprocess.run(args,cwd=BASE,env=env,check=True,capture_output=True,timeout=15)
     assert len(state.hits)==2 and not missing.read_text() and list(cache.glob('*.jpg'))
     print('PASS negative cache: recent hit, duplicate/expired pruning, expired retry')
-# Full app test where assets are available: the worker must survive SELECT and the
+# Full app test where assets are available: the worker must survive switching views with R2 and the
 # previously missing player artwork must appear without restarting RedAmp.
 app=pathlib.Path(os.environ.get('REDAMP_APP_DIR',BASE.parent/'App/RedAmp'))
 player=BASE/'build/redamp-host'
@@ -141,7 +141,7 @@ if app.joinpath('skins').is_dir() and player.is_file():
         data=root/'data';data.mkdir();shots=root/'shots';shots.mkdir()
         (data/'settings.ini').write_text('last_view=1\ncover_fetch=1\ncover_player=1\ncur_index=0\nresume_playing=0\nvis_mode=0\nplaylist_expanded=0\n')
         (data/'playlist.m3u').write_text('#EXTM3U\n'+str(track)+'\n')
-        keys=root/'keys';keys.write_text('8 97 1\n10 97 0\n')
+        keys=root/'keys';keys.write_text('8 14 1\n10 14 0\n')
         state.scenario='good';state.hits=[]
         env=dict(os.environ,MA_HOME=str(app),MA_ROOT=str(root),MA_DATA=str(data),
             REDAMP_MB_URL=addr+'/ws/2/release-group',REDAMP_CAA_URL=addr+'/release-group',

@@ -17,7 +17,9 @@
 settings S = { .volume = 80, .play_standby = 1, .vis_mode = 1, .skin_smooth = 0, .list_size = 1, .cover_player = 1, .cover_library = 1, .game_mix_volume = 70, .cur_index = -1 };
 char app_dir[512], data_dir[512], root_dir[512];
 int current = -1;
-static int *shuffle_order, shuffle_n;
+/* Three shuffle passes, with a cursor independent of the queue index. */
+#define SHUFFLE_PASSES 3
+static int *shuffle_order, shuffle_n, shuffle_len, shuffle_pos;
 
 void path_join(char *out, int n, const char *a, const char *b) { snprintf(out, n, "%s/%s", a, b); }
 
@@ -173,25 +175,43 @@ void settings_save(void)
 }
 
 
+static void shuffle_fill(int *order, int n)
+{
+    for (int i = 0; i < n; i++) order[i] = i;
+    for (int i = n - 1; i > 0; i--) {
+        int j = rand() % (i + 1), t = order[i];
+        order[i] = order[j]; order[j] = t;
+    }
+}
+
 void core_build_shuffle(void)
 {
     int n = pl_count();
     free(shuffle_order);
     shuffle_order = NULL;
-    int *order = malloc(sizeof(int) * (n ? n : 1));
-    if (!order) { shuffle_n = 0; S.shuffle = 0; return; }
-    shuffle_order = order;
-    shuffle_n = n;
-    for (int i = 0; i < n; i++) shuffle_order[i] = i;
-    for (int i = n - 1; i > 0; i--) { int j = rand() % (i + 1); int t = shuffle_order[i]; shuffle_order[i] = shuffle_order[j]; shuffle_order[j] = t; }
-    for (int i = 0; i < n; i++) if (shuffle_order[i] == current) { shuffle_order[i] = shuffle_order[0]; shuffle_order[0] = current; break; }
+    shuffle_n = shuffle_len = 0;
+    shuffle_pos = -1;
+    if (!n) return;
+    shuffle_order = malloc(sizeof(int) * (size_t)n * SHUFFLE_PASSES);
+    if (!shuffle_order) { S.shuffle = 0; return; }
+    shuffle_n = shuffle_len = n;
+    shuffle_fill(shuffle_order, n);
+    for (int i = 0; i < n; i++) if (shuffle_order[i] == current) {
+        shuffle_order[i] = shuffle_order[0]; shuffle_order[0] = current;
+        shuffle_pos = 0; break;
+    }
 }
 
 void core_shuffle_next(int index)
 {
-    if(!shuffle_order||shuffle_n<2)return;
-    int target=current<0?0:1;
-    for(int i=target;i<shuffle_n;i++)if(shuffle_order[i]==index){int v=shuffle_order[i];memmove(shuffle_order+target+1,shuffle_order+target,(i-target)*sizeof(int));shuffle_order[target]=v;break;}
+    if (!shuffle_order || shuffle_n < 2) return;
+    int target = current < 0 ? 0 : 1;
+    for (int i = target; i < shuffle_n; i++) if (shuffle_order[i] == index) {
+        int v = shuffle_order[i];
+        memmove(shuffle_order + target + 1, shuffle_order + target,
+                (size_t)(i - target) * sizeof(int));
+        shuffle_order[target] = v; break;
+    }
 }
 
 int core_play_index(int i, int start_ms, int paused)
@@ -201,38 +221,74 @@ int core_play_index(int i, int start_ms, int paused)
     current = i;
     audio_play_file(p, start_ms, paused);
     S.cur_index = i;
-    if (S.shuffle && shuffle_n != pl_count()) core_build_shuffle();
+    if (S.shuffle && (shuffle_n != pl_count() || shuffle_pos < 0 ||
+                      shuffle_order[shuffle_pos] != i)) core_build_shuffle();
     return 1;
+}
+
+/* Extend at either end; reversing direction reuses retained passes.
+ * At the oldest boundary Repeat All synthesizes an earlier pass. */
+static void shuffle_extend(int dir)
+{
+    int n = shuffle_n;
+    if (dir > 0) {
+        if (shuffle_len == n * SHUFFLE_PASSES) {
+            memmove(shuffle_order, shuffle_order + n, (size_t)(shuffle_len - n) * sizeof(int));
+            shuffle_len -= n;
+            shuffle_pos -= n;
+        }
+        int *pass = shuffle_order + shuffle_len;
+        shuffle_fill(pass, n);
+        if (n > 1 && pass[0] == current) {
+            int j = 1 + rand() % (n - 1);
+            pass[0] = pass[j]; pass[j] = current;
+        }
+        shuffle_len += n;
+    } else {
+        if (shuffle_len == n * SHUFFLE_PASSES) shuffle_len -= n;
+        memmove(shuffle_order + n, shuffle_order, (size_t)shuffle_len * sizeof(int));
+        shuffle_fill(shuffle_order, n);
+        if (n > 1 && shuffle_order[n - 1] == current) {
+            int j = rand() % (n - 1);
+            shuffle_order[n - 1] = shuffle_order[j]; shuffle_order[j] = current;
+        }
+        shuffle_len += n;
+        shuffle_pos += n;
+    }
 }
 
 int core_next_index(int dir)
 {
     int n = pl_count();
-    if (n == 0) return -1;
+    if (!n) return -1;
+    dir = dir < 0 ? -1 : 1;
     if (S.shuffle) {
-        if (shuffle_n != n) core_build_shuffle();
-        if(shuffle_order&&current<0)return shuffle_order[0];
-        if (!shuffle_order) return current + dir >= n ? (S.repeat ? 0 : -1) :
-                                   current + dir < 0 ? 0 : current + dir;
-        int k = 0;
-        for (int i = 0; i < n; i++) if (shuffle_order[i] == current) { k = i; break; }
-        k += dir;
-        if (k >= n) { if (!S.repeat) return -1; core_build_shuffle(); k = shuffle_order[0] == current && n > 1 ? 1 : 0; }
-        if (k < 0) k = 0;
-        return shuffle_order[k];
+        if (shuffle_n != n || (current >= 0 && (shuffle_pos < 0 ||
+            shuffle_order[shuffle_pos] != current))) core_build_shuffle();
+        if (shuffle_order) {
+            if (current < 0 || current >= n) { shuffle_pos = 0; return shuffle_order[0]; }
+            int k = shuffle_pos + dir;
+            if (!S.repeat && (k < 0 || k >= shuffle_len || k / n != shuffle_pos / n))
+                return -1;
+            if (k < 0 || k >= shuffle_len) {
+                shuffle_extend(dir);
+                k = shuffle_pos + dir;
+            }
+            shuffle_pos = k;
+            return shuffle_order[k];
+        }
     }
+    if (current < 0 || current >= n) return 0;
     int k = current + dir;
     if (k >= n) return S.repeat ? 0 : -1;
-    if (k < 0) return S.repeat ? n - 1 : 0;
+    if (k < 0) return S.repeat ? n - 1 : -1;
     return k;
 }
 
 void core_skip(int dir)
 {
     int k = core_next_index(dir);
-    if (dir < 0 && audio_pos_ms() > 3000 && current >= 0) k = current;   // "previous" restarts first
-    if (k < 0) return;
-    core_play_index(k, 0, 0);
+    if (k >= 0) core_play_index(k, 0, 0);
 }
 
 void core_toggle_pause(void)

@@ -3,10 +3,14 @@
 static const char *const tabs[]={"Library","Now Playing","Queue","Settings"};
 static void draw_tabs(void){
     fill(0,0,640,34,C_PANEL);
+    if(route_main_screen()){
+        font_draw_mid(bb,f_key,5,16,"L2",C_DIM);
+        font_draw_mid(bb,f_key,615,16,"R2",C_DIM);
+    }
     for(int i=0;i<4;i++){
-        int x=i*160;uint32_t c=i==destination?accent():C_DIM;
-        if(i==destination)fill(x+8,31,144,3,c);
-        font_draw_mid(bb,f_mid,x+(160-font_width(f_mid,tabs[i]))/2,16,tabs[i],c);
+        int x=28+i*146;uint32_t c=i==destination?accent():C_DIM;
+        if(i==destination)fill(x+5,31,136,3,c);
+        font_draw_mid(bb,f_mid,x+(146-font_width(f_mid,tabs[i]))/2,16,tabs[i],c);
     }
 }
 static void route_center(font*f,int x,int w,int cy,const char*str,uint32_t color){
@@ -120,9 +124,9 @@ static void draw_now(void){
         fmt_time(a,sizeof a,audio_pos_ms());if(len>0)fmt_time(b,sizeof b,len);else snprintf(b,sizeof b,"--:--");
         font_draw_mid(bb,f_row,24,366,a,C_TEXT);font_draw_mid(bb,f_row,616-font_width(f_row,b),366,b,C_TEXT);
         draw_track_progress(24,350,592,C_LINE);
-        route_center(f_mid,24,592,402,"L  Previous     START  Pause/Resume     R  Next",C_MUTED);
+        route_center(f_mid,24,592,402,"L1  Previous     START  Pause/Resume     R1  Next",C_MUTED);
     }
-    hint h[]={{"A","Play/Pause"},{"X","Favorite"},{"Y","Actions"},{"SELECT","View"}};hint_bar(h,4);
+    hint h[]={{"A","Play/Pause"},{"X","Favorite"},{"SELECT","Options"}};hint_bar(h,3);
 }
 static int queue_rows(void){return (419-84)/LM->lib_h;}
 static void draw_queue(void){
@@ -151,18 +155,18 @@ static void draw_queue(void){
     if(!n){route_center(f_mid,20,600,185,"Your play queue is empty",C_TEXT);route_center(f_small,20,600,218,"Browse the Library and play or add music",C_DIM);}
     draw_library_playback_strip();
     if(screen==SCR_MOVE){hint h[]={{"↑/↓","Position"},{"A","Move"},{"B","Cancel"}};hint_bar(h,3);}
-    else{hint h[]={{"A","Play"},{"X","Favorite"},{"Y","Actions"},{"SELECT","View"}};hint_bar(h,4);}
+    else{hint h[]={{"A","Play"},{"X","Favorite"},{"SELECT","Options"}};hint_bar(h,3);}
 }
 /* Option IDs are shared with the existing setters to preserve system integration. */
 #define DISP(i) (100+(i))
 #define SET_MAINT 200
-static const char *const groups[]={"Audio & Equalizer","Display & Skins","Album Covers","Internet & Radio","Power & Standby","Music in Games","Library Management","Quit RedAmp"};
+static const char *const groups[]={"Audio & Equalizer","Display & Skins","Album Covers","Internet & Radio","Power & Standby","Music in Games","Library Management","Controls help","Quit RedAmp"};
 static const int group_items[][10]={
     {OPT_VOLUME,OPT_BALANCE,OPT_EQ,OPT_SHUFFLE,OPT_REPEAT,OPT_DIAG,-1},
     {DISP(D_APPEARANCE),DISP(D_SKIN),DISP(D_SMOOTH),DISP(D_VIS),DISP(D_TIME),DISP(D_LIST),-1},
     {DISP(D_FETCH),DISP(D_FOLDER),DISP(D_PLAYER),DISP(D_LIBRARY),-1},
     {OPT_INSECURE,-1}, {OPT_SCREEN,OPT_SLEEP,OPT_STANDBY,OPT_CPU,-1},
-    {OPT_GAMEMUSIC,OPT_GAMEVOL,-1},{SET_MAINT,-1},{OPT_QUIT,-1}
+    {OPT_GAMEMUSIC,OPT_GAMEVOL,-1},{SET_MAINT,-1},{-1},{OPT_QUIT,-1}
 };
 static const char *const opt_labels[OPT_N]={"Turn screen off","Music in games","Game music level","Shuffle","Repeat","Sleep timer","Volume","Balance","Display","Play during standby","Allow insecure HTTPS","Clear play queue","Quit RedAmp","Equalizer","Playback CPU policy","Audio diagnostics"};
 static const char *const disp_labels[D_N]={"Winamp skin","Smooth scaling","Classic mini visualizer","Classic time display","List text size","Download album covers","Save covers in album folders","Show cover on player","Show covers in Library","Playing appearance"};
@@ -179,27 +183,27 @@ static void route_setting_value(int id,char *v,int n,int *on){
 static void draw_settings_route(void){
     m2d_clear(bb,C_BG,0);draw_tabs();fill(0,34,640,48,C_PANEL);
     font_draw_mid(bb,f_title,20,58,screen==SCR_SETTINGS?"SETTINGS":groups[settings_group],accent());
-    int n=screen==SCR_SETTINGS?8:group_count();
+    int n=screen==SCR_SETTINGS?9:group_count();
     for(int i=0;i<n;i++){
-        int y=90+i*39,cy=y+19,selected=i==(screen==SCR_SETTINGS?settings_group:settings_row);
-        if(selected)rrect(12,y,616,37,8,C_SEL);
+        int y=87+i*36,cy=y+17,selected=i==(screen==SCR_SETTINGS?settings_group:settings_row);
+        if(selected)rrect(12,y,616,34,8,C_SEL);
         int id=screen==SCR_SETTINGS?-1:group_items[settings_group][i];
         const char *label=id<0?groups[i]:id<100?opt_labels[id]:id<200?disp_labels[id-100]:"Rescan / fetch covers";
         font_draw_mid(bb,f_mid,28,cy,label,selected?accent():C_TEXT);
         char v[96];int on;if(id>=0){route_setting_value(id,v,sizeof v,&on);if(v[0]){char fit[96];font_fit(f_key,v,168,fit,sizeof fit);pill(610,cy,fit,on);}}
-        else if(i!=7)font_draw_mid(bb,f_mid,596,cy,"›",C_DIM);
+        else if(i!=8)font_draw_mid(bb,f_mid,596,cy,"›",C_DIM);
     }
     draw_library_playback_strip();
-    if(screen==SCR_SETTINGS){hint h[]={{"A","Open"},{"SELECT","View"}};hint_bar(h,2);}else{hint h[]={{"A","Select"},{"←/→","Change"},{"B","Back"},{"SELECT","View"}};hint_bar(h,4);}
+    if(screen==SCR_SETTINGS){hint h[]={{"A","Open"},{"SELECT","Options"}};hint_bar(h,2);}else{hint h[]={{"A","Select"},{"←/→","Change"},{"B","Back"},{"SELECT","Options"}};hint_bar(h,4);}
 }
 static int route_key(int k,int repeat){
     if(screen==SCR_SETTINGS||screen==SCR_OPTIONS){
-        int root=screen==SCR_SETTINGS,n=root?8:group_count(),*row=root?&settings_group:&settings_row;
+        int root=screen==SCR_SETTINGS,n=root?9:group_count(),*row=root?&settings_group:&settings_row;
         if(k==K_UP||k==K_DOWN)*row=(*row+(k==K_UP?n-1:1))%n;
         else if(k==K_B&&!repeat){if(!root)screen=SCR_SETTINGS;}
         else if(k==K_START&&!repeat)toggle_pause();
         else if((k==K_A&&!repeat)||k==K_LEFT||k==K_RIGHT){
-            if(root){if(k==K_A){if(settings_group==7)quit=1;else{settings_row=0;screen=SCR_OPTIONS;}}return 1;}
+            if(root){if(k==K_A){if(settings_group==8)quit=1;else if(settings_group==7)open_controls_help();else{settings_row=0;screen=SCR_OPTIONS;}}return 1;}
             int id=group_items[settings_group][settings_row],dir=k==K_LEFT?-1:1,activate=k==K_A;
             if(id==OPT_EQ){if(activate){eq_return=SCR_OPTIONS;screen=SCR_EQ;}}
             else if(id==SET_MAINT){if(activate){collection_return=SCR_OPTIONS;library_menu_sel=0;screen=SCR_LIBRARY_MENU;}}
@@ -215,12 +219,12 @@ static int route_key(int k,int repeat){
     if(screen==SCR_NOW||screen==SCR_PLAYLIST){
         int queue=screen==SCR_PLAYLIST,n=pl_count();
         if(queue&&n&&(k==K_UP||k==K_DOWN))sel=(sel+(k==K_UP?n-1:1))%n;
-        else if(queue&&k==K_L2){sel-=queue_rows();if(sel<0)sel=0;}
-        else if(queue&&k==K_R2){sel+=queue_rows();if(sel>=n)sel=n?n-1:0;}
+        else if(queue&&k==K_PAGEUP){sel-=queue_rows();if(sel<0)sel=0;}
+        else if(queue&&k==K_PAGEDOWN){sel+=queue_rows();if(sel>=n)sel=n?n-1:0;}
         else if(k==K_LEFT||k==K_RIGHT){if(!repeat)held_since=now_t;int step=now_t-held_since>2?30000:now_t-held_since>0.8?10000:5000;seek_by(k==K_LEFT?-step:step);}
         else if(!repeat){if(k==K_A){if(queue&&n){play_index(sel,0,0);if(S.shuffle)build_shuffle();}else if(!queue)toggle_pause();}
             else if(k==K_START)toggle_pause();else if(k==K_L)skip(-1);else if(k==K_R)skip(1);
-            else if(k==K_X&&selected_collection_track())toggle_favorite();else if(k==K_Y){open_collection_actions();move_target=sel;}}
+            else if(k==K_X&&selected_collection_track())toggle_favorite();}
         return 1;
     }
     return 0;

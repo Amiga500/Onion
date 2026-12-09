@@ -6,6 +6,7 @@ from concurrent.futures import ThreadPoolExecutor
 from test_collections_ui import Keys, paths, run, A, B, X, Y, SELECT
 from keyboard_keys import Keyboard
 UP,DOWN,LEFT,RIGHT=103,108,105,106
+L1,R1,L2,R2,START=18,20,15,14,28
 
 def fixture(root, dest=0):
     data=root/'data';data.mkdir();music=root/'Media'/'Music';music.mkdir(parents=True)
@@ -20,11 +21,11 @@ def fixture(root, dest=0):
 
 def library_case(root):
     data,songs,q=fixture(root)
-    # Grid Songs is row 2, left. A appends and plays, X favorites, Y actions.
+    # Grid Songs is row 2, left. A appends and plays, X favorites, SELECT options.
     k=Keys().wait(1200).tap(DOWN).tap(A).tap(A).tap(X).tap(DOWN).tap(A)
     # Cycle all four tabs, return to same track, then favorite it off.
-    for _ in range(4):k.tap(SELECT)
-    k.tap(X).tap(Y).down(5).tap(A).tap(B).exit() # Play all confirmation, cancel
+    for _ in range(4):k.tap(R2)
+    k.tap(X).tap(SELECT).down(5).tap(A).tap(B).exit() # Play all confirmation, cancel
     run(root,k)
     assert paths(q)==list(map(str,[songs[2],songs[0],songs[1]])),paths(q)
     assert paths(data/'favorites.m3u')==[str(songs[0])]
@@ -34,17 +35,17 @@ def library_case(root):
 def queue_case(root):
     data,songs,q=fixture(root,2)
     q.write_text('#EXTM3U\n'+'\n'.join(map(str,songs))+'\n')
-    # Y menu: add playlist, favorite, move, remove, save, clear
-    k=Keys().tap(Y).down(2).tap(A).tap(DOWN).tap(A).tap(Y).down(4).tap(A)
+    # SELECT menu: add playlist, favorite, move, remove, save, clear
+    k=Keys().tap(SELECT).down(2).tap(A).tap(DOWN).tap(A).tap(SELECT).down(4).tap(A)
     Keyboard(k).type('Mix');k.tap(Y).exit();run(root,k)
     saved=data/'playlists'/'Mix.m3u';assert paths(q)==list(map(str,[songs[1],songs[0],songs[2]]));assert paths(saved)==paths(q)
-    k=Keys().tap(Y).down(5).tap(A).tap(A).exit();run(root,k)
+    k=Keys().tap(SELECT).down(5).tap(A).tap(A).exit();run(root,k)
     assert paths(q)==[] and paths(saved)==list(map(str,[songs[1],songs[0],songs[2]]));assert paths(data/'favorites.m3u')==[str(songs[1])]
     print('PASS Queue move, save, confirmed clear, collection independence',flush=True)
 
 def settings_case(root):
     data,songs,q=fixture(root,3)
-    k=Keys().tap(DOWN).tap(A).tap(A).tap(B).down(2).tap(A).tap(A).tap(B).tap(SELECT).tap(SELECT).exit()
+    k=Keys().tap(DOWN).tap(A).tap(A).tap(B).down(2).tap(A).tap(A).tap(B).tap(R2).tap(R2).exit()
     run(root,k)
     ini=(data/'settings.ini').read_text();assert 'classic_player=1\n' in ini and 'insecure_https=1\n' in ini and 'destination=1\n' in ini,ini
     print('PASS grouped Settings, Winamp appearance, HTTPS opt-in and destination persistence',flush=True)
@@ -74,7 +75,7 @@ def search_case(root):
 def shortcut_case(root):
     data,songs,q=fixture(root)
     # Open Folders, then jump to Songs without returning through the root.
-    k=Keys().wait(1200).tap(DOWN).tap(RIGHT).tap(A).tap(Y).tap(A).tap(UP).tap(A).tap(A).exit()
+    k=Keys().wait(1200).tap(DOWN).tap(RIGHT).tap(A).tap(SELECT).tap(A).tap(UP).tap(A).tap(A).exit()
     run(root,k)
     assert paths(q)==list(map(str,[songs[2],songs[0]])),paths(q)
     print('PASS Library Views shortcut from Folders to Songs',flush=True)
@@ -82,8 +83,8 @@ def shortcut_case(root):
 def eq_quit_case(root):
     data,songs,q=fixture(root,1)
     # No current track: Equalizer is first Now Playing action.
-    k=Keys().tap(Y).tap(A).tap(UP).tap(X).tap(DOWN).tap(A).tap(B).tap(B)
-    k.tap(SELECT).tap(SELECT).tap(UP).tap(A)
+    k=Keys().tap(SELECT).tap(A).tap(UP).tap(X).tap(DOWN).tap(A).tap(B).tap(B)
+    k.tap(R2).tap(R2).tap(UP).tap(A)
     run(root,k)
     ini=(data/'settings.ini').read_text()
     assert 'eq_on=1\n' in ini,ini

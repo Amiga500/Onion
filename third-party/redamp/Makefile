@@ -1,4 +1,4 @@
-# RedAmp v1.2.2: source-only ARM build, following MiniCinema's VM workflow.
+# RedAmp v1.3.1: source-only ARM build, following MiniCinema's VM workflow.
 # No App/ directory is required. Build outputs remain here in src/RedAmp.
 # make / make all: player, game-music wrapper, private FFmpeg audio libraries.
 
@@ -61,6 +61,9 @@ test: host check
 	$${HOST_CC:-gcc} -std=gnu11 -Wall -Wextra -Werror -I. adts_duration.c \
 	    tools/test_adts_duration.c -o build/test_adts_duration -pthread
 	./build/test_adts_duration
+	$${HOST_CC:-gcc} -std=gnu11 -Wall -Wextra -Werror -I. -ffunction-sections -fdata-sections \
+	    core.c tools/test_core_shuffle.c -Wl,--gc-sections -o build/test_core_shuffle
+	./build/test_core_shuffle
 	python3 ./tools/test_eq_presets.py
 	$${HOST_CC:-gcc} -std=gnu11 -Wall -Wextra -I. -Ithird_party -DM2D_HOST \
 	    tools/test_smoothing.c third_party/mini2d.c -o build/test_smoothing -lm
@@ -99,6 +102,7 @@ test: host check
 	    ./tools/test_native_launch.sh && ./tools/test_skin_gallery.sh && \
 	    python3 ./tools/test_menu_release.py && \
 	    python3 ./tools/test_route_b.py && \
+	    python3 ./tools/test_controls_v130.py && \
 	    python3 ./tools/test_event_loop.py && \
 	    python3 ./tools/test_standby.py; \
 	else \

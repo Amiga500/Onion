@@ -1,5 +1,18 @@
 # RedAmp source
-Version 1.2.2
+Version 1.3.1
+
+Version 1.3.1 adds Y tap to return to Library home, preserving Y + Up/Down paging and
+keyboard actions. Previous track no longer restarts playback after three seconds. Shuffle
+retains three passes in RAM and supports bidirectional Repeat All navigation; Repeat Off
+remains finite. Includes the original controls PNG and corrected R2 cover regression.
+Use `make player`.
+
+Version 1.3.0 moves view navigation to L2/R2, retains L1/R1 track switching and direct seek,
+and uses SELECT for Options. Hold Y with Up/Down for paging in lists; sustained Up/Down
+accelerates scrolling. Controls help loads a bounded, user-supplied 640 x 480 PNG from
+`help/controls.png`, without pausing playback. Playback strip typography has 3 more pixels
+of clearance above its progress line. MENU release and SELECT + START still exit. The
+v1.2.2 audio pipeline and the existing RedAmp visual style are unchanged. Use `make player`.
 
 Version 1.2.2 separates foreground audio decoding/EQ from output using a 512 ms float PCM
 queue, with 8192-frame prefill and condition-variable waits. Volume and balance are applied at

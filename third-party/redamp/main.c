@@ -13,6 +13,7 @@
 #include <errno.h>
 
 #include "mini2d.h"
+#include "stb_image.h"
 #include "audio.h"
 #include "decode.h"
 #include "radio.h"
@@ -42,9 +43,10 @@
 
 // evdev key codes of the Miyoo Mini buttons
 enum { K_UP = 103, K_DOWN = 108, K_LEFT = 105, K_RIGHT = 106, K_A = 57, K_B = 29, K_X = 42, K_Y = 56,
-       K_L = 18, K_R = 20, K_L2 = 15, K_R2 = 14, K_START = 28, K_SELECT = 97, K_MENU = 1, K_POWER = 116 };
+       K_L = 18, K_R = 20, K_L2 = 15, K_R2 = 14, K_START = 28, K_SELECT = 97, K_MENU = 1, K_POWER = 116,
+       K_PAGEUP = 1000, K_PAGEDOWN };
 
-enum { SCR_PLAYLIST, SCR_EQ, SCR_BROWSER, SCR_OPTIONS, SCR_SKINS, SCR_VIS, SCR_PRESETS, SCR_GM_CONFIRM, SCR_LIBRARY, SCR_DISPLAY, SCR_LIBRARY_MENU, SCR_LIBRARY_VIEWS, SCR_COLLECTION_MENU, SCR_COLLECTION_NAME, SCR_COLLECTION_PICK, SCR_COLLECTION_DELETE, SCR_QUEUE_CLEAR, SCR_NOW, SCR_SETTINGS, SCR_REPLACE, SCR_MOVE };
+enum { SCR_PLAYLIST, SCR_EQ, SCR_BROWSER, SCR_OPTIONS, SCR_SKINS, SCR_VIS, SCR_PRESETS, SCR_GM_CONFIRM, SCR_LIBRARY, SCR_DISPLAY, SCR_LIBRARY_MENU, SCR_LIBRARY_VIEWS, SCR_COLLECTION_MENU, SCR_COLLECTION_NAME, SCR_COLLECTION_PICK, SCR_COLLECTION_DELETE, SCR_QUEUE_CLEAR, SCR_NOW, SCR_SETTINGS, SCR_REPLACE, SCR_MOVE, SCR_HELP };
 
 // ---------------------------------------------------------------- state
 static m2d_surf *bb;
@@ -79,7 +81,10 @@ static int eq_return=SCR_NOW, vis_return=SCR_NOW;
 static double vis_info_until;
 static int settings_group, settings_row;
 static void open_library(void);
-static void select_switch_view(void);
+static void switch_view(int dir);
+static int route_main_screen(void);
+static int help_return;
+static m2d_surf *help_image;
 static void open_collection_actions(void);
 static void request_replace(int origin,int external);
 static volatile sig_atomic_t quit, resumed;
@@ -1348,7 +1353,7 @@ static void playing_metadata(const pl_item *it,const char **title,const char **a
  * font sizes and spacing above the progress line. */
 static void draw_library_playback_strip(void)
 {
-    fill(0, 425, SCREEN_W, 23, C_PANEL);
+    fill(0, 421, SCREEN_W, 27, C_PANEL);
     if (current >= 0) {
         pl_item it;
         if (pl_get(current, &it)) {
@@ -1365,7 +1370,7 @@ static void draw_library_playback_strip(void)
             const char *title,*artist,*album;playing_metadata(&it,&title,&artist,&album);
             int tx=38;
             uint32_t color = accent();
-            draw_play_marker(17, 434, audio_state() != A_PLAYING, color);
+            draw_play_marker(17, 431, audio_state() != A_PLAYING, color);
             if(artist[0]&&title[0]){
                 /* Reserve room for both fields even with unusually long artists. */
                 char fitted_artist[256];int sep=font_width(f_bold," — ");
@@ -1377,12 +1382,12 @@ static void draw_library_playback_strip(void)
                     if(artist_w>limit)artist_w=limit;
                 }
                 font_fit(f_bold,artist,artist_w,fitted_artist,sizeof fitted_artist);
-                font_draw_mid(bb,f_bold,tx,434,fitted_artist,C_TEXT);tx+=font_width(f_bold,fitted_artist);
-                font_draw_mid(bb,f_bold,tx,434," — ",C_DIM);tx+=sep;
+                font_draw_mid(bb,f_bold,tx,431,fitted_artist,C_TEXT);tx+=font_width(f_bold,fitted_artist);
+                font_draw_mid(bb,f_bold,tx,431," — ",C_DIM);tx+=sep;
             }
             font_fit(f_bold,title,max_title-(tx-38),name,sizeof name);
-            font_draw_mid(bb,f_bold,tx,434,name,C_TEXT);
-            font_draw_mid(bb, LM->aux, 620 - time_w, 434, timing, C_DIM);
+            font_draw_mid(bb,f_bold,tx,431,name,C_TEXT);
+            font_draw_mid(bb, LM->aux, 620 - time_w, 431, timing, C_DIM);
         }
     }
     draw_track_progress(4, 445, SCREEN_W - 8, C_PANEL);
@@ -1525,7 +1530,7 @@ static void open_library(void)
 }
 static void library_back(void)
 {
-    if (lv == LV_HOME) return; /* SELECT is the only Player/Library toggle. */
+    if (lv == LV_HOME) return; /* Shoulder buttons switch destinations. */
     if(lv==LV_SAVED){lib_view(LV_PLAYLISTS);lv_sel=opened_row();}
     else if(lv==LV_TRACKS){lib_view(lv_parent); if(lv_parent==LV_ARTIST_ALBUMS){
         const library_artist *a=library_get_artist(lv_artist);if(a)lv_sel=lv_album-a->first_album;
@@ -1667,6 +1672,17 @@ static int current_library_category(void)
     if(lv==LV_RADIO)return LIBCAT_RADIO;
     return LIBCAT_HOME;
 }
+/* A standalone Y tap returns to the home grid, retaining category focus. */
+static void library_home_shortcut(void)
+{
+    if (screen != SCR_LIBRARY && screen != SCR_BROWSER) return;
+    int cat = current_library_category();
+    if (cat == LIBCAT_HOME) return;
+    lib_view(LV_HOME);
+    lv_sel = cat;
+    screen = library_screen = SCR_LIBRARY;
+    S.last_view = 1;
+}
 static void open_library_views(void)
 {
     if (screen != SCR_LIBRARY && screen != SCR_BROWSER) return;
@@ -1704,7 +1720,7 @@ static void draw_library_views(void)
 
 /* Saved playlists and favorites never mutate the queue until Play or Add. */
 enum { NAME_NEW, NAME_SAVE, NAME_RENAME, NAME_SEARCH };
-enum { CM_FAVORITE,CM_ADD,CM_REMOVE,CM_SAVE,CM_NEW,CM_RENAME,CM_DELETE,CM_CLEAR,CM_SEARCH, CM_QUEUE_ADD, CM_PLAY_ALL, CM_ADD_ALL, CM_NEXT, CM_MOVE, CM_EQ, CM_VIS, CM_SHUFFLE, CM_REPEAT, CM_LIBRARY_MENU, CM_LIBRARY_VIEWS };
+enum { CM_FAVORITE,CM_ADD,CM_REMOVE,CM_SAVE,CM_NEW,CM_RENAME,CM_DELETE,CM_CLEAR,CM_SEARCH, CM_QUEUE_ADD, CM_PLAY_ALL, CM_ADD_ALL, CM_NEXT, CM_MOVE, CM_EQ, CM_VIS, CM_SHUFFLE, CM_REPEAT, CM_LIBRARY_MENU, CM_LIBRARY_VIEWS, CM_HELP };
 static int replace_external, move_original, move_target;
 static int cm_count, cm_sel, cm_actions[24], name_mode, name_row, name_col, name_page, name_shift, pick_sel, pick_scroll;
 static char name_text[COL_NAME+1], target_name[COL_NAME+1];
@@ -1803,7 +1819,7 @@ static void open_collection_actions(void){
             if(lv==LV_PLAYLISTS)cm_actions[cm_count++]=CM_NEW;
         }
     }
-    if(!cm_count){show_toast("%s","No actions available");return;}
+    cm_actions[cm_count++]=CM_HELP;
     screen=SCR_COLLECTION_MENU;
 }
 static void request_replace(int origin,int external){
@@ -1870,7 +1886,7 @@ static void add_to_named(int row){
 static const char *action_label(int a){
     switch(a){case CM_FAVORITE:return col_find(&favorites,selected_path)>=0?"Remove from Favorites":"Add to Favorites";
     case CM_ADD:return "Add to saved playlist";case CM_REMOVE:return collection_return==SCR_PLAYLIST?"Remove from play queue":lv==LV_FAVORITES?"Remove favorite":"Remove track from playlist";
-    case CM_QUEUE_ADD:return "Add to queue";case CM_NEXT:return "Play next";case CM_PLAY_ALL:return "Play all (replace queue)";case CM_ADD_ALL:return "Add all to queue";case CM_MOVE:return "Move track";case CM_EQ:return "Equalizer";case CM_VIS:return "Visualizer";case CM_SHUFFLE:return S.shuffle?"Shuffle: On":"Shuffle: Off";case CM_REPEAT:return S.repeat==1?"Repeat: All":S.repeat==2?"Repeat: One":"Repeat: Off";case CM_LIBRARY_MENU:return "Library maintenance";case CM_LIBRARY_VIEWS:return "Library views";
+    case CM_QUEUE_ADD:return "Add to queue";case CM_NEXT:return "Play next";case CM_PLAY_ALL:return "Play all (replace queue)";case CM_ADD_ALL:return "Add all to queue";case CM_MOVE:return "Move track";case CM_EQ:return "Equalizer";case CM_VIS:return "Visualizer";case CM_SHUFFLE:return S.shuffle?"Shuffle: On":"Shuffle: Off";case CM_REPEAT:return S.repeat==1?"Repeat: All":S.repeat==2?"Repeat: One":"Repeat: Off";case CM_LIBRARY_MENU:return "Library maintenance";case CM_LIBRARY_VIEWS:return "Library views";case CM_HELP:return "Controls help";
     case CM_SAVE:return "Save play queue as playlist";case CM_NEW:return "Create empty playlist";case CM_RENAME:return "Rename playlist";case CM_CLEAR:return "Clear play queue";case CM_SEARCH:return "Edit search";default:return "Delete playlist";}
 }
 /* Five rows, centered and staggered like a conventional keyboard. The final
@@ -1910,6 +1926,49 @@ static void kb_press(void){
     if(!kb_allowed(key)){show_toast("%s","Not allowed in playlist names");return;}
     if(!text_append(name_text,sizeof name_text,COL_NAME_CHARS,key))show_toast("%s","40 character limit");
 }
+/* Same PNG contract as MiniCinema, but never pause music for the guide. */
+static void open_controls_help(void){
+    char path[1024];path_join(path,sizeof path,app_dir,"help/controls.png");
+    if(help_image){m2d_surface_free(help_image);help_image=NULL;}
+    FILE *fp=fopen(path,"rb");
+    if(fp){
+        long n=-1;
+        if(fseek(fp,0,SEEK_END)==0){n=ftell(fp);rewind(fp);}
+        if(n>=29&&n<=2*1024*1024){
+            unsigned char *buf=malloc((size_t)n);
+            if(buf&&fread(buf,1,(size_t)n,fp)==(size_t)n&&
+               !memcmp(buf,"\x89PNG\r\n\x1a\n\x00\x00\x00\x0dIHDR",16)&&
+               !memcmp(buf+16,"\x00\x00\x02\x80\x00\x00\x01\xe0",8)&&
+               buf[24]==8&&(buf[25]==2||buf[25]==6)&&!buf[26]&&!buf[27]&&!buf[28]){
+                int w,h,ch;
+                unsigned char *rgba=stbi_load_from_memory(buf,(int)n,&w,&h,&ch,4);
+                if(rgba&&w==SCREEN_W&&h==SCREEN_H){
+                    help_image=m2d_surface_new(w,h);
+                    if(help_image)m2d_surface_upload_rgba(help_image,rgba,w,h);
+                }
+                stbi_image_free(rgba);
+            }
+            free(buf);
+        }
+        fclose(fp);
+    }
+    if(!help_image)fprintf(stderr,"[help] missing or invalid controls.png: %s\n",path);
+    help_return=screen;screen=SCR_HELP;
+}
+static void close_controls_help(void){
+    if(help_image){m2d_surface_free(help_image);help_image=NULL;}
+    screen=help_return;
+}
+static void draw_controls_help(void){
+    m2d_clear(bb,C_BG,0);
+    if(help_image){m2d_blit(help_image,0,0,640,480,bb,0,0,640,480,0xffffffffu,M2D_ALPHA,0);return;}
+    card(42,112,556,260,"CONTROLS HELP");
+    font_draw_mid(bb,f_mid,66,182,"Controls image missing or invalid",C_TEXT);
+    font_draw_mid(bb,f_mid,66,220,"help/controls.png",C_MUTED);
+    font_draw_mid(bb,f_small,66,253,"640 x 480, 8-bit RGB/RGBA, non-interlaced, max 2 MB",C_DIM);
+    font_draw_mid(bb,f_small,66,289,"Music continues playing while help is open.",C_DIM);
+    hint h[]={{"B","Back"},{"SELECT","Back"}};hint_bar(h,2);
+}
 static void collection_key(int k,int repeat){
     if(screen==SCR_REPLACE){if(!repeat&&k==K_A)collection_all(1);else if(!repeat&&k==K_B)screen=collection_return;return;}
     if(screen==SCR_COLLECTION_NAME){
@@ -1946,7 +2005,7 @@ static void collection_key(int k,int repeat){
         return;}
     if(k==K_UP)cm_sel=(cm_sel+cm_count-1)%cm_count;
     else if(k==K_DOWN)cm_sel=(cm_sel+1)%cm_count;
-    else if(!repeat&&k==K_B)screen=collection_return;
+    else if(!repeat&&(k==K_B||k==K_SELECT))screen=collection_return;
     else if(!repeat&&k==K_A){switch(cm_actions[cm_sel]){
         case CM_FAVORITE:toggle_favorite();screen=collection_return;break;
         case CM_ADD:refresh_collections();if(collection_count){pick_sel=pick_scroll=0;screen=SCR_COLLECTION_PICK;}else show_toast("%s","Create a playlist first");break;
@@ -1968,6 +2027,7 @@ static void collection_key(int k,int repeat){
         case CM_REPEAT:S.repeat=(S.repeat+1)%3;break;
         case CM_LIBRARY_MENU:library_menu_sel=0;screen=SCR_LIBRARY_MENU;break;
         case CM_LIBRARY_VIEWS:screen=collection_return;open_library_views();break;
+        case CM_HELP:open_controls_help();break;
     }}
 }
 static void draw_collection_dialog(void){
@@ -2008,7 +2068,7 @@ static void draw_collection_dialog(void){
         hint h[]={{"A","Delete"},{"B","Cancel"}};hint_bar(h,2);return;}
     int pick=screen==SCR_COLLECTION_PICK,n=pick?collection_count:cm_count,selected=pick?pick_sel:cm_sel;
     if(pick){if(pick_sel<pick_scroll)pick_scroll=pick_sel;if(pick_sel>=pick_scroll+8)pick_scroll=pick_sel-7;}
-    int first=pick?pick_scroll:cm_sel>=8?cm_sel-7:0;card(65,28,510,400,pick?"ADD TO PLAYLIST":"ACTIONS");
+    int first=pick?pick_scroll:cm_sel>=8?cm_sel-7:0;card(65,28,510,400,pick?"ADD TO PLAYLIST":"OPTIONS");
     for(int i=first;i<n&&i<first+8;i++){int y=80+(i-first)*42;if(i==selected)rrect(78,y,484,39,7,C_SEL);char fit[COL_NAME+8];font_fit(f_mid,pick?collection_names[i]:action_label(cm_actions[i]),450,fit,sizeof fit);font_draw_mid(bb,f_mid,92,y+19,fit,i==selected?accent():C_TEXT);}
     hint h[]={{"A","Select"},{"B","Back"}};hint_bar(h,2);
 }
@@ -2217,6 +2277,17 @@ static void on_key(int k, int repeat)
      * for system chords (such as screenshots), never an immediate exit. */
     if (k == K_MENU) return;
     if(k==K_START&&!repeat){toggle_pause();return;}
+    if(screen==SCR_HELP){
+        if(!repeat&&(k==K_B||k==K_SELECT))close_controls_help();
+        else if(!repeat&&k==K_L)skip(-1);
+        else if(!repeat&&k==K_R)skip(1);
+        return;
+    }
+    if(route_main_screen()){
+        if(k==K_L2||k==K_R2){if(!repeat)switch_view(k==K_L2?-1:1);return;}
+        if(k==K_SELECT){if(!repeat)open_collection_actions();return;}
+        if(k==K_Y)return; /* Main-view Y tap is handled on release. */
+    }
     if(route_key(k,repeat))return;
     // keys that work everywhere except text-like lists
     if(screen==SCR_COLLECTION_MENU||screen==SCR_COLLECTION_NAME||screen==SCR_COLLECTION_PICK||screen==SCR_COLLECTION_DELETE||screen==SCR_QUEUE_CLEAR||screen==SCR_REPLACE){collection_key(k,repeat);return;}
@@ -2296,7 +2367,6 @@ static void on_key(int k, int repeat)
             else if(k==K_DOWN)lv_sel=(lv_sel+2)%8;
             else if(k==K_LEFT||k==K_RIGHT)lv_sel^=1;
             else if(!repeat&&k==K_A)library_action(K_A);
-            else if(!repeat&&k==K_Y)open_collection_actions();
             else if(!repeat&&k==K_START)toggle_pause();
             else if(!repeat&&k==K_L)skip(-1);else if(!repeat&&k==K_R)skip(1);
             return;
@@ -2304,8 +2374,8 @@ static void on_key(int k, int repeat)
         int n=lib_nrows();
         if(k==K_UP&&n)lv_sel=(lv_sel+n-1)%n;
         else if(k==K_DOWN&&n)lv_sel=(lv_sel+1)%n;
-        else if(k==K_L2){lv_sel-=LIB_ROWS;if(lv_sel<0)lv_sel=0;}
-        else if(k==K_R2){lv_sel+=LIB_ROWS;if(lv_sel>=n)lv_sel=n?n-1:0;}
+        else if(k==K_PAGEUP){lv_sel-=LIB_ROWS;if(lv_sel<0)lv_sel=0;}
+        else if(k==K_PAGEDOWN){lv_sel+=LIB_ROWS;if(lv_sel>=n)lv_sel=n?n-1:0;}
         else if(k==K_LEFT||k==K_RIGHT){
             if(!repeat)held_since=now_t;
             int step=now_t-held_since>2.0?30000:now_t-held_since>0.8?10000:5000;
@@ -2313,10 +2383,8 @@ static void on_key(int k, int repeat)
         }
         else if(repeat)return;
         else if(k==K_A)library_action(k);
-        else if(k==K_Y)open_collection_actions();
         else if(k==K_X&&selected_collection_track())toggle_favorite();
         else if(k==K_B){library_back();}
-        else if(k==K_SELECT){screen=panel;}
         else if(k==K_START)toggle_pause();
         else if(k==K_L)skip(-1);
         else if(k==K_R)skip(1);
@@ -2325,8 +2393,8 @@ static void on_key(int k, int repeat)
     if (screen == SCR_BROWSER) {
         if (k == K_UP && nents) b_sel = (b_sel + nents - 1) % nents;
         else if (k == K_DOWN && nents) b_sel = (b_sel + 1) % nents;
-        else if (k == K_L2) b_sel = b_sel - B_ROWS < 0 ? 0 : b_sel - B_ROWS;
-        else if (k == K_R2) b_sel = nents ? (b_sel + B_ROWS >= nents ? nents - 1 : b_sel + B_ROWS) : 0;
+        else if (k == K_PAGEUP) b_sel = b_sel - B_ROWS < 0 ? 0 : b_sel - B_ROWS;
+        else if (k == K_PAGEDOWN) b_sel = nents ? (b_sel + B_ROWS >= nents ? nents - 1 : b_sel + B_ROWS) : 0;
         else if (k == K_LEFT || k == K_RIGHT) {
             if(!repeat)held_since=now_t;
             int step=now_t-held_since>2.0?30000:now_t-held_since>0.8?10000:5000;
@@ -2335,10 +2403,8 @@ static void on_key(int k, int repeat)
         else if (repeat) return;
         else if (k == K_A) {if(nents&&ents[b_sel].m3u&&pl_count())request_replace(SCR_BROWSER,1);else browser_activate(0);}
         else if (k == K_X&&selected_collection_track()) toggle_favorite();
-        else if (k == K_Y) open_collection_actions();
         else if (k == K_B) {browser_up();}
         else if (k == K_START) toggle_pause();
-        else if (k == K_SELECT) {screen = panel;}
         else if (k == K_L) skip(-1);
         else if (k == K_R) skip(1);
         return;
@@ -2383,12 +2449,13 @@ static void on_key(int k, int repeat)
 static void draw_frame(void)
 {
     bb=m2d_backbuffer();
+    if(screen==SCR_HELP){draw_controls_help();return;}
     if(screen==SCR_COLLECTION_MENU||screen==SCR_COLLECTION_NAME||screen==SCR_COLLECTION_PICK||screen==SCR_COLLECTION_DELETE||screen==SCR_QUEUE_CLEAR||screen==SCR_REPLACE)draw_collection_dialog();
     else if(screen==SCR_LIBRARY||screen==SCR_BROWSER){
         if(screen==SCR_LIBRARY)draw_library();else draw_browser();
         draw_tabs();
-        hint h[]={{"A",screen==SCR_LIBRARY?(selected_collection_track()?"Play":"Open"):(nents&&!(ents[b_sel].dir||ents[b_sel].m3u)?"Play":"Open")},{"B","Back"},{"X","Favorite"},{"Y","Actions"},{"SELECT","View"}};
-        if(screen==SCR_LIBRARY&&lv==LV_HOME){hint home[]={{"A","Open"},{"Y","Actions"},{"SELECT","View"}};hint_bar(home,3);}else if(!selected_collection_track()){hint open[]={{"A","Open"},{"B","Back"},{"Y","Actions"},{"SELECT","View"}};hint_bar(open,4);}else hint_bar(h,5);
+        hint h[]={{"A",screen==SCR_LIBRARY?(selected_collection_track()?"Play":"Open"):(nents&&!(ents[b_sel].dir||ents[b_sel].m3u)?"Play":"Open")},{"B","Back"},{"X","Favorite"},{"Y","Home"},{"SELECT","Options"}};
+        if(screen==SCR_LIBRARY&&lv==LV_HOME){hint home[]={{"A","Open"},{"SELECT","Options"}};hint_bar(home,2);}else if(!selected_collection_track()){hint open[]={{"A","Open"},{"B","Back"},{"Y","Home"},{"SELECT","Options"}};hint_bar(open,4);}else hint_bar(h,5);
     }else if(screen==SCR_LIBRARY_VIEWS){m2d_clear(bb,C_BG,0);draw_library_views();hint h[]={{"A","Open"},{"B","Back"}};hint_bar(h,2);}
     else if(screen==SCR_NOW){draw_now();}
     else if(screen==SCR_PLAYLIST||screen==SCR_MOVE){draw_queue();}
@@ -2419,7 +2486,9 @@ typedef struct {
 static ui_snapshot snapshot(int *scrolling, double *clock_wait)
 {
     ui_snapshot v;memset(&v,0,sizeof v);
-    v.screen=screen;v.track=current;v.state=audio_state();v.buffering=audio_buffering();
+    v.screen=screen;
+    if(screen==SCR_HELP){*clock_wait=1.0;return v;}
+    v.track=current;v.state=audio_state();v.buffering=audio_buffering();
     int pos=audio_pos_ms(),len=audio_len_ms();
     if(len<=0&&current>=0){pl_item it;if(pl_get(current,&it))len=it.dur_ms;}
     int strip=(screen==SCR_NOW||(!main_visible()&&screen!=SCR_VIS))||
@@ -2466,12 +2535,23 @@ static void sooner(double *due,double t)
 // ---------------------------------------------------------------- main
 static void on_signal(int s) { (void)s; quit = 1; }
 static void on_continue(int s) { (void)s; resumed = 1; }
-static void select_switch_view(void)
+static int route_main_screen(void){
+    return screen==SCR_LIBRARY||screen==SCR_BROWSER||screen==SCR_NOW||screen==SCR_PLAYLIST||screen==SCR_SETTINGS||screen==SCR_OPTIONS;
+}
+/* Only main list screens use the Y modifier. In the keyboard Y still saves. */
+static int page_key(int code,int y){
+    if(y&&(screen==SCR_BROWSER||screen==SCR_PLAYLIST||(screen==SCR_LIBRARY&&lv!=LV_HOME))) {
+        if(code==K_UP)return K_PAGEUP;
+        if(code==K_DOWN)return K_PAGEDOWN;
+    }
+    return code;
+}
+static void switch_view(int dir)
 {
     if(screen==SCR_LIBRARY||screen==SCR_BROWSER)library_screen=screen;
     else if(screen==SCR_SETTINGS||screen==SCR_OPTIONS)settings_screen=screen;
     else if(screen!=SCR_NOW&&screen!=SCR_PLAYLIST)return; /* dialogs use Back */
-    destination=(destination+1)%4;S.destination=destination;
+    destination=(destination+4+dir)%4;S.destination=destination;
     if(destination==0){if(!library_visited)open_library();screen=library_screen;}
     else if(destination==1)screen=SCR_NOW;
     else if(destination==2)screen=SCR_PLAYLIST;
@@ -2636,12 +2716,14 @@ int main(int argc, char **argv)
     now_t = last;
     last_save = last;
     int held_key = -1;
+    double repeat_started=0;
     int select_held = 0, start_held = 0, combo_consumed = 0;
     /* Track other pressed buttons so MENU+button never exits on MENU release,
      * regardless of which button was pressed first. Keycodes are evdev codes. */
     unsigned char key_down[256] = {0};
     unsigned char menu_consumed_key[256] = {0};
     int menu_held = 0, menu_chord = 0;
+    int y_home_pending = 0;
     double next_repeat = 0;
     /* On Miyoo, pump input frequently but only repaint when the UI changes
      * or an animation/progress update is due. Display memory traffic is much
@@ -2673,7 +2755,7 @@ int main(int argc, char **argv)
             resumed=0;
             fprintf(stderr,"[standby] resumed\n");
             held_key=-1;select_held=start_held=combo_consumed=0;
-            menu_held=menu_chord=0;
+            menu_held=menu_chord=y_home_pending=0;
             memset(key_down,0,sizeof key_down);
             memset(menu_consumed_key,0,sizeof menu_consumed_key);
             pressed=PB_NONE;pressed_until=msg_until=toast_until=vis_info_until=0;
@@ -2695,6 +2777,8 @@ int main(int argc, char **argv)
                 if (val==0 && !key_down[code]) continue;
                 key_down[code] = (unsigned char)val;
             }
+            /* Any other button consumes a pending standalone Y tap. */
+            if (code != K_Y && val == 1) y_home_pending = 0;
             /* MENU exits on key-up only. Any button held with MENU consumes
              * the chord, including POWER, which keymon can use for screenshots.
              * Suppress chord button releases so they cannot trigger playback or
@@ -2762,7 +2846,7 @@ int main(int argc, char **argv)
                             if (code == K_START) toggle_pause();
                             else set_screen_off(0);
                         } else if (code == K_SELECT) {
-                            select_switch_view();
+                            held_key=-1;on_key(code,0);
                         } else on_key(code, 0);
                     }
                     if (!select_held && !start_held) combo_consumed = 0;
@@ -2777,18 +2861,35 @@ int main(int argc, char **argv)
                 else set_screen_off(0);
                 continue;
             }
+            if (code == K_Y && route_main_screen()) {
+                if (val == 1) {
+                    y_home_pending = screen == SCR_BROWSER || (screen == SCR_LIBRARY && lv != LV_HOME);
+                    for (int i = 0; i < (int)sizeof key_down; i++)
+                        if (i != K_Y && key_down[i]) y_home_pending = 0;
+                } else if (val == 0) {
+                    if (y_home_pending) { held_key = -1; library_home_shortcut(); }
+                    y_home_pending = 0;
+                }
+                continue;
+            }
+            if (code == K_Y && val == 0) y_home_pending = 0;
             if (val == 1) {
-                on_key(code, 0);
-                int rep = code == K_UP || code == K_DOWN || code == K_LEFT || code == K_RIGHT || code == K_L2 || code == K_R2;
-                if (rep) { held_key = code; next_repeat = now_t + 0.32; }
+                on_key(page_key(code,key_down[K_Y]&&!menu_consumed_key[K_Y]), 0);
+                int rep = code == K_UP || code == K_DOWN || code == K_LEFT || code == K_RIGHT || ((code == K_L2 || code == K_R2) && screen==SCR_SKINS);
+                if((code==K_L2||code==K_R2)&&!rep)held_key=-1;
+                if (rep) { held_key = code; repeat_started=now_t; next_repeat = now_t + 0.32; }
             } else if (val == 0 && code == held_key) held_key = -1;
         }
         if(quit)break;
         if (held_key >= 0 && now_t >= next_repeat && !screen_off) {
             ui_wake=1;last_input_at=now_t;
-            on_key(held_key, 1);
+            int mapped=page_key(held_key,key_down[K_Y]&&!menu_consumed_key[K_Y]);
+            if (mapped == K_PAGEUP || mapped == K_PAGEDOWN) y_home_pending = 0;
+            on_key(mapped, 1);
             next_repeat = now_t + ((held_key == K_LEFT || held_key == K_RIGHT) &&
-                                     (screen == SCR_PLAYLIST || screen == SCR_LIBRARY) ? 0.16 : 0.07);
+                                     (screen == SCR_PLAYLIST || screen == SCR_LIBRARY || screen==SCR_BROWSER || screen==SCR_NOW) ? 0.16 :
+                                     (mapped==K_PAGEUP||mapped==K_PAGEDOWN)?0.16:
+                                     ((held_key==K_UP||held_key==K_DOWN)&&page_key(held_key,1)!=held_key&&now_t-repeat_started>1.2)?0.035:0.07);
         }
         audio_drain_events();
         if (audio_take_finished()) {
@@ -2975,6 +3076,7 @@ int main(int argc, char **argv)
     if(profile)fprintf(stderr,"[profile] total loops %lu frames %d elapsed %.2f s\n",loop_count,m2d_frame_count(),now()-started_at);
     stayawake_release();
     cpu_policy_update(0);
+    if(help_image)m2d_surface_free(help_image);
     m2d_surface_free(mw_scaled);
     if (screen_off) set_screen_off(0);
     /* Streaming network service is not handed into the system-wide game hook. */

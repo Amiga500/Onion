@@ -1,5 +1,5 @@
 # RedAmp
-Version 1.2.2
+Version 1.3.1
 
 Powerful music player for Miyoo handhelds, designed for RedOnion and compatible OnionOS setups.
 
@@ -9,9 +9,10 @@ includes equalizer, visualizers, saved playlists, favorites, artwork and an inde
 
 ## Navigation and controls
 
-RedAmp has four destinations: Library, Now Playing, Queue and Settings. SELECT cycles through
-these destinations; the highlighted tab indicates the current view. Library and Settings keep
-their position when switching away. New installations open Library with the Modern appearance.
+RedAmp has four destinations: Library, Now Playing, Queue and Settings. L2/R2 move to the
+previous/next destination, with wraparound; the highlighted tab indicates the current view.
+Library and Settings keep their position when switching away. New installations open Library with
+the Modern appearance.
 Choose Settings > Display & Skins > Playing appearance to switch to the classic Winamp window.
 The active queue is always a separate screen, independent of the selected appearance.
 
@@ -20,21 +21,32 @@ The active queue is always a separate screen, independent of the selected appear
 | A | Open or play the selected track; play/pause in Now Playing |
 | B | Back or cancel |
 | X | Toggle favorite on a track |
-| Y | Actions for the selected item or view |
-| SELECT | Cycle Library, Now Playing, Queue, Settings |
+| Y (tap) | Return to Library home from a Library list or folder |
+| Y + Up/Down | Page up/down in Library and Queue lists |
+| SELECT | Contextual Options menu |
 | START | Pause/resume |
-| L/R | Previous/next track (keyboard: switch page) |
-| Left/Right | Navigate Library grid, seek in track lists, or adjust settings |
-| L2/R2 | Page through track lists |
+| L1/R1 | Previous/next track (keyboard: switch page) |
+| Left/Right | Navigate Library grid, seek in track lists and Now Playing, or adjust settings |
+| L2/R2 | Previous/next view (skin gallery: page up/down) |
 | MENU (release) | Exit; recognized screenshot chords do not exit |
 | SELECT + START | Exit |
 
-No essential feature needs a long press. Dialogs use A/B for confirmation/cancel; the shared
+Hold Up/Down in lists for accelerated scrolling. Dialogs use A/B for confirmation/cancel; the shared
 keyboard retains A Type, X Erase, Y Save/Search and L/R Page. In EQ, X opens presets, A toggles
-EQ, and B goes back. Open EQ and the full-screen visualizer from Now Playing's Y Actions menu.
+EQ, and B goes back. Open EQ and the full-screen visualizer from Now Playing's SELECT Options menu.
 Settings are grouped into Audio & Equalizer, Display & Skins, Album Covers, Internet & Radio,
-Power & Standby, Music in Games and Library Management. Quit RedAmp exits directly.
+Power & Standby, Music in Games and Library Management. Controls help opens the shared guide;
+Quit RedAmp exits directly.
 Modern appearance uses a standalone equalizer; Winamp retains the classic EQ layout.
+
+## Controls help
+
+Open SELECT > Controls help from any main view, or Settings > Controls help. The bundled
+`App/RedAmp/help/controls.png` can be replaced with a custom image: exactly 640 x 480,
+8-bit RGB or RGBA PNG, non-interlaced, maximum 2 MiB. The image is shown full-screen at native size. B or SELECT closes it; MENU
+(release) or SELECT + START exits RedAmp. Playback continues while help is open. If the file
+is absent or invalid, an error screen explains the expected file and format. The bundled guide
+shows the v1.3.0 controls; Y also returns to Library home in v1.3.1.
 
 ## System battery indicator
 
@@ -48,32 +60,36 @@ critical shutdown mechanisms remain active; the marker only changes the warning 
 Library home has Artists, Albums, Songs, Folders, Playlists, Favorites, Search and Internet Radio.
 Use the directional pad to navigate its grid. RedAmp indexes up to 8192 tracks in `Media/Music`
 (or `Music`) and caches tags in `data/library-cache-v5.bin`. It does not follow symlink directories.
-Folders can browse elsewhere and open M3U/M3U8/PLS files. B goes back one level; SELECT changes
-views without losing the library position. Choose Y > Library views from any library screen
+Folders can browse elsewhere and open M3U/M3U8/PLS files. B goes back one level; L2/R2 change
+views without losing the library position. Choose SELECT > Library views from any library screen
 to jump directly to a category. The playing track is marked independently of selection.
 
 Search uses the existing index to match title, artist, album artist, album and filename, with
-Unicode case-insensitive partial matching. Matching is accent-sensitive. Use Y > Edit search
+Unicode case-insensitive partial matching. Matching is accent-sensitive. Use SELECT > Edit search
 or A when there are no results. The keyboard offers QWERTY, International and Symbols pages,
 Shift, Space, and UTF-8-aware Backspace. Names and queries support up to 40 Unicode characters.
 
 ## Play queue, saved playlists and favorites
 
 A on an individual track plays an existing queue entry or appends it and plays it. It never
-replaces the queue. X toggles a favorite. Y opens the actions menu: Play next, Add to queue,
+replaces the queue. X toggles a favorite. SELECT opens the Options menu: Play next, Add to queue,
 Add to saved playlist, Add all to queue, and Play all (replace queue), as appropriate. Replacing
 an existing queue requires confirmation, including opening an external playlist file in Folders.
 In shuffle mode, Play next starts a new shuffle sequence with the selected track next; manual
 queue moves also rebuild the shuffle order. The Queue screen displays stored order, not the
 randomized sequence. START pauses/resumes; shuffle and repeat apply to the active queue.
+L1 always selects the previous track when one is available, rather than restarting after three
+seconds. With Repeat All, shuffle can continue in either direction and retains up to three
+passes in memory. An older pass is generated if you go back beyond retained history. Manual
+selection, queue changes and app restart rebuild the sequence; Repeat Off remains finite.
 
-On Queue, Y offers Move track, Remove from play queue, Save play queue as playlist, and Clear
+On Queue, SELECT offers Move track, Remove from play queue, Save play queue as playlist, and Clear
 play queue. Move track uses Up/Down to choose a destination and A to commit or B to cancel.
 Removing the currently playing track stops playback. Clearing the queue requires confirmation.
 Neither operation affects saved collections or music files.
 
 Library > Playlists allows creating, opening, renaming and deleting named collections. Use
-Y Actions to add tracks to playlists or remove a selected saved track. Deleting a playlist
+SELECT Options to add tracks to playlists or remove a selected saved track. Deleting a playlist
 requires confirmation. Favorites may contain music and radio stations. Press X on a track to
 toggle its status; a smooth heart marks favorites. Playlists and Favorites are independent of
 the active queue. Names must be FAT-safe and unique ignoring case. Saved playlists are stored
@@ -94,7 +110,7 @@ The Winamp appearance preserves the original classic skin window, with track det
 Settings > Album Covers provides **Download album covers** (default Off), **Save covers in
 album folders** (default Off), **Show cover on player** (default On), and
 **Show covers in Library** (default On). Turning library covers off widens the list without
-affecting downloaded artwork or Player covers. A manual **Fetch missing covers now** command is in Settings > Library Management (or Library home > Y Actions). Background fetching starts after
+affecting downloaded artwork or Player covers. A manual **Fetch missing covers now** command is in Settings > Library Management (or Library home > SELECT Options). Background fetching starts after
 an indexed-library scan when enabled, pauses with the screen off, and does not run during game
 music. Fetching continues when browsing or returning to the Player. To stop it, use the library
 maintenance menu's **Cancel cover fetch** item. No music files are modified by a cache download.
@@ -281,7 +297,7 @@ The source and build scripts are in `src/`; the runtime assets are in `App/RedAm
 App directory required there. The default FFmpeg source path is `/root/workspace/ffmpeg-4.4.8`. See
 `src/docs/BUILDING.md` and `src/docs/FFMPEG_AUDIO.md`. To install, combine the assets with matching
 ARM `redamp`, `libpadsp_wrap.so`, `lib/*.so*` and `cacert.pem` from the build output. Don't
-distribute host x86 binaries to the Miyoo. For v1.2.2, run `make player` and copy the updated player
+distribute host x86 binaries to the Miyoo. For v1.3.1, run `make player` and copy the updated player
 to the app. The v1.1.10 private FFmpeg libraries, dependency and game-wrapper builds can remain.
 When upgrading from an earlier release, run `make ffmpeg-audio` as well for the v1.1.10 HTTPS
 policy patch and bridge. Older corrected bridges work in verified mode, but explicitly insecure
