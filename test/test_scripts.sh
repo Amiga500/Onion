@@ -8307,6 +8307,18 @@ check "from y 60 to the bottom of the 480 px screen" test $((60 + ${2:-0})) -ge 
 check "the same gradient on every row" test "${3:-0}" -eq 1
 end
 
+# RedOnion's own lists (Tweaks, prompt, Kids Mode) draw preview-bg.png too,
+# and do not draw the footer again on every list redraw: the 420 px picture
+# is cut at the list's bottom, or it covered the footer.
+begin list_preview_bg_cut_at_the_list
+LH="$ROOT/src/common/theme/render/list.h"
+fn=$(sed -n '/^void theme_renderListCustom/,/^}/p' "$LH")
+check "the picture's room ends at the list's bottom" sh -c 'printf "%s\n" "$1" | grep -q "preview_bg_room = params.dim.y + params.dim.h - scaled_60;"' _ "$fn"
+check "a taller picture is cut to it" sh -c 'printf "%s\n" "$1" | grep -q "preview_bg_src.h = preview_bg_room;"' _ "$fn"
+check "the blit takes the cut part" sh -c 'printf "%s\n" "$1" | grep -q "SDL_BlitSurface(preview_bg, &preview_bg_src, screen, &preview_bg_rect);"' _ "$fn"
+check "no whole-picture blit left" sh -c '! printf "%s\n" "$1" | grep -q "SDL_BlitSurface(preview_bg, NULL,"' _ "$fn"
+end
+
 # Every console package's icon has one in Silky RedOnion: Saturn had none
 # and used the Default pack's (Amiga500)
 begin silky_console_icons_complete

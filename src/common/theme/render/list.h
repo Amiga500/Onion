@@ -593,7 +593,15 @@ void theme_renderListCustom(SDL_Surface *screen, List *list, ListRenderParams_s 
         if (params.preview_bg) {
             SDL_Surface *preview_bg = resource_getSurface(PREVIEW_BG);
             SDL_Rect preview_bg_rect = {scaled_640 - preview_bg->w, scaled_60};
-            SDL_BlitSurface(preview_bg, NULL, screen, &preview_bg_rect);
+            // Cut at the list's bottom: a theme's preview-bg.png may run on
+            // beneath the footer for Open MainUI (Silky RedOnion's is 420 px
+            // tall), and here the footer is not drawn again on every list
+            // redraw, so the picture covered it.
+            SDL_Rect preview_bg_src = {0, 0, preview_bg->w, preview_bg->h};
+            int preview_bg_room = params.dim.y + params.dim.h - scaled_60;
+            if (preview_bg_room >= 0 && preview_bg_src.h > preview_bg_room)
+                preview_bg_src.h = preview_bg_room;
+            SDL_BlitSurface(preview_bg, &preview_bg_src, screen, &preview_bg_rect);
             preview_x -= preview_bg->w;
         }
         else {
