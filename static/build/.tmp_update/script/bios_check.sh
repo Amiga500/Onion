@@ -40,6 +40,11 @@ TAB=$(printf '\t')
 # gpSP's .info requires gba_bios.bin, but the core starts the games on its
 # built-in BIOS without it ("Could not load BIOS image file, using built-in
 # BIOS"), which some games do not run well on.
+#
+# The Amiga cores' .info files require four Kickstarts, but each Amiga model
+# uses one, and PUAE and UAE4ARM start the games on their built-in AROS
+# Kickstart when it is not there ("No Kickstart file found - add for better
+# compatibility"), less compatible. The CD32 has no such replacement.
 console_rules() {
     cat << 'EOF'
 * gpsp want gba_bios.bin
@@ -64,6 +69,9 @@ COLECO bluemsx need Machines/
 COLECO bluemsx need Databases/
 PANASONIC opera need panafz1.bin|panafz10.bin|panafz10-norsa.bin|panafz10e-anvil.bin|panafz10e-anvil-norsa.bin|panafz1j.bin|panafz1j-norsa.bin|goldstar.bin|sanyotry.bin|3do_arcade_saot.bin
 PS pcsx_rearmed want PSXONPSP660.bin|scph101.bin|scph7001.bin|scph5501.bin|scph1001.bin|scph5500.bin|scph5502.bin
+AMIGA * want kick34005.A500|kick37175.A500|kick40063.A600|kick40068.A1200
+AMIGA uae4arm free kick40060.CD32|kick40060.CD32.ext
+AMIGACD uae4arm free kick34005.A500|kick40063.A600|kick40068.A1200
 EOF
 }
 
@@ -99,13 +107,15 @@ console_config() { # config.json
         }' "$1" 2> /dev/null
 }
 
-# Is there a game in a console's rom folder, or one folder down? Only files
-# with one of the console's extensions ("gba|zip|7z") count, so the game
-# list, its cache and the manuals do not. A console without that list: any
-# file but the game list (.xml), its cache (.db) and the box art (Imgs).
+# Is there a game in a console's rom folder, at any depth (Roms/PS/Collection/
+# Crash/)? Only files with one of the console's extensions ("gba|zip|7z")
+# count, so the game list, its cache and the manuals do not. A console
+# without that list: any file but the game list (.xml), its cache (.db).
+# Never the box art (Imgs) nor hidden files and folders. The search ends at
+# the first game.
 has_games() { # rom folder, extensions
     [ -d "$1" ] || return 1
-    ls -1p "$1" "$1"/*/ 2> /dev/null | HG_EXT=$2 awk '
+    find "$1" -type f 2> /dev/null | HG_EXT=$2 HG_TOP=$1 awk '
         BEGIN {
             n = split(tolower(ENVIRON["HG_EXT"]), ext, "|")
             for (i = 1; i <= n; i++)
@@ -113,14 +123,14 @@ has_games() { # rom folder, extensions
                     wanted[ext[i]] = 1
                     any = 1
                 }
+            top = length(ENVIRON["HG_TOP"]) + 2
         }
-        /:$/ {
-            skip = ($0 ~ /\/Imgs\/*:$/)
-            next
-        }
-        skip || $0 == "" || /\/$/ || /^\./ { next }
         {
-            name = tolower($0)
+            path = substr($0, top)
+            if (path ~ /(^|\/)\./ || path ~ /(^|\/)Imgs\//)
+                next
+            name = tolower(path)
+            sub(/.*\//, "", name)
             if (any ? match(name, /\.[^.]*$/) && (substr(name, RSTART + 1) in wanted) : name !~ /\.(xml|db)$/) {
                 found = 1
                 exit
@@ -165,9 +175,10 @@ launcher_core() { # launch.sh, console folder
 
 # What a core's .info says: on the first line the core's short name ("gpSP"
 # of display_name = "Nintendo - Game Boy Advance (gpSP)"), then one line for
-# each BIOS file: its path in the BIOS folder, 1 when it is required, and
-# the md5 sums the notes give for it ("(!) gba_bios.bin (md5): a860..."),
-# separated by commas.
+# each BIOS file: its path in the BIOS folder, 1 when it is required, the
+# path in lower case (the FAT card does not tell them apart), and the md5
+# sums the notes give for it ("(!) gba_bios.bin (md5): a860..."), separated
+# by commas.
 core_firmware() { # .info file
     awk '
         function quoted(    v) {
@@ -224,7 +235,7 @@ core_firmware() { # .info file
                 name = path[n]
                 if (!(name in sums))
                     sub(/.*\//, "", name)
-                print path[n] "\t" (optional[n] ? 0 : 1) "\t" sums[name]
+                print path[n] "\t" (optional[n] ? 0 : 1) "\t" tolower(path[n]) "\t" sums[name]
             }
         }' "$1"
 }
@@ -282,17 +293,18 @@ EOF
         return 0
     fi
 
-    # The rules for this console: kind, files, "roms"
+    # The rules for this console: kind, files, the files in lower case,
+    # "roms" (last: read joins empty fields between tabs)
     CR_FOLDER=$_cc_folder CR_CORE=${_cc_core%_libretro} awk '
         ($1 == "*" || $1 == ENVIRON["CR_FOLDER"]) && ($2 == "*" || $2 == ENVIRON["CR_CORE"]) {
-            print $3 "\t" $4 "\t" $5
+            print $3 "\t" $4 "\t" tolower($4) "\t" $5
         }' "$WORK/rules" > "$WORK/console_rules"
     _cc_ruled='|'
     _cc_free='|'
-    while IFS=$TAB read -r _cc_rule _cc_group _cc_flag; do
+    while IFS=$TAB read -r _cc_rule _cc_group _cc_lower _cc_flag; do
         case "$_cc_rule" in
-            free) _cc_free="$_cc_free$_cc_group|" ;;
-            *) _cc_ruled="$_cc_ruled$_cc_group|" ;;
+            free) _cc_free="$_cc_free$_cc_lower|" ;;
+            *) _cc_ruled="$_cc_ruled$_cc_lower|" ;;
         esac
     done < "$WORK/console_rules"
 
@@ -310,15 +322,15 @@ EOF
     {
         read -r _cc_title
         [ -n "$_cc_title" ] || _cc_title=${_cc_core%_libretro}
-        while IFS=$TAB read -r _cc_path _cc_required _cc_sums; do
+        while IFS=$TAB read -r _cc_path _cc_required _cc_lower _cc_sums; do
             case "$_cc_ruled" in
-                *"|$_cc_path|"*)
-                    printf '%s\t%s\n' "$_cc_path" "$_cc_sums" >> "$WORK/sums"
+                *"|$_cc_lower|"*)
+                    printf '%s\t%s\n' "$_cc_lower" "$_cc_sums" >> "$WORK/sums"
                     continue
                     ;;
             esac
             case "$_cc_free" in
-                *"|$_cc_path|"*) _cc_required=0 ;;
+                *"|$_cc_lower|"*) _cc_required=0 ;;
             esac
             if [ ! -e "$BIOS_DIR/$_cc_path" ]; then
                 _cc_kind=optional
@@ -333,7 +345,7 @@ EOF
     } < "$WORK/firmware"
 
     # The rules: the first of a rule's files that is there
-    while IFS=$TAB read -r _cc_rule _cc_group _cc_flag; do
+    while IFS=$TAB read -r _cc_rule _cc_group _cc_lower _cc_flag; do
         [ "$_cc_rule" = free ] && continue
         _cc_where=$(bios_folder "${_cc_group%%"|"*}")
         [ "$_cc_flag" = roms ] && _cc_where="$_cc_where or Roms/$_cc_folder"
@@ -360,7 +372,7 @@ EOF
             finding "$_cc_kind" "$_cc_group" "$_cc_where"
             continue
         fi
-        _cc_sums=$(CS_PATH=$_cc_path awk -F "$TAB" '$1 == ENVIRON["CS_PATH"] { print $2 }' "$WORK/sums")
+        _cc_sums=$(CS_PATH=$_cc_path awk -F "$TAB" '$1 == tolower(ENVIRON["CS_PATH"]) { print $2 }' "$WORK/sums")
         _cc_kind=ok
         other_copy "$_cc_found" "$_cc_sums" && _cc_kind=different
         finding "$_cc_kind" "$_cc_path" "$_cc_where"
@@ -370,11 +382,12 @@ EOF
 # The findings as rows for Tweaks: the missing files first, then the
 # different copies, the files some games need, and one row for each
 # console's optional files. A file several consoles ask for gets one row,
-# and so do consoles on one core that lack the same optional files. A note
-# fits Tweaks' own (STR_MAX). The sum of it all ("2 missing, 1 optional")
-# goes in $WORK/summary.
+# and so do consoles on one core that lack the same optional files. Last, a
+# row for the consoles with games that were not checked. A note fits
+# Tweaks' own (STR_MAX). The sum of it all ("2 missing, 1 optional") goes in
+# $WORK/summary.
 write_rows() {
-    BC_SUMMARY=$WORK/summary awk -F "$TAB" '
+    BC_SUMMARY=$WORK/summary BC_SKIPPED=$WORK/skipped awk -F "$TAB" '
         function where(folder) {
             return (folder == "BIOS" ? "the BIOS folder" : folder) " on the SD card."
         }
@@ -428,8 +441,23 @@ write_rows() {
                 list = "\\n\\nOne of: " fit(list, room - length(users))
             return head users remark list tail
         }
+        # The consoles that have games but were not checked: no RetroArch
+        # core found in the launcher, or a core without a list of BIOS files
+        FILENAME == ENVIRON["BC_SKIPPED"] {
+            if ($1 == "core")
+                no_core = add(no_core, $2)
+            else if ($1 == "list")
+                no_list = add(no_list, $2)
+            else
+                next
+            unchecked++
+            next
+        }
+        # A file is the same in any case: the FAT card does not tell
+        # PSXONPSP660.bin from psxonpsp660.bin. The row is named as the
+        # first console wrote it.
         $1 == "missing" || $1 == "different" || $1 == "wanted" {
-            key = $1 SUBSEP $4
+            key = $1 SUBSEP tolower($4)
             if (!(key in users)) {
                 file[$1, ++count[$1]] = $4
                 place[key] = $5
@@ -445,8 +473,8 @@ write_rows() {
             }
             lacks[key] = add(lacks[key], $4)
             lacking[key]++
-            if (!($4 in optional_file)) {
-                optional_file[$4] = 1
+            if (!(tolower($4) in optional_file)) {
+                optional_file[tolower($4)] = 1
                 count["optional"]++
             }
         }
@@ -457,7 +485,7 @@ write_rows() {
         }
         function rows_of(kind, status, head, remark,    i, key, name) {
             for (i = 1; i <= count[kind]; i++) {
-                key = kind SUBSEP file[kind, i]
+                key = kind SUBSEP tolower(file[kind, i])
                 name = names(file[kind, i])
                 sub(/, .*/, "", name)
                 print kind "\t" name "\t" status "\t" about(head, users[key], remark, file[kind, i], place[key])
@@ -467,7 +495,7 @@ write_rows() {
         END {
             rows_of("missing", "missing", "Needed by: ", "")
             for (i = 1; i <= count["different"]; i++) {
-                key = "different" SUBSEP file["different", i]
+                key = "different" SUBSEP tolower(file["different", i])
                 head = "Used by: "
                 tail = "\\n\\nNot the copy the core expects (md5). It may still work."
                 print "different\t" names(file["different", i]) "\tdifferent copy\t" head fit(users[key], 255 - shown(head tail)) tail
@@ -497,14 +525,41 @@ write_rows() {
                 print "optional\t" name " (" title[group] ")\t" number[group] " optional\t" head fit(files[group], 255 - shown(head))
                 rows++
             }
+            # Nothing to say about the consoles checked: "No BIOS file is
+            # missing" only when that is all of them
+            nothing = unchecked ? "Checked consoles: none missing" : "No BIOS file is missing"
             if (!rows)
-                print "ok\tNo BIOS file is missing\t\tThe consoles with games have the BIOS files their cores require."
+                print "ok\t" nothing "\t\tThe consoles " (unchecked ? "checked" : "with games") " have the BIOS files their cores require."
+            if (unchecked) {
+                tail = "\\n\\nThe whole report is in BIOS/bios_check.txt on the SD card."
+                head_core = "No RetroArch core found: "
+                head_list = "The core has no list of BIOS files: "
+                room = 255 - shown(tail)
+                if (no_core != "")
+                    room -= shown(head_core)
+                if (no_list != "")
+                    room -= shown(head_list)
+                if (no_core != "" && no_list != "") {
+                    room -= shown("\\n\\n")
+                    no_core = fit(no_core, int(room / 2))
+                    no_list = fit(no_list, room - length(no_core))
+                    note = head_core no_core "\\n\\n" head_list no_list
+                } else if (no_core != "")
+                    note = head_core fit(no_core, room)
+                else
+                    note = head_list fit(no_list, room)
+                print "unchecked\tNot checked\t" unchecked " console" (unchecked == 1 ? "" : "s") "\t" note tail
+            }
             sum_of("missing", "missing", "missing")
             sum_of("different", "different copy", "different copies")
             sum_of("wanted", "may be needed", "may be needed")
             sum_of("optional", "optional", "optional")
-            print (summary == "" ? "No BIOS file is missing" : summary) > ENVIRON["BC_SUMMARY"]
-        }' "$WORK/findings"
+            if (summary == "")
+                summary = nothing
+            if (unchecked)
+                summary = summary ", " unchecked " console" (unchecked == 1 ? "" : "s") " not checked"
+            print summary > ENVIRON["BC_SUMMARY"]
+        }' "$WORK/skipped" "$WORK/findings"
 }
 
 # The same in full, to read on a computer: each console's files, also the
