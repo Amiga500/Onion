@@ -23,29 +23,45 @@ static int *shuffle_order, shuffle_n, shuffle_len, shuffle_pos;
 
 void path_join(char *out, int n, const char *a, const char *b) { snprintf(out, n, "%s/%s", a, b); }
 
-/* Remove only stale, regular mkstemp artifacts; don't race a live writer or
- * follow symlinks in a writable SD-card directory. */
-static void clean_stale_settings(void)
+/* Only match files created by RedAmp's atomic writers. Preserve the existing
+ * one-hour grace period, particularly when the background service may be live.
+ * Do not follow symlinks or recursively clean user media. */
+static int owned_temp_name(const char *name,int playlists)
 {
-    DIR *d = opendir(data_dir);
-    if (!d) return;
-    time_t t = time(NULL);
+    size_t n=strlen(name);
+    if(n<=11||memcmp(name+n-11,".tmp.",5))return 0;
+    for(const char *p=name+n-6;*p;p++)
+        if(!((*p>='0'&&*p<='9')||(*p>='a'&&*p<='z')||(*p>='A'&&*p<='Z')))return 0;
+    size_t base=n-11;
+    if(playlists)return base>4&&name[0]!='.'&&!memcmp(name+base-4,".m3u",4);
+    static const char *const files[]={"settings.ini","playlist.m3u","favorites.m3u","libpadsp_onion.so"};
+    for(unsigned i=0;i<sizeof files/sizeof files[0];i++)
+        if(base==strlen(files[i])&&!memcmp(name,files[i],base))return 1;
+    return 0;
+}
+static void clean_stale_temps(const char *dir,int playlists)
+{
+    int fd=open(dir,O_RDONLY|O_DIRECTORY|O_NOFOLLOW);
+    if(fd<0)return;
+    DIR *d=fdopendir(fd);
+    if(!d){close(fd);return;}
+    time_t t=time(NULL);
     struct dirent *ent;
-    while ((ent = readdir(d))) {
-        const char *pre = "settings.ini.tmp.";
-        size_t plen = strlen(pre);
-        if (strncmp(ent->d_name, pre, plen) || strlen(ent->d_name) != plen + 6) continue;
-        int valid = 1;
-        for (const char *s = ent->d_name + plen; *s; s++)
-            if (!((*s >= '0' && *s <= '9') || (*s >= 'a' && *s <= 'z') ||
-                  (*s >= 'A' && *s <= 'Z'))) valid = 0;
-        if (!valid) continue;
+    while((ent=readdir(d))){
+        if(!owned_temp_name(ent->d_name,playlists))continue;
         struct stat st;
-        if (fstatat(dirfd(d), ent->d_name, &st, AT_SYMLINK_NOFOLLOW) == 0 &&
-            S_ISREG(st.st_mode) && t > st.st_mtime && t - st.st_mtime > 3600)
-            (void)unlinkat(dirfd(d), ent->d_name, 0);
+        if(fstatat(dirfd(d),ent->d_name,&st,AT_SYMLINK_NOFOLLOW)==0&&
+           S_ISREG(st.st_mode)&&t>st.st_mtime&&difftime(t,st.st_mtime)>3600)
+            (void)unlinkat(dirfd(d),ent->d_name,0);
     }
     closedir(d);
+}
+static void clean_stale_data(void)
+{
+    char path[1024];
+    clean_stale_temps(data_dir,0);
+    path_join(path,sizeof path,data_dir,"playlists");
+    clean_stale_temps(path,1);
 }
 
 void settings_load(void)
@@ -53,7 +69,7 @@ void settings_load(void)
     S.insecure_https = 0;
     S.play_standby = 1;
     S.performance_cpu = S.audio_diagnostics = 0;
-    clean_stale_settings();
+    clean_stale_data();
     char p[1024];
     path_join(p, sizeof p, data_dir, "settings.ini");
     FILE *f = fopen(p, "r");

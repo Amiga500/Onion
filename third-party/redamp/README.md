@@ -1,5 +1,9 @@
 # RedAmp source
-Version 1.3.1
+Version 1.3.2
+
+Version 1.3.2 fixes queue Remove/Move targeting across track changes and Controls help,
+invalidates stale library Options after rescans, removes abandoned atomic-write files older
+than one hour at startup, and removes the redundant shoulder hint from Library home.
 
 Version 1.3.1 adds Y tap to return to Library home, preserving Y + Up/Down paging and
 keyboard actions. Previous track no longer restarts playback after three seconds. Shuffle

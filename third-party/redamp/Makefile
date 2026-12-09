@@ -1,4 +1,4 @@
-# RedAmp v1.3.1: source-only ARM build, following MiniCinema's VM workflow.
+# RedAmp v1.3.2: source-only ARM build, following MiniCinema's VM workflow.
 # No App/ directory is required. Build outputs remain here in src/RedAmp.
 # make / make all: player, game-music wrapper, private FFmpeg audio libraries.
 
@@ -45,6 +45,10 @@ check:
 	@test -f main.c -a -f decode.c -a -f radio.c -a -f ffaudio.c \
 	    -a -f ffbridge.c -a -f padsp_wrap.c -a -f third_party/mini2d.c || \
 	    { echo 'Required RedAmp sources missing' >&2; exit 1; }
+	@if [ -f ../App/RedAmp/VERSION ]; then \
+	    test "$$(sed -n 's/^#define REDAMP_VERSION "\(.*\)"$$/\1/p' version.h)" = "$$(cat ../App/RedAmp/VERSION)" || \
+	        { echo 'RedAmp VERSION and version.h differ' >&2; exit 1; }; \
+	fi
 	@echo 'RedAmp source and build-script checks passed.'
 	@if [ -f redamp ]; then file redamp; \
 	else echo 'Player not built: run make player'; fi
@@ -64,6 +68,9 @@ test: host check
 	$${HOST_CC:-gcc} -std=gnu11 -Wall -Wextra -Werror -I. -ffunction-sections -fdata-sections \
 	    core.c tools/test_core_shuffle.c -Wl,--gc-sections -o build/test_core_shuffle
 	./build/test_core_shuffle
+	$${HOST_CC:-gcc} -std=gnu11 -O2 -DM2D_HOST -I. -Ithird_party -ffunction-sections -fdata-sections \
+	    tools/test_library_menu_invalidation.c -Wl,--gc-sections -o build/test_library_menu_invalidation
+	./build/test_library_menu_invalidation
 	python3 ./tools/test_eq_presets.py
 	$${HOST_CC:-gcc} -std=gnu11 -Wall -Wextra -I. -Ithird_party -DM2D_HOST \
 	    tools/test_smoothing.c third_party/mini2d.c -o build/test_smoothing -lm
@@ -103,6 +110,7 @@ test: host check
 	    python3 ./tools/test_menu_release.py && \
 	    python3 ./tools/test_route_b.py && \
 	    python3 ./tools/test_controls_v130.py && \
+	    python3 ./tools/test_queue_options.py && \
 	    python3 ./tools/test_event_loop.py && \
 	    python3 ./tools/test_standby.py; \
 	else \

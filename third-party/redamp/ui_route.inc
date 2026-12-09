@@ -213,7 +213,7 @@ static int route_key(int k,int repeat){
         return 1;
     }
     if(screen==SCR_MOVE){int n=pl_count();if(k==K_UP&&move_target>0)move_target--;else if(k==K_DOWN&&move_target+1<n)move_target++;
-        else if(!repeat&&k==K_A){move_queue(move_original,move_target);if(S.shuffle)build_shuffle();save_all();screen=SCR_PLAYLIST;}
+        else if(!repeat&&k==K_A){if(queue_action_valid()){move_queue(move_original,move_target);if(S.shuffle)build_shuffle();save_all();}screen=SCR_PLAYLIST;}
         else if(!repeat&&k==K_B)screen=SCR_PLAYLIST;
         return 1;}
     if(screen==SCR_NOW||screen==SCR_PLAYLIST){

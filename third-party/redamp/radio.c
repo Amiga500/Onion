@@ -2,6 +2,7 @@
  * All network activity runs on a dedicated thread; playback reads from a bounded
  * RAM ring. No audio bytes or radio metadata are written to the SD card.
  */
+#include "version.h"
 #include "radio.h"
 #include "netclock.h"
 #include <curl/curl.h>
@@ -213,7 +214,7 @@ static void *radio_worker(void *ctx) {
         curl_easy_setopt(c,CURLOPT_NOSIGNAL,1L);
         char agent[96];
         snprintf(agent,sizeof agent,"RedAmp/%s (RedOnion)",
-                 getenv("MA_VERSION") ? getenv("MA_VERSION") : "1.2.2");
+                 getenv("MA_VERSION") ? getenv("MA_VERSION") : REDAMP_VERSION);
         curl_easy_setopt(c,CURLOPT_USERAGENT,agent);
         curl_easy_setopt(c,CURLOPT_HTTPHEADER,NULL);
         curl_easy_setopt(c,CURLOPT_WRITEFUNCTION,radio_write);

@@ -15,6 +15,7 @@ void pl_lock(void);
 void pl_unlock(void);
 
 // these lock internally
+unsigned pl_structure_revision(void); /* queue mutations only, not metadata */
 unsigned pl_revision(void); /* list or asynchronous metadata changed */
 int pl_count(void);
 void pl_clear(void);

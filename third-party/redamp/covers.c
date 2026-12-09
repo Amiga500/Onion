@@ -5,6 +5,7 @@
 #define _DEFAULT_SOURCE
 #endif
 #define _POSIX_C_SOURCE 200809L
+#include "version.h"
 #include "covers.h"
 #include "netclock.h"
 #include "cover_paths.h"
@@ -119,7 +120,7 @@ static int get_url(const char *url,response *r,long *http)
     r->n=0;r->retry_after=0;*http=0;
     char ua[256];
     snprintf(ua,sizeof ua,"RedAmp/%s (https://github.com/Amiga500/Onion)",
-             getenv("MA_VERSION")?getenv("MA_VERSION"):"1.3.1");
+             getenv("MA_VERSION")?getenv("MA_VERSION"):REDAMP_VERSION);
     curl_easy_setopt(c,CURLOPT_URL,url);
     curl_easy_setopt(c,CURLOPT_USERAGENT,ua);
     curl_easy_setopt(c,CURLOPT_FOLLOWLOCATION,1L);

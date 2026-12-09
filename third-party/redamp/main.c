@@ -1722,6 +1722,9 @@ static void draw_library_views(void)
 enum { NAME_NEW, NAME_SAVE, NAME_RENAME, NAME_SEARCH };
 enum { CM_FAVORITE,CM_ADD,CM_REMOVE,CM_SAVE,CM_NEW,CM_RENAME,CM_DELETE,CM_CLEAR,CM_SEARCH, CM_QUEUE_ADD, CM_PLAY_ALL, CM_ADD_ALL, CM_NEXT, CM_MOVE, CM_EQ, CM_VIS, CM_SHUFFLE, CM_REPEAT, CM_LIBRARY_MENU, CM_LIBRARY_VIEWS, CM_HELP };
 static int replace_external, move_original, move_target;
+/* Queue selection is a snapshot, not the live playback-following cursor. */
+static int cm_queue_row=-1;
+static unsigned cm_queue_revision;
 static int cm_count, cm_sel, cm_actions[24], name_mode, name_row, name_col, name_page, name_shift, pick_sel, pick_scroll;
 static char name_text[COL_NAME+1], target_name[COL_NAME+1];
 static col_track selected_track;
@@ -1797,6 +1800,8 @@ static void finish_name(void){
 }
 static void open_collection_actions(void){
     collection_return=screen;cm_count=cm_sel=0;selected_collection_track();target_name[0]=0;
+    cm_queue_row=screen==SCR_PLAYLIST?sel:-1;
+    cm_queue_revision=pl_structure_revision();
     if(screen==SCR_LIBRARY||screen==SCR_BROWSER)cm_actions[cm_count++]=CM_LIBRARY_VIEWS;
     if(selected_path[0]){
         if(screen!=SCR_PLAYLIST&&screen!=SCR_NOW){cm_actions[cm_count++]=CM_NEXT;cm_actions[cm_count++]=CM_QUEUE_ADD;}
@@ -1859,12 +1864,21 @@ static void play_next_selected(void){
     if(S.shuffle){build_shuffle();core_shuffle_next(sel);}
     show_toast("%s","Set to play next");
 }
+/* Index + unchanged structural revision identifies even duplicate paths.
+ * All structural mutations run on the UI thread; tag updates do not invalidate it. */
+static int queue_action_valid(void){
+    if(cm_queue_row>=0&&cm_queue_row<pl_count()&&
+       cm_queue_revision==pl_structure_revision())return 1;
+    show_toast("%s","Queue changed; reopen Options");
+    return 0;
+}
 static void remove_selected(void){
     if(collection_return==SCR_PLAYLIST){
-        if(sel<0||sel>=pl_count())return;
-        if(sel==current){audio_stop();current=-1;}
-        else if(sel<current)current--;
-        pl_remove(sel);clamp_scroll(pl_count());playlist_dirty=1;
+        if(!queue_action_valid())return;
+        int row=cm_queue_row;
+        if(row==current){audio_stop();current=-1;}
+        else if(row<current)current--;
+        pl_remove(row);sel=row;clamp_scroll(pl_count());playlist_dirty=1;
         if(S.shuffle)build_shuffle();
         save_all();show_toast("%s","Removed from play queue");
     }else if(lv==LV_FAVORITES){toggle_favorite();}
@@ -1955,6 +1969,13 @@ static void open_controls_help(void){
     if(!help_image)fprintf(stderr,"[help] missing or invalid controls.png: %s\n",path);
     help_return=screen;screen=SCR_HELP;
 }
+/* A rescan can replace the indexed view while its Options menu is hidden
+ * behind help. Keep help visible, but return to the refreshed library. */
+static void invalidate_library_actions(void){
+    if(collection_return!=SCR_LIBRARY)return;
+    if(screen==SCR_REPLACE||screen==SCR_COLLECTION_MENU||screen==SCR_COLLECTION_PICK)screen=SCR_LIBRARY;
+    else if(screen==SCR_HELP&&help_return==SCR_COLLECTION_MENU)help_return=SCR_LIBRARY;
+}
 static void close_controls_help(void){
     if(help_image){m2d_surface_free(help_image);help_image=NULL;}
     screen=help_return;
@@ -2020,7 +2041,7 @@ static void collection_key(int k,int repeat){
         case CM_NEXT:play_next_selected();screen=collection_return;break;
         case CM_PLAY_ALL:request_replace(collection_return,0);if(!pl_count())collection_all(1);break;
         case CM_ADD_ALL:replace_external=0;collection_all(0);break;
-        case CM_MOVE:move_original=move_target=sel;screen=SCR_MOVE;break;
+        case CM_MOVE:if(queue_action_valid()){move_original=move_target=cm_queue_row;screen=SCR_MOVE;}else screen=SCR_PLAYLIST;break;
         case CM_EQ:eq_return=SCR_NOW;screen=SCR_EQ;break;
         case CM_VIS:vis_return=SCR_NOW;screen=SCR_VIS;vis_info_until=now_t+3;break;
         case CM_SHUFFLE:S.shuffle=!S.shuffle;if(S.shuffle)build_shuffle();break;
@@ -2947,10 +2968,10 @@ int main(int argc, char **argv)
             if(library_changed>0){
                 metadata_revision++;
                 album_art_clear();
-                if(lv==LV_SEARCH){search_refresh();if(lv_sel>=search_count)lv_sel=search_count?search_count-1:0;lv_scroll=0;}
+                if(lv==LV_SEARCH){search_refresh();if(lv_sel>=search_count)lv_sel=search_count?search_count-1:0;lv_scroll=0;invalidate_library_actions();}
                 else if(lv!=LV_PLAYLISTS&&lv!=LV_SAVED&&lv!=LV_FAVORITES&&lv!=LV_RADIO&&lv!=LV_HOME){
                     lib_view(LV_HOME);
-                    if(collection_return==SCR_LIBRARY&&(screen==SCR_REPLACE||screen==SCR_COLLECTION_MENU||screen==SCR_COLLECTION_PICK))screen=SCR_LIBRARY;
+                    invalidate_library_actions();
                 }
                 show_toast("%s","Music library updated");
                 if(S.cover_fetch)start_cover_fetch(0);

@@ -1,5 +1,5 @@
 # RedAmp
-Version 1.3.1
+Version 1.3.2
 
 Powerful music player for Miyoo handhelds, designed for RedOnion and compatible OnionOS setups.
 
@@ -297,7 +297,7 @@ The source and build scripts are in `src/`; the runtime assets are in `App/RedAm
 App directory required there. The default FFmpeg source path is `/root/workspace/ffmpeg-4.4.8`. See
 `src/docs/BUILDING.md` and `src/docs/FFMPEG_AUDIO.md`. To install, combine the assets with matching
 ARM `redamp`, `libpadsp_wrap.so`, `lib/*.so*` and `cacert.pem` from the build output. Don't
-distribute host x86 binaries to the Miyoo. For v1.3.1, run `make player` and copy the updated player
+distribute host x86 binaries to the Miyoo. For v1.3.2, run `make player` and copy the updated player
 to the app. The v1.1.10 private FFmpeg libraries, dependency and game-wrapper builds can remain.
 When upgrading from an earlier release, run `make ffmpeg-audio` as well for the v1.1.10 HTTPS
 policy patch and bridge. Older corrected bridges work in verified mode, but explicitly insecure

@@ -77,6 +77,14 @@ void pl_quit(void)
     pthread_join(worker, NULL);
 }
 
+unsigned pl_structure_revision(void)
+{
+    pthread_mutex_lock(&mtx);
+    unsigned r=gen;
+    pthread_mutex_unlock(&mtx);
+    return r;
+}
+
 unsigned pl_revision(void)
 {
     pthread_mutex_lock(&mtx);
