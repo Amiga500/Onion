@@ -18,6 +18,7 @@
 
 #include "./actions.h"
 #include "./appstate.h"
+#include "./bios_check_rows.h"
 #include "./diags.h"
 #include "./formatters.h"
 #include "./game_lists.h"
@@ -941,12 +942,43 @@ void menu_resetSettings(void *_)
     header_changed = true;
 }
 
+// A row of the BIOS check: A opens its note, as SELECT does.
+void action_biosCheckNote(void *pt)
+{
+    ListItem *item = (ListItem *)pt;
+    if (item->info_note[0] != '\0')
+        __showInfoDialog(item->label, item->info_note);
+}
+
+// Runs the check (it reads the folder of every console: a few seconds on a
+// full card) and lists what it found. Again at each visit, so a file copied
+// over the network since then is seen.
+void menu_biosCheck(void *_)
+{
+    // A script killed by a signal counts as done for _runCommandThread: with
+    // the rows of the visit before gone, the page says the check could not
+    // run instead of showing them
+    remove(BIOS_CHECK_ROWS);
+    bool ran = _runCommandBusy("BIOS check", "Checking the consoles' BIOS files...",
+                               BIOS_CHECK_SCRIPT " > /dev/null 2>&1");
+
+    BiosCheckRow *rows = NULL;
+    int count = ran ? bios_check_readRows(BIOS_CHECK_ROWS, &rows) : -1;
+
+    list_free(&_menu_bios_check);
+    _menu_bios_check = bios_check_list(rows, count, action_biosCheckNote);
+    free(rows);
+
+    menu_stack[++menu_level] = &_menu_bios_check;
+    header_changed = true;
+}
+
 void menu_diagnostics(void *pt)
 {
     if (!_menu_diagnostics._created) {
         diags_getEntries();
 
-        _menu_diagnostics = list_createWithSticky(1 + diags_numScripts, "Diagnostics");
+        _menu_diagnostics = list_createWithSticky(2 + diags_numScripts, "Diagnostics");
         list_addItemWithInfoNote(&_menu_diagnostics,
                                  (ListItem){
                                      .label = "Enable logging",
@@ -957,6 +989,15 @@ void menu_diagnostics(void *pt)
                                  "Log what the system and the network do.\n"
                                  "The logs go to .tmp_update/logs on the\n"
                                  "SD card.");
+        list_addItemWithInfoNote(&_menu_diagnostics,
+                                 (ListItem){
+                                     .label = "BIOS check...",
+                                     .sticky_note = "Find the BIOS files your consoles lack",
+                                     .action = menu_biosCheck},
+                                 "Lists the BIOS files the consoles with\n"
+                                 "games lack, and where each one goes.\n"
+                                 "The whole report is saved to\n"
+                                 "BIOS/bios_check.txt on the SD card.");
         for (int i = 0; i < diags_numScripts; i++) {
             ListItem diagItem = {
                 .label = "",

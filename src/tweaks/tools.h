@@ -92,6 +92,39 @@ void _runCommandPopup(const char *tool_name, const char *_cmd)
     all_changed = true;
 }
 
+// A command behind the busy dialog, with its own message and nothing shown
+// when it ends: for a page that opens with what the command found.
+bool _runCommandBusy(const char *title, const char *message, const char *_cmd)
+{
+    keys_enabled = false;
+    theme_clearDialogProgress();
+    _toolDialog(title, message, true);
+
+    char cmd[STR_MAX];
+    strncpy(cmd, _cmd, STR_MAX - 1);
+    cmd[STR_MAX - 1] = '\0';
+    thread_active = true;
+    thread_success = false;
+    if (pthread_create(&romscreen_thread_pt, NULL, _runCommandThread, cmd) == 0) {
+        while (thread_active) {
+            msleep(300);
+            if (thread_active)
+                _toolDialog(title, message, true);
+        }
+        pthread_join(romscreen_thread_pt, NULL);
+    }
+    thread_active = false;
+
+    if (_tool_bg_cache != NULL) {
+        SDL_FreeSurface(_tool_bg_cache);
+        _tool_bg_cache = NULL;
+    }
+
+    keys_enabled = true;
+    all_changed = true;
+    return thread_success;
+}
+
 void _displayM3uTotal()
 {
     FILE *file = fopen("/tmp/count_m3u", "r");
