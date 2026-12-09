@@ -955,6 +955,10 @@ void action_biosCheckNote(void *pt)
 // over the network since then is seen.
 void menu_biosCheck(void *_)
 {
+    // A script killed by a signal counts as done for _runCommandThread: with
+    // the rows of the visit before gone, the page says the check could not
+    // run instead of showing them
+    remove(BIOS_CHECK_ROWS);
     bool ran = _runCommandBusy("BIOS check", "Checking the consoles' BIOS files...",
                                BIOS_CHECK_SCRIPT " > /dev/null 2>&1");
 
