@@ -36,9 +36,9 @@ OUT = "static/build/.tmp_update/res/accent"
 # them the same way as the pictures, so they match.
 RED = ("9E2C45", "D65670", "782036")
 COLOURS = {
-    "blue": "2F5FB3",
+    "blue": "1F6AD6",
     "purple": "6A3FA0",
-    "teal": "1F7A75",
+    "teal": "1A7A60",
     "pink": "A83A78",
     "orange": "B5541C",
     # Added in 4.5.1 beta 7: the gaps in the hues (green, yellow) and a
@@ -54,13 +54,18 @@ COLOURS = {
     # blue, navy, fuchsia between purple and pink. White text on each
     # reads at 4.5:1 or more, and its light shade on the dark panels too
     # (navy: 263D80 was too dark for it, 3.0:1).
-    "coral": "BD5748",
+    "coral": "C8463F",
     "brown": "8C5B38",
-    "olive": "777A18",
+    "olive": "5E6A12",
     "cyan": "168191",
     "navy": "3C509E",
     "fuchsia": "BF2699",
 }
+# 4.6.0 beta 6: four of them moved apart from the colour next to them (Andy,
+# from a preview; the closest pairs measured in OKLab): blue brighter
+# (2F5FB3, next to navy), teal greener (1F7A75, next to cyan), coral redder
+# (BD5748, next to orange), olive darker (777A18, next to gold). The names
+# and the order stay, so a saved choice keeps its colour's name.
 # palette.txt's order: the number saved by Tweaks (config/display/accentColor)
 # is a line of it, so new colours go at the end and a saved choice keeps its
 # colour. Tweaks shows them in rainbow order (ACCENT_ORDER in actions.h).

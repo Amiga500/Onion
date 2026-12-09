@@ -2837,7 +2837,7 @@ echo 1 > "$TMP/sys/config/display/accentColor"
 mkdir -p "$TMP/ov/skin"
 echo mine > "$TMP/ov/skin/icon-A-54.png"
 ac
-check "blue: the colours for the programs" test "$(cat "$TMP/sys/config/display/accentRGB")" = "2F5FB3 5E94F2 224788"
+check "blue: the colours for the programs" test "$(cat "$TMP/sys/config/display/accentRGB")" = "1F6AD6 4A94FF 154FA3"
 check "the blue selection in the overrides" cmp -s "$TMP/ov/skin/bg-list-s.png" "$RES/blue/skin/bg-list-s.png"
 check "and the GameSwitcher bar, in skin/extra" cmp -s "$TMP/ov/skin/extra/gs-bottom-bar.png" "$RES/blue/skin/extra/gs-bottom-bar.png"
 check "the user's own override stays" grep -q mine "$TMP/ov/skin/icon-A-54.png"
@@ -3705,10 +3705,15 @@ ac
 check "red: the theme's red stays" test "$(title)" = 0xFFc43b59
 echo 1 > "$TMP/sys/config/display/accentColor"
 ac
-check "blue: the title in blue's light shade" test "$(title)" = 0xFF5E94F2
+check "blue: the title in blue's light shade" test "$(title)" = 0xFF4A94FF
 check "the other RetroArch colours untouched" sh -c "grep -q '^rgui_entry_normal_color = \"0xFF565a68\"$' '$RGUI' && grep -q '^rgui_bg_dark_color = \"0xFF000000\"$' '$RGUI'"
 ac
-check "every boot: the same, nothing else" test "$(title)" = 0xFF5E94F2
+check "every boot: the same, nothing else" test "$(title)" = 0xFF4A94FF
+# blue's light shade before 4.6.0 beta 6 (four colours moved apart then):
+# still ours, the new shade
+sed -i 's/^rgui_title_color = .*/rgui_title_color = "0xFF5E94F2"/' "$RGUI"
+ac
+check "a title in blue's shade before beta 6: the new one" test "$(title)" = 0xFF4A94FF
 echo 6 > "$TMP/sys/config/display/accentColor"
 ac
 check "green after blue" test "$(title)" = 0xFF5FB462
@@ -3719,7 +3724,8 @@ echo 1 > "$TMP/sys/config/display/accentColor"
 sed -i 's/^rgui_title_color = .*/rgui_title_color = "0xFF123456"/' "$RGUI"
 ac
 check "a title the user set stays" test "$(title)" = 0xFF123456
-sed -i 's/^rgui_title_color = .*/rgui_title_color = "0xFF5E94F2"/' "$RGUI"
+# teal's light shade before beta 6: another theme still finds it the accent's
+sed -i 's/^rgui_title_color = .*/rgui_title_color = "0xFF3FA5A0"/' "$RGUI"
 # Another theme with a "system" folder (system_skin.sh, then accent_color.sh)
 mkdir -p "$TMP/sd/Themes/Other/system" "$TMP/sd/.tmp_update/res/accent"
 cp "$RES/palette.txt" "$TMP/sd/.tmp_update/res/accent/"
@@ -3728,7 +3734,7 @@ ac "$TMP/sd/Themes/Other/"
 check "another theme with a system folder: the theme's red" test "$(title)" = 0xFFc43b59
 # Back to Silky in blue, then a theme without one: Onion's purple
 ac "$TMP/sd/Themes/Silky RedOnion/"
-check "back to Silky RedOnion: blue again" test "$(title)" = 0xFF5E94F2
+check "back to Silky RedOnion: blue again" test "$(title)" = 0xFF4A94FF
 rm -rf "$TMP/sd/Themes/Other/system"
 (SDROOT="$TMP/sd"; . "$ROOT/static/build/.tmp_update/script/system_skin.sh"; apply_system_skin "$TMP/sd/Themes/Other/")
 ac "$TMP/sd/Themes/Other/"
@@ -8195,6 +8201,40 @@ for style in ("tinted", "focus"):
 ' "$ROOT/static/build/.tmp_update/res/accent"
 else
     skip "silky_pop_menu_round_corners: no python3 with PIL"
+fi
+end
+
+# The accent colours apart from each other: teal and cyan, orange and coral,
+# gold and olive, blue and navy were nearly the same (Andy). Closest pair in
+# OKLab 0.060 now, 0.043 before; white text on each at 4.5:1 or more.
+begin accent_colours_apart
+if command -v python3 > /dev/null 2>&1; then
+    check "no two colours closer than 0.055 in OKLab, white text 4.5:1" python3 -I -c '
+import sys, math, itertools
+def lin(c):
+    c /= 255
+    return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
+def rgb(h):
+    return [lin(int(h[i:i + 2], 16)) for i in (0, 2, 4)]
+def oklab(h):
+    r, g, b = rgb(h)
+    l = (0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b) ** (1 / 3)
+    m = (0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b) ** (1 / 3)
+    s = (0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b) ** (1 / 3)
+    return (0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s,
+            1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s,
+            0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s)
+def contrast(h):
+    r, g, b = rgb(h)
+    return 1.05 / (0.2126 * r + 0.7152 * g + 0.0722 * b + 0.05)
+acc = [l.split()[1] for l in open(sys.argv[1]) if l.strip() and not l.startswith("#")]
+if len(acc) != 15 or min(contrast(a) for a in acc) < 4.5:
+    sys.exit(1)
+if min(math.dist(oklab(a), oklab(b)) for a, b in itertools.combinations(acc, 2)) < 0.055:
+    sys.exit(1)
+' "$ROOT/static/build/.tmp_update/res/accent/palette.txt"
+else
+    skip "accent_colours_apart: no python3"
 fi
 end
 

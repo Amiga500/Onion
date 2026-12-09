@@ -194,6 +194,10 @@ write_rgb() {
 # sed only when it changes (every boot comes here).
 RA_RGUI=${RA_RGUI:-$SDROOT/RetroArch/.retroarch/assets/rgui/Onion.cfg}
 RA_TITLE_RED=0xFFc43b59
+# Light shades of blue, teal, coral and olive before 4.6.0 beta 6 (the four
+# moved apart then): a title left in one of them is still ours. Same list in
+# system_skin.sh.
+ACCENT_FORMER_LIGHT="5E94F2 3FA5A0 FF8D7C A2A537"
 ra_title() {
     [ "$theme_name" = "$ACCENT_THEME" ] && [ -f "$RA_RGUI" ] || return 0
     _cur=
@@ -219,6 +223,9 @@ ra_title() {
             [ "$_cur" = "0xFF$_lt" ] && _ours=1
         done < "$ACCENT_RES/palette.txt"
     fi
+    for _lt in $ACCENT_FORMER_LIGHT; do
+        [ "$_cur" = "0xFF$_lt" ] && _ours=1
+    done
     [ "$_ours" -eq 1 ] || return 0
     sed -i "s/^rgui_title_color = \"$_cur\"/rgui_title_color = \"$_want\"/" "$RA_RGUI"
 }
