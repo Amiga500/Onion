@@ -8140,6 +8140,27 @@ else
 fi
 end
 
+# Silky RedOnion's large selected row (bg-list-l.png) as tall as the large
+# rows, 90 px: at 94 Open MainUI's Apps list cut its bottom corners, and
+# RedOnion's apps shrank it to 90 (Fable review)
+begin silky_large_bar_fits_the_row
+if command -v python3 > /dev/null 2>&1 && python3 -c 'import PIL' 2> /dev/null; then
+    check "the theme's and every colour's bg-list-l.png are 640x90" python3 -I -c '
+import sys
+from PIL import Image
+res, theme = sys.argv[1], sys.argv[2]
+names = [l.split()[0] for l in open(res + "/palette.txt") if l.strip() and not l.startswith("#")]
+# red is the theme itself: no folder of its own
+paths = [theme + "/skin/bg-list-l.png"] + ["%s/%s/skin/bg-list-l.png" % (res, n) for n in names if n != "red"]
+for p in paths:
+    if Image.open(p).size != (640, 90):
+        sys.exit(1)
+' "$ROOT/static/build/.tmp_update/res/accent" "$ROOT/static/build/Themes/Silky RedOnion"
+else
+    skip "silky_large_bar_fits_the_row: no python3 with PIL"
+fi
+end
+
 # Every console package's icon has one in Silky RedOnion: Saturn had none
 # and used the Default pack's (Amiga500)
 begin silky_console_icons_complete
