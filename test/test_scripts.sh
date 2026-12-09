@@ -5420,6 +5420,64 @@ check "a record line without its MD5: the script ends normally" test "$rc" -eq 0
 unset -f tagpng wh rs
 end
 
+# ---- rescale_theme_list_icons.sh: more runs cut short (Fable review) ----
+
+begin rescale_cut_runs_keep_the_theme
+# A row bar's resize that failed left the old bar with no record line: it
+# was kept from then on as the theme's own. A first .bak cut short replaced
+# the theme's icon at 6 rows; an icon line without its MD5, or a file that
+# is not a picture, made the resized icon (or the damaged file) the .bak.
+RESCALE="$ROOT/static/build/.tmp_update/script/rescale_theme_list_icons.sh"
+theme="$TMP/theme"
+mkdir -p "$theme/skin"
+tagpng() { # file width height tag
+    python3 -c "import struct,sys; open(sys.argv[1],'wb').write(b'\x89PNG\r\n\x1a\n'+struct.pack('>I',13)+b'IHDR'+struct.pack('>II',int(sys.argv[2]),int(sys.argv[3]))+bytes(5)+sys.argv[4].encode())" "$@"
+}
+cat > "$TMP/pngScale" << 'EOS'
+#!/bin/sh
+[ -f "${0%/*}/fail" ] && exit 1
+python3 -c "import struct,sys; d=open(sys.argv[1],'rb').read(); open(sys.argv[2],'wb').write(d[:16]+struct.pack('>II',int(sys.argv[3]),int(sys.argv[4]))+d[24:])" "$1" "$2" "$3" "$4"
+EOS
+chmod +x "$TMP/pngScale"
+wh() { od -An -tu1 -j16 -N8 "$1" | awk '{ print $4 + 256 * $3 "x" $8 + 256 * $7 }'; }
+tag() { tail -c +30 "$1"; }
+rs() { CONSOLE_PICTURES="$TMP/none" PNGRESIZE="$TMP/none" PNGSCALE="$TMP/pngScale" sh "$RESCALE" "$theme" "$@" > /dev/null 2>&1; }
+tagpng "$theme/skin/icon-folder.png" 60 60 folder
+tagpng "$theme/skin/bg-list-s.png" 640 60 oldbar
+rs 36 10
+# 1. an update's new bar, a resize that fails once, then normal runs
+tagpng "$theme/skin/bg-list-s.png" 640 60 newbar
+: > "$TMP/fail"
+rs 36 10
+rm -f "$TMP/fail"
+rs 36 10
+rs 36 10
+check "a bar resize that failed once: made again from the new bar" test "$(tag "$theme/skin/bg-list-s_10.png")" = newbar
+# 2. a first .bak cut short next to the theme's icon
+rm -f "$theme/skin/icon-folder.png"* "$theme/skin/.rescaled"
+tagpng "$theme/skin/icon-folder.png" 60 60 folder
+printf 'cut' > "$theme/skin/icon-folder.png.bak"
+rs 60 6
+check "6 rows keeps the theme's icon, not a .bak cut short" test "$(tag "$theme/skin/icon-folder.png")" = folder
+rs 36 10
+check "the resize makes the .bak again from the theme's icon" test "$(wh "$theme/skin/icon-folder.png.bak")" = 60x60
+# 3. an icon line without its MD5
+rs 36 10
+grep -v '^skin/icon-folder.png ' "$theme/skin/.rescaled" > "$TMP/rec"
+echo "skin/icon-folder.png" >> "$TMP/rec"
+cp "$TMP/rec" "$theme/skin/.rescaled"
+rs 36 10
+rs 60 6
+check "an icon line without its MD5: the .bak stays the original" test "$(wh "$theme/skin/icon-folder.png.bak")" = 60x60
+# 4. a file that is not a picture, 24 bytes or more
+rs 36 10
+printf 'this is not a picture, it is forty bytes' > "$theme/skin/icon-folder.png"
+rs 60 6
+check "a file that is not a picture does not become the original" test "$(wh "$theme/skin/icon-folder.png.bak")" = 60x60
+check "and 6 rows puts the theme's icon back" test "$(tag "$theme/skin/icon-folder.png")" = folder
+unset -f tagpng wh tag rs
+end
+
 # ---- Tweaks: a pending icon resize also runs when Tweaks exits ----
 
 begin tweaks_exit_runs_pending_icon_resize

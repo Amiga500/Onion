@@ -47,6 +47,16 @@ png_size() {
     echo "$(($1 * 16777216 + $2 * 65536 + $3 * 256 + $4)) $(($5 * 16777216 + $6 * 65536 + $7 * 256 + $8))"
 }
 
+# is_png FILE: the PNG signature and a width and height that are not 0 (a
+# copy cut short, or a file that is not a picture, is not)
+is_png() {
+    set -- $(od -An -tu1 -N24 "$1" 2> /dev/null)
+    [ "$#" -eq 24 ] || return 1
+    [ "$1 $2 $3 $4 $5 $6 $7 $8" = "137 80 78 71 13 10 26 10" ] || return 1
+    shift 16
+    [ $(($1 + $2 + $3 + $4)) -gt 0 ] && [ $(($5 + $6 + $7 + $8)) -gt 0 ]
+}
+
 # What this script wrote last, in skin/.rescaled: one line per file, its
 # name, its MD5 and, for a bg-list-s_N.png, the MD5 of the bg-list-s.png it
 # was made from. A theme file that is no longer what was written came from
@@ -119,19 +129,30 @@ put() {
     }
 }
 
+# an MD5 as md5sum writes it: a damaged line counts as no line
+valid_sum() {
+    [ "${#1}" -eq 32 ] || return 1
+    case $1 in *[!0-9a-f]*) return 1 ;; esac
+}
+
 # replaced NAME: the file is there and is not what this script wrote last
 replaced() {
     [ -f "$theme_path/$1" ] || return 1
     want=$(recorded "$1") || return 1
     set -- "$theme_path/$1" $want
-    [ "$(md5 "$1")" != "${2:-}" ]
+    valid_sum "${2:-}" || return 1
+    [ "$(md5 "$1")" != "$2" ]
 }
 
-# new_original NAME: a file the theme replaced becomes the .bak original
-# (only a picture: a damaged one is not)
-new_original() {
-    replaced "$1" || return 0
-    png_size "$theme_path/$1" > /dev/null || return 0
+# written NAME: the file is what this script wrote last
+written() {
+    want=$(recorded "$1") || return 1
+    set -- "$theme_path/$1" $want
+    valid_sum "${2:-}" && [ "$(md5 "$1")" = "$2" ]
+}
+
+# make_backup NAME: the first .bak, through a sibling and a rename
+make_backup() {
     cp "$theme_path/$1" "$theme_path/$1.bak.tmp" &&
         mv -f "$theme_path/$1.bak.tmp" "$theme_path/$1.bak" || {
         rm -f "$theme_path/$1.bak.tmp"
@@ -139,10 +160,20 @@ new_original() {
     }
 }
 
+# new_original NAME: a file the theme replaced becomes the .bak original
+# (only a picture: a damaged one is not)
+new_original() {
+    replaced "$1" || return 0
+    is_png "$theme_path/$1" || return 0
+    make_backup "$1"
+}
+
 restore_one() {
     file="$theme_path/$1"
     [ -f "$file.bak" ] || return 0
     new_original "$1" || return 1
+    # a .bak cut short: the icon there is kept
+    is_png "$file.bak" || return 0
     forget "$1" || return 1
     put "$file.bak" "$1" || return 1
     remember "$1"
@@ -194,7 +225,10 @@ resize_icon() {
     backup="$file.bak"
     if [ ! -f "$backup" ]; then
         [ -f "$file" ] || return 0
-        cp "$file" "$backup" || return 1
+        make_backup "$name" || return 1
+    elif ! is_png "$backup" && is_png "$file" && ! written "$name"; then
+        # A first .bak cut short, next to the theme's own icon: made again.
+        make_backup "$name" || return 1
     else
         new_original "$name" || return 1
     fi
@@ -249,8 +283,13 @@ resize_row_background() {
         return 0
     fi
 
-    # Same width, row height: stretched, as the row is.
-    forget "$name" || return 1
+    # Same width, row height: stretched, as the row is. The old one goes
+    # first (it is this script's, or the run ended above): a run cut short
+    # leaves no bar, made on the next run, rather than an old bar with no
+    # line, kept from then on as the theme's own.
+    if [ -f "$target" ]; then
+        rm -f "$target" || return 1
+    fi
     tmp="$target.tmp.$$"
     if scale "$source" "$tmp" "$width" "$max_height" stretch > /dev/null 2>&1 && [ -s "$tmp" ]; then
         mv -f "$tmp" "$target" && remember "$name" skin/bg-list-s.png
