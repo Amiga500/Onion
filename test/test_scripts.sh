@@ -8287,6 +8287,26 @@ check "the folder at least 48 px wide" test "${3:-0}" -ge 48
 check "and at least 40 px tall" test "${4:-0}" -ge 40
 end
 
+# Silky RedOnion's preview background (the gradient behind a list's
+# picture) is drawn from y 60; Open MainUI 1.2.0 rc9 lets a tall one run on
+# beneath the footer. At 364 px it stopped at y 424 and the footer showed
+# the plain background under it on the right.
+begin silky_preview_bg_reaches_the_bottom
+PB="$ROOT/static/build/Themes/Silky RedOnion/skin/preview-bg.png"
+size=$(python3 -c "
+import sys
+from PIL import Image
+im = Image.open(sys.argv[1]).convert('RGBA')
+w, h = im.size
+rows = set(im.crop((0, y, w, y + 1)).tobytes() for y in range(h))
+print(w, h, len(rows))
+" "$PB" 2> /dev/null)
+set -- $size
+check "256 px wide, as before" test "${1:-0}" -eq 256
+check "from y 60 to the bottom of the 480 px screen" test $((60 + ${2:-0})) -ge 480
+check "the same gradient on every row" test "${3:-0}" -eq 1
+end
+
 # Every console package's icon has one in Silky RedOnion: Saturn had none
 # and used the Default pack's (Amiga500)
 begin silky_console_icons_complete
