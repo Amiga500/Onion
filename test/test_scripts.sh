@@ -9609,6 +9609,10 @@ check "its README and screenshot, as in its repository" sh -c '[ -s "$1/README.m
 check "nothing else in its folder" test "$(LC_ALL=C ls "$FE" | tr '\n' ' ')" = "LICENSE README.md onionos-favorites-editor.html screendump.png "
 check "no copy left in PC Tools itself" sh -c '[ ! -e "$1/Favorites Editor.html" ] && [ ! -e "$1/Favorites Editor LICENSE.txt" ]' _ "$PCT"
 check "a README saying how to use it" grep -q 'Favorites Editor/onionos-favorites-editor.html' "$PCT/README.txt"
+# opened from the card (file://) it cannot write back, as its README says:
+# Save downloads the files; straight to the card only from a local server
+check "README: opened from the card, Save downloads" grep -q 'Opened this way, Save downloads the two files' "$PCT/README.txt"
+check "README: saving to the card needs a local web server, as the editor's README says" sh -c 'grep -q "local web server" "$1/README.txt" && grep -q "unavailable on .file://." "$1/Favorites Editor/README.md"' _ "$PCT"
 check "no network: connect-src 'none'" grep -q "connect-src 'none'" "$FE/onionos-favorites-editor.html"
 end
 
