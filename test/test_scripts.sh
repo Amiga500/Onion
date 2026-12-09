@@ -6047,6 +6047,20 @@ echo '{"saved_games": 5}' > "$GM"
 run_mig
 check "a saved_games that is not an object is left alone" test "$(cat "$GM")" = '{"saved_games": 5}'
 check "no temporary file left" test ! -e "$GM.tmp"
+# Both writes are synced before the rename (power cuts): a sync stub notes
+# whether the new file is ready beside the old content (or no file yet)
+mkdir -p "$TMP/syncbin"
+printf '#!/bin/sh\n[ -s "%s.tmp" ] && { [ ! -e "%s" ] || ! grep -q overwrite "%s"; } && echo before >> "%s"\n' \
+    "$GM" "$GM" "$GM" "$TMP/synced" > "$TMP/syncbin/sync"
+chmod +x "$TMP/syncbin/sync"
+rm -f "$GM" "$TMP/synced"
+PATH="$TMP/syncbin:$PATH" run_mig
+check "new file: synced while it waits beside" grep -q before "$TMP/synced"
+check "then in place" test "$(jq -r .saved_games.resume_mode "$GM")" = overwrite
+echo '{"roms": {"reset": false}}' > "$GM"; rm -f "$TMP/synced"
+PATH="$TMP/syncbin:$PATH" run_mig
+check "key added: synced while it waits beside" grep -q before "$TMP/synced"
+check "then in place, no temporary file left" sh -c '[ "$(jq -r .saved_games.resume_mode "$1")" = overwrite ] && [ ! -e "$1.tmp" ]' _ "$GM"
 end
 # ---- review fixes: MainUI crash loop ----
 
