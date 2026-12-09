@@ -8269,6 +8269,24 @@ else
 fi
 end
 
+# Silky RedOnion's folder icon: the line folder had shrunk to 42x36 of its
+# 60x60, very small at 10 rows (robcodedev); drawn again at 50x42
+# (tools/icons/folder_icon.py), as the filled folder before it.
+begin silky_folder_icon_size
+FI="$ROOT/static/build/Themes/Silky RedOnion/skin/icon-folder.png"
+box=$(python3 -c "
+import sys
+from PIL import Image
+im = Image.open(sys.argv[1]).convert('RGBA')
+b = im.split()[3].point(lambda v: 255 if v > 20 else 0).getbbox()
+print(im.size[0], im.size[1], b[2] - b[0], b[3] - b[1])
+" "$FI" 2> /dev/null)
+set -- $box
+check "60x60, as before" test "${1:-0}x${2:-0}" = 60x60
+check "the folder at least 48 px wide" test "${3:-0}" -ge 48
+check "and at least 40 px tall" test "${4:-0}" -ge 40
+end
+
 # Every console package's icon has one in Silky RedOnion: Saturn had none
 # and used the Default pack's (Amiga500)
 begin silky_console_icons_complete
