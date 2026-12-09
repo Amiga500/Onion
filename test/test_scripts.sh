@@ -12158,7 +12158,7 @@ rm -f "$theme2/skin/"*.bak
 sm "$theme2" 30 12 small
 check "small only: the theme's folder icon untouched" sh -c "[ ! -e '$theme2/skin/icon-folder.png.bak' ]"
 check "small only: the icons fit the 30 px row" test "$(pngw "$D/small/gba.png")" = 22x22
-# the visible selection bar, 5 px less (robcodedev); 75% only without one
+# the visible selection bar, 5 px less, at most 75% of the slot (robcodedev)
 theme3=$TMP/theme3
 mkdir -p "$theme3/skin"
 mkpng "$theme3/skin/icon-folder.png" 60 60
@@ -12167,7 +12167,7 @@ sm "$theme3" 60 6
 check "Silky's bar, 50 px visible in 60, at 6 rows: 45x45, the shipped set" test "$(pngw "$D/small/gba.png")" = 45x45
 echo 60 > "$theme3/skin/bg-list-s.png.opaque"
 sm "$theme3" 60 6
-check "a bar as tall as the row: 55x55" test "$(pngw "$D/small/gba.png")" = 55x55
+check "a bar as tall as the row: 75% of the slot, 45x45 (robcodedev)" test "$(pngw "$D/small/gba.png")" = 45x45
 mkpng "$theme3/skin/bg-list-s_12.png" 640 30; echo 24 > "$theme3/skin/bg-list-s_12.png.opaque"
 sm "$theme3" 30 12
 check "12 rows: the theme's bg-list-s_12.png, 24 px visible: 19x19" test "$(pngw "$D/small/gba.png")" = 19x19
@@ -12182,7 +12182,7 @@ rm -f "$theme3/skin/"*.bak
 mkpng "$theme3/skin/icon-folder.png" 40 40
 echo 50 > "$theme3/skin/bg-list-s.png.opaque"
 sm "$theme3" 60 6
-check "a 40 px folder icon under a 50 px bar: 40x40" test "$(pngw "$D/small/gba.png")" = 40x40
+check "a 40 px folder icon under a 50 px bar: 75% of it, 30x30" test "$(pngw "$D/small/gba.png")" = 30x30
 rm "$theme3/skin/bg-list-s.png.opaque"
 sm "$theme3" 60 6
 check "a bar that cannot be read: 75% of the slot, 30x30" test "$(pngw "$D/small/gba.png")" = 30x30

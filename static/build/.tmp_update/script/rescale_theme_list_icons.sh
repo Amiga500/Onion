@@ -355,13 +355,16 @@ small_icons() {
     # 60 px picture) at 6 rows. Without a bar to read, 75% of the slot.
     # A bar under half the row (an underline, a thin frame) is not the row's
     # height either: an 8 px underline gave 3x3 icons.
+    # Never over 75% of the slot either (robcodedev): a bar as tall as the
+    # row (Silky RedOnion's full bar) gave 55 px at 6 rows, the shipped set
+    # is 45.
     bar=$(bar_height)
     [ -n "$bar" ] && [ -n "$max_height" ] && [ $((bar * 2)) -lt "$max_height" ] && bar=
+    slot=$((size * 3 / 4))
     if [ -n "$bar" ] && [ "$bar" -gt 5 ]; then
         [ $((bar - 5)) -lt "$size" ] && size=$((bar - 5))
-    else
-        size=$((size * 3 / 4))
     fi
+    [ "$slot" -lt "$size" ] && size=$slot
     [ "$size" -ge 1 ] || size=1
     status=0
     # The theme's own masters (consoles/small-src, docs/THEMES.md): Open MainUI
