@@ -11822,9 +11822,9 @@ rm -rf "$TMP/cfg33"; mkdir -p "$TMP/cfg33"; : > "$TMP/cfg33/.osdEdgeBar_"
 EDGE_BAR_CONFIG="$TMP/cfg33/.osdEdgeBar" sh "$MIG33" 2> /dev/null
 check "a panel chosen in Tweaks stays" test ! -e "$TMP/cfg33/.osdEdgeBar"
 # Before b1 Tweaks had no "Edge bar" outside games: Top was .osdPanelTop,
-# Bottom chosen after it left .osdPanelTop_, and the betas of mid-November
-# kept the panel as .osdPanel. Each of these was the user's choice.
-for f in .osdPanelTop .osdPanelTop_ .osdPanel; do
+# and the betas of mid-November kept the panel as .osdPanel. Each of these
+# was the user's choice.
+for f in .osdPanelTop .osdPanel; do
     rm -rf "$TMP/cfg33"; mkdir -p "$TMP/cfg33"; : > "$TMP/cfg33/$f"
     EDGE_BAR_CONFIG="$TMP/cfg33/.osdEdgeBar" sh "$MIG33" 2> /dev/null
     check "a panel chosen before b1 ($f) stays" test ! -e "$TMP/cfg33/.osdEdgeBar"
@@ -11833,8 +11833,35 @@ rm -rf "$TMP/cfg33"; mkdir -p "$TMP/cfg33"; : > "$TMP/cfg33/.osdPanel_"
 EDGE_BAR_CONFIG="$TMP/cfg33/.osdEdgeBar" sh "$MIG33" 2> /dev/null
 check "the panel turned off before: the edge bar" test -e "$TMP/cfg33/.osdEdgeBar"
 check "the volume stays in the accent unless Onion was chosen" sh -c "! grep -q osdVolumeOnion '$MIG33'"
+# The installer extracts configs.pak (static/configs) before the
+# migrations: its .osd* files are on every card, new or updated, and are
+# no one's choice. 00033 took .osdPanelTop_ for one and never set the edge
+# bar (Fable review, 4.6.0-b7).
+SHIPPED="$ROOT/static/configs/.tmp_update/config"
+rm -rf "$TMP/cfg33"; mkdir -p "$TMP/cfg33"
+for f in "$SHIPPED"/.osd*; do cp "$f" "$TMP/cfg33/"; done
+check "configs.pak ships .osd files" test -n "$(ls -A "$TMP/cfg33")"
+EDGE_BAR_CONFIG="$TMP/cfg33/.osdEdgeBar" sh "$MIG33" 2> /dev/null
+check "with the files configs.pak ships: the edge bar" test -e "$TMP/cfg33/.osdEdgeBar"
 check "only one migration 00033" test "$(ls "$ROOT/static/build/.tmp_update/script/migration/" | grep -c '^00033_')" -eq 1
 rm -rf "$TMP/cfg33"
+end
+
+begin migration_00040_edge_bar_default_again
+MIG40="$ROOT/static/build/.tmp_update/script/migration/00040_edge_bar_default_again.sh"
+check "only one migration 00040" test "$(ls "$ROOT/static/build/.tmp_update/script/migration/" | grep -c '^00040_')" -eq 1
+SHIPPED="$ROOT/static/configs/.tmp_update/config"
+# A card past 00033 with no choice made: only the shipped files
+mkdir -p "$TMP/cfg40"
+for f in "$SHIPPED"/.osd*; do cp "$f" "$TMP/cfg40/"; done
+EDGE_BAR_CONFIG="$TMP/cfg40/.osdEdgeBar" sh "$MIG40"; rc=$?
+check "exits 0" test $rc -eq 0
+check "a card already past 00033 gets the edge bar" test -e "$TMP/cfg40/.osdEdgeBar"
+# Bottom or Top chosen in Tweaks since b1: .osdEdgeBar_ is there
+rm -f "$TMP/cfg40/.osdEdgeBar"; : > "$TMP/cfg40/.osdEdgeBar_"
+EDGE_BAR_CONFIG="$TMP/cfg40/.osdEdgeBar" sh "$MIG40"
+check "a panel chosen in Tweaks stays" test ! -e "$TMP/cfg40/.osdEdgeBar"
+rm -rf "$TMP/cfg40"
 end
 
 # The sleep timer counted from the time taken before its standby: after a

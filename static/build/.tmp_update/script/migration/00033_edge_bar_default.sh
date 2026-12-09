@@ -13,10 +13,13 @@ CONFIG=${EDGE_BAR_CONFIG:-/mnt/SDCARD/.tmp_update/config/.osdEdgeBar}
 
 [ -e "${CONFIG}_" ] && exit 0
 # A panel chosen before b1, when Tweaks had no "Edge bar" outside games:
-# Top (.osdPanelTop), Bottom after Top (.osdPanelTop_), or the panel of the
-# mid-November betas (.osdPanel).
+# Top (.osdPanelTop), or the panel of the mid-November betas (.osdPanel).
+# Not .osdPanelTop_ (Bottom after Top): configs.pak ships it, and the
+# installer extracts it before the migrations, so it was on every card and
+# the edge bar was never set (Fable review, 4.6.0-b7). Migration 00040 runs
+# this again for the cards that went past 00033 that way.
 dir=$(dirname "$CONFIG")
-for f in .osdPanelTop .osdPanelTop_ .osdPanel; do
+for f in .osdPanelTop .osdPanel; do
     [ -e "$dir/$f" ] && exit 0
 done
 mkdir -p "$(dirname "$CONFIG")"
