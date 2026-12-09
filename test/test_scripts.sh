@@ -3468,6 +3468,21 @@ check "the user's temp folder is still there" test -f "$TMP/root/temp/keep.txt"
 check "both migrations ran, in order" test "$(cat "$TMP/ran" 2> /dev/null | tr '\n' ' ')" = "00001 00002 "
 check "the state is the last one" test "$(cat "$TMP/sys/config/migration_state" 2> /dev/null)" = 00002
 check "no list left in /tmp" test -z "$(ls "$TMP/tmp")"
+# The state is written beside it and synced before the rename (power
+# cuts): a sync stub notes the state in place each time it runs
+(
+    eval "$(extract_fn "$INSTALLER" run_migration_scripts | sed "s#/tmp/#$TMP/tmp/#g")"
+    sysdir=$TMP/sys2
+    mkdir -p "$sysdir/script/migration" "$sysdir/config" "$TMP/syncbin"
+    printf '#!/bin/sh\ncat "%s" 2> /dev/null || echo none\n' "$sysdir/config/migration_state" > "$TMP/syncbin/sync"
+    chmod +x "$TMP/syncbin/sync"
+    printf '#!/bin/sh\n' > "$sysdir/script/migration/00001_test.sh"
+    cd "$TMP/root"
+    PATH="$TMP/syncbin:$PATH"
+    run_migration_scripts 2> /dev/null | grep -e '^none$' -e '^00001$' > "$TMP/synced"
+)
+check "synced while the old state is still in place" test "$(head -1 "$TMP/synced")" = none
+check "then the new state, no temporary file left" sh -c '[ "$(cat "$1")" = 00001 ] && [ ! -e "$1.tmp" ]' _ "$TMP/sys2/config/migration_state"
 end
 
 # ---- an update made with Guest Mode on keeps the guest's profile ----

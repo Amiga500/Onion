@@ -920,7 +920,12 @@ run_migration_scripts() {
 
             if [ $migration_id -gt $max_id ]; then
                 max_id=$migration_id
-                echo "$migration_id" > "$MIGRATION_STATE_FILE"
+                # Beside it, then renamed: written in place, a power cut
+                # could leave it empty, read as 0, and every migration
+                # ran again at the next update
+                echo "$migration_id" > "$MIGRATION_STATE_FILE.tmp" &&
+                    sync &&
+                    mv -f "$MIGRATION_STATE_FILE.tmp" "$MIGRATION_STATE_FILE"
                 sync
             fi
 
