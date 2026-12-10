@@ -402,7 +402,10 @@ is_4_digits() {
 }
 
 ensure_config() {
-    if [ ! -f "$configfile" ] || ! jq -e . "$configfile" > /dev/null 2>&1; then
+    # Valid JSON that is not an object ([] or "x" after a hand edit) is
+    # broken too: load_config_cache cannot read it, and Kids Mode exited at
+    # every start, still on.
+    if [ ! -f "$configfile" ] || ! jq -e 'type == "object"' "$configfile" > /dev/null 2>&1; then
         if [ -f "$configfile" ]; then
             mkdir -p "$backupdir"
             cp "$configfile" "$backupdir/kidmode.json.broken" 2> /dev/null

@@ -4047,6 +4047,27 @@ check "top level: ensure_config only when the read fails" grep -q '^load_config_
 check "run: no jq of its own for the timer" sh -c '! grep -q "has(\"timer_minutes\")\x27 \"\$configfile\"" "$1" && grep -q "\[ \"\$cfg_has_timer\" = false \]" "$1"' _ "$KL"
 end
 
+# kidmode.json valid but not an object ([] or "x" after a hand edit): the read
+# fails (above), but ensure_config only reset invalid JSON, so the second read
+# failed too and Kids Mode exited at every start, still on.
+begin kids_mode_config_not_an_object_is_reset
+KL="$ROOT/static/packages/App/Kids Mode/App/KidsMode/kid_mode_loop.sh"
+W="$TMP/kcfg3"; mkdir -p "$W"
+{ extract_fn "$KL" ensure_config; extract_fn "$KL" load_config_cache; } > "$W/fns.sh"
+cat > "$W/run.sh" << CFG
+configfile="$W/kidmode.json"; backupdir="$W/backup"; profile_preferences_file="$W/none.json"; timer_minutes_file="$W/timer"
+log() { :; }
+. "$W/fns.sh"
+CFG
+for bad in '[]' '[1]' '"x"' '3' 'null' '{ broken'; do
+    printf '%s\n' "$bad" > "$W/kidmode.json"
+    check "not an object ($bad): reset, then read" sh -c ". '$W/run.sh'; ensure_config; load_config_cache"
+done
+printf '{"pin_hash": "h", "timer_minutes": 45}\n' > "$W/kidmode.json"
+sh -c ". '$W/run.sh'; ensure_config"
+check "an object is left alone" grep -q '"pin_hash": "h"' "$W/kidmode.json"
+end
+
 # state.json was written and read with jq: one at each start, one at
 # each change (a game or a video started or ended).
 begin kids_mode_state_without_jq
