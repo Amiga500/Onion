@@ -174,6 +174,7 @@ int main(int argc, char *argv[])
     bool card = false;
     char a_label[STR_MAX] = "";
     char x_label[STR_MAX] = "";
+    bool ok_only = false;
 
     for (int i = 1; i < argc; i++) {
         if (argv[i][0] == '-') {
@@ -209,6 +210,9 @@ int main(int argc, char *argv[])
                 if (i + 1 < argc)
                     strncpy(x_label, argv[++i], STR_MAX - 1);
             }
+            // --ok: a notice, A's button alone (dialog_mode.h)
+            else if (strcmp(argv[i], "--ok") == 0)
+                ok_only = true;
             else if (strcmp(argv[i], "-s") == 0 || strcmp(argv[i], "--show-theme-controls") == 0)
                 g_show_theme_controls = true;
             else if (strcmp(argv[i], "-a") == 0 || strcmp(argv[i], "--auto") == 0)
@@ -467,8 +471,14 @@ int main(int argc, char *argv[])
                 if (g_show_theme_controls) {
                     if (header_changed || battery_changed) {
                         if (dialog_mode) {
-                            // waiting for A (OK) or B (Cancel): its two buttons
-                            theme_renderDialog(screen, title_str[0] ? title_str : NULL, message_str, wait_confirm);
+                            // waiting for A (OK) or B (Cancel): its two
+                            // buttons, or A's alone for a notice (--ok)
+                            int dlg_buttons = infoPanel_dialogButtons(wait_confirm, ok_only);
+                            if (dlg_buttons == INFOPANEL_BUTTONS_A)
+                                theme_renderDialogOk(screen, title_str[0] ? title_str : NULL, message_str);
+                            else
+                                theme_renderDialog(screen, title_str[0] ? title_str : NULL, message_str,
+                                                   dlg_buttons == INFOPANEL_BUTTONS_B_A);
                         }
                         else if (strlen(message_str) > 0) {
                             theme_renderInfoPanel(screen, title_str, message_str, show_romscreen);

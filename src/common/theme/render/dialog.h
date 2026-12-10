@@ -313,6 +313,15 @@ void theme_renderDialogNote(SDL_Surface *screen, const char *title_str, const ch
     _dialog_word_a = NULL;
 }
 
+/* A notice closed with A (infoPanel --ok): its text in its lines as in
+ * theme_renderDialog, A's button alone and centred, no B. */
+void theme_renderDialogOk(SDL_Surface *screen, const char *title_str, const char *message_str)
+{
+    _dialog_a_only = true;
+    theme_renderDialog(screen, title_str, message_str, true);
+    _dialog_a_only = false;
+}
+
 /* A question with its own button words (prompt --dialog): B's on the
  * left, A's on the right, and room for a message of up to 9 lines (the
  * Scraper's warning before a long scraping). */

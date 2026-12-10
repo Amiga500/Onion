@@ -52,6 +52,21 @@ static inline bool infoPanel_useDialog(const char *title, const char *message, b
     return infoPanel_lineCount(message) <= INFOPANEL_DIALOG_MAX_LINES;
 }
 
+// The dialog's buttons: none when it does not wait (--auto), B and A for a
+// question (Netplay's: B exits with 255), A alone and centred for a notice
+// with nothing to cancel (--ok: "Kids Mode could not start", "Port not
+// started"...; robcodedev, 10/12/2026). B still closes it.
+#define INFOPANEL_BUTTONS_NONE 0
+#define INFOPANEL_BUTTONS_B_A 1
+#define INFOPANEL_BUTTONS_A 2
+
+static inline int infoPanel_dialogButtons(bool wait_confirm, bool ok_only)
+{
+    if (!wait_confirm)
+        return INFOPANEL_BUTTONS_NONE;
+    return ok_only ? INFOPANEL_BUTTONS_A : INFOPANEL_BUTTONS_B_A;
+}
+
 // The two characters "\n" made into a line break, in place.
 static inline void infoPanel_unescapeNewlines(char *message)
 {

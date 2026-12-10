@@ -9571,7 +9571,8 @@ end
 begin infopanel_plain_messages_in_the_dialog
 check "the dialog decision used" grep -q "infoPanel_useDialog(title_str, message_str, is_persistent)" "$ROOT/src/infoPanel/infoPanel.c"
 check "the shown screen read before init()" sh -c 'grep -n "infoPanel_captureShownPage\|^    init(INIT_ALL);" "$1" | head -2 | tail -1 | grep -q "init(INIT_ALL)"' _ "$ROOT/src/infoPanel/infoPanel.c"
-check "drawn as a dialog, with buttons only when waiting" grep -q "theme_renderDialog(screen, title_str\[0\] ? title_str : NULL, message_str, wait_confirm);" "$ROOT/src/infoPanel/infoPanel.c"
+check "drawn as a dialog, with buttons only when waiting" grep -q "int dlg_buttons = infoPanel_dialogButtons(wait_confirm, ok_only);" "$ROOT/src/infoPanel/infoPanel.c"
+check "B and A for a question" grep -q "dlg_buttons == INFOPANEL_BUTTONS_B_A);" "$ROOT/src/infoPanel/infoPanel.c"
 check "exit codes kept (B/MENU 255, A 0)" grep -q "return canceled ? 255 : EXIT_SUCCESS;" "$ROOT/src/infoPanel/infoPanel.c"
 end
 

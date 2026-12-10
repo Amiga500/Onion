@@ -90,6 +90,16 @@ TEST(black_screen_detected_alpha_ignored)
     ASSERT_FALSE(infoPanel_allBlack(picture, 3));
 }
 
+/* --ok: a notice with nothing to cancel gets A's button alone; a question
+ * keeps B and A; --auto has none. */
+TEST(ok_only_notice_has_a_alone)
+{
+    ASSERT_EQ(infoPanel_dialogButtons(true, true), INFOPANEL_BUTTONS_A);
+    ASSERT_EQ(infoPanel_dialogButtons(true, false), INFOPANEL_BUTTONS_B_A);
+    ASSERT_EQ(infoPanel_dialogButtons(false, true), INFOPANEL_BUTTONS_NONE);
+    ASSERT_EQ(infoPanel_dialogButtons(false, false), INFOPANEL_BUTTONS_NONE);
+}
+
 int main(void)
 {
     printf("\n=== infoPanel messages in the dialog box ===\n\n");
@@ -102,6 +112,7 @@ int main(void)
     RUN_TEST(newlines_unescaped_in_place);
     RUN_TEST(page_turned_upright);
     RUN_TEST(black_screen_detected_alpha_ignored);
+    RUN_TEST(ok_only_notice_has_a_alone);
     TEST_REPORT();
     return test_failures;
 }
