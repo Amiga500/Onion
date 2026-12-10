@@ -11671,6 +11671,29 @@ mkcache() { # console, then rows: disp|path|type
 mkcache GBA "Metroid|/mnt/SDCARD/Roms/GBA/Metroid.gba|0" "Zelda|/mnt/SDCARD/Roms/GBA/Zelda.gba|0" \
     "Hacks|/mnt/SDCARD/Roms/GBA/Hacks|1" "~Refresh roms|/mnt/SDCARD/Roms/GBA/refresh.miyoocmd|0"
 mkcache MD "Sonic|/mnt/SDCARD/Roms/MD/Sonic.md|0"
+# Search's results left there: its config.json as SearchFilter ships it
+# (res/search_config.json, no "externalcache"), a hit written twice and a row
+# that is not a game, all type 0
+mkdir -p "$SD/Emu/SEARCH" "$SD/App/Search/data"
+cat > "$SD/Emu/SEARCH/config.json" << 'EOF'
+{
+"label":" Search ",
+"icon":"../../Icons/Default/search.png",
+"iconsel":"../../Icons/Default/search.png",
+"launch":"../../App/Search/launch.sh",
+"rompath":"../../App/Search/data",
+"imgpath":"../../App/Search/data/Imgs",
+"useswap":1,
+"shortname":0,
+"hidebios":0,
+"extlist":"miyoocmd"
+}
+EOF
+sqlite3 "$SD/App/Search/data/data_cache6.db" "CREATE TABLE data_roms (id INTEGER PRIMARY KEY, disp TEXT, path TEXT, imgpath TEXT, type INTEGER, ppath TEXT, pinyin TEXT, cpinyin TEXT);
+INSERT INTO data_roms (disp, path, imgpath, type, ppath, pinyin, cpinyin) VALUES
+ ('Metroid', '/mnt/SDCARD/Emu/GBA/launch.sh:/mnt/SDCARD/Roms/GBA/Metroid.gba', '', 0, 'GBA', '', ''),
+ ('Metroid', '/mnt/SDCARD/Emu/GBA/launch.sh:/mnt/SDCARD/Roms/GBA/Metroid.gba', '', 0, 'All systems', '', ''),
+ ('No results', 'clear', '', 0, '.', '', '');"
 mkcache PCE "Bonk|/mnt/SDCARD/Roms/PCE/Bonk.pce|0"
 # NDS has games but was never opened (its list is an empty file); VB has none
 touch "$SD/Roms/NDS/Mario.nds" "$SD/Roms/NDS/NDS_cache6.db" "$SD/Roms/GBA/Metroid.gba"
@@ -11691,6 +11714,7 @@ run on; status=$?
 check "on: entry made from the template" test -x "$SD/Emu/AllGames/launch.sh"
 check "on: done (exit $status)" test "$status" -eq 0
 check "on: the games only, no folder, ~ row, command or hidden console ($(games))" test "$(games)" = 2
+check "on: nothing from Search's results" test "$(sqlite3 "$LIST" "SELECT count(*) FROM data_roms WHERE path LIKE '%Search%' OR path = 'clear';")" = 0
 check "on: each game starts from its own console" test "$(sqlite3 "$LIST" "SELECT path FROM data_roms WHERE disp = 'Metroid';")" = "$SD/Emu/GBA/launch.sh:/mnt/SDCARD/Roms/GBA/Metroid.gba"
 check "on: one flat list" test "$(sqlite3 "$LIST" "SELECT count(*) FROM data_roms WHERE ppath = '.' AND type = 0;")" = 2
 check "on: result has the count, then the console never opened" test "$(tr '\n' ' ' < "$TMP/result")" = "2 NDS "

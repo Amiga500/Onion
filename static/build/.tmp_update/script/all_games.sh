@@ -60,6 +60,10 @@ console_sql() { # config.json, left-out file
     [ -n "$rompath" ] && [ -n "$launch" ] || return 0
     case "$rompath" in /*) root=$rompath ;; *) root=$emu/$rompath ;; esac
     root=$(cd "$root" 2> /dev/null && pwd) || return 0
+    # Search's results: its config.json has no "externalcache", but its list
+    # holds every hit twice (under its console and "All systems") and rows
+    # that are not games ("No results", "Enter search term...").
+    case "$root" in */App/Search/data) return 0 ;; esac
     name=${root##*/}
     db=$root/${name}_cache6.db
     # An empty file until Open MainUI fills it, the first time it is opened.
