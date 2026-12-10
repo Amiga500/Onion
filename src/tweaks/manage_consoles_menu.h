@@ -80,6 +80,21 @@ static void _mc_action_allGames(void *pt)
 }
 
 static void _mc_build(bool expert);
+static bool _mc_rebuild_pending = false;
+
+// After an action that changed the page: it made again, the cursor kept.
+// Returns true when it was made again (the screen is drawn again).
+static bool mc_rebuildIfPending(void)
+{
+    if (!_mc_rebuild_pending)
+        return false;
+    _mc_rebuild_pending = false;
+    int active = _menu_manage_list.active_pos;
+    _mc_build(_mc_expert);
+    _menu_manage_list.active_pos = active < _menu_manage_list.item_count ? active : 0;
+    list_scroll(&_menu_manage_list);
+    return true;
+}
 
 // Every console of the page shown, All games aside (it needs its list).
 static void _mc_action_showAll(void *pt)
@@ -98,10 +113,10 @@ static void _mc_action_showAll(void *pt)
     }
     // _confirmReset() turned the keys off: "Done", and the keys on again
     _notifyResetDone("Manage consoles");
-    int active = _menu_manage_list.active_pos;
-    _mc_build(_mc_expert);
-    _menu_manage_list.active_pos = active < _menu_manage_list.item_count ? active : 0;
-    list_scroll(&_menu_manage_list);
+    // The page is made again once list_activateItem() is done with this
+    // row (mc_rebuildIfPending, tweaks.c): made here, it freed the row
+    // list_activateItem() still read, and Tweaks crashed (error 139).
+    _mc_rebuild_pending = true;
     if (failed)
         __showInfoDialogButton("Manage consoles", "Some consoles could not be saved:\nthe SD card could not be written.");
     all_changed = true;

@@ -48,6 +48,8 @@ TESTS += test_powersave_recover
 # Tweaks > Home screen: the last way back to Tweaks stays on
 TESTS += test_tweaks_lockout
 TESTS += test_tweaks_settings_order
+# Tweaks > Manage consoles > Show all consoles: no crash after "Done"
+TESTS += test_mc_show_all
 # Tweaks > Look and feel > All games: on/off from its config.json, the message
 TESTS += test_all_games
 # SD Card Doctor: the Live FAT Check's result, the dirty bit, the boot notice
@@ -1338,6 +1340,21 @@ $(BUILD_DIR)/menu_double_press_fns.c: ../src/keymon/menuButtonAction.h
 $(BUILD_DIR)/test_menu_double_press: test_menu_double_press.c onion_test.h $(BUILD_DIR)/menu_double_press_fns.c ../src/common/system/state_decide.h
 	@mkdir -p $(BUILD_DIR)
 	$(CC) $(CFLAGS) -DMENU_FNS='"$(abspath $(BUILD_DIR))/menu_double_press_fns.c"' -o $@ test_menu_double_press.c $(LDFLAGS)
+
+test_mc_show_all: $(BUILD_DIR)/test_mc_show_all
+	@echo ""
+	@$(BUILD_DIR)/test_mc_show_all
+
+# Show all consoles, cut from the real source.
+$(BUILD_DIR)/mc_show_all_fns.c: ../src/tweaks/manage_consoles_menu.h
+	@mkdir -p $(BUILD_DIR)
+	sed -n -e '/^static bool _mc_rebuild_pending/p' \
+		-e '/^static bool mc_rebuildIfPending/,/^}/p' \
+		-e '/^static void _mc_action_showAll/,/^}/p' ../src/tweaks/manage_consoles_menu.h > $@
+
+$(BUILD_DIR)/test_mc_show_all: test_mc_show_all.c onion_test.h $(BUILD_DIR)/mc_show_all_fns.c ../src/common/components/list.h stubs/SDL/SDL.h $(COMMON_SRCS)
+	@mkdir -p $(BUILD_DIR)
+	$(CC) -Istubs $(CFLAGS) -fsanitize=address,undefined -fno-sanitize-recover=all -DMC_SHOW_ALL_FNS='"$(abspath $(BUILD_DIR))/mc_show_all_fns.c"' -o $@ test_mc_show_all.c $(COMMON_SRCS) ../include/cjson/cJSON.c $(LDFLAGS) -lm
 
 test_ra_gameswitcher: $(BUILD_DIR)/test_ra_gameswitcher
 	@echo ""

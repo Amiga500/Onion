@@ -311,6 +311,9 @@ int main(int argc, char *argv[])
                     skip_next_change = true;
                 }
                 key_changed = list_activateItem(menu_stack[menu_level]) || header_changed;
+                // Manage consoles > Show all consoles: its page made again now
+                if (mc_rebuildIfPending())
+                    key_changed = true;
                 // The action may have read the release itself (a dialog). A
                 // plain RELEASED here turned every key repeat of a held A
                 // into a new press, running the action again and again.
