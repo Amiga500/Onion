@@ -1482,7 +1482,7 @@ check_switcher() {
 # restart would open the same app once more: B leaves it normally then).
 sd_read_only_stop() {
     log "SD card: cmd_to_run.sh can't be removed (read-only card): turning off"
-    infoPanel --title "SD card is read-only" --message "The SD card can't be written to:\nnothing can be saved, and the last\napp or game would keep opening.\n \nThe console will now turn off.\nCheck the card on a PC:\nWindows: Properties > Tools > Check\nMac: Disk Utility > First Aid" --ok
+    infoPanel --title "SD card is read-only" --message "The SD card can't be written to:\nnothing can be saved.\nThe console will now turn off.\nCheck the card on a PC:\nWindows: Properties > Tools > Check\nMac: Disk Utility > First Aid" --ok
     shutdown
 }
 

@@ -7016,6 +7016,9 @@ msg=$(sed -n 's/.*infoPanel --title "SD card is read-only" --message "\(.*\)" --
 check "the message fits infoPanel (under 256 chars)" test ${#msg} -gt 0 -a ${#msg} -lt 256
 long=$(printf '%s' "$msg" | sed 's/\\n/\n/g' | awk 'length > 38' | head -n 1)
 check "lines of 38 characters or less ($long)" test -z "$long"
+# over 6 lines (INFOPANEL_DIALOG_MAX_LINES) it was the full page with
+# B CANCEL and A OK instead of the dialog with OK alone (--ok)
+check "6 lines at most: the dialog, OK alone" test "$(printf '%s' "$msg" | sed 's/\\n/\n/g' | wc -l)" -le 5
 unset -f check_off_order log sync infoPanel shutdown launch_switcher check_switcher sd_read_only_stop kids_mode_armed
 end
 
