@@ -229,9 +229,16 @@ void action_MainUI_resumeGame(void)
 
 static void _saveAndQuitRetroArch(bool quickSwitch)
 {
+    // RetroArch still loading the game has no command port yet: the QUIT
+    // was lost and the game went on, with a quick switch left armed that
+    // started the previous game once this one was closed (or at the next
+    // boot). Nothing until RetroArch answers, as for the GameSwitcher.
+    if (retroarch_pause() != 0) {
+        print_debug("RetroArch does not answer yet: no exit");
+        return;
+    }
     if (check_autosave()) {
         enableSavingMessage();
-        retroarch_pause();
         screenshot_system();
         displaySavingMessage();
     }

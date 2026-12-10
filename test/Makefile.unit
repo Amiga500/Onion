@@ -1346,7 +1346,10 @@ test_ra_gameswitcher: $(BUILD_DIR)/test_ra_gameswitcher
 # keymon's MENU in a game, cut from the real source.
 $(BUILD_DIR)/ra_gameswitcher_fns.c: ../src/keymon/menuButtonAction.h
 	@mkdir -p $(BUILD_DIR)
-	sed -n '/^#define GS_OVERLAY_START_CMD/,/^}/p' ../src/keymon/menuButtonAction.h > $@
+	sed -n -e '/^static void _saveAndQuitRetroArch/,/^}/p' \
+		-e '/^#define GS_OVERLAY_START_CMD/,/^}/p' \
+		-e '/^void action_RA_exitToMenu/,/^}/p' \
+		-e '/^void action_RA_quickSwitch/,/^}/p' ../src/keymon/menuButtonAction.h > $@
 
 $(BUILD_DIR)/test_ra_gameswitcher: test_ra_gameswitcher.c onion_test.h $(BUILD_DIR)/ra_gameswitcher_fns.c
 	@mkdir -p $(BUILD_DIR)
