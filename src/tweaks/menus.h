@@ -1112,15 +1112,19 @@ void menu_screen_recorder(void *pt)
                                  "the screen pulses white once a second.\n"
                                  "It also pulses once when recording\n"
                                  "starts and stops. Not in the video.");
-        list_addItemWithInfoNote(&_menu_screen_recorder,
-                                 (ListItem){
-                                     .label = "Indicator icon",
-                                     .sticky_note = "Turn the indicator on/off",
-                                     .item_type = TOGGLE,
-                                     .value = (int)settings.rec_indicator,
-                                     .action = action_toggleScreenRecIndicator},
-                                 "Show a flashing icon to remind you that\n"
-                                 "you're still recording.");
+        // Its icon is drawn by imgpop at fixed 640x480 places
+        // (screen_recorder.sh): on a 752x560 panel (Mini v4, Mini Flip) it
+        // was not seen, so the option is not offered there.
+        if (DISPLAY_WIDTH == 640)
+            list_addItemWithInfoNote(&_menu_screen_recorder,
+                                     (ListItem){
+                                         .label = "Indicator icon",
+                                         .sticky_note = "Turn the indicator on/off",
+                                         .item_type = TOGGLE,
+                                         .value = (int)settings.rec_indicator,
+                                         .action = action_toggleScreenRecIndicator},
+                                     "Show a flashing icon to remind you that\n"
+                                     "you're still recording.");
         list_addItemWithInfoNote(&_menu_screen_recorder,
                                  (ListItem){
                                      .label = "Hotkey",

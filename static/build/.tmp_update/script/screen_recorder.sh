@@ -166,7 +166,15 @@ pulse_display() {
     fi
 }
 
+# imgpop, a prebuilt from upstream, draws at fixed places of a 640x480
+# screen: on a 752x560 panel (Mini v4, Mini Flip) the icon was not seen.
+# Tweaks hides the option there; a .recIndicator set before is ignored.
+indicator_fits() {
+    [ "$(cat "${screen_resolution_file:-/tmp/screen_resolution}" 2>/dev/null || echo 640x480)" = 640x480 ]
+}
+
 show_indicator() {
+    indicator_fits || return 0
     imgpop 10000 0 $rec_icon 155 442 >/dev/null 2>&1 &
 }
 

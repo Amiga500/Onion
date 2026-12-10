@@ -10795,6 +10795,33 @@ for fn in ffmpeg_running fb_geometry start_ffmpeg stop_ffmpeg_wait follow_geomet
     eval "$(extract_fn "$REC" $fn)"
 done
 
+# The red recording icon: imgpop (a prebuilt) draws at fixed 640x480
+# places, so on a 752x560 panel (Mini v4, Mini Flip) it was never seen
+# (zazzagone). Not started there; Tweaks does not offer the option.
+begin recorder_indicator_only_on_640x480
+W="$TMP/recind"; mkdir -p "$W/bin"
+printf '#!/bin/sh\necho "$*" >> "%s/calls"\n' "$W" > "$W/bin/imgpop"
+chmod +x "$W/bin/imgpop"
+run_ind() { # resolution file content (empty: no file)
+    rm -f "$W/calls" "$W/res"
+    [ -n "$1" ] && echo "$1" > "$W/res"
+    (
+        eval "$(extract_fn "$REC" indicator_fits)" 2> /dev/null
+        eval "$(extract_fn "$REC" show_indicator)"
+        PATH="$W/bin:$PATH" screen_resolution_file="$W/res" rec_icon=icon.png
+        show_indicator
+        wait
+    )
+}
+run_ind 752x560
+check "752x560: no icon drawn" test ! -s "$W/calls"
+run_ind 640x480
+check "640x480: drawn as before" grep -q "^10000 0 icon.png 155 442$" "$W/calls"
+run_ind ""
+check "no resolution file: 640x480, drawn" test -s "$W/calls"
+check "Tweaks offers the option only on a 640-wide panel" sh -c 'grep -B1 -A2 "^        if (DISPLAY_WIDTH == 640)$" "$1" | grep -q list_addItemWithInfoNote && grep -A4 "^        if (DISPLAY_WIDTH == 640)$" "$1" | grep -q "Indicator icon"' _ "$ROOT/src/tweaks/menus.h"
+end
+
 begin recorder_reads_the_framebuffer_geometry
 sysdir=$TMP
 mkdir -p "$sysdir/bin"
