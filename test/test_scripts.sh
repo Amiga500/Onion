@@ -10241,7 +10241,9 @@ printf '#!/bin/sh\nread -r _l; read -r _l; exit 2\n' > "$TMP/bin/progressUI"
 chmod +x "$TMP/bin/progressUI" "$TMP/scraper"
 start=$(date +%s)
 (
-    eval "$(extract_fn "$SCRAPER_MENU" run_scraper)"
+    for f in child_pids kill_tree stop_scraper run_scraper; do
+        eval "$(extract_fn "$SCRAPER_MENU" $f)"
+    done
     scraper_tips() { echo "@@tip x"; }
     ui_scraper_label() { echo Test; }
     close_terminal() { echo closed > "$TMP/closed"; }
@@ -10258,6 +10260,43 @@ check "the scraper's TERM trap ran (pending descriptions written)" test -f "$TMP
 check "stopped with B: no next source" test -f "$TMP/closed"
 check "no fifo left" sh -c '! ls /tmp/scraper_progress.* > /dev/null 2>&1'
 check "and when the progress screen goes away: the PIPE trap too" grep -q "HUP INT TERM PIPE" "$ROOT/static/build/.tmp_update/script/scraper/scrap_screenscraper.sh"
+end
+
+# B while a download is stuck (Wi-Fi gone): ash runs the TERM trap only once
+# the command in progress ends, and run_scraper then waited for it with no
+# limit, the screen gone and no key working, for as long as curl or wget
+# hung. The scraper's own processes are stopped too, then the trap runs.
+begin scraper_b_stops_a_stuck_download
+SCRAPER_MENU="$ROOT/static/build/.tmp_update/script/scraper/menu.sh"
+mkdir -p "$TMP/bin"
+printf '#!/bin/sh\nread -r _l; read -r _l; exit 2\n' > "$TMP/bin/progressUI"
+{
+    echo '#!/bin/sh'
+    echo "trap 'echo flushed > \"$TMP/flushed\"; exit 1' TERM"
+    echo 'echo "@@item 1 Game"'
+    # a download that never ends, in a $(...) as the scraper's curl
+    echo 'api_result=$(sleep 60)'
+} > "$TMP/scraper"
+chmod +x "$TMP/bin/progressUI" "$TMP/scraper"
+start=$(date +%s)
+(
+    for f in child_pids kill_tree stop_scraper run_scraper; do
+        eval "$(extract_fn "$SCRAPER_MENU" $f)"
+    done
+    scraper_tips() { echo "@@tip x"; }
+    ui_scraper_label() { echo Test; }
+    close_terminal() { echo closed > "$TMP/closed"; }
+    SCRAPER_NATIVE=1 PATH="$TMP/bin:$PATH"
+    run_scraper "$TMP/scraper" GB
+) > /dev/null 2>&1 &
+rs_pid=$!
+n=0
+while kill -0 $rs_pid 2> /dev/null && [ $n -lt 40 ]; do sleep 0.5; n=$((n + 1)); done
+kill -0 $rs_pid 2> /dev/null && kill -9 $rs_pid 2> /dev/null
+took=$(($(date +%s) - start))
+check "back from the scraper in seconds, not when the download ends ($took s)" test $took -le 10
+check "the scraper's TERM trap ran (pending descriptions written)" test -f "$TMP/flushed"
+check "stopped with B: no next source" test -f "$TMP/closed"
 end
 
 begin scraper_native_menu_on_the_account_question

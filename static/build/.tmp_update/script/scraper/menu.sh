@@ -288,6 +288,47 @@ scraper_next_after() { # source
     [ "$Retroarch_enabled" = "true" ] && echo RetroArch
 }
 
+# The processes started by a process (read from /proc: BusyBox's pgrep may
+# have no -P).
+child_pids() { # pid
+    for _st in /proc/[0-9]*/stat; do
+        _l=$(cat "$_st" 2> /dev/null) || continue
+        _l=${_l##*) }
+        _pp=${_l#* }
+        _pp=${_pp%% *}
+        [ "$_pp" = "$1" ] || continue
+        _c=${_st#/proc/}
+        echo "${_c%/stat}"
+    done
+}
+
+# A signal to a process's own processes, theirs, then to it.
+kill_tree() { # signal pid
+    for _c in $(child_pids "$2"); do
+        kill_tree "$1" "$_c"
+    done
+    kill "-$1" "$2" 2> /dev/null
+}
+
+# Stopping a scraper (B): TERM runs its trap, which writes the descriptions
+# still waiting. ash runs a trap only once the command in progress ends, and
+# a curl or wget stuck on a dead Wi-Fi link held it for minutes, the screen
+# gone and no key working (the scraper's own tip says to hold POWER then):
+# its own processes are stopped too. Up to 5 s for the trap, then whatever
+# is left is killed.
+stop_scraper() { # pid
+    kill -TERM "$1" 2> /dev/null
+    for _c in $(child_pids "$1"); do
+        kill_tree TERM "$_c"
+    done
+    _n=0
+    while kill -0 "$1" 2> /dev/null && [ $_n -lt 25 ]; do
+        sleep 0.2
+        _n=$((_n + 1))
+    done
+    kill -0 "$1" 2> /dev/null && kill_tree KILL "$1"
+}
+
 # One scraper on one console (or one game): on the progress screen in the
 # new UI, in the terminal otherwise. SCRAPER_NEXT: the next source's name
 # (B on the last screen stops before it).
@@ -304,16 +345,8 @@ run_scraper() { # script system [rom]
         _spid=$!
         progressUI -t Scraper -i image -c -s "$2 · $(ui_scraper_label "$1")" ${SCRAPER_NEXT:+-n "$SCRAPER_NEXT"} < "$_fifo"
         _rc=$?
-        if kill -0 "$_spid" 2> /dev/null; then
-            # stopped with B (or progressUI gone): TERM runs the scraper's
-            # trap, which writes what is waiting; up to 5 s for it
-            kill -TERM "$_spid" 2> /dev/null
-            _n=0
-            while kill -0 "$_spid" 2> /dev/null && [ $_n -lt 25 ]; do
-                sleep 0.2
-                _n=$((_n + 1))
-            done
-        fi
+        # stopped with B (or progressUI gone)
+        kill -0 "$_spid" 2> /dev/null && stop_scraper "$_spid"
         wait "$_spid" 2> /dev/null
         rm -f "$_fifo"
         [ $_rc -ne 0 ] && close_terminal # stopped with B (or B on the last screen): no next source
