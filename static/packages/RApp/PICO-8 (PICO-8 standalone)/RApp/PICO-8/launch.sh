@@ -81,7 +81,7 @@ purge_devil() {
 
 start_pico() {
     if [ ! -e "$picodir/bin/pico8_dyn" ]; then
-        infoPanel --title "PICO-8 binaries not found" --message "The native PICO-8 engine needs the official\nbinaries, sold by Lexaloffle (not included).\nGet the Raspberry Pi version and copy\n\"pico8_dyn\" and \"pico8.dat\" to the SD card,\nin \"/RApp/PICO-8/bin\"."
+        infoPanel --title "PICO-8 binaries not found" --message "The native PICO-8 engine needs the official\nbinaries, sold by Lexaloffle (not included).\nGet the Raspberry Pi version and copy\n\"pico8_dyn\" and \"pico8.dat\" to the SD card,\nin \"/RApp/PICO-8/bin\"." --ok
         cd /mnt/SDCARD/.tmp_update/script
         ./remove_last_recent_entry.sh
         exit

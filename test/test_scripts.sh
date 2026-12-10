@@ -7012,7 +7012,7 @@ launch_switcher() { echo switcher >> "$TMP/calls"; }
 check_switcher
 check "the GameSwitcher keeps the command on purpose: no message" test "$(cat "$TMP/calls")" = switcher
 rm -f "$sysdir/.runGameSwitcher"
-msg=$(sed -n 's/.*infoPanel --title "SD card is read-only" --message "\(.*\)"$/\1/p' "$RUNTIME")
+msg=$(sed -n 's/.*infoPanel --title "SD card is read-only" --message "\(.*\)" --ok$/\1/p' "$RUNTIME")
 check "the message fits infoPanel (under 256 chars)" test ${#msg} -gt 0 -a ${#msg} -lt 256
 long=$(printf '%s' "$msg" | sed 's/\\n/\n/g' | awk 'length > 38' | head -n 1)
 check "lines of 38 characters or less ($long)" test -z "$long"
@@ -9929,6 +9929,33 @@ end
 # A dialog without buttons ("Done", "LOADING", "State saved") was a 500 px
 # box with one short word: it is now as wide as its text, 240..500 px
 # (dialog_width.h, test_dialog_width.c). With buttons it stays 500 px.
+# Notices with nothing to cancel ("Kids Mode could not start", "Port not
+# started"...) showed B CANCEL and A OK: with --ok infoPanel draws A's
+# button alone, centred (robcodedev, 10/12/2026). Netplay's infoPanel
+# questions read the exit code (B = cancel) and keep both buttons.
+begin infopanel_notices_have_ok_alone
+PK="$ROOT/static/packages"
+check "infoPanel reads --ok" grep -q 'strcmp(argv\[i\], "--ok") == 0' "$ROOT/src/infoPanel/infoPanel.c"
+check "with --ok the dialog has A alone" grep -q "theme_renderDialogOk(screen" "$ROOT/src/infoPanel/infoPanel.c"
+for spec in \
+    "static/build/.tmp_update/runtime.sh|Kids Mode could not start" \
+    "static/build/.tmp_update/runtime.sh|SD card is read-only" \
+    "static/build/.tmp_update/runtime.sh|Open MainUI could not start" \
+    "static/packages/App/Gallery (Screenshot viewer)/App/Screenshots_Viewer/launch.sh|No screenshots found" \
+    "static/packages/App/Gallery (Screenshot viewer)/App/Screenshots_Viewer/launch.sh|An error occurred" \
+    "static/packages/App/Guest Mode/App/Guest_Mode/launch.sh|No guest profile found" \
+    "static/packages/Emu/Ports Collection/Emu/PORTS/launch.sh|Port not started" \
+    "static/packages/RApp/PICO-8 (PICO-8 standalone)/RApp/PICO-8/launch.sh|PICO-8 binaries not found" \
+    "static/packages/App/Backup (Saves and settings)/App/Backup/launch.sh|--title \"\$1\" --message \"\$2\""; do
+    f=${spec%%|*}
+    t=${spec#*|}
+    check "notice with OK alone: $t" sh -c 'grep -F "infoPanel" "$1" | grep -F -- "$2" | grep -q -- " --ok$"' _ "$ROOT/$f" "$t"
+done
+for f in "$ROOT"/static/build/.tmp_update/script/netplay/*.sh; do
+    check "Netplay question keeps B and A: ${f##*/}" sh -c '! grep -q "infoPanel -t \"\$title\" -m \"\$message\" --ok" "$1"' _ "$f"
+done
+end
+
 begin dialog_box_fits_its_text
 DIALOG_H="$ROOT/src/common/theme/render/dialog.h"
 if cc -std=c99 -w -o "$TMP/test_dialog_width" "$ROOT/test/test_dialog_width.c" 2> /dev/null; then

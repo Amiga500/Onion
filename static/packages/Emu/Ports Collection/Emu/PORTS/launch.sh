@@ -14,6 +14,6 @@ if [ -f "/tmp/MissingPortFile.tmp" ]; then
 	MissingPortFile=`cat /tmp/MissingPortFile.tmp`
 	echo "Game data not found: $MissingPortFile"
 	echo -ne  "===================================================================\n\n"
-	infoPanel --title "Port not started"  --message "Port files not found:\n$MissingPortFile"
+	infoPanel --title "Port not started"  --message "Port files not found:\n$MissingPortFile" --ok
 	rm "/tmp/MissingPortFile.tmp"
 fi

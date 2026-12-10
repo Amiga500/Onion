@@ -561,7 +561,7 @@ kids_mode_check_crash_loop() { # how long the loop ran, in 1/100 s
     # what it locked (RetroArch, keymap, the parent's saves) back, if its
     # script still can
     kids_mode_cleanup_if_disarmed
-    infoPanel --title "KIDS MODE" --message "Kids Mode could not start.\nIt was turned off."
+    infoPanel --title "KIDS MODE" --message "Kids Mode could not start.\nIt was turned off." --ok
 }
 
 launch_main_ui() {
@@ -1482,7 +1482,7 @@ check_switcher() {
 # restart would open the same app once more: B leaves it normally then).
 sd_read_only_stop() {
     log "SD card: cmd_to_run.sh can't be removed (read-only card): turning off"
-    infoPanel --title "SD card is read-only" --message "The SD card can't be written to:\nnothing can be saved, and the last\napp or game would keep opening.\n \nThe console will now turn off.\nCheck the card on a PC:\nWindows: Properties > Tools > Check\nMac: Disk Utility > First Aid"
+    infoPanel --title "SD card is read-only" --message "The SD card can't be written to:\nnothing can be saved, and the last\napp or game would keep opening.\n \nThe console will now turn off.\nCheck the card on a PC:\nWindows: Properties > Tools > Check\nMac: Disk Utility > First Aid" --ok
     shutdown
 }
 
@@ -1709,7 +1709,7 @@ mainui_check_crash_loop() { # how long MainUI ran, in 1/100 s
     log "Open MainUI exited at start $_mc_n times in a row: using the stock MainUI"
     touch "$_mc_dir/DISABLED" 2> /dev/null # not `: >` (see check_sd_card)
     sync
-    infoPanel --title "MAINUI" --message "Open MainUI could not start.\nThe original MainUI is used instead.\n \nTo try Open MainUI again, delete\n.tmp_update/mainui-test/DISABLED\nfrom the SD card."
+    infoPanel --title "MAINUI" --message "Open MainUI could not start.\nThe original MainUI is used instead.\n \nTo try Open MainUI again, delete\n.tmp_update/mainui-test/DISABLED\nfrom the SD card." --ok
 }
 
 # Read one top-level value from system.json with shell builtins (jsonval is a

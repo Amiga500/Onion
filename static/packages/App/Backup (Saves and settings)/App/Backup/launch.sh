@@ -419,7 +419,7 @@ ui_choose() { # title, message, choices... -> index, 255 for B
 }
 
 ui_info() { # title, message: waits for A or B
-    infoPanel --title "$1" --message "$2"
+    infoPanel --title "$1" --message "$2" --ok
 }
 
 ui_busy() { # title, message: shown until ui_busy_end

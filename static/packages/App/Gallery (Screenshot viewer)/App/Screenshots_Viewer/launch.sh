@@ -8,8 +8,8 @@ ec=$?
 if [ $ec -eq 255 ] || [ $ec -eq 0 ]; then
     exit 0
 elif [ $ec -eq 1 ]; then
-    infoPanel -t Gallery -m "No screenshots found"
+    infoPanel -t Gallery -m "No screenshots found" --ok
 else
     # something went wrong
-    infoPanel -t Gallery -m "An error occurred - code: $ec"
+    infoPanel -t Gallery -m "An error occurred - code: $ec" --ok
 fi

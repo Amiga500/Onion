@@ -46,7 +46,7 @@ else
 	# No guest profile on the card (deleted on a computer): switching
 	# would leave no current profile at all. Nothing is changed.
 	cp /mnt/SDCARD/Saves/CurrentProfile/lists/*.json /mnt/SDCARD/Roms 2> /dev/null
-	infoPanel --title "Guest Mode" --message "No guest profile found\n(Saves/GuestProfile).\nNothing was changed."
+	infoPanel --title "Guest Mode" --message "No guest profile found\n(Saves/GuestProfile).\nNothing was changed." --ok
 	exit 1
 fi
 
