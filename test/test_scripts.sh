@@ -6193,6 +6193,61 @@ done
 check "a return file left from before does not hide a crash loop" test -e "$sysdir/mainui-test/DISABLED"
 end
 
+# ---- Kids Mode's loop coming back at once while on ----
+# Its script damaged or kidmode.json unreadable: runtime.sh started it again
+# at once, forever, with no launcher (no PIN gesture) and the same at every
+# boot. Three quick returns in a row turn it off, as MainUI's brake does.
+eval "$(extract_fn "$RUNTIME" kids_mode_check_crash_loop)"
+kids_env() {
+    mainui_env
+    KIDS_MODE_FLAG="$TMP/sd/.kidmode"
+    KIDS_CRASH_COUNT="$TMP/tmp/kidsmode_quick_exits"
+    KIDS_CRASH_LIMIT=3
+    KIDS_QUICK_CS=300
+    mkdir -p "$TMP/sd"
+    touch "$KIDS_MODE_FLAG"
+    cleanups=0
+}
+kids_mode_armed() { [ -f "$KIDS_MODE_FLAG" ]; }
+kids_mode_cleanup_if_disarmed() { cleanups=$((cleanups + 1)); }
+
+begin kids_mode_crash_loop_turns_it_off
+kids_env
+kids_mode_check_crash_loop 5
+kids_mode_check_crash_loop 8
+check "two quick returns: still on" test -f "$KIDS_MODE_FLAG"
+check "counted" test "$(cat "$KIDS_CRASH_COUNT")" = 2
+kids_mode_check_crash_loop 3
+check "the third: Kids Mode turned off (MainUI next)" test ! -e "$KIDS_MODE_FLAG"
+check "what it locked put back" test $cleanups -eq 1
+check "the user is told once" test $panel_calls -eq 1
+check "the count is cleared" test ! -e "$KIDS_CRASH_COUNT"
+end
+
+begin kids_mode_crash_loop_normal_returns_not_counted
+kids_env
+for f in "$sysdir/cmd_to_run.sh" "$MAINUI_HANDOFF_DIR/cmd_to_run.sh" "$MAINUI_HANDOFF_DIR/.offOrder"; do
+    touch "$f"
+    kids_mode_check_crash_loop 10
+    kids_mode_check_crash_loop 10
+    kids_mode_check_crash_loop 10
+    rm -f "$f"
+done
+check "a game to run or a shutdown is not a crash" test -f "$KIDS_MODE_FLAG"
+kids_mode_check_crash_loop 10
+kids_mode_check_crash_loop 10
+kids_mode_check_crash_loop 6000
+kids_mode_check_crash_loop 10
+kids_mode_check_crash_loop 10
+check "a session that lasted starts the count over" test -f "$KIDS_MODE_FLAG"
+rm -f "$KIDS_MODE_FLAG"
+kids_mode_check_crash_loop 10
+kids_mode_check_crash_loop 10
+kids_mode_check_crash_loop 10
+check "turned off by the parent: nothing counted, no message" sh -c "test ! -e '$KIDS_CRASH_COUNT' && test $panel_calls -eq 0"
+end
+unset -f kids_env kids_mode_armed kids_mode_cleanup_if_disarmed
+
 unset -f sync sleep infoPanel
 
 
@@ -7381,7 +7436,7 @@ check "the parent's saves still parked: cleanup run" test "$(cat "$TMP/calls")" 
 rm -f "$TMP/calls" "$kids_mode_loop"
 kids_mode_cleanup_if_disarmed
 check "Kids Mode not installed: nothing to run" test ! -e "$TMP/calls"
-check "at boot, before Kids Mode or a startup app" sh -c "awk '/^    kids_mode_cleanup_if_disarmed\$/ { c = NR } /^    if kids_mode_armed; then\$/ && !k { k = NR } END { exit !(c && k > c) }' '$RUNTIME'"
+check "at boot, before Kids Mode or a startup app" sh -c "awk '/^    kids_mode_cleanup_if_disarmed\$/ && !c { c = NR } /^    if kids_mode_armed; then\$/ && !k { k = NR } END { exit !(c && k > c) }' '$RUNTIME'"
 unset -f kids_mode_cleanup_if_disarmed kids_mode_restore_parked_saves log
 # Kids Mode's own cleanup: what an unlock puts back
 backupdir=$TMP/Saves/KidsMode

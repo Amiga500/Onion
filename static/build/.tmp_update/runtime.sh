@@ -517,9 +517,51 @@ launch_kids_mode() {
         fi
     fi
 
+    perf_now
+    kids_started=$perf_cs
     KIDSMODE_HOST=runtime sh "$kids_mode_loop" run
     log "Kids Mode returned ($?)"
     cd $sysdir
+    perf_now
+    kids_mode_check_crash_loop $((perf_cs - kids_started))
+}
+
+# Kids Mode's loop coming back at once while still on (its script damaged on
+# the card, a kidmode.json it cannot read) was started again at once, forever:
+# no launcher on screen, so no PIN gesture and no "Interface failed" brake,
+# and the same at every boot; the only way out was deleting .kidmode from a
+# computer. Three returns in a row within KIDS_QUICK_CS of the start, with
+# nothing asked (no game to run, no shutdown), turn Kids Mode off, as the loop
+# does itself when its launcher fails three times, and say so.
+KIDS_MODE_FLAG=/mnt/SDCARD/.kidmode
+KIDS_CRASH_COUNT=/tmp/kidsmode_quick_exits
+KIDS_CRASH_LIMIT=3
+KIDS_QUICK_CS=300
+
+kids_mode_check_crash_loop() { # how long the loop ran, in 1/100 s
+    if ! kids_mode_armed || [ -f "$sysdir/cmd_to_run.sh" ] ||
+        [ -f "$MAINUI_HANDOFF_DIR/cmd_to_run.sh" ] || [ -f "$MAINUI_HANDOFF_DIR/.offOrder" ] ||
+        [ "${1:-$KIDS_QUICK_CS}" -ge "$KIDS_QUICK_CS" ] 2> /dev/null; then
+        rm -f "$KIDS_CRASH_COUNT"
+        return 0
+    fi
+
+    read_file_to _kc_n "$KIDS_CRASH_COUNT"
+    case "$_kc_n" in '' | *[!0-9]*) _kc_n=0 ;; esac
+    _kc_n=$((_kc_n + 1))
+    if [ $_kc_n -lt "$KIDS_CRASH_LIMIT" ]; then
+        echo "$_kc_n" > "$KIDS_CRASH_COUNT"
+        return 0
+    fi
+    rm -f "$KIDS_CRASH_COUNT"
+
+    log "Kids Mode returned at start $_kc_n times in a row: turned off"
+    rm -f "$KIDS_MODE_FLAG"
+    sync
+    # what it locked (RetroArch, keymap, the parent's saves) back, if its
+    # script still can
+    kids_mode_cleanup_if_disarmed
+    infoPanel --title "KIDS MODE" --message "Kids Mode could not start.\nIt was turned off."
 }
 
 launch_main_ui() {
