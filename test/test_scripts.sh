@@ -9938,6 +9938,7 @@ fi
 check "the width computed from the title and the text, 240 px at least" grep -q "box_w = dialog_boxWidth(title ? title->w : 0, textbox ? textbox->w : 0, pad," "$DIALOG_H"
 check "the minimum" grep -q "(int)(240.0 \* g_scale), box_w, buttons);" "$DIALOG_H"
 check "the inside width follows the box" line_follows "$DIALOG_H" "(int)(240.0 * g_scale), box_w, buttons);" "inner_w = box_w - 2 * pad;"
+check "A's button alone is centred (dialog_buttonAX with _dialog_a_only)" grep -q "dialog_buttonAX(box.x, box_w, pad, bw, gap, _dialog_a_only)" "$DIALOG_H"
 check "the text still fitted to the 500 px box" sh -c 'grep -n "box_w = dialog_boxWidth\|theme_textboxSurfaceFit(message_str" "$1" | head -1 | grep -q theme_textboxSurfaceFit' _ "$DIALOG_H"
 # Kids Mode's "Start over?" drew its title and the item's name over blank
 # lines of a dialog, at places taken from pop-bg.png and the old 450 px

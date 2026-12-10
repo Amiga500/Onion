@@ -64,10 +64,21 @@ TEST(the_progress_dots_fit_in_the_minimum)
     ASSERT_TRUE(64 + dot_w <= MIN_W - 2 * PAD);
 }
 
+// A's button: on the right next to B's, in the middle when alone
+TEST(a_button_alone_is_centred)
+{
+    int bw = (MAX_W - 2 * PAD - 12) / 2;
+    ASSERT_EQ(dialog_buttonAX(70, MAX_W, PAD, bw, 12, false), 70 + PAD + bw + 12);
+    int x = dialog_buttonAX(70, MAX_W, PAD, bw, 12, true);
+    ASSERT_EQ(x - 70, 70 + MAX_W - (x + bw));
+    ASSERT_EQ(x, 70 + (MAX_W - bw) / 2);
+}
+
 int main(void)
 {
     printf("\n=== Dialog box width ===\n\n");
     RUN_TEST(a_short_notice_gets_the_minimum);
+    RUN_TEST(a_button_alone_is_centred);
     RUN_TEST(the_box_follows_the_widest_of_title_and_text);
     RUN_TEST(long_text_keeps_the_old_width);
     RUN_TEST(with_buttons_the_box_is_unchanged);

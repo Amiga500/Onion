@@ -23,4 +23,15 @@ static inline int dialog_boxWidth(int title_w, int text_w, int pad, int min_w,
     return w;
 }
 
+// The left edge of A's button, bw wide: on the right, next to B's, or in
+// the middle of the box when it is alone (a note closed with A: on the
+// right it left an empty half; Rob, as in Open MainUI).
+static inline int dialog_buttonAX(int box_x, int box_w, int pad, int bw,
+                                  int gap, bool a_only)
+{
+    if (a_only)
+        return box_x + (box_w - bw) / 2;
+    return box_x + pad + bw + gap;
+}
+
 #endif // THEME_RENDER_DIALOG_WIDTH_H__
