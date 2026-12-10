@@ -355,6 +355,25 @@ run_scraper() { # script system [rom]
     "$@"
 }
 
+# A batch (all favorites, all consoles) on the progress screen, as
+# run_scraper: through a fifo, not a pipe. In "loop | progressUI", B closed
+# the screen but the loop went on until its next line, and a scraper stuck
+# on a download (Wi-Fi gone) held the menu with no key working; its TERM
+# trap was skipped too. The trap here keeps the loop's shell until its
+# scrapers are stopped (stop_scraper reaches them through it), then it ends
+# before the next game or console.
+run_batch_progress() { # subtitle function
+    _fifo=/tmp/scraper_progress.$$
+    rm -f "$_fifo"
+    mkfifo "$_fifo" || return 0
+    (trap 'exit 143' TERM; "$2" < /dev/null) > "$_fifo" 2>&1 &
+    _spid=$!
+    progressUI -t Scraper -i image -c -s "$1" < "$_fifo"
+    kill -0 "$_spid" 2> /dev/null && stop_scraper "$_spid"
+    wait "$_spid" 2> /dev/null
+    rm -f "$_fifo"
+}
+
 
 # # for debugging
 # echo "CurrentSystem : $CurrentSystem"
@@ -1257,7 +1276,7 @@ Scrape_Favorites ()
     }
     if [ -n "$SCRAPER_NATIVE" ] && [ "$ScrapeInBackground" != "true" ]; then
         [ "$Screenscraper_enabled" = "true" ] && Native_Account_Question
-        Favorites_Loop < /dev/null 2>&1 | progressUI -t Scraper -i image -c -s "Favorites"
+        run_batch_progress Favorites Favorites_Loop
         rm -f "$list"
         close_terminal
     fi
@@ -1355,7 +1374,7 @@ Scrape_All_Consoles ()
     }
     if [ -n "$SCRAPER_NATIVE" ] && [ "$ScrapeInBackground" != "true" ]; then
         [ "$Screenscraper_enabled" = "true" ] && Native_Account_Question
-        Consoles_Loop < /dev/null 2>&1 | progressUI -t Scraper -i image -c -s "All consoles"
+        run_batch_progress "All consoles" Consoles_Loop
         rm -f "$list"
         close_terminal
     fi

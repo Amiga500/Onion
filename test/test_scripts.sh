@@ -10375,6 +10375,46 @@ check "the scraper's TERM trap ran (pending descriptions written)" test -f "$TMP
 check "stopped with B: no next source" test -f "$TMP/closed"
 end
 
+# The same for all favorites and all consoles: they ran as "loop |
+# progressUI", and B left the loop going until its stuck download ended
+# (SIGPIPE at its next line, the TERM trap skipped). Now through a fifo, the
+# scraper stopped with its trap, and no next game started.
+begin scraper_b_stops_a_batch_stuck_download
+SCRAPER_MENU="$ROOT/static/build/.tmp_update/script/scraper/menu.sh"
+mkdir -p "$TMP/bin"
+rm -f "$TMP/flushed" "$TMP/second"
+printf '#!/bin/sh\nread -r _l; read -r _l; exit 2\n' > "$TMP/bin/progressUI"
+{
+    echo '#!/bin/sh'
+    echo "trap 'echo flushed > \"$TMP/flushed\"; exit 1' TERM"
+    echo 'echo "@@item 1 Game"'
+    echo 'api_result=$(sleep 60)'
+} > "$TMP/scraper"
+chmod +x "$TMP/bin/progressUI" "$TMP/scraper"
+start=$(date +%s)
+(
+    for f in child_pids kill_tree stop_scraper run_batch_progress; do
+        eval "$(extract_fn "$SCRAPER_MENU" $f)"
+    done
+    Test_Loop() {
+        echo "@@total 2"
+        "$TMP/scraper"
+        echo second > "$TMP/second"
+    }
+    PATH="$TMP/bin:$PATH"
+    run_batch_progress Favorites Test_Loop
+) > /dev/null 2>&1 &
+rs_pid=$!
+n=0
+while kill -0 $rs_pid 2> /dev/null && [ $n -lt 40 ]; do sleep 0.5; n=$((n + 1)); done
+kill -0 $rs_pid 2> /dev/null && kill -9 $rs_pid 2> /dev/null
+took=$(($(date +%s) - start))
+check "back from the batch in seconds, not when the download ends ($took s)" test $took -le 10
+check "the scraper's TERM trap ran (pending descriptions written)" test -f "$TMP/flushed"
+check "no next game started after B" test ! -f "$TMP/second"
+check "favorites and all consoles both go through it" sh -c 'grep -q "^        run_batch_progress Favorites Favorites_Loop\$" "$1" && grep -q "^        run_batch_progress \"All consoles\" Consoles_Loop\$" "$1" && ! grep -q "_Loop < /dev/null 2>&1 | progressUI" "$1"' _ "$SCRAPER_MENU"
+end
+
 begin scraper_native_menu_on_the_account_question
 # MENU there killed the main shell while the question ran in a subshell
 # ("(onerom=0; Launch_Scraping;)"), which went on to scrape over MainUI.
@@ -10479,7 +10519,7 @@ check "no temporary files left" sh -c '! ls /tmp/ota_7z.log /tmp/ota_7z_rc > /de
 PU="$ROOT/src/progressUI/progressUI.c"
 check "progressUI: the counts only for the scraper (-c) or once one came" grep -qF "static bool counts = false;" "$PU"
 check "without counts: DONE, ELAPSED and TIME LEFT" sh -c 'grep -qF "panel(c, 20, 192, \"DONE\"" "$1" && grep -qF "\"ELAPSED\"" "$1"' _ "$PU"
-check "the scraper's three screens ask for the counts" test "$(grep -c 'progressUI -t Scraper -i image -c ' "$ROOT/static/build/.tmp_update/script/scraper/menu.sh")" -eq 3
+check "the scraper's screens ask for the counts (run_scraper, run_batch_progress)" test "$(grep -c 'progressUI -t Scraper -i image -c ' "$ROOT/static/build/.tmp_update/script/scraper/menu.sh")" -eq 2
 check "no terminal lines in the native download" grep -qF 'if [ -z "$OTA_NATIVE" ]; then' "$OTA"
 end
 
