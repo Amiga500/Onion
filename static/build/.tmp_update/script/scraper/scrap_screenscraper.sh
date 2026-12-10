@@ -813,8 +813,22 @@ rom_files() {
 	! -path '*/Imgs/*' ! -path '*/.*/*' $romfilter"
 }
 
+# 0 while the SD card has room for more: with less than SCRAPER_MIN_FREE_KB
+# free (200 MB) the scraping stops. Each game can bring several pictures, and
+# a full card makes saves and settings written later fail. No answer from
+# df: go on, as before.
+card_has_room() {
+    _free=$(df -k /mnt/SDCARD 2> /dev/null | tail -n 1 | awk '{print $(NF-2)}')
+    case "$_free" in '' | *[!0-9]*) return 0 ;; esac
+    [ "$_free" -ge "${SCRAPER_MIN_FREE_KB:-204800}" ]
+}
+
 for file in $(rom_files | progress_total); do
-	
+
+    if ! card_has_room; then
+        echo "Less than 200 MB free on the SD card: scraping stopped."
+        break
+    fi
     echo "-------------------------------------------------"
 	gameIDSS=""
 	url=""

@@ -12094,6 +12094,31 @@ get_ssSystemID POKE >/dev/null
 check "ScreenScraper: Pokemon Mini is system 211" [ "$ssSystemID" = 211 ]
 end
 
+# A nearly full card: the scraper went on to 0 bytes free (four pictures per
+# game by default), then saves and settings failed. It stops below 200 MB.
+begin scraper_stops_on_a_nearly_full_card
+SS="$ROOT/static/build/.tmp_update/script/scraper/scrap_screenscraper.sh"
+eval "$(extract_fn "$SS" card_has_room)"
+mkdir -p "$TMP/bin"
+cat > "$TMP/bin/df" << 'EOF'
+#!/bin/sh
+echo "Filesystem           1K-blocks      Used Available Use% Mounted on"
+[ -n "$DF_FREE" ] && echo "/dev/mmcblk0p1        62000000  1000000 $DF_FREE  50% /mnt/SDCARD"
+EOF
+chmod +x "$TMP/bin/df"
+has_room() { PATH="$TMP/bin:$PATH" DF_FREE=$1 card_has_room; }
+check "plenty free: goes on" has_room 3000000
+check "exactly 200 MB: goes on" has_room 204800
+has_room 204799 && r=0 || r=1
+check "just below 200 MB: stops" [ "$r" = 1 ]
+has_room 1000 && r=0 || r=1
+check "1 MB free: stops" [ "$r" = 1 ]
+has_room "" && r=0 || r=1
+check "no answer from df: goes on, as before" [ "$r" = 0 ]
+check "the game loop stops on it" sh -c "sed -n '/^for file in \$(rom_files/,/^done/p' '$SS' | grep -q 'if ! card_has_room; then'"
+unset -f has_room card_has_room
+end
+
 # The GameSwitcher over a game that does not answer (RetroArch still loading,
 # or hung): it ran on with no status, under the game, invisible, and A or MENU
 # reaching it closed the game. It now gives the game back and quits.
