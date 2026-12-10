@@ -1,7 +1,7 @@
 # Open MainUI, prebuilt (test builds only)
 
 `MainUI` here is a binary given by robcodedev before its source is on
-GitHub: **Open MainUI 1.2.0 rc11** (the source in `third-party/open-mainui`
+GitHub: **Open MainUI 1.2.0 rc12** (the source in `third-party/open-mainui`
 is 1.1.1). robcodedev, 1/12/2026: "if it works on your device you may use
 it in public test/beta".
 
@@ -70,5 +70,11 @@ rc11 (9/12/2026, md5 8dcf07c9...): a game counter on folders in the game
 lists, counted from the list cache (type 0 rows directly in the folder,
 names starting with "~" left out), and minor fixes. Its strings are
 rc10's plus the count query and a "folder-count-queries" timing counter.
+
+rc12 (10/12/2026, md5 840d9a65...): faster artwork previews when the
+list wraps around, console row picture cache 64 (was 32), preview loading
+failures that could disable A fixed, L/R letter jumps and Game Info
+navigation over an unreadable cache page fixed, and regression tests
+for them. Its strings are the same as rc11's.
 
 Remove this folder to build Open MainUI from source again.
