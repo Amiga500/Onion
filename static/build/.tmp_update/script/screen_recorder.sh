@@ -169,8 +169,11 @@ pulse_display() {
 # imgpop, a prebuilt from upstream, draws at fixed places of a 640x480
 # screen: on a 752x560 panel (Mini v4, Mini Flip) the icon was not seen.
 # Tweaks hides the option there; a .recIndicator set before is ignored.
+# The Flip (model 285) is told by its model: its resolution file can say
+# 640x480, the mode it starts in (Machiavallian, Flip).
 indicator_fits() {
-    [ "$(cat "${screen_resolution_file:-/tmp/screen_resolution}" 2>/dev/null || echo 640x480)" = 640x480 ]
+    [ "$(cat "${device_model_file:-/tmp/deviceModel}" 2>/dev/null)" != 285 ] &&
+        [ "$(cat "${screen_resolution_file:-/tmp/screen_resolution}" 2>/dev/null || echo 640x480)" = 640x480 ]
 }
 
 show_indicator() {

@@ -10834,13 +10834,14 @@ begin recorder_indicator_only_on_640x480
 W="$TMP/recind"; mkdir -p "$W/bin"
 printf '#!/bin/sh\necho "$*" >> "%s/calls"\n' "$W" > "$W/bin/imgpop"
 chmod +x "$W/bin/imgpop"
-run_ind() { # resolution file content (empty: no file)
-    rm -f "$W/calls" "$W/res"
+run_ind() { # resolution file content (empty: no file), model (empty: no file)
+    rm -f "$W/calls" "$W/res" "$W/model"
     [ -n "$1" ] && echo "$1" > "$W/res"
+    [ -n "$2" ] && printf '%s' "$2" > "$W/model"
     (
         eval "$(extract_fn "$REC" indicator_fits)" 2> /dev/null
         eval "$(extract_fn "$REC" show_indicator)"
-        PATH="$W/bin:$PATH" screen_resolution_file="$W/res" rec_icon=icon.png
+        PATH="$W/bin:$PATH" screen_resolution_file="$W/res" device_model_file="$W/model" rec_icon=icon.png
         show_indicator
         wait
     )
@@ -10851,7 +10852,11 @@ run_ind 640x480
 check "640x480: drawn as before" grep -q "^10000 0 icon.png 155 442$" "$W/calls"
 run_ind ""
 check "no resolution file: 640x480, drawn" test -s "$W/calls"
-check "Tweaks offers the option only on a 640-wide panel" sh -c 'grep -B1 -A2 "^        if (DISPLAY_WIDTH == 640)$" "$1" | grep -q list_addItemWithInfoNote && grep -A4 "^        if (DISPLAY_WIDTH == 640)$" "$1" | grep -q "Indicator icon"' _ "$ROOT/src/tweaks/menus.h"
+run_ind 640x480 285
+check "Mini Flip (285) with a 640x480 file: no icon (Machiavallian)" test ! -s "$W/calls"
+run_ind 640x480 354
+check "Mini Plus: drawn" test -s "$W/calls"
+check "Tweaks offers the option only on a 640-wide panel, not on the Flip" sh -c 'grep -A2 "^        if (DISPLAY_WIDTH == 640 && DEVICE_ID != MIYOO285)$" "$1" | grep -q list_addItemWithInfoNote && grep -A4 "^        if (DISPLAY_WIDTH == 640 && DEVICE_ID != MIYOO285)$" "$1" | grep -q "Indicator icon"' _ "$ROOT/src/tweaks/menus.h"
 end
 
 begin recorder_reads_the_framebuffer_geometry

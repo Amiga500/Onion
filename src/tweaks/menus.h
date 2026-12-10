@@ -1114,8 +1114,9 @@ void menu_screen_recorder(void *pt)
                                  "starts and stops. Not in the video.");
         // Its icon is drawn by imgpop at fixed 640x480 places
         // (screen_recorder.sh): on a 752x560 panel (Mini v4, Mini Flip) it
-        // was not seen, so the option is not offered there.
-        if (DISPLAY_WIDTH == 640)
+        // was not seen, so the option is not offered there. The Flip is
+        // told by its model: its resolution file can say 640x480.
+        if (DISPLAY_WIDTH == 640 && DEVICE_ID != MIYOO285)
             list_addItemWithInfoNote(&_menu_screen_recorder,
                                      (ListItem){
                                          .label = "Indicator icon",
