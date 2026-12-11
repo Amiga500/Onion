@@ -12705,6 +12705,77 @@ unset -f sm
 unset -f mkpng pngw
 end
 
+# Silky RedOnion's grid icons (KyleBing's pack) were placed at the size of
+# the Default pack's icons, and some of those were small: the Commodore 64
+# used 55x66 px of its 120x130 canvas, the Atari 2600 83x93, while most
+# reach 114 px wide or 98 tall. Every console icon now reaches one of the
+# two (96 tall at least), on a 120x130 canvas. Read with python3's zlib
+# only (8-bit RGBA PNGs, as the icons are).
+begin grid_icons_fill_the_box
+if command -v python3 > /dev/null 2>&1; then
+    T="$ROOT/static/build/Themes/Silky RedOnion/icons"
+    K="$ROOT/static/build/Icons/RedOnion Consoles by KyleBing"
+    small=$(python3 - "$T" "$K" << 'PYEOF'
+import os, struct, sys, zlib
+
+def content(path):
+    data = open(path, 'rb').read()
+    pos, idat, w, h = 8, b'', 0, 0
+    while pos < len(data):
+        n, kind = struct.unpack('>I4s', data[pos:pos + 8])
+        body = data[pos + 8:pos + 8 + n]
+        if kind == b'IHDR':
+            w, h, depth, ctype, _, _, lace = struct.unpack('>IIBBBBB', body)
+            if depth != 8 or ctype != 6 or lace:
+                return None
+        elif kind == b'IDAT':
+            idat += body
+        pos += 12 + n
+    raw, stride, prev = zlib.decompress(idat), w * 4, bytearray(w * 4)
+    xs, ys = [], []
+    for y in range(h):
+        start = y * (stride + 1)
+        f, line = raw[start], bytearray(raw[start + 1:start + 1 + stride])
+        for i in range(stride):
+            a = line[i - 4] if i >= 4 else 0
+            b = prev[i]
+            c = prev[i - 4] if i >= 4 else 0
+            if f == 1:
+                line[i] = (line[i] + a) & 255
+            elif f == 2:
+                line[i] = (line[i] + b) & 255
+            elif f == 3:
+                line[i] = (line[i] + (a + b) // 2) & 255
+            elif f == 4:
+                pa, pb, pc = abs(b - c), abs(a - c), abs(a + b - 2 * c)
+                line[i] = (line[i] + (a if pa <= pb and pa <= pc else b if pb <= pc else c)) & 255
+        for x in range(w):
+            if line[x * 4 + 3] > 16:
+                xs.append(x)
+                ys.append(y)
+        prev = line
+    if not xs:
+        return w, h, 0, 0
+    return w, h, max(xs) - min(xs) + 1, max(ys) - min(ys) + 1
+
+out = []
+skip = ('allgames.png', 'search.png', 'gametank.png', 'sgfx.png')
+for folder in sys.argv[1:]:
+    for name in sorted(os.listdir(folder)):
+        if not name.endswith('.png') or name in skip:
+            continue
+        r = content(os.path.join(folder, name))
+        if r is None or r[:2] != (120, 130) or (r[2] < 112 and r[3] < 96):
+            out.append(' %s/%s:%s' % (os.path.basename(folder), name, r and '%dx%d' % r[2:]))
+print(''.join(out))
+PYEOF
+)
+    check "every console icon fills the box:$small" test -z "$small"
+else
+    skip "grid icon sizes (no python3)"
+fi
+end
+
 echo ""
 echo "========================================"
 echo "  Tests: $tests | Assertions: $asserts | Failures: $fails | Skipped blocks: $skipped"
