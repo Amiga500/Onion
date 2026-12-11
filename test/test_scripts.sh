@@ -13094,8 +13094,12 @@ fi
 # showed it installed with DraStic alone, and uninstalling it deleted
 # DraStic's launcher and libraries. Kept in Emu/NDS/dsfast/ instead.
 begin dsfast_package_in_its_own_folder
-DSF="$ROOT/static/packages/Emu/Nintendo - DS (DraStic dsfast)"
+DSF="$ROOT/static/packages/Emu/Nintendo - DS (dsfast for DraStic)"
 check "the package is there" test -f "$DSF/Emu/NDS/dsfast/launch.sh"
+# The Package Manager sorts with strcmp: named "(DraStic dsfast)" it came
+# just above "(Drastic)", with almost the same name, and the DraStic row
+# was switched off by mistake. Now it comes after DraStic's, naming it.
+check "the package comes after DraStic's in the list" test "$(cd "$ROOT/static/packages/Emu" && ls -d 'Nintendo - DS ('* | LC_ALL=C sort | tr '\n' '|')" = 'Nintendo - DS (Drastic)|Nintendo - DS (dsfast for DraStic)|'
 check "every file of the package is under Emu/NDS/dsfast" test -z "$(cd "$DSF" && find . -type f ! -path './Emu/NDS/dsfast/*')"
 for f in libs/libdsfast.so libs/libSDL2-2.0.so.0 libs/libasound.so.2 LICENSE-dsfast.txt SOURCE-dsfast.txt; do
     check "dsfast/$f is in the package" test -s "$DSF/Emu/NDS/dsfast/$f"
