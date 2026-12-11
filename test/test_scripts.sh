@@ -13107,6 +13107,22 @@ check "libdsfast is preloaded from dsfast/libs" grep -q 'LD_PRELOAD="$(pwd)/dsfa
 check "no path left to the zip's Emu/NDS/libs/libdsfast.so" test -z "$(grep -n '/libs/libdsfast' "$DSL" | grep -v 'dsfast/libs/libdsfast')"
 end
 
+# With the dsfast package installed (Emu/NDS/dsfast/launch.sh), DraStic's
+# launcher hands the game over to it before doing anything itself, so
+# swappiness, CPU clock and the screen mode are set once, by dsfast's.
+# Without it nothing changes. Run on a copy, with a stub dsfast launcher.
+begin drastic_launch_hands_over_to_dsfast
+NDSL="$ROOT/static/packages/Emu/Nintendo - DS (Drastic)/Emu/NDS/launch.sh"
+mkdir -p "$TMP/NDS/dsfast"
+cp "$NDSL" "$TMP/NDS/launch.sh"
+printf '#!/bin/sh\necho "dsfast:$0:$#:$1"\nexit 7\n' > "$TMP/NDS/dsfast/launch.sh"
+out=$(sh "$TMP/NDS/launch.sh" "/mnt/SDCARD/Roms/NDS/A b.nds" 2> /dev/null)
+rc=$?
+check "dsfast's launcher runs, with the ROM as its one argument" test "$out" = "dsfast:$TMP/NDS/dsfast/launch.sh:1:/mnt/SDCARD/Roms/NDS/A b.nds"
+check "its exit status is the launcher's" test $rc -eq 7
+check "the hand-over comes before DraStic's own setup" test "$(grep -n 'dsfast/launch.sh' "$NDSL" | head -n 1 | cut -d: -f1)" -lt "$(grep -n 'stop_audioserver' "$NDSL" | head -n 1 | cut -d: -f1)"
+end
+
 echo ""
 echo "========================================"
 echo "  Tests: $tests | Assertions: $asserts | Failures: $fails | Skipped blocks: $skipped"
