@@ -1,0 +1,14 @@
+dsfast 1.0-rc1 - faster DraStic for OnionOS / RedOnion
+by cacuracaptors, with ksielick's SDL2 and ALSA layer changes,
+a fork of steward-fu's nds (DraStic SDL2 layer for the Miyoo Mini).
+GNU General Public License version 3: see LICENSE-dsfast.txt.
+DraStic itself is not changed.
+
+Source code of these files (libdsfast.so, libSDL2-2.0.so.0,
+libasound.so.2, launch.sh):
+  https://github.com/cacuracaptors/drastic-onion
+  tag dsfast-1.0-rc1, commit 0231dfe82a9e23c2fbecf9c9c728b04ef8b78356
+
+Taken unchanged from the release zip DraStic-dsfast-Onion-rc1.zip, except
+launch.sh: in RedOnion it lives in Emu/NDS/dsfast, so its folder and the
+paths of its libraries point there (three lines, marked).

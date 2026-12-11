@@ -13087,6 +13087,24 @@ PYEOF
 else
     skip "grid icon sizes (no python3)"
 fi
+# dsfast (Package Manager) shares Emu/NDS with DraStic's package: the Package
+# Manager counts a package installed when one of its files is on the card and
+# removes all of them on uninstall. Its files in Emu/NDS itself (launch.sh,
+# libs/libSDL2-2.0.so.0, libs/libasound.so.2, as the release zip has them)
+# showed it installed with DraStic alone, and uninstalling it deleted
+# DraStic's launcher and libraries. Kept in Emu/NDS/dsfast/ instead.
+begin dsfast_package_in_its_own_folder
+DSF="$ROOT/static/packages/Emu/Nintendo - DS (DraStic dsfast)"
+check "the package is there" test -f "$DSF/Emu/NDS/dsfast/launch.sh"
+check "every file of the package is under Emu/NDS/dsfast" test -z "$(cd "$DSF" && find . -type f ! -path './Emu/NDS/dsfast/*')"
+for f in libs/libdsfast.so libs/libSDL2-2.0.so.0 libs/libasound.so.2 LICENSE-dsfast.txt SOURCE-dsfast.txt; do
+    check "dsfast/$f is in the package" test -s "$DSF/Emu/NDS/dsfast/$f"
+done
+DSL="$DSF/Emu/NDS/dsfast/launch.sh"
+check "DraStic still runs from Emu/NDS (the folder above dsfast)" has_line "$DSL" 'mydir=$(dirname "$(dirname "$0")")'
+check "dsfast's libraries come before DraStic's" has_line "$DSL" 'export LD_LIBRARY_PATH=$mydir/dsfast/libs:$mydir/libs:$LD_LIBRARY_PATH'
+check "libdsfast is preloaded from dsfast/libs" grep -q 'LD_PRELOAD="$(pwd)/dsfast/libs/libdsfast.so' "$DSL"
+check "no path left to the zip's Emu/NDS/libs/libdsfast.so" test -z "$(grep -n '/libs/libdsfast' "$DSL" | grep -v 'dsfast/libs/libdsfast')"
 end
 
 echo ""
