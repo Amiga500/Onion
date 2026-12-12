@@ -1447,7 +1447,7 @@ if command -v jq > /dev/null; then
     # 4.5.1-b1 for the testers, then the beta channel: offered over the 4.5.0
     # stable there, not on the stable channel, and the 4.5.1 stable offered
     # to it later. Also as a build made by hand (no commit hash).
-    check "the Makefile's version is 4.6.0-b3" test "$(sed -n 's/^VERSION_BASE=//p' "$ROOT/Makefile")" = 4.6.0-b3
+    check "the Makefile's version is 4.6.0" test "$(sed -n 's/^VERSION_BASE=//p' "$ROOT/Makefile")" = 4.6.0
     check "4.5.1 is newer than 4.5.0" test "$(get_version 4.5.1)" -gt "$(get_version 4.5.0)"
     installUI() { echo "4.5.0-20261106-3d9f2add"; }
     channel=beta
@@ -1592,6 +1592,36 @@ if command -v jq > /dev/null; then
     channel=stable
     get_release_info > /dev/null
     check "stable channel on 4.5.0: up to date" test "$?" -eq 1
+    installUI() { echo "4.4.0-beta-20260926-aaaaaaaa"; }
+    end
+
+    begin ota_4_6_0_stable_after_the_b9
+    # The 4.6.0 stable, published on Amiga500/Onion and on the testers'
+    # repository: offered to the 4.5.0 stable, to the b9 on the beta channel
+    # and to the testers on the b9; not offered again once installed.
+    channel=stable
+    installUI() { echo "4.5.0-20261106-3d9f2add"; }
+    ota_asset 4.6.0-20261213-1a2b3c4d false > "$TMP/latest.json"
+    get_release_info > /dev/null
+    check "stable channel on 4.5.0: the 4.6.0 stable offered" test "$?" -eq 0 -a "$Release_FullVersion" = 4.6.0-20261213-1a2b3c4d
+    channel=beta
+    installUI() { echo "4.6.0-b9-20261210-4ba4682d"; }
+    printf '[%s,%s]' "$(ota_asset 4.6.0-20261213-1a2b3c4d false)" "$(ota_asset 4.6.0-b9-20261210-4ba4682d true)" > "$TMP/list.json"
+    get_release_info > /dev/null
+    check "beta channel on 4.6.0-b9: the 4.6.0 stable offered" test "$?" -eq 0 -a "$Release_FullVersion" = 4.6.0-20261213-1a2b3c4d
+    channel=testers
+    printf '[%s,%s]' "$(ota_asset 4.6.0-20261213-1a2b3c4d false)" "$(ota_asset 4.6.0-b9-20261210-4ba4682d true)" > "$TMP/testers.json"
+    get_release_info > /dev/null
+    check "testers channel on 4.6.0-b9: the 4.6.0 stable offered" test "$?" -eq 0 -a "$Release_FullVersion" = 4.6.0-20261213-1a2b3c4d
+    installUI() { echo "4.6.0-20261213-1a2b3c4d"; }
+    get_release_info > /dev/null
+    check "testers channel on 4.6.0: itself not offered" test "$?" -eq 1
+    channel=beta
+    get_release_info > /dev/null
+    check "beta channel on 4.6.0: itself not offered" test "$?" -eq 1
+    channel=stable
+    get_release_info > /dev/null
+    check "stable channel on 4.6.0: up to date" test "$?" -eq 1
     installUI() { echo "4.4.0-beta-20260926-aaaaaaaa"; }
     end
 
