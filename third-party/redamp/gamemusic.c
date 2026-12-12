@@ -29,6 +29,8 @@
 #include "core.h"
 #include "audio.h"
 #include "playlist.h"
+#include "decode.h"
+#include "radio.h"
 #include "stayawake.h"
 
 // ---------------------------------------------------------------- files
@@ -385,6 +387,9 @@ static int my_pid;
 static void on_term(int s) { (void)s; svc_quit = 1; svc_signal = 1; }
 static void on_continue(int s) { (void)s; svc_resumed=svc_input_resumed=1; }
 
+static double service_now(void){
+    struct timespec t;clock_gettime(CLOCK_MONOTONIC,&t);return t.tv_sec+t.tv_nsec/1e9;
+}
 static uint32_t now_ms(void)
 {
     struct timespec t;
@@ -534,9 +539,11 @@ static void *input_thread(void *arg)
 
 static void save_place(void)
 {
-    if (current >= 0) { S.cur_index = current; S.cur_pos_ms = audio_pos_ms(); }
+    if (current >= 0) { S.cur_index = current; S.cur_pos_ms = audio_state()!=A_STOPPED ? audio_pos_ms() : 0; }
     settings_save();
 }
+
+static int service_track_allowed(const char *p){return p&&!radio_is_url(p)&&!dec_ffmpeg_source(p);}
 
 int service_main(void)
 {
@@ -587,7 +594,8 @@ int service_main(void)
     pl_init();
     path_join(p, sizeof p, data_dir, "playlist.m3u");
     pl_load_m3u(p);
-    if (S.cur_index < 0 || S.cur_index >= pl_count()) {
+    core_set_track_filter(service_track_allowed);
+    if (S.cur_index < 0 || S.cur_index >= pl_count() || !service_track_allowed(pl_path(S.cur_index))) {
         say("nothing to play%s", ""); pid_path(p, sizeof p); unlink(p); pl_quit(); return 0;
     }
 
@@ -639,8 +647,9 @@ int service_main(void)
         pthread_mutex_lock(&act);
         if (audio_take_finished()) {
             errors = 0;
-            if (!core_track_finished()) { say("end of the playlist%s", ""); svc_quit = 1; }
-            else say("next: %s", pl_path(current));
+            int r=core_finish_at(service_now()+(S.track_pause_ms?audio_tail_ms()/1000.0:0));
+            if(!r){say("end of the playlist%s", "");svc_quit=1;}
+            else if(r==1)say("next: %s",pl_path(current));
             save_place();
         }
         if (audio_take_error()) {
@@ -649,9 +658,14 @@ int service_main(void)
             else { int k = core_next_index(1); if (k >= 0) core_play_index(k, 0, 0); else svc_quit = 1; }
             save_place();
         }
+        if(core_gap_due()){
+            int r=core_gap_poll(service_now());
+            if(r>0){say("next: %s",pl_path(current));save_place();}
+            else if(r<0)svc_quit=1;
+        }
         uint32_t t = now_ms();
         if(svc_resumed){svc_resumed=0;say("resumed from standby%s", "");}
-        stayawake_update(audio_state() == A_PLAYING,S.play_standby);
+        stayawake_update(audio_state() == A_PLAYING||core_gap_due()!=0,S.play_standby);
         if (t - last_save > 60000) { save_place(); last_save = t; }
         pthread_mutex_unlock(&act);
         if (t - last_stats > 60000) {

@@ -1,6 +1,7 @@
 /* Main-thread saved M3U collections, independent of the live playback queue. */
 #include "collections.h"
 #include "utf8_text.h"
+#include "path_identity.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -16,14 +17,15 @@ void col_clear(collection *c){
     free(c->items);memset(c,0,sizeof *c);
 }
 int col_find(const collection *c,const char *path){
-    if(path)for(int i=0;i<c->count;i++)if(!strcmp(c->items[i].path,path))return i;
+    if(path)for(int i=0;i<c->count;i++)if(path_equal(c->items[i].path,path))return i;
     return -1;
 }
 int col_add(collection *c,const char *path,const char *title){
     if(!path||!path[0]||strlen(path)>2046||strpbrk(path,"\r\n")||c->count>=COL_MAX)return 0;
     if(c->count==c->cap){int cap=c->cap?c->cap*2:32;if(cap>COL_MAX)cap=COL_MAX;
         col_track *p=realloc(c->items,cap*sizeof *p);if(!p)return 0;c->items=p;c->cap=cap;}
-    char *p=strdup(path),*t=strdup(title?title:"");
+    char norm[2048];if(!path_normalize(path,norm,sizeof norm))return 0;
+    char *p=strdup(norm),*t=strdup(title?title:"");
     if(!p||!t){free(p);free(t);return 0;}
     t[strcspn(t,"\r\n")]=0;c->items[c->count++]=(col_track){p,t};return 1;
 }
@@ -34,8 +36,9 @@ void col_remove(collection *c,int row){
 }
 int col_read(collection *c,const char *file){
     FILE *f=fopen(file,"r");if(!f)return 0;
-    collection next={0};char line[4096],title[512]="";int ok=1;
+    collection next={0};char line[4096],title[512]="";int ok=1,first=1;
     while(fgets(line,sizeof line,f)){
+        strip_playlist_bom(line,&first);
         if(!strchr(line,'\n')&&!feof(f)){ok=0;break;}
         line[strcspn(line,"\r\n")]=0;
         if(!strncmp(line,"#EXTINF:",8)){char *p=strchr(line,',');snprintf(title,sizeof title,"%.511s",p?p+1:"");continue;}

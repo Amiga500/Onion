@@ -34,6 +34,7 @@ int pl_move(int from,int to);
 
 int pl_save_m3u(const char *path);
 int pl_load_m3u(const char *path);
+int pl_import_m3u(const char *path,int replace);
 
 // sorting helper for directory listings
 int name_cmp(const char *a, const char *b);

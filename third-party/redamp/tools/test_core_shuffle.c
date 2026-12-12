@@ -10,6 +10,7 @@ int pl_count(void) { return n; }
 const char *pl_path(int i) { return i >= 0 && i < n ? "track.wav" : NULL; }
 void audio_play_file(const char *p, int ms, int paused)
 { assert(p && ms == 0 && !paused); starts++; }
+void audio_play_transition(const char *p,int ms,int paused){audio_play_file(p,ms,paused);}
 int audio_pos_ms(void) { return 6000; } /* Former restart threshold. */
 
 static void select_track(int i, int shuffle, int repeat)

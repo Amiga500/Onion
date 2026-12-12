@@ -275,7 +275,7 @@ static int artist_matches(const char *a,const char *b)
 }
 static int image_ok(const unsigned char *data,size_t n)
 {
-    if(n<32||n>MAX_DOWNLOAD)return 0;
+    if(n<16||n>MAX_DOWNLOAD)return 0;
     int x=0,y=0,c=0;
     if(!stbi_info_from_memory(data,(int)n,&x,&y,&c)||x<1||y<1||x>1024||y>1024||
        (size_t)x*y>1024u*1024u)return 0;
@@ -283,7 +283,8 @@ static int image_ok(const unsigned char *data,size_t n)
     if(!pixels)return 0;
     stbi_image_free(pixels);return 1;
 }
-static int write_atomic(const char *path,const unsigned char *data,size_t n)
+static int usable_image_file(const char *path);
+static int write_atomic(const char *path,const unsigned char *data,size_t n,int cache_owned)
 {
     char tmp[1400];if(snprintf(tmp,sizeof tmp,"%s.tmp.XXXXXX",path)>=(int)sizeof tmp)return 0;
     int fd=mkstemp(tmp);if(fd<0)return 0;
@@ -296,7 +297,12 @@ static int write_atomic(const char *path,const unsigned char *data,size_t n)
     if(close(fd))ok=0;
     /* FAT32 SD cards do not support hard links; same-directory rename is atomic.
      * Recheck the destination so a newly added user image is not overwritten. */
-    if(ok&&access(path,F_OK)!=0&&errno==ENOENT&&rename(tmp,path)==0)return 1;
+    struct stat st;
+    int missing=lstat(path,&st)!=0&&errno==ENOENT;
+    int replace=0;
+    if(!missing&&cache_owned&&lstat(path,&st)==0&&S_ISREG(st.st_mode))
+        replace=!usable_image_file(path);
+    if(ok&&(missing||replace)&&rename(tmp,path)==0)return 1;
     unlink(tmp);return 0;
 }
 /* Load the negative cache once per worker run. A sorted array keeps lookups
@@ -371,15 +377,22 @@ static void mark_missing(const job *j)
     FILE *f=fopen(m,"a");if(!f)return;
     fprintf(f,"%s %llu\n",e.hash,(unsigned long long)e.when);fclose(f);
 }
+static int usable_image_file(const char *path){
+    struct stat st;if(stat(path,&st)||!S_ISREG(st.st_mode)||st.st_size<16||st.st_size>MAX_DOWNLOAD)return 0;
+    FILE *f=fopen(path,"rb");if(!f)return 0;
+    size_t n=(size_t)st.st_size;unsigned char *data=malloc(n);
+    int ok=data&&fread(data,1,n,f)==n&&image_ok(data,n);
+    free(data);fclose(f);return ok;
+}
 static int exists(const job *j)
 {
     static const char *names[]={"cover.jpg","cover.jpeg","cover.png","folder.jpg", "folder.png",
                                 "front.jpg","front.png",NULL};
-    char full[1400];struct stat st;
+    char full[1400];
     for(int i=0;j->folder_safe&&names[i];i++)if(cover_folder_image(j->path,names[i],full,sizeof full)&&
-           !stat(full,&st)&&S_ISREG(st.st_mode))return 1;
-    if(cover_cache_path(j->artist,j->album,data_path,full,sizeof full)&&!stat(full,&st)&&S_ISREG(st.st_mode))return 1;
-    if(cover_album_folder_image(j->path,j->artist,j->album,full,sizeof full)&&!stat(full,&st)&&S_ISREG(st.st_mode))return 1;
+           usable_image_file(full))return 1;
+    if(cover_cache_path(j->artist,j->album,data_path,full,sizeof full)&&usable_image_file(full))return 1;
+    if(cover_album_folder_image(j->path,j->artist,j->album,full,sizeof full)&&usable_image_file(full))return 1;
     return album_art_embedded_exists(j->path);
 }
 static void clean_queue(void)
@@ -424,7 +437,8 @@ static void *worker(void *unused)
     (void)unused;
 #ifndef M2D_HOST
     /* Linux nice is per-thread; keep foreground audio/UI ahead of background work. */
-    (void)nice(5);
+    errno=0;
+    if(nice(5)==-1&&errno)fprintf(stderr,"[covers] could not lower worker priority: %s\n",strerror(errno));
 #endif
     cover_result res={.total=n_jobs};
     int prepared=0;
@@ -501,12 +515,12 @@ static void *worker(void *unused)
         else {
             char dest[1400];
             int valid=cover_cache_path(j->artist,j->album,data_path,dest,sizeof dest);
-            if(valid&&write_atomic(dest,img.bytes,img.n)) {
+            if(valid&&write_atomic(dest,img.bytes,img.n,1)) {
                 fprintf(stderr,"[covers] saved %s\n",dest);res.saved++;
                 if(save_folder){
                     char local[1400];
                     if(cover_album_folder_image(j->path,j->artist,j->album,local,sizeof local)&&
-                       access(local,F_OK)!=0&&!write_atomic(local,img.bytes,img.n)){
+                       access(local,F_OK)!=0&&!write_atomic(local,img.bytes,img.n,0)){
                         fprintf(stderr,"[covers] cannot save folder copy: %s\n",local);
                         res.failed++;res.status=COVER_STORAGE;
                     }

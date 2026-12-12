@@ -12,4 +12,5 @@ int64_t ffbridge_seek(void *,int64_t);
 void ffbridge_title(void *,char *,size_t);
 void ffbridge_close(void *);
 int ffbridge_metadata(const char *,track_meta *);
+int ffbridge_metadata_v2(const char *,track_meta *);
 #endif

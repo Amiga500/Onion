@@ -10,20 +10,27 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
-struct decoder { int pos,len,rate,reads,stall; float sign; };
-static atomic_int entered,release_read;
-int radio_is_url(const char *p){(void)p;return 0;}
+struct decoder { int pos,len,rate,reads,stall,seek_stall; float sign; };
+static atomic_int entered,release_read,open_count;
+int radio_is_url(const char *p){return p&&!strncmp(p,"http://",7);}
+void dec_prefetch_request(const char *p,int r,int (*g)(void)){(void)p;(void)r;(void)g;}
+void dec_prefetch_shutdown(void){}
+int dec_has_cache(const decoder *d){(void)d;return 0;}
+void dec_close_transition(decoder *d){dec_close(d);}
+decoder *dec_open_transition(const char *p,dec_info *i){return dec_open(p,i);}
 void dec_cancel_pending(void){atomic_store(&release_read,1);}
 void dec_error_message(char *out,int cap){snprintf(out,cap,"mock error");}
 void dec_radio_title(decoder *d,char *out,int cap){(void)d;if(cap)out[0]=0;}
 void dec_close(decoder *d){free(d);}
-int64_t dec_seek(decoder *d,int64_t f){if(f<0||f>d->len)return -1;d->pos=(int)f;return f;}
+int64_t dec_seek(decoder *d,int64_t f){if(d->seek_stall){atomic_store(&entered,1);while(!atomic_load(&release_read))usleep(1000);}if(f<0||f>d->len)return -1;d->pos=(int)f;return f;}
 decoder *dec_open(const char *path,dec_info *info)
 {
     decoder *d=calloc(1,sizeof *d);assert(d);
     d->rate=strstr(path,"high")?384000:48000;
     d->len=strstr(path,"long")?96000:48000+123;
     d->sign=strstr(path,"negative")?-.25f:strstr(path,"clip")?1.5f:.25f;
+    atomic_fetch_add(&open_count,1);
+    d->seek_stall=strstr(path,"slowseek")!=NULL;
     d->stall=strstr(path,"stall")!=NULL;
     if(d->stall){atomic_store(&entered,0);atomic_store(&release_read,0);}
     *info=(dec_info){d->rate,2,128,d->len};return d;
@@ -79,6 +86,23 @@ int main(int argc,char **argv)
         usleep(70000);assert(audio_pos_ms()>before); /* output proceeds during decoder stall */
         atomic_store(&release_read,1);finish();audio_quit();
         assert(read_wav(path,samples,100000)==48123);
+    }else if(!strcmp(argv[1],"pressure")){
+        unsigned long long before=audio_watch_pressure(1);
+        audio_play_file("stall",0,0);
+        for(int i=0;i<3000&&!atomic_load(&entered);i++)usleep(1000);
+        assert(atomic_load(&entered));
+        for(int i=0;i<3000&&audio_pressure_count()-before<2;i++)usleep(1000);
+        assert(audio_pressure_count()-before>=2);
+        atomic_store(&release_read,1);finish();audio_quit();
+        assert(read_wav(path,samples,100000)==48123);
+    }else if(!strcmp(argv[1],"wave")){
+        float a[128],b[128];audio_set_wave_enabled(0);
+        audio_play_file("long",0,0);at_least(200);audio_get_wave(a,128);
+        for(int i=0;i<128;i++)assert(a[i]==0);
+        audio_set_wave_enabled(1);at_least(500);audio_get_wave(a,128);
+        for(int i=0;i<128;i++)assert(a[i]==.25f);
+        audio_set_wave_enabled(0);at_least(1300);audio_get_wave(b,128);
+        assert(!memcmp(a,b,sizeof a));finish();audio_quit();
     }else if(!strcmp(argv[1],"seek")){
         audio_play_file("long",0,0);at_least(100);audio_set_paused(1);usleep(90000);
         int paused=audio_pos_ms();usleep(80000);assert(audio_pos_ms()==paused);
@@ -95,6 +119,26 @@ int main(int argc,char **argv)
         audio_play_file("negative",0,0);finish();assert(!audio_take_error());audio_quit();
         int n=read_wav(path,samples,100000);assert(n>48123&&n<60000);
         for(int i=n-48123;i<n;i++)assert(samples[2*i]==-8192&&samples[2*i+1]==-8192);
+    }else if(!strcmp(argv[1],"slowseek")){
+        audio_play_file("long-slowseek",0,0);at_least(100);
+        atomic_store(&release_read,0);audio_seek(1000);
+        for(int i=0;i<3000&&!atomic_load(&entered);i++)usleep(1000);
+        assert(atomic_load(&entered));
+        /* These calls would deadlock under the previous shared mutex. */
+        assert(audio_pos_ms()==1000);audio_set_paused(1);assert(audio_state()==A_PAUSED);
+        audio_play_file("negative",0,0);finish();audio_quit();
+        int n=read_wav(path,samples,100000);assert(n>=48123&&n<60000);
+        for(int i=n-48123;i<n;i++)assert(samples[2*i]==-8192&&samples[2*i+1]==-8192);
+    }else if(!strcmp(argv[1],"live-end")){
+        audio_play_file("http://finite",0,0);at_least(100);
+        int err=0;for(int i=0;i<4000&&!err;i++){assert(!audio_take_finished());err=audio_take_error();usleep(1000);}
+        assert(err&&audio_state()==A_STOPPED&&!audio_take_finished()&&!audio_take_error());audio_quit();
+    }else if(!strcmp(argv[1],"paused-live")){
+        audio_play_file("http://long",0,0);at_least(100);assert(atomic_load(&open_count)==1);
+        audio_set_paused(1);audio_play_file("http://long",0,1);usleep(250000);
+        assert(audio_state()==A_PAUSED&&atomic_load(&open_count)==1);
+        audio_set_paused(0);for(int i=0;i<1000&&atomic_load(&open_count)<2;i++)usleep(1000);
+        assert(atomic_load(&open_count)==2);audio_stop();audio_quit();
     }else if(!strcmp(argv[1],"clip")){
         audio_play_file("clip",0,0);finish();audio_quit();
         int n=read_wav(path,samples,100000);assert(n==48123);

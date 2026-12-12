@@ -18,6 +18,29 @@ ${CC:-gcc} -O2 -g -I. -Ithird_party tools/test_decode.c \
 "$B/test_decode" "$B/test.opus" > "$B/opus-decode.txt"
 grep -q 'RedAmp - Opus Unit Test' "$B/opus-decode.txt"
 grep -q 'full decode frames 110400' "$B/opus-decode.txt"
+python3 - "$B" <<'LARGE_TAGS'
+from pathlib import Path
+import base64,struct,sys,io
+from PIL import Image
+b=Path(sys.argv[1]);img=Image.effect_noise((600,600),80).convert('RGB');out=io.BytesIO();img.save(out,format='JPEG',quality=98)
+raw=out.getvalue();mime=b'image/jpeg';picture=struct.pack('>II',3,len(mime))+mime+struct.pack('>IIIIII',0,600,600,24,0,len(raw))+raw
+pic=base64.b64encode(picture).decode();assert len(pic)>262144
+(b/'large-tags.ffmeta').write_text(';FFMETADATA1\nMETADATA_BLOCK_PICTURE='+pic+'\ntitle=Large Opus Tags\nartist=RedAmp\nalbum=Testing\ndiscnumber=2\n')
+LARGE_TAGS
+ffmpeg -nostdin -loglevel error -i "$B/test.opus" -i "$B/large-tags.ffmeta" -map 0:a -map_metadata:s:a:0 1:g -c:a copy -y "$B/large-tags.opus"
+"$B/test_decode" "$B/large-tags.opus" > "$B/large-tags.txt"
+grep -q 'RedAmp - Large Opus Tags' "$B/large-tags.txt"
+grep -q 'full decode frames 110400' "$B/large-tags.txt"
+# Compare streaming and RAM-backed native decoding, including seeking.
+ffmpeg -nostdin -loglevel error -f lavfi -i 'sine=frequency=550:duration=2.3' \
+    -c:a flac -y "$B/test.flac"
+ffmpeg -nostdin -loglevel error -f lavfi -i 'sine=frequency=550:duration=2.3' \
+    -c:a pcm_s16le -y "$B/test.wav"
+cp "$B/test.wav" "$B/large.wav"
+truncate -s 17M "$B/large.wav"
+${CC:-gcc} -O2 -g -DM2D_HOST -I. -Ithird_party tools/test_ram_cache.c \
+    decode.c meta.c opus_ogg.c radio.c ffaudio.c netclock.c -o "$B/test_ram_cache" -lm -ldl -lpthread -lcurl -lz
+"$B/test_ram_cache" "$B/test.mp3" "$B/test.flac" "$B/test.wav" "$B/test.ogg" "$B/test.opus" "$B/large-tags.opus" "$B/large.wav"
 ${CC:-gcc} -O0 -g \
     -I. -Ithird_party tools/test_radio.c decode.c meta.c opus_ogg.c radio.c ffaudio.c netclock.c -DM2D_HOST \
     -o "$B/test_radio" -lm -ldl -lpthread -lcurl -lz

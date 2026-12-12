@@ -3,6 +3,11 @@
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
+#include <sys/stat.h>
+#include <fcntl.h>
+#include <unistd.h>
+#include <errno.h>
+#include <pthread.h>
 
 #define DR_MP3_IMPLEMENTATION
 #include "dr_mp3.h"
@@ -27,6 +32,9 @@ struct decoder {
     int src_ch;          // channels in the file
     int out_ch;          // 1 or 2
     char *path;
+    unsigned char *cached;
+    size_t cached_size;
+    struct stat cached_stat;
     drmp3 mp3;
     drmp3_seek_point *seek_points;
     drflac *flac;
@@ -197,7 +205,181 @@ static int read_vorbis_radio(decoder *d,float *out,int frames)
 }
 
 
-decoder *dec_open(const char *path, dec_info *info)
+/* Cache encoded bytes, not PCM. Leave at least 32 MiB available (including
+ * room for the kernel's own page cache). Fail closed on unknown memory. */
+#define CACHE_LIMIT (16u*1024u*1024u)
+static int cache_enabled;
+static unsigned cache_epoch, cache_hits, cache_fallbacks;
+static unsigned cache_kib, prefetch_hits, prefetch_misses, prefetch_loaded;
+void dec_set_ram_cache(int enabled){
+    __atomic_store_n(&cache_enabled,!!enabled,__ATOMIC_RELAXED);
+    if(!enabled)dec_prefetch_request(NULL,0,NULL);
+}
+#ifdef M2D_HOST
+size_t dec_cached_size(const decoder *d){return d?d->cached_size:0;}
+#endif
+void dec_cache_log(void){
+    fprintf(stderr,"[cache] hits=%u fallbacks=%u loaded_kib=%u prefetch_hits=%u transition_fallbacks=%u prefetch_loads=%u\n",
+        __atomic_load_n(&cache_hits,__ATOMIC_RELAXED),__atomic_load_n(&cache_fallbacks,__ATOMIC_RELAXED),
+        __atomic_load_n(&cache_kib,__ATOMIC_RELAXED),
+        __atomic_load_n(&prefetch_hits,__ATOMIC_RELAXED),__atomic_load_n(&prefetch_misses,__ATOMIC_RELAXED),
+        __atomic_load_n(&prefetch_loaded,__ATOMIC_RELAXED));
+}
+static unsigned long available_kib(void){
+    const char *path="/proc/meminfo";
+#ifdef M2D_HOST
+    const char *test=getenv("MA_CACHE_TEST_MEMINFO");if(test&&*test)path=test;
+#endif
+    FILE *f=fopen(path,"r");if(!f)return 0;
+    char line[128];unsigned long avail=0,free_kib=0;
+    while(fgets(line,sizeof line,f)){
+        if(sscanf(line,"MemAvailable: %lu kB",&avail)==1)break;
+        if(sscanf(line,"MemFree: %lu kB",&free_kib)==1)continue;
+    }
+    fclose(f);return avail?avail:free_kib;
+}
+/* One speculative encoded file, never a second decoder. The worker does no
+ * UI work, and never holds its lock while reading storage or checking audio. */
+typedef struct { unsigned char *data; size_t size; struct stat st; } cache_blob;
+static pthread_mutex_t pf_lock=PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t pf_cv=PTHREAD_COND_INITIALIZER;
+static pthread_t pf_thread;
+static int pf_started,pf_quit,pf_reuse;
+static unsigned pf_epoch;
+static char *pf_path;
+static cache_blob pf_ready;
+static int (*pf_guard)(void);
+static void blob_free(cache_blob *b){free(b->data);memset(b,0,sizeof *b);}
+static int same_file(const struct stat *a,const struct stat *b){
+    return a->st_dev==b->st_dev&&a->st_ino==b->st_ino&&a->st_size==b->st_size&&
+        a->st_mtim.tv_sec==b->st_mtim.tv_sec&&a->st_mtim.tv_nsec==b->st_mtim.tv_nsec&&
+        a->st_ctim.tv_sec==b->st_ctim.tv_sec&&a->st_ctim.tv_nsec==b->st_ctim.tv_nsec;
+}
+static int cacheable(const char *path){
+    int fmt=path?format_of(path):-1;
+    return fmt>=0&&fmt!=F_RADIO&&fmt!=F_FFMPEG;
+}
+static int blob_load(cache_blob *b,const char *path,unsigned *epoch,unsigned expected,int (*guard)(void)){
+    int fd=-1;struct stat st,after;size_t done=0;
+    if(!__atomic_load_n(&cache_enabled,__ATOMIC_RELAXED))return 0;
+    if(guard&&!guard())return 0;
+    fd=open(path,O_RDONLY|O_NONBLOCK|O_CLOEXEC);
+    if(fd<0)goto fail;
+    if(fstat(fd,&st)||!S_ISREG(st.st_mode)||st.st_size<=0||st.st_size>CACHE_LIMIT)goto fail;
+    size_t n=(size_t)st.st_size;
+    if(available_kib()<32768+2*((n+1023)/1024))goto fail;
+    b->data=malloc(n);if(!b->data)goto fail;
+    while(done<n){
+        if(expected!=__atomic_load_n(epoch,__ATOMIC_RELAXED)||
+           !__atomic_load_n(&cache_enabled,__ATOMIC_RELAXED)||(guard&&!guard()))goto fail;
+        size_t chunk=n-done;if(chunk>65536)chunk=65536;
+        ssize_t got=read(fd,b->data+done,chunk);
+        if(got<0&&errno==EINTR)continue;
+        if(got<=0)goto fail;
+        done+=(size_t)got;
+    }
+    if(fstat(fd,&after)||!same_file(&st,&after)||expected!=__atomic_load_n(epoch,__ATOMIC_RELAXED))goto fail;
+    close(fd);b->size=n;b->st=st;
+    __atomic_add_fetch(&cache_kib,(unsigned)((n+1023)/1024),__ATOMIC_RELAXED);
+    return 1;
+fail:
+    if(fd>=0)close(fd);
+    blob_free(b);return 0;
+}
+static void *prefetch_worker(void *arg){
+    (void)arg;
+    errno=0;
+    if(nice(10)==-1&&errno)fprintf(stderr,"[decode] could not lower worker priority: %s\n",strerror(errno));
+    unsigned seen=0;
+    pthread_mutex_lock(&pf_lock);
+    for(;;){
+        unsigned epoch=__atomic_load_n(&pf_epoch,__ATOMIC_RELAXED);
+        if(pf_quit)break;
+        if(epoch==seen){pthread_cond_wait(&pf_cv,&pf_lock);continue;}
+        seen=epoch;
+        char *path=pf_path&&!pf_reuse?strdup(pf_path):NULL;
+        int (*guard)(void)=pf_guard;
+        pthread_mutex_unlock(&pf_lock);
+        cache_blob b={0};
+        if(path&&blob_load(&b,path,&pf_epoch,epoch,guard)){
+            pthread_mutex_lock(&pf_lock);
+            if(!pf_quit&&epoch==__atomic_load_n(&pf_epoch,__ATOMIC_RELAXED)){
+                pf_ready=b;memset(&b,0,sizeof b);
+                __atomic_add_fetch(&prefetch_loaded,1,__ATOMIC_RELAXED);
+            }
+            pthread_mutex_unlock(&pf_lock);
+        }
+        blob_free(&b);free(path);
+        pthread_mutex_lock(&pf_lock);
+    }
+    pthread_mutex_unlock(&pf_lock);return NULL;
+}
+static void prefetch_clear_locked(void){
+    free(pf_path);pf_path=NULL;blob_free(&pf_ready);pf_reuse=0;pf_guard=NULL;
+    __atomic_add_fetch(&pf_epoch,1,__ATOMIC_RELAXED);pthread_cond_signal(&pf_cv);
+}
+void dec_prefetch_request(const char *path,int reuse,int (*guard)(void)){
+    if(!__atomic_load_n(&cache_enabled,__ATOMIC_RELAXED)||!cacheable(path))path=NULL;
+    int safe=!path||reuse||!guard||guard();
+    pthread_mutex_lock(&pf_lock);
+    if((!path&&!pf_path)||(path&&pf_path&&reuse==pf_reuse&&!strcmp(path,pf_path))){
+        pthread_mutex_unlock(&pf_lock);return;
+    }
+    prefetch_clear_locked();
+    if(path&&safe&&!pf_quit){
+        pf_path=strdup(path);pf_reuse=reuse;pf_guard=guard;
+        if(pf_path&&!reuse&&!pf_started){
+            pf_started=pthread_create(&pf_thread,NULL,prefetch_worker,NULL)==0;
+            if(!pf_started)prefetch_clear_locked();
+        }
+        pthread_cond_signal(&pf_cv);
+    }
+    pthread_mutex_unlock(&pf_lock);
+}
+void dec_prefetch_pause(const char *path,int reuse){
+    pthread_mutex_lock(&pf_lock);
+    int keep=__atomic_load_n(&cache_enabled,__ATOMIC_RELAXED)&&path&&pf_path&&
+        reuse==pf_reuse&&!strcmp(path,pf_path)&&(pf_ready.data||pf_reuse);
+    /* Invalidate the worker's epoch before it can publish an unfinished read.
+     * Clearing the request also allows a fresh attempt on resume. */
+    if(!keep&&pf_path)prefetch_clear_locked();
+    pthread_mutex_unlock(&pf_lock);
+}
+void dec_prefetch_shutdown(void){
+    pthread_mutex_lock(&pf_lock);prefetch_clear_locked();pf_quit=1;
+    int join=pf_started;pthread_mutex_unlock(&pf_lock);
+    if(join)pthread_join(pf_thread,NULL);
+    pthread_mutex_lock(&pf_lock);pf_started=pf_quit=0;pthread_mutex_unlock(&pf_lock);
+}
+#ifdef M2D_HOST
+int dec_prefetch_ready(void){pthread_mutex_lock(&pf_lock);int ready=pf_ready.data!=NULL;pthread_mutex_unlock(&pf_lock);return ready;}
+#endif
+static void attach_blob(decoder *d,cache_blob *b){
+    d->cached=b->data;d->cached_size=b->size;d->cached_stat=b->st;memset(b,0,sizeof *b);
+    __atomic_add_fetch(&cache_hits,1,__ATOMIC_RELAXED);
+}
+static int prefetch_take(decoder *d,const char *path){
+    cache_blob b={0};
+    pthread_mutex_lock(&pf_lock);
+    int requested=pf_path&&strcmp(pf_path,path)==0;
+    if(requested){b=pf_ready;memset(&pf_ready,0,sizeof pf_ready);}
+    prefetch_clear_locked();pthread_mutex_unlock(&pf_lock);
+    struct stat st;
+    if(b.data&&__atomic_load_n(&cache_enabled,__ATOMIC_RELAXED)&&!stat(path,&st)&&same_file(&b.st,&st)){
+        attach_blob(d,&b);__atomic_add_fetch(&prefetch_hits,1,__ATOMIC_RELAXED);
+    }
+    blob_free(&b);return requested;
+}
+static void cache_track(decoder *d,const char *path,int transition){
+    int requested=prefetch_take(d,path);
+    if(d->cached||!__atomic_load_n(&cache_enabled,__ATOMIC_RELAXED)||!cacheable(path))return;
+    /* Never synchronously fill a missing speculative cache at a transition. */
+    if(transition||requested){__atomic_add_fetch(&prefetch_misses,1,__ATOMIC_RELAXED);return;}
+    cache_blob b={0};unsigned epoch=__atomic_load_n(&cache_epoch,__ATOMIC_RELAXED);
+    if(blob_load(&b,path,&cache_epoch,epoch,NULL))attach_blob(d,&b);
+    else __atomic_add_fetch(&cache_fallbacks,1,__ATOMIC_RELAXED);
+}
+static decoder *open_track(const char *path, dec_info *info,int try_cache)
 {
     decoder_err[0]=0;
     radio_take_network_error(); /* discard errors belonging to the previous source */
@@ -208,9 +390,10 @@ decoder *dec_open(const char *path, dec_info *info)
     d->fmt = fmt;
     memset(info, 0, sizeof *info);
     int ok = 0;
+    if(try_cache)cache_track(d,path,try_cache==2);
     switch (fmt) {
     case F_MP3:
-        if (drmp3_init_file(&d->mp3, path, NULL)) {
+        if (d->cached ? drmp3_init_memory(&d->mp3,d->cached,d->cached_size,NULL) : drmp3_init_file(&d->mp3, path, NULL)) {
             ok = 1;
             d->src_ch = d->mp3.channels;
             info->samplerate = d->mp3.sampleRate;
@@ -219,7 +402,7 @@ decoder *dec_open(const char *path, dec_info *info)
         }
         break;
     case F_FLAC:
-        d->flac = drflac_open_file(path, NULL);
+        d->flac = d->cached ? drflac_open_memory(d->cached,d->cached_size,NULL) : drflac_open_file(path, NULL);
         if (d->flac) {
             ok = 1;
             d->src_ch = d->flac->channels;
@@ -228,7 +411,7 @@ decoder *dec_open(const char *path, dec_info *info)
         }
         break;
     case F_WAV:
-        if (drwav_init_file(&d->wav, path, NULL)) {
+        if (d->cached ? drwav_init_memory(&d->wav,d->cached,d->cached_size,NULL) : drwav_init_file(&d->wav, path, NULL)) {
             ok = 1;
             d->src_ch = d->wav.channels;
             info->samplerate = d->wav.sampleRate;
@@ -251,6 +434,7 @@ decoder *dec_open(const char *path, dec_info *info)
         break;
     }
     case F_RADIO: {
+        if(getenv("MA_GAME_SERVICE")){snprintf(decoder_err,sizeof decoder_err,"Radio unavailable in game music");break;}
         d->radio=radio_open(path);
         if (!d->radio) {snprintf(decoder_err,sizeof decoder_err,"Could not initialize radio transport");break;}
         unsigned char prefix[64];
@@ -304,12 +488,12 @@ decoder *dec_open(const char *path, dec_info *info)
         break;
     }
     case F_OPUS:
-        d->opus=opus_local_open(path,&d->src_ch,&info->frames);
+        d->opus=d->cached ? opus_local_open_memory(d->cached,d->cached_size,&d->src_ch,&info->frames) : opus_local_open(path,&d->src_ch,&info->frames);
         if (d->opus) { ok=1; info->samplerate=48000; }
         break;
     case F_OGG: {
         int err = 0;
-        d->ogg = stb_vorbis_open_filename(path, &err, NULL);
+        d->ogg = d->cached ? stb_vorbis_open_memory(d->cached,(int)d->cached_size,&err,NULL) : stb_vorbis_open_filename(path, &err, NULL);
         if (d->ogg) {
             stb_vorbis_info vi = stb_vorbis_get_info(d->ogg);
             ok = 1;
@@ -321,7 +505,9 @@ decoder *dec_open(const char *path, dec_info *info)
     }
     }
     if (!ok || d->src_ch < 1 || info->samplerate < 8000) {
+        int retry=d->cached!=NULL;
         dec_close(d);
+        if(retry){__atomic_add_fetch(&cache_fallbacks,1,__ATOMIC_RELAXED);return open_track(path,info,0);}
         return NULL;
     }
     d->path = strdup(path);
@@ -329,6 +515,10 @@ decoder *dec_open(const char *path, dec_info *info)
     info->channels = d->out_ch;
     return d;
 }
+
+decoder *dec_open(const char *path, dec_info *info){return open_track(path,info,1);}
+decoder *dec_open_transition(const char *path,dec_info *info){return open_track(path,info,2);}
+int dec_has_cache(const decoder *d){return d&&d->cached!=NULL;}
 
 static int read_raw(decoder *d, float *out, int frames)
 {
@@ -406,7 +596,7 @@ int64_t dec_seek(decoder *d, int64_t frame)
     return -1;
 }
 
-void dec_close(decoder *d)
+static void close_decoder(decoder *d,int retain)
 {
     if (!d) return;
     switch (d->fmt) {
@@ -427,11 +617,24 @@ void dec_close(decoder *d)
     free(d->tmp);
     free(d->push);
     free(d->push_pcm);
+    /* Repeat One (or the same file twice) can transfer the encoded bytes after
+     * the codec has closed. No second read or allocation is necessary. */
+    if(retain&&d->cached&&d->path){
+        pthread_mutex_lock(&pf_lock);
+        if(pf_reuse&&pf_path&&!strcmp(pf_path,d->path)&&!pf_ready.data){
+            pf_ready=(cache_blob){d->cached,d->cached_size,d->cached_stat};d->cached=NULL;
+        }
+        pthread_mutex_unlock(&pf_lock);
+    }
     free(d->path);
+    free(d->cached);
     free(d);
 }
 
-void dec_cancel_pending(void) { radio_abort_active(); ffaudio_cancel_active(); }
+void dec_close(decoder *d){close_decoder(d,0);}
+void dec_close_transition(decoder *d){close_decoder(d,1);}
+
+void dec_cancel_pending(void) { __atomic_add_fetch(&cache_epoch,1,__ATOMIC_RELAXED); radio_abort_active(); ffaudio_cancel_active(); }
 void dec_radio_title(decoder *d,char *out,int cap)
 {
     if (cap<=0) return;

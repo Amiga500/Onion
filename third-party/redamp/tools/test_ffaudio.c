@@ -25,6 +25,7 @@ int main(int argc,char **argv) {
     ffaudio_close(f);
     track_meta meta={0};CHECK(ffaudio_metadata("/tmp/track.m4a",&meta));
     CHECK(!strcmp(meta.album,"Mock album"));
+    CHECK(meta.disc_no==(!strcmp(argv[1],"legacy")?0:2));
     f=ffaudio_open("https://example.invalid/radio.m3u8",1,&info,err,sizeof err);
     CHECK(f);ffaudio_close(f);
     netclock_set_insecure(1);

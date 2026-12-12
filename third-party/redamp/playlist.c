@@ -11,6 +11,7 @@
 #include "playlist.h"
 #include "decode.h"
 #include "radio.h"
+#include "path_identity.h"
 
 static pthread_mutex_t mtx = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t cv = PTHREAD_COND_INITIALIZER;
@@ -110,8 +111,9 @@ void pl_clear(void)
     pthread_mutex_unlock(&mtx);
 }
 
-static int add_locked(const char *path)
+static int add_to(pl_item **list,int *len,int *capacity,const char *path)
 {
+    int count=*len,cap=*capacity;pl_item *items=*list;
     if (count >= 10000) return 0;
     if (count == cap) {
         int next = cap ? cap * 2 : 256;
@@ -119,11 +121,12 @@ static int add_locked(const char *path)
         pl_item *more = realloc(items, sizeof *items * (size_t)next);
         if (!more) return 0;
         items = more;
-        cap = next;
+        *list=items; *capacity=cap=next;
     }
     char *copy = strdup(path);
     if (!copy) return 0;
     pl_item *it = &items[count++];
+    *len=count;
     memset(it, 0, sizeof *it);
     it->path = copy;
     if (radio_is_url(path)) {
@@ -133,6 +136,8 @@ static int add_locked(const char *path)
     } else name_from_path(path, it->name, sizeof it->name);
     return 1;
 }
+
+static int add_locked(const char *path){return add_to(&items,&count,&cap,path);}
 
 int pl_add_named(const char *path,const char *title)
 {
@@ -279,20 +284,6 @@ static int playlist_entry(const char *line,int pls,char *out,size_t cap)
     while (n && (out[n-1]==' ' || out[n-1]=='\t')) out[--n]=0;
     return n>0;
 }
-int pl_m3u_has_tracks(const char *path)
-{
-    FILE *f=fopen(path,"r");
-    if (!f) return 0;
-    char line[2048],parsed[2048];
-    int found=0,pls=playlist_is_pls(path);
-    while (fgets(line,sizeof line,f)) {
-        if (!strchr(line,'\n') && !feof(f)) { int c;while ((c=fgetc(f))!='\n' && c!=EOF); continue; }
-        line[strcspn(line,"\r\n")]=0;
-        if (playlist_entry(line,pls,parsed,sizeof parsed)) { found=1;break; }
-    }
-    fclose(f);
-    return found;
-}
 
 int pl_add_dir(const char *dir, int recursive)
 {
@@ -380,41 +371,60 @@ int pl_save_m3u(const char *path)
     unlink(tmp);return 0;
 }
 
-int pl_load_m3u(const char *path)
-{
-    FILE *f=fopen(path,"r");
-    if (!f) return 0;
-    char line[2048],item[2048],base[1024],next_title[160]="";
-    snprintf(base,sizeof base,"%s",path);
-    char *sl=strrchr(base,'/');
-    if (sl) *sl=0; else strcpy(base,".");
-    int pls=playlist_is_pls(path), n=0;
-    while (fgets(line,sizeof line,f)) {
-        if (!strchr(line,'\n') && !feof(f)) { int c;while ((c=fgetc(f))!='\n' && c!=EOF); continue; }
+/* Parse off-queue. The restore path keeps missing tracks; external imports
+ * validate entries before committing and never destroy a working queue on failure. */
+static void free_rows(pl_item *v,int n){for(int i=0;i<n;i++)free(v[i].path);free(v);}
+static int parse_list(const char *path,int strict,pl_item **out,int *capacity){
+    FILE *f=fopen(path,"r");if(!f)return 0;
+    char line[2048],item[2048],base[2048],next_title[160]="";
+    if(snprintf(base,sizeof base,"%s",path)>=(int)sizeof base){fclose(f);return 0;}
+    char *sl=strrchr(base,'/');if(sl)*sl=0;else strcpy(base,".");
+    int pls=playlist_is_pls(path),n=0,first=1,failed=0;
+    while(n<10000&&fgets(line,sizeof line,f)){
+        strip_playlist_bom(line,&first);
+        if(!strchr(line,'\n')&&!feof(f)){int c;while((c=fgetc(f))!='\n'&&c!=EOF){}next_title[0]=0;continue;}
         line[strcspn(line,"\r\n")]=0;
-        if (!pls && !strncmp(line,"#EXTINF:",8)) {
-            const char *comma=strchr(line,',');
-            if (comma && comma[1]) snprintf(next_title,sizeof next_title,"%s",comma+1);
-            continue;
+        if(!pls&&!strncmp(line,"#EXTINF:",8)){
+            const char *comma=strchr(line,',');snprintf(next_title,sizeof next_title,"%s",comma?comma+1:"");continue;
         }
-        if (!playlist_entry(line,pls,item,sizeof item)) continue;
-        char full[2048];
-        if (radio_is_url(item) || item[0]=='/') snprintf(full,sizeof full,"%s",item);
-        else if (strstr(item,"://")) continue; /* unsupported URL schemes */
-        else if (snprintf(full,sizeof full,"%s/%s",base,item)>=(int)sizeof full) continue;
-        if (!radio_is_url(full)) {
-            for (char *c=full;*c;c++) if (*c=='\\') *c='/';
+        if(!playlist_entry(line,pls,item,sizeof item))continue;
+        char full[2048],norm[2048];int usable=1;
+        if(radio_is_url(item)||item[0]=='/')snprintf(full,sizeof full,"%s",item);
+        else if(strstr(item,"://"))usable=0;
+        else if(snprintf(full,sizeof full,"%s/%s",base,item)>=(int)sizeof full)usable=0;
+        if(usable&&!radio_is_url(full)){
+            for(char *c=full;*c;c++)if(*c=='\\')*c='/';
+            if(!path_normalize(full,norm,sizeof norm))usable=0;
+            else {snprintf(full,sizeof full,"%s",norm);
+                if(strict){struct stat st;usable=dec_supported(full)&&!stat(full,&st)&&S_ISREG(st.st_mode)&&!access(full,R_OK);}
+            }
         }
-        pthread_mutex_lock(&mtx);
-        int ok=add_locked(full);
-        if (ok && next_title[0])
-            snprintf(items[count-1].name,sizeof items[count-1].name,"%s",next_title);
-        pthread_mutex_unlock(&mtx);
-        n+=ok; next_title[0]=0;
+        if(usable){if(!add_to(out,&n,capacity,full)){failed=1;break;}
+            if(next_title[0])snprintf((*out)[n-1].name,sizeof (*out)[n-1].name,"%s",next_title);}
+        next_title[0]=0;
     }
-    fclose(f);
+    if(ferror(f))failed=1;
+    fclose(f);if(failed){free_rows(*out,n);*out=NULL;*capacity=0;return 0;}return n;
+}
+static int load_list(const char *path,int strict,int replace){
+    pl_item *v=NULL;int vc=0,n=parse_list(path,strict,&v,&vc);
+    if(!n){free(v);return 0;}
+    int parsed=n;
     pthread_mutex_lock(&mtx);
-    gen++; pthread_cond_broadcast(&cv);
+    if(replace){free_rows(items,count);items=v;count=n;cap=vc;v=NULL;hint=0;}
+    else{
+        if(n>10000-count)n=10000-count;
+        int total=count+n;
+        if(total>cap){pl_item *p=realloc(items,(size_t)total*sizeof *items);if(p){items=p;cap=total;}else n=0;}
+        if(n){memcpy(items+count,v,(size_t)n*sizeof *v);count+=n;}
+    }
+    if(n){gen++;pthread_cond_broadcast(&cv);}
     pthread_mutex_unlock(&mtx);
+    if(v){for(int i=n;i<parsed;i++)free(v[i].path);
+        free(v);
+    }
     return n;
 }
+int pl_load_m3u(const char *path){return load_list(path,0,0);}
+int pl_import_m3u(const char *path,int replace){return load_list(path,1,replace);}
+int pl_m3u_has_tracks(const char *path){pl_item *v=NULL;int cap=0,n=parse_list(path,1,&v,&cap);free_rows(v,n);return n>0;}

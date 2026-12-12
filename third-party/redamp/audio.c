@@ -52,7 +52,8 @@ static unsigned generation;
 static pthread_t output_thr;
 static int output_created, decoder_created, diagnostics;
 static unsigned long long report_at;
-static unsigned long long clipped, starvations, write_errors;
+static unsigned long long clipped, starvations, write_errors, pressure;
+static int pressure_low, wave_enabled, pressure_watch;
 static unsigned long max_decode_us, max_write_us;
 static int q_min=PCM_FRAMES, q_max;
 static unsigned long long mono_us(void)
@@ -62,7 +63,7 @@ static unsigned long long mono_us(void)
 }
 static void queue_clear_locked(void)
 {
-    generation++;
+    generation++;pressure_low=0;
     q_head=q_frames=q_eof=q_started=0;
     pthread_cond_broadcast(&cv);
 }
@@ -78,7 +79,7 @@ static void priority(const char *name,int requested)
 
 // commands (under mtx)
 static char *cmd_path;
-static int cmd_open, cmd_start_ms, cmd_paused;
+static int cmd_open, cmd_start_ms, cmd_paused, cmd_transition;
 static int cmd_seek = -1, cmd_stop;
 
 // status (under mtx)
@@ -89,6 +90,7 @@ static int st_rate, st_ch, st_kbps;
 static char st_title[160];
 static long long st_len_ms;
 static int finished_flag, error_flag;
+static int st_seeking, seeking_ms;
 static char st_error[192];
 
 // position: base_ms + frames written since base
@@ -310,6 +312,18 @@ static int16_t sample16(float x,unsigned long long *clip)
     return (int16_t)lrintf(x);
 }
 static int diag_enabled(void){return __atomic_load_n(&diagnostics,__ATOMIC_RELAXED);}
+void audio_set_wave_enabled(int on){
+    pthread_mutex_lock(&mtx);
+    if(wave_enabled!=!!on){wave_enabled=!!on;if(on){memset(wave,0,sizeof wave);wave_w=0;}}
+    pthread_mutex_unlock(&mtx);
+}
+unsigned long long audio_pressure_count(void){
+    pthread_mutex_lock(&mtx);unsigned long long n=pressure;pthread_mutex_unlock(&mtx);return n;
+}
+unsigned long long audio_watch_pressure(int on){
+    pthread_mutex_lock(&mtx);pressure_watch=!!on;
+    unsigned long long n=pressure;pthread_mutex_unlock(&mtx);return n;
+}
 void audio_set_diagnostics(int on)
 {
     __atomic_store_n(&diagnostics,!!on||getenv("MA_AUDIO_DIAG")!=NULL,__ATOMIC_RELAXED);
@@ -338,6 +352,8 @@ static void deliver(const float *f,int n,unsigned gen)
     int16_t pcm[DSP_CHUNK*2];
     unsigned long long clip=0;
     pthread_mutex_lock(&mtx);
+    while(output_created&&running&&gen==generation&&!cmd_open&&!cmd_stop&&(st_seeking||cmd_seek>=0))
+        pthread_cond_wait(&cv,&mtx);
     if(gen!=generation||!running||cmd_open||cmd_stop){
         q_busy=0;pthread_cond_broadcast(&cv);pthread_mutex_unlock(&mtx);return;
     }
@@ -350,6 +366,8 @@ static void deliver(const float *f,int n,unsigned gen)
     /* Discard a popped block if a command arrived during PCM conversion.
      * Bytes already submitted to the driver cannot be recalled here. */
     pthread_mutex_lock(&mtx);
+    while(output_created&&running&&gen==generation&&!cmd_open&&!cmd_stop&&(st_seeking||cmd_seek>=0))
+        pthread_cond_wait(&cv,&mtx);
     if(gen!=generation||!running||cmd_open||cmd_stop){
         q_busy=0;pthread_cond_broadcast(&cv);pthread_mutex_unlock(&mtx);return;
     }
@@ -363,8 +381,11 @@ static void deliver(const float *f,int n,unsigned gen)
     pthread_mutex_lock(&mtx);
     if(gen==generation&&running&&!cmd_open&&!cmd_stop){
         if(ok){
-            for(int i=0;i<n;i++)wave[(wave_w+i)&(WAVE_N-1)]=(f[2*i]+f[2*i+1])*.5f;
-            wave_w+=n;out_frames+=n;
+            if(wave_enabled){
+                for(int i=0;i<n;i++)wave[(wave_w+i)&(WAVE_N-1)]=(f[2*i]+f[2*i+1])*.5f;
+                wave_w+=n;
+            }
+            out_frames+=n;
             clipped+=clip;
             if(st_loading){st_loading=0;notify_ui();}
             if(queued>=0)out_latency=queued/4<WAVE_N/2?queued/4:WAVE_N/2;
@@ -387,9 +408,9 @@ static void *output_thread(void *arg)
     float block[DSP_CHUNK*2];
     pthread_mutex_lock(&mtx);
     while(running){
-        int ready=st_state==A_PLAYING&&!st_opening&&!cmd_open&&!cmd_stop&&cmd_seek<0;
+        int ready=st_state==A_PLAYING&&!st_opening&&!cmd_open&&!cmd_stop&&cmd_seek<0&&!st_seeking;
         /* Prefill at start/rebuffer; no silence insertion or busy polling. */
-        if(ready&&q_started&&!q_frames&&!q_eof){starvations++;q_started=0;}
+        if(ready&&q_started&&!q_frames&&!q_eof){starvations++;pressure+=2;if(pressure_watch)notify_ui();q_started=0;}
         if(ready&&q_frames&&(q_started||q_frames>=8192||q_eof)){
             q_started=1;
             int n=q_frames<dsp_chunk?q_frames:dsp_chunk;
@@ -398,6 +419,8 @@ static void *output_thread(void *arg)
             if(first<n)memcpy(block+first*2,pcm_queue,(size_t)(n-first)*2*sizeof(float));
             q_head=(q_head+n)%PCM_FRAMES;q_frames-=n;
             if(q_frames<q_min)q_min=q_frames;
+            if(!q_eof&&q_frames<4096){if(!pressure_low){pressure++;pressure_low=1;if(pressure_watch)notify_ui();}}
+            else if(q_frames>=8192)pressure_low=0;
             unsigned gen=generation;q_busy=1;
             pthread_cond_broadcast(&cv);
             pthread_mutex_unlock(&mtx);
@@ -560,7 +583,8 @@ static void *audio_thread(void *arg)
             char *path = cmd_path;
             cmd_path = NULL;
             cmd_open = 0;
-            int start = cmd_start_ms;
+            int start = cmd_start_ms, transition = cmd_transition;
+            int defer_live=cmd_paused&&path&&radio_is_url(path);
             st_opening=1;
             st_state=cmd_paused?A_PAUSED:A_PLAYING;
             free(paused_live_url);
@@ -569,7 +593,7 @@ static void *audio_thread(void *arg)
             pthread_mutex_unlock(&mtx);
             close_track();
             dec_info di;
-            decoder *d = dec_open(path, &di);
+            decoder *d = defer_live ? NULL : transition ? dec_open_transition(path,&di) : dec_open(path,&di);
             free(path);
             int64_t reached = 0;
             if (d && start > 0) {
@@ -599,6 +623,9 @@ static void *audio_thread(void *arg)
                 out_frames = 0;
                 src_reset();
                 eq_reset_state();
+            } else if(defer_live&&paused_live_url){
+                st_state=cmd_paused?A_PAUSED:A_PLAYING;
+                st_loading=0;reconnect_live=1;base_ms=0;out_frames=0;
             } else {
                 st_state = A_STOPPED;
                 st_loading=0;
@@ -644,7 +671,16 @@ static void *audio_thread(void *arg)
             int ms = cmd_seek;
             cmd_seek = -1;
             if (dec) {
-                int64_t r = dec_seek(dec, (int64_t)ms * info.samplerate / 1000);
+                unsigned seek_gen=generation;
+                int rate=info.samplerate;
+                st_seeking=1;seeking_ms=ms;
+                pthread_mutex_unlock(&mtx);
+                int64_t r = dec_seek(dec, (int64_t)ms * rate / 1000);
+                pthread_mutex_lock(&mtx);
+                st_seeking=0;
+                if(!running||cmd_open||cmd_stop||seek_gen!=generation){
+                    pthread_cond_broadcast(&cv);pthread_mutex_unlock(&mtx);continue;
+                }
                 if (r >= 0) {
                     queue_clear_locked();
                     memset(wave,0,sizeof wave);wave_w=0;
@@ -656,6 +692,7 @@ static void *audio_thread(void *arg)
             }
             /* Even a failed seek must release the output worker's command gate. */
             pthread_cond_broadcast(&cv);
+            if(cmd_seek>=0){pthread_mutex_unlock(&mtx);continue;}
         }
         /* Wait on queue capacity or end-of-track drain, interruptible by commands.
          * On pause, queued data is retained. EOF is not signalled until all
@@ -663,8 +700,12 @@ static void *audio_thread(void *arg)
         if(output_created&&q_eof){
             if(q_frames||q_busy){pthread_cond_wait(&cv,&mtx);pthread_mutex_unlock(&mtx);continue;}
             q_eof=q_started=0;
-            close_track();st_state=A_STOPPED;st_loading=0;
-            if(!cmd_open&&!cmd_stop&&running){finished_flag=1;notify_ui();}
+            dec_close_transition(dec);dec=NULL;st_state=A_STOPPED;st_loading=0;
+            if(!cmd_open&&!cmd_stop&&running){
+                if(paused_live_url){snprintf(st_error,sizeof st_error,"Radio stream ended / reconnect failed");error_flag=1;}
+                else finished_flag=1;
+                notify_ui();
+            }
         }
         if(output_created&&q_frames+dsp_chunk>PCM_FRAMES){
             pthread_cond_wait(&cv,&mtx);pthread_mutex_unlock(&mtx);continue;
@@ -690,7 +731,9 @@ static void *audio_thread(void *arg)
             if(output_created){q_eof=1;pthread_cond_broadcast(&cv);}
             else{
                 close_track();st_state=A_STOPPED;st_loading=0;
-                finished_flag=1;notify_ui();
+                if(live){snprintf(st_error,sizeof st_error,"Radio stream ended / reconnect failed");error_flag=1;}
+                else finished_flag=1;
+                notify_ui();
             }
             pthread_mutex_unlock(&mtx);continue;
         }
@@ -754,6 +797,7 @@ int audio_init(void)
 void audio_quit(void)
 {
     dec_cancel_pending();
+    dec_prefetch_shutdown();
     pthread_mutex_lock(&mtx);
     __atomic_store_n(&running,0,__ATOMIC_RELAXED);
     pthread_cond_broadcast(&cv);
@@ -767,7 +811,7 @@ void audio_quit(void)
     if (wav_out) { wav_header(wav_out, wav_bytes); fclose(wav_out); }
 }
 
-void audio_play_file(const char *path, int start_ms, int paused)
+static void play_file(const char *path, int start_ms, int paused,int transition)
 {
     dec_cancel_pending();
     pthread_mutex_lock(&mtx);
@@ -776,6 +820,7 @@ void audio_play_file(const char *path, int start_ms, int paused)
     cmd_path = strdup(path);
     cmd_open = 1;
     cmd_start_ms = start_ms;
+    cmd_transition = transition;
     cmd_paused = paused;
     st_loading=radio_is_url(path);
     if(st_loading){st_title[0]=0;st_rate=st_ch=st_kbps=0;st_len_ms=0;}
@@ -786,6 +831,32 @@ void audio_play_file(const char *path, int start_ms, int paused)
     pthread_mutex_unlock(&mtx);
 }
 
+void audio_play_file(const char *path,int start_ms,int paused){play_file(path,start_ms,paused,0);}
+void audio_play_transition(const char *path,int start_ms,int paused){play_file(path,start_ms,paused,1);}
+int audio_prefetch_window(int fallback_len_ms){
+    pthread_mutex_lock(&mtx);
+    int result=0;
+    if(cmd_stop||ring||!output_created)result=0;
+    else if(cmd_open||st_opening||st_seeking||finished_flag||(q_eof&&st_state!=A_PAUSED))result=-1;
+    else if((st_state==A_PLAYING||st_state==A_PAUSED)&&(st_len_ms>0||fallback_len_ms>0)&&dec){
+        long long pos=base_ms+out_frames*1000/OUT_RATE;
+        if(cmd_seek>=0)pos=cmd_seek;
+        long long length=st_len_ms>0?st_len_ms:fallback_len_ms;
+        if(length-pos<=15000)result=dec_has_cache(dec)?2:1;
+    }
+    pthread_mutex_unlock(&mtx);return result;
+}
+int audio_prefetch_safe(void){
+    pthread_mutex_lock(&mtx);
+    int ok=running&&!cmd_open&&!cmd_stop&&!st_opening&&!st_seeking&&st_state==A_PLAYING&&!q_eof&&q_frames>=8192;
+    pthread_mutex_unlock(&mtx);return ok;
+}
+int audio_tail_ms(void){
+    pthread_mutex_lock(&mtx);
+    unsigned frames=out_latency>0?(unsigned)out_latency:0;
+    if(ring){frames=ring->wpos-ring->rpos;if(frames>BGM_RING)frames=0;}
+    pthread_mutex_unlock(&mtx);return (int)((uint64_t)frames*1000/OUT_RATE);
+}
 void audio_set_paused(int paused)
 {
     pthread_mutex_lock(&mtx);
@@ -800,6 +871,7 @@ void audio_set_paused(int paused)
 void audio_stop(void)
 {
     dec_cancel_pending();
+    dec_prefetch_request(NULL,0,NULL);
     pthread_mutex_lock(&mtx);
     queue_clear_locked();
     free(cmd_path); cmd_path = NULL;
@@ -841,6 +913,7 @@ int audio_pos_ms(void)
     pthread_mutex_lock(&mtx);
     long long p = st_loading?0:cmd_open ? cmd_start_ms : base_ms + out_frames * 1000 / OUT_RATE - (long long)out_latency * 1000 / OUT_RATE;
     if (cmd_seek >= 0) p = cmd_seek;
+    else if(st_seeking&&!cmd_open&&!cmd_stop)p=seeking_ms;
     pthread_mutex_unlock(&mtx);
     if (p < 0) p = 0;
     return (int)p;

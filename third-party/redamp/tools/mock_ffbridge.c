@@ -42,6 +42,9 @@ int ffbridge_metadata(const char *path,track_meta *m) {
 }
 
 #ifndef MOCK_LEGACY
+int ffbridge_metadata_v2(const char *path,track_meta *m) {
+    int ok=ffbridge_metadata(path,m);m->disc_no=2;return ok;
+}
 void *ffbridge_open_tls(const char *path,int live,const atomic_int *cancel,
                          ffaudio_info *info,char *err,size_t cap,int insecure) {
     const char *expect=getenv("REDAMP_TEST_EXPECT_INSECURE");

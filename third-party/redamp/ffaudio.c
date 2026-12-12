@@ -64,6 +64,9 @@ static void load_bridge(void) {
     LOAD(p_title,"ffbridge_title");
     LOAD(p_close,"ffbridge_close");
     LOAD(p_metadata,"ffbridge_metadata");
+    int (*extended)(const char *,track_meta *)=NULL;
+    *(void **)(&extended)=dlsym(module,"ffbridge_metadata_v2");
+    if(extended)p_metadata=extended;
 #undef LOAD
     if(!p_ready()) goto bad;
     return;
@@ -168,5 +171,5 @@ void ffaudio_close(ffaudio *f) {
 int ffaudio_metadata(const char *path,track_meta *meta) {
     pthread_once(&init_once,load_bridge);
     if(!module || !p_metadata || !path || !meta) return 0;
-    return p_metadata(path,meta);
+    meta->disc_no=0;return p_metadata(path,meta);
 }

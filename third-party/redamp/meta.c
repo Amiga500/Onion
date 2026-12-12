@@ -148,12 +148,13 @@ static long id3v2_read(FILE *f, track_meta *m, long *tlen_ms)
         else if (!strcmp(id, "TPE2") || !strcmp(id, "TP2")) dst = m->album_artist;
         else if (!strcmp(id, "TLEN") || !strcmp(id, "TLE")) is_len = 1;
         else if (!strcmp(id, "TRCK") || !strcmp(id, "TRK")) is_track = 1;
+        else if (!strcmp(id,"TPOS") || !strcmp(id,"TPA")) is_track = 2;
         if ((dst || is_len || is_track) && fl < 4096) {
             unsigned char buf[4096];
             if (fread(buf, 1, fl, f) != (size_t)fl) break;
             if (dst) id3_text(dst, 160, buf, (int)fl);
             else { char t[32] = {0}; id3_text(t, sizeof t, buf, (int)fl);
-                   if (is_track) m->track_no = atoi(t); else *tlen_ms = atol(t); }
+                   if (is_track==2) m->disc_no=atoi(t); else if (is_track) m->track_no = atoi(t); else *tlen_ms = atol(t); }
         } else {
             fseek(f, fl, SEEK_CUR);
         }
@@ -257,12 +258,13 @@ static void vorbis_comments(track_meta *m, const unsigned char *p, long len)
             else if (kl == 5 && !strncasecmp(c, "ALBUM", 5)) dst = m->album;
             else if (kl == 11 && !strncasecmp(c, "ALBUMARTIST", 11)) dst = m->album_artist;
             else if (kl == 12 && !strncasecmp(c, "ALBUM ARTIST", 12)) dst = m->album_artist;
-            else if (kl == 11 && !strncasecmp(c, "TRACKNUMBER", 11)) {
+            else if ((kl == 11 && !strncasecmp(c, "TRACKNUMBER", 11)) ||
+                     (kl == 10 && !strncasecmp(c,"DISCNUMBER",10))) {
                 char num[16] = {0};
                 size_t vlen = n - kl - 1;
                 if (vlen >= sizeof num) vlen = sizeof num - 1;
                 memcpy(num, eq + 1, vlen);
-                m->track_no = atoi(num);
+                if(kl==10)m->disc_no=atoi(num);else m->track_no=atoi(num);
             }
             if (dst && !dst[0]) {
                 size_t vlen = n - kl - 1;

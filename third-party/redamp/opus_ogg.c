@@ -4,6 +4,7 @@
  * Seek currently decodes from the beginning for correctness (slow on long files).
  * Opus codec is BSD licensed; see docs/BUILDING.md for bundling dependencies.
  */
+#define _GNU_SOURCE
 #include "opus_ogg.h"
 #include "radio.h"
 #include <stdio.h>
@@ -29,7 +30,7 @@ typedef struct {
     int serial_set, eof, page_segments, segment, offset, page_len;
     unsigned char laces[255], page[OGG_PAGE_DATA], packet[MAX_OPUS_PACKET];
     size_t packet_len;
-    int incomplete;
+    int incomplete, tag_cont;
 } ogg_reader;
 
 static uint32_t le32(const unsigned char *p) {
@@ -59,7 +60,7 @@ static int page_next(ogg_reader *r) {
             r->packet_len=0;
             r->incomplete=0;
         }
-        if ((h[5] & 1) && r->packet_len == 0) {
+        if ((h[5] & 1) && r->packet_len == 0 && !r->tag_cont) {
             /* Seeked to a continued page: discard the first partial packet. */
             r->incomplete=1;
         }
@@ -127,6 +128,60 @@ static void tags_parse(const unsigned char *p,size_t size,track_meta *m) {
         pos+=n;
     }
 }
+/* Read an OpusTags packet as a stream of laces. No whole-picture allocation.
+ * tag_cont prevents page_next from treating our continued packet as orphaned. */
+typedef struct {ogg_reader *r;int remain, last, ended;} tag_reader;
+static int tag_bytes(tag_reader *t,unsigned char *out,uint32_t n){
+    ogg_reader *r=t->r;
+    while(n){
+        if(t->ended)return 0;
+        if(!t->remain){
+            if(r->segment>=r->page_segments&&!page_next(r))return 0;
+            if(r->incomplete||r->segment>=r->page_segments)return 0;
+            int lace=r->laces[r->segment++];t->remain=lace;t->last=lace<255;
+            if(!lace){if(t->last)t->ended=1;continue;}
+        }
+        unsigned take=n<(unsigned)t->remain?n:(unsigned)t->remain;
+        if(r->offset+(int)take>r->page_len)return 0;
+        if(out){memcpy(out,r->page+r->offset,take);out+=take;}
+        r->offset+=(int)take;t->remain-=(int)take;n-=take;
+        if(!t->remain&&t->last)t->ended=1;
+    }return 1;
+}
+static int tags_stream(ogg_reader *r,track_meta *m){
+    tag_reader t={.r=r};r->tag_cont=1;
+    unsigned char hdr[8],b[4];int ok=tag_bytes(&t,hdr,8)&&!memcmp(hdr,"OpusTags",8);
+    if(ok&&m){
+        ok=tag_bytes(&t,b,4)&&tag_bytes(&t,NULL,le32(b))&&tag_bytes(&t,b,4);
+        uint32_t count=ok?le32(b):0;if(count>65536)ok=0;
+        for(uint32_t i=0;ok&&i<count;i++){
+            ok=tag_bytes(&t,b,4);if(!ok)break;
+            uint32_t len=le32(b),take=len<255?len:255;
+            unsigned char comment[256]={0};
+            ok=tag_bytes(&t,comment,take)&&tag_bytes(&t,NULL,len-take);if(!ok)break;
+            char *p=(char *)comment,*eq=strchr(p,'=');if(!eq)continue;*eq++=0;
+            char *dst=NULL;
+            if(!strcasecmp(p,"TITLE"))dst=m->title;
+            else if(!strcasecmp(p,"ARTIST"))dst=m->artist;
+            else if(!strcasecmp(p,"ALBUM"))dst=m->album;
+            else if(!strcasecmp(p,"ALBUMARTIST")||!strcasecmp(p,"ALBUM ARTIST"))dst=m->album_artist;
+            else if(!strcasecmp(p,"TRACKNUMBER"))m->track_no=atoi(eq);
+            else if(!strcasecmp(p,"DISCNUMBER"))m->disc_no=atoi(eq);
+            if(dst)tag_copy(dst,160,(unsigned char *)eq,strlen(eq));
+        }
+    }
+    /* Skip any remaining bytes, including comment padding and artwork. */
+    if(ok&&!t.ended){
+        if(t.remain)ok=tag_bytes(&t,NULL,(uint32_t)t.remain);
+        while(ok&&!t.ended){
+            if(r->segment>=r->page_segments&&!page_next(r)){ok=0;break;}
+            if(r->incomplete||r->segment>=r->page_segments){ok=0;break;}
+            int lace=r->laces[r->segment++];if(r->offset+lace>r->page_len){ok=0;break;}
+            r->offset+=lace;if(lace<255)t.ended=1;
+        }
+    }
+    r->tag_cont=0;return ok&&t.ended;
+}
 static int64_t last_granule(FILE *f, unsigned serial) {
     /* Ogg page headers + payload max about 65KB; inspect final 256KB. */
     if (fseek(f,0,SEEK_END)) return -1;
@@ -175,19 +230,17 @@ static int decoder_setup(opus_local *o) {
     int err=-1; o->decoder=create(48000,o->ch,&err);
     return o->decoder && err==0;
 }
-static int stream_init(opus_local *o,const char *path) {
-    o->ogg.f=fopen(path,"rb");
+static int stream_init(opus_local *o,FILE *file_in) {
+    o->ogg.f=file_in;
     if (!o->ogg.f) return 0;
     if (!head_read(&o->ogg,&o->ch,&o->pre_skip)) return 0;
-    unsigned char *pkt; size_t len;
-    if (!packet_next(&o->ogg,&pkt,&len)) return 0;
     o->length=last_granule(o->ogg.f,o->ogg.serial);
     if (o->length>=0) o->length=o->length>o->pre_skip ? o->length-o->pre_skip:0;
     FILE *file=o->ogg.f;
     if (fseek(file,0,SEEK_SET)) return 0;
     memset(&o->ogg,0,sizeof o->ogg);
     o->ogg.f=file;
-    if (!head_read(&o->ogg,&o->ch,&o->pre_skip) || !packet_next(&o->ogg,&pkt,&len)) return 0;
+    if (!head_read(&o->ogg,&o->ch,&o->pre_skip) || !tags_stream(&o->ogg,NULL)) return 0;
     o->skip=o->pre_skip;
     return decoder_setup(o);
 }
@@ -196,10 +249,9 @@ opus_local *opus_local_open_radio(radio_stream *r,int *channels) {
     opus_local *o=calloc(1,sizeof *o);
     if (!o) return NULL;
     o->ogg.radio=r;
-    unsigned char *packet; size_t n;
     o->length=-1;
     if (!head_read(&o->ogg,&o->ch,&o->pre_skip) ||
-        !packet_next(&o->ogg,&packet,&n) || !decoder_setup(o)) {
+        !tags_stream(&o->ogg,NULL) || !decoder_setup(o)) {
         opus_local_close(o); return NULL;
     }
     o->skip=o->pre_skip;
@@ -211,9 +263,16 @@ opus_local *opus_local_open_radio(radio_stream *r,int *channels) {
 opus_local *opus_local_open(const char *path,int *channels,int64_t *frames) {
     opus_local *o=calloc(1,sizeof *o);
     if (!o) return NULL;
-    if (!stream_init(o,path)) { opus_local_close(o); return NULL; }
+    if (!stream_init(o,fopen(path,"rb"))) { opus_local_close(o); return NULL; }
     o->output_ch=o->ch;
     *channels=o->ch; *frames=o->length<0 ? 0:o->length;
+    return o;
+}
+opus_local *opus_local_open_memory(void *data,size_t size,int *channels,int64_t *frames){
+    opus_local *o=calloc(1,sizeof *o);
+    if(!o)return NULL;
+    if(!stream_init(o,fmemopen(data,size,"rb"))){opus_local_close(o);return NULL;}
+    o->output_ch=o->ch;*channels=o->ch;*frames=o->length<0?0:o->length;
     return o;
 }
 int opus_local_read(opus_local *o,float *out,int frames) {
@@ -279,8 +338,8 @@ int64_t opus_local_seek(opus_local *o,int64_t frame) {
         if (fseek(o->ogg.f,0,SEEK_SET)) return -1;
         FILE *file=o->ogg.f;
         memset(&o->ogg,0,sizeof o->ogg); o->ogg.f=file;
-        unsigned char *pkt; size_t len; int ch,pre;
-        if (!head_read(&o->ogg,&ch,&pre) || !packet_next(&o->ogg,&pkt,&len)) return -1;
+        int ch,pre;
+        if (!head_read(&o->ogg,&ch,&pre) || !tags_stream(&o->ogg,NULL)) return -1;
         int err=-1;
         /* The decoder reset ioctl is CTL 4028; avoid depending on opus headers. */
         typedef int (*ctl_fn)(OpusDecoder *,int,...);
@@ -308,8 +367,7 @@ int opus_local_metadata(const char *path,track_meta *m) {
     if (!r.f) return 0;
     int ch,pre,ok=head_read(&r,&ch,&pre);
     if (ok) {
-        unsigned char *pkt;size_t n;
-        if (packet_next(&r,&pkt,&n)) tags_parse(pkt,n,m);
+        tags_stream(&r,m);
         m->channels=ch; m->samplerate=48000;
         int64_t total=last_granule(r.f,r.serial);
         if (total > pre) {

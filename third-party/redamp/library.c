@@ -13,11 +13,12 @@
 #include <unistd.h>
 #include <dirent.h>
 #include <sys/stat.h>
+#include <errno.h>
 
 #define LIB_MAX_DEPTH 16
 #define LIB_MAX_PATH 1024
-#define LIB_CACHE_MAGIC "RA-LIB05"
-#define LIB_MAX_CACHE (8u*1024u*1024u)
+#define LIB_CACHE_MAGIC "RA-LIB07"
+#define LIB_MAX_CACHE (16u*1024u*1024u)
 
 typedef struct { library_track *v; int n, cap; library_album *albums; int na;
                  library_artist *artists; int nr; } index_data;
@@ -25,7 +26,10 @@ static index_data active, pending;
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_t thread;
 static int running, complete, cancel_scan;
-static char scan_root[LIB_MAX_PATH], cache_file[LIB_MAX_PATH];
+static char scan_root[LIB_MAX_PATH], second_root[LIB_MAX_PATH], cache_file[LIB_MAX_PATH];
+static int cache_loaded, cache_current, pending_saved, incremental, scan_error, reused, refreshed;
+static const library_track **lookup;
+static int lookup_count;
 
 static char *copy_nonempty(const char *s, const char *fallback)
 {
@@ -49,13 +53,14 @@ static int add(index_data *d, const char *path, const track_meta *m)
         d->v=v;d->cap=nc;
     }
     library_track t={0};
-    char base[200];meta_display_name(NULL,path,base,sizeof base);
+    char base[160];meta_display_name(NULL,path,base,sizeof base);
     t.path=strdup(path);
     t.title=copy_nonempty(m->title,base);
     t.artist=copy_nonempty(m->artist,"Unknown Artist");
     t.album=copy_nonempty(m->album,"Unknown Album");
     t.album_artist=copy_nonempty(m->album_artist,m->artist[0]?m->artist:"Unknown Artist");
-    t.track_no=m->track_no;
+    t.track_no=m->track_no>0&&m->track_no<=999?m->track_no:0;
+    t.disc_no=m->disc_no>0&&m->disc_no<=999?m->disc_no:0;
     t.duration_ms=m->dur_ms;
     if(!t.path||!t.title||!t.artist||!t.album||!t.album_artist) {
         free(t.path);free(t.title);free(t.artist);free(t.album);free(t.album_artist);return 0;
@@ -68,9 +73,13 @@ static int cmp_track(const void *a, const void *b)
     const library_track *x=a,*y=b;
     int z=name_cmp(x->album_artist,y->album_artist);if(z)return z;
     z=name_cmp(x->album,y->album);if(z)return z;
+    int xd=x->disc_no?x->disc_no:1,yd=y->disc_no?y->disc_no:1;
+    if(xd!=yd)return xd<yd?-1:1;
+    if((x->track_no>0)!=(y->track_no>0))return x->track_no>0?-1:1;
     if(x->track_no>0&&y->track_no>0&&x->track_no!=y->track_no)
         return x->track_no<y->track_no?-1:1;
-    z=name_cmp(x->title,y->title);return z?z:name_cmp(x->path,y->path);
+    z=name_cmp(x->title,y->title);if(z)return z;
+    z=name_cmp(x->path,y->path);return z?z:strcmp(x->path,y->path);
 }
 static int build_groups(index_data *d)
 {
@@ -98,23 +107,53 @@ static int stopped(void)
 {
     pthread_mutex_lock(&lock);int out=cancel_scan;pthread_mutex_unlock(&lock);return out;
 }
+static int cmp_path_ptr(const void *a,const void *b)
+{
+    const library_track *const *x=a,*const *y=b;
+    return strcmp((*x)->path,(*y)->path);
+}
+static const library_track *cached_track(const char *path)
+{
+    int lo=0,hi=lookup_count;
+    while(lo<hi){int mid=lo+(hi-lo)/2;int c=strcmp(path,lookup[mid]->path);
+        if(!c)return lookup[mid];
+        if(c<0)hi=mid;else lo=mid+1;}
+    return NULL;
+}
 static void scan_dir(index_data *d,const char *dir,int depth)
 {
     if(depth>LIB_MAX_DEPTH || d->n>=LIB_MAX_TRACKS || stopped())return;
-    DIR *dh=opendir(dir);if(!dh)return;
+    DIR *dh=opendir(dir);if(!dh){scan_error=1;return;}
     struct dirent *e;
-    while((e=readdir(dh)) && d->n<LIB_MAX_TRACKS && !stopped()) {
+    while(d->n<LIB_MAX_TRACKS && !stopped()) {
+        errno=0;e=readdir(dh);if(!e){if(errno)scan_error=1;break;}
         if(!strcmp(e->d_name,".")||!strcmp(e->d_name,"..")||e->d_name[0]=='.')continue;
         char path[LIB_MAX_PATH];
         int len=snprintf(path,sizeof path,"%s/%s",dir,e->d_name);
         if(len<0||(size_t)len>=sizeof path)continue;
         struct stat st;
-        if(lstat(path,&st))continue; // don't follow symlink loops/off-card paths
+        if(lstat(path,&st)){if(errno!=ENOENT)scan_error=1;continue;} // don't follow symlink loops/off-card paths
         if(S_ISDIR(st.st_mode))scan_dir(d,path,depth+1);
         else if(S_ISREG(st.st_mode)&&dec_supported(e->d_name)) {
-            track_meta m;
-            if(!meta_read(path,&m))memset(&m,0,sizeof m);
-            add(d,path,&m);
+            track_meta m={0};
+            const library_track *old=cached_track(path);
+            int valid=1;
+            if(old&&old->stamp_valid&&old->file_size==(uint64_t)st.st_size&&
+               old->file_mtime==(uint64_t)st.st_mtime&&old->mtime_ns==(uint32_t)st.st_mtim.tv_nsec){
+                snprintf(m.title,sizeof m.title,"%s",old->title);
+                snprintf(m.artist,sizeof m.artist,"%s",old->artist);
+                snprintf(m.album,sizeof m.album,"%s",old->album);
+                snprintf(m.album_artist,sizeof m.album_artist,"%s",old->album_artist);
+                m.track_no=old->track_no;m.disc_no=old->disc_no;m.dur_ms=old->duration_ms;reused++;
+            }else{
+                valid=meta_read(path,&m);if(!valid)memset(&m,0,sizeof m);refreshed++;
+                struct stat after;
+                if(lstat(path,&after)||after.st_size!=st.st_size||after.st_mtime!=st.st_mtime||
+                   after.st_mtim.tv_nsec!=st.st_mtim.tv_nsec)valid=0;
+            }
+            if(!add(d,path,&m)){scan_error=1;break;}
+            library_track *t=&d->v[d->n-1];t->file_size=(uint64_t)st.st_size;
+            t->file_mtime=(uint64_t)st.st_mtime;t->mtime_ns=(uint32_t)st.st_mtim.tv_nsec;t->stamp_valid=valid;
         }
     }
     closedir(dh);
@@ -122,6 +161,8 @@ static void scan_dir(index_data *d,const char *dir,int depth)
 static int write_u32(FILE *f,uint32_t n) { unsigned char b[4]={n,n>>8,n>>16,n>>24};return fwrite(b,1,4,f)==4; }
 static int read_u32(FILE *f,uint32_t *v)
 {unsigned char b[4];if(fread(b,1,4,f)!=4)return 0;*v=(uint32_t)b[0]|(uint32_t)b[1]<<8|(uint32_t)b[2]<<16|(uint32_t)b[3]<<24;return 1;}
+static int write_u64(FILE *f,uint64_t v){return write_u32(f,(uint32_t)v)&&write_u32(f,(uint32_t)(v>>32));}
+static int read_u64(FILE *f,uint64_t *v){uint32_t lo,hi;if(!read_u32(f,&lo)||!read_u32(f,&hi))return 0;*v=(uint64_t)lo|((uint64_t)hi<<32);return 1;}
 static int write_str(FILE *f,const char *s)
 {size_t n=strlen(s);return n<=LIB_MAX_PATH&&write_u32(f,(uint32_t)n)&&fwrite(s,1,n,f)==n;}
 static char *read_str(FILE *f,int max)
@@ -133,90 +174,139 @@ static char *read_str(FILE *f,int max)
 }
 static int store_cache(const index_data *d)
 {
-    char tmp[LIB_MAX_PATH+16];
-    if(snprintf(tmp,sizeof tmp,"%s.tmp",cache_file)>=(int)sizeof tmp)return 0;
-    FILE *f=fopen(tmp,"wb");if(!f)return 0;
-    int ok=fwrite(LIB_CACHE_MAGIC,1,8,f)==8 && write_str(f,scan_root)&&write_u32(f,(uint32_t)d->n);
+    char tmp[LIB_MAX_PATH+20];
+    if(snprintf(tmp,sizeof tmp,"%s.tmp.XXXXXX",cache_file)>=(int)sizeof tmp)return 0;
+    int fd=mkstemp(tmp);if(fd<0)return 0;
+    FILE *f=fdopen(fd,"wb");if(!f){close(fd);unlink(tmp);return 0;}
+    int ok=fwrite(LIB_CACHE_MAGIC,1,8,f)==8 && write_str(f,scan_root)&&write_str(f,second_root)&&write_u32(f,(uint32_t)d->n);
     for(int i=0;ok && i<d->n;i++) {
         const library_track *t=&d->v[i];
         ok=write_str(f,t->path)&&write_str(f,t->title)&&write_str(f,t->artist)&&write_str(f,t->album)
-            &&write_str(f,t->album_artist)&&write_u32(f,(uint32_t)t->track_no)&&write_u32(f,(uint32_t)t->duration_ms);
+            &&write_str(f,t->album_artist)&&write_u32(f,(uint32_t)t->track_no)&&write_u32(f,(uint32_t)t->duration_ms)&&write_u32(f,(uint32_t)t->disc_no)
+            &&write_u64(f,t->file_size)&&write_u64(f,t->file_mtime)
+            &&write_u32(f,t->mtime_ns)&&write_u32(f,t->stamp_valid);
     }
     if(fflush(f)||fsync(fileno(f)))ok=0;
     if(fclose(f))ok=0;
     if(ok&&rename(tmp,cache_file)==0)return 1;
     unlink(tmp);return 0;
 }
-static int load_cache(index_data *d)
+static int under_root(const char *path,const char *root){size_t n=strlen(root);return n&&strncmp(path,root,n)==0&&path[n]=='/';}
+static int load_cache(index_data *d,const char *filename,int legacy)
 {
     struct stat st;
-    if(stat(cache_file,&st)||st.st_size<16||st.st_size>LIB_MAX_CACHE)return 0;
-    FILE *f=fopen(cache_file,"rb");if(!f)return 0;
+    if(!filename||!*filename||stat(filename,&st)||st.st_size<16||st.st_size>LIB_MAX_CACHE)return 0;
+    FILE *f=fopen(filename,"rb");if(!f)return 0;
     char magic[8];uint32_t n=0;
-    int ok=fread(magic,1,8,f)==8&&!memcmp(magic,LIB_CACHE_MAGIC,8);
+    int ok=fread(magic,1,8,f)==8;
+    int old6=ok&&legacy&&!memcmp(magic,"RA-LIB06",8);
+    int old5=ok&&legacy&&!memcmp(magic,"RA-LIB05",8);
+    ok=ok&&(legacy?(old5||old6):!memcmp(magic,LIB_CACHE_MAGIC,8));
     char *root=ok?read_str(f,LIB_MAX_PATH-1):NULL;
-    ok=root&&!strcmp(root,scan_root)&&read_u32(f,&n)&&n<=LIB_MAX_TRACKS;
-    free(root);
+    char *second=(!old5&&root)?read_str(f,LIB_MAX_PATH-1):NULL;
+    ok=root&&(old5?(!strcmp(root,scan_root)||(second_root[0]&&!strcmp(root,second_root))):
+        (!strcmp(root,scan_root)&&second&&!strcmp(second,second_root)))&&read_u32(f,&n)&&n<=LIB_MAX_TRACKS;
+    free(second);
     if(ok){
         d->v=calloc(n?n:1,sizeof *d->v);ok=d->v!=NULL;
         if(ok){d->cap=n;d->n=(int)n;}
     }
     for(uint32_t i=0;ok&&i<n;i++) {
-        library_track *t=&d->v[i];uint32_t tr=0,ms=0;
+        library_track *t=&d->v[i];uint32_t tr=0,ms=0,disc=0;
         t->path=read_str(f,LIB_MAX_PATH-1);
         t->title=read_str(f,159);t->artist=read_str(f,159);t->album=read_str(f,159);
         t->album_artist=read_str(f,159);
         if(!t->path||!t->title||!t->artist||!t->album||!t->album_artist||
-           strlen(t->path)<=strlen(scan_root)||
-           strncmp(t->path,scan_root,strlen(scan_root))||
-           t->path[strlen(scan_root)]!='/')ok=0;
+           !(old5?under_root(t->path,root):(under_root(t->path,scan_root)||under_root(t->path,second_root))))ok=0;
         if(ok)ok=read_u32(f,&tr)&&read_u32(f,&ms)&&tr<=999&&ms<=86400000;
-        t->track_no=(int)tr;t->duration_ms=(int)ms;
+        if(ok&&!legacy)ok=read_u32(f,&disc)&&disc<=999;
+        t->track_no=(int)tr;t->disc_no=(int)disc;t->duration_ms=(int)ms;
+        if(ok&&!old5)ok=read_u64(f,&t->file_size)&&read_u64(f,&t->file_mtime)&&read_u32(f,&t->mtime_ns)&&
+               t->mtime_ns<1000000000u&&read_u32(f,&t->stamp_valid)&&t->stamp_valid<=1;
+        if(legacy)t->stamp_valid=0;
     }
+    free(root);
     if(fclose(f))ok=0;
     if(ok)ok=build_groups(d);
     if(!ok)free_index(d);
     return ok;
 }
+static void scan_root_dir(index_data *d,const char *root){
+    if(!*root)return;
+    struct stat st;if(lstat(root,&st)){if(errno!=ENOENT&&errno!=ENOTDIR)scan_error=1;return;}
+    if(S_ISDIR(st.st_mode))scan_dir(d,root,0);
+}
+static int same_index(const index_data *a,const index_data *b){
+    if(a->n!=b->n)return 0;
+    for(int i=0;i<a->n;i++){
+        const library_track *x=&a->v[i],*y=&b->v[i];
+        if(strcmp(x->path,y->path)||strcmp(x->title,y->title)||strcmp(x->artist,y->artist)||
+           strcmp(x->album,y->album)||strcmp(x->album_artist,y->album_artist)||
+           x->track_no!=y->track_no||x->disc_no!=y->disc_no||x->duration_ms!=y->duration_ms||x->file_size!=y->file_size||
+           x->file_mtime!=y->file_mtime||x->mtime_ns!=y->mtime_ns||x->stamp_valid!=y->stamp_valid)return 0;
+    }return 1;
+}
 static void *worker(void *unused)
 {
     (void)unused;
 #ifndef M2D_HOST
-    /* Linux nice is per-thread; keep foreground audio/UI ahead of background work. */
-    (void)nice(5);
+    errno=0;
+    if(nice(5)==-1&&errno)fprintf(stderr,"[library] could not lower worker priority: %s\n",strerror(errno));
 #endif
-    index_data d={0};scan_dir(&d,scan_root,0);
-    if(!stopped() && build_groups(&d)){
-        store_cache(&d);
-        pthread_mutex_lock(&lock);pending=d;complete=1;pthread_mutex_unlock(&lock);
-    } else {
-        free_index(&d);pthread_mutex_lock(&lock);complete=-1;pthread_mutex_unlock(&lock);
+    index_data d={0};scan_error=reused=refreshed=0;
+    if(incremental&&active.n){
+        lookup=malloc((size_t)active.n*sizeof *lookup);
+        if(lookup){lookup_count=active.n;for(int i=0;i<active.n;i++)lookup[i]=&active.v[i];
+            qsort(lookup,(size_t)lookup_count,sizeof *lookup,cmp_path_ptr);}
     }
-    pthread_mutex_lock(&lock);running=0;pthread_mutex_unlock(&lock);
+    scan_root_dir(&d,scan_root);scan_root_dir(&d,second_root);
+    free(lookup);lookup=NULL;lookup_count=0;
+    int status=-1;
+    if(!stopped()&&!scan_error&&build_groups(&d)){
+        /* Directory iteration or sorting ties need not force a write when every
+         * entry was reused and the set of paths has not changed. */
+        int same=cache_current&&((incremental&&reused==active.n&&d.n==active.n)||same_index(&active,&d));
+        if(!same){pending_saved=store_cache(&d);if(!pending_saved)fprintf(stderr,"[library] cache save failed\n");status=1;}
+        else status=2;
+        fprintf(stderr,"[library] %s: %d tracks, %d reused, %d metadata reads, %s\n",
+            incremental?"validation":"rescan",d.n,reused,refreshed,same?"unchanged":"updated");
+    }else fprintf(stderr,"[library] scan cancelled or failed; retaining previous index\n");
+    pthread_mutex_lock(&lock);
+    if(status==1)pending=d;else free_index(&d);
+    complete=status;running=0;pthread_mutex_unlock(&lock);
     return NULL;
 }
-void library_init(const char *root,const char *cache)
+void library_init_roots(const char *root,const char *second,const char *cache,const char *legacy)
 {
     snprintf(scan_root,sizeof scan_root,"%s",root);
+    snprintf(second_root,sizeof second_root,"%s",second?second:"");
+    if(!strcmp(scan_root,second_root))second_root[0]=0;
     snprintf(cache_file,sizeof cache_file,"%s",cache);
-    index_data d={0};if(load_cache(&d))active=d;
+    index_data d={0};cache_current=load_cache(&d,cache_file,0);
+    cache_loaded=cache_current||load_cache(&d,legacy,1);if(cache_loaded)active=d;
+    fprintf(stderr,"[library] roots: %s%s%s; cached tracks: %d%s\n",scan_root,
+        second_root[0]?", ":"",second_root,active.n,cache_loaded&&!cache_current?" (legacy)":"");
 }
-int library_start_scan(void)
+void library_init(const char *root,const char *cache){library_init_roots(root,NULL,cache,NULL);}
+int library_has_cache(void){return cache_loaded;}
+static int start_scan(int reuse)
 {
     pthread_mutex_lock(&lock);
     if(running||complete){pthread_mutex_unlock(&lock);return 0;}
-    running=1;cancel_scan=0;
+    running=1;cancel_scan=0;incremental=reuse;
     pthread_mutex_unlock(&lock);
     if(pthread_create(&thread,NULL,worker,NULL)) {
         pthread_mutex_lock(&lock);running=0;pthread_mutex_unlock(&lock);return 0;
     }
     return 1;
 }
+int library_start_scan(void){return start_scan(0);}
+int library_start_validation(void){return start_scan(1);}
 int library_poll(void)
 {
     pthread_mutex_lock(&lock);
     int done=complete;
-    if(done){complete=0;if(done>0){free_index(&active);active=pending;memset(&pending,0,sizeof pending);}}
+    if(done){complete=0;if(done==1){free_index(&active);active=pending;memset(&pending,0,sizeof pending);cache_loaded=1;cache_current=pending_saved;}}
     pthread_mutex_unlock(&lock);
     if(done)pthread_join(thread,NULL);
     return done;
@@ -226,7 +316,7 @@ void library_quit(void)
 {
     pthread_mutex_lock(&lock);int join=running||complete;cancel_scan=1;pthread_mutex_unlock(&lock);
     if(join)pthread_join(thread,NULL);
-    free_index(&pending);free_index(&active);
+    free_index(&pending);free_index(&active);running=complete=cache_loaded=cache_current=0;
 }
 int library_count(void){return active.n;}
 int library_album_count(void){return active.na;}

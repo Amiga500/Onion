@@ -1,5 +1,31 @@
 # RedAmp source
-Version 1.3.2
+Version 1.4.4
+
+Prefetch the next eligible encoded track near the end of playback; use completed RAM data
+or stream immediately when unavailable. Repeat One reuses the current encoded cache.
+Completed next-track prefetch data is retained during pause if the target is unchanged;
+incomplete reads are cancelled and can be retried after resume.
+L1 selects the previous track without restarting the current one; Repeat Off stops at
+queue boundaries. Recheck the OS backlight on input to avoid losing the first post-wake key.
+Settings > Audio & Equalizer > Pause between tracks (Off by default) offers 0.25, 0.5, 0.75,
+1, 1.5, 2, 2.5, 3, 4, 5, 7.5 or 10 seconds after natural track completion, including Repeat One.
+Existing whole-second settings are migrated to milliseconds automatically. Manual skips
+and direct selection never wait. During a delay, Play/Pause cues the next track paused;
+resume plays it immediately. Clearing/changing the queue cancels a pending delay to avoid
+starting the wrong entry. Delays use monotonic time and leave the UI responsive. The estimated
+remaining DSP or shared-ring audio is accounted for; audible silence remains approximate.
+
+Auto update library (Settings > Library Management, default On) validates both Music and
+Media/Music at startup, reusing cached tags for unchanged paths, sizes and timestamps.
+Turn it Off to use the cached index until a manual rescan. A missing cache is built once.
+The first validation after upgrading from v5 reads metadata once to establish file stamps.
+
+Version 1.4.0 adds foreground encoded-file caching for native codecs (16 MiB cap, memory
+headroom and streaming fallback), opt-in screen-off battery CPU limits with audio-pressure
+recovery, automatic screen-off, OS-owned backlight observation, conditional waveform generation,
+less frequent screen-off housekeeping and dirty settings writes. Position checkpoints are
+five minutes apart; explicit saves remain atomic. Use `make player`; FFmpeg and wrapper ABI
+are unchanged. See App/RedAmp/README.md for policy details and limitations.
 
 Version 1.3.2 fixes queue Remove/Move targeting across track changes and Controls help,
 invalidates stale library Options after rescans, removes abandoned atomic-write files older

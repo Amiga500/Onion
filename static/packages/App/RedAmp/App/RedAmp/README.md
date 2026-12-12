@@ -1,7 +1,7 @@
 # RedAmp
-Version 1.3.2
+Version 1.4.4
 
-Powerful music player for Miyoo handhelds, designed for RedOnion and compatible OnionOS setups.
+RedAmp is a music player for Miyoo handhelds, designed for RedOnion and compatible OnionOS setups.
 
 RedAmp supports local MP3, FLAC, WAV, Ogg Vorbis, Opus and optional AAC/M4A/ALAC playback. Internet
 radio supports MP3, Vorbis, Opus and optional AAC/HLS using private FFmpeg 4.4.8 libraries. It
@@ -12,8 +12,8 @@ includes equalizer, visualizers, saved playlists, favorites, artwork and an inde
 RedAmp has four destinations: Library, Now Playing, Queue and Settings. L2/R2 move to the
 previous/next destination, with wraparound; the highlighted tab indicates the current view.
 Library and Settings keep their position when switching away. New installations open Library with
-the Modern appearance.
-Choose Settings > Display & Skins > Playing appearance to switch to the classic Winamp window.
+the Modern appearance. Choose Settings > Display & Skins > Playing appearance to switch to the
+classic Winamp window.
 The active queue is always a separate screen, independent of the selected appearance.
 
 | Button | Action |
@@ -43,10 +43,10 @@ Modern appearance uses a standalone equalizer; Winamp retains the classic EQ lay
 
 Open SELECT > Controls help from any main view, or Settings > Controls help. The bundled
 `App/RedAmp/help/controls.png` can be replaced with a custom image: exactly 640 x 480,
-8-bit RGB or RGBA PNG, non-interlaced, maximum 2 MiB. The image is shown full-screen at native size. B or SELECT closes it; MENU
-(release) or SELECT + START exits RedAmp. Playback continues while help is open. If the file
-is absent or invalid, an error screen explains the expected file and format. The bundled guide
-shows the v1.3.0 controls; Y also returns to Library home in v1.3.1.
+8-bit RGB or RGBA PNG, non-interlaced, maximum 2 MiB. The image is shown full-screen at native
+size. B or SELECT closes it; MENU (release) or SELECT + START exits RedAmp. Playback continues
+while help is open. If the file is absent or invalid, an error screen explains the expected
+file and format. The bundled guide includes the Y shortcut to return to Library home.
 
 ## System battery indicator
 
@@ -59,10 +59,17 @@ critical shutdown mechanisms remain active; the marker only changes the warning 
 
 Library home has Artists, Albums, Songs, Folders, Playlists, Favorites, Search and Internet Radio.
 Use the directional pad to navigate its grid. RedAmp indexes up to 8192 tracks in `Media/Music`
-(or `Music`) and caches tags in `data/library-cache-v5.bin`. It does not follow symlink directories.
+and `Music` and caches tags in `data/library-cache-v7.bin`. It does not follow symlink directories.
 Folders can browse elsewhere and open M3U/M3U8/PLS files. B goes back one level; L2/R2 change
 views without losing the library position. Choose SELECT > Library views from any library screen
 to jump directly to a category. The playing track is marked independently of selection.
+
+Settings > Library Management > **Auto update library** (default On) checks both music
+directories at startup for added, removed, renamed and modified tracks. Unchanged files reuse
+cached metadata, and the index is not rewritten if nothing changed. Turn this setting off to
+use the cached library until a manual rescan. A missing cache is built once. Upgrading from
+the v5 or v6 cache requires a one-time metadata refresh for disc numbers and file stamps.
+Albums are ordered by disc and track number; unnumbered tracks follow numbered ones.
 
 Search uses the existing index to match title, artist, album artist, album and filename, with
 Unicode case-insensitive partial matching. Matching is accent-sensitive. Use SELECT > Edit search
@@ -70,6 +77,10 @@ or A when there are no results. The keyboard offers QWERTY, International and Sy
 Shift, Space, and UTF-8-aware Backspace. Names and queries support up to 40 Unicode characters.
 
 ## Play queue, saved playlists and favorites
+
+Imported playlists ignore unreadable or unsupported local files; a playlist with no usable
+entries leaves the existing queue intact. Relative local paths are normalized, and UTF-8 BOMs
+are accepted. Play all starts at the beginning of the selected collection.
 
 A on an individual track plays an existing queue entry or appends it and plays it. It never
 replaces the queue. X toggles a favorite. SELECT opens the Options menu: Play next, Add to queue,
@@ -97,6 +108,18 @@ in `data/playlists/*.m3u`, Favorites in `data/favorites.m3u`, and the queue in `
 Back up these files to retain collections. Up to 128 playlists and 10,000 tracks per collection
 are supported.
 
+## Pause between tracks
+
+Settings > Audio & Equalizer > **Pause between tracks** adds an optional delay after natural
+track completion, including Repeat One. Available durations are Off (default), 0.25, 0.5,
+0.75, 1, 1.5, 2, 2.5, 3, 4, 5, 7.5 and 10 seconds. Manual skips and direct track selection
+never wait.
+
+During a delay, Play/Pause cues the next track in a paused state; resuming plays it immediately.
+Changing the queue cancels a pending delay. The UI remains responsive, and the countdown shows
+the remaining time. Actual audible silence depends on audio-device buffering. Existing saved
+whole-second settings are migrated automatically.
+
 ## Display and list text size
 
 Settings > Display & Skins provides Modern/Winamp appearance, skin selection, scaling, classic
@@ -110,7 +133,8 @@ The Winamp appearance preserves the original classic skin window, with track det
 Settings > Album Covers provides **Download album covers** (default Off), **Save covers in
 album folders** (default Off), **Show cover on player** (default On), and
 **Show covers in Library** (default On). Turning library covers off widens the list without
-affecting downloaded artwork or Player covers. A manual **Fetch missing covers now** command is in Settings > Library Management (or Library home > SELECT Options). Background fetching starts after
+affecting downloaded artwork or Player covers. A manual **Fetch missing covers now** command is in
+Settings > Library Management (or Library home > SELECT Options). Background fetching starts after
 an indexed-library scan when enabled, pauses with the screen off, and does not run during game
 music. Fetching continues when browsing or returning to the Player. To stop it, use the library
 maintenance menu's **Cancel cover fetch** item. No music files are modified by a cache download.
@@ -128,7 +152,8 @@ Archive's `front-500`. Requests are paced at least 1.5 seconds apart. HTTP 503 (
 `Retry-After` value. If it asks for more than 120 seconds, the batch stops instead of retrying
 too early. A persistently busy server is reported separately from missing artwork. The delay
 is cancellable. The User-Agent identifies RedAmp, its version and the RedOnion project URL.
-Downloads must decode within 1024x1024 and 3 MB. Missing covers are recorded in `data/covers/missing-v2.txt`
+Downloads must decode within 1024x1024 and 3 MB. Missing covers are recorded in
+`data/covers/missing-v2.txt`
 and retried after 30 days; expired and duplicate entries are compacted.
 
 Artwork is keyed by album artist (or track artist if absent) and album title, not directory.
@@ -148,7 +173,8 @@ of the currently playing song. When artwork is unavailable, Modern shows a smoot
 **Ember** is the preferred default if an authentic `Ember.wsz` is installed; otherwise RedOnion is
 used. RedOnion is a CC0 Breeze Dark adaptation with burgundy `#86112B`, with brighter red controls
 and selected text for contrast against dark backgrounds. The original Breeze Dark skin is preserved
-unchanged. Existing saved skin choices are retained. Choose **Smooth scaling** in Settings > Display & Skins for **Smooth** (bilinear) or **Sharp** (default; classic 2x nearest-neighbor pixels).
+unchanged. Existing saved skin choices are retained. Choose **Smooth scaling** in Settings > Display
+& Skins for **Smooth** (bilinear) or **Sharp** (default; classic 2x nearest-neighbor pixels).
 Filtering applies only to the Winamp player window, not library text or album artwork. Smooth
 scaling may need hardware performance testing on older Mini models. RedAmp places its name on the
 main player header at runtime for every installed skin, without changing the original bitmaps.
@@ -165,7 +191,8 @@ manually still retries on demand. Certificate verification errors are not retrie
 the detailed reason, response type, byte count and decoder result. Cancelled station opens do not
 report errors for newer requests. Redirect and HTTP error bodies are not passed to the audio
 decoder. Live MP3, Vorbis and Opus use RedAmp's existing decoders. While opening a station,
-the top player display shows `Loading radio...` and the mini spectrum/scope stays still. The normal display and audio
+the top player display shows `Loading radio...` and the mini spectrum/scope stays still. The normal
+display and audio
 visualization return after the first decoded audio block is sent to output.
 
 On Miyoo, an invalid clock triggers a silent NTP worker at launch if the network is usable.
@@ -182,19 +209,22 @@ IPv4 addresses avoids dependency on the firmware utilities or DNS. The total att
 20 seconds, shared by network workers and followed by a 30-second failure cooldown. The worker
 is stopped on application exit.
 No persistent service, Wi-Fi activation or timezone changes are made. Each attempt and its result
-are recorded in `log.txt`; there are no repeating synchronization popups. NTP/SNTP is unauthenticated
+are recorded in `log.txt`; there are no repeating synchronization popups. NTP/SNTP is
+unauthenticated
 and may fail if UDP port 123 is blocked. HTTP streams can still play if time sync fails; HTTPS
 certificate verification is enabled by default. A manual request may report a network or date error.
 AAC/HE-AAC and HLS use the private FFmpeg 4.4.8 library set in `lib/` when installed. Verified
 HTTPS requires a trusted CA bundle in `cacert.pem` or an available system trust store. Certificate
 verification must also cover HLS segments and AES-128 keys using the private RedAmp FFmpeg patch.
-Use the v1.1.10 private FFmpeg libraries to support both HTTPS modes. Radio metadata is displayed when supplied by the station. The bundled
+Use the v1.1.10 private FFmpeg libraries to support both HTTPS modes. Radio metadata is displayed
+when supplied by the station. The bundled
 `stations.m3u` contains 86 station entries. Individual live availability, regional access and codec
 negotiation have not been verified on-device.
 
 ### Allow insecure HTTPS (optional)
 
-In Settings > Internet & Radio, select **Allow insecure HTTPS** and press A. Default: Off. This setting is persistent.
+In Settings > Internet & Radio, select **Allow insecure HTTPS** and press A. Default: Off. This
+setting is persistent.
 When enabled, RedAmp skips its NTP synchronization and disables HTTPS certificate and hostname
 verification for radio and cover requests, including redirects. The updated private FFmpeg bridge
 and HLS patch also disable TLS verification for live streams, nested playlists, segments and AES
@@ -209,16 +239,18 @@ Raw `.aac` files use an ADTS frame-count scan to obtain an accurate duration wit
 FFmpeg's bitrate-based guess. The background library worker scans whole files and caches validated
 results in memory; playback reuses them without rereading each file. For an uncached file over 32
 MiB, playback starts without a length rather than blocking for a full-file scan. An unknown or
-malformed ADTS header yields unknown length, never FFmpeg's unreliable bitrate guess. The new
-`library-cache-v5.bin` automatically invalidates old, possibly incorrect duration metadata; the
-original audio file is never modified. For this fix, you must install the newly built
-`libredamp_ffaudio.so`; updating the main `redamp` binary alone is insufficient.
+malformed ADTS header yields unknown length, never FFmpeg's unreliable bitrate guess. The current
+library cache supersedes older caches that may contain incorrect duration metadata;
+the original audio file is never modified. Accurate FFmpeg AAC duration support requires the
+corrected `libredamp_ffaudio.so` introduced in earlier releases.
 
 ## Optional music in games
 
-Music in games is disabled until explicitly enabled in Settings > Music in Games. RedAmp itself does not replace
+Music in games is disabled until explicitly enabled in Settings > Music in Games. RedAmp itself does
+not replace
 RedOnion's `miyoo/lib/libpadsp.so`. This feature requires RedOnion's game/menu launcher to source
-`redonion-launch-audio.sh` before launching the target process. The settings screen reports unverified
+`redonion-launch-audio.sh` before launching the target process. The settings screen reports
+unverified
 RedOnion launch integration until a launcher has sourced the hook at least once. A separate **Game
 music level** defaults to 70% for mixing headroom; the regular music volume setting is independent.
 The feature remains experimental and needs device-specific validation. AAC/HLS playback is not
@@ -234,7 +266,8 @@ On the Miyoo, RedAmp waits for input or the next UI deadline with `poll()`. Anim
 30 FPS: mini or full-screen visualizers, titles that do not fit, and the brief
 0.6-second response period after input. Otherwise a frame is presented only when something visible
 changes, such as a clock tick, progress-bar pixel, pause blink, toast or newly available data. With
-the screen off, input still wakes the app immediately, and housekeeping runs about once per second.
+the screen off, input still wakes the app immediately, and housekeeping runs about every two
+seconds.
 Audio completion and error events also wake the UI without waiting for its next deadline.
 The scaled main skin window is cached, and only changed areas are rescaled. Host screenshot
 tests retain their frame-based input cadence; a separate timed-input test exercises the new loop.
@@ -251,12 +284,50 @@ to the device may continue briefly after pause or seek, depending on the driver.
 48 kHz stereo; no new compression, limiter or resampling algorithm is used. The game-music
 shared ring remains separate.
 
-In Settings > Power & Standby, **Playback CPU policy** defaults to Normal (leave the system
-governor alone). Performance requests the performance governor only while foreground audio is
-playing and never raises the existing frequency limit. It restores the previous governor on
-pause, stop or exit when the policy has not been changed externally. Recovery is attempted on
-the next launch after a crash. Fixed governors and unsupported policies are left alone.
-Performance may increase battery use; try Normal first.
+### Battery optimization
+
+Settings > Power & Standby provides three independent controls:
+
+- **Playback CPU policy**: Normal (default) leaves the system policy alone. Performance
+  requests the performance governor during playback, never raising the existing frequency
+  limit. Battery saver lowers the maximum frequency only during foreground screen-off
+  playback, retaining the current governor. It selects an advertised frequency at or below
+  75% of the existing maximum, never below 600 MHz or the existing minimum. If no such
+  frequency is available, or the governor is fixed to userspace, it leaves the policy alone.
+  Two low-buffer episodes or a starvation event restore Normal until wake or pause. The
+  original maximum/governor is restored on wake (Battery saver), pause, stop or exit, with
+  ownership checks and crash recovery. External changes to the modified field are preserved.
+  No PLL, overclock, minimum-frequency or userspace-speed changes are made.
+- **RAM track cache**: Auto (default) caches the current encoded MP3, FLAC, WAV, Ogg Vorbis
+  or Opus file in RAM, up to 16 MiB. It requires at least 32 MiB plus twice the file size in
+  available memory; if MemAvailable is missing it uses MemFree conservatively. Large files,
+  allocation/read failures, low-memory systems, private FFmpeg codecs (AAC/M4A/ALAC), and
+  live radio use the existing streaming path. Off disables caching on the next track.
+  Caching is foreground-only. During the final 15 seconds of a known-duration track, a
+  low-priority worker may prefetch one upcoming encoded file (another 16 MiB maximum,
+  subject to the same memory reserve). It cancels if the playback order changes or the
+  PCM buffer is low. Automatic transitions and L1/R1 skips use ready data or stream
+  without waiting for a full read; direct selection can still cache synchronously.
+  Completed prefetch data is retained while paused if the upcoming track remains unchanged;
+  unfinished reads are cancelled and can be retried on resume. Repeat One can reuse the current
+  encoded bytes. This reduces transition latency but does not guarantee gapless playback.
+  No whole decoded PCM allocation is used.
+- **Auto screen off**: Off (default), 30 seconds, 1, 3, 5 or 10 minutes. Blanks the app's
+  backlight after inactivity while music plays, without pausing playback. This is separate
+  from the sleep timer (which pauses audio). The existing wake controls still apply.
+
+The player also observes an OS-owned zero PWM backlight (when exposed through the known
+Miyoo sysfs path) without writing or restoring it, and suppresses rendering and waveform
+collection while dark. Screen-off housekeeping is approximately every two seconds; input,
+audio completion, pressure events and timers can wake it sooner. With an external blank,
+the backlight is checked about once per second and again on input to avoid losing the first
+post-wake key; keymon remains responsible for waking it.
+Other standby implementations may not expose their screen state through that path.
+
+Unchanged settings are no longer rewritten every minute. Changed settings and queue state
+are checked every minute, explicit saves remain, and the advancing playback position is
+checkpointed every five minutes and at normal exit/pause/track selection. Sudden power loss
+can lose more recent position progress. Atomic replacement and fsync remain in use.
 
 If you hear crackling, enable Settings > Audio & Equalizer > **Audio diagnostics** (default Off).
 Play the affected track, then quit RedAmp and inspect `log.txt`. The `[audio-diag]` summaries
@@ -268,13 +339,21 @@ are also logged. `MA_AUDIO_DIAG=1` forces diagnostics for development. Logging i
 per audio block. Hardware output quality and battery impact still require device testing.
 
 The mini spectrum/scope and full-screen visualizer require FFT analysis and frequent redraws,
-and are particularly costly. For maximum battery life, turn **Mini visualizer** off in Settings > Display & Skins, use screen-off playback, lower the backlight, and disable automatic cover downloads when
+and are particularly costly. For maximum battery life, turn **Mini visualizer** off in Settings >
+Display & Skins, use screen-off playback, lower the backlight, and disable automatic cover downloads
+when
 unnecessary. Sharp skin rendering is also less CPU-intensive than Smooth. Actual battery savings
-have not been measured. `MA_PROFILE=1` logs frame/CPU statistics and total loop/frame counts.
+have not been measured. `MA_PROFILE=1` logs frame/CPU statistics, total and dark loop counts,
+whole-loop CPU time,
+cache loads/fallbacks and loaded KiB, settings write count and the audio pressure score.
+On kernels exposing `/proc/self/io`, it also reports process-attributed storage reads/writes
+for the main-loop interval. These are not measurements of SD-card electrical power or battery
+runtime. Battery saver and RAM caching still require comparative tests on physical hardware.
 
 ## Screen-off playback
 
-In Settings > Power & Standby, select **Play during standby** and press A. Default: On. This setting is persistent.
+In Settings > Power & Standby, select **Play during standby** and press A. Default: On. This setting
+is persistent.
 
 - On: RedAmp uses `/tmp/stay_awake` while playing. With compatible keymon versions, POWER or
   closing the lid turns off the screen while music keeps playing.
@@ -297,8 +376,10 @@ The source and build scripts are in `src/`; the runtime assets are in `App/RedAm
 App directory required there. The default FFmpeg source path is `/root/workspace/ffmpeg-4.4.8`. See
 `src/docs/BUILDING.md` and `src/docs/FFMPEG_AUDIO.md`. To install, combine the assets with matching
 ARM `redamp`, `libpadsp_wrap.so`, `lib/*.so*` and `cacert.pem` from the build output. Don't
-distribute host x86 binaries to the Miyoo. For v1.3.2, run `make player` and copy the updated player
-to the app. The v1.1.10 private FFmpeg libraries, dependency and game-wrapper builds can remain.
+distribute host x86 binaries to the Miyoo. For v1.4.4, run `make player` and `make ffbridge`,
+then copy `redamp` and `lib/libredamp_ffaudio.so` to the app. The updated bridge supplies disc
+numbers for AAC/M4A/ALAC; older bridges still play audio but do not expose this field. The
+private FFmpeg libraries, other dependencies and game-wrapper builds can remain.
 When upgrading from an earlier release, run `make ffmpeg-audio` as well for the v1.1.10 HTTPS
 policy patch and bridge. Older corrected bridges work in verified mode, but explicitly insecure
 live FFmpeg playback requires the updated bridge and HLS library.

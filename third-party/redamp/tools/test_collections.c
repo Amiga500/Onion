@@ -30,5 +30,8 @@ int main(void){
     assert(!col_add(&c,"/music/bad\npath",NULL));assert(col_write(&c,file));assert(col_read(&r,file));assert(r.count==2);assert(!strcmp(r.items[1].title,"Radio station"));
     assert(col_find(&r,"/music/Track 1.mp3")==0);col_remove(&r,0);assert(r.count==1);assert(!col_write(&r,bad));
     assert(col_read(&r,file)&&r.count==2);char names[COL_NAMES][COL_NAME+1];assert(col_list(dir,names)==1&&!strcmp(names[0],"Åsa & Mix"));
+    FILE *f=fopen(file,"w");assert(f);fputs("\xef\xbb\xbf#EXTM3U\n#EXTINF:-1,Station\nhttps://example.org/radio\n/music/./Album/../Track 1.mp3\n",f);fclose(f);
+    assert(col_read(&r,file)&&r.count==2&&!strcmp(r.items[0].title,"Station"));
+    assert(col_find(&r,"/music/Track 1.mp3")==1&&col_find(&r,"/music/./Track 1.mp3")==1);
     col_clear(&c);col_clear(&r);unlink(file);rmdir(dir);puts("PASS collections persistence, names, radio titles, failed write and removal");return 0;
 }

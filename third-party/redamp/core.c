@@ -14,12 +14,40 @@
 #include "audio.h"
 #include "playlist.h"
 
-settings S = { .volume = 80, .play_standby = 1, .vis_mode = 1, .skin_smooth = 0, .list_size = 1, .cover_player = 1, .cover_library = 1, .game_mix_volume = 70, .cur_index = -1 };
+settings S = { .volume = 80, .play_standby = 1, .vis_mode = 1, .skin_smooth = 0, .list_size = 1, .cover_player = 1, .cover_library = 1, .game_mix_volume = 70, .cur_index = -1, .auto_update_library = 1 };
 char app_dir[512], data_dir[512], root_dir[512];
 int current = -1;
+static int (*track_allowed)(const char *);
+void core_set_track_filter(int (*fn)(const char *)){track_allowed=fn;}
+static int allowed(int i){const char *p=pl_path(i);return p&&(!track_allowed||track_allowed(p));}
+const int track_pause_steps[TRACK_PAUSE_COUNT]={0,250,500,750,1000,1500,2000,2500,3000,4000,5000,7500,10000};
+int core_track_pause_index(int ms){
+    for(int i=1;i<TRACK_PAUSE_COUNT;i++)if(track_pause_steps[i]==ms)return i;
+    return 0;
+}
+static int parse_track_pause(const char *v,int legacy){
+    char *end;errno=0;long n=strtol(v,&end,10);
+    if(errno||end==v||*end||n<0||n>10000)return 0;
+    if(legacy){
+        if(n!=1&&n!=2&&n!=3&&n!=5&&n!=10)return 0;
+        n*=1000;
+    }
+    return track_pause_steps[core_track_pause_index((int)n)];
+}
 /* Three shuffle passes, with a cursor independent of the queue index. */
 #define SHUFFLE_PASSES 3
+static settings saved_settings;
+static int saved_valid;
+static unsigned long saved_writes;
+unsigned long settings_write_count(void){return saved_writes;}
 static int *shuffle_order, shuffle_n, shuffle_len, shuffle_pos;
+static int *next_pass, next_pass_n, next_pass_from;
+static double gap_due;
+static int gap_track;
+static unsigned gap_revision;
+double core_gap_due(void){return gap_due;}
+void core_gap_cancel(void){gap_due=0;}
+static void discard_next_pass(void){free(next_pass);next_pass=NULL;next_pass_n=0;}
 
 void path_join(char *out, int n, const char *a, const char *b) { snprintf(out, n, "%s/%s", a, b); }
 
@@ -34,7 +62,7 @@ static int owned_temp_name(const char *name,int playlists)
         if(!((*p>='0'&&*p<='9')||(*p>='a'&&*p<='z')||(*p>='A'&&*p<='Z')))return 0;
     size_t base=n-11;
     if(playlists)return base>4&&name[0]!='.'&&!memcmp(name+base-4,".m3u",4);
-    static const char *const files[]={"settings.ini","playlist.m3u","favorites.m3u","libpadsp_onion.so"};
+    static const char *const files[]={"settings.ini","playlist.m3u","favorites.m3u","libpadsp_onion.so","library-cache-v6.bin","library-cache-v7.bin"};
     for(unsigned i=0;i<sizeof files/sizeof files[0];i++)
         if(base==strlen(files[i])&&!memcmp(name,files[i],base))return 1;
     return 0;
@@ -68,13 +96,15 @@ void settings_load(void)
 {
     S.insecure_https = 0;
     S.play_standby = 1;
-    S.performance_cpu = S.audio_diagnostics = 0;
+    S.performance_cpu = S.audio_diagnostics = S.battery_cpu = S.auto_screen_off = 0;
+    S.ram_cache=1;S.auto_update_library=1;S.track_pause_ms=0;core_gap_cancel();
+    saved_valid=0;
     clean_stale_data();
     char p[1024];
     path_join(p, sizeof p, data_dir, "settings.ini");
     FILE *f = fopen(p, "r");
     if (!f) return;
-    char line[1200];
+    char line[1200];int have_pause_ms=0;
     while (fgets(line, sizeof line, f)) {
         line[strcspn(line, "\r\n")] = 0;
         char *eq = strchr(line, '=');
@@ -95,12 +125,18 @@ void settings_load(void)
         else if (!strcmp(k, "eq_preset")) snprintf(S.eq_preset, sizeof S.eq_preset, "%s", v);
         else if (!strcmp(k, "shuffle")) S.shuffle = atoi(v);
         else if (!strcmp(k, "repeat")) S.repeat = atoi(v);
+        else if (!strcmp(k, "track_pause_ms")) {S.track_pause_ms=parse_track_pause(v,0);have_pause_ms=1;}
+        else if (!strcmp(k, "track_pause")&&!have_pause_ms) S.track_pause_ms=parse_track_pause(v,1);
         else if (!strcmp(k, "vis_mode")) S.vis_mode = atoi(v);
         else if (!strcmp(k, "vis_preset")) S.vis_preset = atoi(v);
         else if (!strcmp(k, "remaining")) S.remaining = atoi(v);
         else if (!strcmp(k, "skin_smooth")) S.skin_smooth = atoi(v);
         else if (!strcmp(k, "list_text_size")) S.list_size = atoi(v);
         else if (!strcmp(k, "performance_cpu")) S.performance_cpu = !strcmp(v,"1");
+        else if (!strcmp(k, "battery_cpu")) S.battery_cpu = !strcmp(v,"1");
+        else if (!strcmp(k, "auto_update_library")) S.auto_update_library = strcmp(v,"0")!=0;
+        else if (!strcmp(k, "ram_cache")) S.ram_cache = strcmp(v,"0")!=0;
+        else if (!strcmp(k, "auto_screen_off")) S.auto_screen_off = atoi(v);
         else if (!strcmp(k, "audio_diagnostics")) S.audio_diagnostics = !strcmp(v,"1");
         else if (!strcmp(k, "play_standby")) S.play_standby = strcmp(v,"0") != 0;
         else if (!strcmp(k, "insecure_https")) S.insecure_https = !strcmp(v,"1");
@@ -139,6 +175,7 @@ void settings_load(void)
     }
     S.shuffle = !!S.shuffle;
     if (S.repeat < 0 || S.repeat > 2) S.repeat = 0;
+    S.track_pause_ms=track_pause_steps[core_track_pause_index(S.track_pause_ms)];
     if (S.vis_mode < 0 || S.vis_mode > 2) S.vis_mode = 1;
     if (S.vis_preset < 0 || S.vis_preset >= 5) S.vis_preset = 0;
     S.remaining = !!S.remaining;
@@ -162,6 +199,8 @@ void settings_load(void)
     path_join(consent, sizeof consent, data_dir, "game_music.consent");
     if (access(consent, F_OK) != 0) S.game_music = 0;
     S.resume_playing = !!S.resume_playing;
+    if(S.performance_cpu)S.battery_cpu=0;
+    if(S.auto_screen_off!=30&&S.auto_screen_off!=60&&S.auto_screen_off!=180&&S.auto_screen_off!=300&&S.auto_screen_off!=600)S.auto_screen_off=0;
     if (S.cur_index < -1) S.cur_index = -1;
     if (S.cur_pos_ms < 0) S.cur_pos_ms = 0;
 }
@@ -170,6 +209,7 @@ void settings_load(void)
  * error. mkstemp avoids competing writers reusing the same .tmp name. */
 void settings_save(void)
 {
+    if(saved_valid&&!memcmp(&saved_settings,&S,sizeof S))return;
     char p[1024], tmp[1100];
     path_join(p, sizeof p, data_dir, "settings.ini");
     if (snprintf(tmp, sizeof tmp, "%s.tmp.XXXXXX", p) >= (int)sizeof tmp) return;
@@ -180,12 +220,12 @@ void settings_save(void)
     int ok = fprintf(f, "volume=%d\nbalance=%d\neq_on=%d\neq_pre=%.1f\neq=", S.volume, S.balance, S.eq_on, S.eq_pre) >= 0;
     for (int i = 0; i < EQ_BANDS; i++)
         if (fprintf(f, "%s%.1f", i ? "," : "", S.eq[i]) < 0) ok = 0;
-    if (fprintf(f, "\neq_preset=%s\nshuffle=%d\nrepeat=%d\nvis_mode=%d\nvis_preset=%d\nremaining=%d\nskin_smooth=%d\nlist_text_size=%d\ninsecure_https=%d\nplay_standby=%d\nperformance_cpu=%d\naudio_diagnostics=%d\ncover_fetch=%d\ncover_save_to_folder=%d\ncover_player=%d\ncover_library=%d\nplaylist_expanded=%d\ndestination=%d\nclassic_player=%d\nlast_view=%d\nskin=%s\nlast_dir=%s\ncur_index=%d\ncur_pos_ms=%d\ngame_music=%d\ngame_mix_volume=%d\ngame_hotkeys=%d\nresume_playing=%d\n",
-                S.eq_preset, S.shuffle, S.repeat, S.vis_mode, S.vis_preset, S.remaining, S.skin_smooth, S.list_size, S.insecure_https, S.play_standby, S.performance_cpu, S.audio_diagnostics, S.cover_fetch, S.cover_save_to_folder,
+    if (fprintf(f, "\neq_preset=%s\nshuffle=%d\nrepeat=%d\ntrack_pause_ms=%d\nvis_mode=%d\nvis_preset=%d\nremaining=%d\nskin_smooth=%d\nlist_text_size=%d\ninsecure_https=%d\nplay_standby=%d\nperformance_cpu=%d\nbattery_cpu=%d\nram_cache=%d\nauto_update_library=%d\nauto_screen_off=%d\naudio_diagnostics=%d\ncover_fetch=%d\ncover_save_to_folder=%d\ncover_player=%d\ncover_library=%d\nplaylist_expanded=%d\ndestination=%d\nclassic_player=%d\nlast_view=%d\nskin=%s\nlast_dir=%s\ncur_index=%d\ncur_pos_ms=%d\ngame_music=%d\ngame_mix_volume=%d\ngame_hotkeys=%d\nresume_playing=%d\n",
+                S.eq_preset, S.shuffle, S.repeat, S.track_pause_ms, S.vis_mode, S.vis_preset, S.remaining, S.skin_smooth, S.list_size, S.insecure_https, S.play_standby, S.performance_cpu, S.battery_cpu, S.ram_cache, S.auto_update_library, S.auto_screen_off, S.audio_diagnostics, S.cover_fetch, S.cover_save_to_folder,
                 S.cover_player, S.cover_library, S.playlist_expanded, S.destination, S.classic_player, S.last_view, S.skin, S.last_dir, S.cur_index, S.cur_pos_ms, S.game_music, S.game_mix_volume, S.game_hotkeys, S.resume_playing) < 0) ok = 0;
     if (ferror(f) || fflush(f) != 0 || fsync(fd) != 0) ok = 0;
     if (fclose(f) != 0) ok = 0;
-    if (ok && rename(tmp, p) == 0) return;
+    if (ok && rename(tmp, p) == 0) {saved_settings=S;saved_valid=1;saved_writes++;return;}
     fprintf(stderr, "[settings] save failed, preserving old settings: %s\n", strerror(errno));
     unlink(tmp);
 }
@@ -203,6 +243,7 @@ static void shuffle_fill(int *order, int n)
 void core_build_shuffle(void)
 {
     int n = pl_count();
+    discard_next_pass();
     free(shuffle_order);
     shuffle_order = NULL;
     shuffle_n = shuffle_len = 0;
@@ -220,6 +261,7 @@ void core_build_shuffle(void)
 
 void core_shuffle_next(int index)
 {
+    discard_next_pass();
     if (!shuffle_order || shuffle_n < 2) return;
     int target = current < 0 ? 0 : 1;
     for (int i = target; i < shuffle_n; i++) if (shuffle_order[i] == index) {
@@ -230,18 +272,27 @@ void core_shuffle_next(int index)
     }
 }
 
-int core_play_index(int i, int start_ms, int paused)
+static int play_index_mode(int i,int start_ms,int paused,int transition)
 {
     const char *p = pl_path(i);
-    if (!p) return 0;
+    if (!p||!allowed(i)) return 0;
+    core_gap_cancel();
     current = i;
-    audio_play_file(p, start_ms, paused);
+    if(transition)audio_play_transition(p,start_ms,paused);
+    else audio_play_file(p,start_ms,paused);
     S.cur_index = i;
+    S.cur_pos_ms = start_ms > 0 ? start_ms : 0;
     if (S.shuffle && (shuffle_n != pl_count() || shuffle_pos < 0 ||
                       shuffle_order[shuffle_pos] != i)) core_build_shuffle();
     return 1;
 }
 
+int core_play_index(int i,int start_ms,int paused){return play_index_mode(i,start_ms,paused,0);}
+int core_play_transition(int i){return play_index_mode(i,0,0,1);}
+static void make_next_pass(int *pass,int n){
+    shuffle_fill(pass,n);
+    if(n>1&&pass[0]==current){int j=1+rand()%(n-1);pass[0]=pass[j];pass[j]=current;}
+}
 /* Extend at either end; reversing direction reuses retained passes.
  * At the oldest boundary Repeat All synthesizes an earlier pass. */
 static void shuffle_extend(int dir)
@@ -254,13 +305,12 @@ static void shuffle_extend(int dir)
             shuffle_pos -= n;
         }
         int *pass = shuffle_order + shuffle_len;
-        shuffle_fill(pass, n);
-        if (n > 1 && pass[0] == current) {
-            int j = 1 + rand() % (n - 1);
-            pass[0] = pass[j]; pass[j] = current;
-        }
-        shuffle_len += n;
+        if(next_pass&&next_pass_n==n&&next_pass_from==current)
+            memcpy(pass,next_pass,(size_t)n*sizeof(int));
+        else make_next_pass(pass,n);
+        discard_next_pass();shuffle_len += n;
     } else {
+        discard_next_pass();
         if (shuffle_len == n * SHUFFLE_PASSES) shuffle_len -= n;
         memmove(shuffle_order + n, shuffle_order, (size_t)shuffle_len * sizeof(int));
         shuffle_fill(shuffle_order, n);
@@ -273,7 +323,7 @@ static void shuffle_extend(int dir)
     }
 }
 
-int core_next_index(int dir)
+static int next_raw(int dir)
 {
     int n = pl_count();
     if (!n) return -1;
@@ -301,14 +351,44 @@ int core_next_index(int dir)
     return k;
 }
 
+int core_next_index(int dir){
+    if(!track_allowed)return next_raw(dir);
+    int old=current,found=-1,n=pl_count();
+    for(int tries=0;tries<n;tries++){
+        int k=next_raw(dir);if(k<0)break;
+        if(allowed(k)){found=k;break;}current=k;
+    }
+    current=old;return found;
+}
+
+/* Predict automatic advancement without consuming shuffle history. A new
+ * Repeat All pass is staged separately until the actual forward transition. */
+int core_peek_next(void){
+    int n=pl_count();if(current<0||current>=n)return -1;
+    if(S.repeat==2)return current;
+    if(S.shuffle){
+        if(!shuffle_order||shuffle_n!=n||shuffle_pos<0||shuffle_pos>=shuffle_len||shuffle_order[shuffle_pos]!=current)return -1;
+        int k=shuffle_pos+1;
+        if(!S.repeat&&(k>=shuffle_len||k/n!=shuffle_pos/n))return -1;
+        if(k<shuffle_len)return shuffle_order[k];
+        if(!S.repeat)return -1;
+        if(!next_pass||next_pass_n!=n||next_pass_from!=current){
+            discard_next_pass();next_pass=malloc((size_t)n*sizeof(int));if(!next_pass)return -1;
+            next_pass_n=n;next_pass_from=current;make_next_pass(next_pass,n);
+        }
+        return next_pass[0];
+    }
+    return current+1<n?current+1:S.repeat?0:-1;
+}
 void core_skip(int dir)
 {
     int k = core_next_index(dir);
-    if (k >= 0) core_play_index(k, 0, 0);
+    if (k >= 0) core_play_transition(k);
 }
 
 void core_toggle_pause(void)
 {
+    if(core_gap_pause())return;
     int st = audio_state();
     if (st == A_PLAYING) audio_set_paused(1);
     else if (st == A_PAUSED) audio_set_paused(0);
@@ -325,9 +405,43 @@ void core_apply_audio(void)
 // handles a finished track; returns 1 if something new started
 int core_track_finished(void)
 {
-    if (S.repeat == 2 && current >= 0) { core_play_index(current, 0, 0); return 1; }
+    if (S.repeat == 2 && current >= 0 && allowed(current)) return core_play_transition(current);
     int k = core_next_index(1);
-    if (k >= 0) { core_play_index(k, 0, 0); return 1; }
+    if (k >= 0) return core_play_transition(k);
     S.cur_pos_ms = 0;
     return 0;
+}
+
+/* Delay only natural transitions. Never block input or the audio worker.
+ * Keep the shuffle cursor on the finished track until the actual advance. */
+static int gap_valid(void){
+    return current==gap_track&&current>=0&&pl_structure_revision()==gap_revision&&audio_state()==A_STOPPED;
+}
+static int advance_gap(int paused){
+    int k=S.repeat==2&&current>=0&&allowed(current)?current:core_next_index(1);
+    if(k>=0)return play_index_mode(k,0,paused,1);
+    S.cur_pos_ms=0;return 0;
+}
+int core_finish_at(double now){
+    core_gap_cancel();
+    if(!S.track_pause_ms)return core_track_finished();
+    if(S.shuffle&&current>=0&&(!shuffle_order||shuffle_n!=pl_count()||shuffle_pos<0||
+       shuffle_pos>=shuffle_len||shuffle_order[shuffle_pos]!=current))core_build_shuffle();
+    /* If staging a future shuffle pass failed, advance normally rather than
+     * incorrectly reporting the end of the queue. */
+    if(core_peek_next()<0)return core_track_finished();
+    gap_track=current;gap_revision=pl_structure_revision();gap_due=now+S.track_pause_ms/1000.0;
+    return 2;
+}
+int core_gap_poll(double now){
+    if(!gap_due)return 0;
+    if(!gap_valid()){core_gap_cancel();return -1;}
+    if(S.track_pause_ms&&now<gap_due)return 0;
+    core_gap_cancel();return advance_gap(0)?1:-1;
+}
+int core_gap_pause(void){
+    if(!gap_due)return 0;
+    int valid=gap_valid();core_gap_cancel();
+    if(valid)advance_gap(1);
+    return 1;
 }

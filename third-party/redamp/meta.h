@@ -8,6 +8,7 @@ typedef struct {
     int samplerate;
     int channels;
     int track_no;     // album order (0 = not tagged)
+    int disc_no;      // disc order (0 = not tagged); appended to bridge ABI
 } track_meta;
 
 // Reads tags and stream properties without decoding audio. Returns 1 if the

@@ -27,6 +27,7 @@
 #include "font.h"
 #include "vis.h"
 #include "playlist.h"
+#include "path_identity.h"
 #include "collections.h"
 #include "utf8_text.h"
 #include "core.h"
@@ -90,7 +91,8 @@ static void request_replace(int origin,int external);
 static volatile sig_atomic_t quit, resumed;
 static double now_t;
 static int sel, scroll;       // playlist cursor
-static int screen_off;
+static int screen_off, external_screen_off;
+static int screen_dark(void){return screen_off||external_screen_off;}
 static double sleep_at;       // 0 = no sleep timer
 static int sleep_min;
 static int pressed = PB_NONE;
@@ -101,6 +103,7 @@ static double msg_until;
 static double marquee_t0;
 static char previous_marquee[400];
 static int cover_done, cover_total, cover_running, cover_manual, cover_saved;
+static int cover_pending;
 static double cover_status_visible_at;
 static char toast[160];
 static double toast_until;
@@ -108,6 +111,7 @@ static int has_dsp;
 static double last_save;
 static int playlist_dirty;
 static collection favorites, saved, stations;
+static int stations_load_failed;
 static char collection_dir[1024], favorite_file[1024];
 static char collection_names[COL_NAMES][COL_NAME+1], opened_name[COL_NAME+1];
 static int collection_count, favorites_readable=1;
@@ -313,6 +317,19 @@ static void play_index(int i, int start_ms, int paused)
     }
 }
 
+/* Update the visible countdown in quarter-second steps, without adding
+ * screen-off wakeups. All selectable durations are exact multiples of 250 ms. */
+static int gap_remaining_ms(void){
+    int left=core_gap_due()>now_t?(int)ceil((core_gap_due()-now_t)*4)*250:0;
+    return left>S.track_pause_ms?S.track_pause_ms:left;
+}
+static void format_pause_time(char *out,size_t n,int ms){
+    static const char *const fraction[]={"",".25",".5",".75"};
+    snprintf(out,n,"%d%s",ms/1000,fraction[(ms%1000)/250]);
+}
+static void sync_automatic_advance(int followed){
+    marquee_t0=now_t;save_all();if(followed)sel=current;
+}
 static void skip(int dir)
 {
     int before = current;
@@ -323,7 +340,7 @@ static void skip(int dir)
 static void toggle_pause(void) {
     core_toggle_pause();
     stayawake_update(audio_state() == A_PLAYING, S.play_standby);
-    settings_save();
+    save_all();
 }
 static void apply_audio_settings(void) { core_apply_audio(); }
 static int next_index(int dir) { return core_next_index(dir); }
@@ -333,13 +350,25 @@ static void build_shuffle(void) { core_build_shuffle(); }
 static int bl_saved = -1;
 static const char *BL = "/sys/class/pwm/pwmchip0/pwm0/duty_cycle";
 
+/* Observe an OS-owned zero PWM without taking ownership or writing sysfs.
+ * Keymon implementations using other display controls may not expose it here. */
+static int observe_backlight(void){
+    const char *path=BL;
+#ifdef M2D_HOST
+    path=getenv("MA_BACKLIGHT_TEST_PATH");if(!path||!*path)return 0;
+#endif
+    FILE *f=fopen(path,"r");if(!f)return 0;
+    int level=-1;int ok=fscanf(f,"%d",&level)==1;fclose(f);
+    return ok&&level==0;
+}
 static void set_screen_off(int off)
 {
-    if (off == screen_off) return;
+    if (off == screen_off || (off&&external_screen_off)) return;
 #ifdef M2D_HOST
     if(getenv("MA_EVENT_TEST")){
         screen_off=off;
         if(off){m2d_clear(m2d_backbuffer(),0xff000000u,0);m2d_present();}
+        fprintf(stderr,"[screen] %s (host)\n",off?"off":"on");
         return;
     }
 #endif
@@ -766,10 +795,11 @@ static void pill(int right_x, int cy, const char *val, int on)
 
 // ---------------------------------------------------------------- options
 enum { OPT_SCREEN, OPT_GAMEMUSIC, OPT_GAMEVOL, OPT_SHUFFLE, OPT_REPEAT, OPT_SLEEP,
-       OPT_VOLUME, OPT_BALANCE, OPT_DISPLAY, OPT_STANDBY, OPT_INSECURE, OPT_CLEAR, OPT_QUIT, OPT_EQ, OPT_CPU, OPT_DIAG, OPT_N };
+       OPT_VOLUME, OPT_BALANCE, OPT_DISPLAY, OPT_STANDBY, OPT_INSECURE, OPT_CLEAR, OPT_QUIT, OPT_EQ, OPT_CPU, OPT_DIAG, OPT_CACHE, OPT_AUTOOFF, OPT_AUTO_LIBRARY, OPT_TRACK_PAUSE, OPT_N };
 enum { D_SKIN, D_SMOOTH, D_VIS, D_TIME, D_LIST, D_FETCH, D_FOLDER, D_PLAYER, D_LIBRARY, D_APPEARANCE, D_N };
 static int display_sel, library_menu_sel;
 static int opt_sel;
+static const int OFF_STEPS[]={0,30,60,180,300,600};
 static const int SLEEP_STEPS[] = { 0, 15, 30, 45, 60, 90, 120 };
 
 static void opt_value(int i, char *out, int n, int *on)
@@ -797,7 +827,17 @@ static void opt_value(int i, char *out, int n, int *on)
         if (S.balance == 0) snprintf(out, n, "Center");
         else snprintf(out, n, "%d%% %s", abs(S.balance), S.balance < 0 ? "Left" : "Right");
         break;
-    case OPT_CPU: snprintf(out,n,"%s",S.performance_cpu?"Performance":"Normal"); *on=S.performance_cpu; break;
+    case OPT_CPU: snprintf(out,n,"%s",S.performance_cpu?"Performance":S.battery_cpu?"Battery saver":"Normal"); *on=S.performance_cpu||S.battery_cpu; break;
+    case OPT_CACHE: snprintf(out,n,"%s",S.ram_cache?"Auto":"Off"); *on=S.ram_cache;break;
+    case OPT_AUTOOFF:
+        if(!S.auto_screen_off)snprintf(out,n,"Off");
+        else if(S.auto_screen_off<60)snprintf(out,n,"%d sec",S.auto_screen_off);
+        else snprintf(out,n,"%d min",S.auto_screen_off/60);
+        *on=S.auto_screen_off!=0;break;
+    case OPT_TRACK_PAUSE:
+        if(S.track_pause_ms){char t[16];format_pause_time(t,sizeof t,S.track_pause_ms);snprintf(out,n,"%s sec",t);}else snprintf(out,n,"Off");
+        *on=S.track_pause_ms!=0;break;
+    case OPT_AUTO_LIBRARY: snprintf(out,n,"%s",S.auto_update_library?"On":"Off"); *on=S.auto_update_library;break;
     case OPT_DIAG: snprintf(out,n,"%s",S.audio_diagnostics?"On":"Off"); *on=S.audio_diagnostics; break;
     case OPT_STANDBY: snprintf(out,n,"%s",S.play_standby?"On":"Off"); *on=S.play_standby; break;
     case OPT_INSECURE: snprintf(out,n,"%s",S.insecure_https?"On":"Off"); *on=S.insecure_https; break;
@@ -808,7 +848,7 @@ static void opt_value(int i, char *out, int n, int *on)
 static void draw_options(void)
 {
     static const char *labels[OPT_N] = { "Turn screen off", "Music in games", "Game music level", "Shuffle", "Repeat", "Sleep timer", "Volume", "Balance",
-                                         "Display...", "Play during standby", "Allow insecure HTTPS", "Clear play queue", "Quit RedAmp", "Equalizer", "Playback CPU policy", "Audio diagnostics" };
+                                         "Display...", "Play during standby", "Allow insecure HTTPS", "Clear play queue", "Quit RedAmp", "Equalizer", "Playback CPU policy", "Audio diagnostics", "RAM track cache", "Auto screen off", "Auto update library", "Pause between tracks" };
     const int x = 85, y = 14, w = 470, h = 420, rh = 26;
     card(x, y, w, h, "OPTIONS");
     for (int i = 0; i < OPT_N; i++) {
@@ -902,11 +942,27 @@ static void option_change(int dir, int activate)
         break;
     case OPT_CPU:
         if(!activate)break;
-        S.performance_cpu=!S.performance_cpu;
-        cpu_policy_update(S.performance_cpu&&audio_state()==A_PLAYING);
+        {int mode=S.performance_cpu?1:S.battery_cpu?2:0;
+        mode=(mode+1)%3;S.performance_cpu=mode==1;S.battery_cpu=mode==2;
         settings_save();
-        show_toast("%s",S.performance_cpu?"Performance: existing CPU limit":"Normal CPU policy");
+        show_toast("%s",mode==1?"Performance: existing CPU limit":mode==2?"Battery saver: screen off":"Normal CPU policy");}
         break;
+    case OPT_CACHE:
+        if(!activate)break;
+        S.ram_cache=!S.ram_cache;dec_set_ram_cache(S.ram_cache);settings_save();
+        show_toast("%s","RAM cache: applies to next track");break;
+    case OPT_AUTOOFF: {
+        int i=0;while(i<5&&OFF_STEPS[i]!=S.auto_screen_off)i++;
+        S.auto_screen_off=OFF_STEPS[(i+(dir<0&&!activate?5:1))%6];settings_save();break;
+    }
+    case OPT_TRACK_PAUSE: {
+        int i=core_track_pause_index(S.track_pause_ms);
+        S.track_pause_ms=track_pause_steps[(i+(dir<0&&!activate?TRACK_PAUSE_COUNT-1:1))%TRACK_PAUSE_COUNT];settings_save();break;
+    }
+    case OPT_AUTO_LIBRARY:
+        if(!activate)break;
+        S.auto_update_library=!S.auto_update_library;settings_save();
+        show_toast("%s","Applies at next startup");break;
     case OPT_DIAG:
         if(!activate)break;
         S.audio_diagnostics=!S.audio_diagnostics;
@@ -926,15 +982,17 @@ static void option_change(int dir, int activate)
         netclock_set_insecure(S.insecure_https);
         if(!S.insecure_https)netclock_start();
         if(cover_running)covers_cancel(); /* restart the batch manually under the new policy */
-        if(current>=0&&audio_state()==A_PLAYING&&radio_is_url(pl_path(current)))
-            play_index(current,0,0); /* reconnect under the new policy */
+        if(current>=0&&radio_is_url(pl_path(current))){
+            if(audio_state()==A_PLAYING)play_index(current,0,0);
+            else if(audio_state()==A_PAUSED)play_index(current,0,1);
+        } /* reconnect under the new policy */
         settings_save();
         show_toast("%s",S.insecure_https?"HTTPS: server identity NOT verified":"HTTPS verification enabled");
         break;
     case OPT_DISPLAY: if (activate) { display_sel = 0; screen = SCR_DISPLAY; } break;
     case OPT_CLEAR:
         if (activate) {
-            audio_stop();
+            core_gap_cancel();audio_stop();
             pl_clear();
             current = -1; sel = 0; scroll = 0; S.cur_index = -1;
             playlist_dirty = 1;
@@ -1238,10 +1296,10 @@ static void play_library_track(const char *path, const char *title)
     }
     int n = pl_count(), idx = -1;
     const char *playing = pl_path(current);
-    if (playing && !strcmp(playing, path)) idx = current;
+    if (playing && path_equal(playing,path)) idx = current;
     else for (int i = 0; i < n; i++) {
         const char *p = pl_path(i);
-        if (p && !strcmp(p, path)) { idx = i; break; }
+        if (p && path_equal(p,path)) { idx = i; break; }
     }
     if (idx < 0) {
         if (!pl_add_named(path, title)) {
@@ -1263,7 +1321,7 @@ static void browser_activate(int action)   // 0 = A, 1 = X (add), 2 = Y (play fo
         const char *dir = cwd;
         if (nents && ents[b_sel].dir && !ents[b_sel].radio) { path_join(p, sizeof p, cwd, ents[b_sel].name); dir = p; }
         if (!pl_dir_has_tracks(dir, 1)) { show_toast("%s", "No music in that folder"); return; }
-        audio_stop();
+        core_gap_cancel();audio_stop();
         pl_clear();
         int n = pl_add_dir(dir, 1);
         if (!n) { show_toast("%s", "Could not load music from folder"); return; }
@@ -1275,7 +1333,7 @@ static void browser_activate(int action)   // 0 = A, 1 = X (add), 2 = Y (play fo
     if (e->radio) path_join(p,sizeof p,app_dir,"stations.m3u");
     else path_join(p, sizeof p, cwd, e->name);
     if (action == 1) {
-        int n = e->m3u ? pl_load_m3u(p) : e->dir ? pl_add_dir(p, 1) : pl_add(p);
+        int n = e->m3u ? pl_import_m3u(p,0) : e->dir ? pl_add_dir(p, 1) : pl_add(p);
         playlist_dirty = 1;
         char b[64];
         snprintf(b, sizeof b, "Added %d track%s", n, n == 1 ? "" : "s");
@@ -1283,16 +1341,10 @@ static void browser_activate(int action)   // 0 = A, 1 = X (add), 2 = Y (play fo
         return;
     }
     if (e->dir && !e->radio) { browse(p, NULL); return; }
-    if (e->m3u && !pl_m3u_has_tracks(p)) {
-        show_toast("%s", "Playlist is empty");
-        return;
-    }
     if (e->m3u) {
-        audio_stop();
-        pl_clear();
-        int n = pl_load_m3u(p);
-        if (n) play_after_load(0, "Playing list", n);
-        else show_toast("%s", "Could not load playlist");
+        int n = pl_import_m3u(p,1);
+        if (n) {core_gap_cancel();audio_stop();play_after_load(0, "Playing list", n);}
+        else show_toast("%s", "No usable tracks; queue unchanged");
         return;
     }
     // A plays this file without replacing the queue; Y plays the folder.
@@ -1363,7 +1415,8 @@ static void draw_library_playback_strip(void)
             if (ms <= 0) ms = it.dur_ms;
             if (ms > 0) fmt_time(length, sizeof length, ms);
             else snprintf(length, sizeof length, "--:--");
-            snprintf(timing, sizeof timing, "%s / %s", pos, length);
+            if(core_gap_due()){char t[16];format_pause_time(t,sizeof t,gap_remaining_ms());snprintf(timing,sizeof timing,"Next in %ss",t);}
+            else snprintf(timing, sizeof timing, "%s / %s", pos, length);
             int time_w = font_width(LM->aux, timing);
             int max_title = SCREEN_W - time_w - 94;
             if (max_title < 100) max_title = 100;
@@ -1422,7 +1475,7 @@ static void draw_browser(void)
         if (!e->dir && !e->m3u && playing_path) {
             char fullpath[1400];
             path_join(fullpath, sizeof fullpath, cwd, e->name);
-            playing_file = strcmp(fullpath, playing_path) == 0;
+            playing_file = path_equal(fullpath,playing_path);
         }
         if (e->dir) folder_icon(24, cy, acc);
         else if (playing_file) draw_play_marker(27, cy, audio_state() != A_PLAYING, acc);
@@ -1520,10 +1573,50 @@ static int lib_song_at(int row)
     const library_album *a=library_get_album(lv_album);
     return a?a->first+row:-1;
 }
+typedef struct { char artist[160], album[160], path[1024]; int row, scroll; } library_focus;
+static void snapshot_library_focus(library_focus *f)
+{
+    memset(f,0,sizeof *f);f->row=lv_sel;f->scroll=lv_scroll;
+    const library_artist *a=NULL;const library_album *al=NULL;const library_track *t=NULL;
+    if(lv==LV_ARTISTS)a=library_get_artist(lv_sel);
+    else if(lv==LV_ALBUMS||lv==LV_ARTIST_ALBUMS){
+        if(lv==LV_ARTIST_ALBUMS)a=library_get_artist(lv_artist);
+        al=library_get_album(lib_album_at(lv_sel));
+    }else if(lv==LV_TRACKS){al=library_get_album(lv_album);t=library_song(lib_song_at(lv_sel));}
+    else if(lv==LV_SONGS||lv==LV_SEARCH)t=library_song(lib_song_at(lv_sel));
+    if(a)snprintf(f->artist,sizeof f->artist,"%s",a->name);
+    if(al){snprintf(f->artist,sizeof f->artist,"%s",al->artist);snprintf(f->album,sizeof f->album,"%s",al->album);}
+    if(t)snprintf(f->path,sizeof f->path,"%s",t->path);
+}
+static void restore_library_focus(const library_focus *f)
+{
+    search_refresh();
+    if(lv==LV_HOME||lv==LV_SAVED||lv==LV_PLAYLISTS||lv==LV_FAVORITES||lv==LV_RADIO)return;
+    int ai=-1,ali=-1;
+    if(f->artist[0])for(int i=0;i<library_artist_count();i++){
+        if(!name_cmp(library_get_artist(i)->name,f->artist)){ai=i;break;}}
+    if(f->album[0]&&ai>=0){const library_artist *a=library_get_artist(ai);
+        for(int i=a->first_album;i<a->first_album+a->album_count;i++)
+            if(!name_cmp(library_get_album(i)->album,f->album)){ali=i;break;}}
+    lv_sel=f->row;lv_scroll=f->scroll;
+    if(lv==LV_TRACKS&&ali<0){lv=lv_parent==LV_ARTIST_ALBUMS&&ai>=0?LV_ARTIST_ALBUMS:LV_ALBUMS;lv_sel=lv_scroll=0;}
+    if(lv==LV_ARTIST_ALBUMS&&ai<0){lv=LV_ARTISTS;lv_sel=lv_scroll=0;}
+    if(ai>=0)lv_artist=ai;
+    if(ali>=0)lv_album=ali;
+    if(lv==LV_ARTISTS&&ai>=0)lv_sel=ai;
+    else if(lv==LV_ALBUMS&&ali>=0)lv_sel=ali;
+    else if(lv==LV_ARTIST_ALBUMS&&ali>=0)lv_sel=ali-library_get_artist(ai)->first_album;
+    else if((lv==LV_TRACKS||lv==LV_SEARCH||lv==LV_SONGS)&&f->path[0]){
+        for(int i=0;i<lib_nrows();i++){const library_track *t=library_song(lib_song_at(i));
+            if(t&&!strcmp(t->path,f->path)){lv_sel=i;break;}}
+    }
+    int n=lib_nrows();if(lv_sel>=n)lv_sel=n?n-1:0;if(lv_sel<0)lv_sel=0;
+    if(lv_scroll>lv_sel)lv_scroll=lv_sel;
+    if(lv_sel>=lv_scroll+LIB_ROWS)lv_scroll=lv_sel-LIB_ROWS+1;
+}
 static void open_library(void)
 {
     if (!library_visited) {lib_view(LV_HOME);library_visited=1;}
-    if(!library_count() && !library_is_scanning()) library_start_scan();
     screen=SCR_LIBRARY;
     S.last_view = 1;
     if(S.cover_fetch&&!library_is_scanning())start_cover_fetch(0);
@@ -1548,7 +1641,7 @@ static void library_add_range(int first,int count,int play,int start)
 {
     if(first<0||count<=0||first+count>library_count())return;
     if(play){
-        audio_stop();pl_clear();
+        core_gap_cancel();audio_stop();pl_clear();
     }
     int n=0;
     for(int i=first;i<first+count;i++){
@@ -1627,6 +1720,7 @@ static int resolve_cover_album(const char *path,char artist[160],char album[160]
 }
 static void start_cover_fetch(int manual)
 {
+    if(!manual&&screen_dark()){cover_pending=1;return;}
     if(!netclock_network_available()){if(manual)show_toast("%s","Network unavailable");return;}
     if(cover_running){if(manual)show_toast("%s","Cover fetch already running");return;}
     if(library_is_scanning()){
@@ -1644,7 +1738,7 @@ static void start_cover_fetch(int manual)
         jobs[count++]=(cover_job){t->path,a->artist,a->album,folder_art_safe(t->path,a->artist,a->album)};
     }
     int result=0;
-    if(count&&!screen_off&&!service_running())
+    if(count&&!screen_dark()&&!service_running())
         result=manual?covers_start_manual(jobs,count,S.cover_save_to_folder,data_dir):
                       covers_start(jobs,count,S.cover_save_to_folder,data_dir);
     if(result){cover_manual=manual;cover_saved=0;cover_running=1;}
@@ -1758,7 +1852,7 @@ static void collection_enqueue(const collection *c,int play,int start,int single
     int available=0;
     for(int i=first;i<last;i++)if(radio_is_url(c->items[i].path)||access(c->items[i].path,R_OK)==0)available++;
     if(!available){show_toast("%s","No available tracks");return;}
-    if(play){audio_stop();pl_clear();current=-1;}
+    if(play){core_gap_cancel();audio_stop();pl_clear();current=-1;}
     int n=0,idx=-1;
     for(int i=first;i<last;i++){
         const col_track *t=c->items+i;
@@ -1857,7 +1951,7 @@ static void move_queue(int from,int to){
 }
 static void play_next_selected(void){
     if(!selected_path[0]||(!radio_is_url(selected_path)&&access(selected_path,R_OK)))return;
-    int i=-1;for(int j=0;j<pl_count();j++)if(!strcmp(pl_path(j),selected_path)){i=j;break;}
+    int i=-1;for(int j=0;j<pl_count();j++)if(path_equal(pl_path(j),selected_path)){i=j;break;}
     if(i==current&&current>=0){show_toast("%s","Already playing");return;}
     if(i<0){i=pl_count();if(!pl_add_named(selected_path,selected_title)){show_toast("%s","Cannot add track");return;}playlist_dirty=1;}
     int to=current<0?0:current+1-(i<current);move_queue(i,to);
@@ -1876,7 +1970,7 @@ static void remove_selected(void){
     if(collection_return==SCR_PLAYLIST){
         if(!queue_action_valid())return;
         int row=cm_queue_row;
-        if(row==current){audio_stop();current=-1;}
+        if(row==current){core_gap_cancel();audio_stop();current=-1;}
         else if(row<current)current--;
         pl_remove(row);sel=row;clamp_scroll(pl_count());playlist_dirty=1;
         if(S.shuffle)build_shuffle();
@@ -2008,7 +2102,7 @@ static void collection_key(int k,int repeat){
         return;
     }
     if(screen==SCR_QUEUE_CLEAR){
-        if(!repeat&&k==K_A){audio_stop();current=-1;pl_clear();sel=scroll=0;
+        if(!repeat&&k==K_A){core_gap_cancel();audio_stop();current=-1;pl_clear();sel=scroll=0;
             if(S.shuffle)build_shuffle();
             playlist_dirty=1;save_all();screen=collection_return;show_toast("%s","Play queue cleared");}
         else if(!repeat&&k==K_B)screen=SCR_COLLECTION_MENU;
@@ -2122,7 +2216,7 @@ static void library_action(int k)
             return;
         }
         if(k==K_Y){
-            audio_stop();pl_clear();current=-1;int added=0;
+            core_gap_cancel();audio_stop();pl_clear();current=-1;int added=0;
             for(int i=0;i<n;i++){const library_track *t=library_song(lib_song_at(i));
                 if(t&&pl_add(t->path))added++;}
             playlist_dirty=1;
@@ -2159,8 +2253,8 @@ static void library_action(int k)
             if(t)play_library_track(t->path,NULL);}
         else if(k==K_Y){
             if(lv==LV_TRACKS){const library_album *a=library_get_album(lv_album);
-                if(a)library_add_range(a->first,a->count,1,lv_sel);}
-            else library_add_range(0,library_count(),1,lv_sel);
+                if(a)library_add_range(a->first,a->count,1,0);}
+            else library_add_range(0,library_count(),1,0);
         }
     }
 }
@@ -2171,6 +2265,7 @@ static void draw_library(void)
     char sub[COL_NAME+64];
     if(cover_status_visible_at>0&&now_t>=cover_status_visible_at)snprintf(sub,sizeof sub,"Covers %d/%d (%d saved)",cover_done,cover_total,cover_saved);
     else if(lv==LV_RADIO)snprintf(sub,sizeof sub,"%d stations",stations.count);
+    else if(lv==LV_SEARCH&&library_is_scanning())snprintf(sub,sizeof sub,"Indexing music…");
     else if(lv==LV_SEARCH)snprintf(sub,sizeof sub,"%s  ·  %d matches",search_query,search_count);
     else if(lv==LV_SAVED)snprintf(sub,sizeof sub,"%s  ·  %d tracks",opened_name,saved.count);
     else if(lv==LV_FAVORITES)snprintf(sub,sizeof sub,"%d favorites",favorites.count);
@@ -2213,7 +2308,7 @@ static void draw_library(void)
             if(lv==LV_SEARCH){snprintf(fallback,sizeof fallback,"%s · %s%s%s",t->title,t->artist,
                 with_art?"":" · ",with_art?"":t->album);label=fallback;}
             if(t->duration_ms){fmt_time(b,sizeof b,t->duration_ms);tag=b;}}}
-        int is_playing=playing&&rowpath&&!strcmp(rowpath,playing);
+        int is_playing=playing&&rowpath&&path_equal(rowpath,playing);
         int fav=col_find(&favorites,rowpath)>=0;
         char fitted[400];font_fit(LM->lib,label,right-135-(fav?18:0),fitted,sizeof fitted);
         if(fav)draw_heart(right-84,y+LIB_ROW_H/2,accent());
@@ -2224,7 +2319,7 @@ static void draw_library(void)
         if(tag[0])font_draw_mid(bb,LM->aux,right-16-font_width(LM->aux,tag),y+LIB_ROW_H/2,tag,C_DIM);
     }
     if(!n&&lv!=LV_HOME){
-        const char *s=lv==LV_RADIO?"No radio stations found.":lv==LV_SEARCH?"No matches. Press A to search again.":lv==LV_FAVORITES?"No favorites. Press X on a song to add it.":lv==LV_SAVED?"Empty playlist. Use Y Actions on a song to add it.":library_is_scanning()?"Scanning music files…":"No music indexed. Rescan in Settings.";
+        const char *s=lv==LV_RADIO?(stations_load_failed?"Cannot read station list.":"No radio stations found."):lv==LV_SEARCH?(library_is_scanning()?"Indexing music…":"No matches. Press A to search again."):lv==LV_FAVORITES?"No favorites. Press X on a song to add it.":lv==LV_SAVED?"Empty playlist. On a song: SELECT > Add to saved playlist.":library_is_scanning()?"Scanning music files…":"No music indexed. Rescan in Settings.";
         font_draw_mid(bb,f_mid,22,180,s,C_DIM);
     }
     if(with_art){
@@ -2498,7 +2593,7 @@ static int main_visible(void)
 static int mini_visible(void) { return main_visible()&&S.vis_mode!=0; }
 /* Only values that affect visible pixels, plus revisions for worker updates. */
 typedef struct {
-    int screen, track, state, second, length, progress, scanning, buffering;
+    int screen, track, state, second, length, progress, scanning, buffering, gap;
     int cover_visible, cover_done, cover_total, cover_saved, toast_active, sleep_left, preview;
     unsigned revision;
     mainwin_state mw;
@@ -2509,7 +2604,7 @@ static ui_snapshot snapshot(int *scrolling, double *clock_wait)
     ui_snapshot v;memset(&v,0,sizeof v);
     v.screen=screen;
     if(screen==SCR_HELP){*clock_wait=1.0;return v;}
-    v.track=current;v.state=audio_state();v.buffering=audio_buffering();
+    v.track=current;v.state=audio_state();v.buffering=audio_buffering();v.gap=gap_remaining_ms();
     int pos=audio_pos_ms(),len=audio_len_ms();
     if(len<=0&&current>=0){pl_item it;if(pl_get(current,&it))len=it.dur_ms;}
     int strip=(screen==SCR_NOW||(!main_visible()&&screen!=SCR_VIS))||
@@ -2554,6 +2649,17 @@ static void sooner(double *due,double t)
 }
 
 // ---------------------------------------------------------------- main
+/* /proc/self/io is optional on vendor kernels. Storage bytes are kernel
+ * accounting, not an electrical SD-card activity/power measurement. */
+static int profile_io(unsigned long long *read_bytes,unsigned long long *write_bytes){
+    FILE *f=fopen("/proc/self/io","r");if(!f)return 0;
+    char line[128];int r=0,w=0;
+    while(fgets(line,sizeof line,f)){
+        if(sscanf(line,"read_bytes: %llu",read_bytes)==1)r=1;
+        if(sscanf(line,"write_bytes: %llu",write_bytes)==1)w=1;
+    }
+    fclose(f);return r&&w;
+}
 static void on_signal(int s) { (void)s; quit = 1; }
 static void on_continue(int s) { (void)s; resumed = 1; }
 static int route_main_screen(void){
@@ -2582,7 +2688,7 @@ static void switch_view(int dir)
 static void save_all(void)
 {
     S.cur_index = current;
-    S.cur_pos_ms = current >= 0 ? audio_pos_ms() : 0;
+    S.cur_pos_ms = current >= 0 && audio_state()!=A_STOPPED ? audio_pos_ms() : 0;
     settings_save();
     if (playlist_dirty) {
         char p[1024];
@@ -2701,6 +2807,7 @@ int main(int argc, char **argv)
     netclock_start(); /* silent, asynchronous; survives station changes */
     audio_set_diagnostics(S.audio_diagnostics);
     cpu_policy_log();
+    dec_set_ram_cache(S.ram_cache);
     has_dsp = audio_init();
     apply_audio_settings();
     pl_init();
@@ -2708,11 +2815,14 @@ int main(int argc, char **argv)
     path_join(favorite_file,sizeof favorite_file,data_dir,"favorites.m3u");
     if(!col_read(&favorites,favorite_file)&&access(favorite_file,F_OK)==0)favorites_readable=0;
     refresh_collections();
-    { char mus[1024],cache[1024];
+    { char mus[1024],second[1024],cache[1024],legacy[1024];
       path_join(mus,sizeof mus,root_dir,"Media/Music");
-      if(!dir_exists(mus)) path_join(mus,sizeof mus,root_dir,"Music");
-      path_join(cache,sizeof cache,data_dir,"library-cache-v5.bin");
-      library_init(mus,cache);
+      path_join(second,sizeof second,root_dir,"Music");
+      path_join(cache,sizeof cache,data_dir,"library-cache-v7.bin");
+      path_join(legacy,sizeof legacy,data_dir,"library-cache-v6.bin");
+      if(access(legacy,R_OK)!=0)path_join(legacy,sizeof legacy,data_dir,"library-cache-v5.bin");
+      library_init_roots(mus,second,cache,legacy);
+      if(S.auto_update_library||!library_has_cache())library_start_validation();
     }
     path_join(p, sizeof p, data_dir, "playlist.m3u");
     pl_load_m3u(p);
@@ -2728,7 +2838,7 @@ int main(int argc, char **argv)
         S.resume_playing = 0;
     }
     if (S.shuffle) build_shuffle();
-    path_join(p,sizeof p,app_dir,"stations.m3u");col_read(&stations,p);
+    path_join(p,sizeof p,app_dir,"stations.m3u");stations_load_failed=!col_read(&stations,p);
     destination=S.destination;
     open_library();library_screen=SCR_LIBRARY;
     screen=destination==0?SCR_LIBRARY:destination==1?SCR_NOW:destination==2?SCR_PLAYLIST:SCR_SETTINGS;
@@ -2750,7 +2860,10 @@ int main(int argc, char **argv)
      * or an animation/progress update is due. Display memory traffic is much
      * costlier than the input poll. Host screenshot tests keep frame cadence. */
     double last_present = 0, last_input_at = 0;
-    double housekeeping_due=0, gm_check_due=0;
+    double checkpoint_due=last+300;
+    int battery_session=0,battery_fallback=0;
+    unsigned long long pressure_start=0;
+    double housekeeping_due=0, gm_check_due=0, backlight_due=0;
     int gm_active=0;
     ui_snapshot presented={0};
     int have_presented=0, pending_redraw=0;
@@ -2762,16 +2875,30 @@ int main(int argc, char **argv)
     const char *mf = getenv("MA_MAX_FRAMES");
     int max_frames = mf ? atoi(mf) : 0;
     int profile = getenv("MA_PROFILE") != NULL;
-    unsigned long loop_count=0;
+    unsigned long loop_count=0, dark_loops=0;
+    struct timespec cpu_start={0},cpu_end={0};
+    unsigned long long io_read=0,io_write=0;
+    int io_ok=profile&&profile_io(&io_read,&io_write);
+    if(profile)clock_gettime(CLOCK_PROCESS_CPUTIME_ID,&cpu_start);
     while (!quit) {
-        loop_count++;
+        loop_count++;if(screen_dark())dark_loops++;
         if (max_frames && m2d_frame_count() >= max_frames) break;
         now_t = now();
         float dt = (float)(now_t - last);
         last = now_t;
         int code, val;
         int ui_wake = 0;
-        int frame_screen = screen, was_off=screen_off;
+        int frame_screen = screen, was_off=screen_dark();
+        if(screen_off)external_screen_off=0;
+        else if(now_t>=backlight_due){
+            int dark=observe_backlight();backlight_due=now_t+1.0;
+            if(dark!=external_screen_off){
+                external_screen_off=dark;held_key=-1;y_home_pending=0;
+                ui_wake=pending_redraw=1;
+                if(!dark)last_input_at=now_t;
+                fprintf(stderr,"[screen] external backlight %s\n",dark?"off":"on");
+            }
+        }
         if (resumed) {
             resumed=0;
             fprintf(stderr,"[standby] resumed\n");
@@ -2792,6 +2919,16 @@ int main(int argc, char **argv)
                 play_index(current,0,0);
         }
         while (m2d_poll_key(&code, &val)) {
+            /* An OS wake may have happened since the last periodic check.
+             * Do not swallow the first real button on an already-lit screen. */
+            if(val==1&&!screen_off){
+                int dark=observe_backlight();backlight_due=now_t+1.0;
+                if(dark!=external_screen_off){
+                    external_screen_off=dark;held_key=-1;y_home_pending=0;
+                    pending_redraw=1;
+                    fprintf(stderr,"[screen] external backlight %s\n",dark?"off":"on");
+                }
+            }
             ui_wake = 1;
             last_input_at = now_t;
             if (code >= 0 && code < (int)sizeof key_down && (val == 0 || val == 1)) {
@@ -2863,7 +3000,7 @@ int main(int argc, char **argv)
                     if (code == K_SELECT) select_held = 0;
                     else start_held = 0;
                     if (!combo_consumed) {
-                        if (screen_off) {
+                        if (screen_dark()) {
                             if (code == K_START) toggle_pause();
                             else set_screen_off(0);
                         } else if (code == K_SELECT) {
@@ -2874,7 +3011,7 @@ int main(int argc, char **argv)
                 }
                 continue;
             }
-            if (screen_off) {
+            if (screen_dark()) {
                 if (val != 1) continue;
                 if (code == K_START) toggle_pause();
                 else if (code == K_L) skip(-1);
@@ -2902,7 +3039,7 @@ int main(int argc, char **argv)
             } else if (val == 0 && code == held_key) held_key = -1;
         }
         if(quit)break;
-        if (held_key >= 0 && now_t >= next_repeat && !screen_off) {
+        if (held_key >= 0 && now_t >= next_repeat && !screen_dark()) {
             ui_wake=1;last_input_at=now_t;
             int mapped=page_key(held_key,key_down[K_Y]&&!menu_consumed_key[K_Y]);
             if (mapped == K_PAGEUP || mapped == K_PAGEDOWN) y_home_pending = 0;
@@ -2916,16 +3053,8 @@ int main(int argc, char **argv)
         if (audio_take_finished()) {
             ui_wake=1;
             errors = 0;
-            if (S.repeat == 2 && current >= 0) play_index(current, 0, 0);
-            else {
-                int k = next_index(1);
-                if (k >= 0) {
-                    int followed = (screen != SCR_PLAYLIST || sel == current);
-                    play_index(k, 0, 0);
-                    if (followed) sel = k;
-                }
-                else S.cur_pos_ms = 0;
-            }
+            int followed=(screen!=SCR_PLAYLIST||sel==current);
+            if(core_finish_at(now_t+(S.track_pause_ms?audio_tail_ms()/1000.0:0))==1)sync_automatic_advance(followed);
         }
         if (audio_take_error()) {
             ui_wake=1;
@@ -2950,33 +3079,78 @@ int main(int argc, char **argv)
         }
         if (sleep_at > 0 && now_t >= sleep_at) {
             sleep_at = 0; sleep_min = 0;
-            audio_set_paused(1);
+            if(!core_gap_pause())audio_set_paused(1);
             stayawake_update(0, S.play_standby);
             save_all();
             show_toast("%s", "Sleep timer: paused");
         }
-        int playing_now=audio_state()==A_PLAYING;
+        if(core_gap_due()){
+            int followed=(screen!=SCR_PLAYLIST||sel==current),r=core_gap_poll(now_t);
+            if(r==1){sync_automatic_advance(followed);ui_wake=1;}
+            else if(r<0)ui_wake=1;
+        }
+        /* Only speculate close to the end of a stable foreground track. The
+         * request is path-keyed and re-evaluated after every UI/audio event. */
+        int pf_window=0;
+        if(S.ram_cache){
+            if(core_gap_due())pf_window=-1;
+            else {
+                int fallback_len=0;
+                if(audio_len_ms()<=0&&current>=0){pl_item it;if(pl_get(current,&it)&&!radio_is_url(it.path))fallback_len=it.dur_ms;}
+                pf_window=audio_prefetch_window(fallback_len);
+            }
+        }
+        if(pf_window>=0){
+            int k=pf_window?core_peek_next():-1;
+            const char *path=k>=0?pl_path(k):NULL,*cur=pl_path(current);
+            int reuse=pf_window==2&&path&&cur&&!strcmp(path,cur);
+            if(audio_state()==A_PAUSED)dec_prefetch_pause(path,reuse);
+            else dec_prefetch_request(path,reuse,audio_prefetch_safe);
+        }
+        int playing_now=audio_state()==A_PLAYING||core_gap_due()!=0;
+        /* Auto-off never changes the playback state. Reset the retry timer
+         * if a device cannot blank its backlight. Don't blank a held key. */
+        if(S.auto_screen_off&&playing_now&&!screen_dark()&&held_key<0&&
+           !select_held&&!start_held&&!menu_held&&!y_home_pending&&
+           now_t-fmax(last_input_at,started_at)>=S.auto_screen_off){
+            set_screen_off(1);last_input_at=now_t;
+        }
         stayawake_update(playing_now, S.play_standby);
-        cpu_policy_update(S.performance_cpu&&playing_now);
-        if (now_t - last_save > 60) { save_all(); last_save = now_t; }
+        int saving=S.battery_cpu&&screen_dark()&&playing_now;
+        if(!saving){if(battery_session)audio_watch_pressure(0);battery_session=battery_fallback=0;}
+        else if(!battery_session){battery_session=1;pressure_start=audio_watch_pressure(1);}
+        if(saving&&!battery_fallback&&audio_pressure_count()-pressure_start>=2){
+            battery_fallback=1;audio_watch_pressure(0);fprintf(stderr,"[cpu] audio pressure: restoring normal policy until wake/pause\n");
+        }
+        cpu_policy_update(S.performance_cpu&&playing_now?1:saving&&!battery_fallback?2:0);
+        static int wave_active=-1;
+        int need_wave=!screen_dark()&&(screen==SCR_VIS||mini_visible());
+        if(need_wave!=wave_active){wave_active=need_wave;audio_set_wave_enabled(need_wave);}
+        if(now_t>=checkpoint_due){save_all();checkpoint_due=now_t+300;last_save=now_t;}
+        else if(now_t-last_save>=60){
+            /* Save changed settings/queue without rewriting advancing position. */
+            if(S.cur_index!=current||playlist_dirty)save_all();else settings_save();
+            last_save=now_t;
+        }
         if (screen == SCR_SKINS) skins_update();
         int library_changed=0,downloaded=0;
-        int housekeeping=now_t>=housekeeping_due||was_off!=screen_off;
+        int housekeeping=now_t>=housekeeping_due||was_off!=screen_dark();
         if(housekeeping){
             audio_log_diagnostics(0);
-            library_changed=library_poll();
-            if(library_changed>0){
+            library_focus focus;
+            int scanning=library_is_scanning();
+            if(scanning){snapshot_library_focus(&focus);library_changed=library_poll();}
+            if(library_changed==2){if(S.cover_fetch)start_cover_fetch(0);}
+            else if(library_changed==1){
                 metadata_revision++;
                 album_art_clear();
-                if(lv==LV_SEARCH){search_refresh();if(lv_sel>=search_count)lv_sel=search_count?search_count-1:0;lv_scroll=0;invalidate_library_actions();}
-                else if(lv!=LV_PLAYLISTS&&lv!=LV_SAVED&&lv!=LV_FAVORITES&&lv!=LV_RADIO&&lv!=LV_HOME){
-                    lib_view(LV_HOME);
+                restore_library_focus(&focus);
+                if(lv!=LV_PLAYLISTS&&lv!=LV_SAVED&&lv!=LV_FAVORITES&&lv!=LV_RADIO&&lv!=LV_HOME)
                     invalidate_library_actions();
-                }
                 show_toast("%s","Music library updated");
                 if(S.cover_fetch)start_cover_fetch(0);
             }else if(library_changed<0)show_toast("%s","Music library scan failed");
-            if(now_t>=gm_check_due||was_off!=screen_off){gm_active=service_running()!=0;gm_check_due=now_t+(screen_off?1.0:3.0);}
+            if(now_t>=gm_check_due||was_off!=screen_dark()){gm_active=service_running()!=0;gm_check_due=now_t+3.0;}
             covers_poll(&cover_done,&cover_total,&cover_running,&downloaded);
             cover_saved+=downloaded;
             cover_result result;
@@ -2996,24 +3170,33 @@ int main(int argc, char **argv)
             if(!cover_running||cover_total<=0||cover_done>=cover_total)cover_status_visible_at=0;
             else if(cover_status_visible_at<=0)cover_status_visible_at=now_t+1.25;
             if(downloaded)album_art_clear();
-            housekeeping_due=now_t+(screen_off?1.0:0.25);
+            housekeeping_due=now_t+(screen_dark()?2.0:0.25);
+        }
+        if(cover_pending&&!screen_dark()&&!cover_running&&!library_is_scanning()){
+            cover_pending=0;
+            if(S.cover_fetch)start_cover_fetch(0);
         }
         static int covers_paused=-1;
-        if(covers_paused!=(screen_off||gm_active)||housekeeping||ui_wake){
-            covers_paused=screen_off||gm_active;
+        if(covers_paused!=(screen_dark()||gm_active)||housekeeping||ui_wake){
+            covers_paused=screen_dark()||gm_active;
             covers_set_paused(covers_paused);
         }
         double due=0;
         int animated=0;
-        if(!event_driven&&screen_off){m2d_wait_input(40,audio_event_fd());continue;}
+        if(!event_driven&&screen_dark()){m2d_wait_input(40,audio_event_fd());continue;}
         if(event_driven){
         /* Input wakes poll immediately. Timed holds, repeat, blink and data
          * checks have explicit deadlines; no 16 ms busy polling. */
-        due=now_t+(screen_off?0.5:0.25);
+        due=now_t+(screen_dark()?2.0:0.25);
+        if(!screen_off)sooner(&due,backlight_due);
         sooner(&due,housekeeping_due);
         sooner(&due,last_save+60);
+        sooner(&due,checkpoint_due);
+        if(S.auto_screen_off&&playing_now&&!screen_dark()&&held_key<0&&!select_held&&!start_held&&!menu_held&&!y_home_pending)
+            sooner(&due,fmax(last_input_at,started_at)+S.auto_screen_off);
         sooner(&due,sleep_at);
-        if(screen_off){
+        sooner(&due,core_gap_due());
+        if(screen_dark()){
             have_presented=0;
             m2d_wait_input((int)ceil(fmax(0,due-now())*1000),audio_event_fd());
             continue;
@@ -3094,7 +3277,16 @@ int main(int argc, char **argv)
         }
         }
     }
-    if(profile)fprintf(stderr,"[profile] total loops %lu frames %d elapsed %.2f s\n",loop_count,m2d_frame_count(),now()-started_at);
+    if(profile){
+        double elapsed=now()-started_at;
+        clock_gettime(CLOCK_PROCESS_CPUTIME_ID,&cpu_end);
+        double cpu=(cpu_end.tv_sec-cpu_start.tv_sec)+(cpu_end.tv_nsec-cpu_start.tv_nsec)/1e9;
+        fprintf(stderr,"[profile] total loops %lu frames %d elapsed %.2f s\n",loop_count,m2d_frame_count(),elapsed);
+        fprintf(stderr,"[profile] dark_loops=%lu cpu_seconds=%.3f mean_cpu_pct=%.2f\n",dark_loops,cpu,elapsed>0?100*cpu/elapsed:0);
+        unsigned long long r=0,w=0;
+        if(io_ok&&profile_io(&r,&w)&&r>=io_read&&w>=io_write)
+            fprintf(stderr,"[profile] storage_read_bytes=%llu storage_write_bytes=%llu\n",r-io_read,w-io_write);
+    }
     stayawake_release();
     cpu_policy_update(0);
     if(help_image)m2d_surface_free(help_image);
@@ -3106,6 +3298,7 @@ int main(int argc, char **argv)
                   && !dec_ffmpeg_source(pl_path(current));
     save_all();
     audio_quit();
+    if(profile){dec_cache_log();fprintf(stderr,"[profile] settings_writes=%lu audio_pressure=%llu\n",settings_write_count(),audio_pressure_count());}
     covers_shutdown();
     netclock_shutdown();
     library_quit();

@@ -25,7 +25,26 @@ int main(void){
     cpu_policy_recover();expect("scaling_governor","performance"); /* live owner untouched */
     assert(!kill(child,SIGKILL));assert(waitpid(child,NULL,0)==child);
     cpu_policy_recover();expect("scaling_governor","ondemand");expect("scaling_max_freq","1000000");
-    char path[256];const char *files[]={"scaling_governor","scaling_max_freq","owner","lock"};
-    for(int i=0;i<4;i++){snprintf(path,sizeof path,"%s/%s",root,files[i]);unlink(path);}assert(!rmdir(root));
-    puts("Governor ownership, limits, external change, fixed governor and crash recovery: PASS");return 0;
+    put("scaling_max_freq","1200000");put("scaling_min_freq","200000");
+    put("scaling_available_frequencies","200000 600000 800000 1000000 1200000");
+    cpu_policy_update(2);expect("scaling_max_freq","800000");expect("scaling_governor","ondemand");
+    cpu_policy_update(0);expect("scaling_max_freq","1200000");
+    cpu_policy_update(2);put("scaling_governor","performance");cpu_policy_update(0);
+    expect("scaling_governor","performance");expect("scaling_max_freq","1200000");
+    cpu_policy_update(2);expect("scaling_max_freq","800000");put("scaling_max_freq","1000000");
+    cpu_policy_update(0);expect("scaling_max_freq","1000000");
+    put("scaling_max_freq","1200000");put("scaling_governor","userspace");
+    cpu_policy_update(2);expect("scaling_max_freq","1200000");cpu_policy_update(0);
+    put("scaling_governor","ondemand");put("scaling_min_freq","1000000");
+    cpu_policy_update(2);expect("scaling_max_freq","1200000");cpu_policy_update(0);
+    put("scaling_min_freq","200000");
+    assert(!pipe(pipefd));child=fork();assert(child>=0);
+    if(!child){close(pipefd[0]);cpu_policy_update(2);assert(write(pipefd[1],"1",1)==1);pause();_exit(0);}
+    close(pipefd[1]);assert(read(pipefd[0],&b,1)==1);close(pipefd[0]);expect("scaling_max_freq","800000");
+    cpu_policy_recover();expect("scaling_max_freq","800000");
+    assert(!kill(child,SIGKILL));assert(waitpid(child,NULL,0)==child);
+    cpu_policy_recover();expect("scaling_max_freq","1200000");expect("scaling_governor","ondemand");
+    char path[256];const char *files[]={"scaling_governor","scaling_max_freq","owner","lock","scaling_min_freq","scaling_available_frequencies"};
+    for(int i=0;i<6;i++){snprintf(path,sizeof path,"%s/%s",root,files[i]);unlink(path);}assert(!rmdir(root));
+    puts("Governor and battery cap ownership, limits, external changes, unsupported policy and crash recovery: PASS");return 0;
 }

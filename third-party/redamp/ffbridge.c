@@ -315,7 +315,7 @@ void ffbridge_title(void *ctx,char *out,size_t n) {
     if(!b) return;
     snprintf(out,n,"%s",b->title);
 }
-int ffbridge_metadata(const char *path,track_meta *meta) {
+int ffbridge_metadata_v2(const char *path,track_meta *meta) {
     if(!path || !meta || !ffpath_allowed(path,0) || !ffbridge_ready()) return 0;
     bridge b={0};
     b.deadline=av_gettime_relative()+5000000;
@@ -347,14 +347,22 @@ int ffbridge_metadata(const char *path,track_meta *meta) {
                  (!raw_aac && fmt->duration>0 && fmt->duration/1000<=INT_MAX ?
                   (int)(fmt->duration/1000) : 0);
     const AVDictionary *d=s->metadata;
-    const char *fields[]={"title","artist","album","album_artist","track"};
-    char *targets[]={meta->title,meta->artist,meta->album,meta->album_artist,NULL};
-    for(int j=0;j<5;j++) {
+    const char *fields[]={"title","artist","album","album_artist","track","disc"};
+    char *targets[]={meta->title,meta->artist,meta->album,meta->album_artist,NULL,NULL};
+    for(int j=0;j<6;j++) {
         AVDictionaryEntry *e=av_dict_get(d,fields[j],NULL,0);
         if(!e) e=av_dict_get(fmt->metadata,fields[j],NULL,0);
-        if(e) {if(j==4) meta->track_no=atoi(e->value);
+        if(e) {if(j==5)meta->disc_no=atoi(e->value);else if(j==4) meta->track_no=atoi(e->value);
                else snprintf(targets[j],160,"%s",e->value);}
     }
     avformat_close_input(&fmt);
     return 1;
+}
+
+/* Keep the v1 ABI for older player builds. */
+int ffbridge_metadata(const char *path,track_meta *meta){
+    if(!meta)return 0;
+    track_meta full={0};
+    int ok=ffbridge_metadata_v2(path,&full);
+    memcpy(meta,&full,offsetof(track_meta,disc_no));return ok;
 }

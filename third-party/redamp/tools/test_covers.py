@@ -51,13 +51,15 @@ class Handler(http.server.BaseHTTPRequestHandler):
 srv=http.server.ThreadingHTTPServer(('127.0.0.1',0),Handler)
 threading.Thread(target=srv.serve_forever,daemon=True).start()
 addr=f'http://127.0.0.1:{srv.server_port}'
-for scenario in ('good','low','artist','title','404','503','mb503','busy','broken','priority','cancel','full','enospc','server','redirect'):
+for scenario in ('good','low','artist','title','404','503','mb503','busy','broken','priority','oversized','cancel','full','enospc','server','redirect'):
     state.scenario=scenario;state.hits=[];state.retries=0
     with tempfile.TemporaryDirectory() as tmp:
         base=pathlib.Path(tmp)
         (base/'Music').mkdir(); folder=base/'Music'/'sample.mp3';folder.write_bytes(b'audio')
         data=base/'data';data.mkdir()
-        if scenario=='priority':(folder.parent/'cover.png').write_bytes(b'preexisting cover')
+        if scenario=='priority':(folder.parent/'cover.png').write_bytes(JPEG)
+        if scenario=='oversized':
+            original=folder.parent/'cover.jpg';Image.new('RGB',(1500,1500)).save(original,format='JPEG');original_bytes=original.read_bytes()
         if scenario=='full':(data/'covers').write_bytes(b'not a directory')
         env=os.environ.copy();env.update(MA_DATA=str(data),REDAMP_MB_URL=addr+'/ws/2/release-group',
             REDAMP_CAA_URL=addr+'/release-group',MA_VERSION='1.1.0')
@@ -68,7 +70,8 @@ for scenario in ('good','low','artist','title','404','503','mb503','busy','broke
         # A failed mkdir is acceptable for the synthetic full-disk test.
         assert out.returncode==0 or scenario=='full' and out.returncode==3, (scenario,out.stderr)
         saved=list((data/'covers').glob('*.jpg')) if (data/'covers').is_dir() else []
-        expected=scenario in ('good','503','mb503','redirect')
+        expected=scenario in ('good','503','mb503','redirect','oversized')
+        if scenario=='oversized':assert original.read_bytes()==original_bytes and 'saved=1' in out.stdout
         assert bool(saved)==expected, (scenario,saved,out.stdout)
         if scenario=='good':assert 'result saved=1' in out.stdout
         if scenario=='priority':assert 'existing=1' in out.stdout
@@ -127,6 +130,10 @@ with tempfile.TemporaryDirectory() as tmp:
     subprocess.run(args,cwd=BASE,env=env,check=True,capture_output=True,timeout=15)
     assert len(state.hits)==2 and not missing.read_text() and list(cache.glob('*.jpg'))
     print('PASS negative cache: recent hit, duplicate/expired pruning, expired retry')
+    bad=next(cache.glob('*.jpg'));bad.write_bytes(b'bad image');state.hits=[]
+    subprocess.run(args,cwd=BASE,env=env,check=True,capture_output=True,timeout=15)
+    assert len(state.hits)==2 and bad.read_bytes()==JPEG
+    print('PASS invalid app-owned cached art replaced')
 # Full app test where assets are available: the worker must survive switching views with R2 and the
 # previously missing player artwork must appear without restarting RedAmp.
 app=pathlib.Path(os.environ.get('REDAMP_APP_DIR',BASE.parent/'App/RedAmp'))

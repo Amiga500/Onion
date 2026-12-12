@@ -12,6 +12,11 @@
 struct decoder { int unused; };
 static atomic_int entered,cancelled,ready,reading,release_pcm;
 int radio_is_url(const char *p){return p&&strstr(p,"http://")==p;}
+void dec_prefetch_request(const char *p,int r,int (*g)(void)){(void)p;(void)r;(void)g;}
+void dec_prefetch_shutdown(void){}
+int dec_has_cache(const decoder *d){(void)d;return 0;}
+void dec_close_transition(decoder *d){dec_close(d);}
+decoder *dec_open_transition(const char *p,dec_info *i){return dec_open(p,i);}
 void dec_cancel_pending(void){atomic_store(&cancelled,1);}
 void dec_error_message(char *out,int cap){snprintf(out,cap,"cancelled old request");}
 void dec_radio_title(decoder *d,char *out,int cap){(void)d;if(cap)out[0]=0;}

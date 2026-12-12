@@ -14,6 +14,11 @@ void audio_quit(void);
 
 // Commands are handled by the audio thread; they return immediately.
 void audio_play_file(const char *path, int start_ms, int paused);
+void audio_play_transition(const char *path, int start_ms, int paused);
+/* -1 leave request alone (opening/draining), 0 cancel, 1/2 near end (2 cached). */
+int audio_prefetch_window(int fallback_len_ms);
+int audio_tail_ms(void); /* estimated remaining output buffering at EOF */
+int audio_prefetch_safe(void);
 void audio_set_paused(int paused);
 void audio_stop(void);
 void audio_seek(int ms);
@@ -30,6 +35,9 @@ void audio_last_error(char *out,int cap);           // 1 once after a file faile
 void audio_stream_info(int *rate, int *channels, int *kbps);
 void audio_stream_title(char *out,int cap); /* live ICY song title or empty */
 
+void audio_set_wave_enabled(int on);
+unsigned long long audio_pressure_count(void);
+unsigned long long audio_watch_pressure(int on);
 void audio_set_diagnostics(int on);
 void audio_log_diagnostics(int force);
 void audio_set_volume(int v);         // 0..100
