@@ -1,9 +1,12 @@
-# Open MainUI, prebuilt (test builds only)
+# Open MainUI, prebuilt
 
-`MainUI` here is a binary given by robcodedev before its source is on
-GitHub: **Open MainUI 1.2.0 rc12** (the source in `third-party/open-mainui`
-is 1.1.1). robcodedev, 1/12/2026: "if it works on your device you may use
-it in public test/beta".
+`MainUI` here is robcodedev's binary of **Open MainUI 1.2.0**, from the
+v1.2.0 release on GitHub (robcodedev/onionos-mainui-opensource, commit
+5c40a049, sha256 1df01754...; the same binary as rc14). The source in
+`third-party/open-mainui` is still 1.1.1. Earlier binaries here were
+release candidates given before their source was on GitHub (robcodedev,
+1/12/2026: "if it works on your device you may use it in public
+test/beta").
 
 New in 1.2.0, from robcodedev's notes:
 
@@ -76,5 +79,10 @@ list wraps around, console row picture cache 64 (was 32), preview loading
 failures that could disable A fixed, L/R letter jumps and Game Info
 navigation over an unreadable cache page fixed, and regression tests
 for them. Its strings are the same as rc11's.
+
+rc13 and rc14 (12/12/2026): fixes from a static analysis (a missing
+confirmation text falls back to English per entry, list position restore
+retried over an unreadable cache page, Wi-Fi switch repeats filtered).
+rc14 (md5 5c0ab34b...) was released unchanged as 1.2.0.
 
 Remove this folder to build Open MainUI from source again.
