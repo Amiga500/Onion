@@ -2925,13 +2925,14 @@ void menu_settingsOrder(void *_)
 }
 
 void menu_manageConsoles(void *_); // manage_consoles_menu.h
+void menu_manageApps(void *_);     // manage_consoles_menu.h
 
 // Tweaks > Home screen: what MainUI shows before a game list.
 void menu_homeScreen(void *_)
 {
     (void)_;
     if (!_menu_home_screen._created) {
-        _menu_home_screen = list_createWithTitle(5, LIST_SMALL, "Home screen");
+        _menu_home_screen = list_createWithTitle(6, LIST_SMALL, "Home screen");
         list_addItemWithInfoNote(
             &_menu_home_screen,
             (ListItem){.label = "Tabs...", .action = menu_mainMenuItems},
@@ -2944,6 +2945,11 @@ void menu_homeScreen(void *_)
             "Show or hide the consoles of Games\n"
             "and Expert, All games included.\n"
             "Nothing is removed.");
+        list_addItemWithInfoNote(
+            &_menu_home_screen,
+            (ListItem){.label = "Manage apps...", .action = menu_manageApps},
+            "Show or hide the apps of Apps, and\n"
+            "their order. Nothing is removed.");
         list_addItemWithInfoNote(
             &_menu_home_screen,
             (ListItem){.label = "Settings order...", .action = menu_settingsOrder},

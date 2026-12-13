@@ -20,6 +20,12 @@
 
 #define MC_MAX 128
 
+// The page: Games (Emu), Expert (RApp) or Apps (App, Manage apps). false
+// and true still name Games and Expert.
+#define MC_GAMES 0
+#define MC_EXPERT 1
+#define MC_APPS 2
+
 typedef struct {
     char dir[STR_MAX];    // the console's folder (Emu/GBA), never its label
     char config[STR_MAX]; // its config.json
@@ -107,8 +113,8 @@ void mc_join(char *out, size_t size, const char *dir, const char *rel)
 
 // One console from its config.json. False when Open MainUI would not list it
 // even shown: not a JSON object, no rompath (Games), no rompath and no launch
-// (Expert: standalone launchers too).
-bool mc_load(ManagedConsole *mc, const char *dir, bool expert)
+// (Expert: standalone launchers too), no launch (Apps).
+bool mc_load(ManagedConsole *mc, const char *dir, int kind)
 {
     memset(mc, 0, sizeof(*mc));
     snprintf(mc->dir, sizeof(mc->dir), "%s", dir);
@@ -121,7 +127,8 @@ bool mc_load(ManagedConsole *mc, const char *dir, bool expert)
         return false;
     }
     const char *rompath = _mc_string(json, "rompath");
-    if (!*rompath && !(expert && *_mc_string(json, "launch"))) {
+    const char *launch = _mc_string(json, "launch");
+    if (kind == MC_APPS ? !*launch : !*rompath && !(kind == MC_EXPERT && *launch)) {
         cJSON_Delete(json);
         return false;
     }
@@ -170,8 +177,8 @@ void mc_sort(ManagedConsole *list, int count)
         qsort(list, (size_t)count, sizeof(*list), _mc_compare);
 }
 
-// Every console under root (Emu or RApp), sorted. Returns how many.
-int mc_scan(const char *root, bool expert, ManagedConsole *out, int max)
+// Every console under root (Emu, RApp or App), sorted. Returns how many.
+int mc_scan(const char *root, int kind, ManagedConsole *out, int max)
 {
     DIR *d = opendir(root);
     if (d == NULL)
@@ -184,12 +191,21 @@ int mc_scan(const char *root, bool expert, ManagedConsole *out, int max)
         char dir[STR_MAX];
         if (snprintf(dir, sizeof(dir), "%s/%s", root, e->d_name) >= (int)sizeof(dir))
             continue;
-        if (mc_load(&out[count], dir, expert))
+        if (mc_load(&out[count], dir, kind))
             count++;
     }
     closedir(d);
     mc_sort(out, count);
     return count;
+}
+
+// Apps: Tweaks is never hidden. The Apps tab is one of the ways back to it
+// that Tweaks keeps (main_menu.h, mainmenu_would_lock_out), and hidden there
+// it was not one any more.
+static inline bool mc_mayHide(const ManagedConsole *mc, int kind)
+{
+    const char *name = strrchr(mc->dir, '/');
+    return kind != MC_APPS || strcmp(name ? name + 1 : mc->dir, "Tweaks") != 0;
 }
 
 // "hide" set in the console's config.json, the other keys as they were. A

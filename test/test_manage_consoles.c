@@ -1,8 +1,9 @@
 /**
  * @file test_manage_consoles.c
- * @brief Tweaks > Home screen > Manage consoles: the consoles read from
- * Emu or RApp as Open MainUI lists them, and "hide" written without touching
- * the rest (src/tweaks/manage_consoles.h).
+ * @brief Tweaks > Home screen > Manage consoles and Manage apps: the
+ * consoles read from Emu or RApp and the apps from App as Open MainUI lists
+ * them, and "hide" written without touching the rest
+ * (src/tweaks/manage_consoles.h).
  *
  * Build and run: make -f Makefile.unit test_manage_consoles
  */
@@ -68,6 +69,27 @@ TEST(expert_lists_launchers_too)
 {
     ManagedConsole list[MC_MAX];
     ASSERT_EQ(mc_scan(root, true, list, MC_MAX), 5);
+}
+
+/* Apps: those with a launch, hidden ones too, in Open MainUI 1.2.1's order
+ * (as Games); Tweaks is never hidden there, it is a way back to Tweaks */
+TEST(apps_listed_with_a_launch)
+{
+    ManagedConsole list[MC_MAX];
+    ASSERT_EQ(mc_scan(root, MC_APPS, list, MC_MAX), 2); /* no rompath alone */
+    ASSERT_STREQ(list[0].shown, "GBA");
+    ASSERT_STREQ(list[1].shown, "Tool");
+    ASSERT_TRUE(mc_mayHide(&list[1], MC_APPS));
+
+    put("Tweaks", "{\"label\":\"Tweaks\",\"launch\":\"launch.sh\",\"hide\":true,\"order\":0}");
+    ASSERT_EQ(mc_scan(root, MC_APPS, list, MC_MAX), 3);
+    ASSERT_STREQ(list[0].shown, "Tweaks"); /* order 0 first */
+    ASSERT_TRUE(list[0].hidden);
+    ASSERT_FALSE(mc_mayHide(&list[0], MC_APPS));
+    ASSERT_TRUE(mc_mayHide(&list[0], MC_EXPERT)); /* only in Apps */
+    char cmd[300];
+    snprintf(cmd, sizeof(cmd), "rm -rf %s/Tweaks", root);
+    system(cmd);
 }
 
 /* Icons: relative to the console's folder, or as written when absolute */
@@ -234,6 +256,7 @@ int main(void)
     setup();
     RUN_TEST(games_listed_as_mainui_sorts_them);
     RUN_TEST(expert_lists_launchers_too);
+    RUN_TEST(apps_listed_with_a_launch);
     RUN_TEST(icon_paths);
     RUN_TEST(join_without_the_folder);
     RUN_TEST(hide_written_alone);

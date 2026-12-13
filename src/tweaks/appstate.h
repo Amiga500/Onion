@@ -98,6 +98,7 @@ static List _menu_saved_games;
 static List _menu_main_context_items;
 static List _menu_settings_order;
 static List _menu_manage_consoles;
+static List _menu_manage_apps;
 static List _menu_manage_list;
 static List _menu_manage_order;
 static List _menu_theme_overrides;
@@ -129,6 +130,7 @@ void menu_free_all(void)
     list_free(&_menu_main_menu_items);
     list_free(&_menu_settings_order);
     list_free(&_menu_manage_consoles);
+    list_free(&_menu_manage_apps);
     list_free(&_menu_manage_list);
     list_free(&_menu_manage_order);
     list_free(&_menu_console_view);

@@ -4568,6 +4568,10 @@ begin manage_consoles_in_tweaks
 MM="$ROOT/src/tweaks/main_menu.h"
 MC="$ROOT/src/tweaks/manage_consoles_menu.h"
 check "Home screen opens Manage consoles" grep -q '.label = "Manage consoles...", .action = menu_manageConsoles' "$MM"
+check "Home screen opens Manage apps" grep -q '.label = "Manage apps...", .action = menu_manageApps' "$MM"
+check "Manage apps: Apps and Apps order" sh -c "grep -q '.label = \"Apps...\", .action = menu_manageAppsList' '$MC' && grep -q '.label = \"Apps order...\", .action = menu_orderApps' '$MC'"
+check "Manage apps reads App" grep -q 'return kind == MC_APPS ? MC_APP : kind == MC_EXPERT ? MC_RAPP : MC_EMU;' "$MC"
+check "Tweaks' switch never hides it" sh -c "sed -n '/^static void _mc_action_toggle/,/^}/p' '$MC' | grep -q 'if (hidden && !mc_mayHide(&_mc_items\[i\], _mc_kind)) {'"
 check "Expert only with a system in it" grep -q 'if (mc_scan(MC_RAPP, true, _mc_items, MC_MAX) > 0)' "$MC"
 check "Games and Expert" sh -c "grep -q '.label = \"Games...\", .action = menu_manageGames' '$MC' && grep -q '.label = \"Expert...\", .action = menu_manageExpert' '$MC'"
 check "a console's switch writes hide" sh -c "sed -n '/^static void _mc_action_toggle/,/^}/p' '$MC' | grep -q 'mc_setHidden(_mc_items\[i\].config, hidden)'"
@@ -4580,7 +4584,7 @@ check "Show all consoles asks first" sh -c "sed -n '/^static void _mc_action_sho
 # _confirmReset() leaves the keys off when A says yes, for the reset to
 # end with _notifyResetDone(): without it Up and Down did nothing
 # afterwards, Tweaks stuck (Amiga500, Mini Plus, 6/12).
-check "Show all consoles turns the keys on again" sh -c "sed -n '/^static void _mc_action_showAll/,/^}/p' '$MC' | grep -q '_notifyResetDone(\"Manage consoles\");'"
+check "Show all consoles turns the keys on again" sh -c "sed -n '/^static void _mc_action_showAll/,/^}/p' '$MC' | grep -q '_notifyResetDone(_mc_title());'"
 check "All games left out of Look and feel" sh -c "! sed -n '/^void menu_lookAndFeel/,/^}/p' '$ROOT/src/tweaks/menus.h' | grep -q 'action_setAllGames'"
 check "the lists freed with the others" sh -c "grep -q 'list_free(&_menu_manage_list);' '$ROOT/src/tweaks/appstate.h'"
 check "the unit test is in the suite" grep -q 'test_manage_consoles' "$ROOT/test/Makefile.unit"
