@@ -9,6 +9,7 @@
 #include "./fileActions.h"
 #include "./globals.h"
 #include "./pm_accent.h"
+#include "./pm_log.h"
 
 void applyAllChanges(bool auto_update)
 {
@@ -24,6 +25,9 @@ void applyAllChanges(bool auto_update)
     if (pm_waitingTakesAccent(from_theme, accent_themeActive_now()))
         accent_recolourSurface(surfaceBackground);
     SDL_Surface *surfaceMessage;
+
+    if (auto_update)
+        pm_log("applying the changes");
 
     for (int nT = 0; nT < tab_count; nT++) {
         const char *data_path = layer_dirs[nT];
@@ -58,14 +62,21 @@ void applyAllChanges(bool auto_update)
                 SDL_BlitSurface(screen, NULL, video, NULL);
                 SDL_Flip(video);
 
+                if (auto_update)
+                    pm_log("%s: copying", package->name);
                 sprintf(cmd, "/mnt/SDCARD/.tmp_update/script/pacman_install.sh \"%s\" \"%s\"", data_path, package->name);
-                system(cmd);
+                int copied = system(cmd);
                 sync();
 
-                callPackageInstaller(data_path, package->name, true);
+                int installed = callPackageInstaller(data_path, package->name, true);
+                if (auto_update)
+                    pm_log("%s: copied (%d), its install.sh (%d)", package->name,
+                           pm_exitCode(copied), pm_exitCode(installed));
             }
             else if (package->installed) {
                 printf_debug("Removing %s...\n", package->name);
+                if (auto_update)
+                    pm_log("%s: removing", package->name);
                 callPackageInstaller(data_path, package->name, false);
 
                 // app removal
@@ -75,6 +86,8 @@ void applyAllChanges(bool auto_update)
             }
         }
     }
+    if (auto_update)
+        pm_log("changes applied");
 }
 
 #endif // PACMAN_APPLY_H__
