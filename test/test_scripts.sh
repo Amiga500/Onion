@@ -12310,6 +12310,61 @@ check "no cache folder made" test ! -e "$TMP/ra41-missing"
 rm -rf "$TMP/ra41"
 end
 
+# The game lists kept from Onion get Open MainUI's browsing index once.
+begin migration_00042_game_list_index
+MIG42="$ROOT/static/build/.tmp_update/script/migration/00042_game_list_index.sh"
+check "only one migration 00042" test "$(ls "$ROOT/static/build/.tmp_update/script/migration/" | grep -c '^00042_')" -eq 1
+if command -v sqlite3 > /dev/null 2>&1; then
+    SD42="$TMP/sd42"
+    mkdir -p "$SD42/.tmp_update/bin" "$SD42/.tmp_update/config"
+    ln -s "$(command -v sqlite3)" "$SD42/.tmp_update/bin/sqlite3"
+    make_list() { # folder [index]
+        mkdir -p "$SD42/Roms/$1"
+        {
+            echo "CREATE TABLE \"$1_roms\" (id INTEGER PRIMARY KEY AUTOINCREMENT,disp TEXT NOT NULL,path TEXT NOT NULL,imgpath TEXT NOT NULL,type INTEGER DEFAULT 0,ppath TEXT NOT NULL,pinyin TEXT NOT NULL,cpinyin TEXT NOT NULL);"
+            for i in 1 2 3 4 5; do
+                echo "INSERT INTO \"$1_roms\" (disp,path,imgpath,type,ppath,pinyin,cpinyin) VALUES ('Game $i','/r/$i.zip','/i/$i.png',0,'.','','');"
+            done
+            [ -n "$2" ] && echo "CREATE INDEX mainui_rom_browse ON \"$1_roms\" (ppath,type DESC,disp COLLATE NOCASE);"
+        } | sqlite3 "$SD42/Roms/$1/$1_cache6.db"
+    }
+    index_of() { sqlite3 "$SD42/Roms/$1/$1_cache6.db" "SELECT sql FROM sqlite_master WHERE name = 'mainui_rom_browse';"; }
+    make_list GBA
+    make_list SFC yes
+    make_list MD
+    : > "$SD42/Roms/MD/MD_cache6.db-journal"
+    mkdir -p "$SD42/Roms/FC"; printf 'not a database' > "$SD42/Roms/FC/FC_cache6.db"
+    sfc_before=$(cksum < "$SD42/Roms/SFC/SFC_cache6.db")
+    md_before=$(cksum < "$SD42/Roms/MD/MD_cache6.db")
+    fc_before=$(cksum < "$SD42/Roms/FC/FC_cache6.db")
+    SD="$SD42" sh "$MIG42"; rc=$?
+    check "exits 0" test $rc -eq 0
+    check "an Onion list gets the index as Open MainUI makes it" test "$(index_of GBA)" = 'CREATE INDEX mainui_rom_browse ON "GBA_roms" (ppath,type DESC,disp COLLATE NOCASE)'
+    check "its games all there" test "$(sqlite3 "$SD42/Roms/GBA/GBA_cache6.db" 'SELECT count(*) FROM GBA_roms;')" = 5
+    check "Open MainUI's page query uses it" sh -c "sqlite3 '$SD42/Roms/GBA/GBA_cache6.db' \"EXPLAIN QUERY PLAN SELECT disp,path,imgpath,type FROM GBA_roms WHERE ppath='.' ORDER BY type DESC,disp COLLATE NOCASE,id LIMIT 64 OFFSET 0;\" | grep -q 'USING INDEX mainui_rom_browse'"
+    check "a list with the index already: not touched" test "$(cksum < "$SD42/Roms/SFC/SFC_cache6.db")" = "$sfc_before"
+    check "a list with a journal: left to Open MainUI" test "$(cksum < "$SD42/Roms/MD/MD_cache6.db")" = "$md_before"
+    check "a file that is not a list: left as it is" test "$(cksum < "$SD42/Roms/FC/FC_cache6.db")" = "$fc_before"
+    check "no copy left behind" test -z "$(find "$SD42/Roms" -name '*.building.*')"
+    # case-sensitive sorting on: the index without NOCASE, as Open MainUI's
+    make_list GB
+    : > "$SD42/.tmp_update/config/.romListCaseSensitiveSort"
+    SD="$SD42" sh "$MIG42"
+    check "case-sensitive sorting: no NOCASE" test "$(index_of GB)" = 'CREATE INDEX mainui_rom_browse ON "GB_roms" (ppath,type DESC,disp)'
+    # the index fails (a table with another layout): the list stays
+    mkdir -p "$SD42/Roms/PS"
+    sqlite3 "$SD42/Roms/PS/PS_cache6.db" 'CREATE TABLE "PS_roms" (id INTEGER, disp TEXT);'
+    ps_before=$(cksum < "$SD42/Roms/PS/PS_cache6.db")
+    SD="$SD42" sh "$MIG42"
+    check "a failed index: the list as it was, no copy" sh -c "test \"\$(cksum < '$SD42/Roms/PS/PS_cache6.db')\" = '$ps_before' && test ! -e '$SD42/Roms/PS/PS_cache6.db.building.index'"
+    rm -rf "$SD42/.tmp_update/bin"
+    SD="$SD42" sh "$MIG42"; rc=$?
+    check "no sqlite3: nothing done, exits 0" test $rc -eq 0
+else
+    skip "migration 00042 (sqlite3 not installed)"
+fi
+end
+
 # The sleep timer counted from the time taken before its standby: after a
 # standby longer than the timer the device went back to standby at once on
 # waking (v5-alpha ba86c834, not ported). The code is in keymon's main.
