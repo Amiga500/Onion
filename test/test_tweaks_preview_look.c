@@ -1,0 +1,255 @@
+/**
+ * @file test_tweaks_preview_look.c
+ * @brief Tweaks > Game lists > Previews > Cover look: preview.json
+ *
+ * Runs tweaks/preview_look.h against a temporary config folder:
+ *  - values read as Open MainUI 1.2.0 reads them (range, whole numbers,
+ *    "#RRGGBB"), its defaults without a file or a valid value;
+ *  - a save writes only the keys changed, keeps every other key, and
+ *    writes nothing when nothing changed;
+ *  - a file that is not a JSON object is never overwritten;
+ *  - Restore defaults removes this page's keys and keeps the others;
+ *  - a value off Tweaks' steps (radius 5) is shown and kept.
+ *
+ * Build and run: make -f Makefile.unit test_tweaks_preview_look
+ */
+
+#include "onion_test.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+
+#define TEST_DIR "/tmp/onion_test_tweaks_preview_look"
+#define GAMELISTS_CONFIG_DIR TEST_DIR
+
+#include "../src/tweaks/preview_look.h"
+
+static void reset_dir(void)
+{
+    (void)!system("rm -rf " TEST_DIR " && mkdir -p " TEST_DIR);
+}
+
+static void put(const char *text)
+{
+    FILE *fp = fopen(PREVIEWLOOK_PATH, "w");
+    fputs(text, fp);
+    fclose(fp);
+}
+
+static char *get(void)
+{
+    static char text[4096];
+    text[0] = '\0';
+    FILE *fp = fopen(PREVIEWLOOK_PATH, "r");
+    if (fp == NULL)
+        return NULL;
+    size_t n = fread(text, 1, sizeof(text) - 1, fp);
+    text[n] = '\0';
+    fclose(fp);
+    return text;
+}
+
+static cJSON *get_json(void)
+{
+    char *text = get();
+    return text != NULL ? cJSON_Parse(text) : NULL;
+}
+
+TEST(missing_file_is_open_mainui_defaults)
+{
+    reset_dir();
+    int v[PREVIEWLOOK_COUNT];
+    previewlook_load(v);
+    ASSERT_EQ(v[PREVIEWLOOK_STYLE], PREVIEWLOOK_CLASSIC);
+    ASSERT_EQ(v[PREVIEWLOOK_RADIUS], 8);
+    ASSERT_EQ(v[PREVIEWLOOK_PADDING], 6);
+    ASSERT_EQ(v[PREVIEWLOOK_COLOUR], 0x000000);
+    ASSERT_EQ(v[PREVIEWLOOK_OPACITY], 25);
+    ASSERT_NULL(get());
+}
+
+TEST(values_read_as_open_mainui_reads_them)
+{
+    reset_dir();
+    put("{\"style\":\"rounded\",\"radius\":12,\"padding\":30,\"opacity\":50.5,"
+        "\"color\":\"#11aa22\"}");
+    int v[PREVIEWLOOK_COUNT];
+    previewlook_load(v);
+    ASSERT_EQ(v[PREVIEWLOOK_STYLE], PREVIEWLOOK_ROUNDED);
+    ASSERT_EQ(v[PREVIEWLOOK_RADIUS], 12);
+    ASSERT_EQ(v[PREVIEWLOOK_PADDING], 6);  // out of range
+    ASSERT_EQ(v[PREVIEWLOOK_OPACITY], 25); // not a whole number
+    ASSERT_EQ(v[PREVIEWLOOK_COLOUR], 0x11AA22);
+
+    put("{\"style\":\"Rounded\",\"radius\":\"12\",\"color\":\"#12345\",\"opacity\":true}");
+    previewlook_load(v);
+    ASSERT_EQ(v[PREVIEWLOOK_STYLE], PREVIEWLOOK_CLASSIC);
+    ASSERT_EQ(v[PREVIEWLOOK_RADIUS], 8);
+    ASSERT_EQ(v[PREVIEWLOOK_COLOUR], 0x000000);
+    ASSERT_EQ(v[PREVIEWLOOK_OPACITY], 25);
+}
+
+TEST(save_writes_only_the_keys_changed)
+{
+    reset_dir();
+    put("{\"style\":\"rounded\",\"radius\":5,\"future\":{\"x\":1},\"padding\":4,\"color\":\"#abcdef\"}");
+    int saved[PREVIEWLOOK_COUNT], v[PREVIEWLOOK_COUNT];
+    previewlook_load(saved);
+    memcpy(v, saved, sizeof(v));
+    v[PREVIEWLOOK_OPACITY] = 40;
+    ASSERT_EQ(previewlook_save(v, saved), PREVIEWLOOK_SAVED);
+
+    cJSON *root = get_json();
+    ASSERT_NOT_NULL(root);
+    ASSERT_STREQ(cJSON_GetObjectItem(root, "style")->valuestring, "rounded");
+    ASSERT_EQ(cJSON_GetObjectItem(root, "radius")->valueint, 5);
+    ASSERT_EQ(cJSON_GetObjectItem(root, "padding")->valueint, 4);
+    ASSERT_STREQ(cJSON_GetObjectItem(root, "color")->valuestring, "#abcdef");
+    ASSERT_EQ(cJSON_GetObjectItem(root, "opacity")->valueint, 40);
+    ASSERT_NOT_NULL(cJSON_GetObjectItem(cJSON_GetObjectItem(root, "future"), "x"));
+    cJSON_Delete(root);
+
+    // style and colour as Open MainUI writes them in its docs
+    memcpy(saved, v, sizeof(v));
+    v[PREVIEWLOOK_STYLE] = PREVIEWLOOK_CLASSIC;
+    v[PREVIEWLOOK_COLOUR] = 0x808080;
+    ASSERT_EQ(previewlook_save(v, saved), PREVIEWLOOK_SAVED);
+    root = get_json();
+    ASSERT_STREQ(cJSON_GetObjectItem(root, "style")->valuestring, "classic");
+    ASSERT_STREQ(cJSON_GetObjectItem(root, "color")->valuestring, "#808080");
+    cJSON_Delete(root);
+}
+
+TEST(save_without_a_change_writes_nothing)
+{
+    reset_dir();
+    int v[PREVIEWLOOK_COUNT];
+    previewlook_load(v);
+    ASSERT_EQ(previewlook_save(v, v), PREVIEWLOOK_SAVED);
+    ASSERT_NULL(get()); // no file made
+
+    put("{ \"radius\": 5 }");
+    previewlook_load(v);
+    ASSERT_EQ(previewlook_save(v, v), PREVIEWLOOK_SAVED);
+    ASSERT_STREQ(get(), "{ \"radius\": 5 }");
+}
+
+TEST(first_change_makes_the_file)
+{
+    reset_dir();
+    int saved[PREVIEWLOOK_COUNT], v[PREVIEWLOOK_COUNT];
+    previewlook_load(saved);
+    memcpy(v, saved, sizeof(v));
+    v[PREVIEWLOOK_STYLE] = PREVIEWLOOK_ROUNDED;
+    ASSERT_EQ(previewlook_save(v, saved), PREVIEWLOOK_SAVED);
+    cJSON *root = get_json();
+    ASSERT_NOT_NULL(root);
+    ASSERT_STREQ(cJSON_GetObjectItem(root, "style")->valuestring, "rounded");
+    ASSERT_NULL(cJSON_GetObjectItem(root, "radius")); // not changed, not written
+    cJSON_Delete(root);
+}
+
+TEST(damaged_file_is_left_alone)
+{
+    reset_dir();
+    put("{ radius: 5,");
+    int saved[PREVIEWLOOK_COUNT], v[PREVIEWLOOK_COUNT];
+    previewlook_load(saved);
+    ASSERT_EQ(saved[PREVIEWLOOK_RADIUS], 8);
+    memcpy(v, saved, sizeof(v));
+    v[PREVIEWLOOK_RADIUS] = 12;
+    ASSERT_EQ(previewlook_save(v, saved), PREVIEWLOOK_DAMAGED);
+    ASSERT_STREQ(get(), "{ radius: 5,");
+    ASSERT_EQ(previewlook_restore(), PREVIEWLOOK_DAMAGED);
+    ASSERT_STREQ(get(), "{ radius: 5,");
+
+    put("[1, 2]");
+    ASSERT_EQ(previewlook_save(v, saved), PREVIEWLOOK_DAMAGED);
+    ASSERT_STREQ(get(), "[1, 2]");
+}
+
+TEST(restore_removes_this_pages_keys_only)
+{
+    reset_dir();
+    put("{\"style\":\"rounded\",\"radius\":12,\"padding\":2,\"color\":\"#FFFFFF\","
+        "\"opacity\":60,\"future\":true}");
+    ASSERT_EQ(previewlook_restore(), PREVIEWLOOK_SAVED);
+    cJSON *root = get_json();
+    ASSERT_NOT_NULL(root);
+    ASSERT_TRUE(cJSON_IsTrue(cJSON_GetObjectItem(root, "future")));
+    ASSERT_EQ(cJSON_GetArraySize(root), 1);
+    cJSON_Delete(root);
+
+    put("{\"style\":\"rounded\",\"radius\":12}");
+    ASSERT_EQ(previewlook_restore(), PREVIEWLOOK_SAVED);
+    ASSERT_NULL(get()); // nothing left: no file
+
+    ASSERT_EQ(previewlook_restore(), PREVIEWLOOK_SAVED); // and nothing to do
+    ASSERT_NULL(get());
+}
+
+TEST(value_off_the_steps_is_kept_between_its_neighbours)
+{
+    int c[PREVIEWLOOK_CHOICES_MAX];
+    int n = previewlook_choices(PREVIEWLOOK_RADIUS, 5, c);
+    ASSERT_EQ(n, 14); // 0, 2, ... 24 and 5
+    int i = previewlook_index_of(c, n, 5);
+    ASSERT_EQ(c[i - 1], 4);
+    ASSERT_EQ(c[i + 1], 6);
+
+    n = previewlook_choices(PREVIEWLOOK_RADIUS, 8, c);
+    ASSERT_EQ(n, 13);
+    ASSERT_EQ(c[0], 0);
+    ASSERT_EQ(c[12], 24);
+
+    n = previewlook_choices(PREVIEWLOOK_OPACITY, 33, c);
+    ASSERT_EQ(n, 22);
+    i = previewlook_index_of(c, n, 33);
+    ASSERT_EQ(c[i - 1], 30);
+    ASSERT_EQ(c[i + 1], 35);
+}
+
+TEST(colour_of_its_own_comes_first)
+{
+    int c[PREVIEWLOOK_CHOICES_MAX];
+    int n = previewlook_choices(PREVIEWLOOK_COLOUR, 0x123456, c);
+    ASSERT_EQ(n, 4);
+    ASSERT_EQ(c[0], 0x123456);
+    ASSERT_EQ(c[1], 0x000000);
+    n = previewlook_choices(PREVIEWLOOK_COLOUR, 0xFFFFFF, c);
+    ASSERT_EQ(n, 3);
+}
+
+TEST(labels)
+{
+    char out[32];
+    previewlook_label(PREVIEWLOOK_STYLE, PREVIEWLOOK_ROUNDED, out, sizeof(out));
+    ASSERT_STREQ(out, "Rounded");
+    previewlook_label(PREVIEWLOOK_RADIUS, 5, out, sizeof(out));
+    ASSERT_STREQ(out, "5 px");
+    previewlook_label(PREVIEWLOOK_OPACITY, 25, out, sizeof(out));
+    ASSERT_STREQ(out, "25%");
+    previewlook_label(PREVIEWLOOK_COLOUR, 0x808080, out, sizeof(out));
+    ASSERT_STREQ(out, "Grey");
+    previewlook_label(PREVIEWLOOK_COLOUR, 0x11AA22, out, sizeof(out));
+    ASSERT_STREQ(out, "#11AA22");
+}
+
+int main(void)
+{
+    RUN_TEST(missing_file_is_open_mainui_defaults);
+    RUN_TEST(values_read_as_open_mainui_reads_them);
+    RUN_TEST(save_writes_only_the_keys_changed);
+    RUN_TEST(save_without_a_change_writes_nothing);
+    RUN_TEST(first_change_makes_the_file);
+    RUN_TEST(damaged_file_is_left_alone);
+    RUN_TEST(restore_removes_this_pages_keys_only);
+    RUN_TEST(value_off_the_steps_is_kept_between_its_neighbours);
+    RUN_TEST(colour_of_its_own_comes_first);
+    RUN_TEST(labels);
+
+    (void)!system("rm -rf " TEST_DIR);
+    TEST_REPORT();
+    return test_failures;
+}

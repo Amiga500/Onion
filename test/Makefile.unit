@@ -47,6 +47,8 @@ TESTS += test_tweaks_reset_keep
 TESTS += test_powersave_recover
 # Tweaks > Home screen: the last way back to Tweaks stays on
 TESTS += test_tweaks_lockout
+# Tweaks > Game lists > Previews > Cover look: preview.json
+TESTS += test_tweaks_preview_look
 TESTS += test_tweaks_settings_order
 # Tweaks > Manage consoles > Show all consoles: no crash after "Done"
 TESTS += test_mc_show_all
@@ -743,6 +745,14 @@ test_tweaks_game_lists: $(BUILD_DIR)/test_tweaks_game_lists
 $(BUILD_DIR)/test_tweaks_game_lists: test_tweaks_game_lists.c onion_test.h ../src/tweaks/game_lists_core.h ../src/tweaks/main_menu.h ../src/common/components/list.h stubs/SDL/SDL.h $(COMMON_SRCS)
 	@mkdir -p $(BUILD_DIR)
 	$(CC) -Istubs $(CFLAGS) -o $@ test_tweaks_game_lists.c $(COMMON_SRCS) ../include/cjson/cJSON.c $(LDFLAGS) -lm
+
+test_tweaks_preview_look: $(BUILD_DIR)/test_tweaks_preview_look
+	@echo ""
+	@$(BUILD_DIR)/test_tweaks_preview_look
+
+$(BUILD_DIR)/test_tweaks_preview_look: test_tweaks_preview_look.c onion_test.h ../src/tweaks/preview_look.h ../src/tweaks/game_lists_core.h
+	@mkdir -p $(BUILD_DIR)
+	$(CC) $(CFLAGS) -o $@ test_tweaks_preview_look.c ../include/cjson/cJSON.c $(LDFLAGS) -lm
 
 test_formatters: $(BUILD_DIR)/test_formatters
 	@echo ""
