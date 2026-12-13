@@ -3222,6 +3222,21 @@ check "the flag made before the watch and removed after Package Manager's end li
 check "nothing in it stops a process" sh -c "! sed -n '/^installer_watch() {/,/^}/p' '$INST' | grep -q kill"
 end
 
+# The installer's errors in install.log too: "2>&1 > log" sent them to the
+# updater's own output, and a failing command left nothing in the log.
+begin installer_errors_in_its_log
+UPD="$ROOT/static/dist/miyoo/app/.tmp_update/updater"
+check "install.sh's output and errors both into install.log" has_line "$UPD" './install.sh > ./logs/install.log 2>&1'
+check "and only once" test "$(grep -c 'install.sh' "$UPD")" -le 2
+# the line as the updater runs it: an error ends up in the log
+mkdir -p "$TMP/u/logs"
+printf '#!/bin/sh\necho out\necho err >&2\n' > "$TMP/u/install.sh"
+chmod +x "$TMP/u/install.sh"
+(cd "$TMP/u" && eval "$(grep '^\./install\.sh' "$UPD")") > "$TMP/u/elsewhere" 2>&1
+check "an error is in the log" grep -q '^err$' "$TMP/u/logs/install.log"
+check "and not elsewhere" test ! -s "$TMP/u/elsewhere"
+end
+
 begin installer_uses_the_consoles_brightness
 INST="$ROOT/static/dist/miyoo/app/.tmp_update/install.sh"
 eval "$(extract_fn "$INST" installer_serial)"
