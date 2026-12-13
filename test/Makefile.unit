@@ -742,7 +742,7 @@ test_tweaks_game_lists: $(BUILD_DIR)/test_tweaks_game_lists
 	@echo ""
 	@$(BUILD_DIR)/test_tweaks_game_lists
 
-$(BUILD_DIR)/test_tweaks_game_lists: test_tweaks_game_lists.c onion_test.h ../src/tweaks/game_lists_core.h ../src/tweaks/main_menu.h ../src/common/components/list.h stubs/SDL/SDL.h $(COMMON_SRCS)
+$(BUILD_DIR)/test_tweaks_game_lists: test_tweaks_game_lists.c onion_test.h ../src/tweaks/game_lists_core.h ../src/tweaks/preview_look.h ../src/tweaks/game_lists.h ../src/tweaks/main_menu.h ../src/common/components/list.h stubs/SDL/SDL.h $(COMMON_SRCS)
 	@mkdir -p $(BUILD_DIR)
 	$(CC) -Istubs $(CFLAGS) -o $@ test_tweaks_game_lists.c $(COMMON_SRCS) ../include/cjson/cJSON.c $(LDFLAGS) -lm
 

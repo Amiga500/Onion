@@ -63,10 +63,13 @@ void menu_manageApps(void *_) { (void)_; }
 /* Settings order's Default order asks with reset.h's dialogs (SDL) */
 bool _confirmReset(const char *t, const char *m) { (void)t; (void)m; return true; }
 void _notifyResetDone(const char *t) { (void)t; }
+/* Cover look's errors: info_dialog.h (SDL) */
+static int test_error_shown = 0;
+void __showInfoDialogButton(const char *t, const char *m) { (void)t; (void)m; test_error_shown++; }
 
 /* game_lists.h: its menus, with appstate.h's lists declared here. */
 #define TWEAKS_APPSTATE_H__
-static List _menu_game_lists_layout, _menu_game_lists_scrolling, _menu_game_lists_previews;
+static List _menu_game_lists_layout, _menu_game_lists_scrolling, _menu_game_lists_previews, _menu_cover_look;
 #include "../src/tweaks/game_lists.h"
 
 void SDL_FreeSurface(SDL_Surface *surface) { (void)surface; }
@@ -2093,6 +2096,112 @@ TEST(rescale_failed_takes_the_message_away) {
     gamelists_rescale_pending = false;
 }
 
+/* ---- Previews > Cover look ---- */
+
+static void coverlook_open(void)
+{
+    list_free(&_menu_cover_look);
+    _menu_cover_look._created = false;
+    menu_level = 0;
+    menu_coverLook(NULL);
+    menu_level = 0;
+}
+
+static char *coverlook_file(void)
+{
+    static char text[4096];
+    FILE *fp = fopen(TEST_DIR "/preview.json", "r");
+    if (fp == NULL)
+        return NULL;
+    size_t n = fread(text, 1, sizeof(text) - 1, fp);
+    text[n] = '\0';
+    fclose(fp);
+    return text;
+}
+
+static void coverlook_put(const char *text)
+{
+    FILE *fp = fopen(TEST_DIR "/preview.json", "w");
+    fputs(text, fp);
+    fclose(fp);
+}
+
+TEST(cover_look_is_on_the_previews_page)
+{
+    reset_dir();
+    list_free(&_menu_game_lists_previews);
+    _menu_game_lists_previews._created = false;
+    menu_level = 0;
+    menu_gameListsPreviews(NULL);
+    menu_level = 0;
+    ListItem *item = gamelists_item(&_menu_game_lists_previews, "Cover look...");
+    ASSERT_TRUE(item != NULL);
+    ASSERT_TRUE(item->action == menu_coverLook);
+}
+
+TEST(cover_look_written_once_when_the_page_is_left)
+{
+    reset_dir();
+    coverlook_put("{\"radius\": 5, \"future\": 1}");
+    coverlook_open();
+    ListItem *radius = gamelists_item(&_menu_cover_look, "Corner radius");
+    ASSERT_TRUE(radius != NULL);
+    char label[STR_MAX];
+    radius->value_formatter(radius, label);
+    ASSERT_STREQ(label, "5 px");
+
+    _menu_cover_look.active_pos = 1;
+    ASSERT_STREQ(list_currentItem(&_menu_cover_look)->label, "Corner radius");
+    list_keyRight(&_menu_cover_look, false); // 6
+    list_keyRight(&_menu_cover_look, true);  // 8
+    radius->value_formatter(radius, label);
+    ASSERT_STREQ(label, "8 px");
+    ASSERT_STREQ(coverlook_file(), "{\"radius\": 5, \"future\": 1}"); // not yet
+
+    coverlook_on_menu_exit(true);
+    /* tweaks.c: leaving the page with B, and Tweaks closed with MENU */
+    ASSERT_TRUE(source_has("../src/tweaks/tweaks.c", "if (menu_stack[menu_level] == &_menu_cover_look)\n                        coverlook_on_menu_exit(true);"));
+    ASSERT_TRUE(source_has("../src/tweaks/tweaks.c", "    coverlook_on_menu_exit(true);\n\n    // Clear the screen when exiting"));
+    cJSON *root = cJSON_Parse(coverlook_file());
+    ASSERT_EQ(cJSON_GetObjectItem(root, "radius")->valueint, 8);
+    ASSERT_EQ(cJSON_GetObjectItem(root, "future")->valueint, 1);
+    ASSERT_TRUE(cJSON_GetObjectItem(root, "style") == NULL);
+    cJSON_Delete(root);
+}
+
+TEST(cover_look_not_saved_shows_why_and_the_file)
+{
+    reset_dir();
+    coverlook_put("{ radius: 5");
+    coverlook_open();
+    _menu_cover_look.active_pos = 0;
+    list_keyRight(&_menu_cover_look, false); // Rounded
+    int shown = test_error_shown;
+    coverlook_on_menu_exit(true);
+    ASSERT_EQ(test_error_shown, shown + 1);
+    ASSERT_STREQ(coverlook_file(), "{ radius: 5");
+    char label[STR_MAX];
+    _menu_cover_look.items[0].value_formatter(&_menu_cover_look.items[0], label);
+    ASSERT_STREQ(label, "Classic"); // what the file says
+}
+
+TEST(cover_look_restore_defaults)
+{
+    reset_dir();
+    coverlook_put("{\"style\": \"rounded\", \"opacity\": 60, \"future\": 1}");
+    coverlook_open();
+    ListItem *restore = gamelists_item(&_menu_cover_look, "Restore defaults");
+    ASSERT_TRUE(restore != NULL);
+    restore->action(restore);
+    ASSERT_STREQ(coverlook_file(), "{\n\t\"future\":\t1\n}\n");
+    char label[STR_MAX];
+    ListItem *opacity = gamelists_item(&_menu_cover_look, "Background opacity");
+    opacity->value_formatter(opacity, label);
+    ASSERT_STREQ(label, "25%");
+    coverlook_on_menu_exit(true); // nothing more to write
+    ASSERT_STREQ(coverlook_file(), "{\n\t\"future\":\t1\n}\n");
+}
+
 int main(void)
 {
     RUN_TEST(rescale_long_shows_the_busy_message);
@@ -2176,6 +2285,10 @@ int main(void)
     RUN_TEST(search_toggle_without_app_stays_off);
     RUN_TEST(custom_action_without_definition_shows_off);
     RUN_TEST(custom_action_needs_label_and_launch);
+    RUN_TEST(cover_look_is_on_the_previews_page);
+    RUN_TEST(cover_look_written_once_when_the_page_is_left);
+    RUN_TEST(cover_look_not_saved_shows_why_and_the_file);
+    RUN_TEST(cover_look_restore_defaults);
 
     (void)!system("rm -rf " TEST_DIR);
     TEST_REPORT();

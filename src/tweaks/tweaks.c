@@ -331,6 +331,8 @@ int main(int argc, char *argv[])
                 else {
                     if (menu_stack[menu_level] == &_menu_game_lists_layout)
                         gamelists_on_menu_exit();
+                    if (menu_stack[menu_level] == &_menu_cover_look)
+                        coverlook_on_menu_exit(true);
                     menu_stack[menu_level] = NULL;
                     menu_level--;
                     header_changed = true;
@@ -528,6 +530,10 @@ int main(int argc, char *argv[])
 
     // A colour chosen just before leaving (actions.h)
     accent_applyPending(true);
+
+    // Cover look changes, Tweaks closed with MENU from its page: written
+    // now, with the error shown while the screen is still there.
+    coverlook_on_menu_exit(true);
 
     // Clear the screen when exiting
     SDL_FillRect(video, NULL, 0);

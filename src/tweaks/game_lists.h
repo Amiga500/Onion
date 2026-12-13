@@ -20,6 +20,7 @@
 
 #include "./appstate.h"
 #include "./game_lists_core.h"
+#include "./preview_look.h"
 
 #ifndef GAMELISTS_ROMWINIDX_PATH
 #define GAMELISTS_ROMWINIDX_PATH "/appconfigs/romwinidx.json"
@@ -468,11 +469,142 @@ void menu_gameListsScrolling(void *_)
     header_changed = true;
 }
 
+/* ---- Previews > Cover look: preview.json (preview_look.h) ---- */
+
+// reset.h and info_dialog.h (tweaks.c)
+bool _confirmReset(const char *title_str, const char *message_str);
+void _notifyResetDone(const char *title_str);
+void __showInfoDialogButton(const char *title, const char *message);
+
+#define COVERLOOK_TITLE "Cover look"
+
+// What the page shows, what the file holds (written when the page is left),
+// and the choices of each row, its value an index into them.
+static int coverlook_values[PREVIEWLOOK_COUNT];
+static int coverlook_saved[PREVIEWLOOK_COUNT];
+static int coverlook_choices[PREVIEWLOOK_COUNT][PREVIEWLOOK_CHOICES_MAX];
+
+static void coverlook_set_item(ListItem *item)
+{
+    int option = item->action_id;
+    int count = previewlook_choices(option, coverlook_values[option], coverlook_choices[option]);
+    item->value_min = 0;
+    item->value_max = count - 1;
+    item->value = previewlook_index_of(coverlook_choices[option], count, coverlook_values[option]);
+}
+
+// The values from the file, on every row.
+static void coverlook_reload(void)
+{
+    previewlook_load(coverlook_values);
+    memcpy(coverlook_saved, coverlook_values, sizeof(coverlook_saved));
+    if (!_menu_cover_look._created)
+        return;
+    for (int i = 0; i < _menu_cover_look.item_count; i++)
+        if (_menu_cover_look.items[i].item_type == MULTIVALUE)
+            coverlook_set_item(&_menu_cover_look.items[i]);
+}
+
+static void coverlook_formatter(void *pt, char *out_label)
+{
+    ListItem *item = (ListItem *)pt;
+    previewlook_label(item->action_id, coverlook_choices[item->action_id][item->value], out_label, STR_MAX);
+}
+
+// Kept until the page is left: holding Left or Right writes nothing.
+static void coverlook_action(void *pt)
+{
+    ListItem *item = (ListItem *)pt;
+    coverlook_values[item->action_id] = coverlook_choices[item->action_id][item->value];
+}
+
+static void coverlook_show_error(int result)
+{
+    __showInfoDialogButton(COVERLOOK_TITLE, result == PREVIEWLOOK_DAMAGED
+                                                ? "Not saved: preview.json in\n.tmp_update/config is not valid\nJSON. Fix or remove it."
+                                                : "Could not save the change:\nthe SD card could not be written.");
+}
+
+// Called when leaving the page with B and when Tweaks exits: the changes
+// written once. Not saved: an error shown and the page back to the file.
+static void coverlook_on_menu_exit(bool show_error)
+{
+    if (!_menu_cover_look._created)
+        return;
+    int result = previewlook_save(coverlook_values, coverlook_saved);
+    if (result == PREVIEWLOOK_SAVED) {
+        memcpy(coverlook_saved, coverlook_values, sizeof(coverlook_saved));
+        return;
+    }
+    if (show_error)
+        coverlook_show_error(result);
+    coverlook_reload();
+}
+
+static void coverlook_action_restore(void *pt)
+{
+    (void)pt;
+    if (!_confirmReset(COVERLOOK_TITLE, "Back to the default\ncover look?"))
+        return;
+    int result = previewlook_restore();
+    // _confirmReset() turned the keys off: "Done", and the keys on again
+    _notifyResetDone(COVERLOOK_TITLE);
+    if (result != PREVIEWLOOK_SAVED)
+        coverlook_show_error(result);
+    coverlook_reload();
+}
+
+static void coverlook_add(int option, const char *label, const char *note)
+{
+    ListItem item = {.label = "",
+                     .item_type = MULTIVALUE,
+                     .action_id = option,
+                     .value_formatter = coverlook_formatter,
+                     .action = coverlook_action};
+    strncpy(item.label, label, STR_MAX - 1);
+    coverlook_set_item(&item);
+    list_addItemWithInfoNote(&_menu_cover_look, item, note);
+}
+
+void menu_coverLook(void *_)
+{
+    (void)_;
+    coverlook_reload();
+    if (!_menu_cover_look._created) {
+        _menu_cover_look = list_createWithTitle(6, LIST_SMALL, "Game lists: cover look");
+        coverlook_add(PREVIEWLOOK_STYLE, "Preview style",
+                      "Classic: covers as always. Rounded:\n"
+                      "rounded corners and a see-through\n"
+                      "panel behind the cover or video.");
+        coverlook_add(PREVIEWLOOK_RADIUS, "Corner radius",
+                      "How round the corners are.\n"
+                      "Rounded style only. Default: 8 px.");
+        coverlook_add(PREVIEWLOOK_PADDING, "Padding",
+                      "How far the panel reaches past\n"
+                      "the cover. Rounded style only.\n"
+                      "Default: 6 px.");
+        coverlook_add(PREVIEWLOOK_COLOUR, "Background colour",
+                      "The panel's colour. Rounded style\n"
+                      "only. Default: black.");
+        coverlook_add(PREVIEWLOOK_OPACITY, "Background opacity",
+                      "How solid the panel is, 0% is none.\n"
+                      "Rounded style only. Default: 25%.");
+        list_addItemWithInfoNote(&_menu_cover_look,
+                                 (ListItem){.label = "Restore defaults",
+                                            .action = coverlook_action_restore},
+                                 "Classic style, 8 px corners, 6 px\n"
+                                 "padding, black at 25%. Other\n"
+                                 "settings in preview.json stay.");
+    }
+    menu_stack[++menu_level] = &_menu_cover_look;
+    header_changed = true;
+}
+
 void menu_gameListsPreviews(void *_)
 {
     (void)_;
     if (!_menu_game_lists_previews._created) {
-        _menu_game_lists_previews = list_createWithTitle(5, LIST_SMALL, "Game lists: previews");
+        _menu_game_lists_previews = list_createWithTitle(6, LIST_SMALL, "Game lists: previews");
         list_addItemWithInfoNote(
             &_menu_game_lists_previews,
             (ListItem){
@@ -530,6 +662,11 @@ void menu_gameListsPreviews(void *_)
             "the GameSwitcher keeps when you leave it.\n"
             "Keep updated: covers made this way follow\n"
             "the latest one. Others are never replaced.");
+        list_addItemWithInfoNote(
+            &_menu_game_lists_previews,
+            (ListItem){.label = "Cover look...", .action = menu_coverLook},
+            "Classic or rounded covers in the\n"
+            "lists, with a panel behind them.");
         gamelists_update_list(&_menu_game_lists_previews);
     }
     menu_stack[++menu_level] = &_menu_game_lists_previews;
