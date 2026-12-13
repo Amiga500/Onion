@@ -3155,6 +3155,32 @@ check "Battery Monitor's own pictures follow it (header badge, battery)" sh -c "
 check "the C recolouring uses the same red as the pictures' script" sh -c "grep -q 'RED = (\"9E2C45\"' '$ROOT/tools/accent/gen_accent.py' && grep -q 'red_h = 0.96345f, red_s = 0.72152f, red_v = 0.61961f' '$ROOT/src/common/theme/accent.h'"
 end
 
+# The update's last step in install.log: a line before and after each
+# program, with the seconds since power-on, synced at once (POGMAN's update
+# stopped on "Finishing up" twice and the log could not tell where).
+begin installer_marks_the_last_step
+INST="$ROOT/static/dist/miyoo/app/.tmp_update/install.sh"
+eval "$(extract_fn "$INST" installer_mark | sed "s#/proc/uptime#$TMP/uptime#")"
+sync() { : > "$TMP/synced"; }
+printf '123.45 456.78\n' > "$TMP/uptime"
+check "the line: seconds since power-on and the text" test "$(installer_mark "Theme: start")" = "[123.45] :: Theme: start"
+check "the card is synced after it" test -e "$TMP/synced"
+rm -f "$TMP/synced"
+check "an exit code taken from an if is the program's" test "$(if false; then :; else sh -c 'exit 3'; fi; installer_mark "Package Manager: end ($?)")" = "[123.45] :: Package Manager: end (3)"
+rm -f "$TMP/uptime"
+check "no /proc/uptime: the line all the same" test "$(installer_mark x)" = "[] :: x"
+unset -f sync
+# each program between its two lines, in the order they run
+marks_order() { # first second ...
+    MO_LIST="$*" awk 'BEGIN { n = split(ENVIRON["MO_LIST"], want, "|") }
+        i < n && index($0, want[i + 1]) { i++ } END { exit !(i == n) }' "$INST"
+}
+check "Finishing up is marked" grep -q '^    installer_mark "Finishing up"$' "$INST"
+check "themeSwitcher between Theme: start and end" marks_order 'installer_mark "Theme: start"|themeSwitcher --update|installer_mark "Theme: end ($?)"'
+check "Package Manager between its start and end, then free_mma and its line" marks_order 'installer_mark "Package Manager: start"|packageManager --confirm --auto_update|installer_mark "Package Manager: end ($?)"|free_mma|installer_mark "Memory freed ($?)"'
+check "the end of the update is marked" marks_order 'installer_mark "Memory freed|installer_mark "$verb2 complete"|complete - Rebooting'
+end
+
 begin installer_uses_the_consoles_brightness
 INST="$ROOT/static/dist/miyoo/app/.tmp_update/install.sh"
 eval "$(extract_fn "$INST" installer_serial)"

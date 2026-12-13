@@ -556,6 +556,7 @@ run_installation() {
     fi
 
     echo "Finishing up - Get ready!" >> /tmp/.update_msg
+    installer_mark "Finishing up"
 
     if [ $reset_configs -eq 1 ]; then
         refresh_roms
@@ -591,11 +592,13 @@ run_installation() {
         system_theme="$(/customer/app/jsonval theme)"
         active_theme="$(cat ./config/active_theme)"
 
+        installer_mark "Theme: start"
         if [ -d "$(cat ./config/active_icon_pack)" ] && [ "$system_theme" == "$active_theme" ] && [ -d "$system_theme" ]; then
             themeSwitcher --update
         else
             themeSwitcher --update --reapply_icons
         fi
+        installer_mark "Theme: end ($?)"
 
         touch $sysdir/.installed
         sync
@@ -608,12 +611,15 @@ run_installation() {
 
         # Launch package manager
         cd /mnt/SDCARD/App/PackageManager/
+        installer_mark "Package Manager: start"
         if [ $reset_configs -eq 1 ]; then
             packageManager --confirm
         else
             packageManager --confirm --auto_update
         fi
+        installer_mark "Package Manager: end ($?)"
         free_mma
+        installer_mark "Memory freed ($?)"
 
         cd $sysdir
         # ./config/boot_mod.sh # disabled because of possible incompatibility with new firmware
@@ -631,6 +637,7 @@ run_installation() {
     # (installer_reboot). A Mini-only "Press A to turn off" countdown and End
     # screen were here, behind a test written "-eq MODEL_MM" (no "$") that was
     # never true: the Minis have always taken this way too.
+    installer_mark "$verb2 complete"
     echo "$verb2 complete - Rebooting..." >> /tmp/.update_msg
 
     installUI &
@@ -1024,6 +1031,17 @@ unzip_progress() {
 
 free_mma() {
     /mnt/SDCARD/.tmp_update/bin/freemma
+}
+
+# A line of the last step in install.log, with the seconds since power-on
+# (the clock can be wrong during an update), and the card synced at once: an
+# update that hangs there and is ended by pulling the battery still tells
+# which program it was waiting for (POGMAN, 4.6.0, stopped on "Finishing up"
+# twice and the log could not say whether in themeSwitcher or Package
+# Manager).
+installer_mark() { # text
+    echo "[$(cut -d ' ' -f 1 /proc/uptime 2> /dev/null)] :: $1"
+    sync
 }
 
 # The installer's MainUI, before anything else (installer_display)
