@@ -12365,6 +12365,54 @@ else
 fi
 end
 
+# Zipped games are extracted into RetroArch's cache folder, emptied at boot:
+# a copy left by a crash no longer stays next to the zip in the game list.
+begin retroarch_cache_folder_emptied_at_boot
+RT="$ROOT/static/build/.tmp_update/runtime.sh"
+eval "$(extract_fn "$RT" clear_ra_cache)"
+C="$TMP/ra/.retroarch/cache"
+mkdir -p "$C/sub"
+: > "$C/Game (USA).gba"; : > "$C/.hidden"; : > "$C/..odd"; : > "$C/sub/x.bin"
+: > "$TMP/ra/.retroarch/keep.cfg"
+clear_ra_cache "$C"; rc=$?
+check "exits 0" test $rc -eq 0
+check "the folder stays" test -d "$C"
+check "and is empty, hidden files too" test -z "$(ls -A "$C")"
+check "nothing beside it is touched" test -e "$TMP/ra/.retroarch/keep.cfg"
+rm -rf "$C"
+clear_ra_cache "$C"
+check "a missing folder is made" test -d "$C"
+mkdir -p "$TMP/other"; : > "$TMP/other/f"
+clear_ra_cache "$TMP/other"; rc=$?
+check "a folder not named cache: refused, left as it is" sh -c "test $rc -ne 0 && test -e '$TMP/other/f'"
+clear_ra_cache ""; rc=$?
+check "an empty path: refused" test $rc -ne 0
+check "the folder is the one in the shipped retroarch.cfg" sh -c "grep -q '^RA_CACHE_DIR=/mnt/SDCARD/RetroArch/.retroarch/cache$' '$RT' && grep -q '^cache_directory = \"/mnt/SDCARD/RetroArch/.retroarch/cache\"$' '$ROOT/static/configs/RetroArch/.retroarch/retroarch.cfg'"
+check "emptied at boot, after the boot screen" line_follows "$RT" 'boot_trace_file=""' 'clear_ra_cache "$RA_CACHE_DIR"'
+end
+
+# Updated cards: Onion's "" becomes the cache folder, a folder of the user's stays.
+begin migration_00043_retroarch_cache_folder
+MIG43="$ROOT/static/build/.tmp_update/script/migration/00043_retroarch_cache_folder.sh"
+check "only one migration 00043" test "$(ls "$ROOT/static/build/.tmp_update/script/migration/" | grep -c '^00043_')" -eq 1
+R43="$TMP/ra43"
+mkdir -p "$R43"
+printf 'a = "1"\ncache_directory = ""\nz = "2"\n' > "$R43/retroarch.cfg"
+RA_DIR="$R43" sh "$MIG43"; rc=$?
+check "exits 0" test $rc -eq 0
+check "Onion's empty value becomes the cache folder" has_line "$R43/retroarch.cfg" "cache_directory = \"$R43/cache\""
+check "the other lines stay" sh -c "test \"\$(sed -n '1p;3p' '$R43/retroarch.cfg' | tr '\n' ' ')\" = 'a = \"1\" z = \"2\" '"
+check "the folder is made" test -d "$R43/cache"
+check "no tmp file left" test ! -e "$R43/retroarch.cfg.tmp"
+printf 'cache_directory = "/mnt/SDCARD/mine"\n' > "$R43/retroarch.cfg"
+RA_DIR="$R43" sh "$MIG43"
+check "a folder chosen in RetroArch stays" has_line "$R43/retroarch.cfg" 'cache_directory = "/mnt/SDCARD/mine"'
+rm -rf "$R43"; mkdir -p "$R43"
+RA_DIR="$R43" sh "$MIG43"; rc=$?
+check "no retroarch.cfg: exits 0, nothing made" sh -c "test $rc -eq 0 && test -z \"\$(ls -A '$R43')\""
+check "its default is the folder runtime.sh empties" grep -q '^RA_DIR=${RA_DIR:-/mnt/SDCARD/RetroArch/.retroarch}$' "$MIG43"
+end
+
 # The sleep timer counted from the time taken before its standby: after a
 # standby longer than the timer the device went back to standby at once on
 # waking (v5-alpha ba86c834, not ported). The code is in keymon's main.

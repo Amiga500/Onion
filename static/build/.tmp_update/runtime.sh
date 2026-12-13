@@ -236,6 +236,7 @@ main() {
     bootScreen "Boot"
     boot_trace "boot screen shown"
     boot_trace_file=""
+    clear_ra_cache "$RA_CACHE_DIR"
 
     # The first process to call SDL_Init(SDL_INIT_VIDEO) after a cold boot
     # pays a one-time MI setup cost of about 2 s. Pay it here in the
@@ -384,6 +385,25 @@ ensure_keymon() {
     runifnecessary "keymon" keymon
     set -- $(pgrep keymon)
     keymon_pid=$1
+}
+
+# RetroArch extracts a zipped game into its cache folder (cache_directory in
+# retroarch.cfg) and deletes it when the game is closed in order. After a
+# crash, a forced stop or a power cut the copy stayed: before, next to the
+# zip, as a second copy of the game in its list; now in this folder, emptied
+# at each boot, before any game can start. Only a folder named "cache".
+RA_CACHE_DIR=/mnt/SDCARD/RetroArch/.retroarch/cache
+
+clear_ra_cache() { # folder
+    case "$1" in
+        /*/cache) ;;
+        *) return 1 ;;
+    esac
+    if [ -d "$1" ]; then
+        rm -rf "${1:?}"/* "${1:?}"/.[!.]* "${1:?}"/..?* 2> /dev/null
+    else
+        mkdir -p "$1"
+    fi
 }
 
 set_prev_state() {
