@@ -8,6 +8,8 @@ RedOnion is an independent fork of [Onion](https://github.com/OnionUI/Onion) for
 
 Games, saves, BIOS files and themes from Onion carry over without changes.
 
+News, help and discussion: [r/RedOnionOfficial](https://www.reddit.com/r/RedOnionOfficial/) on Reddit.
+
 **Important:** Always back up your SD card before installing or updating.
 
 ## Screenshots
@@ -120,6 +122,7 @@ Bug reports, contributions and GitHub stars are equally appreciated.
 
 ## Links
 
+- [r/RedOnionOfficial](https://www.reddit.com/r/RedOnionOfficial/), the RedOnion community on Reddit
 - [Releases](https://github.com/Amiga500/Onion/releases)
 - [Report an issue](https://github.com/Amiga500/Onion/issues)
 - [Open MainUI](https://github.com/robcodedev/onionos-mainui-opensource)
