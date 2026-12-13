@@ -38,7 +38,6 @@ static const char *const reset_config_keep[] = {
 // install gets them from there, not from the pak. Each only writes a file
 // that is missing, and the reset removed it.
 static const char *const reset_default_migrations[] = {
-    "00021_sort_apps_by_name.sh",
     "00026_console_pictures_default.sh",
     "00028_saved_games_overwrite_default.sh",
     "00029_game_info_auto_scroll_default.sh",

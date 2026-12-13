@@ -3476,12 +3476,12 @@ check "first stage, power off on a Plus: fallback poweroff" \
 unset -f shutdown_run
 end
 
-# ---- migration 00021: Apps sorted by name once, as before Open MainUI 1.0.6 ----
+# ---- .appsort: Open MainUI 1.2.1 sorts Apps by name and no longer reads it ----
 
-begin migration_sorts_apps_by_name
-sysdir=$TMP sh "$ROOT/static/build/.tmp_update/script/migration/00021_sort_apps_by_name.sh"
-check ".appsort created" test -f "$TMP/config/.appsort"
-check "not shipped in the default configs (an update would bring it back)" \
+begin no_appsort_flag
+check "no migration creates .appsort" \
+    sh -c '! grep -rl appsort "$1"' _ "$ROOT/static/build/.tmp_update/script/migration"
+check "not shipped in the default configs" \
     test ! -e "$ROOT/static/configs/.tmp_update/config/.appsort"
 end
 
