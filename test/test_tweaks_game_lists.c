@@ -2150,7 +2150,7 @@ TEST(cover_look_written_once_when_the_page_is_left)
     radius->value_formatter(radius, label);
     ASSERT_STREQ(label, "5 px");
 
-    _menu_cover_look.active_pos = 2;
+    _menu_cover_look.active_pos = 3; // after Style, Width and Selected row on top
     ASSERT_STREQ(list_currentItem(&_menu_cover_look)->label, "Corner radius");
     list_keyRight(&_menu_cover_look, false); // 6
     list_keyRight(&_menu_cover_look, true);  // 8
@@ -2166,6 +2166,42 @@ TEST(cover_look_written_once_when_the_page_is_left)
     ASSERT_EQ(cJSON_GetObjectItem(root, "radius")->valueint, 8);
     ASSERT_EQ(cJSON_GetObjectItem(root, "future")->valueint, 1);
     ASSERT_TRUE(cJSON_GetObjectItem(root, "style") == NULL);
+    cJSON_Delete(root);
+}
+
+/* Selected row on top (Open MainUI 1.2.1): a toggle under Preview width,
+ * saved with the page as the others, the other keys kept */
+TEST(cover_look_selected_row_on_top)
+{
+    reset_dir();
+    coverlook_put("{\"width\": 320, \"future\": 1}");
+    coverlook_open();
+    ASSERT_STREQ(_menu_cover_look.items[1].label, "Preview width");
+    ListItem *ontop = &_menu_cover_look.items[2];
+    ASSERT_STREQ(ontop->label, "Selected row on top");
+    ASSERT_EQ(ontop->item_type, TOGGLE);
+    ASSERT_EQ(ontop->value, 0);
+
+    _menu_cover_look.active_pos = 2;
+    list_keyRight(&_menu_cover_look, false); // On
+    ASSERT_EQ(ontop->value, 1);
+    ASSERT_STREQ(coverlook_file(), "{\"width\": 320, \"future\": 1}"); // not yet
+    coverlook_on_menu_exit(true);
+    cJSON *root = cJSON_Parse(coverlook_file());
+    ASSERT_TRUE(cJSON_IsTrue(cJSON_GetObjectItem(root, "selectedontop")));
+    ASSERT_EQ(cJSON_GetObjectItem(root, "width")->valueint, 320);
+    ASSERT_EQ(cJSON_GetObjectItem(root, "future")->valueint, 1);
+    cJSON_Delete(root);
+
+    // opened again: On; Off removes the key
+    coverlook_open();
+    ASSERT_EQ(_menu_cover_look.items[2].value, 1);
+    _menu_cover_look.active_pos = 2;
+    list_keyLeft(&_menu_cover_look, false);
+    coverlook_on_menu_exit(true);
+    root = cJSON_Parse(coverlook_file());
+    ASSERT_TRUE(cJSON_GetObjectItem(root, "selectedontop") == NULL);
+    ASSERT_EQ(cJSON_GetObjectItem(root, "width")->valueint, 320);
     cJSON_Delete(root);
 }
 
@@ -2329,6 +2365,7 @@ int main(void)
     RUN_TEST(custom_action_needs_label_and_launch);
     RUN_TEST(cover_look_is_on_the_previews_page);
     RUN_TEST(cover_look_written_once_when_the_page_is_left);
+    RUN_TEST(cover_look_selected_row_on_top);
     RUN_TEST(cover_look_not_saved_shows_why_and_the_file);
     RUN_TEST(cover_look_restore_defaults);
     RUN_TEST(cover_look_width_under_the_style);

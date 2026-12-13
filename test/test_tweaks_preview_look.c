@@ -11,7 +11,9 @@
  *  - Restore defaults removes this page's keys and keeps the others;
  *  - a value off Tweaks' steps (radius 5) is shown and kept;
  *  - width (Open MainUI 1.2.1): 160 to 480, Default without a valid one,
- *    written as a number, Default and Restore remove the key.
+ *    written as a number, Default and Restore remove the key;
+ *  - selectedontop (Open MainUI 1.2.1): On only for true, On writes true,
+ *    Off and Restore remove the key, independent of style and width.
  *
  * Build and run: make -f Makefile.unit test_tweaks_preview_look
  */
@@ -319,6 +321,65 @@ TEST(width_written_as_a_number_default_removes_it)
     cJSON_Delete(root);
 }
 
+TEST(selected_on_top_read_written_and_restored)
+{
+    int v[PREVIEWLOOK_COUNT], saved[PREVIEWLOOK_COUNT];
+    reset_dir();
+    previewlook_load(v);
+    ASSERT_EQ(v[PREVIEWLOOK_ONTOP], 0); // no file: Off
+
+    // only true is On, as Open MainUI reads it (cJSON_IsTrue)
+    const char *off[] = {"{\"selectedontop\":false}", "{\"selectedontop\":1}",
+                         "{\"selectedontop\":\"true\"}", "{\"selectedontop\":null}"};
+    for (size_t i = 0; i < sizeof(off) / sizeof(off[0]); i++) {
+        put(off[i]);
+        previewlook_load(v);
+        ASSERT_EQ(v[PREVIEWLOOK_ONTOP], 0);
+    }
+    put("{\"selectedontop\":true}");
+    previewlook_load(v);
+    ASSERT_EQ(v[PREVIEWLOOK_ONTOP], 1);
+
+    // On writes true and keeps the other keys
+    put("{\"style\":\"rounded\",\"width\":320,\"future\":1}");
+    previewlook_load(saved);
+    memcpy(v, saved, sizeof(v));
+    v[PREVIEWLOOK_ONTOP] = 1;
+    ASSERT_EQ(previewlook_save(v, saved), PREVIEWLOOK_SAVED);
+    cJSON *root = get_json();
+    ASSERT_TRUE(cJSON_IsTrue(cJSON_GetObjectItem(root, "selectedontop")));
+    ASSERT_STREQ(cJSON_GetObjectItem(root, "style")->valuestring, "rounded");
+    ASSERT_EQ(cJSON_GetObjectItem(root, "width")->valueint, 320);
+    ASSERT_NOT_NULL(cJSON_GetObjectItem(root, "future"));
+    cJSON_Delete(root);
+
+    // a style or width change leaves it alone
+    memcpy(saved, v, sizeof(v));
+    v[PREVIEWLOOK_STYLE] = PREVIEWLOOK_CLASSIC;
+    v[PREVIEWLOOK_WIDTH] = PREVIEWLOOK_WIDTH_DEFAULT;
+    ASSERT_EQ(previewlook_save(v, saved), PREVIEWLOOK_SAVED);
+    root = get_json();
+    ASSERT_TRUE(cJSON_IsTrue(cJSON_GetObjectItem(root, "selectedontop")));
+    cJSON_Delete(root);
+
+    // Off removes the key, the others stay
+    memcpy(saved, v, sizeof(v));
+    v[PREVIEWLOOK_ONTOP] = 0;
+    ASSERT_EQ(previewlook_save(v, saved), PREVIEWLOOK_SAVED);
+    root = get_json();
+    ASSERT_NULL(cJSON_GetObjectItem(root, "selectedontop"));
+    ASSERT_NOT_NULL(cJSON_GetObjectItem(root, "future"));
+    cJSON_Delete(root);
+
+    // Restore defaults removes it too
+    put("{\"selectedontop\":true,\"future\":1}");
+    ASSERT_EQ(previewlook_restore(), PREVIEWLOOK_SAVED);
+    root = get_json();
+    ASSERT_NULL(cJSON_GetObjectItem(root, "selectedontop"));
+    ASSERT_NOT_NULL(cJSON_GetObjectItem(root, "future"));
+    cJSON_Delete(root);
+}
+
 int main(void)
 {
     RUN_TEST(missing_file_is_open_mainui_defaults);
@@ -334,6 +395,7 @@ int main(void)
     RUN_TEST(width_read_as_open_mainui_reads_it);
     RUN_TEST(width_choices_default_then_160_to_480);
     RUN_TEST(width_written_as_a_number_default_removes_it);
+    RUN_TEST(selected_on_top_read_written_and_restored);
 
     (void)!system("rm -rf " TEST_DIR);
     TEST_REPORT();

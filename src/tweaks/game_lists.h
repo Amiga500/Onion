@@ -500,9 +500,12 @@ static void coverlook_reload(void)
     memcpy(coverlook_saved, coverlook_values, sizeof(coverlook_saved));
     if (!_menu_cover_look._created)
         return;
-    for (int i = 0; i < _menu_cover_look.item_count; i++)
+    for (int i = 0; i < _menu_cover_look.item_count; i++) {
         if (_menu_cover_look.items[i].item_type == MULTIVALUE)
             coverlook_set_item(&_menu_cover_look.items[i]);
+        else if (_menu_cover_look.items[i].item_type == TOGGLE)
+            _menu_cover_look.items[i].value = coverlook_values[_menu_cover_look.items[i].action_id];
+    }
 }
 
 static void coverlook_formatter(void *pt, char *out_label)
@@ -516,6 +519,13 @@ static void coverlook_action(void *pt)
 {
     ListItem *item = (ListItem *)pt;
     coverlook_values[item->action_id] = coverlook_choices[item->action_id][item->value];
+}
+
+// Selected row on top: a toggle, kept until the page is left as the others.
+static void coverlook_action_toggle(void *pt)
+{
+    ListItem *item = (ListItem *)pt;
+    coverlook_values[item->action_id] = item->value ? 1 : 0;
 }
 
 static void coverlook_show_error(int result)
@@ -571,7 +581,7 @@ void menu_coverLook(void *_)
     (void)_;
     coverlook_reload();
     if (!_menu_cover_look._created) {
-        _menu_cover_look = list_createWithTitle(7, LIST_SMALL, "Game lists: cover look");
+        _menu_cover_look = list_createWithTitle(8, LIST_SMALL, "Game lists: cover look");
         coverlook_add(PREVIEWLOOK_STYLE, "Preview style",
                       "Classic: covers as always. Rounded:\n"
                       "rounded corners and a see-through\n"
@@ -581,6 +591,17 @@ void menu_coverLook(void *_)
                       "in Classic style: wider covers or\n"
                       "more room for names. Default: as\n"
                       "the theme lays it out.");
+        list_addItemWithInfoNote(&_menu_cover_look,
+                                 (ListItem){.label = "Selected row on top",
+                                            .item_type = TOGGLE,
+                                            .action_id = PREVIEWLOOK_ONTOP,
+                                            .value = coverlook_values[PREVIEWLOOK_ONTOP],
+                                            .action = coverlook_action_toggle},
+                                 "The selected game's row is drawn\n"
+                                 "over its cover or video, across the\n"
+                                 "whole screen: a long name shows\n"
+                                 "without scrolling. Classic and\n"
+                                 "Rounded style. Default: Off.");
         coverlook_add(PREVIEWLOOK_RADIUS, "Corner radius",
                       "How round the corners are.\n"
                       "Rounded style only. Default: 8 px.");
@@ -598,7 +619,8 @@ void menu_coverLook(void *_)
                                  (ListItem){.label = "Restore defaults",
                                             .action = coverlook_action_restore},
                                  "Classic style, default width, 8 px\n"
-                                 "corners, 6 px padding, black at 25%.\n"
+                                 "corners, 6 px padding, black at 25%,\n"
+                                 "selected row beside the cover.\n"
                                  "Other settings in preview.json stay.");
     }
     menu_stack[++menu_level] = &_menu_cover_look;

@@ -13,6 +13,9 @@
 //  - "width" (Open MainUI 1.2.1): the width kept for the preview, 160 to 480
 //    px; without a valid one (Default) the theme's own layout. Default
 //    removes the key: it is not the same as any width.
+//  - "selectedontop" (Open MainUI 1.2.1): true draws the selected row over
+//    the cover or video, across the whole screen; anything else is Off.
+//    On writes true, Off removes the key.
 // A value not on Tweaks' steps (a radius of 5 written by hand) is shown as it
 // is and kept until it is changed. Changes are kept here and written once,
 // when the page is left, with only the keys changed: every other key stays.
@@ -36,7 +39,8 @@
 #define PREVIEWLOOK_PADDING 3
 #define PREVIEWLOOK_COLOUR 4
 #define PREVIEWLOOK_OPACITY 5
-#define PREVIEWLOOK_COUNT 6
+#define PREVIEWLOOK_ONTOP 6 // 0 or 1: a toggle, not a list of choices
+#define PREVIEWLOOK_COUNT 7
 
 #define PREVIEWLOOK_CLASSIC 0
 #define PREVIEWLOOK_ROUNDED 1
@@ -114,6 +118,7 @@ static void previewlook_read(const cJSON *root, int values[PREVIEWLOOK_COUNT])
             values[i] = previewlook_number(root, n->key, n->low, n->high, n->fallback);
     }
     values[PREVIEWLOOK_COLOUR] = previewlook_colour_of(root);
+    values[PREVIEWLOOK_ONTOP] = cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(root, "selectedontop")) ? 1 : 0;
 }
 
 // The file as an object: an empty one when there is no file, NULL when it
@@ -281,6 +286,12 @@ static int previewlook_save(const int values[PREVIEWLOOK_COUNT], const int saved
         else if (i == PREVIEWLOOK_WIDTH && values[i] == PREVIEWLOOK_WIDTH_DEFAULT) {
             cJSON_DeleteItemFromObjectCaseSensitive(root, "width");
         }
+        else if (i == PREVIEWLOOK_ONTOP) {
+            if (values[i])
+                ok = previewlook_set(root, "selectedontop", cJSON_CreateTrue());
+            else
+                cJSON_DeleteItemFromObjectCaseSensitive(root, "selectedontop");
+        }
         else {
             ok = previewlook_set(root, previewlook_numbers[i].key, cJSON_CreateNumber(values[i]));
         }
@@ -291,11 +302,11 @@ static int previewlook_save(const int values[PREVIEWLOOK_COUNT], const int saved
 }
 
 // Restore defaults: the keys of this page are removed, so Open MainUI uses
-// its own defaults (classic, the theme's width, 8, 6, black, 25%); every
-// other key stays.
+// its own defaults (classic, the theme's width, 8, 6, black, 25%, selected
+// row beside the cover); every other key stays.
 static int previewlook_restore(void)
 {
-    static const char *keys[] = {"style", "width", "radius", "padding", "color", "opacity"};
+    static const char *keys[] = {"style", "width", "radius", "padding", "color", "opacity", "selectedontop"};
     cJSON *root = previewlook_load_root();
     if (root == NULL)
         return PREVIEWLOOK_DAMAGED;
