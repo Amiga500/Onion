@@ -12195,6 +12195,39 @@ check "a panel chosen in Tweaks stays" test ! -e "$TMP/cfg40/.osdEdgeBar"
 rm -rf "$TMP/cfg40"
 end
 
+# 4.6.0 shipped core_extensions.cache with every line empty (";core;",
+# #368), and Game core saved the lists per format made from it empty too.
+# 00041 removes the broken list and every per-format list, once; Game core
+# makes them again. A list made on the device stays.
+begin migration_00041_core_lists_made_again
+MIG41="$ROOT/static/build/.tmp_update/script/migration/00041_core_lists_made_again.sh"
+check "only one migration 00041" test "$(ls "$ROOT/static/build/.tmp_update/script/migration/" | grep -c '^00041_')" -eq 1
+C41="$TMP/ra41/cores/cache"
+rm -rf "$TMP/ra41"; mkdir -p "$C41"
+printf ';gpsp_libretro;\n;mgba_libretro;\n' > "$C41/core_extensions.cache"
+: > "$C41/ext_cores_gba.cache"; : > "$C41/ext_cores_zip.cache"
+RA_DIR="$TMP/ra41" sh "$MIG41"; rc=$?
+check "exits 0" test $rc -eq 0
+check "the empty list of every core goes" test ! -e "$C41/core_extensions.cache"
+check "the per-format lists go" test ! -e "$C41/ext_cores_gba.cache"
+check "every per-format list goes" test ! -e "$C41/ext_cores_zip.cache"
+# A whole list (made on the device, or by a new RetroArch package) stays;
+# per-format lists made from the empty one go all the same
+printf 'gpSP;gpsp_libretro;gba|bin\nmGBA;mgba_libretro;gb|gbc|gba\n' > "$C41/core_extensions.cache"
+: > "$C41/ext_cores_gba.cache"
+RA_DIR="$TMP/ra41" sh "$MIG41"
+check "a whole list stays" grep -q '^gpSP;gpsp_libretro;gba|bin$' "$C41/core_extensions.cache"
+check "per-format lists go with a whole list too" test ! -e "$C41/ext_cores_gba.cache"
+# One line without a name is enough: the list is made again
+printf 'gpSP;gpsp_libretro;gba|bin\n;mgba_libretro;\n' > "$C41/core_extensions.cache"
+RA_DIR="$TMP/ra41" sh "$MIG41"
+check "a list with a line without name goes" test ! -e "$C41/core_extensions.cache"
+RA_DIR="$TMP/ra41-missing" sh "$MIG41" 2> /dev/null
+check "no cache folder is fine" test $? -eq 0
+check "no cache folder made" test ! -e "$TMP/ra41-missing"
+rm -rf "$TMP/ra41"
+end
+
 # The sleep timer counted from the time taken before its standby: after a
 # standby longer than the timer the device went back to standby at once on
 # waking (v5-alpha ba86c834, not ported). The code is in keymon's main.
