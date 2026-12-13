@@ -12285,6 +12285,34 @@ check "00034: no cache folder is fine" test $? -eq 0
 unset -f core_handles_ext
 end
 
+# The list of every core (core_extensions.cache) is made during the build,
+# by the container's awk: mawk 1.3.3, which knows no [[:space:]]. Since
+# 4.6.0-b2 every line came out without name and extensions
+# (";gpsp_libretro;") and Game core had no core to offer on any console.
+begin core_cache_any_awk
+BEC="$ROOT/static/build/.tmp_update/script/build_ext_cache.sh"
+check "no POSIX character class (mawk 1.3.3 of the build)" sh -c "! grep -q '\\[\\[:' \"\$1\"" _ "$BEC"
+rm -rf "$TMP/rabec"; mkdir -p "$TMP/rabec/cores" "$TMP/rabec/awkbb"
+printf 'display_name = "Nintendo - GBA (gpSP)"\ncorename = "gpSP"\nsupported_extensions = "gba|bin"\n' > "$TMP/rabec/cores/gpsp_libretro.info"
+printf 'corename\t= "mGBA"\nsupported_extensions="gb|gbc|gba"\n' > "$TMP/rabec/cores/mgba_libretro.info"
+printf 'corename = "No so"\n' > "$TMP/rabec/cores/noso_libretro.info"
+: > "$TMP/rabec/cores/gpsp_libretro.so"; : > "$TMP/rabec/cores/mgba_libretro.so"
+ln -s "$(command -v busybox)" "$TMP/rabec/awkbb/awk"
+for bec_awk in system busybox; do
+    rm -rf "$TMP/rabec/cores/cache"
+    if [ $bec_awk = busybox ]; then
+        PATH="$TMP/rabec/awkbb:$PATH" sh "$BEC" "$TMP/rabec"
+    else
+        sh "$BEC" "$TMP/rabec"
+    fi
+    check "$bec_awk awk: the list made" test -f "$TMP/rabec/cores/cache/core_extensions.cache"
+    check "$bec_awk awk: gpSP whole" grep -q '^gpSP;gpsp_libretro;gba|bin$' "$TMP/rabec/cores/cache/core_extensions.cache"
+    check "$bec_awk awk: a tab before = read too" grep -q '^mGBA;mgba_libretro;gb|gbc|gba$' "$TMP/rabec/cores/cache/core_extensions.cache"
+    check "$bec_awk awk: a core without .so left out" sh -c "! grep -q noso \"\$1\"" _ "$TMP/rabec/cores/cache/core_extensions.cache"
+done
+unset bec_awk
+end
+
 # A backtick in a ROM name: inside the double quotes of cmd_to_run.sh the
 # shell ran the text between two backticks as a command and the game was
 # not found. Escaped like the $, once.
