@@ -1223,16 +1223,6 @@ void menu_tools(void *_)
                                  "as no subfolder support.");
         list_addItemWithInfoNote(&_menu_tools,
                                  (ListItem){
-                                     .label = "Sort apps: A to Z",
-                                     .action = tool_sortAppsAZ},
-                                 "Sort the Apps list from A to Z.");
-        list_addItemWithInfoNote(&_menu_tools,
-                                 (ListItem){
-                                     .label = "Sort apps: Z to A",
-                                     .action = tool_sortAppsZA},
-                                 "Sort the Apps list from Z to A.");
-        list_addItemWithInfoNote(&_menu_tools,
-                                 (ListItem){
                                      .label = "Screen recorder...",
                                      .action = menu_screen_recorder},
                                  "Record the screen to a video\n"
