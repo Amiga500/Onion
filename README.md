@@ -81,7 +81,7 @@ RedOnion is developed by a small team of developers and testers with long experi
 
 1. Back up your SD card, at least the `Roms`, `Saves`, `BIOS` and `Screenshots` folders.
 2. Download the latest release from the [Releases page](https://github.com/Amiga500/Onion/releases).
-3. For the cleanest result, format the card, extract the release onto it, then copy back `Roms`, `Saves`, `BIOS` and `Screenshots`.
+3. For the cleanest result, format the card as FAT32 (not exFAT), following the [Onion formatting guide](https://onionui.github.io/docs/installation/fresh#format-your-sd-card-as-fat32-not-exfat), extract the release onto it, then copy back `Roms`, `Saves`, `BIOS` and `Screenshots`.
 4. Insert the card and power on the device.
 
 ### Updates
