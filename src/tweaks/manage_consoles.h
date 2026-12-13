@@ -302,6 +302,29 @@ int mc_move(ManagedConsole *list, int count, int from, int to)
     return last;
 }
 
+// Sort A to Z or Z to A (robcodedev, Open MainUI 1.2.1): every console,
+// hidden ones too, by name (as mc_sort compares them), then numbered in
+// tens, so each one keeps its place when others come later.
+static int _mc_compareNames(const void *a, const void *b)
+{
+    const ManagedConsole *x = (const ManagedConsole *)a, *y = (const ManagedConsole *)b;
+    int n = strcasecmp(x->label, y->label);
+    return n ? n : strcmp(x->dir, y->dir);
+}
+
+static int _mc_compareNamesDown(const void *a, const void *b) { return _mc_compareNames(b, a); }
+
+void mc_numberByName(ManagedConsole *list, int count, bool descending)
+{
+    if (list == NULL || count <= 0)
+        return;
+    qsort(list, (size_t)count, sizeof(*list), descending ? _mc_compareNamesDown : _mc_compareNames);
+    for (int i = 0; i < count; i++) {
+        list[i].has_order = true;
+        list[i].order = mc_orderAt(i);
+    }
+}
+
 // While a console is carried (Games order, A then Up and Down), the row
 // i shows the console that was at this place before: the one carried at
 // "to", those it passed one place closer to "from", the rest where they

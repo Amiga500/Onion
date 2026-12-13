@@ -234,9 +234,10 @@ static void _mc_build(int kind)
 // up and down one place (Settings order's way), written at once as "order"
 // in the config.json of the consoles whose place changed (manage_
 // consoles.h). All games before it is made has no file yet: left out.
-// Default order is the first row, the consoles after it (Andy, 6/12):
+// Default order is the first row, then Sort A to Z and Sort Z to A
+// (robcodedev, Open MainUI 1.2.1), the consoles after them (Andy, 6/12):
 // console i is row MC_ORDER_TOP + i, the cursor on a console.
-#define MC_ORDER_TOP 1
+#define MC_ORDER_TOP 3
 
 static void _mc_order_show(int active)
 {
@@ -252,7 +253,8 @@ static void _mc_order_show(int active)
 }
 
 // Pick up (robcodedev, 6/12): A on a console picks it up, Up and Down
-// carry it, A puts it down and saves, B puts it back where it was.
+// carry it, L1 and R1 to the top and the bottom (Open MainUI 1.2.1), A puts
+// it down and saves, B puts it back where it was.
 static int _mc_pick = -1;    // the place it was picked up from, -1 none
 static int _mc_pick_at = -1; // where it is now
 static void *_mc_pick_icons[MC_MAX];
@@ -373,7 +375,15 @@ static bool mc_orderKeys(KeyState *ks, SDLKey key, bool *changed)
         *changed = true;
         return true;
     }
-    if (ks[SW_BTN_UP] >= PRESSED) {
+    if (ks[SW_BTN_L1] == PRESSED || ks[SW_BTN_R1] == PRESSED) {
+        int at = ks[SW_BTN_L1] == PRESSED ? 0 : _mc_count - 1;
+        if (_mc_pick_at != at) {
+            _mc_pick_at = at;
+            _mc_pick_preview();
+            *changed = true;
+        }
+    }
+    else if (ks[SW_BTN_UP] >= PRESSED) {
         if (_mc_pick_at > 0) {
             _mc_pick_at--;
             _mc_pick_preview();
@@ -429,6 +439,39 @@ static void _mc_action_defaultOrder(void *pt)
                                             : "Some consoles could not be saved:\nthe SD card could not be written.");
 }
 
+// Sort A to Z or Z to A: every one, hidden ones too, numbered by name
+static void _mc_sortByName(bool descending)
+{
+    const char *ask = _mc_kind == MC_APPS ? (descending ? "Apps in order\nfrom Z to A?" : "Apps in order\nfrom A to Z?")
+                                          : (descending ? "Consoles in order\nfrom Z to A?" : "Consoles in order\nfrom A to Z?");
+    if (!_confirmReset("Order", ask))
+        return;
+    mc_numberByName(_mc_items, _mc_count, descending);
+    bool failed = false;
+    for (int i = 0; i < _mc_count; i++)
+        if (!mc_setOrder(_mc_items[i].config, _mc_items[i].order))
+            failed = true;
+    _notifyResetDone("Order");
+    _mc_order_reload(0);
+    if (failed)
+        __showInfoDialogButton("Order", _mc_kind == MC_APPS
+                                            ? "Some apps could not be saved:\nthe SD card could not be written."
+                                            : "Some consoles could not be saved:\nthe SD card could not be written.");
+    all_changed = true;
+}
+
+static void _mc_action_sortAZ(void *pt)
+{
+    (void)pt;
+    _mc_sortByName(false);
+}
+
+static void _mc_action_sortZA(void *pt)
+{
+    (void)pt;
+    _mc_sortByName(true);
+}
+
 static void _mc_order_open(int kind)
 {
     _mc_order_scan(kind);
@@ -444,6 +487,17 @@ static void _mc_order_open(int kind)
                              kind == MC_APPS ? "The apps in order by name again."
                                              : "The consoles in order by name again,\n"
                                                "All games first.");
+    list_addItemWithInfoNote(&_menu_manage_order,
+                             (ListItem){.label = "Sort A to Z",
+                                        .action = _mc_action_sortAZ},
+                             "Every one in order by name, hidden\n"
+                             "ones too. Those added later come after.");
+    list_addItemWithInfoNote(&_menu_manage_order,
+                             (ListItem){.label = "Sort Z to A",
+                                        .action = _mc_action_sortZA},
+                             "Every one in reverse order by name,\n"
+                             "hidden ones too. Those added later\n"
+                             "come after.");
     for (int i = 0; i < _mc_count; i++) {
         ListItem item = {.item_type = MULTIVALUE,
                          .value = i,
@@ -455,6 +509,7 @@ static void _mc_order_open(int kind)
         snprintf(item.label, sizeof(item.label), "%s", _mc_items[i].shown);
         list_addItemWithInfoNote(&_menu_manage_order, item,
                                  "A picks it up, up and down carry it,\n"
+                                 "L1 and R1 to the top and the bottom,\n"
                                  "A puts it down and saves, B puts it\n"
                                  "back. Left and right move it one place.");
     }

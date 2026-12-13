@@ -4609,6 +4609,12 @@ check "MENU still closes Tweaks" sh -c "sed -n '/^static bool mc_orderKeys/,/^}/
 check "Default order above the consoles" sh -c "sed -n '/^static void _mc_order_open/,/^}/p' '$MC' | awk '/\\.label = \"Default order\"/{d=NR} /for \\(int i = 0; i < _mc_count; i\\+\\+\\)/{f=NR} END{exit !(d && f && d < f)}'"
 check "the cursor on the first console" sh -c "sed -n '/^static void _mc_order_open/,/^}/p' '$MC' | grep -q '_mc_order_show(0);'"
 check "A on Default order picks nothing up" sh -c "sed -n '/^static bool mc_orderKeys/,/^}/p' '$MC' | grep -q 'int at = list->active_pos - MC_ORDER_TOP;'"
+# Sort A to Z and Z to A under Default order, L1 and R1 carry it to the
+# top and the bottom (robcodedev, Open MainUI 1.2.1)
+check "three rows above the consoles" grep -q '^#define MC_ORDER_TOP 3$' "$MC"
+check "Sort A to Z and Sort Z to A" sh -c "sed -n '/^static void _mc_order_open/,/^}/p' '$MC' | grep -q '.label = \"Sort A to Z\",' && sed -n '/^static void _mc_order_open/,/^}/p' '$MC' | grep -q '.label = \"Sort Z to A\",'"
+check "a sort numbers every one by name" sh -c "sed -n '/^static void _mc_sortByName/,/^}/p' '$MC' | grep -q 'mc_numberByName(_mc_items, _mc_count, descending);'"
+check "L1 and R1 carry it to the top and the bottom" sh -c "sed -n '/^static bool mc_orderKeys/,/^}/p' '$MC' | grep -q 'int at = ks\[SW_BTN_L1\] == PRESSED ? 0 : _mc_count - 1;'"
 # Left on the first console, Right on the last: no move to the other end
 # (every console renumbered, some 56 files written)
 check "no wrap at the ends" sh -c "sed -n '/^static bool mc_orderKeys/,/^}/p' '$MC' | grep -A2 'at == 0 && ks\[SW_BTN_LEFT\] >= PRESSED' | grep -q 'return true;'"

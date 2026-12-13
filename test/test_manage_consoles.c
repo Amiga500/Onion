@@ -222,6 +222,38 @@ TEST(carried_rows_as_after_the_move)
 }
 
 /* "order" written alone, removed with -1, nothing written when the same */
+/* Sort A to Z and Z to A: every one by name, numbered in tens, whatever
+ * order it had */
+TEST(numbered_by_name)
+{
+    ManagedConsole list[4];
+    memset(list, 0, sizeof(list));
+    const char *labels[] = {"beta", "Alpha", "gamma", "Delta"};
+    for (int i = 0; i < 4; i++) {
+        snprintf(list[i].label, sizeof(list[i].label), "%s", labels[i]);
+        snprintf(list[i].dir, sizeof(list[i].dir), "/App/%d", i);
+    }
+    list[2].has_order = true; /* gamma was first */
+    list[2].order = 0;
+    mc_numberByName(list, 4, false);
+    ASSERT_STREQ(list[0].label, "Alpha");
+    ASSERT_STREQ(list[1].label, "beta");
+    ASSERT_STREQ(list[2].label, "Delta");
+    ASSERT_STREQ(list[3].label, "gamma");
+    for (int i = 0; i < 4; i++) {
+        ASSERT_TRUE(list[i].has_order);
+        ASSERT_EQ(list[i].order, (i + 1) * 10);
+    }
+    mc_numberByName(list, 4, true);
+    ASSERT_STREQ(list[0].label, "gamma");
+    ASSERT_STREQ(list[3].label, "Alpha");
+    ASSERT_EQ(list[0].order, 10);
+    ASSERT_EQ(list[3].order, 40);
+    /* mc_sort then keeps that order */
+    mc_sort(list, 4);
+    ASSERT_STREQ(list[0].label, "gamma");
+}
+
 TEST(order_written_alone)
 {
     char path[400];
@@ -263,6 +295,7 @@ int main(void)
     RUN_TEST(order_first_then_names);
     RUN_TEST(move_numbers_only_the_top);
     RUN_TEST(carried_rows_as_after_the_move);
+    RUN_TEST(numbered_by_name);
     RUN_TEST(order_written_alone);
     RUN_TEST(broken_config_left_as_it_is);
     teardown();
