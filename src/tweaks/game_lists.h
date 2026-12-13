@@ -571,11 +571,16 @@ void menu_coverLook(void *_)
     (void)_;
     coverlook_reload();
     if (!_menu_cover_look._created) {
-        _menu_cover_look = list_createWithTitle(6, LIST_SMALL, "Game lists: cover look");
+        _menu_cover_look = list_createWithTitle(7, LIST_SMALL, "Game lists: cover look");
         coverlook_add(PREVIEWLOOK_STYLE, "Preview style",
                       "Classic: covers as always. Rounded:\n"
                       "rounded corners and a see-through\n"
                       "panel behind the cover or video.");
+        coverlook_add(PREVIEWLOOK_WIDTH, "Preview width",
+                      "The width kept for the cover, also\n"
+                      "in Classic style: wider covers or\n"
+                      "more room for names. Default: as\n"
+                      "the theme lays it out.");
         coverlook_add(PREVIEWLOOK_RADIUS, "Corner radius",
                       "How round the corners are.\n"
                       "Rounded style only. Default: 8 px.");
@@ -592,9 +597,9 @@ void menu_coverLook(void *_)
         list_addItemWithInfoNote(&_menu_cover_look,
                                  (ListItem){.label = "Restore defaults",
                                             .action = coverlook_action_restore},
-                                 "Classic style, 8 px corners, 6 px\n"
-                                 "padding, black at 25%. Other\n"
-                                 "settings in preview.json stay.");
+                                 "Classic style, default width, 8 px\n"
+                                 "corners, 6 px padding, black at 25%.\n"
+                                 "Other settings in preview.json stay.");
     }
     menu_stack[++menu_level] = &_menu_cover_look;
     header_changed = true;

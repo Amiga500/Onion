@@ -9,7 +9,9 @@
  *    writes nothing when nothing changed;
  *  - a file that is not a JSON object is never overwritten;
  *  - Restore defaults removes this page's keys and keeps the others;
- *  - a value off Tweaks' steps (radius 5) is shown and kept.
+ *  - a value off Tweaks' steps (radius 5) is shown and kept;
+ *  - width (Open MainUI 1.2.1): 160 to 480, Default without a valid one,
+ *    written as a number, Default and Restore remove the key.
  *
  * Build and run: make -f Makefile.unit test_tweaks_preview_look
  */
@@ -66,6 +68,7 @@ TEST(missing_file_is_open_mainui_defaults)
     ASSERT_EQ(v[PREVIEWLOOK_PADDING], 6);
     ASSERT_EQ(v[PREVIEWLOOK_COLOUR], 0x000000);
     ASSERT_EQ(v[PREVIEWLOOK_OPACITY], 25);
+    ASSERT_EQ(v[PREVIEWLOOK_WIDTH], PREVIEWLOOK_WIDTH_DEFAULT);
     ASSERT_NULL(get());
 }
 
@@ -236,6 +239,86 @@ TEST(labels)
     ASSERT_STREQ(out, "#11AA22");
 }
 
+TEST(width_read_as_open_mainui_reads_it)
+{
+    reset_dir();
+    int v[PREVIEWLOOK_COUNT];
+    const char *valid[][2] = {{"{\"width\":160}", "160"}, {"{\"width\":480}", "480"},
+                              {"{\"width\":315}", "315"}, {"{\"width\":320.0}", "320"}};
+    for (int i = 0; i < 4; i++) {
+        put(valid[i][0]);
+        previewlook_load(v);
+        ASSERT_EQ(v[PREVIEWLOOK_WIDTH], atoi(valid[i][1]));
+    }
+    const char *invalid[] = {"{\"width\":159}", "{\"width\":481}", "{\"width\":320.5}",
+                             "{\"width\":\"320\"}", "{\"width\":null}", "{\"width\":true}",
+                             "{\"width\":0}", "{\"width\":-1}"};
+    for (int i = 0; i < 8; i++) {
+        put(invalid[i]);
+        previewlook_load(v);
+        ASSERT_EQ(v[PREVIEWLOOK_WIDTH], PREVIEWLOOK_WIDTH_DEFAULT);
+    }
+}
+
+TEST(width_choices_default_then_160_to_480)
+{
+    int c[PREVIEWLOOK_CHOICES_MAX];
+    int n = previewlook_choices(PREVIEWLOOK_WIDTH, PREVIEWLOOK_WIDTH_DEFAULT, c);
+    ASSERT_EQ(n, 34);
+    ASSERT_EQ(c[0], PREVIEWLOOK_WIDTH_DEFAULT);
+    ASSERT_EQ(c[1], 160);
+    ASSERT_EQ(c[33], 480);
+    n = previewlook_choices(PREVIEWLOOK_WIDTH, 315, c);
+    ASSERT_EQ(n, 35);
+    int i = previewlook_index_of(c, n, 315);
+    ASSERT_EQ(c[i - 1], 310);
+    ASSERT_EQ(c[i + 1], 320);
+    char out[32];
+    previewlook_label(PREVIEWLOOK_WIDTH, PREVIEWLOOK_WIDTH_DEFAULT, out, sizeof(out));
+    ASSERT_STREQ(out, "Default");
+    previewlook_label(PREVIEWLOOK_WIDTH, 320, out, sizeof(out));
+    ASSERT_STREQ(out, "320 px");
+}
+
+TEST(width_written_as_a_number_default_removes_it)
+{
+    reset_dir();
+    put("{\"style\":\"rounded\",\"future\":1}");
+    int saved[PREVIEWLOOK_COUNT], v[PREVIEWLOOK_COUNT];
+    previewlook_load(saved);
+    memcpy(v, saved, sizeof(v));
+    v[PREVIEWLOOK_WIDTH] = 320;
+    ASSERT_EQ(previewlook_save(v, saved), PREVIEWLOOK_SAVED);
+    cJSON *root = get_json();
+    ASSERT_TRUE(cJSON_IsNumber(cJSON_GetObjectItem(root, "width")));
+    ASSERT_EQ(cJSON_GetObjectItem(root, "width")->valueint, 320);
+    ASSERT_STREQ(cJSON_GetObjectItem(root, "style")->valuestring, "rounded");
+    cJSON_Delete(root);
+
+    // a style change leaves the width alone
+    memcpy(saved, v, sizeof(v));
+    v[PREVIEWLOOK_STYLE] = PREVIEWLOOK_CLASSIC;
+    ASSERT_EQ(previewlook_save(v, saved), PREVIEWLOOK_SAVED);
+    root = get_json();
+    ASSERT_EQ(cJSON_GetObjectItem(root, "width")->valueint, 320);
+    cJSON_Delete(root);
+
+    memcpy(saved, v, sizeof(v));
+    v[PREVIEWLOOK_WIDTH] = PREVIEWLOOK_WIDTH_DEFAULT;
+    ASSERT_EQ(previewlook_save(v, saved), PREVIEWLOOK_SAVED);
+    root = get_json();
+    ASSERT_NULL(cJSON_GetObjectItem(root, "width"));
+    ASSERT_NOT_NULL(cJSON_GetObjectItem(root, "future"));
+    cJSON_Delete(root);
+
+    put("{\"width\":400,\"future\":1}");
+    ASSERT_EQ(previewlook_restore(), PREVIEWLOOK_SAVED);
+    root = get_json();
+    ASSERT_NULL(cJSON_GetObjectItem(root, "width"));
+    ASSERT_NOT_NULL(cJSON_GetObjectItem(root, "future"));
+    cJSON_Delete(root);
+}
+
 int main(void)
 {
     RUN_TEST(missing_file_is_open_mainui_defaults);
@@ -248,6 +331,9 @@ int main(void)
     RUN_TEST(value_off_the_steps_is_kept_between_its_neighbours);
     RUN_TEST(colour_of_its_own_comes_first);
     RUN_TEST(labels);
+    RUN_TEST(width_read_as_open_mainui_reads_it);
+    RUN_TEST(width_choices_default_then_160_to_480);
+    RUN_TEST(width_written_as_a_number_default_removes_it);
 
     (void)!system("rm -rf " TEST_DIR);
     TEST_REPORT();

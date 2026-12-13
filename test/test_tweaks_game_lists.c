@@ -2150,7 +2150,7 @@ TEST(cover_look_written_once_when_the_page_is_left)
     radius->value_formatter(radius, label);
     ASSERT_STREQ(label, "5 px");
 
-    _menu_cover_look.active_pos = 1;
+    _menu_cover_look.active_pos = 2;
     ASSERT_STREQ(list_currentItem(&_menu_cover_look)->label, "Corner radius");
     list_keyRight(&_menu_cover_look, false); // 6
     list_keyRight(&_menu_cover_look, true);  // 8
@@ -2200,6 +2200,48 @@ TEST(cover_look_restore_defaults)
     ASSERT_STREQ(label, "25%");
     coverlook_on_menu_exit(true); // nothing more to write
     ASSERT_STREQ(coverlook_file(), "{\n\t\"future\":\t1\n}\n");
+}
+
+TEST(cover_look_width_under_the_style)
+{
+    reset_dir();
+    coverlook_put("{\"width\": 315, \"style\": \"rounded\"}");
+    coverlook_open();
+    ASSERT_STREQ(_menu_cover_look.items[0].label, "Preview style");
+    ASSERT_STREQ(_menu_cover_look.items[1].label, "Preview width");
+    ListItem *width = &_menu_cover_look.items[1];
+    char label[STR_MAX];
+    width->value_formatter(width, label);
+    ASSERT_STREQ(label, "315 px"); // as written, and not written again
+    ASSERT_STREQ(coverlook_file(), "{\"width\": 315, \"style\": \"rounded\"}");
+
+    _menu_cover_look.active_pos = 1;
+    list_keyLeft(&_menu_cover_look, false);
+    width->value_formatter(width, label);
+    ASSERT_STREQ(label, "310 px");
+    list_keyRight(&_menu_cover_look, false);
+    list_keyRight(&_menu_cover_look, false);
+    width->value_formatter(width, label);
+    ASSERT_STREQ(label, "320 px");
+    coverlook_on_menu_exit(true);
+    cJSON *root = cJSON_Parse(coverlook_file());
+    ASSERT_TRUE(cJSON_IsNumber(cJSON_GetObjectItem(root, "width")));
+    ASSERT_EQ(cJSON_GetObjectItem(root, "width")->valueint, 320);
+    ASSERT_STREQ(cJSON_GetObjectItem(root, "style")->valuestring, "rounded");
+    cJSON_Delete(root);
+
+    /* Default, at either end: no "width" at all */
+    width->value = 0;
+    width->action(width);
+    width->value_formatter(width, label);
+    ASSERT_STREQ(label, "Default");
+    coverlook_on_menu_exit(true);
+    root = cJSON_Parse(coverlook_file());
+    ASSERT_TRUE(cJSON_GetObjectItem(root, "width") == NULL);
+    cJSON_Delete(root);
+    list_keyLeft(&_menu_cover_look, false);
+    width->value_formatter(width, label);
+    ASSERT_STREQ(label, "480 px");
 }
 
 int main(void)
@@ -2289,6 +2331,7 @@ int main(void)
     RUN_TEST(cover_look_written_once_when_the_page_is_left);
     RUN_TEST(cover_look_not_saved_shows_why_and_the_file);
     RUN_TEST(cover_look_restore_defaults);
+    RUN_TEST(cover_look_width_under_the_style);
 
     (void)!system("rm -rf " TEST_DIR);
     TEST_REPORT();

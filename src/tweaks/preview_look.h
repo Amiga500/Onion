@@ -9,7 +9,10 @@
 //  - "style": "rounded" is the rounded style, anything else is classic;
 //  - "radius" 0 to 24 (8), "padding" 0 to 16 (6), "opacity" 0 to 100 (25):
 //    whole numbers in range, else the default in brackets;
-//  - "color": "#RRGGBB", else black.
+//  - "color": "#RRGGBB", else black;
+//  - "width" (Open MainUI 1.2.1): the width kept for the preview, 160 to 480
+//    px; without a valid one (Default) the theme's own layout. Default
+//    removes the key: it is not the same as any width.
 // A value not on Tweaks' steps (a radius of 5 written by hand) is shown as it
 // is and kept until it is changed. Changes are kept here and written once,
 // when the page is left, with only the keys changed: every other key stays.
@@ -28,14 +31,17 @@
 #define PREVIEWLOOK_MAX_SIZE (64 * 1024)
 
 #define PREVIEWLOOK_STYLE 0
-#define PREVIEWLOOK_RADIUS 1
-#define PREVIEWLOOK_PADDING 2
-#define PREVIEWLOOK_COLOUR 3
-#define PREVIEWLOOK_OPACITY 4
-#define PREVIEWLOOK_COUNT 5
+#define PREVIEWLOOK_WIDTH 1
+#define PREVIEWLOOK_RADIUS 2
+#define PREVIEWLOOK_PADDING 3
+#define PREVIEWLOOK_COLOUR 4
+#define PREVIEWLOOK_OPACITY 5
+#define PREVIEWLOOK_COUNT 6
 
 #define PREVIEWLOOK_CLASSIC 0
 #define PREVIEWLOOK_ROUNDED 1
+
+#define PREVIEWLOOK_WIDTH_DEFAULT 0 // no "width": the theme's layout
 
 // The most choices one option can have: its steps and a value off them.
 #define PREVIEWLOOK_CHOICES_MAX 40
@@ -50,8 +56,10 @@ typedef struct {
     int low, high, step, fallback;
 } PreviewLookNumber;
 
-// Radius, padding and opacity: Open MainUI's range and default, Tweaks' step.
+// Width, radius, padding and opacity: Open MainUI's range and default,
+// Tweaks' step.
 static const PreviewLookNumber previewlook_numbers[PREVIEWLOOK_COUNT] = {
+    [PREVIEWLOOK_WIDTH] = {"width", 160, 480, 10, PREVIEWLOOK_WIDTH_DEFAULT},
     [PREVIEWLOOK_RADIUS] = {"radius", 0, 24, 2, 8},
     [PREVIEWLOOK_PADDING] = {"padding", 0, 16, 2, 6},
     [PREVIEWLOOK_OPACITY] = {"opacity", 0, 100, 5, 25},
@@ -163,6 +171,8 @@ static int previewlook_choices(int option, int value, int *out)
         return count;
     }
     const PreviewLookNumber *n = &previewlook_numbers[option];
+    if (option == PREVIEWLOOK_WIDTH)
+        out[count++] = PREVIEWLOOK_WIDTH_DEFAULT; // first: Left from it is 480
     for (int v = n->low; v <= n->high && count < PREVIEWLOOK_CHOICES_MAX - 1; v += n->step) {
         if (value > v - n->step && value < v)
             out[count++] = value;
@@ -195,6 +205,13 @@ static void previewlook_label(int option, int value, char *out, size_t size)
         return;
     case PREVIEWLOOK_OPACITY:
         snprintf(out, size, "%d%%", value);
+        return;
+    case PREVIEWLOOK_WIDTH:
+        if (value == PREVIEWLOOK_WIDTH_DEFAULT) {
+            snprintf(out, size, "Default");
+            return;
+        }
+        snprintf(out, size, "%d px", value);
         return;
     default:
         snprintf(out, size, "%d px", value);
@@ -261,6 +278,9 @@ static int previewlook_save(const int values[PREVIEWLOOK_COUNT], const int saved
             snprintf(colour, sizeof(colour), "#%06X", values[i] & 0xFFFFFF);
             ok = previewlook_set(root, "color", cJSON_CreateString(colour));
         }
+        else if (i == PREVIEWLOOK_WIDTH && values[i] == PREVIEWLOOK_WIDTH_DEFAULT) {
+            cJSON_DeleteItemFromObjectCaseSensitive(root, "width");
+        }
         else {
             ok = previewlook_set(root, previewlook_numbers[i].key, cJSON_CreateNumber(values[i]));
         }
@@ -271,10 +291,11 @@ static int previewlook_save(const int values[PREVIEWLOOK_COUNT], const int saved
 }
 
 // Restore defaults: the keys of this page are removed, so Open MainUI uses
-// its own defaults (classic, 8, 6, black, 25%); every other key stays.
+// its own defaults (classic, the theme's width, 8, 6, black, 25%); every
+// other key stays.
 static int previewlook_restore(void)
 {
-    static const char *keys[] = {"style", "radius", "padding", "color", "opacity"};
+    static const char *keys[] = {"style", "width", "radius", "padding", "color", "opacity"};
     cJSON *root = previewlook_load_root();
     if (root == NULL)
         return PREVIEWLOOK_DAMAGED;
