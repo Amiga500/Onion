@@ -612,12 +612,15 @@ run_installation() {
         # Launch package manager
         cd /mnt/SDCARD/App/PackageManager/
         installer_mark "Package Manager: start"
+        touch /tmp/.installer_watch
+        installer_watch packageManager /tmp/.installer_watch &
         if [ $reset_configs -eq 1 ]; then
             packageManager --confirm
         else
             packageManager --confirm --auto_update
         fi
         installer_mark "Package Manager: end ($?)"
+        rm -f /tmp/.installer_watch
         free_mma
         installer_mark "Memory freed ($?)"
 
@@ -1042,6 +1045,30 @@ free_mma() {
 installer_mark() { # text
     echo "[$(cut -d ' ' -f 1 /proc/uptime 2> /dev/null)] :: $1"
     sync
+}
+
+# While FLAG is there (Package Manager in the last step): after 2 minutes,
+# and then every 30 s, what the program is doing, in install.log: the
+# system call it is in (/proc/PID/syscall: number, then its arguments; 54
+# is ioctl), the files it has open, and every process with its command
+# line (a package's install.sh, say). It only looks: nothing is stopped.
+# One-second steps, so it ends at most a second after FLAG is removed.
+installer_watch() { # program flag
+    _w_t=0
+    while [ -e "$2" ]; do
+        sleep 1
+        _w_t=$((_w_t + 1))
+        [ $_w_t -ge 120 ] && [ $((_w_t % 30)) -eq 0 ] || continue
+        _w_pids=$(pidof "$1" 2> /dev/null)
+        installer_mark "$1 still running after $_w_t s (${_w_pids:-no process})"
+        for _w_p in $_w_pids; do
+            echo "   $_w_p syscall: $(cat /proc/$_w_p/syscall 2> /dev/null)"
+            echo "   $_w_p files: $(ls -l /proc/$_w_p/fd 2> /dev/null | sed -n 's/.* -> //p' | tr '\n' ' ')"
+        done
+        ps 2> /dev/null
+        free 2> /dev/null
+        sync
+    done
 }
 
 # The installer's MainUI, before anything else (installer_display)

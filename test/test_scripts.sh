@@ -3181,6 +3181,47 @@ check "Package Manager between its start and end, then free_mma and its line" ma
 check "the end of the update is marked" marks_order 'installer_mark "Memory freed|installer_mark "$verb2 complete"|complete - Rebooting'
 end
 
+# While Package Manager runs in the update: after 2 minutes, every 30 s,
+# what it is waiting on, in install.log; it ends with the flag and stops
+# nothing.
+begin installer_watches_package_manager
+INST="$ROOT/static/dist/miyoo/app/.tmp_update/install.sh"
+eval "$(extract_fn "$INST" installer_mark | sed "s#/proc/uptime#$TMP/uptime#")"
+eval "$(extract_fn "$INST" installer_watch | sed "s#/proc/#$TMP/proc/#g")"
+printf '200.00 1.00\n' > "$TMP/uptime"
+mkdir -p "$TMP/proc/4242/fd"
+printf '54 0x3 0x5607 0x1 0x0 0x0 0x0 0xbe 0xb6\n' > "$TMP/proc/4242/syscall"
+ln -s /dev/tty0 "$TMP/proc/4242/fd/3"
+ln -s /mnt/SDCARD/.tmp_update/logs/install.log "$TMP/proc/4242/fd/1"
+pidof() { [ "$1" = packageManager ] && echo 4242; }
+ps() { echo "PS LIST"; }
+free() { echo "FREE LINE"; }
+sync() { echo x >> "$TMP/syncs"; }
+# the flag goes after a number of seconds
+watch_for() { # seconds
+    WF_LEFT=$1
+    sleep() { WF_LEFT=$((WF_LEFT - 1)); [ $WF_LEFT -gt 0 ] || rm -f "$TMP/flag"; }
+    touch "$TMP/flag"
+    installer_watch packageManager "$TMP/flag" > "$TMP/out"
+    unset -f sleep
+}
+watch_for 119
+check "under 2 minutes: nothing written" test ! -s "$TMP/out"
+watch_for 185
+check "2 minutes, then every 30 s: at 120, 150 and 180" test "$(grep -c 'still running after' "$TMP/out")" = 3
+check "the first line: time, program, seconds and process" has_line "$TMP/out" "[200.00] :: packageManager still running after 120 s (4242)"
+check "the system call it is in" has_line "$TMP/out" "   4242 syscall: 54 0x3 0x5607 0x1 0x0 0x0 0x0 0xbe 0xb6"
+check "its open files" grep -q '^   4242 files: .*/dev/tty0' "$TMP/out"
+check "every process and the memory" sh -c "grep -q '^PS LIST$' '$TMP/out' && grep -q '^FREE LINE$' '$TMP/out'"
+check "synced after each report" test "$(grep -c . "$TMP/syncs")" -ge 3
+pidof() { return 1; }
+watch_for 121
+check "no process: said so" has_line "$TMP/out" "[200.00] :: packageManager still running after 120 s (no process)"
+unset -f pidof ps free sync
+check "the flag made before the watch and removed after Package Manager's end line" marks_order 'touch /tmp/.installer_watch|installer_watch packageManager /tmp/.installer_watch &|packageManager --confirm --auto_update|installer_mark "Package Manager: end ($?)"|rm -f /tmp/.installer_watch'
+check "nothing in it stops a process" sh -c "! sed -n '/^installer_watch() {/,/^}/p' '$INST' | grep -q kill"
+end
+
 begin installer_uses_the_consoles_brightness
 INST="$ROOT/static/dist/miyoo/app/.tmp_update/install.sh"
 eval "$(extract_fn "$INST" installer_serial)"
