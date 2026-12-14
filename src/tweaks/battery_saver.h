@@ -8,6 +8,11 @@
 // they were, but only what is still as it left it: a brightness or a Wi-Fi
 // state set by hand in the meantime stays.
 //
+// With the Wi-Fi hotspot running, Wi-Fi is still written off: the network
+// check leaves the radio to the hotspot (check_wifi in update_networking.sh
+// returns early while hostapd runs), and Wi-Fi goes off once the hotspot is
+// turned off, or at the next start, which never starts the hotspot.
+//
 // SDL-free, so test_tweaks_battery_saver runs it on a folder of its own.
 
 #include <stdbool.h>
