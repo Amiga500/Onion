@@ -86,6 +86,40 @@ TEST(a_switch_goes_to_the_other_page)
     ASSERT_FALSE(tweaksRoot_switch(&u, true));
 }
 
+/* 10 px a character (a UTF-8 character once) */
+static int ten_px(const char *t, void *ctx)
+{
+    (void)ctx;
+    int n = 0;
+    for (; *t; t++)
+        n += ((unsigned char)*t & 0xC0) != 0x80;
+    return n * 10;
+}
+
+static int no_width(const char *t, void *ctx)
+{
+    (void)t;
+    (void)ctx;
+    return -1;
+}
+
+/* A description too wide for its tile ends in "..." instead of being cut
+ * at the tile's edge */
+TEST(a_text_too_wide_is_shortened)
+{
+    char t[64] = "Resume, MENU";
+    tiles_shorten(t, sizeof(t), 200, ten_px, NULL);
+    ASSERT_STREQ(t, "Resume, MENU"); /* fits */
+    tiles_shorten(t, sizeof(t), 100, ten_px, NULL);
+    ASSERT_STREQ(t, "Resume..."); /* the comma and space go too */
+    char u[64] = "Caf\xc3\xa9 au lait";
+    tiles_shorten(u, sizeof(u), 70, ten_px, NULL);
+    ASSERT_STREQ(u, "Caf\xc3\xa9..."); /* a whole character */
+    char v[64] = "Anything";
+    tiles_shorten(v, sizeof(v), 10, no_width, NULL);
+    ASSERT_STREQ(v, "Anything");
+}
+
 int main(void)
 {
     printf("\n=== simple_mode.h Unit Tests ===\n\n");
@@ -97,6 +131,7 @@ int main(void)
     RUN_TEST(the_intro_once_for_those_who_used_tweaks);
     RUN_TEST(the_page_is_read_once);
     RUN_TEST(a_switch_goes_to_the_other_page);
+    RUN_TEST(a_text_too_wide_is_shortened);
     TEST_REPORT();
     return test_failures;
 }

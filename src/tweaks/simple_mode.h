@@ -2,6 +2,8 @@
 #define TWEAKS_SIMPLE_MODE_H__
 
 #include <stdbool.h>
+#include <stdio.h>
+#include <string.h>
 
 // Tweaks opens on six tiles (Look, Home, Play, Screen, System, All
 // settings), each a short list of the options most people change; X or the
@@ -45,6 +47,34 @@ static inline int tiles_move(int pos, int count, int dir)
         return pos;
     default:
         return pos;
+    }
+}
+
+// A tile's text wider than max_w: characters taken off the end (whole
+// UTF-8 characters, then spaces and commas) until it fits with "...".
+// width(text, ctx): its width in pixels, negative when it can't be said
+// (the text is left as it is then).
+static inline void tiles_shorten(char *text, size_t size, int max_w,
+                                 int (*width)(const char *, void *), void *ctx)
+{
+    if (text == NULL || size < 4)
+        return;
+    int w = width(text, ctx);
+    if (w < 0 || w <= max_w)
+        return;
+    size_t len = strlen(text);
+    while (len > 0) {
+        do // one UTF-8 character less
+            len--;
+        while (len > 0 && ((unsigned char)text[len] & 0xC0) == 0x80);
+        while (len > 0 && (text[len - 1] == ' ' || text[len - 1] == ','))
+            len--;
+        if (len + 4 > size)
+            continue;
+        memcpy(text + len, "...", 4);
+        w = width(text, ctx);
+        if (w < 0 || w <= max_w)
+            return;
     }
 }
 

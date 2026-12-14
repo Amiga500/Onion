@@ -1472,10 +1472,10 @@ void menu_tiles(void)
     if (!_menu_tiles._created) {
         _menu_tiles = list_createWithTitle(6, LIST_SMALL, "Tweaks");
         list_addItem(&_menu_tiles, (ListItem){.label = "Look", .description = "Accent, theme style", .action = menu_simpleLook, .icon_ptr = _get_tile_icon("look")});
-        list_addItem(&_menu_tiles, (ListItem){.label = "Home", .description = "Games view, start tab", .action = menu_simpleHome, .icon_ptr = _get_tile_icon("home")});
-        list_addItem(&_menu_tiles, (ListItem){.label = "Play", .description = "Resume, MENU, vibration", .action = menu_simplePlay, .icon_ptr = _get_tile_icon("play")});
-        list_addItem(&_menu_tiles, (ListItem){.label = "Screen", .description = "Blue light, volume bar", .action = menu_simpleScreen, .icon_ptr = _get_tile_icon("screen")});
-        list_addItem(&_menu_tiles, (ListItem){.label = "System", .description = "Battery, date and time", .action = menu_simpleSystem, .icon_ptr = _get_tile_icon("system")});
+        list_addItem(&_menu_tiles, (ListItem){.label = "Home", .description = "Views, start tab", .action = menu_simpleHome, .icon_ptr = _get_tile_icon("home")});
+        list_addItem(&_menu_tiles, (ListItem){.label = "Play", .description = "Resume, MENU", .action = menu_simplePlay, .icon_ptr = _get_tile_icon("play")});
+        list_addItem(&_menu_tiles, (ListItem){.label = "Screen", .description = "Blue light, volume", .action = menu_simpleScreen, .icon_ptr = _get_tile_icon("screen")});
+        list_addItem(&_menu_tiles, (ListItem){.label = "System", .description = "Battery, date, time", .action = menu_simpleSystem, .icon_ptr = _get_tile_icon("system")});
         list_addItem(&_menu_tiles, (ListItem){.label = "All settings", .description = "Every option", .action = action_switchRoot, .icon_ptr = _get_tile_icon("all")});
     }
     menu_level = 0;

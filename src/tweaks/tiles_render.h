@@ -25,12 +25,23 @@ static SDL_Color tiles_panelColour(void)
     return (SDL_Color){m.r * 92 / 100, m.g * 92 / 100, m.b * 92 / 100};
 }
 
+static int tiles_textWidth(const char *text, void *font)
+{
+    int w = 0;
+    return TTF_SizeUTF8((TTF_Font *)font, text, &w, NULL) == 0 ? w : -1;
+}
+
 static void tiles_text(SDL_Surface *screen, TTF_Font *font, const char *text,
                        SDL_Color fg, int cx, int cy, int max_w)
 {
     if (font == NULL || text == NULL || text[0] == '\0')
         return;
-    SDL_Surface *s = TTF_RenderUTF8_Blended(font, text, fg);
+    // Too wide for the tile with this theme's font: shortened with "..."
+    // (it was cut at the edge, Fable review)
+    char fit[STR_MAX];
+    snprintf(fit, sizeof(fit), "%s", text);
+    tiles_shorten(fit, sizeof(fit), max_w, tiles_textWidth, font);
+    SDL_Surface *s = TTF_RenderUTF8_Blended(font, fit, fg);
     if (s == NULL)
         return;
     SDL_Rect src = {0, 0, s->w > max_w ? max_w : s->w, s->h};
