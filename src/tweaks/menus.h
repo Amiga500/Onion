@@ -861,25 +861,6 @@ void menu_lookAndFeel(void *_)
         item_themeStyle(&_menu_user_interface);
         list_addItemWithInfoNote(&_menu_user_interface,
                                  (ListItem){
-                                     .label = "SELECT INFO in the footer",
-                                     .item_type = TOGGLE,
-                                     .value = !config_flag_get(".tweaksInfoHintOff"),
-                                     .action = action_setInfoHint},
-                                 "SELECT INFO at the bottom on rows\n"
-                                 "with a note, here, in the game menu\n"
-                                 "(GLO) and Kids Mode. Off: SELECT\n"
-                                 "still opens it.");
-        list_addItemWithInfoNote(&_menu_user_interface,
-                                 (ListItem){
-                                     .label = "Notes under the list",
-                                     .item_type = TOGGLE,
-                                     .value = !config_flag_get(".tweaksNoteBoxOff"),
-                                     .action = action_setNoteBox},
-                                 "A box under Tweaks' lists with the\n"
-                                 "selected option's note. Off: larger\n"
-                                 "rows; SELECT shows the note.");
-        list_addItemWithInfoNote(&_menu_user_interface,
-                                 (ListItem){
                                      .label = "Theme tweaks...",
                                      .action = menu_themeOverrides},
                                  "Change parts of the theme without\n"
@@ -931,6 +912,26 @@ void menu_lookAndFeel(void *_)
                                  "SELECT menu labels too long for the\n"
                                  "theme: shortened with ... or cut at\n"
                                  "the edge. Silky RedOnion fits them all.");
+        // Tweaks' own look last, after the theme's
+        list_addItemWithInfoNote(&_menu_user_interface,
+                                 (ListItem){
+                                     .label = "SELECT INFO in the footer",
+                                     .item_type = TOGGLE,
+                                     .value = !config_flag_get(".tweaksInfoHintOff"),
+                                     .action = action_setInfoHint},
+                                 "SELECT INFO at the bottom on rows\n"
+                                 "with a note, here, in the game menu\n"
+                                 "(GLO) and Kids Mode. Off: SELECT\n"
+                                 "still opens it.");
+        list_addItemWithInfoNote(&_menu_user_interface,
+                                 (ListItem){
+                                     .label = "Notes under the list",
+                                     .item_type = TOGGLE,
+                                     .value = !config_flag_get(".tweaksNoteBoxOff"),
+                                     .action = action_setNoteBox},
+                                 "A box under Tweaks' lists with the\n"
+                                 "selected option's note. Off: larger\n"
+                                 "rows; SELECT shows the note.");
     }
     menu_stack[++menu_level] = &_menu_user_interface;
     header_changed = true;
