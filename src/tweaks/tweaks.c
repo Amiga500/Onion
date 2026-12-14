@@ -231,12 +231,15 @@ int main(int argc, char *argv[])
 
     char apply_tool[STR_MAX] = "";
     bool use_display = true;
+    const char *search_answer = NULL; // Search settings: the keyboard's answer (launch.sh)
 
     for (int i = 1; i < argc; i++) {
         if (strcmp(argv[i], "--apply_tool") == 0)
             strncpy(apply_tool, argv[++i], STR_MAX - 1);
         else if (strcmp(argv[i], "--no_display") == 0)
             use_display = false;
+        else if (strcmp(argv[i], "--search") == 0 && i + 1 < argc)
+            search_answer = argv[++i];
     }
 
     signal(SIGINT, sigHandler);
@@ -267,6 +270,7 @@ int main(int argc, char *argv[])
     bool footer_preview_shown = false; // the preview-bg under the footer, as last drawn
 
     menu_root();
+    search_resume(search_answer);
     gamelists_busy = tweaks_rescaleBusy;
 
     uint32_t acc_ticks = 0, last_ticks = SDL_GetTicks(),

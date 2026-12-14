@@ -3,12 +3,10 @@
 
 #include <SDL/SDL_image.h>
 #include <dirent.h>
-#include <errno.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
-#include <sys/select.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -1547,74 +1545,26 @@ static int search_open_pending = -1; // a result chosen (tweaks.c)
 // the keyboard (it opened again, Fable review)
 static bool search_replaying = false;
 
-// The words, typed on RedOnion's keyboard (bin/kbinput, as the Search app
-// and Rename ROM): false when it was cancelled. Tweaks waits for it; the
-// keys pressed there are then dropped, not read again here.
-static bool search_askKeyboard(char *query, size_t size)
-{
-    char quoted[STR_MAX * 4 + 3];
-    if (!search_shellQuote(search_last, quoted, sizeof(quoted)))
-        strcpy(quoted, "''");
-    char cmd[STR_MAX * 5];
-    snprintf(cmd, sizeof(cmd),
-             "LD_PRELOAD=/mnt/SDCARD/miyoo/lib/libpadsp.so /mnt/SDCARD/.tmp_update/bin/kbinput"
-             " -i %s -t 'SEARCH SETTINGS' 2> /dev/null",
-             quoted);
-    char printed[4096] = "";
-    SDL_Event event;
-    FILE *fp = popen(cmd, "r");
-    if (fp != NULL) {
-        // Not one blocking read: Tweaks' own key events are taken (and
-        // dropped) while the keyboard runs. Left to pile up, a long query
-        // overflowed the input buffer, the release of the A that opened
-        // the search was lost and the next A did nothing (Fable review).
-        int fd = fileno(fp);
-        size_t len = 0;
-        for (;;) {
-            while (SDL_PollEvent(&event))
-                ;
-            fd_set ready;
-            FD_ZERO(&ready);
-            FD_SET(fd, &ready);
-            struct timeval wait = {0, 20000};
-            int r = select(fd + 1, &ready, NULL, NULL, &wait);
-            if (r < 0 && errno == EINTR)
-                continue;
-            if (r < 0)
-                break;
-            if (r == 0)
-                continue;
-            ssize_t got = read(fd, printed + len, sizeof(printed) - 1 - len);
-            if (got <= 0)
-                break;
-            len += got;
-            if (len >= sizeof(printed) - 1)
-                break;
-        }
-        printed[len] = '\0';
-        pclose(fp);
-    }
-    while (SDL_PollEvent(&event))
-        ;
-    memset(keystate, 0, sizeof(keystate));
-    all_changed = true;
-    return search_keyboardResult(printed, query, size);
-}
+// The keyboard (bin/kbinput, as the Search app and Rename ROM) does not
+// run while Tweaks has the screen: two programs cannot have it at once on
+// the Miyoo, and it hung as it started (Amiga500, on the Plus). Tweaks
+// writes the last words to SEARCH_REQUEST and closes; App/Tweaks/launch.sh
+// then runs the keyboard, its answer in SEARCH_ANSWER, and opens Tweaks
+// again with --search: search_resume shows the results.
+#define SEARCH_REQUEST "/tmp/tweaks_search"
+#define SEARCH_LAST "/tmp/tweaks_search_last"
+#define SEARCH_ANSWER "/tmp/tweaks_search_out"
 
 static void search_actionOpen(void *pt)
 {
     search_open_pending = ((ListItem *)pt)->action_id;
 }
 
-void menu_search(void *_)
+// The results page for these words, over All settings
+static void search_showResults(const char *query)
 {
-    (void)_;
-    char query[STR_MAX];
-    if (search_replaying)
-        snprintf(query, sizeof(query), "%s", search_last);
-    else if (!search_askKeyboard(query, sizeof(query)) || !search_hasWords(query))
-        return;
-    snprintf(search_last, sizeof(search_last), "%s", query);
+    if (query != search_last)
+        snprintf(search_last, sizeof(search_last), "%s", query);
     int found[SEARCH_MAX_RESULTS];
     int n = search_find(query, search_deviceHas, found, SEARCH_MAX_RESULTS);
     list_free(&_menu_search);
@@ -1637,6 +1587,58 @@ void menu_search(void *_)
     }
     menu_stack[++menu_level] = &_menu_search;
     header_changed = true;
+}
+
+void menu_search(void *_)
+{
+    (void)_;
+    // menu_resetAll making the page again: from the last words
+    if (search_replaying) {
+        search_showResults(search_last);
+        return;
+    }
+    FILE *fp = fopen(SEARCH_REQUEST ".tmp", "w");
+    if (fp == NULL)
+        return;
+    bool written = fputs(search_last, fp) >= 0;
+    written = fclose(fp) == 0 && written;
+    if (!written || rename(SEARCH_REQUEST ".tmp", SEARCH_REQUEST) != 0) {
+        remove(SEARCH_REQUEST ".tmp");
+        return;
+    }
+    quit = true; // the keyboard, then Tweaks again (launch.sh)
+}
+
+// At start: a request left behind is dropped (Tweaks started some other
+// way would not come back); with --search, the keyboard's answer read, the
+// results shown. Cancelled, or nothing typed: All settings.
+void search_resume(const char *answer_path)
+{
+    remove(SEARCH_REQUEST);
+    if (answer_path == NULL)
+        return;
+    char text[4096] = "";
+    FILE *fp = fopen(SEARCH_LAST, "r");
+    if (fp != NULL) {
+        size_t len = fread(text, 1, STR_MAX - 1, fp);
+        text[len] = '\0';
+        fclose(fp);
+        snprintf(search_last, sizeof(search_last), "%.*s", STR_MAX - 1, text);
+    }
+    text[0] = '\0';
+    fp = fopen(answer_path, "r");
+    if (fp != NULL) {
+        size_t len = fread(text, 1, sizeof(text) - 1, fp);
+        text[len] = '\0';
+        fclose(fp);
+    }
+    remove(SEARCH_LAST);
+    remove(answer_path);
+    char query[STR_MAX];
+    if (menu_level != 0 || menu_stack[0] != &_menu_main)
+        return; // the search is a row of All settings
+    if (search_keyboardResult(text, query, sizeof(query)) && search_hasWords(query))
+        search_showResults(query);
 }
 
 // A result chosen: its pages opened from All settings, on its row. B then
