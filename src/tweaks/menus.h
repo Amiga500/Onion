@@ -1246,7 +1246,7 @@ void menu_screen_recorder(void *pt)
 void menu_tools_m3uGenerator(void *_)
 {
     if (!_menu_tools_m3uGenerator._created) {
-        _menu_tools_m3uGenerator = list_createWithTitle(2, LIST_SMALL, "M3U Generator");
+        _menu_tools_m3uGenerator = list_createWithTitle(2, LIST_SMALL, "Make M3U files");
         list_addItemWithInfoNote(&_menu_tools_m3uGenerator,
                                  (ListItem){
                                      .label = "Multiple directories (.Game_Name)",
