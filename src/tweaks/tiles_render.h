@@ -75,7 +75,12 @@ void theme_renderTiles(SDL_Surface *screen, List *list)
         ui_fillRoundRect(screen, r, 14 * g_scale, selected ? accent : panel);
 
         if (item->icon_ptr != NULL) {
-            SDL_Surface *icon = ui_tinted((SDL_Surface *)item->icon_ptr, ui_iconColour(selected));
+            // On the selected tile the colour of its text: the tile is
+            // always filled with the accent, even with a theme whose
+            // selection picture is see-through (ui_onSelection gives the
+            // list's colour there, Fable review)
+            SDL_Surface *icon = ui_tinted((SDL_Surface *)item->icon_ptr,
+                                          selected ? ui_onAccent() : ui_iconColour(false));
             if (icon != NULL && icon->w > 1) {
                 SDL_Rect ir = {r.x + (tw - icon->w) / 2, r.y + 22 * g_scale, 0, 0};
                 SDL_BlitSurface(icon, NULL, screen, &ir);
