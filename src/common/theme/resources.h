@@ -16,6 +16,7 @@
 #include "utils/flags.h"
 #include "utils/log.h"
 #include "utils/surfaceSetAlpha.h"
+#include "utils/swap_ab.h"
 
 #include "./config.h"
 
@@ -148,7 +149,8 @@ static SDL_Surface *_loadButtonX(Theme_s *t)
         return theme_loadImage(t->path, "icon-X-54");
     if (theme_getImagePath(t->path, "extra/icon-X-54", NULL) != 0)
         return theme_loadImage(t->path, "extra/icon-X-54");
-    SDL_Surface *button_b = resource_getSurface(BUTTON_B);
+    // the picture of the B button itself, whichever role it has (swap_ab.h)
+    SDL_Surface *button_b = resource_getSurface(swapab_on() ? BUTTON_A : BUTTON_B);
     if (_surfaceIsBlank(button_b))
         return NULL;
     char name[STR_MAX];
@@ -221,10 +223,12 @@ SDL_Surface *_loadImage(ThemeImages request)
         return theme_loadImage(t->path, "extra/toggle-off");
     case BG_FOOTER:
         return theme_loadImage(t->path, "tips-bar-bg");
+    // BUTTON_A and BUTTON_B are the confirm and back hints: with Swap A/B
+    // in menus, the pictures of B and A (swap_ab.h)
     case BUTTON_A:
-        return theme_loadImage(t->path, "icon-A-54");
+        return theme_loadImage(t->path, swapab_icon(SW_BTN_A));
     case BUTTON_B:
-        return theme_loadImage(t->path, "icon-B-54");
+        return theme_loadImage(t->path, swapab_icon(SW_BTN_B));
     case BUTTON_X:
         return _loadButtonX(t);
     case LEFT_ARROW:

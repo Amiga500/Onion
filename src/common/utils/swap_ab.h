@@ -46,4 +46,30 @@ static inline SDLKey swapab_key(SDLKey key)
     return key;
 }
 
+// The letter on the button that does the menu's A (confirm) or B (back):
+// the hints show the button to press.
+static inline const char *swapab_letter(SDLKey key)
+{
+    return swapab_key(key) == SW_BTN_B ? "B" : "A";
+}
+
+// A hint's button as written in the code, "A" or "B": the one to press.
+// Any other name (X, SELECT, L2, SELECT+START) as it is.
+static inline const char *swapab_hint(const char *button)
+{
+    if (button != NULL && button[0] != '\0' && button[1] == '\0') {
+        if (button[0] == 'A')
+            return swapab_letter(SW_BTN_A);
+        if (button[0] == 'B')
+            return swapab_letter(SW_BTN_B);
+    }
+    return button;
+}
+
+// The theme picture of that button: icon-A-54 or icon-B-54.
+static inline const char *swapab_icon(SDLKey key)
+{
+    return swapab_key(key) == SW_BTN_B ? "icon-B-54" : "icon-A-54";
+}
+
 #endif // UTILS_SWAP_AB_H__

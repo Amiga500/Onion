@@ -278,8 +278,8 @@ void theme_renderDialog(SDL_Surface *screen, const char *title_str, const char *
         SDL_Surface *word_a = _dialog_word_a ? _dialog_label(_dialog_word_a, (SDL_Color){244, 244, 245}) : NULL;
         int gap = 12.0 * g_scale, bw = (inner_w - gap) / 2;
         if (!_dialog_a_only)
-            _dialog_button(screen, (SDL_Rect){box.x + pad, y, bw, btn_h}, button_b, word_b ? word_b : _dialog_label_cancel, true, "B");
-        _dialog_button(screen, (SDL_Rect){dialog_buttonAX(box.x, box_w, pad, bw, gap, _dialog_a_only), y, bw, btn_h}, button_a, word_a ? word_a : _dialog_label_ok, false, "A");
+            _dialog_button(screen, (SDL_Rect){box.x + pad, y, bw, btn_h}, button_b, word_b ? word_b : _dialog_label_cancel, true, swapab_letter(SW_BTN_B));
+        _dialog_button(screen, (SDL_Rect){dialog_buttonAX(box.x, box_w, pad, bw, gap, _dialog_a_only), y, bw, btn_h}, button_a, word_a ? word_a : _dialog_label_ok, false, swapab_letter(SW_BTN_A));
         if (word_b)
             SDL_FreeSurface(word_b);
         if (word_a)

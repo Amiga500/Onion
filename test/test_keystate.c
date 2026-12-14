@@ -322,6 +322,52 @@ TEST(swap_in_the_gameswitcher_direct_input) {
     ASSERT_TRUE(strstr(text, "SDLKey key = swapab_key(_translate_input(ev.code));") != NULL);
 }
 
+/* The hints show the button that does the job: OK (the menus' A) on B and
+ * BACK on A with the swap, the theme's pictures as well */
+TEST(swap_hints_show_the_button_to_press) {
+    swap(false);
+    ASSERT_STREQ(swapab_letter(SW_BTN_A), "A");
+    ASSERT_STREQ(swapab_letter(SW_BTN_B), "B");
+    ASSERT_STREQ(swapab_icon(SW_BTN_A), "icon-A-54");
+    swap(true);
+    ASSERT_STREQ(swapab_letter(SW_BTN_A), "B");
+    ASSERT_STREQ(swapab_letter(SW_BTN_B), "A");
+    ASSERT_STREQ(swapab_icon(SW_BTN_A), "icon-B-54");
+    ASSERT_STREQ(swapab_icon(SW_BTN_B), "icon-A-54");
+    ASSERT_STREQ(swapab_hint("A"), "B");
+    ASSERT_STREQ(swapab_hint("B"), "A");
+    ASSERT_STREQ(swapab_hint("X"), "X");
+    ASSERT_STREQ(swapab_hint("SELECT+START"), "SELECT+START");
+    ASSERT_STREQ(swapab_hint("AB"), "AB");
+    swap(false);
+    ASSERT_STREQ(swapab_hint("A"), "A");
+}
+
+static bool source_has(const char *path, const char *text)
+{
+    static char buf[262144];
+    FILE *f = fopen(path, "r");
+    if (f == NULL)
+        return false;
+    size_t n = fread(buf, 1, sizeof(buf) - 1, f);
+    fclose(f);
+    buf[n] = 0;
+    return strstr(buf, text) != NULL;
+}
+
+/* Where the hints are drawn: the footer and dialogs' theme pictures, the
+ * dialogs' drawn keys, the canvas dialogs, Tweaks' accent preview */
+TEST(swap_hints_used_where_drawn) {
+    ASSERT_TRUE(source_has("../src/common/theme/resources.h", "return theme_loadImage(t->path, swapab_icon(SW_BTN_A));"));
+    ASSERT_TRUE(source_has("../src/common/theme/resources.h", "return theme_loadImage(t->path, swapab_icon(SW_BTN_B));"));
+    ASSERT_TRUE(source_has("../src/common/theme/resources.h", "resource_getSurface(swapab_on() ? BUTTON_A : BUTTON_B);"));
+    ASSERT_TRUE(source_has("../src/common/theme/render/dialog.h", "true, swapab_letter(SW_BTN_B));"));
+    ASSERT_TRUE(source_has("../src/common/theme/render/dialog.h", "false, swapab_letter(SW_BTN_A));"));
+    ASSERT_TRUE(source_has("../src/common/theme/render/canvas_ui.h", "{swapab_letter(SW_BTN_B), swapab_letter(SW_BTN_A)}"));
+    ASSERT_TRUE(source_has("../src/common/theme/render/canvas_ui.h", "button = swapab_hint(button);"));
+    ASSERT_TRUE(source_has("../src/tweaks/actions.h", "{swapab_on() ? BUTTON_B : BUTTON_A, \"skin/icon-A-54.png\"}"));
+}
+
 int main(void)
 {
     printf("\n=== keystate.h Unit Tests ===\n\n");
@@ -341,6 +387,8 @@ int main(void)
     RUN_TEST(swap_held_confirm_runs_the_action_once);
     RUN_TEST(swap_resync_reads_the_physical_key);
     RUN_TEST(swap_in_the_gameswitcher_direct_input);
+    RUN_TEST(swap_hints_show_the_button_to_press);
+    RUN_TEST(swap_hints_used_where_drawn);
 
     TEST_REPORT();
     return test_failures;

@@ -18,6 +18,8 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "utils/swap_ab.h"
+
 #include "../accent.h"
 #include "./ui_icons_data.h"
 
@@ -401,6 +403,7 @@ static inline int cui_hint_button_width(const char *button)
 static inline int cui_hint(CuiCanvas *c, int x, float cy, const char *button, const char *label, int label_size)
 {
     int w;
+    button = swapab_hint(button); // A and B swapped with the menus' swap
     if (strlen(button) > 1) {
         w = cui_hint_button_width(button);
         cui_rrect(c, x, cy - 13, w, 26, 13, CUI_ACCENT);
@@ -536,7 +539,9 @@ static inline void cui_confirmBox(CuiCanvas *c, const char *title, const char *t
         cui_text_line(c, bx + pad, y, lines[i], size, text_color, CUI_LEFT);
     y += 22;
 
-    const char *keys[2] = {"B", "A"}, *labels[2] = {b_label, a_label};
+    // the buttons that cancel and confirm: A and B swapped with the menus'
+    // swap (swap_ab.h)
+    const char *keys[2] = {swapab_letter(SW_BTN_B), swapab_letter(SW_BTN_A)}, *labels[2] = {b_label, a_label};
     int gap = 12, btn_w = (inner_w - gap) / 2;
     for (int i = 0; i < 2; i++) {
         int x = bx + pad + i * (btn_w + gap);

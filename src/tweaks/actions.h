@@ -362,11 +362,12 @@ static bool accent_paletteColour(int index, SDL_Color *out, char *out_name)
 // are all loaded again once the colour is applied (resources_reloadImages).
 static void accent_previewButtons(const char *theme_path, const char *colour)
 {
-    static const struct {
+    // not static: which picture goes to which hint depends on the swap
+    const struct {
         ThemeImages request;
         const char *rel;
-    } buttons[] = {{BUTTON_A, "skin/icon-A-54.png"},
-                   {BUTTON_B, "skin/icon-B-54.png"},
+    } buttons[] = {{swapab_on() ? BUTTON_B : BUTTON_A, "skin/icon-A-54.png"},
+                   {swapab_on() ? BUTTON_A : BUTTON_B, "skin/icon-B-54.png"},
                    {BUTTON_X, "skin/extra/icon-X-54.png"}};
     for (size_t i = 0; i < sizeof(buttons) / sizeof(buttons[0]); i++) {
         char path[STR_MAX * 2];

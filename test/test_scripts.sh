@@ -9720,7 +9720,7 @@ check "buttons whatever the icons' size" grep -q '^    bool buttons = show_hint;
 fn=$(sed -n '/^static void _dialog_button(SDL_Surface \*screen, SDL_Rect r, SDL_Surface \*button,/,/^}/p' "$DIALOG_H")
 check "the icon's visible part, when it fits" sh -c 'printf "%s\n" "$1" | grep -q "icon_fitsButton(b, r.w / 3"' _ "$fn"
 check "otherwise a drawn key" sh -c 'printf "%s\n" "$1" | grep -q "_dialog_drawKey(screen, key, x, cy, key_d)"' _ "$fn"
-check "B and A named" grep -q '_dialog_label_cancel, true, "B");' "$DIALOG_H"
+check "B and A named (swapped with Swap A/B in menus)" grep -q '_dialog_label_cancel, true, swapab_letter(SW_BTN_B));' "$DIALOG_H"
 end
 
 # RetroRama's selection picture is a marker with a see-through middle: the
