@@ -2281,7 +2281,9 @@ static int reached_load(void)
     return level;
 }
 
-/* A level started: kept when it is further than the one kept */
+/* A level reached by solving the one before it: kept when it is further
+ * than the one kept. Only then: a level picked on the title to look at
+ * (LEFT from 1 is 155) moved the mark there for good (Fable review). */
 static void reached_note(int level)
 {
     if (level <= reached || level > LEVEL_COUNT) {
@@ -2353,7 +2355,6 @@ static void load_level(Game *game, int index)
     game->oy = HUD_H + (SCREEN_H - HUD_H - FOOT_H - game->h * game->tile) / 2;
 
     game->level = index + 1;
-    reached_note(game->level);
     game->face = D_DOWN;
     game->home = count_home(game);
     game->moves = game->pushes = 0;
@@ -2476,6 +2477,7 @@ static void action(Game *game)
         break;
     case S_CLEAR:
         load_level(game, game->level); /* level is 1-based: this is the next one */
+        reached_note(game->level);
         break;
     case S_WIN:
         game->state = S_TITLE;
