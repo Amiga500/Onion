@@ -10035,7 +10035,7 @@ check "and the marker gone" test ! -e "$SV/KidsMode/entry_profile.txt"
 check "the boot clean-up runs while the marker is there" grep -q '^        entry_profile.txt; do$' "$ROOT/static/build/.tmp_update/runtime.sh"
 end
 
-# Tweaks > System > Volume: the volume without the volume buttons (a
+# Tweaks > Advanced > Volume: the volume without the volume buttons (a
 # Mini Plus whose buttons broke, asked on Reddit).
 begin tweaks_volume_without_buttons
 TM="$ROOT/src/tweaks/menus.h"; TA="$ROOT/src/tweaks/actions.h"
@@ -10044,8 +10044,8 @@ if cc -std=c99 -w -o "$TMP/test_tweaks_volume" "$ROOT/test/test_tweaks_volume.c"
 else
     check "test_tweaks_volume builds (volume_item.h)" false
 fi
-check "System has a Volume row" sh -c 'sed -n "/^void menu_system(void \*_)/,/^}/p" "$1" | grep -q "\.label = \"Volume\","' _ "$TM"
-check "it shows the volume now (keymon's)" sh -c 'sed -n "/^void menu_system(void \*_)/,/^}/p" "$1" | grep -q "_tweaks_volume_item->value = tweaks_volumeNow();"' _ "$TM"
+check "Advanced has a Volume row" sh -c 'sed -n "/^void menu_advanced(void \*_)/,/^}/p" "$1" | grep -q "\.label = \"Volume\","' _ "$TM"
+check "it shows the volume now (keymon's)" sh -c 'sed -n "/^void menu_advanced(void \*_)/,/^}/p" "$1" | grep -q "_tweaks_volume_item->value = tweaks_volumeNow();"' _ "$TM"
 fn=$(sed -n '/^void action_setVolume(void \*pt)/,/^}/p' "$TA")
 check "applied at once" sh -c 'printf "%s\n" "$1" | grep -q "setVolume(tweaks_volumeToApply(volume, settings.mute));"' _ "$fn"
 check "saved at once, keymon told" sh -c 'printf "%s\n" "$1" | grep -q "settings_saveSystemProperty(\"vol\", volume);"' _ "$fn"

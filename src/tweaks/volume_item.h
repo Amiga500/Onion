@@ -1,7 +1,7 @@
 #ifndef TWEAKS_VOLUME_ITEM_H__
 #define TWEAKS_VOLUME_ITEM_H__
 
-// Tweaks > System > Volume: the volume without the volume buttons, for a
+// Tweaks > Advanced > Volume: the volume without the volume buttons, for a
 // device whose buttons broke (asked on Reddit, 5/12). Before it the only
 // way was editing "vol" in two JSON files on a computer. The value is the
 // one the buttons set (0-20, keymon's steps), applied at once, and saved

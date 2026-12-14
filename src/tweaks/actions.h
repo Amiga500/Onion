@@ -102,7 +102,7 @@ static int tweaks_brightnessNow(void)
     return settings.brightness;
 }
 
-// System > Volume's row (volume_item.h), once the System menu is made
+// Advanced > Volume's row (volume_item.h), once the Advanced menu is made
 static ListItem *_tweaks_volume_item = NULL;
 
 // Once a frame (osd_follow.h): a volume or brightness key stops Tweaks'

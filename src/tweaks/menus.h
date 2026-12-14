@@ -361,7 +361,7 @@ void menu_datetime(void *_)
 void menu_system(void *_)
 {
     if (!_menu_system._created) {
-        _menu_system = list_createWithTitle(8, LIST_SMALL, "System");
+        _menu_system = list_createWithTitle(7, LIST_SMALL, "System");
         list_addItemWithInfoNote(&_menu_system,
                                  (ListItem){
                                      .label = "Startup...",
@@ -404,20 +404,7 @@ void menu_system(void *_)
                                      "What happens when you close the lid.");
         }
         item_vibrationStrength(&_menu_system);
-        _tweaks_volume_item = list_addItemWithInfoNote(&_menu_system,
-                                 (ListItem){
-                                     .label = "Volume",
-                                     .item_type = MULTIVALUE,
-                                     .value_max = TWEAKS_VOLUME_MAX,
-                                     .value_formatter = formatter_volume,
-                                     .value = tweaks_volumeNow(),
-                                     .action = action_setVolume},
-                                 "The sound volume, as the volume buttons\n"
-                                 "set it. For a device whose volume\n"
-                                 "buttons do not work.");
     }
-    if (_tweaks_volume_item != NULL)
-        _tweaks_volume_item->value = tweaks_volumeNow();
     menu_stack[++menu_level] = &_menu_system;
     header_changed = true;
 }
@@ -1058,7 +1045,7 @@ void menu_diagnostics(void *pt)
 void menu_advanced(void *_)
 {
     if (!_menu_advanced._created) {
-        _menu_advanced = list_createWithTitle(6, LIST_SMALL, "Advanced");
+        _menu_advanced = list_createWithTitle(7, LIST_SMALL, "Advanced");
         list_addItemWithInfoNote(&_menu_advanced,
                                  (ListItem){
                                      .label = "Fast forward speed",
@@ -1079,6 +1066,18 @@ void menu_advanced(void *_)
                                      .action = action_setCpuClockHotkey},
                                  "SELECT+START+R1 / L1 raise or lower the\n"
                                  "CPU speed by 100 MHz (overclocking).");
+        // For a device whose volume buttons are broken: a repair tool
+        _tweaks_volume_item = list_addItemWithInfoNote(&_menu_advanced,
+                                 (ListItem){
+                                     .label = "Volume",
+                                     .item_type = MULTIVALUE,
+                                     .value_max = TWEAKS_VOLUME_MAX,
+                                     .value_formatter = formatter_volume,
+                                     .value = tweaks_volumeNow(),
+                                     .action = action_setVolume},
+                                 "The sound volume, as the volume buttons\n"
+                                 "set it. For a device whose volume\n"
+                                 "buttons do not work.");
         list_addItemWithInfoNote(&_menu_advanced,
                                  (ListItem){
                                      .label = "Screen PWM frequency",
@@ -1122,6 +1121,8 @@ void menu_advanced(void *_)
                                      "saves are kept.");
         }
     }
+    if (_tweaks_volume_item != NULL)
+        _tweaks_volume_item->value = tweaks_volumeNow();
     menu_stack[++menu_level] = &_menu_advanced;
     header_changed = true;
 }
