@@ -1539,6 +1539,9 @@ static bool search_deviceHas(int needs)
 #define SEARCH_MAX_RESULTS 30
 static char search_last[STR_MAX] = "";
 static int search_open_pending = -1; // a result chosen (tweaks.c)
+// menu_resetAll making the results page again: from the last words, not
+// the keyboard (it opened again, Fable review)
+static bool search_replaying = false;
 
 // The words, typed on RedOnion's keyboard (bin/kbinput, as the Search app
 // and Rename ROM): false when it was cancelled. Tweaks waits for it; the
@@ -1577,7 +1580,9 @@ void menu_search(void *_)
 {
     (void)_;
     char query[STR_MAX];
-    if (!search_askKeyboard(query, sizeof(query)))
+    if (search_replaying)
+        snprintf(query, sizeof(query), "%s", search_last);
+    else if (!search_askKeyboard(query, sizeof(query)))
         return;
     snprintf(search_last, sizeof(search_last), "%s", query);
     int found[SEARCH_MAX_RESULTS];
@@ -1762,12 +1767,14 @@ void menu_resetAll(void)
     menu_free_all();
     ui_tintedForget(); // the icons were freed with the lists
     menu_root();
+    search_replaying = true; // the results page, if on the path
     for (int i = 0; i <= current_level; i++) {
         menu_stack[i]->active_pos = current_state[i][0];
         menu_stack[i]->scroll_pos = current_state[i][1];
         if (i < current_level)
             list_activateItem(menu_stack[i]);
     }
+    search_replaying = false;
     reset_menus = false;
 }
 
