@@ -1066,7 +1066,9 @@ static bool consoleview_store_layout(int screen, int layout)
 }
 
 /* Apps as a list or a grid (Open MainUI 1.2.1): "apps": "grid" in
- * console-view.json, only that exact string; the list removes the key.
+ * console-view.json, only that exact string; anything else is the list.
+ * RedOnion's default is the grid (migration 00044, which writes the key
+ * when it is missing), so the list is written too: "apps": "list".
  * The grid's Wrap around and Grid navigation ("grid" section) apply to it. */
 #define CONSOLEVIEW_APPS_LIST 0
 #define CONSOLEVIEW_APPS_GRID 1
@@ -1100,19 +1102,14 @@ static bool consoleview_store_apps_view(int view)
         cJSON_Delete(root);
         return false;
     }
-    bool ok = true;
-    if (view == CONSOLEVIEW_APPS_LIST)
-        cJSON_DeleteItemFromObjectCaseSensitive(root, "apps");
-    else {
-        cJSON *value = cJSON_CreateString("grid");
-        ok = value != NULL;
-        if (ok) {
-            ok = cJSON_GetObjectItemCaseSensitive(root, "apps") != NULL
-                     ? cJSON_ReplaceItemInObjectCaseSensitive(root, "apps", value)
-                     : cJSON_AddItemToObject(root, "apps", value);
-            if (!ok)
-                cJSON_Delete(value);
-        }
+    cJSON *value = cJSON_CreateString(view == CONSOLEVIEW_APPS_GRID ? "grid" : "list");
+    bool ok = value != NULL;
+    if (ok) {
+        ok = cJSON_GetObjectItemCaseSensitive(root, "apps") != NULL
+                 ? cJSON_ReplaceItemInObjectCaseSensitive(root, "apps", value)
+                 : cJSON_AddItemToObject(root, "apps", value);
+        if (!ok)
+            cJSON_Delete(value);
     }
     if (ok)
         ok = consoleview_save(root);

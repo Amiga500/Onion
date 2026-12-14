@@ -12195,6 +12195,34 @@ check "then in place, no temporary file left" sh -c '[ "$(jq -r .list.row_icon "
 unset -f m36
 end
 
+# Apps as a grid by default (console-view.json "apps": "grid", Open MainUI
+# 1.2.1; Amiga500, 14/12), once, and again by Reset system tweaks.
+begin migration_00044_apps_grid_default
+MIG="$ROOT/static/build/.tmp_update/script/migration/00044_apps_grid_default.sh"
+C="$TMP/cv44/console-view.json"
+m44() { CONSOLE_VIEW_CONFIG="$C" JQ="$(command -v jq)" sh "$MIG"; }
+check "the migration exists, executable" test -x "$MIG"
+check "only one migration 00044" test "$(ls "$ROOT/static/build/.tmp_update/script/migration/" | grep -c '^00044_')" -eq 1
+rm -rf "$TMP/cv44"
+m44
+check "no console-view.json: made with the grid" jq -e '. == {apps: "grid"}' "$C"
+printf '{\n\t"thumbs":\t"/mnt/SDCARD/miyoo/app/consoles",\n\t"list":\t{"row_icon": "console"}\n}\n' > "$C"
+m44
+check "an update: the grid, the rest kept" jq -e '.apps == "grid" and .thumbs == "/mnt/SDCARD/miyoo/app/consoles" and .list.row_icon == "console"' "$C"
+printf '{"apps": "list"}\n' > "$C"
+m44
+check "List chosen in Tweaks stays" jq -e '.apps == "list"' "$C"
+printf '{ broken\n' > "$C"
+m44
+check "a file jq cannot read is left alone" test "$(cat "$C")" = "{ broken"
+printf '[1]\n' > "$C"
+m44
+check "not an object: left alone" jq -e '. == [1]' "$C"
+check "no temporary file left" test ! -e "$C.tmp"
+check "Reset system tweaks runs it again" grep -q '"00044_apps_grid_default.sh",' "$ROOT/src/tweaks/reset_keep.h"
+unset -f m44
+end
+
 # Silky RedOnion's copies made before the resize kept a record
 # (robcodedev, 4.6.0 beta 5): the old folder icon came back from its .bak
 # at every update, and the old bg-list-s_10.png stayed.

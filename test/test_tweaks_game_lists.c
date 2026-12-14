@@ -1117,8 +1117,8 @@ TEST(console_view_option_views)
 }
 
 /* Apps view (Open MainUI 1.2.1): "apps": "grid" in console-view.json, only
- * that exact string; List removes the key (and the file when nothing else
- * is left); the other keys are kept; the Apps grid opens Wrap around and
+ * that exact string; List writes "apps": "list" (the grid is RedOnion's
+ * default, migration 00044); the other keys are kept; the Apps grid opens Wrap around and
  * Grid navigation even when Games and Expert don't use the grid. */
 TEST(console_view_apps_grid)
 {
@@ -1138,14 +1138,15 @@ TEST(console_view_apps_grid)
     ASSERT_TRUE(strstr(text, "\"apps\":\t\"grid\"") != NULL);
     ASSERT_TRUE(consoleview_store_apps_view(CONSOLEVIEW_APPS_LIST));
     ASSERT_EQ(consoleview_apps_view(), CONSOLEVIEW_APPS_LIST);
-    ASSERT_TRUE(access(CONSOLEVIEW_CONFIG_PATH, F_OK) != 0); /* nothing else: removed */
+    read_file(CONSOLEVIEW_CONFIG_PATH, text, sizeof(text));
+    ASSERT_TRUE(strstr(text, "\"apps\":\t\"list\"") != NULL); /* kept: not the default */
 
     gamelists_write_text(CONSOLEVIEW_CONFIG_PATH,
                          "{\"games\": \"carousel\", \"count\": false, \"grid\": {\"wrap\": false}}");
     ASSERT_TRUE(consoleview_store_apps_view(CONSOLEVIEW_APPS_GRID));
     ASSERT_TRUE(consoleview_store_apps_view(CONSOLEVIEW_APPS_LIST));
     read_file(CONSOLEVIEW_CONFIG_PATH, text, sizeof(text));
-    ASSERT_TRUE(strstr(text, "\"apps\"") == NULL);
+    ASSERT_TRUE(strstr(text, "\"apps\":\t\"list\"") != NULL);
     ASSERT_TRUE(strstr(text, "\"games\":\t\"carousel\"") != NULL);
     ASSERT_TRUE(strstr(text, "\"count\":\tfalse") != NULL);
     ASSERT_TRUE(strstr(text, "\"wrap\":\tfalse") != NULL);
