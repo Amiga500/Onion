@@ -1572,6 +1572,9 @@ void menu_switchRoot(void)
     root_switch_pending = false;
     config_flag_set(TWEAKS_ALL_SETTINGS_FLAG,
                     tweaksRoot_switch(&tweaks_root, config_flag_get(TWEAKS_ALL_SETTINGS_FLAG)));
+    // Advanced > Volume's row goes with its list: a volume key wrote
+    // into the freed one (tweaks_followKeymon, Fable review)
+    _tweaks_volume_item = NULL;
     menu_free_all();
     menu_root();
     all_changed = true;
@@ -1585,6 +1588,9 @@ void menu_resetAll(void)
         current_state[i][0] = menu_stack[i]->active_pos;
         current_state[i][1] = menu_stack[i]->scroll_pos;
     }
+    // Advanced > Volume's row goes with its list: a volume key wrote
+    // into the freed one (tweaks_followKeymon, Fable review)
+    _tweaks_volume_item = NULL;
     menu_free_all();
     menu_root();
     for (int i = 0; i <= current_level; i++) {
