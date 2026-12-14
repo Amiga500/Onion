@@ -215,10 +215,44 @@ void menu_systemStartup(void *_)
     header_changed = true;
 }
 
+// System > Screen: the blue light filter and the volume/brightness
+// indicator (in Look and feel before 4.6.1: screen, not theme).
 void menu_systemDisplay(void *_)
 {
+    settings.blue_light_state = config_flag_get(".blfOn");
+    all_changed = true;
     if (!_menu_system_display._created) {
-        _menu_system_display = list_createWithTitle(1, LIST_SMALL, "Display");
+        _menu_system_display = list_createWithTitle(4, LIST_SMALL, "Screen");
+        item_blueLightFilter(&_menu_system_display);
+        item_osdStyle(&_menu_system_display);
+        list_addItemWithInfoNote(&_menu_system_display,
+                                 (ListItem){
+                                     .label = "Volume/brightness bar width",
+                                     .item_type = MULTIVALUE,
+                                     // the edge bar's width: greyed out with
+                                     // the panel (Bottom, Top)
+                                     .disabled = value_osdStyle() != 2,
+                                     .value_max = 15,
+                                     .value_formatter = formatter_meterWidth,
+                                     .value = value_meterWidth(),
+                                     .action = action_meterWidth},
+                                 "Width of the bar on the edge of the\n"
+                                 "screen, with Edge bar only. 0 px\n"
+                                 "hides the indicator.");
+        list_addItemWithInfoNote(&_menu_system_display,
+                                 (ListItem){
+                                     .label = "Volume bar color",
+                                     .item_type = MULTIVALUE,
+                                     // Silky RedOnion only, as the accent
+                                     .disabled = !accent_themeIsSilky(),
+                                     .value_max = 1,
+                                     .value_labels = {"Onion", "Accent"},
+                                     .value = config_flag_get(OSD_VOLUME_ONION_FLAG) ? 0 : 1,
+                                     .action = action_setVolumeBarColor},
+                                 "The volume on the indicator, panel\n"
+                                 "or edge bar. Onion: green, orange\n"
+                                 "from 80% and red from 90%.\n"
+                                 "Accent: the accent color.");
     }
     menu_stack[++menu_level] = &_menu_system_display;
     header_changed = true;
@@ -327,7 +361,7 @@ void menu_datetime(void *_)
 void menu_system(void *_)
 {
     if (!_menu_system._created) {
-        _menu_system = list_createWithTitle(7, LIST_SMALL, "System");
+        _menu_system = list_createWithTitle(8, LIST_SMALL, "System");
         list_addItemWithInfoNote(&_menu_system,
                                  (ListItem){
                                      .label = "Startup...",
@@ -335,11 +369,15 @@ void menu_system(void *_)
                                  "What happens when the device starts:\n"
                                  "resume the last game, what opens first\n"
                                  "and the home screen tab.");
-        // list_addItem(&_menu_system,
-        //              (ListItem){
-        //                  .label = "Display...",
-        //                  .action = menu_systemDisplay});
         item_dateTime(&_menu_system);
+        list_addItemWithInfoNote(&_menu_system,
+                                 (ListItem){
+                                     .label = "Screen...",
+                                     .description = "Blue light, volume indicator",
+                                     .action = menu_systemDisplay},
+                                 "The blue light filter and the\n"
+                                 "indicator shown while you change the\n"
+                                 "volume or brightness.");
         item_lowBatteryWarning(&_menu_system);
         list_addItemWithInfoNote(&_menu_system,
                                  (ListItem){
@@ -835,10 +873,8 @@ void menu_blueLight(void *_)
 
 void menu_lookAndFeel(void *_)
 {
-    settings.blue_light_state = config_flag_get(".blfOn");
-    all_changed = true;
     if (!_menu_user_interface._created) {
-        _menu_user_interface = list_createWithTitle(13, LIST_SMALL, "Look and feel");
+        _menu_user_interface = list_createWithTitle(9, LIST_SMALL, "Look and feel");
         // The accent colour first: the look's most visible choice (4.5.1,
         // Amiga500).
         item_accentColor(&_menu_user_interface);
@@ -877,7 +913,6 @@ void menu_lookAndFeel(void *_)
                                  "Console, app and expert icons: apply an\n"
                                  "icon pack (from Icons or a theme), or\n"
                                  "change one icon at a time.");
-        item_blueLightFilter(&_menu_user_interface);
         list_addItemWithInfoNote(&_menu_user_interface,
                                  (ListItem){
                                      .label = "Loading/saving screen",
@@ -916,35 +951,6 @@ void menu_lookAndFeel(void *_)
                                  "SELECT menu labels too long for the\n"
                                  "theme: shortened with ... or cut at\n"
                                  "the edge. Silky RedOnion fits them all.");
-        item_osdStyle(&_menu_user_interface);
-        list_addItemWithInfoNote(&_menu_user_interface,
-                                 (ListItem){
-                                     .label = "Volume/brightness bar width",
-                                     .item_type = MULTIVALUE,
-                                     // the edge bar's width: greyed out with
-                                     // the panel (Bottom, Top)
-                                     .disabled = value_osdStyle() != 2,
-                                     .value_max = 15,
-                                     .value_formatter = formatter_meterWidth,
-                                     .value = value_meterWidth(),
-                                     .action = action_meterWidth},
-                                 "Width of the bar on the edge of the\n"
-                                 "screen, with Edge bar only. 0 px\n"
-                                 "hides the indicator.");
-        list_addItemWithInfoNote(&_menu_user_interface,
-                                 (ListItem){
-                                     .label = "Volume bar color",
-                                     .item_type = MULTIVALUE,
-                                     // Silky RedOnion only, as the accent
-                                     .disabled = !accent_themeIsSilky(),
-                                     .value_max = 1,
-                                     .value_labels = {"Onion", "Accent"},
-                                     .value = config_flag_get(OSD_VOLUME_ONION_FLAG) ? 0 : 1,
-                                     .action = action_setVolumeBarColor},
-                                 "The volume on the indicator, panel\n"
-                                 "or edge bar. Onion: green, orange\n"
-                                 "from 80% and red from 90%.\n"
-                                 "Accent: the accent color.");
     }
     menu_stack[++menu_level] = &_menu_user_interface;
     header_changed = true;
@@ -1503,13 +1509,13 @@ void menu_main(void)
         list_addItem(&_menu_main,
                      (ListItem){
                          .label = "Look and feel",
-                         .description = "Theme, icons, blue light, hints",
+                         .description = "Theme, icons, hints",
                          .action = menu_lookAndFeel,
                          .icon_ptr = _get_menu_line_icon("look_and_feel", "tweaks_user_interface")});
         list_addItem(&_menu_main,
                      (ListItem){
                          .label = "System",
-                         .description = "Startup, date and time, battery",
+                         .description = "Startup, time, battery, screen",
                          .action = menu_system,
                          .icon_ptr = _get_menu_line_icon("system", "tweaks_system")});
         if (IS_MIYOO_PLUS_OR_FLIP()) {
