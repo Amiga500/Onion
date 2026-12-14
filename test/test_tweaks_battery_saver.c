@@ -286,8 +286,9 @@ TEST(turning_off_keeps_wifi_turned_on_by_hand)
     ASSERT_EQ(saved_int("wifi"), 1);
 }
 
-/* The device is turned off and on with the battery saver on. */
-TEST(state_survives_a_restart)
+/* Tweaks closed and opened again with the battery saver on: the settings
+ * loaded again (the device's restart is checked on the device, not here). */
+TEST(state_survives_loading_the_settings_again)
 {
     tweaks_starts(7, 1);
     batterySaver_set(true, true);
@@ -561,7 +562,7 @@ int main(void)
     RUN_TEST(turning_off_gives_both_back);
     RUN_TEST(turning_off_keeps_a_brightness_set_by_hand);
     RUN_TEST(turning_off_keeps_wifi_turned_on_by_hand);
-    RUN_TEST(state_survives_a_restart);
+    RUN_TEST(state_survives_loading_the_settings_again);
     RUN_TEST(a_key_change_after_the_toggle_survives_the_exit_save);
     RUN_TEST(a_tweaks_change_before_the_toggle_is_kept);
     RUN_TEST(turning_on_twice_keeps_the_first_values);
