@@ -2445,18 +2445,30 @@ static void restart(Game *game)
     }
 }
 
-/* LEFT/RIGHT on the title screen: which level A starts from. */
+/* LEFT/RIGHT on the title screen: which level A starts from, one at a
+ * time, round from the last to the first. L1/R1 jump ten, and stop at the
+ * first and the last: 155 levels one by one took long. */
 static void choose_level(Game *game, int change)
 {
     if (game->state != S_TITLE) {
         return;
     }
+    if (change == 1 || change == -1) {
+        game->start_level += change;
+        if (game->start_level < 1) {
+            game->start_level = LEVEL_COUNT;
+        }
+        if (game->start_level > LEVEL_COUNT) {
+            game->start_level = 1;
+        }
+        return;
+    }
     game->start_level += change;
     if (game->start_level < 1) {
-        game->start_level = LEVEL_COUNT;
+        game->start_level = 1;
     }
     if (game->start_level > LEVEL_COUNT) {
-        game->start_level = 1;
+        game->start_level = LEVEL_COUNT;
     }
 }
 
@@ -2732,7 +2744,7 @@ static void draw_title(Game *game)
     draw_wall(x + 6 * TILE_MAX, y);
 
     text_centre(font_small, "A  start", 308, C_CHROME);
-    snprintf(buffer, sizeof buffer, "LEFT/RIGHT  level %d/%d", game->start_level, LEVEL_COUNT);
+    snprintf(buffer, sizeof buffer, "LEFT/RIGHT  level %d/%d   L1/R1 by 10", game->start_level, LEVEL_COUNT);
     text_centre(font_small, buffer, 336, C_AMBER);
     text_centre(font_small, "D-PAD move    B undo    X restart level", 392, C_CHROME_DIM);
     text_centre(font_small, "MENU  quit", 418, C_CHROME_DIM);
@@ -2910,7 +2922,8 @@ int main(int argc, char **argv)
         else if (!strcmp(argv[i], "--help")) {
             puts("easter [--input KEYS] [--frames N] [--snapshot BMP] [--level N] [--mute] [--no-music] [--audio-test] [--benchmark]");
             puts("  D-PAD move, B undo, X restart the level (twice), A start and continue, MENU quit.");
-            puts("  --input plays one key per frame: L R U D move, B undo, X restart, A, M quit, '.' waits.");
+            puts("  --input plays one key per frame: L R U D move, B undo, X restart, A, M quit, '.' waits,");
+            puts("  [ ] L1 R1 (on the title, ten levels back or on).");
             return 0;
         }
     }
@@ -3069,6 +3082,12 @@ int main(int argc, char **argv)
                 case SDLK_RIGHT:
                     choose_level(game, 1);
                     break;
+                case SDLK_e:       /* L1 */
+                    choose_level(game, -10);
+                    break;
+                case SDLK_t:       /* R1 */
+                    choose_level(game, 10);
+                    break;
                 case SDLK_ESCAPE:  /* MENU: leave, runtime.sh restores MainUI */
                     game->running = false;
                     break;
@@ -3088,8 +3107,10 @@ int main(int argc, char **argv)
             /* One script character per frame, each a single press. */
             char key = *script ? *script++ : 0;
             switch (key) {
-            case 'L': command(game, D_LEFT); break;
-            case 'R': command(game, D_RIGHT); break;
+            case 'L': command(game, D_LEFT); choose_level(game, -1); break;
+            case 'R': command(game, D_RIGHT); choose_level(game, 1); break;
+            case '[': choose_level(game, -10); break; /* L1 */
+            case ']': choose_level(game, 10); break;  /* R1 */
             case 'U': command(game, D_UP); break;
             case 'D': command(game, D_DOWN); break;
             case 'B': command(game, K_UNDO); break;
@@ -3137,9 +3158,9 @@ int main(int argc, char **argv)
     say("exit after %d frames, state %d, level %d, %d moves, %d pushes", frames,
         (int)game->state, game->level, game->moves, game->pushes);
     if (script)
-        printf("state=%d level=%d moves=%d pushes=%d home=%d/%d total_moves=%d total_pushes=%d\n",
+        printf("state=%d level=%d moves=%d pushes=%d home=%d/%d total_moves=%d total_pushes=%d start=%d\n",
                (int)game->state, game->level, game->moves, game->pushes, game->home,
-               game->goals, game->total_moves, game->total_pushes);
+               game->goals, game->total_moves, game->total_pushes, game->start_level);
     if (benchmark)
         printf("frames=%d render_ms=%u work_ms=%u render_fps=%.1f\n",
                frames, (unsigned)render_ms, (unsigned)work_ms,
