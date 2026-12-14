@@ -26,6 +26,7 @@
 #include "./info_dialog.h"
 #include "./menus.h"
 #include "./tiles_render.h"
+#include "./look_preview.h"
 
 // The key of an order page's pick-up (main_menu.h), in mc_orderKeys' order
 static int order_key(KeyState *ks, SDLKey changed)
@@ -525,6 +526,14 @@ int main(int argc, char *argv[])
                     theme_renderTiles(screen, menu_stack[menu_level]);
                 else
                     theme_renderList(screen, menu_stack[menu_level]);
+                // Look (the simple page): the home screen in small, with
+                // the colour and the style selected (look_preview.h)
+                if (isMenu(&_menu_simple_look) && _menu_simple_look.item_count >= 2) {
+                    int pos = _menu_simple_look.items[0].value;
+                    int style = _menu_simple_look.items[1].value;
+                    if (pos >= 0 && pos < ACCENT_COUNT && style >= 0 && style <= 6)
+                        look_renderPreview(screen, ACCENT_ORDER[pos], style);
+                }
             }
 
             // SELECT opens the selected item's info box (the first-run

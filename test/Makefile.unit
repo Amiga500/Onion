@@ -54,6 +54,8 @@ TESTS += test_tweaks_settings_order
 TESTS += test_tweaks_tiles
 # Tweaks: Search settings
 TESTS += test_tweaks_search
+# Tweaks: Look, the home screen in small
+TESTS += test_tweaks_home_preview
 # Tweaks > Manage consoles > Show all consoles: no crash after "Done"
 TESTS += test_mc_show_all
 # Tweaks > Look and feel > All games: on/off from its config.json, the message
@@ -1464,3 +1466,11 @@ test_batmon_adc: $(BUILD_DIR)/test_batmon_adc
 $(BUILD_DIR)/test_batmon_adc: test_batmon_adc.c onion_test.h ../src/batmon/adc_filter.h
 	@mkdir -p $(BUILD_DIR)
 	$(CC) $(CFLAGS) -fsanitize=address,undefined -fno-sanitize-recover=all -o $@ test_batmon_adc.c $(LDFLAGS)
+
+test_tweaks_home_preview: $(BUILD_DIR)/test_tweaks_home_preview
+	@echo ""
+	@$(BUILD_DIR)/test_tweaks_home_preview
+
+$(BUILD_DIR)/test_tweaks_home_preview: test_tweaks_home_preview.c onion_test.h ../src/tweaks/look_preview.h
+	@mkdir -p $(BUILD_DIR)
+	$(CC) $(CFLAGS) -o $@ test_tweaks_home_preview.c $(LDFLAGS)
