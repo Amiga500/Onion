@@ -3,10 +3,12 @@
 
 #include <SDL/SDL_image.h>
 #include <dirent.h>
+#include <errno.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
+#include <sys/select.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -1557,13 +1559,39 @@ static bool search_askKeyboard(char *query, size_t size)
              " -i %s -t 'SEARCH SETTINGS' 2> /dev/null",
              quoted);
     char printed[4096] = "";
+    SDL_Event event;
     FILE *fp = popen(cmd, "r");
     if (fp != NULL) {
-        size_t len = fread(printed, 1, sizeof(printed) - 1, fp);
+        // Not one blocking read: Tweaks' own key events are taken (and
+        // dropped) while the keyboard runs. Left to pile up, a long query
+        // overflowed the input buffer, the release of the A that opened
+        // the search was lost and the next A did nothing (Fable review).
+        int fd = fileno(fp);
+        size_t len = 0;
+        for (;;) {
+            while (SDL_PollEvent(&event))
+                ;
+            fd_set ready;
+            FD_ZERO(&ready);
+            FD_SET(fd, &ready);
+            struct timeval wait = {0, 20000};
+            int r = select(fd + 1, &ready, NULL, NULL, &wait);
+            if (r < 0 && errno == EINTR)
+                continue;
+            if (r < 0)
+                break;
+            if (r == 0)
+                continue;
+            ssize_t got = read(fd, printed + len, sizeof(printed) - 1 - len);
+            if (got <= 0)
+                break;
+            len += got;
+            if (len >= sizeof(printed) - 1)
+                break;
+        }
         printed[len] = '\0';
         pclose(fp);
     }
-    SDL_Event event;
     while (SDL_PollEvent(&event))
         ;
     memset(keystate, 0, sizeof(keystate));
