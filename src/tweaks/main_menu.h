@@ -1603,7 +1603,7 @@ void menu_consolePage(void *_)
                 .label = "Vertical position",
                 .item_type = MULTIVALUE,
                 .value_max = 4,
-                .value_labels = {"Up 40 px", "Up 20 px", "Centred", "Down 20 px", "Down 40 px"},
+                .value_labels = {"Up 40 px", "Up 20 px", "Centered", "Down 20 px", "Down 40 px"},
                 .value = consoleview_option(CONSOLEVIEW_OFFSET),
                 .action_id = CONSOLEVIEW_OFFSET,
                 .action = consoleview_action_option},

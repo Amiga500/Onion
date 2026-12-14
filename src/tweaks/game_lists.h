@@ -609,7 +609,7 @@ void menu_coverLook(void *_)
                       "How far the panel reaches past\n"
                       "the cover. Rounded style only.\n"
                       "Default: 6 px.");
-        coverlook_add(PREVIEWLOOK_COLOUR, "Background colour",
+        coverlook_add(PREVIEWLOOK_COLOUR, "Background color",
                       "The panel's colour. Rounded style\n"
                       "only. Default: black.");
         coverlook_add(PREVIEWLOOK_OPACITY, "Background opacity",
