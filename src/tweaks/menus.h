@@ -510,7 +510,7 @@ void menu_buttonActionInGameMenu(void *_)
 void menu_buttonAction(void *_)
 {
     if (!_menu_button_action._created) {
-        _menu_button_action = list_createWithTitle(12, LIST_SMALL, "Buttons");
+        _menu_button_action = list_createWithTitle(11, LIST_SMALL, "Buttons");
         item_menuInGame(&_menu_button_action);
         list_addItemWithInfoNote(&_menu_button_action,
                                  (ListItem){
@@ -580,14 +580,6 @@ void menu_buttonAction(void *_)
                                      .action = action_setMenuButtonHaptics},
                                  "Vibrate when MENU is pressed once or\n"
                                  "twice (its shortcuts).");
-        list_addItemWithInfoNote(&_menu_button_action,
-                                 (ListItem){
-                                     .label = "CPU speed keys (SELECT+START+L/R)",
-                                     .item_type = TOGGLE,
-                                     .value = config_flag_get(".cpuClockHotkey"),
-                                     .action = action_setCpuClockHotkey},
-                                 "SELECT+START+R1 / L1 raise or lower the\n"
-                                 "CPU speed by 100 MHz (overclocking).");
         list_addItemWithInfoNote(&_menu_button_action,
                                  (ListItem){
                                      .label = "Swap L/L2 and R/R2",
@@ -1066,7 +1058,7 @@ void menu_diagnostics(void *pt)
 void menu_advanced(void *_)
 {
     if (!_menu_advanced._created) {
-        _menu_advanced = list_createWithTitle(5, LIST_SMALL, "Advanced");
+        _menu_advanced = list_createWithTitle(6, LIST_SMALL, "Advanced");
         list_addItemWithInfoNote(&_menu_advanced,
                                  (ListItem){
                                      .label = "Fast forward speed",
@@ -1078,6 +1070,15 @@ void menu_advanced(void *_)
                                  "The highest fast forward speed in\n"
                                  "RetroArch. Unlimited: as fast as the\n"
                                  "game can run.");
+        // Overclocking: with the expert rows, not the everyday buttons
+        list_addItemWithInfoNote(&_menu_advanced,
+                                 (ListItem){
+                                     .label = "CPU speed keys (SELECT+START+L/R)",
+                                     .item_type = TOGGLE,
+                                     .value = config_flag_get(".cpuClockHotkey"),
+                                     .action = action_setCpuClockHotkey},
+                                 "SELECT+START+R1 / L1 raise or lower the\n"
+                                 "CPU speed by 100 MHz (overclocking).");
         list_addItemWithInfoNote(&_menu_advanced,
                                  (ListItem){
                                      .label = "Screen PWM frequency",
