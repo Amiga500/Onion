@@ -362,6 +362,10 @@ static InputKey keys[AUDIO_KEY_COUNT] = {
     KEY_DEF(KEY_ESC, SDLK_ESCAPE)
 };
 #undef KEY_DEF
+/* Swap A/B in menus (swap_ab.h): the physical B does A's job and A does B's */
+static void swap_ab_keys(void) {
+    if (swapab_on()) { InputKey t=keys[KEY_A_ID]; keys[KEY_A_ID]=keys[KEY_B_ID]; keys[KEY_B_ID]=t; }
+}
 
 typedef enum { PAGE_HOME, PAGE_TESTS, PAGE_EQ, PAGE_PROFILES, PAGE_COUNT } Page;
 typedef enum {
@@ -1596,6 +1600,7 @@ int main(int argc,char **argv) {
     update_audio_eq();
     LOG("timing: settings, tables and music probe %.0f ms",timing_now_ms()-stage_ms);
     stage_ms=timing_now_ms();
+    swap_ab_keys();
     input_fd=open("/dev/input/event0",O_RDONLY|O_NONBLOCK);
     raw_input=input_fd>=0;
     if (!raw_input) {

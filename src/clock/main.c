@@ -188,6 +188,9 @@ int main(int argc, char *argv[])
                 quit = true;
                 break;
             }
+            // A and B exchanged with Swap A/B in menus (swap_ab.h)
+            if (event.type == SDL_KEYDOWN || event.type == SDL_KEYUP)
+                event.key.keysym.sym = swapab_key(event.key.keysym.sym);
             if (event.type == SDL_KEYUP &&
                 (event.key.keysym.sym == SW_BTN_B || event.key.keysym.sym == SW_BTN_MENU))
                 back_held = false;

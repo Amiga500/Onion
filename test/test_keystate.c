@@ -21,6 +21,7 @@
 #include <stdbool.h>
 #include <string.h>
 
+#define SWAPAB_DEVICE_PATH "/mnt/SDCARD/.tmp_update/config/.swapab"
 #define SWAPAB_FLAG_PATH "/tmp/test_keystate_swapab"
 #include "utils/keystate.h"
 #include <stdio.h>
@@ -368,6 +369,30 @@ TEST(swap_hints_used_where_drawn) {
     ASSERT_TRUE(source_has("../src/tweaks/actions.h", "{swapab_on() ? BUTTON_B : BUTTON_A, \"skin/icon-A-54.png\"}"));
 }
 
+/* The programs that read the buttons themselves swap them too: clock,
+ * themeSwitcher, installUI and progressUI on SDL's events, AudioTune and
+ * SD Card Doctor in their key tables, DisplayCal in its key codes (with the
+ * same flag, read without libc). Button Lab shows the buttons as they are. */
+TEST(swap_in_the_apps_own_input) {
+    ASSERT_TRUE(source_has("../src/clock/main.c", "event.key.keysym.sym = swapab_key(event.key.keysym.sym);"));
+    ASSERT_TRUE(source_has("../src/themeSwitcher/themeSwitcher.c", "SDLKey key = swapab_key(event.key.keysym.sym);"));
+    ASSERT_TRUE(source_has("../src/installUI/installUI.c", "switch (swapab_key(event.key.keysym.sym)) {"));
+    ASSERT_TRUE(source_has("../src/progressUI/progressUI.c", "SDLKey key = swapab_key(event.key.keysym.sym);"));
+    ASSERT_TRUE(source_has("../src/progressUI/progressUI.c", "swapab_letter(SW_BTN_A), swapab_letter(SW_BTN_B));"));
+    ASSERT_TRUE(source_has("../src/audiotune/audiotune.c", "InputKey t=keys[KEY_A_ID]; keys[KEY_A_ID]=keys[KEY_B_ID]; keys[KEY_B_ID]=t;"));
+    ASSERT_TRUE(source_has("../src/audiotune/audiotune.c", "    swap_ab_keys();\n    input_fd=open("));
+    ASSERT_TRUE(source_has("../src/sdcarddoctor/sdcarddoctor.c", "Key t=keys[KEY_A_ID]; keys[KEY_A_ID]=keys[KEY_B_ID]; keys[KEY_B_ID]=t;"));
+    ASSERT_TRUE(source_has("../src/sdcarddoctor/sdcarddoctor.c", "    swap_ab_keys();\n    input_fd=open("));
+    ASSERT_TRUE(source_has("../src/sdcarddoctor/sdcarddoctor.c", "keys[KEY_START_ID].sdl=SDLK_RETURN;\n        swap_ab_keys();"));
+    ASSERT_TRUE(source_has("../src/sdcarddoctor/sdcarddoctor.c", "swapab_hint(\"A\"),a_word)"));
+    ASSERT_TRUE(source_has("../src/common/utils/swap_ab.h", "#define SWAPAB_FLAG_PATH \"" SWAPAB_DEVICE_PATH "\""));
+    ASSERT_TRUE(source_has("../src/displaycal/displaycal_gui.c", "xopen(\"" SWAPAB_DEVICE_PATH "\",0,0)"));
+    ASSERT_TRUE(source_has("../src/displaycal/displaycal_gui.c", "static int is_a(u16 c){return c==(swapab_on()?29:57);}"));
+    ASSERT_TRUE(source_has("../src/displaycal/displaycal_gui.c", "static int is_b(u16 c){return c==(swapab_on()?57:29) || c==1;}"));
+    ASSERT_TRUE(source_has("../src/displaycal/displaycal_gui.c", "footer_item(396,452,swapab_on()?\"A\":\"B\",\"CANCEL\");"));
+    ASSERT_TRUE(!source_has("../src/buttonlab/buttonlab.c", "swapab"));
+}
+
 int main(void)
 {
     printf("\n=== keystate.h Unit Tests ===\n\n");
@@ -389,6 +414,7 @@ int main(void)
     RUN_TEST(swap_in_the_gameswitcher_direct_input);
     RUN_TEST(swap_hints_show_the_button_to_press);
     RUN_TEST(swap_hints_used_where_drawn);
+    RUN_TEST(swap_in_the_apps_own_input);
 
     TEST_REPORT();
     return test_failures;

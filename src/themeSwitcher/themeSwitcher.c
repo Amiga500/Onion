@@ -437,7 +437,8 @@ int main(int argc, char *argv[])
 
     while (!quit) {
         while (SDL_PollEvent(&event)) {
-            SDLKey key = event.key.keysym.sym;
+            // A and B exchanged with Swap A/B in menus (swap_ab.h)
+            SDLKey key = swapab_key(event.key.keysym.sym);
             switch (event.type) {
             case SDL_QUIT:
                 quit = true;

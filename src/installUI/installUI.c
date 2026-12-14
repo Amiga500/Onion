@@ -226,7 +226,8 @@ int main(int argc, char *argv[])
             if (event.type == SDL_QUIT)
                 quit = true;
             else if (event.type == SDL_KEYUP) {
-                switch (event.key.keysym.sym) {
+                // A and B exchanged with Swap A/B in menus (swap_ab.h)
+                switch (swapab_key(event.key.keysym.sym)) {
                 case SW_BTN_LEFT:
                     nextSlide(&current_slide, -1);
                     slide_timer = ticks;
