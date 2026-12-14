@@ -9,7 +9,7 @@
 int main(void){
     char root[]="/tmp/redamp-settings-XXXXXX";assert(mkdtemp(root));
     snprintf(data_dir,sizeof data_dir,"%s",root);settings_load();
-    assert(S.ram_cache==1&&!S.battery_cpu&&!S.auto_screen_off&&S.auto_update_library&&!S.track_pause_ms);
+    assert(S.ram_cache==1&&!S.battery_cpu&&!S.auto_screen_off&&S.auto_update_library&&!S.track_pause_ms&&!S.scrobble_logging);
     settings_save();assert(settings_write_count()==1);
     settings_save();assert(settings_write_count()==1);
     S.battery_cpu=1;S.ram_cache=0;S.auto_update_library=0;S.auto_screen_off=180;S.track_pause_ms=3000;settings_save();assert(settings_write_count()==2);
@@ -29,6 +29,7 @@ int main(void){
     settings_load();assert(S.track_pause_ms==500);
     f=fopen(path,"w");assert(f);fputs("track_pause_ms=214748364999\n",f);assert(!fclose(f));
     settings_load();assert(!S.track_pause_ms);
+    S.scrobble_logging=1;settings_save();settings_load();assert(S.scrobble_logging);
     assert(!unlink(path));assert(!rmdir(root));
     puts("Power settings persistence and unchanged-write suppression: PASS");return 0;
 }

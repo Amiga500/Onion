@@ -1,4 +1,4 @@
-# RedAmp v1.4.4: source-only ARM build, following MiniCinema's VM workflow.
+# RedAmp v1.4.5: source-only ARM build, following MiniCinema's VM workflow.
 # No App/ directory is required. Build outputs remain here in src/RedAmp.
 # make / make all: player, game-music wrapper, private FFmpeg audio libraries.
 
@@ -77,6 +77,8 @@ test: host check
 	$${HOST_CC:-gcc} -std=gnu11 -O2 -DM2D_HOST -I. -Ithird_party -ffunction-sections -fdata-sections \
 	    tools/test_library_menu_invalidation.c -Wl,--gc-sections -o build/test_library_menu_invalidation
 	./build/test_library_menu_invalidation
+	$${HOST_CC:-gcc} -std=gnu11 -Wall -Wextra -Werror -I. scrobble.c tools/test_scrobble.c -o build/test_scrobble -pthread
+	./build/test_scrobble
 	python3 ./tools/test_eq_presets.py
 	$${HOST_CC:-gcc} -std=gnu11 -Wall -Wextra -I. -Ithird_party -DM2D_HOST \
 	    tools/test_smoothing.c third_party/mini2d.c -o build/test_smoothing -lm
@@ -103,7 +105,7 @@ test: host check
 	$${HOST_CC:-gcc} -std=gnu11 -Wall -Wextra -Werror -I. tools/test_audio_switch.c audio.c -o build/test_audio_switch -lpthread -lm
 	MA_NO_DSP=1 ./build/test_audio_switch
 	$${HOST_CC:-gcc} -std=gnu11 -Wall -Wextra -Werror -I. tools/test_audio_buffer.c audio.c -o build/test_audio_buffer -lpthread -lm
-	@for case in drain stall seek failed-seek switch high clip pressure wave slowseek live-end paused-live; do ./build/test_audio_buffer "$$case" || exit 1; done
+	@for case in drain stall seek failed-seek switch high clip pressure wave slowseek live-end paused-live scrobble; do ./build/test_audio_buffer "$$case" || exit 1; done
 	$${HOST_CC:-gcc} -std=gnu11 -Wall -Wextra -Werror -DM2D_HOST -I. tools/test_cpu_policy.c cpu_policy.c -o build/test_cpu_policy
 	./build/test_cpu_policy
 	python3 ./tools/test_covers.py
@@ -116,6 +118,7 @@ test: host check
 	    python3 ./tools/test_menu_release.py && \
 	    python3 ./tools/test_route_b.py && \
 	    python3 ./tools/test_review_ui.py && \
+	    python3 ./tools/test_scrobble_ui.py && \
 	    python3 ./tools/test_library_auto_ui.py && \
 	    python3 ./tools/test_controls_v130.py && \
 	    python3 ./tools/test_track_gap_ui.py && \

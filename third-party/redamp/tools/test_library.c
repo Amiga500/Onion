@@ -9,11 +9,13 @@
 #include <sys/stat.h>
 #include <fcntl.h>
 #include <assert.h>
+#include <stdatomic.h>
 int dec_supported(const char *p){const char *e=strrchr(p,'.');return e && !strcmp(e,".mp3");}
 int name_cmp(const char *a,const char *b){return strcasecmp(a,b);}
-static int metadata_reads;
+static atomic_int metadata_reads, slow_metadata;
 int meta_read(const char *p,track_meta *m){
  metadata_reads++;
+ if(slow_metadata)usleep(30000);
  memset(m,0,sizeof *m);
  const char *f=strrchr(p,'/');f=f?f+1:p;
  if(strstr(p,"artist-a"))strcpy(m->artist,"Artist A");else strcpy(m->artist,"Artist B");
@@ -78,6 +80,31 @@ int main(void){
  assert(access(legacy,F_OK)==0&&access(next,F_OK)==0);library_quit();
  library_init_roots(root,second,next,legacy);metadata_reads=0;assert(library_start_validation());assert(wait_result()==2&&metadata_reads==0);
  library_quit();
+ /* Interrupted legacy refresh checkpoints metadata without publishing a partial index. */
+ assert(!unlink(next));library_init_roots(root,second,next,legacy);
+ metadata_reads=0;slow_metadata=1;assert(library_start_validation());
+ for(int i=0;i<1000&&metadata_reads<2;i++)usleep(1000);
+ assert(metadata_reads>=2);library_quit();slow_metadata=0;
+ char partial[520];snprintf(partial,sizeof partial,"%s.partial",next);
+ assert(access(next,F_OK)!=0&&access(partial,F_OK)==0);
+ library_init_roots(root,second,next,legacy);assert(library_count()==1);
+ metadata_reads=0;assert(library_start_validation());wait_scan();
+ assert(metadata_reads<5&&library_count()==5&&access(partial,F_OK)!=0);
+ library_quit();
+ /* Real permission denial only applies to an unprivileged user. */
+ if(geteuid()!=0){
+    char blocked[500];snprintf(blocked,sizeof blocked,"%s/blocked",second);assert(!mkdir(blocked,0700));
+    assert(!chmod(blocked,0000));assert(!unlink(next));
+    library_init_roots(root,second,next,legacy);metadata_reads=0;
+    assert(library_start_validation());assert(wait_result()==-1);assert(library_count()==1&&metadata_reads==5);
+    library_quit();assert(access(next,F_OK)!=0&&access(partial,F_OK)==0);
+    library_init_roots(root,second,next,legacy);metadata_reads=0;
+    assert(library_start_validation());assert(wait_result()==-1);assert(library_count()==1&&metadata_reads==0);
+    library_quit();assert(!chmod(blocked,0700));assert(!rmdir(blocked));
+    library_init_roots(root,second,next,legacy);metadata_reads=0;
+    assert(library_start_validation());wait_scan();assert(metadata_reads==0&&library_count()==5);
+    library_quit();assert(access(partial,F_OK)!=0);
+ }
  /* Disc 1 tracks, unnumbered, then disc 2; no contradictory comparisons. */
  snprintf(f,sizeof f,"%s/01-disc2.mp3",b);touch(f);
  snprintf(f,sizeof f,"%s/02-disc2.mp3",b);touch(f);

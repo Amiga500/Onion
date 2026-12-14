@@ -1,5 +1,13 @@
 # RedAmp source
-Version 1.4.4
+Version 1.4.5
+
+Offline scrobble logging is opt-in. The audio output counts submitted PCM frames minus the
+estimated DSP tail, independently of seeks; the asynchronous logger reads tags and appends
+Audioscrobbler 1.1 rows to data/.scrobbler.log. Invalid clocks produce timestamp zero.
+External playlist imports validate off the UI thread and commit only against the captured
+queue revision. Interrupted incremental legacy migrations save a separate metadata checkpoint,
+never a partially published library. Successful artwork validations are cached by file stamps.
+HLS bridge selects only the chosen stream after probing; rebuild the private bridge.
 
 Prefetch the next eligible encoded track near the end of playback; use completed RAM data
 or stream immediately when unavailable. Repeat One reuses the current encoded cache.

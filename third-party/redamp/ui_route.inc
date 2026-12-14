@@ -94,7 +94,7 @@ static void draw_now(void){
     const char *title,*artist,*album;playing_metadata(valid?&it:NULL,&title,&artist,&album);
     int loading=audio_buffering();
     char gap_status[48];
-    if(core_gap_due()){char t[16];format_pause_time(t,sizeof t,gap_remaining_ms());snprintf(gap_status,sizeof gap_status,"Next track in %s sec",t);}
+    if(core_gap_due())format_gap_status(gap_status,sizeof gap_status,0);
     const char *status=core_gap_due()?gap_status:loading?"Loading radio...":audio_state()==A_PLAYING?"Playing":audio_state()==A_PAUSED?"Paused":"Stopped";
     if(S.classic_player){
         draw_main_window_at(34);
@@ -164,13 +164,13 @@ static void draw_queue(void){
 #define SET_MAINT 200
 static const char *const groups[]={"Audio & Equalizer","Display & Skins","Album Covers","Internet & Radio","Power & Standby","Music in Games","Library Management","Controls help","Quit RedAmp"};
 static const int group_items[][10]={
-    {OPT_VOLUME,OPT_BALANCE,OPT_EQ,OPT_SHUFFLE,OPT_REPEAT,OPT_DIAG,OPT_TRACK_PAUSE,-1},
+    {OPT_VOLUME,OPT_BALANCE,OPT_EQ,OPT_SHUFFLE,OPT_REPEAT,OPT_DIAG,OPT_TRACK_PAUSE,OPT_SCROBBLE,-1},
     {DISP(D_APPEARANCE),DISP(D_SKIN),DISP(D_SMOOTH),DISP(D_VIS),DISP(D_TIME),DISP(D_LIST),-1},
     {DISP(D_FETCH),DISP(D_FOLDER),DISP(D_PLAYER),DISP(D_LIBRARY),-1},
     {OPT_INSECURE,-1}, {OPT_SCREEN,OPT_SLEEP,OPT_STANDBY,OPT_CPU,OPT_CACHE,OPT_AUTOOFF,-1},
     {OPT_GAMEMUSIC,OPT_GAMEVOL,-1},{SET_MAINT,OPT_AUTO_LIBRARY,-1},{-1},{OPT_QUIT,-1}
 };
-static const char *const opt_labels[OPT_N]={"Turn screen off","Music in games","Game music level","Shuffle","Repeat","Sleep timer","Volume","Balance","Display","Play during standby","Allow insecure HTTPS","Clear play queue","Quit RedAmp","Equalizer","Playback CPU policy","Audio diagnostics","RAM track cache","Auto screen off","Auto update library","Pause between tracks"};
+static const char *const opt_labels[OPT_N]={"Turn screen off","Music in games","Game music level","Shuffle","Repeat","Sleep timer","Volume","Balance","Display","Play during standby","Allow insecure HTTPS","Clear play queue","Quit RedAmp","Equalizer","Playback CPU policy","Audio diagnostics","RAM track cache","Auto screen off","Auto update library","Pause between tracks","Scrobble logging"};
 static const char *const disp_labels[D_N]={"Winamp skin","Smooth scaling","Classic mini visualizer","Classic time display","List text size","Download album covers","Save covers in album folders","Show cover on player","Show covers in Library","Playing appearance"};
 static int group_count(void){int n=0;while(group_items[settings_group][n]>=0)n++;return n;}
 static void route_setting_value(int id,char *v,int n,int *on){

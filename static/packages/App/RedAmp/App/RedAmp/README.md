@@ -1,5 +1,5 @@
 # RedAmp
-Version 1.4.4
+Version 1.4.5
 
 RedAmp is a music player for Miyoo handhelds, designed for RedOnion and compatible OnionOS setups.
 
@@ -69,6 +69,9 @@ directories at startup for added, removed, renamed and modified tracks. Unchange
 cached metadata, and the index is not rewritten if nothing changed. Turn this setting off to
 use the cached library until a manual rescan. A missing cache is built once. Upgrading from
 the v5 or v6 cache requires a one-time metadata refresh for disc numbers and file stamps.
+If interrupted or a directory is unreadable, a private checkpoint retains validated metadata
+for the next startup without publishing a partial library. Turning automatic updates off still
+requires a manual rescan to acquire new metadata.
 Albums are ordered by disc and track number; unnumbered tracks follow numbered ones.
 
 Search uses the existing index to match title, artist, album artist, album and filename, with
@@ -79,8 +82,9 @@ Shift, Space, and UTF-8-aware Backspace. Names and queries support up to 40 Unic
 ## Play queue, saved playlists and favorites
 
 Imported playlists ignore unreadable or unsupported local files; a playlist with no usable
-entries leaves the existing queue intact. Relative local paths are normalized, and UTF-8 BOMs
-are accepted. Play all starts at the beginning of the selected collection.
+entries leaves the existing queue intact. External playlist validation runs in a background
+worker; a structural queue change during validation cancels the import. Relative local paths
+are normalized, and UTF-8 BOMs are accepted. Play all starts at the beginning of the selected collection.
 
 A on an individual track plays an existing queue entry or appends it and plays it. It never
 replaces the queue. X toggles a favorite. SELECT opens the Options menu: Play next, Add to queue,
@@ -119,6 +123,25 @@ During a delay, Play/Pause cues the next track in a paused state; resuming plays
 Changing the queue cancels a pending delay. The UI remains responsive, and the countdown shows
 the remaining time. Actual audible silence depends on audio-device buffering. Existing saved
 whole-second settings are migrated automatically.
+
+## Offline Last.fm scrobbling
+
+Enable Settings > Audio & Equalizer > **Scrobble logging** (default Off). Starting with the next
+local track, RedAmp records qualifying listens in `data/.scrobbler.log` in the Rockbox-compatible
+Audioscrobbler 1.1 format. It counts delivered audio, excluding seek jumps and paused time, with
+an allowance for estimated device buffering. Tracks must be longer than 30 seconds; listening
+for at least half the track or four minutes, whichever is shorter, qualifies. Each qualifying
+play is logged once, including repeats. Screen-off playback is supported. Radio, Music in Games
+and tracks with unknown duration are not logged. Disabling the setting stops new logging without
+deleting the existing history.
+
+The log is local and nothing is sent to Last.fm automatically. Copy the hidden file to your
+computer and import it with a Rockbox-compatible tool such as
+[rb-scrobbler](https://github.com/Jeselnik/rb-scrobbler). Keep a backup and clear or archive
+submitted entries while RedAmp is closed to avoid submitting the same plays twice. Timestamps
+are UTC Unix seconds; an invalid system clock is recorded as zero (the Rockbox convention),
+not an invented listening date. Correct or assign dates in your importer before submitting
+those entries. No API credentials, network connection or Last.fm subscription are used by RedAmp.
 
 ## Display and list text size
 
@@ -162,7 +185,10 @@ RedAmp additionally writes `redamp-<hash>.jpg` beside the representative track. 
 image is used only when the directory is not known to contain conflicting albums. Embedded
 track artwork takes priority over downloaded art. Tracks without a matching image remain blank.
 Existing user folder images are not overwritten. Artwork is refreshed after download completion
-without sharing renderer surfaces between threads.
+without sharing renderer surfaces between threads. The cover worker caches successful image
+validations in `data/art-validation-v1.bin` using file sizes and timestamps to avoid decoding
+unchanged artwork on later runs. Failed validations are not cached; the private cache may be
+deleted to force revalidation.
 
 Modern Now Playing displays artwork at 236x236 when enabled; Winamp mode uses a smaller
 cover below the classic skin. A two-slot image cache keeps browsing artwork independent
@@ -376,9 +402,10 @@ The source and build scripts are in `src/`; the runtime assets are in `App/RedAm
 App directory required there. The default FFmpeg source path is `/root/workspace/ffmpeg-4.4.8`. See
 `src/docs/BUILDING.md` and `src/docs/FFMPEG_AUDIO.md`. To install, combine the assets with matching
 ARM `redamp`, `libpadsp_wrap.so`, `lib/*.so*` and `cacert.pem` from the build output. Don't
-distribute host x86 binaries to the Miyoo. For v1.4.4, run `make player` and `make ffbridge`,
-then copy `redamp` and `lib/libredamp_ffaudio.so` to the app. The updated bridge supplies disc
-numbers for AAC/M4A/ALAC; older bridges still play audio but do not expose this field. The
+distribute host x86 binaries to the Miyoo. For v1.4.5, run `make player` and `make ffbridge`,
+then copy `redamp` and `lib/libredamp_ffaudio.so` to the app. The updated bridge discards
+unselected audio variants during HLS playback to avoid unnecessary network and TLS work. It also
+supplies disc numbers for AAC/M4A/ALAC. Older bridges still play audio but lack newer fixes. The
 private FFmpeg libraries, other dependencies and game-wrapper builds can remain.
 When upgrading from an earlier release, run `make ffmpeg-audio` as well for the v1.1.10 HTTPS
 policy patch and bridge. Older corrected bridges work in verified mode, but explicitly insecure

@@ -8,6 +8,7 @@
 #include <unistd.h>
 #include <pthread.h>
 #include <sys/stat.h>
+#include <fcntl.h>
 #include "playlist.h"
 #include "decode.h"
 #include "radio.h"
@@ -16,6 +17,13 @@
 static pthread_mutex_t mtx = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t cv = PTHREAD_COND_INITIALIZER;
 static pthread_t worker;
+static pthread_t import_thread;
+static int import_active,import_done,import_replace,import_n,import_cap;
+static unsigned import_revision;
+static pl_item *import_rows;
+static char import_path[2048];
+static int import_cancel;
+static void import_shutdown(void);
 static int running;
 static pl_item *items;
 static int count, cap;
@@ -71,6 +79,7 @@ void pl_init(void)
 
 void pl_quit(void)
 {
+    import_shutdown();
     pthread_mutex_lock(&mtx);
     running = 0;
     pthread_cond_broadcast(&cv);
@@ -374,13 +383,17 @@ int pl_save_m3u(const char *path)
 /* Parse off-queue. The restore path keeps missing tracks; external imports
  * validate entries before committing and never destroy a working queue on failure. */
 static void free_rows(pl_item *v,int n){for(int i=0;i<n;i++)free(v[i].path);free(v);}
-static int parse_list(const char *path,int strict,pl_item **out,int *capacity){
-    FILE *f=fopen(path,"r");if(!f)return 0;
+static int parse_list(const char *path,int strict,pl_item **out,int *capacity,int async){
+    int fd=open(path,O_RDONLY|O_NONBLOCK);if(fd<0)return 0;
+    struct stat input;
+    if(fstat(fd,&input)||!S_ISREG(input.st_mode)){close(fd);return 0;}
+    FILE *f=fdopen(fd,"r");if(!f){close(fd);return 0;}
     char line[2048],item[2048],base[2048],next_title[160]="";
     if(snprintf(base,sizeof base,"%s",path)>=(int)sizeof base){fclose(f);return 0;}
     char *sl=strrchr(base,'/');if(sl)*sl=0;else strcpy(base,".");
     int pls=playlist_is_pls(path),n=0,first=1,failed=0;
     while(n<10000&&fgets(line,sizeof line,f)){
+        if(async&&__atomic_load_n(&import_cancel,__ATOMIC_RELAXED)){failed=1;break;}
         strip_playlist_bom(line,&first);
         if(!strchr(line,'\n')&&!feof(f)){int c;while((c=fgetc(f))!='\n'&&c!=EOF){}next_title[0]=0;continue;}
         line[strcspn(line,"\r\n")]=0;
@@ -406,8 +419,7 @@ static int parse_list(const char *path,int strict,pl_item **out,int *capacity){
     if(ferror(f))failed=1;
     fclose(f);if(failed){free_rows(*out,n);*out=NULL;*capacity=0;return 0;}return n;
 }
-static int load_list(const char *path,int strict,int replace){
-    pl_item *v=NULL;int vc=0,n=parse_list(path,strict,&v,&vc);
+static int commit_list(pl_item *v,int vc,int n,int replace){
     if(!n){free(v);return 0;}
     int parsed=n;
     pthread_mutex_lock(&mtx);
@@ -425,6 +437,38 @@ static int load_list(const char *path,int strict,int replace){
     }
     return n;
 }
+static int load_list(const char *path,int strict,int replace){
+    pl_item *v=NULL;int vc=0,n=parse_list(path,strict,&v,&vc,0);
+    return commit_list(v,vc,n,replace);
+}
+static void *import_worker(void *arg){
+    (void)arg;
+    pl_item *v=NULL;int cap=0,n=parse_list(import_path,1,&v,&cap,1);
+    pthread_mutex_lock(&mtx);import_rows=v;import_cap=cap;import_n=n;import_done=1;pthread_mutex_unlock(&mtx);
+    return NULL;
+}
+int pl_import_begin(const char *path,int replace){
+    if(import_active||strlen(path)>=sizeof import_path)return 0;
+    strcpy(import_path,path);import_replace=replace;import_revision=pl_structure_revision();
+    import_done=0;__atomic_store_n(&import_cancel,0,__ATOMIC_RELAXED);
+    if(pthread_create(&import_thread,NULL,import_worker,NULL))return 0;
+    import_active=1;return 1;
+}
+/* Called only on UI thread. Parse worker never changes the live queue. */
+int pl_import_poll(int *result,int *replace){
+    if(!import_active)return 0;
+    pthread_mutex_lock(&mtx);int done=import_done;pthread_mutex_unlock(&mtx);
+    if(!done)return 0;
+    pthread_join(import_thread,NULL);import_active=0;*replace=import_replace;
+    if(import_revision!=pl_structure_revision()){free_rows(import_rows,import_n);*result=-1;}
+    else *result=commit_list(import_rows,import_cap,import_n,import_replace);
+    import_rows=NULL;import_n=import_cap=0;return 1;
+}
+static void import_shutdown(void){
+    if(!import_active)return;
+    __atomic_store_n(&import_cancel,1,__ATOMIC_RELAXED);pthread_join(import_thread,NULL);
+    free_rows(import_rows,import_n);import_rows=NULL;import_active=0;import_n=import_cap=0;
+}
 int pl_load_m3u(const char *path){return load_list(path,0,0);}
 int pl_import_m3u(const char *path,int replace){return load_list(path,1,replace);}
-int pl_m3u_has_tracks(const char *path){pl_item *v=NULL;int cap=0,n=parse_list(path,1,&v,&cap);free_rows(v,n);return n>0;}
+int pl_m3u_has_tracks(const char *path){pl_item *v=NULL;int cap=0,n=parse_list(path,1,&v,&cap,0);free_rows(v,n);return n>0;}

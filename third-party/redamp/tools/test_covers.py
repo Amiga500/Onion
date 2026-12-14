@@ -134,6 +134,25 @@ with tempfile.TemporaryDirectory() as tmp:
     subprocess.run(args,cwd=BASE,env=env,check=True,capture_output=True,timeout=15)
     assert len(state.hits)==2 and bad.read_bytes()==JPEG
     print('PASS invalid app-owned cached art replaced')
+# Valid local art is decoded once, then reused across cover-worker launches.
+with tempfile.TemporaryDirectory() as tmp:
+    base=pathlib.Path(tmp); music=base/'Music'; music.mkdir();data=base/'data';data.mkdir()
+    track=music/'sample.mp3';track.write_bytes(b'audio');art=music/'cover.jpg';art.write_bytes(JPEG)
+    env=dict(os.environ,MA_DATA=str(data),REDAMP_MB_URL=addr+'/ws/2/release-group',
+             REDAMP_CAA_URL=addr+'/release-group')
+    args=[str(EXE),str(track),'Sample Artist','Sample Album','0']
+    state.hits=[]
+    first=subprocess.run(args,env=env,check=True,capture_output=True,text=True,timeout=10)
+    assert 'artwork validation: 0 cached, 1 reads' in first.stderr,first.stderr
+    cache=data/'art-validation-v1.bin';before=cache.stat().st_mtime_ns
+    second=subprocess.run(args,env=env,check=True,capture_output=True,text=True,timeout=10)
+    assert 'artwork validation: 1 cached, 0 reads' in second.stderr,second.stderr
+    assert cache.stat().st_mtime_ns==before and not state.hits
+    art.write_bytes(b'invalid image content')
+    state.scenario='good'
+    third=subprocess.run(args,env=env,check=True,capture_output=True,text=True,timeout=15)
+    assert 'saved=1' in third.stdout and len(state.hits)==2 and art.read_bytes()==b'invalid image content'
+    print('PASS persisted artwork validation and changed-file invalidation')
 # Full app test where assets are available: the worker must survive switching views with R2 and the
 # previously missing player artwork must appear without restarting RedAmp.
 app=pathlib.Path(os.environ.get('REDAMP_APP_DIR',BASE.parent/'App/RedAmp'))

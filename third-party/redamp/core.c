@@ -62,7 +62,7 @@ static int owned_temp_name(const char *name,int playlists)
         if(!((*p>='0'&&*p<='9')||(*p>='a'&&*p<='z')||(*p>='A'&&*p<='Z')))return 0;
     size_t base=n-11;
     if(playlists)return base>4&&name[0]!='.'&&!memcmp(name+base-4,".m3u",4);
-    static const char *const files[]={"settings.ini","playlist.m3u","favorites.m3u","libpadsp_onion.so","library-cache-v6.bin","library-cache-v7.bin"};
+    static const char *const files[]={"settings.ini","playlist.m3u","favorites.m3u","libpadsp_onion.so","library-cache-v6.bin","library-cache-v7.bin","library-cache-v7.bin.partial","art-validation-v1.bin"};
     for(unsigned i=0;i<sizeof files/sizeof files[0];i++)
         if(base==strlen(files[i])&&!memcmp(name,files[i],base))return 1;
     return 0;
@@ -97,6 +97,7 @@ void settings_load(void)
     S.insecure_https = 0;
     S.play_standby = 1;
     S.performance_cpu = S.audio_diagnostics = S.battery_cpu = S.auto_screen_off = 0;
+    S.scrobble_logging=0;
     S.ram_cache=1;S.auto_update_library=1;S.track_pause_ms=0;core_gap_cancel();
     saved_valid=0;
     clean_stale_data();
@@ -125,6 +126,7 @@ void settings_load(void)
         else if (!strcmp(k, "eq_preset")) snprintf(S.eq_preset, sizeof S.eq_preset, "%s", v);
         else if (!strcmp(k, "shuffle")) S.shuffle = atoi(v);
         else if (!strcmp(k, "repeat")) S.repeat = atoi(v);
+        else if (!strcmp(k, "scrobble_logging")) S.scrobble_logging = !strcmp(v,"1");
         else if (!strcmp(k, "track_pause_ms")) {S.track_pause_ms=parse_track_pause(v,0);have_pause_ms=1;}
         else if (!strcmp(k, "track_pause")&&!have_pause_ms) S.track_pause_ms=parse_track_pause(v,1);
         else if (!strcmp(k, "vis_mode")) S.vis_mode = atoi(v);
@@ -223,6 +225,7 @@ void settings_save(void)
     if (fprintf(f, "\neq_preset=%s\nshuffle=%d\nrepeat=%d\ntrack_pause_ms=%d\nvis_mode=%d\nvis_preset=%d\nremaining=%d\nskin_smooth=%d\nlist_text_size=%d\ninsecure_https=%d\nplay_standby=%d\nperformance_cpu=%d\nbattery_cpu=%d\nram_cache=%d\nauto_update_library=%d\nauto_screen_off=%d\naudio_diagnostics=%d\ncover_fetch=%d\ncover_save_to_folder=%d\ncover_player=%d\ncover_library=%d\nplaylist_expanded=%d\ndestination=%d\nclassic_player=%d\nlast_view=%d\nskin=%s\nlast_dir=%s\ncur_index=%d\ncur_pos_ms=%d\ngame_music=%d\ngame_mix_volume=%d\ngame_hotkeys=%d\nresume_playing=%d\n",
                 S.eq_preset, S.shuffle, S.repeat, S.track_pause_ms, S.vis_mode, S.vis_preset, S.remaining, S.skin_smooth, S.list_size, S.insecure_https, S.play_standby, S.performance_cpu, S.battery_cpu, S.ram_cache, S.auto_update_library, S.auto_screen_off, S.audio_diagnostics, S.cover_fetch, S.cover_save_to_folder,
                 S.cover_player, S.cover_library, S.playlist_expanded, S.destination, S.classic_player, S.last_view, S.skin, S.last_dir, S.cur_index, S.cur_pos_ms, S.game_music, S.game_mix_volume, S.game_hotkeys, S.resume_playing) < 0) ok = 0;
+    if(fprintf(f,"scrobble_logging=%d\n",S.scrobble_logging)<0)ok=0;
     if (ferror(f) || fflush(f) != 0 || fsync(fd) != 0) ok = 0;
     if (fclose(f) != 0) ok = 0;
     if (ok && rename(tmp, p) == 0) {saved_settings=S;saved_valid=1;saved_writes++;return;}

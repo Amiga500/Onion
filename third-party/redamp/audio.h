@@ -1,5 +1,9 @@
 #ifndef AUDIO_H
 #define AUDIO_H
+#include <time.h>
+/* Callback must only enqueue work; invoked under audio lock. NULL disables. */
+typedef void (*audio_scrobble_cb)(const char *, int, time_t);
+void audio_set_scrobble(audio_scrobble_cb cb);
 
 enum { A_STOPPED, A_PLAYING, A_PAUSED };
 

@@ -53,6 +53,14 @@ int main(int argc,char **argv) {
     CHECK(!strcmp(pl_path(0),local)&&!strcmp(pl_path(1),local));
     CHECK(path_equal("/music/./album/../track.mp3","/music/track.mp3"));
     CHECK(!path_equal("https://example.invalid/a/../b","https://example.invalid/b"));
+    int result=0,replace=0;
+    CHECK(pl_import_begin(list,1));CHECK(!pl_import_begin(list,1));
+    CHECK(pl_add(local)); /* changes structural revision before commit */
+    for(int i=0;i<1000&&!pl_import_poll(&result,&replace);i++)usleep(1000);
+    CHECK(result==-1&&replace&&pl_count()==4);
+    CHECK(pl_import_begin(list,1));result=0;
+    for(int i=0;i<1000&&!pl_import_poll(&result,&replace);i++)usleep(1000);
+    CHECK(result==3&&replace&&pl_count()==3);
     pl_clear();unlink(list);unlink(saved);unlink(local);rmdir(sub);rmdir(dir);
     pl_quit();
     puts("M3U / PLS radio playlists: PASS");

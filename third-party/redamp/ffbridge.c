@@ -181,6 +181,10 @@ static bridge *bridge_new(const char *path,int live,const atomic_int *cancel,
     }
     b->stream=av_find_best_stream(b->fmt,AVMEDIA_TYPE_AUDIO,-1,-1,NULL,0);
     if(b->stream<0) {set_err(err,errlen,"No supported audio stream");goto fail;}
+    /* HLS demuxer stops reading a variant when all its streams are discarded.
+     * Keep only the selected audio stream; do not fetch parallel renditions. */
+    for(unsigned i=0;i<b->fmt->nb_streams;i++)
+        if(i!=(unsigned)b->stream)b->fmt->streams[i]->discard=AVDISCARD_ALL;
     AVCodecParameters *param=b->fmt->streams[b->stream]->codecpar;
     /* Never turn FFmpeg into an arbitrary codec engine via untrusted HLS. */
     if(param->codec_id!=AV_CODEC_ID_AAC && param->codec_id!=AV_CODEC_ID_AAC_LATM &&

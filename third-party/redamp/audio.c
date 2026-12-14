@@ -91,6 +91,16 @@ static char st_title[160];
 static long long st_len_ms;
 static int finished_flag, error_flag;
 static int st_seeking, seeking_ms;
+static audio_scrobble_cb scrobble_cb;
+static char scrobble_path[2048];
+static unsigned long long scrobble_frames;
+static time_t scrobble_started;
+static int scrobble_sent;
+void audio_set_scrobble(audio_scrobble_cb cb){
+    pthread_mutex_lock(&mtx);
+    scrobble_cb=cb;scrobble_path[0]=0;scrobble_frames=0;scrobble_sent=0;
+    pthread_mutex_unlock(&mtx);
+}
 static char st_error[192];
 
 // position: base_ms + frames written since base
@@ -389,6 +399,18 @@ static void deliver(const float *f,int n,unsigned gen)
             clipped+=clip;
             if(st_loading){st_loading=0;notify_ui();}
             if(queued>=0)out_latency=queued/4<WAVE_N/2?queued/4:WAVE_N/2;
+            /* Count submitted PCM, not playback position: seeks and paused
+             * time cannot inflate the total. Deduct estimated device tail. */
+            if(scrobble_cb&&scrobble_path[0]&&!scrobble_sent&&st_len_ms>30000){
+                if(!scrobble_frames)scrobble_started=time(NULL);
+                scrobble_frames+=(unsigned)n;
+                unsigned long long need=(unsigned long long)st_len_ms*OUT_RATE/2000;
+                if(need>240ULL*OUT_RATE)need=240ULL*OUT_RATE;
+                if(scrobble_frames>=need+(unsigned)(out_latency>0?out_latency:0)){
+                    scrobble_sent=1;
+                    scrobble_cb(scrobble_path,(int)((st_len_ms+999)/1000),scrobble_started);
+                }
+            }
         }else{
             write_errors++;
             snprintf(st_error,sizeof st_error,"Audio output write failed");
@@ -818,6 +840,9 @@ static void play_file(const char *path, int start_ms, int paused,int transition)
     queue_clear_locked();
     free(cmd_path);
     cmd_path = strdup(path);
+    scrobble_path[0]=0;scrobble_frames=0;scrobble_started=0;scrobble_sent=0;
+    if(scrobble_cb&&!radio_is_url(path)&&strlen(path)<sizeof scrobble_path)
+        strcpy(scrobble_path,path);
     cmd_open = 1;
     cmd_start_ms = start_ms;
     cmd_transition = transition;

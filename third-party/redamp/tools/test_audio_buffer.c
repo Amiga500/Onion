@@ -11,7 +11,11 @@
 #include <string.h>
 #include <unistd.h>
 struct decoder { int pos,len,rate,reads,stall,seek_stall; float sign; };
-static atomic_int entered,release_read,open_count;
+static atomic_int entered,release_read,open_count,scrobbles;
+static void count_scrobble(const char *p,int duration,time_t started){
+    assert(((!strcmp(p,"scrobble")&&duration==40)||(!strcmp(p,"scrobble-long")&&duration==600))&&started>0);
+    atomic_fetch_add(&scrobbles,1);
+}
 int radio_is_url(const char *p){return p&&!strncmp(p,"http://",7);}
 void dec_prefetch_request(const char *p,int r,int (*g)(void)){(void)p;(void)r;(void)g;}
 void dec_prefetch_shutdown(void){}
@@ -27,7 +31,7 @@ decoder *dec_open(const char *path,dec_info *info)
 {
     decoder *d=calloc(1,sizeof *d);assert(d);
     d->rate=strstr(path,"high")?384000:48000;
-    d->len=strstr(path,"long")?96000:48000+123;
+    d->len=strstr(path,"scrobble-long")?600*48000:strstr(path,"scrobble")?40*48000:strstr(path,"long")?96000:48000+123;
     d->sign=strstr(path,"negative")?-.25f:strstr(path,"clip")?1.5f:.25f;
     atomic_fetch_add(&open_count,1);
     d->seek_stall=strstr(path,"slowseek")!=NULL;
@@ -73,9 +77,21 @@ int main(int argc,char **argv)
     assert(argc==2);char path[]="/tmp/redamp-pcm-XXXXXX";int fd=mkstemp(path);assert(fd>=0);close(fd);
     setenv("MA_WAV_OUT",path,1);setenv("MA_AUDIO_DIAG","1",1);
     if(!strcmp(argv[1],"drain")||!strcmp(argv[1],"high")||!strcmp(argv[1],"clip"))setenv("MA_FAST","1",1);else unsetenv("MA_FAST");
+    if(!strcmp(argv[1],"scrobble")){unsetenv("MA_WAV_OUT");setenv("MA_FAST","1",1);setenv("MA_NO_DSP","1",1);}
     audio_init();audio_set_volume(100);
     static int16_t samples[100000*2];
-    if(!strcmp(argv[1],"drain")){
+    if(!strcmp(argv[1],"scrobble")){
+        audio_set_scrobble(count_scrobble);
+        audio_play_file("finite",0,0);finish();assert(!atomic_load(&scrobbles));
+        audio_play_file("scrobble",39000,1);usleep(30000);
+        assert(!atomic_load(&scrobbles));audio_set_paused(0);finish();assert(!atomic_load(&scrobbles));
+        audio_play_file("scrobble",0,0);finish();assert(atomic_load(&scrobbles)==1);
+        audio_play_transition("scrobble",0,0);finish();assert(atomic_load(&scrobbles)==2);
+        /* Only 250 seconds delivered from a 600-second track: four-minute cap. */
+        audio_play_file("scrobble-long",350000,0);finish();assert(atomic_load(&scrobbles)==3);
+        audio_set_scrobble(NULL);audio_play_file("scrobble",0,0);finish();assert(atomic_load(&scrobbles)==3);
+        audio_quit();
+    }else if(!strcmp(argv[1],"drain")){
         audio_play_file("finite",0,0);finish();assert(audio_pos_ms()==1002);audio_quit();
         int n=read_wav(path,samples,100000);assert(n==48123);
         for(int i=0;i<n*2;i++)assert(samples[i]==8192);

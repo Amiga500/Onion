@@ -35,6 +35,7 @@
 #include "bgm_shm.h"
 #include "stayawake.h"
 #include "cpu_policy.h"
+#include "scrobble.h"
 
 #define SCREEN_W 640
 #define SCREEN_H 480
@@ -317,11 +318,20 @@ static void play_index(int i, int start_ms, int paused)
     }
 }
 
-/* Update the visible countdown in quarter-second steps, without adding
- * screen-off wakeups. All selectable durations are exact multiples of 250 ms. */
-static int gap_remaining_ms(void){
-    int left=core_gap_due()>now_t?(int)ceil((core_gap_due()-now_t)*4)*250:0;
-    return left>S.track_pause_ms?S.track_pause_ms:left;
+/* Display state only: 0 = no gap, -1 = static message, positive = whole
+ * seconds remaining (rounded up). The actual transition deadline is unchanged. */
+static int gap_display_seconds(void){
+    double due=core_gap_due();
+    if(!due)return 0;
+    if(S.track_pause_ms<1000)return -1;
+    int left=(int)ceil(due-now_t);
+    int maximum=(S.track_pause_ms+999)/1000;
+    return left<1?1:left>maximum?maximum:left;
+}
+static void format_gap_status(char *out,size_t n,int compact){
+    int seconds=gap_display_seconds();
+    if(seconds>0)snprintf(out,n,compact?"Next in %ds":"Next track in %d sec",seconds);
+    else snprintf(out,n,"Next track...");
 }
 static void format_pause_time(char *out,size_t n,int ms){
     static const char *const fraction[]={"",".25",".5",".75"};
@@ -795,7 +805,7 @@ static void pill(int right_x, int cy, const char *val, int on)
 
 // ---------------------------------------------------------------- options
 enum { OPT_SCREEN, OPT_GAMEMUSIC, OPT_GAMEVOL, OPT_SHUFFLE, OPT_REPEAT, OPT_SLEEP,
-       OPT_VOLUME, OPT_BALANCE, OPT_DISPLAY, OPT_STANDBY, OPT_INSECURE, OPT_CLEAR, OPT_QUIT, OPT_EQ, OPT_CPU, OPT_DIAG, OPT_CACHE, OPT_AUTOOFF, OPT_AUTO_LIBRARY, OPT_TRACK_PAUSE, OPT_N };
+       OPT_VOLUME, OPT_BALANCE, OPT_DISPLAY, OPT_STANDBY, OPT_INSECURE, OPT_CLEAR, OPT_QUIT, OPT_EQ, OPT_CPU, OPT_DIAG, OPT_CACHE, OPT_AUTOOFF, OPT_AUTO_LIBRARY, OPT_TRACK_PAUSE, OPT_SCROBBLE, OPT_N };
 enum { D_SKIN, D_SMOOTH, D_VIS, D_TIME, D_LIST, D_FETCH, D_FOLDER, D_PLAYER, D_LIBRARY, D_APPEARANCE, D_N };
 static int display_sel, library_menu_sel;
 static int opt_sel;
@@ -838,6 +848,7 @@ static void opt_value(int i, char *out, int n, int *on)
         if(S.track_pause_ms){char t[16];format_pause_time(t,sizeof t,S.track_pause_ms);snprintf(out,n,"%s sec",t);}else snprintf(out,n,"Off");
         *on=S.track_pause_ms!=0;break;
     case OPT_AUTO_LIBRARY: snprintf(out,n,"%s",S.auto_update_library?"On":"Off"); *on=S.auto_update_library;break;
+    case OPT_SCROBBLE: snprintf(out,n,"%s",S.scrobble_logging?"On":"Off"); *on=S.scrobble_logging; break;
     case OPT_DIAG: snprintf(out,n,"%s",S.audio_diagnostics?"On":"Off"); *on=S.audio_diagnostics; break;
     case OPT_STANDBY: snprintf(out,n,"%s",S.play_standby?"On":"Off"); *on=S.play_standby; break;
     case OPT_INSECURE: snprintf(out,n,"%s",S.insecure_https?"On":"Off"); *on=S.insecure_https; break;
@@ -848,7 +859,7 @@ static void opt_value(int i, char *out, int n, int *on)
 static void draw_options(void)
 {
     static const char *labels[OPT_N] = { "Turn screen off", "Music in games", "Game music level", "Shuffle", "Repeat", "Sleep timer", "Volume", "Balance",
-                                         "Display...", "Play during standby", "Allow insecure HTTPS", "Clear play queue", "Quit RedAmp", "Equalizer", "Playback CPU policy", "Audio diagnostics", "RAM track cache", "Auto screen off", "Auto update library", "Pause between tracks" };
+                                         "Display...", "Play during standby", "Allow insecure HTTPS", "Clear play queue", "Quit RedAmp", "Equalizer", "Playback CPU policy", "Audio diagnostics", "RAM track cache", "Auto screen off", "Auto update library", "Pause between tracks", "Scrobble logging" };
     const int x = 85, y = 14, w = 470, h = 420, rh = 26;
     card(x, y, w, h, "OPTIONS");
     for (int i = 0; i < OPT_N; i++) {
@@ -963,6 +974,10 @@ static void option_change(int dir, int activate)
         if(!activate)break;
         S.auto_update_library=!S.auto_update_library;settings_save();
         show_toast("%s","Applies at next startup");break;
+    case OPT_SCROBBLE:
+        S.scrobble_logging=!S.scrobble_logging;
+        if(S.scrobble_logging&&!scrobble_start(data_dir)){S.scrobble_logging=0;show_toast("%s","Cannot start scrobble logger");}
+        audio_set_scrobble(S.scrobble_logging?scrobble_submit:NULL);settings_save();break;
     case OPT_DIAG:
         if(!activate)break;
         S.audio_diagnostics=!S.audio_diagnostics;
@@ -1333,7 +1348,8 @@ static void browser_activate(int action)   // 0 = A, 1 = X (add), 2 = Y (play fo
     if (e->radio) path_join(p,sizeof p,app_dir,"stations.m3u");
     else path_join(p, sizeof p, cwd, e->name);
     if (action == 1) {
-        int n = e->m3u ? pl_import_m3u(p,0) : e->dir ? pl_add_dir(p, 1) : pl_add(p);
+        if(e->m3u){show_toast("%s",pl_import_begin(p,0)?"Checking playlist...":"Playlist import busy");return;}
+        int n = e->dir ? pl_add_dir(p, 1) : pl_add(p);
         playlist_dirty = 1;
         char b[64];
         snprintf(b, sizeof b, "Added %d track%s", n, n == 1 ? "" : "s");
@@ -1342,9 +1358,7 @@ static void browser_activate(int action)   // 0 = A, 1 = X (add), 2 = Y (play fo
     }
     if (e->dir && !e->radio) { browse(p, NULL); return; }
     if (e->m3u) {
-        int n = pl_import_m3u(p,1);
-        if (n) {core_gap_cancel();audio_stop();play_after_load(0, "Playing list", n);}
-        else show_toast("%s", "No usable tracks; queue unchanged");
+        show_toast("%s",pl_import_begin(p,1)?"Checking playlist...":"Playlist import busy");
         return;
     }
     // A plays this file without replacing the queue; Y plays the folder.
@@ -1415,7 +1429,7 @@ static void draw_library_playback_strip(void)
             if (ms <= 0) ms = it.dur_ms;
             if (ms > 0) fmt_time(length, sizeof length, ms);
             else snprintf(length, sizeof length, "--:--");
-            if(core_gap_due()){char t[16];format_pause_time(t,sizeof t,gap_remaining_ms());snprintf(timing,sizeof timing,"Next in %ss",t);}
+            if(core_gap_due())format_gap_status(timing,sizeof timing,1);
             else snprintf(timing, sizeof timing, "%s / %s", pos, length);
             int time_w = font_width(LM->aux, timing);
             int max_title = SCREEN_W - time_w - 94;
@@ -2604,7 +2618,7 @@ static ui_snapshot snapshot(int *scrolling, double *clock_wait)
     ui_snapshot v;memset(&v,0,sizeof v);
     v.screen=screen;
     if(screen==SCR_HELP){*clock_wait=1.0;return v;}
-    v.track=current;v.state=audio_state();v.buffering=audio_buffering();v.gap=gap_remaining_ms();
+    v.track=current;v.state=audio_state();v.buffering=audio_buffering();v.gap=gap_display_seconds();
     int pos=audio_pos_ms(),len=audio_len_ms();
     if(len<=0&&current>=0){pl_item it;if(pl_get(current,&it))len=it.dur_ms;}
     int strip=(screen==SCR_NOW||(!main_visible()&&screen!=SCR_VIS))||
@@ -2809,6 +2823,7 @@ int main(int argc, char **argv)
     cpu_policy_log();
     dec_set_ram_cache(S.ram_cache);
     has_dsp = audio_init();
+    if(S.scrobble_logging&&scrobble_start(data_dir))audio_set_scrobble(scrobble_submit);
     apply_audio_settings();
     pl_init();
     path_join(collection_dir,sizeof collection_dir,data_dir,"playlists");mkdir(collection_dir,0755);
@@ -3048,6 +3063,14 @@ int main(int argc, char **argv)
                                      (screen == SCR_PLAYLIST || screen == SCR_LIBRARY || screen==SCR_BROWSER || screen==SCR_NOW) ? 0.16 :
                                      (mapped==K_PAGEUP||mapped==K_PAGEDOWN)?0.16:
                                      ((held_key==K_UP||held_key==K_DOWN)&&page_key(held_key,1)!=held_key&&now_t-repeat_started>1.2)?0.035:0.07);
+        }
+        int imported,replace_import;
+        if(pl_import_poll(&imported,&replace_import)){
+            ui_wake=1;
+            if(imported<0)show_toast("%s","Queue changed; import cancelled");
+            else if(!imported)show_toast("%s","No usable tracks; queue unchanged");
+            else if(replace_import){core_gap_cancel();audio_stop();play_after_load(0,"Playing list",imported);}
+            else {playlist_dirty=1;if(S.shuffle)build_shuffle();char msg[64];snprintf(msg,sizeof msg,"Added %d tracks",imported);show_toast("%s",msg);}
         }
         audio_drain_events();
         if (audio_take_finished()) {
@@ -3298,6 +3321,7 @@ int main(int argc, char **argv)
                   && !dec_ffmpeg_source(pl_path(current));
     save_all();
     audio_quit();
+    scrobble_shutdown();
     if(profile){dec_cache_log();fprintf(stderr,"[profile] settings_writes=%lu audio_pressure=%llu\n",settings_write_count(),audio_pressure_count());}
     covers_shutdown();
     netclock_shutdown();
