@@ -284,6 +284,16 @@ static inline int search_find(const char *query, bool (*has)(int needs),
     return n;
 }
 
+// Something to look for: a query of spaces only, or empty (START on an
+// empty keyboard), is a search cancelled
+static inline bool search_hasWords(const char *query)
+{
+    for (const char *q = query; q && *q; q++)
+        if (*q != ' ')
+            return true;
+    return false;
+}
+
 // The page a row is on: the last part of its path
 static inline const char *search_pageName(const SearchRow *row)
 {

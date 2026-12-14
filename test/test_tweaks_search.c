@@ -154,6 +154,16 @@ TEST(every_label_still_in_the_sources)
     }
 }
 
+/* Nothing typed, or only spaces: no search (the page of nothing found
+ * is not made for it) */
+TEST(an_empty_query_is_no_search)
+{
+    ASSERT_FALSE(search_hasWords(""));
+    ASSERT_FALSE(search_hasWords("   "));
+    ASSERT_FALSE(search_hasWords(NULL));
+    ASSERT_TRUE(search_hasWords(" a "));
+}
+
 int main(void)
 {
     printf("\n=== settings_search.h Unit Tests ===\n\n");
@@ -167,6 +177,7 @@ int main(void)
     RUN_TEST(the_keyboard_answer);
     RUN_TEST(words_quoted_for_sh);
     RUN_TEST(every_label_still_in_the_sources);
+    RUN_TEST(an_empty_query_is_no_search);
     TEST_REPORT();
     return test_failures;
 }

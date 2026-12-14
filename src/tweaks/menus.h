@@ -1582,7 +1582,7 @@ void menu_search(void *_)
     char query[STR_MAX];
     if (search_replaying)
         snprintf(query, sizeof(query), "%s", search_last);
-    else if (!search_askKeyboard(query, sizeof(query)))
+    else if (!search_askKeyboard(query, sizeof(query)) || !search_hasWords(query))
         return;
     snprintf(search_last, sizeof(search_last), "%s", query);
     int found[SEARCH_MAX_RESULTS];
@@ -1590,7 +1590,9 @@ void menu_search(void *_)
     list_free(&_menu_search);
     _menu_search = list_createWithTitle(n > 0 ? n : 1, LIST_SMALL, "Search");
     if (n == 0) {
-        ListItem none = {.disabled = 1};
+        // Not greyed out: a list whose only row is moved the cursor past
+        // its end on DOWN (Fable review). With no action A does nothing.
+        ListItem none = {0};
         snprintf(none.label, sizeof(none.label), "Nothing found for \"%.200s\"", query);
         list_addItem(&_menu_search, none);
     }
