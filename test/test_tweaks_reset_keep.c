@@ -73,7 +73,7 @@ TEST(settings_go_the_rest_stays)
         "config/ota_channel", "config/.otaTesters", "config/system/0123456789ab.json",
         "config/active_theme", "config/active_icon_pack", "config/theme-applied-0123456789ab",
         "config/.systemSkin", "config/system_cores/FC", "config/audiotune.ini",
-        "config/easterLevel", NULL};
+        "config/easterLevel", "config/easterMusicOff", NULL};
     static const char *const gone[] = {
         "config/.logging", "config/smb.conf", "config/display", "config/battery/levels",
         "config/.gameInfoAutoScroll", "config/game-menu.json", "config/console-view.json",
