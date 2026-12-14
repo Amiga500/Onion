@@ -434,6 +434,21 @@ static inline SDL_Surface *ui_tinted(SDL_Surface *icon, SDL_Color c)
     return out ? out : icon;
 }
 
+// Every tinted copy forgotten. The cache knows an icon by its address:
+// once the icons are freed and loaded again (Tweaks makes its lists again
+// after a reset or a page switch), an icon at a freed one's address of
+// the same size got that one's copy, another picture (Fable review).
+static inline void ui_tintedForget(void)
+{
+    for (int i = 0; i < UI_TINT_CACHE; i++) {
+        if (_ui_tint[i].tinted)
+            SDL_FreeSurface(_ui_tint[i].tinted);
+        _ui_tint[i].src = NULL;
+        _ui_tint[i].tinted = NULL;
+    }
+    _ui_tint_next = 0;
+}
+
 static inline Uint32 ui_map(SDL_Surface *screen, SDL_Color c)
 {
     return SDL_MapRGB(screen->format, c.r, c.g, c.b);

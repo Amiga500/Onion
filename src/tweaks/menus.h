@@ -1576,6 +1576,7 @@ void menu_switchRoot(void)
     // into the freed one (tweaks_followKeymon, Fable review)
     _tweaks_volume_item = NULL;
     menu_free_all();
+    ui_tintedForget(); // the icons were freed with the lists
     menu_root();
     all_changed = true;
 }
@@ -1592,6 +1593,7 @@ void menu_resetAll(void)
     // into the freed one (tweaks_followKeymon, Fable review)
     _tweaks_volume_item = NULL;
     menu_free_all();
+    ui_tintedForget(); // the icons were freed with the lists
     menu_root();
     for (int i = 0; i <= current_level; i++) {
         menu_stack[i]->active_pos = current_state[i][0];
