@@ -361,7 +361,7 @@ void menu_gameListsLayout(void *_)
 {
     (void)_;
     if (!_menu_game_lists_layout._created) {
-        _menu_game_lists_layout = list_createWithTitle(5, LIST_SMALL, "Game lists: layout");
+        _menu_game_lists_layout = list_createWithTitle(5, LIST_SMALL, "Layout");
         list_addItemWithInfoNote(
             &_menu_game_lists_layout,
             (ListItem){
@@ -428,7 +428,7 @@ void menu_gameListsScrolling(void *_)
 {
     (void)_;
     if (!_menu_game_lists_scrolling._created) {
-        _menu_game_lists_scrolling = list_createWithTitle(3, LIST_SMALL, "Game lists: scrolling");
+        _menu_game_lists_scrolling = list_createWithTitle(3, LIST_SMALL, "Scrolling");
         list_addItemWithInfoNote(
             &_menu_game_lists_scrolling,
             (ListItem){
@@ -581,7 +581,7 @@ void menu_coverLook(void *_)
     (void)_;
     coverlook_reload();
     if (!_menu_cover_look._created) {
-        _menu_cover_look = list_createWithTitle(8, LIST_SMALL, "Game lists: cover look");
+        _menu_cover_look = list_createWithTitle(8, LIST_SMALL, "Cover look");
         coverlook_add(PREVIEWLOOK_STYLE, "Preview style",
                       "Classic: covers as always. Rounded:\n"
                       "rounded corners and a see-through\n"
@@ -631,7 +631,7 @@ void menu_gameListsPreviews(void *_)
 {
     (void)_;
     if (!_menu_game_lists_previews._created) {
-        _menu_game_lists_previews = list_createWithTitle(6, LIST_SMALL, "Game lists: previews");
+        _menu_game_lists_previews = list_createWithTitle(6, LIST_SMALL, "Previews");
         list_addItemWithInfoNote(
             &_menu_game_lists_previews,
             (ListItem){
