@@ -1669,13 +1669,18 @@ void menu_searchOpen(void)
         list_scroll(parent);
         open(NULL);
     }
-    // On the row itself, also a greyed-out one (list_scrollTo moved past
-    // it to the next)
+    // On the row itself. A greyed-out one is not stood on: LEFT, RIGHT, A
+    // and Y do not look at greyed out, the cursor never stops there, and
+    // it changed it (Fable review); list_scrollTo goes to the next row.
     List *list = menu_stack[menu_level];
     for (int i = 0; i < list->item_count; i++)
         if (strcmp(list->items[i].label, row->label) == 0) {
-            list->active_pos = i;
-            list_scroll(list);
+            if (list->items[i].disabled)
+                list_scrollTo(list, i);
+            else {
+                list->active_pos = i;
+                list_scroll(list);
+            }
             break;
         }
     all_changed = true;
