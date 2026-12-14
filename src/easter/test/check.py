@@ -177,6 +177,9 @@ for junk in ('', 'abc', '0', str(N + 1)):
     open(saved, 'w').write(junk)
     r = run('', '--reached', saved)
     check(f"a file reading {junk!r} is level 1", r['start'] == '1')
+open(saved, 'w').write('20\n')
+r = run('A' + sols[-1] + 'A', '--reached', saved, '--level', str(N))
+check("after the last level, the title is on the level reached", r['state'] == '0' and r['start'] == '20')
 r = run('A')
 check("a script without --reached keeps nothing", r['start'] == '1'
       and r['level'] == '1')

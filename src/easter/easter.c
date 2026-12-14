@@ -2481,6 +2481,7 @@ static void action(Game *game)
         break;
     case S_WIN:
         game->state = S_TITLE;
+        game->start_level = reached; /* not the level the run started at */
         break;
     }
 }
