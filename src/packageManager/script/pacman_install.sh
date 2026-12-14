@@ -54,6 +54,7 @@ preserved_label=""
 preserved_imgpath=""
 preserved_hide=""
 preserved_order=""
+preserved_flatlist=""
 
 if [ -f "$config" ]; then
     preserved_label=$(cat "$config" | get_json_value label)
@@ -61,6 +62,8 @@ if [ -f "$config" ]; then
     # A console hidden or moved in Manage consoles stays so after an update
     preserved_hide=$(get_json_number hide < "$config")
     preserved_order=$(get_json_number order < "$config")
+    # and one set to Flat in Manage consoles > ROM lists stays flat
+    preserved_flatlist=$(get_json_number flatlist < "$config")
 fi
 
 for FILE in ./"$package"/*; do
@@ -79,6 +82,9 @@ if [ -f "$config" ]; then
     fi
     if [ -n "$preserved_order" ]; then
         set_json_number order "$preserved_order" "$config"
+    fi
+    if [ -n "$preserved_flatlist" ]; then
+        set_json_number flatlist "$preserved_flatlist" "$config"
     fi
 fi
 

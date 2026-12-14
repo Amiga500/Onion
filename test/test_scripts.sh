@@ -4723,6 +4723,22 @@ check "the update reads them from the user's file" sh -c 'printf "%s\n" "$1" | g
 check "and puts them back after the copy" sh -c 'awk "/cp -rf \"\\\$FILE\"/{a=NR} /set_json_number hide \"\\\$preserved_hide\"/{b=NR} /set_json_number order \"\\\$preserved_order\"/{c=NR} END{exit !(a && b > a && c > a)}" "$1"' _ "$PACMAN"
 end
 
+begin pacman_install_keeps_flatlist
+# Manage consoles > ROM lists (Tweaks, Open MainUI 1.2.1) writes "flatlist"
+# in a console's config.json; an update reinstalls the package with cp -rf,
+# and a console set to Flat went back to folders after each OTA.
+PACMAN="$ROOT/src/packageManager/script/pacman_install.sh"
+eval "$(extract_fn "$PACMAN" get_json_number)"
+eval "$(extract_fn "$PACMAN" set_json_number)"
+printf '{\n  "label": "SNES",\n  "flatlist": 1\n}\n' > "$TMP/user.json"
+check "flatlist read" test "$(get_json_number flatlist < "$TMP/user.json")" = 1
+printf '{\n"label":"SNES",\n"rompath":"../../Roms/SFC"\n}\n' > "$TMP/config.json"
+set_json_number flatlist 1 "$TMP/config.json"
+check "put back into the package's file, the rest kept" sh -c 'jq -e ".flatlist == 1 and .rompath == \"../../Roms/SFC\" and .label == \"SNES\"" "$1" > /dev/null' _ "$TMP/config.json"
+check "the update reads it from the user's file" grep -q 'preserved_flatlist=$(get_json_number flatlist < "$config")' "$PACMAN"
+check "and puts it back after the copy" sh -c 'awk "/cp -rf \"\\\$FILE\"/{a=NR} /set_json_number flatlist \"\\\$preserved_flatlist\"/{b=NR} END{exit !(a && b > a)}" "$1"' _ "$PACMAN"
+end
+
 begin pacman_install_keeps_a_label_with_sed_characters
 # An update reinstalls each package, then puts the user's console name and
 # image folder back with sed: an "&" in the name became the text sed had
