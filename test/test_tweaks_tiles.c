@@ -51,6 +51,16 @@ TEST(a_position_out_of_range)
     ASSERT_EQ(tiles_move(0, 0, TILES_DOWN), 0);
 }
 
+/* The note on where the options went: once, and only for someone who had
+ * used Tweaks before (a first visit has the welcome instead) */
+TEST(the_intro_once_for_those_who_used_tweaks)
+{
+    ASSERT_TRUE(tiles_introDue(true, false));
+    ASSERT_FALSE(tiles_introDue(true, true));
+    ASSERT_FALSE(tiles_introDue(false, false));
+    ASSERT_FALSE(tiles_introDue(false, true));
+}
+
 int main(void)
 {
     printf("\n=== simple_mode.h Unit Tests ===\n\n");
@@ -59,6 +69,7 @@ int main(void)
     RUN_TEST(nothing_past_an_edge);
     RUN_TEST(a_shorter_last_row);
     RUN_TEST(a_position_out_of_range);
+    RUN_TEST(the_intro_once_for_those_who_used_tweaks);
     TEST_REPORT();
     return test_failures;
 }

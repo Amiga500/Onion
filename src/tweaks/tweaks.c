@@ -276,6 +276,9 @@ int main(int argc, char *argv[])
     SDLKey changed_key = SDLK_UNKNOWN;
 
     bool show_help_tooltip = !config_flag_get(".tweaksHelpCompleted");
+    bool show_tiles_intro = tiles_introDue(!show_help_tooltip, config_flag_get(TWEAKS_TILES_INTRO_FLAG));
+    if (!config_flag_get(TWEAKS_TILES_INTRO_FLAG))
+        config_flag_set(TWEAKS_TILES_INTRO_FLAG, true);
     theme_listCanScroll = true; // redrawn below while a row scrolls
     // Look and feel > Notes under the list
     theme_listSetNoteBox(!config_flag_get(".tweaksNoteBoxOff"));
@@ -403,6 +406,18 @@ int main(int argc, char *argv[])
 
         if (quit)
             break;
+
+        if (show_tiles_intro) {
+            show_tiles_intro = false;
+            __showInfoDialog("Tweaks is simpler now",
+                             "The options most people change\n"
+                             "are in the tiles.\n"
+                             " \n"
+                             "Every option is still there:\n"
+                             "press X, or open All settings.\n"
+                             " \n"
+                             "Press A to close");
+        }
 
         if (show_help_tooltip) {
             show_help_tooltip = false;

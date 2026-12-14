@@ -48,4 +48,14 @@ static inline int tiles_move(int pos, int count, int dir)
     }
 }
 
+// Once, for someone who used Tweaks before the tiles: a note on where
+// the options went (tweaks.c). Not with the welcome of a first visit,
+// which comes instead; config/.tweaksTilesIntro once shown.
+#define TWEAKS_TILES_INTRO_FLAG ".tweaksTilesIntro"
+
+static inline bool tiles_introDue(bool used_before, bool intro_shown)
+{
+    return used_before && !intro_shown;
+}
+
 #endif // TWEAKS_SIMPLE_MODE_H__
