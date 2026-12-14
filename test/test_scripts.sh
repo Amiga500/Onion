@@ -4761,6 +4761,23 @@ check "it uses sed -r, as the firmware's BusyBox 1.20.2 (no -E)" sh -c 'extract_
 unset -f set_json_value get_json_value
 end
 
+begin app_short_labels_for_the_apps_grid
+# Open MainUI 1.2.1's Apps grid shows "labelshort" under each icon (the
+# list keeps "label"): the two long RedOnion names get a short one. An
+# update keeps the user's "label" with sed: "labelshort" must stay.
+PKG="$ROOT/static/packages/App"
+check "Battery Monitor's short name" sh -c 'jq -e ".label == \"RedOnion Battery Monitor\" and .labelshort == \"Battery Monitor\"" "$1" > /dev/null' _ "$PKG/RedOnion Battery Monitor/App/BatteryMonitorUI/config.json"
+check "OTA Update's short name" sh -c 'jq -e ".label == \"RedOnion OTA Update\" and .labelshort == \"OTA Update\"" "$1" > /dev/null' _ "$PKG/RedOnion OTA update/App/OtaUpdate/config.json"
+PACMAN="$ROOT/src/packageManager/script/pacman_install.sh"
+eval "$(extract_fn "$PACMAN" get_json_value)"
+eval "$(extract_fn "$PACMAN" set_json_value)"
+cp "$PKG/RedOnion OTA update/App/OtaUpdate/config.json" "$TMP/config.json"
+check "the label read, not the short one" test "$(get_json_value label < "$TMP/config.json")" = "RedOnion OTA Update"
+set_json_value label "My updater" "$TMP/config.json"
+check "a label put back leaves labelshort" sh -c 'jq -e ".label == \"My updater\" and .labelshort == \"OTA Update\"" "$1" > /dev/null' _ "$TMP/config.json"
+unset -f set_json_value get_json_value
+end
+
 begin screenscraper_information_title_on_the_left
 # Its title was indented for the old terminal: in prompt's message box
 # (new UI) it stood alone, off the left edge of the text under it (Andy, 4/12).

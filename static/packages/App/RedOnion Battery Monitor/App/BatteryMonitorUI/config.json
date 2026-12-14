@@ -1,5 +1,6 @@
 {
 	"label":	"RedOnion Battery Monitor",
+	"labelshort":	"Battery Monitor",
 	"icon":	"/mnt/SDCARD/Icons/Default/app/battery_monitor.png",
 	"launch":	"launch.sh",
 	"description":	"Battery use, health, calibration"
