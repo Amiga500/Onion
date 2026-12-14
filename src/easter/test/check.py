@@ -1,8 +1,16 @@
 """Reads the levels out of easter.c, solves each one, then plays the solutions
-through the real game binary and checks what it reports."""
+through the real game binary and checks what it reports.
+
+The small levels are solved here (breadth first). The large ones are beyond
+that: their solutions are in test/solutions.txt (found with Festival 3.1 by
+Yaron Shoham, MIT), and are proved here by playing them through the game.
+"""
 import re, subprocess, sys
 from collections import deque
 SRC, BIN = sys.argv[1], sys.argv[2]
+import os
+SOLUTIONS = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'solutions.txt')
+BFS_LIMIT = 200000  # states; past it the stored solution is used
 text = open(SRC).read()
 block = text[text.index('static const Level levels[] = {'):text.index('#define LEVEL_COUNT')]
 levels = [re.findall(r'"([^"]*)"', part) for part in block.split('{{')[1:]]
@@ -23,6 +31,8 @@ def solve(rows):
     assert player and len(boxes) == len(goals) > 0
     start = (player, boxes); seen = {start: None}; queue = deque([start])
     while queue:
+        if len(seen) > BFS_LIMIT:
+            return None
         state = queue.popleft(); p, bx = state
         if bx == goals:
             out = []
@@ -52,25 +62,63 @@ def check(name, cond):
     ok &= bool(cond)
     print(('  ok   ' if cond else '  FAIL ') + name)
 
+def until_solved(rows, moves):
+    """A stored solution up to the first move that has every crate home: the
+    game ends the level there, and some of Festival's go on (a crate pushed
+    off and back)."""
+    walls, goals, boxes, p = parse(rows)
+    boxes = set(boxes)
+    for n, k in enumerate(moves, 1):
+        d = DIRS[k.upper()]
+        q = (p[0] + d[0], p[1] + d[1])
+        if q in walls:
+            continue
+        if q in boxes:
+            m = (q[0] + d[0], q[1] + d[1])
+            if m in walls or m in boxes:
+                continue
+            boxes.remove(q); boxes.add(m)
+        p = q
+        if boxes == goals:
+            return moves[:n]
+    return moves
+
+# "Level N" then its moves (Festival's LURD, pushes in capitals), as written
+# by Festival in its solutions.sok (only the levels solved there)
+stored = {}
+if os.path.exists(SOLUTIONS):
+    current = None
+    for line in open(SOLUTIONS):
+        line = line.strip()
+        if line.startswith('Level '):
+            current = int(line.split()[1])
+        elif line and current is not None:
+            stored[current] = stored.get(current, '') + line.upper()
+
 sols = []
+N = len(levels)
 for i, rows in enumerate(levels, 1):
     s = solve(rows)
+    how = f"shortest solution {len(s)} moves" if s else None
+    if s is None and i in stored:
+        s = until_solved(rows, stored[i])
+        how = f"stored solution {len(s)} moves (played below)"
     w, h = max(map(len, rows)), len(rows)
     print(f"level {i}: {w}x{h}, {sum(r.count('$') + r.count('*') for r in rows)} crates, "
-          + (f"shortest solution {len(s)} moves" if s else "NO SOLUTION"))
-    ok &= s is not None and w <= 16 and h <= 12
+          + (how or "NO SOLUTION"))
+    ok &= s is not None and w <= 30 and h <= 17
     sols.append(s or '')
 
 
 print("played through the game itself:")
 r = run('A' + 'A'.join(sols) + 'A')
-check("all ten solved in one run ends on the final screen, then A returns to the title", r['state'] == '0')
+check(f"all {N} solved in one run ends on the final screen, then A returns to the title", r['state'] == '0')
 r = run('A' + 'A'.join(sols))
-check("final screen after level 10", r['state'] == '3' and r['level'] == '10')
+check(f"final screen after level {N}", r['state'] == '3' and r['level'] == str(N))
 check("total moves add up", int(r['total_moves']) == sum(map(len, sols)))
 for i, s in enumerate(sols, 1):
     r = run('A' + s, '--level', str(i))
-    want = '3' if i == 10 else '2'
+    want = '3' if i == N else '2'
     check(f"level {i} alone: solved in {len(s)} moves", r['state'] == want and r['moves'] == str(len(s)) and r['home'].split('/')[0] == r['home'].split('/')[1])
 s = sols[2]
 r = run('A' + s[:-1], '--level', '3')

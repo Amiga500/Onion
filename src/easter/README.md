@@ -1,6 +1,6 @@
 # Cucuzziello's Game
 
-Onion/RedOnion ten-level Easter egg (SDL 1.2, SDL_ttf, C11), by Amiga500.
+Onion/RedOnion 155-level Easter egg (SDL 1.2, SDL_ttf, C11), by Amiga500.
 
 A warehouse puzzle for Onion/RedOnion on the Miyoo Mini family: push every
 crate onto a marker. It takes the place of Neon Breaker and keeps its look
@@ -22,7 +22,7 @@ a corner stays there, so B (undo) goes back as far as you like, to the start of
 the level. A level is done when every crate is on a marker. Crates on a marker
 turn green; the count under the board says how many are home.
 
-The top bar shows the moves and pushes of the level. After the tenth level the
+The top bar shows the moves and pushes of the level. After the last level the
 game shows the totals of the levels you finished in that run.
 
 Nothing is saved between runs: use LEFT/RIGHT on the title screen to go back to
@@ -30,14 +30,15 @@ the level you were on.
 
 ## Levels
 
-The ten levels are Microban 1 to 10 by **David W. Skinner**, unchanged. Microban
-(155 levels, April 2000) is his set for beginners: small levels, each built
+The 155 levels are the whole of Microban by **David W. Skinner**, unchanged.
+Microban (April 2000) is his set for beginners: small levels, each built
 around one idea. They are credited on the title screen.
 
 To add levels, add them to the `levels` table in `easter.c` in the usual
 notation (`#` wall, `@` player, `$` crate, `.` marker, `*` crate on a marker,
-`+` player on a marker). A level can be up to 16 by 12 cells; cells are 40
-pixels and shrink when a level needs it. `LEVEL_COUNT` follows the table.
+`+` player on a marker). A level can be up to 30 by 17 cells (Microban 155);
+cells are 40 pixels and shrink when a level needs it, to 20 for the largest.
+`LEVEL_COUNT` follows the table.
 
 ## Testing on a PC
 
