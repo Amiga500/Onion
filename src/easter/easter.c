@@ -1779,7 +1779,12 @@ static Uint32 audio_callbacks;
 static Uint32 audio_audible_frames;
 static unsigned audio_peak;
 static char audio_error[160];
-static bool music_enabled = true;
+static bool music_enabled = true; /* --no-music: none at all */
+/* SELECT: the music off or on, sound effects still on. Kept between runs
+ * as a flag file (exists: off). Read by the audio thread. */
+static volatile bool music_off = false;
+#define MUSIC_OFF_FILE "/mnt/SDCARD/.tmp_update/config/easterMusicOff"
+static const char *music_off_path = MUSIC_OFF_FILE;
 #define MUSIC_STEP (AUDIO_RATE / 4) /* eighth notes, 120 BPM */
 #define MUSIC_STEPS 64
 #define MUSIC_SAMPLES (MUSIC_STEP * MUSIC_STEPS)
@@ -1849,7 +1854,7 @@ static void audio_callback(void *unused, Uint8 *stream, int bytes)
     /* bytes counts interleaved stereo bytes, not mono sample frames. */
     for (int i = 0; i < bytes / (2 * (int)sizeof *out); ++i) {
         int mixed = 0;
-        if (music_enabled) {
+        if (music_enabled && !music_off) {
             mixed = music_pcm[music_position++];
             if (music_position == MUSIC_SAMPLES) music_position = 0;
         }
@@ -2506,6 +2511,27 @@ static void restart(Game *game)
 /* LEFT/RIGHT on the title screen: which level A starts from, one at a
  * time, round from the last to the first. L1/R1 jump ten, and stop at the
  * first and the last: 155 levels one by one took long. */
+/* SELECT: the music off, or on again; the choice kept (a flag file, made
+ * or removed) unless a test runs without --music-off */
+static void toggle_music(void)
+{
+    if (audio_mutex) SDL_LockMutex(audio_mutex);
+    music_off = !music_off;
+    if (audio_mutex) SDL_UnlockMutex(audio_mutex);
+    if (!music_off_path) {
+        return;
+    }
+    if (music_off) {
+        FILE *fp = fopen(music_off_path, "w");
+        if (fp) {
+            fclose(fp);
+        }
+    }
+    else {
+        remove(music_off_path);
+    }
+}
+
 static void choose_level(Game *game, int change)
 {
     if (game->state != S_TITLE) {
@@ -2805,7 +2831,8 @@ static void draw_title(Game *game)
     snprintf(buffer, sizeof buffer, "LEFT/RIGHT  level %d/%d   L1/R1 by 10", game->start_level, LEVEL_COUNT);
     text_centre(font_small, buffer, 336, C_AMBER);
     text_centre(font_small, "D-PAD move    B undo    X restart level", 392, C_CHROME_DIM);
-    text_centre(font_small, "MENU  quit", 418, C_CHROME_DIM);
+    text_centre(font_small, music_off ? "SELECT  music on    MENU  quit" : "SELECT  music off    MENU  quit",
+                418, C_CHROME_DIM);
 }
 
 static void draw(Game *game)
@@ -2944,7 +2971,8 @@ static void seed_stars(Game *game)
 int main(int argc, char **argv)
 {
     int frames = 0, snapshot_after = 0, first_level = 0;
-    bool mute = false, benchmark = false, audio_test = false, reached_from_option = false;
+    bool mute = false, benchmark = false, audio_test = false, reached_from_option = false,
+         music_from_option = false;
     Uint32 render_ms = 0, work_ms = 0;
     const char *snapshot = NULL;
     const char *script = NULL;
@@ -2964,6 +2992,10 @@ int main(int argc, char **argv)
                 fprintf(stderr, "--level takes 1 to %d\n", LEVEL_COUNT);
                 return 2;
             }
+        }
+        else if (!strcmp(argv[i], "--music-off") && i + 1 < argc) {
+            music_off_path = argv[++i]; /* in place of MUSIC_OFF_FILE (tests) */
+            music_from_option = true;
         }
         else if (!strcmp(argv[i], "--reached") && i + 1 < argc) {
             reached_path = argv[++i]; /* in place of REACHED_FILE (tests) */
@@ -2985,8 +3017,9 @@ int main(int argc, char **argv)
             puts("easter [--input KEYS] [--frames N] [--snapshot BMP] [--level N] [--mute] [--no-music] [--audio-test] [--benchmark]");
             puts("  D-PAD move, B undo, X restart the level (twice), A start and continue, MENU quit.");
             puts("  --input plays one key per frame: L R U D move, B undo, X restart, A, M quit, '.' waits,");
-            puts("  [ ] L1 R1 (on the title, ten levels back or on).");
+            puts("  [ ] L1 R1 (on the title, ten levels back or on), S SELECT (music off/on).");
             puts("  --reached FILE keeps the level reached there (with --input, none is kept without it).");
+            puts("  --music-off FILE: the flag of SELECT's music off, the same way.");
             return 0;
         }
     }
@@ -3106,6 +3139,10 @@ int main(int argc, char **argv)
         reached_path = NULL;
     }
     reached = reached_load();
+    if ((script || snapshot || benchmark) && !music_from_option) {
+        music_off_path = NULL;
+    }
+    music_off = music_off_path && access(music_off_path, F_OK) == 0;
     game->start_level = first_level ? first_level : reached;
     game->held = -1;
     game->running = true;
@@ -3151,6 +3188,9 @@ int main(int argc, char **argv)
                 case SDLK_RIGHT:
                     choose_level(game, 1);
                     break;
+                case SDLK_RCTRL:   /* SELECT */
+                    toggle_music();
+                    break;
                 case SDLK_e:       /* L1 */
                     choose_level(game, -10);
                     break;
@@ -3179,6 +3219,7 @@ int main(int argc, char **argv)
             case 'L': command(game, D_LEFT); choose_level(game, -1); break;
             case 'R': command(game, D_RIGHT); choose_level(game, 1); break;
             case '[': choose_level(game, -10); break; /* L1 */
+            case 'S': toggle_music(); break;          /* SELECT */
             case ']': choose_level(game, 10); break;  /* R1 */
             case 'U': command(game, D_UP); break;
             case 'D': command(game, D_DOWN); break;
@@ -3227,9 +3268,10 @@ int main(int argc, char **argv)
     say("exit after %d frames, state %d, level %d, %d moves, %d pushes", frames,
         (int)game->state, game->level, game->moves, game->pushes);
     if (script)
-        printf("state=%d level=%d moves=%d pushes=%d home=%d/%d total_moves=%d total_pushes=%d start=%d\n",
+        printf("state=%d level=%d moves=%d pushes=%d home=%d/%d total_moves=%d total_pushes=%d start=%d music=%d\n",
                (int)game->state, game->level, game->moves, game->pushes, game->home,
-               game->goals, game->total_moves, game->total_pushes, game->start_level);
+               game->goals, game->total_moves, game->total_pushes, game->start_level,
+               music_off ? 0 : 1);
     if (benchmark)
         printf("frames=%d render_ms=%u work_ms=%u render_fps=%.1f\n",
                frames, (unsigned)render_ms, (unsigned)work_ms,

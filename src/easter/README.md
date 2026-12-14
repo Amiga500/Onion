@@ -13,6 +13,7 @@ crate onto a marker. It takes the place of Neon Breaker and keeps its look
 * X starts the level again (press it twice)
 * A starts, and continues after a level
 * LEFT/RIGHT on the title screen picks the level to start from; L1/R1 by ten
+* SELECT turns the music off or on (the sound effects stay); kept between runs
 * MENU exits; B on the title screen exits too
 
 ## Rules
