@@ -55,7 +55,8 @@ enum {
     SEARCH_NEEDS_WIFI, // Mini Plus, Flip
     SEARCH_NEEDS_283,  // Mini v2/v3
     SEARCH_NEEDS_285,  // Flip
-    SEARCH_NEEDS_354   // Mini Plus
+    SEARCH_NEEDS_354,  // Mini Plus
+    SEARCH_NEEDS_RESET // the reset pak (Advanced > Reset settings...)
 };
 
 #define SEARCH_DEPTH 3
@@ -222,7 +223,7 @@ static const SearchRow search_rows[] = {
     {"Screen PWM frequency", "Advanced", {SEARCH_PAGE_ADVANCED}, SEARCH_NEEDS_NOTHING},
     {"LCD undervolt", "Advanced", {SEARCH_PAGE_ADVANCED}, SEARCH_NEEDS_354},
     {"Diagnostics...", "Advanced", {SEARCH_PAGE_ADVANCED}, SEARCH_NEEDS_NOTHING},
-    {"Reset settings...", "Advanced", {SEARCH_PAGE_ADVANCED}, SEARCH_NEEDS_NOTHING},
+    {"Reset settings...", "Advanced", {SEARCH_PAGE_ADVANCED}, SEARCH_NEEDS_RESET},
     {"Enable logging", "Advanced > Diagnostics", {SEARCH_PAGE_ADVANCED, SEARCH_PAGE_DIAGNOSTICS}, SEARCH_NEEDS_NOTHING},
 };
 

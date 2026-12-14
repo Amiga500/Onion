@@ -164,6 +164,23 @@ TEST(an_empty_query_is_no_search)
     ASSERT_TRUE(search_hasWords(" a "));
 }
 
+/* Rows shown only on some cards or devices are marked so: a result that
+ * is not there opened its page on another row */
+TEST(rows_not_always_there_are_marked)
+{
+    for (int i = 0; i < SEARCH_ROW_COUNT; i++) {
+        const SearchRow *r = &search_rows[i];
+        if (strcmp(r->label, "Reset settings...") == 0)
+            ASSERT_EQ(r->needs, SEARCH_NEEDS_RESET);
+        if (strcmp(r->label, "Lid close") == 0)
+            ASSERT_EQ(r->needs, SEARCH_NEEDS_285);
+        if (strcmp(r->label, "LCD undervolt") == 0)
+            ASSERT_EQ(r->needs, SEARCH_NEEDS_354);
+        if (strcmp(r->label, "Brightness keys") == 0)
+            ASSERT_EQ(r->needs, SEARCH_NEEDS_283);
+    }
+}
+
 int main(void)
 {
     printf("\n=== settings_search.h Unit Tests ===\n\n");
@@ -178,6 +195,7 @@ int main(void)
     RUN_TEST(words_quoted_for_sh);
     RUN_TEST(every_label_still_in_the_sources);
     RUN_TEST(an_empty_query_is_no_search);
+    RUN_TEST(rows_not_always_there_are_marked);
     TEST_REPORT();
     return test_failures;
 }

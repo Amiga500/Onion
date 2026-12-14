@@ -1533,6 +1533,8 @@ static bool search_deviceHas(int needs)
         return DEVICE_ID == MIYOO285;
     case SEARCH_NEEDS_354:
         return DEVICE_ID == MIYOO354;
+    case SEARCH_NEEDS_RESET: // as menu_advanced
+        return exists(RESET_CONFIGS_PAK);
     default:
         return true;
     }
