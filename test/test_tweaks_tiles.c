@@ -61,6 +61,31 @@ TEST(the_intro_once_for_those_who_used_tweaks)
     ASSERT_FALSE(tiles_introDue(false, true));
 }
 
+/* The page is read from the flag once: Reset system tweaks removes the
+ * flag while Tweaks runs, and the lists made again must stay on the page
+ * in use (else a freed list was activated) */
+TEST(the_page_is_read_once)
+{
+    TweaksRoot r = {0};
+    ASSERT_TRUE(tweaksRoot_all(&r, true));
+    ASSERT_TRUE(tweaksRoot_all(&r, false)); /* flag gone: same page */
+    TweaksRoot t = {0};
+    ASSERT_FALSE(tweaksRoot_all(&t, false));
+    ASSERT_FALSE(tweaksRoot_all(&t, true));
+}
+
+/* X goes to the other page even when the flag could not be written */
+TEST(a_switch_goes_to_the_other_page)
+{
+    TweaksRoot r = {0};
+    ASSERT_FALSE(tweaksRoot_all(&r, false));
+    ASSERT_TRUE(tweaksRoot_switch(&r, false));
+    ASSERT_TRUE(tweaksRoot_all(&r, false));
+    ASSERT_FALSE(tweaksRoot_switch(&r, false));
+    TweaksRoot u = {0}; /* not read yet: from the flag */
+    ASSERT_FALSE(tweaksRoot_switch(&u, true));
+}
+
 int main(void)
 {
     printf("\n=== simple_mode.h Unit Tests ===\n\n");
@@ -70,6 +95,8 @@ int main(void)
     RUN_TEST(a_shorter_last_row);
     RUN_TEST(a_position_out_of_range);
     RUN_TEST(the_intro_once_for_those_who_used_tweaks);
+    RUN_TEST(the_page_is_read_once);
+    RUN_TEST(a_switch_goes_to_the_other_page);
     TEST_REPORT();
     return test_failures;
 }

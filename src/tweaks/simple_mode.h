@@ -48,6 +48,33 @@ static inline int tiles_move(int pos, int count, int dir)
     }
 }
 
+// The first page in use, read from the flag once. "Reset system tweaks"
+// empties the config folder, flag included, then menu_resetAll makes the
+// lists again and replays the path: read again there, the flag switched
+// to the tiles under a path of All settings (a freed list activated,
+// Fable review). A flag that can't be written (card read-only) no longer
+// keeps X on the same page either.
+typedef struct {
+    bool known;
+    bool all;
+} TweaksRoot;
+
+static inline bool tweaksRoot_all(TweaksRoot *r, bool flag_now)
+{
+    if (!r->known) {
+        r->known = true;
+        r->all = flag_now;
+    }
+    return r->all;
+}
+
+// To the other page: the new one (true: All settings)
+static inline bool tweaksRoot_switch(TweaksRoot *r, bool flag_now)
+{
+    r->all = !tweaksRoot_all(r, flag_now);
+    return r->all;
+}
+
 // Once, for someone who used Tweaks before the tiles: a note on where
 // the options went (tweaks.c). Not with the welcome of a first visit,
 // which comes instead; config/.tweaksTilesIntro once shown.

@@ -1555,9 +1555,11 @@ void menu_main(void)
 }
 
 // The page Tweaks opens on: the last one used (simple_mode.h)
+static TweaksRoot tweaks_root;
+
 void menu_root(void)
 {
-    if (config_flag_get(TWEAKS_ALL_SETTINGS_FLAG))
+    if (tweaksRoot_all(&tweaks_root, config_flag_get(TWEAKS_ALL_SETTINGS_FLAG)))
         menu_main();
     else
         menu_tiles();
@@ -1568,7 +1570,8 @@ void menu_root(void)
 void menu_switchRoot(void)
 {
     root_switch_pending = false;
-    config_flag_set(TWEAKS_ALL_SETTINGS_FLAG, menu_stack[0] == &_menu_tiles);
+    config_flag_set(TWEAKS_ALL_SETTINGS_FLAG,
+                    tweaksRoot_switch(&tweaks_root, config_flag_get(TWEAKS_ALL_SETTINGS_FLAG)));
     menu_free_all();
     menu_root();
     all_changed = true;
