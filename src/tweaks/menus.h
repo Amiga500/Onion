@@ -1132,7 +1132,7 @@ void menu_advanced(void *_)
 void menu_screen_recorder(void *pt)
 {
     if (!_menu_screen_recorder._created) {
-        _menu_screen_recorder = list_createWithSticky(10, "Screen recorder setup");
+        _menu_screen_recorder = list_createWithSticky(10, "Screen recorder");
         list_addItemWithInfoNote(&_menu_screen_recorder,
                                  (ListItem){
                                      .label = "Start/stop recorder",
