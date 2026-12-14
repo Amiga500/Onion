@@ -4573,7 +4573,7 @@ check "Manage apps: Apps and Apps order" sh -c "grep -q '.label = \"Apps...\", .
 check "Manage apps reads App" grep -q 'return kind == MC_APPS ? MC_APP : kind == MC_EXPERT ? MC_RAPP : MC_EMU;' "$MC"
 check "Tweaks' switch never hides it" sh -c "sed -n '/^static void _mc_action_toggle/,/^}/p' '$MC' | grep -q 'if (hidden && !mc_mayHide(&_mc_items\[i\], _mc_kind)) {'"
 check "Expert only with a system in it" grep -q 'if (mc_scan(MC_RAPP, true, _mc_items, MC_MAX) > 0)' "$MC"
-check "Games and Expert" sh -c "grep -q '.label = \"Games...\", .action = menu_manageGames' '$MC' && grep -q '.label = \"Expert...\", .action = menu_manageExpert' '$MC'"
+check "Games and Expert" sh -c "grep -q '.label = \"Games consoles...\", .action = menu_manageGames' '$MC' && grep -q '.label = \"Expert consoles...\", .action = menu_manageExpert' '$MC'"
 check "a console's switch writes hide" sh -c "sed -n '/^static void _mc_action_toggle/,/^}/p' '$MC' | grep -q 'mc_setHidden(_mc_items\[i\].config, hidden)'"
 check "a failed write puts the switch back" sh -c "sed -n '/^static void _mc_action_toggle/,/^}/p' '$MC' | grep -q 'item->value = _mc_items\[i\].hidden ? 0 : 1;'"
 check "All games' row makes its list (all_games.sh)" sh -c "sed -n '/^static void _mc_action_allGames/,/^}/p' '$MC' | grep -q 'action_setAllGames(pt);'"

@@ -625,7 +625,7 @@ void menu_manageConsoles(void *_)
     if (!_menu_manage_consoles._created) {
         _menu_manage_consoles = list_createWithTitle(6, LIST_SMALL, "Manage consoles");
         list_addItemWithInfoNote(&_menu_manage_consoles,
-                                 (ListItem){.label = "Games...", .action = menu_manageGames},
+                                 (ListItem){.label = "Games consoles...", .action = menu_manageGames},
                                  "Show or hide the consoles of Games,\n"
                                  "Search and All games included.");
         list_addItemWithInfoNote(&_menu_manage_consoles,
@@ -639,7 +639,7 @@ void menu_manageConsoles(void *_)
         // Expert only with a system in it (no RApp folder on most cards)
         if (mc_scan(MC_RAPP, true, _mc_items, MC_MAX) > 0) {
             list_addItemWithInfoNote(&_menu_manage_consoles,
-                                     (ListItem){.label = "Expert...", .action = menu_manageExpert},
+                                     (ListItem){.label = "Expert consoles...", .action = menu_manageExpert},
                                      "Show or hide the systems of Expert.");
             list_addItemWithInfoNote(&_menu_manage_consoles,
                                      (ListItem){.label = "Expert order...", .action = menu_orderExpert},
