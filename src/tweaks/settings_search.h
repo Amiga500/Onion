@@ -190,6 +190,7 @@ static const SearchRow search_rows[] = {
     {"Screen...", "System", {SEARCH_PAGE_SYSTEM}, SEARCH_NEEDS_NOTHING},
     {"Low battery warning", "System", {SEARCH_PAGE_SYSTEM}, SEARCH_NEEDS_NOTHING},
     {"Low battery: save and quit", "System", {SEARCH_PAGE_SYSTEM}, SEARCH_NEEDS_NOTHING},
+    {"Battery saver", "System", {SEARCH_PAGE_SYSTEM}, SEARCH_NEEDS_NOTHING},
     {"Lid close", "System", {SEARCH_PAGE_SYSTEM}, SEARCH_NEEDS_285},
     {"Resume the last game", "System > Startup", {SEARCH_PAGE_SYSTEM, SEARCH_PAGE_STARTUP}, SEARCH_NEEDS_NOTHING},
     {"Open at startup", "System > Startup", {SEARCH_PAGE_SYSTEM, SEARCH_PAGE_STARTUP}, SEARCH_NEEDS_NOTHING},
@@ -239,6 +240,7 @@ static const SearchRow search_rows[] = {
     {"Diagnostics...", "Advanced", {SEARCH_PAGE_ADVANCED}, SEARCH_NEEDS_NOTHING},
     {"Reset settings...", "Advanced", {SEARCH_PAGE_ADVANCED}, SEARCH_NEEDS_RESET},
     {"Enable logging", "Advanced > Diagnostics", {SEARCH_PAGE_ADVANCED, SEARCH_PAGE_DIAGNOSTICS}, SEARCH_NEEDS_NOTHING},
+    {"BIOS check...", "Advanced > Diagnostics", {SEARCH_PAGE_ADVANCED, SEARCH_PAGE_DIAGNOSTICS}, SEARCH_NEEDS_NOTHING},
 };
 
 #define SEARCH_ROW_COUNT ((int)(sizeof(search_rows) / sizeof(search_rows[0])))

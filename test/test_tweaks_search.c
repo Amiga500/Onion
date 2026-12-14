@@ -46,6 +46,8 @@ TEST(words_in_any_case)
     ASSERT_TRUE(found_label("reset recorder", "Reset screen recorder"));
     ASSERT_TRUE(found_label("game info size", "Game Info text: size"));
     ASSERT_TRUE(found_label("game info text", "Game Info text..."));
+    ASSERT_TRUE(found_label("battery saver", "Battery saver"));
+    ASSERT_TRUE(found_label("bios", "BIOS check..."));
 }
 
 TEST(nothing_for_nothing)
