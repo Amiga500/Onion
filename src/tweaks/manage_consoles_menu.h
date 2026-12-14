@@ -530,6 +530,76 @@ static void menu_orderExpert(void *_)
     _mc_order_open(MC_EXPERT);
 }
 
+// ROM lists (robcodedev, Open MainUI 1.2.1): each console with a ROM list
+// a row, Folders or Flat, written at once as "flatlist" in its config.json
+// (manage_consoles.h). Flat shows the games of its subfolders in one list,
+// for games kept in their own folder (SNES MSU-1); nothing is moved.
+static int _mc_flat_rows[MC_MAX]; // row -> console
+static int _mc_flat_count = 0;
+
+static void _mc_action_flat(void *pt)
+{
+    ListItem *item = (ListItem *)pt;
+    int i = item->action_id;
+    if (i < 0 || i >= _mc_count)
+        return;
+    bool flat = item->value == 1;
+    if (mc_setFlat(_mc_items[i].config, flat))
+        _mc_items[i].flat = flat;
+    else {
+        item->value = _mc_items[i].flat ? 1 : 0;
+        __showInfoDialogButton(_mc_title(), "Could not save the change:\nthe SD card could not be written.");
+    }
+    all_changed = true;
+}
+
+static void _mc_flat_open(int kind)
+{
+    _mc_kind = kind;
+    _mc_count = mc_scan(_mc_root(kind), kind, _mc_items, MC_MAX);
+    _mc_flat_count = 0;
+    for (int i = 0; i < _mc_count; i++)
+        if (mc_mayFlatten(&_mc_items[i]))
+            _mc_flat_rows[_mc_flat_count++] = i;
+    list_free(&_menu_manage_flat);
+    _menu_manage_flat = list_createWithTitle(_mc_flat_count > 0 ? _mc_flat_count : 1, LIST_SMALL,
+                                             kind == MC_EXPERT ? "Expert ROM lists" : "Games ROM lists");
+    for (int r = 0; r < _mc_flat_count; r++) {
+        ManagedConsole *mc = &_mc_items[_mc_flat_rows[r]];
+        ListItem item = {.item_type = MULTIVALUE,
+                         .value = mc->flat ? 1 : 0,
+                         .value_max = 1,
+                         .value_labels = {"Folders", "Flat"},
+                         .action_id = _mc_flat_rows[r],
+                         .action = _mc_action_flat,
+                         .icon_ptr = _mc_icon(mc->icon)};
+        snprintf(item.label, sizeof(item.label), "%s", mc->shown);
+        list_addItemWithInfoNote(&_menu_manage_flat, item,
+                                 "Folders: its subfolders as folders.\n"
+                                 "Flat: the games of every subfolder in\n"
+                                 "one list. Nothing is moved. Seen when\n"
+                                 "Tweaks closes.");
+    }
+    if (_mc_flat_count == 0)
+        list_addItemWithInfoNote(&_menu_manage_flat,
+                                 (ListItem){.label = "No ROM lists here"},
+                                 "No console of this page has a ROM\nlist of its own.");
+    menu_stack[++menu_level] = &_menu_manage_flat;
+    header_changed = true;
+}
+
+static void menu_flatGames(void *_)
+{
+    (void)_;
+    _mc_flat_open(MC_GAMES);
+}
+
+static void menu_flatExpert(void *_)
+{
+    (void)_;
+    _mc_flat_open(MC_EXPERT);
+}
+
 static void _mc_open(int kind)
 {
     _mc_build(kind);
@@ -553,7 +623,7 @@ void menu_manageConsoles(void *_)
 {
     (void)_;
     if (!_menu_manage_consoles._created) {
-        _menu_manage_consoles = list_createWithTitle(4, LIST_SMALL, "Manage consoles");
+        _menu_manage_consoles = list_createWithTitle(6, LIST_SMALL, "Manage consoles");
         list_addItemWithInfoNote(&_menu_manage_consoles,
                                  (ListItem){.label = "Games...", .action = menu_manageGames},
                                  "Show or hide the consoles of Games,\n"
@@ -562,6 +632,10 @@ void menu_manageConsoles(void *_)
                                  (ListItem){.label = "Games order...", .action = menu_orderGames},
                                  "The order of the consoles in Games:\n"
                                  "move each one up or down.");
+        list_addItemWithInfoNote(&_menu_manage_consoles,
+                                 (ListItem){.label = "Games ROM lists...", .action = menu_flatGames},
+                                 "Each console's games in folders, or\n"
+                                 "every game in one flat list.");
         // Expert only with a system in it (no RApp folder on most cards)
         if (mc_scan(MC_RAPP, true, _mc_items, MC_MAX) > 0) {
             list_addItemWithInfoNote(&_menu_manage_consoles,
@@ -571,6 +645,10 @@ void menu_manageConsoles(void *_)
                                      (ListItem){.label = "Expert order...", .action = menu_orderExpert},
                                      "The order of the systems in Expert:\n"
                                      "move each one up or down.");
+            list_addItemWithInfoNote(&_menu_manage_consoles,
+                                     (ListItem){.label = "Expert ROM lists...", .action = menu_flatExpert},
+                                     "Each system's games in folders, or\n"
+                                     "every game in one flat list.");
         }
     }
     menu_stack[++menu_level] = &_menu_manage_consoles;

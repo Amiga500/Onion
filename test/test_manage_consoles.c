@@ -272,6 +272,53 @@ TEST(order_written_alone)
     ASSERT_TRUE(mc_setOrder(path, -1)); /* already none */
 }
 
+/* Flat ROM list (robcodedev, Open MainUI 1.2.1): "flatlist": 1 in the
+ * console's config.json, removed for folders; the other keys kept */
+TEST(flat_list_written_alone)
+{
+    char path[400], dir[300];
+    snprintf(path, sizeof(path), "%s/GBA/config.json", root);
+    snprintf(dir, sizeof(dir), "%s/GBA", root);
+    ManagedConsole mc;
+    ASSERT_TRUE(mc_load(&mc, dir, MC_GAMES));
+    ASSERT_FALSE(mc.flat);
+    ASSERT_TRUE(mc_setFlat(path, true));
+    char *text = _mc_readText(path);
+    cJSON *json = cJSON_Parse(text);
+    free(text);
+    const cJSON *flat = cJSON_GetObjectItemCaseSensitive(json, "flatlist");
+    ASSERT_TRUE(cJSON_IsNumber(flat) && flat->valueint == 1);
+    ASSERT_STREQ(cJSON_GetObjectItemCaseSensitive(json, "rompath")->valuestring, "../../Roms/GBA");
+    ASSERT_STREQ(cJSON_GetObjectItemCaseSensitive(json, "icon")->valuestring, "gba.png");
+    cJSON_Delete(json);
+    ASSERT_TRUE(mc_load(&mc, dir, MC_GAMES));
+    ASSERT_TRUE(mc.flat);
+    ASSERT_TRUE(mc_setFlat(path, true)); /* already flat */
+    ASSERT_TRUE(mc_setFlat(path, false));
+    text = _mc_readText(path);
+    ASSERT_TRUE(strstr(text, "flatlist") == NULL);
+    free(text);
+    ASSERT_TRUE(mc_load(&mc, dir, MC_GAMES));
+    ASSERT_FALSE(mc.flat);
+    snprintf(path, sizeof(path), "%s/BROKEN/config.json", root);
+    ASSERT_FALSE(mc_setFlat(path, true));
+}
+
+/* Offered for the consoles with a ROM list, hidden ones too: not for Search
+ * or All games (externalcache) nor an Expert launcher without a rompath */
+TEST(flat_list_only_for_rom_lists)
+{
+    ManagedConsole list[MC_MAX];
+    int n = mc_scan(root, MC_EXPERT, list, MC_MAX);
+    int offered = 0;
+    for (int i = 0; i < n; i++) {
+        bool rom_list = strcmp(list[i].shown, "Search") != 0 && strcmp(list[i].shown, "Tool") != 0;
+        ASSERT_EQ(mc_mayFlatten(&list[i]), rom_list);
+        offered += mc_mayFlatten(&list[i]);
+    }
+    ASSERT_EQ(offered, 3); /* arcade (hidden), Atari 2600, GBA */
+}
+
 /* A broken config.json is not rewritten */
 TEST(broken_config_left_as_it_is)
 {
@@ -297,6 +344,8 @@ int main(void)
     RUN_TEST(carried_rows_as_after_the_move);
     RUN_TEST(numbered_by_name);
     RUN_TEST(order_written_alone);
+    RUN_TEST(flat_list_written_alone);
+    RUN_TEST(flat_list_only_for_rom_lists);
     RUN_TEST(broken_config_left_as_it_is);
     teardown();
     TEST_REPORT();

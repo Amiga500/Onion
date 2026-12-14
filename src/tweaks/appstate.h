@@ -102,6 +102,7 @@ static List _menu_manage_consoles;
 static List _menu_manage_apps;
 static List _menu_manage_list;
 static List _menu_manage_order;
+static List _menu_manage_flat;
 static List _menu_theme_overrides;
 static List _menu_battery_percentage;
 static List _menu_advanced;
@@ -135,6 +136,7 @@ void menu_free_all(void)
     list_free(&_menu_manage_apps);
     list_free(&_menu_manage_list);
     list_free(&_menu_manage_order);
+    list_free(&_menu_manage_flat);
     list_free(&_menu_console_view);
     list_free(&_menu_carousel_look);
     list_free(&_menu_carousel_movement);

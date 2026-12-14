@@ -38,6 +38,8 @@ typedef struct {
     bool has_order; // "order": a number; those with one come first
     int order;
     bool missing; // no config.json yet (All games before it is made)
+    bool has_rompath; // a ROM list (Expert also lists launchers without one)
+    bool flat;        // "flatlist": its games in one list, folders left out
 } ManagedConsole;
 
 static char *_mc_readText(const char *path)
@@ -153,6 +155,9 @@ bool mc_load(ManagedConsole *mc, const char *dir, int kind)
     const cJSON *order = cJSON_GetObjectItemCaseSensitive(json, "order");
     mc->has_order = cJSON_IsNumber(order);
     mc->order = mc->has_order ? order->valueint : 0;
+    mc->has_rompath = *rompath != '\0';
+    const cJSON *flat = cJSON_GetObjectItemCaseSensitive(json, "flatlist");
+    mc->flat = cJSON_IsTrue(flat) || (cJSON_IsNumber(flat) && flat->valueint != 0);
     cJSON_Delete(json);
     return true;
 }
@@ -264,6 +269,50 @@ bool mc_setOrder(const char *config_path, int order)
         cJSON *value = cJSON_CreateNumber(order);
         ok = value != NULL && (old ? cJSON_ReplaceItemInObjectCaseSensitive(json, "order", value)
                                    : cJSON_AddItemToObject(json, "order", value));
+        if (!ok)
+            cJSON_Delete(value);
+    }
+    char *out = ok ? cJSON_Print(json) : NULL;
+    cJSON_Delete(json);
+    ok = out != NULL && file_atomic_write(config_path, out, strlen(out));
+    free(out);
+    return ok;
+}
+
+// Flat ROM list (robcodedev, Open MainUI 1.2.1): offered for a console
+// with a ROM list of its own, hidden or not; not for Search or All games
+// (externalcache) nor for an Expert launcher without a rompath.
+static inline bool mc_mayFlatten(const ManagedConsole *mc)
+{
+    return mc->has_rompath && !mc->external && !mc->missing;
+}
+
+// "flatlist": 1 in the console's config.json for one list of all its
+// games, removed for its folders (the default), the other keys as they
+// were, written as mc_setHidden() does. Nothing written when it is already
+// so. Open MainUI reads it when Tweaks closes; ROMs, lists and caches are
+// not touched.
+bool mc_setFlat(const char *config_path, bool flat)
+{
+    char *text = _mc_readText(config_path);
+    cJSON *json = text ? cJSON_Parse(text) : NULL;
+    free(text);
+    if (!cJSON_IsObject(json)) {
+        cJSON_Delete(json);
+        return false;
+    }
+    const cJSON *old = cJSON_GetObjectItemCaseSensitive(json, "flatlist");
+    if (flat ? cJSON_IsNumber(old) && old->valueint == 1 : old == NULL) {
+        cJSON_Delete(json);
+        return true;
+    }
+    bool ok = true;
+    if (!flat)
+        cJSON_DeleteItemFromObjectCaseSensitive(json, "flatlist");
+    else {
+        cJSON *value = cJSON_CreateNumber(1);
+        ok = value != NULL && (old ? cJSON_ReplaceItemInObjectCaseSensitive(json, "flatlist", value)
+                                   : cJSON_AddItemToObject(json, "flatlist", value));
         if (!ok)
             cJSON_Delete(value);
     }
