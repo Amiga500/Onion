@@ -120,7 +120,8 @@ static SDL_Surface *look_makePreview(SDL_PixelFormat *f, int palette_index, int 
         SDL_Surface *card = look_load(theme_path, colour, style, rel);
         if (card != NULL)
             look_put(full, card, x + (155 - card->w) / 2, 60 + (360 - card->h) / 2 - 10);
-        if (font != NULL) {
+        // Open MainUI draws no labels with the theme's "Hide icon labels"
+        if (font != NULL && !theme()->hideLabels.icons) {
             SDL_Surface *text = TTF_RenderUTF8_Blended(
                 font, labels[i], selected ? theme()->grid.selectedcolor : theme()->grid.color);
             if (text != NULL)
@@ -150,7 +151,8 @@ void look_renderPreview(SDL_Surface *dst, int palette_index, int style)
 {
     if (!accent_themeIsSilky())
         return;
-    int key = look_previewKey(palette_index, style);
+    // the labels shown or not (Theme tweaks, changed while Tweaks is open)
+    int key = look_previewKey(palette_index, style) + (theme()->hideLabels.icons ? 1000 : 0);
     if (key != look_preview_key) {
         look_previewForget();
         look_preview = look_makePreview(dst->format, palette_index, style);
