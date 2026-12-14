@@ -29,6 +29,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include <unistd.h>
 #ifdef __linux__
 #include <errno.h>
 #include <dirent.h>
@@ -2252,6 +2253,59 @@ static void mark_floor(Game *game)
     }
 }
 
+/* ---------------------------------------------------- the level reached */
+
+/* The furthest level reached, kept between runs: the title screen starts
+ * there, not at 1 again. A number in a small file, written whole to a
+ * temporary file and renamed over the old one, so a power cut (normal on the
+ * SD card) leaves the old or the new number. No file, or one that does not
+ * read as a level, is level 1. */
+#define REACHED_FILE "/mnt/SDCARD/.tmp_update/config/easterLevel"
+static const char *reached_path = REACHED_FILE;
+static int reached = 1;
+
+static int reached_load(void)
+{
+    if (!reached_path) {
+        return 1;
+    }
+    FILE *fp = fopen(reached_path, "r");
+    if (!fp) {
+        return 1;
+    }
+    int level = 0;
+    if (fscanf(fp, "%d", &level) != 1 || level < 1 || level > LEVEL_COUNT) {
+        level = 1;
+    }
+    fclose(fp);
+    return level;
+}
+
+/* A level started: kept when it is further than the one kept */
+static void reached_note(int level)
+{
+    if (level <= reached || level > LEVEL_COUNT) {
+        return;
+    }
+    reached = level;
+    if (!reached_path) {
+        return;
+    }
+    char tmp[512];
+    snprintf(tmp, sizeof tmp, "%s.tmp", reached_path);
+    FILE *fp = fopen(tmp, "w");
+    if (!fp) {
+        return;
+    }
+    bool ok = fprintf(fp, "%d\n", level) > 0;
+    ok = fflush(fp) == 0 && ok;
+    ok = fsync(fileno(fp)) == 0 && ok;
+    ok = fclose(fp) == 0 && ok;
+    if (!ok || rename(tmp, reached_path) != 0) {
+        remove(tmp);
+    }
+}
+
 static void load_level(Game *game, int index)
 {
     const Level *level = &levels[index];
@@ -2299,6 +2353,7 @@ static void load_level(Game *game, int index)
     game->oy = HUD_H + (SCREEN_H - HUD_H - FOOT_H - game->h * game->tile) / 2;
 
     game->level = index + 1;
+    reached_note(game->level);
     game->face = D_DOWN;
     game->home = count_home(game);
     game->moves = game->pushes = 0;
@@ -2885,8 +2940,8 @@ static void seed_stars(Game *game)
 
 int main(int argc, char **argv)
 {
-    int frames = 0, snapshot_after = 0, first_level = 1;
-    bool mute = false, benchmark = false, audio_test = false;
+    int frames = 0, snapshot_after = 0, first_level = 0;
+    bool mute = false, benchmark = false, audio_test = false, reached_from_option = false;
     Uint32 render_ms = 0, work_ms = 0;
     const char *snapshot = NULL;
     const char *script = NULL;
@@ -2907,6 +2962,10 @@ int main(int argc, char **argv)
                 return 2;
             }
         }
+        else if (!strcmp(argv[i], "--reached") && i + 1 < argc) {
+            reached_path = argv[++i]; /* in place of REACHED_FILE (tests) */
+            reached_from_option = true;
+        }
         else if (!strcmp(argv[i], "--mute")) {
             mute = true;
         }
@@ -2924,6 +2983,7 @@ int main(int argc, char **argv)
             puts("  D-PAD move, B undo, X restart the level (twice), A start and continue, MENU quit.");
             puts("  --input plays one key per frame: L R U D move, B undo, X restart, A, M quit, '.' waits,");
             puts("  [ ] L1 R1 (on the title, ten levels back or on).");
+            puts("  --reached FILE keeps the level reached there (with --input, none is kept without it).");
             return 0;
         }
     }
@@ -3037,7 +3097,13 @@ int main(int argc, char **argv)
     srand((snapshot || benchmark) ? 1u : (unsigned)time(NULL));
     seed_stars(game);
     game->state = S_TITLE;
-    game->start_level = first_level;
+    /* A script, a snapshot or a benchmark (tests) keeps no level unless
+     * given a file for it */
+    if ((script || snapshot || benchmark) && !reached_from_option) {
+        reached_path = NULL;
+    }
+    reached = reached_load();
+    game->start_level = first_level ? first_level : reached;
     game->held = -1;
     game->running = true;
 

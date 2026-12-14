@@ -12,7 +12,7 @@ crate onto a marker. It takes the place of Neon Breaker and keeps its look
 * B takes the last move back; hold to keep undoing
 * X starts the level again (press it twice)
 * A starts, and continues after a level
-* LEFT/RIGHT on the title screen picks the level to start from
+* LEFT/RIGHT on the title screen picks the level to start from; L1/R1 by ten
 * MENU exits; B on the title screen exits too
 
 ## Rules
@@ -25,8 +25,9 @@ turn green; the count under the board says how many are home.
 The top bar shows the moves and pushes of the level. After the last level the
 game shows the totals of the levels you finished in that run.
 
-Nothing is saved between runs: use LEFT/RIGHT on the title screen to go back to
-the level you were on.
+The furthest level reached is kept between runs (`.tmp_update/config/easterLevel`):
+the title screen starts there. LEFT/RIGHT pick another level, L1/R1 ten at a
+time.
 
 ## Levels
 
