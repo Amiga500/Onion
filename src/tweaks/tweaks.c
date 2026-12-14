@@ -394,6 +394,10 @@ int main(int argc, char *argv[])
         if (root_switch_pending)
             menu_switchRoot();
 
+        // A search result chosen: its page, on its row (menus.h)
+        if (search_open_pending >= 0)
+            menu_searchOpen();
+
         if (reset_menus)
             menu_resetAll();
 

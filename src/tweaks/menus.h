@@ -25,6 +25,7 @@
 #include "./main_menu.h"
 #include "./network.h"
 #include "./reset.h"
+#include "./settings_search.h"
 #include "./simple_mode.h"
 #include "./tools.h"
 #include "./all_games_menu.h"
@@ -1483,6 +1484,149 @@ void menu_tiles(void)
     header_changed = true;
 }
 
+// ---- All settings > Search settings... (settings_search.h)
+
+// The pages a found row is on, opened one after the other from All
+// settings as their rows do
+static void (*const search_page_open[SEARCH_PAGE_COUNT])(void *) = {
+    [SEARCH_PAGE_HOME] = menu_homeScreen,
+    [SEARCH_PAGE_TABS] = menu_mainMenuItems,
+    [SEARCH_PAGE_MANAGE_APPS] = menu_manageApps,
+    [SEARCH_PAGE_CONSOLE_PAGE] = menu_consolePage,
+    [SEARCH_PAGE_CAROUSEL_LOOK] = menu_carouselLook,
+    [SEARCH_PAGE_CAROUSEL_MOVE] = menu_carouselMovement,
+    [SEARCH_PAGE_SELECT_MENU] = menu_mainContextItems,
+    [SEARCH_PAGE_GAME_LISTS] = menu_gameListsMenu,
+    [SEARCH_PAGE_GL_LAYOUT] = menu_gameListsLayout,
+    [SEARCH_PAGE_GL_SCROLLING] = menu_gameListsScrolling,
+    [SEARCH_PAGE_GL_PREVIEWS] = menu_gameListsPreviews,
+    [SEARCH_PAGE_COVER_LOOK] = menu_coverLook,
+    [SEARCH_PAGE_LIST_MENUS] = menu_listMenus,
+    [SEARCH_PAGE_GAME_INFO_MENU] = menu_gameInfoMenu,
+    [SEARCH_PAGE_SAVED_GAMES] = menu_savedGames,
+    [SEARCH_PAGE_BUTTONS] = menu_buttonAction,
+    [SEARCH_PAGE_LOOK] = menu_lookAndFeel,
+    [SEARCH_PAGE_THEME_TWEAKS] = menu_themeOverrides,
+    [SEARCH_PAGE_ICONS] = menu_icons,
+    [SEARCH_PAGE_SYSTEM] = menu_system,
+    [SEARCH_PAGE_STARTUP] = menu_systemStartup,
+    [SEARCH_PAGE_DATE_TIME] = menu_datetime,
+    [SEARCH_PAGE_SCREEN] = menu_systemDisplay,
+    [SEARCH_PAGE_BLUE_LIGHT] = menu_blueLight,
+    [SEARCH_PAGE_NETWORK] = menu_network,
+    [SEARCH_PAGE_TOOLS] = menu_tools,
+    [SEARCH_PAGE_SCREEN_RECORDER] = menu_screen_recorder,
+    [SEARCH_PAGE_ADVANCED] = menu_advanced,
+    [SEARCH_PAGE_DIAGNOSTICS] = menu_diagnostics,
+};
+
+static bool search_deviceHas(int needs)
+{
+    switch (needs) {
+    case SEARCH_NEEDS_WIFI:
+        return IS_MIYOO_PLUS_OR_FLIP();
+    case SEARCH_NEEDS_283:
+        return DEVICE_ID == MIYOO283;
+    case SEARCH_NEEDS_285:
+        return DEVICE_ID == MIYOO285;
+    case SEARCH_NEEDS_354:
+        return DEVICE_ID == MIYOO354;
+    default:
+        return true;
+    }
+}
+
+#define SEARCH_MAX_RESULTS 30
+static char search_last[STR_MAX] = "";
+static int search_open_pending = -1; // a result chosen (tweaks.c)
+
+// The words, typed on RedOnion's keyboard (bin/kbinput, as the Search app
+// and Rename ROM): false when it was cancelled. Tweaks waits for it; the
+// keys pressed there are then dropped, not read again here.
+static bool search_askKeyboard(char *query, size_t size)
+{
+    char quoted[STR_MAX * 4 + 3];
+    if (!search_shellQuote(search_last, quoted, sizeof(quoted)))
+        strcpy(quoted, "''");
+    char cmd[STR_MAX * 5];
+    snprintf(cmd, sizeof(cmd),
+             "LD_PRELOAD=/mnt/SDCARD/miyoo/lib/libpadsp.so /mnt/SDCARD/.tmp_update/bin/kbinput"
+             " -i %s -t 'SEARCH SETTINGS' 2> /dev/null",
+             quoted);
+    char printed[4096] = "";
+    FILE *fp = popen(cmd, "r");
+    if (fp != NULL) {
+        size_t len = fread(printed, 1, sizeof(printed) - 1, fp);
+        printed[len] = '\0';
+        pclose(fp);
+    }
+    SDL_Event event;
+    while (SDL_PollEvent(&event))
+        ;
+    memset(keystate, 0, sizeof(keystate));
+    all_changed = true;
+    return search_keyboardResult(printed, query, size);
+}
+
+static void search_actionOpen(void *pt)
+{
+    search_open_pending = ((ListItem *)pt)->action_id;
+}
+
+void menu_search(void *_)
+{
+    (void)_;
+    char query[STR_MAX];
+    if (!search_askKeyboard(query, sizeof(query)))
+        return;
+    snprintf(search_last, sizeof(search_last), "%s", query);
+    int found[SEARCH_MAX_RESULTS];
+    int n = search_find(query, search_deviceHas, found, SEARCH_MAX_RESULTS);
+    list_free(&_menu_search);
+    _menu_search = list_createWithTitle(n > 0 ? n : 1, LIST_SMALL, "Search");
+    if (n == 0) {
+        ListItem none = {.disabled = 1};
+        snprintf(none.label, sizeof(none.label), "Nothing found for \"%.200s\"", query);
+        list_addItem(&_menu_search, none);
+    }
+    for (int i = 0; i < n; i++) {
+        const SearchRow *row = &search_rows[found[i]];
+        ListItem item = {.action = search_actionOpen, .action_id = found[i]};
+        snprintf(item.label, sizeof(item.label), "%s", row->label);
+        snprintf(item.description, sizeof(item.description), "%s", search_pageName(row));
+        char note[STR_MAX];
+        snprintf(note, sizeof(note), "In Tweaks > %s.\nA opens it there.", row->path);
+        list_addItemWithInfoNote(&_menu_search, item, note);
+    }
+    menu_stack[++menu_level] = &_menu_search;
+    header_changed = true;
+}
+
+// A result chosen: its pages opened from All settings, on its row. B then
+// goes back up its real path.
+void menu_searchOpen(void)
+{
+    int index = search_open_pending;
+    search_open_pending = -1;
+    if (index < 0 || index >= SEARCH_ROW_COUNT)
+        return;
+    const SearchRow *row = &search_rows[index];
+    menu_level = 0;
+    for (int d = 0; d < SEARCH_DEPTH && row->pages[d] != SEARCH_PAGE_NONE; d++) {
+        void (*open)(void *) = search_page_open[row->pages[d]];
+        if (open == NULL || menu_level >= 4)
+            break;
+        open(NULL);
+    }
+    List *list = menu_stack[menu_level];
+    for (int i = 0; i < list->item_count; i++)
+        if (strcmp(list->items[i].label, row->label) == 0) {
+            list_scrollTo(list, i);
+            break;
+        }
+    all_changed = true;
+}
+
 bool tweaks_onTiles(void)
 {
     return menu_stack[menu_level] == &_menu_tiles;
@@ -1491,7 +1635,13 @@ bool tweaks_onTiles(void)
 void menu_main(void)
 {
     if (!_menu_main._created) {
-        _menu_main = list_createWithTitle(9, LIST_SMALL, "Tweaks");
+        _menu_main = list_createWithTitle(10, LIST_SMALL, "Tweaks");
+        list_addItem(&_menu_main,
+                     (ListItem){
+                         .label = "Search settings...",
+                         .description = "Find any option",
+                         .action = menu_search,
+                         .icon_ptr = _get_menu_line_icon("search", "tweaks_tools")});
         list_addItem(&_menu_main,
                      (ListItem){
                          .label = "Home screen",

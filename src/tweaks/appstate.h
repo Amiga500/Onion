@@ -119,6 +119,8 @@ static List _menu_simple_home;
 static List _menu_simple_play;
 static List _menu_simple_screen;
 static List _menu_simple_system;
+// All settings > Search settings...: the rows found
+static List _menu_search;
 
 void menu_free_all(void)
 {
@@ -128,6 +130,7 @@ void menu_free_all(void)
     list_free(&_menu_simple_play);
     list_free(&_menu_simple_screen);
     list_free(&_menu_simple_system);
+    list_free(&_menu_search);
     list_free(&_menu_main);
     list_free(&_menu_system);
     list_free(&_menu_date_time);
