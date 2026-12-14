@@ -1065,6 +1065,61 @@ static bool consoleview_store_layout(int screen, int layout)
     return ok;
 }
 
+/* Apps as a list or a grid (Open MainUI 1.2.1): "apps": "grid" in
+ * console-view.json, only that exact string; the list removes the key.
+ * The grid's Wrap around and Grid navigation ("grid" section) apply to it. */
+#define CONSOLEVIEW_APPS_LIST 0
+#define CONSOLEVIEW_APPS_GRID 1
+
+static int consoleview_apps_view_of(cJSON *root)
+{
+    cJSON *value = cJSON_GetObjectItemCaseSensitive(root, "apps");
+    return cJSON_IsString(value) && strcmp(value->valuestring, "grid") == 0
+               ? CONSOLEVIEW_APPS_GRID
+               : CONSOLEVIEW_APPS_LIST;
+}
+
+static int consoleview_apps_view(void)
+{
+    bool exists = false;
+    bool valid = false;
+    cJSON *root = mainmenu_load_root_file(CONSOLEVIEW_CONFIG_PATH, &exists, &valid);
+    int view = valid && root != NULL ? consoleview_apps_view_of(root) : CONSOLEVIEW_APPS_LIST;
+    cJSON_Delete(root);
+    return view;
+}
+
+static bool consoleview_store_apps_view(int view)
+{
+    if (view != CONSOLEVIEW_APPS_LIST && view != CONSOLEVIEW_APPS_GRID)
+        return false;
+    bool exists = false;
+    bool valid = false;
+    cJSON *root = mainmenu_load_root_file(CONSOLEVIEW_CONFIG_PATH, &exists, &valid);
+    if (!valid || root == NULL) {
+        cJSON_Delete(root);
+        return false;
+    }
+    bool ok = true;
+    if (view == CONSOLEVIEW_APPS_LIST)
+        cJSON_DeleteItemFromObjectCaseSensitive(root, "apps");
+    else {
+        cJSON *value = cJSON_CreateString("grid");
+        ok = value != NULL;
+        if (ok) {
+            ok = cJSON_GetObjectItemCaseSensitive(root, "apps") != NULL
+                     ? cJSON_ReplaceItemInObjectCaseSensitive(root, "apps", value)
+                     : cJSON_AddItemToObject(root, "apps", value);
+            if (!ok)
+                cJSON_Delete(value);
+        }
+    }
+    if (ok)
+        ok = consoleview_save(root);
+    cJSON_Delete(root);
+    return ok;
+}
+
 /* Look options of console-view.json (Open MainUI 1.1.0 rc8). Each one is a
  * key at the root or in "carousel" (and "grid" for wrap), with the values
  * Tweaks offers: the first has no text, which removes the key so Open MainUI
@@ -1343,10 +1398,12 @@ static int consoleview_option_views(int option)
     return views != 0 ? views : CONSOLEVIEW_FOR_ALL;
 }
 
+// The Apps grid uses the grid's options too (Wrap around, Grid navigation)
 static int consoleview_used_views(void)
 {
     return (1 << consoleview_layout(CONSOLEVIEW_GAMES)) |
-           (1 << consoleview_layout(CONSOLEVIEW_EXPERT));
+           (1 << consoleview_layout(CONSOLEVIEW_EXPERT)) |
+           (consoleview_apps_view() == CONSOLEVIEW_APPS_GRID ? 1 << CONSOLEVIEW_GRID : 0);
 }
 
 // An On/Off option shown as a switch: the option's first value, the
@@ -1405,6 +1462,14 @@ static void consoleview_action_layout(void *pt)
     int screen = item->action_id;
     if (!consoleview_store_layout(screen, item->value))
         item->value = consoleview_layout(screen);
+    consoleview_update_enabled();
+}
+
+static void consoleview_action_apps_view(void *pt)
+{
+    ListItem *item = (ListItem *)pt;
+    if (!consoleview_store_apps_view(item->value))
+        item->value = consoleview_apps_view();
     consoleview_update_enabled();
 }
 
@@ -2948,8 +3013,9 @@ void menu_homeScreen(void *_)
         list_addItemWithInfoNote(
             &_menu_home_screen,
             (ListItem){.label = "Manage apps...", .action = menu_manageApps},
-            "Show or hide the apps of Apps, and\n"
-            "their order. Nothing is removed.");
+            "Show or hide the apps of Apps, their\n"
+            "order, and Apps as a list or a grid.\n"
+            "Nothing is removed.");
         list_addItemWithInfoNote(
             &_menu_home_screen,
             (ListItem){.label = "Settings order...", .action = menu_settingsOrder},

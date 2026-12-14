@@ -593,7 +593,7 @@ void menu_manageApps(void *_)
 {
     (void)_;
     if (!_menu_manage_apps._created) {
-        _menu_manage_apps = list_createWithTitle(2, LIST_SMALL, "Manage apps");
+        _menu_manage_apps = list_createWithTitle(3, LIST_SMALL, "Manage apps");
         list_addItemWithInfoNote(&_menu_manage_apps,
                                  (ListItem){.label = "Apps...", .action = menu_manageAppsList},
                                  "Show or hide the apps of Apps.");
@@ -601,6 +601,19 @@ void menu_manageApps(void *_)
                                  (ListItem){.label = "Apps order...", .action = menu_orderApps},
                                  "The order of the apps in Apps:\n"
                                  "move each one up or down.");
+        list_addItemWithInfoNote(&_menu_manage_apps,
+                                 (ListItem){
+                                     .label = "Apps view",
+                                     .item_type = MULTIVALUE,
+                                     .value_max = 1,
+                                     .value_labels = {"List", "Grid"},
+                                     .value = consoleview_apps_view(),
+                                     .action = consoleview_action_apps_view},
+                                 "How Apps shows the apps: a list, or a\n"
+                                 "grid of eight a page with each name\n"
+                                 "under its icon. Wrap around and Grid\n"
+                                 "navigation (Console page) apply to\n"
+                                 "the grid too.");
     }
     menu_stack[++menu_level] = &_menu_manage_apps;
     header_changed = true;

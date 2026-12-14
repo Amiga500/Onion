@@ -1116,6 +1116,75 @@ TEST(console_view_option_views)
     }
 }
 
+/* Apps view (Open MainUI 1.2.1): "apps": "grid" in console-view.json, only
+ * that exact string; List removes the key (and the file when nothing else
+ * is left); the other keys are kept; the Apps grid opens Wrap around and
+ * Grid navigation even when Games and Expert don't use the grid. */
+TEST(console_view_apps_grid)
+{
+    reset_dir();
+    ASSERT_EQ(consoleview_apps_view(), CONSOLEVIEW_APPS_LIST);
+    const char *lists[] = {"{\"apps\": \"list\"}", "{\"apps\": \"Grid\"}", "{\"apps\": true}", "{ apps"};
+    for (size_t i = 0; i < sizeof(lists) / sizeof(lists[0]); i++) {
+        gamelists_write_text(CONSOLEVIEW_CONFIG_PATH, lists[i]);
+        ASSERT_EQ(consoleview_apps_view(), CONSOLEVIEW_APPS_LIST);
+    }
+
+    reset_dir();
+    ASSERT_TRUE(consoleview_store_apps_view(CONSOLEVIEW_APPS_GRID));
+    ASSERT_EQ(consoleview_apps_view(), CONSOLEVIEW_APPS_GRID);
+    char text[512];
+    read_file(CONSOLEVIEW_CONFIG_PATH, text, sizeof(text));
+    ASSERT_TRUE(strstr(text, "\"apps\":\t\"grid\"") != NULL);
+    ASSERT_TRUE(consoleview_store_apps_view(CONSOLEVIEW_APPS_LIST));
+    ASSERT_EQ(consoleview_apps_view(), CONSOLEVIEW_APPS_LIST);
+    ASSERT_TRUE(access(CONSOLEVIEW_CONFIG_PATH, F_OK) != 0); /* nothing else: removed */
+
+    gamelists_write_text(CONSOLEVIEW_CONFIG_PATH,
+                         "{\"games\": \"carousel\", \"count\": false, \"grid\": {\"wrap\": false}}");
+    ASSERT_TRUE(consoleview_store_apps_view(CONSOLEVIEW_APPS_GRID));
+    ASSERT_TRUE(consoleview_store_apps_view(CONSOLEVIEW_APPS_LIST));
+    read_file(CONSOLEVIEW_CONFIG_PATH, text, sizeof(text));
+    ASSERT_TRUE(strstr(text, "\"apps\"") == NULL);
+    ASSERT_TRUE(strstr(text, "\"games\":\t\"carousel\"") != NULL);
+    ASSERT_TRUE(strstr(text, "\"count\":\tfalse") != NULL);
+    ASSERT_TRUE(strstr(text, "\"wrap\":\tfalse") != NULL);
+
+    /* A file that can't be read is left alone */
+    gamelists_write_text(CONSOLEVIEW_CONFIG_PATH, "{ broken");
+    ASSERT_FALSE(consoleview_store_apps_view(CONSOLEVIEW_APPS_GRID));
+    read_file(CONSOLEVIEW_CONFIG_PATH, text, sizeof(text));
+    ASSERT_STREQ(text, "{ broken");
+
+    /* Games and Expert as lists: the grid's options greyed out, until Apps
+       is a grid (its row in Manage apps) */
+    reset_dir();
+    console_view_menus_build();
+    console_view_set_layout(CONSOLEVIEW_GAMES, CONSOLEVIEW_LIST);
+    console_view_set_layout(CONSOLEVIEW_EXPERT, CONSOLEVIEW_LIST);
+    ASSERT_TRUE(console_view_greyed("Wrap around"));
+    ASSERT_TRUE(console_view_greyed("Grid navigation"));
+    /* the row in Manage apps (manage_consoles_menu.h) */
+    ASSERT_TRUE(source_has("../src/tweaks/manage_consoles_menu.h",
+                           "                                     .label = \"Apps view\",\n"
+                           "                                     .item_type = MULTIVALUE,\n"
+                           "                                     .value_max = 1,\n"
+                           "                                     .value_labels = {\"List\", \"Grid\"},\n"
+                           "                                     .value = consoleview_apps_view(),\n"
+                           "                                     .action = consoleview_action_apps_view},"));
+    ListItem row = {.item_type = MULTIVALUE, .value = CONSOLEVIEW_APPS_GRID,
+                    .action = consoleview_action_apps_view};
+    ListItem *apps = &row;
+    apps->action(apps);
+    ASSERT_EQ(consoleview_apps_view(), CONSOLEVIEW_APPS_GRID);
+    ASSERT_FALSE(console_view_greyed("Wrap around"));
+    ASSERT_FALSE(console_view_greyed("Grid navigation"));
+    ASSERT_TRUE(console_view_greyed("Carousel look..."));
+    apps->value = CONSOLEVIEW_APPS_LIST;
+    apps->action(apps);
+    ASSERT_TRUE(console_view_greyed("Wrap around"));
+}
+
 TEST(console_view_greys_out_unused_options)
 {
     reset_dir();
@@ -2324,6 +2393,7 @@ int main(void)
     RUN_TEST(console_view_layout_keys);
     RUN_TEST(console_view_option_views);
     RUN_TEST(console_view_greys_out_unused_options);
+    RUN_TEST(console_view_apps_grid);
     RUN_TEST(game_info_and_saved_games_menus);
     RUN_TEST(glo_entries_in_list_menus);
     RUN_TEST(console_view_on_off_switches);
