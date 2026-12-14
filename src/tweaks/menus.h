@@ -400,7 +400,8 @@ void menu_system(void *_)
                                      .value = (int)batterySaver_isOn(),
                                      .action = action_setBatterySaver},
                                  HAS_WIFI() ? "Uses less battery: lowers the brightness\n"
-                                              "to 4 and turns Wi-Fi off.\n\n"
+                                              "to 4 and turns Wi-Fi off (with the\n"
+                                              "hotspot on, once it is turned off).\n\n"
                                               "Turn it off to get both back as they\n"
                                               "were. What you changed yourself in the\n"
                                               "meantime is kept."

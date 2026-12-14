@@ -447,6 +447,38 @@ TEST(turning_off_on_a_model_without_wifi_leaves_wifi_alone)
     ASSERT_FALSE(batterySaver_isOn());
 }
 
+/* With the Wi-Fi hotspot on, Wi-Fi is still written off and kept: the
+ * network check leaves the radio to the hotspot while it runs, and Wi-Fi
+ * goes off once the hotspot is turned off (or at the next start, which
+ * never starts the hotspot). */
+TEST(turning_on_with_the_hotspot_on_still_turns_wifi_off)
+{
+    tweaks_starts(7, 1);
+    write_text(CONFIG_PATH ".hotspotState", "");
+
+    BatterySaverChange changed = batterySaver_set(true, true);
+
+    ASSERT_TRUE(changed.wifi);
+    ASSERT_EQ(saved_int("wifi"), 0);
+    int kept_wifi = -1;
+    ASSERT_TRUE(config_get("batterySaver/wifi", CONFIG_INT, &kept_wifi));
+    ASSERT_EQ(kept_wifi, 1);
+}
+
+/* Turned off while the hotspot is on: Wi-Fi is given back as usual. */
+TEST(turning_off_with_the_hotspot_on_gives_wifi_back)
+{
+    tweaks_starts(7, 1);
+    write_text(CONFIG_PATH ".hotspotState", "");
+    batterySaver_set(true, true);
+
+    BatterySaverChange changed = batterySaver_set(false, true);
+
+    ASSERT_TRUE(changed.wifi);
+    ASSERT_EQ(saved_int("wifi"), 1);
+    ASSERT_EQ(saved_int("brightness"), 7);
+}
+
 /* ---- a key change keymon has not saved yet ---- */
 
 static long now_ms(void)
@@ -572,6 +604,8 @@ int main(void)
     RUN_TEST(without_wifi_only_the_brightness);
     RUN_TEST(turning_off_gives_nothing_up_when_system_json_is_not_written);
     RUN_TEST(turning_off_on_a_model_without_wifi_leaves_wifi_alone);
+    RUN_TEST(turning_on_with_the_hotspot_on_still_turns_wifi_off);
+    RUN_TEST(turning_off_with_the_hotspot_on_gives_wifi_back);
     RUN_TEST(turning_off_waits_for_a_brightness_keymon_has_not_saved);
     RUN_TEST(turning_on_waits_for_a_brightness_keymon_has_not_saved);
     RUN_TEST(waits_for_a_volume_keymon_has_not_saved);
