@@ -45,6 +45,7 @@ static inline int look_previewKey(int palette_index, int style)
 #ifndef LOOK_PREVIEW_PURE
 
 #include <SDL/SDL.h>
+#include <SDL/SDL_image.h>
 #include <SDL/SDL_rotozoom.h>
 #include <SDL/SDL_ttf.h>
 
@@ -56,8 +57,21 @@ static SDL_Surface *look_load(const char *theme_path, const char *colour, int st
     char paths[3][LOOK_PATH_MAX];
     int n = look_previewCandidates(paths, theme_path, ACCENT_RES, colour, style, rel);
     for (int i = 0; i < n; i++)
-        if (exists(paths[i]))
-            return theme_loadImageFile(paths[i]);
+        if (exists(paths[i])) {
+            // At the pictures' own size: theme_loadImageFile scales them
+            // to the screen (g_scale), and the home screen is laid out
+            // here at 640x480, then scaled once (Mini v4, Fable review)
+            SDL_Surface *image = IMG_Load(paths[i]);
+            if (image != NULL && image->format->BitsPerPixel != 32) {
+                SDL_Surface *c = SDL_CreateRGBSurface(SDL_SWSURFACE, image->w, image->h, 32, 0x000000ff,
+                                                      0x0000ff00, 0x00ff0000, 0xff000000);
+                if (c != NULL)
+                    SDL_BlitSurface(image, NULL, c, NULL);
+                SDL_FreeSurface(image);
+                image = c;
+            }
+            return image;
+        }
     return NULL;
 }
 
