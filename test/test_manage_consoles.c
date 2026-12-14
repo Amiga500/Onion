@@ -34,7 +34,8 @@ static void setup(void)
     snprintf(cmd, sizeof(cmd), "rm -rf %s; mkdir -p %s", root, root);
     system(cmd);
     put("GBA", "{\"label\":\"GBA\",\"icon\":\"gba.png\",\"rompath\":\"../../Roms/GBA\",\"launch\":\"launch.sh\"}");
-    put("SEARCH", "{\"label\":\" Search \",\"icon\":\"/mnt/SDCARD/Icons/search.png\",\"rompath\":\"../../App/Search/data\",\"externalcache\":1}");
+    /* as SearchFilter's search_config.json: no "externalcache" (its launch left out: Apps scan this folder too) */
+    put("SEARCH", "{\"label\":\" Search \",\"icon\":\"/mnt/SDCARD/Icons/search.png\",\"rompath\":\"../../App/Search/data\",\"hidebios\":0,\"extlist\":\"miyoocmd\"}");
     put("arcade", "{\"label\":\"arcade\",\"rompath\":\"../../Roms/ARCADE\",\"hide\":1}");
     put("ATARI", "{\"label\":\"Atari 2600\",\"rompath\":\"../../Roms/ATARI\",\"hide\":true}");
     put("TOOL", "{\"label\":\"Tool\",\"launch\":\"launch.sh\"}");

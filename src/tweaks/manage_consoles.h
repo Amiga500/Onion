@@ -34,7 +34,7 @@ typedef struct {
     char icon[STR_MAX];   // full path, or empty
     char icon_rel[STR_MAX]; // as written in config.json
     bool hidden;
-    bool external; // "externalcache": a list made elsewhere (All games, Search)
+    bool external; // a list made elsewhere: "externalcache" (All games), or Search's results
     bool has_order; // "order": a number; those with one come first
     int order;
     bool missing; // no config.json yet (All games before it is made)
@@ -152,6 +152,13 @@ bool mc_load(ManagedConsole *mc, const char *dir, int kind)
     mc->hidden = _mc_isHidden(json);
     const cJSON *external = cJSON_GetObjectItemCaseSensitive(json, "externalcache");
     mc->external = cJSON_IsTrue(external) || (cJSON_IsNumber(external) && external->valueint != 0);
+    // Search's results: its config.json has no "externalcache" (as
+    // all_games.sh, which leaves them out by the same rompath)
+    static const char search_data[] = "App/Search/data";
+    size_t rp_len = strlen(rompath);
+    if (rp_len >= sizeof(search_data) - 1 &&
+        strcmp(rompath + rp_len - (sizeof(search_data) - 1), search_data) == 0)
+        mc->external = true;
     const cJSON *order = cJSON_GetObjectItemCaseSensitive(json, "order");
     mc->has_order = cJSON_IsNumber(order);
     mc->order = mc->has_order ? order->valueint : 0;
