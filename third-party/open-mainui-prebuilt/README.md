@@ -1,9 +1,12 @@
 # Open MainUI, prebuilt
 
-`MainUI` here is robcodedev's binary of **Open MainUI 1.2.0**, from the
-v1.2.0 release on GitHub (robcodedev/onionos-mainui-opensource, commit
-5c40a049, sha256 1df01754...; the same binary as rc14). The source in
-`third-party/open-mainui` is still 1.1.1. Earlier binaries here were
+`MainUI` here is robcodedev's binary of **Open MainUI 1.2.1 rc1**
+(13/12/2026, md5 fe453f5c..., sha256 17302013...), given with its source
+for a review before the release. 1.2.0 was the v1.2.0 release on GitHub
+(robcodedev/onionos-mainui-opensource, commit 5c40a049, sha256
+1df01754...; the same binary as rc14). The source in
+`third-party/open-mainui` is still 1.1.1, and `src/openMainUI/config.sha256`
+(checked only when building from that source) still matches it. Earlier binaries here were
 release candidates given before their source was on GitHub (robcodedev,
 1/12/2026: "if it works on your device you may use it in public
 test/beta").
@@ -84,5 +87,25 @@ rc13 and rc14 (12/12/2026): fixes from a static analysis (a missing
 confirmation text falls back to English per entry, list position restore
 retried over an unreadable cache page, Wi-Fi switch repeats filtered).
 rc14 (md5 5c0ab34b...) was released unchanged as 1.2.0.
+
+1.2.1 rc1 (13/12/2026, md5 fe453f5c...), from robcodedev's notes:
+
+- Apps grid: `"apps": "grid"` in `console-view.json` (Tweaks > Home
+  screen > Manage apps > Apps view), eight apps a page; an app's
+  `"labelshort"` is the name under its icon. Apps are always sorted:
+  `"order"` first, then by name (`.appsort` is no longer read).
+- Preview width: `"width"` in `preview.json` (160 to 480), and
+  `"selectedontop": true` draws the selected row over the preview
+  (Tweaks > Game lists > Previews > Cover look).
+- A and B swapped in its menus with `.tmp_update/config/.swapab`
+  (Tweaks > Buttons > Swap A/B in menus).
+- Info for apps (their description) in an app's SELECT menu; rounded
+  previews; `list.settingsicons` "compact" (Silky RedOnion);
+  `iconleftmargin` and `searchcolor` spellings (the old ones still work).
+- Messages with one button show only that button; fixes to scrolling
+  titles and to re-reading a collection.
+
+Known in rc1 (sent to robcodedev 14/12): holding A on an app's Info
+closes it and then launches the app (key repeat not latched there).
 
 Remove this folder to build Open MainUI from source again.
