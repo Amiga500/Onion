@@ -361,7 +361,7 @@ void menu_datetime(void *_)
 void menu_system(void *_)
 {
     if (!_menu_system._created) {
-        _menu_system = list_createWithTitle(7, LIST_SMALL, "System");
+        _menu_system = list_createWithTitle(6, LIST_SMALL, "System");
         list_addItemWithInfoNote(&_menu_system,
                                  (ListItem){
                                      .label = "Startup...",
@@ -403,7 +403,6 @@ void menu_system(void *_)
                                          .action = action_setLidCloseAction},
                                      "What happens when you close the lid.");
         }
-        item_vibrationStrength(&_menu_system);
     }
     menu_stack[++menu_level] = &_menu_system;
     header_changed = true;
@@ -497,7 +496,7 @@ void menu_buttonActionInGameMenu(void *_)
 void menu_buttonAction(void *_)
 {
     if (!_menu_button_action._created) {
-        _menu_button_action = list_createWithTitle(11, LIST_SMALL, "Buttons");
+        _menu_button_action = list_createWithTitle(12, LIST_SMALL, "Buttons");
         item_menuInGame(&_menu_button_action);
         list_addItemWithInfoNote(&_menu_button_action,
                                  (ListItem){
@@ -559,6 +558,8 @@ void menu_buttonAction(void *_)
                                      "brightness: SELECT+R2/L2 or\n"
                                      "MENU+UP/DOWN.");
         }
+        // with Vibrate on MENU: the two vibration rows together
+        item_vibrationStrength(&_menu_button_action);
         list_addItemWithInfoNote(&_menu_button_action,
                                  (ListItem){
                                      .label = "Vibrate on MENU",
@@ -1505,7 +1506,7 @@ void menu_main(void)
         list_addItem(&_menu_main,
                      (ListItem){
                          .label = "Buttons",
-                         .description = "MENU, X, Y, POWER, hotkeys",
+                         .description = "MENU, X, Y, POWER, vibration",
                          .action = menu_buttonAction,
                          .icon_ptr = _get_menu_line_icon("buttons", "tweaks_menu_button")});
         list_addItem(&_menu_main,
