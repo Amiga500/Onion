@@ -1616,12 +1616,29 @@ void menu_searchOpen(void)
         void (*open)(void *) = search_page_open[row->pages[d]];
         if (open == NULL || menu_level >= 4)
             break;
+        // The parent's cursor on the row that opens the page, as if it had
+        // been chosen there: menu_resetAll replays the path from these
+        // rows (it activated "Search settings..." again: the keyboard,
+        // then freed lists read, Fable review), and B comes back to it.
+        // A page greyed out there (Saved Games while off) is not opened.
+        List *parent = menu_stack[menu_level];
+        int at = -1;
+        for (int i = 0; i < parent->item_count && at < 0; i++)
+            if (parent->items[i].action == open)
+                at = i;
+        if (at < 0 || parent->items[at].disabled)
+            break;
+        parent->active_pos = at;
+        list_scroll(parent);
         open(NULL);
     }
+    // On the row itself, also a greyed-out one (list_scrollTo moved past
+    // it to the next)
     List *list = menu_stack[menu_level];
     for (int i = 0; i < list->item_count; i++)
         if (strcmp(list->items[i].label, row->label) == 0) {
-            list_scrollTo(list, i);
+            list->active_pos = i;
+            list_scroll(list);
             break;
         }
     all_changed = true;
