@@ -1,0 +1,80 @@
+#ifndef TWEAKS_TILES_RENDER_H__
+#define TWEAKS_TILES_RENDER_H__
+
+#include "components/list.h"
+#include "theme/theme.h"
+
+#include "./simple_mode.h"
+
+// The tiles page (simple_mode.h): rows of three tiles over the theme's
+// background, each with its big line icon (res/tile, 56 px), its name and
+// a line on what it holds. The selected tile is filled with the accent, as
+// the selected row of a list; the others are a little lighter than the
+// background (darker on a light theme).
+#define TILE_W 196
+#define TILE_H 160
+#define TILE_GAP 12
+#define TILE_TOP 76
+
+static SDL_Color tiles_panelColour(void)
+{
+    SDL_Color m = ui_listBackgroundMean();
+    if (ui_darkList())
+        return (SDL_Color){m.r + (255 - m.r) * 8 / 100, m.g + (255 - m.g) * 8 / 100,
+                           m.b + (255 - m.b) * 8 / 100};
+    return (SDL_Color){m.r * 92 / 100, m.g * 92 / 100, m.b * 92 / 100};
+}
+
+static void tiles_text(SDL_Surface *screen, TTF_Font *font, const char *text,
+                       SDL_Color fg, int cx, int cy, int max_w)
+{
+    if (font == NULL || text == NULL || text[0] == '\0')
+        return;
+    SDL_Surface *s = TTF_RenderUTF8_Blended(font, text, fg);
+    if (s == NULL)
+        return;
+    SDL_Rect src = {0, 0, s->w > max_w ? max_w : s->w, s->h};
+    SDL_Rect dst = {cx - src.w / 2, cy - s->h / 2, 0, 0};
+    SDL_BlitSurface(s, &src, screen, &dst);
+    SDL_FreeSurface(s);
+}
+
+void theme_renderTiles(SDL_Surface *screen, List *list)
+{
+    // No row of a list scrolls here: the main loop would draw one
+    // over the tiles (tweaks.c, theme_renderListActiveRow)
+    theme_listValueScrolling = false;
+
+    SDL_Rect area = {0, 60 * g_scale, 640 * g_scale, 360 * g_scale};
+    SDL_Rect pos = area;
+    SDL_BlitSurface(theme_background(), &area, screen, &pos);
+
+    const int tw = TILE_W * g_scale, th = TILE_H * g_scale, gap = TILE_GAP * g_scale;
+    const int x0 = (640 * g_scale - TILES_COLS * tw - (TILES_COLS - 1) * gap) / 2;
+    const int y0 = TILE_TOP * g_scale;
+    const Uint32 panel = ui_map(screen, tiles_panelColour());
+    const Uint32 accent = ui_map(screen, ui_accent());
+    TTF_Font *name_font = resource_getFont(LIST);
+    TTF_Font *desc_font = _theme_listDescFont();
+
+    for (int i = 0; i < list->item_count; i++) {
+        ListItem *item = &list->items[i];
+        bool selected = i == list->active_pos;
+        SDL_Rect r = {x0 + (i % TILES_COLS) * (tw + gap), y0 + (i / TILES_COLS) * (th + gap), tw, th};
+        ui_fillRoundRect(screen, r, 14 * g_scale, selected ? accent : panel);
+
+        if (item->icon_ptr != NULL) {
+            SDL_Surface *icon = ui_tinted((SDL_Surface *)item->icon_ptr, ui_iconColour(selected));
+            if (icon != NULL && icon->w > 1) {
+                SDL_Rect ir = {r.x + (tw - icon->w) / 2, r.y + 22 * g_scale, 0, 0};
+                SDL_BlitSurface(icon, NULL, screen, &ir);
+            }
+        }
+        SDL_Color fg = selected ? ui_onAccent() : ui_listText();
+        SDL_Color fg2 = selected ? ui_onAccent() : ui_secondary();
+        tiles_text(screen, name_font, item->label, fg, r.x + tw / 2, r.y + 104 * g_scale, tw - 12 * g_scale);
+        tiles_text(screen, desc_font, item->description, fg2, r.x + tw / 2, r.y + 134 * g_scale, tw - 12 * g_scale);
+    }
+}
+
+#endif // TWEAKS_TILES_RENDER_H__

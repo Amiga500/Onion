@@ -3105,7 +3105,7 @@ check "only with Silky RedOnion" sh -c "sed -n '/^static void accent_preview/,/^
 # stays Silky RedOnion's.
 check "the colour can be chosen with every theme" sh -c "! sed -n '/^void menu_lookAndFeel/,/^}/p' '$ROOT/src/tweaks/menus.h' | sed -n '/\"Accent color\"/,/action_setAccentColor/p' | grep -q '.disabled'"
 check "the note says other themes change only the apps" grep -q '"(Search, Activity...) take it."' "$ROOT/src/tweaks/menus.h"
-check "Theme style still Silky RedOnion only" sh -c "sed -n '/^void menu_lookAndFeel/,/^}/p' '$ROOT/src/tweaks/menus.h' | sed -n '/\"Theme style\"/,/action_setThemeStyle/p' | grep -q '.disabled = !accent_themeIsSilky()'"
+check "Theme style still Silky RedOnion only" sh -c "sed -n '/^static ListItem \*item_themeStyle/,/^}/p' '$ROOT/src/tweaks/menus.h' | sed -n '/\"Theme style\"/,/action_setThemeStyle/p' | grep -q '.disabled = !accent_themeIsSilky()'"
 for c in $(grep -v '^#' "$RES/palette.txt" | cut -d' ' -f1); do
     pal=$(grep "^$c " "$RES/palette.txt" | cut -d' ' -f2)
     if [ "$c" = red ]; then f="$ROOT/static/build/Themes/Silky RedOnion/skin/bg-list-s.png"; else f="$RES/$c/skin/bg-list-s.png"; fi
@@ -8852,7 +8852,7 @@ end
 begin tweaks_theme_style
 M="$ROOT/src/tweaks/menus.h"
 A="$ROOT/src/tweaks/actions.h"
-check "the option, after Accent color" sh -c "grep -A40 '\.label = \"Accent color\"' '$M' | grep -q '\.label = \"Theme style\"'"
+check "the option, after Accent color" sh -c "sed -n '/^void menu_lookAndFeel/,/^}/p' '$M' | grep -A1 'item_accentColor(' | grep -q 'item_themeStyle('"
 check "its values" grep -q '{"Classic", "Tinted", "Focus"' "$M"
 check "greyed out with another theme" sh -c "grep -A6 '\.label = \"Theme style\"' '$M' | grep -q 'disabled = !accent_themeIsSilky()'"
 check "saved where accent_color.sh reads it" sh -c "sed -n '/^void action_setThemeStyle/,/^}/p' '$A' | grep -q 'config_setNumber(\"display/themeStyle\"' && grep -q 'config/display/themeStyle' '$ROOT/static/build/.tmp_update/script/accent_color.sh'"

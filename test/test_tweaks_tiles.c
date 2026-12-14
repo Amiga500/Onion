@@ -1,0 +1,64 @@
+/**
+ * @file test_tweaks_tiles.c
+ * @brief Tweaks' simple page: moving between its tiles (simple_mode.h)
+ *
+ * Six tiles in two rows of three. LEFT and RIGHT go along them in reading
+ * order, UP and DOWN to the tile above or below; nothing past an edge, and
+ * a shorter last row is reached from the tile above its end.
+ *
+ * Build and run: make -f Makefile.unit test_tweaks_tiles
+ */
+
+#include "../src/tweaks/simple_mode.h"
+#include "onion_test.h"
+
+TEST(left_and_right_go_along_the_rows)
+{
+    ASSERT_EQ(tiles_move(0, 6, TILES_RIGHT), 1);
+    ASSERT_EQ(tiles_move(2, 6, TILES_RIGHT), 3); /* end of a row: the next one */
+    ASSERT_EQ(tiles_move(3, 6, TILES_LEFT), 2);
+    ASSERT_EQ(tiles_move(5, 6, TILES_LEFT), 4);
+}
+
+TEST(up_and_down_change_row)
+{
+    ASSERT_EQ(tiles_move(0, 6, TILES_DOWN), 3);
+    ASSERT_EQ(tiles_move(2, 6, TILES_DOWN), 5);
+    ASSERT_EQ(tiles_move(4, 6, TILES_UP), 1);
+}
+
+TEST(nothing_past_an_edge)
+{
+    ASSERT_EQ(tiles_move(0, 6, TILES_LEFT), 0);
+    ASSERT_EQ(tiles_move(5, 6, TILES_RIGHT), 5);
+    ASSERT_EQ(tiles_move(1, 6, TILES_UP), 1);
+    ASSERT_EQ(tiles_move(4, 6, TILES_DOWN), 4);
+}
+
+TEST(a_shorter_last_row)
+{
+    /* 5 tiles: 0 1 2 / 3 4 */
+    ASSERT_EQ(tiles_move(2, 5, TILES_DOWN), 4);
+    ASSERT_EQ(tiles_move(1, 5, TILES_DOWN), 4);
+    ASSERT_EQ(tiles_move(0, 5, TILES_DOWN), 3);
+    ASSERT_EQ(tiles_move(4, 5, TILES_DOWN), 4);
+}
+
+TEST(a_position_out_of_range)
+{
+    ASSERT_EQ(tiles_move(9, 6, TILES_RIGHT), 0);
+    ASSERT_EQ(tiles_move(-1, 6, TILES_DOWN), 0);
+    ASSERT_EQ(tiles_move(0, 0, TILES_DOWN), 0);
+}
+
+int main(void)
+{
+    printf("\n=== simple_mode.h Unit Tests ===\n\n");
+    RUN_TEST(left_and_right_go_along_the_rows);
+    RUN_TEST(up_and_down_change_row);
+    RUN_TEST(nothing_past_an_edge);
+    RUN_TEST(a_shorter_last_row);
+    RUN_TEST(a_position_out_of_range);
+    TEST_REPORT();
+    return test_failures;
+}

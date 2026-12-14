@@ -25,6 +25,7 @@
 #include "./appstate.h"
 #include "./info_dialog.h"
 #include "./menus.h"
+#include "./tiles_render.h"
 
 // The key of an order page's pick-up (main_menu.h), in mc_orderKeys' order
 static int order_key(KeyState *ks, SDLKey changed)
@@ -44,6 +45,28 @@ static int order_key(KeyState *ks, SDLKey changed)
     if (changed == SW_BTN_MENU)
         return ORDER_KEY_MENU;
     return ORDER_KEY_OTHER;
+}
+
+// UP, DOWN, LEFT and RIGHT on the tiles (simple_mode.h): false for
+// another key.
+static bool tiles_key(KeyState *ks, bool *changed)
+{
+    int dir;
+    if (ks[SW_BTN_UP] >= PRESSED)
+        dir = TILES_UP;
+    else if (ks[SW_BTN_DOWN] >= PRESSED)
+        dir = TILES_DOWN;
+    else if (ks[SW_BTN_LEFT] >= PRESSED)
+        dir = TILES_LEFT;
+    else if (ks[SW_BTN_RIGHT] >= PRESSED)
+        dir = TILES_RIGHT;
+    else
+        return false;
+    List *list = menu_stack[menu_level];
+    int to = tiles_move(list->active_pos, list->item_count, dir);
+    *changed = to != list->active_pos;
+    list->active_pos = to;
+    return true;
 }
 
 #define FRAMES_PER_SECOND 60
@@ -239,9 +262,10 @@ int main(int argc, char *argv[])
 
     int battery_percentage = battery_getPercentage();
     int footer_info_shown = -1; // the SELECT hint as last drawn (-1: never)
+    int footer_root_shown = -1; // the X hint as last drawn: 0 none, 1 ALL, 2 SIMPLE
     bool footer_preview_shown = false; // the preview-bg under the footer, as last drawn
 
-    menu_main();
+    menu_root();
     gamelists_busy = tweaks_rescaleBusy;
 
     uint32_t acc_ticks = 0, last_ticks = SDL_GetTicks(),
@@ -277,6 +301,9 @@ int main(int argc, char *argv[])
             // Settings order: the same with a setting (main_menu.h)
             else if (setorder_pickKey(order_key(keystate, changed_key), &key_changed)) {
             }
+            // The simple page's tiles (simple_mode.h)
+            else if (tweaks_onTiles() && tiles_key(keystate, &key_changed)) {
+            }
             else if (keystate[SW_BTN_UP] >= PRESSED) {
                 key_changed = list_keyUp(menu_stack[menu_level], keystate[SW_BTN_UP] == REPEATING);
             }
@@ -291,6 +318,11 @@ int main(int argc, char *argv[])
             }
             else if (keystate[SW_BTN_Y] == PRESSED) {
                 key_changed = list_resetCurrentItem(menu_stack[menu_level]);
+            }
+            // X on the first page: the tiles or every option (simple_mode.h)
+            else if (keystate[SW_BTN_X] == PRESSED && menu_level == 0) {
+                root_switch_pending = true;
+                key_changed = true;
             }
             else if (keystate[SW_BTN_SELECT] == PRESSED) {
                 // Always, even when the note box under the list shows the
@@ -355,6 +387,9 @@ int main(int argc, char *argv[])
         // Before all_changed is read below: applied after it, the redraw
         // it asks for was dropped (robcodedev, 4.5.1 beta 6).
         accent_applyPending(false);
+
+        if (root_switch_pending)
+            menu_switchRoot();
 
         if (reset_menus)
             menu_resetAll();
@@ -466,8 +501,12 @@ int main(int argc, char *argv[])
                 theme_renderHeaderPath(screen, path, levels);
             }
 
-            if (list_changed)
-                theme_renderList(screen, menu_stack[menu_level]);
+            if (list_changed) {
+                if (tweaks_onTiles())
+                    theme_renderTiles(screen, menu_stack[menu_level]);
+                else
+                    theme_renderList(screen, menu_stack[menu_level]);
+            }
 
             // SELECT opens the selected item's info box (the first-run
             // tooltip says so once): its hint is in the footer whenever the
@@ -489,16 +528,28 @@ int main(int argc, char *argv[])
             if (footer_preview_bg != footer_preview_shown)
                 footer_changed = true;
 
+            // The first page: X to the other one (simple_mode.h)
+            int root_now = menu_level != 0 ? 0 : tweaks_onTiles() ? 1 : 2;
+            if (root_now != footer_root_shown)
+                footer_changed = true;
+
             if (footer_changed) {
                 footer_info_shown = info_now;
+                footer_root_shown = root_now;
                 footer_preview_shown = footer_preview_bg;
                 theme_renderFooter(screen);
-                theme_renderStandardHintSelect(screen, lang_get(LANG_SELECT, LANG_FALLBACK_SELECT),
-                                               lang_get(LANG_BACK, LANG_FALLBACK_BACK),
-                                               info_now ? "INFO" : NULL);
+                if (root_now != 0)
+                    theme_renderStandardHintX(screen, lang_get(LANG_SELECT, LANG_FALLBACK_SELECT),
+                                              lang_get(LANG_BACK, LANG_FALLBACK_BACK),
+                                              root_now == 1 ? "ALL" : "SIMPLE");
+                else
+                    theme_renderStandardHintSelect(screen, lang_get(LANG_SELECT, LANG_FALLBACK_SELECT),
+                                                   lang_get(LANG_BACK, LANG_FALLBACK_BACK),
+                                                   info_now ? "INFO" : NULL);
             }
 
-            if (footer_changed || list_changed)
+            // The tiles have no page number
+            if ((footer_changed || list_changed) && !tweaks_onTiles())
                 theme_renderFooterStatus(screen, menu_stack[menu_level]->active_pos + 1, menu_stack[menu_level]->item_count);
 
             if (header_changed || battery_changed)

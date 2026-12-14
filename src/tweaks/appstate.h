@@ -112,9 +112,22 @@ static List _menu_tools_m3uGenerator;
 static List _menu_diagnostics;
 static List _menu_screen_recorder;
 static List _menu_user_blue_light;
+// The simple page (simple_mode.h): the tiles and their short lists
+static List _menu_tiles;
+static List _menu_simple_look;
+static List _menu_simple_home;
+static List _menu_simple_play;
+static List _menu_simple_screen;
+static List _menu_simple_system;
 
 void menu_free_all(void)
 {
+    list_free(&_menu_tiles);
+    list_free(&_menu_simple_look);
+    list_free(&_menu_simple_home);
+    list_free(&_menu_simple_play);
+    list_free(&_menu_simple_screen);
+    list_free(&_menu_simple_system);
     list_free(&_menu_main);
     list_free(&_menu_system);
     list_free(&_menu_date_time);

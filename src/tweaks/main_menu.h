@@ -1470,25 +1470,31 @@ static void consoleview_action_apps_view(void *pt)
     consoleview_update_enabled();
 }
 
+// Also on the simple page's Home tile (menus.h): one definition.
+static ListItem *item_gamesTabView(List *l)
+{
+    return list_addItemWithInfoNote(
+        l,
+        (ListItem){
+            .label = "Games tab view",
+            .item_type = MULTIVALUE,
+            .value_max = CONSOLEVIEW_LAYOUT_COUNT - 1,
+            .value_labels = {"Grid", "Carousel", "List"},
+            .value = consoleview_layout(CONSOLEVIEW_GAMES),
+            .action_id = CONSOLEVIEW_GAMES,
+            .action = consoleview_action_layout},
+        "How Games shows the consoles: the grid,\n"
+        "a carousel or a list. Options of a view\n"
+        "that neither Games nor Expert uses are\n"
+        "greyed out.");
+}
+
 void menu_consolePage(void *_)
 {
     (void)_;
     if (!_menu_console_view._created) {
         _menu_console_view = list_createWithTitle(12, LIST_SMALL, "Console page");
-        list_addItemWithInfoNote(
-            &_menu_console_view,
-            (ListItem){
-                .label = "Games tab view",
-                .item_type = MULTIVALUE,
-                .value_max = CONSOLEVIEW_LAYOUT_COUNT - 1,
-                .value_labels = {"Grid", "Carousel", "List"},
-                .value = consoleview_layout(CONSOLEVIEW_GAMES),
-                .action_id = CONSOLEVIEW_GAMES,
-                .action = consoleview_action_layout},
-            "How Games shows the consoles: the grid,\n"
-            "a carousel or a list. Options of a view\n"
-            "that neither Games nor Expert uses are\n"
-            "greyed out.");
+        item_gamesTabView(&_menu_console_view);
         list_addItemWithInfoNote(
             &_menu_console_view,
             (ListItem){

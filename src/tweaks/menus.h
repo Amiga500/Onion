@@ -25,25 +25,179 @@
 #include "./main_menu.h"
 #include "./network.h"
 #include "./reset.h"
+#include "./simple_mode.h"
 #include "./tools.h"
 #include "./all_games_menu.h"
 #include "./manage_consoles_menu.h"
 #include "./values.h"
+
+// Rows shown both on their own page and on a tile of the simple page
+// (simple_mode.h): one definition, so the two stay the same.
+void menu_datetime(void *_);
+void menu_buttonActionInGameMenu(void *_);
+void menu_blueLight(void *_);
+
+static ListItem *item_resumeLastGame(List *l)
+{
+    return list_addItemWithInfoNote(l,
+                             (ListItem){
+                                 .label = "Resume the last game",
+                                 .item_type = TOGGLE,
+                                 .value = (int)settings.startup_auto_resume,
+                                 .action = action_setStartupAutoResume},
+                             "If you turn the device off while a game\n"
+                             "is running, the game resumes where you\n"
+                             "left off at the next startup.");
+}
+
+static ListItem *item_homeScreenTab(List *l)
+{
+    return list_addItemWithInfoNote(l,
+                             (ListItem){
+                                 .label = "Home screen tab",
+                                 .item_type = MULTIVALUE,
+                                 .value_max = 5,
+                                 .value_formatter = formatter_startupTab,
+                                 .value = settings.startup_tab,
+                                 .action = action_setStartupTab},
+                             "The tab MainUI shows at startup.");
+}
+
+static ListItem *item_dateTime(List *l)
+{
+    return list_addItemWithInfoNote(l,
+                             (ListItem){
+                                 .label = "Date and time...",
+                                 .action = menu_datetime},
+                             "The clock: sync it over the internet,\n"
+                             "the time zone, and a time skip for\n"
+                             "devices without a clock battery.");
+}
+
+static ListItem *item_lowBatteryWarning(List *l)
+{
+    return list_addItemWithInfoNote(l,
+                             (ListItem){
+                                 .label = "Low battery warning",
+                                 .item_type = MULTIVALUE,
+                                 .value_max = 5,
+                                 .value_formatter = formatter_battWarn,
+                                 .value = settings.low_battery_warn_at / 5,
+                                 .action = action_setLowBatteryWarnAt},
+                             "Show a red battery icon in the top right\n"
+                             "corner when the battery is at or below\n"
+                             "this level.");
+}
+
+static ListItem *item_vibrationStrength(List *l)
+{
+    return list_addItemWithInfoNote(l,
+                             (ListItem){
+                                 .label = "Vibration strength",
+                                 .item_type = MULTIVALUE,
+                                 .value_max = 3,
+                                 .value_labels = {"Off", "Low", "Normal (default)", "High"},
+                                 .value = settings.vibration,
+                                 .action = action_setVibration},
+                             "Vibration strength for haptic feedback\n"
+                             "when you press system shortcuts.");
+}
+
+static ListItem *item_menuInGame(List *l)
+{
+    return list_addItemWithInfoNote(l,
+                             (ListItem){
+                                 .label = "MENU in game...",
+                                 .action = menu_buttonActionInGameMenu},
+                             "What MENU does while you play, for a\n"
+                             "short, long or double press:\n"
+                             "GameSwitcher, Exit to menu (saves and\n"
+                             "quits), Quick switch (the game played\n"
+                             "before this one), Quick menu\n"
+                             "(RetroArch's menu) or Off.");
+}
+
+static ListItem *item_themeStyle(List *l)
+{
+    int theme_style = 0;
+    config_get("display/themeStyle", CONFIG_INT, &theme_style);
+    return list_addItemWithInfoNote(l,
+                             (ListItem){
+                                 .label = "Theme style",
+                                 .item_type = MULTIVALUE,
+                                 .disabled = !accent_themeIsSilky(),
+                                 .value_max = 6,
+                                 .value_labels = {"Classic", "Tinted", "Focus", "Minimal", "Dark", "Gradient", "Soft"},
+                                 .value = theme_style >= 0 && theme_style <= 6 ? theme_style : 0,
+                                 .action = action_setThemeStyle},
+                             "Background, bars and home cards.\n"
+                             "Classic: the theme's. Tinted: a\n"
+                             "little color in the greys. Focus:\n"
+                             "only the selected card in color.\n"
+                             "Minimal: the icons alone. Dark:\n"
+                             "black. Gradient: color into black.\n"
+                             "Soft: Minimal on Gradient. Silky\n"
+                             "RedOnion only.");
+}
+
+static ListItem *item_blueLightFilter(List *l)
+{
+    return list_addItemWithInfoNote(l,
+                             (ListItem){
+                                 .label = "Blue light filter...",
+                                 .action = menu_blueLight},
+                             "A warmer screen, easier on the eyes at\n"
+                             "night: turn it on now, or on and off by\n"
+                             "itself at set times.");
+}
+
+static ListItem *item_accentColor(List *l)
+{
+    int accent_color = 0;
+    config_get("display/accentColor", CONFIG_INT, &accent_color);
+    return list_addItemWithInfoNote(l,
+                             (ListItem){
+                                 .label = "Accent color",
+                                 .item_type = MULTIVALUE,
+                                 // every theme: with another than
+                                 // Silky RedOnion only the RedOnion
+                                 // apps take it (zazzagone)
+                                 .value_max = ACCENT_COUNT - 1,
+                                 .value_labels = {"Red", "Coral", "Orange", "Brown", "Gold", "Olive", "Green", "Teal", "Cyan", "Blue", "Navy", "Purple", "Fuchsia", "Pink", "Graphite"},
+                                 .value = accent_listPosition(accent_color),
+                                 .action = action_setAccentColor},
+                             "The color of the selection, buttons\n"
+                             "and menu icons, in the menus and the\n"
+                             "RedOnion apps. Other themes keep\n"
+                             "their own: only the RedOnion apps\n"
+                             "(Search, Activity...) take it.");
+}
+
+static ListItem *item_osdStyle(List *l)
+{
+    display_init(true);
+    return list_addItemWithInfoNote(l,
+                             (ListItem){
+                                 .label = "Volume/brightness indicator",
+                                 .item_type = MULTIVALUE,
+                                 .value_max = 2,
+                                 .value_labels = {"Bottom", "Top", "Edge bar"},
+                                 .value = value_osdStyle(),
+                                 .action = action_setOsdStyle},
+                             "Shown while you change the brightness,\n"
+                             "or the volume on the Mini Plus, in the\n"
+                             "menus, apps and games: a panel at the\n"
+                             "bottom or top, or Onion's bar on the\n"
+                             "edge. The panel may flicker in games.");
+}
+
 
 void menu_systemStartup(void *_)
 {
     if (!_menu_system_startup._created) {
         _menu_system_startup = list_createWithTitle(3, LIST_SMALL, "Startup");
 
-        list_addItemWithInfoNote(&_menu_system_startup,
-                                 (ListItem){
-                                     .label = "Resume the last game",
-                                     .item_type = TOGGLE,
-                                     .value = (int)settings.startup_auto_resume,
-                                     .action = action_setStartupAutoResume},
-                                 "If you turn the device off while a game\n"
-                                 "is running, the game resumes where you\n"
-                                 "left off at the next startup.");
+        item_resumeLastGame(&_menu_system_startup);
         list_addItemWithInfoNote(&_menu_system_startup,
                                  (ListItem){
                                      .label = "Open at startup",
@@ -55,15 +209,7 @@ void menu_systemStartup(void *_)
                                  "What opens when the device starts:\n"
                                  "MainUI, the GameSwitcher, RetroArch or\n"
                                  "AdvanceMENU.");
-        list_addItemWithInfoNote(&_menu_system_startup,
-                                 (ListItem){
-                                     .label = "Home screen tab",
-                                     .item_type = MULTIVALUE,
-                                     .value_max = 5,
-                                     .value_formatter = formatter_startupTab,
-                                     .value = settings.startup_tab,
-                                     .action = action_setStartupTab},
-                                 "The tab MainUI shows at startup.");
+        item_homeScreenTab(&_menu_system_startup);
     }
     menu_stack[++menu_level] = &_menu_system_startup;
     header_changed = true;
@@ -193,24 +339,8 @@ void menu_system(void *_)
         //              (ListItem){
         //                  .label = "Display...",
         //                  .action = menu_systemDisplay});
-        list_addItemWithInfoNote(&_menu_system,
-                                 (ListItem){
-                                     .label = "Date and time...",
-                                     .action = menu_datetime},
-                                 "The clock: sync it over the internet,\n"
-                                 "the time zone, and a time skip for\n"
-                                 "devices without a clock battery.");
-        list_addItemWithInfoNote(&_menu_system,
-                                 (ListItem){
-                                     .label = "Low battery warning",
-                                     .item_type = MULTIVALUE,
-                                     .value_max = 5,
-                                     .value_formatter = formatter_battWarn,
-                                     .value = settings.low_battery_warn_at / 5,
-                                     .action = action_setLowBatteryWarnAt},
-                                 "Show a red battery icon in the top right\n"
-                                 "corner when the battery is at or below\n"
-                                 "this level.");
+        item_dateTime(&_menu_system);
+        item_lowBatteryWarning(&_menu_system);
         list_addItemWithInfoNote(&_menu_system,
                                  (ListItem){
                                      .label = "Low battery: save and quit",
@@ -235,16 +365,7 @@ void menu_system(void *_)
                                          .action = action_setLidCloseAction},
                                      "What happens when you close the lid.");
         }
-        list_addItemWithInfoNote(&_menu_system,
-                                 (ListItem){
-                                     .label = "Vibration strength",
-                                     .item_type = MULTIVALUE,
-                                     .value_max = 3,
-                                     .value_labels = {"Off", "Low", "Normal (default)", "High"},
-                                     .value = settings.vibration,
-                                     .action = action_setVibration},
-                                 "Vibration strength for haptic feedback\n"
-                                 "when you press system shortcuts.");
+        item_vibrationStrength(&_menu_system);
         _tweaks_volume_item = list_addItemWithInfoNote(&_menu_system,
                                  (ListItem){
                                      .label = "Volume",
@@ -352,16 +473,7 @@ void menu_buttonAction(void *_)
 {
     if (!_menu_button_action._created) {
         _menu_button_action = list_createWithTitle(12, LIST_SMALL, "Buttons");
-        list_addItemWithInfoNote(&_menu_button_action,
-                                 (ListItem){
-                                     .label = "MENU in game...",
-                                     .action = menu_buttonActionInGameMenu},
-                                 "What MENU does while you play, for a\n"
-                                 "short, long or double press:\n"
-                                 "GameSwitcher, Exit to menu (saves and\n"
-                                 "quits), Quick switch (the game played\n"
-                                 "before this one), Quick menu\n"
-                                 "(RetroArch's menu) or Off.");
+        item_menuInGame(&_menu_button_action);
         list_addItemWithInfoNote(&_menu_button_action,
                                  (ListItem){
                                      .label = "MENU in MainUI...",
@@ -729,43 +841,8 @@ void menu_lookAndFeel(void *_)
         _menu_user_interface = list_createWithTitle(13, LIST_SMALL, "Look and feel");
         // The accent colour first: the look's most visible choice (4.5.1,
         // Amiga500).
-        int accent_color = 0;
-        config_get("display/accentColor", CONFIG_INT, &accent_color);
-        list_addItemWithInfoNote(&_menu_user_interface,
-                                 (ListItem){
-                                     .label = "Accent color",
-                                     .item_type = MULTIVALUE,
-                                     // every theme: with another than
-                                     // Silky RedOnion only the RedOnion
-                                     // apps take it (zazzagone)
-                                     .value_max = ACCENT_COUNT - 1,
-                                     .value_labels = {"Red", "Coral", "Orange", "Brown", "Gold", "Olive", "Green", "Teal", "Cyan", "Blue", "Navy", "Purple", "Fuchsia", "Pink", "Graphite"},
-                                     .value = accent_listPosition(accent_color),
-                                     .action = action_setAccentColor},
-                                 "The color of the selection, buttons\n"
-                                 "and menu icons, in the menus and the\n"
-                                 "RedOnion apps. Other themes keep\n"
-                                 "their own: only the RedOnion apps\n"
-                                 "(Search, Activity...) take it.");
-        int theme_style = 0;
-        config_get("display/themeStyle", CONFIG_INT, &theme_style);
-        list_addItemWithInfoNote(&_menu_user_interface,
-                                 (ListItem){
-                                     .label = "Theme style",
-                                     .item_type = MULTIVALUE,
-                                     .disabled = !accent_themeIsSilky(),
-                                     .value_max = 6,
-                                     .value_labels = {"Classic", "Tinted", "Focus", "Minimal", "Dark", "Gradient", "Soft"},
-                                     .value = theme_style >= 0 && theme_style <= 6 ? theme_style : 0,
-                                     .action = action_setThemeStyle},
-                                 "Background, bars and home cards.\n"
-                                 "Classic: the theme's. Tinted: a\n"
-                                 "little color in the greys. Focus:\n"
-                                 "only the selected card in color.\n"
-                                 "Minimal: the icons alone. Dark:\n"
-                                 "black. Gradient: color into black.\n"
-                                 "Soft: Minimal on Gradient. Silky\n"
-                                 "RedOnion only.");
+        item_accentColor(&_menu_user_interface);
+        item_themeStyle(&_menu_user_interface);
         list_addItemWithInfoNote(&_menu_user_interface,
                                  (ListItem){
                                      .label = "SELECT INFO in the footer",
@@ -800,13 +877,7 @@ void menu_lookAndFeel(void *_)
                                  "Console, app and expert icons: apply an\n"
                                  "icon pack (from Icons or a theme), or\n"
                                  "change one icon at a time.");
-        list_addItemWithInfoNote(&_menu_user_interface,
-                                 (ListItem){
-                                     .label = "Blue light filter...",
-                                     .action = menu_blueLight},
-                                 "A warmer screen, easier on the eyes at\n"
-                                 "night: turn it on now, or on and off by\n"
-                                 "itself at set times.");
+        item_blueLightFilter(&_menu_user_interface);
         list_addItemWithInfoNote(&_menu_user_interface,
                                  (ListItem){
                                      .label = "Loading/saving screen",
@@ -845,20 +916,7 @@ void menu_lookAndFeel(void *_)
                                  "SELECT menu labels too long for the\n"
                                  "theme: shortened with ... or cut at\n"
                                  "the edge. Silky RedOnion fits them all.");
-        display_init(true);
-        list_addItemWithInfoNote(&_menu_user_interface,
-                                 (ListItem){
-                                     .label = "Volume/brightness indicator",
-                                     .item_type = MULTIVALUE,
-                                     .value_max = 2,
-                                     .value_labels = {"Bottom", "Top", "Edge bar"},
-                                     .value = value_osdStyle(),
-                                     .action = action_setOsdStyle},
-                                 "Shown while you change the brightness,\n"
-                                 "or the volume on the Mini Plus, in the\n"
-                                 "menus, apps and games: a panel at the\n"
-                                 "bottom or top, or Onion's bar on the\n"
-                                 "edge. The panel may flicker in games.");
+        item_osdStyle(&_menu_user_interface);
         list_addItemWithInfoNote(&_menu_user_interface,
                                  (ListItem){
                                      .label = "Volume/brightness bar width",
@@ -1322,10 +1380,108 @@ void menu_gameListsMenu(void *_)
     header_changed = true;
 }
 
+// X, the "All settings" tile or "Simple settings...": the other page is
+// made after the key is handled (tweaks.c), not from inside the row's
+// action, whose list is freed by the change.
+static bool root_switch_pending = false;
+
+static void action_switchRoot(void *_)
+{
+    (void)_;
+    root_switch_pending = true;
+}
+
+void menu_simpleLook(void *_)
+{
+    if (!_menu_simple_look._created) {
+        _menu_simple_look = list_createWithTitle(2, LIST_SMALL, "Look");
+        item_accentColor(&_menu_simple_look);
+        item_themeStyle(&_menu_simple_look);
+    }
+    menu_stack[++menu_level] = &_menu_simple_look;
+    header_changed = true;
+}
+
+void menu_simpleHome(void *_)
+{
+    if (!_menu_simple_home._created) {
+        _menu_simple_home = list_createWithTitle(2, LIST_SMALL, "Home");
+        item_gamesTabView(&_menu_simple_home);
+        item_homeScreenTab(&_menu_simple_home);
+    }
+    menu_stack[++menu_level] = &_menu_simple_home;
+    header_changed = true;
+}
+
+void menu_simplePlay(void *_)
+{
+    if (!_menu_simple_play._created) {
+        _menu_simple_play = list_createWithTitle(3, LIST_SMALL, "Play");
+        item_resumeLastGame(&_menu_simple_play);
+        item_menuInGame(&_menu_simple_play);
+        item_vibrationStrength(&_menu_simple_play);
+    }
+    menu_stack[++menu_level] = &_menu_simple_play;
+    header_changed = true;
+}
+
+void menu_simpleScreen(void *_)
+{
+    // as Look and feel does before its Blue light filter row
+    settings.blue_light_state = config_flag_get(".blfOn");
+    all_changed = true;
+    if (!_menu_simple_screen._created) {
+        _menu_simple_screen = list_createWithTitle(2, LIST_SMALL, "Screen");
+        item_blueLightFilter(&_menu_simple_screen);
+        item_osdStyle(&_menu_simple_screen);
+    }
+    menu_stack[++menu_level] = &_menu_simple_screen;
+    header_changed = true;
+}
+
+void menu_simpleSystem(void *_)
+{
+    if (!_menu_simple_system._created) {
+        _menu_simple_system = list_createWithTitle(2, LIST_SMALL, "System");
+        item_lowBatteryWarning(&_menu_simple_system);
+        item_dateTime(&_menu_simple_system);
+    }
+    menu_stack[++menu_level] = &_menu_simple_system;
+    header_changed = true;
+}
+
+static void *_get_tile_icon(const char *name)
+{
+    char path[STR_MAX];
+    snprintf(path, STR_MAX - 1, "res/tile/%s.png", name);
+    return is_file(path) ? (void *)IMG_Load(path) : NULL;
+}
+
+void menu_tiles(void)
+{
+    if (!_menu_tiles._created) {
+        _menu_tiles = list_createWithTitle(6, LIST_SMALL, "Tweaks");
+        list_addItem(&_menu_tiles, (ListItem){.label = "Look", .description = "Accent, theme style", .action = menu_simpleLook, .icon_ptr = _get_tile_icon("look")});
+        list_addItem(&_menu_tiles, (ListItem){.label = "Home", .description = "Games view, start tab", .action = menu_simpleHome, .icon_ptr = _get_tile_icon("home")});
+        list_addItem(&_menu_tiles, (ListItem){.label = "Play", .description = "Resume, MENU, vibration", .action = menu_simplePlay, .icon_ptr = _get_tile_icon("play")});
+        list_addItem(&_menu_tiles, (ListItem){.label = "Screen", .description = "Blue light, volume bar", .action = menu_simpleScreen, .icon_ptr = _get_tile_icon("screen")});
+        list_addItem(&_menu_tiles, (ListItem){.label = "System", .description = "Battery, date and time", .action = menu_simpleSystem, .icon_ptr = _get_tile_icon("system")});
+        list_addItem(&_menu_tiles, (ListItem){.label = "All settings", .description = "Every option", .action = action_switchRoot, .icon_ptr = _get_tile_icon("all")});
+    }
+    menu_level = 0;
+    menu_stack[0] = &_menu_tiles;
+    header_changed = true;
+}
+
+bool tweaks_onTiles(void)
+{
+    return menu_stack[menu_level] == &_menu_tiles;
+}
+
 void menu_main(void)
 {
     if (!_menu_main._created) {
-        _menu_main = list_createWithTitle(8, LIST_SMALL, "Tweaks");
+        _menu_main = list_createWithTitle(9, LIST_SMALL, "Tweaks");
         list_addItem(&_menu_main,
                      (ListItem){
                          .label = "Home screen",
@@ -1376,10 +1532,36 @@ void menu_main(void)
                          .description = "Screen, fast forward, reset",
                          .action = menu_advanced,
                          .icon_ptr = _get_menu_line_icon("advanced", "tweaks_advanced")});
+        list_addItem(&_menu_main,
+                     (ListItem){
+                         .label = "Simple settings...",
+                         .description = "The short page",
+                         .action = action_switchRoot,
+                         .icon_ptr = _get_menu_line_icon("simple", "tweaks_user_interface")});
     }
     menu_level = 0;
     menu_stack[0] = &_menu_main;
     header_changed = true;
+}
+
+// The page Tweaks opens on: the last one used (simple_mode.h)
+void menu_root(void)
+{
+    if (config_flag_get(TWEAKS_ALL_SETTINGS_FLAG))
+        menu_main();
+    else
+        menu_tiles();
+}
+
+// From the tiles to every option or back. Every list is made again: a row
+// on both pages shows the value set on the other.
+void menu_switchRoot(void)
+{
+    root_switch_pending = false;
+    config_flag_set(TWEAKS_ALL_SETTINGS_FLAG, menu_stack[0] == &_menu_tiles);
+    menu_free_all();
+    menu_root();
+    all_changed = true;
 }
 
 void menu_resetAll(void)
@@ -1391,7 +1573,7 @@ void menu_resetAll(void)
         current_state[i][1] = menu_stack[i]->scroll_pos;
     }
     menu_free_all();
-    menu_main();
+    menu_root();
     for (int i = 0; i <= current_level; i++) {
         menu_stack[i]->active_pos = current_state[i][0];
         menu_stack[i]->scroll_pos = current_state[i][1];
