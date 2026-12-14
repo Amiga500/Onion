@@ -351,7 +351,7 @@ void menu_buttonActionInGameMenu(void *_)
 void menu_buttonAction(void *_)
 {
     if (!_menu_button_action._created) {
-        _menu_button_action = list_createWithTitle(11, LIST_SMALL, "Buttons");
+        _menu_button_action = list_createWithTitle(12, LIST_SMALL, "Buttons");
         list_addItemWithInfoNote(&_menu_button_action,
                                  (ListItem){
                                      .label = "MENU in game...",
@@ -446,6 +446,17 @@ void menu_buttonAction(void *_)
                                      .action = action_advancedSetSwapTriggers},
                                  "Swap the function of L<>L2 and R<>R2\n"
                                  "(only affects in-game actions).");
+        list_addItemWithInfoNote(&_menu_button_action,
+                                 (ListItem){
+                                     .label = "Swap A/B in menus",
+                                     .item_type = TOGGLE,
+                                     .value = config_flag_get(".swapab"),
+                                     .action = action_setSwapAB},
+                                 "B confirms and A goes back in MainUI,\n"
+                                 "GameSwitcher, Tweaks and RedOnion's\n"
+                                 "apps. Games keep their buttons. Takes\n"
+                                 "effect when each one starts again\n"
+                                 "(Tweaks: the next time it is opened).");
         // Held-button repeat is MainUI's, everywhere in it: here with the
         // other buttons, not under Game lists (4.5.1, Amiga500).
         list_addItemWithInfoNote(

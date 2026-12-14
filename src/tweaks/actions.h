@@ -744,6 +744,13 @@ void action_setAltBrightness(void *pt)
     config_flag_set(".altBrightness", ((ListItem *)pt)->value);
 }
 
+// .swapab, read by Open MainUI 1.2.1 and swap_ab.h; Tweaks keeps its own
+// buttons until it is opened again (no swap under a held A).
+void action_setSwapAB(void *pt)
+{
+    config_flag_set(".swapab", ((ListItem *)pt)->value);
+}
+
 void action_toggleScreenRecIndicator(void *pt)
 {
     config_flag_set(".recIndicator", ((ListItem *)pt)->value);

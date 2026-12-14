@@ -1191,7 +1191,7 @@ test_keystate: $(BUILD_DIR)/test_keystate
 	@echo ""
 	@$(BUILD_DIR)/test_keystate
 
-$(BUILD_DIR)/test_keystate: test_keystate.c onion_test.h ../src/common/utils/keystate.h stubs/SDL/SDL.h
+$(BUILD_DIR)/test_keystate: test_keystate.c onion_test.h ../src/common/utils/keystate.h ../src/common/utils/swap_ab.h ../src/common/utils/sdl_direct_fb.h stubs/SDL/SDL.h
 	@mkdir -p $(BUILD_DIR)
 	$(CC) -Istubs $(CFLAGS) -o $@ test_keystate.c $(LDFLAGS)
 

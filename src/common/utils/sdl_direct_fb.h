@@ -216,7 +216,7 @@ bool _updateKeystate(KeyState keystate[320], bool *quit_flag, bool enabled, SDLK
             continue;
 
         if (ev.type == EV_KEY) {
-            SDLKey key = _translate_input(ev.code);
+            SDLKey key = swapab_key(_translate_input(ev.code)); // swap_ab.h
 
             switch (ev.value) {
             case 1: // Key press
