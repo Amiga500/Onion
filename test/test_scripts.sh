@@ -11890,6 +11890,19 @@ else
 fi
 end
 
+# Open MainUI 1.2.1 lays Settings out as Tweaks with list.settingsicons
+# "compact" (icons centred on x 34, names from x 65): Silky's 48 px
+# pictures hold a 30 px icon in their middle, as that layout expects.
+begin silky_settings_icons_compact_for_open_mainui_1_2_1
+CFG="$ROOT/static/build/Themes/Silky RedOnion/config.json"
+if command -v jq > /dev/null 2>&1; then
+    check "compact Settings icons" test "$(jq -r '.list.settingsicons' "$CFG")" = compact
+    check "the other list keys kept" test "$(jq -r '.list.arrows + " " + .list.valuecolor' "$CFG")" = "selected #A3A3A8"
+else
+    skip "silky_settings_icons_compact_for_open_mainui_1_2_1 (jq)"
+fi
+end
+
 # Open MainUI's Settings list draws each row's icon (48x48, the pictures of
 # mainui_stock_setting_icon) in the middle of the row: Wi-Fi's was drawn
 # 3.5 px low inside its picture (rows 18-36; robcodedev).
