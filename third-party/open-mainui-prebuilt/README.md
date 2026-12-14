@@ -1,8 +1,8 @@
 # Open MainUI, prebuilt
 
-`MainUI` here is robcodedev's binary of **Open MainUI 1.2.1 rc1**
-(13/12/2026, md5 fe453f5c..., sha256 17302013...), given with its source
-for a review before the release. 1.2.0 was the v1.2.0 release on GitHub
+`MainUI` here is robcodedev's binary of **Open MainUI 1.2.1 rc2**
+(14/12/2026, md5 5fbd1c03..., sha256 4edf4239...), given without its
+source (robcodedev: "fine to send to internal testers"). 1.2.0 was the v1.2.0 release on GitHub
 (robcodedev/onionos-mainui-opensource, commit 5c40a049, sha256
 1df01754...; the same binary as rc14). The source in
 `third-party/open-mainui` is still 1.1.1, and `src/openMainUI/config.sha256`
@@ -107,5 +107,19 @@ rc14 (md5 5c0ab34b...) was released unchanged as 1.2.0.
 
 Known in rc1 (sent to robcodedev 14/12): holding A on an app's Info
 closes it and then launches the app (key repeat not latched there).
+
+1.2.1 rc2 (14/12/2026, md5 5fbd1c03...), from robcodedev's notes:
+
+- Flat ROM lists: `"flatlist": 1` in an Emu or RApp config.json lists
+  every game of that console with no folders (Tweaks > Home screen >
+  Manage consoles > Games ROM lists). With no readable cache the list
+  keeps its folders.
+- The game counter on folders counts the games in subfolders too.
+- `MainUI --rebuild-cache (--system Emu/<name> ... | --all)` rebuilds
+  ROM list caches without the screen.
+- No more accidental launches when A or B is held (the rc1 issue above);
+  better moves into a grid's last, incomplete row; fixes to scrolling,
+  stale app Info text, the Favorite icon's position and the empty Apps
+  counter; .swapab with a desktop keyboard.
 
 Remove this folder to build Open MainUI from source again.
