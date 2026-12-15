@@ -69,7 +69,8 @@ void __showInfoDialogButton(const char *t, const char *m) { (void)t; (void)m; te
 
 /* game_lists.h: its menus, with appstate.h's lists declared here. */
 #define TWEAKS_APPSTATE_H__
-static List _menu_game_lists_layout, _menu_game_lists_scrolling, _menu_game_lists_previews, _menu_cover_look;
+static List _menu_game_lists_layout, _menu_game_lists_scrolling, _menu_game_lists_previews, _menu_cover_look,
+    _menu_game_info_text;
 #include "../src/tweaks/game_lists.h"
 
 void SDL_FreeSurface(SDL_Surface *surface) { (void)surface; }
@@ -1453,18 +1454,47 @@ static void gamelists_set(List *list, const char *label, int value)
     item->action(item);
 }
 
+/* Game Info's three rows on a page of their own, Game lists > Game Info
+ * text (Rob: not about previews), none left in Previews. */
+TEST(game_info_text_page_of_its_own)
+{
+    reset_dir();
+    list_free(&_menu_game_lists_previews);
+    list_free(&_menu_game_info_text);
+    _menu_game_lists_previews._created = _menu_game_info_text._created = false;
+    menu_level = 0;
+    /* menus.h: its row on the Game lists page, after Previews */
+    ASSERT_TRUE(source_has("../src/tweaks/menus.h", "(ListItem){.label = \"Previews...\", .action = menu_gameListsPreviews},"));
+    ASSERT_TRUE(source_has("../src/tweaks/menus.h", "(ListItem){.label = \"Game Info text...\", .action = menu_gameInfoText},"));
+    menu_gameInfoText(NULL);
+    menu_level = 0;
+    menu_gameListsPreviews(NULL);
+    menu_level = 0;
+    const char *rows[] = {"Game Info text: auto scroll", "Game Info text: speed", "Game Info text: size"};
+    ASSERT_EQ(_menu_game_info_text.item_count, 3);
+    for (int i = 0; i < 3; i++) {
+        ASSERT_STREQ(_menu_game_info_text.items[i].label, rows[i]);
+        ASSERT_TRUE(gamelists_item(&_menu_game_lists_previews, rows[i]) == NULL);
+    }
+}
+
 TEST(game_lists_options_follow_what_they_depend_on)
 {
     reset_dir();
     list_free(&_menu_game_lists_scrolling);
     list_free(&_menu_game_lists_previews);
+    list_free(&_menu_game_info_text);
     _menu_game_lists_scrolling._created = _menu_game_lists_previews._created = false;
+    _menu_game_info_text._created = false;
     menu_level = 0;
     menu_gameListsScrolling(NULL);
     menu_level = 0;
     menu_gameListsPreviews(NULL);
     menu_level = 0;
+    menu_gameInfoText(NULL);
+    menu_level = 0;
     List *sc = &_menu_game_lists_scrolling, *pv = &_menu_game_lists_previews;
+    List *gi = &_menu_game_info_text;
 
     /* The switching option comes first, so the menu opens on it. */
     ASSERT_STREQ(sc->items[0].label, "Long names: start after");
@@ -1475,10 +1505,10 @@ TEST(game_lists_options_follow_what_they_depend_on)
     gamelists_set(pv, "Video preview", 5);
     ASSERT_FALSE(gamelists_item(pv, "Video preview size")->disabled);
 
-    gamelists_set(pv, "Game Info text: auto scroll", 0);
-    ASSERT_TRUE(gamelists_item(pv, "Game Info text: speed")->disabled);
-    gamelists_set(pv, "Game Info text: auto scroll", 2);
-    ASSERT_FALSE(gamelists_item(pv, "Game Info text: speed")->disabled);
+    gamelists_set(gi, "Game Info text: auto scroll", 0);
+    ASSERT_TRUE(gamelists_item(gi, "Game Info text: speed")->disabled);
+    gamelists_set(gi, "Game Info text: auto scroll", 2);
+    ASSERT_FALSE(gamelists_item(gi, "Game Info text: speed")->disabled);
     ASSERT_FALSE(gamelists_item(pv, "Video preview size")->disabled);
 
     gamelists_set(sc, "Long names: start after", 0);
@@ -2509,6 +2539,7 @@ int main(void)
     RUN_TEST(cover_look_width_under_the_style);
     RUN_TEST(cover_look_rounded_rows_greyed_out_with_classic);
     RUN_TEST(game_info_font_size);
+    RUN_TEST(game_info_text_page_of_its_own);
 
     (void)!system("rm -rf " TEST_DIR);
     TEST_REPORT();

@@ -85,6 +85,7 @@ static List _menu_game_lists;
 static List _menu_game_lists_layout;
 static List _menu_game_lists_scrolling;
 static List _menu_game_lists_previews;
+static List _menu_game_info_text;
 static List _menu_cover_look;
 static List _menu_home_screen;
 static List _menu_main_menu_items;
@@ -144,6 +145,7 @@ void menu_free_all(void)
     list_free(&_menu_game_lists_layout);
     list_free(&_menu_game_lists_scrolling);
     list_free(&_menu_game_lists_previews);
+    list_free(&_menu_game_info_text);
     list_free(&_menu_cover_look);
     list_free(&_menu_home_screen);
     list_free(&_menu_main_menu_items);

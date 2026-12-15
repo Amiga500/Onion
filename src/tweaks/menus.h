@@ -1357,7 +1357,7 @@ void menu_gameListsMenu(void *_)
 {
     (void)_;
     if (!_menu_game_lists._created) {
-        _menu_game_lists = list_createWithTitle(6, LIST_SMALL, "Game lists");
+        _menu_game_lists = list_createWithTitle(7, LIST_SMALL, "Game lists");
         list_addItemWithInfoNote(&_menu_game_lists,
                                  (ListItem){.label = "Layout...", .action = menu_gameListsLayout},
                                  "Rows per page, font size, sorting and\n"
@@ -1368,8 +1368,12 @@ void menu_gameListsMenu(void *_)
                                  "start, how and how fast.");
         list_addItemWithInfoNote(&_menu_game_lists,
                                  (ListItem){.label = "Previews...", .action = menu_gameListsPreviews},
-                                 "Video preview in the lists and the Game\n"
-                                 "Info text scrolling by itself.");
+                                 "Video preview, covers and their look\n"
+                                 "in the lists.");
+        list_addItemWithInfoNote(&_menu_game_lists,
+                                 (ListItem){.label = "Game Info text...", .action = menu_gameInfoText},
+                                 "How the Game Info description scrolls\n"
+                                 "and the size of its text.");
         list_addItemWithInfoNote(&_menu_game_lists,
                                  (ListItem){.label = "List menus...", .action = menu_listMenus},
                                  "Which actions the SELECT menus of Games,\n"
@@ -1500,6 +1504,7 @@ static void (*const search_page_open[SEARCH_PAGE_COUNT])(void *) = {
     [SEARCH_PAGE_GL_LAYOUT] = menu_gameListsLayout,
     [SEARCH_PAGE_GL_SCROLLING] = menu_gameListsScrolling,
     [SEARCH_PAGE_GL_PREVIEWS] = menu_gameListsPreviews,
+    [SEARCH_PAGE_GAME_INFO_TEXT] = menu_gameInfoText,
     [SEARCH_PAGE_COVER_LOOK] = menu_coverLook,
     [SEARCH_PAGE_LIST_MENUS] = menu_listMenus,
     [SEARCH_PAGE_GAME_INFO_MENU] = menu_gameInfoMenu,
