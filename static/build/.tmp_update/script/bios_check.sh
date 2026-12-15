@@ -624,7 +624,12 @@ bios_check() {
         # The report is a help, not the result: a card that cannot be
         # written still gets its rows
         mkdir -p "$BIOS_DIR" 2> /dev/null
-        write_report > "$BIOS_DIR/bios_check.txt" 2> /dev/null
+        # Through a .tmp: one cut short does not replace the last whole one
+        if write_report > "$BIOS_DIR/bios_check.txt.tmp" 2> /dev/null; then
+            mv -f "$BIOS_DIR/bios_check.txt.tmp" "$BIOS_DIR/bios_check.txt" 2> /dev/null
+        else
+            rm -f "$BIOS_DIR/bios_check.txt.tmp"
+        fi
     fi
     rm -rf "$WORK"
     return $_bc_rc

@@ -14148,6 +14148,25 @@ bios_check > "$TMP/out" 2>&1
 check "shown again, it is checked" test -n "$(bios_row exec.bin)"
 end
 
+begin bios_check_report_kept_when_it_cannot_be_written_whole
+# The report goes through a .tmp file: one cut short (a full card, the power
+# going) does not take the place of the last whole one.
+bios_load "$TMP/sd"
+mkdir -p "$TMP/sd/BIOS"
+echo "the last report" > "$TMP/sd/BIOS/bios_check.txt"
+write_report() {
+    echo "half a report"
+    return 1
+}
+bios_check > "$TMP/out" 2>&1
+check "the last whole report is kept" test "$(cat "$TMP/sd/BIOS/bios_check.txt")" = "the last report"
+check "no .tmp is left" test ! -e "$TMP/sd/BIOS/bios_check.txt.tmp"
+check "the rows are still written" test "$(cut -f 1 "$TMP/rows" 2> /dev/null)" = ok
+bios_load "$TMP/sd"
+bios_check > "$TMP/out" 2>&1
+check "written whole, it is replaced" grep -q "^BIOS check" "$TMP/sd/BIOS/bios_check.txt"
+end
+
 begin bios_check_rules_are_about_packaged_consoles
 bios_load "$TMP/sd"
 # Rom folder and core of every console in the packages
