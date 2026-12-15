@@ -1,8 +1,16 @@
 """Reads the levels out of easter.c, solves each one, then plays the solutions
-through the real game binary and checks what it reports."""
+through the real game binary and checks what it reports.
+
+The small levels are solved here (breadth first). The large ones are beyond
+that: their solutions are in test/solutions.txt (found with Festival 3.1 by
+Yaron Shoham, MIT), and are proved here by playing them through the game.
+"""
 import re, subprocess, sys
 from collections import deque
 SRC, BIN = sys.argv[1], sys.argv[2]
+import os
+SOLUTIONS = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'solutions.txt')
+BFS_LIMIT = 200000  # states; past it the stored solution is used
 text = open(SRC).read()
 block = text[text.index('static const Level levels[] = {'):text.index('#define LEVEL_COUNT')]
 levels = [re.findall(r'"([^"]*)"', part) for part in block.split('{{')[1:]]
@@ -23,6 +31,8 @@ def solve(rows):
     assert player and len(boxes) == len(goals) > 0
     start = (player, boxes); seen = {start: None}; queue = deque([start])
     while queue:
+        if len(seen) > BFS_LIMIT:
+            return None
         state = queue.popleft(); p, bx = state
         if bx == goals:
             out = []
@@ -52,25 +62,63 @@ def check(name, cond):
     ok &= bool(cond)
     print(('  ok   ' if cond else '  FAIL ') + name)
 
+def until_solved(rows, moves):
+    """A stored solution up to the first move that has every crate home: the
+    game ends the level there, and some of Festival's go on (a crate pushed
+    off and back)."""
+    walls, goals, boxes, p = parse(rows)
+    boxes = set(boxes)
+    for n, k in enumerate(moves, 1):
+        d = DIRS[k.upper()]
+        q = (p[0] + d[0], p[1] + d[1])
+        if q in walls:
+            continue
+        if q in boxes:
+            m = (q[0] + d[0], q[1] + d[1])
+            if m in walls or m in boxes:
+                continue
+            boxes.remove(q); boxes.add(m)
+        p = q
+        if boxes == goals:
+            return moves[:n]
+    return moves
+
+# "Level N" then its moves (Festival's LURD, pushes in capitals), as written
+# by Festival in its solutions.sok (only the levels solved there)
+stored = {}
+if os.path.exists(SOLUTIONS):
+    current = None
+    for line in open(SOLUTIONS):
+        line = line.strip()
+        if line.startswith('Level '):
+            current = int(line.split()[1])
+        elif line and current is not None:
+            stored[current] = stored.get(current, '') + line.upper()
+
 sols = []
+N = len(levels)
 for i, rows in enumerate(levels, 1):
     s = solve(rows)
+    how = f"shortest solution {len(s)} moves" if s else None
+    if s is None and i in stored:
+        s = until_solved(rows, stored[i])
+        how = f"stored solution {len(s)} moves (played below)"
     w, h = max(map(len, rows)), len(rows)
     print(f"level {i}: {w}x{h}, {sum(r.count('$') + r.count('*') for r in rows)} crates, "
-          + (f"shortest solution {len(s)} moves" if s else "NO SOLUTION"))
-    ok &= s is not None and w <= 16 and h <= 12
+          + (how or "NO SOLUTION"))
+    ok &= s is not None and w <= 30 and h <= 17
     sols.append(s or '')
 
 
 print("played through the game itself:")
 r = run('A' + 'A'.join(sols) + 'A')
-check("all ten solved in one run ends on the final screen, then A returns to the title", r['state'] == '0')
+check(f"all {N} solved in one run ends on the final screen, then A returns to the title", r['state'] == '0')
 r = run('A' + 'A'.join(sols))
-check("final screen after level 10", r['state'] == '3' and r['level'] == '10')
+check(f"final screen after level {N}", r['state'] == '3' and r['level'] == str(N))
 check("total moves add up", int(r['total_moves']) == sum(map(len, sols)))
 for i, s in enumerate(sols, 1):
     r = run('A' + s, '--level', str(i))
-    want = '3' if i == 10 else '2'
+    want = '3' if i == N else '2'
     check(f"level {i} alone: solved in {len(s)} moves", r['state'] == want and r['moves'] == str(len(s)) and r['home'].split('/')[0] == r['home'].split('/')[1])
 s = sols[2]
 r = run('A' + s[:-1], '--level', '3')
@@ -92,5 +140,61 @@ r = run('A' + half + 'X' + '.' * 160 + 'X', '--level', '3')
 check("X, a long pause, X: not restarted", r['moves'] == str(len(half)))
 r = run('A' + 'LLLLLLLL', '--level', '4')
 check("a crate against a wall cannot be pushed, nor two crates at once", r['pushes'] in ('0', '1'))
+print("the title screen:")
+r = run('')
+check("starts at level 1", r['start'] == '1')
+r = run('L')
+check("LEFT from level 1 goes round to the last", r['start'] == str(N))
+r = run(']]')
+check("R1 twice: level 21", r['start'] == '21')
+r = run(']' * 20)
+check("R1 stops at the last level", r['start'] == str(N))
+r = run(']][')
+check("R1, R1, L1: level 11", r['start'] == '11')
+r = run('[')
+check("L1 stops at the first level", r['start'] == '1')
+r = run(']]RA')
+check("A starts the level chosen", r['state'] == '1' and r['level'] == '22')
+print("the level reached, kept between runs:")
+import tempfile
+saved = os.path.join(tempfile.mkdtemp(), 'easterLevel')
+r = run('', '--reached', saved)
+check("no file: the title starts at level 1", r['start'] == '1')
+r = run('A' + sols[0] + 'A', '--reached', saved)
+r = run('', '--reached', saved)
+check("level 1 solved, level 2 started: the next run starts at 2", r['start'] == '2')
+check("the file has the level, written whole", open(saved).read() == '2\n'
+      and not os.path.exists(saved + '.tmp'))
+r = run('A', '--reached', saved, '--level', str(N))
+r = run('LA', '--reached', saved)
+r = run('', '--reached', saved)
+check("a level picked on the title and started is not reached", r['start'] == '2')
+open(saved, 'w').write('40\n')
+r = run('A' + sols[0] + 'A', '--reached', saved, '--level', '1')
+r = run('', '--reached', saved)
+check("an earlier level solved does not lower it", r['start'] == '40')
+for junk in ('', 'abc', '0', str(N + 1)):
+    open(saved, 'w').write(junk)
+    r = run('', '--reached', saved)
+    check(f"a file reading {junk!r} is level 1", r['start'] == '1')
+open(saved, 'w').write('20\n')
+r = run('A' + sols[-1] + 'A', '--reached', saved, '--level', str(N))
+check("after the last level, the title is on the level reached", r['state'] == '0' and r['start'] == '20')
+r = run('A')
+check("a script without --reached keeps nothing", r['start'] == '1'
+      and r['level'] == '1')
+print("SELECT, the music:")
+flag = os.path.join(tempfile.mkdtemp(), 'easterMusicOff')
+r = run('', '--music-off', flag)
+check("on by default", r['music'] == '1')
+r = run('S', '--music-off', flag)
+check("SELECT turns it off, kept as a flag file", r['music'] == '0' and os.path.exists(flag))
+r = run('', '--music-off', flag)
+check("still off at the next run", r['music'] == '0')
+r = run('AUS', '--music-off', flag, '--level', '1')
+check("SELECT in play turns it on again, the flag gone", r['music'] == '1' and not os.path.exists(flag)
+      and r['state'] == '1')
+r = run('S')
+check("a script without --music-off keeps nothing", r['music'] == '0')
 print("ALL OK" if ok else "SOMETHING FAILED")
 sys.exit(0 if ok else 1)
