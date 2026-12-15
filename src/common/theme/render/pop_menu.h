@@ -40,7 +40,7 @@ void theme_renderPopMenuX(SDL_Surface *screen, int y_pos, List *list, SDL_Surfac
         int h = bg ? bg->h : (int)((double)size * 60.0 * g_scale);
         int w = bg ? bg->w : (int)(320.0 * g_scale);
         SDL_Rect panel = {-(int)(16.0 * g_scale), y_pos, (Uint16)(w + 16.0 * g_scale), (Uint16)h};
-        ui_fillRoundRect(screen, panel, (int)(14.0 * g_scale), SDL_MapRGB(screen->format, 46, 46, 49));
+        ui_fillPanel(screen, panel, (int)(ROUND_PANEL_RADIUS * g_scale));
     }
 
     ListRenderParams_s params = {

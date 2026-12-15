@@ -128,7 +128,8 @@ void renderGameName(AppState *state)
         renderCentered(state->current_bg, state->view_mode, &game_name_bg_size, &game_name_bg_pos);
     }
 
-    SDL_BlitSurface(state->transparent_bg, &game_name_bg_size, screen, &game_name_bg_pos);
+    // The see-through rounded panel of the new look (Open MainUI's)
+    ui_fillPanel(screen, game_name_bg_pos, (int)(ROUND_PANEL_RADIUS * g_scale));
 
     if (state->current_game > 0) {
         SDL_Rect arrow_left_rect = {(double)(theme()->frame.border_left + 10) * g_scale, 30.0 * g_scale - arrow_left->h / 2};
@@ -303,7 +304,7 @@ void renderFooter(AppState *state)
             SDL_Rect box = {(g_display.width - note->w) / 2 - pad,
                             name_y - note->h - 2 * pad,
                             note->w + 2 * pad, note->h + pad};
-            SDL_FillRect(screen, &box, SDL_MapRGB(screen->format, 20, 20, 24));
+            ui_fillPanel(screen, box, (int)(ROUND_PANEL_RADIUS * g_scale));
             SDL_Rect pos = {box.x + pad, box.y + pad / 2};
             SDL_BlitSurface(note, NULL, screen, &pos);
             SDL_FreeSurface(note);
