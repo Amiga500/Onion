@@ -2279,6 +2279,33 @@ TEST(cover_look_written_once_when_the_page_is_left)
     cJSON_Delete(root);
 }
 
+/* The rounded style's rows greyed out with Classic (Rob): radius, padding,
+ * colour and opacity change nothing there; width and the selected row on
+ * top work in both styles and stay. Switching the style updates at once. */
+TEST(cover_look_rounded_rows_greyed_out_with_classic)
+{
+    reset_dir();
+    coverlook_put("{\"style\": \"classic\"}");
+    coverlook_open();
+    const char *rounded_rows[] = {"Corner radius", "Padding", "Background color", "Background opacity"};
+    for (int i = 0; i < 4; i++)
+        ASSERT_TRUE(gamelists_item(&_menu_cover_look, rounded_rows[i])->disabled);
+    ASSERT_FALSE(gamelists_item(&_menu_cover_look, "Preview style")->disabled);
+    ASSERT_FALSE(gamelists_item(&_menu_cover_look, "Preview width")->disabled);
+    ASSERT_FALSE(gamelists_item(&_menu_cover_look, "Selected row on top")->disabled);
+    ASSERT_FALSE(gamelists_item(&_menu_cover_look, "Restore defaults")->disabled);
+
+    _menu_cover_look.active_pos = 0;
+    ASSERT_STREQ(list_currentItem(&_menu_cover_look)->label, "Preview style");
+    list_keyRight(&_menu_cover_look, false); // Rounded
+    for (int i = 0; i < 4; i++)
+        ASSERT_FALSE(gamelists_item(&_menu_cover_look, rounded_rows[i])->disabled);
+    list_keyLeft(&_menu_cover_look, false); // Classic again
+    for (int i = 0; i < 4; i++)
+        ASSERT_TRUE(gamelists_item(&_menu_cover_look, rounded_rows[i])->disabled);
+    coverlook_on_menu_exit(true);
+}
+
 /* Selected row on top (Open MainUI 1.2.1): a toggle under Preview width,
  * saved with the page as the others, the other keys kept */
 TEST(cover_look_selected_row_on_top)
@@ -2480,6 +2507,7 @@ int main(void)
     RUN_TEST(cover_look_not_saved_shows_why_and_the_file);
     RUN_TEST(cover_look_restore_defaults);
     RUN_TEST(cover_look_width_under_the_style);
+    RUN_TEST(cover_look_rounded_rows_greyed_out_with_classic);
     RUN_TEST(game_info_font_size);
 
     (void)!system("rm -rf " TEST_DIR);

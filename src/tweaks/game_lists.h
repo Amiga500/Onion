@@ -507,6 +507,28 @@ static void coverlook_set_item(ListItem *item)
     item->value = previewlook_index_of(coverlook_choices[option], count, coverlook_values[option]);
 }
 
+static void coverlook_action(void *pt);
+
+// The rounded style's own rows (radius, padding, colour, opacity) greyed
+// out with the Classic style: they change nothing there (Rob).
+static bool coverlook_rounded_only(int option)
+{
+    return option == PREVIEWLOOK_RADIUS || option == PREVIEWLOOK_PADDING ||
+           option == PREVIEWLOOK_COLOUR || option == PREVIEWLOOK_OPACITY;
+}
+
+static void coverlook_update_enabled(void)
+{
+    if (!_menu_cover_look._created)
+        return;
+    bool classic = coverlook_values[PREVIEWLOOK_STYLE] != PREVIEWLOOK_ROUNDED;
+    for (int i = 0; i < _menu_cover_look.item_count; i++) {
+        ListItem *item = &_menu_cover_look.items[i];
+        if (item->action == coverlook_action && coverlook_rounded_only(item->action_id))
+            item->disabled = classic;
+    }
+}
+
 // The values from the file, on every row.
 static void coverlook_reload(void)
 {
@@ -520,6 +542,7 @@ static void coverlook_reload(void)
         else if (_menu_cover_look.items[i].item_type == TOGGLE)
             _menu_cover_look.items[i].value = coverlook_values[_menu_cover_look.items[i].action_id];
     }
+    coverlook_update_enabled();
 }
 
 static void coverlook_formatter(void *pt, char *out_label)
@@ -533,6 +556,8 @@ static void coverlook_action(void *pt)
 {
     ListItem *item = (ListItem *)pt;
     coverlook_values[item->action_id] = coverlook_choices[item->action_id][item->value];
+    if (item->action_id == PREVIEWLOOK_STYLE)
+        coverlook_update_enabled();
 }
 
 // Selected row on top: a toggle, kept until the page is left as the others.
@@ -636,6 +661,7 @@ void menu_coverLook(void *_)
                                  "corners, 6 px padding, black at 25%,\n"
                                  "selected row beside the cover.\n"
                                  "Other settings in preview.json stay.");
+        coverlook_update_enabled();
     }
     menu_stack[++menu_level] = &_menu_cover_look;
     header_changed = true;
