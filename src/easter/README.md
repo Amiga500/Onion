@@ -14,6 +14,7 @@ crate onto a marker. It takes the place of Neon Breaker and keeps its look
 * A starts, and continues after a level
 * LEFT/RIGHT on the title screen picks the level to start from; L1/R1 by ten
 * SELECT turns the music off or on (the sound effects stay); kept between runs
+* START opens a menu during a level: Resume, Look, Title screen
 * MENU exits; B on the title screen exits too
 
 ## Rules
@@ -29,6 +30,17 @@ game shows the totals of the levels you finished in that run.
 The furthest level reached is kept between runs (`.tmp_update/config/easterLevel`):
 the title screen starts there. LEFT/RIGHT pick another level, L1/R1 ten at a
 time.
+
+## Looks
+
+The board can be drawn in ten looks: Classic (the first one), Stone, Brick,
+Ice, Desert, Station, Forest, Volcano, Neon and Blueprint. With Auto (the
+default) the look changes every 100 levels, Classic first. START, Look picks
+Auto or one look for the whole game (LEFT/RIGHT); the choice is kept between
+runs (`.tmp_update/config/easterLook`).
+
+Each look draws its walls, floor, markers, crates and porter with rectangles
+only, like the rest of the game; walls and markers are drawn once per level.
 
 ## Levels
 
@@ -55,8 +67,8 @@ python3 test/check.py easter.c ./easter_host
 ```
 
 The game takes `--input KEYS` (one key per frame: `L R U D` move, `B` undo,
-`X` restart, `A`, `M` quit, `.` waits), `--frames N`, `--snapshot file.bmp` and
-`--level N`, as well as Neon Breaker's `--mute`, `--no-music`, `--audio-test`
+`X` restart, `A`, `M` quit, `P` START, `.` waits), `--frames N`,
+`--snapshot file.bmp`, `--level N` and `--look NAME`, as well as Neon Breaker's `--mute`, `--no-music`, `--audio-test`
 and `--benchmark`. With `--input` it prints its final state on exit.
 
 With Onion's logging on, it writes `.tmp_update/logs/easter.log`.

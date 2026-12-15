@@ -196,5 +196,100 @@ check("SELECT in play turns it on again, the flag gone", r['music'] == '1' and n
       and r['state'] == '1')
 r = run('S')
 check("a script without --music-off keeps nothing", r['music'] == '0')
+print("START, the menu, and the looks:")
+r = run('AP', '--level', '1')
+check("START in play opens the menu", r['state'] == '4')
+r = run('APU', '--level', '1')
+check("in the menu the D-PAD moves no one", r['moves'] == '0')
+r = run('APB', '--level', '1')
+check("B goes back to the level", r['state'] == '1')
+r = run('APP', '--level', '1')
+check("START again goes back too", r['state'] == '1')
+r = run('APAU', '--level', '1')
+check("A on Resume goes back, and the level plays on", r['state'] == '1' and r['moves'] == '1')
+r = run('APDDA', '--level', '7')
+check("Title screen: the title, on that level", r['state'] == '0' and r['start'] == '7')
+r = run('A', '--level', '1')
+check("Auto by default: level 1 has the first look", r['choice'] == '-1' and r['look'] == '0')
+if N > 100:
+    r = run('A', '--level', '101')
+    check("Auto: level 101 has the second", r['look'] == '1')
+    r = run('A', '--level', '100')
+    check("Auto: level 100 still the first", r['look'] == '0')
+r = run('APDR', '--level', '1')
+check("RIGHT on Look: from Auto to the first look, kept for every level", r['choice'] == '0')
+r = run('APDL', '--level', '1')
+looks = int(r['choice']) + 1
+check("LEFT from Auto: the last look", looks >= 2)
+r = run('APDRR', '--level', '1')
+check("RIGHT twice: the second look, on level 1 too", r['choice'] == '1' and r['look'] == '1')
+r = run('APD' + 'R' * (looks + 1), '--level', '1')
+check("round again to Auto", r['choice'] == '-1')
+chosen = os.path.join(tempfile.mkdtemp(), 'easterLook')
+r = run('', '--look-file', chosen)
+check("no file: Auto", r['choice'] == '-1')
+r = run('APDRR', '--look-file', chosen, '--level', '1')
+r = run('', '--look-file', chosen)
+check("the look chosen is kept for the next run", r['choice'] == '1' and r['look'] == '1')
+check("its file is written whole", open(chosen).read().strip().isalpha()
+      and not os.path.exists(chosen + '.tmp'))
+r = run('APDL' + 'R' * looks, '--look-file', chosen, '--level', '1')
+r = run('', '--look-file', chosen)
+check("Auto chosen again is kept too", r['choice'] == '-1' and open(chosen).read() == 'auto\n')
+for junk in ('', 'nolook', '7'):
+    open(chosen, 'w').write(junk)
+    r = run('', '--look-file', chosen)
+    check(f"a file reading {junk!r} is Auto", r['choice'] == '-1')
+r = run('APDR')
+r = run('')
+check("a script without --look-file keeps nothing", r['choice'] == '-1')
+
+# Every look, in large and small cells: wall, floor, marker, crate, crate
+# home and porter each in a colour of their own. Read from the game's own
+# frame (level 155: cells of 20 pixels; level 2: 40).
+import struct
+def frame(path):
+    data = open(path, 'rb').read()
+    w, h = struct.unpack('<ii', data[18:26])
+    row = (w * 3 + 3) & ~3
+    def px(x, y):
+        o = 54 + (h - 1 - y) * row + x * 3
+        return data[o + 2], data[o + 1], data[o]
+    return px
+def mean(px, x0, y0, t):
+    m = t // 5  # the middle of the cell, away from joints and shading
+    pts = [px(x, y) for y in range(y0 + m, y0 + t - m) for x in range(x0 + m, x0 + t - m)]
+    return tuple(sum(p[k] for p in pts) / len(pts) for k in range(3))
+def far(a, b):
+    return sum(abs(a[k] - b[k]) for k in range(3)) >= 24
+def cells(rows):
+    kind = {}
+    for y, row in enumerate(rows):
+        for x, ch in enumerate(row):
+            k = {'#': 'wall', '.': 'marker', '$': 'crate', '*': 'crate home', '@': 'porter',
+                 '+': 'porter'}.get(ch)
+            if ch == ' ' and 0 < y and rows[y - 1][x:x + 1] != '#' and any(
+                    c in '#' for c in row[:x]) and any(c == '#' for c in row[x:]):
+                k = 'floor'
+            if k and k not in kind:
+                kind[k] = (x, y)
+    return kind
+shots = tempfile.mkdtemp()
+for lv in (155, 2):
+    rows = levels[lv - 1]
+    w, h = max(map(len, rows)), len(rows)
+    t = min(40, (640 - 16) // w, (480 - 40 - 32 - 8) // h) & ~1
+    ox, oy = (640 - w * t) // 2, 40 + (480 - 40 - 32 - h * t) // 2
+    kinds = cells(rows)
+    for n in range(looks):
+        path = os.path.join(shots, f'{lv}-{n}.bmp')
+        # each look picked through the menu, then back to the level
+        r = run('AB' + 'PD' + 'R' * (n + 1) + 'B', '--level', str(lv), '--snapshot', path)
+        px = frame(path)
+        got = {k: mean(px, ox + x * t, oy + y * t, t) for k, (x, y) in kinds.items()}
+        pairs = [(a, b) for a in got for b in got if a < b]
+        bad = [f"{a}/{b}" for a, b in pairs if not far(got[a], got[b])]
+        check(f"look {n}, {t}-pixel cells: {', '.join(sorted(got))} told apart"
+              + (f" (not: {', '.join(bad)})" if bad else ""), not bad and r['choice'] == str(n))
 print("ALL OK" if ok else "SOMETHING FAILED")
 sys.exit(0 if ok else 1)

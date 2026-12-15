@@ -1504,7 +1504,7 @@ typedef struct {
     Colour colour;
 } Star;
 
-typedef enum { S_TITLE, S_PLAY, S_CLEAR, S_WIN } State;
+typedef enum { S_TITLE, S_PLAY, S_CLEAR, S_WIN, S_PAUSE } State;
 
 typedef struct {
     State state;
@@ -1532,6 +1532,9 @@ typedef struct {
     Particle parts[MAX_PARTS];
     Star stars[STARS];
     bool field_dirty;
+    int field_look;  /* the look the cached field was drawn in */
+    int pause_row;   /* START's menu: Resume, Look, Title */
+    bool resumed;    /* the key that closed the menu does not act in play */
     bool running;
 } Game;
 
@@ -2488,6 +2491,8 @@ static void action(Game *game)
         game->state = S_TITLE;
         game->start_level = reached; /* not the level the run started at */
         break;
+    case S_PAUSE: /* the menu reads A itself */
+        break;
     }
 }
 
@@ -2584,6 +2589,11 @@ static void update(Game *game, const Uint8 *keys)
         game->held = -1;
         return;
     }
+    if (game->resumed) {
+        game->resumed = false;
+        fresh = 0;
+        game->held = -1;
+    }
     if (fresh) {
         for (int k = 0; k < K_COUNT; k++) {
             if (fresh & (1u << k)) {
@@ -2610,7 +2620,12 @@ static void update(Game *game, const Uint8 *keys)
 /* The pieces are designed on a 40-pixel cell and scaled to the level's. */
 static int piece_tile = TILE_MAX;
 #define P(v) ((v) * piece_tile / TILE_MAX)
+#define Q(v) (P(v) > 0 ? P(v) : 1) /* at least one pixel */
 
+/* ------------------------------------------------------------------ looks */
+
+/* Classic, the look the game had first: Neon Breaker's pieces, in the
+ * palette above. */
 static void bands(int x, int y, int w, int h, Colour face)
 {
     /* Precomputed lighting, no alpha blending per frame. */
@@ -2620,7 +2635,7 @@ static void bands(int x, int y, int w, int h, Colour face)
     }
 }
 
-static void draw_floor(int x, int y)
+static void classic_floor(int x, int y)
 {
     int t = piece_tile;
     box(x, y, t, t, C_FLOOR);
@@ -2629,7 +2644,7 @@ static void draw_floor(int x, int y)
 }
 
 /* Neon Breaker's steel brick, as a wall. */
-static void draw_wall(int x, int y)
+static void classic_wall(int x, int y)
 {
     int t = piece_tile;
     bands(x + 1, y + 1, t - 2, t - 2, C_STEEL);
@@ -2639,11 +2654,10 @@ static void draw_wall(int x, int y)
     box(x + P(10), y + P(11), P(8), 2, C_CHROME);
 }
 
-/* A marker: four corners and a dot, on the floor. */
-static void draw_goal(int x, int y)
+/* A marker: four corners and a dot. */
+static void classic_marker(int x, int y)
 {
     int t = piece_tile, a = P(8), arm = P(8), far = t - a;
-    draw_floor(x, y);
     box(x + a, y + a, arm, 2, C_MAGENTA);
     box(x + a, y + a, 2, arm, C_MAGENTA);
     box(x + far - arm, y + a, arm, 2, C_MAGENTA);
@@ -2656,7 +2670,7 @@ static void draw_goal(int x, int y)
 }
 
 /* Amber with crossed straps; green with a tick once it is on a marker. */
-static void draw_crate(int x, int y, bool home)
+static void classic_crate(int x, int y, bool home)
 {
     int t = piece_tile, m = P(4), side = t - 2 * m;
     Colour face = home ? C_GREEN : C_AMBER;
@@ -2679,7 +2693,7 @@ static void draw_crate(int x, int y, bool home)
 }
 
 /* The porter: the violet of Neon Breaker's paddle, eyes where he is going. */
-static void draw_player(int x, int y, int face)
+static void classic_player(int x, int y, int face)
 {
     int bx = x + P(8), by = y + P(9), bw = piece_tile - 2 * P(8), bh = P(24);
     bands(bx, by, bw, bh, C_VIOLET);
@@ -2699,6 +2713,581 @@ static void draw_player(int x, int y, int face)
     }
 }
 
+
+/* Nine looks for the board, each with its own colours and its own way of
+ * drawing a wall, the floor, a marker, a crate and the porter, rectangles
+ * only. Auto (the default) changes look every LOOK_LEVELS levels; START,
+ * Look keeps one for the whole game instead. The HUD and the panels keep
+ * the neon palette above. */
+#define LOOK_LEVELS 100
+#define LOOK_AUTO (-1)
+
+enum {
+    LK_BG, LK_STAR, LK_STAR_BRIGHT,
+    LK_FLOOR, LK_FLOOR_LINE, LK_SHADE,
+    LK_WALL, LK_WALL_2, LK_WALL_3, LK_WALL_HI, LK_WALL_LO, LK_MORTAR,
+    LK_GOAL, LK_GOAL_DIM,
+    LK_BOX, LK_DONE,
+    LK_BODY, LK_HEAD, LK_HAT, LK_VISOR, LK_EYE, LK_FEET, LK_LIGHT,
+    LK_GIVEN, /* the ones below are made from the box, crate home and body */
+    LK_BOX_HI = LK_GIVEN, LK_BOX_LO, LK_DONE_HI, LK_DONE_LO, LK_BODY_HI,
+    LK_COUNT
+};
+
+enum { WK_CLASSIC, WK_STONE, WK_BRICK, WK_ICE, WK_PANEL, WK_TREE, WK_ROCK, WK_NEON, WK_PLAN };
+enum { FK_CLASSIC, FK_TILE, FK_CHECK, FK_SPECK, FK_GRID, FK_ICE };
+enum { GK_CLASSIC, GK_RINGS, GK_DOT, GK_STAR, GK_DIAMOND, GK_CROSS, GK_HOLE, GK_SQUARE };
+enum { CK_CLASSIC, CK_METAL, CK_WOOD, CK_BLOCK, CK_X, CK_BAND, CK_PLANKS, CK_INSET, CK_NEON, CK_PLAN };
+enum { PK_CLASSIC, PK_ROBOT, PK_CAP, PK_PENGUIN, PK_PERSON, PK_ASTRO, PK_NEON };
+
+typedef struct {
+    const char *key, *name; /* in the file, on the screen */
+    Uint8 wall, floor, goal, crate, porter;
+    Uint8 rgb[LK_GIVEN][3];
+} Look;
+
+/* In Auto's order: levels 1-100 Classic, 101-200 Stone, and so on. */
+static const Look looks[] = {
+    {"classic", "Classic", WK_CLASSIC, FK_CLASSIC, GK_CLASSIC, CK_CLASSIC, PK_CLASSIC,
+     {{8, 10, 14}, {40, 48, 62}, {120, 136, 168},
+      {14, 17, 30}, {22, 27, 46}, {14, 17, 30}}},
+    {"stone", "Stone", WK_STONE, FK_TILE, GK_RINGS, CK_METAL, PK_ROBOT,
+     {{14, 16, 22}, {40, 48, 62}, {120, 136, 168},
+      {44, 52, 66}, {54, 63, 80}, {30, 36, 48},
+      {96, 104, 122}, {86, 94, 112}, {78, 86, 104}, {132, 140, 158}, {34, 38, 50}, {26, 30, 40},
+      {80, 220, 255}, {40, 120, 150},
+      {150, 158, 170}, {84, 196, 232},
+      {226, 78, 68}, {232, 234, 240}, {80, 220, 255}, {36, 54, 84}, {80, 220, 255}, {60, 64, 74},
+      {250, 190, 90}}},
+    {"brick", "Brick", WK_BRICK, FK_CHECK, GK_DOT, CK_WOOD, PK_CAP,
+     {{54, 40, 34}, {74, 58, 50}, {110, 90, 76},
+      {206, 188, 160}, {196, 177, 148}, {168, 148, 120},
+      {176, 86, 58}, {162, 78, 52}, {150, 70, 48}, {204, 120, 90}, {70, 34, 24}, {118, 58, 40},
+      {214, 64, 48}, {240, 212, 120},
+      {196, 140, 74}, {120, 170, 80},
+      {40, 70, 140}, {250, 214, 170}, {200, 40, 40}, {200, 40, 40}, {30, 30, 30}, {30, 40, 80},
+      {200, 40, 40}}},
+    {"ice", "Ice", WK_ICE, FK_ICE, GK_STAR, CK_BLOCK, PK_PENGUIN,
+     {{30, 50, 76}, {50, 74, 104}, {120, 150, 190},
+      {226, 238, 246}, {200, 218, 232}, {196, 214, 230},
+      {110, 168, 214}, {102, 160, 208}, {118, 176, 220}, {190, 226, 250}, {76, 130, 180}, {170, 210, 240},
+      {90, 120, 220}, {160, 180, 240},
+      {150, 110, 200}, {90, 190, 150},
+      {40, 60, 100}, {250, 250, 250}, {40, 60, 100}, {250, 250, 250}, {20, 20, 30}, {250, 150, 40},
+      {250, 150, 40}}},
+    {"desert", "Desert", WK_BRICK, FK_SPECK, GK_DIAMOND, CK_X, PK_PERSON,
+     {{70, 50, 30}, {90, 68, 44}, {130, 100, 70},
+      {232, 206, 150}, {214, 186, 128}, {206, 180, 124},
+      {214, 176, 110}, {200, 160, 96}, {190, 150, 90}, {236, 206, 150}, {120, 86, 46}, {150, 110, 60},
+      {40, 120, 170}, {120, 180, 210},
+      {170, 110, 60}, {60, 150, 170},
+      {240, 236, 220}, {200, 150, 110}, {240, 236, 220}, {240, 236, 220}, {40, 30, 20}, {120, 80, 50},
+      {200, 60, 40}}},
+    {"station", "Station", WK_PANEL, FK_GRID, GK_CROSS, CK_BAND, PK_ASTRO,
+     {{6, 8, 16}, {40, 48, 62}, {160, 170, 200},
+      {56, 62, 76}, {70, 78, 94}, {44, 50, 62},
+      {180, 186, 196}, {170, 176, 188}, {186, 192, 202}, {210, 214, 222}, {100, 106, 118}, {240, 70, 60},
+      {110, 250, 120}, {60, 140, 70},
+      {240, 170, 40}, {110, 220, 120},
+      {236, 236, 240}, {236, 236, 240}, {200, 204, 212}, {30, 40, 70}, {110, 250, 250}, {150, 154, 164},
+      {240, 70, 60}}},
+    {"forest", "Forest", WK_TREE, FK_SPECK, GK_HOLE, CK_PLANKS, PK_PERSON,
+     {{46, 30, 20}, {66, 46, 30}, {110, 80, 50},
+      {130, 104, 64}, {200, 110, 40}, {110, 88, 54},
+      {200, 100, 30}, {220, 140, 40}, {170, 60, 30}, {250, 190, 90}, {90, 56, 30}, {110, 84, 50},
+      {60, 40, 24}, {36, 24, 14},
+      {150, 100, 60}, {110, 150, 60},
+      {160, 40, 30}, {240, 200, 160}, {60, 90, 50}, {60, 90, 50}, {20, 20, 20}, {70, 50, 30},
+      {160, 40, 30}}},
+    {"volcano", "Volcano", WK_ROCK, FK_SPECK, GK_SQUARE, CK_INSET, PK_PERSON,
+     {{20, 8, 6}, {60, 24, 16}, {140, 60, 30},
+      {52, 22, 18}, {150, 50, 24}, {36, 14, 12},
+      {112, 72, 64}, {100, 64, 56}, {120, 80, 70}, {160, 116, 100}, {40, 20, 16}, {70, 40, 34},
+      {255, 140, 30}, {140, 60, 20},
+      {150, 144, 140}, {255, 96, 40},
+      {60, 70, 80}, {240, 200, 160}, {200, 60, 30}, {200, 60, 30}, {20, 20, 20}, {40, 40, 40},
+      {255, 140, 30}}},
+    {"neon", "Neon", WK_NEON, FK_TILE, GK_SQUARE, CK_NEON, PK_NEON,
+     {{8, 4, 18}, {40, 20, 70}, {120, 60, 180},
+      {16, 10, 32}, {52, 26, 90}, {12, 6, 24},
+      {255, 60, 200}, {60, 20, 90}, {30, 14, 52}, {255, 140, 230}, {30, 14, 52}, {30, 14, 52},
+      {255, 240, 90}, {120, 110, 40},
+      {60, 230, 255}, {90, 255, 140},
+      {255, 150, 40}, {255, 150, 40}, {255, 150, 40}, {255, 150, 40}, {255, 255, 255}, {255, 150, 40},
+      {255, 150, 40}}},
+    {"blueprint", "Blueprint", WK_PLAN, FK_GRID, GK_CROSS, CK_PLAN, PK_PERSON,
+     {{16, 50, 110}, {30, 70, 140}, {90, 130, 200},
+      {30, 80, 150}, {60, 110, 180}, {26, 72, 138},
+      {24, 70, 140}, {24, 70, 140}, {24, 70, 140}, {210, 230, 255}, {210, 230, 255}, {24, 70, 140},
+      {255, 255, 255}, {150, 180, 220},
+      {30, 80, 150}, {255, 220, 90},
+      {210, 230, 255}, {255, 255, 255}, {255, 255, 255}, {255, 255, 255}, {16, 50, 110}, {210, 230, 255},
+      {255, 255, 255}}},
+};
+#define LOOK_COUNT ((int)(sizeof looks / sizeof looks[0]))
+
+static Uint32 look_px[sizeof looks / sizeof looks[0]][LK_COUNT];
+static int look_now; /* the look being drawn */
+
+/* Every look's colours as pixels, the lighter and darker shades made here. */
+static void looks_map(SDL_PixelFormat *format)
+{
+    static const struct { int from, to, toward, percent; } made[] = {
+        {LK_BOX, LK_BOX_HI, 255, 35}, {LK_BOX, LK_BOX_LO, 0, 35},
+        {LK_DONE, LK_DONE_HI, 255, 35}, {LK_DONE, LK_DONE_LO, 0, 35},
+        {LK_BODY, LK_BODY_HI, 255, 30},
+    };
+    for (int l = 0; l < LOOK_COUNT; l++) {
+        for (int c = 0; c < LK_GIVEN; c++) {
+            const Uint8 *rgb = looks[l].rgb[c];
+            look_px[l][c] = SDL_MapRGB(format, rgb[0], rgb[1], rgb[2]);
+        }
+        for (size_t m = 0; m < sizeof made / sizeof made[0]; m++) {
+            const Uint8 *rgb = looks[l].rgb[made[m].from];
+            int out[3];
+            for (int k = 0; k < 3; k++) {
+                out[k] = rgb[k] + (made[m].toward - rgb[k]) * made[m].percent / 100;
+            }
+            look_px[l][made[m].to] = SDL_MapRGB(format, (Uint8)out[0], (Uint8)out[1], (Uint8)out[2]);
+        }
+    }
+}
+
+static void lb(int x, int y, int w, int h, int colour)
+{
+    fill(x, y, w, h, look_px[look_now][colour]);
+}
+
+static void lring(int x, int y, int w, int h, int k, int colour)
+{
+    lb(x, y, w, k, colour);
+    lb(x, y + h - k, w, k, colour);
+    lb(x, y, k, h, colour);
+    lb(x + w - k, y, k, h, colour);
+}
+
+/* The look's choice: Auto, or one look for the whole game. Kept between
+ * runs as its key ("auto", "stone", ...) in a small file, written whole to
+ * a temporary file and renamed, like the level reached. */
+#define LOOK_FILE "/mnt/SDCARD/.tmp_update/config/easterLook"
+static const char *look_path = LOOK_FILE;
+static int look_choice = LOOK_AUTO;
+
+static int look_key(const char *word)
+{
+    for (int l = 0; l < LOOK_COUNT; l++) {
+        if (!strcmp(word, looks[l].key)) {
+            return l;
+        }
+    }
+    return LOOK_AUTO;
+}
+
+static int look_load(void)
+{
+    if (!look_path) {
+        return LOOK_AUTO;
+    }
+    FILE *fp = fopen(look_path, "r");
+    if (!fp) {
+        return LOOK_AUTO;
+    }
+    char word[32] = {0};
+    int read = fscanf(fp, "%31s", word);
+    fclose(fp);
+    return read == 1 ? look_key(word) : LOOK_AUTO;
+}
+
+static void look_save(void)
+{
+    if (!look_path) {
+        return;
+    }
+    char tmp[512];
+    snprintf(tmp, sizeof tmp, "%s.tmp", look_path);
+    FILE *fp = fopen(tmp, "w");
+    if (!fp) {
+        return;
+    }
+    bool ok = fprintf(fp, "%s\n", look_choice == LOOK_AUTO ? "auto" : looks[look_choice].key) > 0;
+    ok = fflush(fp) == 0 && ok;
+    ok = fsync(fileno(fp)) == 0 && ok;
+    ok = fclose(fp) == 0 && ok;
+    if (!ok || rename(tmp, look_path) != 0) {
+        remove(tmp);
+    }
+}
+
+/* The look of a level: the one chosen, or Auto's for that level. */
+static int look_of(int level)
+{
+    if (look_choice != LOOK_AUTO) {
+        return look_choice;
+    }
+    return level < 1 ? 0 : (level - 1) / LOOK_LEVELS % LOOK_COUNT;
+}
+
+/* Auto, then each look, and round again. */
+static void look_change(int change)
+{
+    int slot = look_choice + 1; /* 0 is Auto */
+    slot = (slot + change + LOOK_COUNT + 1) % (LOOK_COUNT + 1);
+    look_choice = slot - 1;
+    look_save();
+}
+
+static const Look *look(void) { return &looks[look_now]; }
+
+/* (cx, cy): the cell, for the patterns that change from cell to cell. */
+static void draw_floor(int x, int y, int cx, int cy)
+{
+    int t = piece_tile, h = cx * 7 + cy * 13;
+    switch (look()->floor) {
+    case FK_CLASSIC:
+        classic_floor(x, y);
+        break;
+    case FK_CHECK:
+        lb(x, y, t, t, (cx + cy) & 1 ? LK_FLOOR_LINE : LK_FLOOR);
+        lring(x, y, t, t, 1, LK_SHADE);
+        break;
+    case FK_SPECK:
+        lb(x, y, t, t, LK_FLOOR);
+        lb(x + P(4 + h % 30), y + P(4 + h / 3 % 30), Q(2), Q(2), LK_FLOOR_LINE);
+        lb(x + P(4 + h / 5 % 30), y + P(4 + h / 7 % 30), Q(2), Q(2), LK_FLOOR_LINE);
+        break;
+    case FK_GRID:
+        lb(x, y, t, t, LK_FLOOR);
+        lb(x + t / 2, y, 1, t, LK_FLOOR_LINE);
+        lb(x, y + t / 2, t, 1, LK_FLOOR_LINE);
+        break;
+    case FK_ICE:
+        lb(x, y, t, t, LK_FLOOR);
+        lb(x + P(6), y + P(30), P(10), 1, LK_FLOOR_LINE);
+        lb(x + P(24), y + P(10), P(8), 1, LK_FLOOR_LINE);
+        break;
+    default: /* FK_TILE */
+        lb(x, y, t, t, LK_FLOOR);
+        lb(x, y, t, 1, LK_FLOOR_LINE);
+        lb(x, y, 1, t, LK_FLOOR_LINE);
+        break;
+    }
+}
+
+/* One block, lit from above. */
+static void block(int x, int y, int w, int h, int face)
+{
+    if (w < 3 || h < 3) return;
+    lb(x, y, w, h, face);
+    lb(x, y, w, 1, LK_WALL_HI);
+    lb(x, y + h - 1, w, 1, LK_WALL_LO);
+}
+
+/* A row of blocks across the cell, from start (may be left of it). */
+static void block_row(int x, int y, int t, int h, int start, int width, int shade)
+{
+    for (int k = 0; start + k * width < t; k++) {
+        int x0 = start + k * width, x1 = x0 + width;
+        if (x0 < 0) x0 = 0;
+        if (x1 > t) x1 = t;
+        block(x + x0 + 1, y + 1, x1 - x0 - 2, h - 2, LK_WALL + (shade + k) % 3);
+    }
+}
+
+static void draw_wall(int x, int y, int cx, int cy)
+{
+    int t = piece_tile, small = t < 30;
+    switch (look()->wall) {
+    case WK_CLASSIC:
+        classic_wall(x, y);
+        break;
+    case WK_STONE: /* two rows of stones; one stone a cell when small */
+        lb(x, y, t, t, LK_MORTAR);
+        if (small) {
+            block(x + 1, y + 1, t - 2, t - 2, LK_WALL + (cx + cy) % 3);
+            break;
+        }
+        for (int r = 0; r < 2; r++) {
+            block_row(x, y + r * t / 2, t, t / 2, (cy * 2 + r) & 1 ? -P(14) : 0, P(22),
+                      cx * 3 + cy * 5 + r * 7);
+        }
+        break;
+    case WK_BRICK: { /* four rows of bricks, two when small */
+        int rows = small ? 2 : 4;
+        lb(x, y, t, t, LK_MORTAR);
+        for (int r = 0; r < rows; r++) {
+            block_row(x, y + r * t / rows, t, t / rows, (cy * rows + r) & 1 ? -t / 4 : 0, t / 2,
+                      cx + cy + r);
+        }
+        lb(x, y + t - Q(2), t, Q(2), LK_WALL_LO);
+        break;
+    }
+    case WK_ICE:
+        lb(x, y, t, t, LK_WALL_LO);
+        lb(x + 1, y + 1, t - 2, t - 2, (cx + cy) & 1 ? LK_WALL_2 : LK_WALL);
+        lb(x + 1, y + 1, t - 2, Q(3), LK_WALL_HI);
+        lb(x + P(6), y + P(10), Q(2), P(10), LK_MORTAR);
+        lb(x + P(9), y + P(8), Q(2), P(5), LK_MORTAR);
+        break;
+    case WK_PANEL:
+        lb(x, y, t, t, LK_WALL);
+        lring(x, y, t, t, Q(2), LK_WALL_LO);
+        for (int k = P(7); k < t - P(5); k += Q(8)) {
+            lb(x + P(4), y + k, t - 2 * P(4), Q(2), LK_WALL_HI);
+        }
+        lb(x + P(3), y + P(3), Q(3), Q(3), LK_MORTAR);
+        lb(x + t - P(3) - Q(3), y + P(3), Q(3), Q(3), LK_MORTAR);
+        lb(x + P(3), y + t - P(3) - Q(3), Q(3), Q(3), LK_MORTAR);
+        lb(x + t - P(3) - Q(3), y + t - P(3) - Q(3), Q(3), Q(3), LK_MORTAR);
+        break;
+    case WK_TREE: /* a crown on a trunk; one block of leaves when small */
+        lb(x, y, t, t, LK_MORTAR);
+        lb(x + P(15), y + P(26), P(10), P(12), LK_WALL_LO);
+        if (small) {
+            lb(x + P(3), y + P(3), t - 2 * P(3), P(25), LK_WALL + (cx + cy) % 3);
+            lb(x + P(3), y + P(3), t - 2 * P(3), Q(3), LK_WALL_HI);
+            break;
+        }
+        lb(x + P(4), y + P(4), P(32), P(18), LK_WALL + (cx + cy) % 3);
+        lb(x + P(8), y + P(1), P(24), P(18), LK_WALL + (cx + cy + 1) % 3);
+        lb(x + P(2), y + P(12), P(36), P(14), LK_WALL + (cx + cy + 2) % 3);
+        lb(x + P(8), y + P(4), P(8), Q(3), LK_WALL_HI);
+        break;
+    case WK_ROCK:
+        lb(x, y, t, t, LK_WALL_LO);
+        lb(x + 1, y + 1, t - 2, t - Q(4) - 1, (cx + cy) & 1 ? LK_WALL_2 : LK_WALL);
+        lb(x + 1, y + 1, t - 2, Q(2), LK_WALL_HI);
+        if (!small) {
+            lb(x + P(8), y + P(10), P(3), P(3), LK_MORTAR);
+            lb(x + P(26), y + P(18), P(3), P(3), LK_MORTAR);
+            lb(x + P(14), y + P(28), P(3), P(3), LK_MORTAR);
+        }
+        break;
+    case WK_NEON:
+        lb(x, y, t, t, LK_WALL_3);
+        lring(x + P(3), y + P(3), t - 2 * P(3), t - 2 * P(3), Q(2), LK_WALL);
+        lb(x + P(9), y + P(9), t - 2 * P(9), t - 2 * P(9), LK_WALL_2);
+        break;
+    default: /* WK_PLAN: an outline on the paper */
+        lb(x, y, t, t, LK_WALL);
+        lring(x, y, t, t, 1, LK_WALL_HI);
+        break;
+    }
+}
+
+/* The marker, over the floor: a little larger in small cells. */
+static void draw_marker(int x, int y)
+{
+    int t = piece_tile, cx = x + t / 2, cy = y + t / 2, small = t < 30;
+    switch (look()->goal) {
+    case GK_CLASSIC:
+        classic_marker(x, y);
+        break;
+    case GK_RINGS: {
+        int outer = P(small ? 16 : 13), inner = P(small ? 11 : 9), dot = P(small ? 5 : 4);
+        lring(cx - outer, cy - outer, 2 * outer, 2 * outer, 1, LK_GOAL_DIM);
+        lring(cx - inner, cy - inner, 2 * inner, 2 * inner, Q(2), LK_GOAL);
+        lb(cx - dot, cy - dot, 2 * dot, 2 * dot, LK_GOAL);
+        break;
+    }
+    case GK_DOT:
+        lb(cx - P(10), cy - P(10), 2 * P(10), 2 * P(10), LK_GOAL_DIM);
+        lb(cx - P(7), cy - P(7), 2 * P(7), 2 * P(7), LK_GOAL);
+        break;
+    case GK_STAR: {
+        int arm = P(small ? 12 : 9);
+        lb(cx - arm, cy - Q(1), 2 * arm, Q(2), LK_GOAL);
+        lb(cx - Q(1), cy - arm, Q(2), 2 * arm, LK_GOAL);
+        lb(cx - P(3), cy - P(3), 2 * P(3), 2 * P(3), LK_GOAL);
+        break;
+    }
+    case GK_DIAMOND: {
+        int r = P(small ? 12 : 9);
+        for (int k = 0; k <= r; k++) {
+            lb(cx - k, cy - r + k, 2 * k + 1, 1, LK_GOAL);
+            lb(cx - k, cy + r - k, 2 * k + 1, 1, LK_GOAL);
+        }
+        break;
+    }
+    case GK_CROSS: {
+        int arm = P(small ? 14 : 12);
+        lb(cx - arm, cy - Q(2), 2 * arm, 2 * Q(2), LK_GOAL);
+        lb(cx - Q(2), cy - arm, 2 * Q(2), 2 * arm, LK_GOAL);
+        break;
+    }
+    case GK_HOLE:
+        lb(x + P(8), y + P(10), t - 2 * P(8), t - 2 * P(10), LK_GOAL);
+        lb(x + P(8), y + P(10), t - 2 * P(8), Q(4), LK_GOAL_DIM);
+        break;
+    default: { /* GK_SQUARE: a thicker frame in small cells */
+        int a = P(small ? 8 : 10), k = small ? Q(5) : Q(3);
+        lring(x + a, y + a, t - 2 * a, t - 2 * a, k, LK_GOAL);
+        lb(cx - P(3), cy - P(3), 2 * P(3), 2 * P(3), LK_GOAL);
+        break;
+    }
+    }
+}
+
+static void draw_goal(int x, int y, int cx, int cy)
+{
+    draw_floor(x, y, cx, cy);
+    draw_marker(x, y);
+}
+
+/* A diagonal line of squares, from (x, y), n long, down to the right (+1)
+ * or down to the left (-1). */
+static void diagonal(int x, int y, int n, int way, int colour)
+{
+    for (int k = 0; k < n; k++) {
+        lb(x + way * k, y + k, Q(2), Q(2), colour);
+    }
+}
+
+/* Each look's crate; the crate home changes colour. */
+static void draw_crate(int x, int y, bool home)
+{
+    int t = piece_tile, m = P(4), s = t - 2 * m;
+    int face = home ? LK_DONE : LK_BOX, hi = home ? LK_DONE_HI : LK_BOX_HI,
+        lo = home ? LK_DONE_LO : LK_BOX_LO;
+    int crate = look()->crate;
+    if (crate == CK_CLASSIC) {
+        classic_crate(x, y, home);
+        return;
+    }
+    if (crate == CK_NEON) { /* filled, unlike the outlined walls */
+        lb(x + P(5), y + P(5), t - 2 * P(5), t - 2 * P(5), face);
+        lring(x + P(5), y + P(5), t - 2 * P(5), t - 2 * P(5), 1, hi);
+        lb(x + P(10), y + t / 2 - Q(1), t - 2 * P(10), Q(2), lo);
+        lb(x + t / 2 - Q(1), y + P(10), Q(2), t - 2 * P(10), lo);
+        return;
+    }
+    if (crate == CK_PLAN) { /* drawn in outline, yellow once home */
+        int line = home ? LK_DONE : LK_WALL_HI;
+        lb(x + m, y + m, s, s, home ? LK_DONE_LO : LK_BOX);
+        lring(x + m, y + m, s, s, Q(2), line);
+        diagonal(x + m + Q(2), y + m + Q(2), s - 2 * Q(2) - Q(2), 1, line);
+        diagonal(x + t - m - 2 * Q(2), y + m + Q(2), s - 2 * Q(2) - Q(2), -1, line);
+        return;
+    }
+    lb(x + m, y + m, s, s, lo);
+    lb(x + m + 1, y + m + 1, s - 2, s - 3, face);
+    lb(x + m + 1, y + m + 1, s - 2, Q(2), hi);
+    switch (crate) {
+    case CK_METAL: {
+        int i = P(6), r = Q(3), a = P(3);
+        lb(x + m + i, y + m + i, s - 2 * i, s - 2 * i - 1, lo);
+        lb(x + m + i + 1, y + m + i + 1, s - 2 * i - 2, s - 2 * i - 3, face);
+        lb(x + m + a, y + m + a, r, r, lo);
+        lb(x + t - m - a - r, y + m + a, r, r, lo);
+        lb(x + m + a, y + t - m - a - r - 1, r, r, lo);
+        lb(x + t - m - a - r, y + t - m - a - r - 1, r, r, lo);
+        lb(x + t / 2 - P(5), y + t / 2 - 1, 2 * P(5), Q(2), home ? hi : lo);
+        break;
+    }
+    case CK_WOOD:
+        for (int k = 1; k < 4; k++) {
+            lb(x + m + 1, y + m + k * s / 4, s - 2, 1, lo);
+        }
+        diagonal(x + m + P(3), y + m + P(3), s - 2 * P(3) - Q(2), 1, lo);
+        break;
+    case CK_BLOCK:
+        lb(x + m + 1, y + m + 1, s - 2, Q(4), hi);
+        lb(x + m + P(5), y + m + P(9), P(4), P(4), hi);
+        break;
+    case CK_X:
+        diagonal(x + m + P(4), y + m + P(4), s - 2 * P(4) - Q(2), 1, lo);
+        diagonal(x + t - m - P(4) - Q(2), y + m + P(4), s - 2 * P(4) - Q(2), -1, lo);
+        break;
+    case CK_BAND:
+        lb(x + m + 1, y + t / 2 - P(3), s - 2, 2 * P(3), hi);
+        lb(x + t / 2 - P(2), y + m + 1, 2 * P(2), s - 3, hi);
+        break;
+    case CK_PLANKS:
+        for (int k = 1; k < 4; k++) {
+            lb(x + m + 1, y + m + k * s / 4, s - 2, 1, lo);
+        }
+        break;
+    default: /* CK_INSET */
+        lring(x + m + P(5), y + m + P(5), s - 2 * P(5), s - 2 * P(5) - 1, Q(2), lo);
+        break;
+    }
+}
+
+/* Two eyes looking where the porter goes (none from behind). */
+static void eyes(int x, int y, int face, int from_side, int top, int size, int colour)
+{
+    if (face == D_UP) return;
+    int ex = P(2) * dir_x[face];
+    lb(x + P(from_side) + ex, y + P(top), P(size), P(size), colour);
+    lb(x + piece_tile - P(from_side) - P(size) + ex, y + P(top), P(size), P(size), colour);
+}
+
+static void draw_player(int x, int y, int face)
+{
+    int t = piece_tile;
+    switch (look()->porter) {
+    case PK_CLASSIC:
+        classic_player(x, y, face);
+        break;
+    case PK_ROBOT:
+        lb(x + P(10), y + P(19), t - 2 * P(10), P(14), LK_BODY);
+        lb(x + P(10), y + P(19), t - 2 * P(10), Q(2), LK_BODY_HI);
+        lb(x + P(17), y + P(23), t - 2 * P(17), P(5), LK_LIGHT);
+        lb(x + P(11), y + P(5), t - 2 * P(11), P(14), LK_HEAD);
+        lb(x + P(19), y + P(2), Q(2), P(3), LK_HEAD);
+        lb(x + P(18), y + P(1), P(4), Q(2), LK_HAT);
+        lb(x + P(13), y + P(9), t - 2 * P(13), P(6), LK_VISOR);
+        eyes(x, y, face, 15, 11, 3, LK_EYE);
+        lb(x + P(9), y + P(33), P(8), P(5), LK_FEET);
+        lb(x + t - P(9) - P(8), y + P(33), P(8), P(5), LK_FEET);
+        break;
+    case PK_CAP:
+        lb(x + P(11), y + P(20), t - 2 * P(11), P(14), LK_BODY);
+        lb(x + P(11), y + P(20), t - 2 * P(11), P(3), LK_VISOR);
+        lb(x + P(12), y + P(6), t - 2 * P(12), P(14), LK_HEAD);
+        lb(x + P(11), y + P(3), t - 2 * P(11), P(5), LK_HAT);
+        lb(x + P(9), y + P(7), t - 2 * P(9), Q(2), LK_HAT);
+        eyes(x, y, face, 15, 12, 3, LK_EYE);
+        lb(x + P(12), y + P(34), P(6), P(4), LK_FEET);
+        lb(x + t - P(12) - P(6), y + P(34), P(6), P(4), LK_FEET);
+        break;
+    case PK_PENGUIN:
+        lb(x + P(9), y + P(18), t - 2 * P(9), P(16), LK_BODY);
+        lb(x + P(12), y + P(22), t - 2 * P(12), P(12), LK_HEAD);
+        lb(x + P(11), y + P(5), t - 2 * P(11), P(14), LK_HAT);
+        lb(x + P(14), y + P(9), t - 2 * P(14), P(8), LK_VISOR);
+        eyes(x, y, face, 16, 11, 3, LK_EYE);
+        if (face != D_UP) lb(x + t / 2 - P(2) + P(2) * dir_x[face], y + P(15), P(4), P(2), LK_LIGHT);
+        lb(x + P(11), y + P(34), P(7), P(3), LK_FEET);
+        lb(x + t - P(11) - P(7), y + P(34), P(7), P(3), LK_FEET);
+        break;
+    case PK_ASTRO:
+        lb(x + P(11), y + P(20), t - 2 * P(11), P(13), LK_BODY);
+        lb(x + P(17), y + P(23), t - 2 * P(17), P(4), LK_LIGHT);
+        lb(x + P(10), y + P(4), t - 2 * P(10), P(16), LK_HAT);
+        lb(x + P(12), y + P(6), t - 2 * P(12), P(12), LK_HEAD);
+        lb(x + P(13), y + P(8), t - 2 * P(13), P(7), LK_VISOR);
+        eyes(x, y, face, 16, 10, 2, LK_EYE);
+        lb(x + P(12), y + P(33), P(6), P(4), LK_FEET);
+        lb(x + t - P(12) - P(6), y + P(33), P(6), P(4), LK_FEET);
+        break;
+    case PK_NEON:
+        lring(x + P(10), y + P(8), t - 2 * P(10), t - 2 * P(10), Q(2), LK_BODY);
+        eyes(x, y, face, 14, 16, 4, LK_EYE);
+        lb(x + P(15), y + P(25), t - 2 * P(15), Q(2), LK_BODY);
+        break;
+    default: /* PK_PERSON */
+        lb(x + P(11), y + P(19), t - 2 * P(11), P(14), LK_BODY);
+        lb(x + P(11), y + P(19), t - 2 * P(11), Q(2), LK_BODY_HI);
+        lb(x + P(12), y + P(6), t - 2 * P(12), P(14), LK_HEAD);
+        lb(x + P(10), y + P(4), t - 2 * P(10), P(5), LK_HAT);
+        lb(x + P(14), y + P(1), t - 2 * P(14), P(4), LK_HAT);
+        eyes(x, y, face, 16, 12, 3, LK_EYE);
+        lb(x + P(12), y + P(33), P(6), P(4), LK_FEET);
+        lb(x + t - P(12) - P(6), y + P(33), P(6), P(4), LK_FEET);
+        break;
+    }
+}
+
 static void draw_stars(Game *game)
 {
     for (int i = 0; i < STARS; i++) {
@@ -2709,21 +3298,29 @@ static void draw_stars(Game *game)
 /* What never moves in a level: stars, floor, markers and walls. */
 static void draw_board(Game *game)
 {
-    SDL_FillRect(screen, NULL, mapped[C_BG]);
-    draw_stars(game);
+    lb(0, 0, SCREEN_W, SCREEN_H, LK_BG);
+    for (int i = 0; i < STARS; i++) {
+        lb(game->stars[i].x, game->stars[i].y, 2, 2,
+           game->stars[i].colour == C_STAR_BRIGHT ? LK_STAR_BRIGHT : LK_STAR);
+    }
     piece_tile = game->tile;
     for (int y = 0; y < game->h; y++) {
         for (int x = 0; x < game->w; x++) {
             int sx = game->ox + x * game->tile, sy = game->oy + y * game->tile;
             Uint8 cell = game->cell[y][x];
             if (cell & CELL_WALL) {
-                draw_wall(sx, sy);
+                draw_wall(sx, sy, x, y);
+                continue;
             }
-            else if (cell & CELL_GOAL) {
-                draw_goal(sx, sy);
+            if (!(cell & (CELL_FLOOR | CELL_GOAL))) {
+                continue;
             }
-            else if (cell & CELL_FLOOR) {
-                draw_floor(sx, sy);
+            draw_floor(sx, sy, x, y);
+            if (y > 0 && (game->cell[y - 1][x] & CELL_WALL)) {
+                lb(sx, sy, game->tile, Q(4), LK_SHADE); /* under the wall above */
+            }
+            if (cell & CELL_GOAL) {
+                draw_marker(sx, sy);
             }
         }
     }
@@ -2736,7 +3333,8 @@ static void draw_field(Game *game)
         draw_board(game);
         return;
     }
-    if (game->field_dirty) {
+    if (game->field_dirty || game->field_look != look_now) {
+        game->field_look = look_now;
         SDL_Surface *frame = screen;
         screen = field_cache;
         draw_board(game);
@@ -2819,24 +3417,122 @@ static void draw_title(Game *game)
     int x = (SCREEN_W - 7 * TILE_MAX) / 2, y = 250;
     piece_tile = TILE_MAX;
     for (int i = 0; i < 7; i++) {
-        draw_floor(x + i * TILE_MAX, y);
+        draw_floor(x + i * TILE_MAX, y, i, 0);
     }
     draw_player(x, y, D_RIGHT);
     draw_crate(x + TILE_MAX, y, false);
-    draw_goal(x + 3 * TILE_MAX, y);
+    draw_goal(x + 3 * TILE_MAX, y, 3, 0);
+    draw_marker(x + 5 * TILE_MAX, y);
     draw_crate(x + 5 * TILE_MAX, y, true);
-    draw_wall(x + 6 * TILE_MAX, y);
+    draw_wall(x + 6 * TILE_MAX, y, 6, 0);
 
     text_centre(font_small, "A  start", 308, C_CHROME);
     snprintf(buffer, sizeof buffer, "LEFT/RIGHT  level %d/%d   L1/R1 by 10", game->start_level, LEVEL_COUNT);
     text_centre(font_small, buffer, 336, C_AMBER);
-    text_centre(font_small, "D-PAD move    B undo    X restart level", 392, C_CHROME_DIM);
+    text_centre(font_small, "D-PAD move   B undo   X restart   START menu", 392, C_CHROME_DIM);
     text_centre(font_small, music_off ? "SELECT  music on    MENU  quit" : "SELECT  music off    MENU  quit",
                 418, C_CHROME_DIM);
 }
 
+/* START in play: a small menu over the board, which shows the look chosen
+ * at once. UP/DOWN pick a row, LEFT/RIGHT (or A) change the look, B or
+ * START go back to the level. */
+enum { PM_UP, PM_DOWN, PM_LEFT, PM_RIGHT, PM_A, PM_B, PM_START };
+enum { ROW_RESUME, ROW_LOOK, ROW_TITLE, ROWS };
+
+static void pause_open(Game *game)
+{
+    if (game->state != S_PLAY) {
+        return;
+    }
+    game->state = S_PAUSE;
+    game->pause_row = ROW_RESUME;
+    game->t_intro = 0;
+    game->t_confirm = 0;
+    game->held = -1;
+}
+
+static void pause_close(Game *game)
+{
+    game->state = S_PLAY;
+    game->resumed = true;
+}
+
+static void pause_press(Game *game, int key)
+{
+    if (game->state != S_PAUSE) {
+        return;
+    }
+    switch (key) {
+    case PM_UP:
+        game->pause_row = (game->pause_row + ROWS - 1) % ROWS;
+        break;
+    case PM_DOWN:
+        game->pause_row = (game->pause_row + 1) % ROWS;
+        break;
+    case PM_LEFT:
+    case PM_RIGHT:
+        if (game->pause_row == ROW_LOOK) {
+            look_change(key == PM_LEFT ? -1 : 1);
+        }
+        break;
+    case PM_A:
+        if (game->pause_row == ROW_RESUME) {
+            pause_close(game);
+        }
+        else if (game->pause_row == ROW_LOOK) {
+            look_change(1);
+        }
+        else {
+            game->state = S_TITLE;
+            game->start_level = game->level; /* the title on this level */
+        }
+        break;
+    default: /* B, START */
+        pause_close(game);
+        break;
+    }
+}
+
+static int pause_key(SDLKey key)
+{
+    switch (key) {
+    case SDLK_UP: return PM_UP;
+    case SDLK_DOWN: return PM_DOWN;
+    case SDLK_LEFT: return PM_LEFT;
+    case SDLK_RIGHT: return PM_RIGHT;
+    case SDLK_SPACE: return PM_A;
+    case SDLK_LCTRL: return PM_B;
+    case SDLK_RETURN: return PM_START;
+    default: return -1;
+    }
+}
+
+static void draw_pause_menu(Game *game)
+{
+    char buffer[64];
+    panel(70, 146, 500, 204, C_BLUE);
+    text_centre(font_big, "PAUSE", 160, C_CHROME);
+    const char *rows[ROWS] = {"Resume", NULL, "Title screen"};
+    if (look_choice == LOOK_AUTO) {
+        snprintf(buffer, sizeof buffer, "Look: Auto (%s)", looks[look_now].name);
+    }
+    else {
+        snprintf(buffer, sizeof buffer, "Look: %s, every level", looks[look_choice].name);
+    }
+    rows[ROW_LOOK] = buffer;
+    for (int r = 0; r < ROWS; r++) {
+        char line[80];
+        bool on = r == game->pause_row;
+        snprintf(line, sizeof line, on && r == ROW_LOOK ? "< %s >" : "%s", rows[r]);
+        text_centre(font_small, line, 214 + r * 30, on ? C_AMBER : C_CHROME_DIM);
+    }
+    text_centre(font_small, "Auto: a new look every 100 levels", 312, C_CHROME_DIM);
+}
+
 static void draw(Game *game)
 {
+    look_now = look_of(game->state == S_TITLE ? game->start_level : game->level);
     if (game->state == S_TITLE) {
         SDL_FillRect(screen, NULL, mapped[C_BG]);
         draw_title(game);
@@ -2861,6 +3557,9 @@ static void draw(Game *game)
                      game->total_pushes);
             text_centre(font_small, buffer, 250, C_GREEN);
             text_centre(font_small, "A  title", 284, C_CHROME_DIM);
+        }
+        else if (game->state == S_PAUSE) {
+            draw_pause_menu(game);
         }
     }
 
@@ -2972,7 +3671,8 @@ int main(int argc, char **argv)
 {
     int frames = 0, snapshot_after = 0, first_level = 0;
     bool mute = false, benchmark = false, audio_test = false, reached_from_option = false,
-         music_from_option = false;
+         music_from_option = false, look_from_option = false;
+    const char *look_given = NULL;
     Uint32 render_ms = 0, work_ms = 0;
     const char *snapshot = NULL;
     const char *script = NULL;
@@ -2997,6 +3697,13 @@ int main(int argc, char **argv)
             music_off_path = argv[++i]; /* in place of MUSIC_OFF_FILE (tests) */
             music_from_option = true;
         }
+        else if (!strcmp(argv[i], "--look-file") && i + 1 < argc) {
+            look_path = argv[++i]; /* in place of LOOK_FILE (tests) */
+            look_from_option = true;
+        }
+        else if (!strcmp(argv[i], "--look") && i + 1 < argc) {
+            look_given = argv[++i];
+        }
         else if (!strcmp(argv[i], "--reached") && i + 1 < argc) {
             reached_path = argv[++i]; /* in place of REACHED_FILE (tests) */
             reached_from_option = true;
@@ -3020,6 +3727,8 @@ int main(int argc, char **argv)
             puts("  [ ] L1 R1 (on the title, ten levels back or on), S SELECT (music off/on).");
             puts("  --reached FILE keeps the level reached there (with --input, none is kept without it).");
             puts("  --music-off FILE: the flag of SELECT's music off, the same way.");
+            puts("  P is START (the menu: U D move, L R change the look, A, B back).");
+            puts("  --look-file FILE: the look chosen, the same way; --look NAME|auto uses one, not kept.");
             return 0;
         }
     }
@@ -3111,6 +3820,7 @@ int main(int argc, char **argv)
             shades[c][band] = SDL_MapRGB(screen->format, rgb[0], rgb[1], rgb[2]);
         }
     }
+    looks_map(screen->format);
     field_cache = SDL_CreateRGBSurface(SDL_SWSURFACE, SCREEN_W, SCREEN_H,
         screen->format->BitsPerPixel, screen->format->Rmask,
         screen->format->Gmask, screen->format->Bmask, 0);
@@ -3144,6 +3854,13 @@ int main(int argc, char **argv)
         reached_path = NULL;
     }
     reached = reached_load();
+    if ((script || snapshot || benchmark) && !look_from_option) {
+        look_path = NULL;
+    }
+    look_choice = look_load();
+    if (look_given) {
+        look_choice = look_key(look_given);
+    }
     game->start_level = first_level ? first_level : reached;
     game->held = -1;
     game->running = true;
@@ -3175,8 +3892,15 @@ int main(int argc, char **argv)
             if (event.type == SDL_QUIT) {
                 game->running = false;
             }
+            else if (event.type == SDL_KEYDOWN && game->state == S_PAUSE &&
+                     pause_key(event.key.keysym.sym) >= 0) {
+                pause_press(game, pause_key(event.key.keysym.sym));
+            }
             else if (event.type == SDL_KEYDOWN) {
                 switch (event.key.keysym.sym) {
+                case SDLK_RETURN:  /* START: the menu */
+                    pause_open(game);
+                    break;
                 case SDLK_SPACE:   /* A */
                     action(game);
                     break;
@@ -3216,7 +3940,13 @@ int main(int argc, char **argv)
         if (script) {
             /* One script character per frame, each a single press. */
             char key = *script ? *script++ : 0;
+            if (game->state == S_PAUSE && key && strchr("UDLRABP", key)) {
+                static const char menu_keys[] = "UDLRABP"; /* in PM_ order */
+                pause_press(game, (int)(strchr(menu_keys, key) - menu_keys));
+                key = 0;
+            }
             switch (key) {
+            case 'P': pause_open(game); break;        /* START */
             case 'L': command(game, D_LEFT); choose_level(game, -1); break;
             case 'R': command(game, D_RIGHT); choose_level(game, 1); break;
             case '[': choose_level(game, -10); break; /* L1 */
@@ -3269,10 +3999,11 @@ int main(int argc, char **argv)
     say("exit after %d frames, state %d, level %d, %d moves, %d pushes", frames,
         (int)game->state, game->level, game->moves, game->pushes);
     if (script)
-        printf("state=%d level=%d moves=%d pushes=%d home=%d/%d total_moves=%d total_pushes=%d start=%d music=%d\n",
+        printf("state=%d level=%d moves=%d pushes=%d home=%d/%d total_moves=%d total_pushes=%d start=%d music=%d look=%d choice=%d\n",
                (int)game->state, game->level, game->moves, game->pushes, game->home,
                game->goals, game->total_moves, game->total_pushes, game->start_level,
-               music_off ? 0 : 1);
+               music_off ? 0 : 1, look_of(game->state == S_TITLE ? game->start_level : game->level),
+               look_choice);
     if (benchmark)
         printf("frames=%d render_ms=%u work_ms=%u render_fps=%.1f\n",
                frames, (unsigned)render_ms, (unsigned)work_ms,
