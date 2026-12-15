@@ -329,8 +329,9 @@ int main(int argc, char *argv[])
             else if (keystate[SW_BTN_Y] == PRESSED) {
                 key_changed = list_resetCurrentItem(menu_stack[menu_level]);
             }
-            // X on the first page: the tiles or every option (simple_mode.h)
-            else if (keystate[SW_BTN_X] == PRESSED && menu_level == 0) {
+            // X on the first page: the tiles or every option (simple_mode.h),
+            // on its own press only (another key while X is down did it again)
+            else if (keystate[SW_BTN_X] == PRESSED && changed_key == SW_BTN_X && menu_level == 0) {
                 root_switch_pending = true;
                 key_changed = true;
             }

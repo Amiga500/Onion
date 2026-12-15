@@ -12698,6 +12698,13 @@ check "the style rebuilds the menu" sh -c 'sed -n "/^void action_setOsdStyle/,/^
 check "the note says so" grep -q 'screen, with Edge bar only. 0 px' "$TW/menus.h"
 end
 
+# X on Tweaks' first page switches tiles / All settings. It looked at X's
+# state, not at the key that changed: another key within X's first 300 ms
+# switched again, and X seemed to do nothing (review).
+begin tweaks_x_switches_once
+check "X switches only on its own press" grep -q 'keystate\[SW_BTN_X\] == PRESSED && changed_key == SW_BTN_X && menu_level == 0' "$ROOT/src/tweaks/tweaks.c"
+end
+
 # Sega Saturn (Package Manager, Yabadabadoo) had no ScreenScraper system:
 # "Unknown platform", no request, every game "not found". RetroArch's
 # thumbnails have it too; LaunchBox has no Saturn database.
