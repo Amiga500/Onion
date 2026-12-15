@@ -657,9 +657,11 @@ run_installation() {
 # Themes, Activity Tracker, Quick Guide...), which had no "hide" or
 # "order": the app came back, or lost its place (Fable review). Their
 # numbers (or true/false) are kept aside before the zip and put back after
-# it, as the package manager does for the apps it installs.
+# it, as the package manager does for the apps it installs. They are kept
+# on the card, not in /tmp: an update cut short (power lost, 7z failed)
+# finds them at the next attempt, and a failed one puts them back too.
 APPS_DIR=${APPS_DIR:-/mnt/SDCARD/App}
-APPS_CHOICES=${APPS_CHOICES:-/tmp/.apps_choices}
+APPS_CHOICES=${APPS_CHOICES:-/mnt/SDCARD/.tmp_update/config/.apps_choices}
 
 app_json_number() { # key < config.json
     sed -nr "s/.*\"$1\"[[:space:]]*:[[:space:]]*(-?[0-9]+|true|false).*/\1/p" | head -n 1
@@ -676,15 +678,23 @@ app_json_set() { # key value config.json
 }
 
 apps_choices_save() {
-    rm -f "$APPS_CHOICES"
+    # Left by an update cut short: its choices, from before that zip, are
+    # the ones to keep (the config.json files may be the zip's by now)
+    [ -f "$APPS_CHOICES" ] && return 0
+    mkdir -p "$(dirname "$APPS_CHOICES")"
+    rm -f "$APPS_CHOICES.tmp"
     for config in "$APPS_DIR"/*/config.json; do
         [ -f "$config" ] || continue
         hide=$(app_json_number hide < "$config")
         order=$(app_json_number order < "$config")
         [ -n "$hide$order" ] || continue
         # "-" for none: read collapses two tabs in a row
-        printf '%s\t%s\t%s\n' "${hide:--}" "${order:--}" "$config" >> "$APPS_CHOICES"
+        printf '%s\t%s\t%s\n' "${hide:--}" "${order:--}" "$config" >> "$APPS_CHOICES.tmp"
     done
+    [ -f "$APPS_CHOICES.tmp" ] || return 0
+    sync
+    mv -f "$APPS_CHOICES.tmp" "$APPS_CHOICES"
+    sync
 }
 
 apps_choices_restore() {
@@ -1067,6 +1077,8 @@ unzip_progress() {
     if [ "$extraction_status" -ne 0 ]; then
         touch $sysdir/.installFailed
         echo ":: Installation failed! (7z status: $extraction_status)"
+        # the apps hidden or moved, on what the zip left
+        apps_choices_restore
         # installUI shows "Installation failed" for 5 s: let it be read
         sleep 6
         installer_reboot
