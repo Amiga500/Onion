@@ -34,6 +34,7 @@ static const char *const reset_config_keep[] = {
     "audiotune.ini", // AudioTune's settings (its own app, not Tweaks)
     "easterLevel",   // the easter egg's level reached: progress, not a setting
     "easterMusicOff", // and its music turned off with SELECT, its own choice
+    "easterLook",     // and the look picked in its START menu
     NULL};
 
 // Migrations that write RedOnion's defaults into .tmp_update/config: a new
