@@ -3129,6 +3129,11 @@ int main(int argc, char **argv)
         SDL_Quit();
         return 3;
     }
+    /* the music's choice before the sound starts: off, not a beat of it */
+    if ((script || snapshot || benchmark) && !music_from_option) {
+        music_off_path = NULL;
+    }
+    music_off = music_off_path && access(music_off_path, F_OK) == 0;
     if (!mute && !snapshot) audio_start();
     srand((snapshot || benchmark) ? 1u : (unsigned)time(NULL));
     seed_stars(game);
@@ -3139,10 +3144,6 @@ int main(int argc, char **argv)
         reached_path = NULL;
     }
     reached = reached_load();
-    if ((script || snapshot || benchmark) && !music_from_option) {
-        music_off_path = NULL;
-    }
-    music_off = music_off_path && access(music_off_path, F_OK) == 0;
     game->start_level = first_level ? first_level : reached;
     game->held = -1;
     game->running = true;
