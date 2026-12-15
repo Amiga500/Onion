@@ -200,6 +200,23 @@ TEST(a_rounded_frame_is_only_on_the_edges)
     ASSERT_TRUE(curve > 4 && curve < 40);        /* drawn on the curve, not the square */
 }
 
+/* The window's own pixels on a row: the clear corners left out */
+TEST(a_rows_own_pixels)
+{
+    uint32_t row[8] = {0, 0, 0x40000000u, 0xFF000000u, 0xFF000000u, 0x80000000u, 0, 0};
+    int x0, x1;
+    roundAA_rowSpan(row, 8, &x0, &x1);
+    ASSERT_EQ(x0, 2);
+    ASSERT_EQ(x1, 6);
+    uint32_t clear[4] = {0, 0, 0, 0};
+    roundAA_rowSpan(clear, 4, &x0, &x1);
+    ASSERT_EQ(x1 - x0, 0);
+    uint32_t full[3] = {0xFF000000u, 0xFF000000u, 0xFF000000u};
+    roundAA_rowSpan(full, 3, &x0, &x1);
+    ASSERT_EQ(x0, 0);
+    ASSERT_EQ(x1, 3);
+}
+
 int main(void)
 {
     RUN_TEST(the_middle_and_the_straight_edges_are_whole);
@@ -214,6 +231,7 @@ int main(void)
     RUN_TEST(the_panel_is_cut_at_the_screen);
     RUN_TEST(a_window_made_apart_is_laid_over_the_screen);
     RUN_TEST(a_rounded_frame_is_only_on_the_edges);
+    RUN_TEST(a_rows_own_pixels);
     TEST_REPORT();
     return test_failures;
 }

@@ -196,4 +196,17 @@ static inline uint32_t roundAA_over(uint32_t src, uint32_t bg)
     return out;
 }
 
+/* The pixels of a row that are not clear (alpha 0): [*x0, *x1), empty
+ * (x0 == x1) when the whole row is clear */
+static inline void roundAA_rowSpan(const uint32_t *row, int w, int *x0, int *x1)
+{
+    int a = 0, b = w;
+    while (a < w && (row[a] >> 24) == 0)
+        a++;
+    while (b > a && (row[b - 1] >> 24) == 0)
+        b--;
+    *x0 = a;
+    *x1 = b;
+}
+
 #endif // RENDER_ROUND_AA_H__
