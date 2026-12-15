@@ -69,7 +69,8 @@ void __showInfoDialogButton(const char *t, const char *m) { (void)t; (void)m; te
 
 /* game_lists.h: its menus, with appstate.h's lists declared here. */
 #define TWEAKS_APPSTATE_H__
-static List _menu_game_lists_layout, _menu_game_lists_scrolling, _menu_game_lists_previews, _menu_cover_look;
+static List _menu_game_lists_layout, _menu_game_lists_scrolling, _menu_game_lists_previews, _menu_cover_look,
+    _menu_game_info_text;
 #include "../src/tweaks/game_lists.h"
 
 void SDL_FreeSurface(SDL_Surface *surface) { (void)surface; }
@@ -1453,18 +1454,47 @@ static void gamelists_set(List *list, const char *label, int value)
     item->action(item);
 }
 
+/* Game Info's three rows on a page of their own, Game lists > Game Info
+ * text (Rob: not about previews), none left in Previews. */
+TEST(game_info_text_page_of_its_own)
+{
+    reset_dir();
+    list_free(&_menu_game_lists_previews);
+    list_free(&_menu_game_info_text);
+    _menu_game_lists_previews._created = _menu_game_info_text._created = false;
+    menu_level = 0;
+    /* menus.h: its row on the Game lists page, after Previews */
+    ASSERT_TRUE(source_has("../src/tweaks/menus.h", "(ListItem){.label = \"Previews...\", .action = menu_gameListsPreviews},"));
+    ASSERT_TRUE(source_has("../src/tweaks/menus.h", "(ListItem){.label = \"Game Info text...\", .action = menu_gameInfoText},"));
+    menu_gameInfoText(NULL);
+    menu_level = 0;
+    menu_gameListsPreviews(NULL);
+    menu_level = 0;
+    const char *rows[] = {"Game Info text: auto scroll", "Game Info text: speed", "Game Info text: size"};
+    ASSERT_EQ(_menu_game_info_text.item_count, 3);
+    for (int i = 0; i < 3; i++) {
+        ASSERT_STREQ(_menu_game_info_text.items[i].label, rows[i]);
+        ASSERT_TRUE(gamelists_item(&_menu_game_lists_previews, rows[i]) == NULL);
+    }
+}
+
 TEST(game_lists_options_follow_what_they_depend_on)
 {
     reset_dir();
     list_free(&_menu_game_lists_scrolling);
     list_free(&_menu_game_lists_previews);
+    list_free(&_menu_game_info_text);
     _menu_game_lists_scrolling._created = _menu_game_lists_previews._created = false;
+    _menu_game_info_text._created = false;
     menu_level = 0;
     menu_gameListsScrolling(NULL);
     menu_level = 0;
     menu_gameListsPreviews(NULL);
     menu_level = 0;
+    menu_gameInfoText(NULL);
+    menu_level = 0;
     List *sc = &_menu_game_lists_scrolling, *pv = &_menu_game_lists_previews;
+    List *gi = &_menu_game_info_text;
 
     /* The switching option comes first, so the menu opens on it. */
     ASSERT_STREQ(sc->items[0].label, "Long names: start after");
@@ -1475,10 +1505,10 @@ TEST(game_lists_options_follow_what_they_depend_on)
     gamelists_set(pv, "Video preview", 5);
     ASSERT_FALSE(gamelists_item(pv, "Video preview size")->disabled);
 
-    gamelists_set(pv, "Game Info text: auto scroll", 0);
-    ASSERT_TRUE(gamelists_item(pv, "Game Info text: speed")->disabled);
-    gamelists_set(pv, "Game Info text: auto scroll", 2);
-    ASSERT_FALSE(gamelists_item(pv, "Game Info text: speed")->disabled);
+    gamelists_set(gi, "Game Info text: auto scroll", 0);
+    ASSERT_TRUE(gamelists_item(gi, "Game Info text: speed")->disabled);
+    gamelists_set(gi, "Game Info text: auto scroll", 2);
+    ASSERT_FALSE(gamelists_item(gi, "Game Info text: speed")->disabled);
     ASSERT_FALSE(gamelists_item(pv, "Video preview size")->disabled);
 
     gamelists_set(sc, "Long names: start after", 0);
@@ -2279,6 +2309,33 @@ TEST(cover_look_written_once_when_the_page_is_left)
     cJSON_Delete(root);
 }
 
+/* The rounded style's rows greyed out with Classic (Rob): radius, padding,
+ * colour and opacity change nothing there; width and the selected row on
+ * top work in both styles and stay. Switching the style updates at once. */
+TEST(cover_look_rounded_rows_greyed_out_with_classic)
+{
+    reset_dir();
+    coverlook_put("{\"style\": \"classic\"}");
+    coverlook_open();
+    const char *rounded_rows[] = {"Corner radius", "Padding", "Background color", "Background opacity"};
+    for (int i = 0; i < 4; i++)
+        ASSERT_TRUE(gamelists_item(&_menu_cover_look, rounded_rows[i])->disabled);
+    ASSERT_FALSE(gamelists_item(&_menu_cover_look, "Preview style")->disabled);
+    ASSERT_FALSE(gamelists_item(&_menu_cover_look, "Preview width")->disabled);
+    ASSERT_FALSE(gamelists_item(&_menu_cover_look, "Selected row on top")->disabled);
+    ASSERT_FALSE(gamelists_item(&_menu_cover_look, "Restore defaults")->disabled);
+
+    _menu_cover_look.active_pos = 0;
+    ASSERT_STREQ(list_currentItem(&_menu_cover_look)->label, "Preview style");
+    list_keyRight(&_menu_cover_look, false); // Rounded
+    for (int i = 0; i < 4; i++)
+        ASSERT_FALSE(gamelists_item(&_menu_cover_look, rounded_rows[i])->disabled);
+    list_keyLeft(&_menu_cover_look, false); // Classic again
+    for (int i = 0; i < 4; i++)
+        ASSERT_TRUE(gamelists_item(&_menu_cover_look, rounded_rows[i])->disabled);
+    coverlook_on_menu_exit(true);
+}
+
 /* Selected row on top (Open MainUI 1.2.1): a toggle under Preview width,
  * saved with the page as the others, the other keys kept */
 TEST(cover_look_selected_row_on_top)
@@ -2480,7 +2537,9 @@ int main(void)
     RUN_TEST(cover_look_not_saved_shows_why_and_the_file);
     RUN_TEST(cover_look_restore_defaults);
     RUN_TEST(cover_look_width_under_the_style);
+    RUN_TEST(cover_look_rounded_rows_greyed_out_with_classic);
     RUN_TEST(game_info_font_size);
+    RUN_TEST(game_info_text_page_of_its_own);
 
     (void)!system("rm -rf " TEST_DIR);
     TEST_REPORT();

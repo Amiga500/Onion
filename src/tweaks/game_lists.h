@@ -358,6 +358,8 @@ static void gamelists_update_enabled(void)
         gamelists_update_list(&_menu_game_lists_scrolling);
     if (_menu_game_lists_previews._created)
         gamelists_update_list(&_menu_game_lists_previews);
+    if (_menu_game_info_text._created)
+        gamelists_update_list(&_menu_game_info_text);
 }
 
 // Called when leaving the menu with B and when Tweaks exits (MENU closes it
@@ -507,6 +509,28 @@ static void coverlook_set_item(ListItem *item)
     item->value = previewlook_index_of(coverlook_choices[option], count, coverlook_values[option]);
 }
 
+static void coverlook_action(void *pt);
+
+// The rounded style's own rows (radius, padding, colour, opacity) greyed
+// out with the Classic style: they change nothing there (Rob).
+static bool coverlook_rounded_only(int option)
+{
+    return option == PREVIEWLOOK_RADIUS || option == PREVIEWLOOK_PADDING ||
+           option == PREVIEWLOOK_COLOUR || option == PREVIEWLOOK_OPACITY;
+}
+
+static void coverlook_update_enabled(void)
+{
+    if (!_menu_cover_look._created)
+        return;
+    bool classic = coverlook_values[PREVIEWLOOK_STYLE] != PREVIEWLOOK_ROUNDED;
+    for (int i = 0; i < _menu_cover_look.item_count; i++) {
+        ListItem *item = &_menu_cover_look.items[i];
+        if (item->action == coverlook_action && coverlook_rounded_only(item->action_id))
+            item->disabled = classic;
+    }
+}
+
 // The values from the file, on every row.
 static void coverlook_reload(void)
 {
@@ -520,6 +544,7 @@ static void coverlook_reload(void)
         else if (_menu_cover_look.items[i].item_type == TOGGLE)
             _menu_cover_look.items[i].value = coverlook_values[_menu_cover_look.items[i].action_id];
     }
+    coverlook_update_enabled();
 }
 
 static void coverlook_formatter(void *pt, char *out_label)
@@ -533,6 +558,8 @@ static void coverlook_action(void *pt)
 {
     ListItem *item = (ListItem *)pt;
     coverlook_values[item->action_id] = coverlook_choices[item->action_id][item->value];
+    if (item->action_id == PREVIEWLOOK_STYLE)
+        coverlook_update_enabled();
 }
 
 // Selected row on top: a toggle, kept until the page is left as the others.
@@ -636,6 +663,7 @@ void menu_coverLook(void *_)
                                  "corners, 6 px padding, black at 25%,\n"
                                  "selected row beside the cover.\n"
                                  "Other settings in preview.json stay.");
+        coverlook_update_enabled();
     }
     menu_stack[++menu_level] = &_menu_cover_look;
     header_changed = true;
@@ -645,7 +673,7 @@ void menu_gameListsPreviews(void *_)
 {
     (void)_;
     if (!_menu_game_lists_previews._created) {
-        _menu_game_lists_previews = list_createWithTitle(7, LIST_SMALL, "Previews");
+        _menu_game_lists_previews = list_createWithTitle(4, LIST_SMALL, "Previews");
         list_addItemWithInfoNote(
             &_menu_game_lists_previews,
             (ListItem){
@@ -671,39 +699,6 @@ void menu_gameListsPreviews(void *_)
         list_addItemWithInfoNote(
             &_menu_game_lists_previews,
             (ListItem){
-                .label = "Game Info text: auto scroll",
-                .item_type = MULTIVALUE,
-                .value_max = GAMELISTS_ARRAY_COUNT(gamelists_info_scroll_delays) - 1,
-                .value = gamelists_value_info_scroll_delay(),
-                .value_formatter = gamelists_formatter_info_scroll_delay,
-                .action = gamelists_action_info_scroll_delay},
-            "Scroll a long description in Game Info\n"
-            "by itself, after this wait. L2/R2 pause it.");
-        list_addItemWithInfoNote(
-            &_menu_game_lists_previews,
-            (ListItem){
-                .label = "Game Info text: speed",
-                .item_type = MULTIVALUE,
-                .value_max = GAMELISTS_ARRAY_COUNT(gamelists_info_scroll_speeds) - 1,
-                .value = gamelists_value_info_scroll_speed(),
-                .value_formatter = gamelists_formatter_info_scroll_speed,
-                .action = gamelists_action_info_scroll_speed},
-            "How fast the Game Info description\n"
-            "scrolls, in pixels per second.");
-        list_addItemWithInfoNote(
-            &_menu_game_lists_previews,
-            (ListItem){
-                .label = "Game Info text: size",
-                .item_type = MULTIVALUE,
-                .value_max = GAMELISTS_INFO_FONT_MAX - GAMELISTS_INFO_FONT_MIN + 1,
-                .value = gamelists_value_info_font(),
-                .value_formatter = gamelists_formatter_info_font,
-                .action = gamelists_action_info_font},
-            "Text size of the game details in Game\n"
-            "Info. Default: 3/4 of the game list's.");
-        list_addItemWithInfoNote(
-            &_menu_game_lists_previews,
-            (ListItem){
                 .label = "Screenshot as missing cover",
                 .item_type = MULTIVALUE,
                 .value_max = GAMELISTS_COVER_UPDATED,
@@ -722,6 +717,52 @@ void menu_gameListsPreviews(void *_)
         gamelists_update_list(&_menu_game_lists_previews);
     }
     menu_stack[++menu_level] = &_menu_game_lists_previews;
+    header_changed = true;
+}
+
+// Tweaks > Game lists > Game Info text: the description's scrolling and the
+// text's size, apart from the previews (Rob).
+void menu_gameInfoText(void *_)
+{
+    (void)_;
+    if (!_menu_game_info_text._created) {
+        _menu_game_info_text = list_createWithTitle(3, LIST_SMALL, "Game Info text");
+        list_addItemWithInfoNote(
+            &_menu_game_info_text,
+            (ListItem){
+                .label = "Game Info text: auto scroll",
+                .item_type = MULTIVALUE,
+                .value_max = GAMELISTS_ARRAY_COUNT(gamelists_info_scroll_delays) - 1,
+                .value = gamelists_value_info_scroll_delay(),
+                .value_formatter = gamelists_formatter_info_scroll_delay,
+                .action = gamelists_action_info_scroll_delay},
+            "Scroll a long description in Game Info\n"
+            "by itself, after this wait. L2/R2 pause it.");
+        list_addItemWithInfoNote(
+            &_menu_game_info_text,
+            (ListItem){
+                .label = "Game Info text: speed",
+                .item_type = MULTIVALUE,
+                .value_max = GAMELISTS_ARRAY_COUNT(gamelists_info_scroll_speeds) - 1,
+                .value = gamelists_value_info_scroll_speed(),
+                .value_formatter = gamelists_formatter_info_scroll_speed,
+                .action = gamelists_action_info_scroll_speed},
+            "How fast the Game Info description\n"
+            "scrolls, in pixels per second.");
+        list_addItemWithInfoNote(
+            &_menu_game_info_text,
+            (ListItem){
+                .label = "Game Info text: size",
+                .item_type = MULTIVALUE,
+                .value_max = GAMELISTS_INFO_FONT_MAX - GAMELISTS_INFO_FONT_MIN + 1,
+                .value = gamelists_value_info_font(),
+                .value_formatter = gamelists_formatter_info_font,
+                .action = gamelists_action_info_font},
+            "Text size of the game details in Game\n"
+            "Info. Default: 3/4 of the game list's.");
+        gamelists_update_list(&_menu_game_info_text);
+    }
+    menu_stack[++menu_level] = &_menu_game_info_text;
     header_changed = true;
 }
 

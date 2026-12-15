@@ -45,6 +45,7 @@ TEST(words_in_any_case)
     ASSERT_TRUE(found_label("delete recordings", "Delete all recordings"));
     ASSERT_TRUE(found_label("reset recorder", "Reset screen recorder"));
     ASSERT_TRUE(found_label("game info size", "Game Info text: size"));
+    ASSERT_TRUE(found_label("game info text", "Game Info text..."));
 }
 
 TEST(nothing_for_nothing)
