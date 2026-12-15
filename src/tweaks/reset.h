@@ -149,6 +149,9 @@ void action_resetMainUI(void *pt)
             file_copy("/mnt/SDCARD/system.json", device_path);
     }
 
+    // The battery saver gives nothing back over the defaults
+    batterySaver_forget();
+
     if (IS_MIYOO_PLUS_OR_FLIP()) {
         remove("/appconfigs/wpa_supplicant.conf");
         file_copy("/mnt/SDCARD/.tmp_update/res/wpa_supplicant.reset", "/appconfigs/wpa_supplicant.conf");

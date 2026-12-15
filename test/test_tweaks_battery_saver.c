@@ -469,6 +469,25 @@ TEST(reset_system_tweaks_gives_both_back)
     ASSERT_FALSE(batterySaver_isOn());
 }
 
+/* Reset MainUI settings with the saver on: the default system.json stays as
+ * written, and turning off later does not turn Wi-Fi on over it. */
+TEST(reset_mainui_settings_forgets_what_was_kept)
+{
+    tweaks_starts(7, 1);
+    batterySaver_set(true, true);
+
+    write_system_json("en.lang", 7, 0); /* the default system.json */
+    batterySaver_forget();
+    settings_load();
+
+    ASSERT_FALSE(batterySaver_isOn());
+    ASSERT_FALSE(exists(KEPT_BRIGHTNESS));
+    ASSERT_FALSE(exists(KEPT_WIFI));
+    BatterySaverChange changed = batterySaver_set(false, true);
+    ASSERT_FALSE(changed.wifi);
+    ASSERT_EQ(saved_int("wifi"), 0);
+}
+
 /* Turned on in a Plus (Wi-Fi off and kept), the card then in a Mini, which
  * has no Wi-Fi: turning off there does not write Wi-Fi on. */
 TEST(turning_off_on_a_model_without_wifi_leaves_wifi_alone)
@@ -642,6 +661,7 @@ int main(void)
     RUN_TEST(turning_off_gives_nothing_up_when_system_json_is_not_written);
     RUN_TEST(turning_off_with_no_wifi_in_system_json);
     RUN_TEST(reset_system_tweaks_gives_both_back);
+    RUN_TEST(reset_mainui_settings_forgets_what_was_kept);
     RUN_TEST(turning_off_on_a_model_without_wifi_leaves_wifi_alone);
     RUN_TEST(turning_on_with_the_hotspot_on_still_turns_wifi_off);
     RUN_TEST(turning_off_with_the_hotspot_on_gives_wifi_back);
