@@ -6,6 +6,7 @@
  * its corners can be blended instead of cut to whole pixels (Rob: the
  * toggles looked pixelated). SDL-free so it can be unit tested. */
 
+#include <stdbool.h>
 #include <stdint.h>
 
 #define ROUND_AA_SAMPLES 16 // a pixel is looked at in 4 x 4 points
@@ -127,14 +128,22 @@ static inline void roundAA_fillPanel(uint32_t *pix, int pitch, int w, int h, int
         x1 = w;
     if (y1 > h)
         y1 = h;
-    for (int y = y0; y < y1; y++)
+    int whole = alpha * 256 / 255;
+    for (int y = y0; y < y1; y++) {
+        bool middle_row = y >= r && y < h - r;
         for (int x = x0; x < x1; x++) {
-            int cov = roundAA_coverage(w, h, r, x, y);
-            if (cov == 0)
-                continue;
+            // only the four corners' squares need their coverage worked out
+            int k = whole;
+            if (!middle_row && (x < r || x >= w - r)) {
+                int cov = roundAA_coverage(w, h, r, x, y);
+                if (cov == 0)
+                    continue;
+                k = cov * alpha * 256 / (ROUND_AA_SAMPLES * 255);
+            }
             uint32_t *p = &pix[y * pitch + x];
-            *p = roundAA_mix256(colour, *p, cov * alpha * 256 / (ROUND_AA_SAMPLES * 255));
+            *p = roundAA_mix256(colour, *p, k);
         }
+    }
 }
 
 /* A rounded frame, border pixels wide, round a w x h box (radius r): the

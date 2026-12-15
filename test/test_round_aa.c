@@ -217,6 +217,28 @@ TEST(a_rows_own_pixels)
     ASSERT_EQ(x1, 3);
 }
 
+/* The panel is the same pixel for pixel as working out every pixel's
+ * coverage (only the corners' squares are, for speed) */
+TEST(the_panel_matches_the_coverage_everywhere)
+{
+    enum { PW = 37, PH = 23, PR = 9, PA = 115 };
+    uint32_t got[PW * PH], want[PW * PH];
+    for (int i = 0; i < PW * PH; i++)
+        got[i] = want[i] = 0xFF808080u + (uint32_t)(i * 7919u) % 0x7Fu;
+    roundAA_fillPanel(got, PW, PW, PH, PR, 0xFF000000u, PA, 0, 0, PW, PH);
+    for (int y = 0; y < PH; y++)
+        for (int x = 0; x < PW; x++) {
+            int cov = roundAA_coverage(PW, PH, PR, x, y);
+            if (cov)
+                want[y * PW + x] = roundAA_mix256(0xFF000000u, want[y * PW + x],
+                                                  cov * PA * 256 / (ROUND_AA_SAMPLES * 255));
+        }
+    int diff = 0;
+    for (int i = 0; i < PW * PH; i++)
+        diff += got[i] != want[i];
+    ASSERT_EQ(diff, 0);
+}
+
 int main(void)
 {
     RUN_TEST(the_middle_and_the_straight_edges_are_whole);
@@ -232,6 +254,7 @@ int main(void)
     RUN_TEST(a_window_made_apart_is_laid_over_the_screen);
     RUN_TEST(a_rounded_frame_is_only_on_the_edges);
     RUN_TEST(a_rows_own_pixels);
+    RUN_TEST(the_panel_matches_the_coverage_everywhere);
     TEST_REPORT();
     return test_failures;
 }
