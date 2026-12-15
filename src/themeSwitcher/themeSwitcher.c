@@ -19,6 +19,7 @@
 
 #include "installTheme.h"
 #include "theme/render/canvas_ui.h"
+#include "theme/render/round_aa.h"
 
 static bool quit = false;
 
@@ -294,8 +295,14 @@ static void drawThemes(SDL_Surface *screen, SDL_Surface *preview, int page, int 
     cui_rrect(&c, 16, 76, 360, 270, 10, CUI_PANEL);
     SDL_Surface *shown = scaledPreview(preview, page);
     if (shown) {
+        /* the picture fills the rounded panel: its corners rounded as the
+         * panel's, or they showed square over it (round_aa.h) */
+        uint32_t corners[4 * 10 * 10];
+        uint32_t *at = c.px + 76 * c.pitch + 16;
+        roundAA_saveCorners(at, c.pitch, shown->w, shown->h, 10, corners);
         SDL_Rect r = {16, 76};
         SDL_BlitSurface(shown, NULL, screen, &r);
+        roundAA_putCornersBack(at, c.pitch, shown->w, shown->h, 10, corners);
     }
     else
         cui_text(&c, 196, 211, "No preview", 18, CUI_GREY, CUI_CENTER);
