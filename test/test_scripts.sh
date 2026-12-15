@@ -12239,6 +12239,32 @@ check "Reset system tweaks runs it again" grep -q '"00044_apps_grid_default.sh",
 unset -f m44
 end
 
+begin migration_00045_buttons_without_sort_apps
+MIG="$ROOT/static/build/.tmp_update/script/migration/00045_buttons_without_sort_apps.sh"
+K="$TMP/km45/keymap.json"
+m45() { KEYMAP_CONFIG="$K" JQ="$(command -v jq)" sh "$MIG"; }
+check "the migration exists, executable" test -x "$MIG"
+check "only one migration 00045" test "$(ls "$ROOT/static/build/.tmp_update/script/migration/" | grep -c '^00045_')" -eq 1
+rm -rf "$TMP/km45"; mkdir -p "$TMP/km45"
+m45
+check "no keymap.json: none made" test ! -e "$K"
+printf '{\n\t"mainui_single_press":\t1,\n\t"mainui_button_x":\t"tool:sort_apps_az",\n\t"mainui_button_y":\t"tool:sort_apps_za"\n}\n' > "$K"
+m45
+check "both sort tools cleared, the rest kept" jq -e '.mainui_button_x == "" and .mainui_button_y == "" and .mainui_single_press == 1' "$K"
+printf '{"mainui_button_x": "tool:sort_apps_za", "mainui_button_y": "app:Gallery"}\n' > "$K"
+m45
+check "only the sort tool cleared" jq -e '.mainui_button_x == "" and .mainui_button_y == "app:Gallery"' "$K"
+printf '{"mainui_button_x": "tool:recents", "mainui_button_y": false}\n' > "$K"
+cp "$K" "$K.before"
+m45
+check "other tools and false: the file untouched" cmp -s "$K" "$K.before"
+printf '{ broken\n' > "$K"
+m45
+check "a file jq cannot read is left alone" test "$(cat "$K")" = "{ broken"
+check "no temporary file left" test ! -e "$K.tmp"
+unset -f m45
+end
+
 # Silky RedOnion's copies made before the resize kept a record
 # (robcodedev, 4.6.0 beta 5): the old folder icon came back from its .bak
 # at every update, and the old bg-list-s_10.png stayed.
