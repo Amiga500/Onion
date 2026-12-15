@@ -214,7 +214,8 @@ static void setLoadPreview(void)
         if (ratio > 0 && item->preview_path[0] != '\0' && is_file(item->preview_path)) {
             SDL_Surface *picture = IMG_Load(item->preview_path);
             if (picture != NULL && picture->w > 0 && picture->h > 0) {
-                const int width = 320.0 * g_scale; // theme_renderPopMenuX's preview_width
+                // theme_renderPopMenuX's preview_width, less the frame round it (list.h)
+                const int width = (320.0 - 2 * LIST_PREVIEW_FRAME) * g_scale;
                 const int height = (double)width / ratio + 0.5;
                 SDL_Surface *shaped = zoomSurface(picture, (double)width / picture->w,
                                                   (double)height / picture->h, SMOOTHING_OFF);

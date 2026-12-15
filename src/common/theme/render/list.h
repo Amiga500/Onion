@@ -280,9 +280,14 @@ static void theme_renderListNote(SDL_Surface *screen, const char *note, SDL_Rect
         _list_noteLine(screen, line[i], x, y + i * line_h);
 }
 
-// The corners of a row's preview picture (Load in GameSwitcher's menu,
-// the themes and pictures in the lists), in 640 x 480 pixels
-#define LIST_PREVIEW_RADIUS 14
+// The preview picture of a row (Load in GameSwitcher's menu, the themes
+// and pictures in the lists), in 640 x 480 pixels.
+// As Open MainUI's game previews (Rob's preview.json): a see-through frame
+// 6 px wide, its corners radius 10, the picture inside following the same
+// curve (10 - 6)
+#define LIST_PREVIEW_FRAME 6
+#define LIST_PREVIEW_FRAME_RADIUS 10
+#define LIST_PREVIEW_RADIUS (LIST_PREVIEW_FRAME_RADIUS - LIST_PREVIEW_FRAME)
 
 typedef struct {
     SDL_Surface *background;
@@ -616,26 +621,34 @@ void theme_renderListCustom(SDL_Surface *screen, List *list, ListRenderParams_s 
         }
 
         SDL_Surface *preview = (SDL_Surface *)active_preview->preview_ptr;
+        // the picture's room: the preview's width less the frame round it
+        int pad = (int)(LIST_PREVIEW_FRAME * g_scale);
+        int fit_width = preview_width - 2 * pad;
         if (preview) {
-            if (preview->w > preview_width || (params.preview_stretch && preview->w < preview_width)) {
+            if (preview->w > fit_width || (params.preview_stretch && preview->w < fit_width)) {
                 // Use cached scaled preview if available and width matches
-                if (list_item_hasScaledPreview(active_preview, preview_width)) {
+                if (list_item_hasScaledPreview(active_preview, fit_width)) {
                     preview = (SDL_Surface *)active_preview->_scaled_preview;
                 }
                 else {
                     // Free old cache if width changed
                     if (active_preview->_scaled_preview != NULL)
                         SDL_FreeSurface((SDL_Surface *)active_preview->_scaled_preview);
-                    double scale = (double)preview_width / (double)preview->w;
+                    double scale = (double)fit_width / (double)preview->w;
                     preview = zoomSurface(preview, scale, scale, params.preview_smoothing ? SMOOTHING_ON : SMOOTHING_OFF);
                     active_preview->_scaled_preview = (void *)preview;
-                    active_preview->_scaled_preview_w = preview_width;
+                    active_preview->_scaled_preview_w = fit_width;
                 }
             }
 
             SDL_Rect preview_rect = {preview_x + (preview_width - preview->w) / 2,
                                      240 * g_scale - preview->h / 2};
-            // The picture's corners rounded, as the rest of the new look
+            // A thin see-through rounded frame round it (as Open MainUI's
+            // preview panel, Rob's preview.json), then the picture with its
+            // corners rounded, as the rest of the new look
+            SDL_Rect frame = {preview_rect.x - pad, preview_rect.y - pad, preview->w + 2 * pad,
+                              preview->h + 2 * pad};
+            ui_fillPanel(screen, frame, (int)(LIST_PREVIEW_FRAME_RADIUS * g_scale));
             ui_blitRounded(preview, screen, preview_rect, (int)(LIST_PREVIEW_RADIUS * g_scale));
         }
     }
