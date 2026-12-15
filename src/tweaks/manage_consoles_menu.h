@@ -169,6 +169,7 @@ static void _mc_build(int kind)
     }
 
     list_free(&_menu_manage_list);
+    ui_tintedForget(); // its rows' icons went with it (a copy kept by address)
     _menu_manage_list = list_createWithTitle(_mc_count + 2, LIST_SMALL,
                                              kind == MC_APPS     ? "Apps"
                                              : kind == MC_EXPERT ? "Expert"
@@ -285,6 +286,7 @@ static void _mc_order_reload(int active)
             SDL_FreeSurface((SDL_Surface *)row->icon_ptr);
         row->icon_ptr = _mc_icon(_mc_items[i].icon);
     }
+    ui_tintedForget(); // the old icons were freed (a copy kept by address)
     _mc_order_show(active);
 }
 
@@ -477,6 +479,7 @@ static void _mc_order_open(int kind)
     _mc_order_scan(kind);
     _mc_pick = _mc_pick_at = -1;
     list_free(&_menu_manage_order);
+    ui_tintedForget(); // its rows' icons went with it (a copy kept by address)
     _menu_manage_order = list_createWithTitle(MC_ORDER_TOP + _mc_count, LIST_SMALL,
                                               kind == MC_APPS     ? "Apps order"
                                               : kind == MC_EXPERT ? "Expert order"
@@ -562,6 +565,7 @@ static void _mc_flat_open(int kind)
         if (mc_mayFlatten(&_mc_items[i]))
             _mc_flat_rows[_mc_flat_count++] = i;
     list_free(&_menu_manage_flat);
+    ui_tintedForget(); // its rows' icons went with it (a copy kept by address)
     _menu_manage_flat = list_createWithTitle(_mc_flat_count > 0 ? _mc_flat_count : 1, LIST_SMALL,
                                              kind == MC_EXPERT ? "Expert ROM lists" : "Games ROM lists");
     for (int r = 0; r < _mc_flat_count; r++) {
