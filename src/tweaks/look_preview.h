@@ -60,7 +60,7 @@ static SDL_Surface *look_load(const char *theme_path, const char *colour, int st
         if (exists(paths[i])) {
             // At the pictures' own size: theme_loadImageFile scales them
             // to the screen (g_scale), and the home screen is laid out
-            // here at 640x480, then scaled once (Mini v4, Fable review)
+            // here at 640x480, then scaled once (Mini v4, review)
             SDL_Surface *image = IMG_Load(paths[i]);
             if (image != NULL && image->format->BitsPerPixel != 32) {
                 SDL_Surface *c = SDL_CreateRGBSurface(SDL_SWSURFACE, image->w, image->h, 32, 0x000000ff,

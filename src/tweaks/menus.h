@@ -1549,7 +1549,7 @@ static bool search_deviceHas(int needs)
 static char search_last[STR_MAX] = "";
 static int search_open_pending = -1; // a result chosen (tweaks.c)
 // menu_resetAll making the results page again: from the last words, not
-// the keyboard (it opened again, Fable review)
+// the keyboard (it opened again, review)
 static bool search_replaying = false;
 
 // The keyboard (bin/kbinput, as the Search app and Rename ROM) does not
@@ -1578,7 +1578,7 @@ static void search_showResults(const char *query)
     _menu_search = list_createWithTitle(n > 0 ? n : 1, LIST_SMALL, "Search");
     if (n == 0) {
         // Not greyed out: a list whose only row is moved the cursor past
-        // its end on DOWN (Fable review). With no action A does nothing.
+        // its end on DOWN (review). With no action A does nothing.
         ListItem none = {0};
         snprintf(none.label, sizeof(none.label), "Nothing found for \"%.200s\"", query);
         list_addItem(&_menu_search, none);
@@ -1665,7 +1665,7 @@ void menu_searchOpen(void)
         // The parent's cursor on the row that opens the page, as if it had
         // been chosen there: menu_resetAll replays the path from these
         // rows (it activated "Search settings..." again: the keyboard,
-        // then freed lists read, Fable review), and B comes back to it.
+        // then freed lists read, review), and B comes back to it.
         // A page greyed out there (Saved Games while off) is not opened.
         List *parent = menu_stack[menu_level];
         int at = -1;
@@ -1680,7 +1680,7 @@ void menu_searchOpen(void)
     }
     // On the row itself. A greyed-out one is not stood on: LEFT, RIGHT, A
     // and Y do not look at greyed out, the cursor never stops there, and
-    // it changed it (Fable review); list_scrollTo goes to the next row.
+    // it changed it (review); list_scrollTo goes to the next row.
     List *list = menu_stack[menu_level];
     for (int i = 0; i < list->item_count; i++)
         if (strcmp(list->items[i].label, row->label) == 0) {
@@ -1791,7 +1791,7 @@ void menu_switchRoot(void)
     config_flag_set(TWEAKS_ALL_SETTINGS_FLAG,
                     tweaksRoot_switch(&tweaks_root, config_flag_get(TWEAKS_ALL_SETTINGS_FLAG)));
     // Advanced > Volume's row goes with its list: a volume key wrote
-    // into the freed one (tweaks_followKeymon, Fable review)
+    // into the freed one (tweaks_followKeymon, review)
     _tweaks_volume_item = NULL;
     menu_free_all();
     ui_tintedForget(); // the icons were freed with the lists
@@ -1811,7 +1811,7 @@ void menu_resetAll(void)
     // now, or the rebuilt page reloaded the file without them
     coverlook_on_menu_exit(false);
     // Advanced > Volume's row goes with its list: a volume key wrote
-    // into the freed one (tweaks_followKeymon, Fable review)
+    // into the freed one (tweaks_followKeymon, review)
     _tweaks_volume_item = NULL;
     menu_free_all();
     ui_tintedForget(); // the icons were freed with the lists

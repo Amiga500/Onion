@@ -2288,7 +2288,7 @@ static int reached_load(void)
 
 /* A level reached by solving the one before it: kept when it is further
  * than the one kept. Only then: a level picked on the title to look at
- * (LEFT from 1 is 155) moved the mark there for good (Fable review). */
+ * (LEFT from 1 is 155) moved the mark there for good (review). */
 static void reached_note(int level)
 {
     if (level <= reached || level > LEVEL_COUNT) {

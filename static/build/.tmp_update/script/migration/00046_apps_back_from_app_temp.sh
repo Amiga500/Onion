@@ -2,7 +2,7 @@
 
 # Apps left in App.temp by a 4.6.0 app sort cut short (power cut) went
 # back to App at the next sort. There is no sort any more (Open MainUI
-# 1.2.1 sorts Apps by name), so they are moved back here (Fable review):
+# 1.2.1 sorts Apps by name), so they are moved back here (review):
 # each one whose name is not taken in App. App.temp goes once empty.
 
 SD=${SDCARD_ROOT:-/mnt/SDCARD}

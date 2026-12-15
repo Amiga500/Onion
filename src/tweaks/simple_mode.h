@@ -82,7 +82,7 @@ static inline void tiles_shorten(char *text, size_t size, int max_w,
 // empties the config folder, flag included, then menu_resetAll makes the
 // lists again and replays the path: read again there, the flag switched
 // to the tiles under a path of All settings (a freed list activated,
-// Fable review). A flag that can't be written (card read-only) no longer
+// review). A flag that can't be written (card read-only) no longer
 // keeps X on the same page either.
 typedef struct {
     bool known;

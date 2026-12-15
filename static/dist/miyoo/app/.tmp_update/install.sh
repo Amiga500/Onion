@@ -121,7 +121,7 @@ installer_settings_files() {
 # (0-10), as installer_brightness reads it, else the first there. The
 # colours were taken from the first file there: a card system.json left
 # empty by a crash gave the brightness of the saved settings and the
-# model's default colours (Fable review, 4.5.1).
+# model's default colours (review, 4.5.1).
 installer_settings_file() {
     _sfirst=""
     for _sf in $(installer_settings_files); do
@@ -655,7 +655,7 @@ run_installation() {
 # Manage apps (Tweaks): an app hidden or moved keeps it over an update.
 # The core zip holds the config.json of the apps it brings (Tweaks,
 # Themes, Activity Tracker, Quick Guide...), which had no "hide" or
-# "order": the app came back, or lost its place (Fable review). Their
+# "order": the app came back, or lost its place (review). Their
 # numbers (or true/false) are kept aside before the zip and put back after
 # it, as the package manager does for the apps it installs. They are kept
 # on the card, not in /tmp: an update cut short (power lost, 7z failed)

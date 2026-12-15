@@ -187,7 +187,7 @@ static int card_run(const char *title, const char *image_path,
     KeyState keystate[320] = {(KeyState)0};
     // appstate.h's quit, which sigHandler sets on SIGTERM/SIGINT: a local
     // one hid it, and the card stayed up when keymon closed the apps to
-    // power off (Fable's review, Amiga500)
+    // power off (review, Amiga500)
     quit = false;
     int result = CARD_EXIT_CANCEL;
     while (!quit) {

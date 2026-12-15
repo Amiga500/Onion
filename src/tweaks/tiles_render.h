@@ -37,7 +37,7 @@ static void tiles_text(SDL_Surface *screen, TTF_Font *font, const char *text,
     if (font == NULL || text == NULL || text[0] == '\0')
         return;
     // Too wide for the tile with this theme's font: shortened with "..."
-    // (it was cut at the edge, Fable review)
+    // (it was cut at the edge, review)
     char fit[STR_MAX];
     snprintf(fit, sizeof(fit), "%s", text);
     tiles_shorten(fit, sizeof(fit), max_w, tiles_textWidth, font);
@@ -78,7 +78,7 @@ void theme_renderTiles(SDL_Surface *screen, List *list)
             // On the selected tile the colour of its text: the tile is
             // always filled with the accent, even with a theme whose
             // selection picture is see-through (ui_onSelection gives the
-            // list's colour there, Fable review)
+            // list's colour there, review)
             SDL_Surface *icon = ui_tinted((SDL_Surface *)item->icon_ptr,
                                           selected ? ui_onAccent() : ui_iconColour(false));
             if (icon != NULL && icon->w > 1) {

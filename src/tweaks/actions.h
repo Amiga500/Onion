@@ -840,7 +840,7 @@ void action_deleteAllRecordings(void *pt)
         else {
             system("/mnt/SDCARD/.tmp_update/script/screen_recorder.sh hardkill &");
             // A status (shown in the note box too): written directly it
-            // was not, after a recording started with MENU+A (Fable review)
+            // was not, after a recording started with MENU+A (review)
             list_updateStickyNote(&_menu_screen_recorder.items[0], "Status: Idle.");
         }
     }

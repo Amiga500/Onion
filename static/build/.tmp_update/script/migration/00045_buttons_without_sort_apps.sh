@@ -3,7 +3,7 @@
 # Tweaks no longer has the tools "Sort apps A to Z" and "Z to A" (Open
 # MainUI 1.2.1 sorts Apps by name). X or Y in MainUI set to one of them
 # did nothing after the update, and Tweaks showed the button's own action
-# while keymap.json still held the tool (Fable review): such a button goes
+# while keymap.json still held the tool (review): such a button goes
 # back to its own action (""). Other values, and a file jq cannot read,
 # are left alone.
 

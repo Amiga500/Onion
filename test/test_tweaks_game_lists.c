@@ -2337,7 +2337,7 @@ TEST(cover_look_rounded_rows_greyed_out_with_classic)
 }
 
 /* A save that fails puts the page back to the file: back to Classic, the
- * cursor must not stay on a row just greyed out (Fable review). */
+ * cursor must not stay on a row just greyed out (review). */
 TEST(cover_look_cursor_off_a_row_greyed_out)
 {
     reset_dir();

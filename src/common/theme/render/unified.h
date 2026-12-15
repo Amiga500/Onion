@@ -437,7 +437,7 @@ static inline SDL_Surface *ui_tinted(SDL_Surface *icon, SDL_Color c)
 // Every tinted copy forgotten. The cache knows an icon by its address:
 // once the icons are freed and loaded again (Tweaks makes its lists again
 // after a reset or a page switch), an icon at a freed one's address of
-// the same size got that one's copy, another picture (Fable review).
+// the same size got that one's copy, another picture (review).
 static inline void ui_tintedForget(void)
 {
     for (int i = 0; i < UI_TINT_CACHE; i++) {

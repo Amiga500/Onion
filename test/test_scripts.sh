@@ -1797,7 +1797,7 @@ wait
 check "the steps on the screen: on, connecting, address" test "$(tr '\n' '|' < "$TMP/busy")" = "Wi-Fi is off: turning it on for the update...|Connecting to Wi-Fi (this can take up to a minute)...|Connected to Wi-Fi: getting an address...|"
 # Not joined in 50 s (it took up to 60 s, or a driver that never says
 # "up"): udhcpc all the same, as before beta 6, so a later join still
-# gets an address (Fable review, 4.5.1)
+# gets an address (review, 4.5.1)
 rm -f "$TMP/busy" "$TMP/udhcpc_args"
 wait_for_link() { return 1; }
 wait_for_ip() { echo waited > "$TMP/waited_ip"; }
@@ -2951,7 +2951,7 @@ echo theirs > "$D/skin/header/apps.png"
 echo red > "$TMP/sd/Themes/Silky RedOnion/skin/header/apps.png"
 printf '{\n    "name": "Silky",\n    "batteryPercentage": {\n        "textAlign": "right",\n        "size": 18\n    },\n    "title": {\n        "size": 25,\n        "color": "#FFFFFF"\n    },\n    "list": {\n        "size": 25\n    }\n}\n' > "$D/config.json"
 # The devices' BusyBox 1.20.2 cp has no -n ("cp: invalid option -- 'n'",
-# Fable review): a cp that refuses it, as theirs, for this run.
+# review): a cp that refuses it, as theirs, for this run.
 mkdir -p "$TMP/oldbb"
 printf '#!/bin/sh\nfor a; do case "$a" in --*) ;; -*n*) echo "cp: invalid option -- n" >&2; exit 1 ;; esac; done\nexec %s "$@"\n' "$(command -v cp)" > "$TMP/oldbb/cp"
 chmod +x "$TMP/oldbb/cp"
@@ -2966,7 +2966,7 @@ cp "$D/config.json" "$TMP/dimo.json"
 ac "$D/"
 check "again: config.json not changed (every boot)" cmp -s "$D/config.json" "$TMP/dimo.json"
 # A config.json awk can't place the key in (on one line): left alone, not
-# written again at every boot (Fable review).
+# written again at every boot (review).
 printf '{"name": "Silky", "title": {"size": 25}}\n' > "$D/config.json"
 before=$(ls -i "$D/config.json")
 PATH="$TMP/oldbb:$PATH" ac "$D/"
@@ -3037,7 +3037,7 @@ check "no .tmp left" test -z "$(find "$TMP/ov" -name '*.tmp')"
 rm -f "$TMP/sd/Themes/Silky RedOnion/skin/ic-favorite-mark.png" "$TMP/sd/Themes/Silky RedOnion/skin/ic-favorite-mark.png.bak"
 check "a finished run leaves no busy mark" test ! -e "$TMP/ov/.accent_files.busy"
 # Cut short (the console turned off) during the copy: the next run takes
-# what it left for ours, not the user's (Fable review, 4.5.1). The cp of
+# what it left for ours, not the user's (review, 4.5.1). The cp of
 # all the pictures copies, then the run is killed.
 mkdir -p "$TMP/cut"
 printf '#!/bin/sh
@@ -3389,7 +3389,7 @@ printf '{\n\t"lumination":\t99,\n\t"contrast":\t3\n}\n' > "$TMP/app/system.json"
 installer_display_colours
 check "a value out of range: its default" test "$(cat "$TMP/mi_disp0")" = "csc 0 3 36 50 42 50 0 0"
 # The card's system.json left empty by a crash: the colours come from the
-# file the brightness comes from, the saved settings (Fable review, 4.5.1)
+# file the brightness comes from, the saved settings (review, 4.5.1)
 : > "$TMP/sd/system.json"
 echo SERIAL1 > "$TMP/deviceSN"
 mkdir -p "$TMP/sd/.tmp_update/config/system"
@@ -5594,7 +5594,7 @@ end
 # ---- rescale_theme_list_icons.sh: a run cut short keeps the original ----
 
 begin rescale_record_survives_a_cut_run
-# Fable review: the file was written before its record line was updated. A
+# review: the file was written before its record line was updated. A
 # run cut there (a power cut, a full card) left a stale line, and the next
 # run took the resized or half-written icon for the theme's new one: it
 # became the .bak, and the icons stayed small (or empty) for good.
@@ -5638,7 +5638,7 @@ check "a record line without its MD5: the script ends normally" test "$rc" -eq 0
 unset -f tagpng wh rs
 end
 
-# ---- rescale_theme_list_icons.sh: more runs cut short (Fable review) ----
+# ---- rescale_theme_list_icons.sh: more runs cut short (review) ----
 
 begin rescale_cut_runs_keep_the_theme
 # A row bar's resize that failed left the old bar with no record line: it
@@ -8524,7 +8524,7 @@ end
 
 # Silky RedOnion's large selected row (bg-list-l.png) as tall as the large
 # rows, 90 px: at 94 Open MainUI's Apps list cut its bottom corners, and
-# RedOnion's apps shrank it to 90 (Fable review)
+# RedOnion's apps shrank it to 90 (review)
 begin silky_large_bar_fits_the_row
 if command -v python3 > /dev/null 2>&1 && python3 -c 'import PIL' 2> /dev/null; then
     check "the theme's and every colour's bg-list-l.png are 640x90" python3 -I -c '
@@ -11324,7 +11324,7 @@ check "one pulse: 20 colour steps" test "$(wc -l < "$TMP/disp")" -eq 20
 check "it goes to the pulse colour" grep -q "colortemp 0 0 0 0 200 200 200" "$TMP/disp"
 check "and back to the panel's" test "$(tail -n 1 "$TMP/disp")" = "colortemp 0 0 0 0 128 128 128"
 # The pulse ends on the neutral 128s: DisplayCal's calibration, written at
-# boot, was gone until a reboot (Fable review). Put back after it, as the
+# boot, was gone until a reboot (review). Put back after it, as the
 # filter does when it fades out; not when the filter is on (it owns the
 # colours then; DisplayCal's --apply skips too) and not when nothing was
 # written.
@@ -11997,7 +11997,7 @@ end
 begin infopanel_y_ignored_in_the_dialog
 # In the box Y has no header or footer to hide. "break" left the switch with
 # navigation_pressed still true: the question closed with exit code 0, as A,
-# and Netplay's "join?" went on (Fable review). "continue" waits for a key.
+# and Netplay's "join?" went on (review). "continue" waits for a key.
 y_case=$(sed -n '/case SW_BTN_Y:/,/case \|default:/p' "$ROOT/src/infoPanel/infoPanel.c" | sed -n '/if (dialog_mode)/{n;p;q}' | tr -d ' \t')
 check "Y in the box waits for another key (found: ${y_case:-nothing})" test "$y_case" = "continue;"
 end
@@ -12120,7 +12120,7 @@ check "the note still has its heading" grep -q '":: TOOLTIPS ::\\n"' "$ROOT/src/
 end
 
 # Tweaks' welcome note said "Press any button to close", and X did nothing
-# (Amiga500); then "Press A to close", wrong with A and B swapped (Fable
+# (Amiga500); then "Press A to close", wrong with A and B swapped (a
 # review): its button is drawn under it, as the keys are set.
 begin welcome_note_names_its_button
 check "the welcome draws its button" grep -q '__showInfoDialogButton("Welcome to Tweaks!",' "$ROOT/src/tweaks/tweaks.c"
@@ -12363,7 +12363,7 @@ check "no Silky RedOnion: nothing, exit 0" test "$rc" -eq 0
 # Its safety rests on the installer's order: the theme's files extracted
 # (install_core), then the migrations, then the theme reapplied
 # (themeSwitcher, which runs the resize). Run before the extraction, or
-# after the resize, it would make a resized icon the .bak (Fable review).
+# after the resize, it would make a resized icon the .bak (review).
 INST="$ROOT/static/dist/miyoo/app/.tmp_update/install.sh"
 order() { awk -v pat="$2" '$0 ~ pat { print NR; exit }' "$1"; }
 inst_order() {
@@ -12400,7 +12400,7 @@ check "the volume stays in the accent unless Onion was chosen" sh -c "! grep -q 
 # The installer extracts configs.pak (static/configs) before the
 # migrations: its .osd* files are on every card, new or updated, and are
 # no one's choice. 00033 took .osdPanelTop_ for one and never set the edge
-# bar (Fable review, 4.6.0-b7).
+# bar (review, 4.6.0-b7).
 SHIPPED="$ROOT/static/configs/.tmp_update/config"
 rm -rf "$TMP/cfg33"; mkdir -p "$TMP/cfg33"
 for f in "$SHIPPED"/.osd*; do cp "$f" "$TMP/cfg33/"; done

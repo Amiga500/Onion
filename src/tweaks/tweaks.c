@@ -184,7 +184,7 @@ static void tweaks_putRow(SDL_Rect *row)
         return;
     }
     // A few tries: decided once for all on the first frame, a copy still
-    // on its way left the whole picture for the session (Fable review,
+    // on its way left the whole picture for the session (review,
     // 4.5.1). Each frame without an answer puts out the whole picture.
     if (putrow_mode == PUTROW_UNKNOWN) {
         putrow_mode = tweaks_putRowMode(&r);
