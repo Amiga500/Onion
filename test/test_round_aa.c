@@ -239,6 +239,32 @@ TEST(the_panel_matches_the_coverage_everywhere)
     ASSERT_EQ(diff, 0);
 }
 
+/* A panel and a frame starting off the left and top of the screen (the
+ * pop menu's panel at x -16): pix is the box's first pixel on screen */
+TEST(a_box_off_the_left_and_top)
+{
+    enum { SW = 10, SH = 10, G = 16 };
+    uint32_t buf[G + SW * SH + G];
+    for (int i = 0; i < G + SW * SH + G; i++)
+        buf[i] = 0xFFFFFFFFu;
+    uint32_t *screen = buf + G;
+    /* a 20 x 20 box at (-5, -5): its pixels (5, 5) to (15, 15) are on screen */
+    roundAA_fillPanel(screen, SW, 20, 20, 4, 0xFF000000u, 255, 5, 5, 15, 15);
+    ASSERT_EQ(screen[0], 0xFF000000u);
+    ASSERT_EQ(screen[SW * SH - 1], 0xFF000000u);
+    roundAA_strokeFrame(screen, SW, 20, 20, 4, 2, 0xFF00FF00u, 5, 5, 15, 15);
+    ASSERT_EQ(screen[5 * SW + 5], 0xFF000000u); /* the box's (10, 10): inside, no frame */
+    for (int i = 0; i < G; i++) {
+        ASSERT_EQ(buf[i], 0xFFFFFFFFu);          /* nothing before the screen */
+        ASSERT_EQ(buf[G + SW * SH + i], 0xFFFFFFFFu); /* nor after it */
+    }
+    /* the frame's edges (box x and y 0-1 and 18-19) are all off screen */
+    int green = 0;
+    for (int i = 0; i < SW * SH; i++)
+        green += screen[i] == 0xFF00FF00u;
+    ASSERT_EQ(green, 0);
+}
+
 int main(void)
 {
     RUN_TEST(the_middle_and_the_straight_edges_are_whole);
@@ -255,6 +281,7 @@ int main(void)
     RUN_TEST(a_rounded_frame_is_only_on_the_edges);
     RUN_TEST(a_rows_own_pixels);
     RUN_TEST(the_panel_matches_the_coverage_everywhere);
+    RUN_TEST(a_box_off_the_left_and_top);
     TEST_REPORT();
     return test_failures;
 }

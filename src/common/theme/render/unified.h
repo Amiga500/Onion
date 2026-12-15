@@ -561,8 +561,12 @@ static inline void ui_strokeRoundRect(SDL_Surface *dst, SDL_Rect r, int radius, 
     if (SDL_MUSTLOCK(dst) && SDL_LockSurface(dst) != 0)
         return;
     int pitch = dst->pitch / 4;
-    uint32_t *at = (uint32_t *)dst->pixels + (long)r.y * pitch + r.x;
-    roundAA_strokeFrame(at, pitch, r.w, r.h, radius, border, color, -r.x, -r.y, dst->w - r.x, dst->h - r.y);
+    // the box's first pixel on screen (a box may start off the left or top)
+    int x0 = r.x < 0 ? -r.x : 0, y0 = r.y < 0 ? -r.y : 0;
+    if (x0 < r.w && y0 < r.h && x0 < dst->w - r.x && y0 < dst->h - r.y) {
+        uint32_t *at = (uint32_t *)dst->pixels + (long)(r.y + y0) * pitch + (r.x + x0);
+        roundAA_strokeFrame(at, pitch, r.w, r.h, radius, border, color, x0, y0, dst->w - r.x, dst->h - r.y);
+    }
     if (SDL_MUSTLOCK(dst))
         SDL_UnlockSurface(dst);
 }
@@ -582,10 +586,14 @@ static inline void ui_fillPanel(SDL_Surface *dst, SDL_Rect r, int radius)
     if (SDL_MUSTLOCK(dst) && SDL_LockSurface(dst) != 0)
         return;
     int pitch = dst->pitch / 4;
-    // the part on screen, in the box's own pixels
-    int x0 = -r.x, y0 = -r.y, x1 = dst->w - r.x, y1 = dst->h - r.y;
-    uint32_t *at = (uint32_t *)dst->pixels + (long)r.y * pitch + r.x;
+    // the part on screen, in the box's own pixels (a box may start off the
+    // left or top: the pointer is its first pixel on screen)
+    int x0 = r.x < 0 ? -r.x : 0, y0 = r.y < 0 ? -r.y : 0, x1 = dst->w - r.x, y1 = dst->h - r.y;
+    if (x0 >= x1 || y0 >= y1 || x0 >= r.w || y0 >= r.h)
+        goto done;
+    uint32_t *at = (uint32_t *)dst->pixels + (long)(r.y + y0) * pitch + (r.x + x0);
     roundAA_fillPanel(at, pitch, r.w, r.h, radius, black, ROUND_PANEL_ALPHA, x0, y0, x1, y1);
+done:
     if (SDL_MUSTLOCK(dst))
         SDL_UnlockSurface(dst);
 }

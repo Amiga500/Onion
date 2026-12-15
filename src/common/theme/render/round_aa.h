@@ -110,9 +110,10 @@ static inline uint32_t roundAA_mix256(uint32_t fg, uint32_t bg, int k)
 }
 
 /* A see-through panel: colour laid at alpha (of 255) over a w x h box
- * whose corners are rounded with radius r, the curve fading out. pix: the
- * box's top left pixel, pitch: a row in pixels. Only the box's pixels in
- * [x0, x1) x [y0, y1) are touched (the part that is on screen). */
+ * whose corners are rounded with radius r, the curve fading out. Only the
+ * box's pixels in [x0, x1) x [y0, y1) are touched (the part that is on
+ * screen, x0 and y0 at least 0); pix is the box's pixel (x0, y0) and
+ * pitch a row in pixels. */
 static inline void roundAA_fillPanel(uint32_t *pix, int pitch, int w, int h, int r, uint32_t colour,
                                      int alpha, int x0, int y0, int x1, int y1)
 {
@@ -120,10 +121,14 @@ static inline void roundAA_fillPanel(uint32_t *pix, int pitch, int w, int h, int
         r = w / 2;
     if (r * 2 > h)
         r = h / 2;
-    if (x0 < 0)
+    if (x0 < 0) { // pix stays the box's pixel (x0, y0)
+        pix -= x0;
         x0 = 0;
-    if (y0 < 0)
+    }
+    if (y0 < 0) {
+        pix -= (long)y0 * pitch;
         y0 = 0;
+    }
     if (x1 > w)
         x1 = w;
     if (y1 > h)
@@ -140,7 +145,7 @@ static inline void roundAA_fillPanel(uint32_t *pix, int pitch, int w, int h, int
                     continue;
                 k = cov * alpha * 256 / (ROUND_AA_SAMPLES * 255);
             }
-            uint32_t *p = &pix[y * pitch + x];
+            uint32_t *p = &pix[(y - y0) * pitch + (x - x0)];
             *p = roundAA_mix256(colour, *p, k);
         }
     }
@@ -148,7 +153,8 @@ static inline void roundAA_fillPanel(uint32_t *pix, int pitch, int w, int h, int
 
 /* A rounded frame, border pixels wide, round a w x h box (radius r): the
  * colour where the box is and its inside (inset by border) is not. Only
- * the box's pixels in [x0, x1) x [y0, y1) are touched. */
+ * the box's pixels in [x0, x1) x [y0, y1) are touched (x0 and y0 at least
+ * 0); pix is the box's pixel (x0, y0). */
 static inline void roundAA_strokeFrame(uint32_t *pix, int pitch, int w, int h, int r, int border,
                                        uint32_t colour, int x0, int y0, int x1, int y1)
 {
@@ -157,10 +163,14 @@ static inline void roundAA_strokeFrame(uint32_t *pix, int pitch, int w, int h, i
     if (r * 2 > h)
         r = h / 2;
     int ir = r > border ? r - border : 0;
-    if (x0 < 0)
+    if (x0 < 0) { // pix stays the box's pixel (x0, y0)
+        pix -= x0;
         x0 = 0;
-    if (y0 < 0)
+    }
+    if (y0 < 0) {
+        pix -= (long)y0 * pitch;
         y0 = 0;
+    }
     if (x1 > w)
         x1 = w;
     if (y1 > h)
@@ -176,7 +186,7 @@ static inline void roundAA_strokeFrame(uint32_t *pix, int pitch, int w, int h, i
                       roundAA_coverage(w - 2 * border, h - 2 * border, ir, x - border, y - border);
             if (cov <= 0)
                 continue;
-            uint32_t *p = &pix[y * pitch + x];
+            uint32_t *p = &pix[(y - y0) * pitch + (x - x0)];
             *p = roundAA_mix256(colour, *p, cov * 256 / ROUND_AA_SAMPLES);
         }
 }
