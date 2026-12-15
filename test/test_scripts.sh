@@ -12270,6 +12270,23 @@ for shell in sh "busybox sh"; do
 done
 check "install_core keeps them round the core zip" \
     sh -c 'sed -n "/^install_core() {/,/^}/p" "$1" | grep -A1 "^    apps_choices_save$" | grep -q unzip_progress' _ "$INST"
+# An update cut short (review): the choices were in /tmp, lost with the
+# power, and a failed 7z rebooted before putting them back.
+for shell in sh "busybox sh"; do
+    cp "$W/App/Quick Guide/config.json" "$W/qg.json"
+    $shell -c ". '$W/fns.sh'; APPS_DIR='$W/App'; APPS_CHOICES='$W/choices'; apps_choices_save
+        # power lost halfway: the zip's config.json, the choices still aside
+        printf '{\n\t\"label\":\t\"Quick Guide\"\n}\n' > '$W/App/Quick Guide/config.json'
+        # the next attempt saves again: what it finds must not replace them
+        apps_choices_save
+        apps_choices_restore"
+    check "$shell: after an update cut short, still hidden, in its place" jq -e '.hide == true and .order == 3' "$W/App/Quick Guide/config.json"
+    check "$shell: nothing left aside after it" test ! -e "$W/choices"
+    cp "$W/qg.json" "$W/App/Quick Guide/config.json"
+done
+check "kept on the card, not in /tmp" grep -q '^APPS_CHOICES=${APPS_CHOICES:-/mnt/SDCARD/.tmp_update/config/.apps_choices}$' "$INST"
+check "a failed extraction puts them back before the reboot" \
+    sh -c 'sed -n "/^unzip_progress() {/,/^}/p" "$1" | sed -n "/Installation failed/,/installer_reboot/p" | grep -q "apps_choices_restore"' _ "$INST"
 end
 
 begin migration_00045_buttons_without_sort_apps
@@ -12698,6 +12715,13 @@ TW="$ROOT/src/tweaks"
 check "greyed out unless Edge bar" sh -c 'grep -A4 "\.label = \"Volume/brightness bar width\"," "$1" | grep -q "\.disabled = value_osdStyle() != 2,"' _ "$TW/menus.h"
 check "the style rebuilds the menu" sh -c 'sed -n "/^void action_setOsdStyle/,/^}/p" "$1" | grep -q "reset_menus = true;"' _ "$TW/actions.h"
 check "the note says so" grep -q 'screen, with Edge bar only. 0 px' "$TW/menus.h"
+end
+
+# X on Tweaks' first page switches tiles / All settings. It looked at X's
+# state, not at the key that changed: another key within X's first 300 ms
+# switched again, and X seemed to do nothing (review).
+begin tweaks_x_switches_once
+check "X switches only on its own press" grep -q 'keystate\[SW_BTN_X\] == PRESSED && changed_key == SW_BTN_X && menu_level == 0' "$ROOT/src/tweaks/tweaks.c"
 end
 
 # Sega Saturn (Package Manager, Yabadabadoo) had no ScreenScraper system:

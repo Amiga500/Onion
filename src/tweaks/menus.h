@@ -1538,6 +1538,8 @@ static bool search_deviceHas(int needs)
         return DEVICE_ID == MIYOO354;
     case SEARCH_NEEDS_RESET: // as menu_advanced
         return exists(RESET_CONFIGS_PAK);
+    case SEARCH_NEEDS_REC_ICON: // as menu_screen_recorder
+        return DISPLAY_WIDTH == 640 && DEVICE_ID != MIYOO285;
     default:
         return true;
     }

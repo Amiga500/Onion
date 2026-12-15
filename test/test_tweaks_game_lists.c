@@ -2336,6 +2336,21 @@ TEST(cover_look_rounded_rows_greyed_out_with_classic)
     coverlook_on_menu_exit(true);
 }
 
+/* A save that fails puts the page back to the file: back to Classic, the
+ * cursor must not stay on a row just greyed out (Fable review). */
+TEST(cover_look_cursor_off_a_row_greyed_out)
+{
+    reset_dir();
+    coverlook_put("{\"style\": \"classic\"}");
+    coverlook_open();
+    _menu_cover_look.active_pos = 0;
+    list_keyRight(&_menu_cover_look, false); // Rounded
+    _menu_cover_look.active_pos = 3;
+    ASSERT_STREQ(list_currentItem(&_menu_cover_look)->label, "Corner radius");
+    coverlook_reload(); // what a failed save does: the file's Classic back
+    ASSERT_FALSE(list_currentItem(&_menu_cover_look)->disabled);
+}
+
 /* Selected row on top (Open MainUI 1.2.1): a toggle under Preview width,
  * saved with the page as the others, the other keys kept */
 TEST(cover_look_selected_row_on_top)
@@ -2538,6 +2553,7 @@ int main(void)
     RUN_TEST(cover_look_restore_defaults);
     RUN_TEST(cover_look_width_under_the_style);
     RUN_TEST(cover_look_rounded_rows_greyed_out_with_classic);
+    RUN_TEST(cover_look_cursor_off_a_row_greyed_out);
     RUN_TEST(game_info_font_size);
     RUN_TEST(game_info_text_page_of_its_own);
 

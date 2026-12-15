@@ -186,6 +186,10 @@ TEST(rows_not_always_there_are_marked)
             ASSERT_EQ(r->needs, SEARCH_NEEDS_354);
         if (strcmp(r->label, "Brightness keys") == 0)
             ASSERT_EQ(r->needs, SEARCH_NEEDS_283);
+        /* only on a 640x480 panel and not the Flip (menu_screen_recorder):
+         * on a Mini v4 or a Flip A landed on Start/stop recorder (review) */
+        if (strcmp(r->label, "Indicator icon") == 0)
+            ASSERT_EQ(r->needs, SEARCH_NEEDS_REC_ICON);
     }
 }
 

@@ -57,7 +57,8 @@ enum {
     SEARCH_NEEDS_283,  // Mini v2/v3
     SEARCH_NEEDS_285,  // Flip
     SEARCH_NEEDS_354,  // Mini Plus
-    SEARCH_NEEDS_RESET // the reset pak (Advanced > Reset settings...)
+    SEARCH_NEEDS_RESET, // the reset pak (Advanced > Reset settings...)
+    SEARCH_NEEDS_REC_ICON // a 640x480 panel, not the Flip (the recorder's icon)
 };
 
 #define SEARCH_DEPTH 3
@@ -223,7 +224,7 @@ static const SearchRow search_rows[] = {
     {"CPU boost", "Tools > Screen recorder", {SEARCH_PAGE_TOOLS, SEARCH_PAGE_SCREEN_RECORDER}, SEARCH_NEEDS_NOTHING},
     {"Countdown (seconds)", "Tools > Screen recorder", {SEARCH_PAGE_TOOLS, SEARCH_PAGE_SCREEN_RECORDER}, SEARCH_NEEDS_NOTHING},
     {"Hotkey", "Tools > Screen recorder", {SEARCH_PAGE_TOOLS, SEARCH_PAGE_SCREEN_RECORDER}, SEARCH_NEEDS_NOTHING},
-    {"Indicator icon", "Tools > Screen recorder", {SEARCH_PAGE_TOOLS, SEARCH_PAGE_SCREEN_RECORDER}, SEARCH_NEEDS_NOTHING},
+    {"Indicator icon", "Tools > Screen recorder", {SEARCH_PAGE_TOOLS, SEARCH_PAGE_SCREEN_RECORDER}, SEARCH_NEEDS_REC_ICON},
     {"Reset screen recorder", "Tools > Screen recorder", {SEARCH_PAGE_TOOLS, SEARCH_PAGE_SCREEN_RECORDER}, SEARCH_NEEDS_NOTHING},
     {"Delete all recordings", "Tools > Screen recorder", {SEARCH_PAGE_TOOLS, SEARCH_PAGE_SCREEN_RECORDER}, SEARCH_NEEDS_NOTHING},
     {"Fast forward speed", "Advanced", {SEARCH_PAGE_ADVANCED}, SEARCH_NEEDS_NOTHING},
