@@ -4486,11 +4486,13 @@ end
 # text, and the box ends under them.
 begin busy_dialog_closed_under_the_dots
 DH="$ROOT/src/common/theme/render/dialog.h"
-check "the box has room for the dots" grep -q '(buttons ? 22.0 \* g_scale + btn_h : 0) + _dialog_dots_room + pad;' "$DH"
-check "the dots drawn under the text" sh -c "sed -n '/^void theme_renderDialogBusy/,/^}/p' '$DH' | grep -q '_dialog_dots(screen, _dialog_dots_y);'"
+# Then no moving dots at all (Amiga500): the box with its text only, as
+# Themes' "Installing the theme...".
+check "no moving dots in busy or progress dialogs" sh -c "! grep -q '_dialog_dots' '$DH' && ! grep -q 'progress_dot.h' '$DH'"
+check "the box closed under its text" grep -q '(buttons ? 22.0 \* g_scale + btn_h : 0) + pad;' "$DH"
 check "Tweaks' tools use it" grep -q 'theme_renderDialogBusy(screen, title_str, message_str);' "$ROOT/src/tweaks/tools.h"
-check "the GameSwitcher's Saving too, its dots under the title" grep -q 'theme_renderDialogBusy(screen, "Saving", "");' "$ROOT/src/gameSwitcher/gs_popMenu.h"
-check "no text: no empty line" grep -q 'bool no_text = _dialog_dots_room > 0 && (message_str == NULL || !\*message_str);' "$DH"
+check "the GameSwitcher's Saving too, the title alone" grep -q 'theme_renderDialogBusy(screen, "Saving", "");' "$ROOT/src/gameSwitcher/gs_popMenu.h"
+check "no text: no empty line" grep -q 'bool no_text = _dialog_busy && (message_str == NULL || !\*message_str);' "$DH"
 check "no empty lines under Applying tool" grep -q 'msg_apply\[\] = "Applying tool...";' "$ROOT/src/tweaks/tools.h"
 check "the first frame as tall as the others" sh -c "grep -q '_toolDialog(tool_name, msg_apply, true); // its box' '$ROOT/src/tweaks/tools.h' && grep -q '_toolDialog(\"All games\", busy, true); // its box' '$ROOT/src/tweaks/all_games_menu.h'"
 end
@@ -9831,7 +9833,7 @@ else
     check "test_progress_dot builds (progress_dot.h)" false
 fi
 check "no theme picture for the dots" sh -c '! grep -q "resource_getSurface(PROGRESS_DOT)" "$1"' _ "$DIALOG_H"
-check "the colour chosen with progress_dotUsesAccent" grep -q 'progress_dotUsesAccent(a.r, a.g, a.b) ? a : (SDL_Color){244, 244, 245};' "$DIALOG_H"
+# The dots are gone from the dialogs now (Amiga500, busy_dialog_closed_under_the_dots).
 end
 
 # In standby, POWER held 5 s kills the app. In Kids Mode the app is kidui:
@@ -10131,7 +10133,7 @@ TS="$ROOT/src/themeSwitcher/themeSwitcher.c"
 CU="$ROOT/src/common/theme/render/canvas_ui.h"
 nb_body=$(sed -n '/^static inline void cui_noticeBox(/,/^}/p' "$CU")
 check "the notice box: 66 % backdrop" sh -c 'printf "%s\n" "$1" | grep -q "cui_mix(c->px\[y \* c->pitch + x\], 0, 170 / 255.0f)"' _ "$nb_body"
-check "the notice box: 500 px, radius 16, panel colour, centred" sh -c 'printf "%s\n" "$1" | grep -q "bw = 500" && printf "%s\n" "$1" | grep -q "cui_rrect(c, bx, by, bw, bh, 16, CUI_PANEL);" && printf "%s\n" "$1" | grep -q "bx = (CUI_W - bw) / 2, by = (CUI_H - bh) / 2;"' _ "$nb_body"
+check "the notice box: as wide as its text (240-500 px), radius 16, panel colour, centred" sh -c 'printf "%s\n" "$1" | grep -q "bw = dialog_noticeWidth(cui_text_width(up, 24), cui_text_width(text, 18));" && printf "%s\n" "$1" | grep -q "cui_rrect(c, bx, by, bw, bh, 16, CUI_PANEL);" && printf "%s\n" "$1" | grep -q "bx = (CUI_W - bw) / 2, by = (CUI_H - bh) / 2;"' _ "$nb_body"
 check "the notice box: title in capitals, message grey" sh -c 'printf "%s\n" "$1" | grep -q "title\[n\] - 32" && printf "%s\n" "$1" | grep -q "CUI_RGB(200, 200, 206)"' _ "$nb_body"
 tm_body=$(sed -n '/^static void drawThemesMessage(/,/^}/p' "$TS")
 check "the message in the box" sh -c 'printf "%s\n" "$1" | grep -q "cui_noticeBox(&c, \"Themes\", message);"' _ "$tm_body"

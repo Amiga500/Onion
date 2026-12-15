@@ -7,7 +7,6 @@
 
 #include "./dialog_width.h"
 #include "./icon_box.h"
-#include "./progress_dot.h"
 #include "./textbox.h"
 #include "./unified.h"
 
@@ -24,10 +23,8 @@ static inline int theme_dialogTextWidth(void)
 }
 
 static int dialog_progress = 0;
-// theme_renderDialogBusy(): room for the dots under the text, and where
-// their middle went
-static int _dialog_dots_room = 0;
-static int _dialog_dots_y = 0;
+// theme_renderDialogBusy() is drawing: an empty text makes no line
+static bool _dialog_busy = false;
 
 // Cached dialog surfaces to avoid per-call allocation
 static SDL_Surface *_dialog_transparent_bg = NULL;
@@ -220,8 +217,8 @@ void theme_renderDialog(SDL_Surface *screen, const char *title_str, const char *
     /* No title and no buttons (the LOADING and SAVING screens over the
      * game's picture): the message alone, centred in the box. */
     bool centred = title == NULL && !show_hint;
-    // a busy dialog with no text: its dots right under the title
-    bool no_text = _dialog_dots_room > 0 && (message_str == NULL || !*message_str);
+    // a busy dialog with no text (GameSwitcher's "Saving"): the title alone
+    bool no_text = _dialog_busy && (message_str == NULL || !*message_str);
     SDL_Surface *textbox =
         no_text ? NULL :
         _dialog_wrap ? theme_textboxSurfaceWrap(message_str, (SDL_Color){200, 200, 206, 0},
@@ -247,7 +244,7 @@ void theme_renderDialog(SDL_Surface *screen, const char *title_str, const char *
     // An info note's title 4 px further from its text (Rob).
     int title_gap = (_dialog_wrap ? 14.0 : 10.0) * g_scale;
     int box_h = pad + (title ? title->h + title_gap : 0) + (textbox ? textbox->h : 0) +
-                (buttons ? 22.0 * g_scale + btn_h : 0) + _dialog_dots_room + pad;
+                (buttons ? 22.0 * g_scale + btn_h : 0) + pad;
     SDL_Rect box = {(g_display.width - box_w) / 2, (g_display.height - box_h) / 2, box_w, box_h};
     ui_fillRoundRect(screen, box, (int)(16.0 * g_scale), SDL_MapRGB(screen->format, 46, 46, 49));
 
@@ -267,7 +264,6 @@ void theme_renderDialog(SDL_Surface *screen, const char *title_str, const char *
         y += textbox->h;
         SDL_FreeSurface(textbox);
     }
-    _dialog_dots_y = y + _dialog_dots_room / 2;
     if (buttons) {
         y += 22.0 * g_scale;
         if (_dialog_label_ok == NULL)
@@ -337,43 +333,20 @@ void theme_renderDialogAsk(SDL_Surface *screen, const char *title_str, const cha
     _dialog_lines = 5;
 }
 
-/* The three dots, one more at each call, their middle at y, drawn
- * (progress_dot.h): the theme's picture could be dark or empty. */
-static void _dialog_dots(SDL_Surface *screen, int y)
-{
-    SDL_Color a = ui_accent();
-    SDL_Color c = progress_dotUsesAccent(a.r, a.g, a.b) ? a : (SDL_Color){244, 244, 245};
-    int d = 8.0 * g_scale;
-    SDL_Rect dot_rect = {(g_display.width - d) / 2 - 32.0 * g_scale, y - d / 2, d, d};
-    for (int i = 1; i <= 3; i++) {
-        if (dialog_progress >= i)
-            ui_fillRoundRect(screen, dot_rect, d / 2, ui_map(screen, c));
-        dot_rect.x += 32.0 * g_scale;
-    }
-
-    dialog_progress = (dialog_progress + 1) % 4;
-}
-
+/* Busy and progress dialogs (Tweaks' "Making the list...", "Applying
+ * tool...", the GameSwitcher's "Saving"): the box with its text, no moving
+ * dots, as Themes' "Installing the theme..." (Amiga500). */
 void theme_renderDialogProgress(SDL_Surface *screen, const char *title_str,
                                 const char *message_str, bool show_hint)
 {
     theme_renderDialog(screen, title_str, message_str, show_hint);
-    // in the middle of the card (the screen's middle)
-    _dialog_dots(screen, g_display.height / 2 + 10.0 * g_scale);
 }
 
-/* Busy dialogs (Tweaks' "Making the list...", "Applying tool...", the
- * GameSwitcher's "Saving" with no text): the dots in the box, right under
- * the text (or the title), and the box closed under them. With
- * empty lines under the text for the dots in the screen's middle, the box
- * was half the screen high (Amiga500). */
-#define DIALOG_DOTS_ROOM 30.0
 void theme_renderDialogBusy(SDL_Surface *screen, const char *title_str, const char *message_str)
 {
-    _dialog_dots_room = DIALOG_DOTS_ROOM * g_scale;
+    _dialog_busy = true;
     theme_renderDialog(screen, title_str, message_str, false);
-    _dialog_dots_room = 0;
-    _dialog_dots(screen, _dialog_dots_y);
+    _dialog_busy = false;
 }
 
 void theme_clearDialogProgress(void) { dialog_progress = 0; }
