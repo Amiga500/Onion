@@ -1,7 +1,7 @@
 # Open MainUI, prebuilt
 
-`MainUI` here is robcodedev's binary of **Open MainUI 1.2.1 rc2**
-(14/12/2026, md5 5fbd1c03..., sha256 4edf4239...), given without its
+`MainUI` here is robcodedev's binary of **Open MainUI 1.2.1 rc3**
+(15/12/2026, md5 c03f9ac8..., sha256 ff9eba51...), given without its
 source (robcodedev: "fine to send to internal testers"). 1.2.0 was the v1.2.0 release on GitHub
 (robcodedev/onionos-mainui-opensource, commit 5c40a049, sha256
 1df01754...; the same binary as rc14). The source in
@@ -121,5 +121,14 @@ closes it and then launches the app (key repeat not latched there).
   better moves into a grid's last, incomplete row; fixes to scrolling,
   stale app Info text, the Favorite icon's position and the empty Apps
   counter; .swapab with a desktop keyboard.
+
+1.2.1 rc3 (15/12/2026, md5 c03f9ac8...), from robcodedev's notes:
+
+- Game Info text size: `.tmp_update/config/.gameInfoFontSize`, a number
+  from 15 to 36 (Tweaks > Game lists > Game Info text > Game Info text:
+  size); without it, or out of range, 3/4 of the game list's size.
+- Rounded Saved Games thumbnails with a dark background in framed mode.
+
+Same libraries and glibc 2.28 as rc2.
 
 Remove this folder to build Open MainUI from source again.
