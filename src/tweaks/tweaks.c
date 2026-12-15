@@ -269,6 +269,8 @@ int main(int argc, char *argv[])
     int footer_root_shown = -1; // the X hint as last drawn: 0 none, 1 ALL, 2 SIMPLE
     bool footer_preview_shown = false; // the preview-bg under the footer, as last drawn
 
+    if (search_answer != NULL)
+        tweaksRoot_searchReturn(&tweaks_root);
     menu_root();
     search_resume(search_answer);
     gamelists_busy = tweaks_rescaleBusy;

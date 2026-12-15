@@ -120,6 +120,15 @@ TEST(a_text_too_wide_is_shortened)
     ASSERT_STREQ(v, "Anything");
 }
 
+/* Back from the search keyboard with the flag gone (a reset): All
+ * settings, where the results are shown */
+TEST(back_from_the_search_on_all_settings)
+{
+    TweaksRoot r = {0};
+    tweaksRoot_searchReturn(&r);
+    ASSERT_TRUE(tweaksRoot_all(&r, false));
+}
+
 int main(void)
 {
     printf("\n=== simple_mode.h Unit Tests ===\n\n");
@@ -132,6 +141,7 @@ int main(void)
     RUN_TEST(the_page_is_read_once);
     RUN_TEST(a_switch_goes_to_the_other_page);
     RUN_TEST(a_text_too_wide_is_shortened);
+    RUN_TEST(back_from_the_search_on_all_settings);
     TEST_REPORT();
     return test_failures;
 }

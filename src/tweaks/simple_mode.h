@@ -105,6 +105,15 @@ static inline bool tweaksRoot_switch(TweaksRoot *r, bool flag_now)
     return r->all;
 }
 
+// Back from the search keyboard (tweaks --search): the search is a row of
+// All settings, so Tweaks opens there whatever the flag says now (a reset
+// deleted it, a read-only card did not keep it), or the results were lost.
+static inline void tweaksRoot_searchReturn(TweaksRoot *r)
+{
+    r->known = true;
+    r->all = true;
+}
+
 // Once, for someone who used Tweaks before the tiles: a note on where
 // the options went (tweaks.c). Not with the welcome of a first visit,
 // which comes instead; config/.tweaksTilesIntro once shown.
