@@ -123,7 +123,7 @@ TEST(mixing_is_each_byte_on_its_own)
     ASSERT_EQ(roundAA_mix(0x00000080u, 0x00000000u, ROUND_AA_SAMPLES / 2), 0x00000040u);
 }
 
-/* The windows' panel: black at 45 % over a white screen, rounded. */
+/* The see-through panel: black at 25 % over a white screen, rounded. */
 TEST(the_panel_is_see_through_and_rounded)
 {
     enum { SW = 40, SH = 30, PW = 30, PH = 20 };
@@ -134,7 +134,7 @@ TEST(the_panel_is_see_through_and_rounded)
                       PW, PH);
     uint32_t mid = screen[(PH / 2) * SW + PW / 2];
     int grey = mid & 0xff;
-    ASSERT_TRUE(grey > 130 && grey < 150); /* 255 * 55 %: the screen shows through */
+    ASSERT_TRUE(grey > 181 && grey < 201); /* 255 * 75 %: the screen shows through */
     ASSERT_EQ(mid >> 24, 0xFFu);           /* alpha stays */
     ASSERT_EQ(screen[0], 0xFFFFFFFFu);     /* the corner: untouched */
     ASSERT_EQ(screen[PW], 0xFFFFFFFFu);    /* beside the panel: untouched */
@@ -171,7 +171,7 @@ TEST(a_window_made_apart_is_laid_over_the_screen)
     ASSERT_EQ(roundAA_over(win[10 * WW + 15], bg), 0xFFFFFFFFu); /* the text: white */
     uint32_t panel = roundAA_over(win[5 * WW + 5], bg);
     int g = panel & 0xff;
-    ASSERT_TRUE(g > 100 && g < 120);                           /* 200 * 55 % */
+    ASSERT_TRUE(g > 140 && g < 160);                           /* 200 * 75 % */
     uint32_t edge = roundAA_over(win[10 * WW + 16], bg);
     int e = edge & 0xff;
     ASSERT_TRUE(e > g && e < 255);                             /* in between */

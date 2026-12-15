@@ -282,11 +282,11 @@ static void theme_renderListNote(SDL_Surface *screen, const char *note, SDL_Rect
 
 // The preview picture of a row (Load in GameSwitcher's menu, the themes
 // and pictures in the lists), in 640 x 480 pixels.
-// As Open MainUI's game previews (Rob's preview.json): a see-through frame
-// 6 px wide, its corners radius 10, the picture inside following the same
-// curve (10 - 6)
+// As Open MainUI's game previews with Rob's preview.json defaults
+// ("rounded"): a see-through frame black at 25 %, 6 px wide, its corners
+// radius 8, the picture inside following the same curve (8 - 6)
 #define LIST_PREVIEW_FRAME 6
-#define LIST_PREVIEW_FRAME_RADIUS 10
+#define LIST_PREVIEW_FRAME_RADIUS 8
 #define LIST_PREVIEW_RADIUS (LIST_PREVIEW_FRAME_RADIUS - LIST_PREVIEW_FRAME)
 
 typedef struct {
