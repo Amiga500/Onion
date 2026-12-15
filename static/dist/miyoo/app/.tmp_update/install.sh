@@ -652,6 +652,52 @@ run_installation() {
     sync
 }
 
+# Manage apps (Tweaks): an app hidden or moved keeps it over an update.
+# The core zip holds the config.json of the apps it brings (Tweaks,
+# Themes, Activity Tracker, Quick Guide...), which had no "hide" or
+# "order": the app came back, or lost its place (Fable review). Their
+# numbers (or true/false) are kept aside before the zip and put back after
+# it, as the package manager does for the apps it installs.
+APPS_DIR=${APPS_DIR:-/mnt/SDCARD/App}
+APPS_CHOICES=${APPS_CHOICES:-/tmp/.apps_choices}
+
+app_json_number() { # key < config.json
+    sed -nr "s/.*\"$1\"[[:space:]]*:[[:space:]]*(-?[0-9]+|true|false).*/\1/p" | head -n 1
+}
+
+app_json_set() { # key value config.json
+    if grep -q "\"$1\"[[:space:]]*:" "$3"; then
+        sed -i -r "s/\"$1\"[[:space:]]*:[[:space:]]*(-?[0-9]+|true|false)/\"$1\": $2/" "$3"
+    else
+        awk -v k="$1" -v v="$2" '!done && /\{/ { sub(/\{/, "{\"" k "\": " v ","); done = 1 } { print }' \
+            "$3" > "$3.tmp" && [ -s "$3.tmp" ] && mv -f "$3.tmp" "$3"
+        rm -f "$3.tmp"
+    fi
+}
+
+apps_choices_save() {
+    rm -f "$APPS_CHOICES"
+    for config in "$APPS_DIR"/*/config.json; do
+        [ -f "$config" ] || continue
+        hide=$(app_json_number hide < "$config")
+        order=$(app_json_number order < "$config")
+        [ -n "$hide$order" ] || continue
+        # "-" for none: read collapses two tabs in a row
+        printf '%s\t%s\t%s\n' "${hide:--}" "${order:--}" "$config" >> "$APPS_CHOICES"
+    done
+}
+
+apps_choices_restore() {
+    [ -f "$APPS_CHOICES" ] || return 0
+    tab=$(printf '\t')
+    while IFS="$tab" read -r hide order config; do
+        [ -f "$config" ] || continue
+        [ "$hide" = - ] || app_json_set hide "$hide" "$config"
+        [ "$order" = - ] || app_json_set order "$order" "$config"
+    done < "$APPS_CHOICES"
+    rm -f "$APPS_CHOICES"
+}
+
 install_core() {
     echo ":: Install Onion"
     msg="$1"
@@ -673,7 +719,9 @@ install_core() {
 
     # Onion core installation / update.
     cd /
+    apps_choices_save
     unzip_progress "$CORE_PACKAGE_FILE" "$msg" /mnt/SDCARD
+    apps_choices_restore
 
     # Cleanup
     rm -f $CORE_PACKAGE_FILE

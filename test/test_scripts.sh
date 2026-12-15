@@ -12239,6 +12239,34 @@ check "Reset system tweaks runs it again" grep -q '"00044_apps_grid_default.sh",
 unset -f m44
 end
 
+begin install_keeps_hidden_and_ordered_apps
+INST="$ROOT/static/dist/miyoo/app/.tmp_update/install.sh"
+W="$TMP/apps_keep"; rm -rf "$W"; mkdir -p "$W/App/Quick Guide" "$W/App/Tweaks" "$W/App/Gallery"
+{
+    for fn in app_json_number app_json_set apps_choices_save apps_choices_restore; do
+        extract_fn "$INST" $fn
+    done
+} > "$W/fns.sh"
+printf '{\n\t"label":\t"Quick Guide",\n\t"hide":\ttrue,\n\t"order":\t3\n}\n' > "$W/App/Quick Guide/config.json"
+printf '{"label": "Tweaks", "order": 5}\n' > "$W/App/Tweaks/config.json"
+printf '{"label": "Gallery"}\n' > "$W/App/Gallery/config.json"
+for shell in sh "busybox sh"; do
+    cp "$W/App/Quick Guide/config.json" "$W/qg.json"; cp "$W/App/Tweaks/config.json" "$W/tw.json"
+    $shell -c ". '$W/fns.sh'; APPS_DIR='$W/App'; APPS_CHOICES='$W/choices'; apps_choices_save
+        # the core zip: config.json without hide or order
+        printf '{\n\t\"label\":\t\"Quick Guide\"\n}\n' > '$W/App/Quick Guide/config.json'
+        printf '{\"label\": \"Tweaks\", \"order\": 0}\n' > '$W/App/Tweaks/config.json'
+        apps_choices_restore"
+    check "$shell: a hidden app stays hidden, in its place" jq -e '.hide == true and .order == 3 and .label == "Quick Guide"' "$W/App/Quick Guide/config.json"
+    check "$shell: an ordered app keeps its place" jq -e '.order == 5' "$W/App/Tweaks/config.json"
+    check "$shell: an app with neither is untouched" jq -e '. == {label: "Gallery"}' "$W/App/Gallery/config.json"
+    check "$shell: nothing left aside" test ! -e "$W/choices"
+    cp "$W/qg.json" "$W/App/Quick Guide/config.json"; cp "$W/tw.json" "$W/App/Tweaks/config.json"
+done
+check "install_core keeps them round the core zip" \
+    sh -c 'sed -n "/^install_core() {/,/^}/p" "$1" | grep -A1 "^    apps_choices_save$" | grep -q unzip_progress' _ "$INST"
+end
+
 begin migration_00045_buttons_without_sort_apps
 MIG="$ROOT/static/build/.tmp_update/script/migration/00045_buttons_without_sort_apps.sh"
 K="$TMP/km45/keymap.json"
