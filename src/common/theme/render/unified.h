@@ -473,6 +473,40 @@ static inline void ui_blendPixel(SDL_Surface *s, int x, int y, Uint32 color, int
                      db + ((b - db) * k / 256), da + ((255 - da) * k / 256));
 }
 
+// A picture drawn with rounded corners (radius in screen pixels): what
+// was under the corners stays there. On a surface that is not 32-bit, or a
+// picture not wholly on it, drawn square as before.
+static inline void ui_blitRounded(SDL_Surface *src, SDL_Surface *dst, SDL_Rect at, int radius)
+{
+    int w = src->w, h = src->h;
+    if (radius * 2 > w)
+        radius = w / 2;
+    if (radius * 2 > h)
+        radius = h / 2;
+    bool round = radius > 0 && dst->format->BytesPerPixel == 4 && at.x >= 0 && at.y >= 0 &&
+                 at.x + w <= dst->w && at.y + h <= dst->h;
+    uint32_t *saved = round ? (uint32_t *)malloc(sizeof(uint32_t) * 4 * radius * radius) : NULL;
+    if (saved != NULL && SDL_MUSTLOCK(dst) && SDL_LockSurface(dst) != 0) {
+        free(saved);
+        saved = NULL;
+    }
+    int pitch = dst->pitch / 4;
+    if (saved != NULL) {
+        roundAA_saveCorners((uint32_t *)dst->pixels + at.y * pitch + at.x, pitch, w, h, radius, saved);
+        if (SDL_MUSTLOCK(dst))
+            SDL_UnlockSurface(dst);
+    }
+    SDL_BlitSurface(src, NULL, dst, &at);
+    if (saved == NULL)
+        return;
+    if (!SDL_MUSTLOCK(dst) || SDL_LockSurface(dst) == 0) {
+        roundAA_putCornersBack((uint32_t *)dst->pixels + at.y * pitch + at.x, pitch, w, h, radius, saved);
+        if (SDL_MUSTLOCK(dst))
+            SDL_UnlockSurface(dst);
+    }
+    free(saved);
+}
+
 // Filled box with rounded corners (radius in screen pixels). On a 32-bit
 // surface the corners' edge pixels are blended with what is under them
 // (round_aa.h), so curves are smooth instead of cut in steps.
@@ -525,6 +559,58 @@ static inline void ui_fillRoundRect(SDL_Surface *screen, SDL_Rect r, int radius,
         if (line.w > 0)
             SDL_FillRect(screen, &line, color);
     }
+}
+
+// A rounded frame, border pixels wide (round_aa.h), in color
+static inline void ui_strokeRoundRect(SDL_Surface *dst, SDL_Rect r, int radius, int border, Uint32 color)
+{
+    if (r.w <= 0 || r.h <= 0 || border <= 0)
+        return;
+    if (dst->format->BytesPerPixel != 4) {
+        SDL_Rect side[4] = {{r.x, r.y, r.w, border}, {r.x, r.y + r.h - border, r.w, border},
+                            {r.x, r.y, border, r.h}, {r.x + r.w - border, r.y, border, r.h}};
+        for (int i = 0; i < 4; i++)
+            SDL_FillRect(dst, &side[i], color);
+        return;
+    }
+    if (SDL_MUSTLOCK(dst) && SDL_LockSurface(dst) != 0)
+        return;
+    int pitch = dst->pitch / 4;
+    // the box's first pixel on screen (a box may start off the left or top)
+    int x0 = r.x < 0 ? -r.x : 0, y0 = r.y < 0 ? -r.y : 0;
+    if (x0 < r.w && y0 < r.h && x0 < dst->w - r.x && y0 < dst->h - r.y) {
+        uint32_t *at = (uint32_t *)dst->pixels + (long)(r.y + y0) * pitch + (r.x + x0);
+        roundAA_strokeFrame(at, pitch, r.w, r.h, radius, border, color, x0, y0, dst->w - r.x, dst->h - r.y);
+    }
+    if (SDL_MUSTLOCK(dst))
+        SDL_UnlockSurface(dst);
+}
+
+// A window's panel: see-through black (ROUND_PANEL_ALPHA) with rounded
+// corners, as Open MainUI's (round_aa.h). radius in screen pixels. Drawn
+// opaque, still rounded, on a surface that is not 32-bit.
+static inline void ui_fillPanel(SDL_Surface *dst, SDL_Rect r, int radius)
+{
+    if (r.w <= 0 || r.h <= 0)
+        return;
+    Uint32 black = SDL_MapRGB(dst->format, 0, 0, 0);
+    if (dst->format->BytesPerPixel != 4) {
+        ui_fillRoundRect(dst, r, radius, black);
+        return;
+    }
+    if (SDL_MUSTLOCK(dst) && SDL_LockSurface(dst) != 0)
+        return;
+    int pitch = dst->pitch / 4;
+    // the part on screen, in the box's own pixels (a box may start off the
+    // left or top: the pointer is its first pixel on screen)
+    int x0 = r.x < 0 ? -r.x : 0, y0 = r.y < 0 ? -r.y : 0, x1 = dst->w - r.x, y1 = dst->h - r.y;
+    if (x0 >= x1 || y0 >= y1 || x0 >= r.w || y0 >= r.h)
+        goto done;
+    uint32_t *at = (uint32_t *)dst->pixels + (long)(r.y + y0) * pitch + (r.x + x0);
+    roundAA_fillPanel(at, pitch, r.w, r.h, radius, black, ROUND_PANEL_ALPHA, x0, y0, x1, y1);
+done:
+    if (SDL_MUSTLOCK(dst))
+        SDL_UnlockSurface(dst);
 }
 
 // A chevron, ">" (dir 1) or "<" (dir -1), its tip at x when dir is 1 and
