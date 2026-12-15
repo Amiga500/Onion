@@ -185,4 +185,12 @@ BatterySaverChange batterySaver_set(bool on, bool has_wifi)
     return changed;
 }
 
+// "Reset system tweaks" empties the config folder, where the saver keeps
+// what to give back: turned off first, so the brightness and Wi-Fi come
+// back instead of staying low and off with the row saying Off.
+BatterySaverChange batterySaver_beforeTweaksReset(bool has_wifi)
+{
+    return batterySaver_set(false, has_wifi);
+}
+
 #endif // TWEAKS_BATTERY_SAVER_H__

@@ -13,6 +13,7 @@
 #include "utils/file.h"
 
 #include "./appstate.h"
+#include "./battery_saver.h"
 #include "./reset_keep.h"
 
 #define RESET_CONFIGS_PAK "/mnt/SDCARD/.tmp_update/config/configs.pak"
@@ -93,6 +94,12 @@ void action_resetTweaks(void *pt)
     // settings. What is not one of them (the installer's state, the update
     // channel, Syncthing, the applied theme, the cores chosen per console...)
     // is kept: see reset_keep.h.
+    // The battery saver keeps what to give back in that folder: off first
+    BatterySaverChange saver = batterySaver_beforeTweaksReset(HAS_WIFI());
+    if (saver.brightness)
+        display_setBrightness(settings.brightness);
+    if (saver.wifi)
+        temp_flag_set("network_changed", true);
     reset_clearConfigDir("/mnt/SDCARD/.tmp_update/config");
     system("7z x -aoa " RESET_CONFIGS_PAK " -o/mnt/SDCARD/ -ir!.tmp_update/config/*");
     // RedOnion's defaults that only a migration creates; keeping

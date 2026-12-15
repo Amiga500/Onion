@@ -450,6 +450,25 @@ TEST(turning_off_with_no_wifi_in_system_json)
     ASSERT_FALSE(exists(KEPT_WIFI));
 }
 
+/* Reset system tweaks with the saver on: turned off before the config
+ * folder is emptied, the brightness and Wi-Fi come back. */
+TEST(reset_system_tweaks_gives_both_back)
+{
+    tweaks_starts(7, 1);
+    batterySaver_set(true, true);
+
+    BatterySaverChange changed = batterySaver_beforeTweaksReset(true);
+    file_remove_recursive(TEST_DIR "/config"); /* what the reset empties */
+    mkdir(TEST_DIR "/config", 0700);
+    settings_load();
+
+    ASSERT_TRUE(changed.brightness);
+    ASSERT_TRUE(changed.wifi);
+    ASSERT_EQ(saved_int("brightness"), 7);
+    ASSERT_EQ(saved_int("wifi"), 1);
+    ASSERT_FALSE(batterySaver_isOn());
+}
+
 /* Turned on in a Plus (Wi-Fi off and kept), the card then in a Mini, which
  * has no Wi-Fi: turning off there does not write Wi-Fi on. */
 TEST(turning_off_on_a_model_without_wifi_leaves_wifi_alone)
@@ -622,6 +641,7 @@ int main(void)
     RUN_TEST(without_wifi_only_the_brightness);
     RUN_TEST(turning_off_gives_nothing_up_when_system_json_is_not_written);
     RUN_TEST(turning_off_with_no_wifi_in_system_json);
+    RUN_TEST(reset_system_tweaks_gives_both_back);
     RUN_TEST(turning_off_on_a_model_without_wifi_leaves_wifi_alone);
     RUN_TEST(turning_on_with_the_hotspot_on_still_turns_wifi_off);
     RUN_TEST(turning_off_with_the_hotspot_on_gives_wifi_back);
