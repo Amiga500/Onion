@@ -19,6 +19,7 @@
 #include <string.h>
 
 #include "../accent.h"
+#include "./dialog_width.h"
 #include "./ui_icons_data.h"
 
 #define CUI_W 640
@@ -558,7 +559,8 @@ static inline void cui_confirmBox(CuiCanvas *c, const char *title, const char *t
 
 /* A "working" notice without buttons, as theme_renderDialog in
  * theme/render/dialog.h draws it for the apps on SDL surfaces: the screen
- * shown darkened by 66 %, a 500 px box in the middle with radius 16, the
+ * shown darkened by 66 %, a box in the middle (240 to 500 px wide, as its
+ * text: dialog_noticeWidth) with radius 16, the
  * title in capitals and the message in grey under it. It was a whole page
  * with one line of big text in Themes and Package Manager. */
 static inline void cui_noticeBox(CuiCanvas *c, const char *title, const char *text)
@@ -566,14 +568,16 @@ static inline void cui_noticeBox(CuiCanvas *c, const char *title, const char *te
     for (int y = 0; y < CUI_H; y++)
         for (int x = 0; x < CUI_W; x++)
             c->px[y * c->pitch + x] = cui_mix(c->px[y * c->pitch + x], 0, 170 / 255.0f);
-    int pad = 24, bw = 500, bh = pad + 28 + 10 + 26 + pad;
-    int bx = (CUI_W - bw) / 2, by = (CUI_H - bh) / 2;
-    cui_rrect(c, bx, by, bw, bh, 16, CUI_PANEL);
     char up[128], fitted[256];
     int n = 0;
     for (; title && title[n] && n < (int)sizeof(up) - 1; n++)
         up[n] = (title[n] >= 'a' && title[n] <= 'z') ? title[n] - 32 : title[n];
     up[n] = '\0';
+    // as wide as its title or its text, as the other dialogs (dialog_width.h)
+    int pad = 24, bw = dialog_noticeWidth(cui_text_width(up, 24), cui_text_width(text, 18));
+    int bh = pad + 28 + 10 + 26 + pad;
+    int bx = (CUI_W - bw) / 2, by = (CUI_H - bh) / 2;
+    cui_rrect(c, bx, by, bw, bh, 16, CUI_PANEL);
     cui_fit(up, 24, bw - 2 * pad, fitted, sizeof(fitted));
     cui_text(c, bx + pad, by + pad + 14, fitted, 24, CUI_WHITE, CUI_LEFT);
     cui_fit(text ? text : "", 18, bw - 2 * pad, fitted, sizeof(fitted));
