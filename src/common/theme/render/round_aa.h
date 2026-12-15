@@ -137,6 +137,41 @@ static inline void roundAA_fillPanel(uint32_t *pix, int pitch, int w, int h, int
         }
 }
 
+/* A rounded frame, border pixels wide, round a w x h box (radius r): the
+ * colour where the box is and its inside (inset by border) is not. Only
+ * the box's pixels in [x0, x1) x [y0, y1) are touched. */
+static inline void roundAA_strokeFrame(uint32_t *pix, int pitch, int w, int h, int r, int border,
+                                       uint32_t colour, int x0, int y0, int x1, int y1)
+{
+    if (r * 2 > w)
+        r = w / 2;
+    if (r * 2 > h)
+        r = h / 2;
+    int ir = r > border ? r - border : 0;
+    if (x0 < 0)
+        x0 = 0;
+    if (y0 < 0)
+        y0 = 0;
+    if (x1 > w)
+        x1 = w;
+    if (y1 > h)
+        y1 = h;
+    for (int y = y0; y < y1; y++)
+        for (int x = x0; x < x1; x++) {
+            // only near the edges: the inside is whole there
+            if (x >= border + ir && x < w - border - ir && y >= border && y < h - border)
+                continue;
+            if (y >= border + ir && y < h - border - ir && x >= border && x < w - border)
+                continue;
+            int cov = roundAA_coverage(w, h, r, x, y) -
+                      roundAA_coverage(w - 2 * border, h - 2 * border, ir, x - border, y - border);
+            if (cov <= 0)
+                continue;
+            uint32_t *p = &pix[y * pitch + x];
+            *p = roundAA_mix256(colour, *p, cov * 256 / ROUND_AA_SAMPLES);
+        }
+}
+
 /* For a window made apart and laid on the framebuffer later (keymon's
  * messages, osd.h): its pixels are premultiplied 0xAARRGGBB, made by
  * roundAA_fillPanel on a clear (0) surface and roundAA_textPixel. */

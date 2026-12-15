@@ -178,6 +178,28 @@ TEST(a_window_made_apart_is_laid_over_the_screen)
     ASSERT_EQ(roundAA_over(0xFF123456u, bg), 0xFF123456u);     /* opaque: as it is */
 }
 
+/* A rounded frame: on the edges, not inside, not in the outer corner */
+TEST(a_rounded_frame_is_only_on_the_edges)
+{
+    enum { FW = 30, FH = 20 };
+    uint32_t px[FW * FH];
+    for (int i = 0; i < FW * FH; i++)
+        px[i] = 0;
+    roundAA_strokeFrame(px, FW, FW, FH, 8, 2, 0xFFFFFFFFu, 0, 0, FW, FH);
+    ASSERT_EQ(px[0], 0u);                        /* the outer corner */
+    ASSERT_EQ(px[FH / 2 * FW], 0xFFFFFFFFu);     /* the left edge */
+    ASSERT_EQ(px[FH / 2 * FW + 1], 0xFFFFFFFFu); /* 2 wide */
+    ASSERT_EQ(px[FH / 2 * FW + 2], 0u);          /* inside */
+    ASSERT_EQ(px[FW / 2], 0xFFFFFFFFu);          /* the top edge */
+    ASSERT_EQ(px[FH / 2 * FW + FW / 2], 0u);     /* the middle */
+    int curve = 0;
+    for (int y = 0; y < 8; y++)
+        for (int x = 0; x < 8; x++)
+            if (px[y * FW + x] != 0)
+                curve++;
+    ASSERT_TRUE(curve > 4 && curve < 40);        /* drawn on the curve, not the square */
+}
+
 int main(void)
 {
     RUN_TEST(the_middle_and_the_straight_edges_are_whole);
@@ -191,6 +213,7 @@ int main(void)
     RUN_TEST(the_panel_is_see_through_and_rounded);
     RUN_TEST(the_panel_is_cut_at_the_screen);
     RUN_TEST(a_window_made_apart_is_laid_over_the_screen);
+    RUN_TEST(a_rounded_frame_is_only_on_the_edges);
     TEST_REPORT();
     return test_failures;
 }

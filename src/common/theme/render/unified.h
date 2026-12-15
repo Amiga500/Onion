@@ -546,6 +546,27 @@ static inline void ui_fillRoundRect(SDL_Surface *screen, SDL_Rect r, int radius,
     }
 }
 
+// A rounded frame, border pixels wide (round_aa.h), in color
+static inline void ui_strokeRoundRect(SDL_Surface *dst, SDL_Rect r, int radius, int border, Uint32 color)
+{
+    if (r.w <= 0 || r.h <= 0 || border <= 0)
+        return;
+    if (dst->format->BytesPerPixel != 4) {
+        SDL_Rect side[4] = {{r.x, r.y, r.w, border}, {r.x, r.y + r.h - border, r.w, border},
+                            {r.x, r.y, border, r.h}, {r.x + r.w - border, r.y, border, r.h}};
+        for (int i = 0; i < 4; i++)
+            SDL_FillRect(dst, &side[i], color);
+        return;
+    }
+    if (SDL_MUSTLOCK(dst) && SDL_LockSurface(dst) != 0)
+        return;
+    int pitch = dst->pitch / 4;
+    uint32_t *at = (uint32_t *)dst->pixels + (long)r.y * pitch + r.x;
+    roundAA_strokeFrame(at, pitch, r.w, r.h, radius, border, color, -r.x, -r.y, dst->w - r.x, dst->h - r.y);
+    if (SDL_MUSTLOCK(dst))
+        SDL_UnlockSurface(dst);
+}
+
 // A window's panel: see-through black (ROUND_PANEL_ALPHA) with rounded
 // corners, as Open MainUI's (round_aa.h). radius in screen pixels. Drawn
 // opaque, still rounded, on a surface that is not 32-bit.
