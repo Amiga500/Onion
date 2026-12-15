@@ -81,6 +81,7 @@ TESTS += test_hash_equiv
 TESTS += test_osd_stop
 # Kids Mode: video duration probes, one at a time
 TESTS += test_kids_duration
+TESTS += test_dialog_width
 # Kids Mode: carousel pictures prepared while idle
 TESTS += test_kids_prefetch
 # Kids Mode: the parent menu's timer pill readable with any theme
@@ -1112,6 +1113,14 @@ test_kids_duration: $(BUILD_DIR)/test_kids_duration
 $(BUILD_DIR)/test_kids_duration: test_kids_duration.c onion_test.h ../src/kidsMode/duration_probe.h
 	@mkdir -p $(BUILD_DIR)
 	$(CC) $(CFLAGS) -o $@ test_kids_duration.c $(LDFLAGS)
+
+test_dialog_width: $(BUILD_DIR)/test_dialog_width
+	@echo ""
+	@$(BUILD_DIR)/test_dialog_width
+
+$(BUILD_DIR)/test_dialog_width: test_dialog_width.c onion_test.h ../src/common/theme/render/dialog_width.h
+	@mkdir -p $(BUILD_DIR)
+	$(CC) $(CFLAGS) -o $@ test_dialog_width.c $(LDFLAGS)
 
 test_kp_overlay: $(BUILD_DIR)/test_kp_overlay
 	@echo ""
