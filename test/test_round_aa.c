@@ -123,6 +123,37 @@ TEST(mixing_is_each_byte_on_its_own)
     ASSERT_EQ(roundAA_mix(0x00000080u, 0x00000000u, ROUND_AA_SAMPLES / 2), 0x00000040u);
 }
 
+/* The windows' panel: black at 45 % over a white screen, rounded. */
+TEST(the_panel_is_see_through_and_rounded)
+{
+    enum { SW = 40, SH = 30, PW = 30, PH = 20 };
+    uint32_t screen[SW * SH];
+    for (int i = 0; i < SW * SH; i++)
+        screen[i] = 0xFFFFFFFFu;
+    roundAA_fillPanel(screen, SW, PW, PH, ROUND_PANEL_RADIUS, 0xFF000000u, ROUND_PANEL_ALPHA, 0, 0,
+                      PW, PH);
+    uint32_t mid = screen[(PH / 2) * SW + PW / 2];
+    int grey = mid & 0xff;
+    ASSERT_TRUE(grey > 130 && grey < 150); /* 255 * 55 %: the screen shows through */
+    ASSERT_EQ(mid >> 24, 0xFFu);           /* alpha stays */
+    ASSERT_EQ(screen[0], 0xFFFFFFFFu);     /* the corner: untouched */
+    ASSERT_EQ(screen[PW], 0xFFFFFFFFu);    /* beside the panel: untouched */
+    ASSERT_EQ(screen[PH * SW], 0xFFFFFFFFu);
+}
+
+/* Only the part on screen is touched */
+TEST(the_panel_is_cut_at_the_screen)
+{
+    enum { SW = 10, SH = 10 };
+    uint32_t screen[SW * SH + 1];
+    for (int i = 0; i <= SW * SH; i++)
+        screen[i] = 0xFFFFFFFFu;
+    /* a 20 x 20 panel at (0, 0) on a 10 x 10 screen */
+    roundAA_fillPanel(screen, SW, 20, 20, 4, 0xFF000000u, 255, 0, 0, SW, SH);
+    ASSERT_EQ(screen[SW * SH], 0xFFFFFFFFu); /* past the screen: untouched */
+    ASSERT_EQ(screen[9 * SW + 9], 0xFF000000u);
+}
+
 int main(void)
 {
     RUN_TEST(the_middle_and_the_straight_edges_are_whole);
@@ -133,6 +164,8 @@ int main(void)
     RUN_TEST(no_radius_or_outside);
     RUN_TEST(a_rounded_picture_keeps_what_is_under_its_corners);
     RUN_TEST(mixing_is_each_byte_on_its_own);
+    RUN_TEST(the_panel_is_see_through_and_rounded);
+    RUN_TEST(the_panel_is_cut_at_the_screen);
     TEST_REPORT();
     return test_failures;
 }

@@ -92,4 +92,49 @@ static inline void roundAA_putCornersBack(uint32_t *pix, int pitch, int w, int h
     }
 }
 
+/* The windows' panel: black at 45 %, as Open MainUI draws behind its
+ * previews (Rob's preview.json), always with rounded corners. */
+#define ROUND_PANEL_ALPHA 115 // of 255
+#define ROUND_PANEL_RADIUS 14 // in 640 x 480 pixels, as the menus
+
+/* fg over bg, k of 256 (each byte on its own) */
+static inline uint32_t roundAA_mix256(uint32_t fg, uint32_t bg, int k)
+{
+    uint32_t out = 0;
+    for (int shift = 0; shift < 32; shift += 8) {
+        int f = (fg >> shift) & 0xff, b = (bg >> shift) & 0xff;
+        out |= (uint32_t)(b + (f - b) * k / 256) << shift;
+    }
+    return out;
+}
+
+/* A see-through panel: colour laid at alpha (of 255) over a w x h box
+ * whose corners are rounded with radius r, the curve fading out. pix: the
+ * box's top left pixel, pitch: a row in pixels. Only the box's pixels in
+ * [x0, x1) x [y0, y1) are touched (the part that is on screen). */
+static inline void roundAA_fillPanel(uint32_t *pix, int pitch, int w, int h, int r, uint32_t colour,
+                                     int alpha, int x0, int y0, int x1, int y1)
+{
+    if (r * 2 > w)
+        r = w / 2;
+    if (r * 2 > h)
+        r = h / 2;
+    if (x0 < 0)
+        x0 = 0;
+    if (y0 < 0)
+        y0 = 0;
+    if (x1 > w)
+        x1 = w;
+    if (y1 > h)
+        y1 = h;
+    for (int y = y0; y < y1; y++)
+        for (int x = x0; x < x1; x++) {
+            int cov = roundAA_coverage(w, h, r, x, y);
+            if (cov == 0)
+                continue;
+            uint32_t *p = &pix[y * pitch + x];
+            *p = roundAA_mix256(colour, *p, cov * alpha * 256 / (ROUND_AA_SAMPLES * 255));
+        }
+}
+
 #endif // RENDER_ROUND_AA_H__

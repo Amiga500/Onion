@@ -546,6 +546,29 @@ static inline void ui_fillRoundRect(SDL_Surface *screen, SDL_Rect r, int radius,
     }
 }
 
+// A window's panel: see-through black (ROUND_PANEL_ALPHA) with rounded
+// corners, as Open MainUI's (round_aa.h). radius in screen pixels. Drawn
+// opaque, still rounded, on a surface that is not 32-bit.
+static inline void ui_fillPanel(SDL_Surface *dst, SDL_Rect r, int radius)
+{
+    if (r.w <= 0 || r.h <= 0)
+        return;
+    Uint32 black = SDL_MapRGB(dst->format, 0, 0, 0);
+    if (dst->format->BytesPerPixel != 4) {
+        ui_fillRoundRect(dst, r, radius, black);
+        return;
+    }
+    if (SDL_MUSTLOCK(dst) && SDL_LockSurface(dst) != 0)
+        return;
+    int pitch = dst->pitch / 4;
+    // the part on screen, in the box's own pixels
+    int x0 = -r.x, y0 = -r.y, x1 = dst->w - r.x, y1 = dst->h - r.y;
+    uint32_t *at = (uint32_t *)dst->pixels + (long)r.y * pitch + r.x;
+    roundAA_fillPanel(at, pitch, r.w, r.h, radius, black, ROUND_PANEL_ALPHA, x0, y0, x1, y1);
+    if (SDL_MUSTLOCK(dst))
+        SDL_UnlockSurface(dst);
+}
+
 // A chevron, ">" (dir 1) or "<" (dir -1), its tip at x when dir is 1 and
 // its open side at x when dir is -1, centred on cy.
 static inline void ui_drawChevron(SDL_Surface *screen, int x, int cy, int half, int dir, Uint32 color)
