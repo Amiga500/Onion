@@ -135,7 +135,8 @@ static void card_render(SDL_Surface *screen, const char *title, SDL_Surface *ima
         if (scaled != NULL) {
             SDL_Rect pos = {panel.x + (panel.w - scaled->w) / 2,
                             panel.y + (panel.h - scaled->h) / 2};
-            SDL_BlitSurface(scaled, NULL, screen, &pos);
+            // rounded as its panel (the new look)
+            ui_blitRounded(scaled, screen, pos, (int)(10.0 * g_scale));
             SDL_FreeSurface(scaled);
         }
     }
