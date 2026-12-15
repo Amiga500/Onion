@@ -38,6 +38,12 @@ TEST(words_in_any_case)
     ASSERT_TRUE(found_label("vibration", "Vibration strength"));
     ASSERT_TRUE(found_label("cpu", "CPU speed keys (SELECT+START+L/R)"));
     ASSERT_FALSE(found_label("blue zebra", "Blue light filter..."));
+    ASSERT_TRUE(found_label("wait for sync", "Wait for sync on startup"));
+    ASSERT_TRUE(found_label("wi-fi temporarily", "Enable Wi-Fi temporarily"));
+    ASSERT_TRUE(found_label("start recorder", "Start/stop recorder"));
+    ASSERT_TRUE(found_label("indicator icon", "Indicator icon"));
+    ASSERT_TRUE(found_label("delete recordings", "Delete all recordings"));
+    ASSERT_TRUE(found_label("reset recorder", "Reset screen recorder"));
 }
 
 TEST(nothing_for_nothing)
