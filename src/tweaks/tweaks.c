@@ -420,27 +420,24 @@ int main(int argc, char *argv[])
 
         if (show_tiles_intro) {
             show_tiles_intro = false;
-            __showInfoDialog("Tweaks is simpler now",
-                             "The options most people change\n"
-                             "are in the tiles.\n"
-                             " \n"
-                             "Every option is still there:\n"
-                             "press X, or open All settings.\n"
-                             " \n"
-                             "Press A to close");
+            // the button under it, A or B as the keys are set (not in the text)
+            __showInfoDialogButton("Tweaks is simpler now",
+                                   "The options most people change\n"
+                                   "are in the tiles.\n"
+                                   " \n"
+                                   "Every option is still there:\n"
+                                   "press X, or open All settings.");
         }
 
         if (show_help_tooltip) {
             show_help_tooltip = false;
             config_flag_set(".tweaksHelpCompleted", true);
-            __showInfoDialog("Welcome to Tweaks!",
-                             ":: TOOLTIPS ::\n"
-                             " \n"
-                             "The selected option is described\n"
-                             "at the bottom. Press SELECT to\n"
-                             "read it in larger text.\n"
-                             " \n"
-                             "Press A to close");
+            __showInfoDialogButton("Welcome to Tweaks!",
+                                   ":: TOOLTIPS ::\n"
+                                   " \n"
+                                   "The selected option is described\n"
+                                   "at the bottom. Press SELECT to\n"
+                                   "read it in larger text.");
         }
 
         if (battery_hasChanged(ticks, &battery_percentage))

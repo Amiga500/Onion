@@ -1582,7 +1582,7 @@ static void search_showResults(const char *query)
         snprintf(item.label, sizeof(item.label), "%s", row->label);
         snprintf(item.description, sizeof(item.description), "%s", search_pageName(row));
         char note[STR_MAX];
-        snprintf(note, sizeof(note), "In Tweaks > %s.\nA opens it there.", row->path);
+        snprintf(note, sizeof(note), "In Tweaks > %s.\nSelect it to go there.", row->path);
         list_addItemWithInfoNote(&_menu_search, item, note);
     }
     menu_stack[++menu_level] = &_menu_search;

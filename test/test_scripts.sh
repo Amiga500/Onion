@@ -12117,10 +12117,13 @@ check "no line of a note centred for its \"::\"" sh -c "! grep -q 'strncmp(lines
 check "the note still has its heading" grep -q '":: TOOLTIPS ::\\n"' "$ROOT/src/tweaks/tweaks.c"
 end
 
-# Tweaks' welcome note said "Press any button to close", and X did nothing:
-# __showInfoDialog closes with A, B or SELECT (Amiga500).
+# Tweaks' welcome note said "Press any button to close", and X did nothing
+# (Amiga500); then "Press A to close", wrong with A and B swapped (Fable
+# review): its button is drawn under it, as the keys are set.
 begin welcome_note_names_its_button
-check "the note says A" grep -q '"Press A to close");' "$ROOT/src/tweaks/tweaks.c"
+check "the welcome draws its button" grep -q '__showInfoDialogButton("Welcome to Tweaks!",' "$ROOT/src/tweaks/tweaks.c"
+check "the tiles' note draws its button" grep -q '__showInfoDialogButton("Tweaks is simpler now",' "$ROOT/src/tweaks/tweaks.c"
+check "no note writes A in its text" sh -c "! grep -qE 'Press A to close|A opens it there' '$ROOT/src/tweaks/tweaks.c' '$ROOT/src/tweaks/menus.h'"
 check "not any button" sh -c "! grep -q 'Press any button to close' '$ROOT/src/tweaks/tweaks.c'"
 end
 
