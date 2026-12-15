@@ -10119,7 +10119,7 @@ TS="$ROOT/src/themeSwitcher/themeSwitcher.c"
 CU="$ROOT/src/common/theme/render/canvas_ui.h"
 nb_body=$(sed -n '/^static inline void cui_noticeBox(/,/^}/p' "$CU")
 check "the notice box: 66 % backdrop" sh -c 'printf "%s\n" "$1" | grep -q "cui_mix(c->px\[y \* c->pitch + x\], 0, 170 / 255.0f)"' _ "$nb_body"
-check "the notice box: 500 px, radius 16, panel colour, centred" sh -c 'printf "%s\n" "$1" | grep -q "bw = 500" && printf "%s\n" "$1" | grep -q "cui_rrect(c, bx, by, bw, bh, 16, CUI_PANEL);" && printf "%s\n" "$1" | grep -q "bx = (CUI_W - bw) / 2, by = (CUI_H - bh) / 2;"' _ "$nb_body"
+check "the notice box: as wide as its text (240-500 px), radius 16, panel colour, centred" sh -c 'printf "%s\n" "$1" | grep -q "bw = dialog_noticeWidth(cui_text_width(up, 24), cui_text_width(text, 18));" && printf "%s\n" "$1" | grep -q "cui_rrect(c, bx, by, bw, bh, 16, CUI_PANEL);" && printf "%s\n" "$1" | grep -q "bx = (CUI_W - bw) / 2, by = (CUI_H - bh) / 2;"' _ "$nb_body"
 check "the notice box: title in capitals, message grey" sh -c 'printf "%s\n" "$1" | grep -q "title\[n\] - 32" && printf "%s\n" "$1" | grep -q "CUI_RGB(200, 200, 206)"' _ "$nb_body"
 tm_body=$(sed -n '/^static void drawThemesMessage(/,/^}/p' "$TS")
 check "the message in the box" sh -c 'printf "%s\n" "$1" | grep -q "cui_noticeBox(&c, \"Themes\", message);"' _ "$tm_body"
