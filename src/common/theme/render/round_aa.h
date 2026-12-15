@@ -93,9 +93,9 @@ static inline void roundAA_putCornersBack(uint32_t *pix, int pitch, int w, int h
     }
 }
 
-/* The windows' panel: black at 45 %, as Open MainUI draws behind its
- * previews (Rob's preview.json), always with rounded corners. */
-#define ROUND_PANEL_ALPHA 115 // of 255
+/* The see-through panel: black at 25 %, Open MainUI's default for the
+ * frame behind its previews (Rob's preview.json, "rounded"). */
+#define ROUND_PANEL_ALPHA 64 // of 255
 #define ROUND_PANEL_RADIUS 14 // in 640 x 480 pixels, as the menus
 
 /* fg over bg, k of 256 (each byte on its own) */
