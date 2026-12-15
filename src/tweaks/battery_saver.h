@@ -97,7 +97,7 @@ static bool _batterySaver_savedState(int brightness, int wifi_on)
     if (json == NULL)
         return false;
     int saved_brightness = -1;
-    int saved_wifi = -1;
+    int saved_wifi = 0; // no "wifi": off, as the settings read it
     json_getInt(json, "brightness", &saved_brightness);
     json_getInt(json, "wifi", &saved_wifi);
     cJSON_Delete(json);

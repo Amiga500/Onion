@@ -280,6 +280,8 @@ void action_setBatterySaver(void *pt)
         batterySaver_waitForKeymon(GetKeyShm(&shm, MONITOR_BRIGHTNESS), GetKeyShm(&shm, MONITOR_VOLUME));
 #endif
     BatterySaverChange changed = batterySaver_set(((ListItem *)pt)->value == 1, HAS_WIFI());
+    // Not turned off when system.json could not be written: the row says so
+    ((ListItem *)pt)->value = batterySaver_isOn() ? 1 : 0;
     if (changed.brightness)
         display_setBrightness(settings.brightness);
     if (changed.wifi) {

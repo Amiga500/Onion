@@ -432,6 +432,24 @@ TEST(turning_off_gives_nothing_up_when_system_json_is_not_written)
     ASSERT_TRUE(exists(KEPT_WIFI));
 }
 
+/* A system.json with no "wifi" (the stock one a first start copies) and a
+ * brightness already low: neither turning on nor off changes it, so it is
+ * never written. Turning off still turns it off. */
+TEST(turning_off_with_no_wifi_in_system_json)
+{
+    tweaks_starts(3, 0);
+    write_text(MAIN_UI_SETTINGS, "{\n\t\"vol\":\t20,\n\t\"brightness\":\t3\n}");
+    settings_load();
+
+    batterySaver_set(true, false);
+    ASSERT_TRUE(batterySaver_isOn());
+    batterySaver_set(false, false);
+
+    ASSERT_FALSE(batterySaver_isOn());
+    ASSERT_FALSE(exists(KEPT_BRIGHTNESS));
+    ASSERT_FALSE(exists(KEPT_WIFI));
+}
+
 /* Turned on in a Plus (Wi-Fi off and kept), the card then in a Mini, which
  * has no Wi-Fi: turning off there does not write Wi-Fi on. */
 TEST(turning_off_on_a_model_without_wifi_leaves_wifi_alone)
@@ -603,6 +621,7 @@ int main(void)
     RUN_TEST(turning_on_keeps_a_mute_set_with_the_keys);
     RUN_TEST(without_wifi_only_the_brightness);
     RUN_TEST(turning_off_gives_nothing_up_when_system_json_is_not_written);
+    RUN_TEST(turning_off_with_no_wifi_in_system_json);
     RUN_TEST(turning_off_on_a_model_without_wifi_leaves_wifi_alone);
     RUN_TEST(turning_on_with_the_hotspot_on_still_turns_wifi_off);
     RUN_TEST(turning_off_with_the_hotspot_on_gives_wifi_back);
