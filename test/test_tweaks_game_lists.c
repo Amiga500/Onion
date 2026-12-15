@@ -424,6 +424,46 @@ TEST(rows_and_font_menu_values)
     ASSERT_STREQ(label, "24 px");
 }
 
+/* Game Info's text size (Open MainUI 1.2.1, Rob's plan): Default without
+ * the file, 15..36 written as a plain number, Default removes it, a size
+ * out of the range shows as Default (MainUI ignores it too). */
+TEST(game_info_font_size)
+{
+    char label[64];
+    remove(GAMELISTS_INFO_FONT_PATH);
+    ASSERT_EQ(gamelists_value_info_font(), 0);
+    gamelists_label_info_font(0, label, sizeof(label));
+    ASSERT_STREQ(label, "Default");
+
+    ListItem item = {.value = 25 - GAMELISTS_INFO_FONT_MIN + 1};
+    gamelists_action_info_font(&item);
+    char text[32] = "";
+    read_file(GAMELISTS_INFO_FONT_PATH, text, sizeof(text));
+    ASSERT_EQ(atoi(text), 25);
+    ASSERT_EQ(gamelists_value_info_font(), item.value);
+    gamelists_label_info_font(gamelists_value_info_font(), label, sizeof(label));
+    ASSERT_STREQ(label, "25 px");
+
+    item.value = GAMELISTS_INFO_FONT_MAX - GAMELISTS_INFO_FONT_MIN + 1;
+    gamelists_action_info_font(&item);
+    gamelists_label_info_font(gamelists_value_info_font(), label, sizeof(label));
+    ASSERT_STREQ(label, "36 px");
+
+    gamelists_write_int(GAMELISTS_INFO_FONT_PATH, 40);
+    ASSERT_EQ(gamelists_value_info_font(), 0);
+
+    item.value = 0;
+    gamelists_action_info_font(&item);
+    ASSERT_EQ(access(GAMELISTS_INFO_FONT_PATH, F_OK), -1);
+
+    /* the game list's size is a file of its own, left as it was */
+    gamelists_write_int(GAMELISTS_FONT_PATH, 30);
+    item.value = 20 - GAMELISTS_INFO_FONT_MIN + 1;
+    gamelists_action_info_font(&item);
+    read_file(GAMELISTS_FONT_PATH, text, sizeof(text));
+    ASSERT_EQ(atoi(text), 30);
+}
+
 /* A new row count drops the saved list positions: the device's file and
  * its copy on the card, which runtime.sh puts back at boot (v5-alpha
  * ba86c834, not ported: after a power cut the old positions came back). */
@@ -2440,6 +2480,7 @@ int main(void)
     RUN_TEST(cover_look_not_saved_shows_why_and_the_file);
     RUN_TEST(cover_look_restore_defaults);
     RUN_TEST(cover_look_width_under_the_style);
+    RUN_TEST(game_info_font_size);
 
     (void)!system("rm -rf " TEST_DIR);
     TEST_REPORT();

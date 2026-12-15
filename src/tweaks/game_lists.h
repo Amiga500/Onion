@@ -118,6 +118,11 @@ static void gamelists_formatter_font(void *pt, char *out_label)
     gamelists_label_font(((ListItem *)pt)->value, out_label, STR_MAX);
 }
 
+static void gamelists_formatter_info_font(void *pt, char *out_label)
+{
+    gamelists_label_info_font(((ListItem *)pt)->value, out_label, STR_MAX);
+}
+
 static void gamelists_formatter_scroll_delay(void *pt, char *out_label)
 {
     gamelists_label_scroll_delay(((ListItem *)pt)->value, out_label, STR_MAX);
@@ -185,6 +190,15 @@ static void gamelists_action_font(void *pt)
         gamelists_remove_file(GAMELISTS_FONT_PATH);
     else
         gamelists_write_int(GAMELISTS_FONT_PATH, value + GAMELISTS_FONT_MIN - 1);
+}
+
+static void gamelists_action_info_font(void *pt)
+{
+    int value = ((ListItem *)pt)->value;
+    if (value <= 0)
+        gamelists_remove_file(GAMELISTS_INFO_FONT_PATH);
+    else
+        gamelists_write_int(GAMELISTS_INFO_FONT_PATH, value + GAMELISTS_INFO_FONT_MIN - 1);
 }
 
 static void gamelists_update_enabled(void);
@@ -631,7 +645,7 @@ void menu_gameListsPreviews(void *_)
 {
     (void)_;
     if (!_menu_game_lists_previews._created) {
-        _menu_game_lists_previews = list_createWithTitle(6, LIST_SMALL, "Previews");
+        _menu_game_lists_previews = list_createWithTitle(7, LIST_SMALL, "Previews");
         list_addItemWithInfoNote(
             &_menu_game_lists_previews,
             (ListItem){
@@ -676,6 +690,17 @@ void menu_gameListsPreviews(void *_)
                 .action = gamelists_action_info_scroll_speed},
             "How fast the Game Info description\n"
             "scrolls, in pixels per second.");
+        list_addItemWithInfoNote(
+            &_menu_game_lists_previews,
+            (ListItem){
+                .label = "Game Info text: size",
+                .item_type = MULTIVALUE,
+                .value_max = GAMELISTS_INFO_FONT_MAX - GAMELISTS_INFO_FONT_MIN + 1,
+                .value = gamelists_value_info_font(),
+                .value_formatter = gamelists_formatter_info_font,
+                .action = gamelists_action_info_font},
+            "Text size of the game details in Game\n"
+            "Info. Default: 3/4 of the game list's.");
         list_addItemWithInfoNote(
             &_menu_game_lists_previews,
             (ListItem){
