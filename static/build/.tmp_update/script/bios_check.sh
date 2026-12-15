@@ -111,8 +111,9 @@ console_config() { # config.json
 # Crash/)? Only files with one of the console's extensions ("gba|zip|7z")
 # count, so the game list, its cache and the manuals do not. A console
 # without that list: any file but the game list (.xml), its cache (.db).
-# Never the box art (Imgs) nor hidden files and folders. The search ends at
-# the first game.
+# Never the box art (Imgs) nor hidden files and folders, nor what packages
+# put in the rom folders, as all_games.sh leaves out. The search ends at the
+# first game.
 has_games() { # rom folder, extensions
     [ -d "$1" ] || return 1
     find "$1" -type f 2> /dev/null | HG_EXT=$2 HG_TOP=$1 awk '
@@ -131,6 +132,10 @@ has_games() { # rom folder, extensions
                 next
             name = tolower(path)
             sub(/.*\//, "", name)
+            # What packages put there: Onion shortcuts and commands (~),
+            # .miyoocmd rows and the scraper markers (.notfound)
+            if (name ~ /^~/ || name ~ /\.(miyoocmd|notfound)$/)
+                next
             if (any ? match(name, /\.[^.]*$/) && (substr(name, RSTART + 1) in wanted) : name !~ /\.(xml|db)$/) {
                 found = 1
                 exit

@@ -14112,6 +14112,28 @@ check "awk is given the tab as an escape in line: ${found:-none}" test -z "$foun
 check "a tab itself splits at the tab only" test "$(printf 'optional\tnes.pal\n' | awk -F "$BC_TAB" '{ print $1 "+" $2 }')" = "optional+nes.pal"
 end
 
+begin bios_check_shortcuts_of_the_packages_are_not_games
+# What packages put in the rom folders: Onion's shortcuts and commands (~),
+# .miyoocmd rows and the scraper's .notfound markers. A card with the
+# packages and no game showed rows for ScummVM and TI-83 and "Not checked:
+# Ports...", never "No BIOS file is missing".
+bios_load "$TMP/sd"
+bios_console "$TMP/sd" INTELLIVISION IntelliVis freeintv INTELLIVISION
+bios_info "$TMP/sd" freeintv "Mattel - Intellivision (FreeIntv)" exec.bin required -
+printf '{\n"label":"IntelliVis",\n"launch":"launch.sh",\n"rompath":"../../Roms/INTELLIVISION",\n"extlist":"bin|8xp|png|miyoocmd|notfound"\n}\n' > "$TMP/sd/Emu/INTELLIVISION/config.json"
+: > "$TMP/sd/Roms/INTELLIVISION/~Import games.miyoocmd"
+: > "$TMP/sd/Roms/INTELLIVISION/~Run TI-83.8xp"
+: > "$TMP/sd/Roms/INTELLIVISION/~Run PICO-8 with Splore.png"
+: > "$TMP/sd/Roms/INTELLIVISION/Import ports.miyoocmd"
+: > "$TMP/sd/Roms/INTELLIVISION/game.bin.notfound"
+bios_check > "$TMP/out" 2>&1
+check "nothing asked for" test "$(cut -f 1 "$TMP/rows" 2> /dev/null)" = ok
+check "and it says that nothing is missing" test "$(cat "$TMP/out")" = "No BIOS file is missing"
+: > "$TMP/sd/Roms/INTELLIVISION/game.bin"
+bios_check > "$TMP/out" 2>&1
+check "a game next to them still counts" test -n "$(bios_row exec.bin)"
+end
+
 begin bios_check_rules_are_about_packaged_consoles
 bios_load "$TMP/sd"
 # Rom folder and core of every console in the packages
