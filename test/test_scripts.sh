@@ -14134,6 +14134,20 @@ bios_check > "$TMP/out" 2>&1
 check "a game next to them still counts" test -n "$(bios_row exec.bin)"
 end
 
+begin bios_check_leaves_out_a_hidden_console
+# Hidden in Manage consoles ("hide" in its config.json), as All games does
+bios_load "$TMP/sd"
+bios_console "$TMP/sd" INTELLIVISION IntelliVis freeintv INTELLIVISION game.bin
+bios_info "$TMP/sd" freeintv "Mattel - Intellivision (FreeIntv)" exec.bin required -
+printf '{\n"label":"IntelliVis",\n"launch":"launch.sh",\n"rompath":"../../Roms/INTELLIVISION",\n"extlist":"bin",\n"hide": 1\n}\n' > "$TMP/sd/Emu/INTELLIVISION/config.json"
+bios_check > "$TMP/out" 2>&1
+check "no row for its files" test -z "$(bios_row exec.bin)"
+check "nothing is missing" test "$(cut -f 1 "$TMP/rows" 2> /dev/null)" = ok
+sed -i 's/"hide": 1/"hide": 0/' "$TMP/sd/Emu/INTELLIVISION/config.json"
+bios_check > "$TMP/out" 2>&1
+check "shown again, it is checked" test -n "$(bios_row exec.bin)"
+end
+
 begin bios_check_rules_are_about_packaged_consoles
 bios_load "$TMP/sd"
 # Rom folder and core of every console in the packages

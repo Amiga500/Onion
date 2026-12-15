@@ -275,6 +275,8 @@ finding() { # kind, file or group, folder
 # folder the file goes in.
 check_console() { # console folder
     _cc_dir=$1
+    # Hidden in Manage consoles: not checked, as All games leaves it out
+    grep -q '"hide"[[:space:]]*:[[:space:]]*\(true\|[1-9]\)' "$_cc_dir/config.json" && return 0
     {
         read -r _cc_label
         read -r _cc_rompath
