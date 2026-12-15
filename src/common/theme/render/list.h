@@ -280,6 +280,10 @@ static void theme_renderListNote(SDL_Surface *screen, const char *note, SDL_Rect
         _list_noteLine(screen, line[i], x, y + i * line_h);
 }
 
+// The corners of a row's preview picture (Load in GameSwitcher's menu,
+// the themes and pictures in the lists), in 640 x 480 pixels
+#define LIST_PREVIEW_RADIUS 14
+
 typedef struct {
     SDL_Surface *background;
     SDL_Rect dim;
@@ -631,7 +635,8 @@ void theme_renderListCustom(SDL_Surface *screen, List *list, ListRenderParams_s 
 
             SDL_Rect preview_rect = {preview_x + (preview_width - preview->w) / 2,
                                      240 * g_scale - preview->h / 2};
-            SDL_BlitSurface(preview, NULL, screen, &preview_rect);
+            // The picture's corners rounded, as the rest of the new look
+            ui_blitRounded(preview, screen, preview_rect, (int)(LIST_PREVIEW_RADIUS * g_scale));
         }
     }
 }

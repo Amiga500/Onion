@@ -6,6 +6,8 @@
  * its corners can be blended instead of cut to whole pixels (Rob: the
  * toggles looked pixelated). SDL-free so it can be unit tested. */
 
+#include <stdint.h>
+
 #define ROUND_AA_SAMPLES 16 // a pixel is looked at in 4 x 4 points
 
 /* Points (0..ROUND_AA_SAMPLES) of pixel (x, y) inside a w x h rectangle
@@ -38,6 +40,56 @@ static inline int roundAA_coverage(int w, int h, int r, int x, int y)
         }
     }
     return n;
+}
+
+/* A picture with rounded corners, put on a 32-bit screen: what is under the
+ * corners is kept before the picture is drawn, then put back over it, the
+ * curve's pixels blended (each byte on its own, whatever the colour order).
+ * pix: the picture's top left pixel on screen, pitch: a screen row in
+ * pixels, w x h the picture, r the radius (at most half of w and of h).
+ * saved: room for 4 * r * r pixels. */
+static inline void roundAA_cornerOrigin(int corner, int w, int h, int r, int *ox, int *oy)
+{
+    *ox = (corner & 1) ? w - r : 0;
+    *oy = (corner & 2) ? h - r : 0;
+}
+
+static inline void roundAA_saveCorners(const uint32_t *pix, int pitch, int w, int h, int r,
+                                       uint32_t *saved)
+{
+    for (int c = 0; c < 4; c++) {
+        int ox, oy;
+        roundAA_cornerOrigin(c, w, h, r, &ox, &oy);
+        for (int y = 0; y < r; y++)
+            for (int x = 0; x < r; x++)
+                saved[(c * r + y) * r + x] = pix[(oy + y) * pitch + ox + x];
+    }
+}
+
+static inline uint32_t roundAA_mix(uint32_t fg, uint32_t bg, int cov)
+{
+    uint32_t out = 0;
+    for (int shift = 0; shift < 32; shift += 8) {
+        int f = (fg >> shift) & 0xff, b = (bg >> shift) & 0xff;
+        out |= (uint32_t)(b + (f - b) * cov / ROUND_AA_SAMPLES) << shift;
+    }
+    return out;
+}
+
+static inline void roundAA_putCornersBack(uint32_t *pix, int pitch, int w, int h, int r,
+                                          const uint32_t *saved)
+{
+    for (int c = 0; c < 4; c++) {
+        int ox, oy;
+        roundAA_cornerOrigin(c, w, h, r, &ox, &oy);
+        for (int y = 0; y < r; y++)
+            for (int x = 0; x < r; x++) {
+                int cov = roundAA_coverage(w, h, r, ox + x, oy + y);
+                uint32_t *p = &pix[(oy + y) * pitch + ox + x];
+                if (cov < ROUND_AA_SAMPLES)
+                    *p = roundAA_mix(*p, saved[(c * r + y) * r + x], cov);
+            }
+    }
 }
 
 #endif // RENDER_ROUND_AA_H__

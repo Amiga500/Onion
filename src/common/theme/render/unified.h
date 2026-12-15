@@ -458,6 +458,40 @@ static inline void ui_blendPixel(SDL_Surface *s, int x, int y, Uint32 color, int
                      db + ((b - db) * k / 256), da + ((255 - da) * k / 256));
 }
 
+// A picture drawn with rounded corners (radius in screen pixels): what
+// was under the corners stays there. On a surface that is not 32-bit, or a
+// picture not wholly on it, drawn square as before.
+static inline void ui_blitRounded(SDL_Surface *src, SDL_Surface *dst, SDL_Rect at, int radius)
+{
+    int w = src->w, h = src->h;
+    if (radius * 2 > w)
+        radius = w / 2;
+    if (radius * 2 > h)
+        radius = h / 2;
+    bool round = radius > 0 && dst->format->BytesPerPixel == 4 && at.x >= 0 && at.y >= 0 &&
+                 at.x + w <= dst->w && at.y + h <= dst->h;
+    uint32_t *saved = round ? (uint32_t *)malloc(sizeof(uint32_t) * 4 * radius * radius) : NULL;
+    if (saved != NULL && SDL_MUSTLOCK(dst) && SDL_LockSurface(dst) != 0) {
+        free(saved);
+        saved = NULL;
+    }
+    int pitch = dst->pitch / 4;
+    if (saved != NULL) {
+        roundAA_saveCorners((uint32_t *)dst->pixels + at.y * pitch + at.x, pitch, w, h, radius, saved);
+        if (SDL_MUSTLOCK(dst))
+            SDL_UnlockSurface(dst);
+    }
+    SDL_BlitSurface(src, NULL, dst, &at);
+    if (saved == NULL)
+        return;
+    if (!SDL_MUSTLOCK(dst) || SDL_LockSurface(dst) == 0) {
+        roundAA_putCornersBack((uint32_t *)dst->pixels + at.y * pitch + at.x, pitch, w, h, radius, saved);
+        if (SDL_MUSTLOCK(dst))
+            SDL_UnlockSurface(dst);
+    }
+    free(saved);
+}
+
 // Filled box with rounded corners (radius in screen pixels). On a 32-bit
 // surface the corners' edge pixels are blended with what is under them
 // (round_aa.h), so curves are smooth instead of cut in steps.

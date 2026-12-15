@@ -77,6 +77,52 @@ TEST(no_radius_or_outside)
     ASSERT_EQ(roundAA_coverage(W, H, R, 5, H), 0);
 }
 
+/* A picture put on a screen with its corners rounded: the screen is 0x11
+ * everywhere, the picture 0xEE. */
+TEST(a_rounded_picture_keeps_what_is_under_its_corners)
+{
+    enum { SW = 40, SH = 30, PW = 20, PH = 16, PR = 6, X0 = 5, Y0 = 4 };
+    uint32_t screen[SW * SH], saved[4 * PR * PR];
+    for (int i = 0; i < SW * SH; i++)
+        screen[i] = 0x11111111u;
+    uint32_t *at = &screen[Y0 * SW + X0];
+    roundAA_saveCorners(at, SW, PW, PH, PR, saved);
+    for (int y = 0; y < PH; y++) /* the blit */
+        for (int x = 0; x < PW; x++)
+            at[y * SW + x] = 0xEEEEEEEEu;
+    roundAA_putCornersBack(at, SW, PW, PH, PR, saved);
+
+    /* the four outer corner pixels: the screen again */
+    ASSERT_EQ(at[0], 0x11111111u);
+    ASSERT_EQ(at[PW - 1], 0x11111111u);
+    ASSERT_EQ(at[(PH - 1) * SW], 0x11111111u);
+    ASSERT_EQ(at[(PH - 1) * SW + PW - 1], 0x11111111u);
+    /* the middle and the straight edges: the picture */
+    ASSERT_EQ(at[(PH / 2) * SW + PW / 2], 0xEEEEEEEEu);
+    ASSERT_EQ(at[PW / 2], 0xEEEEEEEEu);
+    ASSERT_EQ(at[(PH / 2) * SW], 0xEEEEEEEEu);
+    /* on the curve, in between */
+    int between = 0;
+    for (int y = 0; y < PR; y++)
+        for (int x = 0; x < PR; x++) {
+            uint32_t p = at[y * SW + x];
+            if (p != 0x11111111u && p != 0xEEEEEEEEu)
+                between++;
+        }
+    ASSERT_TRUE(between > 0);
+    /* nothing outside the picture changed */
+    ASSERT_EQ(screen[(Y0 - 1) * SW + X0], 0x11111111u);
+    ASSERT_EQ(screen[Y0 * SW + X0 - 1], 0x11111111u);
+    ASSERT_EQ(screen[(Y0 + PH) * SW + X0 + PW], 0x11111111u);
+}
+
+TEST(mixing_is_each_byte_on_its_own)
+{
+    ASSERT_EQ(roundAA_mix(0xFF000000u, 0x00FF0000u, 0), 0x00FF0000u);
+    ASSERT_EQ(roundAA_mix(0xFF000000u, 0x00FF0000u, ROUND_AA_SAMPLES), 0xFF000000u);
+    ASSERT_EQ(roundAA_mix(0x00000080u, 0x00000000u, ROUND_AA_SAMPLES / 2), 0x00000040u);
+}
+
 int main(void)
 {
     RUN_TEST(the_middle_and_the_straight_edges_are_whole);
@@ -85,6 +131,8 @@ int main(void)
     RUN_TEST(the_four_corners_are_alike);
     RUN_TEST(the_area_is_a_rounded_rectangles);
     RUN_TEST(no_radius_or_outside);
+    RUN_TEST(a_rounded_picture_keeps_what_is_under_its_corners);
+    RUN_TEST(mixing_is_each_byte_on_its_own);
     TEST_REPORT();
     return test_failures;
 }
