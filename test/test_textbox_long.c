@@ -105,6 +105,8 @@ static Uint32 SDL_MapRGBA(SDL_PixelFormat *f, Uint8 r, Uint8 g, Uint8 b, Uint8 a
     return 0;
 }
 void SDL_FreeSurface(SDL_Surface *s) { free(s); }
+int SDL_LockSurface(SDL_Surface *s) { (void)s; return 0; }
+void SDL_UnlockSurface(SDL_Surface *s) { (void)s; }
 int SDL_SetAlpha(SDL_Surface *s, Uint32 f, Uint8 a) { (void)s, (void)f, (void)a; return 0; }
 
 #include "theme/render/textbox.h"

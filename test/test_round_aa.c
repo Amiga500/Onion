@@ -154,6 +154,30 @@ TEST(the_panel_is_cut_at_the_screen)
     ASSERT_EQ(screen[9 * SW + 9], 0xFF000000u);
 }
 
+/* A window made apart (keymon's message): the panel and the text on a
+ * clear surface, then laid over the screen. */
+TEST(a_window_made_apart_is_laid_over_the_screen)
+{
+    enum { WW = 30, WH = 20 };
+    uint32_t win[WW * WH];
+    for (int i = 0; i < WW * WH; i++)
+        win[i] = 0;
+    roundAA_fillPanel(win, WW, WW, WH, 6, 0xFF000000u, ROUND_PANEL_ALPHA, 0, 0, WW, WH);
+    win[10 * WW + 15] = roundAA_textPixel(win[10 * WW + 15], 0xFFFFFF, 255); /* a text pixel */
+    win[10 * WW + 16] = roundAA_textPixel(win[10 * WW + 16], 0xFFFFFF, 128); /* its edge */
+
+    uint32_t bg = 0xFFC8C8C8u; /* light grey game */
+    ASSERT_EQ(roundAA_over(win[0], bg), bg);                   /* the corner: the game */
+    ASSERT_EQ(roundAA_over(win[10 * WW + 15], bg), 0xFFFFFFFFu); /* the text: white */
+    uint32_t panel = roundAA_over(win[5 * WW + 5], bg);
+    int g = panel & 0xff;
+    ASSERT_TRUE(g > 100 && g < 120);                           /* 200 * 55 % */
+    uint32_t edge = roundAA_over(win[10 * WW + 16], bg);
+    int e = edge & 0xff;
+    ASSERT_TRUE(e > g && e < 255);                             /* in between */
+    ASSERT_EQ(roundAA_over(0xFF123456u, bg), 0xFF123456u);     /* opaque: as it is */
+}
+
 int main(void)
 {
     RUN_TEST(the_middle_and_the_straight_edges_are_whole);
@@ -166,6 +190,7 @@ int main(void)
     RUN_TEST(mixing_is_each_byte_on_its_own);
     RUN_TEST(the_panel_is_see_through_and_rounded);
     RUN_TEST(the_panel_is_cut_at_the_screen);
+    RUN_TEST(a_window_made_apart_is_laid_over_the_screen);
     TEST_REPORT();
     return test_failures;
 }

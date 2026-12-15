@@ -12,6 +12,7 @@
 #include "utils/timer.h"
 
 #include "../theme/accent.h"
+#include "../theme/render/round_aa.h"
 #include "./clock.h"
 #include "./display.h"
 #include "./osd_panel.h"
@@ -133,6 +134,20 @@ static void *_overlay_draw_thread(void *arg)
 
     display_readBuffers(&data->display, originalPixels, rect, data->rotate, data->useMask);
     END_TIMER(framebuffer_backup);
+
+    // A see-through window (premultiplied, theme_createTextOverlay): laid
+    // once over what the screen showed under it. An opaque one is as it was.
+    {
+        // what the screen shows: the buffer on display
+        int shown = data->display.vinfo.yres > 0 ? data->display.vinfo.yoffset / data->display.vinfo.yres : 0;
+        if (shown < 0 || shown >= numBuffers)
+            shown = 0;
+        uint32_t *px = (uint32_t *)data->surface->pixels;
+        int pitch = data->surface->pitch / 4;
+        for (int y = 0; y < data->surface->h; y++)
+            for (int x = 0; x < data->surface->w; x++)
+                px[y * pitch + x] = roundAA_over(px[y * pitch + x], originalPixels[shown][y * data->surface->w + x]);
+    }
     printf_debug("Backup buffer total size: %d KiB\n",
                  (numBuffers * data->surface->w * data->surface->h * sizeof(unsigned int)) / 1024);
 

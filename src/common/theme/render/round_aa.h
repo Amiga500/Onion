@@ -137,4 +137,28 @@ static inline void roundAA_fillPanel(uint32_t *pix, int pitch, int w, int h, int
         }
 }
 
+/* For a window made apart and laid on the framebuffer later (keymon's
+ * messages, osd.h): its pixels are premultiplied 0xAARRGGBB, made by
+ * roundAA_fillPanel on a clear (0) surface and roundAA_textPixel. */
+
+/* Text of colour rgb (0xRRGGBB) covering t (of 255) of a pixel */
+static inline uint32_t roundAA_textPixel(uint32_t dst, uint32_t rgb, int t)
+{
+    return roundAA_mix256(0xFF000000u | rgb, dst, t * 256 / 255);
+}
+
+/* A premultiplied pixel over what the screen shows there */
+static inline uint32_t roundAA_over(uint32_t src, uint32_t bg)
+{
+    int a = src >> 24;
+    if (a == 255)
+        return src;
+    uint32_t out = 0xFF000000u;
+    for (int shift = 0; shift < 24; shift += 8) {
+        int c = ((src >> shift) & 0xff) + ((bg >> shift) & 0xff) * (255 - a) / 255;
+        out |= (uint32_t)(c > 255 ? 255 : c) << shift;
+    }
+    return out;
+}
+
 #endif // RENDER_ROUND_AA_H__
