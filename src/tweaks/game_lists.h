@@ -529,6 +529,10 @@ static void coverlook_update_enabled(void)
         if (item->action == coverlook_action && coverlook_rounded_only(item->action_id))
             item->disabled = classic;
     }
+    // the cursor off a row just greyed out (a save that failed put the
+    // page back to Classic with the cursor on Corner radius)
+    if (_menu_cover_look.item_count > 0 && _menu_cover_look.items[_menu_cover_look.active_pos].disabled)
+        list_ensureVisible(&_menu_cover_look, 1);
 }
 
 // The values from the file, on every row.
