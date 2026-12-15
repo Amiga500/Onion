@@ -1800,6 +1800,9 @@ void menu_resetAll(void)
         current_state[i][0] = menu_stack[i]->active_pos;
         current_state[i][1] = menu_stack[i]->scroll_pos;
     }
+    // Cover look's values are written when its page is left: write them
+    // now, or the rebuilt page reloaded the file without them
+    coverlook_on_menu_exit(false);
     // Advanced > Volume's row goes with its list: a volume key wrote
     // into the freed one (tweaks_followKeymon, Fable review)
     _tweaks_volume_item = NULL;
