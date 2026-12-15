@@ -12265,6 +12265,28 @@ check "no temporary file left" test ! -e "$K.tmp"
 unset -f m45
 end
 
+begin migration_00046_apps_back_from_app_temp
+MIG="$ROOT/static/build/.tmp_update/script/migration/00046_apps_back_from_app_temp.sh"
+SD46="$TMP/sd46"
+m46() { SDCARD_ROOT="$SD46" sh "$MIG"; }
+check "the migration exists, executable" test -x "$MIG"
+check "only one migration 00046" test "$(ls "$ROOT/static/build/.tmp_update/script/migration/" | grep -c '^00046_')" -eq 1
+rm -rf "$SD46"; mkdir -p "$SD46/App/Gallery"
+m46
+check "no App.temp: nothing done" test -d "$SD46/App/Gallery"
+mkdir -p "$SD46/App.temp/Quick Guide" "$SD46/App.temp/Gallery"
+echo stranded > "$SD46/App.temp/Quick Guide/config.json"
+echo old > "$SD46/App.temp/Gallery/config.json"
+m46
+check "a stranded app back in App" test "$(cat "$SD46/App/Quick Guide/config.json")" = stranded
+check "not over an app of the same name" test ! -e "$SD46/App/Gallery/config.json"
+check "the one that could not go stays in App.temp" test -e "$SD46/App.temp/Gallery/config.json"
+rm -rf "$SD46/App.temp/Gallery"
+m46
+check "App.temp gone once empty" test ! -e "$SD46/App.temp"
+unset -f m46
+end
+
 # Silky RedOnion's copies made before the resize kept a record
 # (robcodedev, 4.6.0 beta 5): the old folder icon came back from its .bak
 # at every update, and the old bg-list-s_10.png stayed.
