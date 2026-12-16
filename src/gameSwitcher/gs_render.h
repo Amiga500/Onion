@@ -11,6 +11,7 @@
 #include "../playActivity/playActivityDB.h"
 
 #include "gs_appState.h"
+#include "gs_frame.h"
 #include "gs_model.h"
 #include "gs_popMenu.h"
 #include "gs_romscreen.h"
@@ -176,19 +177,15 @@ void renderGameName(AppState *state)
     if (game_name_rect.x < game_name_padding)
         game_name_rect.x = game_name_padding;
 
-    state->game_name_size.x =
-        state->gameNameScrollX < (state->surfaceGameName->w - state->game_name_size.w)
-            ? (state->gameNameScrollX > 0 ? state->gameNameScrollX : 0)
-            : state->surfaceGameName->w - state->game_name_size.w;
+    state->game_name_size.x = gs_nameOffset(state->gameNameScrollX, state->surfaceGameName->w,
+                                            state->game_name_size.w);
 
     SDL_BlitSurface(state->surfaceGameName, &state->game_name_size, screen, &game_name_rect);
 
-    if (state->surfaceGameName->w > state->game_name_max_width) {
-        state->gameNameScrollX += state->gameNameScrollSpeed;
-
-        if (state->gameNameScrollX > (state->surfaceGameName->w - state->game_name_size.w + state->gameNameScrollEnd * state->gameNameScrollSpeed))
-            state->gameNameScrollX = -state->gameNameScrollStart * state->gameNameScrollSpeed;
-    }
+    if (state->surfaceGameName->w > state->game_name_max_width)
+        state->gameNameScrollX = gs_nameScrollNext(
+            state->gameNameScrollX, state->gameNameScrollSpeed, state->surfaceGameName->w,
+            state->game_name_size.w, state->gameNameScrollStart, state->gameNameScrollEnd);
 }
 
 void renderHeader(AppState *state, int battery_percentage)
