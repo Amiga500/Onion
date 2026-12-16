@@ -2024,6 +2024,46 @@ TEST(value_scroll_offset)
     ASSERT_TRUE(list_valueScrollOffset(0xFFFFFFF0u, 33) <= 33);
 }
 
+/* Tweaks redraws a scrolling row only when the text would move: at 60 fps,
+ * the text shown at every frame is the same as when it was redrawn at
+ * every frame, and the rests at each end (3 s of each cycle) need no
+ * redraw at all. */
+TEST(value_scroll_rests_need_no_redraw)
+{
+    ASSERT_FALSE(list_valueScrollMoves(0, 5000, 0));
+    ASSERT_FALSE(list_valueScrollMoves(0, 0, 150));    /* rest at the start */
+    ASSERT_FALSE(list_valueScrollMoves(0, 1499, 150));
+    ASSERT_TRUE(list_valueScrollMoves(0, 1520, 150));  /* sliding */
+    ASSERT_FALSE(list_valueScrollMoves(150, 2600, 150)); /* rest at the end */
+    ASSERT_TRUE(list_valueScrollMoves(140, 2600, 150));  /* catching up */
+
+    const int overflow = 200;
+    int always = 0, lazy = 0, redraws = 0, frames = 0;
+    for (uint32_t t = 16; t < 30000; t += 16 + (t / 16) % 3 / 2) {
+        always = list_valueScrollStep(always, list_valueScrollOffset(t, overflow));
+        if (list_valueScrollMoves(lazy, t, overflow)) {
+            lazy = list_valueScrollStep(lazy, list_valueScrollOffset(t, overflow));
+            redraws++;
+        }
+        ASSERT_EQ(lazy, always);
+        frames++;
+    }
+    /* 200 px each way at 150 px/s: about 2.7 s of 5.7 s moving */
+    ASSERT_TRUE(redraws < frames * 6 / 10);
+}
+
+/* Tweaks asks before redrawing a scrolling row. */
+TEST(tweaks_redraws_a_scrolling_row_only_when_it_moves)
+{
+    FILE *fp = fopen("../src/tweaks/tweaks.c", "r");
+    ASSERT_TRUE(fp != NULL);
+    static char src[1 << 18];
+    size_t n = fread(src, 1, sizeof(src) - 1, fp);
+    fclose(fp);
+    src[n] = '\0';
+    ASSERT_TRUE(strstr(src, "bool scroll_frame = theme_listValueScrolling && theme_listScrollMoves();") != NULL);
+}
+
 /* Tweaks draws a scrolling row at every frame (16-17 ms apart at 60 fps):
  * the text moves 2 or 3 px each while it slides, never more, never a
  * stop, so about 150 px/s (it was redrawn every 33 ms, at 28 px/s: one
@@ -2389,6 +2429,8 @@ int main(void)
     RUN_TEST(count_visible_single_disabled);
     RUN_TEST(value_scroll_offset);
     RUN_TEST(value_scroll_step);
+    RUN_TEST(value_scroll_rests_need_no_redraw);
+    RUN_TEST(tweaks_redraws_a_scrolling_row_only_when_it_moves);
 
     RUN_TEST(empty_list_keys_do_nothing);
     RUN_TEST(empty_list_modulo_and_scroll);

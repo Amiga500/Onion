@@ -460,7 +460,8 @@ int main(int argc, char *argv[])
             // When nothing else changed, only that row is drawn and only its
             // lines are put on the screen (below): the whole list at every
             // frame was too much work for 60 a second (robcodedev).
-            bool scroll_frame = theme_listValueScrolling;
+            // In the rests at each end the text does not move: no redraw.
+            bool scroll_frame = theme_listValueScrolling && theme_listScrollMoves();
             if (isMenu(&_menu_date_time) || isMenu(&_menu_user_blue_light)) {
                 if (isMenu(&_menu_date_time)) {
                     if (_writeDateString(_menu_date_time.items[0].label)) {

@@ -587,6 +587,17 @@ int list_valueScrollStep(int drawn, int target)
     return drawn + d;
 }
 
+// True when a redraw now would move the text: list_valueScrollStep from the
+// offset drawn last toward the one for the time. False in the rests at each
+// end once the text is there: nothing on screen would change. Tweaks
+// redrew the same row 60 times a second through them, 3 s of every cycle,
+// for as long as the cursor stayed on the row.
+bool list_valueScrollMoves(int drawn, uint32_t elapsed_ms, int overflow)
+{
+    return overflow > 0 &&
+           list_valueScrollStep(drawn, list_valueScrollOffset(elapsed_ms, overflow)) != drawn;
+}
+
 // FNV-1a over a rendered label: cache key for the MULTIVALUE value surface.
 // Keyed on the text itself, not on item->value, because a formatter can
 // render a different string for the same value.

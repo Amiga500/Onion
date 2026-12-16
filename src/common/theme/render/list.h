@@ -65,6 +65,22 @@ static const ListItem *_label_scroll_item = NULL;
 static uint32_t _label_scroll_hash = 0;
 static uint32_t _label_scroll_start = 0;
 static int _label_scroll_drawn = 0;
+// How much wider than its place the value and the label scrolling in the
+// last render were (0: not scrolling), for theme_listScrollMoves.
+static int _value_scroll_overflow = 0;
+static int _label_scroll_overflow = 0;
+
+// After a render that scrolled (theme_listValueScrolling): whether a
+// redraw now would move the value or the label. Not in the rests at each
+// end (list_valueScrollMoves).
+static bool theme_listScrollMoves(void)
+{
+    uint32_t now = SDL_GetTicks();
+    return list_valueScrollMoves(_value_scroll_drawn, now - _value_scroll_start,
+                                 _value_scroll_overflow) ||
+           list_valueScrollMoves(_label_scroll_drawn, now - _label_scroll_start,
+                                 _label_scroll_overflow);
+}
 
 // theme_renderListActiveRow: only the selected row is drawn (the row that
 // scrolls), over its own part of the background; _list_row_rect is where.
@@ -120,6 +136,7 @@ static void _theme_renderListLabelCached(SDL_Surface *screen, ListItem *item,
             _label_scroll_drawn,
             list_valueScrollOffset(now - _label_scroll_start, item_label->w - label_crop.w));
         label_crop.x = _label_scroll_drawn;
+        _label_scroll_overflow = item_label->w - label_crop.w;
         theme_listValueScrolling = true;
     }
 
@@ -318,6 +335,8 @@ void theme_renderListCustom(SDL_Surface *screen, List *list, ListRenderParams_s 
         return;
 
     theme_listValueScrolling = false;
+    _value_scroll_overflow = 0;
+    _label_scroll_overflow = 0;
 
     if (params.background && !_list_only_active)
         SDL_BlitSurface(params.background, &params.dim, screen, &params.pos);
@@ -548,6 +567,7 @@ void theme_renderListCustom(SDL_Surface *screen, List *list, ListRenderParams_s 
                     _value_scroll_drawn,
                     list_valueScrollOffset(now - _value_scroll_start, value_label->w - scaled_226));
                 value_size.x = _value_scroll_drawn;
+                _value_scroll_overflow = value_label->w - scaled_226;
                 theme_listValueScrolling = true;
             }
             SDL_Rect value_pos = {
