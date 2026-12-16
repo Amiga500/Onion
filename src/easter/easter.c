@@ -6638,6 +6638,14 @@ static void tick_particles(Game *game)
     }
 }
 
+static bool particles_alive(const Game *game)
+{
+    for (int i = 0; i < MAX_PARTS; i++) {
+        if (game->parts[i].life > 0) return true;
+    }
+    return false;
+}
+
 /* ----------------------------------------------------------------- rules */
 
 static bool inside(const Game *game, int x, int y)
@@ -8163,6 +8171,7 @@ int main(int argc, char **argv)
          music_from_option = false, look_from_option = false;
     const char *look_given = NULL;
     Uint32 render_ms = 0, work_ms = 0;
+    int draws = 0;
     const char *snapshot = NULL;
     const char *script = NULL;
     for (int i = 1; i < argc; i++) {
@@ -8362,6 +8371,14 @@ int main(int argc, char **argv)
     Uint32 audio_check_at = SDL_GetTicks();
     Uint32 deadline = SDL_GetTicks();
     unsigned phase = 0;
+    /* The screen is drawn again only when something on it can have changed:
+     * a key, a timer or sparks running, the audio warning. Drawing all 60
+     * frames a second kept the CPU busy and the device warm. Twice a second
+     * it is drawn anyway, over whatever was drawn on top of it (keymon's
+     * volume bar). */
+    int to_draw = 2;          /* frames still to draw */
+    int since_draw = 0;
+    char audio_shown = 0;
     while (game->running) {
         audio_check_oss_failure();
         if (audio_ready && SDL_GetTicks() - audio_check_at >= 3000) {
@@ -8378,6 +8395,7 @@ int main(int argc, char **argv)
         }
         SDL_Event event;
         while (SDL_PollEvent(&event)) {
+            to_draw = 2;
             if (event.type == SDL_QUIT) {
                 game->running = false;
             }
@@ -8429,6 +8447,7 @@ int main(int argc, char **argv)
         if (script) {
             /* One script character per frame, each a single press. */
             char key = *script ? *script++ : 0;
+            if (key && key != '.') to_draw = 2; /* "." only waits */
             if (game->state == S_PAUSE && key && strchr("UDLRABP", key)) {
                 static const char menu_keys[] = "UDLRABP"; /* in PM_ order */
                 pause_press(game, (int)(strchr(menu_keys, key) - menu_keys));
@@ -8459,8 +8478,18 @@ int main(int argc, char **argv)
         }
         Uint32 work_start = SDL_GetTicks();
         update(game, keys);
+        if (game->t_intro > 0 || game->t_confirm > 0 || game->held >= 0 ||
+            particles_alive(game) || audio_error[0] != audio_shown || benchmark) {
+            to_draw = 2; /* and once more after it stops */
+        }
         Uint32 render_start = SDL_GetTicks();
-        draw(game);
+        if (to_draw > 0 || ++since_draw >= 30) {
+            draw(game);
+            audio_shown = audio_error[0];
+            draws++;
+            since_draw = 0;
+            if (to_draw > 0) to_draw--;
+        }
         Uint32 finished = SDL_GetTicks();
         render_ms += finished - render_start;
         work_ms += finished - work_start;
@@ -8488,11 +8517,11 @@ int main(int argc, char **argv)
     say("exit after %d frames, state %d, level %d, %d moves, %d pushes", frames,
         (int)game->state, game->level, game->moves, game->pushes);
     if (script)
-        printf("state=%d level=%d moves=%d pushes=%d home=%d/%d total_moves=%d total_pushes=%d start=%d music=%d look=%d choice=%d\n",
+        printf("state=%d level=%d moves=%d pushes=%d home=%d/%d total_moves=%d total_pushes=%d start=%d music=%d look=%d choice=%d draws=%d\n",
                (int)game->state, game->level, game->moves, game->pushes, game->home,
                game->goals, game->total_moves, game->total_pushes, game->start_level,
                music_off ? 0 : 1, look_of(game->state == S_TITLE ? game->start_level : game->level),
-               look_choice);
+               look_choice, draws);
     if (benchmark)
         printf("frames=%d render_ms=%u work_ms=%u render_fps=%.1f\n",
                frames, (unsigned)render_ms, (unsigned)work_ms,
