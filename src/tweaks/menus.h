@@ -164,6 +164,7 @@ static ListItem *item_accentColor(List *l)
                                  // Silky RedOnion only the RedOnion
                                  // apps take it (zazzagone)
                                  .value_max = ACCENT_COUNT - 1,
+                                 .value_colour = accent_valueColour,
                                  .value_labels = {"Red", "Coral", "Orange", "Brown", "Gold", "Olive", "Green", "Teal", "Cyan", "Blue", "Navy", "Purple", "Fuchsia", "Pink", "Graphite"},
                                  .value = accent_listPosition(accent_color),
                                  .action = action_setAccentColor},

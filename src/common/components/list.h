@@ -35,6 +35,9 @@ typedef struct ListItem {
     int value_max;
     char value_labels[MAX_NUM_VALUES][STR_MAX];
     void (*value_formatter)(void *self, char *out_label);
+    // The value written in another colour than usual (the row's own text
+    // colour): true with it in out (Tweaks' Accent color, accent_shade.h)
+    bool (*value_colour)(void *self, SDL_Color usual, SDL_Color *out);
     void (*action)(void *self);
     void (*arrow_action)(void *self);
     int action_id;

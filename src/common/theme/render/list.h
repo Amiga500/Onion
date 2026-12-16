@@ -526,9 +526,11 @@ void theme_renderListCustom(SDL_Surface *screen, List *list, ListRenderParams_s 
                 SDL_BlitSurface(arrow_right, NULL, screen, &arrow_right_pos);
             }
             label_end = arrow_left_pos.x;
-            const SDL_Color value_color = i == list->active_pos
-                                              ? list_color
-                                              : ui_secondary();
+            SDL_Color value_color = i == list->active_pos
+                                        ? list_color
+                                        : ui_secondary();
+            if (item->value_colour != NULL)
+                item->value_colour(item, value_color, &value_color);
 
             // Cache MULTIVALUE label — only re-render when value or color changes
             /* Miyoo SDL_Color is RGB-only (no unused/.a field). */
