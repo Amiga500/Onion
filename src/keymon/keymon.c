@@ -38,6 +38,7 @@
 #include "utils/process.h"
 #include "utils/str.h"
 
+#include "./batmon_watch.h"
 #include "./crash_restart.h"
 #include "./flip_suspend.h"
 #include "./input_fd.h"
@@ -1772,6 +1773,12 @@ int main(int argc, char *argv[])
                 terminate_retroarch();
                 terminate_drastic();
             }
+        }
+
+        // batmon gone (batmon_watch.h): start it again
+        if (batmonWatch_shouldStart(process_isRunning("batmon"), shutdown_in_progress())) {
+            char *const batmon_argv[] = {"batmon", NULL};
+            process_spawn_detached(batmon_argv);
         }
 
         elapsed_sec = 0;
