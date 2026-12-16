@@ -3866,14 +3866,31 @@ mkdir -p "$TMP/sd/Themes/Other/system" "$TMP/sd/.tmp_update/res/accent"
 cp "$RES/palette.txt" "$TMP/sd/.tmp_update/res/accent/"
 (SDROOT="$TMP/sd"; . "$ROOT/static/build/.tmp_update/script/system_skin.sh"; apply_system_skin "$TMP/sd/Themes/Other/")
 ac "$TMP/sd/Themes/Other/"
-check "another theme with a system folder: the theme's red" test "$(title)" = 0xFFc43b59
-# Back to Silky in blue, then a theme without one: Onion's purple
+# zazzagone (4.6.2): another theme follows the colour chosen too
+check "another theme with a system folder: blue too" test "$(title)" = 0xFF4A94FF
+echo 0 > "$TMP/sys/config/display/accentColor"
+ac "$TMP/sd/Themes/Other/"
+check "red there: the theme's red" test "$(title)" = 0xFFc43b59
+echo 1 > "$TMP/sys/config/display/accentColor"
+# Back to Silky in blue, then a theme without one
 ac "$TMP/sd/Themes/Silky RedOnion/"
 check "back to Silky RedOnion: blue again" test "$(title)" = 0xFF4A94FF
 rm -rf "$TMP/sd/Themes/Other/system"
 (SDROOT="$TMP/sd"; . "$ROOT/static/build/.tmp_update/script/system_skin.sh"; apply_system_skin "$TMP/sd/Themes/Other/")
 ac "$TMP/sd/Themes/Other/"
-check "a theme without one: Onion's purple" test "$(title)" = 0xFF9160fd
+check "a theme without one: blue too" test "$(title)" = 0xFF4A94FF
+echo 7 > "$TMP/sys/config/display/accentColor"
+ac "$TMP/sd/Themes/Other/"
+check "gold there: gold's light shade" test "$(title)" = 0xFFC49F3A
+echo 0 > "$TMP/sys/config/display/accentColor"
+ac "$TMP/sd/Themes/Other/"
+check "red there: Onion's purple" test "$(title)" = 0xFF9160fd
+ac "$TMP/sd/Themes/Other/"
+check "every boot: the same" test "$(title)" = 0xFF9160fd
+echo 1 > "$TMP/sys/config/display/accentColor"
+sed -i 's/^rgui_title_color = .*/rgui_title_color = "0xFF123456"/' "$RGUI"
+ac "$TMP/sd/Themes/Other/"
+check "another theme: a title the user set stays" test "$(title)" = 0xFF123456
 end
 
 # Kids Mode read the theme's OSD fonts and battery layout for KidsPlay

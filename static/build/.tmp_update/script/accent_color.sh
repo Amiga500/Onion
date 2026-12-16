@@ -192,14 +192,18 @@ write_rgb() {
 # theme's red back. Only a title of ours changes, the theme's red or a
 # colour's shade: one the user set in RetroArch stays. Read with the shell,
 # sed only when it changes (every boot comes here).
+# Another theme follows the colour chosen too (zazzagone, 4.6.2): red there
+# gives the theme its own title back, the red with a "system" folder,
+# Onion's purple without one (as system_skin.sh).
 RA_RGUI=${RA_RGUI:-$SDROOT/RetroArch/.retroarch/assets/rgui/Onion.cfg}
 RA_TITLE_RED=0xFFc43b59
+RA_TITLE_ONION=0xFF9160fd
 # Light shades of blue, teal, coral and olive before 4.6.0 beta 6 (the four
 # moved apart then): a title left in one of them is still ours. Same list in
 # system_skin.sh.
 ACCENT_FORMER_LIGHT="5E94F2 3FA5A0 FF8D7C A2A537"
 ra_title() {
-    [ "$theme_name" = "$ACCENT_THEME" ] && [ -f "$RA_RGUI" ] || return 0
+    [ -f "$RA_RGUI" ] || return 0
     _cur=
     while IFS= read -r _l || [ -n "$_l" ]; do
         case "$_l" in
@@ -211,11 +215,24 @@ ra_title() {
         esac
     done < "$RA_RGUI"
     [ -n "$_cur" ] || return 0
-    set -- $rgb
-    _want=0xFF$2
-    [ "$colour" = red ] && _want=$RA_TITLE_RED
-    [ "$_cur" = "$_want" ] && return 0
     _ours=0
+    if [ "$theme_name" = "$ACCENT_THEME" ]; then
+        set -- $rgb
+        _want=0xFF$2
+        [ "$colour" = red ] && _want=$RA_TITLE_RED
+    else
+        if [ "$chosen" != red ]; then
+            set -- $chosen_rgb
+            [ -n "$2" ] || return 0
+            _want=0xFF$2
+        elif [ -d "$theme_path/system" ]; then
+            _want=$RA_TITLE_RED
+        else
+            _want=$RA_TITLE_ONION
+        fi
+        [ "$_cur" = "$RA_TITLE_ONION" ] && _ours=1
+    fi
+    [ "$_cur" = "$_want" ] && return 0
     [ "$_cur" = "$RA_TITLE_RED" ] && _ours=1
     if [ "$_ours" -eq 0 ] && [ -f "$ACCENT_RES/palette.txt" ]; then
         while read -r _name _a _lt _d; do
