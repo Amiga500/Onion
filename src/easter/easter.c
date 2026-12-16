@@ -7161,14 +7161,15 @@ enum {
     LK_BODY, LK_HEAD, LK_HAT, LK_VISOR, LK_EYE, LK_FEET, LK_LIGHT,
     LK_GIVEN, /* the ones below are made from the box, crate home and body */
     LK_BOX_HI = LK_GIVEN, LK_BOX_LO, LK_DONE_HI, LK_DONE_LO, LK_BODY_HI,
+    LK_BOX_GLINT, LK_DONE_GLINT,
     LK_COUNT
 };
 
 enum { WK_CLASSIC, WK_STONE, WK_BRICK, WK_ICE, WK_PANEL, WK_TREE, WK_ROCK, WK_NEON, WK_PLAN };
 enum { FK_CLASSIC, FK_TILE, FK_CHECK, FK_SPECK, FK_GRID, FK_ICE };
-enum { GK_CLASSIC, GK_RINGS, GK_DOT, GK_STAR, GK_DIAMOND, GK_CROSS, GK_HOLE, GK_SQUARE };
-enum { CK_CLASSIC, CK_METAL, CK_WOOD, CK_BLOCK, CK_X, CK_BAND, CK_PLANKS, CK_INSET, CK_NEON, CK_PLAN };
-enum { PK_CLASSIC, PK_ROBOT, PK_CAP, PK_PENGUIN, PK_PERSON, PK_ASTRO, PK_NEON };
+enum { GK_CLASSIC, GK_RINGS, GK_DOT, GK_STAR, GK_DIAMOND, GK_CROSS, GK_HOLE, GK_SQUARE, GK_SETTING };
+enum { CK_CLASSIC, CK_METAL, CK_WOOD, CK_BLOCK, CK_X, CK_BAND, CK_PLANKS, CK_INSET, CK_NEON, CK_PLAN, CK_GEM };
+enum { PK_CLASSIC, PK_ROBOT, PK_CAP, PK_PENGUIN, PK_PERSON, PK_ASTRO, PK_NEON, PK_EXPLORER };
 
 typedef struct {
     const char *key, *name; /* in the file, on the screen */
@@ -7176,19 +7177,19 @@ typedef struct {
     Uint8 rgb[LK_GIVEN][3];
 } Look;
 
-/* In Auto's order: levels 1-100 Classic, 101-200 Stone, and so on. */
+/* In Auto's order: levels 1-100 Stone, 101-200 Classic, and so on. */
 static const Look looks[] = {
-    {"classic", "Classic", WK_CLASSIC, FK_CLASSIC, GK_CLASSIC, CK_CLASSIC, PK_CLASSIC,
-     {{8, 10, 14}, {40, 48, 62}, {120, 136, 168},
-      {14, 17, 30}, {22, 27, 46}, {14, 17, 30}}},
-    {"stone", "Stone", WK_STONE, FK_TILE, GK_RINGS, CK_METAL, PK_ROBOT,
+    {"stone", "Stone", WK_STONE, FK_TILE, GK_SETTING, CK_GEM, PK_EXPLORER,
      {{14, 16, 22}, {40, 48, 62}, {120, 136, 168},
       {44, 52, 66}, {54, 63, 80}, {30, 36, 48},
       {96, 104, 122}, {86, 94, 112}, {78, 86, 104}, {132, 140, 158}, {34, 38, 50}, {26, 30, 40},
-      {80, 220, 255}, {40, 120, 150},
-      {150, 158, 170}, {84, 196, 232},
-      {226, 78, 68}, {232, 234, 240}, {80, 220, 255}, {36, 54, 84}, {80, 220, 255}, {60, 64, 74},
-      {250, 190, 90}}},
+      {128, 134, 146}, {94, 100, 112},
+      {192, 36, 52}, {40, 192, 104},
+      {190, 164, 108}, {228, 176, 132}, {124, 84, 48}, {58, 38, 24}, {40, 30, 24}, {84, 56, 34},
+      {104, 70, 40}}},
+    {"classic", "Classic", WK_CLASSIC, FK_CLASSIC, GK_CLASSIC, CK_CLASSIC, PK_CLASSIC,
+     {{8, 10, 14}, {40, 48, 62}, {120, 136, 168},
+      {14, 17, 30}, {22, 27, 46}, {14, 17, 30}}},
     {"brick", "Brick", WK_BRICK, FK_CHECK, GK_DOT, CK_WOOD, PK_CAP,
      {{54, 40, 34}, {74, 58, 50}, {110, 90, 76},
       {206, 188, 160}, {196, 177, 148}, {168, 148, 120},
@@ -7266,6 +7267,7 @@ static void looks_map(SDL_PixelFormat *format)
         {LK_BOX, LK_BOX_HI, 255, 35}, {LK_BOX, LK_BOX_LO, 0, 35},
         {LK_DONE, LK_DONE_HI, 255, 35}, {LK_DONE, LK_DONE_LO, 0, 35},
         {LK_BODY, LK_BODY_HI, 255, 30},
+        {LK_BOX, LK_BOX_GLINT, 255, 70}, {LK_DONE, LK_DONE_GLINT, 255, 70},
     };
     for (int l = 0; l < LOOK_COUNT; l++) {
         for (int c = 0; c < LK_GIVEN; c++) {
@@ -7505,6 +7507,33 @@ static void draw_wall(int x, int y, int cx, int cy)
 }
 
 /* The marker, over the floor: a little larger in small cells. */
+/* One row of a cut gem, from l to r, in three parts: [l, a) side, [a, b)
+ * centre, [b, r) side. */
+static void gem_row(int y, int l, int a, int b, int r, int side, int centre)
+{
+    if (a > l) lb(l, y, a - l, 1, side);
+    if (b > a) lb(a, y, b - a, 1, centre);
+    if (r > b) lb(b, y, r - b, 1, side);
+}
+
+/* A cut gem in a cell: a crown with a middle facet, then a pavilion down to
+ * a point. grow makes it larger on every side (the setting it sits in). */
+static void gem(int x, int y, int grow, int crown_side, int crown_mid, int pavilion_side,
+                int pavilion_mid)
+{
+    int t = piece_tile, w0 = t - 2 * P(3), h0 = w0 * 17 / 20;
+    int w = w0 + 2 * grow, h = h0 + 2 * grow, crown = h * 3 / 10;
+    int cx = x + t / 2, gy = y + (t - h0) / 2 - grow;
+    for (int r = 0; r < crown; r++) {
+        int half = w * 3 / 10 + (w / 5) * r / crown, mid = (w * 3 / 10) * (r + 1) / crown;
+        gem_row(gy + r, cx - half, cx - mid, cx + mid, cx + half, crown_side, crown_mid);
+    }
+    for (int r = 0; r < h - crown; r++) {
+        int n = h - crown, half = (w / 2) * (n - r) / n, mid = (w * 3 / 10) * (n - r) / n;
+        gem_row(gy + crown + r, cx - half, cx - mid, cx + mid, cx + half, pavilion_side, pavilion_mid);
+    }
+}
+
 static void draw_marker(int x, int y)
 {
     int t = piece_tile, cx = x + t / 2, cy = y + t / 2, small = t < 30;
@@ -7544,6 +7573,11 @@ static void draw_marker(int x, int y)
         lb(cx - Q(2), cy - arm, 2 * Q(2), 2 * arm, LK_GOAL);
         break;
     }
+    case GK_SETTING: /* the gem's own shape in grey, a darker edge: the gem
+                      * covers it all when it sets in */
+        gem(x, y, 0, LK_GOAL_DIM, LK_GOAL_DIM, LK_GOAL_DIM, LK_GOAL_DIM);
+        gem(x, y, -Q(2), LK_GOAL, LK_GOAL, LK_GOAL, LK_GOAL);
+        break;
     case GK_HOLE:
         lb(x + P(8), y + P(10), t - 2 * P(8), t - 2 * P(10), LK_GOAL);
         lb(x + P(8), y + P(10), t - 2 * P(8), Q(4), LK_GOAL_DIM);
@@ -7588,6 +7622,12 @@ static void draw_crate(int x, int y, bool home)
         lring(x + P(5), y + P(5), t - 2 * P(5), t - 2 * P(5), 1, hi);
         lb(x + P(10), y + t / 2 - Q(1), t - 2 * P(10), Q(2), lo);
         lb(x + t / 2 - Q(1), y + P(10), Q(2), t - 2 * P(10), lo);
+        return;
+    }
+    if (crate == CK_GEM) {
+        gem(x, y, 0, face, hi, lo, face);
+        lb(x + t / 2 - (t - 2 * P(3)) / 5, y + (t - (t - 2 * P(3)) * 17 / 20) / 2 + P(3), Q(3), Q(2),
+           home ? LK_DONE_GLINT : LK_BOX_GLINT); /* a glint */
         return;
     }
     if (crate == CK_PLAN) { /* drawn in outline, yellow once home */
@@ -7679,6 +7719,20 @@ static void draw_player(int x, int y, int face)
         eyes(x, y, face, 15, 12, 3, LK_EYE);
         lb(x + P(12), y + P(34), P(6), P(4), LK_FEET);
         lb(x + t - P(12) - P(6), y + P(34), P(6), P(4), LK_FEET);
+        break;
+    case PK_EXPLORER: /* a wide-brimmed hat, khaki shirt, a bag on a strap */
+        lb(x + P(12), y + P(32), P(7), P(6), LK_FEET);
+        lb(x + t - P(12) - P(7), y + P(32), P(7), P(6), LK_FEET);
+        lb(x + P(11), y + P(20), t - 2 * P(11), P(12), LK_BODY);
+        lb(x + P(11), y + P(20), t - 2 * P(11), Q(2), LK_BODY_HI);
+        lb(x + P(11), y + P(29), t - 2 * P(11), Q(2), LK_VISOR);
+        diagonal(x + P(12), y + P(20), P(10), 1, LK_LIGHT);
+        lb(x + t - P(15), y + P(27), P(6), P(6), LK_LIGHT);
+        lb(x + P(13), y + P(9), t - 2 * P(13), P(11), LK_HEAD);
+        eyes(x, y, face, 16, 12, 3, LK_EYE);
+        lb(x + P(13), y + P(2), t - 2 * P(13), P(6), LK_HAT);
+        lb(x + P(13), y + P(6), t - 2 * P(13), Q(2), LK_VISOR);
+        lb(x + P(6), y + P(8), t - 2 * P(6), Q(2), LK_HAT);
         break;
     case PK_PENGUIN:
         lb(x + P(9), y + P(18), t - 2 * P(9), P(16), LK_BODY);

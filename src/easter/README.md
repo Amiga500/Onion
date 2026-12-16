@@ -33,11 +33,14 @@ time.
 
 ## Looks
 
-The board can be drawn in ten looks: Classic (the first one), Stone, Brick,
+The board can be drawn in ten looks: Stone (the first one), Classic, Brick,
 Ice, Desert, Station, Forest, Volcano, Neon and Blueprint. With Auto (the
-default) the look changes every 100 levels, Classic first. START, Look picks
+default) the look changes every 100 levels, Stone first. START, Look picks
 Auto or one look for the whole game (LEFT/RIGHT); the choice is kept between
 runs (`.tmp_update/config/easterLook`).
+
+In Stone the crates are cut gems, red until they sit in their grey gem
+settings and green once they do; the porter is an explorer in a wide hat.
 
 Each look draws its walls, floor, markers, crates and porter with rectangles
 only, like the rest of the game; walls and markers are drawn once per level.
