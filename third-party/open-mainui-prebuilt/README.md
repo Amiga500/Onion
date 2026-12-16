@@ -1,7 +1,7 @@
 # Open MainUI, prebuilt
 
-`MainUI` here is robcodedev's binary of **Open MainUI 1.2.1 rc3**
-(15/12/2026, md5 c03f9ac8..., sha256 ff9eba51...), given without its
+`MainUI` here is robcodedev's binary of **Open MainUI 1.2.1 rc4**
+(15/12/2026, md5 51594bc5..., sha256 be53f56d...), given without its
 source (robcodedev: "fine to send to internal testers"). 1.2.0 was the v1.2.0 release on GitHub
 (robcodedev/onionos-mainui-opensource, commit 5c40a049, sha256
 1df01754...; the same binary as rc14). The source in
@@ -130,5 +130,10 @@ closes it and then launches the app (key repeat not latched there).
 - Rounded Saved Games thumbnails with a dark background in framed mode.
 
 Same libraries and glibc 2.28 as rc2.
+
+1.2.1 rc4 (15/12/2026, md5 51594bc5...). Compared with rc3, its strings
+lose the "A: close", "B: close", "CLOSE" and "Connecting..." texts, and
+gain a "folder-count-prepares" timing counter and a longer text cache
+key. Same libraries and glibc 2.28 as rc3.
 
 Remove this folder to build Open MainUI from source again.
