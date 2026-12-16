@@ -6095,6 +6095,43 @@ check "a game that pauses the services sets it" sh -c "grep -A12 ': > /tmp/servi
 unset -f ps_auto
 end
 
+begin wifi_power_save_turned_off_in_tweaks
+# Some routers, netplay and weak signals do badly with power save, and the
+# only way to turn it off was to switch FTP on (Discord, December 2026).
+# "Wi-Fi power save" in Tweaks > Network, on by default, leaves the flag
+# .wifiPowerSaveOff when turned off: auto is then always off.
+PS="$ROOT/static/build/.tmp_update/script/network/wifi_power_save.sh"
+mkdir -p "$TMP/pso/bin" "$TMP/pso/config" "$TMP/pso/net/wlan0" "$TMP/pso/net/wlan1"
+printf '#!/bin/sh\necho "$*" >> "%s/pso/iw"\n' "$TMP" > "$TMP/pso/bin/iw"
+chmod +x "$TMP/pso/bin/iw"
+pso() {
+    rm -f "$TMP/pso/iw"
+    sysdir="$TMP/pso" WIFI_NET_DIR="$TMP/pso/net" SERVICES_PAUSED_FLAG="$TMP/pso/paused" sh "$PS" "$1"
+    tr '\n' ' ' < "$TMP/pso/iw" 2> /dev/null
+}
+check "the option on (no flag), no service: on" [ "$(pso auto)" = "dev wlan0 set power_save on dev wlan1 set power_save on " ]
+: > "$TMP/pso/config/.wifiPowerSaveOff"
+check "the option off: auto is off" [ "$(pso auto)" = "dev wlan0 set power_save off dev wlan1 set power_save off " ]
+: > "$TMP/pso/paused"
+check "the option off, services paused for a game: still off" [ "$(pso auto)" = "dev wlan0 set power_save off dev wlan1 set power_save off " ]
+rm -f "$TMP/pso/paused"
+: > "$TMP/pso/config/.ftpState"
+check "the option off, FTP on: off" [ "$(pso auto)" = "dev wlan0 set power_save off dev wlan1 set power_save off " ]
+rm -f "$TMP/pso/config/.wifiPowerSaveOff"
+check "the option on again, FTP on: off (as before)" [ "$(pso auto)" = "dev wlan0 set power_save off dev wlan1 set power_save off " ]
+rm -f "$TMP/pso/config/.ftpState"
+check "the option on again, no service: on" [ "$(pso auto)" = "dev wlan0 set power_save on dev wlan1 set power_save on " ]
+
+# Tweaks writes the flag the script reads, and applies it at once.
+TWEAKS_NET="$ROOT/src/tweaks/network.h"
+check "Tweaks has the row" grep -qF '.label = "Wi-Fi power save"' "$TWEAKS_NET"
+check "Tweaks writes .wifiPowerSaveOff" grep -qF '".wifiPowerSaveOff"' "$TWEAKS_NET"
+check "Tweaks runs wifi_power_save.sh auto" grep -qF '/wifi_power_save.sh auto' "$TWEAKS_NET"
+check "the row can be found by search" grep -qF '{"Wi-Fi power save", "Network",' "$ROOT/src/tweaks/settings_search.h"
+
+unset -f pso
+end
+
 begin update_cleanup_keeps_ssh_host_key
 # The update cleanup in miyoo/app/MainUI removed .tmp_update/etc, so dropbear
 # generated a new host key on every update and SSH/SFTP clients warned (#292).

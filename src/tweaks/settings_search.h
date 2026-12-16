@@ -212,6 +212,7 @@ static const SearchRow search_rows[] = {
     {"Screen sharing (VNC)...", "Network", {SEARCH_PAGE_NETWORK}, SEARCH_NEEDS_WIFI},
     {"Folder sync (Syncthing)", "Network", {SEARCH_PAGE_NETWORK}, SEARCH_NEEDS_WIFI},
     {"Pause these while playing", "Network", {SEARCH_PAGE_NETWORK}, SEARCH_NEEDS_WIFI},
+    {"Wi-Fi power save", "Network", {SEARCH_PAGE_NETWORK}, SEARCH_NEEDS_WIFI},
     {"Make CUE files for BIN games", "Tools", {SEARCH_PAGE_TOOLS}, SEARCH_NEEDS_NOTHING},
     {"Make M3U files for multi-disc games...", "Tools", {SEARCH_PAGE_TOOLS}, SEARCH_NEEDS_NOTHING},
     {"Make game list for short-name ROMs", "Tools", {SEARCH_PAGE_TOOLS}, SEARCH_NEEDS_NOTHING},
