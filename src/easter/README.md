@@ -1,6 +1,6 @@
 # Cucuzziello's Game
 
-Onion/RedOnion 155-level Easter egg (SDL 1.2, SDL_ttf, C11), by Amiga500.
+Onion/RedOnion 512-level Easter egg (SDL 1.2, SDL_ttf, C11), by Amiga500.
 
 A warehouse puzzle for Onion/RedOnion on the Miyoo Mini family: push every
 crate onto a marker. It takes the place of Neon Breaker and keeps its look
@@ -44,9 +44,21 @@ only, like the rest of the game; walls and markers are drawn once per level.
 
 ## Levels
 
-The 155 levels are the whole of Microban by **David W. Skinner**, unchanged.
-Microban (April 2000) is his set for beginners: small levels, each built
-around one idea. They are credited on the title screen.
+The 512 levels are by **David W. Skinner**, from the sets free to use with
+credit to him (SokoSolve's library lists them as Acknowledgement Required,
+Sasquatch VII as Creative Commons):
+
+* 1 to 155: Microban (April 2000), his set for beginners, unchanged
+* 156 to 286: Mas Microban, 131 of its 135 (four are larger than the screen)
+* 287 to 512: Sasquatch, III, IV, V, VI and the first 29 of VII (VII 30 is
+  the last)
+
+The level card shows the set and the number of each. Levels taller than
+wide were turned to fit the screen (a mirror image along the diagonal, the
+same puzzle), decoration outside the walls was dropped, and a level already
+in the table under another name was left out. A few Sasquatch levels are
+missing: no solution was found for them in the time given, and every level
+here has one (`test/solutions.txt`).
 
 To add levels, add them to the `levels` table in `easter.c` in the usual
 notation (`#` wall, `@` player, `$` crate, `.` marker, `*` crate on a marker,

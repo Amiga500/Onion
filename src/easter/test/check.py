@@ -111,11 +111,29 @@ for i, rows in enumerate(levels, 1):
 
 
 print("played through the game itself:")
-r = run('A' + 'A'.join(sols) + 'A')
-check(f"all {N} solved in one run ends on the final screen, then A returns to the title", r['state'] == '0')
-r = run('A' + 'A'.join(sols))
-check(f"final screen after level {N}", r['state'] == '3' and r['level'] == str(N))
-check("total moves add up", int(r['total_moves']) == sum(map(len, sols)))
+# Every level in a row, in a few runs: one run's keys would pass Linux's
+# 128 KB limit for a single argument. Each run but the last ends on the
+# next level, playing; the last ends on the final screen.
+runs, start = [], 0
+while start < N:
+    end, size = start, 0
+    while end < N and (end == start or size + len(sols[end]) + 1 < 100000):
+        size += len(sols[end]) + 1
+        end += 1
+    runs.append((start, end))
+    start = end
+for a, b in runs:
+    keys = 'A' + 'A'.join(sols[a:b])
+    r = run(keys + 'A', '--level', str(a + 1))
+    if b < N:
+        check(f"levels {a + 1} to {b} solved in one run lead on to level {b + 1}",
+              r['state'] == '1' and r['level'] == str(b + 1))
+    else:
+        check(f"levels {a + 1} to {N} solved in one run end on the final screen, then A returns to the title",
+              r['state'] == '0')
+        r = run(keys, '--level', str(a + 1))
+        check(f"final screen after level {N}", r['state'] == '3' and r['level'] == str(N))
+    check(f"total moves add up (levels {a + 1} to {b})", int(r['total_moves']) == sum(map(len, sols[a:b])))
 for i, s in enumerate(sols, 1):
     r = run('A' + s, '--level', str(i))
     want = '3' if i == N else '2'
@@ -147,7 +165,7 @@ r = run('L')
 check("LEFT from level 1 goes round to the last", r['start'] == str(N))
 r = run(']]')
 check("R1 twice: level 21", r['start'] == '21')
-r = run(']' * 20)
+r = run(']' * (N // 10 + 2))
 check("R1 stops at the last level", r['start'] == str(N))
 r = run(']][')
 check("R1, R1, L1: level 11", r['start'] == '11')
