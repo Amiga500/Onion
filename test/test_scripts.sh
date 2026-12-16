@@ -12750,6 +12750,32 @@ check "no retroarch.cfg: exits 0, nothing made" sh -c "test $rc -eq 0 && test -z
 check "its default is the folder runtime.sh empties" grep -q '^RA_DIR=${RA_DIR:-/mnt/SDCARD/RetroArch/.retroarch}$' "$MIG43"
 end
 
+# V-Sync on: the Miyoo video driver waits for the panel (~59.7 Hz) while
+# RetroArch counts 60 Hz. The gap (~0.55%) is just over the 0.5% dynamic
+# audio rate control corrects, and the sound popped after a few minutes
+# (#365). 1% by default; 00047 moves an updated card still on the old
+# default, a value chosen by the user stays.
+begin migration_00047_audio_rate_control_one_percent
+MIG47="$ROOT/static/build/.tmp_update/script/migration/00047_audio_rate_control_one_percent.sh"
+RACFG47="$ROOT/static/configs/RetroArch/.retroarch/retroarch.cfg"
+check "only one migration 00047" test "$(ls "$ROOT/static/build/.tmp_update/script/migration/" | grep -c '^00047_')" -eq 1
+check "new installs: 1%" grep -q '^audio_rate_control_delta = "0.010000"$' "$RACFG47"
+rm -rf "$TMP/ra47"; mkdir -p "$TMP/ra47"
+printf 'audio_rate_control = "true"\naudio_rate_control_delta = "0.005000"\naudio_sync = "true"\n' > "$TMP/ra47/retroarch.cfg"
+RA_CFG="$TMP/ra47/retroarch.cfg" sh "$MIG47"; rc=$?
+check "exits 0" test $rc -eq 0
+check "the old default becomes 1%" grep -q '^audio_rate_control_delta = "0.010000"$' "$TMP/ra47/retroarch.cfg"
+check "the other lines stay" test "$(grep -c . "$TMP/ra47/retroarch.cfg")" -eq 3
+check "no temporary file left" test ! -e "$TMP/ra47/retroarch.cfg.tmp"
+printf 'audio_rate_control_delta = "0.002000"\n' > "$TMP/ra47/retroarch.cfg"
+RA_CFG="$TMP/ra47/retroarch.cfg" sh "$MIG47"
+check "a value chosen by the user stays" grep -q '^audio_rate_control_delta = "0.002000"$' "$TMP/ra47/retroarch.cfg"
+RA_CFG="$TMP/ra47-missing/retroarch.cfg" sh "$MIG47" 2> /dev/null
+check "no retroarch.cfg is fine" test $? -eq 0
+check "no retroarch.cfg made" test ! -e "$TMP/ra47-missing"
+rm -rf "$TMP/ra47"
+end
+
 # The sleep timer counted from the time taken before its standby: after a
 # standby longer than the timer the device went back to standby at once on
 # waking (v5-alpha ba86c834, not ported). The code is in keymon's main.
