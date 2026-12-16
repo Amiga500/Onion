@@ -203,7 +203,9 @@ RA_TITLE_ONION=0xFF9160fd
 # system_skin.sh.
 ACCENT_FORMER_LIGHT="5E94F2 3FA5A0 FF8D7C A2A537"
 ra_title() {
-    [ -f "$RA_RGUI" ] || return 0
+    # No theme read (system.json missing or unreadable): left alone, it
+    # would be taken for another theme's.
+    [ -f "$RA_RGUI" ] && [ -n "$theme_name" ] || return 0
     _cur=
     while IFS= read -r _l || [ -n "$_l" ]; do
         case "$_l" in
@@ -230,10 +232,11 @@ ra_title() {
         else
             _want=$RA_TITLE_ONION
         fi
-        [ "$_cur" = "$RA_TITLE_ONION" ] && _ours=1
     fi
     [ "$_cur" = "$_want" ] && return 0
-    [ "$_cur" = "$RA_TITLE_RED" ] && _ours=1
+    # Onion's purple too: another theme's red title, so Silky RedOnion
+    # takes it back
+    [ "$_cur" = "$RA_TITLE_RED" ] || [ "$_cur" = "$RA_TITLE_ONION" ] && _ours=1
     if [ "$_ours" -eq 0 ] && [ -f "$ACCENT_RES/palette.txt" ]; then
         while read -r _name _a _lt _d; do
             case "$_name" in '' | \#*) continue ;; esac

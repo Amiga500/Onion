@@ -3891,6 +3891,19 @@ echo 1 > "$TMP/sys/config/display/accentColor"
 sed -i 's/^rgui_title_color = .*/rgui_title_color = "0xFF123456"/' "$RGUI"
 ac "$TMP/sd/Themes/Other/"
 check "another theme: a title the user set stays" test "$(title)" = 0xFF123456
+# Red on a theme without a system folder gives Onion's purple; back on
+# Silky RedOnion without the Theme Switcher (no system_skin.sh), the red
+# comes back
+echo 0 > "$TMP/sys/config/display/accentColor"
+sed -i 's/^rgui_title_color = .*/rgui_title_color = "0xFF9160fd"/' "$RGUI"
+ac "$TMP/sd/Themes/Silky RedOnion/"
+check "Silky RedOnion after another theme's purple: red again" test "$(title)" = 0xFFc43b59
+# No theme read (system.json gone): the title left alone
+sed -i 's/^rgui_title_color = .*/rgui_title_color = "0xFFc43b59"/' "$RGUI"
+mv "$TMP/system.json" "$TMP/system.json.off"
+ac
+check "no theme read: the title untouched" test "$(title)" = 0xFFc43b59
+mv "$TMP/system.json.off" "$TMP/system.json"
 end
 
 # Kids Mode read the theme's OSD fonts and battery layout for KidsPlay
