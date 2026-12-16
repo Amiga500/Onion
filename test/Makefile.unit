@@ -1372,7 +1372,7 @@ $(BUILD_DIR)/keymon_actions_fns.c: ../src/keymon/menuButtonAction.h ../src/keymo
 	sed -n '/^int suspend(/,/^}/p' ../src/keymon/keymon.c >> $@
 	sed -n '/^static bool open_mainui_active(/,/^}/p' ../src/keymon/keymon.c >> $@
 
-$(BUILD_DIR)/test_keymon_actions: test_keymon_actions.c onion_test.h $(BUILD_DIR)/keymon_actions_fns.c
+$(BUILD_DIR)/test_keymon_actions: test_keymon_actions.c onion_test.h $(BUILD_DIR)/keymon_actions_fns.c ../src/keymon/batmon_watch.h
 	@mkdir -p $(BUILD_DIR)
 	$(CC) $(CFLAGS) -DKEYMON_FNS='"$(abspath $(BUILD_DIR))/keymon_actions_fns.c"' -o $@ test_keymon_actions.c $(LDFLAGS)
 

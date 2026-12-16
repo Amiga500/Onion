@@ -2,6 +2,7 @@
 #define KEYMON_BATMON_WATCH_H__
 
 #include <stdbool.h>
+#include <string.h>
 
 // batmon writes /tmp/percBat, which the low battery save and quit above
 // reads, and shows the low battery warning. Only runtime.sh started it
@@ -14,6 +15,16 @@
 static inline bool batmonWatch_shouldStart(bool batmon_running, bool shutting_down)
 {
     return !batmon_running && !shutting_down;
+}
+
+// Standby stops the processes the user's programs started: those whose
+// parent is above 2 (suspend). The batmon started again above is detached,
+// its parent is init: it stayed awake in standby, reading the battery
+// every 15 s, writing its log and counting standby as use. Stopped too.
+// comm as /proc/<pid>/stat gives it, "(name)".
+static inline bool batmonWatch_stopInStandby(int ppid, const char *comm)
+{
+    return ppid > 2 || strcmp(comm, "(batmon)") == 0;
 }
 
 #endif // KEYMON_BATMON_WATCH_H__

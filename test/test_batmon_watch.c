@@ -51,6 +51,37 @@ TEST(keymon_asks_it_every_15_s)
     ASSERT_TRUE(spawn != NULL && spawn < reset);
 }
 
+/* Standby stops batmon even when keymon started it (parent init) */
+TEST(standby_stops_a_detached_batmon)
+{
+    ASSERT_TRUE(batmonWatch_stopInStandby(1, "(batmon)"));
+    ASSERT_TRUE(batmonWatch_stopInStandby(250, "(batmon)"));
+}
+
+TEST(standby_keeps_the_rule_for_the_others)
+{
+    ASSERT_TRUE(batmonWatch_stopInStandby(250, "(retroarch)"));
+    ASSERT_FALSE(batmonWatch_stopInStandby(1, "(retroarch)"));
+    ASSERT_FALSE(batmonWatch_stopInStandby(2, "(kworker/0:1)"));
+    ASSERT_FALSE(batmonWatch_stopInStandby(1, "(batmonx)"));
+}
+
+/* suspend() asks it in place of its own parent check */
+TEST(suspend_asks_it)
+{
+    FILE *fp = fopen("../src/keymon/keymon.c", "r");
+    ASSERT_TRUE(fp != NULL);
+    static char src[1 << 18];
+    size_t n = fread(src, 1, sizeof(src) - 1, fp);
+    fclose(fp);
+    src[n] = '\0';
+    const char *fn = strstr(src, "int suspend(uint32_t mode)");
+    ASSERT_TRUE(fn != NULL);
+    const char *ask = strstr(fn, "batmonWatch_stopInStandby(ppid, comm)");
+    const char *stop = strstr(fn, "kill(pid, SIGSTOP)");
+    ASSERT_TRUE(ask != NULL && stop != NULL && ask < stop);
+}
+
 int main(void)
 {
     printf("\n=== keymon starts batmon again ===\n\n");
@@ -58,6 +89,9 @@ int main(void)
     RUN_TEST(running_is_left_alone);
     RUN_TEST(not_during_a_shutdown);
     RUN_TEST(keymon_asks_it_every_15_s);
+    RUN_TEST(standby_stops_a_detached_batmon);
+    RUN_TEST(standby_keeps_the_rule_for_the_others);
+    RUN_TEST(suspend_asks_it);
     TEST_REPORT();
     return test_failures;
 }

@@ -411,7 +411,7 @@ int suspend(uint32_t mode)
                            &state, &ppid, &flags) != 3)
                     continue;
 
-                if ((ppid > 2) &&
+                if (batmonWatch_stopInStandby(ppid, comm) &&
                     ((state == 'R') || (state == 'S') || (state == 'D')) &&
                     (strcmp(comm, "(sh)")) && (!(flags & PF_KTHREAD))) {
                     if (mode) {
