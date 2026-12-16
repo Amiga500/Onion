@@ -1619,19 +1619,26 @@ check_hide_recents() {
     if [ ! -f $sysdir/config/.showRecents ]; then
         # Hide recents by removing the json file
         if [ -f $recentlist ]; then
-            cat $recentlist $recentlist_hidden 2>/dev/null | head -n 200 > $recentlist_temp
-            sync
-            mv -f $recentlist_temp $recentlist_hidden
-            rm -f $recentlist
+            # The list it came from goes only once the merged one is written
+            # and renamed: a full or read-only card (head's write or the mv
+            # failed) lost the recent games.
+            if cat $recentlist $recentlist_hidden 2>/dev/null | head -n 200 > $recentlist_temp &&
+                sync && mv -f $recentlist_temp $recentlist_hidden; then
+                rm -f $recentlist
+            else
+                rm -f $recentlist_temp
+            fi
             sync
         fi
     else
         # Restore recentlist
         if [ -f $recentlist_hidden ]; then
-            cat $recentlist $recentlist_hidden 2>/dev/null | head -n 200 > $recentlist_temp
-            sync
-            mv -f $recentlist_temp $recentlist
-            rm -f $recentlist_hidden
+            if cat $recentlist $recentlist_hidden 2>/dev/null | head -n 200 > $recentlist_temp &&
+                sync && mv -f $recentlist_temp $recentlist; then
+                rm -f $recentlist_hidden
+            else
+                rm -f $recentlist_temp
+            fi
             sync
         fi
     fi

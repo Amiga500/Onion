@@ -6440,6 +6440,39 @@ check "currentTime.txt 0900: 900" test "$(gl_run '0900\n' '0\n')" = "+%s -s @900
 unset -f gl_run
 end
 
+begin recent_lists_kept_when_the_merge_fails
+# check_hide_recents merges Recents into its hidden copy (or back) through a
+# temporary file. The list it came from was removed even when head's write
+# or the rename failed (a full or read-only card): the recent games lost.
+eval "$(extract_fn "$RUNTIME" check_hide_recents)"
+hr_env() { # .showRecents: on or off
+    rm -rf "$TMP/hr"; mkdir -p "$TMP/hr/config"
+    sysdir=$TMP/hr
+    recentlist=$TMP/hr/recentlist.json recentlist_hidden=$TMP/hr/recentlist-hidden.json
+    recentlist_temp=$TMP/hr/recentlist-temp.json
+    [ "$1" = on ] && touch "$sysdir/config/.showRecents"
+    printf 'A\nB\n' > "$recentlist"
+    printf 'C\n' > "$recentlist_hidden"
+}
+hr_lists() { echo "$(cat "$recentlist" 2> /dev/null | tr '\n' ' ')| $(cat "$recentlist_hidden" 2> /dev/null | tr '\n' ' ')| $([ -e "$recentlist_temp" ] && echo temp left)"; }
+sync() { :; }
+hr_env off; check_hide_recents
+check "hidden: merged into the hidden list, Recents gone" test "$(hr_lists)" = "| A B C | "
+hr_env on; check_hide_recents
+check "shown: merged back, the hidden list gone" test "$(hr_lists)" = "A B C | | "
+hr_env off; seq 1 300 > "$recentlist"; check_hide_recents
+check "at most 200 lines" test "$(wc -l < "$recentlist_hidden")" -eq 200
+hr_env off; (mv() { return 1; }; check_hide_recents)
+check "hidden, the rename refused: both lists kept, no temporary left" test "$(hr_lists)" = "A B | C | "
+hr_env on; (mv() { return 1; }; check_hide_recents)
+check "shown, the rename refused: both lists kept" test "$(hr_lists)" = "A B | C | "
+hr_env off; (head() { command head "$@" > /dev/null; return 1; }; check_hide_recents)
+check "hidden, the write failed (full card): both lists kept" test "$(hr_lists)" = "A B | C | "
+hr_env on; (head() { command head "$@" > /dev/null; return 1; }; check_hide_recents)
+check "shown, the write failed: both lists kept" test "$(hr_lists)" = "A B | C | "
+unset -f hr_env hr_lists sync
+end
+
 begin mainui_crash_loop_stock_crashing_too
 mainui_env
 : > "$sysdir/mainui-test/DISABLED"
