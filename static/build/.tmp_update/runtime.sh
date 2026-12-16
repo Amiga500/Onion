@@ -97,6 +97,7 @@ boot_trace_start() { # logs folder
     case "$_bt_n" in
         '' | *[!0-9]*) _bt_n=0 ;;
     esac
+    _bt_n=${_bt_n#"${_bt_n%%[!0]*}"}; _bt_n=${_bt_n:-0} # 08 is octal in $(( )): see update_time
     _bt_n=$((_bt_n + 1))
     echo "$_bt_n" > "$1/boot_count"
     boot_trace_file="$1/boot_trace.txt"
@@ -568,6 +569,7 @@ kids_mode_check_crash_loop() { # how long the loop ran, in 1/100 s
 
     read_file_to _kc_n "$KIDS_CRASH_COUNT"
     case "$_kc_n" in '' | *[!0-9]*) _kc_n=0 ;; esac
+    _kc_n=${_kc_n#"${_kc_n%%[!0]*}"}; _kc_n=${_kc_n:-0} # 08 is octal in $(( )): see update_time
     _kc_n=$((_kc_n + 1))
     if [ $_kc_n -lt "$KIDS_CRASH_LIMIT" ]; then
         echo "$_kc_n" > "$KIDS_CRASH_COUNT"
@@ -1235,6 +1237,7 @@ low_battery_shutdown_due() {
     case $_lb_pct in '' | *[!0-9]*) return 0 ;; esac
     _lb_at=$(cat "$sysdir/config/battery/exitAt" 2> /dev/null)
     case $_lb_at in '' | *[!0-9]*) _lb_at=4 ;; esac
+    _lb_at=${_lb_at#"${_lb_at%%[!0]*}"}; _lb_at=${_lb_at:-0} # 08 is octal in $(( )): see update_time
     [ "$_lb_pct" -le $((_lb_at + 2)) ]
 }
 
@@ -1666,6 +1669,7 @@ restore_display_colours() {
         eval "_x=\$_$_v"
         case "$_x" in
             '' | *[!0-9]*) _x=-1 ;;
+            *) _x=${_x#"${_x%%[!0]*}"}; _x=${_x:-0} ;; # 08 is octal in $(( )): see update_time
         esac
         if [ "$_x" -lt 0 ] || [ "$_x" -gt 20 ]; then
             _x=10
@@ -1710,6 +1714,7 @@ mainui_check_crash_loop() { # how long MainUI ran, in 1/100 s
 
     read_file_to _mc_n "$MAINUI_CRASH_COUNT"
     case "$_mc_n" in '' | *[!0-9]*) _mc_n=0 ;; esac
+    _mc_n=${_mc_n#"${_mc_n%%[!0]*}"}; _mc_n=${_mc_n:-0} # 08 is octal in $(( )): see update_time
     _mc_n=$((_mc_n + 1))
     if [ $_mc_n -lt "$MAINUI_CRASH_LIMIT" ]; then
         echo "$_mc_n" > "$MAINUI_CRASH_COUNT"
@@ -2236,6 +2241,10 @@ update_time() {
     case "$currentTime" in
         '' | *[!0-9]*) currentTime=0 ;;
     esac
+    # Nor a leading 0: $(( )) reads 010 as 8 (octal), and 08 or 09 is a
+    # syntax error there too. Only a file edited by hand has one: RedOnion
+    # writes the time without.
+    currentTime=${currentTime#"${currentTime%%[!0]*}"}; currentTime=${currentTime:-0}
     date +%s -s @$currentTime
 
     # Ensure that all play activities are closed
@@ -2249,6 +2258,9 @@ update_time() {
     case "$hours" in
         '' | - | *[!0-9-]* | ?*-*) hours=4 ;;
     esac
+    _uh_sign=
+    case "$hours" in -*) _uh_sign=- hours=${hours#-} ;; esac
+    hours=${hours#"${hours%%[!0]*}"}; hours=$_uh_sign${hours:-0}
     addTime=$(($hours * 3600))
     if [ ! -f $sysdir/config/.ntpState ]; then
         currentTime=$(($currentTime + $addTime))

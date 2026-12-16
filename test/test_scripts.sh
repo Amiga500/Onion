@@ -1047,6 +1047,14 @@ check "currentTime.txt with two lines: the first" test "$(ut_run '1000\n2000\n' 
 check "addHours empty: 4 hours" test "$(ut_run '1000\n' '')" = "+%s -s @15400 boot goes on "
 check "addHours 4.5: 4 hours" test "$(ut_run '1000\n' '4.5\n')" = "+%s -s @15400 boot goes on "
 check "addHours negative" test "$(ut_run '10000\n' '-1\n')" = "+%s -s @6400 boot goes on "
+# A leading 0 made $(( )) read the number as octal: 08 and 09 stopped
+# runtime.sh (and updater rebooted, at every start), 010 was 8
+check "addHours 08: 8 hours" test "$(ut_run '1000\n' '08\n')" = "+%s -s @29800 boot goes on "
+check "addHours 010: 10 hours" test "$(ut_run '1000\n' '010\n')" = "+%s -s @37000 boot goes on "
+check "addHours -08" test "$(ut_run '100000\n' '-08\n')" = "+%s -s @71200 boot goes on "
+check "addHours 00: none" test "$(ut_run '1000\n' '00\n')" = "+%s -s @1000 boot goes on "
+check "currentTime.txt 01000: 1000" test "$(ut_run '01000\n' '2\n')" = "+%s -s @8200 boot goes on "
+check "currentTime.txt 0900: 900" test "$(ut_run '0900\n' '0\n')" = "+%s -s @900 boot goes on "
 # The backlight's PWM frequency (init_system)
 pwm_run() { # .pwmfrequency content -> frequency
     mkdir -p "$TMP/sys/config"
@@ -6352,6 +6360,66 @@ done
 check "exits asked for (game, app, GameSwitcher, shutdown) are not crashes" \
     test ! -e "$sysdir/mainui-test/DISABLED"
 check "and leave no count" test ! -e "$MAINUI_CRASH_COUNT"
+end
+
+begin runtime_numbers_with_a_leading_zero
+# Counters and settings read from files go into $(( )), where 08 or 09 is a
+# syntax error that ends runtime.sh (updater then reboots) and 010 is 8.
+# Each is run in a subshell: "goes on" is printed only if it was not ended.
+eval "$(extract_fn "$RUNTIME" read_file_to)"
+(
+    eval "$(extract_fn "$RUNTIME" mainui_check_crash_loop)"
+    sysdir=$TMP/sys MAINUI_HANDOFF_DIR=$TMP/tmp MAINUI_CRASH_COUNT=$TMP/tmp/mainui_quick_exits
+    MAINUI_START_STAMP=$TMP/tmp/mainui_started MAINUI_CRASH_LIMIT=3 MAINUI_QUICK_CS=300
+    DEVICE_ID=354 mainui_mode=clean
+    mkdir -p "$sysdir/mainui-test/stock" "$MAINUI_HANDOFF_DIR"
+    printf '#!/bin/sh\n' > "$sysdir/mainui-test/stock/MainUI-354-clean"
+    chmod +x "$sysdir/mainui-test/stock/MainUI-354-clean"
+    log() { :; }; sync() { :; }; sleep() { :; }; infoPanel() { :; }
+    echo 08 > "$MAINUI_CRASH_COUNT"
+    (mainui_check_crash_loop 10; echo goes on) 2> /dev/null > "$TMP/mc_out"
+)
+check "MainUI quick exits 08: counted as 9, the stock MainUI" sh -c '[ "$(cat "$1")" = "goes on" ] && [ -e "$2" ]' _ \
+    "$TMP/mc_out" "$TMP/sys/mainui-test/DISABLED"
+(
+    eval "$(extract_fn "$RUNTIME" kids_mode_check_crash_loop)"
+    kids_mode_armed() { return 0; }
+    kids_mode_cleanup_if_disarmed() { :; }
+    log() { :; }; sync() { :; }; infoPanel() { :; }
+    KIDS_CRASH_COUNT=$TMP/kids_quick_exits KIDS_CRASH_LIMIT=20 KIDS_QUICK_CS=300 KIDS_MODE_FLAG=$TMP/kidmode
+    echo 010 > "$KIDS_CRASH_COUNT"
+    (kids_mode_check_crash_loop 10; echo goes on) 2> /dev/null > "$TMP/kids_out"
+    echo "$(cat "$TMP/kids_out") $(cat "$KIDS_CRASH_COUNT")" > "$TMP/kids_res"
+)
+check "Kids Mode quick exits 010: 11, not 9" test "$(cat "$TMP/kids_res")" = "goes on 11"
+(
+    eval "$(extract_fn "$RUNTIME" boot_trace_start)"
+    boot_trace() { :; }
+    mkdir -p "$TMP/logs"
+    echo 09 > "$TMP/logs/boot_count"
+    (boot_trace_start "$TMP/logs"; echo goes on) 2> /dev/null > "$TMP/bt_out"
+)
+check "boot count 09: the next is 10" test "$(cat "$TMP/bt_out") $(cat "$TMP/logs/boot_count")" = "goes on 10"
+(
+    eval "$(extract_fn "$RUNTIME" low_battery_shutdown_due | sed "s#/tmp/percBat#$TMP/percBat#g")"
+    DEVICE_ID=354 MODEL_MM=283 HAS_AXP=0
+    mkdir -p "$TMP/bat/config/battery"
+    sysdir=$TMP/bat
+    echo 9 > "$TMP/percBat"
+    echo 08 > "$TMP/bat/config/battery/exitAt"
+    (low_battery_shutdown_due && echo due; echo goes on) 2> /dev/null | tr '\n' ' ' > "$TMP/lb_out"
+)
+check "low battery exit at 08, battery 9: still due" test "$(cat "$TMP/lb_out")" = "due goes on "
+(
+    eval "$(extract_fn "$RUNTIME" restore_display_colours)"
+    MI_DISP_NODE=$TMP/mi_disp0
+    : > "$MI_DISP_NODE"
+    DEVICE_ID=285 MODEL_MM=283
+    log() { :; }
+    sysjson_get() { case "$1" in lumination) echo 08 ;; hue) echo 09 ;; saturation) echo 010 ;; contrast) echo 0 ;; esac; }
+    (restore_display_colours; echo goes on) 2> /dev/null > "$TMP/csc_out"
+)
+check "display colours 08, 09, 010: as 8, 9, 10" test "$(cat "$TMP/mi_disp0") $(cat "$TMP/csc_out")" = "csc 0 3 30 45 43 50 0 0 goes on"
 end
 
 begin mainui_crash_loop_stock_crashing_too
