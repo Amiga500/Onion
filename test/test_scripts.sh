@@ -6422,6 +6422,24 @@ check "low battery exit at 08, battery 9: still due" test "$(cat "$TMP/lb_out")"
 check "display colours 08, 09, 010: as 8, 9, 10" test "$(cat "$TMP/mi_disp0") $(cat "$TMP/csc_out")" = "csc 0 3 30 45 43 50 0 0 goes on"
 end
 
+begin guest_mode_load_time_with_a_leading_zero
+# Guest Mode's loadTime.sh, as runtime.sh's update_time: a leading 0 in
+# addHours or currentTime.txt was octal in $(( )), 08 a syntax error that
+# ended the script before the time was set.
+GUEST_LOAD="$ROOT/static/packages/App/Guest Mode/App/Guest_Mode/loadTime.sh"
+gl_run() { # currentTime.txt, addHours -> the time set
+    rm -rf "$TMP/gl"; mkdir -p "$TMP/gl/Saves/CurrentProfile/saves" "$TMP/gl/.tmp_update/config/startup"
+    printf '%b' "$1" > "$TMP/gl/Saves/CurrentProfile/saves/currentTime.txt"
+    printf '%b' "$2" > "$TMP/gl/.tmp_update/config/startup/addHours"
+    { echo 'date() { echo "$*"; }'; sed "s#/mnt/SDCARD#$TMP/gl#g" "$GUEST_LOAD"; } | sh 2> /dev/null
+}
+check "valid: time + hours" test "$(gl_run '1000\n' '2\n')" = "+%s -s @8200"
+check "addHours 08: 8 hours" test "$(gl_run '1000\n' '08\n')" = "+%s -s @29800"
+check "addHours -08" test "$(gl_run '100000\n' '-08\n')" = "+%s -s @71200"
+check "currentTime.txt 0900: 900" test "$(gl_run '0900\n' '0\n')" = "+%s -s @900"
+unset -f gl_run
+end
+
 begin mainui_crash_loop_stock_crashing_too
 mainui_env
 : > "$sysdir/mainui-test/DISABLED"
