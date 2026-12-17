@@ -17,7 +17,9 @@
  *  - clipselection (Open MainUI 1.2.1 rc5): Clipped only for true, Clipped
  *    writes true, Default and Restore remove the key; the page has room;
  *  - valign (Open MainUI 1.2.1 rc5): "top" and "bottom", anything else
- *    Center; Center and Restore remove the key.
+ *    Center; Center and Restore remove the key;
+ *  - enabled (Open MainUI 1.2.1 rc6): Off only for false, Off writes false,
+ *    On and Restore remove the key, the other keys kept; first on the page.
  *
  * Build and run: make -f Makefile.unit test_tweaks_preview_look
  */
@@ -460,7 +462,7 @@ TEST(cover_look_page_has_room_for_every_row)
         rows++;
     for (char *p = start; (p = strstr(p, "list_addItemWithInfoNote(&_menu_cover_look")) != NULL; p++)
         rows++;
-    ASSERT_TRUE(rows >= 10);
+    ASSERT_TRUE(rows >= 11);
     ASSERT_TRUE(rows <= capacity);
     ASSERT_NOT_NULL(strstr(start, "coverlook_add(PREVIEWLOOK_CLIP, \"Selection background\""));
     // right below Preview width
@@ -470,6 +472,62 @@ TEST(cover_look_page_has_room_for_every_row)
     ASSERT_NOT_NULL(valign);
     ASSERT_TRUE(strstr(width + 1, "coverlook_add(") == valign);
     ASSERT_TRUE(strstr(width + 1, "list_addItemWithInfoNote(") > valign);
+    // Preview pane first
+    char *first = strstr(cap, "list_addItemWithInfoNote(&_menu_cover_look");
+    ASSERT_NOT_NULL(first);
+    ASSERT_TRUE(first < strstr(cap, "coverlook_add("));
+    ASSERT_NOT_NULL(strstr(first, ".label = \"Preview pane\""));
+    ASSERT_TRUE(strstr(first, ".label = \"Preview pane\"") < strstr(cap, "coverlook_add("));
+}
+
+TEST(preview_pane_read_written_and_restored)
+{
+    int v[PREVIEWLOOK_COUNT], saved[PREVIEWLOOK_COUNT];
+    reset_dir();
+    previewlook_load(v);
+    ASSERT_EQ(v[PREVIEWLOOK_ENABLED], 1); // no file: On
+    const char *on[] = {"{\"enabled\":true}", "{\"enabled\":0}", "{\"enabled\":\"false\"}", "{}"};
+    for (int i = 0; i < 4; i++) {
+        put(on[i]);
+        previewlook_load(v);
+        ASSERT_EQ(v[PREVIEWLOOK_ENABLED], 1);
+    }
+    put("{\"enabled\":false}");
+    previewlook_load(v);
+    ASSERT_EQ(v[PREVIEWLOOK_ENABLED], 0);
+
+    // Off writes false and keeps every other key
+    put("{\"style\":\"rounded\",\"width\":300,\"valign\":\"top\",\"clipselection\":true,"
+        "\"selectedontop\":true,\"future\":1}");
+    previewlook_load(saved);
+    memcpy(v, saved, sizeof(v));
+    v[PREVIEWLOOK_ENABLED] = 0;
+    ASSERT_EQ(previewlook_save(v, saved), PREVIEWLOOK_SAVED);
+    cJSON *root = get_json();
+    ASSERT_TRUE(cJSON_IsFalse(cJSON_GetObjectItem(root, "enabled")));
+    ASSERT_STREQ(cJSON_GetObjectItem(root, "style")->valuestring, "rounded");
+    ASSERT_EQ(cJSON_GetObjectItem(root, "width")->valueint, 300);
+    ASSERT_STREQ(cJSON_GetObjectItem(root, "valign")->valuestring, "top");
+    ASSERT_TRUE(cJSON_IsTrue(cJSON_GetObjectItem(root, "clipselection")));
+    ASSERT_TRUE(cJSON_IsTrue(cJSON_GetObjectItem(root, "selectedontop")));
+    ASSERT_NOT_NULL(cJSON_GetObjectItem(root, "future"));
+    cJSON_Delete(root);
+
+    // On removes the key
+    memcpy(saved, v, sizeof(v));
+    v[PREVIEWLOOK_ENABLED] = 1;
+    ASSERT_EQ(previewlook_save(v, saved), PREVIEWLOOK_SAVED);
+    root = get_json();
+    ASSERT_NULL(cJSON_GetObjectItem(root, "enabled"));
+    ASSERT_EQ(cJSON_GetObjectItem(root, "width")->valueint, 300);
+    cJSON_Delete(root);
+
+    put("{\"enabled\":false,\"future\":1}");
+    ASSERT_EQ(previewlook_restore(), PREVIEWLOOK_SAVED);
+    root = get_json();
+    ASSERT_NULL(cJSON_GetObjectItem(root, "enabled"));
+    ASSERT_NOT_NULL(cJSON_GetObjectItem(root, "future"));
+    cJSON_Delete(root);
 }
 
 TEST(vertical_alignment_read_written_and_restored)
@@ -553,6 +611,7 @@ int main(void)
     RUN_TEST(selection_background_read_written_and_restored);
     RUN_TEST(cover_look_page_has_room_for_every_row);
     RUN_TEST(vertical_alignment_read_written_and_restored);
+    RUN_TEST(preview_pane_read_written_and_restored);
 
     (void)!system("rm -rf " TEST_DIR);
     TEST_REPORT();

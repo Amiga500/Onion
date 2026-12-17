@@ -131,6 +131,7 @@ static const SearchRow search_rows[] = {
     {"Game Info text: size", "Game lists > Game Info text", {SEARCH_PAGE_GAME_LISTS, SEARCH_PAGE_GAME_INFO_TEXT}, SEARCH_NEEDS_NOTHING},
     {"Screenshot as missing cover", "Game lists > Previews", {SEARCH_PAGE_GAME_LISTS, SEARCH_PAGE_GL_PREVIEWS}, SEARCH_NEEDS_NOTHING},
     {"Cover look...", "Game lists > Previews", {SEARCH_PAGE_GAME_LISTS, SEARCH_PAGE_GL_PREVIEWS}, SEARCH_NEEDS_NOTHING},
+    {"Preview pane", "Game lists > Previews > Cover look", {SEARCH_PAGE_GAME_LISTS, SEARCH_PAGE_GL_PREVIEWS, SEARCH_PAGE_COVER_LOOK}, SEARCH_NEEDS_NOTHING},
     {"Preview style", "Game lists > Previews > Cover look", {SEARCH_PAGE_GAME_LISTS, SEARCH_PAGE_GL_PREVIEWS, SEARCH_PAGE_COVER_LOOK}, SEARCH_NEEDS_NOTHING},
     {"Preview width", "Game lists > Previews > Cover look", {SEARCH_PAGE_GAME_LISTS, SEARCH_PAGE_GL_PREVIEWS, SEARCH_PAGE_COVER_LOOK}, SEARCH_NEEDS_NOTHING},
     {"Vertical alignment", "Game lists > Previews > Cover look", {SEARCH_PAGE_GAME_LISTS, SEARCH_PAGE_GL_PREVIEWS, SEARCH_PAGE_COVER_LOOK}, SEARCH_NEEDS_NOTHING},

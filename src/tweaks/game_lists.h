@@ -626,7 +626,18 @@ void menu_coverLook(void *_)
     (void)_;
     coverlook_reload();
     if (!_menu_cover_look._created) {
-        _menu_cover_look = list_createWithTitle(10, LIST_SMALL, "Cover look");
+        _menu_cover_look = list_createWithTitle(11, LIST_SMALL, "Cover look");
+        list_addItemWithInfoNote(&_menu_cover_look,
+                                 (ListItem){.label = "Preview pane",
+                                            .item_type = TOGGLE,
+                                            .action_id = PREVIEWLOOK_ENABLED,
+                                            .value = coverlook_values[PREVIEWLOOK_ENABLED],
+                                            .action = coverlook_action_toggle},
+                                 "Off: no covers or videos beside the\n"
+                                 "game lists, the names get the whole\n"
+                                 "width. Game Info still shows them.\n"
+                                 "The rows below are kept for when it\n"
+                                 "is on again. Open MainUI 1.2.1.");
         coverlook_add(PREVIEWLOOK_STYLE, "Preview style",
                       "Classic: covers as always. Rounded:\n"
                       "rounded corners and a see-through\n"
@@ -673,12 +684,11 @@ void menu_coverLook(void *_)
         list_addItemWithInfoNote(&_menu_cover_look,
                                  (ListItem){.label = "Restore defaults",
                                             .action = coverlook_action_restore},
-                                 "Classic style, default width, 8 px\n"
-                                 "corners, 6 px padding, black at 25%,\n"
-                                 "selected row beside the cover,\n"
-                                 "the theme's selection background,\n"
-                                 "covers centred.\n"
-                                 "Other settings in preview.json stay.");
+                                 "Pane on, Classic, default width,\n"
+                                 "8 px corners, 6 px padding, black\n"
+                                 "at 25%, row beside the cover, the\n"
+                                 "theme's selection, centred. Other\n"
+                                 "settings in preview.json stay.");
         coverlook_update_enabled();
     }
     menu_stack[++menu_level] = &_menu_cover_look;
