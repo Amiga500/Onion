@@ -27,6 +27,25 @@ log "-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-* Easy Netplay Pokemon Client -*-*-*
 ##Setup.##
 ##########
 
+# Open MainUI's game lists spell a game /mnt/SDCARD/Emu/<console>/../../Roms/...,
+# and the host sends it so: the same file as /mnt/SDCARD/Roms/... Any other
+# ".." is left for cookie_paths_ok to refuse.
+rom_under_roms() {
+    _rest=${1#/mnt/SDCARD/Emu/}
+    _dir=${_rest%%/*}
+    _game=${_rest#"$_dir/../../Roms/"}
+    case "$_dir" in
+    '' | . | ..) ;;
+    *)
+        if [ "$_rest" != "$1" ] && [ "$_game" != "$_rest" ]; then
+            echo "/mnt/SDCARD/Roms/$_game"
+            return
+        fi
+        ;;
+    esac
+    echo "$1"
+}
+
 # Read the cookie and store the paths and checksums into a var.
 read_cookie() {
     sync
@@ -36,7 +55,7 @@ read_cookie() {
             core="${line##"[core]: "}"
             ;;
         "[rom]: "*)
-            rom="${line##"[rom]: "}"
+            rom=$(rom_under_roms "${line##"[rom]: "}")
             ;;
         "[coresize]: "*)
             corechecksum="${line##"[coresize]: "}"

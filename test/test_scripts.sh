@@ -9425,7 +9425,16 @@ for f in easy-netplay_client.sh easy-netplay_client_pokemon.sh; do
     check "$f: no ROM outside Roms/" test $? -eq 0
     ! cp_ok "$C/none" "/mnt/SDCARD/Roms/NDS/a.nds"
     check "$f: no core named none" test $? -eq 0
-    unset -f cookie_paths_ok cp_ok
+    # #370: the host sends the game as Open MainUI's lists spell it
+    eval "$(extract_fn "$NPD/$f" rom_under_roms)"
+    check "$f: Emu/<console>/../../Roms is the game under Roms" test "$(rom_under_roms "/mnt/SDCARD/Emu/FC/../../Roms/FC/Super Mario Bros (U).nes")" = "/mnt/SDCARD/Roms/FC/Super Mario Bros (U).nes"
+    check "$f: and is accepted" cp_ok "$C/fceumm_libretro.so" "$(rom_under_roms "/mnt/SDCARD/Emu/FC/../../Roms/FC/Super Mario Bros (U).nes")"
+    check "$f: a path under Roms unchanged" test "$(rom_under_roms "/mnt/SDCARD/Roms/SFC/RPG/a.sfc")" = "/mnt/SDCARD/Roms/SFC/RPG/a.sfc"
+    for r in "/mnt/SDCARD/Emu/FC/../../../.tmp_update/runtime.sh" "/mnt/SDCARD/Emu/../../Roms/FC/a.nes" "/mnt/SDCARD/Emu/./../../Roms/FC/a.nes" "/mnt/SDCARD/Emu/FC/../../Roms/../.tmp_update/runtime.sh" "/mnt/SDCARD/Emu/FC/x/../../Roms/FC/a.nes"; do
+        ! cp_ok "$C/fceumm_libretro.so" "$(rom_under_roms "$r")"
+        check "$f: still refused: $r" test $? -eq 0
+    done
+    unset -f cookie_paths_ok cp_ok rom_under_roms
 done
 
 # Host: a console without netplay stops before anything is set up
@@ -9456,6 +9465,7 @@ netplaycore=$TMP/core.so cookie_rom_path=$TMP/rom.sfc cpuspeed=1500
 create_cookie_info
 check "the cookie has the speed" grep -q '^\[cpuspeed\]: 1500$' "$TMP/cookie"
 { echo "[core]: /mnt/SDCARD/RetroArch/.retroarch/cores/snes9x2005_libretro.so"; echo "[rom]: /mnt/SDCARD/Roms/SFC/Mario.sfc"; echo "[cpuspeed]: 1500"; } > "$TMP/cookie.client"
+eval "$(extract_fn "$NPD/easy-netplay_client.sh" rom_under_roms)"
 eval "$(extract_fn "$NPD/easy-netplay_client.sh" read_cookie | sed "s#/mnt/SDCARD/RetroArch/retroarch.cookie.client#$TMP/cookie.client#")"
 url_encode() { echo "$*"; }
 core= rom= cpuspeed= core_config_folder=
@@ -9465,8 +9475,11 @@ check "client: the core's folder" test "$core_config_folder" = "Snes9x 2005"
 sed -i 's#Roms/SFC#Roms/FC#' "$TMP/cookie.client"
 cpuspeed= ; read_cookie
 check "client: no folder, no speed" test -z "$cpuspeed"
+sed -i 's#^\[rom\]: /mnt/SDCARD/Roms/FC/#[rom]: /mnt/SDCARD/Emu/FC/../../Roms/FC/#' "$TMP/cookie.client"
+read_cookie
+check "client: the game read under Roms (#370)" test "$rom" = /mnt/SDCARD/Roms/FC/Mario.sfc
 check "host FTP is read-only" sh -c '! grep -n "ftpd -w" "$1"' _ "$NPD/easy-netplay_server.sh"
-unset -f create_cookie_info read_cookie log xcrc url_encode
+unset -f create_cookie_info read_cookie rom_under_roms log xcrc url_encode
 end
 
 # ---- Pokemon trade (GB/GBC): the client's save is never lost, cookies, TGB Dual ----
