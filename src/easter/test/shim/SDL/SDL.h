@@ -25,6 +25,7 @@ typedef struct { int freq; Uint16 format; Uint8 channels, silence; Uint16 sample
 #define SDL_INIT_AUDIO 0x10u
 #define SDL_INIT_VIDEO 0x20u
 #define SDL_KEYDOWN 2
+#define SDL_KEYUP 3
 #define SDL_QUIT 12
 #define SDL_DISABLE 0
 #define AUDIO_S16SYS 0x8010

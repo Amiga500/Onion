@@ -20,6 +20,7 @@
  * rotation.
  */
 #include "easter.h"
+#include "select_start.h"
 
 #include <SDL/SDL.h>
 #include <SDL/SDL_ttf.h>
@@ -7927,7 +7928,8 @@ static void draw_title(Game *game)
     snprintf(buffer, sizeof buffer, "LEFT/RIGHT  level %d/%d   L1/R1 by 10", game->start_level, LEVEL_COUNT);
     text_centre(font_small, buffer, 336, C_AMBER);
     text_centre(font_small, "D-PAD move   B undo   X restart   START menu", 392, C_CHROME_DIM);
-    text_centre(font_small, music_off ? "SELECT  music on    MENU  quit" : "SELECT  music off    MENU  quit",
+    text_centre(font_small, music_off ? "SELECT  music on    MENU or SELECT+START  quit"
+                                    : "SELECT  music off    MENU or SELECT+START  quit",
                 418, C_CHROME_DIM);
 }
 
@@ -8220,7 +8222,7 @@ int main(int argc, char **argv)
         }
         else if (!strcmp(argv[i], "--help")) {
             puts("easter [--input KEYS] [--frames N] [--snapshot BMP] [--level N] [--mute] [--no-music] [--audio-test] [--benchmark]");
-            puts("  D-PAD move, B undo, X restart the level (twice), A start and continue, MENU quit.");
+            puts("  D-PAD move, B undo, X restart the level (twice), A start and continue, MENU or SELECT+START quit.");
             puts("  --input plays one key per frame: L R U D move, B undo, X restart, A, M quit, '.' waits,");
             puts("  [ ] L1 R1 (on the title, ten levels back or on), S SELECT (music off/on).");
             puts("  --reached FILE keeps the level reached there (with --input, none is kept without it).");
@@ -8379,6 +8381,7 @@ int main(int argc, char **argv)
     int to_draw = 2;          /* frames still to draw */
     int since_draw = 0;
     char audio_shown = 0;
+    SelectStart select_start = {0};
     while (game->running) {
         audio_check_oss_failure();
         if (audio_ready && SDL_GetTicks() - audio_check_at >= 3000) {
@@ -8396,6 +8399,22 @@ int main(int argc, char **argv)
         SDL_Event event;
         while (SDL_PollEvent(&event)) {
             to_draw = 2;
+            if ((event.type == SDL_KEYDOWN || event.type == SDL_KEYUP) &&
+                (event.key.keysym.sym == SDLK_RCTRL || event.key.keysym.sym == SDLK_RETURN)) {
+                /* SELECT and START: SELECT+START leaves, in play, on the
+                 * title or in the menu; SELECT alone, let go, switches the
+                 * music. START alone goes on below. */
+                SelectStartAction act = selectStart_key(&select_start, event.key.keysym.sym == SDLK_RCTRL,
+                                                        event.type == SDL_KEYDOWN);
+                if (act == SS_QUIT) {
+                    game->running = false;
+                    continue;
+                }
+                if (act == SS_MUSIC)
+                    toggle_music();
+                if (event.type == SDL_KEYUP || event.key.keysym.sym == SDLK_RCTRL || select_start.combo)
+                    continue;
+            }
             if (event.type == SDL_QUIT) {
                 game->running = false;
             }
@@ -8419,9 +8438,6 @@ int main(int argc, char **argv)
                     break;
                 case SDLK_RIGHT:
                     choose_level(game, 1);
-                    break;
-                case SDLK_RCTRL:   /* SELECT */
-                    toggle_music();
                     break;
                 case SDLK_e:       /* L1 */
                     choose_level(game, -10);
