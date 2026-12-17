@@ -626,7 +626,7 @@ void menu_coverLook(void *_)
     (void)_;
     coverlook_reload();
     if (!_menu_cover_look._created) {
-        _menu_cover_look = list_createWithTitle(9, LIST_SMALL, "Cover look");
+        _menu_cover_look = list_createWithTitle(10, LIST_SMALL, "Cover look");
         coverlook_add(PREVIEWLOOK_STYLE, "Preview style",
                       "Classic: covers as always. Rounded:\n"
                       "rounded corners and a see-through\n"
@@ -636,6 +636,11 @@ void menu_coverLook(void *_)
                       "in Classic style: wider covers or\n"
                       "more room for names. Default: as\n"
                       "the theme lays it out.");
+        coverlook_add(PREVIEWLOOK_VALIGN, "Vertical alignment",
+                      "Where the cover or video sits in\n"
+                      "its pane: top, center or bottom.\n"
+                      "Open MainUI 1.2.1 or later.\n"
+                      "Default: Center.");
         list_addItemWithInfoNote(&_menu_cover_look,
                                  (ListItem){.label = "Selected row on top",
                                             .item_type = TOGGLE,
@@ -671,7 +676,8 @@ void menu_coverLook(void *_)
                                  "Classic style, default width, 8 px\n"
                                  "corners, 6 px padding, black at 25%,\n"
                                  "selected row beside the cover,\n"
-                                 "the theme's selection background.\n"
+                                 "the theme's selection background,\n"
+                                 "covers centred.\n"
                                  "Other settings in preview.json stay.");
         coverlook_update_enabled();
     }

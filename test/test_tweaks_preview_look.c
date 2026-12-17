@@ -15,7 +15,9 @@
  *  - selectedontop (Open MainUI 1.2.1): On only for true, On writes true,
  *    Off and Restore remove the key, independent of style and width;
  *  - clipselection (Open MainUI 1.2.1 rc5): Clipped only for true, Clipped
- *    writes true, Default and Restore remove the key; the page has room.
+ *    writes true, Default and Restore remove the key; the page has room;
+ *  - valign (Open MainUI 1.2.1 rc5): "top" and "bottom", anything else
+ *    Center; Center and Restore remove the key.
  *
  * Build and run: make -f Makefile.unit test_tweaks_preview_look
  */
@@ -458,9 +460,78 @@ TEST(cover_look_page_has_room_for_every_row)
         rows++;
     for (char *p = start; (p = strstr(p, "list_addItemWithInfoNote(&_menu_cover_look")) != NULL; p++)
         rows++;
-    ASSERT_TRUE(rows >= 9);
+    ASSERT_TRUE(rows >= 10);
     ASSERT_TRUE(rows <= capacity);
     ASSERT_NOT_NULL(strstr(start, "coverlook_add(PREVIEWLOOK_CLIP, \"Selection background\""));
+    // right below Preview width
+    char *width = strstr(start, "coverlook_add(PREVIEWLOOK_WIDTH");
+    char *valign = strstr(start, "coverlook_add(PREVIEWLOOK_VALIGN, \"Vertical alignment\"");
+    ASSERT_NOT_NULL(width);
+    ASSERT_NOT_NULL(valign);
+    ASSERT_TRUE(strstr(width + 1, "coverlook_add(") == valign);
+    ASSERT_TRUE(strstr(width + 1, "list_addItemWithInfoNote(") > valign);
+}
+
+TEST(vertical_alignment_read_written_and_restored)
+{
+    int v[PREVIEWLOOK_COUNT], saved[PREVIEWLOOK_COUNT];
+    reset_dir();
+    previewlook_load(v);
+    ASSERT_EQ(v[PREVIEWLOOK_VALIGN], PREVIEWLOOK_VALIGN_CENTER);
+    const char *in[] = {"{\"valign\":\"top\"}", "{\"valign\":\"bottom\"}", "{\"valign\":\"center\"}",
+                        "{\"valign\":\"Top\"}", "{\"valign\":1}"};
+    const int want[] = {PREVIEWLOOK_VALIGN_TOP, PREVIEWLOOK_VALIGN_BOTTOM, PREVIEWLOOK_VALIGN_CENTER,
+                        PREVIEWLOOK_VALIGN_CENTER, PREVIEWLOOK_VALIGN_CENTER};
+    for (int i = 0; i < 5; i++) {
+        put(in[i]);
+        previewlook_load(v);
+        ASSERT_EQ(v[PREVIEWLOOK_VALIGN], want[i]);
+    }
+    int choices[PREVIEWLOOK_CHOICES_MAX];
+    ASSERT_EQ(previewlook_choices(PREVIEWLOOK_VALIGN, PREVIEWLOOK_VALIGN_CENTER, choices), 3);
+    char label[32];
+    previewlook_label(PREVIEWLOOK_VALIGN, choices[0], label, sizeof(label));
+    ASSERT_STREQ(label, "Top");
+    previewlook_label(PREVIEWLOOK_VALIGN, choices[1], label, sizeof(label));
+    ASSERT_STREQ(label, "Center");
+    previewlook_label(PREVIEWLOOK_VALIGN, choices[2], label, sizeof(label));
+    ASSERT_STREQ(label, "Bottom");
+
+    // Top writes "top", keeps the others; a style change leaves it
+    put("{\"width\":300,\"future\":1}");
+    previewlook_load(saved);
+    memcpy(v, saved, sizeof(v));
+    v[PREVIEWLOOK_VALIGN] = PREVIEWLOOK_VALIGN_TOP;
+    ASSERT_EQ(previewlook_save(v, saved), PREVIEWLOOK_SAVED);
+    memcpy(saved, v, sizeof(v));
+    v[PREVIEWLOOK_STYLE] = PREVIEWLOOK_ROUNDED;
+    ASSERT_EQ(previewlook_save(v, saved), PREVIEWLOOK_SAVED);
+    cJSON *root = get_json();
+    ASSERT_STREQ(cJSON_GetObjectItem(root, "valign")->valuestring, "top");
+    ASSERT_EQ(cJSON_GetObjectItem(root, "width")->valueint, 300);
+    cJSON_Delete(root);
+
+    memcpy(saved, v, sizeof(v));
+    v[PREVIEWLOOK_VALIGN] = PREVIEWLOOK_VALIGN_BOTTOM;
+    ASSERT_EQ(previewlook_save(v, saved), PREVIEWLOOK_SAVED);
+    root = get_json();
+    ASSERT_STREQ(cJSON_GetObjectItem(root, "valign")->valuestring, "bottom");
+    cJSON_Delete(root);
+
+    // Center removes the key
+    memcpy(saved, v, sizeof(v));
+    v[PREVIEWLOOK_VALIGN] = PREVIEWLOOK_VALIGN_CENTER;
+    ASSERT_EQ(previewlook_save(v, saved), PREVIEWLOOK_SAVED);
+    root = get_json();
+    ASSERT_NULL(cJSON_GetObjectItem(root, "valign"));
+    ASSERT_NOT_NULL(cJSON_GetObjectItem(root, "future"));
+    cJSON_Delete(root);
+
+    put("{\"valign\":\"bottom\",\"future\":1}");
+    ASSERT_EQ(previewlook_restore(), PREVIEWLOOK_SAVED);
+    root = get_json();
+    ASSERT_NULL(cJSON_GetObjectItem(root, "valign"));
+    cJSON_Delete(root);
 }
 
 int main(void)
@@ -481,6 +552,7 @@ int main(void)
     RUN_TEST(selected_on_top_read_written_and_restored);
     RUN_TEST(selection_background_read_written_and_restored);
     RUN_TEST(cover_look_page_has_room_for_every_row);
+    RUN_TEST(vertical_alignment_read_written_and_restored);
 
     (void)!system("rm -rf " TEST_DIR);
     TEST_REPORT();
