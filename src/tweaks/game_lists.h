@@ -519,15 +519,22 @@ static bool coverlook_rounded_only(int option)
            option == PREVIEWLOOK_COLOUR || option == PREVIEWLOOK_OPACITY;
 }
 
+static void coverlook_action_toggle(void *pt);
+
+// Preview pane Off greys out every other row but Restore defaults: they
+// change nothing without the pane, and keep their values (Rob).
 static void coverlook_update_enabled(void)
 {
     if (!_menu_cover_look._created)
         return;
     bool classic = coverlook_values[PREVIEWLOOK_STYLE] != PREVIEWLOOK_ROUNDED;
+    bool pane_off = !coverlook_values[PREVIEWLOOK_ENABLED];
     for (int i = 0; i < _menu_cover_look.item_count; i++) {
         ListItem *item = &_menu_cover_look.items[i];
-        if (item->action == coverlook_action && coverlook_rounded_only(item->action_id))
-            item->disabled = classic;
+        if (item->action == coverlook_action)
+            item->disabled = pane_off || (classic && coverlook_rounded_only(item->action_id));
+        else if (item->action == coverlook_action_toggle && item->action_id != PREVIEWLOOK_ENABLED)
+            item->disabled = pane_off;
     }
     // the cursor off a row just greyed out (a save that failed put the
     // page back to Classic with the cursor on Corner radius)
@@ -571,6 +578,8 @@ static void coverlook_action_toggle(void *pt)
 {
     ListItem *item = (ListItem *)pt;
     coverlook_values[item->action_id] = item->value ? 1 : 0;
+    if (item->action_id == PREVIEWLOOK_ENABLED)
+        coverlook_update_enabled();
 }
 
 static void coverlook_show_error(int result)
@@ -636,7 +645,7 @@ void menu_coverLook(void *_)
                                  "Off: no covers or videos beside the\n"
                                  "game lists, the names get the whole\n"
                                  "width. Game Info still shows them.\n"
-                                 "The rows below are kept for when it\n"
+                                 "Greyed out below, kept for when it\n"
                                  "is on again. Open MainUI 1.2.1.");
         coverlook_add(PREVIEWLOOK_STYLE, "Preview style",
                       "Classic: covers as always. Rounded:\n"
