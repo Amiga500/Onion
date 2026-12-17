@@ -9589,7 +9589,28 @@ printf 'gambatte' > "$S/Gambatte/Blue.srm"; printf 'tgb dual 40 hours' > "$S/TGB
 check "client: Gambatte save used for the session" test -f "$TMP/during"
 check "client: the TGB Dual save is back" test "$(cat "$S/TGB Dual/Blue.srm")" = "tgb dual 40 hours"
 check "client: no dated copy left" test ! -e "$S/TGB Dual/Blue.srm_20261120"
-unset -f backup_and_send_save cleanup pk_stubs
+unset -f backup_and_send_save cleanup
+
+# E. host: the client's cookie names the game it downloads; only a game under Roms
+eval "$(extract_fn "$SRV" rom_under_roms)"
+eval "$(extract_fn "$SRV" client_rom_ok)"
+eval "$(extract_fn "$SRV" client_read_cookie | sed "s#/mnt/SDCARD/RetroArch/retroarch.cookie.client#$TMP/pk.cookie#")"
+pk_read() { # rom line -> client_rom, or STOP
+    printf '[core]: /x_libretro.so\n[rom]: %s\n' "$1" > "$TMP/pk.cookie"
+    (
+        pk_stubs
+        url_encode() { echo "$*"; }
+        notify_stop() { echo STOP; exit 0; }
+        client_read_cookie
+        echo "$client_rom"
+    ) 2> /dev/null
+}
+check "host: a game under Roms" test "$(pk_read "/mnt/SDCARD/Roms/GB/Pokemon Red.gb")" = "/mnt/SDCARD/Roms/GB/Pokemon Red.gb"
+check "host: Emu/<console>/../../Roms is the game under Roms" test "$(pk_read "/mnt/SDCARD/Emu/GB/../../Roms/GB/Pokemon Red.gb")" = "/mnt/SDCARD/Roms/GB/Pokemon Red.gb"
+for r in /mnt/SDCARD/.tmp_update/runtime.sh "/mnt/SDCARD/Roms/../.tmp_update/runtime.sh" "/mnt/SDCARD/Roms/GB/.." "/mnt/SDCARD/Emu/GB/../../Roms/../.tmp_update/x" "/mnt/SDCARD/Emu/GB/../../../.tmp_update/x" /mnt/SDCARD/Roms/a.gb; do
+    check "host: refused: $r" test "$(pk_read "$r")" = STOP
+done
+unset -f rom_under_roms client_rom_ok client_read_cookie pk_read pk_stubs
 end
 
 # ---- Pokemon trade (GBA) host: the auto state is put away only after a session ----

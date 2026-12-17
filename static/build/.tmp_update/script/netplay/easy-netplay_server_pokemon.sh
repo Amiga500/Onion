@@ -243,6 +243,38 @@ client_save_rename() {
 	fi
 }
 
+# Open MainUI's game lists spell a game /mnt/SDCARD/Emu/<console>/../../Roms/...,
+# and the client sends it so: the same file as /mnt/SDCARD/Roms/... Any other
+# ".." is left for client_rom_ok to refuse.
+rom_under_roms() {
+	_rest=${1#/mnt/SDCARD/Emu/}
+	_dir=${_rest%%/*}
+	_game=${_rest#"$_dir/../../Roms/"}
+	case "$_dir" in
+	'' | . | ..) ;;
+	*)
+		if [ "$_rest" != "$1" ] && [ "$_game" != "$_rest" ]; then
+			echo "/mnt/SDCARD/Roms/$_game"
+			return
+		fi
+		;;
+	esac
+	echo "$1"
+}
+
+# The cookie comes from whatever joined the hotspot, and its ROM is
+# downloaded to the same path on this card: accept only a game under Roms.
+client_rom_ok() {
+	case "$client_rom" in
+	/mnt/SDCARD/Roms/?*/?*) ;;
+	*) return 1 ;;
+	esac
+	case "/$client_rom/" in
+	*/../*) return 1 ;;
+	esac
+	return 0
+}
+
 # Read the cookie and store the paths and checksums into a var.
 client_read_cookie() {
 	sync
@@ -253,7 +285,7 @@ client_read_cookie() {
 			core="${line##"[core]: "}"
 			;;
 		"[rom]: "*)
-			client_rom="${line##"[rom]: "}"
+			client_rom=$(rom_under_roms "${line##"[rom]: "}")
 			;;
 		"[coresize]: "*)
 			corechecksum="${line##"[coresize]: "}"
@@ -280,6 +312,11 @@ client_read_cookie() {
 
 	if [ -z "$client_rom" ]; then
 		build_infoPanel_and_log "Sync Failed" "The client's cookie names no game."
+		sleep 2
+		notify_stop
+	fi
+	if ! client_rom_ok; then
+		build_infoPanel_and_log "Sync Failed" "The client sent a path that is\nnot a game."
 		sleep 2
 		notify_stop
 	fi
