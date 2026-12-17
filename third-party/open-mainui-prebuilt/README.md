@@ -1,7 +1,7 @@
 # Open MainUI, prebuilt
 
-`MainUI` here is robcodedev's binary of **Open MainUI 1.2.1 rc4**
-(15/12/2026, md5 51594bc5..., sha256 be53f56d...), given without its
+`MainUI` here is robcodedev's binary of **Open MainUI 1.2.1 rc6**
+(17/12/2026, md5 129f94aa..., sha256 6abcc7e8...), given without its
 source (robcodedev: "fine to send to internal testers"). 1.2.0 was the v1.2.0 release on GitHub
 (robcodedev/onionos-mainui-opensource, commit 5c40a049, sha256
 1df01754...; the same binary as rc14). The source in
@@ -135,5 +135,16 @@ Same libraries and glibc 2.28 as rc2.
 lose the "A: close", "B: close", "CLOSE" and "Connecting..." texts, and
 gain a "folder-count-prepares" timing counter and a longer text cache
 key. Same libraries and glibc 2.28 as rc3.
+
+1.2.1 rc6 (17/12/2026, md5 129f94aa...), from robcodedev's notes (rc5,
+md5 2cb1f26f..., was tried only on the Mini Plus):
+
+- Full-width selection bars are no longer cut with a fixed-width preview.
+- preview.json "enabled": false hides the preview pane (Tweaks > Cover
+  look > Preview pane).
+- preview.json "clipselection": true stops the selection bar at the
+  preview pane (Selection background).
+- preview.json "valign": "top" or "bottom" places covers and inline videos
+  (Vertical alignment).
 
 Remove this folder to build Open MainUI from source again.
