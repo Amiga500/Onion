@@ -16,6 +16,9 @@
 //  - "selectedontop" (Open MainUI 1.2.1): true draws the selected row over
 //    the cover or video, across the whole screen; anything else is Off.
 //    On writes true, Off removes the key.
+//  - "clipselection" (Open MainUI 1.2.1 rc5): true stops the selection's
+//    background at the preview; anything else is the theme's own (Default).
+//    Clipped writes true, Default removes the key.
 // A value not on Tweaks' steps (a radius of 5 written by hand) is shown as it
 // is and kept until it is changed. Changes are kept here and written once,
 // when the page is left, with only the keys changed: every other key stays.
@@ -40,7 +43,8 @@
 #define PREVIEWLOOK_COLOUR 4
 #define PREVIEWLOOK_OPACITY 5
 #define PREVIEWLOOK_ONTOP 6 // 0 or 1: a toggle, not a list of choices
-#define PREVIEWLOOK_COUNT 7
+#define PREVIEWLOOK_CLIP 7  // 0 Default, 1 Clipped
+#define PREVIEWLOOK_COUNT 8
 
 #define PREVIEWLOOK_CLASSIC 0
 #define PREVIEWLOOK_ROUNDED 1
@@ -119,6 +123,7 @@ static void previewlook_read(const cJSON *root, int values[PREVIEWLOOK_COUNT])
     }
     values[PREVIEWLOOK_COLOUR] = previewlook_colour_of(root);
     values[PREVIEWLOOK_ONTOP] = cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(root, "selectedontop")) ? 1 : 0;
+    values[PREVIEWLOOK_CLIP] = cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(root, "clipselection")) ? 1 : 0;
 }
 
 // The file as an object: an empty one when there is no file, NULL when it
@@ -160,6 +165,11 @@ static void previewlook_load(int values[PREVIEWLOOK_COUNT])
 static int previewlook_choices(int option, int value, int *out)
 {
     int count = 0;
+    if (option == PREVIEWLOOK_CLIP) {
+        out[count++] = 0;
+        out[count++] = 1;
+        return count;
+    }
     if (option == PREVIEWLOOK_STYLE) {
         out[count++] = PREVIEWLOOK_CLASSIC;
         out[count++] = PREVIEWLOOK_ROUNDED;
@@ -199,6 +209,9 @@ static void previewlook_label(int option, int value, char *out, size_t size)
     switch (option) {
     case PREVIEWLOOK_STYLE:
         snprintf(out, size, "%s", value == PREVIEWLOOK_ROUNDED ? "Rounded" : "Classic");
+        return;
+    case PREVIEWLOOK_CLIP:
+        snprintf(out, size, "%s", value ? "Clipped" : "Default");
         return;
     case PREVIEWLOOK_COLOUR:
         for (int i = 0; i < PREVIEWLOOK_COLOUR_COUNT; i++)
@@ -292,6 +305,12 @@ static int previewlook_save(const int values[PREVIEWLOOK_COUNT], const int saved
             else
                 cJSON_DeleteItemFromObjectCaseSensitive(root, "selectedontop");
         }
+        else if (i == PREVIEWLOOK_CLIP) {
+            if (values[i])
+                ok = previewlook_set(root, "clipselection", cJSON_CreateTrue());
+            else
+                cJSON_DeleteItemFromObjectCaseSensitive(root, "clipselection");
+        }
         else {
             ok = previewlook_set(root, previewlook_numbers[i].key, cJSON_CreateNumber(values[i]));
         }
@@ -303,10 +322,10 @@ static int previewlook_save(const int values[PREVIEWLOOK_COUNT], const int saved
 
 // Restore defaults: the keys of this page are removed, so Open MainUI uses
 // its own defaults (classic, the theme's width, 8, 6, black, 25%, selected
-// row beside the cover); every other key stays.
+// row beside the cover, the theme's selection); every other key stays.
 static int previewlook_restore(void)
 {
-    static const char *keys[] = {"style", "width", "radius", "padding", "color", "opacity", "selectedontop"};
+    static const char *keys[] = {"style", "width", "radius", "padding", "color", "opacity", "selectedontop", "clipselection"};
     cJSON *root = previewlook_load_root();
     if (root == NULL)
         return PREVIEWLOOK_DAMAGED;

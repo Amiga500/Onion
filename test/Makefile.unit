@@ -757,7 +757,7 @@ test_tweaks_preview_look: $(BUILD_DIR)/test_tweaks_preview_look
 	@echo ""
 	@$(BUILD_DIR)/test_tweaks_preview_look
 
-$(BUILD_DIR)/test_tweaks_preview_look: test_tweaks_preview_look.c onion_test.h ../src/tweaks/preview_look.h ../src/tweaks/game_lists_core.h
+$(BUILD_DIR)/test_tweaks_preview_look: test_tweaks_preview_look.c onion_test.h ../src/tweaks/preview_look.h ../src/tweaks/game_lists_core.h ../src/tweaks/game_lists.h
 	@mkdir -p $(BUILD_DIR)
 	$(CC) $(CFLAGS) -o $@ test_tweaks_preview_look.c ../include/cjson/cJSON.c $(LDFLAGS) -lm
 

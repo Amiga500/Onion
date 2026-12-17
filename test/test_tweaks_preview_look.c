@@ -13,7 +13,9 @@
  *  - width (Open MainUI 1.2.1): 160 to 480, Default without a valid one,
  *    written as a number, Default and Restore remove the key;
  *  - selectedontop (Open MainUI 1.2.1): On only for true, On writes true,
- *    Off and Restore remove the key, independent of style and width.
+ *    Off and Restore remove the key, independent of style and width;
+ *  - clipselection (Open MainUI 1.2.1 rc5): Clipped only for true, Clipped
+ *    writes true, Default and Restore remove the key; the page has room.
  *
  * Build and run: make -f Makefile.unit test_tweaks_preview_look
  */
@@ -380,6 +382,87 @@ TEST(selected_on_top_read_written_and_restored)
     cJSON_Delete(root);
 }
 
+TEST(selection_background_read_written_and_restored)
+{
+    int v[PREVIEWLOOK_COUNT], saved[PREVIEWLOOK_COUNT];
+    reset_dir();
+    previewlook_load(v);
+    ASSERT_EQ(v[PREVIEWLOOK_CLIP], 0); // no file: Default
+
+    put("{\"clipselection\":\"true\"}");
+    previewlook_load(v);
+    ASSERT_EQ(v[PREVIEWLOOK_CLIP], 0);
+    put("{\"clipselection\":true}");
+    previewlook_load(v);
+    ASSERT_EQ(v[PREVIEWLOOK_CLIP], 1);
+
+    int choices[PREVIEWLOOK_CHOICES_MAX];
+    ASSERT_EQ(previewlook_choices(PREVIEWLOOK_CLIP, 0, choices), 2);
+    char label[32];
+    previewlook_label(PREVIEWLOOK_CLIP, 0, label, sizeof(label));
+    ASSERT_STREQ(label, "Default");
+    previewlook_label(PREVIEWLOOK_CLIP, 1, label, sizeof(label));
+    ASSERT_STREQ(label, "Clipped");
+
+    // Clipped writes true, keeps the others; a width change leaves it
+    put("{\"selectedontop\":true,\"future\":1}");
+    previewlook_load(saved);
+    memcpy(v, saved, sizeof(v));
+    v[PREVIEWLOOK_CLIP] = 1;
+    ASSERT_EQ(previewlook_save(v, saved), PREVIEWLOOK_SAVED);
+    memcpy(saved, v, sizeof(v));
+    v[PREVIEWLOOK_WIDTH] = 320;
+    ASSERT_EQ(previewlook_save(v, saved), PREVIEWLOOK_SAVED);
+    cJSON *root = get_json();
+    ASSERT_TRUE(cJSON_IsTrue(cJSON_GetObjectItem(root, "clipselection")));
+    ASSERT_TRUE(cJSON_IsTrue(cJSON_GetObjectItem(root, "selectedontop")));
+    ASSERT_NOT_NULL(cJSON_GetObjectItem(root, "future"));
+    cJSON_Delete(root);
+
+    // Default removes the key
+    memcpy(saved, v, sizeof(v));
+    v[PREVIEWLOOK_CLIP] = 0;
+    ASSERT_EQ(previewlook_save(v, saved), PREVIEWLOOK_SAVED);
+    root = get_json();
+    ASSERT_NULL(cJSON_GetObjectItem(root, "clipselection"));
+    cJSON_Delete(root);
+
+    // Restore defaults removes it too
+    put("{\"clipselection\":true,\"future\":1}");
+    ASSERT_EQ(previewlook_restore(), PREVIEWLOOK_SAVED);
+    root = get_json();
+    ASSERT_NULL(cJSON_GetObjectItem(root, "clipselection"));
+    ASSERT_NOT_NULL(cJSON_GetObjectItem(root, "future"));
+    cJSON_Delete(root);
+}
+
+// Every row of the page fits in its list (list_addItem drops what does not).
+TEST(cover_look_page_has_room_for_every_row)
+{
+    FILE *f = fopen("../src/tweaks/game_lists.h", "r");
+    ASSERT_NOT_NULL(f);
+    static char buf[1 << 18];
+    size_t n = fread(buf, 1, sizeof buf - 1, f);
+    fclose(f);
+    buf[n] = 0;
+    char *start = strstr(buf, "void menu_coverLook(void *_)");
+    ASSERT_NOT_NULL(start);
+    char *end = strstr(start, "menu_stack[++menu_level]");
+    ASSERT_NOT_NULL(end);
+    *end = 0;
+    char *cap = strstr(start, "list_createWithTitle(");
+    ASSERT_NOT_NULL(cap);
+    int capacity = atoi(cap + strlen("list_createWithTitle("));
+    int rows = 0;
+    for (char *p = start; (p = strstr(p, "coverlook_add(PREVIEWLOOK_")) != NULL; p++)
+        rows++;
+    for (char *p = start; (p = strstr(p, "list_addItemWithInfoNote(&_menu_cover_look")) != NULL; p++)
+        rows++;
+    ASSERT_TRUE(rows >= 9);
+    ASSERT_TRUE(rows <= capacity);
+    ASSERT_NOT_NULL(strstr(start, "coverlook_add(PREVIEWLOOK_CLIP, \"Selection background\""));
+}
+
 int main(void)
 {
     RUN_TEST(missing_file_is_open_mainui_defaults);
@@ -396,6 +479,8 @@ int main(void)
     RUN_TEST(width_choices_default_then_160_to_480);
     RUN_TEST(width_written_as_a_number_default_removes_it);
     RUN_TEST(selected_on_top_read_written_and_restored);
+    RUN_TEST(selection_background_read_written_and_restored);
+    RUN_TEST(cover_look_page_has_room_for_every_row);
 
     (void)!system("rm -rf " TEST_DIR);
     TEST_REPORT();

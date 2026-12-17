@@ -626,7 +626,7 @@ void menu_coverLook(void *_)
     (void)_;
     coverlook_reload();
     if (!_menu_cover_look._created) {
-        _menu_cover_look = list_createWithTitle(8, LIST_SMALL, "Cover look");
+        _menu_cover_look = list_createWithTitle(9, LIST_SMALL, "Cover look");
         coverlook_add(PREVIEWLOOK_STYLE, "Preview style",
                       "Classic: covers as always. Rounded:\n"
                       "rounded corners and a see-through\n"
@@ -647,6 +647,11 @@ void menu_coverLook(void *_)
                                  "whole screen: a long name shows\n"
                                  "without scrolling. Classic and\n"
                                  "Rounded style. Default: Off.");
+        coverlook_add(PREVIEWLOOK_CLIP, "Selection background",
+                      "Default: the theme's selection, the\n"
+                      "preview may cover part of it.\n"
+                      "Clipped: it stops at the preview.\n"
+                      "Open MainUI 1.2.1 or later.");
         coverlook_add(PREVIEWLOOK_RADIUS, "Corner radius",
                       "How round the corners are.\n"
                       "Rounded style only. Default: 8 px.");
@@ -665,7 +670,8 @@ void menu_coverLook(void *_)
                                             .action = coverlook_action_restore},
                                  "Classic style, default width, 8 px\n"
                                  "corners, 6 px padding, black at 25%,\n"
-                                 "selected row beside the cover.\n"
+                                 "selected row beside the cover,\n"
+                                 "the theme's selection background.\n"
                                  "Other settings in preview.json stay.");
         coverlook_update_enabled();
     }

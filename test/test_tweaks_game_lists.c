@@ -2266,6 +2266,15 @@ static void coverlook_put(const char *text)
     fclose(fp);
 }
 
+/* A row of the page by its label: rows are added to it over time */
+static int coverlook_index(const char *label)
+{
+    for (int i = 0; i < _menu_cover_look.item_count; i++)
+        if (strcmp(_menu_cover_look.items[i].label, label) == 0)
+            return i;
+    return -1;
+}
+
 TEST(cover_look_is_on_the_previews_page)
 {
     reset_dir();
@@ -2290,7 +2299,7 @@ TEST(cover_look_written_once_when_the_page_is_left)
     radius->value_formatter(radius, label);
     ASSERT_STREQ(label, "5 px");
 
-    _menu_cover_look.active_pos = 3; // after Style, Width and Selected row on top
+    _menu_cover_look.active_pos = coverlook_index("Corner radius");
     ASSERT_STREQ(list_currentItem(&_menu_cover_look)->label, "Corner radius");
     list_keyRight(&_menu_cover_look, false); // 6
     list_keyRight(&_menu_cover_look, true);  // 8
@@ -2325,7 +2334,7 @@ TEST(cover_look_rounded_rows_greyed_out_with_classic)
     ASSERT_FALSE(gamelists_item(&_menu_cover_look, "Selected row on top")->disabled);
     ASSERT_FALSE(gamelists_item(&_menu_cover_look, "Restore defaults")->disabled);
 
-    _menu_cover_look.active_pos = 0;
+    _menu_cover_look.active_pos = coverlook_index("Preview style");
     ASSERT_STREQ(list_currentItem(&_menu_cover_look)->label, "Preview style");
     list_keyRight(&_menu_cover_look, false); // Rounded
     for (int i = 0; i < 4; i++)
@@ -2343,9 +2352,9 @@ TEST(cover_look_cursor_off_a_row_greyed_out)
     reset_dir();
     coverlook_put("{\"style\": \"classic\"}");
     coverlook_open();
-    _menu_cover_look.active_pos = 0;
+    _menu_cover_look.active_pos = coverlook_index("Preview style");
     list_keyRight(&_menu_cover_look, false); // Rounded
-    _menu_cover_look.active_pos = 3;
+    _menu_cover_look.active_pos = coverlook_index("Corner radius");
     ASSERT_STREQ(list_currentItem(&_menu_cover_look)->label, "Corner radius");
     coverlook_reload(); // what a failed save does: the file's Classic back
     ASSERT_FALSE(list_currentItem(&_menu_cover_look)->disabled);
@@ -2358,13 +2367,14 @@ TEST(cover_look_selected_row_on_top)
     reset_dir();
     coverlook_put("{\"width\": 320, \"future\": 1}");
     coverlook_open();
-    ASSERT_STREQ(_menu_cover_look.items[1].label, "Preview width");
-    ListItem *ontop = &_menu_cover_look.items[2];
+    int at = coverlook_index("Selected row on top");
+    ASSERT_TRUE(at > coverlook_index("Preview width")); // under it
+    ListItem *ontop = &_menu_cover_look.items[at];
     ASSERT_STREQ(ontop->label, "Selected row on top");
     ASSERT_EQ(ontop->item_type, TOGGLE);
     ASSERT_EQ(ontop->value, 0);
 
-    _menu_cover_look.active_pos = 2;
+    _menu_cover_look.active_pos = at;
     list_keyRight(&_menu_cover_look, false); // On
     ASSERT_EQ(ontop->value, 1);
     ASSERT_STREQ(coverlook_file(), "{\"width\": 320, \"future\": 1}"); // not yet
@@ -2377,8 +2387,8 @@ TEST(cover_look_selected_row_on_top)
 
     // opened again: On; Off removes the key
     coverlook_open();
-    ASSERT_EQ(_menu_cover_look.items[2].value, 1);
-    _menu_cover_look.active_pos = 2;
+    ASSERT_EQ(_menu_cover_look.items[at].value, 1);
+    _menu_cover_look.active_pos = at;
     list_keyLeft(&_menu_cover_look, false);
     coverlook_on_menu_exit(true);
     root = cJSON_Parse(coverlook_file());
@@ -2392,14 +2402,15 @@ TEST(cover_look_not_saved_shows_why_and_the_file)
     reset_dir();
     coverlook_put("{ radius: 5");
     coverlook_open();
-    _menu_cover_look.active_pos = 0;
+    int style = coverlook_index("Preview style");
+    _menu_cover_look.active_pos = style;
     list_keyRight(&_menu_cover_look, false); // Rounded
     int shown = test_error_shown;
     coverlook_on_menu_exit(true);
     ASSERT_EQ(test_error_shown, shown + 1);
     ASSERT_STREQ(coverlook_file(), "{ radius: 5");
     char label[STR_MAX];
-    _menu_cover_look.items[0].value_formatter(&_menu_cover_look.items[0], label);
+    _menu_cover_look.items[style].value_formatter(&_menu_cover_look.items[style], label);
     ASSERT_STREQ(label, "Classic"); // what the file says
 }
 
@@ -2425,15 +2436,16 @@ TEST(cover_look_width_under_the_style)
     reset_dir();
     coverlook_put("{\"width\": 315, \"style\": \"rounded\"}");
     coverlook_open();
-    ASSERT_STREQ(_menu_cover_look.items[0].label, "Preview style");
-    ASSERT_STREQ(_menu_cover_look.items[1].label, "Preview width");
-    ListItem *width = &_menu_cover_look.items[1];
+    int at = coverlook_index("Preview width");
+    ASSERT_TRUE(at > 0);
+    ASSERT_STREQ(_menu_cover_look.items[at - 1].label, "Preview style"); // right under it
+    ListItem *width = &_menu_cover_look.items[at];
     char label[STR_MAX];
     width->value_formatter(width, label);
     ASSERT_STREQ(label, "315 px"); // as written, and not written again
     ASSERT_STREQ(coverlook_file(), "{\"width\": 315, \"style\": \"rounded\"}");
 
-    _menu_cover_look.active_pos = 1;
+    _menu_cover_look.active_pos = at;
     list_keyLeft(&_menu_cover_look, false);
     width->value_formatter(width, label);
     ASSERT_STREQ(label, "310 px");
