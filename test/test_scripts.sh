@@ -243,6 +243,40 @@ check "all five toggles still on" toggles_kept
 check "nothing killed" test ! -e "$TMP/killed"
 end
 
+# SSH found off after a reboot with its toggle on (17/12/2026), cause not
+# known: the log says why dropbear was not started, and whether it still
+# runs a second after its start, with its error.
+begin ssh_start_logged_with_its_reason
+eval "$(extract_fn "$NETWORK" ssh_check_started)"
+net_env 0
+dropbear_errfile=$TMP/dropbear.err
+log() { echo "$*" >> "$TMP/log"; }
+sync() { :; }
+pidof() { echo 321; }
+dropbear() { echo "Failed listening on '22': Address in use" >&2; }
+WIFI_STATE_CACHED=1
+check_sshstate
+check "the start logged" grep -q "SSH: Starting dropbear without auth" "$TMP/log"
+check "its death and error logged" grep -q "SSH: dropbear not running 1 s after its start: Failed listening on '22': Address in use" "$TMP/log"
+: > "$TMP/log"
+dropbear() { :; }
+is_running() { [ -e "$TMP/started" ]; }
+dropbear() { touch "$TMP/started"; }
+check_sshstate
+check "running after its start logged" grep -q "SSH: dropbear running (pid 321)" "$TMP/log"
+: > "$TMP/log"
+check_sshstate
+check "already running logged" grep -q "SSH: dropbear already running (pid 321)" "$TMP/log"
+: > "$TMP/log"
+rm -f "$TMP/started"
+WIFI_STATE_CACHED=0
+check_sshstate
+check "not started without Wi-Fi, logged" grep -q "SSH: Wi-Fi is off, dropbear not started" "$TMP/log"
+check "the errors kept in /tmp on the device" grep -q '^dropbear_errfile=/tmp/dropbear.err$' "$NETWORK"
+check "every dropbear start keeps its errors" test "$(grep -c 'dropbear -R.*2> "\$dropbear_errfile"' "$NETWORK")" -eq 3
+unset -f ssh_check_started dropbear pidof sync
+end
+
 # ---- Syncthing ----
 
 SYNCTHING="$ROOT/static/build/.tmp_update/script/network/syncthing.sh"
