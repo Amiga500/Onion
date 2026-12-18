@@ -1,7 +1,7 @@
 # Open MainUI, prebuilt
 
-`MainUI` here is robcodedev's binary of **Open MainUI 1.2.1 rc6**
-(17/12/2026, md5 129f94aa..., sha256 6abcc7e8...), given without its
+`MainUI` here is robcodedev's binary of **Open MainUI 1.2.1 rc7**
+(18/12/2026, md5 7da50b26..., sha256 79be0c6a...), given without its
 source (robcodedev: "fine to send to internal testers"). 1.2.0 was the v1.2.0 release on GitHub
 (robcodedev/onionos-mainui-opensource, commit 5c40a049, sha256
 1df01754...; the same binary as rc14). The source in
@@ -146,5 +146,10 @@ md5 2cb1f26f..., was tried only on the Mini Plus):
   preview pane (Selection background).
 - preview.json "valign": "top" or "bottom" places covers and inline videos
   (Vertical alignment).
+
+1.2.1 rc7 (18/12/2026, md5 7da50b26...), from robcodedev's notes: full
+screen video previews still play with the preview pane off (Tweaks >
+Previews > Preview pane). With the pane off and Video preview size Cover
+there is no video. Same libraries and glibc as rc6.
 
 Remove this folder to build Open MainUI from source again.
