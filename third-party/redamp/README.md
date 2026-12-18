@@ -1,8 +1,8 @@
 # RedAmp source
-Version 1.4.6
+Version 1.4.7
 
 Ambient Radio generates continuous offline sound in ten presets. Open Ambient Radio from Library home. Press A to play a
-preset and X to add it to the queue. Playback uses the normal volume, EQ, pause and
+preset and X to toggle it in Favorites. Use SELECT to add it to the queue. Playback uses the normal volume, EQ, pause and
 screen-off controls. The sleep timer fades ambient audio over its last ten seconds.
 `ambient.c` is a small synthesizer: 20 additive voices (bell, glass, electric piano, piano, pad,
 drone and soft timbres), a per-preset chord progression and scale-walking melody, a 4-line

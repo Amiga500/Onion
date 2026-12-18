@@ -20,7 +20,7 @@ with tempfile.TemporaryDirectory(prefix='redamp-scrobble-ui-') as tmp:
     os.environ['MA_FAST']='1'
     run(root,Keys().wait(2300).exit())
     lines=log.read_text().splitlines();rows=[x.split('\t') for x in lines if not x.startswith('#')]
-    assert lines[:3]==['#AUDIOSCROBBLER/1.1','#TZ/UTC','#CLIENT/RedAmp 1.4.6'],lines
+    assert lines[:3]==['#AUDIOSCROBBLER/1.1','#TZ/UTC','#CLIENT/RedAmp 1.4.7'],lines
     assert len(rows)==1 and rows[0][:4]==['Example Artist','Example Album','Example Song','3'],rows
     assert rows[0][4] in ('40','41') and rows[0][5]=='L',rows
     ini.write_text('destination=1\nscrobble_logging=0\ncur_index=0\nresume_playing=1\nrepeat=0\n')

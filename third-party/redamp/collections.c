@@ -1,5 +1,6 @@
 /* Main-thread saved M3U collections, independent of the live playback queue. */
 #include "collections.h"
+#include "ambient.h"
 #include "utf8_text.h"
 #include "path_identity.h"
 #include <stdio.h>
@@ -43,7 +44,9 @@ int col_read(collection *c,const char *file){
         line[strcspn(line,"\r\n")]=0;
         if(!strncmp(line,"#EXTINF:",8)){char *p=strchr(line,',');snprintf(title,sizeof title,"%.511s",p?p+1:"");continue;}
         if(!line[0]||line[0]=='#')continue;
-        if(line[0]!='/'&&strncmp(line,"http://",7)&&strncmp(line,"https://",8)){ok=0;break;}
+        /* Ambient sources are virtual tracks. Accept only valid preset IDs,
+         * just as the decoder does, so a saved preset can be read back. */
+        if(line[0]!='/'&&strncmp(line,"http://",7)&&strncmp(line,"https://",8)&&ambient_id(line)<0){ok=0;break;}
         if(!col_add(&next,line,title)){ok=0;break;}title[0]=0;
     }
     if(ferror(f))ok=0;

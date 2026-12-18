@@ -1,5 +1,5 @@
 # RedAmp
-Version 1.4.6
+Version 1.4.7
 
 RedAmp is a music player for Miyoo handhelds, designed for RedOnion and compatible OnionOS setups.
 
@@ -106,7 +106,7 @@ Neither operation affects saved collections or music files.
 
 Library > Playlists allows creating, opening, renaming and deleting named collections. Use
 SELECT Options to add tracks to playlists or remove a selected saved track. Deleting a playlist
-requires confirmation. Favorites may contain music and radio stations. Press X on a track to
+requires confirmation. Favorites and saved playlists may contain music, radio stations and Ambient Radio presets. Press X on a track to
 toggle its status; a smooth heart marks favorites. Playlists and Favorites are independent of
 the active queue. Names must be FAT-safe and unique ignoring case. Saved playlists are stored
 in `data/playlists/*.m3u`, Favorites in `data/favorites.m3u`, and the queue in `data/playlist.m3u`.
@@ -263,11 +263,10 @@ Open Ambient Radio from Library home to choose one of ten offline presets:
 - **Tape Echo**: electric piano through a wobbling ping-pong tape delay.
 - **Warm Pads**: lush, slowly changing seventh chords.
 
-The list is alphabetical. Each playback session uses a fresh random seed for timing and
-phrase variation.
+Each playback session uses a fresh random seed for timing and phrase variation.
 
 Presets are level-matched and voiced for the built-in speaker; headphones add low-end depth.
-Press A to play a preset or X to add it to the queue. Ambient Radio generates continuous music
+Press A to play a preset or X to toggle it in Favorites. Use SELECT to add it to the queue. Ambient Radio generates continuous music
 on the device and requires no audio files or network connection.
 
 Volume, EQ, pause/resume and screen-off playback work as usual. The sleep timer fades ambient

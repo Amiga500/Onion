@@ -1,4 +1,4 @@
-# RedAmp v1.4.6: source-only ARM build, following MiniCinema's VM workflow.
+# RedAmp v1.4.7: source-only ARM build, following MiniCinema's VM workflow.
 # No App/ directory is required. Build outputs remain here in src/RedAmp.
 # make / make all: player, game-music wrapper, private FFmpeg audio libraries.
 

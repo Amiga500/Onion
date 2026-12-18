@@ -33,5 +33,20 @@ int main(void){
     FILE *f=fopen(file,"w");assert(f);fputs("\xef\xbb\xbf#EXTM3U\n#EXTINF:-1,Station\nhttps://example.org/radio\n/music/./Album/../Track 1.mp3\n",f);fclose(f);
     assert(col_read(&r,file)&&r.count==2&&!strcmp(r.items[0].title,"Station"));
     assert(col_find(&r,"/music/Track 1.mp3")==1&&col_find(&r,"/music/./Track 1.mp3")==1);
-    col_clear(&c);col_clear(&r);unlink(file);rmdir(dir);puts("PASS collections persistence, names, radio titles, failed write and removal");return 0;
+    /* Ambient presets round-trip in favorites and saved playlists alongside
+     * local files and radio. Invalid virtual IDs must not partially load. */
+    col_clear(&c);col_clear(&r);
+    assert(col_add(&c,"ambient:3","Night Rain"));
+    assert(col_add(&c,"/music/Track 1.mp3","Track one"));
+    assert(col_add(&c,"https://example.org/radio","Radio station"));
+    assert(col_add(&c,"ambient:9","Warm Pads"));
+    assert(col_write(&c,file)&&col_read(&r,file)&&r.count==4);
+    for(int i=0;i<c.count;i++){
+        assert(!strcmp(c.items[i].path,r.items[i].path));
+        assert(!strcmp(c.items[i].title,r.items[i].title));
+    }
+    assert(col_find(&r,"ambient:3")==0);
+    f=fopen(file,"w");assert(f);fputs("#EXTM3U\n/music/valid.mp3\nambient:10\n",f);fclose(f);
+    assert(!col_read(&r,file)&&r.count==4&&col_find(&r,"ambient:3")==0);
+    col_clear(&c);col_clear(&r);unlink(file);rmdir(dir);puts("PASS collections persistence, ambient round-trip, names, radio titles, failed write and removal");return 0;
 }

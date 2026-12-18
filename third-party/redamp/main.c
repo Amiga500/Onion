@@ -2219,10 +2219,9 @@ static void library_action(int k)
             playlist_dirty=1;if(added)play_after_load(lv_sel<added?lv_sel:0,"Ambient Radio",added);
             return;
         }
-        if(k==K_A||k==K_X){
+        if(k==K_A){
             char path[24];snprintf(path,sizeof path,"ambient:%d",ambient_preset_id(lv_sel));
-            if(k==K_A)play_library_track(path,ambient_name(ambient_preset_id(lv_sel)));
-            else if(pl_add_named(path,ambient_name(ambient_preset_id(lv_sel)))){playlist_dirty=1;show_toast("%s","Added to play queue");}
+            play_library_track(path,ambient_name(ambient_preset_id(lv_sel)));
         }
         return;
     }
@@ -2333,8 +2332,13 @@ static void draw_library(void)
     for(int r=0;r<LIB_ROWS&&lv_scroll+r<n;r++){
         int i=lv_scroll+r,y=LIB_TOP+r*LIB_ROW_H;
         if(i==lv_sel)rrect(12,y,right-22,LIB_ROW_H-2,6,C_SEL);
-        const char *label="",*tag="",*rowpath=NULL;char b[128]={0},fallback[400];
-        if(lv==LV_AMBIENT)label=ambient_name(ambient_preset_id(i));
+        const char *label="",*tag="",*rowpath=NULL;char b[128]={0},fallback[400],ambient_path[24];
+        if(lv==LV_AMBIENT){
+            int id=ambient_preset_id(i);
+            label=ambient_name(id);
+            snprintf(ambient_path,sizeof ambient_path,"ambient:%d",id);
+            rowpath=ambient_path;
+        }
         else if(lv==LV_HOME)label=roots[i];
         else if(lv==LV_PLAYLISTS)label=i==collection_count?"+ Create playlist":collection_names[i];
         else if(active_collection()){
@@ -2545,7 +2549,6 @@ static void on_key(int k, int repeat)
         }
         else if(repeat)return;
         else if(k==K_A)library_action(k);
-        else if(k==K_X&&lv==LV_AMBIENT)library_action(k);
         else if(k==K_X&&selected_collection_track())toggle_favorite();
         else if(k==K_B){library_back();}
         else if(k==K_START)toggle_pause();
