@@ -9852,6 +9852,26 @@ check "clear_logs leaves the trace" sh -c '! sed -n "/^clear_logs() {/,/^}/p" "$
 unset -f boot_trace_start boot_trace; unset boot_trace_file main_body
 end
 
+# SSH found off after a reboot (17/12/2026): the reboot cleared the network
+# log of the boot that failed. clear_logs keeps it as update_networking.prev.log.
+begin clear_logs_keeps_the_previous_network_log
+eval "$(extract_fn "$RUNTIME" clear_logs)"
+sysdir=$TMP
+mkdir -p "$TMP/logs"
+echo "SSH: old boot" > "$TMP/logs/update_networking.log"
+echo "old runtime" > "$TMP/logs/runtime.log"
+(clear_logs)
+check "the old network log kept" grep -q "SSH: old boot" "$TMP/logs/update_networking.prev.log"
+check "no network log for the new boot yet" test ! -e "$TMP/logs/update_networking.log"
+check "other logs still cleared" test ! -e "$TMP/logs/runtime.log"
+echo "SSH: newer boot" > "$TMP/logs/update_networking.log"
+(clear_logs)
+check "replaced by the next boot" grep -q "SSH: newer boot" "$TMP/logs/update_networking.prev.log"
+(clear_logs)
+check "a boot without a network log keeps the last one" grep -q "SSH: newer boot" "$TMP/logs/update_networking.prev.log"
+unset -f clear_logs
+end
+
 # Resuming a game from the GameSwitcher rewrote cmd_to_run.sh in place: on
 # a quick switch the shell is still running the old one and could read the
 # new one on from the middle (stability review; v5-alpha ba86c834).

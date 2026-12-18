@@ -417,6 +417,9 @@ clear_logs() {
     cd $sysdir/logs
     # Keep the previous session's timings for comparison
     [ -f ./timing.log ] && mv -f ./timing.log ./timing.prev.log
+    # and its network log: a service missing after a reboot (SSH, 12/2026)
+    # is only noticed after the next one
+    [ -f ./update_networking.log ] && mv -f ./update_networking.log ./update_networking.prev.log
     rm -f \
         ./MainUI.log \
         ./gameSwitcher.log \
