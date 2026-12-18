@@ -327,12 +327,17 @@ static void gamelists_formatter_romscreen_cover(void *pt, char *out_label)
 // one is Off (its first value): the video size without video preview, the
 // Game Info text speed without auto scroll, the long-name style and speed
 // without scrolling. They keep their values.
+static void gamelists_action_preview_pane(void *pt);
+void menu_coverLook(void *);
+
 static void gamelists_update_list(List *list)
 {
-    bool video = true, info = true, names = true;
+    bool video = true, info = true, names = true, pane = true;
     for (int i = 0; i < list->item_count; i++) {
         void (*action)(void *) = list->items[i].action;
-        if (action == gamelists_action_video_preview)
+        if (action == gamelists_action_preview_pane)
+            pane = list->items[i].value != 0;
+        else if (action == gamelists_action_video_preview)
             video = list->items[i].value != 0;
         else if (action == gamelists_action_info_scroll_delay)
             info = list->items[i].value != 0;
@@ -343,6 +348,8 @@ static void gamelists_update_list(List *list)
         ListItem *item = &list->items[i];
         if (item->action == gamelists_action_video_size)
             item->disabled = !video;
+        else if (item->action == menu_coverLook)
+            item->disabled = !pane;
         else if (item->action == gamelists_action_info_scroll_speed)
             item->disabled = !info;
         else if (item->action == gamelists_action_scroll_style || item->action == gamelists_action_scroll_speed)
@@ -519,22 +526,15 @@ static bool coverlook_rounded_only(int option)
            option == PREVIEWLOOK_COLOUR || option == PREVIEWLOOK_OPACITY;
 }
 
-static void coverlook_action_toggle(void *pt);
-
-// Preview pane Off greys out every other row but Restore defaults: they
-// change nothing without the pane, and keep their values (Rob).
 static void coverlook_update_enabled(void)
 {
     if (!_menu_cover_look._created)
         return;
     bool classic = coverlook_values[PREVIEWLOOK_STYLE] != PREVIEWLOOK_ROUNDED;
-    bool pane_off = !coverlook_values[PREVIEWLOOK_ENABLED];
     for (int i = 0; i < _menu_cover_look.item_count; i++) {
         ListItem *item = &_menu_cover_look.items[i];
         if (item->action == coverlook_action)
-            item->disabled = pane_off || (classic && coverlook_rounded_only(item->action_id));
-        else if (item->action == coverlook_action_toggle && item->action_id != PREVIEWLOOK_ENABLED)
-            item->disabled = pane_off;
+            item->disabled = classic && coverlook_rounded_only(item->action_id);
     }
     // the cursor off a row just greyed out (a save that failed put the
     // page back to Classic with the cursor on Corner radius)
@@ -578,8 +578,6 @@ static void coverlook_action_toggle(void *pt)
 {
     ListItem *item = (ListItem *)pt;
     coverlook_values[item->action_id] = item->value ? 1 : 0;
-    if (item->action_id == PREVIEWLOOK_ENABLED)
-        coverlook_update_enabled();
 }
 
 static void coverlook_show_error(int result)
@@ -636,17 +634,6 @@ void menu_coverLook(void *_)
     coverlook_reload();
     if (!_menu_cover_look._created) {
         _menu_cover_look = list_createWithTitle(11, LIST_SMALL, "Cover look");
-        list_addItemWithInfoNote(&_menu_cover_look,
-                                 (ListItem){.label = "Preview pane",
-                                            .item_type = TOGGLE,
-                                            .action_id = PREVIEWLOOK_ENABLED,
-                                            .value = coverlook_values[PREVIEWLOOK_ENABLED],
-                                            .action = coverlook_action_toggle},
-                                 "Off: no covers or videos beside the\n"
-                                 "game lists, the names get the whole\n"
-                                 "width. Game Info still shows them.\n"
-                                 "Greyed out below, kept for when it\n"
-                                 "is on again. Open MainUI 1.2.1.");
         coverlook_add(PREVIEWLOOK_STYLE, "Preview style",
                       "Classic: covers as always. Rounded:\n"
                       "rounded corners and a see-through\n"
@@ -693,9 +680,9 @@ void menu_coverLook(void *_)
         list_addItemWithInfoNote(&_menu_cover_look,
                                  (ListItem){.label = "Restore defaults",
                                             .action = coverlook_action_restore},
-                                 "Pane on, Classic, default width,\n"
-                                 "8 px corners, 6 px padding, black\n"
-                                 "at 25%, row beside the cover, the\n"
+                                 "Classic, default width, 8 px\n"
+                                 "corners, 6 px padding, black at\n"
+                                 "25%, row beside the cover, the\n"
                                  "theme's selection, centred. Other\n"
                                  "settings in preview.json stay.");
         coverlook_update_enabled();
@@ -704,11 +691,42 @@ void menu_coverLook(void *_)
     header_changed = true;
 }
 
+// Preview pane, first row of Previews (Rob): it hides only the pane, so
+// Off greys out only Cover look...; with Video preview size Full screen the
+// video still plays. Written at once, as the other rows of the page.
+static void gamelists_action_preview_pane(void *pt)
+{
+    ListItem *item = (ListItem *)pt;
+    int values[PREVIEWLOOK_COUNT], saved[PREVIEWLOOK_COUNT];
+    previewlook_load(values);
+    memcpy(saved, values, sizeof(saved));
+    values[PREVIEWLOOK_ENABLED] = item->value ? 1 : 0;
+    int result = previewlook_save(values, saved);
+    if (result != PREVIEWLOOK_SAVED) {
+        coverlook_show_error(result);
+        previewlook_load(values);
+        item->value = values[PREVIEWLOOK_ENABLED];
+    }
+    gamelists_update_enabled();
+}
+
 void menu_gameListsPreviews(void *_)
 {
     (void)_;
     if (!_menu_game_lists_previews._created) {
-        _menu_game_lists_previews = list_createWithTitle(4, LIST_SMALL, "Previews");
+        int look[PREVIEWLOOK_COUNT];
+        previewlook_load(look);
+        _menu_game_lists_previews = list_createWithTitle(5, LIST_SMALL, "Previews");
+        list_addItemWithInfoNote(&_menu_game_lists_previews,
+                                 (ListItem){.label = "Preview pane",
+                                            .item_type = TOGGLE,
+                                            .value = look[PREVIEWLOOK_ENABLED],
+                                            .action = gamelists_action_preview_pane},
+                                 "Off: no covers beside the game lists,\n"
+                                 "the names get the whole width. Videos\n"
+                                 "play only with size Full screen. Game\n"
+                                 "Info still shows covers. Open MainUI\n"
+                                 "1.2.1 or later.");
         list_addItemWithInfoNote(
             &_menu_game_lists_previews,
             (ListItem){

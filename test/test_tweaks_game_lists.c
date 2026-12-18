@@ -1498,7 +1498,7 @@ TEST(game_lists_options_follow_what_they_depend_on)
 
     /* The switching option comes first, so the menu opens on it. */
     ASSERT_STREQ(sc->items[0].label, "Long names: start after");
-    ASSERT_STREQ(pv->items[0].label, "Video preview");
+    ASSERT_STREQ(pv->items[0].label, "Preview pane");
 
     gamelists_set(pv, "Video preview", 0);
     ASSERT_TRUE(gamelists_item(pv, "Video preview size")->disabled);
@@ -2345,42 +2345,52 @@ TEST(cover_look_rounded_rows_greyed_out_with_classic)
     coverlook_on_menu_exit(true);
 }
 
-/* Preview pane Off greys out every other row of the page but Restore
- * defaults (Rob): they change nothing without the pane, and keep their
- * values for when it is on again. On again: as the style says. */
-TEST(cover_look_rows_greyed_out_with_the_pane_off)
+static void previews_open(void)
+{
+    list_free(&_menu_game_lists_previews);
+    _menu_game_lists_previews._created = false;
+    menu_level = 0;
+    menu_gameListsPreviews(NULL);
+    menu_level = 0;
+}
+
+/* Preview pane is the first row of Previews (Rob, 17/12): Off hides only
+ * the pane, so only Cover look... is greyed out; the video rows stay (Full
+ * screen plays without the pane). Written at once, other keys kept. */
+TEST(preview_pane_first_on_the_previews_page)
 {
     reset_dir();
     coverlook_put("{\"style\": \"rounded\", \"enabled\": false}");
-    coverlook_open();
-    int pane = coverlook_index("Preview pane");
-    ASSERT_EQ(pane, 0);
-    ASSERT_FALSE(_menu_cover_look.items[pane].disabled);
-    ASSERT_FALSE(gamelists_item(&_menu_cover_look, "Restore defaults")->disabled);
-    for (int i = 0; i < _menu_cover_look.item_count; i++)
-        if (i != pane && strcmp(_menu_cover_look.items[i].label, "Restore defaults") != 0)
-            ASSERT_TRUE(_menu_cover_look.items[i].disabled);
+    previews_open();
+    ASSERT_STREQ(_menu_game_lists_previews.items[0].label, "Preview pane");
+    ListItem *pane = &_menu_game_lists_previews.items[0];
+    ASSERT_EQ(pane->value, 0);
+    ASSERT_TRUE(gamelists_item(&_menu_game_lists_previews, "Cover look...")->disabled);
+    ASSERT_FALSE(gamelists_item(&_menu_game_lists_previews, "Video preview")->disabled);
+    ASSERT_FALSE(gamelists_item(&_menu_game_lists_previews, "Screenshot as missing cover")->disabled);
 
-    _menu_cover_look.active_pos = pane;
-    list_keyRight(&_menu_cover_look, false); // On
-    for (int i = 0; i < _menu_cover_look.item_count; i++)
-        ASSERT_FALSE(_menu_cover_look.items[i].disabled); // rounded: all
-
-    _menu_cover_look.active_pos = coverlook_index("Preview style");
-    list_keyLeft(&_menu_cover_look, false); // Classic
-    ASSERT_TRUE(gamelists_item(&_menu_cover_look, "Corner radius")->disabled);
-    ASSERT_FALSE(gamelists_item(&_menu_cover_look, "Preview width")->disabled);
-
-    _menu_cover_look.active_pos = pane;
-    list_keyLeft(&_menu_cover_look, false); // Off again
-    ASSERT_TRUE(gamelists_item(&_menu_cover_look, "Preview width")->disabled);
-    ASSERT_TRUE(gamelists_item(&_menu_cover_look, "Selected row on top")->disabled);
-    ASSERT_EQ(_menu_cover_look.active_pos, pane);
-    coverlook_on_menu_exit(true);
+    _menu_game_lists_previews.active_pos = 0;
+    list_keyRight(&_menu_game_lists_previews, false); // On
+    ASSERT_FALSE(gamelists_item(&_menu_game_lists_previews, "Cover look...")->disabled);
     cJSON *root = cJSON_Parse(coverlook_file());
-    ASSERT_TRUE(cJSON_IsFalse(cJSON_GetObjectItem(root, "enabled")));
-    ASSERT_STREQ(cJSON_GetObjectItem(root, "style")->valuestring, "classic");
+    ASSERT_TRUE(cJSON_GetObjectItem(root, "enabled") == NULL);
+    ASSERT_STREQ(cJSON_GetObjectItem(root, "style")->valuestring, "rounded");
     cJSON_Delete(root);
+
+    list_keyLeft(&_menu_game_lists_previews, false); // Off again
+    ASSERT_TRUE(gamelists_item(&_menu_game_lists_previews, "Cover look...")->disabled);
+    ASSERT_EQ(_menu_game_lists_previews.active_pos, 0);
+    root = cJSON_Parse(coverlook_file());
+    ASSERT_TRUE(cJSON_IsFalse(cJSON_GetObjectItem(root, "enabled")));
+    ASSERT_STREQ(cJSON_GetObjectItem(root, "style")->valuestring, "rounded");
+    cJSON_Delete(root);
+
+    /* no longer on the Cover look page, whose rows are not greyed by it */
+    coverlook_open();
+    ASSERT_EQ(coverlook_index("Preview pane"), -1);
+    ASSERT_FALSE(gamelists_item(&_menu_cover_look, "Preview width")->disabled);
+    ASSERT_FALSE(gamelists_item(&_menu_cover_look, "Corner radius")->disabled);
+    previews_open();
 }
 
 /* A save that fails puts the page back to the file: back to Classic, the
@@ -2604,7 +2614,7 @@ int main(void)
     RUN_TEST(cover_look_width_under_the_style);
     RUN_TEST(cover_look_rounded_rows_greyed_out_with_classic);
     RUN_TEST(cover_look_cursor_off_a_row_greyed_out);
-    RUN_TEST(cover_look_rows_greyed_out_with_the_pane_off);
+    RUN_TEST(preview_pane_first_on_the_previews_page);
     RUN_TEST(game_info_font_size);
     RUN_TEST(game_info_text_page_of_its_own);
 

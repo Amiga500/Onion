@@ -462,7 +462,7 @@ TEST(cover_look_page_has_room_for_every_row)
         rows++;
     for (char *p = start; (p = strstr(p, "list_addItemWithInfoNote(&_menu_cover_look")) != NULL; p++)
         rows++;
-    ASSERT_TRUE(rows >= 11);
+    ASSERT_TRUE(rows >= 10);
     ASSERT_TRUE(rows <= capacity);
     ASSERT_NOT_NULL(strstr(start, "coverlook_add(PREVIEWLOOK_CLIP, \"Selection background\""));
     // right below Preview width
@@ -472,12 +472,8 @@ TEST(cover_look_page_has_room_for_every_row)
     ASSERT_NOT_NULL(valign);
     ASSERT_TRUE(strstr(width + 1, "coverlook_add(") == valign);
     ASSERT_TRUE(strstr(width + 1, "list_addItemWithInfoNote(") > valign);
-    // Preview pane first
-    char *first = strstr(cap, "list_addItemWithInfoNote(&_menu_cover_look");
-    ASSERT_NOT_NULL(first);
-    ASSERT_TRUE(first < strstr(cap, "coverlook_add("));
-    ASSERT_NOT_NULL(strstr(first, ".label = \"Preview pane\""));
-    ASSERT_TRUE(strstr(first, ".label = \"Preview pane\"") < strstr(cap, "coverlook_add("));
+    // Preview pane moved to the Previews page
+    ASSERT_NULL(strstr(start, "\"Preview pane\""));
 }
 
 TEST(preview_pane_read_written_and_restored)
