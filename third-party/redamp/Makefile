@@ -1,4 +1,4 @@
-# RedAmp v1.4.5: source-only ARM build, following MiniCinema's VM workflow.
+# RedAmp v1.4.6: source-only ARM build, following MiniCinema's VM workflow.
 # No App/ directory is required. Build outputs remain here in src/RedAmp.
 # make / make all: player, game-music wrapper, private FFmpeg audio libraries.
 
@@ -61,6 +61,8 @@ check:
 # Asset-dependent skin and RedOnion launch tests are NOT run on a source-only VM.
 # Run them on a complete App/+src checkout with REDAMP_APP_DIR set instead.
 test: host check
+	$${HOST_CC:-gcc} -std=gnu11 -Wall -Wextra -Werror -I. ambient.c tools/test_ambient.c -o build/test_ambient -lm -pthread
+	./build/test_ambient
 	@mkdir -p build
 	$${HOST_CC:-gcc} -std=gnu11 -Wall -Wextra -Werror -I. adts_duration.c \
 	    tools/test_adts_duration.c -o build/test_adts_duration -pthread
@@ -122,6 +124,7 @@ test: host check
 	    python3 ./tools/test_library_auto_ui.py && \
 	    python3 ./tools/test_controls_v130.py && \
 	    python3 ./tools/test_track_gap_ui.py && \
+	    python3 ./tools/test_ambient_ui.py && \
 	    python3 ./tools/test_queue_options.py && \
 	    python3 ./tools/test_event_loop.py && \
 	    python3 ./tools/test_standby.py && \

@@ -14,7 +14,7 @@ ffmpeg -nostdin -loglevel error -f lavfi -i 'sine=frequency=600:duration=3.0' \
 ffmpeg -nostdin -loglevel error -f lavfi -i 'sine=frequency=730:duration=3.0' \
     -c:a libvorbis -q:a 3 -y "$B/test.ogg"
 ${CC:-gcc} -O2 -g -I. -Ithird_party tools/test_decode.c \
-    decode.c meta.c opus_ogg.c radio.c ffaudio.c netclock.c -DM2D_HOST -o "$B/test_decode" -lm -ldl -lpthread -lcurl -lz
+    ambient.c decode.c meta.c opus_ogg.c radio.c ffaudio.c netclock.c -DM2D_HOST -o "$B/test_decode" -lm -ldl -lpthread -lcurl -lz
 "$B/test_decode" "$B/test.opus" > "$B/opus-decode.txt"
 grep -q 'RedAmp - Opus Unit Test' "$B/opus-decode.txt"
 grep -q 'full decode frames 110400' "$B/opus-decode.txt"
@@ -39,10 +39,10 @@ ffmpeg -nostdin -loglevel error -f lavfi -i 'sine=frequency=550:duration=2.3' \
 cp "$B/test.wav" "$B/large.wav"
 truncate -s 17M "$B/large.wav"
 ${CC:-gcc} -O2 -g -DM2D_HOST -I. -Ithird_party tools/test_ram_cache.c \
-    decode.c meta.c opus_ogg.c radio.c ffaudio.c netclock.c -o "$B/test_ram_cache" -lm -ldl -lpthread -lcurl -lz
+    ambient.c decode.c meta.c opus_ogg.c radio.c ffaudio.c netclock.c -o "$B/test_ram_cache" -lm -ldl -lpthread -lcurl -lz
 "$B/test_ram_cache" "$B/test.mp3" "$B/test.flac" "$B/test.wav" "$B/test.ogg" "$B/test.opus" "$B/large-tags.opus" "$B/large.wav"
 ${CC:-gcc} -O0 -g \
-    -I. -Ithird_party tools/test_radio.c decode.c meta.c opus_ogg.c radio.c ffaudio.c netclock.c -DM2D_HOST \
+    -I. -Ithird_party tools/test_radio.c ambient.c decode.c meta.c opus_ogg.c radio.c ffaudio.c netclock.c -DM2D_HOST \
     -o "$B/test_radio" -lm -ldl -lpthread -lcurl -lz
 rm -f "$B/port"
 python3 tools/local_radio_server.py "$B" "$B/port" > "$B/server.log" 2>&1 &
@@ -71,7 +71,7 @@ ffmpeg -nostdin -loglevel error -f lavfi -i 'sine=frequency=1200:duration=2.5' \
 cat "$B/test.ogg" "$B/test2.ogg" > "$B/oggchain.ogg"
 cat "$B/test.opus" "$B/test2.opus" > "$B/opuschain.opus"
 ${CC:-gcc} -O1 -g -I. -Ithird_party tools/test_ogg_chain.c \
-    decode.c meta.c opus_ogg.c radio.c ffaudio.c netclock.c -DM2D_HOST -o "$B/test_ogg_chain" -lm -ldl -lpthread -lcurl -lz
+    ambient.c decode.c meta.c opus_ogg.c radio.c ffaudio.c netclock.c -DM2D_HOST -o "$B/test_ogg_chain" -lm -ldl -lpthread -lcurl -lz
 "$B/test_ogg_chain" "http://127.0.0.1:$PORT/oggchain"
 "$B/test_ogg_chain" "http://127.0.0.1:$PORT/opuschain"
 echo 'Opus metadata/decode; HTTP MP3/Vorbis/Opus/ICY; chained Ogg streams: PASS' 

@@ -1,5 +1,5 @@
 # RedAmp
-Version 1.4.5
+Version 1.4.6
 
 RedAmp is a music player for Miyoo handhelds, designed for RedOnion and compatible OnionOS setups.
 
@@ -57,7 +57,8 @@ critical shutdown mechanisms remain active; the marker only changes the warning 
 
 ## Music library and Search
 
-Library home has Artists, Albums, Songs, Folders, Playlists, Favorites, Search and Internet Radio.
+Library home has Artists, Albums, Songs, Folders, Playlists, Favorites, Ambient Radio,
+Internet Radio and Search.
 Use the directional pad to navigate its grid. RedAmp indexes up to 8192 tracks in `Media/Music`
 and `Music` and caches tags in `data/library-cache-v7.bin`. It does not follow symlink directories.
 Folders can browse elsewhere and open M3U/M3U8/PLS files. B goes back one level; L2/R2 change
@@ -246,6 +247,32 @@ Use the v1.1.10 private FFmpeg libraries to support both HTTPS modes. Radio meta
 when supplied by the station. The bundled
 `stations.m3u` contains 86 station entries. Individual live availability, regional access and codec
 negotiation have not been verified on-device.
+
+### Ambient Radio
+
+Open Ambient Radio from Library home to choose one of ten offline presets:
+
+- **Deep Drone**: slowly shifting open fifths with rare high tones.
+- **Forest Stream**: a babbling brook of many small bubbles, with occasional birdsong.
+- **Glass Lake**: high glassy tones in G lydian with a long reverb.
+- **Night Rain**: steady rain with drops and puddle plinks behind soft piano.
+- **Ocean Tides**: waves of varying size that build, break and wash back.
+- **Quiet Space**: very sparse tones, wide pads and faint shimmering air.
+- **Slow Keys**: unhurried piano phrases with a quiet pad.
+- **Soft Bells**: bell tones in E major pentatonic over airy pads.
+- **Tape Echo**: electric piano through a wobbling ping-pong tape delay.
+- **Warm Pads**: lush, slowly changing seventh chords.
+
+The list is alphabetical. Each playback session uses a fresh random seed for timing and
+phrase variation.
+
+Presets are level-matched and voiced for the built-in speaker; headphones add low-end depth.
+Press A to play a preset or X to add it to the queue. Ambient Radio generates continuous music
+on the device and requires no audio files or network connection.
+
+Volume, EQ, pause/resume and screen-off playback work as usual. The sleep timer fades ambient
+audio over its final ten seconds. Ambient sessions have no fixed duration and cannot seek.
+They are excluded from scrobble logging and music in games.
 
 ### Allow insecure HTTPS (optional)
 

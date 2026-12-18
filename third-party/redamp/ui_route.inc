@@ -98,7 +98,7 @@ static void draw_now(void){
     const char *status=core_gap_due()?gap_status:loading?"Loading radio...":audio_state()==A_PLAYING?"Playing":audio_state()==A_PAUSED?"Paused":"Stopped";
     if(S.classic_player){
         draw_main_window_at(34);
-        m2d_surf *art=valid&&S.cover_player&&!radio_is_url(path)?album_art_player(path,112):NULL;
+        m2d_surf *art=valid&&S.cover_player&&ambient_id(path)<0&&!radio_is_url(path)?album_art_player(path,112):NULL;
         int x=art?178:45,w=595-x;
         if(art)m2d_blit(art,0,0,art->w,art->h,bb,45,291,112,112,0xffffffffu,M2D_REPLACE,0);
         char fit[400];font_fit(f_now_title,title,w,fit,sizeof fit);font_draw_mid(bb,f_now_title,x,308,fit,C_TEXT);
@@ -110,7 +110,7 @@ static void draw_now(void){
         int size=236,x=24,y=62;
         if(S.cover_player){
             rrect(x,y,size,size,12,C_PANEL);
-            m2d_surf*art=valid&&!radio_is_url(path)?album_art_player(path,size):NULL;
+            m2d_surf*art=valid&&ambient_id(path)<0&&!radio_is_url(path)?album_art_player(path,size):NULL;
             if(art)m2d_blit(art,0,0,art->w,art->h,bb,x,y,size,size,0xffffffffu,M2D_REPLACE,0);
             else artwork_placeholder(x,y,size);
         }

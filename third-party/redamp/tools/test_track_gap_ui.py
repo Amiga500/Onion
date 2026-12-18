@@ -25,8 +25,10 @@ def run(root, delay, skip=False, choose=False, pause_prefetch=False):
     ini.write_text(f'destination={3 if choose else 1}\nvis_mode=0\ncur_index=0\nresume_playing=1\nram_cache=1\n{pause}\n')
     keys=root/'keys';events=[]
     if choose:
-        # Audio & Equalizer -> final item: Pause between tracks -> 0.5 seconds.
-        events.extend([(500,57,1),(570,57,0),(750,103,1),(820,103,0),(1000,57,1),(1070,57,0),(1200,57,1),(1270,57,0)])
+        # Audio & Equalizer -> Pause between tracks -> 0.5 seconds.
+        events.extend([(500,57,1),(570,57,0)])
+        for i in range(6):events.extend([(750+i*200,108,1),(820+i*200,108,0)])
+        events.extend([(2000,57,1),(2070,57,0),(2250,57,1),(2320,57,0)])
     if skip:events.extend([(4500,20,1),(4570,20,0)])
     # The host fake DSP resets its pacing clock after a >2-second idle.
     # Use a three-second pause so its catch-up behavior cannot mask the pause.

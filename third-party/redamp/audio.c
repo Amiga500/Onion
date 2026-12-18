@@ -20,6 +20,7 @@
 
 #include "audio.h"
 #include "decode.h"
+#include "ambient.h"
 #include "radio.h"
 #include "bgm_shm.h"
 
@@ -108,6 +109,8 @@ static volatile long long base_ms;
 static volatile long long out_frames;
 
 // settings (read by the audio thread)
+static float ambient_fade=1.f;
+static int ambient_active;
 static float gain_l = 0.5f, gain_r = 0.5f;
 static int vol_v = 50, bal_v;
 static pthread_mutex_t eq_mtx = PTHREAD_MUTEX_INITIALIZER;
@@ -367,7 +370,7 @@ static void deliver(const float *f,int n,unsigned gen)
     if(gen!=generation||!running||cmd_open||cmd_stop){
         q_busy=0;pthread_cond_broadcast(&cv);pthread_mutex_unlock(&mtx);return;
     }
-    float gl=gain_l,gr=gain_r;
+    float gl=gain_l*(ambient_active?ambient_fade:1.f),gr=gain_r*(ambient_active?ambient_fade:1.f);
     pthread_mutex_unlock(&mtx);
     for(int i=0;i<n;i++){
         pcm[2*i]=sample16(f[2*i]*gl,&clip);
@@ -840,8 +843,10 @@ static void play_file(const char *path, int start_ms, int paused,int transition)
     queue_clear_locked();
     free(cmd_path);
     cmd_path = strdup(path);
+    ambient_active=ambient_id(path)>=0;
+    if(ambient_active)start_ms=0;
     scrobble_path[0]=0;scrobble_frames=0;scrobble_started=0;scrobble_sent=0;
-    if(scrobble_cb&&!radio_is_url(path)&&strlen(path)<sizeof scrobble_path)
+    if(scrobble_cb&&ambient_id(path)<0&&!radio_is_url(path)&&strlen(path)<sizeof scrobble_path)
         strcpy(scrobble_path,path);
     cmd_open = 1;
     cmd_start_ms = start_ms;
@@ -987,6 +992,9 @@ static void update_gains(void)
     gain_l = l; gain_r = r;
 }
 
+void audio_set_ambient_fade(float gain) {
+    pthread_mutex_lock(&mtx);ambient_fade=gain<0?0:gain>1?1:gain;pthread_mutex_unlock(&mtx);
+}
 void audio_set_volume(int v) { pthread_mutex_lock(&mtx);vol_v = v < 0 ? 0 : v > 100 ? 100 : v; update_gains();pthread_mutex_unlock(&mtx); }
 void audio_set_balance(int b) { pthread_mutex_lock(&mtx);bal_v = b < -100 ? -100 : b > 100 ? 100 : b; update_gains();pthread_mutex_unlock(&mtx); }
 

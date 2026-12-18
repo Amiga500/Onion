@@ -10,6 +10,7 @@
 #include <sys/stat.h>
 #include <fcntl.h>
 #include "playlist.h"
+#include "ambient.h"
 #include "decode.h"
 #include "radio.h"
 #include "path_identity.h"
@@ -402,10 +403,10 @@ static int parse_list(const char *path,int strict,pl_item **out,int *capacity,in
         }
         if(!playlist_entry(line,pls,item,sizeof item))continue;
         char full[2048],norm[2048];int usable=1;
-        if(radio_is_url(item)||item[0]=='/')snprintf(full,sizeof full,"%s",item);
+        if(ambient_id(item)>=0||radio_is_url(item)||item[0]=='/')snprintf(full,sizeof full,"%s",item);
         else if(strstr(item,"://"))usable=0;
         else if(snprintf(full,sizeof full,"%s/%s",base,item)>=(int)sizeof full)usable=0;
-        if(usable&&!radio_is_url(full)){
+        if(usable&&!radio_is_url(full)&&ambient_id(full)<0){
             for(char *c=full;*c;c++)if(*c=='\\')*c='/';
             if(!path_normalize(full,norm,sizeof norm))usable=0;
             else {snprintf(full,sizeof full,"%s",norm);

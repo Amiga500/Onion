@@ -68,7 +68,7 @@ def radio_case(root):
 
 def search_case(root):
     data,songs,q=fixture(root)
-    k=Keys().wait(1200).down(3).tap(A);Keyboard(k).type('beta');k.tap(Y).tap(A).exit();run(root,k)
+    k=Keys().wait(1200).down(4).tap(A);Keyboard(k).type('beta');k.tap(Y).tap(A).exit();run(root,k)
     assert paths(q)==list(map(str,[songs[2],songs[1]])),paths(q)
     print('PASS Search keyboard and non-destructive result playback',flush=True)
 

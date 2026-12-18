@@ -17,6 +17,7 @@
 #include "audio.h"
 #include "decode.h"
 #include "radio.h"
+#include "ambient.h"
 #include "meta.h"
 #include "library.h"
 #include "album_art.h"
@@ -633,7 +634,7 @@ static void draw_playlist_panel(void)
     panel_frame_at("PLAY QUEUE", right, top, height);
     m2d_surf *player_cover=NULL;
     const char *track_path=current>=0?pl_path(current):NULL;
-    if(S.cover_player&&track_path&&!radio_is_url(track_path))
+    if(S.cover_player&&track_path&&ambient_id(track_path)<0&&!radio_is_url(track_path))
         player_cover=album_art_player(track_path,S.playlist_expanded?22:150);
     int list_width=(player_cover&&!S.playlist_expanded)?382:PW;
     if(player_cover&&!S.playlist_expanded) {
@@ -1306,7 +1307,7 @@ static void play_after_load(int idx, const char *what, int n)
 /* Individual track playback preserves the queue in every Library view. */
 static void play_library_track(const char *path, const char *title)
 {
-    if (!path || (!radio_is_url(path) && access(path, R_OK) != 0)) {
+    if (!path || (ambient_id(path)<0 && !radio_is_url(path) && access(path, R_OK) != 0)) {
         show_toast("%s", "Track unavailable"); return;
     }
     int n = pl_count(), idx = -1;
@@ -1396,6 +1397,7 @@ static void playing_metadata(const pl_item *it,const char **title,const char **a
     static unsigned revision;static int initialized;
     *title=it?it->name:"Nothing playing";*artist="";*album="";
     if(!it)return;
+    if(ambient_id(it->path)>=0){*title=ambient_name(ambient_id(it->path));*artist="Ambient Radio";*album="Live synthesis";return;}
     if(radio_is_url(it->path)){audio_stream_title(live,sizeof live);*artist=live;*album="Internet Radio";return;}
     if(!initialized||strcmp(path,it->path)||revision!=metadata_revision){
         initialized=1;revision=metadata_revision;snprintf(path,sizeof path,"%s",it->path);t[0]=a[0]=b[0]=0;
@@ -1526,7 +1528,7 @@ static void draw_browser(void)
 }
 
 // ---------------------------------------------------------------- indexed library (Artists / Albums / Songs / Folders)
-enum { LV_HOME, LV_ARTISTS, LV_ALBUMS, LV_ARTIST_ALBUMS, LV_TRACKS, LV_SONGS, LV_PLAYLISTS, LV_SAVED, LV_FAVORITES, LV_SEARCH, LV_RADIO };
+enum { LV_HOME, LV_ARTISTS, LV_ALBUMS, LV_ARTIST_ALBUMS, LV_TRACKS, LV_SONGS, LV_PLAYLISTS, LV_SAVED, LV_FAVORITES, LV_SEARCH, LV_RADIO, LV_AMBIENT };
 static int lv = LV_HOME, lv_sel, lv_scroll, lv_artist, lv_album, lv_parent;
 static int library_visited;
 static char search_query[COL_NAME+1];
@@ -1560,7 +1562,8 @@ static void library_return_from_folders(void)
 static int lib_nrows(void)
 {
     switch(lv){
-    case LV_HOME:return 8;
+    case LV_HOME:return 9;
+    case LV_AMBIENT:return AMBIENT_PRESETS;
     case LV_RADIO:return stations.count;
     case LV_SEARCH:return search_count;
     case LV_PLAYLISTS:return collection_count+1; /* Create playlist is always available. */
@@ -1605,7 +1608,7 @@ static void snapshot_library_focus(library_focus *f)
 static void restore_library_focus(const library_focus *f)
 {
     search_refresh();
-    if(lv==LV_HOME||lv==LV_SAVED||lv==LV_PLAYLISTS||lv==LV_FAVORITES||lv==LV_RADIO)return;
+    if(lv==LV_HOME||lv==LV_SAVED||lv==LV_PLAYLISTS||lv==LV_FAVORITES||lv==LV_RADIO||lv==LV_AMBIENT)return;
     int ai=-1,ali=-1;
     if(f->artist[0])for(int i=0;i<library_artist_count();i++){
         if(!name_cmp(library_get_artist(i)->name,f->artist)){ai=i;break;}}
@@ -1638,13 +1641,14 @@ static void open_library(void)
 static void library_back(void)
 {
     if (lv == LV_HOME) return; /* Shoulder buttons switch destinations. */
+    if(lv==LV_AMBIENT){lib_view(LV_HOME);lv_sel=6;return;}
     if(lv==LV_SAVED){lib_view(LV_PLAYLISTS);lv_sel=opened_row();}
     else if(lv==LV_TRACKS){lib_view(lv_parent); if(lv_parent==LV_ARTIST_ALBUMS){
         const library_artist *a=library_get_artist(lv_artist);if(a)lv_sel=lv_album-a->first_album;
     }else lv_sel=lv_album;}
     else if(lv==LV_ARTIST_ALBUMS){lib_view(LV_ARTISTS);lv_sel=lv_artist;}
     else {
-        int home_sel = lv == LV_ARTISTS ? 0 : lv == LV_ALBUMS ? 1 : lv==LV_PLAYLISTS?4:lv==LV_FAVORITES?5:lv==LV_SEARCH?6:lv==LV_RADIO?7:2;
+        int home_sel = lv == LV_ARTISTS ? 0 : lv == LV_ALBUMS ? 1 : lv==LV_PLAYLISTS?4:lv==LV_FAVORITES?5:lv==LV_SEARCH?8:lv==LV_RADIO?7:2;
         lib_view(LV_HOME);
         lv_sel = home_sel; /* Return focus to the category just exited. */
     }
@@ -1761,9 +1765,9 @@ static void start_cover_fetch(int manual)
 }
 /* Library Views action, including nested Folders, jumps directly
  * between the top-level categories without repeatedly backing out. */
-enum { LIBCAT_ARTISTS, LIBCAT_ALBUMS, LIBCAT_SONGS, LIBCAT_FOLDERS, LIBCAT_PLAYLISTS, LIBCAT_FAVORITES, LIBCAT_SEARCH, LIBCAT_RADIO, LIBCAT_HOME, LIBCAT_COUNT };
+enum { LIBCAT_ARTISTS, LIBCAT_ALBUMS, LIBCAT_SONGS, LIBCAT_FOLDERS, LIBCAT_PLAYLISTS, LIBCAT_FAVORITES, LIBCAT_SEARCH, LIBCAT_RADIO, LIBCAT_AMBIENT, LIBCAT_HOME, LIBCAT_COUNT };
 static const char *const library_categories[LIBCAT_COUNT] = {
-    "Artists", "Albums", "Songs", "Folders", "Playlists", "Favorites", "Search", "Internet Radio", "Library home"
+    "Artists", "Albums", "Songs", "Folders", "Playlists", "Favorites", "Search", "Internet Radio", "Ambient Radio", "Library home"
 };
 static int collection_return;
 static int library_views_sel, library_views_return = SCR_LIBRARY;
@@ -1778,6 +1782,7 @@ static int current_library_category(void)
     if(lv==LV_FAVORITES)return LIBCAT_FAVORITES;
     if(lv==LV_SEARCH)return LIBCAT_SEARCH;
     if(lv==LV_RADIO)return LIBCAT_RADIO;
+    if(lv==LV_AMBIENT)return LIBCAT_AMBIENT;
     return LIBCAT_HOME;
 }
 /* A standalone Y tap returns to the home grid, retaining category focus. */
@@ -1787,7 +1792,7 @@ static void library_home_shortcut(void)
     int cat = current_library_category();
     if (cat == LIBCAT_HOME) return;
     lib_view(LV_HOME);
-    lv_sel = cat;
+    lv_sel = cat==LIBCAT_AMBIENT?6:cat==LIBCAT_RADIO?7:cat==LIBCAT_SEARCH?8:cat;
     screen = library_screen = SCR_LIBRARY;
     S.last_view = 1;
 }
@@ -1808,7 +1813,7 @@ static void choose_library_category(int cat)
         screen=SCR_LIBRARY;begin_search();collection_return=library_views_return;
     } else {
         int v = cat == LIBCAT_ARTISTS ? LV_ARTISTS : cat == LIBCAT_ALBUMS ? LV_ALBUMS :
-                cat == LIBCAT_SONGS ? LV_SONGS : cat==LIBCAT_PLAYLISTS?LV_PLAYLISTS:cat==LIBCAT_FAVORITES?LV_FAVORITES:cat==LIBCAT_RADIO?LV_RADIO:LV_HOME;
+                cat == LIBCAT_SONGS ? LV_SONGS : cat==LIBCAT_PLAYLISTS?LV_PLAYLISTS:cat==LIBCAT_FAVORITES?LV_FAVORITES:cat==LIBCAT_RADIO?LV_RADIO:cat==LIBCAT_AMBIENT?LV_AMBIENT:LV_HOME;
         lib_view(v);
         screen = SCR_LIBRARY;
     }
@@ -1816,7 +1821,7 @@ static void choose_library_category(int cat)
 }
 static void draw_library_views(void)
 {
-    const int x = 130, y = 20, w = 380, h = 412, row_h = 39;
+    const int x = 130, y = 20, w = 380, h = 412, row_h = 35;
     card(x, y, w, h, "LIBRARY VIEWS");
     for (int i = 0; i < LIBCAT_COUNT; i++) {
         int ry = y + 52 + i * row_h;
@@ -1843,7 +1848,9 @@ static const col_track *selected_collection_track(void){
     else if(screen==SCR_BROWSER){if(!nents||ents[b_sel].dir||ents[b_sel].m3u||ents[b_sel].radio)return NULL;
         path_join(selected_path,sizeof selected_path,cwd,ents[b_sel].name);meta_display_name(NULL,selected_path,selected_title,sizeof selected_title);}
     else if(screen==SCR_LIBRARY){
-        if(active_collection()){const col_track *t=collection_track(lv_sel);if(!t)return NULL;snprintf(selected_path,sizeof selected_path,"%s",t->path);snprintf(selected_title,sizeof selected_title,"%s",t->title);}
+        if(lv==LV_AMBIENT){snprintf(selected_path,sizeof selected_path,"ambient:%d",ambient_preset_id(lv_sel));
+            snprintf(selected_title,sizeof selected_title,"%s",ambient_name(ambient_preset_id(lv_sel)));}
+        else if(active_collection()){const col_track *t=collection_track(lv_sel);if(!t)return NULL;snprintf(selected_path,sizeof selected_path,"%s",t->path);snprintf(selected_title,sizeof selected_title,"%s",t->title);}
         else if(lv==LV_TRACKS||lv==LV_SONGS||lv==LV_SEARCH){const library_track *t=library_song(lib_song_at(lv_sel));if(!t)return NULL;snprintf(selected_path,sizeof selected_path,"%s",t->path);snprintf(selected_title,sizeof selected_title,"%s",t->title);}
         else return NULL;
     }else return NULL;
@@ -1864,13 +1871,13 @@ static void collection_enqueue(const collection *c,int play,int start,int single
     if(start<0||start>=c->count)start=0;
     int first=single?start:0,last=single?start+1:c->count;
     int available=0;
-    for(int i=first;i<last;i++)if(radio_is_url(c->items[i].path)||access(c->items[i].path,R_OK)==0)available++;
+    for(int i=first;i<last;i++)if(ambient_id(c->items[i].path)>=0||radio_is_url(c->items[i].path)||access(c->items[i].path,R_OK)==0)available++;
     if(!available){show_toast("%s","No available tracks");return;}
     if(play){core_gap_cancel();audio_stop();pl_clear();current=-1;}
     int n=0,idx=-1;
     for(int i=first;i<last;i++){
         const col_track *t=c->items+i;
-        if(!radio_is_url(t->path)&&access(t->path,R_OK)!=0)continue;
+        if(ambient_id(t->path)<0&&!radio_is_url(t->path)&&access(t->path,R_OK)!=0)continue;
         if(pl_add_named(t->path,t->title)){if(i>=start&&idx<0)idx=n;n++;}
     }
     playlist_dirty=1;
@@ -1964,7 +1971,7 @@ static void move_queue(int from,int to){
     sel=to;playlist_dirty=1;
 }
 static void play_next_selected(void){
-    if(!selected_path[0]||(!radio_is_url(selected_path)&&access(selected_path,R_OK)))return;
+    if(!selected_path[0]||(ambient_id(selected_path)<0&&!radio_is_url(selected_path)&&access(selected_path,R_OK)))return;
     int i=-1;for(int j=0;j<pl_count();j++)if(path_equal(pl_path(j),selected_path)){i=j;break;}
     if(i==current&&current>=0){show_toast("%s","Already playing");return;}
     if(i<0){i=pl_count();if(!pl_add_named(selected_path,selected_title)){show_toast("%s","Cannot add track");return;}playlist_dirty=1;}
@@ -2204,12 +2211,28 @@ static void draw_collection_dialog(void){
 static void library_action(int k)
 {
     int n=lib_nrows();
+    if(lv==LV_AMBIENT){
+        if(k==K_Y){
+            core_gap_cancel();audio_stop();pl_clear();current=-1;int added=0;
+            for(int i=0;i<AMBIENT_PRESETS;i++){char path[24];snprintf(path,sizeof path,"ambient:%d",ambient_preset_id(i));
+                if(pl_add_named(path,ambient_name(ambient_preset_id(i))))added++;}
+            playlist_dirty=1;if(added)play_after_load(lv_sel<added?lv_sel:0,"Ambient Radio",added);
+            return;
+        }
+        if(k==K_A||k==K_X){
+            char path[24];snprintf(path,sizeof path,"ambient:%d",ambient_preset_id(lv_sel));
+            if(k==K_A)play_library_track(path,ambient_name(ambient_preset_id(lv_sel)));
+            else if(pl_add_named(path,ambient_name(ambient_preset_id(lv_sel)))){playlist_dirty=1;show_toast("%s","Added to play queue");}
+        }
+        return;
+    }
     if(lv==LV_HOME){
         if(k==K_X){library_menu_sel=0;screen=SCR_LIBRARY_MENU;return;}
         if(k!=K_A)return;
         if(lv_sel==3){open_browser();browser_return=SCR_LIBRARY;return;}
-        if(lv_sel==6){begin_search();return;}
+        if(lv_sel==6){lib_view(LV_AMBIENT);return;}
         if(lv_sel==7){lib_view(LV_RADIO);return;}
+        if(lv_sel==8){begin_search();return;}
         lib_view(lv_sel==0?LV_ARTISTS:lv_sel==1?LV_ALBUMS:lv_sel==4?LV_PLAYLISTS:lv_sel==5?LV_FAVORITES:LV_SONGS);return;
     }
     if(lv==LV_PLAYLISTS){
@@ -2275,9 +2298,10 @@ static void library_action(int k)
 static void draw_library(void)
 {
     m2d_clear(bb,C_BG,0);fill(0,34,SCREEN_W,48,C_PANEL);
-    font_draw_mid(bb,f_title,20,58,lv==LV_RADIO?"INTERNET RADIO":lv==LV_SEARCH?"SEARCH":lv==LV_PLAYLISTS?"PLAYLISTS":lv==LV_FAVORITES?"FAVORITES":lv==LV_SAVED?"SAVED PLAYLIST":"MUSIC LIBRARY",accent());
+    font_draw_mid(bb,f_title,20,58,lv==LV_AMBIENT?"AMBIENT RADIO":lv==LV_RADIO?"INTERNET RADIO":lv==LV_SEARCH?"SEARCH":lv==LV_PLAYLISTS?"PLAYLISTS":lv==LV_FAVORITES?"FAVORITES":lv==LV_SAVED?"SAVED PLAYLIST":"MUSIC LIBRARY",accent());
     char sub[COL_NAME+64];
     if(cover_status_visible_at>0&&now_t>=cover_status_visible_at)snprintf(sub,sizeof sub,"Covers %d/%d (%d saved)",cover_done,cover_total,cover_saved);
+    else if(lv==LV_AMBIENT)snprintf(sub,sizeof sub,"Offline synthesis");
     else if(lv==LV_RADIO)snprintf(sub,sizeof sub,"%d stations",stations.count);
     else if(lv==LV_SEARCH&&library_is_scanning())snprintf(sub,sizeof sub,"Indexing music…");
     else if(lv==LV_SEARCH)snprintf(sub,sizeof sub,"%s  ·  %d matches",search_query,search_count);
@@ -2288,13 +2312,14 @@ static void draw_library(void)
     else snprintf(sub,sizeof sub,"%d songs  ·  %d albums  ·  %d artists",library_count(),library_album_count(),library_artist_count());
     char subfit[COL_NAME+64];font_fit(f_hint,sub,355,subfit,sizeof subfit);
     font_draw_mid(bb,f_hint,SCREEN_W-20-font_width(f_hint,subfit),58,subfit,C_DIM);
-    static const char *roots[]={"Artists","Albums","Songs","Folders","Playlists","Favorites","Search","Internet Radio"};
+    static const char *roots[]={"Artists","Albums","Songs","Folders","Playlists","Favorites","Ambient Radio","Internet Radio","Search"};
     if(lv==LV_HOME){
-        for(int i=0;i<8;i++){
-            int x=16+(i%2)*308,y=96+(i/2)*77;
-            rrect(x,y,300,69,9,i==lv_sel?C_SEL:C_PANEL);
-            font_draw_mid(bb,f_title,x+20,y+33,roots[i],i==lv_sel?accent():C_TEXT);
-            font_draw_mid(bb,f_mid,x+273,y+33,"›",C_DIM);
+        /* Five compact rows leave the playback strip unobstructed. */
+        for(int i=0;i<9;i++){
+            int x=16+(i%2)*308,y=96+(i/2)*65;
+            rrect(x,y,300,59,9,i==lv_sel?C_SEL:C_PANEL);
+            font_draw_mid(bb,f_title,x+20,y+29,roots[i],i==lv_sel?accent():C_TEXT);
+            font_draw_mid(bb,f_mid,x+273,y+29,"›",C_DIM);
         }
         draw_library_playback_strip();return;
     }
@@ -2309,7 +2334,8 @@ static void draw_library(void)
         int i=lv_scroll+r,y=LIB_TOP+r*LIB_ROW_H;
         if(i==lv_sel)rrect(12,y,right-22,LIB_ROW_H-2,6,C_SEL);
         const char *label="",*tag="",*rowpath=NULL;char b[128]={0},fallback[400];
-        if(lv==LV_HOME)label=roots[i];
+        if(lv==LV_AMBIENT)label=ambient_name(ambient_preset_id(i));
+        else if(lv==LV_HOME)label=roots[i];
         else if(lv==LV_PLAYLISTS)label=i==collection_count?"+ Create playlist":collection_names[i];
         else if(active_collection()){
             const col_track *t=collection_track(i);if(t){rowpath=t->path;meta_display_name(NULL,t->path,fallback,sizeof fallback);label=t->title[0]?t->title:fallback;}
@@ -2343,7 +2369,7 @@ static void draw_library(void)
         else {const library_album *a=library_get_album(lib_album_at(lv_sel));if(a)idx=a->first;}
         const library_track *track=library_song(idx);
         const col_track *ct=collection_track(lv_sel);
-        m2d_surf *art=track?album_art_for_track(track->path):ct&&!radio_is_url(ct->path)?album_art_for_track(ct->path):NULL;
+        m2d_surf *art=track?album_art_for_track(track->path):ct&&ambient_id(ct->path)<0&&!radio_is_url(ct->path)?album_art_for_track(ct->path):NULL;
         rrect(444,92,170,170,9,C_PANEL);
         if(art)m2d_blit(art,0,0,art->w,art->h,bb,450,98,158,158,0xffffffffu,M2D_REPLACE,0);
         else {font_draw_mid(bb,f_big,510,170,"♪",C_DIM);}
@@ -2386,6 +2412,7 @@ static void draw_vis(void)
 static void seek_by(int delta_ms)
 {
     if (current < 0 || audio_state() == A_STOPPED) return;
+    if(ambient_id(pl_path(current))>=0){show_toast("%s","Live synthesis cannot seek");return;}
     int len = audio_len_ms();
     int p = audio_pos_ms() + delta_ms;
     if (p < 0) p = 0;
@@ -2493,9 +2520,14 @@ static void on_key(int k, int repeat)
     }
     if (screen == SCR_LIBRARY) {
         if(lv==LV_HOME){
-            if(k==K_UP)lv_sel=(lv_sel+6)%8;
-            else if(k==K_DOWN)lv_sel=(lv_sel+2)%8;
-            else if(k==K_LEFT||k==K_RIGHT)lv_sel^=1;
+            if(k==K_UP){
+                if(lv_sel==8)lv_sel=6;
+                else if(lv_sel<2)lv_sel=8;
+                else lv_sel-=2;
+            }else if(k==K_DOWN){
+                if(lv_sel>=6)lv_sel=lv_sel==8?0:8;
+                else lv_sel+=2;
+            }else if((k==K_LEFT||k==K_RIGHT)&&lv_sel!=8)lv_sel^=1;
             else if(!repeat&&k==K_A)library_action(K_A);
             else if(!repeat&&k==K_START)toggle_pause();
             else if(!repeat&&k==K_L)skip(-1);else if(!repeat&&k==K_R)skip(1);
@@ -2513,6 +2545,7 @@ static void on_key(int k, int repeat)
         }
         else if(repeat)return;
         else if(k==K_A)library_action(k);
+        else if(k==K_X&&lv==LV_AMBIENT)library_action(k);
         else if(k==K_X&&selected_collection_track())toggle_favorite();
         else if(k==K_B){library_back();}
         else if(k==K_START)toggle_pause();
@@ -3100,6 +3133,10 @@ int main(int argc, char **argv)
             if(bad&&radio_is_url(bad))errors=0;
             else if (++errors < pl_count()) { int k = next_index(1); if (k >= 0) play_index(k, 0, 0); }
         }
+        double fade_left=sleep_at>0?sleep_at-now_t:0;
+        int ambient_play=current>=0&&ambient_id(pl_path(current))>=0;
+        audio_set_ambient_fade(ambient_play&&sleep_at>0&&fade_left<10?
+                               (float)fmax(0,fade_left/10):1.f);
         if (sleep_at > 0 && now_t >= sleep_at) {
             sleep_at = 0; sleep_min = 0;
             if(!core_gap_pause())audio_set_paused(1);
@@ -3168,7 +3205,7 @@ int main(int argc, char **argv)
                 metadata_revision++;
                 album_art_clear();
                 restore_library_focus(&focus);
-                if(lv!=LV_PLAYLISTS&&lv!=LV_SAVED&&lv!=LV_FAVORITES&&lv!=LV_RADIO&&lv!=LV_HOME)
+                if(lv!=LV_PLAYLISTS&&lv!=LV_SAVED&&lv!=LV_FAVORITES&&lv!=LV_RADIO&&lv!=LV_HOME&&lv!=LV_AMBIENT)
                     invalidate_library_actions();
                 show_toast("%s","Music library updated");
                 if(S.cover_fetch)start_cover_fetch(0);
@@ -3218,6 +3255,9 @@ int main(int argc, char **argv)
         if(S.auto_screen_off&&playing_now&&!screen_dark()&&held_key<0&&!select_held&&!start_held&&!menu_held&&!y_home_pending)
             sooner(&due,fmax(last_input_at,started_at)+S.auto_screen_off);
         sooner(&due,sleep_at);
+        if(ambient_play&&sleep_at>0){
+            sooner(&due,sleep_at-10>now_t?sleep_at-10:now_t+0.25);
+        }
         sooner(&due,core_gap_due());
         if(screen_dark()){
             have_presented=0;

@@ -31,6 +31,7 @@
 #include "playlist.h"
 #include "decode.h"
 #include "radio.h"
+#include "ambient.h"
 #include "stayawake.h"
 
 // ---------------------------------------------------------------- files
@@ -543,7 +544,7 @@ static void save_place(void)
     settings_save();
 }
 
-static int service_track_allowed(const char *p){return p&&!radio_is_url(p)&&!dec_ffmpeg_source(p);}
+static int service_track_allowed(const char *p){return p&&ambient_id(p)<0&&!radio_is_url(p)&&!dec_ffmpeg_source(p);}
 
 int service_main(void)
 {
