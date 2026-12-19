@@ -166,14 +166,201 @@ static ListItem *item_accentColor(List *l)
                                  // apps take it (zazzagone)
                                  .value_max = ACCENT_COUNT - 1,
                                  .value_colour = accent_valueColour,
-                                 .value_labels = {"Red", "Coral", "Orange", "Brown", "Gold", "Olive", "Green", "Teal", "Cyan", "Blue", "Navy", "Purple", "Fuchsia", "Pink", "Graphite"},
+                                 .value_labels = {"Red", "Coral", "Orange", "Brown", "Gold", "Olive", "Green", "Teal", "Cyan", "Blue", "Navy", "Purple", "Fuchsia", "Pink", "Graphite", "Custom"},
                                  .value = accent_listPosition(accent_color),
                                  .action = action_setAccentColor},
                              "The color of the selection, buttons\n"
                              "and menu icons, in the menus and the\n"
                              "RedOnion apps. Other themes keep\n"
                              "their own: only the RedOnion apps\n"
-                             "(Search, Activity...) take it.");
+                             "(Search, Activity...) take it.\n"
+                             "Custom: made in Custom color...");
+}
+
+// Look and feel > Custom color... (4.6.2): the Custom accent's colour,
+// made with hue, saturation and brightness, and Balance (accent_custom.h).
+// As Accent color, a change is saved at once and applied on leaving the
+// page (accent_applyPending), and Accent color goes to Custom; the colour
+// shows at once on what Tweaks draws in the accent (accent_preview).
+#define ACCENT_CUSTOM_ROW_HUE 1
+#define ACCENT_CUSTOM_ROW_SAT 2
+#define ACCENT_CUSTOM_ROW_VAL 3
+
+// The steps shown, after Balance moved the colour
+static void accentCustom_syncRows(void)
+{
+    AccentCustom *c = accent_customColour();
+    if (!_menu_accent_custom._created)
+        return;
+    _menu_accent_custom.items[ACCENT_CUSTOM_ROW_HUE].value = accentCustom_hueStep(c);
+    _menu_accent_custom.items[ACCENT_CUSTOM_ROW_SAT].value = accentCustom_satStep(c);
+    _menu_accent_custom.items[ACCENT_CUSTOM_ROW_VAL].value = accentCustom_valStep(c);
+}
+
+void look_previewForget(void); // look_preview.h, after this file
+
+static void accentCustom_chosen(void)
+{
+    char buf[8];
+    snprintf(buf, sizeof(buf), "%06X", (unsigned int)accent_customColour()->rgb);
+    config_setString("display/accentCustom", buf);
+    config_setNumber("display/accentColor", ACCENT_CUSTOM_INDEX);
+    // Accent color, where it is shown, on Custom
+    List *pages[] = {&_menu_user_interface, &_menu_simple_look};
+    for (size_t p = 0; p < sizeof(pages) / sizeof(pages[0]); p++) {
+        if (!pages[p]->_created)
+            continue;
+        for (int i = 0; i < pages[p]->item_count; i++)
+            if (pages[p]->items[i].action == action_setAccentColor)
+                pages[p]->items[i].value = ACCENT_COUNT - 1;
+    }
+    accent_pending = true;
+    accent_pending_page = menu_stack[menu_level];
+    accent_preview(ACCENT_CUSTOM_INDEX);
+    look_previewForget(); // Look's home screen in small: made again
+    all_changed = true;
+}
+
+static void action_accentCustomHue(void *pt)
+{
+    accentCustom_setHueStep(accent_customColour(), ((ListItem *)pt)->value);
+    accentCustom_chosen();
+}
+
+static void action_accentCustomSat(void *pt)
+{
+    accentCustom_setSatStep(accent_customColour(), ((ListItem *)pt)->value);
+    accentCustom_chosen();
+}
+
+static void action_accentCustomVal(void *pt)
+{
+    accentCustom_setValStep(accent_customColour(), ((ListItem *)pt)->value);
+    accentCustom_chosen();
+}
+
+static void action_accentCustomBalance(void *pt)
+{
+    (void)pt;
+    accentCustom_balance(accent_customColour());
+    accentCustom_syncRows();
+    accentCustom_chosen();
+}
+
+static void formatter_accentCustomColour(void *pt, char *out_label)
+{
+    (void)pt;
+    snprintf(out_label, STR_MAX, "#%06X", (unsigned int)accent_customColour()->rgb);
+}
+
+static void formatter_accentCustomHue(void *pt, char *out_label)
+{
+    snprintf(out_label, STR_MAX, "%d\xC2\xB0", ((ListItem *)pt)->value * 360 / ACCENT_HUE_STEPS);
+}
+
+static void formatter_accentCustomPercent(void *pt, char *out_label)
+{
+    snprintf(out_label, STR_MAX, "%d%%", ((ListItem *)pt)->value * 100 / ACCENT_SV_STEPS);
+}
+
+static void formatter_accentCustomReadability(void *pt, char *out_label)
+{
+    (void)pt;
+    accentCustom_readability(accent_customColour()->rgb, out_label, STR_MAX);
+}
+
+// The colour's code written in the colour (its shade readable on the row)
+static bool accentCustom_valueColour(void *self, SDL_Color usual, SDL_Color *out)
+{
+    (void)self;
+    SDL_Color shades[3];
+    if (!accent_paletteShades(ACCENT_CUSTOM_INDEX, shades))
+        return false;
+    *out = accentShade_readable(shades, usual);
+    return true;
+}
+
+void menu_accentCustom(void *_)
+{
+    (void)_;
+    AccentCustom *c = accent_customColour();
+    if (!_menu_accent_custom._created) {
+        _menu_accent_custom = list_createWithTitle(6, LIST_SMALL, "Custom color");
+        list_addItemWithInfoNote(&_menu_accent_custom,
+                                 (ListItem){
+                                     .label = "Color",
+                                     .item_type = MULTIVALUE,
+                                     .disable_arrows = true,
+                                     .disable_a_btn = true,
+                                     .value_formatter = formatter_accentCustomColour,
+                                     .value_colour = accentCustom_valueColour},
+                                 "The color being made. It shows at\n"
+                                 "once on this page; the menus and\n"
+                                 "apps take it when you leave it.");
+        list_addItemWithInfoNote(&_menu_accent_custom,
+                                 (ListItem){
+                                     .label = "Hue",
+                                     .item_type = MULTIVALUE,
+                                     .value_max = ACCENT_HUE_STEPS - 1,
+                                     .value = accentCustom_hueStep(c),
+                                     .value_formatter = formatter_accentCustomHue,
+                                     .action = action_accentCustomHue},
+                                 "The color itself, around the color\n"
+                                 "wheel: 0 red, 60 yellow, 120 green,\n"
+                                 "180 cyan, 240 blue, 300 magenta.");
+        list_addItemWithInfoNote(&_menu_accent_custom,
+                                 (ListItem){
+                                     .label = "Saturation",
+                                     .item_type = MULTIVALUE,
+                                     .value_max = ACCENT_SV_STEPS,
+                                     .value = accentCustom_satStep(c),
+                                     .value_formatter = formatter_accentCustomPercent,
+                                     .action = action_accentCustomSat},
+                                 "How strong the color is: 0% is grey.");
+        list_addItemWithInfoNote(&_menu_accent_custom,
+                                 (ListItem){
+                                     .label = "Brightness",
+                                     .item_type = MULTIVALUE,
+                                     .value_max = ACCENT_SV_STEPS,
+                                     .value = accentCustom_valStep(c),
+                                     .value_formatter = formatter_accentCustomPercent,
+                                     .action = action_accentCustomVal},
+                                 "How light the color is: 0% is black.");
+        list_addItemWithInfoNote(&_menu_accent_custom,
+                                 (ListItem){
+                                     .label = "Readability",
+                                     .item_type = MULTIVALUE,
+                                     .disable_arrows = true,
+                                     .disable_a_btn = true,
+                                     .value_formatter = formatter_accentCustomReadability},
+                                 "White text on the color, as on the\n"
+                                 "selected row: 4.5:1 or more reads\n"
+                                 "well. Too light or Too dark: press\n"
+                                 "Balance.");
+        list_addItemWithInfoNote(&_menu_accent_custom,
+                                 (ListItem){
+                                     .label = "Balance",
+                                     .action = action_accentCustomBalance},
+                                 "Makes the color readable, keeping\n"
+                                 "its hue: a light color gets darker,\n"
+                                 "a very dark one lighter, as little\n"
+                                 "as needed.");
+    }
+    else
+        accentCustom_syncRows();
+    menu_stack[++menu_level] = &_menu_accent_custom;
+    header_changed = true;
+}
+
+static ListItem *item_accentCustom(List *l)
+{
+    return list_addItemWithInfoNote(l,
+                                    (ListItem){
+                                        .label = "Custom color...",
+                                        .action = menu_accentCustom},
+                                    "Make your own accent color: hue,\n"
+                                    "saturation and brightness, and\n"
+                                    "Balance to keep text readable.");
 }
 
 static ListItem *item_osdStyle(List *l)
@@ -874,10 +1061,11 @@ void menu_blueLight(void *_)
 void menu_lookAndFeel(void *_)
 {
     if (!_menu_user_interface._created) {
-        _menu_user_interface = list_createWithTitle(9, LIST_SMALL, "Look and feel");
+        _menu_user_interface = list_createWithTitle(10, LIST_SMALL, "Look and feel");
         // The accent colour first: the look's most visible choice (4.5.1,
         // Amiga500).
         item_accentColor(&_menu_user_interface);
+        item_accentCustom(&_menu_user_interface);
         item_themeStyle(&_menu_user_interface);
         list_addItemWithInfoNote(&_menu_user_interface,
                                  (ListItem){

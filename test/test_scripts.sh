@@ -3212,19 +3212,27 @@ check "then red: none left" test -z "$(find "$TMP/ov" -name '*.png')"
 unset -f ac silky_json
 # the colours and the pictures
 check "palette: the saved numbers' order, new colours at the end" test "$(grep -v '^#' "$RES/palette.txt" | cut -d' ' -f1 | tr '\n' ' ')" = "red blue purple teal pink orange green gold graphite coral brown olive cyan navy fuchsia "
-check "Tweaks: the colours in rainbow order" grep -q '.value_labels = {"Red", "Coral", "Orange", "Brown", "Gold", "Olive", "Green", "Teal", "Cyan", "Blue", "Navy", "Purple", "Fuchsia", "Pink", "Graphite"}' "$ROOT/src/tweaks/menus.h"
+check "Tweaks: the colours in rainbow order" grep -q '.value_labels = {"Red", "Coral", "Orange", "Brown", "Gold", "Olive", "Green", "Teal", "Cyan", "Blue", "Navy", "Purple", "Fuchsia", "Pink", "Graphite", "Custom"}' "$ROOT/src/tweaks/menus.h"
 # Each row of Tweaks saves the number of the colour it names
 order=$(sed -n 's/^static const int ACCENT_ORDER\[\] = {\(.*\)};$/\1/p' "$ROOT/src/tweaks/actions.h" | tr -d ' ')
 labels=$(sed -n 's/.*\.value_labels = {\("Red", "Coral".*\)},$/\1/p' "$ROOT/src/tweaks/menus.h" | tr -d '" ' | tr 'A-Z' 'a-z')
 palette=$(grep -v '^#' "$RES/palette.txt" | cut -d' ' -f1 | tr '\n' ' ')
 i=1
+# Custom (4.6.2) last: the line after palette.txt's, its colour made in
+# Custom color... (accent_custom.h)
 for n in $(echo "$order" | tr ',' ' '); do
     label=$(echo "$labels" | cut -d, -f$i)
+    if [ "$n" = ACCENT_CUSTOM_INDEX ]; then
+        [ "$label" = custom ] && grep -q '^#define ACCENT_CUSTOM_INDEX 15$' "$ROOT/src/tweaks/accent_custom.h" ||
+            echo "row $i: $label saves the custom colour" >> "$TMP/accent_map"
+        i=$((i + 1))
+        continue
+    fi
     name=$(echo "$palette" | cut -d' ' -f$((n + 1)))
     [ "$label" = "$name" ] || echo "row $i: $label saves $name" >> "$TMP/accent_map"
     i=$((i + 1))
 done
-check "every row saves the colour it names (red, orange, gold...)" test ! -e "$TMP/accent_map" -a "$i" -eq 16
+check "every row saves the colour it names (red, orange, gold...)" test ! -e "$TMP/accent_map" -a "$i" -eq 17
 check "a saved number the list does not have is red" grep -q "return 0;" "$ROOT/src/tweaks/actions.h"
 # Stepping through the colours applied each one (eight in a row from Red to
 # Graphite), then each one that stayed 500 ms: the list stuck while
@@ -3242,7 +3250,7 @@ check "only with Silky RedOnion" sh -c "sed -n '/^static void accent_preview/,/^
 # (zazzagone, 4.6.0-b3): the option is open with every theme, Theme style
 # stays Silky RedOnion's.
 check "the colour can be chosen with every theme" sh -c "! sed -n '/^void menu_lookAndFeel/,/^}/p' '$ROOT/src/tweaks/menus.h' | sed -n '/\"Accent color\"/,/action_setAccentColor/p' | grep -q '.disabled'"
-check "the note says other themes change only the apps" grep -q '"(Search, Activity...) take it."' "$ROOT/src/tweaks/menus.h"
+check "the note says other themes change only the apps" grep -q '"(Search, Activity...) take it.' "$ROOT/src/tweaks/menus.h"
 check "Theme style still Silky RedOnion only" sh -c "sed -n '/^static ListItem \*item_themeStyle/,/^}/p' '$ROOT/src/tweaks/menus.h' | sed -n '/\"Theme style\"/,/action_setThemeStyle/p' | grep -q '.disabled = !accent_themeIsSilky()'"
 for c in $(grep -v '^#' "$RES/palette.txt" | cut -d' ' -f1); do
     pal=$(grep "^$c " "$RES/palette.txt" | cut -d' ' -f2)
@@ -9170,7 +9178,8 @@ end
 begin tweaks_theme_style
 M="$ROOT/src/tweaks/menus.h"
 A="$ROOT/src/tweaks/actions.h"
-check "the option, after Accent color" sh -c "sed -n '/^void menu_lookAndFeel/,/^}/p' '$M' | grep -A1 'item_accentColor(' | grep -q 'item_themeStyle('"
+# Custom color... (4.6.2) between them, next to the colour it makes
+check "the option, after Accent color" sh -c "sed -n '/^void menu_lookAndFeel/,/^}/p' '$M' | grep -A2 'item_accentColor(' | grep -q 'item_themeStyle('"
 check "its values" grep -q '{"Classic", "Tinted", "Focus"' "$M"
 check "greyed out with another theme" sh -c "grep -A6 '\.label = \"Theme style\"' '$M' | grep -q 'disabled = !accent_themeIsSilky()'"
 check "saved where accent_color.sh reads it" sh -c "sed -n '/^void action_setThemeStyle/,/^}/p' '$A' | grep -q 'config_setNumber(\"display/themeStyle\"' && grep -q 'config/display/themeStyle' '$ROOT/static/build/.tmp_update/script/accent_color.sh'"

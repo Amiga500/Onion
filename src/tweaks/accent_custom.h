@@ -1,0 +1,124 @@
+#ifndef TWEAKS_ACCENT_CUSTOM_H__
+#define TWEAKS_ACCENT_CUSTOM_H__
+
+// Tweaks > Look and feel > Custom color... (4.6.2): the colour of the
+// Custom accent, chosen with hue, saturation and brightness, and Balance,
+// which makes it readable (theme/accent_balance.h). Saved as RRGGBB in
+// config/display/accentCustom; Accent color's last value, Custom, is the
+// line after palette.txt's 15 (config/display/accentColor 15).
+//
+// The steps: hue in 5 degrees, saturation and brightness in 5%. Balance
+// gives a colour between the steps: it is kept as it is until a step is
+// changed. The hue is kept apart from the colour, so it stays where it was
+// set while the saturation is 0 (a grey, whose hue is 0).
+
+#include <math.h>
+#include <stdbool.h>
+#include <stdio.h>
+#include <stdlib.h>
+
+#include "theme/accent_balance.h"
+
+#define ACCENT_CUSTOM_INDEX 15
+#define ACCENT_HUE_STEPS 72 // 5 degrees
+#define ACCENT_SV_STEPS 20  // 5%
+
+typedef struct {
+    uint32_t rgb;
+    double hsv[3];
+} AccentCustom;
+
+static inline void accentCustom_set(AccentCustom *c, uint32_t rgb)
+{
+    double hue = c->hsv[0];
+    c->rgb = rgb & 0xFFFFFF;
+    agen_target(c->rgb, c->hsv);
+    if (c->hsv[1] == 0)
+        c->hsv[0] = hue; // a grey: the hue set before stays
+}
+
+// "RRGGBB" (a "#" before it and spaces after it allowed)
+static inline bool accentCustom_parse(const char *s, uint32_t *rgb)
+{
+    if (s == NULL)
+        return false;
+    if (*s == '#')
+        s++;
+    unsigned int v;
+    int n = 0;
+    if (sscanf(s, "%6x%n", &v, &n) != 1 || n != 6)
+        return false;
+    for (const char *p = s + 6; *p; p++)
+        if (*p != ' ' && *p != '\n' && *p != '\r' && *p != '\t')
+            return false;
+    *rgb = v;
+    return true;
+}
+
+static inline int accentCustom_hueStep(const AccentCustom *c)
+{
+    return (int)lround(c->hsv[0] * ACCENT_HUE_STEPS) % ACCENT_HUE_STEPS;
+}
+
+static inline int accentCustom_satStep(const AccentCustom *c)
+{
+    return (int)lround(c->hsv[1] * ACCENT_SV_STEPS);
+}
+
+static inline int accentCustom_valStep(const AccentCustom *c)
+{
+    return (int)lround(c->hsv[2] * ACCENT_SV_STEPS);
+}
+
+static inline void _accentCustom_fromHsv(AccentCustom *c)
+{
+    c->rgb = agen_fromHsv(c->hsv[0], c->hsv[1], c->hsv[2]);
+}
+
+static inline void accentCustom_setHueStep(AccentCustom *c, int step)
+{
+    step = ((step % ACCENT_HUE_STEPS) + ACCENT_HUE_STEPS) % ACCENT_HUE_STEPS;
+    c->hsv[0] = (double)step / ACCENT_HUE_STEPS;
+    _accentCustom_fromHsv(c);
+}
+
+static inline void accentCustom_setSatStep(AccentCustom *c, int step)
+{
+    step = step < 0 ? 0 : step > ACCENT_SV_STEPS ? ACCENT_SV_STEPS : step;
+    c->hsv[1] = (double)step / ACCENT_SV_STEPS;
+    _accentCustom_fromHsv(c);
+}
+
+static inline void accentCustom_setValStep(AccentCustom *c, int step)
+{
+    step = step < 0 ? 0 : step > ACCENT_SV_STEPS ? ACCENT_SV_STEPS : step;
+    c->hsv[2] = (double)step / ACCENT_SV_STEPS;
+    _accentCustom_fromHsv(c);
+}
+
+// The closest readable colour with the hue set (Balance)
+static inline void accentCustom_balance(AccentCustom *c)
+{
+    double hue = c->hsv[0];
+    uint32_t rgb = agen_balance(agen_fromHsv(hue, c->hsv[1], c->hsv[2]), NULL);
+    accentCustom_set(c, rgb);
+    if (c->hsv[1] > 0 && fabs(c->hsv[0] - hue) < 0.01)
+        c->hsv[0] = hue; // the 8-bit colour's hue a little off: the one set stays
+}
+
+// The readability row: the contrast of white text on the colour, rounded
+// down (4.47 is not "4.5"), and what is wrong with it if anything.
+static inline void accentCustom_readability(uint32_t rgb, char *out, size_t size)
+{
+    double w, l;
+    agen_readability(rgb, &w, &l);
+    double shown = floor(w * 10) / 10;
+    if (w < AGEN_MIN_TEXT)
+        snprintf(out, size, "%.1f:1 Too light", shown);
+    else if (l < AGEN_MIN_LIGHT)
+        snprintf(out, size, "%.1f:1 Too dark", shown);
+    else
+        snprintf(out, size, "%.1f:1 Good", shown);
+}
+
+#endif // TWEAKS_ACCENT_CUSTOM_H__

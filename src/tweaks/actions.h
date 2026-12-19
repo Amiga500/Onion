@@ -19,6 +19,7 @@
 #endif
 
 #include "./accent_shade.h"
+#include "./accent_custom.h"
 #include "./appstate.h"
 #include "./battery_saver.h"
 #include "./osd_follow.h"
@@ -301,7 +302,9 @@ void action_setBatterySaver(void *pt)
 // colour's line in res/accent/palette.txt (red, blue, purple, teal, pink,
 // orange, green, gold, graphite, coral, brown, olive, cyan, navy, fuchsia),
 // where new colours are added at the end so a saved choice keeps its colour.
-static const int ACCENT_ORDER[] = {0, 9, 5, 10, 7, 11, 6, 3, 12, 1, 13, 2, 14, 4, 8};
+// Custom (4.6.2) last, after them: its colour is chosen in Custom color...
+// (accent_custom.h), the line after palette.txt's.
+static const int ACCENT_ORDER[] = {0, 9, 5, 10, 7, 11, 6, 3, 12, 1, 13, 2, 14, 4, 8, ACCENT_CUSTOM_INDEX};
 #define ACCENT_COUNT ((int)(sizeof(ACCENT_ORDER) / sizeof(ACCENT_ORDER[0])))
 
 // The row of Tweaks' list for a saved colour (red for an unknown one)
@@ -356,8 +359,40 @@ void accent_applyPending(bool leaving)
 // skipped). False when it is not there.
 #define ACCENT_RES "/mnt/SDCARD/.tmp_update/res/accent"
 #define ACCENT_PALETTE ACCENT_RES "/palette.txt"
+static bool accent_paletteColour(int index, SDL_Color *out, char *out_name);
+
+// The Custom accent's colour (config/display/accentCustom, RRGGBB), read
+// once. None saved yet: the colour in use, to start from (red with Custom
+// itself or an unknown one).
+static AccentCustom accent_custom;
+static AccentCustom *accent_customColour(void)
+{
+    static bool loaded = false;
+    if (!loaded) {
+        loaded = true;
+        char buf[16];
+        uint32_t rgb = 0x9E2C45;
+        if (!config_getString("display/accentCustom", buf, sizeof(buf)) || !accentCustom_parse(buf, &rgb)) {
+            int index = 0;
+            SDL_Color c;
+            char name[32];
+            config_get("display/accentColor", CONFIG_INT, &index);
+            if (index != ACCENT_CUSTOM_INDEX && accent_paletteColour(index, &c, name))
+                rgb = (uint32_t)c.r << 16 | (uint32_t)c.g << 8 | c.b;
+        }
+        accentCustom_set(&accent_custom, rgb);
+    }
+    return &accent_custom;
+}
+
 static bool accent_paletteColour(int index, SDL_Color *out, char *out_name)
 {
+    if (index == ACCENT_CUSTOM_INDEX) {
+        uint32_t rgb = accent_customColour()->rgb;
+        *out = (SDL_Color){(rgb >> 16) & 0xFF, (rgb >> 8) & 0xFF, rgb & 0xFF};
+        strcpy(out_name, "custom");
+        return true;
+    }
     FILE *fp = fopen(ACCENT_PALETTE, "r");
     if (fp == NULL)
         return false;
@@ -385,6 +420,30 @@ static bool accent_paletteColour(int index, SDL_Color *out, char *out_name)
 // small pictures (res/accent/<colour>/skin, the theme's for red), loaded
 // in place of the ones in use (a few ms; nothing copied). Tweaks' images
 // are all loaded again once the colour is applied (resources_reloadImages).
+// A picture's red moved to the Custom colour, as accentgen makes the
+// pictures (theme/accent_gen.h): for the preview of the buttons.
+static void accent_recolourCustom(SDL_Surface *s, uint32_t rgb)
+{
+    int bpp = s->format->BytesPerPixel;
+    if (bpp != 4 || (SDL_MUSTLOCK(s) && SDL_LockSurface(s) != 0))
+        return;
+    double target[3];
+    agen_target(rgb, target);
+    for (int y = 0; y < s->h; y++) {
+        Uint32 *row = (Uint32 *)((Uint8 *)s->pixels + y * s->pitch);
+        for (int x = 0; x < s->w; x++) {
+            Uint8 px[4];
+            SDL_GetRGBA(row[x], s->format, &px[0], &px[1], &px[2], &px[3]);
+            if (px[3] == 0)
+                continue;
+            agen_recolourPixel(px, target);
+            row[x] = SDL_MapRGBA(s->format, px[0], px[1], px[2], px[3]);
+        }
+    }
+    if (SDL_MUSTLOCK(s))
+        SDL_UnlockSurface(s);
+}
+
 static void accent_previewButtons(const char *theme_path, const char *colour)
 {
     // not static: which picture goes to which hint depends on the swap
@@ -396,7 +455,9 @@ static void accent_previewButtons(const char *theme_path, const char *colour)
                    {BUTTON_X, "skin/extra/icon-X-54.png"}};
     for (size_t i = 0; i < sizeof(buttons) / sizeof(buttons[0]); i++) {
         char path[STR_MAX * 2];
-        if (strcmp(colour, "red") == 0)
+        // Custom: the theme's, recoloured here (its pictures are made
+        // when the colour is applied)
+        if (strcmp(colour, "red") == 0 || strcmp(colour, "custom") == 0)
             snprintf(path, sizeof(path), "%s/%s", theme_path, buttons[i].rel);
         else
             snprintf(path, sizeof(path), ACCENT_RES "/%s/%s", colour, buttons[i].rel);
@@ -405,6 +466,8 @@ static void accent_previewButtons(const char *theme_path, const char *colour)
         SDL_Surface *s = theme_loadImageFile(path);
         if (s == NULL)
             continue;
+        if (strcmp(colour, "custom") == 0)
+            accent_recolourCustom(s, accent_customColour()->rgb);
         if (resources.surfaces[buttons[i].request] != NULL)
             SDL_FreeSurface(resources.surfaces[buttons[i].request]);
         resources.surfaces[buttons[i].request] = s;
@@ -432,6 +495,13 @@ static bool accent_themeIsSilky(void)
 #define ACCENT_PALETTE_MAX 32
 static bool accent_paletteShades(int index, SDL_Color out[3])
 {
+    if (index == ACCENT_CUSTOM_INDEX) {
+        uint32_t pal[3];
+        agen_palette(accent_customColour()->rgb, pal);
+        for (int i = 0; i < 3; i++)
+            out[i] = (SDL_Color){(pal[i] >> 16) & 0xFF, (pal[i] >> 8) & 0xFF, pal[i] & 0xFF};
+        return true;
+    }
     static SDL_Color shades[ACCENT_PALETTE_MAX][3];
     static int count = -1;
     if (count < 0) {

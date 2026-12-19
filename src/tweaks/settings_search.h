@@ -169,6 +169,7 @@ static const SearchRow search_rows[] = {
     {"Held button: delay", "Buttons", {SEARCH_PAGE_BUTTONS}, SEARCH_NEEDS_NOTHING},
     {"Held button: repeat", "Buttons", {SEARCH_PAGE_BUTTONS}, SEARCH_NEEDS_NOTHING},
     {"Accent color", "Look and feel", {SEARCH_PAGE_LOOK}, SEARCH_NEEDS_NOTHING},
+    {"Custom color...", "Look and feel", {SEARCH_PAGE_LOOK}, SEARCH_NEEDS_NOTHING},
     {"Theme style", "Look and feel", {SEARCH_PAGE_LOOK}, SEARCH_NEEDS_NOTHING},
     {"Theme tweaks...", "Look and feel", {SEARCH_PAGE_LOOK}, SEARCH_NEEDS_NOTHING},
     {"Icons...", "Look and feel", {SEARCH_PAGE_LOOK}, SEARCH_NEEDS_NOTHING},
