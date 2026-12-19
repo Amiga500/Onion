@@ -205,25 +205,18 @@ static void run_script_detached(const char *script, const char *arg)
 static void wifi_menu_check(void)
 {
     static WifiWatch watch = {WIFI_WATCH_UNKNOWN};
-    static struct timespec seen = {0, 0};
-    static int wifi = -1;
-    struct stat st;
+    static WifiFile file = {.wifi = -1};
 
-    if (stat("/mnt/SDCARD/system.json", &st) != 0)
-        return;
-    if (st.st_mtim.tv_sec != seen.tv_sec || st.st_mtim.tv_nsec != seen.tv_nsec) {
-        char buf[8192];
-        FILE *f = fopen("/mnt/SDCARD/system.json", "r");
-        if (!f)
-            return;
-        size_t len = fread(buf, 1, sizeof(buf) - 1, f);
-        fclose(f);
-        buf[len] = '\0';
-        wifi = wifiWatch_parse(buf);
-        seen = st.st_mtim;
-    }
+    int wifi = wifiWatch_read(&file, "/mnt/SDCARD/system.json");
     if (wifiWatch_due(&watch, wifi, system_state == MODE_MAIN_UI,
                       access("/sys/class/net/wlan0", F_OK) == 0)) {
+        // runtime.sh (on leaving Tweaks) or Tweaks may run it already: try
+        // again on the next tick, once it has ended
+        if (wifiWatch_scriptRunning("/proc", "update_networking.sh")) {
+            print_debug("Wi-Fi turned on in the menu: network script running, next tick");
+            watch.wifi = 0;
+            return;
+        }
         print_debug("Wi-Fi turned on in the menu: starting the network check");
         run_script_detached(NETWORK_SCRIPT, "check");
     }
@@ -1148,6 +1141,11 @@ int main(int argc, char *argv[])
     volatile bool needWriteSettings = false;
 
     time_t fav_last_modified = time(NULL);
+
+    // First reading of the Wi-Fi value now, not on the first 15 s tick: Wi-Fi
+    // turned on in the menu before that tick was taken as already on.
+    if (IS_MIYOO_PLUS_OR_FLIP())
+        wifi_menu_check();
 
     while (1) {
         // Debounced settings save. Runs whether or not a key arrives, so the

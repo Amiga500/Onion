@@ -13549,6 +13549,17 @@ check "the hand-over comes before DraStic's own setup" test "$(grep -n 'dsfast/l
 end
 
 echo ""
+# Wi-Fi turned on in the menu (deciding it is tested in
+# test_wifi_menu_watch.c): the first reading is taken at keymon's start, not
+# on the first 15 s tick, and no second network script is started
+begin wifi_menu_watch_in_keymon
+KM="$ROOT/src/keymon/keymon.c"
+check "first reading before the main loop (Wi-Fi on before the first tick was missed)" sh -c "awk '/^    if \\(IS_MIYOO_PLUS_OR_FLIP\\(\\)\\)\$/{p=NR} /^        wifi_menu_check\\(\\);\$/{if (p == NR-1) c=NR} /^    while \\(1\\) \\{\$/{if (c && !w) w=NR} END{exit !(c && w && c < w)}' '$KM'"
+check "no second update_networking.sh" sh -c "grep -B12 'run_script_detached(NETWORK_SCRIPT, \"check\");' '$KM' | grep -q 'wifiWatch_scriptRunning(\"/proc\", \"update_networking.sh\")'"
+check "a running one is waited for, the check tried on the next tick" sh -c "grep -A4 'wifiWatch_scriptRunning(\"/proc\", \"update_networking.sh\")' '$KM' | grep -q 'watch.wifi = 0;'"
+check "system.json read through wifiWatch_read (mtime and size)" grep -q 'wifiWatch_read(&file, "/mnt/SDCARD/system.json")' "$KM"
+end
+
 echo "========================================"
 echo "  Tests: $tests | Assertions: $asserts | Failures: $fails | Skipped blocks: $skipped"
 # A skipped block is not a pass: with TESTS_NO_SKIP=1 (CI, where every tool

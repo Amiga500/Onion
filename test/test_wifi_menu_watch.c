@@ -68,8 +68,79 @@ TEST(unreadable_keeps_last_value)
     ASSERT_TRUE(wifiWatch_due(&w, 1, true, true));
 }
 
+#include <fcntl.h>
+#include <sys/time.h>
+#include <unistd.h>
+
+static char tmpdir[] = "/tmp/test_wifi_watch_XXXXXX";
+
+static void put(const char *path, const char *text)
+{
+    FILE *f = fopen(path, "w");
+    fputs(text, f);
+    fclose(f);
+}
+
+// Same mtime as before: FAT keeps it to 2 s, so a save in the same 2 s
+// as the last reading leaves it unchanged.
+static void same_time(const char *path, const struct timespec *t)
+{
+    struct timespec ts[2] = {*t, *t};
+    utimensat(AT_FDCWD, path, ts, 0);
+}
+
+TEST(read_sees_a_save_with_the_same_mtime)
+{
+    char path[64];
+    snprintf(path, sizeof(path), "%s/system.json", tmpdir);
+    put(path, "{\"wifi\": 0, \"vol\": 5}");
+    WifiFile f = {.wifi = -1};
+    ASSERT_EQ(wifiWatch_read(&f, path), 0);
+    struct stat st;
+    stat(path, &st);
+    put(path, "{\"wifi\": 1, \"vol\": 15}"); // one byte longer
+    same_time(path, &st.st_mtim);
+    ASSERT_EQ(wifiWatch_read(&f, path), 1);
+}
+
+TEST(read_failure_is_not_remembered)
+{
+    char path[64];
+    snprintf(path, sizeof(path), "%s/system2.json", tmpdir);
+    put(path, "{\"vol\":5,\"wifi\":x}"); // caught in the middle of a save
+    WifiFile f = {.wifi = -1};
+    ASSERT_EQ(wifiWatch_read(&f, path), -1);
+    struct stat st;
+    stat(path, &st);
+    put(path, "{\"vol\":5,\"wifi\":1}"); // same size, same time
+    same_time(path, &st.st_mtim);
+    ASSERT_EQ(wifiWatch_read(&f, path), 1);
+}
+
+TEST(script_running_matches_any_argument)
+{
+    char d[96], path[128];
+    snprintf(d, sizeof(d), "%s/proc", tmpdir);
+    mkdir(d, 0755);
+    snprintf(path, sizeof(path), "%s/42", d);
+    mkdir(path, 0755);
+    snprintf(path, sizeof(path), "%s/42/cmdline", d);
+    FILE *f = fopen(path, "w");
+    fwrite("sh\0/mnt/SDCARD/.tmp_update/script/network/update_networking.sh\0check\0", 1, 70, f);
+    fclose(f);
+    snprintf(path, sizeof(path), "%s/self", d);
+    mkdir(path, 0755);
+    ASSERT_TRUE(wifiWatch_scriptRunning(d, "update_networking.sh"));
+    ASSERT_FALSE(wifiWatch_scriptRunning(d, "wifi_power_save.sh"));
+    snprintf(path, sizeof(path), "%s/42/cmdline", d);
+    put(path, "keymon");
+    ASSERT_FALSE(wifiWatch_scriptRunning(d, "update_networking.sh"));
+}
+
 int main(void)
 {
+    if (!mkdtemp(tmpdir))
+        return 1;
     printf("\n=== wifi_menu_watch.h Unit Tests ===\n\n");
     RUN_TEST(parse_values);
     RUN_TEST(on_in_menu_after_boot_with_wifi_off);
@@ -78,6 +149,13 @@ int main(void)
     RUN_TEST(off_then_on_again);
     RUN_TEST(change_outside_menu_is_left_to_runtime);
     RUN_TEST(unreadable_keeps_last_value);
+    RUN_TEST(read_sees_a_save_with_the_same_mtime);
+    RUN_TEST(read_failure_is_not_remembered);
+    RUN_TEST(script_running_matches_any_argument);
+    char cmd[128];
+    snprintf(cmd, sizeof(cmd), "rm -rf %s", tmpdir);
+    if (system(cmd) != 0)
+        return 1;
     TEST_REPORT();
     return test_failures;
 }
