@@ -1,5 +1,5 @@
 # RedAmp source
-Version 1.4.7
+Version 1.4.8
 
 Ambient Radio generates continuous offline sound in ten presets. Open Ambient Radio from Library home. Press A to play a
 preset and X to toggle it in Favorites. Use SELECT to add it to the queue. Playback uses the normal volume, EQ, pause and

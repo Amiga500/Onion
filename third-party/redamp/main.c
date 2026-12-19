@@ -88,6 +88,32 @@ static void switch_view(int dir);
 static int route_main_screen(void);
 static int help_return;
 static m2d_surf *help_image;
+static int menu_ab_swapped, help_image_swapped;
+
+static int read_menu_ab_swap(void)
+{
+    char path[4096];
+    int n=snprintf(path,sizeof path,"%s/.tmp_update/config/.swapab",root_dir);
+    if(n<0||(size_t)n>=sizeof path)return 0;
+    FILE *f=fopen(path,"rb");
+    if(!f)return 0;
+    fclose(f);
+    return 1;
+}
+
+static int menu_key(int code)
+{
+    if(!menu_ab_swapped)return code;
+    return code==K_A?K_B:code==K_B?K_A:code;
+}
+
+static const char *menu_hint_key(const char *key)
+{
+    if(!menu_ab_swapped)return key;
+    if(!strcmp(key,"A"))return "B";
+    if(!strcmp(key,"B"))return "A";
+    return key;
+}
 static void open_collection_actions(void);
 static void request_replace(int origin,int external);
 static volatile sig_atomic_t quit, resumed;
@@ -276,7 +302,8 @@ static void hint_bar(const hint *h, int n)
     fill(0, y, SCREEN_W, 32, 0xff14161bu);
     int gap=18, margin=20, total=0;
     for(int i=0;i<n;i++) {
-        int kw=font_width(f_key,h[i].key), one=strlen(h[i].key)==1;
+        const char *key=menu_hint_key(h[i].key);
+        int kw=font_width(f_key,key), one=strlen(key)==1;
         int bw=one?(kw+10>20?kw+10:20):kw+14;
         total+=bw+6+font_width(f_hint,h[i].label);
     }
@@ -284,15 +311,16 @@ static void hint_bar(const hint *h, int n)
     int x = SCREEN_W - margin;
     for (int i = n - 1; i >= 0; i--) {
         int lw = font_width(f_hint, h[i].label);
-        int kw = font_width(f_key, h[i].key);
-        int one = (int)strlen(h[i].key) == 1;
+        const char *key=menu_hint_key(h[i].key);
+        int kw = font_width(f_key, key);
+        int one = (int)strlen(key) == 1;
         int bw = one ? (kw + 10 > 20 ? kw + 10 : 20) : kw + 14;
         if (x - lw - 6 - bw < 8) break;
         x -= lw;
         font_draw_mid(bb, f_hint, x, y + 16, h[i].label, C_DIM);
         x -= 6 + bw;
         rrect(x, y + 6, bw, 20, one ? 10 : 4, C_KEY);
-        font_draw_mid(bb, f_key, x + (bw - kw) / 2, y + 16, h[i].key, C_TEXT);
+        font_draw_mid(bb, f_key, x + (bw - kw) / 2, y + 16, key, C_TEXT);
         x -= gap;
     }
 }
@@ -899,7 +927,7 @@ static void draw_gm_confirm(void)
     font_draw_mid(bb, f_small, x + 25, y + 184,
                   "Legacy installations can use redamp-recover.sh", C_DIM);
     font_draw_mid(bb, f_mid, x + 25, y + 220,
-                  "A  Enable                 B  Cancel", accent());
+                  menu_ab_swapped?"B  Enable                 A  Cancel":"A  Enable                 B  Cancel", accent());
 }
 
 static void open_skins(void);
@@ -1765,9 +1793,9 @@ static void start_cover_fetch(int manual)
 }
 /* Library Views action, including nested Folders, jumps directly
  * between the top-level categories without repeatedly backing out. */
-enum { LIBCAT_ARTISTS, LIBCAT_ALBUMS, LIBCAT_SONGS, LIBCAT_FOLDERS, LIBCAT_PLAYLISTS, LIBCAT_FAVORITES, LIBCAT_SEARCH, LIBCAT_RADIO, LIBCAT_AMBIENT, LIBCAT_HOME, LIBCAT_COUNT };
+enum { LIBCAT_ARTISTS, LIBCAT_ALBUMS, LIBCAT_SONGS, LIBCAT_FOLDERS, LIBCAT_PLAYLISTS, LIBCAT_FAVORITES, LIBCAT_AMBIENT, LIBCAT_RADIO, LIBCAT_SEARCH, LIBCAT_HOME, LIBCAT_COUNT };
 static const char *const library_categories[LIBCAT_COUNT] = {
-    "Artists", "Albums", "Songs", "Folders", "Playlists", "Favorites", "Search", "Internet Radio", "Ambient Radio", "Library home"
+    "Artists", "Albums", "Songs", "Folders", "Playlists", "Favorites", "Ambient Radio", "Internet Radio", "Search", "Library home"
 };
 static int collection_return;
 static int library_views_sel, library_views_return = SCR_LIBRARY;
@@ -2056,9 +2084,7 @@ static void kb_press(void){
     if(!text_append(name_text,sizeof name_text,COL_NAME_CHARS,key))show_toast("%s","40 character limit");
 }
 /* Same PNG contract as MiniCinema, but never pause music for the guide. */
-static void open_controls_help(void){
-    char path[1024];path_join(path,sizeof path,app_dir,"help/controls.png");
-    if(help_image){m2d_surface_free(help_image);help_image=NULL;}
+static void load_controls_image(const char *path){
     FILE *fp=fopen(path,"rb");
     if(fp){
         long n=-1;
@@ -2081,7 +2107,24 @@ static void open_controls_help(void){
         }
         fclose(fp);
     }
+}
+static void refresh_controls_help(void){
+    char path[1024];
+    if(help_image){m2d_surface_free(help_image);help_image=NULL;}
+    help_image_swapped=0;
+    if(menu_ab_swapped){
+        path_join(path,sizeof path,app_dir,"help/controls-swapped.png");
+        load_controls_image(path);
+        help_image_swapped=help_image!=NULL;
+    }
+    if(!help_image){
+        path_join(path,sizeof path,app_dir,"help/controls.png");
+        load_controls_image(path);
+    }
     if(!help_image)fprintf(stderr,"[help] missing or invalid controls.png: %s\n",path);
+}
+static void open_controls_help(void){
+    refresh_controls_help();
     help_return=screen;screen=SCR_HELP;
 }
 /* A rescan can replace the indexed view while its Options menu is hidden
@@ -2097,7 +2140,15 @@ static void close_controls_help(void){
 }
 static void draw_controls_help(void){
     m2d_clear(bb,C_BG,0);
-    if(help_image){m2d_blit(help_image,0,0,640,480,bb,0,0,640,480,0xffffffffu,M2D_ALPHA,0);return;}
+    if(help_image){
+        m2d_blit(help_image,0,0,640,480,bb,0,0,640,480,0xffffffffu,M2D_ALPHA,0);
+        if(menu_ab_swapped&&!help_image_swapped){
+            fill(0,0,SCREEN_W,40,C_BG);
+            font_draw_mid(bb,f_mid,20,20,"A/B swapped: B Play / Select, A Back / Cancel",C_TEXT);
+            hint h[]={{"B","Back"},{"SELECT","Back"}};hint_bar(h,2);
+        }
+        return;
+    }
     card(42,112,556,260,"CONTROLS HELP");
     font_draw_mid(bb,f_mid,66,182,"Controls image missing or invalid",C_TEXT);
     font_draw_mid(bb,f_mid,66,220,"help/controls.png",C_MUTED);
@@ -2363,7 +2414,7 @@ static void draw_library(void)
         if(tag[0])font_draw_mid(bb,LM->aux,right-16-font_width(LM->aux,tag),y+LIB_ROW_H/2,tag,C_DIM);
     }
     if(!n&&lv!=LV_HOME){
-        const char *s=lv==LV_RADIO?(stations_load_failed?"Cannot read station list.":"No radio stations found."):lv==LV_SEARCH?(library_is_scanning()?"Indexing music…":"No matches. Press A to search again."):lv==LV_FAVORITES?"No favorites. Press X on a song to add it.":lv==LV_SAVED?"Empty playlist. On a song: SELECT > Add to saved playlist.":library_is_scanning()?"Scanning music files…":"No music indexed. Rescan in Settings.";
+        const char *s=lv==LV_RADIO?(stations_load_failed?"Cannot read station list.":"No radio stations found."):lv==LV_SEARCH?(library_is_scanning()?"Indexing music…":(menu_ab_swapped?"No matches. Press B to search again.":"No matches. Press A to search again.")):lv==LV_FAVORITES?"No favorites. Press X on a song to add it.":lv==LV_SAVED?"Empty playlist. On a song: SELECT > Add to saved playlist.":library_is_scanning()?"Scanning music files…":"No music indexed. Rescan in Settings.";
         font_draw_mid(bb,f_mid,22,180,s,C_DIM);
     }
     if(with_art){
@@ -2434,6 +2485,7 @@ static double held_since;
 
 static void on_key(int k, int repeat)
 {
+    k=menu_key(k);
     /* MENU is handled on release in the event loop. Its key-down is reserved
      * for system chords (such as screenshots), never an immediate exit. */
     if (k == K_MENU) return;
@@ -2786,6 +2838,7 @@ int main(int argc, char **argv)
         fprintf(stderr, "uninstall: Onion's sound library %s\n", ok ? "is the original" : "could NOT be restored");
         return ok ? 0 : 1;
     }
+    menu_ab_swapped=read_menu_ab_swap();
     srand((unsigned)time(NULL));
     signal(SIGTERM, on_signal);
     signal(SIGINT, on_signal);
@@ -2952,6 +3005,11 @@ int main(int argc, char **argv)
         }
         if (resumed) {
             resumed=0;
+            int swapped=read_menu_ab_swap();
+            if(swapped!=menu_ab_swapped){
+                menu_ab_swapped=swapped;
+                if(screen==SCR_HELP)refresh_controls_help();
+            }
             fprintf(stderr,"[standby] resumed\n");
             held_key=-1;select_held=start_held=combo_consumed=0;
             menu_held=menu_chord=y_home_pending=0;

@@ -1,5 +1,5 @@
 # RedAmp
-Version 1.4.7
+Version 1.4.8
 
 RedAmp is a music player for Miyoo handhelds, designed for RedOnion and compatible OnionOS setups.
 
@@ -31,6 +31,12 @@ The active queue is always a separate screen, independent of the selected appear
 | MENU (release) | Exit; recognized screenshot chords do not exit |
 | SELECT + START | Exit |
 
+RedAmp follows the shared RedOnion A/B menu preference. When
+`/mnt/SDCARD/.tmp_update/config/.swapab` exists and can be opened, A and B exchange actions
+throughout RedAmp, including playback controls, dialogs and the keyboard. Button hints follow
+the mapping. The flag may be empty; removing it restores the default controls. RedAmp checks
+it at startup and when resuming from standby. The control descriptions below use the default mapping.
+
 Hold Up/Down in lists for accelerated scrolling. Dialogs use A/B for confirmation/cancel; the shared
 keyboard retains A Type, X Erase, Y Save/Search and L/R Page. In EQ, X opens presets, A toggles
 EQ, and B goes back. Open EQ and the full-screen visualizer from Now Playing's SELECT Options menu.
@@ -46,7 +52,9 @@ Open SELECT > Controls help from any main view, or Settings > Controls help. The
 8-bit RGB or RGBA PNG, non-interlaced, maximum 2 MiB. The image is shown full-screen at native
 size. B or SELECT closes it; MENU (release) or SELECT + START exits RedAmp. Playback continues
 while help is open. If the file is absent or invalid, an error screen explains the expected
-file and format. The bundled guide includes the Y shortcut to return to Library home.
+file and format. The bundled guide includes the Y shortcut to return to Library home. With
+A/B swapping enabled, RedAmp uses `help/controls-swapped.png` (which can also be customized).
+If that image is unavailable, the normal guide displays a notice with the swapped actions.
 
 ## System battery indicator
 
