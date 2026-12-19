@@ -73,7 +73,8 @@ RedOnion started as a personal build for testing fixes on real devices and is no
 
 ### Testing
 
-- More than 2,000 automated tests run before every release, in addition to testing on Miyoo Mini, Mini+ and Mini Flip hardware.
+- More than 2,600 automated tests run before every release, in addition to testing on Miyoo Mini, Mini+ and Mini Flip hardware.
+- More than 450 bug fixes since RedOnion started from Onion 4.4.0-beta, in the code it shares with Onion and in its own.
 
 ## Development
 
