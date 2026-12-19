@@ -53,6 +53,7 @@ typedef struct KidsPlayUi {
     int shoulder_l1_r1;
     int shoulder_l2_r2;
     int menu_open;
+    int ab_swapped;
     int menu_index;
     int menu_page; /* 0: main, 1: subtitles, 2: video actions */
     int menu_main_index;
@@ -709,6 +710,27 @@ static SDL_Texture *kp_create_sleep_black_texture(void)
     return texture;
 }
 
+/* Read the same flag as MainUI. Contents are intentionally ignored. */
+static int mc_read_menu_ab_swap(void)
+{
+    FILE *f = fopen("/mnt/SDCARD/.tmp_update/config/.swapab", "rb");
+    if (!f) return 0;
+    fclose(f);
+    return 1;
+}
+
+/* Map physical A/B to logical A/B once for every input consumer.
+ * Presses, releases and wake tracking use the same logical key, even
+ * across a transition between a menu and playback. */
+static SDL_Keycode mc_input_key(SDL_Keycode sym)
+{
+    if (kp.ab_swapped) {
+        if (sym == SDLK_SPACE) return SDLK_LCTRL;
+        if (sym == SDLK_LCTRL) return SDLK_SPACE;
+    }
+    return sym;
+}
+
 static void kp_init(VideoState *is)
 {
     const char *kind;
@@ -717,6 +739,7 @@ static void kp_init(VideoState *is)
     if (kp.initialized)
         return;
     memset(&kp, 0, sizeof(kp));
+    kp.ab_swapped = mc_read_menu_ab_swap();
     kp.battery = -1;
     kp.sleep_black_texture = kp_create_sleep_black_texture();
     kp.power_fd = -1;
@@ -1937,7 +1960,10 @@ static void mc_stats_draw(SDL_Surface *surface)
 
 static void kp_notice(VideoState *is, const char *message);
 static SDL_Surface *mc_help_load(void){
-    FILE *fp=fopen("/mnt/SDCARD/App/MiniCinema/help/controls.png","rb");
+    const char *path = kp.ab_swapped ?
+        "/mnt/SDCARD/App/MiniCinema/help/controls-swapped.png" :
+        "/mnt/SDCARD/App/MiniCinema/help/controls.png";
+    FILE *fp=fopen(path,"rb");
     unsigned char h[29];long len;
     SDL_Surface *original,*converted;
     if(!fp)return NULL;
@@ -1953,7 +1979,7 @@ static SDL_Surface *mc_help_load(void){
        h[20]!=0 || h[21]!=0 || h[22]!=1 || h[23]!=224 ||
        h[24]!=8 || (h[25]!=2 && h[25]!=6) ||
        h[26]!=0 || h[27]!=0 || h[28]!=0)return NULL;
-    original=IMG_Load("/mnt/SDCARD/App/MiniCinema/help/controls.png");
+    original=IMG_Load(path);
     if(!original)return NULL;
     if(original->w!=KP_W || original->h!=KP_H){SDL_FreeSurface(original);return NULL;}
     converted=SDL_ConvertSurfaceFormat(original,SDL_PIXELFORMAT_ARGB8888,0);
@@ -1963,7 +1989,10 @@ static SDL_Surface *mc_help_load(void){
 }
 static void mc_help_open(VideoState *is){
     SDL_Surface *img=mc_help_load();
-    if(!img){kp_notice(is,"Help image not found");return;}
+    if(!img){
+        kp_notice(is,kp.ab_swapped?"controls-swapped.png unavailable":"controls.png unavailable");
+        return;
+    }
     kp.help_image=img;
     kp.help_resume_after=!is->paused;
     if(kp.help_resume_after)kp_pause(is);
@@ -3088,8 +3117,9 @@ static void kp_draw_options(SDL_Surface *surface, VideoState *is)
                             "Play from the beginning?",muted);
         hint=mc_menu_cached_hint(&kp.text_menu_hint,kp.cached_menu_hint,
                                  sizeof(kp.cached_menu_hint),
-                                 kp.confirm_action == 11 ? "A REPLACE    B CANCEL" :
-                                 "A RESTART    B CANCEL");
+                                 kp.confirm_action == 11 ?
+                                 (kp.ab_swapped ? "B REPLACE    A CANCEL" : "A REPLACE    B CANCEL") :
+                                 (kp.ab_swapped ? "B RESTART    A CANCEL" : "A RESTART    B CANCEL"));
         if(title)kp_blit(surface,title,(KP_W-title->w)/2,192);
         if(info)kp_blit(surface,info,(KP_W-info->w)/2,224);
         if(hint)kp_blit(surface,hint,(KP_W-hint->w)/2,264);
@@ -3110,7 +3140,7 @@ static void kp_draw_options(SDL_Surface *surface, VideoState *is)
     if(heading)kp_blit(surface,heading,left+25,top+13);
     footer=mc_menu_cached_hint(&kp.text_menu_footer,kp.cached_menu_footer,
                 sizeof(kp.cached_menu_footer),
-                kp.menu_page ? "B BACK" : "");
+                kp.menu_page ? (kp.ab_swapped ? "A BACK" : "B BACK") : "");
     if(footer)kp_blit(surface,footer,left+width-25-footer->w,top+13);
     rect=(SDL_Rect){left+23,top+46,width-46,1};
     SDL_FillRect(surface,&rect,SDL_MapRGB(surface->format,58,72,92));
@@ -3150,7 +3180,8 @@ static void kp_draw_options(SDL_Surface *surface, VideoState *is)
         }
         rect=(SDL_Rect){left+23,top+391,width-46,1};
         SDL_FillRect(surface,&rect,SDL_MapRGB(surface->format,58,72,92));
-        snprintf(line,sizeof(line),"%d/%u   A PLAY   B BACK",kp.menu_index+1,total);
+        snprintf(line,sizeof(line),kp.ab_swapped ? "%d/%u   B PLAY   A BACK" :
+                 "%d/%u   A PLAY   B BACK",kp.menu_index+1,total);
         footer=mc_menu_cached_hint(&kp.text_menu_hint,kp.cached_menu_hint,
                                    sizeof(kp.cached_menu_hint),line);
         if (footer)kp_blit(surface,footer,left+(width-footer->w)/2,top+396);
@@ -3225,8 +3256,10 @@ static void kp_draw_options(SDL_Surface *surface, VideoState *is)
         av_strlcpy(line,kp.menu_feedback,sizeof(line));
     else
         av_strlcpy(line,kp.menu_page ?
-                   "UP/DOWN MOVE   A SELECT   B BACK" :
-                   "UP/DOWN MOVE   LEFT/RIGHT CHANGE   B CLOSE",sizeof(line));
+                   (kp.ab_swapped ? "UP/DOWN MOVE   B SELECT   A BACK" :
+                                         "UP/DOWN MOVE   A SELECT   B BACK") :
+                   (kp.ab_swapped ? "UP/DOWN MOVE   LEFT/RIGHT CHANGE   A CLOSE" :
+                                         "UP/DOWN MOVE   LEFT/RIGHT CHANGE   B CLOSE"),sizeof(line));
     footer=mc_menu_cached_hint(&kp.text_menu_hint,kp.cached_menu_hint,
                                sizeof(kp.cached_menu_hint),line);
     if(footer)kp_blit(surface,footer,left+(width-footer->w)/2,top+396);
@@ -3235,7 +3268,7 @@ static void kp_draw_options(SDL_Surface *surface, VideoState *is)
 /* Display the last-five-seconds auto-next decision after natural EOF,
  * while FFplay still owns the SDL renderer. No browser process is launched
  * merely to draw this notice, and cancellation is a marker for the launcher.
- * Return 1 on B/MENU cancellation, 0 after timeout. */
+ * Return 1 on menu Back/MENU cancellation, 0 after timeout. */
 static int mc_next_countdown(const char *target)
 {
     uint32_t end = SDL_GetTicks() + 5000;
@@ -3264,7 +3297,7 @@ static int mc_next_countdown(const char *target)
             SDL_Rect dest;
             last_seconds = remaining;
             snprintf(title, sizeof(title), "Next: %s in %d s", label, remaining);
-            snprintf(hint, sizeof(hint), "B to cancel");
+            snprintf(hint, sizeof(hint), "%c to cancel", kp.ab_swapped ? 'A' : 'B');
             SDL_SetRenderDrawColor(renderer, 14, 20, 29, 255);
             SDL_RenderClear(renderer);
             line1 = TTF_RenderUTF8_Blended(kp.font_small, title, fg);
@@ -3286,7 +3319,7 @@ static int mc_next_countdown(const char *target)
         while (SDL_PollEvent(&event)) {
             if (event.type == SDL_QUIT) return 1;
             if (event.type == SDL_KEYDOWN && !event.key.repeat &&
-                (event.key.keysym.sym == SDLK_LCTRL ||
+                (mc_input_key(event.key.keysym.sym) == SDLK_LCTRL ||
                  event.key.keysym.sym == SDLK_ESCAPE ||
                  event.key.keysym.sym == SDLK_HOME)) return 1;
         }
@@ -3478,10 +3511,11 @@ static void mc_x_action(VideoState *is){
 }
 static int kp_handle_key(VideoState *is, SDL_KeyboardEvent *key)
 {
-    SDL_Keycode sym = key->keysym.sym;
+    SDL_Keycode sym;
     int down = key->state == SDL_PRESSED;
     uint32_t now = SDL_GetTicks();
     kp_init(is);
+    sym = mc_input_key(key->keysym.sym);
     /* The waking POWER event can be swallowed by keymon. Never lock all
      * controls behind the black frame: a fresh A/B/other SDL key-down also
      * recovers after keymon has returned control to the player. Consume the
