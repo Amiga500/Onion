@@ -450,7 +450,93 @@ def main():
     print("%d images x %d colours, %d styles" % (len(images), len(COLOURS), len(STYLES)))
     for name in ORDER:
         print(name, *palette()[name])
+    write_editor(images)
+
+
+# The custom colour (Tweaks > Look and feel > Accent colour > Custom, 4.6.2):
+# the console makes its pictures itself (src/accentgen), in any colour, from
+# what is written here to res/accent/editor/: recipe.txt, one picture a
+# line, made with the steps the pictures above are made with, and the
+# pictures those steps start from that the console lacks (the neutral ones,
+# and two layers for Dark's cards). A line: "op out src [args]", out under
+# the colour's folder, src as "theme:" (Silky RedOnion), "red:" (red's
+# pictures in res/accent/red) or "editor:" (this folder).
+#   recolour:        coloured(src)
+#   recolour_tint P L: tint(coloured(src), accent, P, L)
+#   tint P L:        tint(src, accent, P, L)
+#   recolour_focus:  focus(coloured(src)), a selected card
+#   gradient:        accent_gradient(accent), no src
+#   lin A W:         A + (W - A) * accent / 255: Dark's cards, drawn with
+#                    the accent (outline, icon), made here in black (A) and
+#                    white (W); 1 off at most against the drawn one
+#   copy:            the same in every colour (red's)
+EDITOR = os.path.join(OUT, "editor")
+
+
+def editor_line(style, rel):
+    card = rel in CARDS
+    red = "red:%s/%s" % (style, rel)
+    if rel in POP_MENUS:
+        return "copy", red
+    if style == "dark":
+        if not card:
+            return "copy", red
+        layer = "editor:layers/dark/" + rel[:-len(".png")]
+        return "lin", layer + ".a.png", layer + ".w.png"
+    if style in ("gradient", "soft"):
+        if rel == "skin/background.png":
+            return ("gradient",)
+        if card and style == "soft":
+            return "recolour", red
+        return "copy", red
+    if style == "minimal":
+        if card:
+            return "recolour", red
+        style = "tinted"
+    if style == "tinted":
+        src = "editor:neutral/" + ("skin/tips-bar-detached.png" if rel == "skin/tips-bar-bg.png" else rel)
+        if rel == "skin/background.png":
+            return "tint", src, repr(TINT_BG), "255"
+        if rel == "skin/bg-title.png":
+            return "tint", src, repr(TINT_BG), "40"
+        if rel == "skin/tips-bar-bg.png":
+            return "tint", src, repr(TINT_SURFACE), "60"
+        return "recolour_tint", src, repr(TINT_SURFACE), "130" if rel.endswith("-f.png") else "60"
+    # focus
+    if card and rel.endswith("-f.png"):
+        return "recolour_focus", "editor:neutral/" + rel
+    return "copy", red
+
+
+def write_editor(images):
+    if os.path.isdir(EDITOR):
+        shutil.rmtree(EDITOR)
+    lines = ["# Made by tools/accent/gen_accent.py: the custom colour's pictures (src/accentgen)"]
+    for rel in sorted(images):
+        lines.append("recolour %s theme:%s" % (rel, rel))
+    needed = set()
+    for style in STYLES:
+        for rel in STYLE_FILES:
+            op = editor_line(style, rel)
+            lines.append(" ".join((op[0], "%s/%s" % (style, rel)) + op[1:]))
+            needed.update(a[len("editor:"):] for a in op[1:] if a.startswith("editor:"))
+    for rel in sorted(needed):
+        dst = os.path.join(EDITOR, rel)
+        os.makedirs(os.path.dirname(dst), exist_ok=True)
+        if rel.startswith("neutral/"):
+            shutil.copyfile(os.path.join(NEUTRAL, rel[len("neutral/"):]), dst)
+        else:  # layers/dark/<rel>.a.png or .w.png
+            card = rel[len("layers/dark/"):-len(".a.png")] + ".png"
+            base = "000000" if rel.endswith(".a.png") else "FFFFFF"
+            style_image("dark", "editor", base, card).save(dst, optimize=True)
+    with open(os.path.join(EDITOR, "recipe.txt"), "w") as f:
+        f.write("\n".join(lines) + "\n")
+    print("editor: %d pictures, %d sources" % (len(lines) - 1, len(needed)))
 
 
 if __name__ == "__main__":
+    if sys.argv[1:] == ["--editor"]:
+        # Only res/accent/editor, from the pictures listed in files.txt
+        with open(os.path.join(OUT, "files.txt")) as f:
+            sys.exit(write_editor([l.strip() for l in f if l.strip() and not l.startswith("#")]))
     sys.exit(main())
