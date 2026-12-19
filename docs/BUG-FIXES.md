@@ -1,0 +1,465 @@
+# Bug fixes since RedOnion started from Onion
+
+459 commits that fix a defect, from the fork point [`07505ea5`](https://github.com/Amiga500/Onion/commit/07505ea5) (Onion 4.4.0-beta) to RedOnion 4.6.1 tester 7 ([`bf9d13d5`](https://github.com/Amiga500/Onion/commit/bf9d13d5)), oldest first. Each line links to the commit, whose message describes the problem and the fix.
+
+How they were counted: all 1,425 commits in that range (merges excluded) were read one by one and sorted into fixes, other changes (new features, look, text, translations, themes, documentation, versions) and uncertain cases. Only clear fixes are listed. Left out: new versions of external apps even when their notes list fixes, fixes that were later reverted, copies of a fix already listed, speed work without a defect, and the 79 uncertain cases. The fixes cover both the code RedOnion shares with Onion and RedOnion's own additions.
+
+- [`b18ada4b`](https://github.com/Amiga500/Onion/commit/b18ada4b) refactor(common): harden shared utilities
+- [`7332fa59`](https://github.com/Amiga500/Onion/commit/7332fa59) fix(gameSwitcher): history, overlay, RetroArch and render correctness
+- [`6b5d3332`](https://github.com/Amiga500/Onion/commit/6b5d3332) fix(tweaks): input handling and formatters
+- [`e1942134`](https://github.com/Amiga500/Onion/commit/e1942134) fix(batmon): battery monitor threshold, UI and charging state
+- [`328c793d`](https://github.com/Amiga500/Onion/commit/328c793d) fix(themes): theme-applied marker and orphaned compact previews
+- [`38770634`](https://github.com/Amiga500/Onion/commit/38770634) fix(scripts): boot, networking and OTA runtime
+- [`5e050985`](https://github.com/Amiga500/Onion/commit/5e050985) fix(flip): lid suspend ignores Power disable\_standby
+- [`c28ded91`](https://github.com/Amiga500/Onion/commit/c28ded91) fix(gameswitcher): keep the quick switch after removing the running game
+- [`62b4b3aa`](https://github.com/Amiga500/Onion/commit/62b4b3aa) fix(retroarch): draw the menu upright on vertical games
+- [`cf18a214`](https://github.com/Amiga500/Onion/commit/cf18a214) runtime: keep polling mi\_fb0 when dmesg reports 640x480
+- [`4dfa2dac`](https://github.com/Amiga500/Onion/commit/4dfa2dac) ota: don't repair the mounted SD card before updating
+- [`de9f0a80`](https://github.com/Amiga500/Onion/commit/de9f0a80) tweaks: keep .romListTitleScroll when title scrolling is Off
+- [`e2d7ef27`](https://github.com/Amiga500/Onion/commit/e2d7ef27) fix(playActivity): never delete stored play history for its length
+- [`f92ba9b3`](https://github.com/Amiga500/Onion/commit/f92ba9b3) fix(playActivity): never drop tables when opening the database
+- [`869529e6`](https://github.com/Amiga500/Onion/commit/869529e6) build: run the infoPanel GTest binary by its real name
+- [`eb87c304`](https://github.com/Amiga500/Onion/commit/eb87c304) ota: beta channel takes the newest published release
+- [`7c78c6c9`](https://github.com/Amiga500/Onion/commit/7c78c6c9) glo: show network scripts on the Mini Flip
+- [`5723890e`](https://github.com/Amiga500/Onion/commit/5723890e) scraper: back to the game list on exit, MENU closes only the terminal
+- [`9f4ba4bd`](https://github.com/Amiga500/Onion/commit/9f4ba4bd) glo: forget a filter once the rom list cache is rebuilt
+- [`bfc81a80`](https://github.com/Amiga500/Onion/commit/bfc81a80) ota: don't hang on a black screen when Wi-Fi is off
+- [`96004fdb`](https://github.com/Amiga500/Onion/commit/96004fdb) cue\_gen: one valid CUE per game, next to its files (#264)
+- [`70486efe`](https://github.com/Amiga500/Onion/commit/70486efe) ota: no stale "Update available!", never offer an older build
+- [`b19e9c3a`](https://github.com/Amiga500/Onion/commit/b19e9c3a) cue\_gen: group tracks by game when a tag follows the track
+- [`f0405a1a`](https://github.com/Amiga500/Onion/commit/f0405a1a) keymon: publish reloaded settings to the shared memory
+- [`9d277ce8`](https://github.com/Amiga500/Onion/commit/9d277ce8) ota: turn Wi-Fi off again, report GitHub errors
+- [`3b46bbe1`](https://github.com/Amiga500/Onion/commit/3b46bbe1) ota: wait for the boot network before touching Wi-Fi
+- [`1b783421`](https://github.com/Amiga500/Onion/commit/1b783421) ota: turn Wi-Fi on when it is off, whatever system.json says
+- [`dd5ec705`](https://github.com/Amiga500/Onion/commit/dd5ec705) ota: wait for wlan0 after powering Wi-Fi on
+- [`ca4f0bc1`](https://github.com/Amiga500/Onion/commit/ca4f0bc1) ota: start DHCP once Wi-Fi has joined the network
+- [`c91a3515`](https://github.com/Amiga500/Onion/commit/c91a3515) ota: give Wi-Fi time to join the network
+- [`1d7170b6`](https://github.com/Amiga500/Onion/commit/1d7170b6) ota: a killed wpa\_supplicant does not mean Wi-Fi is on
+- [`e3af5f2e`](https://github.com/Amiga500/Onion/commit/e3af5f2e) theme: shrink message text to fit instead of cutting it off
+- [`60f113fb`](https://github.com/Amiga500/Onion/commit/60f113fb) Move the crimson app icons into the Silky RedOnion theme
+- [`c7204c21`](https://github.com/Amiga500/Onion/commit/c7204c21) DraStic: drop the fbset on exit that garbled the screen on v4/Flip
+- [`923d50fc`](https://github.com/Amiga500/Onion/commit/923d50fc) shellect: MENU and START quit their own terminal cleanly, no pkill -9 st
+- [`604b8b34`](https://github.com/Amiga500/Onion/commit/604b8b34) shellect: MENU also leaves after moving with the D-pad
+- [`b7d519f5`](https://github.com/Amiga500/Onion/commit/b7d519f5) Package Manager: the "applying changes" screen follows the theme
+- [`3d2ba334`](https://github.com/Amiga500/Onion/commit/3d2ba334) Settings: concurrent saves no longer clash, failed saves are retried
+- [`136ca5a2`](https://github.com/Amiga500/Onion/commit/136ca5a2) Settings: a save keeps the language another program saved
+- [`bebb6c66`](https://github.com/Amiga500/Onion/commit/bebb6c66) Tweaks: Search shows off in the context menu list while its app is missing
+- [`fc01b360`](https://github.com/Amiga500/Onion/commit/fc01b360) Tweaks: resize the theme's list icons also when Tweaks exits
+- [`d31ceea5`](https://github.com/Amiga500/Onion/commit/d31ceea5) Game lists icon resize: the wide spacer rule is for icon-game.png only
+- [`2d9b1bbe`](https://github.com/Amiga500/Onion/commit/2d9b1bbe) Tweaks: an undefined custom action shows off, as Open MainUI drops it
+- [`e76cfe5a`](https://github.com/Amiga500/Onion/commit/e76cfe5a) Themes: rescale list icons when a theme is installed
+- [`79bff814`](https://github.com/Amiga500/Onion/commit/79bff814) Arcade: power button no longer opens the FB Alpha diagnostic menu
+- [`57185da4`](https://github.com/Amiga500/Onion/commit/57185da4) GameSwitcher: send RetroArch a single SIGTERM when its PID is unknown
+- [`a1038ac1`](https://github.com/Amiga500/Onion/commit/a1038ac1) Mini Flip: use the stock firmware's volume curve, capped at -3 dB
+- [`19784348`](https://github.com/Amiga500/Onion/commit/19784348) Update: keep .tmp\_update/etc so the SSH host key survives updates
+- [`05109730`](https://github.com/Amiga500/Onion/commit/05109730) RetroArch: give every core a systemid (GameSwitcher crash, #283)
+- [`2c098f18`](https://github.com/Amiga500/Onion/commit/2c098f18) OTA: quote \[:alpha:\], send freemma and ip route output to /dev/null
+- [`cd61fe93`](https://github.com/Amiga500/Onion/commit/cd61fe93) Installer: quote \[:alpha:\] in version()
+- [`058a8923`](https://github.com/Amiga500/Onion/commit/058a8923) Read single-line files with a size limit (long ROM paths overflowed)
+- [`c0f1c42c`](https://github.com/Amiga500/Onion/commit/c0f1c42c) GameSwitcher: wait for RetroArch's first GET\_STATUS (Neo Geo rom screens)
+- [`f75f3a3c`](https://github.com/Amiga500/Onion/commit/f75f3a3c) PDF Reader, Video Player: START and MENU leave the list again
+- [`7ba7fa15`](https://github.com/Amiga500/Onion/commit/7ba7fa15) OTA: keep the build date of a version with a word after the commit
+- [`eb31bcde`](https://github.com/Amiga500/Onion/commit/eb31bcde) OTA: the internet check no longer depends on the clock
+- [`0b4ec622`](https://github.com/Amiga500/Onion/commit/0b4ec622) Wi-Fi: power save off while a file-transfer service is on
+- [`d445d5f6`](https://github.com/Amiga500/Onion/commit/d445d5f6) Settings: keep brightness, volume and mute set with the keys
+- [`ba57ff9a`](https://github.com/Amiga500/Onion/commit/ba57ff9a) GLO: Favorites and Recents maintenance no longer start the game
+- [`ffb3c355`](https://github.com/Amiga500/Onion/commit/ffb3c355) Ports, ScummVM: Import games and Change names go back to the list
+- [`b268238b`](https://github.com/Amiga500/Onion/commit/b268238b) SearchFilter: our fork, favfix keeps apps in Favorites
+- [`de7d72ce`](https://github.com/Amiga500/Onion/commit/de7d72ce) DraStic: start only once the screen is 752x560 on the Mini v4 and Flip
+- [`73186b04`](https://github.com/Amiga500/Onion/commit/73186b04) m3u\_gen: list only disc files, and titles with \[ \] (#310)
+- [`cf92d285`](https://github.com/Amiga500/Onion/commit/cf92d285) m3u\_gen: "(Disc 1 of 2)" playlists without a space at the end of the name
+- [`7d11c5cf`](https://github.com/Amiga500/Onion/commit/7d11c5cf) Search: each ROM folder once, Expert systems at the end
+- [`5934dab2`](https://github.com/Amiga500/Onion/commit/5934dab2) OTA: check the connection and download with curl, not wget
+- [`70dcde58`](https://github.com/Amiga500/Onion/commit/70dcde58) GLO: a hidden game leaves Recents
+- [`470b991f`](https://github.com/Amiga500/Onion/commit/470b991f) miyoogamelist: list games hidden with Hide game at their usual place
+- [`eb1f13cc`](https://github.com/Amiga500/Onion/commit/eb1f13cc) OTA: MENU during the download asks before stopping it
+- [`9d8a1eca`](https://github.com/Amiga500/Onion/commit/9d8a1eca) OTA: buttons pressed meanwhile no longer answer the next prompt
+- [`4fc72b72`](https://github.com/Amiga500/Onion/commit/4fc72b72) OTA: connection check asks GitHub for the headers only (#311)
+- [`ce29a45b`](https://github.com/Amiga500/Onion/commit/ce29a45b) batmon: low battery warning falls back to 10%, as Tweaks shows
+- [`d013fba3`](https://github.com/Amiga500/Onion/commit/d013fba3) SD card: clean shutdown after an OTA, a notice when the card is dirty
+- [`833c7a19`](https://github.com/Amiga500/Onion/commit/833c7a19) keymon: MENU reaches the PDF reader opened from Game Info
+- [`4ffe8332`](https://github.com/Amiga500/Onion/commit/4ffe8332) Installer: reboot through the clean shutdown
+- [`bbb33b05`](https://github.com/Amiga500/Onion/commit/bbb33b05) Saved Games: no GameSwitcher screenshot while loading another state
+- [`3d9f2add`](https://github.com/Amiga500/Onion/commit/3d9f2add) OTA: plain reboot after the update, as in 4.4.0
+- [`2466b8c6`](https://github.com/Amiga500/Onion/commit/2466b8c6) Scraper Game Info: no regex for dates (jq 1.6), entries without ./ count
+- [`7f314d52`](https://github.com/Amiga500/Onion/commit/7f314d52) OSD panel: no flicker over games and moving menus; bigger; top option
+- [`00dd3856`](https://github.com/Amiga500/Onion/commit/00dd3856) OSD panel: draw on the buffer on screen each pass, others only when needed
+- [`31e6d913`](https://github.com/Amiga500/Onion/commit/31e6d913) OSD panel: back within 100 us of a game frame, not a timer tick later
+- [`bb99e5c1`](https://github.com/Amiga500/Onion/commit/bb99e5c1) OSD: stop the indicator's thread with a flag (POWER/MENU no longer wait)
+- [`ccf70963`](https://github.com/Amiga500/Onion/commit/ccf70963) Backup: leave Syncthing's keys and database out of backups and restores
+- [`5d961ecd`](https://github.com/Amiga500/Onion/commit/5d961ecd) Shutdown: save settings to the SD card, no display reset from MainUI
+- [`d9fffa39`](https://github.com/Amiga500/Onion/commit/d9fffa39) Syncthing: a game waits until it has stopped
+- [`a4df4846`](https://github.com/Amiga500/Onion/commit/a4df4846) Backup: a restore puts Tweaks switches back as they were
+- [`151a1700`](https://github.com/Amiga500/Onion/commit/151a1700) keymon: close a MainUI that comes back while shutting down
+- [`489f2333`](https://github.com/Amiga500/Onion/commit/489f2333) Syncthing: first download in the background, stopped for a game, not retried in a loop
+- [`db548bea`](https://github.com/Amiga500/Onion/commit/db548bea) Backup: restore only after a whole safety copy; PDF option kept as a pair
+- [`2021aff8`](https://github.com/Amiga500/Onion/commit/2021aff8) Scraper Game Info: no duplicate entries for names with ' or ", no lookups for games ScreenScraper lacks, gamelist.xml kept
+- [`166b2b3a`](https://github.com/Amiga500/Onion/commit/166b2b3a) OSD panel: sleep measured again at each showing, three slow ones to spin
+- [`c9cf2342`](https://github.com/Amiga500/Onion/commit/c9cf2342) Battery Monitor: live time and the log's time only for the newest entry
+- [`e8e6d18c`](https://github.com/Amiga500/Onion/commit/e8e6d18c) Scraper: gamelist.xml's temporary files are not taken for ROMs
+- [`f4b0031e`](https://github.com/Amiga500/Onion/commit/f4b0031e) Scraper: only 'non trouvée' counts as a game ScreenScraper lacks
+- [`22eea4e9`](https://github.com/Amiga500/Onion/commit/22eea4e9) Backup: unreadable current files ask before restoring, naming one
+- [`6c9abe6f`](https://github.com/Amiga500/Onion/commit/6c9abe6f) Green light copies: a failure is tried once more, card space checked, steady progress
+- [`31a3f4ff`](https://github.com/Amiga500/Onion/commit/31a3f4ff) Mini Flip: display colours at boot through the driver's node, after warmup
+- [`8f55e8d5`](https://github.com/Amiga500/Onion/commit/8f55e8d5) GLO Set time: back to the game list, not into the game
+- [`0fe2bf84`](https://github.com/Amiga500/Onion/commit/0fe2bf84) Kids Mode: games written as MainUI writes them, Start over with Onion's flag
+- [`3fb36d52`](https://github.com/Amiga500/Onion/commit/3fb36d52) disp\_csc\_reset.sh: the display colours with MainUI's formulas
+- [`b5f08d60`](https://github.com/Amiga500/Onion/commit/b5f08d60) runtime.sh: the display set up again after a game that broke it, logged
+- [`3fca2902`](https://github.com/Amiga500/Onion/commit/3fca2902) RetroArch 1.22.2-3: CHD hashes for RetroAchievements, battery level in the menu
+- [`348cd67d`](https://github.com/Amiga500/Onion/commit/348cd67d) Battery Monitor: review fixes (charge limit codes, counter sync, read-backs, start\_time)
+- [`2da8968c`](https://github.com/Amiga500/Onion/commit/2da8968c) Kids Mode: a saves swap cut short no longer deletes the parent's saves
+- [`00ca627c`](https://github.com/Amiga500/Onion/commit/00ca627c) keymon: no display\_reset() after killing MainUI on the Mini Flip
+- [`b54b71d3`](https://github.com/Amiga500/Onion/commit/b54b71d3) Kids Mode: .kidmode deleted from a computer puts Onion back at boot
+- [`55e16bed`](https://github.com/Amiga500/Onion/commit/55e16bed) Scraper Game Info: a download wget reports as failed is not kept
+- [`d0ff937c`](https://github.com/Amiga500/Onion/commit/d0ff937c) Scraper Game Info: a short gamelist.xml no longer replaces the whole one
+- [`9a811cf7`](https://github.com/Amiga500/Onion/commit/9a811cf7) Blue light filter: no second disp\_init after a display repair
+- [`13c5a8c0`](https://github.com/Amiga500/Onion/commit/13c5a8c0) Kids Mode: favorites sorted again with an app among them
+- [`17f9fdcb`](https://github.com/Amiga500/Onion/commit/17f9fdcb) Backup: after a restore keymon reads the restored settings
+- [`9ec8d04f`](https://github.com/Amiga500/Onion/commit/9ec8d04f) Backup: a restore checks there is room for the files it adds
+- [`a721a70e`](https://github.com/Amiga500/Onion/commit/a721a70e) Kids Mode: the unlock puts back only the RetroArch settings it locked
+- [`9cc3dfb0`](https://github.com/Amiga500/Onion/commit/9cc3dfb0) Fixes for 4.5.1-b1: battery levels, Kids Mode, scraper batches
+- [`28da52cf`](https://github.com/Amiga500/Onion/commit/28da52cf) Installer: wait for the LCD driver before setting the mode
+- [`887e0c02`](https://github.com/Amiga500/Onion/commit/887e0c02) Fixes for the 4.5.1-b1 tester reports
+- [`367bcf0c`](https://github.com/Amiga500/Onion/commit/367bcf0c) Battery Monitor: two fixes found re-checking the v2.3.2 port
+- [`425fd1cb`](https://github.com/Amiga500/Onion/commit/425fd1cb) Battery Monitor: no clock-timed CHARGE across a clock jump
+- [`504a4d9f`](https://github.com/Amiga500/Onion/commit/504a4d9f) Play Activity: no resume while the GameSwitcher is in front (#340)
+- [`22a2d44e`](https://github.com/Amiga500/Onion/commit/22a2d44e) Scraper menu: "Delete media of deleted games" works from the main menu
+- [`dbb583f4`](https://github.com/Amiga500/Onion/commit/dbb583f4) keymon: shutdown takes priority over Mini Flip lid close
+- [`f109f656`](https://github.com/Amiga500/Onion/commit/f109f656) keymon: opening the lid wakes a charging Mini Flip
+- [`08ac387e`](https://github.com/Amiga500/Onion/commit/08ac387e) Scraper: "Delete media of deleted games" keeps covers shared with MAME 2003/2000
+- [`59bb0c2c`](https://github.com/Amiga500/Onion/commit/59bb0c2c) OTA, Scraper: "Press A to ..." waits for A only
+- [`f676c77e`](https://github.com/Amiga500/Onion/commit/f676c77e) Text menus: only A confirms (Right no longer does)
+- [`53eced88`](https://github.com/Amiga500/Onion/commit/53eced88) Battery Monitor: keep a learned capacity, warn above 2.9 V Voff
+- [`2d6ffd5d`](https://github.com/Amiga500/Onion/commit/2d6ffd5d) Low battery save and quit: up to 20 %, not on the charger, re-checked
+- [`cfd10ea8`](https://github.com/Amiga500/Onion/commit/cfd10ea8) Low battery save and quit: no reading is not 0 %, only with a game in front
+- [`1f5aaba6`](https://github.com/Amiga500/Onion/commit/1f5aaba6) Battery Monitor: the Capacity row opens on the PMIC value as read
+- [`215120fd`](https://github.com/Amiga500/Onion/commit/215120fd) OTA: the download percent counted in KB (no 32-bit overflow)
+- [`6a1fb92e`](https://github.com/Amiga500/Onion/commit/6a1fb92e) Scraper: "Delete media of deleted games" skips a console it could not read
+- [`f9e9f018`](https://github.com/Amiga500/Onion/commit/f9e9f018) Battery Monitor: capacity learning is refused until a capacity is saved
+- [`c3b80b4d`](https://github.com/Amiga500/Onion/commit/c3b80b4d) Scraper: "Delete media of deleted games" keeps media the game lists name
+- [`f9f107ab`](https://github.com/Amiga500/Onion/commit/f9f107ab) Scraper: own terminal only, and consoles not read are told
+- [`e4a36d2e`](https://github.com/Amiga500/Onion/commit/e4a36d2e) keymon: standby powers off after its timeout counted from the start
+- [`c63e0d1e`](https://github.com/Amiga500/Onion/commit/c63e0d1e) OTA: keep the installed boot scripts while the update is extracted
+- [`d47d65b4`](https://github.com/Amiga500/Onion/commit/d47d65b4) Installer: POWER at the prompt no longer deletes the installer
+- [`1f918f72`](https://github.com/Amiga500/Onion/commit/1f918f72) Update trigger: leave the reboot to the clean shutdown
+- [`0d4fefa5`](https://github.com/Amiga500/Onion/commit/0d4fefa5) Shutdown: survive the terminal it was started from
+- [`349cd9f2`](https://github.com/Amiga500/Onion/commit/349cd9f2) Guest Mode: an update made with it on no longer swaps the wrong way
+- [`c425927f`](https://github.com/Amiga500/Onion/commit/c425927f) Installer: read the extraction's status once 7z has ended
+- [`14a58e41`](https://github.com/Amiga500/Onion/commit/14a58e41) Runtime: switch to 752x560 again for launch.sh emulators (v4, Flip)
+- [`e47c1aa8`](https://github.com/Amiga500/Onion/commit/e47c1aa8) Scripts: no grep -x, which the console's BusyBox does not honour
+- [`a0c0f1da`](https://github.com/Amiga500/Onion/commit/a0c0f1da) CUE files: sed -r, which the console's sed knows (not -E)
+- [`42cd07a0`](https://github.com/Amiga500/Onion/commit/42cd07a0) Installer: compare the device with $MODEL\_MM, not the word MODEL\_MM
+- [`9908d789`](https://github.com/Amiga500/Onion/commit/9908d789) Installer: sort the migration list next to it, not as "temp" at the root
+- [`c85b3384`](https://github.com/Amiga500/Onion/commit/c85b3384) Boot: a time or PWM file that is not a number no longer stops it
+- [`66bea5a7`](https://github.com/Amiga500/Onion/commit/66bea5a7) keymon: a MENU press of 300-700 ms no longer blocks it
+- [`9d7c9615`](https://github.com/Amiga500/Onion/commit/9d7c9615) Screenshots: a write that fails no longer kills keymon
+- [`8f8b69ac`](https://github.com/Amiga500/Onion/commit/8f8b69ac) keymon: the Flip's standby power-off is run once, not every 500 ms
+- [`85dc6842`](https://github.com/Amiga500/Onion/commit/85dc6842) keymon: DraStic gets its exit keys also when closed from standby
+- [`a2574753`](https://github.com/Amiga500/Onion/commit/a2574753) keymon: a game without auto save state stays stopped in standby
+- [`e0d8e9b7`](https://github.com/Amiga500/Onion/commit/e0d8e9b7) Scraper: standby and the CPU governor come back however the menu ended
+- [`918ad151`](https://github.com/Amiga500/Onion/commit/918ad151) Themes: no crash at 70 % battery with a theme without its full icon
+- [`d9e6a3e6`](https://github.com/Amiga500/Onion/commit/d9e6a3e6) Tweaks and lists: an empty menu no longer crashes
+- [`14286014`](https://github.com/Amiga500/Onion/commit/14286014) Installer: an update keeps the X and Y choices of MainUI
+- [`41ff5d94`](https://github.com/Amiga500/Onion/commit/41ff5d94) keymon: a Flip woken with its lid closed goes back to standby
+- [`a426528d`](https://github.com/Amiga500/Onion/commit/a426528d) keymon: a volume key released during MENU+VOL no longer mutes later
+- [`0645012c`](https://github.com/Amiga500/Onion/commit/0645012c) PMIC: a failed read is no longer written back as 0xFF
+- [`77c12f57`](https://github.com/Amiga500/Onion/commit/77c12f57) Tweaks > Icons: the icon table is emptied with the lists
+- [`93958693`](https://github.com/Amiga500/Onion/commit/93958693) GameSwitcher: a game whose name is only brackets no longer crashes it
+- [`a78e020d`](https://github.com/Amiga500/Onion/commit/a78e020d) GameSwitcher: an empty history over a game gives the game back
+- [`e9c68311`](https://github.com/Amiga500/Onion/commit/e9c68311) file\_isLocked(): a missing file is not created any more
+- [`7a5b2993`](https://github.com/Amiga500/Onion/commit/7a5b2993) Installed apps: a 101st app folder is no longer written past the table
+- [`10d98740`](https://github.com/Amiga500/Onion/commit/10d98740) System log snapshot: no Wi-Fi name or key left in the archive
+- [`844e48a1`](https://github.com/Amiga500/Onion/commit/844e48a1) Time sync: the RTC gets UTC, also after an NTP sync
+- [`f74be2bb`](https://github.com/Amiga500/Onion/commit/f74be2bb) Syncthing: the program survives updates
+- [`7795ec10`](https://github.com/Amiga500/Onion/commit/7795ec10) Icon packs: pico-8, ti-83 and the xtreme systems get their own icon
+- [`d59aa6ac`](https://github.com/Amiga500/Onion/commit/d59aa6ac) Kids Mode: the parent's saves come back when its app is gone
+- [`f9e147ce`](https://github.com/Amiga500/Onion/commit/f9e147ce) Kids Mode: Time's up ends DraStic and ports; no double press; the timer survives updates
+- [`6c3a1cad`](https://github.com/Amiga500/Onion/commit/6c3a1cad) Kids Mode: no missing cover made from the child's game
+- [`5fd31293`](https://github.com/Amiga500/Onion/commit/5fd31293) System log snapshot: services as Tweaks has them
+- [`7f98b25b`](https://github.com/Amiga500/Onion/commit/7f98b25b) Netplay: MENU during the set-up leaves no hotspot or FTP server; governor back
+- [`79a4f377`](https://github.com/Amiga500/Onion/commit/79a4f377) Easy Netplay: read-only host FTP, cookie paths checked, no-netplay consoles stop, CPU speed passed on
+- [`b1624cf4`](https://github.com/Amiga500/Onion/commit/b1624cf4) Pokemon trade: no save lost when the players close the game apart; cookies, TGB Dual, GBA auto state
+- [`fe19f0cd`](https://github.com/Amiga500/Onion/commit/fe19f0cd) Boot: a regular /appconfigs/system.json is replaced by the link to the card
+- [`15c0b375`](https://github.com/Amiga500/Onion/commit/15c0b375) Installer: only the RetroArch configuration this run moved away is put back
+- [`296ba487`](https://github.com/Amiga500/Onion/commit/296ba487) Scraper: "Delete media of deleted games" keeps the media of hidden games
+- [`47b2d442`](https://github.com/Amiga500/Onion/commit/47b2d442) Random Game: starts the game it shows when there is no recent list yet
+- [`bc1c30cc`](https://github.com/Amiga500/Onion/commit/bc1c30cc) Settings: a save no longer writes back flags another program changed
+- [`97ee0393`](https://github.com/Amiga500/Onion/commit/97ee0393) Settings: string settings are read to the size of their buffer
+- [`95a228a4`](https://github.com/Amiga500/Onion/commit/95a228a4) batmon (Mini): the level after a charge is the real one
+- [`47373b33`](https://github.com/Amiga500/Onion/commit/47373b33) keymon: no Play Activity session open through a standby; a port's MENU leaves no combo
+- [`19bbdda8`](https://github.com/Amiga500/Onion/commit/19bbdda8) Play Activity: a session cut by a power loss is dropped at boot
+- [`b892fb5b`](https://github.com/Amiga500/Onion/commit/b892fb5b) Play Activity and battery log: an empty database file gets its tables
+- [`808a6a6e`](https://github.com/Amiga500/Onion/commit/808a6a6e) keymon: an app installed since the first X/Y press can be started with X/Y
+- [`bdf714c5`](https://github.com/Amiga500/Onion/commit/bdf714c5) GameSwitcher: a deleted last game no longer shows over the next one
+- [`5e02ade8`](https://github.com/Amiga500/Onion/commit/5e02ade8) GameSwitcher: a power-off with it open over a game resumes the game at the next start
+- [`f2dfb683`](https://github.com/Amiga500/Onion/commit/f2dfb683) Package Manager: a removed package with a file of the user's left in its folder stays removed
+- [`4d4bbdb0`](https://github.com/Amiga500/Onion/commit/4d4bbdb0) Tweaks: the Samba shares list reads a hand-edited smb.conf
+- [`ff7878f9`](https://github.com/Amiga500/Onion/commit/ff7878f9) Icon packs: config.json files are replaced atomically
+- [`c6e94ff7`](https://github.com/Amiga500/Onion/commit/c6e94ff7) Tweaks: "Reset system tweaks" resets the settings, not the installer's state, Syncthing and netplay
+- [`8ea177e0`](https://github.com/Amiga500/Onion/commit/8ea177e0) Installer: "Installation failed" is shown
+- [`3bfb7cd6`](https://github.com/Amiga500/Onion/commit/3bfb7cd6) Installer: an update no longer resets the console's settings
+- [`65c0bc3d`](https://github.com/Amiga500/Onion/commit/65c0bc3d) Runtime: a read-only SD card no longer reopens the same app forever
+- [`32eb71f3`](https://github.com/Amiga500/Onion/commit/32eb71f3) Keymon: the easter egg starts on the first try
+- [`c3732558`](https://github.com/Amiga500/Onion/commit/c3732558) Flip boot colours: lumination missing falls back to 10, not 7
+- [`5285a9ff`](https://github.com/Amiga500/Onion/commit/5285a9ff) Terminal: built from RedOnion's fork, F7 on the keyboard sends F7
+- [`8e35bfa5`](https://github.com/Amiga500/Onion/commit/8e35bfa5) File Explorer: built from RedOnion's fork of DinguxCommander
+- [`cb431a36`](https://github.com/Amiga500/Onion/commit/cb431a36) Lumination default by model in settings.h and disp\_csc\_reset.sh
+- [`df394f7a`](https://github.com/Amiga500/Onion/commit/df394f7a) OTA: the Update channel menu starts on the saved channel
+- [`17e7245f`](https://github.com/Amiga500/Onion/commit/17e7245f) Tweaks: "Reset system tweaks" keeps the update channel, cores, theme
+- [`1d96ae94`](https://github.com/Amiga500/Onion/commit/1d96ae94) Video Player: POWER and the Flip lid pause the video again (#350)
+- [`79f9d13a`](https://github.com/Amiga500/Onion/commit/79f9d13a) MAME 2003-Plus tutorial video: POWER and the Flip lid pause it (#350)
+- [`ee477a8c`](https://github.com/Amiga500/Onion/commit/ee477a8c) Kids Mode: no hint labels over the footer art of themes that hide them
+- [`02317a46`](https://github.com/Amiga500/Onion/commit/02317a46) New UI: fixes from an independent review of the branch
+- [`ccf6e737`](https://github.com/Amiga500/Onion/commit/ccf6e737) Themes: every preview shown, sharper; Silky RedOnion's preview updated
+- [`9d282ecd`](https://github.com/Amiga500/Onion/commit/9d282ecd) AudioTune: no state flashes on screen while audio starts
+- [`bfb17002`](https://github.com/Amiga500/Onion/commit/bfb17002) Scraper (LaunchBox): box art scaled in software; pngScale checks video memory
+- [`85eb1e21`](https://github.com/Amiga500/Onion/commit/85eb1e21) Scraper (LaunchBox): a box art cut by MENU is not kept as the game's
+- [`36365b52`](https://github.com/Amiga500/Onion/commit/36365b52) Boot SD card notice: SD Card Doctor opens, on CHECK FAT STATUS
+- [`16d72d27`](https://github.com/Amiga500/Onion/commit/16d72d27) Installer: the update screens at the console's own brightness
+- [`1d0f60b9`](https://github.com/Amiga500/Onion/commit/1d0f60b9) Low battery icon: hidden while charging
+- [`84606e08`](https://github.com/Amiga500/Onion/commit/84606e08) Installer brightness: read from this console's saved settings
+- [`b15cf83f`](https://github.com/Amiga500/Onion/commit/b15cf83f) Installer: an OTA update keeps the settings changed since the last shutdown
+- [`ae3fc2d0`](https://github.com/Amiga500/Onion/commit/ae3fc2d0) OTA installation and Backup: a progress bar and panels of their own
+- [`fecf7f00`](https://github.com/Amiga500/Onion/commit/fecf7f00) Scraper (ScreenScraper): a game that got only Game Info media counts as found
+- [`f9052e0b`](https://github.com/Amiga500/Onion/commit/f9052e0b) Installer: the console's display colours on its screens, not the panel's own
+- [`df1a5928`](https://github.com/Amiga500/Onion/commit/df1a5928) Tweaks: the accent color applied once chosen, on leaving its page
+- [`e10c3131`](https://github.com/Amiga500/Onion/commit/e10c3131) Installer: the console's brightness before the old system is removed
+- [`b9216c81`](https://github.com/Amiga500/Onion/commit/b9216c81) Tweaks: the scrolling row drawn alone, the whole picture put out
+- [`586ce041`](https://github.com/Amiga500/Onion/commit/586ce041) Tweaks: the scrolling row copied turned, as the panel's memory is
+- [`a12eee00`](https://github.com/Amiga500/Onion/commit/a12eee00) Game lists: no "~Filter" or "~Refresh roms" rows among the games
+- [`af05956f`](https://github.com/Amiga500/Onion/commit/af05956f) Accent colour: the list of copies kept as they are made, a cut run done again
+- [`d94ffe25`](https://github.com/Amiga500/Onion/commit/d94ffe25) Migration 00031: the command files and rows left by a failed uninstall go too
+- [`c39a48b8`](https://github.com/Amiga500/Onion/commit/c39a48b8) OTA: udhcpc started even when Wi-Fi has not joined in 50 s
+- [`ad35fd04`](https://github.com/Amiga500/Onion/commit/ad35fd04) Installer: the display colours from the file the brightness comes from
+- [`4e69941c`](https://github.com/Amiga500/Onion/commit/4e69941c) Headers: the title centered, without the badge, on a title bar with art
+- [`55aa996d`](https://github.com/Amiga500/Onion/commit/55aa996d) Headers: on a bar with art, a long title starts after the art
+- [`293affd3`](https://github.com/Amiga500/Onion/commit/293affd3) Headers: on a bar with art, a title too long for its room at 70%, then cut with "..."
+- [`b39adf51`](https://github.com/Amiga500/Onion/commit/b39adf51) Headers: the logo's end found from the title bar's own picture
+- [`ca3b0db7`](https://github.com/Amiga500/Onion/commit/ca3b0db7) Headers: a logo plate in the background picture found by its brightness
+- [`67d921ac`](https://github.com/Amiga500/Onion/commit/67d921ac) New look: icons and descriptions readable on light and coloured themes
+- [`ec5dd393`](https://github.com/Amiga500/Onion/commit/ec5dd393) New look: tinted icons blitted with their alpha on the device
+- [`249655dc`](https://github.com/Amiga500/Onion/commit/249655dc) New look on every theme: headers, selection and names checked on all 248
+- [`bfd8d59d`](https://github.com/Amiga500/Onion/commit/bfd8d59d) keymon: X and Y on the home screen read the state again when pressed
+- [`bdcbd632`](https://github.com/Amiga500/Onion/commit/bdcbd632) Installer: the console's serial read when an update copied from the zip has none
+- [`6cf1e2c1`](https://github.com/Amiga500/Onion/commit/6cf1e2c1) Screen recorder: a new file when the screen mode changes (#353)
+- [`eb282b6b`](https://github.com/Amiga500/Onion/commit/eb282b6b) New look: a theme picture's faint shadow doesn't size the selection
+- [`32510455`](https://github.com/Amiga500/Onion/commit/32510455) RetroArch: MENU and POWER stay disabled in the shipped remaps (#354)
+- [`4bbe23f3`](https://github.com/Amiga500/Onion/commit/4bbe23f3) Update: a build without its commit in the version is not offered again
+- [`75de0ac4`](https://github.com/Amiga500/Onion/commit/75de0ac4) Sleep timer: a Wi-Fi transfer is not inactivity
+- [`22c5eaf8`](https://github.com/Amiga500/Onion/commit/22c5eaf8) Standby: the power-off wait starts when the music ends
+- [`71fed619`](https://github.com/Amiga500/Onion/commit/71fed619) Update: the card unmounted before the reboot
+- [`496a7dbb`](https://github.com/Amiga500/Onion/commit/496a7dbb) Update: progressUI's own output out of the last question's text
+- [`0fe3890d`](https://github.com/Amiga500/Onion/commit/0fe3890d) Kids Mode: KidsPlay built with the video overlays and the accent progress bar
+- [`868138ef`](https://github.com/Amiga500/Onion/commit/868138ef) prompt: the notes box follows Tweaks' "Notes under the list"
+- [`9a219f13`](https://github.com/Amiga500/Onion/commit/9a219f13) Kids Mode: the notes box follows Tweaks' "Notes under the list"
+- [`29d94665`](https://github.com/Amiga500/Onion/commit/29d94665) infoPanel --card: leave on SIGTERM as the other modes
+- [`ca54d87f`](https://github.com/Amiga500/Onion/commit/ca54d87f) DisplayCal: no battery shown for batmon's "charging" value
+- [`fdc87938`](https://github.com/Amiga500/Onion/commit/fdc87938) Volume bar: Onion's green and red with a theme other than Silky RedOnion
+- [`280dd921`](https://github.com/Amiga500/Onion/commit/280dd921) Open MainUI: the footer's background dimmed under the SELECT menu
+- [`85487a64`](https://github.com/Amiga500/Onion/commit/85487a64) SearchFilter: kbinput's three fixes (exit code, UTF-8 letters, NULL text)
+- [`25ec9f6a`](https://github.com/Amiga500/Onion/commit/25ec9f6a) SELECT INFO in the footer: the game menu (GLO) and Kids Mode follow it
+- [`3b263a69`](https://github.com/Amiga500/Onion/commit/3b263a69) GameSwitcher: MENU right after closing it opens it again
+- [`36be8cf1`](https://github.com/Amiga500/Onion/commit/36be8cf1) progressUI: each game counted once, every scraper failure as not found
+- [`3b71d802`](https://github.com/Amiga500/Onion/commit/3b71d802) OSD: in a game the edge bar instead of the volume/brightness panel
+- [`4459cec0`](https://github.com/Amiga500/Onion/commit/4459cec0) Scraper: a waiting screen while media of deleted games are looked for and deleted
+- [`5fec7893`](https://github.com/Amiga500/Onion/commit/5fec7893) OSD: the panel in the GameSwitcher opened from a game
+- [`a14082e0`](https://github.com/Amiga500/Onion/commit/a14082e0) Silky RedOnion: the config.json keys for Open MainUI 1.2.0
+- [`7a06c5f0`](https://github.com/Amiga500/Onion/commit/7a06c5f0) Scraper: Scrape favorites counts the games that only got Game Info media
+- [`15f8230c`](https://github.com/Amiga500/Onion/commit/15f8230c) Scrapers: one game is taken from its path, not looked for with find
+- [`4d8108bc`](https://github.com/Amiga500/Onion/commit/4d8108bc) keymon: the recorder's MENU+A works in either order
+- [`4843ca72`](https://github.com/Amiga500/Onion/commit/4843ca72) Recorder: the CPU boost leaves keymon's standby alone
+- [`fa48eb88`](https://github.com/Amiga500/Onion/commit/fa48eb88) Recorder: the CPU goes back when ffmpeg ends by itself
+- [`b25b83d2`](https://github.com/Amiga500/Onion/commit/b25b83d2) Recorder: the CPU boost never slows a faster clock down
+- [`b831f13b`](https://github.com/Amiga500/Onion/commit/b831f13b) Clock: B held no longer opens and closes "Discard the new time?"
+- [`3fa12279`](https://github.com/Amiga500/Onion/commit/3fa12279) keymon: MENU+A starts the recorder also when the key repeats stop
+- [`c9cb18eb`](https://github.com/Amiga500/Onion/commit/c9cb18eb) GameSwitcher: MENU+A (the recorder's hotkey) no longer resumes the game
+- [`808e9d8e`](https://github.com/Amiga500/Onion/commit/808e9d8e) Lists with a sticky note: the note under the rows with the note box
+- [`f440d420`](https://github.com/Amiga500/Onion/commit/f440d420) GameSwitcher: MENU let go after A, from MENU+A, does not close it
+- [`956990fa`](https://github.com/Amiga500/Onion/commit/956990fa) OSD: the edge bar outside a game no longer flickers in the main menu
+- [`9cc5f197`](https://github.com/Amiga500/Onion/commit/9cc5f197) Tweaks: leaving it right after a bar preview no longer crashes it
+- [`d9b3fad4`](https://github.com/Amiga500/Onion/commit/d9b3fad4) Tweaks: the bar previews show the volume as it is now
+- [`0a41188f`](https://github.com/Amiga500/Onion/commit/0a41188f) Tweaks: a volume key during a bar preview no longer leaves it on screen
+- [`1f0f81cf`](https://github.com/Amiga500/Onion/commit/1f0f81cf) Tweaks: redrawn on every frame while keymon's bar goes
+- [`9e66f646`](https://github.com/Amiga500/Onion/commit/9e66f646) version.txt: a pre-release's version without the commit hash
+- [`64814652`](https://github.com/Amiga500/Onion/commit/64814652) Silky by DiMo extras: copied without cp -n
+- [`96f0453d`](https://github.com/Amiga500/Onion/commit/96f0453d) Silky by DiMo extras: config.json written only when the key is added
+- [`65985783`](https://github.com/Amiga500/Onion/commit/65985783) Recorder pulse: DisplayCal's calibration put back after it
+- [`a2338e2e`](https://github.com/Amiga500/Onion/commit/a2338e2e) Diagnostics: the note box shows the script's note again after it ends
+- [`d2c38a24`](https://github.com/Amiga500/Onion/commit/d2c38a24) Samba: a share's path shown in the note box
+- [`d4e45376`](https://github.com/Amiga500/Onion/commit/d4e45376) Screen recorder: "Status: Idle." after deleting during a recording
+- [`8f7c836a`](https://github.com/Amiga500/Onion/commit/8f7c836a) GameSwitcher: the first entry's line counted as readHistory() counts it
+- [`c0d2928b`](https://github.com/Amiga500/Onion/commit/c0d2928b) Sort applist never deletes an app
+- [`3034eafb`](https://github.com/Amiga500/Onion/commit/3034eafb) Tweaks: "Resetting..." and "Done" no longer over the confirmation
+- [`7f383c73`](https://github.com/Amiga500/Onion/commit/7f383c73) Tweaks: the screen under a dialog saved whole on the Mini v4
+- [`99e5ef3e`](https://github.com/Amiga500/Onion/commit/99e5ef3e) infoPanel: a message that stays up keeps its full page
+- [`f59431ef`](https://github.com/Amiga500/Onion/commit/f59431ef) infoPanel: Y does nothing in the dialog box
+- [`78d9aef4`](https://github.com/Amiga500/Onion/commit/78d9aef4) Reset system tweaks: the two new defaults written back too
+- [`2a163958`](https://github.com/Amiga500/Onion/commit/2a163958) keymon: MENU "Resume game" in MainUI does nothing when there is no game
+- [`708cd65a`](https://github.com/Amiga500/Onion/commit/708cd65a) keymon: each process is listed before it is stopped for the standby
+- [`e31366f4`](https://github.com/Amiga500/Onion/commit/e31366f4) keymon: room for 255 processes in the standby list
+- [`6d0bfff5`](https://github.com/Amiga500/Onion/commit/6d0bfff5) keymon: the sleep timer restarts after waking from its standby
+- [`f17d16e7`](https://github.com/Amiga500/Onion/commit/f17d16e7) runtime.sh: the command MainUI left goes to the card before the sync
+- [`4e9babbc`](https://github.com/Amiga500/Onion/commit/4e9babbc) Tweaks: a blue light time out of range reads as 00:00
+- [`387dbad8`](https://github.com/Amiga500/Onion/commit/387dbad8) Tweaks: a new row count also drops the card copy of the list positions
+- [`3ff972c3`](https://github.com/Amiga500/Onion/commit/3ff972c3) Tweaks: the lock-out guard only refuses the switch that would lock out
+- [`e04ce45e`](https://github.com/Amiga500/Onion/commit/e04ce45e) ScreenScraper: the colour reset after "API is currently down"
+- [`3ec67f1a`](https://github.com/Amiga500/Onion/commit/3ec67f1a) Netplay: B in its menu goes back to the game list
+- [`414697f3`](https://github.com/Amiga500/Onion/commit/414697f3) runtime.sh: a read-only card no longer reboots the device in a loop
+- [`f15dc287`](https://github.com/Amiga500/Onion/commit/f15dc287) Migration 00033: a panel chosen before b1 stays
+- [`01710220`](https://github.com/Amiga500/Onion/commit/01710220) keymon: no favfix with Open MainUI
+- [`be230e2a`](https://github.com/Amiga500/Onion/commit/be230e2a) Themes: the archive is kept when 7z could not extract it
+- [`59ed70e5`](https://github.com/Amiga500/Onion/commit/59ed70e5) Game core: only the cores that take the whole extension
+- [`66e9624c`](https://github.com/Amiga500/Onion/commit/66e9624c) runtime.sh: a backtick in a ROM name is escaped like the $
+- [`cf4f99b1`](https://github.com/Amiga500/Onion/commit/cf4f99b1) Kids Mode: videos scaled with bilinear, as MiniCinema (Veuks)
+- [`7f3b059f`](https://github.com/Amiga500/Onion/commit/7f3b059f) Messages: the whole text drawn, past 255 bytes too
+- [`a9c40d29`](https://github.com/Amiga500/Onion/commit/a9c40d29) Package Manager: a console name with "&" or "," kept after an update
+- [`f1724174`](https://github.com/Amiga500/Onion/commit/f1724174) All games: the dots under "Making the list...", not over it
+- [`c47899f4`](https://github.com/Amiga500/Onion/commit/c47899f4) SD Card Doctor: room under a card status on two rows
+- [`16253e49`](https://github.com/Amiga500/Onion/commit/16253e49) SD Card Doctor: Live FAT Check counts the swap, and more for the files
+- [`4ad872fa`](https://github.com/Amiga500/Onion/commit/4ad872fa) MiniCinema: "Delete folder" works on a folder left with an empty Imgs
+- [`2cd3c4d9`](https://github.com/Amiga500/Onion/commit/2cd3c4d9) Package Manager: a console name with ":" or \\" read whole after an update
+- [`afcf8449`](https://github.com/Amiga500/Onion/commit/afcf8449) Import games: the other consoles keep their place in their lists
+- [`2b35c031`](https://github.com/Amiga500/Onion/commit/2b35c031) Random Game: its Recents entry whole, for any game name
+- [`ddeb4a18`](https://github.com/Amiga500/Onion/commit/ddeb4a18) keymon: a double MENU with the second press held is not a long press too
+- [`748f9cc5`](https://github.com/Amiga500/Onion/commit/748f9cc5) keymon: a hung axp\_test no longer blocks it for good
+- [`8fbaaf7a`](https://github.com/Amiga500/Onion/commit/8fbaaf7a) Charging bolt: the GameSwitcher, infoPanel and prompt read the model too
+- [`ea43150d`](https://github.com/Amiga500/Onion/commit/ea43150d) keymon: MENU in a game does nothing until RetroArch answers
+- [`97206169`](https://github.com/Amiga500/Onion/commit/97206169) GameSwitcher: over a game that does not answer, it gives the game back
+- [`b88b6534`](https://github.com/Amiga500/Onion/commit/b88b6534) Kids Mode: the video overlay in the same pass as the frame, texture never read
+- [`8b340aeb`](https://github.com/Amiga500/Onion/commit/8b340aeb) Kids Mode: one video duration probe at a time, none while scrolling
+- [`16569f58`](https://github.com/Amiga500/Onion/commit/16569f58) Charging bolt: it goes when the cable comes out, with a program open
+- [`57075d85`](https://github.com/Amiga500/Onion/commit/57075d85) Kids Mode: the parent menu's timer readable with any theme
+- [`d35af8fb`](https://github.com/Amiga500/Onion/commit/d35af8fb) Kids Mode: the parent menu's timer left of the battery, in any theme
+- [`146a4f2b`](https://github.com/Amiga500/Onion/commit/146a4f2b) Dialogs: words on the buttons with a theme that hides its hints
+- [`135ccb95`](https://github.com/Amiga500/Onion/commit/135ccb95) Kids Mode: video lengths on the cards with a theme that hides its hints
+- [`33ae5fe1`](https://github.com/Amiga500/Onion/commit/33ae5fe1) GameSwitcher: the hardcore note with a theme that hides its hints
+- [`3178acf1`](https://github.com/Amiga500/Onion/commit/3178acf1) Dialogs: buttons and keys whatever the theme's key icons
+- [`20ebc08d`](https://github.com/Amiga500/Onion/commit/20ebc08d) Lists: the selected row readable on a see-through selection picture
+- [`830e176a`](https://github.com/Amiga500/Onion/commit/830e176a) GameSwitcher: the pop menu readable and menu-sized with any theme
+- [`ddb1f464`](https://github.com/Amiga500/Onion/commit/ddb1f464) Kids Mode: words readable on the background with any theme
+- [`e2e8013a`](https://github.com/Amiga500/Onion/commit/e2e8013a) Kids Mode: the parent menu's timer in place with a battery frame
+- [`71ab3e5c`](https://github.com/Amiga500/Onion/commit/71ab3e5c) Random Game: the card's words readable on a light theme
+- [`f80686af`](https://github.com/Amiga500/Onion/commit/f80686af) Tweaks: a switch turned on readable on the selected row
+- [`864088e5`](https://github.com/Amiga500/Onion/commit/864088e5) Dialogs: the progress dots drawn, seen with any theme
+- [`e105b9c6`](https://github.com/Amiga500/Onion/commit/e105b9c6) Hint words fitted with a theme's very large hint font
+- [`a6dfcd91`](https://github.com/Amiga500/Onion/commit/a6dfcd91) prompt: the message readable when the grid colour is the background's
+- [`da143369`](https://github.com/Amiga500/Onion/commit/da143369) Kids Mode: leaving it goes back to the profile it was started from
+- [`8ce6a963`](https://github.com/Amiga500/Onion/commit/8ce6a963) Header: the title ends before the battery, with any theme
+- [`862ed76a`](https://github.com/Amiga500/Onion/commit/862ed76a) Installer: "Reinstall (reset settings)" keeps the DraStic saves
+- [`df160116`](https://github.com/Amiga500/Onion/commit/df160116) keymon: in Kids Mode, POWER held in standby no longer kills the app
+- [`48fd688b`](https://github.com/Amiga500/Onion/commit/48fd688b) Kids Mode: a cover too large to open is left out
+- [`11481521`](https://github.com/Amiga500/Onion/commit/11481521) Themes: a font that cannot be opened falls back to the default font
+- [`2a65cdb2`](https://github.com/Amiga500/Onion/commit/2a65cdb2) Kids Mode: going back to the entry profile survives a power cut
+- [`f679825a`](https://github.com/Amiga500/Onion/commit/f679825a) Package updates: a console's hide and order kept
+- [`eeec189f`](https://github.com/Amiga500/Onion/commit/eeec189f) Search: its console entry keeps the name, hide and order
+- [`a3d79aea`](https://github.com/Amiga500/Onion/commit/a3d79aea) Search: hidden consoles and All games left out (SearchFilter e1fb7fc)
+- [`07e4faac`](https://github.com/Amiga500/Onion/commit/07e4faac) Manage consoles: keys on again after "Show all consoles"
+- [`b32a8eff`](https://github.com/Amiga500/Onion/commit/b32a8eff) Hidden labels: the language files are no longer blanked
+- [`68362dcc`](https://github.com/Amiga500/Onion/commit/68362dcc) Installer: lang\_backup kept
+- [`2a172071`](https://github.com/Amiga500/Onion/commit/2a172071) Search: its name, hide and order kept across a full update
+- [`eab61d50`](https://github.com/Amiga500/Onion/commit/eab61d50) Migration 00035: a language file replaced only by a whole one
+- [`26071a83`](https://github.com/Amiga500/Onion/commit/26071a83) Manage consoles: Games order no longer wraps at the ends
+- [`a32ceda9`](https://github.com/Amiga500/Onion/commit/a32ceda9) Settings order: the page redrawn after Left or Right
+- [`d8d59d6d`](https://github.com/Amiga500/Onion/commit/d8d59d6d) runtime: a broken system.json is not saved over its per-device copy
+- [`e4605f8f`](https://github.com/Amiga500/Onion/commit/e4605f8f) shutdown: a broken system.json is not moved over its per-device copy
+- [`c232f455`](https://github.com/Amiga500/Onion/commit/c232f455) runtime: batmon started again when it is no longer running
+- [`f95a8021`](https://github.com/Amiga500/Onion/commit/f95a8021) GameSwitcher: an overlay whose RetroArch ended closes by itself
+- [`d807242e`](https://github.com/Amiga500/Onion/commit/d807242e) SD Card Doctor: fsck.fat's own damage messages give FILESYSTEM ERRORS
+- [`a0879efa`](https://github.com/Amiga500/Onion/commit/a0879efa) SD Card Doctor: a lost fsck.fat status is not read as exit code 0
+- [`29ac9390`](https://github.com/Amiga500/Onion/commit/29ac9390) SD Card Doctor: a speed test file left on the card is removed at start
+- [`6cb1a7ce`](https://github.com/Amiga500/Onion/commit/6cb1a7ce) SD Card Doctor: FILE CLEANED only when the test file was removed
+- [`8e66eddb`](https://github.com/Amiga500/Onion/commit/8e66eddb) SD Card Doctor: the running screen's TIME box never draws uninitialised text
+- [`65a33ded`](https://github.com/Amiga500/Onion/commit/65a33ded) SD Card Doctor: a scan that could not enter some folders does not say NO READ ERRORS
+- [`fa2008a3`](https://github.com/Amiga500/Onion/commit/fa2008a3) SD Card Doctor: the Safe repair list is read again after a move
+- [`4dace811`](https://github.com/Amiga500/Onion/commit/4dace811) Battery Monitor: Set counter to 100% needs a voltage near the charge limit
+- [`d9498dee`](https://github.com/Amiga500/Onion/commit/d9498dee) Battery Monitor: a PMIC poll whose status or voltage read failed is not used
+- [`3def6b2e`](https://github.com/Amiga500/Onion/commit/3def6b2e) batmon, Battery Monitor: the battery log waits for the other's lock
+- [`9a6fa3fb`](https://github.com/Amiga500/Onion/commit/9a6fa3fb) Battery Monitor: LEFT skips negative levels of a damaged log
+- [`a895d8c6`](https://github.com/Amiga500/Onion/commit/a895d8c6) Battery Monitor: CURRENT says Charging, not 500%, on the Mini
+- [`e86d7e5a`](https://github.com/Amiga500/Onion/commit/e86d7e5a) Battery Monitor: the battery test does not dim when the brightness was not read
+- [`4ecd8081`](https://github.com/Amiga500/Onion/commit/4ecd8081) Battery Monitor: a failed PMIC poll closes the open confirmation
+- [`40fac77a`](https://github.com/Amiga500/Onion/commit/40fac77a) Battery Monitor: the PMIC page's hint above the rows, not under them
+- [`86c92100`](https://github.com/Amiga500/Onion/commit/86c92100) batmon: an impossible battery reading on the Mini is not used
+- [`81af19ec`](https://github.com/Amiga500/Onion/commit/81af19ec) batmon: the Mini's battery level is the median of its readings
+- [`31e1a4ee`](https://github.com/Amiga500/Onion/commit/31e1a4ee) Tweaks: List row icons None also writes folder\_icon false
+- [`4035325b`](https://github.com/Amiga500/Onion/commit/4035325b) batmon: three readings after a reset on the Mini, so the median holds at once
+- [`806e0ee8`](https://github.com/Amiga500/Onion/commit/806e0ee8) Battery Monitor: no confirmation takes A while the PMIC is not available
+- [`356727da`](https://github.com/Amiga500/Onion/commit/356727da) batmon: unplugging the Mini without a plausible reading logs no level
+- [`5c6269b1`](https://github.com/Amiga500/Onion/commit/5c6269b1) batmon: after a reset the Mini reads until three plausible readings are kept
+- [`0edd3247`](https://github.com/Amiga500/Onion/commit/0edd3247) batmon: the Mini retries every second while no plausible reading is kept
+- [`057125de`](https://github.com/Amiga500/Onion/commit/057125de) Battery Monitor: a failed poll on wake closes the open confirmation at once
+- [`1a47e988`](https://github.com/Amiga500/Onion/commit/1a47e988) Tweaks: Reset settings writes the consoles' row pictures back too
+- [`495454da`](https://github.com/Amiga500/Onion/commit/495454da) Console pictures: an update makes the small icons at the device's row count
+- [`ffbe7b04`](https://github.com/Amiga500/Onion/commit/ffbe7b04) keystate: one key event a call, so a quick press is not lost
+- [`5534ac28`](https://github.com/Amiga500/Onion/commit/5534ac28) keystate: keys pressed during a wait are dropped, as before
+- [`b2ecaf39`](https://github.com/Amiga500/Onion/commit/b2ecaf39) Console pictures: a selection bar taller than the row is not measured
+- [`8a91ed5c`](https://github.com/Amiga500/Onion/commit/8a91ed5c) Console pictures: a selection bar under half the row is not measured
+- [`2de49185`](https://github.com/Amiga500/Onion/commit/2de49185) Theme icon resize: a theme file an update replaced is the new original
+- [`d24b8309`](https://github.com/Amiga500/Onion/commit/d24b8309) Theme icon resize: a run cut short keeps the original
+- [`063593a5`](https://github.com/Amiga500/Onion/commit/063593a5) Theme icon resize: a failed bar resize, a cut .bak, a damaged line
+- [`07d79135`](https://github.com/Amiga500/Onion/commit/07d79135) Theme icon resize: a failed icon resize is reported again
+- [`c3f9c82b`](https://github.com/Amiga500/Onion/commit/c3f9c82b) Lists: the preview background cut at the list's bottom
+- [`0f408262`](https://github.com/Amiga500/Onion/commit/0f408262) Migration: renamed apps get their new names on update
+- [`0b3c5aa5`](https://github.com/Amiga500/Onion/commit/0b3c5aa5) Migrations: the edge bar by default reaches updates and new installs
+- [`c9378540`](https://github.com/Amiga500/Onion/commit/c9378540) Migration 00039: the new config.json synced before it replaces the old one
+- [`9ece3c48`](https://github.com/Amiga500/Onion/commit/9ece3c48) Migration 00026: console-view.json written beside it, synced, then renamed
+- [`4b9aa010`](https://github.com/Amiga500/Onion/commit/4b9aa010) Migration 00028: game-menu.json synced before it is put in place
+- [`52ea4cad`](https://github.com/Amiga500/Onion/commit/52ea4cad) Migration 00036: console-view.json synced before it is put in place
+- [`ec8cadb9`](https://github.com/Amiga500/Onion/commit/ec8cadb9) Installer: migration\_state written beside it, synced, then renamed
+- [`2d87416a`](https://github.com/Amiga500/Onion/commit/2d87416a) keymon: double or long MENU in a game does nothing until RetroArch answers
+- [`a6247c93`](https://github.com/Amiga500/Onion/commit/a6247c93) All games: Search's results left out
+- [`cd5231ab`](https://github.com/Amiga500/Onion/commit/cd5231ab) ScreenScraper: scraping stops with less than 200 MB free on the card
+- [`c57e7452`](https://github.com/Amiga500/Onion/commit/c57e7452) Scraper: B stops a scraper stuck on a download at once
+- [`f3c3ff77`](https://github.com/Amiga500/Onion/commit/f3c3ff77) Kids Mode: turned off after three quick returns of its loop in a row
+- [`4a641a06`](https://github.com/Amiga500/Onion/commit/4a641a06) Kids Mode: a kidmode.json that is not an object is reset
+- [`31ce3819`](https://github.com/Amiga500/Onion/commit/31ce3819) Tweaks: Show all consoles no longer crashes after "Done"
+- [`cc08f2f3`](https://github.com/Amiga500/Onion/commit/cc08f2f3) Scraper: B stops Scrape all favorites and all consoles at once
+- [`3109474e`](https://github.com/Amiga500/Onion/commit/3109474e) Screen recorder: no indicator icon on 752x560 screens
+- [`4ba4682d`](https://github.com/Amiga500/Onion/commit/4ba4682d) Screen recorder: no indicator icon on the Mini Flip, told by its model
+- [`ada1a606`](https://github.com/Amiga500/Onion/commit/ada1a606) Themes: black outlines are not a colour for the missing Settings icons
+- [`da12b1f5`](https://github.com/Amiga500/Onion/commit/da12b1f5) Game core: the list of every core made whole by the build's awk too
+- [`a2a89973`](https://github.com/Amiga500/Onion/commit/a2a89973) Installer: its errors in install.log too
+- [`bdfa7ddc`](https://github.com/Amiga500/Onion/commit/bdfa7ddc) RetroArch: zipped games extracted into its cache folder, emptied at boot
+- [`570644fa`](https://github.com/Amiga500/Onion/commit/570644fa) Package Manager: a console set to Flat stays flat after an update
+- [`e94ff19c`](https://github.com/Amiga500/Onion/commit/e94ff19c) Tweaks: Search not offered in ROM lists
+- [`838bb924`](https://github.com/Amiga500/Onion/commit/838bb924) Tweaks: the first page read once, not again after a reset
+- [`22e02730`](https://github.com/Amiga500/Onion/commit/22e02730) Tweaks: the Volume row's pointer cleared with its list
+- [`0d68df21`](https://github.com/Amiga500/Onion/commit/0d68df21) Tweaks: tinted icons forgotten when the lists are made again
+- [`4425abe6`](https://github.com/Amiga500/Onion/commit/4425abe6) Tweaks: a search result opened as if chosen row by row
+- [`d69a551f`](https://github.com/Amiga500/Onion/commit/d69a551f) Tweaks: the results page made again without the keyboard
+- [`1f230355`](https://github.com/Amiga500/Onion/commit/1f230355) Tweaks: "Nothing found" a plain row, an empty search no search
+- [`7e136267`](https://github.com/Amiga500/Onion/commit/7e136267) Tweaks: key events taken while the search keyboard runs
+- [`51d4caf6`](https://github.com/Amiga500/Onion/commit/51d4caf6) Tweaks: Reset settings found only where Advanced has it
+- [`6f7b1f7d`](https://github.com/Amiga500/Onion/commit/6f7b1f7d) Tweaks: a greyed-out row found by the search not stood on
+- [`9ed0aa45`](https://github.com/Amiga500/Onion/commit/9ed0aa45) Tweaks: the search keyboard run with Tweaks closed
+- [`c476a4ab`](https://github.com/Amiga500/Onion/commit/c476a4ab) Tweaks: the home preview at the pictures' own size on the Mini v4
+- [`36db83f3`](https://github.com/Amiga500/Onion/commit/36db83f3) Tweaks: the home preview without labels when the theme hides them
+- [`c82980ab`](https://github.com/Amiga500/Onion/commit/c82980ab) Easter egg: a level counts as reached only when the one before is solved
+- [`a5b71e8f`](https://github.com/Amiga500/Onion/commit/a5b71e8f) Easter egg: after the last level, the title on the level reached
+- [`c795b1aa`](https://github.com/Amiga500/Onion/commit/c795b1aa) Tweaks: Reset system tweaks keeps the easter egg's level reached
+- [`4d757815`](https://github.com/Amiga500/Onion/commit/4d757815) keymon: the CPU clock message opaque, only its own pixels written
+- [`032a9c1d`](https://github.com/Amiga500/Onion/commit/032a9c1d) infoPanel: the viewer's rounded corners at the screen's scale
+- [`e5bb07ae`](https://github.com/Amiga500/Onion/commit/e5bb07ae) Look: no pointer before the screen for a box off its left or top
+- [`dbd70fe0`](https://github.com/Amiga500/Onion/commit/dbd70fe0) Tweaks: back from the search keyboard on All settings
+- [`f64d68ea`](https://github.com/Amiga500/Onion/commit/f64d68ea) Tweaks: Cover look's changes kept when the menus are rebuilt
+- [`61b27c75`](https://github.com/Amiga500/Onion/commit/61b27c75) Migration: X and Y in MainUI no longer set to the removed sort tools
+- [`5b7a4411`](https://github.com/Amiga500/Onion/commit/5b7a4411) Migration: apps left in App.temp moved back to App
+- [`2211948b`](https://github.com/Amiga500/Onion/commit/2211948b) Installer: hidden and ordered apps kept over an update
+- [`98d6a24b`](https://github.com/Amiga500/Onion/commit/98d6a24b) Tweaks: Manage consoles and apps forget the tinted icons they free
+- [`05a436f8`](https://github.com/Amiga500/Onion/commit/05a436f8) Tweaks: Search finds the recorder's rows and the time sync's
+- [`e7908864`](https://github.com/Amiga500/Onion/commit/e7908864) Easter egg: the music's choice read before the sound starts
+- [`f2eaa8bb`](https://github.com/Amiga500/Onion/commit/f2eaa8bb) Tweaks: Cover look moves the cursor off a row it greys out
+- [`6e4eac66`](https://github.com/Amiga500/Onion/commit/6e4eac66) Tweaks: search leaves out Indicator icon where the recorder has none
+- [`2a7ee57a`](https://github.com/Amiga500/Onion/commit/2a7ee57a) Tweaks: X on the first page switches once per press
+- [`9cb98865`](https://github.com/Amiga500/Onion/commit/9cb98865) Installer: hidden and ordered apps kept over an update cut short
+- [`0009a433`](https://github.com/Amiga500/Onion/commit/0009a433) runtime.sh: numbers read from files with a leading zero no longer stop it
+- [`0d735463`](https://github.com/Amiga500/Onion/commit/0d735463) Guest Mode: a leading zero in the saved time or addHours no longer stops it
+- [`c0cb3d56`](https://github.com/Amiga500/Onion/commit/c0cb3d56) runtime.sh: Recents and its hidden copy kept when merging them fails
+- [`c34f49f8`](https://github.com/Amiga500/Onion/commit/c34f49f8) batmon: only one runs at a time
+- [`c78e6602`](https://github.com/Amiga500/Onion/commit/c78e6602) keymon: batmon started again when it is gone
+- [`be487733`](https://github.com/Amiga500/Onion/commit/be487733) Video Player: the list after a video at ondemand again
+- [`b110365f`](https://github.com/Amiga500/Onion/commit/b110365f) keymon: standby stops batmon also when keymon started it
+- [`5d529a0e`](https://github.com/Amiga500/Onion/commit/5d529a0e) Accent color: RetroArch's title back to red on Silky RedOnion after purple
+- [`b3d86dea`](https://github.com/Amiga500/Onion/commit/b3d86dea) RetroArch: dynamic audio rate control up to 1%, for V-Sync on
+- [`9e3de9a8`](https://github.com/Amiga500/Onion/commit/9e3de9a8) Easy Netplay: joining accepts the game as the host's lists spell it (#370)
+- [`c009d5c0`](https://github.com/Amiga500/Onion/commit/c009d5c0) Pokemon trade host: only a game under Roms is taken from the client's cookie
