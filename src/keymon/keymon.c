@@ -232,7 +232,7 @@ static void wifi_menu_check(void)
 //
 //    Blue light filter schedule, evaluated in-process.
 //    Replaces running blue_light.sh check every 15 s (2 global syncs and
-//    ~20 fork/exec per run, synchronous, so keymon ignored keys meanwhile).
+//    ~50 fork/exec per run, synchronous, so keymon ignored keys meanwhile).
 //    The script is now started, in background, only on a transition.
 //
 
