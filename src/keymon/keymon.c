@@ -48,6 +48,7 @@
 #include "./rec_hotkey.h"
 #include "./state_scan.h"
 #include "./suspend_timer.h"
+#include "./wifi_menu_watch.h"
 #include "net_activity.h"
 
 #define FAVORITES_PATH "/mnt/SDCARD/Roms/favourite.json"
@@ -174,6 +175,7 @@ int read_lid_state(void);
 
 #define BLUE_LIGHT_SCRIPT "/mnt/SDCARD/.tmp_update/script/blue_light.sh"
 #define SCREEN_RECORDER_SCRIPT "/mnt/SDCARD/.tmp_update/script/screen_recorder.sh"
+#define NETWORK_SCRIPT "/mnt/SDCARD/.tmp_update/script/network/update_networking.sh"
 #define SETTINGS_SAVE_DELAY_MS 500 // coalesce bursts of volume/brightness steps
 
 // Config flags read on hot paths, cached in memory instead of a stat() on
@@ -196,6 +198,35 @@ static void run_script_detached(const char *script, const char *arg)
 {
     char *const argv[] = {"sh", (char *)script, (char *)arg, NULL};
     process_spawn_detached(argv);
+}
+
+// Wi-Fi turned on from the main menu (wifi_menu_watch.h): start the network
+// services. system.json is read again only when its mtime changes.
+static void wifi_menu_check(void)
+{
+    static WifiWatch watch = {WIFI_WATCH_UNKNOWN};
+    static struct timespec seen = {0, 0};
+    static int wifi = -1;
+    struct stat st;
+
+    if (stat("/mnt/SDCARD/system.json", &st) != 0)
+        return;
+    if (st.st_mtim.tv_sec != seen.tv_sec || st.st_mtim.tv_nsec != seen.tv_nsec) {
+        char buf[8192];
+        FILE *f = fopen("/mnt/SDCARD/system.json", "r");
+        if (!f)
+            return;
+        size_t len = fread(buf, 1, sizeof(buf) - 1, f);
+        fclose(f);
+        buf[len] = '\0';
+        wifi = wifiWatch_parse(buf);
+        seen = st.st_mtim;
+    }
+    if (wifiWatch_due(&watch, wifi, system_state == MODE_MAIN_UI,
+                      access("/sys/class/net/wlan0", F_OK) == 0)) {
+        print_debug("Wi-Fi turned on in the menu: starting the network check");
+        run_script_detached(NETWORK_SCRIPT, "check");
+    }
 }
 
 //
@@ -1751,6 +1782,9 @@ int main(int argc, char *argv[])
 
         // Safety net for flags changed without a settings_changed notice
         refresh_cached_flags();
+
+        if (IS_MIYOO_PLUS_OR_FLIP())
+            wifi_menu_check();
 
         // Check bluelight filter (in-process; the script only runs on a
         // transition, in background)
