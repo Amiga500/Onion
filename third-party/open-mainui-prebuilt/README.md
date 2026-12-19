@@ -1,7 +1,7 @@
 # Open MainUI, prebuilt
 
-`MainUI` here is robcodedev's binary of **Open MainUI 1.2.1 rc7**
-(18/12/2026, md5 7da50b26..., sha256 79be0c6a...), given without its
+`MainUI` here is robcodedev's binary of **Open MainUI 1.2.1 rc8**
+(19/12/2026, md5 0aa8f84d..., sha256 729fc41a...), given without its
 source (robcodedev: "fine to send to internal testers"). 1.2.0 was the v1.2.0 release on GitHub
 (robcodedev/onionos-mainui-opensource, commit 5c40a049, sha256
 1df01754...; the same binary as rc14). The source in
@@ -151,5 +151,16 @@ md5 2cb1f26f..., was tried only on the Mini Plus):
 screen video previews still play with the preview pane off (Tweaks >
 Previews > Preview pane). With the pane off and Video preview size Cover
 there is no video. Same libraries and glibc as rc6.
+
+1.2.1 rc8 (19/12/2026, md5 0aa8f84d...), from robcodedev's notes: the
+programs Open MainUI starts for Wi-Fi (wpa_supplicant, udhcpc, the control
+and power commands and the sh that starts the DHCP client) no longer get
+LD_PRELOAD, so update_networking.sh's libpadsp blocker no longer restarts
+them (a short "Disconnected", udhcpc without -T 1 -t 10 -A 3); every other
+variable is passed on. A theme's `list.selectedcolor` (#RRGGBB) is the text
+colour of the selected row in the lists drawn with the selection bar
+(game lists, Settings and its pages with the value, Apps as a list, the
+context menu, Change language); without it the selected row keeps
+`list.color`. Both checked on the Mini Plus (Amiga500, 19/12/2026).
 
 Remove this folder to build Open MainUI from source again.
