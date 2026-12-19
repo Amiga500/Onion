@@ -4,9 +4,11 @@
 
 <p align="center"><b>Supported devices: Miyoo Mini, Mini v4, Mini+ and Mini Flip</b></p>
 
-RedOnion is an independent fork of [Onion](https://github.com/OnionUI/Onion) for the Miyoo Mini family. It keeps Onion's menus, themes, emulators and folder layout, and adds fixes, performance improvements and new features developed and tested on real hardware.
+RedOnion is a custom firmware based on [Onion](https://github.com/OnionUI/Onion) for the Miyoo Mini family. It keeps Onion's menus, themes, emulators and folder layout, and adds fixes, performance improvements and new features developed and tested on real hardware.
 
 Games, saves, BIOS files and themes from Onion carry over without changes.
+
+Website: [amiga500.github.io/RedOnion-site](https://amiga500.github.io/RedOnion-site/), with downloads, installation guide and themes.
 
 News, help and discussion: [r/RedOnionOfficial](https://www.reddit.com/r/RedOnionOfficial/) on Reddit.
 
@@ -34,7 +36,7 @@ News, help and discussion: [r/RedOnionOfficial](https://www.reddit.com/r/RedOnio
 
 ## About the project
 
-RedOnion started as a personal build for testing fixes on real devices and is now maintained as a public fork. It does not aim to replace Onion: every change is published, and the Onion team is free to adopt any of it.
+RedOnion started as a personal build for testing fixes on real devices and is now maintained as a public project. It does not aim to replace Onion: every change is published, and the Onion team is free to adopt any of it.
 
 ## Features
 
@@ -71,7 +73,8 @@ RedOnion started as a personal build for testing fixes on real devices and is no
 
 ### Testing
 
-- More than 2,000 automated tests run before every release, in addition to testing on Miyoo Mini, Mini+ and Mini Flip hardware.
+- More than 2,600 automated tests run before every release, in addition to testing on Miyoo Mini, Mini+ and Mini Flip hardware.
+- More than 450 bug fixes since RedOnion started from Onion 4.4.0-beta, in the code it shares with Onion and in its own.
 
 ## Development
 
@@ -79,16 +82,29 @@ RedOnion is developed by a small team of developers and testers with long experi
 
 ## Installation
 
-### New installation or switching from Onion
+Before you start:
 
-1. Back up your SD card, at least the `Roms`, `Saves`, `BIOS` and `Screenshots` folders.
+- The release ZIP holds seven folders: `.tmp_update`, `BIOS`, `Media`, `miyoo`, `miyoo354`, `RetroArch` and `Themes`. Copy all seven to the root of the card, not the ZIP itself. `.tmp_update` starts with a dot and may be hidden: show hidden files first (on a Mac, Command+Shift+. in Finder). It must stay on the card.
+- Use an SD card from a known brand. The card supplied with the device is slow and can lose data.
+- If the installer shows a firmware notice and stops, update the device firmware first, as described in the [Onion installation guide](https://onionui.github.io/docs/installation).
+
+### Switching from Onion
+
+1. Back up your SD card, at least the `Roms`, `Saves` and `BIOS` folders.
 2. Download the latest release from the [Releases page](https://github.com/Amiga500/Onion/releases).
-3. For the cleanest result, format the card as FAT32 (not exFAT), following the [Onion formatting guide](https://onionui.github.io/docs/installation/fresh#format-your-sd-card-as-fat32-not-exfat), extract the release onto it, then copy back `Roms`, `Saves`, `BIOS` and `Screenshots`.
+3. Copy the seven folders onto the card and replace the existing files (Windows: Yes to replace; Mac: Merge for folders, Replace for files; Linux: `cp -r extracted-folder/. /path/to/card`). Games, saves, BIOS files, themes and settings stay.
+4. Insert the card and power on the device. The installer updates the system and keeps your settings. Hold MENU while it starts to choose between Update, Reinstall (reset settings) and Update OS/RetroArch only.
+
+### New SD card or clean install
+
+1. Back up your SD card, at least the `Roms`, `Saves`, `BIOS` and `Screenshots` folders, and the themes you added in `Themes`.
+2. Format the card as FAT32, not exFAT. Windows: up to 32 GB with the built-in format, larger cards with [Rufus](https://rufus.ie) (Non bootable, MBR, Large FAT32, 32 KB clusters). Mac: Disk Utility, select the card itself, Erase, MS-DOS (FAT), Master Boot Record. See also the [Onion formatting guide](https://onionui.github.io/docs/installation/fresh#format-your-sd-card-as-fat32-not-exfat).
+3. Copy the seven folders onto the empty card, then copy back your folders and themes.
 4. Insert the card and power on the device.
 
 ### Updates
 
-Later versions are installed through the OTA application on the device.
+On the Mini+ and Mini Flip, later versions are installed through the OTA application, over Wi-Fi. On the other models, or without Wi-Fi, copy the new release onto the card as in "Switching from Onion".
 
 ## Disclaimer
 
@@ -122,6 +138,7 @@ Bug reports, contributions and GitHub stars are equally appreciated.
 
 ## Links
 
+- [RedOnion website](https://amiga500.github.io/RedOnion-site/), downloads, installation guide and themes
 - [r/RedOnionOfficial](https://www.reddit.com/r/RedOnionOfficial/), the RedOnion community on Reddit
 - [Releases](https://github.com/Amiga500/Onion/releases)
 - [Report an issue](https://github.com/Amiga500/Onion/issues)

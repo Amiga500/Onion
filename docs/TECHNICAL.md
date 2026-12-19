@@ -39,7 +39,7 @@ This document describes the engineering work behind RedOnion: what was changed i
 
 ## About RedOnion
 
-RedOnion (formerly OnionPlus) is an independent fork of [Onion](https://github.com/OnionUI/Onion) for the Miyoo Mini, Mini+, Mini v4 and Mini Flip. It keeps Onion's file layout, emulators and themes. It is maintained by Amiga500 with contributors and a group of testers who check every build on real devices. The launcher is [Open MainUI](https://github.com/robcodedev/onionos-mainui-opensource) by robcodedev.
+RedOnion (formerly OnionPlus) is a custom firmware based on [Onion](https://github.com/OnionUI/Onion) for the Miyoo Mini, Mini+, Mini v4 and Mini Flip. It keeps Onion's file layout, emulators and themes. It is maintained by Amiga500 with contributors and a group of testers who check every build on real devices. The launcher is [Open MainUI](https://github.com/robcodedev/onionos-mainui-opensource) by robcodedev.
 
 The project has two goals:
 
@@ -69,25 +69,26 @@ Every number below is either counted from the source code of both projects or me
 ### Speed
 
 Measured on OnionPlus 4.4.0-beta (September 2026), on a Miyoo Mini+ or on a host machine.
-
+Measured on OnionPlus 4.4.0-beta (September 2026), on a Miyoo Mini+ or on a host machine, unless the row says 4.6.1 tester 7 (December 2026).
 | | Onion | RedOnion | Notes |
 |:--|:-:|:-:|:--|
 | Onion's own work around a game | not measured | **~0.5 s** | launch 0.16 s, exit 0.1 s, back to the menu 0.1 s (device) |
 | Menu CPU while idle | 100% of a core | **sleeps** | GameSwitcher, Tweaks, Play Activity and the other apps no longer keep a core busy |
-| Blue-light schedule, every 15 s | ~20 processes | **0** | checked in-process: no more key freezes of up to 4 s |
-| Processes to parse a game launch | ~25 | **~2** | 90% fewer between pressing A and the emulator starting |
-| SD card writes per volume step | ~14 | **1** | 12 fewer flushes to the card on every press |
+| Blue-light schedule on, every 15 s | ~50 processes | **0** | checked in-process: no more key freezes of up to 4 s (device) |
+| Processes to read the game launch command | 35 | **11** | 69% fewer while the launch command is read; 31 vs 7 when the path is already resolved (device, 4.6.1 tester 7) |
+| Files written to the SD card per volume step | 14 | **1** | 14 fsyncs down to 2: one file instead of 14, saved safely (the file, then its folder) |
 | SD card flushes per return to the menu | 2 | **1** | one fewer after every game |
-| Opening Play Activity (60,000 sessions) | 66 ms | **34 ms** | twice as fast, identical results (host) |
+| Opening Play Activity (60,000 sessions) | 66 ms | **34 ms** | twice as fast: the query runs once instead of twice (host) |
 
 ### Reliability and code quality
 
 | | Onion | RedOnion | Notes |
 |:--|:-:|:-:|:--|
-| Automated tests | 1 | **2,450** | December 2026: 141 suites, all passing, run on any PC (1,507 at 4.4.0-beta) |
+| Automated tests | 1 | **2,625** | 4.6.1 tester 7: 2,118 C unit tests and 507 shell script tests, all passing, run on any PC (1,507 at 4.4.0-beta) |
+| Bug fix commits since RedOnion started from Onion 4.4.0-beta | n/a | **459** | to 4.6.1 tester 7, counted one by one ([full list](BUG-FIXES.md)): in the code shared with Onion and in RedOnion's own; app version imports, reverted and uncertain fixes left out |
 | Issues fixed in the code shared with Onion | n/a | **44** | at 4.4.0-beta, [listed in section 6](#6-security--memory-hardening); later fixes are in the release notes |
 | Settings that survive a power cut mid-write | none | **all** | `system.json`, key map, config values, JSON files, recent games |
-| Memory leaked per MainUI cache lookup | ~570 KB | **0** | tens of MB with a large GameSwitcher history, on a 128 MB device (host) |
+| Memory leaked per MainUI cache lookup | ~0.7 MB | **0** | 5,000-game cache: 0.15 to 1.3 MB depending on where the game is in it; tens of MB with a large GameSwitcher history, on a 128 MB device (host) |
 | NEON (SIMD) pixel kernels | 0 | **9** | pixel conversion, rotation, rotated row copy and alpha, in the shared code; Kids Mode has added its own NEON code since |
 | `system()` calls in the C code | 73 | **54** | December 2026, whole source tree including the apps added since (46 at 4.4.0-beta) |
 | Unbounded string calls | 347 | **243** | December 2026, same scope (234 at 4.4.0-beta) |
@@ -225,14 +226,14 @@ off again: all while the menu was already usable.
 
 | | OnionUI | RedOnion |
 |:--|:--|:--|
-| Work done | runs `blue_light.sh check`: 2 global syncs, ~20 processes | **compares two times in C** |
+| Work done | runs `blue_light.sh check`: 2 global syncs, ~50 processes | **compares two times in C** |
 | Keys ignored while it runs | yes, up to ~4 s on a transition | **never** |
 
 ### Launching a game
 
 | | OnionUI | RedOnion |
 |:--|:--|:--|
-| Helper processes to parse the launch command | ~25 (`echo` / `grep` / `awk` / `sed`…) | **~2** |
+| Processes to read the launch command | 35 (`echo` / `grep` / `awk` / `sed`…) | **11** |
 | `cmd_to_run.sh` rewritten on the SD card | **every launch** (a check that is always true) | only when the path contains `$` |
 | Audio-server volume computed | every launch (3 processes) | only if the server isn't running |
 | Play-history cache query | full scan of the MainUI cache, every launch | **only for games never seen before** |
@@ -306,7 +307,7 @@ Symlinked files are resolved first, so the link itself is never replaced.
 
 | Leak | OnionUI | RedOnion |
 |:--|:--|:--|
-| MainUI cache lookup (GameSwitcher names, new games) | SQLite connection leaked **every lookup**: ~570 KB + 1 descriptor on a 5,000-game cache [host] | **0** |
+| MainUI cache lookup (GameSwitcher names, new games) | SQLite connection leaked **every lookup**: 0.15 to 1.3 MB (about 0.7 MB on average) + 1 descriptor on a 5,000-game cache [host] | **0** |
 | Cache lookup with no cache database | name buffer leaked | **0** |
 | Package Manager, per emulator package | whole parsed config leaked (`free` instead of `cJSON_Delete`) | **0** |
 | System property save | JSON tree leaked when the value was unchanged | **0** |
@@ -439,17 +440,26 @@ Percentages compare RedOnion's code with `OnionUI/Onion:main` (`07505ea5`) and a
 > The single biggest performance category: whole scalar loops replaced by ARM NEON
 > vector kernels, each with a scalar C fallback so non-NEON builds still work.
 
-| Kernel | What it replaced | Speedup | Evidence |
-|:--|:--|--:|:--:|
-| `neon_rotate180_inplace` | rotozoom blit + extra surface alloc | **+5000%** | [host] |
-| `neon_swap_rb_inplace` | scalar per-pixel loop | **~+800%** | [host] |
-| `neon_argb_to_rgba` | scalar per-pixel loop | **~+800%** | [host] |
-| `neon_rgb888_to_argb` | scalar per-pixel loop | **~+800%** | [host] |
-| `neon_gray8_to_argb` | scalar per-pixel loop | **~+600%** | [host] |
-| `neon_gray8a_to_argb` | scalar per-pixel loop | **~+500%** | [host] |
-| `neon_argb_to_rgba_alpha` | scalar per-pixel + branch | **~+600%** | [host] |
-| `surfaceSetAlpha` (NEON intrinsics) | float mul + `SDL_GetRGBA` | **~+400%** | [host] |
-| `neon_reverse_copy_u32` (NEON intrinsics) | per-pixel loop with bounds checks for every rotated framebuffer row (GameSwitcher frames, overlay capture) | 8 pixels per step | [analytical, test] |
+Measured on a Miyoo Mini+ (December 2026): each kernel against the same operation
+written as a plain C loop, built with the release flags (`-O2`, Cortex-A7, NEON),
+one 640x480 frame, best of 30 runs (NEON output checked against the C version in the
+unit tests).
+
+| Kernel | Plain C | NEON | Speedup |
+|:--|--:|--:|--:|
+| `neon_swap_rb_inplace` (asm) | 2.96 ms | 1.42 ms | **2.1x** |
+| `neon_argb_to_rgba` (asm) | 3.69 ms | 2.55 ms | **1.4x** |
+| `neon_argb_to_rgba_alpha` (asm) | 3.82 ms | 2.54 ms | **1.5x** |
+| `neon_rgb888_to_argb` (asm) | 3.38 ms | 1.94 ms | **1.7x** |
+| `neon_gray8_to_argb` (asm) | 2.33 ms | 0.82 ms | **2.9x** |
+| `neon_gray8a_to_argb` (asm) | 3.17 ms | 1.15 ms | **2.8x** |
+| `neon_rotate180_inplace` (asm) | 3.20 ms | 1.66 ms | **1.9x** |
+| `neon_reverse_copy_u32` (intrinsics), 480 rows | 1.54 ms | 2.04 ms | 0.8x (slower: to fix) |
+| `surfaceSetAlpha` (intrinsics) | not measured | | |
+
+Onion's own code paths for the same work (a rotozoom blit for the 180° rotation,
+`SDL_GetRGBA` per pixel for the alpha) are slower than a plain C loop; they were not
+timed on the device.
 
 - **9 kernels total** (7 hand-written ARM assembly + 2 NEON intrinsics), all guarded by
   `#ifdef __ARM_NEON` with a correct scalar tail loop for the remainder.
@@ -546,7 +556,7 @@ Percentages compare RedOnion's code with `OnionUI/Onion:main` (`07505ea5`) and a
 | OSD volume/brightness bar thread | `usleep(100)`, for the 2 s after a key | unchanged: a 16 ms interval made the bar flicker in games, so Onion's value is back ([`bad01676`](https://github.com/Amiga500/Onion/commit/bad01676)); the bar width is now read once per bar, not on every step ([`1e6865b1`](https://github.com/Amiga500/Onion/commit/1e6865b1))<br>[safety] |
 | OSD overlay draw loop | full-throttle spin for the overlay's duration | `msleep(2)` per iteration + demoted logging<br>overlay CPU burn capped [analytical] |
 | SDL UI loops (GameSwitcher, Tweaks, prompt, playActivityUI, themeSwitcher, packageManager, batteryMonitorUI + dialogs) | non-blocking poll with **no sleep**: one core at 100% while a menu just sits there | sleep until the next frame (or 15 ms) when idle<br>**idle UI CPU ~100% of a core → near 0** [analytical] ([`fee6c4b`](https://github.com/Amiga500/Onion/commit/fee6c4b9236eaec7435288e6691f08c7f2e4b804)) |
-| keymon blue-light schedule | `blue_light.sh check` **every 15 s**, synchronous: 2 global `sync`, ~20 `fork` / `exec`, keymon deaf to keys for up to ~4 s on a transition | evaluated in-process (same `.tz`, same window logic); script started in background **only on a transition**<br>**~20 spawns/15 s → 0** [analytical] ([`fee6c4b`](https://github.com/Amiga500/Onion/commit/fee6c4b9236eaec7435288e6691f08c7f2e4b804)) |
+| keymon blue-light schedule | `blue_light.sh check` **every 15 s**, synchronous: 2 global `sync`, ~50 `fork` / `exec`, keymon deaf to keys for up to ~4 s on a transition | evaluated in-process (same `.tz`, same window logic); script started in background **only on a transition**<br>**~50 spawns/15 s → 0** [device] ([`fee6c4b`](https://github.com/Amiga500/Onion/commit/fee6c4b9236eaec7435288e6691f08c7f2e4b804)) |
 | batmon low-battery thread | `usleep(0x4000)` (~16 ms), only below the warning level | unchanged: a 500 ms interval hid the icon in games, so Onion's value is back ([`4b29af90`](https://github.com/Amiga500/Onion/commit/4b29af90))<br>[safety] |
 | batmon main loop | `config_get("battery/warnAt")` every tick | read when the file changes (one `stat()` a second, [`8139aa9f`](https://github.com/Amiga500/Onion/commit/8139aa9f)) and at the 15 s check<br>**no file read per tick**, new value still applied at once [analytical, test] |
 | GameSwitcher battery poll | `stat()` on `/tmp/percBat` every loop (~1 kHz) | checked once/second (matches batmon's write rate)<br>**~99.9% fewer `stat` calls** [analytical] |
@@ -746,7 +756,7 @@ include RedOnion's own regressions, marked as such.
 
 - **SQLite connection leak on every MainUI cache lookup**: `cache_db_prepare()` closed
   the database while its statement was alive; `sqlite3_close()` failed with `SQLITE_BUSY`
-  and the handle was dropped. About **570 KB and one descriptor per lookup** on a
+  and the handle was dropped. About **0.7 MB (0.15 to 1.3 MB) and one descriptor per lookup** on a
   5,000-game cache, one lookup per GameSwitcher entry. Now `sqlite3_close_v2()`: 0 leaked
   ([`85bc9f21`](https://github.com/Amiga500/Onion/commit/85bc9f21)).
 - **`cache_db_find()` leak**: `game_name` not freed when no cache DB exists ([`85bc9f21`](https://github.com/Amiga500/Onion/commit/85bc9f21)).
@@ -1128,7 +1138,7 @@ Sections 1 to 11 end at OnionPlus 4.4.0-beta (27 September 2026). The work conti
 - **A redesigned interface**: consistent system applications, fifteen accent colours, seven theme styles, console pictures, configurable volume and brightness indicators, and compatibility with the 248 themes in the Onion theme repository.
 - **Tweaks** reorganised, with a description for every setting, console management, configurable orders and many new options.
 - **New applications**: MiniCinema, RedAmp, SD Card Doctor, AudioTune, DisplayCal, Kids Mode and Search, among others.
-- **More fixes** found by device tests, automated tests, code reviews and community reports, from standby and battery readings to input handling. The test suite grew from 1,507 to 2,450 tests.
+- **More fixes** found by device tests, automated tests, code reviews and community reports, from standby and battery readings to input handling. The test suite grew from 1,507 to 2,625 tests (4.6.1 tester 7).
 
 Each version's changes are listed in its release notes on the [Releases page](https://github.com/Amiga500/Onion/releases).
 
