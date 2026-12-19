@@ -177,6 +177,7 @@ CORE_MODULES := chargingState \
 	pressMenu2Kill \
 	pngScale \
 	pngresize \
+	accentgen \
 	themeSettingsIcons \
 	pdflight \
 	warmup \
