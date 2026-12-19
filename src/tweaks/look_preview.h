@@ -55,7 +55,11 @@ static int look_preview_key = -1;
 static SDL_Surface *look_load(const char *theme_path, const char *colour, int style, const char *rel)
 {
     char paths[3][LOOK_PATH_MAX];
-    int n = look_previewCandidates(paths, theme_path, ACCENT_RES, colour, style, rel);
+    // Custom: its pictures, made by accent_color.sh where an update keeps
+    // them (config/accent-custom); the theme's until they are made
+    int n = strcmp(colour, "custom") == 0
+                ? look_previewCandidates(paths, theme_path, "/mnt/SDCARD/.tmp_update/config", "accent-custom", style, rel)
+                : look_previewCandidates(paths, theme_path, ACCENT_RES, colour, style, rel);
     for (int i = 0; i < n; i++)
         if (exists(paths[i])) {
             // At the pictures' own size: theme_loadImageFile scales them

@@ -303,7 +303,7 @@ void action_setBatterySaver(void *pt)
 // orange, green, gold, graphite, coral, brown, olive, cyan, navy, fuchsia),
 // where new colours are added at the end so a saved choice keeps its colour.
 // Custom (4.6.2) last, after them: its colour is chosen in Custom color...
-// (accent_custom.h), the line after palette.txt's.
+// (accent_custom.h), number 99, past palette.txt's lines.
 static const int ACCENT_ORDER[] = {0, 9, 5, 10, 7, 11, 6, 3, 12, 1, 13, 2, 14, 4, 8, ACCENT_CUSTOM_INDEX};
 #define ACCENT_COUNT ((int)(sizeof(ACCENT_ORDER) / sizeof(ACCENT_ORDER[0])))
 

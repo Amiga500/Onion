@@ -3223,7 +3223,7 @@ i=1
 for n in $(echo "$order" | tr ',' ' '); do
     label=$(echo "$labels" | cut -d, -f$i)
     if [ "$n" = ACCENT_CUSTOM_INDEX ]; then
-        [ "$label" = custom ] && grep -q '^#define ACCENT_CUSTOM_INDEX 15$' "$ROOT/src/tweaks/accent_custom.h" ||
+        [ "$label" = custom ] && grep -q '^#define ACCENT_CUSTOM_INDEX 99$' "$ROOT/src/tweaks/accent_custom.h" && grep -q '^ACCENT_CUSTOM_INDEX=99$' "$ROOT/static/build/.tmp_update/script/accent_color.sh" ||
             echo "row $i: $label saves the custom colour" >> "$TMP/accent_map"
         i=$((i + 1))
         continue
@@ -3959,6 +3959,89 @@ check "keymon's resume marks itself" grep -q 'temp_flag_set("resume_last_game", 
 check "both screens use it" test "$(grep -c 'show_launch_screen "\(LOADING\|SAVING\)"' "$RUNTIME")" -eq 2
 check "no direct LOADING/SAVING infoPanel left" sh -c "! grep -q 'infoPanel --message \"\(LOADING\|SAVING\)\"' \"$RUNTIME\""
 unset -f infoPanel bootScreen touch show_launch_screen
+end
+
+begin custom_accent_made_on_the_console
+# Tweaks > Look and feel > Custom color... (4.6.2): accentColor 99, the
+# colour in accentCustom. accentgen (here a stand-in: the shades worked
+# out from the colour, gold's pictures for the pictures) makes its
+# pictures in config/accent-custom, kept by updates, only when the colour
+# or files.txt's set changes; its shades kept in accentCustomPalette.
+AC="$ROOT/static/build/.tmp_update/script/accent_color.sh"
+RES="$ROOT/static/build/.tmp_update/res/accent"
+RGUI="$TMP/sd/RetroArch/.retroarch/assets/rgui/Onion.cfg"
+CD="$TMP/sys/config/accent-custom"
+mkdir -p "$TMP/sd/Themes/Silky RedOnion/skin" "$TMP/sd/Themes/Other/skin" "$TMP/sys/config/display" "$TMP/ov" "$TMP/bin" "${RGUI%/*}"
+printf 'rgui_title_color = "0xFFc43b59"\n' > "$RGUI"
+silky_json() { printf '{\n\t"theme":\t"%s/sd/Themes/%s/"\n}\n' "$TMP" "$1" > "$TMP/system.json"; }
+{
+    echo '#!/bin/sh'
+    echo "echo \"\$*\" >> '$TMP/gen_calls'"
+    echo 'if [ "$1" = --palette ]; then'
+    echo '    echo "$2 F$(echo "$2" | cut -c2-) 000000"'
+    echo '    exit 0'
+    echo 'fi'
+    echo "[ -f '$TMP/gen_fail' ] && { mkdir -p \"\$6/skin\"; : > \"\$6/skin/half.png\"; exit 1; }"
+    echo "mkdir -p \"\$6\" && cp -r '$RES/gold/.' \"\$6/\""
+} > "$TMP/bin/accentgen"
+chmod +x "$TMP/bin/accentgen"
+ac() { SDROOT="$TMP/sd" SYSDIR="$TMP/sys" ACCENT_RES="$RES" OVERRIDES="$TMP/ov" SYSTEM_JSON="$TMP/system.json" ACCENTGEN="$TMP/bin/accentgen" PNGRESIZE=/none PNGSCALE=/none sh "$AC" "$@" > /dev/null 2>&1; }
+calls() { if [ -f "$TMP/gen_calls" ]; then wc -l < "$TMP/gen_calls" | tr -d ' '; else echo 0; fi; }
+title() { sed -n 's/^rgui_title_color = "\(.*\)"$/\1/p' "$RGUI"; }
+set_id=$(sed -n '1s/^# set //p' "$RES/files.txt")
+silky_json "Silky RedOnion"
+echo 99 > "$TMP/sys/config/display/accentColor"
+ac
+check "Custom with no colour saved: red" test "$(cat "$TMP/sys/config/display/accentRGB")" = "9E2C45 D65670 782036"
+check "and nothing made" test "$(calls)" -eq 0
+echo "#zz1234" > "$TMP/sys/config/display/accentCustom"
+ac
+check "a colour that is not RRGGBB: red" test "$(cat "$TMP/sys/config/display/accentRGB")" = "9E2C45 D65670 782036"
+echo 123456 > "$TMP/sys/config/display/accentCustom"
+ac
+check "Custom: its shades for the programs" test "$(cat "$TMP/sys/config/display/accentRGB")" = "123456 F23456 000000"
+check "kept with the colour they are for" test "$(cat "$TMP/sys/config/display/accentCustomPalette")" = "123456 123456 F23456 000000"
+check "its pictures made, with the colour and the set they are for" test "$(cat "$CD/.made")" = "123456 $set_id"
+check "from the recipe, the theme, red and the editor's sources" grep -qF "123456 $RES/editor/recipe.txt $TMP/sd/Themes/Silky RedOnion $RES/red $RES/editor $CD.new" "$TMP/gen_calls"
+check "copied into the overrides as a colour's" cmp -s "$CD/skin/bg-list-s.png" "$TMP/ov/skin/bg-list-s.png"
+check "listed as ours" grep -q '^skin/bg-list-s.png$' "$TMP/ov/.accent_files"
+check "the RetroArch title in its light shade" test "$(title)" = 0xFFF23456
+n=$(calls)
+ac
+check "every boot: nothing made again" test "$(calls)" -eq "$n"
+echo 4 > "$TMP/sys/config/display/themeStyle"
+ac
+check "a style: its pictures from the Custom ones" cmp -s "$CD/dark/skin/background.png" "$TMP/ov/skin/background.png"
+check "still not made again" test "$(calls)" -eq "$n"
+echo 0 > "$TMP/sys/config/display/themeStyle"
+echo 654321 > "$TMP/sys/config/display/accentCustom"
+ac
+check "another colour: made again" test "$(cat "$CD/.made")" = "654321 $set_id"
+check "its shades" test "$(cat "$TMP/sys/config/display/accentRGB")" = "654321 F54321 000000"
+check "the title in the colour before (not in palette.txt) is ours: the new shade" test "$(title)" = 0xFFF54321
+check "no folder left half made" test ! -e "$CD.new"
+: > "$TMP/gen_fail"
+echo ABCDEF > "$TMP/sys/config/display/accentCustom"
+ac
+check "accentgen failing: red, the old colour's pictures not used" test ! -e "$TMP/ov/skin/bg-list-s.png"
+check "red for the RetroArch title" test "$(title)" = 0xFFc43b59
+check "the half-made folder removed" test ! -e "$CD.new"
+rm -f "$TMP/gen_fail"
+ac
+check "the next time it works: made" test "$(cat "$CD/.made")" = "ABCDEF $set_id"
+check "and copied" test -e "$TMP/ov/skin/bg-list-s.png"
+# cut short after the old folder was removed, before the new one took its
+# place: made again
+rm -rf "$CD"
+n=$(calls)
+ac
+check "the folder missing: made again" test "$(calls)" -gt "$n" -a -f "$CD/.made"
+silky_json Other
+n=$(calls)
+ac
+check "another theme: the programs in the Custom colour" test "$(cat "$TMP/sys/config/display/accentRGB")" = "ABCDEF FBCDEF 000000"
+check "no picture made or copied" test "$(calls)" -eq "$n" -a ! -e "$TMP/ov/skin/bg-list-s.png"
+check "system_skin.sh: the colour last applied's title counts as the accent's" grep -qF 'for _lt in $ACCENT_FORMER_LIGHT $_last; do' "$ROOT/static/build/.tmp_update/script/system_skin.sh"
 end
 
 begin retroarch_title_follows_the_accent

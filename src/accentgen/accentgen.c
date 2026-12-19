@@ -2,6 +2,10 @@
 // Accent colour > Custom, 4.6.2), made on the console.
 //
 //   accentgen RRGGBB RECIPE THEME_DIR RED_DIR EDITOR_DIR OUT_DIR
+//   accentgen --palette RRGGBB
+//
+// --palette prints the colour's three shades, "accent light dark" as in
+// res/accent/palette.txt (theme/accent_gen.h), for accent_color.sh.
 //
 // For each line of RECIPE (res/accent/editor/recipe.txt, written by
 // tools/accent/gen_accent.py) the picture is made in the colour RRGGBB
@@ -80,8 +84,19 @@ int main(int argc, char **argv)
 {
     unsigned int accent;
     char extra;
+    if (argc == 3 && strcmp(argv[1], "--palette") == 0) {
+        if (strlen(argv[2]) != 6 || sscanf(argv[2], "%6x%c", &accent, &extra) != 1) {
+            fprintf(stderr, "usage: accentgen --palette RRGGBB\n");
+            return 2;
+        }
+        uint32_t pal[3];
+        agen_palette(accent, pal);
+        printf("%06X %06X %06X\n", (unsigned int)pal[0], (unsigned int)pal[1], (unsigned int)pal[2]);
+        return 0;
+    }
     if (argc != 7 || strlen(argv[1]) != 6 || sscanf(argv[1], "%6x%c", &accent, &extra) != 1) {
-        fprintf(stderr, "usage: accentgen RRGGBB RECIPE THEME_DIR RED_DIR EDITOR_DIR OUT_DIR\n");
+        fprintf(stderr, "usage: accentgen RRGGBB RECIPE THEME_DIR RED_DIR EDITOR_DIR OUT_DIR\n"
+                        "       accentgen --palette RRGGBB\n");
         return 2;
     }
     dirs[0] = argv[3], dirs[1] = argv[4], dirs[2] = argv[5];

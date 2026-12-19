@@ -65,6 +65,8 @@ replace_in() { # file, sed expression
 # and another theme gets its own title (lucas_mb, 4.6.0-b2).
 # Light shades of blue, teal, coral and olive before 4.6.0 beta 6: a title
 # left in one of them is the accent's too. Same list in accent_color.sh.
+# The light shade of the colour last applied (config/display/accentRGB)
+# too: a Custom colour is not in palette.txt (4.6.2).
 ACCENT_FORMER_LIGHT="5E94F2 3FA5A0 FF8D7C A2A537"
 ra_title_from_accent() { # rgui preset
     _pal=${ACCENT_PALETTE:-$SDROOT/.tmp_update/res/accent/palette.txt}
@@ -87,7 +89,11 @@ ra_title_from_accent() { # rgui preset
             return 0
         fi
     done < "$_pal"
-    for _lt in $ACCENT_FORMER_LIGHT; do
+    _last= _d=
+    _rgb_file=${ACCENT_RGB:-$SDROOT/.tmp_update/config/display/accentRGB}
+    [ -f "$_rgb_file" ] && read -r _a _last _d < "$_rgb_file"
+    [ -n "$_d" ] || _last=
+    for _lt in $ACCENT_FORMER_LIGHT $_last; do
         if [ "$_cur" = "0xFF$_lt" ]; then
             replace_in "$1" "s/^rgui_title_color = \"$_cur\"/rgui_title_color = \"$RA_TITLE_THEME\"/"
             return 0

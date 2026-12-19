@@ -4,8 +4,9 @@
 // Tweaks > Look and feel > Custom color... (4.6.2): the colour of the
 // Custom accent, chosen with hue, saturation and brightness, and Balance,
 // which makes it readable (theme/accent_balance.h). Saved as RRGGBB in
-// config/display/accentCustom; Accent color's last value, Custom, is the
-// line after palette.txt's 15 (config/display/accentColor 15).
+// config/display/accentCustom; Accent color's last value, Custom, is
+// config/display/accentColor 99: past palette.txt's lines, which stay free
+// for new colours (accent_color.sh makes its pictures).
 //
 // The steps: hue in 5 degrees, saturation and brightness in 5%. Balance
 // gives a colour between the steps: it is kept as it is until a step is
@@ -19,7 +20,7 @@
 
 #include "theme/accent_balance.h"
 
-#define ACCENT_CUSTOM_INDEX 15
+#define ACCENT_CUSTOM_INDEX 99
 #define ACCENT_HUE_STEPS 72 // 5 degrees
 #define ACCENT_SV_STEPS 20  // 5%
 

@@ -35,6 +35,15 @@
 # res/accent/files-<style>.txt) are copied over the colour's, the same way
 # and listed the same. Only with Silky RedOnion, as the colour.
 #
+# Custom (Tweaks > Look and feel > Custom color..., 4.6.2): accentColor
+# 99, a number past palette.txt's lines (left for new colours), the colour
+# in config/display/accentCustom (RRGGBB). Its pictures are made on the
+# console by accentgen (res/accent/editor/recipe.txt) in
+# config/accent-custom, which an update keeps, and made again only when the
+# colour or the set of pictures (files.txt) changes; its shades, from
+# accentgen --palette, are kept in config/display/accentCustomPalette. No
+# colour saved, or accentgen failing: red, as an unknown number.
+#
 # config/display/accentRGB gets the colour in use, as "accent light dark"
 # (RRGGBB): the programs that draw without theme images read it (red when
 # it is missing). config/display/accentTheme exists only while Silky
@@ -63,6 +72,11 @@ SYSTEM_JSON=${SYSTEM_JSON:-/appconfigs/system.json}
 PNGRESIZE=${PNGRESIZE:-$sysdir/bin/pngresize}
 PNGSCALE=${PNGSCALE:-$sysdir/bin/pngScale}
 ACCENT_THEME="Silky RedOnion"
+ACCENT_CUSTOM_INDEX=99
+ACCENT_CUSTOM=${ACCENT_CUSTOM:-$sysdir/config/display/accentCustom}
+ACCENT_CUSTOM_PALETTE=${ACCENT_CUSTOM_PALETTE:-$sysdir/config/display/accentCustomPalette}
+ACCENT_CUSTOM_DIR=${ACCENT_CUSTOM_DIR:-$sysdir/config/accent-custom}
+ACCENTGEN=${ACCENTGEN:-$sysdir/bin/accentgen}
 
 LIST=$OVERRIDES/.accent_files
 FILES=$ACCENT_RES/files.txt
@@ -111,7 +125,72 @@ if [ -f "$ACCENT_RES/palette.txt" ]; then
     }
 fi
 
-if [ "$theme_name" != "$ACCENT_THEME" ] || [ "$colour" = red ] || [ ! -d "$ACCENT_RES/$colour" ]; then
+# The set of pictures: files.txt's first line ("# set <id>", made by
+# gen_accent.py), so an update that brings other pictures (the top bars'
+# logo, 4.5.1) copies them again, even for the colour already applied.
+files_id=
+[ -f "$FILES" ] && IFS= read -r files_id < "$FILES"
+case "$files_id" in "# set "*) files_id=${files_id#\# set } ;; *) files_id= ;; esac
+
+# Custom: the colour saved and its shades (accentgen --palette, run only
+# when the colour changes).
+custom_hex=
+if [ "$index" -eq "$ACCENT_CUSTOM_INDEX" ] && [ -f "$ACCENT_CUSTOM" ]; then
+    read -r custom_hex < "$ACCENT_CUSTOM"
+    custom_hex=${custom_hex#\#}
+    case "$custom_hex" in [0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f]) ;; *) custom_hex= ;; esac
+fi
+if [ -n "$custom_hex" ]; then
+    _pal=
+    [ -f "$ACCENT_CUSTOM_PALETTE" ] && read -r _pal < "$ACCENT_CUSTOM_PALETTE"
+    set -- $_pal
+    if [ "$#" -ne 4 ] || [ "$1" != "$custom_hex" ]; then
+        set -- $("$ACCENTGEN" --palette "$custom_hex" 2> /dev/null)
+        if [ "$#" -eq 3 ]; then
+            mkdir -p "${ACCENT_CUSTOM_PALETTE%/*}"
+            printf '%s %s %s %s\n' "$custom_hex" "$1" "$2" "$3" > "$ACCENT_CUSTOM_PALETTE.tmp" &&
+                mv -f "$ACCENT_CUSTOM_PALETTE.tmp" "$ACCENT_CUSTOM_PALETTE"
+            set -- "$custom_hex" "$1" "$2" "$3"
+        fi
+    fi
+    if [ "$#" -eq 4 ] && [ "$1" = "$custom_hex" ]; then
+        colour=custom
+        rgb="$2 $3 $4"
+    else
+        custom_hex=
+    fi
+fi
+
+# The folder of the colour's pictures
+cdir=$ACCENT_RES/$colour
+# Custom with Silky RedOnion: its pictures, made when missing or made for
+# another colour or set (the first line of its .made). Made in a new
+# folder that replaces the old one when complete, so a power-off midway
+# leaves the old pictures or none, never a mix; failing: red.
+if [ "$colour" = custom ]; then
+    cdir=$ACCENT_CUSTOM_DIR
+    if [ "$theme_name" = "$ACCENT_THEME" ]; then
+        _made=
+        [ -f "$cdir/.made" ] && read -r _made < "$cdir/.made"
+        if [ "$_made" != "$custom_hex $files_id" ]; then
+            rm -rf "$cdir.new"
+            if "$ACCENTGEN" "$custom_hex" "$ACCENT_RES/editor/recipe.txt" "$theme_path" \
+                "$ACCENT_RES/red" "$ACCENT_RES/editor" "$cdir.new" > /dev/null 2>&1; then
+                printf '%s\n' "$custom_hex $files_id" > "$cdir.new/.made" &&
+                    rm -rf "$cdir" && mv "$cdir.new" "$cdir" || rm -rf "$cdir.new"
+            else
+                rm -rf "$cdir.new"
+            fi
+        fi
+        # only pictures made for this colour and set: none left from
+        # another when accentgen failed
+        _made=
+        [ -f "$cdir/.made" ] && read -r _made < "$cdir/.made"
+        [ "$_made" = "$custom_hex $files_id" ] || cdir=$ACCENT_RES/none
+    fi
+fi
+
+if [ "$theme_name" != "$ACCENT_THEME" ] || [ "$colour" = red ] || [ ! -d "$cdir" ]; then
     want_red=1
 else
     want_red=0
@@ -120,6 +199,7 @@ if [ "$want_red" -eq 1 ]; then
     chosen=$colour
     chosen_rgb=$rgb
     colour=red
+    cdir=$ACCENT_RES/red
     if [ -f "$ACCENT_RES/palette.txt" ]; then
         while read -r _name _a _l _d; do
             case "$_name" in '' | \#*) continue ;; esac
@@ -162,10 +242,15 @@ case "$style_index" in
     6) style=soft ;;
     *) style=classic ;;
 esac
-if [ "$theme_name" != "$ACCENT_THEME" ] || [ ! -d "$ACCENT_RES/$colour/$style" ] ||
+if [ "$theme_name" != "$ACCENT_THEME" ] || [ ! -d "$cdir/$style" ] ||
     [ ! -f "$ACCENT_RES/files-$style.txt" ]; then
     style=classic
 fi
+
+# The colours applied before this run: a RetroArch title in their light
+# shade is ours (a Custom colour, not in palette.txt, changed since).
+prev_rgb=
+[ -f "$ACCENT_RGB" ] && read -r prev_rgb < "$ACCENT_RGB"
 
 # The colours for the programs, written only when they change; the flag
 # for the volume bar with them (on every path, the boot's included).
@@ -246,6 +331,8 @@ ra_title() {
     for _lt in $ACCENT_FORMER_LIGHT; do
         [ "$_cur" = "0xFF$_lt" ] && _ours=1
     done
+    set -- $prev_rgb
+    [ "$#" -eq 3 ] && [ "$_cur" = "0xFF$2" ] && _ours=1
     [ "$_ours" -eq 1 ] || return 0
     sed -i "s/^rgui_title_color = \"$_cur\"/rgui_title_color = \"$_want\"/" "$RA_RGUI"
 }
@@ -267,14 +354,9 @@ for f in "$theme_path"/skin/bg-list-s_*.png "$theme_path"/skin/*.png.bak; do
     resized="$resized${f##*/}:$(png_size "$f" | tr ' ' x) "
 done
 
-# The set of pictures: files.txt's first line ("# set <id>", made by
-# gen_accent.py), so an update that brings other pictures (the top bars'
-# logo, 4.5.1) copies them again, even for the colour already applied.
-files_id=
-[ -f "$FILES" ] && IFS= read -r files_id < "$FILES"
-case "$files_id" in "# set "*) files_id=${files_id#\# set } ;; *) files_id= ;; esac
-
-state="$theme_name|$colour|$style|$resized|$files_id"
+_state_colour=$colour
+[ "$colour" = custom ] && _state_colour=custom:$custom_hex
+state="$theme_name|$_state_colour|$style|$resized|$files_id"
 
 # Silky by DiMo (Onion's theme) lacks what Open MainUI 1.2.0 draws in
 # Silky RedOnion (Amiga500): the title on the left with the page's icon,
@@ -338,7 +420,7 @@ scale() { # src dst width height
 # One picture, file by file: as large as the theme's own file is now
 # (resized for the row count, or as it came). For the slow way only.
 place() { # rel_src rel_dst
-    src=$ACCENT_RES/$colour/$1
+    src=$cdir/$1
     rel=$2
     dst=$OVERRIDES/$rel
     theme_file=$theme_path/$rel
@@ -367,7 +449,7 @@ fit() { # rel
     have=$(png_size "$OVERRIDES/$1" 2> /dev/null)
     [ -n "$want" ] && [ "$want" != "$have" ] || return 0
     set -- "$1" $want
-    scale "$ACCENT_RES/$colour/$1" "$OVERRIDES/$1.tmp" "$2" "$3" > /dev/null 2>&1 &&
+    scale "$cdir/$1" "$OVERRIDES/$1.tmp" "$2" "$3" > /dev/null 2>&1 &&
         [ -s "$OVERRIDES/$1.tmp" ] && mv -f "$OVERRIDES/$1.tmp" "$OVERRIDES/$1" ||
         rm -f "$OVERRIDES/$1.tmp"
 }
@@ -405,7 +487,7 @@ if [ "$colour" != red ]; then
     # The list of pictures (one per line, skin/...); made by find if missing
     if [ ! -f "$FILES" ]; then
         FILES=/tmp/accent_files.$$
-        (cd "$ACCENT_RES/$colour" && find skin -type f -name '*.png') > "$FILES"
+        (cd "$cdir" && find skin -type f -name '*.png') > "$FILES"
     fi
     # The fast way: one cp for all the pictures, when none of them is
     # already overridden by the user (checked with the shell's own test).
@@ -428,7 +510,7 @@ if [ "$colour" != red ]; then
             case "$f" in '' | \#*) continue ;; esac
             echo "$f"
         done < "$FILES" >> "$LIST"
-        if cp -r "$ACCENT_RES/$colour/skin" "$OVERRIDES/"; then
+        if cp -r "$cdir/skin" "$OVERRIDES/"; then
             # a theme image resized for the row count (it has a .bak):
             # the copy made as large
             while IFS= read -r f; do
@@ -477,7 +559,7 @@ if [ "$style" != classic ]; then
             case "$f" in '' | \#*) continue ;; esac
             echo "$f"
         done < "$SFILES" >> "$LIST"
-        cp -r "$ACCENT_RES/$colour/$style/skin" "$OVERRIDES/" || sfast=0
+        cp -r "$cdir/$style/skin" "$OVERRIDES/" || sfast=0
     fi
     if [ "$sfast" -eq 0 ]; then
         while IFS= read -r f; do
@@ -486,7 +568,7 @@ if [ "$style" != classic ]; then
                 case "$listed" in *"|$f|"*) ;; *) continue ;; esac
             fi
             mkdir -p "$OVERRIDES/${f%/*}"
-            cp -f "$ACCENT_RES/$colour/$style/$f" "$OVERRIDES/$f" && echo "$f" >> "$LIST"
+            cp -f "$cdir/$style/$f" "$OVERRIDES/$f" && echo "$f" >> "$LIST"
         done < "$SFILES"
     fi
 fi
