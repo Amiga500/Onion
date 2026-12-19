@@ -76,7 +76,7 @@ Measured on OnionPlus 4.4.0-beta (September 2026), on a Miyoo Mini+ or on a host
 | Menu CPU while idle | 100% of a core | **sleeps** | GameSwitcher, Tweaks, Play Activity and the other apps no longer keep a core busy |
 | Blue-light schedule on, every 15 s | ~50 processes | **0** | checked in-process: no more key freezes of up to 4 s (device) |
 | Processes to read the game launch command | 35 | **11** | 69% fewer while the launch command is read; 31 vs 7 when the path is already resolved (device, 4.6.1 tester 7) |
-| Files written to the SD card per volume step | 14 | **1** | 14 fsyncs down to 2 (the file and its folder) on every press |
+| Files written to the SD card per volume step | 14 | **1** | 14 fsyncs down to 2: one file instead of 14, saved safely (the file, then its folder) |
 | SD card flushes per return to the menu | 2 | **1** | one fewer after every game |
 | Opening Play Activity (60,000 sessions) | 66 ms | **34 ms** | twice as fast: the query runs once instead of twice (host) |
 
