@@ -39,7 +39,7 @@ This document describes the engineering work behind RedOnion: what was changed i
 
 ## About RedOnion
 
-RedOnion (formerly OnionPlus) is an independent fork of [Onion](https://github.com/OnionUI/Onion) for the Miyoo Mini, Mini+, Mini v4 and Mini Flip. It keeps Onion's file layout, emulators and themes. It is maintained by Amiga500 with contributors and a group of testers who check every build on real devices. The launcher is [Open MainUI](https://github.com/robcodedev/onionos-mainui-opensource) by robcodedev.
+RedOnion (formerly OnionPlus) is a custom firmware based on [Onion](https://github.com/OnionUI/Onion) for the Miyoo Mini, Mini+, Mini v4 and Mini Flip. It keeps Onion's file layout, emulators and themes. It is maintained by Amiga500 with contributors and a group of testers who check every build on real devices. The launcher is [Open MainUI](https://github.com/robcodedev/onionos-mainui-opensource) by robcodedev.
 
 The project has two goals:
 
@@ -85,7 +85,7 @@ Measured on OnionPlus 4.4.0-beta (September 2026), on a Miyoo Mini+ or on a host
 | | Onion | RedOnion | Notes |
 |:--|:-:|:-:|:--|
 | Automated tests | 1 | **2,625** | 4.6.1 tester 7: 2,118 C unit tests and 507 shell script tests, all passing, run on any PC (1,507 at 4.4.0-beta) |
-| Bug fix commits since the fork from Onion (4.4.0-beta) | n/a | **459** | to 4.6.1 tester 7, counted one by one ([full list](BUG-FIXES.md)): in the code shared with Onion and in RedOnion's own; app version imports, reverted and uncertain fixes left out |
+| Bug fix commits since RedOnion started from Onion 4.4.0-beta | n/a | **459** | to 4.6.1 tester 7, counted one by one ([full list](BUG-FIXES.md)): in the code shared with Onion and in RedOnion's own; app version imports, reverted and uncertain fixes left out |
 | Issues fixed in the code shared with Onion | n/a | **44** | at 4.4.0-beta, [listed in section 6](#6-security--memory-hardening); later fixes are in the release notes |
 | Settings that survive a power cut mid-write | none | **all** | `system.json`, key map, config values, JSON files, recent games |
 | Memory leaked per MainUI cache lookup | ~0.7 MB | **0** | 5,000-game cache: 0.15 to 1.3 MB depending on where the game is in it; tens of MB with a large GameSwitcher history, on a 128 MB device (host) |

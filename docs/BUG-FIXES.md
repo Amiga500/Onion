@@ -1,6 +1,6 @@
 # Bug fixes since RedOnion started from Onion
 
-459 commits that fix a defect, from the fork point [`07505ea5`](https://github.com/Amiga500/Onion/commit/07505ea5) (Onion 4.4.0-beta) to RedOnion 4.6.1 tester 7 ([`bf9d13d5`](https://github.com/Amiga500/Onion/commit/bf9d13d5)), oldest first. Each line links to the commit, whose message describes the problem and the fix.
+459 commits that fix a defect, from the point where RedOnion started from Onion, [`07505ea5`](https://github.com/Amiga500/Onion/commit/07505ea5) (Onion 4.4.0-beta) to RedOnion 4.6.1 tester 7 ([`bf9d13d5`](https://github.com/Amiga500/Onion/commit/bf9d13d5)), oldest first. Each line links to the commit, whose message describes the problem and the fix.
 
 How they were counted: all 1,425 commits in that range (merges excluded) were read one by one and sorted into fixes, other changes (new features, look, text, translations, themes, documentation, versions) and uncertain cases. Only clear fixes are listed. Left out: new versions of external apps even when their notes list fixes, fixes that were later reverted, copies of a fix already listed, speed work without a defect, and the 79 uncertain cases. The fixes cover both the code RedOnion shares with Onion and RedOnion's own additions.
 

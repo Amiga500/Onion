@@ -4,7 +4,7 @@
 
 <p align="center"><b>Supported devices: Miyoo Mini, Mini v4, Mini+ and Mini Flip</b></p>
 
-RedOnion is an independent fork of [Onion](https://github.com/OnionUI/Onion) for the Miyoo Mini family. It keeps Onion's menus, themes, emulators and folder layout, and adds fixes, performance improvements and new features developed and tested on real hardware.
+RedOnion is a custom firmware based on [Onion](https://github.com/OnionUI/Onion) for the Miyoo Mini family. It keeps Onion's menus, themes, emulators and folder layout, and adds fixes, performance improvements and new features developed and tested on real hardware.
 
 Games, saves, BIOS files and themes from Onion carry over without changes.
 
@@ -36,7 +36,7 @@ News, help and discussion: [r/RedOnionOfficial](https://www.reddit.com/r/RedOnio
 
 ## About the project
 
-RedOnion started as a personal build for testing fixes on real devices and is now maintained as a public fork. It does not aim to replace Onion: every change is published, and the Onion team is free to adopt any of it.
+RedOnion started as a personal build for testing fixes on real devices and is now maintained as a public project. It does not aim to replace Onion: every change is published, and the Onion team is free to adopt any of it.
 
 ## Features
 
