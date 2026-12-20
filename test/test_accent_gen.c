@@ -13,6 +13,7 @@
  */
 #include "onion_test.h"
 #include <stdlib.h>
+#include <string.h>
 
 #define STB_IMAGE_IMPLEMENTATION
 #define STBI_ONLY_PNG
@@ -155,11 +156,34 @@ TEST(recipe_lines_read_and_refused)
     ASSERT_FALSE(agen_parseLine("erase skin/a.png theme:skin/a.png\n", &l));
 }
 
+// agen_recolour keeps each colour's result: the same as working out every
+// pixel, colours sharing a place in its table included (alpha untouched)
+TEST(recolour_kept_results_same_as_each_pixel)
+{
+    enum { N = 200000 };
+    static uint8_t a[N * 4], b[N * 4];
+    uint32_t x = 12345;
+    for (int i = 0; i < N * 4; i++) {
+        x = x * 1103515245u + 12345u;
+        a[i] = (uint8_t)(x >> 16);
+    }
+    for (int i = 0; i < N / 2; i++) // repeated colours too
+        memcpy(a + (N / 2 + i) * 4, a + (i % 997) * 4, 4);
+    memcpy(b, a, sizeof(a));
+    double t[3];
+    agen_target(0x496FE3, t);
+    agen_recolour(a, N, t);
+    for (int i = 0; i < N; i++)
+        agen_recolourPixel(b + i * 4, t);
+    ASSERT_TRUE(memcmp(a, b, sizeof(a)) == 0);
+}
+
 int main(void)
 {
     RUN_TEST(recipe_lines_read_and_refused);
     RUN_TEST(the_palette_shades_as_the_generator);
     RUN_TEST(every_picture_as_the_generator);
+    RUN_TEST(recolour_kept_results_same_as_each_pixel);
     TEST_REPORT();
     return test_failures;
 }
