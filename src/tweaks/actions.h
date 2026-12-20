@@ -594,8 +594,8 @@ void action_setAccentColor(void *pt)
         pos = 0;
     config_setNumber("display/accentColor", ACCENT_ORDER[pos]);
     // Custom chosen here before Custom color... was ever used: its first
-    // colour (the one shown in the preview) saved too. Without it
-    // accent_color.sh found no colour and applied red.
+    // colour (the one shown in the preview) saved too. Without it the
+    // colour script found no colour and applied red.
     if (ACCENT_ORDER[pos] == ACCENT_CUSTOM_INDEX) {
         char buf[16];
         uint32_t saved;
