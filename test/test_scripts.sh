@@ -6786,13 +6786,90 @@ init_fn=$(extract_fn "$RUNTIME" init_system)
 check "not in init_system any more" sh -c '! printf "%s\n" "$1" | grep -q "^ *start_warmup"' _ "$init_fn"
 boot_fn=$(sed -n '/^main() {/,/^}/p' "$RUNTIME")
 line_of() { printf '%s\n' "$boot_fn" | grep -n "^ *$1" | head -1 | cut -d: -f1; }
+init=$(line_of init_system)
+charging=$(line_of read_charging_state)
+early=$(line_of 'if warmup_early_ok')
 flip=$(line_of restore_display_colours)
 blf=$(line_of "(")
 screen=$(line_of 'bootScreen "Boot"')
-warm=$(line_of start_warmup)
-check "robcodedev's order: Flip colours, filter and DisplayCal, boot screen, warmup ($flip < $blf < $screen < $warm)" sh -c 'test "${1:-0}" -gt 0 -a "${2:-0}" -gt "${1:-0}" -a "${3:-0}" -gt "${2:-0}" -a "${4:-0}" -gt "${3:-0}"' _ "$flip" "$blf" "$screen" "$warm"
+late=$(line_of 'if \[ -z "\$warmup_pid" \]')
+check "early when warmup_early_ok, right after init_system ($init < $charging < $early < $flip)" sh -c 'test "${1:-0}" -gt 0 -a "${2:-0}" -gt "${1:-0}" -a "${3:-0}" -gt "${2:-0}" -a "${4:-0}" -gt "${3:-0}"' _ "$init" "$charging" "$early" "$flip"
+check "otherwise robcodedev's order: Flip colours, filter and DisplayCal, boot screen, warmup ($flip < $blf < $screen < $late)" sh -c 'test "${1:-0}" -gt 0 -a "${2:-0}" -gt "${1:-0}" -a "${3:-0}" -gt "${2:-0}" -a "${4:-0}" -gt "${3:-0}"' _ "$flip" "$blf" "$screen" "$late"
+check "warmup_pid emptied before the early check" sh -c 'printf "%s\n" "$1" | sed -n "/^ *read_charging_state/,/if warmup_early_ok/p" | grep -q "^ *warmup_pid=\"\"$"' _ "$boot_fn"
+check "the charging screen uses the state read early" sh -c 'printf "%s\n" "$1" | grep -q "if \[ \"\$is_charging\" = 1 \]; then" && ! printf "%s\n" "$1" | grep -q "axp 0"' _ "$boot_fn"
 check "nothing waits for warmup" sh -c '! grep -q "kill -0 \"\$warmup_pid\"" "$1"' _ "$RUNTIME"
 unset -f line_of
+end
+
+# ---- runtime.sh: warmup_early_ok, read_charging_state (robcodedev 20/12) ----
+
+eval "$(extract_fn "$RUNTIME" warmup_early_ok)"
+eval "$(extract_fn "$RUNTIME" read_charging_state)"
+
+early_env() {
+    sysdir="$TMP/sys"
+    rm -rf "$sysdir"
+    mkdir -p "$sysdir/config/display"
+    MI_FB_NODE="$TMP/mi_fb0"
+    printf 'Current TimingWidth=640,TimingWidth=480,\n' > "$MI_FB_NODE"
+    DEVICE_ID=354 MODEL_MMF=285 MODEL_MM=283 HAS_AXP=1
+    SERIAL_NUMBER=0123abcd
+    is_charging=0
+}
+
+begin warmup_early_on_a_plain_boot
+early_env
+check "unplugged, no colours to put back, display driver up" warmup_early_ok
+end
+
+begin warmup_early_also_with_colours_written_later
+early_env; DEVICE_ID=285
+check "Mini Flip (saved colours survive warmup)" warmup_early_ok
+early_env; touch "$sysdir/config/.blfOn"
+check "Blue Light Filter on" warmup_early_ok
+early_env; echo R=140 > "$sysdir/config/display/cal-0123abcd.cfg"
+check "DisplayCal profile" warmup_early_ok
+end
+
+begin warmup_not_early_charging_unknown_or_driver_not_up
+early_env; is_charging=1
+! warmup_early_ok; check "charging" test $? -eq 0
+early_env; is_charging=""
+! warmup_early_ok; check "charging state unknown" test $? -eq 0
+early_env; printf 'nothing yet\n' > "$MI_FB_NODE"
+! warmup_early_ok; check "mi_fb0 without its timing" test $? -eq 0
+early_env; rm -f "$MI_FB_NODE"
+! warmup_early_ok; check "no mi_fb0" test $? -eq 0
+end
+
+begin read_charging_state_from_the_axp
+early_env
+axp() { echo "Read /dev/i2c-1-34 reg 0, read value:$AXP_REG0"; }
+AXP_REG0=15; read_charging_state
+check "bit 2 set: charging (0x15 -> $is_charging)" test "$is_charging" = 1
+AXP_REG0=11; read_charging_state
+check "bit 2 clear: not charging (0x11 -> $is_charging)" test "$is_charging" = 0
+axp() { :; }
+read_charging_state
+check "no answer: unknown, not an error ('$is_charging')" test -z "$is_charging"
+axp() { echo "axp read error"; }
+read_charging_state
+check "no colon in the answer: unknown ('$is_charging')" test -z "$is_charging"
+DEVICE_ID=999 HAS_AXP=0; is_charging=1
+read_charging_state
+check "model without either: unknown ('$is_charging')" test -z "$is_charging"
+unset -f axp
+end
+
+begin warmup_runs_in_sysdir_when_started_early
+warmup_env
+printf '#!/bin/sh\npwd > "$PWD/warmup_cwd"\n' > "$sysdir/bin/warmup"
+chmod +x "$sysdir/bin/warmup"
+here=$PWD
+cd "$TMP" && start_warmup
+wait
+cd "$here"
+check "in \$sysdir, as when started after the boot screen" test -f "$sysdir/warmup_cwd"
 end
 
 begin arcade_cores_ignore_power_as_r3

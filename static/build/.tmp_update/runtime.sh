@@ -144,6 +144,16 @@ main() {
     perf_begin boot_init
     init_system
     perf_end boot_init
+
+    # Warmup right away when warmup_early_ok; otherwise after the boot
+    # screen, below.
+    read_charging_state
+    boot_trace "charging checked ($is_charging)"
+    warmup_pid=""
+    if warmup_early_ok; then
+        start_warmup
+        boot_trace "warmup started early"
+    fi
     restore_romwinidx
     restore_console_position
     boot_trace "positions restored"
@@ -178,18 +188,8 @@ main() {
     fi
     boot_trace "theme checked"
 
-    # Check is charging
-    if [ $DEVICE_ID -eq $MODEL_MM ]; then
-        is_charging=$(cat /sys/devices/gpiochip0/gpio/gpio59/value)
-    elif [ $HAS_AXP -eq 1 ]; then
-        axp_status="0x$(axp 0 | cut -d':' -f2)"
-        is_charging=$([ $(($axp_status & 0x4)) -eq 4 ] && echo 1 || echo 0)
-    fi
-
-    boot_trace "charging checked ($is_charging)"
-
-    # Show charging animation
-    if [ $is_charging -eq 1 ]; then
+    # Show charging animation (charging state read after init_system)
+    if [ "$is_charging" = 1 ]; then
         cd $sysdir
         chargingState
         boot_trace "charging screen closed"
@@ -206,9 +206,9 @@ main() {
     # MI_SYS_Exit takes the display device down for everyone, and changes
     # in Settings > Display were then applied only after a reboot. In
     # robcodedev's boot order: the colours first, then the Blue Light
-    # Filter and DisplayCal, then the boot screen, then warmup. Warmup's
-    # first MI setup would put the defaults back over colours written while
-    # it runs; it now starts after them, so nothing waits for it.
+    # Filter and DisplayCal, then the boot screen. Warmup usually starts
+    # before them (warmup_early_ok); written to this node, they survive it
+    # (robcodedev, 20/12, Mini v2, v4, Plus and Flip).
     if [ "$DEVICE_ID" -eq "$MODEL_MMF" ]; then
         restore_display_colours
     fi
@@ -245,9 +245,12 @@ main() {
     # background so MainUI does not. After the display colours, the Blue
     # Light Filter and DisplayCal have started, and after the boot screen
     # (robcodedev's order): the boot screen draws on the framebuffer
-    # directly, not through MI. robcodedev measured about 2 s gained on
-    # Onion with it here; started earlier, it gained about 1 s on RedOnion.
-    start_warmup
+    # directly, not through MI. Here only when it did not start right after
+    # init_system (warmup_early_ok): there it gains about 0.4 s more on a
+    # Mini Plus (robcodedev, 20/12).
+    if [ -z "$warmup_pid" ]; then
+        start_warmup
+    fi
 
     # Set filebrowser branding to "Onion" and apply custom theme
     if [ -f "$sysdir/config/filebrowser/first.run" ]; then
@@ -2142,12 +2145,45 @@ init_system() {
     fi
 }
 
+# Charging state for the charging screen and for warmup_early_ok: 1, 0, or
+# empty when it cannot be read (the charging screen is then not shown, as
+# before, and warmup keeps its place after the boot screen).
+read_charging_state() {
+    is_charging=""
+    if [ "$DEVICE_ID" -eq "$MODEL_MM" ]; then
+        is_charging=$(cat /sys/devices/gpiochip0/gpio/gpio59/value 2> /dev/null)
+    elif [ "$HAS_AXP" -eq 1 ]; then
+        axp_status=$(axp 0 2> /dev/null | cut -d':' -f2)
+        case "$axp_status" in
+            '' | *[!0-9a-fA-F]*) ;;
+            *) is_charging=$(((0x$axp_status & 4) != 0)) ;;
+        esac
+    fi
+}
+
+# Whether warmup can start right after init_system, before the boot screen
+# (robcodedev, 20/12: MainUI's SDL setup about 1.65 s -> 1.22 s on a Mini
+# Plus). The display colours written later in the boot (Flip, Blue Light
+# Filter, DisplayCal) survive it: robcodedev checked saved colours on a
+# Mini v2, Mini v4, Mini Plus and Mini Flip, and the filter on a Mini Plus
+# and Mini Flip (they are written to the display driver's proc node, not
+# through MI_SYS). Not while charging (the charging screen comes
+# first), nor before mi_fb0 has its timing (the display driver is still
+# starting).
+warmup_early_ok() {
+    [ "$is_charging" = 0 ] || return 1
+    [ ! -f /tmp/get_screen_resolution_failed ] || return 1
+    grep -q 'Current TimingWidth=' "${MI_FB_NODE:-/proc/mi_modules/fb/mi_fb0}" 2> /dev/null
+}
+
 # Runs warmup in the background. With logging on, timing.log records how long
 # it took; a working warmup takes about 2 s on a cold boot, and finishing in a
 # few ms means it warmed nothing.
 start_warmup() {
     [ -x $sysdir/bin/warmup ] || return 0
     (
+        # Started early, the boot has not gone to $sysdir yet.
+        cd "$sysdir" || exit 1
         perf_begin warmup
         LD_LIBRARY_PATH="$miyoodir/lib:/config/lib:/lib" $sysdir/bin/warmup > /dev/null 2>&1
         perf_end warmup "(exit $?)"
