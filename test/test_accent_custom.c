@@ -111,6 +111,10 @@ TEST(pictures_to_make)
     ASSERT_FALSE(accentCustom_needsMaking(path, 0x496FE3)); // made for it
     ASSERT_TRUE(accentCustom_needsMaking(path, 0x9E2C45));  // another colour
     f = fopen(path, "w");
+    fputs("496fe3 b6ad58df94d6\n", f); // accentCustom typed in small letters
+    fclose(f);
+    ASSERT_FALSE(accentCustom_needsMaking(path, 0x496FE3));
+    f = fopen(path, "w");
     fclose(f);
     ASSERT_TRUE(accentCustom_needsMaking(path, 0x496FE3)); // empty .made
     unlink(path);

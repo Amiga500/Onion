@@ -18,6 +18,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 
 #include "theme/accent_balance.h"
 
@@ -151,7 +152,10 @@ static bool accentCustom_needsMaking(const char *made_path, uint32_t rgb)
             have[0] = '\0';
         fclose(fp);
     }
-    return strcmp(have, want) != 0;
+    // as accent_color.sh writes it: the saved colour, a "#" dropped, in
+    // the case it was typed (Tweaks writes capitals)
+    const char *h = have[0] == '#' ? have + 1 : have;
+    return strcasecmp(h, want) != 0;
 }
 
 #endif // TWEAKS_ACCENT_CUSTOM_H__
