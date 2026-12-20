@@ -5,7 +5,7 @@ TARGET = accentgen
 # stb from pngresize; -ffp-contract=off: the same rounding as the
 # generator's Python (theme/accent_gen.h)
 CFLAGS += -I../pngresize -ffp-contract=off
-LDFLAGS += -lm
+LDFLAGS += -lm -lz
 
 include ../common/commands.mk
 include ../common/recipes.mk

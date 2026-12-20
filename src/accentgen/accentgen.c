@@ -27,6 +27,7 @@
 #define STBI_ONLY_PNG
 #define STB_IMAGE_IMPLEMENTATION
 #include "stb_image.h"
+#include "./png_zlib.h"
 #define STB_IMAGE_WRITE_IMPLEMENTATION
 #include "stb_image_write.h"
 
@@ -106,6 +107,7 @@ int main(int argc, char **argv)
         fprintf(stderr, "accentgen: %s: %s\n", argv[2], strerror(errno));
         return 1;
     }
+    png_zlib_setup();
     char line[1024];
     int made = 0, failed = 0;
     const uint8_t acc[3] = {(uint8_t)(accent >> 16), (uint8_t)(accent >> 8), (uint8_t)accent};
