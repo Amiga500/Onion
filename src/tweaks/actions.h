@@ -593,6 +593,17 @@ void action_setAccentColor(void *pt)
     if (pos < 0 || pos >= ACCENT_COUNT)
         pos = 0;
     config_setNumber("display/accentColor", ACCENT_ORDER[pos]);
+    // Custom chosen here before Custom color... was ever used: its first
+    // colour (the one shown in the preview) saved too. Without it
+    // accent_color.sh found no colour and applied red.
+    if (ACCENT_ORDER[pos] == ACCENT_CUSTOM_INDEX) {
+        char buf[16];
+        uint32_t saved;
+        if (!config_getString("display/accentCustom", buf, sizeof(buf)) || !accentCustom_parse(buf, &saved)) {
+            snprintf(buf, sizeof(buf), "%06X", (unsigned int)accent_customColour()->rgb);
+            config_setString("display/accentCustom", buf);
+        }
+    }
     accent_pending = true;
     accent_pending_page = menu_stack[menu_level];
     accent_preview(ACCENT_ORDER[pos]);

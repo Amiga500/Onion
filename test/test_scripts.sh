@@ -14455,6 +14455,7 @@ AC="$ROOT/src/tweaks/actions.h"
 check "the notice before accent_color.sh" sh -c "grep -A2 '^    accent_pending = false;\$' '$AC' | grep -A1 '^    accent_customNotice();\$' | grep -q 'system(\"sh /mnt/SDCARD/.tmp_update/script/accent_color.sh\");'"
 check "drawn and shown on the screen" sh -c "grep -A14 '^static void accent_customNotice(void)' '$AC' | grep -q 'theme_renderDialogBusy(screen, \"Custom color\", ACCENT_CUSTOM_BUSY);' && grep -A16 '^static void accent_customNotice(void)' '$AC' | grep -q 'SDL_Flip(video);'"
 check "the words" grep -q '#define ACCENT_CUSTOM_BUSY "Making the color..."' "$AC"
+check "Custom from the list: its first colour saved (red was applied, the notice shown for nothing)" sh -c "grep -A20 '^void action_setAccentColor' '$AC' | grep -A6 'if (ACCENT_ORDER\[pos\] == ACCENT_CUSTOM_INDEX) {' | grep -q 'config_setString(\"display/accentCustom\", buf);'"
 end
 
 echo "========================================"
