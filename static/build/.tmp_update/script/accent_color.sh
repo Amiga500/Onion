@@ -176,7 +176,10 @@ if [ "$colour" = custom ]; then
             rm -rf "$cdir.new"
             if "$ACCENTGEN" "$custom_hex" "$ACCENT_RES/editor/recipe.txt" "$theme_path" \
                 "$ACCENT_RES/red" "$ACCENT_RES/editor" "$cdir.new" > /dev/null 2>&1; then
-                printf '%s\n' "$custom_hex $files_id" > "$cdir.new/.made" &&
+                # on the card before they take the old ones' place: cut off
+                # right after the swap, a valid .made with pictures still
+                # unwritten was never made again
+                printf '%s\n' "$custom_hex $files_id" > "$cdir.new/.made" && sync &&
                     rm -rf "$cdir" && mv "$cdir.new" "$cdir" || rm -rf "$cdir.new"
             else
                 rm -rf "$cdir.new"

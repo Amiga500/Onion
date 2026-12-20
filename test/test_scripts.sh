@@ -4041,6 +4041,16 @@ n=$(calls)
 ac
 check "another theme: the programs in the Custom colour" test "$(cat "$TMP/sys/config/display/accentRGB")" = "ABCDEF FBCDEF 000000"
 check "no picture made or copied" test "$(calls)" -eq "$n" -a ! -e "$TMP/ov/skin/bg-list-s.png"
+# power cut right after the swap: the new pictures and their .made must
+# already be on the card (a sync while the new folder is complete)
+silky_json "Silky RedOnion"
+mkdir -p "$TMP/syncnew"
+printf '#!/bin/sh\n[ -f "%s.new/.made" ] && echo new >> "%s/synced_new"\nexit 0\n' "$CD" "$TMP" > "$TMP/syncnew/sync"
+chmod +x "$TMP/syncnew/sync"
+echo 13579B > "$TMP/sys/config/display/accentCustom"
+(PATH="$TMP/syncnew:$PATH"; export PATH; ac)
+check "the new pictures on the card before they replace the old ones" grep -q new "$TMP/synced_new"
+check "and then in place" test "$(cat "$CD/.made")" = "13579B $set_id"
 check "system_skin.sh: the colour last applied's title counts as the accent's" grep -qF 'for _lt in $ACCENT_FORMER_LIGHT $_last; do' "$ROOT/static/build/.tmp_update/script/system_skin.sh"
 end
 
