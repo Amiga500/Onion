@@ -329,6 +329,26 @@ static int accent_listPosition(int palette_index)
 static bool accent_pending = false;
 static List *accent_pending_page = NULL;
 
+// "Making the color..." over the page while accent_color.sh makes the
+// Custom pictures, about 10 s on a Mini+: before, Tweaks seemed frozen.
+// Only with Silky RedOnion and pictures not made for this colour.
+#define ACCENT_CUSTOM_MADE "/mnt/SDCARD/.tmp_update/config/accent-custom/.made"
+#define ACCENT_CUSTOM_BUSY "Making the color..."
+static AccentCustom *accent_customColour(void);
+static void accent_customNotice(void)
+{
+    int index = 0;
+    config_get("display/accentColor", CONFIG_INT, &index);
+    if (index != ACCENT_CUSTOM_INDEX || video == NULL || screen == NULL ||
+        !accentCustom_themeIs(settings.theme, "Silky RedOnion") ||
+        !accentCustom_needsMaking(ACCENT_CUSTOM_MADE, accent_customColour()->rgb))
+        return;
+    theme_clearDialogProgress();
+    theme_renderDialogBusy(screen, "Custom color", ACCENT_CUSTOM_BUSY);
+    SDL_BlitSurface(screen, NULL, video, NULL);
+    SDL_Flip(video);
+}
+
 void accent_applyPending(bool leaving)
 {
     if (!accent_pending)
@@ -336,6 +356,7 @@ void accent_applyPending(bool leaving)
     if (!leaving && menu_stack[menu_level] == accent_pending_page)
         return; // still choosing
     accent_pending = false;
+    accent_customNotice();
     system("sh /mnt/SDCARD/.tmp_update/script/accent_color.sh");
     if (leaving)
         return;

@@ -17,6 +17,7 @@
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 #include "theme/accent_balance.h"
 
@@ -120,6 +121,37 @@ static inline void accentCustom_readability(uint32_t rgb, char *out, size_t size
         snprintf(out, size, "%.1f:1 Too dark", shown);
     else
         snprintf(out, size, "%.1f:1 Good", shown);
+}
+
+// True when the theme path (settings.theme, "/mnt/SDCARD/Themes/<name>/",
+// the last slash optional) is the theme called name.
+static bool accentCustom_themeIs(const char *path, const char *name)
+{
+    size_t len = strlen(path);
+    while (len > 0 && path[len - 1] == '/')
+        len--;
+    size_t start = len;
+    while (start > 0 && path[start - 1] != '/')
+        start--;
+    return len - start == strlen(name) && strncmp(path + start, name, len - start) == 0;
+}
+
+// True when accent_color.sh is going to make the Custom pictures (about
+// 10 s on a Mini+): the first word of their .made, the colour they were
+// made for, is missing or another colour. A new RedOnion set (its second
+// word) is not looked at: the pictures are then made after an update,
+// once, without the notice.
+static bool accentCustom_needsMaking(const char *made_path, uint32_t rgb)
+{
+    char want[8], have[16] = "";
+    snprintf(want, sizeof(want), "%06X", (unsigned)(rgb & 0xFFFFFF));
+    FILE *fp = fopen(made_path, "r");
+    if (fp) {
+        if (fscanf(fp, "%15s", have) != 1)
+            have[0] = '\0';
+        fclose(fp);
+    }
+    return strcmp(have, want) != 0;
 }
 
 #endif // TWEAKS_ACCENT_CUSTOM_H__

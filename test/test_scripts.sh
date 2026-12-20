@@ -14447,6 +14447,14 @@ check "first reading before the main loop (Wi-Fi on before the first tick was mi
 check "no second update_networking.sh" sh -c "grep -B12 'run_script_detached(NETWORK_SCRIPT, \"check\");' '$KM' | grep -q 'wifiWatch_scriptRunning(\"/proc\", \"update_networking.sh\")'"
 check "a running one is waited for, the check tried on the next tick" sh -c "grep -A4 'wifiWatch_scriptRunning(\"/proc\", \"update_networking.sh\")' '$KM' | grep -q 'watch.wifi = 0;'"
 check "system.json read through wifiWatch_read (mtime and size)" grep -q 'wifiWatch_read(&file, "/mnt/SDCARD/system.json")' "$KM"
+# Leaving the Custom color page with pictures to make: about 10 s of
+# accent_color.sh, Tweaks seemed frozen. "Making the color..." is shown
+# first (when it is shown: test_accent_custom.c)
+begin custom_accent_notice_before_making
+AC="$ROOT/src/tweaks/actions.h"
+check "the notice before accent_color.sh" sh -c "grep -A2 '^    accent_pending = false;\$' '$AC' | grep -A1 '^    accent_customNotice();\$' | grep -q 'system(\"sh /mnt/SDCARD/.tmp_update/script/accent_color.sh\");'"
+check "drawn and shown on the screen" sh -c "grep -A14 '^static void accent_customNotice(void)' '$AC' | grep -q 'theme_renderDialogBusy(screen, \"Custom color\", ACCENT_CUSTOM_BUSY);' && grep -A16 '^static void accent_customNotice(void)' '$AC' | grep -q 'SDL_Flip(video);'"
+check "the words" grep -q '#define ACCENT_CUSTOM_BUSY "Making the color..."' "$AC"
 end
 
 echo "========================================"

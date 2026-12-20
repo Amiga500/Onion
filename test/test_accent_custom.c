@@ -8,6 +8,8 @@
  *
  * Build and run: make -f Makefile.unit test_accent_custom
  */
+#include <unistd.h>
+
 #include "onion_test.h"
 
 #include "../src/tweaks/accent_custom.h"
@@ -85,12 +87,44 @@ TEST(readability_row)
         ASSERT_TRUE(strncmp(s, "4.5", 3) != 0);
 }
 
+// "Making the color..." only for the theme that makes the pictures
+TEST(theme_is_silky_redonion)
+{
+    ASSERT_TRUE(accentCustom_themeIs("/mnt/SDCARD/Themes/Silky RedOnion/", "Silky RedOnion"));
+    ASSERT_TRUE(accentCustom_themeIs("/mnt/SDCARD/Themes/Silky RedOnion", "Silky RedOnion"));
+    ASSERT_FALSE(accentCustom_themeIs("/mnt/SDCARD/Themes/Silky by DiMo/", "Silky RedOnion"));
+    ASSERT_FALSE(accentCustom_themeIs("/mnt/SDCARD/Themes/Silky RedOnion 2/", "Silky RedOnion"));
+    ASSERT_FALSE(accentCustom_themeIs("/mnt/SDCARD/Themes/My Silky RedOnion/", "Silky RedOnion"));
+    ASSERT_FALSE(accentCustom_themeIs("", "Silky RedOnion"));
+}
+
+// ... and only when accent_color.sh is going to make them (about 10 s)
+TEST(pictures_to_make)
+{
+    char path[] = "/tmp/test_accent_made_XXXXXX";
+    int fd = mkstemp(path);
+    ASSERT_TRUE(fd >= 0);
+    close(fd);
+    FILE *f = fopen(path, "w");
+    fputs("496FE3 b6ad58df94d6\n", f);
+    fclose(f);
+    ASSERT_FALSE(accentCustom_needsMaking(path, 0x496FE3)); // made for it
+    ASSERT_TRUE(accentCustom_needsMaking(path, 0x9E2C45));  // another colour
+    f = fopen(path, "w");
+    fclose(f);
+    ASSERT_TRUE(accentCustom_needsMaking(path, 0x496FE3)); // empty .made
+    unlink(path);
+    ASSERT_TRUE(accentCustom_needsMaking(path, 0x496FE3)); // none made yet
+}
+
 int main(void)
 {
     RUN_TEST(the_saved_colour_read);
     RUN_TEST(steps_of_hue_saturation_brightness);
     RUN_TEST(balance_between_the_steps_kept);
     RUN_TEST(readability_row);
+    RUN_TEST(theme_is_silky_redonion);
+    RUN_TEST(pictures_to_make);
     TEST_REPORT();
     return test_failures;
 }
