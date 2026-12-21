@@ -10230,6 +10230,20 @@ end
 
 # prompt's message in the theme's grid colour: the background's own with
 # Onion Boy, Analogue, Analogue Blanche (prompt_colour.h).
+# prompt's choices from the command line: one of 256 characters or more
+# (a long ROM name) was copied without its end (prompt_args.h).
+begin prompt_command_line_args
+# with AddressSanitizer where the compiler has it: a choice left without
+# its end is read past its buffer, which only shows there
+if cc -std=c99 -w -fsanitize=address -o "$TMP/test_prompt_args" "$ROOT/test/test_prompt_args.c" 2> /dev/null ||
+    cc -std=c99 -w -o "$TMP/test_prompt_args" "$ROOT/test/test_prompt_args.c" 2> /dev/null; then
+    check "test_prompt_args passes" sh -c '"$1" > /dev/null' _ "$TMP/test_prompt_args"
+else
+    check "test_prompt_args builds (prompt_args.h)" false
+fi
+check "the choices copied with prompt_argCopy" grep -q 'pargs\[pargc\] = prompt_argCopy(argv\[i\], STR_MAX);' "$ROOT/src/prompt/prompt.c"
+end
+
 begin prompt_message_readable
 if cc -std=c99 -w -o "$TMP/test_prompt_colour" "$ROOT/test/test_prompt_colour.c" 2> /dev/null; then
     check "test_prompt_colour passes" sh -c '"$1" > /dev/null' _ "$TMP/test_prompt_colour"

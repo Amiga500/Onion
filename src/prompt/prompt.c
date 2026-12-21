@@ -27,6 +27,7 @@
 
 #include "prompt_dialog.h"
 #include "prompt_colour.h"
+#include "prompt_args.h"
 
 #define FRAMES_PER_SECOND 60
 #define SHUTDOWN_TIMEOUT 500
@@ -160,9 +161,9 @@ int main(int argc, char *argv[])
             }
         }
         if (pargc < MAX_ELEMENTS && strlen(argv[i]) > 0) {
-            pargs[pargc] = malloc((STR_MAX + 1) * sizeof(char));
-            strncpy(pargs[pargc], argv[i], STR_MAX);
-            pargc++;
+            pargs[pargc] = prompt_argCopy(argv[i], STR_MAX);
+            if (pargs[pargc] != NULL)
+                pargc++;
         }
     }
 
