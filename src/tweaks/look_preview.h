@@ -170,25 +170,9 @@ void look_renderPreview(SDL_Surface *dst, int palette_index, int style)
     Uint32 edge_colour = SDL_MapRGB(dst->format, edge.r, edge.g, edge.b);
     SDL_Rect frame = {x - b, y - b, look_preview->w + 2 * b, look_preview->h + 2 * b};
     ui_fillRoundRect(dst, frame, radius + b, edge_colour);
-    SDL_Rect at = {x, y, 0, 0};
-    SDL_BlitSurface(look_preview, NULL, dst, &at);
-    // The picture's corners rounded too: what lies outside them is the
-    // frame again, its edge pixels blended (round_aa.h, as the selection)
-    if (dst->format->BytesPerPixel != 4 || (SDL_MUSTLOCK(dst) && SDL_LockSurface(dst) != 0))
-        return;
-    int w = look_preview->w, h = look_preview->h;
-    for (int cy = 0; cy < radius; cy++)
-        for (int cx = 0; cx < radius; cx++) {
-            int out = ROUND_AA_SAMPLES - roundAA_coverage(w, h, radius, cx, cy);
-            if (out <= 0)
-                continue;
-            ui_blendPixel(dst, x + cx, y + cy, edge_colour, out);
-            ui_blendPixel(dst, x + w - 1 - cx, y + cy, edge_colour, out);
-            ui_blendPixel(dst, x + cx, y + h - 1 - cy, edge_colour, out);
-            ui_blendPixel(dst, x + w - 1 - cx, y + h - 1 - cy, edge_colour, out);
-        }
-    if (SDL_MUSTLOCK(dst))
-        SDL_UnlockSurface(dst);
+    // The picture's corners rounded too, the frame kept under them (what is
+    // outside the frame's own curve stays the page's background)
+    ui_blitRounded(look_preview, dst, (SDL_Rect){x, y, 0, 0}, radius);
 }
 
 #endif // LOOK_PREVIEW_PURE
