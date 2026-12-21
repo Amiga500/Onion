@@ -3301,6 +3301,34 @@ check "Battery Monitor's own pictures follow it (header badge, battery)" sh -c "
 check "the C recolouring uses the same red as the pictures' script" sh -c "grep -q 'RED = (\"9E2C45\"' '$ROOT/tools/accent/gen_accent.py' && grep -q 'red_h = 0.96345f, red_s = 0.72152f, red_v = 0.61961f' '$ROOT/src/common/theme/accent.h'"
 end
 
+# The app icons (icons/app) in the accent colours: gen_accent.py's
+# icon_weight takes the theme's crimson but not the reds on its yellow side,
+# so skin (Battery Monitor's hand, the guest faces), wood and the orange
+# folders stay as they are. The theme's other pictures keep weight().
+begin accent_app_icons_keep_skin
+if python3 -c 'import PIL' > /dev/null 2>&1; then
+    GA="$ROOT/tools/accent"
+    ICONS="$ROOT/static/build/Themes/Silky RedOnion/icons/app"
+    ga() { (cd "$GA" && python3 -I -c "import sys; sys.path.insert(0, '.'); import gen_accent as g; $1"); }
+    BLUE='g.hsv("1F6AD6")'
+    check "skin stays (the hand's colour)" test "$(ga "print(g.recolour_pixel(255, 183, 137, $BLUE, g.icon_weight))")" = "(255, 183, 137)"
+    check "the crimson changes" test "$(ga "print(g.recolour_pixel(184, 14, 51, $BLUE, g.icon_weight))")" != "(184, 14, 51)"
+    check "and its dark shade" test "$(ga "print(g.recolour_pixel(80, 25, 37, $BLUE, g.icon_weight))")" != "(80, 25, 37)"
+    check "the same as weight() for the crimson" test "$(ga "print(g.recolour_pixel(184, 14, 51, $BLUE, g.icon_weight) == g.recolour_pixel(184, 14, 51, $BLUE))")" = True
+    check "the theme's pictures keep weight() (the skin colour moves there)" test "$(ga "print(g.recolour_pixel(255, 183, 137, $BLUE))")" != "(255, 183, 137)"
+    check "Battery Monitor's icon: every skin pixel kept, the battery recoloured" test "$(ga "
+from PIL import Image
+im = Image.open('$ICONS/battery_monitor.png').convert('RGBA')
+out = g.coloured(im, $BLUE, g.icon_weight)
+pairs = [(p, q) for p, q in zip(im.getdata(), out.getdata()) if p[3] > 200]
+skin = [q == p for p, q in pairs if p[:3] == (255, 183, 137)]
+red = [q != p for p, q in pairs if p[:3] == (184, 14, 51)]
+print(len(skin) > 100 and all(skin) and len(red) > 100 and all(red))")" = True
+else
+    skip "app icons in the accent colours (no python3 with PIL)"
+fi
+end
+
 # The update's last step in install.log: a line before and after each
 # program, with the seconds since power-on, synced at once (POGMAN's update
 # stopped on "Finishing up" twice and the log could not tell where).

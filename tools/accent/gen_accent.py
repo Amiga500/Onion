@@ -111,10 +111,20 @@ def weight(h, s, v):
     return ws * wh
 
 
-def recolour_pixel(r, g, b, target):
+def icon_weight(h, s, v):
+    """weight() for the app icons (icons/app): no fade on the yellow side of
+    the red, so skin (Battery Monitor's hand, the guest faces), wood (the
+    toolbox) and the orange folders and boxes stay as they are; the theme's
+    crimson leans the other way. The pictures of skin/ keep weight()."""
+    if (h - RED_H) % 1.0 < 0.5 and hue_dist(h, RED_H) > 0.07:
+        return 0.0
+    return weight(h, s, v)
+
+
+def recolour_pixel(r, g, b, target, rule=weight):
     th, ts, tv = target
     h, s, v = colorsys.rgb_to_hsv(r / 255, g / 255, b / 255)
-    w = weight(h, s, v)
+    w = rule(h, s, v)
     if w <= 0:
         return r, g, b
     ns = min(1.0, s * ts / RED_S)
@@ -189,12 +199,12 @@ def rgb_of(hexrgb):
     return tuple(int(hexrgb[i:i + 2], 16) for i in (0, 2, 4))
 
 
-def coloured(im, target):
+def coloured(im, target, rule=weight):
     """im with its red accent in the target colour (None: red)."""
     if target is None:
         return im.copy()
     out = Image.new("RGBA", im.size)
-    out.putdata([recolour_pixel(r, g, b, target) + (a,) for r, g, b, a in im.getdata()])
+    out.putdata([recolour_pixel(r, g, b, target, rule) + (a,) for r, g, b, a in im.getdata()])
     return out
 
 
