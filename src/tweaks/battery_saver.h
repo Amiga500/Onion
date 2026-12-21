@@ -13,19 +13,33 @@
 // returns early while hostapd runs), and Wi-Fi goes off once the hotspot is
 // turned off, or at the next start, which never starts the hotspot.
 //
+// On or off, and what to give back, are kept per device, as the boot keeps
+// system.json: the card moved to another device finds it off there, and as
+// it was once back. The copy of system.json the boot puts back is updated at
+// the switch too, or a power cut brought back the settings from before it.
+//
 // SDL-free, so test_tweaks_battery_saver runs it on a folder of its own.
 
 #include <stdbool.h>
 #include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 
 #include "system/settings.h"
 #include "utils/config.h"
+#include "utils/file.h"
 #include "utils/msleep.h"
 
 #define BATTERY_SAVER_BRIGHTNESS 4
 #define BATTERY_SAVER_NOT_KEPT -1
 
-// In .tmp_update/config: on or off, and what to give back
+// This device's serial (runtime.sh writes it at boot)
+#ifndef BATTERY_SAVER_SERIAL_PATH /* tests point it at a file of their own */
+#define BATTERY_SAVER_SERIAL_PATH "/tmp/deviceSN"
+#endif
+
+// In .tmp_update/config, each followed by "-<serial>": on or off, and what
+// to give back
 #define BATTERY_SAVER_FLAG ".batterySaver"
 #define BATTERY_SAVER_KEPT_BRIGHTNESS "batterySaver/brightness"
 #define BATTERY_SAVER_KEPT_WIFI "batterySaver/wifi"
@@ -90,6 +104,49 @@ static bool _batterySaver_savedAre(int brightness, int volume)
     return saved_brightness == brightness && saved_volume == volume;
 }
 
+static bool _batterySaver_serial(char *serial, size_t size)
+{
+    return file_read_line(BATTERY_SAVER_SERIAL_PATH, serial, size) && serial[0] != '\0';
+}
+
+// A name above for this device (the name alone when there is no serial)
+static const char *_batterySaver_key(char *key, size_t size, const char *name)
+{
+    char serial[32];
+    if (_batterySaver_serial(serial, sizeof(serial)))
+        snprintf(key, size, "%s-%s", name, serial);
+    else
+        snprintf(key, size, "%s", name);
+    return key;
+}
+
+static void _batterySaver_forget(const char *name)
+{
+    char key[64];
+    char path[STR_MAX];
+    snprintf(path, sizeof(path), "%s%s", CONFIG_PATH, _batterySaver_key(key, sizeof(key), name));
+    remove(path);
+}
+
+// system.json is copied over this device's copy, which the boot puts back
+// (load_settings in runtime.sh) and only a game launch or a clean shutdown
+// updates. True when the boot finds the same settings: also without a copy,
+// as it then leaves system.json alone.
+static bool _batterySaver_saveDeviceCopy(void)
+{
+    char serial[32];
+    char path[STR_MAX];
+    if (!_batterySaver_serial(serial, sizeof(serial)))
+        return true;
+    snprintf(path, sizeof(path), "%ssystem/%s.json", CONFIG_PATH, serial);
+    if (!is_file(path))
+        return true;
+    char *json = file_read(MAIN_UI_SETTINGS);
+    bool saved = json != NULL && file_atomic_write(path, json, strlen(json));
+    free(json);
+    return saved;
+}
+
 // system.json holds this brightness and Wi-Fi (false when it cannot be read)
 static bool _batterySaver_savedState(int brightness, int wifi_on)
 {
@@ -125,7 +182,8 @@ typedef struct {
 
 bool batterySaver_isOn(void)
 {
-    return config_flag_get(BATTERY_SAVER_FLAG);
+    char key[64];
+    return config_flag_get(_batterySaver_key(key, sizeof(key), BATTERY_SAVER_FLAG));
 }
 
 // Turns the battery saver on or off: settings.brightness and settings.wifi_on
@@ -142,26 +200,30 @@ BatterySaverChange batterySaver_set(bool on, bool has_wifi)
     settings_save();
     settings_load();
 
+    char key[64];
     BatterySaverNow before = {settings.brightness, settings.wifi_on};
     BatterySaverNow now = before;
     if (on) {
         BatterySaverKept kept = batterySaver_lower(&now, has_wifi);
-        config_setNumber(BATTERY_SAVER_KEPT_BRIGHTNESS, kept.brightness);
-        config_setNumber(BATTERY_SAVER_KEPT_WIFI, kept.wifi ? 1 : 0);
+        config_setNumber(_batterySaver_key(key, sizeof(key), BATTERY_SAVER_KEPT_BRIGHTNESS), kept.brightness);
+        config_setNumber(_batterySaver_key(key, sizeof(key), BATTERY_SAVER_KEPT_WIFI), kept.wifi ? 1 : 0);
     }
     else {
         BatterySaverKept kept = {BATTERY_SAVER_NOT_KEPT, false};
         int kept_wifi = 0;
-        config_get(BATTERY_SAVER_KEPT_BRIGHTNESS, CONFIG_INT, &kept.brightness);
-        config_get(BATTERY_SAVER_KEPT_WIFI, CONFIG_INT, &kept_wifi);
-        // On a model without Wi-Fi (the card moved from a Plus), Wi-Fi stays
+        config_get(_batterySaver_key(key, sizeof(key), BATTERY_SAVER_KEPT_BRIGHTNESS), CONFIG_INT, &kept.brightness);
+        config_get(_batterySaver_key(key, sizeof(key), BATTERY_SAVER_KEPT_WIFI), CONFIG_INT, &kept_wifi);
+        // On a model without Wi-Fi, Wi-Fi stays
         kept.wifi = has_wifi && kept_wifi == 1;
         batterySaver_restore(&now, kept);
     }
     // Turned on, what to give back is written before system.json: lost
-    // power in between leaves it on with nothing lowered yet.
-    if (on)
-        config_flag_set(BATTERY_SAVER_FLAG, true);
+    // power in between leaves it on with nothing lowered yet. On the card for
+    // good before that: the flag is an empty file, which nothing else flushes.
+    if (on) {
+        config_flag_set(_batterySaver_key(key, sizeof(key), BATTERY_SAVER_FLAG), true);
+        file_sync_dir(CONFIG_PATH);
+    }
 
     // Saved now, not when Tweaks is closed: the save locks and merges, and
     // tells keymon, whose brightness keys then go on from the new value.
@@ -171,13 +233,20 @@ BatterySaverChange batterySaver_set(bool on, bool has_wifi)
     settings.wifi_on = now.wifi_on;
     settings_save();
 
-    // Turned off, what to give back goes only once system.json holds it
+    // Only what system.json really holds goes to this device's copy
+    bool saved = _batterySaver_savedState(now.brightness, now.wifi_on);
+    bool copied = saved && _batterySaver_saveDeviceCopy();
+
+    // Turned off, what to give back goes only once both hold it
     if (!on) {
-        if (!_batterySaver_savedState(now.brightness, now.wifi_on))
+        if (!saved)
             return changed;
-        config_flag_set(BATTERY_SAVER_FLAG, false);
-        remove(CONFIG_PATH BATTERY_SAVER_KEPT_BRIGHTNESS);
-        remove(CONFIG_PATH BATTERY_SAVER_KEPT_WIFI);
+        if (copied) {
+            config_flag_set(_batterySaver_key(key, sizeof(key), BATTERY_SAVER_FLAG), false);
+            _batterySaver_forget(BATTERY_SAVER_KEPT_BRIGHTNESS);
+            _batterySaver_forget(BATTERY_SAVER_KEPT_WIFI);
+            file_sync_dir(CONFIG_PATH);
+        }
     }
 
     changed.brightness = now.brightness != before.brightness;
