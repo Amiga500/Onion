@@ -18,6 +18,7 @@
 #define MAIN_UI_SETTINGS TEST_DIR "/system.json"
 #define CONFIG_PATH TEST_DIR "/config/"
 #define SETTINGS_DEVICE_MODEL_PATH TEST_DIR "/deviceModel"
+#define BATTERY_SAVER_SERIAL_PATH TEST_DIR "/deviceSN"
 
 #include "onion_test.h"
 #include <stdbool.h>
@@ -31,8 +32,12 @@
 #include "../src/tweaks/battery_saver.h"
 
 #define THEME "/mnt/SDCARD/Themes/Silky RedOnion/"
-#define KEPT_BRIGHTNESS CONFIG_PATH "batterySaver/brightness"
-#define KEPT_WIFI CONFIG_PATH "batterySaver/wifi"
+#define SERIAL "0a1b2c3d4e5f"
+#define OTHER_SERIAL "f5e4d3c2b1a0"
+#define KEPT_BRIGHTNESS CONFIG_PATH "batterySaver/brightness-" SERIAL
+#define KEPT_WIFI CONFIG_PATH "batterySaver/wifi-" SERIAL
+#define DEVICE_COPY CONFIG_PATH "system/" SERIAL ".json"
+#define OTHER_COPY CONFIG_PATH "system/" OTHER_SERIAL ".json"
 
 /* ---- the decision ---- */
 
@@ -179,7 +184,9 @@ static void tweaks_starts(int brightness, int wifi)
     file_remove_recursive(TEST_DIR);
     mkdir(TEST_DIR, 0700);
     mkdir(TEST_DIR "/config", 0700);
+    mkdir(TEST_DIR "/config/system", 0700);
     write_text(SETTINGS_DEVICE_MODEL_PATH, "354");
+    write_text(BATTERY_SAVER_SERIAL_PATH, SERIAL);
     write_system_json("en.lang", brightness, wifi);
     settings_load();
     remove("/tmp/settings_changed");
@@ -200,8 +207,8 @@ TEST(turning_on_writes_brightness_and_wifi)
     ASSERT_EQ(settings.wifi_on, 0);
     ASSERT_TRUE(batterySaver_isOn());
     int kept_brightness = 0, kept_wifi = 0;
-    ASSERT_TRUE(config_get("batterySaver/brightness", CONFIG_INT, &kept_brightness));
-    ASSERT_TRUE(config_get("batterySaver/wifi", CONFIG_INT, &kept_wifi));
+    ASSERT_TRUE(config_get("batterySaver/brightness-" SERIAL, CONFIG_INT, &kept_brightness));
+    ASSERT_TRUE(config_get("batterySaver/wifi-" SERIAL, CONFIG_INT, &kept_wifi));
     ASSERT_EQ(kept_brightness, 7);
     ASSERT_EQ(kept_wifi, 1);
     /* keymon reloads when it sees this: its brightness keys go on from 4 */
@@ -432,8 +439,8 @@ TEST(turning_off_gives_nothing_up_when_system_json_is_not_written)
     ASSERT_TRUE(exists(KEPT_WIFI));
 }
 
-/* Turned on in a Plus (Wi-Fi off and kept), the card then in a Mini, which
- * has no Wi-Fi: turning off there does not write Wi-Fi on. */
+/* A Wi-Fi kept on a model that has none (a damaged file): turning off does
+ * not write Wi-Fi on. */
 TEST(turning_off_on_a_model_without_wifi_leaves_wifi_alone)
 {
     tweaks_starts(7, 1);
@@ -461,7 +468,7 @@ TEST(turning_on_with_the_hotspot_on_still_turns_wifi_off)
     ASSERT_TRUE(changed.wifi);
     ASSERT_EQ(saved_int("wifi"), 0);
     int kept_wifi = -1;
-    ASSERT_TRUE(config_get("batterySaver/wifi", CONFIG_INT, &kept_wifi));
+    ASSERT_TRUE(config_get("batterySaver/wifi-" SERIAL, CONFIG_INT, &kept_wifi));
     ASSERT_EQ(kept_wifi, 1);
 }
 
@@ -477,6 +484,175 @@ TEST(turning_off_with_the_hotspot_on_gives_wifi_back)
     ASSERT_TRUE(changed.wifi);
     ASSERT_EQ(saved_int("wifi"), 1);
     ASSERT_EQ(saved_int("brightness"), 7);
+}
+
+/* ---- the copy of system.json the boot puts back (runtime.sh) ---- */
+
+static bool same_text(const char *path_a, const char *path_b)
+{
+    char *a = file_read(path_a);
+    char *b = file_read(path_b);
+    bool same = a != NULL && b != NULL && strcmp(a, b) == 0;
+    free(a);
+    free(b);
+    return same;
+}
+
+/* The console starts again without a shutdown: load_settings in runtime.sh
+ * copies the device's copy over system.json, then Tweaks is opened. */
+static void power_cut(void)
+{
+    if (is_file(DEVICE_COPY))
+        file_copy(DEVICE_COPY, MAIN_UI_SETTINGS);
+    settings_load();
+}
+
+TEST(power_cut_after_turning_on)
+{
+    tweaks_starts(7, 1);
+    file_copy(MAIN_UI_SETTINGS, DEVICE_COPY);
+    batterySaver_set(true, true);
+    ASSERT_TRUE(same_text(DEVICE_COPY, MAIN_UI_SETTINGS));
+
+    power_cut();
+
+    ASSERT_TRUE(batterySaver_isOn());
+    ASSERT_EQ(saved_int("brightness"), 4);
+    ASSERT_EQ(saved_int("wifi"), 0);
+    batterySaver_set(false, true);
+    ASSERT_EQ(saved_int("brightness"), 7);
+    ASSERT_EQ(saved_int("wifi"), 1);
+}
+
+TEST(power_cut_after_turning_off)
+{
+    tweaks_starts(7, 1);
+    batterySaver_set(true, true);
+    file_copy(MAIN_UI_SETTINGS, DEVICE_COPY); /* a clean shutdown with it on */
+    batterySaver_set(false, true);
+
+    power_cut();
+
+    ASSERT_FALSE(batterySaver_isOn());
+    ASSERT_EQ(saved_int("brightness"), 7);
+    ASSERT_EQ(saved_int("wifi"), 1);
+}
+
+/* No copy yet: the boot leaves system.json alone, there is nothing to update */
+TEST(no_copy_is_made_where_there_was_none)
+{
+    tweaks_starts(7, 1);
+    batterySaver_set(true, true);
+    ASSERT_FALSE(exists(DEVICE_COPY));
+
+    power_cut();
+
+    ASSERT_TRUE(batterySaver_isOn());
+    ASSERT_EQ(saved_int("brightness"), 4);
+    batterySaver_set(false, true);
+    ASSERT_FALSE(batterySaver_isOn());
+    ASSERT_EQ(saved_int("brightness"), 7);
+}
+
+/* The copy cannot be written (here a link into /proc): after a power cut it
+ * would bring 4 back, so turning off gives nothing up. */
+TEST(turning_off_gives_nothing_up_when_the_copy_is_not_written)
+{
+    tweaks_starts(7, 1);
+    batterySaver_set(true, true);
+    ASSERT_EQ(symlink("/proc/version", DEVICE_COPY), 0);
+
+    batterySaver_set(false, true);
+
+    ASSERT_TRUE(batterySaver_isOn());
+    ASSERT_TRUE(exists(KEPT_BRIGHTNESS));
+    ASSERT_TRUE(exists(KEPT_WIFI));
+    /* what was given back is applied all the same */
+    ASSERT_EQ(saved_int("brightness"), 7);
+}
+
+/* system.json could not be written (here a link into /proc): what can be
+ * read there is not copied. */
+TEST(a_broken_system_json_is_not_copied)
+{
+    tweaks_starts(7, 1);
+    write_text(DEVICE_COPY, "{ the copy }");
+    remove(MAIN_UI_SETTINGS);
+    ASSERT_EQ(symlink("/proc/version", MAIN_UI_SETTINGS), 0);
+
+    batterySaver_set(true, true);
+
+    char *copy = file_read(DEVICE_COPY);
+    ASSERT_STREQ(copy, "{ the copy }");
+    free(copy);
+}
+
+/* ---- the card moved to another device ---- */
+
+/* The boot there puts that device's own settings on the card. */
+static void moved_to(const char *serial, int brightness, int wifi)
+{
+    write_text(BATTERY_SAVER_SERIAL_PATH, serial);
+    write_system_json("en.lang", brightness, wifi);
+    settings_load();
+}
+
+TEST(on_in_one_device_is_off_in_another)
+{
+    tweaks_starts(7, 1);
+    batterySaver_set(true, true);
+
+    moved_to(OTHER_SERIAL, 9, 1);
+
+    ASSERT_FALSE(batterySaver_isOn());
+    ASSERT_EQ(saved_int("brightness"), 9);
+}
+
+TEST(each_device_gets_its_own_back)
+{
+    tweaks_starts(7, 1);
+    batterySaver_set(true, true);
+
+    moved_to(OTHER_SERIAL, 9, 0);
+    batterySaver_set(true, true);
+    batterySaver_set(false, true);
+    ASSERT_EQ(saved_int("brightness"), 9);
+    ASSERT_EQ(saved_int("wifi"), 0);
+
+    moved_to(SERIAL, 4, 0);
+    ASSERT_TRUE(batterySaver_isOn());
+    batterySaver_set(false, true);
+    ASSERT_FALSE(batterySaver_isOn());
+    ASSERT_EQ(saved_int("brightness"), 7);
+    ASSERT_EQ(saved_int("wifi"), 1);
+}
+
+TEST(only_the_copy_of_this_device_is_updated)
+{
+    tweaks_starts(7, 1);
+    file_copy(MAIN_UI_SETTINGS, DEVICE_COPY);
+    write_text(OTHER_COPY, "{ the other }");
+
+    batterySaver_set(true, true);
+
+    ASSERT_TRUE(same_text(DEVICE_COPY, MAIN_UI_SETTINGS));
+    char *other = file_read(OTHER_COPY);
+    ASSERT_STREQ(other, "{ the other }");
+    free(other);
+}
+
+/* No serial could be read: it still turns on and off */
+TEST(without_a_serial)
+{
+    tweaks_starts(7, 1);
+    remove(BATTERY_SAVER_SERIAL_PATH);
+    batterySaver_set(true, true);
+    ASSERT_TRUE(batterySaver_isOn());
+    ASSERT_EQ(saved_int("brightness"), 4);
+    batterySaver_set(false, true);
+    ASSERT_FALSE(batterySaver_isOn());
+    ASSERT_EQ(saved_int("brightness"), 7);
+    ASSERT_EQ(saved_int("wifi"), 1);
 }
 
 /* ---- a key change keymon has not saved yet ---- */
@@ -606,6 +782,15 @@ int main(void)
     RUN_TEST(turning_off_on_a_model_without_wifi_leaves_wifi_alone);
     RUN_TEST(turning_on_with_the_hotspot_on_still_turns_wifi_off);
     RUN_TEST(turning_off_with_the_hotspot_on_gives_wifi_back);
+    RUN_TEST(power_cut_after_turning_on);
+    RUN_TEST(power_cut_after_turning_off);
+    RUN_TEST(no_copy_is_made_where_there_was_none);
+    RUN_TEST(turning_off_gives_nothing_up_when_the_copy_is_not_written);
+    RUN_TEST(a_broken_system_json_is_not_copied);
+    RUN_TEST(on_in_one_device_is_off_in_another);
+    RUN_TEST(each_device_gets_its_own_back);
+    RUN_TEST(only_the_copy_of_this_device_is_updated);
+    RUN_TEST(without_a_serial);
     RUN_TEST(turning_off_waits_for_a_brightness_keymon_has_not_saved);
     RUN_TEST(turning_on_waits_for_a_brightness_keymon_has_not_saved);
     RUN_TEST(waits_for_a_volume_keymon_has_not_saved);
