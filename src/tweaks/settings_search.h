@@ -243,15 +243,27 @@ static const SearchRow search_rows[] = {
 
 #define SEARCH_ROW_COUNT ((int)(sizeof(search_rows) / sizeof(search_rows[0])))
 
-// text contains word, letters in any case
+// text contains word, letters in any case, hyphens left out of both
+// ("wifi" finds Wi-Fi: "-" is on the keyboard's symbols page). A word of
+// hyphens only is looked for as it is.
 static inline bool search_hasWord(const char *text, const char *word, size_t len)
 {
     if (len == 0)
         return true;
-    for (const char *t = text; *t; t++) {
+    const bool skip = strspn(word, "-") < len;
+    for (const char *start = text; *start; start++) {
+        const char *t = start;
         size_t i = 0;
-        while (i < len && t[i] && tolower((unsigned char)t[i]) == tolower((unsigned char)word[i]))
-            i++;
+        while (i < len) {
+            if (skip && word[i] == '-')
+                i++;
+            else if (skip && *t == '-')
+                t++;
+            else if (*t && tolower((unsigned char)*t) == tolower((unsigned char)word[i]))
+                t++, i++;
+            else
+                break;
+        }
         if (i == len)
             return true;
     }

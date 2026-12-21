@@ -48,6 +48,30 @@ TEST(words_in_any_case)
     ASSERT_TRUE(found_label("game info text", "Game Info text..."));
 }
 
+/* "wifi" is how many type it, and "-" is on the keyboard's symbols page */
+TEST(hyphens_left_out_of_the_words_or_not)
+{
+    ASSERT_TRUE(found_label("wifi", "Wi-Fi power save"));
+    ASSERT_TRUE(found_label("WIFI temporarily", "Enable Wi-Fi temporarily"));
+    ASSERT_TRUE(found_label("wi-fi", "Wi-Fi power save"));
+    ASSERT_TRUE(found_label("multidisc", "Make M3U files for multi-disc games..."));
+    ASSERT_TRUE(found_label("vibra-tion", "Vibration strength"));
+    ASSERT_FALSE(found_label("wifix", "Wi-Fi power save"));
+    ASSERT_FALSE(search_hasWord("Wi-", "wifi", 4));
+    /* the same rows both ways */
+    int with[200], without[200];
+    int n = find("wi-fi", with, 200);
+    ASSERT_TRUE(n > 0);
+    ASSERT_EQ(find("wifi", without, 200), n);
+}
+
+/* A hyphen alone is still a hyphen, not every row */
+TEST(a_hyphen_alone)
+{
+    ASSERT_TRUE(search_hasWord("Wi-Fi power save", "-", 1));
+    ASSERT_FALSE(search_hasWord("Vibration strength", "-", 1));
+}
+
 TEST(nothing_for_nothing)
 {
     int res[10];
@@ -197,6 +221,8 @@ int main(void)
 {
     printf("\n=== settings_search.h Unit Tests ===\n\n");
     RUN_TEST(words_in_any_case);
+    RUN_TEST(hyphens_left_out_of_the_words_or_not);
+    RUN_TEST(a_hyphen_alone);
     RUN_TEST(nothing_for_nothing);
     RUN_TEST(rows_named_by_the_words_first);
     RUN_TEST(at_most_max);
