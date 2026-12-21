@@ -10243,6 +10243,9 @@ else
 fi
 check "the choices copied with prompt_argCopy" grep -q 'pargs\[pargc\] = prompt_argCopy(argv\[i\], STR_MAX);' "$ROOT/src/prompt/prompt.c"
 check "every option's value read with prompt_optionValue" sh -c "! grep -q 'argv\[++i\]' '$ROOT/src/prompt/prompt.c' && test \$(grep -c 'prompt_optionValue(argc, argv, &i)' '$ROOT/src/prompt/prompt.c') -eq 5"
+# no choices: OK and Cancel were the language's strings (freed by
+# lang_free) or constants, and freed with the others at the end: a crash
+check "OK and Cancel by default are copies, as every freed choice" sh -c "! grep -q '= (char \*)lang_get(LANG_OK' '$ROOT/src/prompt/prompt.c' && grep -q 'prompt_argCopy(lang_get(LANG_OK, LANG_FALLBACK_OK), STR_MAX)' '$ROOT/src/prompt/prompt.c' && grep -q 'prompt_argCopy(lang_get(LANG_CANCEL, LANG_FALLBACK_CANCEL), STR_MAX)' '$ROOT/src/prompt/prompt.c'"
 end
 
 begin prompt_message_readable

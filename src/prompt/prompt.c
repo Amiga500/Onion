@@ -190,9 +190,17 @@ int main(int argc, char *argv[])
 
     int battery_percentage = battery_getPercentage();
 
+    // No choices given: OK and Cancel, copied as the others are, since all
+    // of them are freed at the end (the language's own strings, freed
+    // by lang_free() first, or the fallbacks, never allocated, crashed it
+    // there and the script got a crash instead of the choice).
     if (pargc == 0) {
-        pargs[pargc++] = (char *)lang_get(LANG_OK, LANG_FALLBACK_OK);
-        pargs[pargc++] = (char *)lang_get(LANG_CANCEL, LANG_FALLBACK_CANCEL);
+        pargs[pargc] = prompt_argCopy(lang_get(LANG_OK, LANG_FALLBACK_OK), STR_MAX);
+        if (pargs[pargc] != NULL)
+            pargc++;
+        pargs[pargc] = prompt_argCopy(lang_get(LANG_CANCEL, LANG_FALLBACK_CANCEL), STR_MAX);
+        if (pargs[pargc] != NULL)
+            pargc++;
     }
 
     List list = list_create(pargc, LIST_SMALL);
