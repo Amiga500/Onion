@@ -12611,6 +12611,40 @@ check "App.temp gone once empty" test ! -e "$SD46/App.temp"
 unset -f m46
 end
 
+# dsfast installed by hand (its release zip in Emu/NDS) stopped working
+# after an update: the update copies DraStic again, launch.sh included,
+# and the launcher starts dsfast only from Emu/NDS/dsfast (the package).
+# Migration 00048 installs the package when the manual one is found.
+begin migration_00048_dsfast_manual_to_package
+MIG="$ROOT/static/build/.tmp_update/script/migration/00048_dsfast_manual_to_package.sh"
+SD48="$TMP/sd48"
+PKG48="$SD48/App/PackageManager/data/Emu/Nintendo - DS (dsfast for DraStic)/Emu/NDS/dsfast"
+m48() { SDCARD_ROOT="$SD48" sh "$MIG"; }
+check "the migration exists, executable" test -x "$MIG"
+check "only one migration 00048" test "$(ls "$ROOT/static/build/.tmp_update/script/migration/" | grep -c '^00048_')" -eq 1
+rm -rf "$SD48"; mkdir -p "$SD48/Emu/NDS/libs" "$PKG48/libs"
+echo pkg-launch > "$PKG48/launch.sh"; echo pkg-lib > "$PKG48/libs/libdsfast.so"; echo src > "$PKG48/SOURCE-dsfast.txt"
+m48
+check "no manual dsfast: nothing installed" test ! -e "$SD48/Emu/NDS/dsfast"
+echo manual > "$SD48/Emu/NDS/libs/libdsfast.so"
+m48
+check "manual dsfast found: the package's launcher in Emu/NDS/dsfast" test "$(cat "$SD48/Emu/NDS/dsfast/launch.sh")" = pkg-launch
+check "and its libraries" test "$(cat "$SD48/Emu/NDS/dsfast/libs/libdsfast.so")" = pkg-lib
+check "and its source notice" test -e "$SD48/Emu/NDS/dsfast/SOURCE-dsfast.txt"
+check "no temporary folder left" test ! -e "$SD48/Emu/NDS/dsfast.tmp"
+check "the manual library left where it was" test "$(cat "$SD48/Emu/NDS/libs/libdsfast.so")" = manual
+echo mine > "$SD48/Emu/NDS/dsfast/launch.sh"
+m48
+check "a package already there is left alone" test "$(cat "$SD48/Emu/NDS/dsfast/launch.sh")" = mine
+rm -rf "$SD48/Emu/NDS/dsfast"; mkdir -p "$SD48/Emu/NDS/dsfast.tmp"; echo half > "$SD48/Emu/NDS/dsfast.tmp/launch.sh"
+m48
+check "a copy cut short by a power loss is made again" test "$(cat "$SD48/Emu/NDS/dsfast/launch.sh")" = pkg-launch
+rm -rf "$SD48/Emu/NDS/dsfast" "$PKG48"
+m48
+check "no package on the card: nothing done, no error" sh -c "test ! -e '$SD48/Emu/NDS/dsfast' && SDCARD_ROOT='$SD48' sh '$MIG'"
+unset -f m48
+end
+
 # Silky RedOnion's copies made before the resize kept a record
 # (robcodedev, 4.6.0 beta 5): the old folder icon came back from its .bak
 # at every update, and the old bg-list-s_10.png stayed.
