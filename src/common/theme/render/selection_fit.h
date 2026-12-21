@@ -41,4 +41,12 @@ static inline int selectionFit(int first, int count, int row_h, double *zy)
     return top - (row_h - shown) / 2;
 }
 
+/* The height of the selection's bar in a row row_h high: a bar taller than
+ * its row covered the ones beside it, and the first row's what is above
+ * the list (the GameSwitcher's menu with 5 rows, its panel's corner). */
+static inline int selectionBarHeight(int bar_h, int row_h)
+{
+    return bar_h > row_h ? row_h : bar_h;
+}
+
 #endif // RENDER_SELECTION_FIT_H__
