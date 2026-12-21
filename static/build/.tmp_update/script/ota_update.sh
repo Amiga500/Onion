@@ -835,15 +835,31 @@ asset_sha256() { # the asset (JSON)
 # Is the downloaded package the one of the release? The size alone let a
 # package through whose bytes had changed on the way or on the card, and
 # the extraction then wrote over the installed system with it.
-# 0: its SHA-256 is the release's; 1: it is not (or the file cannot be
-# read); 2: not checked (the release gives none, or no sha256sum here).
+# 0: its SHA-256 is the release's; 1: it is not; 2: not checked (the
+# release gives none, or neither sha256sum nor openssl runs here); 3: it
+# could not be checked (the file cannot be read back).
 verify_download() { # file, the release's SHA-256
 	[ -n "$2" ] || return 2
 	_vd_sum=$(sha256sum "$1" 2> /dev/null)
-	case $? in
-		126 | 127) return 2 ;;
+	_vd_rc=$?
+	_vd_sum=${_vd_sum%% *}
+	case $_vd_rc in
+		126 | 127)
+			# No sha256sum: the card's openssl, which needs libcrypto (lib)
+			# and libatomic (lib/parasyte), whoever calls this.
+			_vd_sum=$(LD_LIBRARY_PATH="$sysdir/lib:$sysdir/lib/parasyte:${LD_LIBRARY_PATH:-/lib}" \
+				"$sysdir/bin/openssl" dgst -sha256 "$1" 2> /dev/null)
+			_vd_rc=$?
+			# OpenSSL 3 prints "SHA2-256(file)= <hash>"
+			_vd_sum=${_vd_sum##* }
+			;;
 	esac
-	[ "${_vd_sum%% *}" = "$2" ]
+	case $_vd_rc in
+		0) ;;
+		126 | 127) return 2 ;;
+		*) return 3 ;;
+	esac
+	[ "$_vd_sum" = "$2" ]
 }
 
 download_update() {
@@ -916,6 +932,14 @@ download_update() {
 			1)
 				echo -e "${RED}Error: the downloaded file is damaged${NC}"
 				echo -e "(not the SHA-256 of the release). Try again.\n"
+				rm -f "$sysdir/download/$Release_Version.zip"
+				echo -ne "${YELLOW}"
+				press_a "Press A to exit"
+				exit 5
+				;;
+			3)
+				echo -e "${RED}Error: the downloaded file could not be checked${NC}"
+				echo -e "(reading it from the SD card failed). Try again.\n"
 				rm -f "$sysdir/download/$Release_Version.zip"
 				echo -ne "${YELLOW}"
 				press_a "Press A to exit"

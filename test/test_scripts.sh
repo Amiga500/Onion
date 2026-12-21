@@ -3936,13 +3936,39 @@ if command -v sha256sum > /dev/null 2>&1; then
     verify_download "$TMP/u.zip" "$_sum"
     check "the same size, one byte off: damaged" test $? -eq 1
     verify_download "$TMP/none.zip" "$_sum"
-    check "a file that cannot be read: damaged" test $? -eq 1
+    check "a file that cannot be read: could not be checked" test $? -eq 3
     verify_download "$TMP/u.zip" ""
     check "no SHA-256 for the package: not checked" test $? -eq 2
-    # A system without sha256sum
-    sha256sum() { return 127; }
+    # A read that fails half way: the sum of a part is not the package's
+    sha256sum() { echo "$_sum  $1"; return 1; }
     verify_download "$TMP/u.zip" "$_sum"
-    check "no sha256sum: not checked" test $? -eq 2
+    check "sha256sum failed, whatever it printed: could not be checked" test $? -eq 3
+    # A system without sha256sum: the openssl on the card, which prints
+    # "SHA2-256(<file>)= <hash>"
+    sha256sum() { return 127; }
+    sysdir=$TMP
+    verify_download "$TMP/u.zip" "$_sum"
+    check "neither sha256sum nor openssl: not checked" test $? -eq 2
+    mkdir -p "$TMP/bin"
+    cat > "$TMP/bin/openssl" << 'EOF'
+#!/bin/sh
+[ "$1 $2" = "dgst -sha256" ] || exit 1
+# Its libcrypto needs libatomic, in lib/parasyte
+case ":$LD_LIBRARY_PATH:" in
+    *":${0%/bin/openssl}/lib:${0%/bin/openssl}/lib/parasyte:"*) ;;
+    *) exit 127 ;;
+esac
+_s=$(sha256sum "$3" 2> /dev/null) || exit 1
+echo "SHA2-256($3)= ${_s%% *}"
+EOF
+    chmod +x "$TMP/bin/openssl"
+    verify_download "$TMP/u.zip" "$_sum"
+    check "openssl, one byte off: damaged" test $? -eq 1
+    printf 'the package' > "$TMP/u 1.zip"
+    verify_download "$TMP/u 1.zip" "$_sum"
+    check "openssl, the release's SHA-256: checked" test $? -eq 0
+    verify_download "$TMP/none.zip" "$_sum"
+    check "openssl, a file that cannot be read: could not be checked" test $? -eq 3
     unset -f sha256sum verify_download
 else
     skip "$current: no sha256sum"
@@ -3978,12 +4004,14 @@ if command -v sha256sum > /dev/null 2>&1; then
             ui_busy() { echo "$1" >> "$TMP/busy"; }
             press_a() { echo "$1" >> "$TMP/pressed"; }
             download_file() { printf '%s' "$DL_CONTENT" > "$2"; }
+            [ -z "$SUM_RC" ] || sha256sum() { return "$SUM_RC"; }
             download_update
             echo returned
         ) > "$TMP/out" 2> /dev/null
         echo $?
     }
     _zip=$TMP/sys/download/4.6.0.zip
+    SUM_RC=
 
     check "the package as released: goes on" test "$(ota_download "$_sum" 'the package' 1)" -eq 0
     check "to the installation" grep -q returned "$TMP/out"
@@ -3996,6 +4024,19 @@ if command -v sha256sum > /dev/null 2>&1; then
     check "said damaged" grep -q 'downloaded file is damaged' "$TMP/out"
     check "the package is removed" test ! -e "$_zip"
     check "after A" grep -q 'Press A to exit' "$TMP/pressed"
+
+    # A read error on the card: not called damaged, nor installed
+    SUM_RC=1
+    check "the package cannot be read back: the updater ends (5)" test "$(ota_download "$_sum" 'the package' 1)" -eq 5
+    check "nothing installed then" sh -c "! grep -q returned '$TMP/out'"
+    check "said it could not be checked" grep -q 'downloaded file could not be checked' "$TMP/out"
+    check "not that it is damaged" sh -c "! grep -q damaged '$TMP/out'"
+    check "that package is removed" test ! -e "$_zip"
+    check "after A there too" grep -q 'Press A to exit' "$TMP/pressed"
+    SUM_RC=127
+    check "no sha256sum and no openssl: the size, as before" test "$(ota_download "$_sum" 'the package' 1)" -eq 0
+    check "and said so" grep -q 'file size OK' "$TMP/out"
+    SUM_RC=
 
     check "in the terminal too" test "$(ota_download "$_sum" 'the packagf' '')" -eq 5
     check "which says what it is doing in its own text" grep -q 'Checking the downloaded file' "$TMP/out"
