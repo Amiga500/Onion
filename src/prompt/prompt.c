@@ -103,7 +103,9 @@ int main(int argc, char *argv[])
     for (i = 1; i < argc; i++) {
         if (argv[i][0] == '-') {
             if (strcmp(argv[i], "-t") == 0 || strcmp(argv[i], "--title") == 0) {
-                strncpy(title_str, argv[++i], STR_MAX - 1);
+                const char *value = prompt_optionValue(argc, argv, &i);
+                if (value != NULL)
+                    strncpy(title_str, value, STR_MAX - 1);
                 continue;
             }
             /* New UI: the app the question belongs to, shown before the
@@ -116,16 +118,22 @@ int main(int argc, char *argv[])
              * only 0-255, and 254/255 mean MENU and B, so a list longer
              * than 254 items needs this (shellect's native lists). */
             if (strcmp(argv[i], "--index-file") == 0) {
-                strncpy(index_file, argv[++i], STR_MAX - 1);
+                const char *value = prompt_optionValue(argc, argv, &i);
+                if (value != NULL)
+                    strncpy(index_file, value, STR_MAX - 1);
                 continue;
             }
             if (strcmp(argv[i], "-p") == 0 || strcmp(argv[i], "--parent") == 0) {
-                strncpy(parent_str, argv[++i], STR_MAX - 1);
+                const char *value = prompt_optionValue(argc, argv, &i);
+                if (value != NULL)
+                    strncpy(parent_str, value, STR_MAX - 1);
                 continue;
             }
             if (strcmp(argv[i], "-m") == 0 ||
                 strcmp(argv[i], "--message") == 0) {
-                strncpy(message_str, argv[++i], sizeof(message_str) - 1);
+                const char *value = prompt_optionValue(argc, argv, &i);
+                if (value != NULL)
+                    strncpy(message_str, value, sizeof(message_str) - 1);
                 continue;
             }
             /* The message on the left, as the choices under it (a list of
@@ -156,7 +164,9 @@ int main(int argc, char *argv[])
             }
             if (strcmp(argv[i], "-s") == 0 ||
                 strcmp(argv[i], "--selected") == 0) {
-                selected = atoi(argv[++i]);
+                const char *value = prompt_optionValue(argc, argv, &i);
+                if (value != NULL)
+                    selected = atoi(value);
                 continue;
             }
         }

@@ -10242,6 +10242,7 @@ else
     check "test_prompt_args builds (prompt_args.h)" false
 fi
 check "the choices copied with prompt_argCopy" grep -q 'pargs\[pargc\] = prompt_argCopy(argv\[i\], STR_MAX);' "$ROOT/src/prompt/prompt.c"
+check "every option's value read with prompt_optionValue" sh -c "! grep -q 'argv\[++i\]' '$ROOT/src/prompt/prompt.c' && test \$(grep -c 'prompt_optionValue(argc, argv, &i)' '$ROOT/src/prompt/prompt.c') -eq 5"
 end
 
 begin prompt_message_readable
@@ -10905,7 +10906,7 @@ begin prompt_long_messages_and_long_lists
 P="$ROOT/src/prompt/prompt.c"
 # -m was cut at 255 bytes; the scraper's warnings run to 300+
 check "the message holds 2 KB" grep -qF "char message_str[2048]" "$P"
-check "and is copied to its own size" grep -qF "strncpy(message_str, argv[++i], sizeof(message_str) - 1);" "$P"
+check "and is copied to its own size" grep -qF "strncpy(message_str, value, sizeof(message_str) - 1);" "$P"
 check "--index-file: the choice past 254 items" grep -qF '"--index-file"' "$P"
 check "MENU written as menu (254 can be an item)" grep -qF 'fprintf(fp, "menu' "$P"
 end

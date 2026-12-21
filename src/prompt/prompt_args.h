@@ -18,4 +18,15 @@ static char *prompt_argCopy(const char *arg, size_t max)
     return copy;
 }
 
+// The value of the option at argv[*i] (-t, -m, -p, -s, --index-file):
+// the next argument, *i moved onto it; NULL when the option is the last
+// one. Read as argv[++i], an option at the end passed NULL to strncpy and
+// atoi, and prompt crashed.
+static const char *prompt_optionValue(int argc, char *argv[], int *i)
+{
+    if (*i + 1 >= argc)
+        return NULL;
+    return argv[++*i];
+}
+
 #endif // PROMPT_ARGS_H__

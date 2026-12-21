@@ -3,7 +3,8 @@
  * @brief Tests for src/prompt/prompt_args.h
  *
  * prompt's choices are copied from the command line: a long one (a ROM
- * name of 256 characters or more) was left without its end.
+ * name of 256 characters or more) was left without its end, and an
+ * option given last (-t with no title) crashed it.
  *
  * Build and run: cc -o /tmp/t test_prompt_args.c && /tmp/t
  * (test_scripts.sh: prompt_command_line_args)
@@ -42,11 +43,31 @@ TEST(a_choice_of_exactly_max_characters_is_ended)
     free(s);
 }
 
+TEST(an_option_takes_the_next_argument)
+{
+    char *argv[] = {"prompt", "-t", "Game core", "OK", NULL};
+    int i = 1;
+    const char *v = prompt_optionValue(4, argv, &i);
+    ASSERT_NOT_NULL(v);
+    ASSERT_STREQ("Game core", v);
+    ASSERT_EQ(2, i);
+}
+
+TEST(an_option_at_the_end_has_no_value)
+{
+    char *argv[] = {"prompt", "OK", "-t", NULL};
+    int i = 2;
+    ASSERT_NULL(prompt_optionValue(3, argv, &i));
+    ASSERT_EQ(2, i);
+}
+
 int main(void)
 {
     RUN_TEST(a_short_choice_is_copied_whole);
     RUN_TEST(a_long_choice_is_cut_and_ended);
     RUN_TEST(a_choice_of_exactly_max_characters_is_ended);
+    RUN_TEST(an_option_takes_the_next_argument);
+    RUN_TEST(an_option_at_the_end_has_no_value);
     TEST_REPORT();
     return test_failures;
 }
