@@ -69,6 +69,15 @@ TEST(nothing_shown_changes_nothing)
     ASSERT_TRUE(zy == 1.0);
 }
 
+TEST(the_bar_is_no_taller_than_its_row)
+{
+    // The GameSwitcher's menu: 5 rows in the room of 4 are 48 px each, and
+    // the 56 px bar of the first went over the panel's top and its corner
+    ASSERT_EQ(selectionBarHeight(56, 48), 48);
+    ASSERT_EQ(selectionBarHeight(56, 60), 56); // 4 rows: as it was
+    ASSERT_EQ(selectionBarHeight(56, 56), 56);
+}
+
 TEST(silky_shadow_does_not_count)
 {
     // Silky RedOnion's bg-list-s.png: each row's highest alpha
@@ -100,6 +109,7 @@ TEST(nothing_half_opaque_shows_nothing)
 
 int main(void)
 {
+    RUN_TEST(the_bar_is_no_taller_than_its_row);
     RUN_TEST(silky_shadow_does_not_count);
     RUN_TEST(nothing_half_opaque_shows_nothing);
     RUN_TEST(silky_bar_keeps_its_50_px_in_a_56_px_row);

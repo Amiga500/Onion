@@ -367,6 +367,14 @@ void theme_renderListCustom(SDL_Surface *screen, List *list, ListRenderParams_s 
     int menu_pos_y = params.stretch_y ? params.pos.y + 4.0 * g_scale + (list_height - list->scroll_height * item_height) / 2
                                       : 420.0 * g_scale - list->scroll_height * item_height;
 
+    if (params.stretch_y) {
+        // rows lower than the bar (the GameSwitcher's menu with 5): the bar
+        // made their height, the label where it was
+        int bar_h = selectionBarHeight(item_bg_size.h, item_height);
+        label_y -= (item_bg_size.h - bar_h) / 2;
+        item_bg_size.h = bar_h;
+    }
+
     if (with_note) {
         item_height = 50.0 * g_scale;
         item_bg_size.h = 50.0 * g_scale;
