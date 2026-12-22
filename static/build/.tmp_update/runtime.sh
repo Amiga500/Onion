@@ -2241,7 +2241,12 @@ update_time() {
     playActivity drop_open
 
     # Detect RTC, if available, do not restore time
-    rtc_treshold=15 # usually around 3-5 at this point
+    # Without one the clock starts from 0 with the console: it says the
+    # uptime, whatever the boot has done until here (a fixed 15 s took a
+    # Mini that had just made its swap file for one with an RTC, and the
+    # clock saved at power off became 1970).
+    read -r _uptime _ < /proc/uptime
+    rtc_treshold=$((${_uptime%%.*} + 15))
     current_time=$(date +%s)
 
     if [ "$current_time" -gt "$rtc_treshold" ]; then

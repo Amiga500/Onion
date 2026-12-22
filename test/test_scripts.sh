@@ -1064,9 +1064,9 @@ ut_run() { # currentTime.txt content, addHours content -> the time set last
     printf '%b' "$1" > "$TMP/sd/Saves/CurrentProfile/saves/currentTime.txt"
     printf '%b' "$2" > "$TMP/sys/config/startup/addHours"
     (
-        eval "$(extract_fn "$RUNTIME" update_time | sed "s#/mnt/SDCARD#$TMP/sd#g; s#/tmp/rtc_available#$TMP/rtc#g")"
+        eval "$(extract_fn "$RUNTIME" update_time | sed "s#/mnt/SDCARD#$TMP/sd#g; s#/tmp/rtc_available#$TMP/rtc#g; s#/proc/uptime#$TMP/uptime#g")"
         sysdir=$TMP/sys
-        date() { case "$*" in "+%s") echo 5 ;; *) echo "$*" >> "$TMP/date_log" ;; esac; }
+        date() { case "$*" in "+%s") echo "${UT_NOW:-5}" ;; *) echo "$*" >> "$TMP/date_log" ;; esac; }
         playActivity() { :; }
         log() { :; }
         update_time
@@ -1074,6 +1074,7 @@ ut_run() { # currentTime.txt content, addHours content -> the time set last
     ) 2> /dev/null
     tail -n 2 "$TMP/date_log" | tr '\n' ' '
 }
+echo "4.52 3.10" > "$TMP/uptime"
 check "valid files: time + hours" test "$(ut_run '1000\n' '2\n')" = "+%s -s @8200 boot goes on "
 check "no line end" test "$(ut_run '1000' '2')" = "+%s -s @8200 boot goes on "
 check "currentTime.txt not a number: from 0" test "$(ut_run 'LD_PRELOAD=x\n' '2\n')" = "+%s -s @7200 boot goes on "
@@ -1089,6 +1090,14 @@ check "addHours -08" test "$(ut_run '100000\n' '-08\n')" = "+%s -s @71200 boot g
 check "addHours 00: none" test "$(ut_run '1000\n' '00\n')" = "+%s -s @1000 boot goes on "
 check "currentTime.txt 01000: 1000" test "$(ut_run '01000\n' '2\n')" = "+%s -s @8200 boot goes on "
 check "currentTime.txt 0900: 900" test "$(ut_run '0900\n' '0\n')" = "+%s -s @900 boot goes on "
+# The clock of a console without RTC says the uptime: a slow boot (the swap
+# file made, 128 MB) passed the fixed 15 s and was taken for an RTC
+echo "21.80 3.10" > "$TMP/uptime"
+UT_NOW=22
+check "no RTC, a slow boot: the time is still restored" test "$(ut_run '1000\n' '2\n')" = "+%s -s @8200 boot goes on "
+UT_NOW=1766400000
+check "an RTC: the clock is left alone" test "$(ut_run '1000\n' '2\n')" = "boot goes on "
+unset UT_NOW
 # The backlight's PWM frequency (init_system)
 pwm_run() { # .pwmfrequency content -> frequency
     mkdir -p "$TMP/sys/config"
@@ -11255,7 +11264,8 @@ end
 # ---- runtime.sh update_time: sessions cut by a power loss are dropped first ----
 
 begin update_time_drops_open_sessions_first
-eval "$(extract_fn "$RUNTIME" update_time | sed "s#/mnt/SDCARD/#$TMP/sd/#g")"
+echo "3.20 1.00" > "$TMP/uptime"
+eval "$(extract_fn "$RUNTIME" update_time | sed "s#/mnt/SDCARD/#$TMP/sd/#g; s#/proc/uptime#$TMP/uptime#")"
 for rtc in 1700000000 3; do
     (
         log() { :; }; touch() { :; }
