@@ -44,6 +44,15 @@ TEST(only_a_game_is_closed)
     ASSERT_FALSE(lowBattery_inGame(MODE_UNKNOWN));
 }
 
+TEST(drastic_is_closed_also_without_retroarchs_auto_save)
+{
+    ASSERT_TRUE(lowBattery_closesGame(MODE_GAME, true));
+    ASSERT_FALSE(lowBattery_closesGame(MODE_GAME, false));
+    ASSERT_TRUE(lowBattery_closesGame(MODE_DRASTIC, true));
+    ASSERT_TRUE(lowBattery_closesGame(MODE_DRASTIC, false));
+    ASSERT_FALSE(lowBattery_closesGame(MODE_MAIN_UI, true));
+}
+
 int main(void)
 {
     printf("\n=== Low battery save and quit ===\n\n");
@@ -51,6 +60,7 @@ int main(void)
     RUN_TEST(no_reading_is_not_the_level);
     RUN_TEST(off_never_fires);
     RUN_TEST(only_a_game_is_closed);
+    RUN_TEST(drastic_is_closed_also_without_retroarchs_auto_save);
     TEST_REPORT();
     return test_failures;
 }

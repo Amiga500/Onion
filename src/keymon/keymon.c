@@ -1799,7 +1799,8 @@ int main(int argc, char *argv[])
             lowBattery_levelReached(battery_chargingLevel(), settings.low_battery_autosave_at) &&
             !battery_isCharging()) {
             system_state_update();
-            if (lowBattery_inGame(system_state) && check_autosave()) {
+            if (lowBattery_inGame(system_state) &&
+                lowBattery_closesGame(system_state, check_autosave())) {
                 temp_flag_set(".lowBat", true);
                 screenshot_system();
                 terminate_retroarch();

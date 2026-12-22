@@ -24,4 +24,12 @@ static inline bool lowBattery_inGame(SystemState state)
     return state == MODE_GAME || state == MODE_DRASTIC;
 }
 
+// RetroArch only with its auto save state on (the game would be lost);
+// DraStic saves by itself and has no such setting: it stayed open until the
+// console went off.
+static inline bool lowBattery_closesGame(SystemState state, bool autosave)
+{
+    return state == MODE_DRASTIC || (state == MODE_GAME && autosave);
+}
+
 #endif // KEYMON_LOW_BATTERY_H__
