@@ -73,6 +73,25 @@ typedef struct {
 } LookPictures;
 static LookPictures look_pictures;
 
+// A picture of the folder added; with the list full only the one in use
+// (wanted), in the place of the last: not found, it was dropped at the next A
+static inline void look_addPicture(LookPictures *p, const char *name, const char *wanted)
+{
+    if (strlen(name) >= LOOK_PICTURE_NAME)
+        return;
+    if (p->count < LOOK_PICTURES_MAX)
+        strcpy(p->name[p->count++], name);
+    else if (strcmp(name, wanted) == 0)
+        strcpy(p->name[LOOK_PICTURES_MAX - 1], name);
+}
+
+// The picture of a line of parts, "" when it has none
+static inline const char *look_linePicture(const char *line)
+{
+    int at = 0;
+    return sscanf(line, "99 %*d %*s %*s %*s %*s %*d%n", &at) == 0 && at > 0 && line[at] == ' ' ? line + at + 1 : "";
+}
+
 static const char *const LOOK_PART_NAMES[LOOK_VALUES] = {
     "Looks", "Theme style", "Accent color", "Background", "Home cards", "Top bar", "Bottom bar", "Selected row",
     "Icons", "Icon labels", "Darken", "Color", "Fill", "Opacity", "Color", "Fill", "Opacity", "Color", "Fill", "Opacity"};

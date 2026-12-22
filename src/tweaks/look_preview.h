@@ -248,10 +248,12 @@ static void look_findPictures(void)
     DIR *dir = opendir(LOOK_PICTURES_DIR);
     if (dir == NULL)
         return;
+    char line[LOOK_LINE_MAX] = "";
+    config_getString(LOOK_PARTS_CONFIG, line, sizeof(line));
     struct dirent *entry;
-    while ((entry = readdir(dir)) != NULL && look_pictures.count < LOOK_PICTURES_MAX)
+    while ((entry = readdir(dir)) != NULL)
         if (look_isPictureName(entry->d_name))
-            strcpy(look_pictures.name[look_pictures.count++], entry->d_name);
+            look_addPicture(&look_pictures, entry->d_name, look_linePicture(line));
     closedir(dir);
     qsort(look_pictures.name, look_pictures.count, LOOK_PICTURE_NAME, look_byName);
 }

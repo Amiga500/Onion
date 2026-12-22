@@ -605,6 +605,32 @@ TEST(the_small_pictures_show_the_part)
     ASSERT_TRUE(look_isColour(LOOK_ROW_COLOUR) && !look_isColour(LOOK_ACCENT) && !look_isColour(LOOK_TOP_OPACITY));
 }
 
+/* More pictures than the list holds: the one in use is kept in it */
+TEST(the_picture_in_use_is_in_the_list)
+{
+    static LookPictures p;
+    char name[32], want[32] = "p57.png";
+    p.count = 0;
+    for (int i = 0; i < 60; i++) {
+        snprintf(name, sizeof(name), "p%02d.png", i);
+        look_addPicture(&p, name, want);
+    }
+    ASSERT_EQ(p.count, LOOK_PICTURES_MAX);
+    ASSERT_STREQ(p.name[LOOK_PICTURES_MAX - 1], want);
+    ASSERT_STREQ(p.name[0], "p00.png");
+    p.count = 0;
+    for (int i = 0; i < 60; i++) {
+        snprintf(name, sizeof(name), "p%02d.png", i);
+        look_addPicture(&p, name, "p03.png");
+    }
+    ASSERT_STREQ(p.name[3], "p03.png");
+    ASSERT_STREQ(p.name[LOOK_PICTURES_MAX - 1], "p49.png");
+    ASSERT_STREQ(look_linePicture("99 0 0000 0000 0000 000000 1 My dog's $(x).jpg"), "My dog's $(x).jpg");
+    ASSERT_STREQ(look_linePicture("7 0 0000 0000 0000 000000 0"), "");
+    ASSERT_STREQ(look_linePicture("99 0 0000"), "");
+    ASSERT_STREQ(look_linePicture(""), "");
+}
+
 int main(void)
 {
     RUN_TEST(a_style_alone_is_all_zeros);
@@ -631,6 +657,7 @@ int main(void)
     RUN_TEST(the_shadow_of_an_icon);
     RUN_TEST(the_rows_of_a_parts_page);
     RUN_TEST(the_small_pictures_show_the_part);
+    RUN_TEST(the_picture_in_use_is_in_the_list);
     TEST_REPORT();
     return test_failures;
 }
