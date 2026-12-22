@@ -648,6 +648,13 @@ static void _panel_restoreBehind(void)
 }
 #endif
 
+// The columns the edge bar takes, its border too
+static inline int _edge_strip(void)
+{
+    int strip = meterWidth + OSD_EDGE_BORDER;
+    return strip > (int)g_display.width ? (int)g_display.width : strip;
+}
+
 void _print_bar(void)
 {
 #ifdef PLATFORM_MIYOOMINI
@@ -663,14 +670,17 @@ void _print_bar(void)
     const uint32_t percentage = bar_max > 0 ? (uint32_t)bar_value * height / (uint32_t)bar_max : 0;
     const uint32_t active_color = _bar_color;
 
-    ofs += g_display.width - meterWidth;
+    // OSD_EDGE_BORDER black pixels on the game's side (the screen is turned
+    // 180 degrees: here before the bar), then the bar
+    const uint32_t strip = (uint32_t)_edge_strip();
+    ofs += g_display.width - strip;
     // Triple-buffer: write same pattern to 3 consecutive framebuffers
     for (uint32_t buf = 0; buf < 3; buf++) {
         uint32_t *row = ofs + buf * height * g_display.width;
         for (uint32_t i = 0; i < height; i++, row += g_display.width) {
             const uint32_t curr = i < percentage ? active_color : 0;
-            for (uint32_t j = 0; j < (uint32_t)meterWidth; j++)
-                row[j] = curr;
+            for (uint32_t j = 0; j < strip; j++)
+                row[j] = j < strip - (uint32_t)meterWidth ? 0 : curr;
         }
     }
 #endif
@@ -688,11 +698,12 @@ void _bar_restoreBufferBehind(void)
     _bar_color = 0;
     _print_bar();
     if (_bar_savebuf) {
-        if (_bar_save_w == g_display.width && _bar_save_h == g_display.height && _bar_save_meter == meterWidth) {
-            uint32_t *ofs = g_display.fb_addr + g_display.width - meterWidth;
+        const int strip = _edge_strip();
+        if (_bar_save_w == g_display.width && _bar_save_h == g_display.height && _bar_save_meter == strip) {
+            uint32_t *ofs = g_display.fb_addr + g_display.width - strip;
             const uint32_t *ofss = _bar_savebuf;
-            const size_t row_bytes = meterWidth * sizeof(uint32_t);
-            for (uint32_t i = 0; i < g_display.height; i++, ofs += g_display.width, ofss += meterWidth) {
+            const size_t row_bytes = strip * sizeof(uint32_t);
+            for (uint32_t i = 0; i < g_display.height; i++, ofs += g_display.width, ofss += strip) {
                 memcpy(ofs, ofss, row_bytes);
             }
         }
@@ -709,16 +720,17 @@ void _bar_saveBufferBehind(void)
         _panel_saveBehind();
         return;
     }
-    // Compact buffer: only meterWidth * height pixels (was width * height — 160x smaller!)
-    if ((_bar_savebuf = (uint32_t *)malloc(meterWidth * g_display.height *
+    // Compact buffer: only the strip's pixels (was width * height)
+    const int strip = _edge_strip();
+    if ((_bar_savebuf = (uint32_t *)malloc(strip * g_display.height *
                                            sizeof(uint32_t)))) {
         _bar_save_w = g_display.width;
         _bar_save_h = g_display.height;
-        _bar_save_meter = meterWidth;
-        const uint32_t *ofs = g_display.fb_addr + g_display.width - meterWidth;
+        _bar_save_meter = strip;
+        const uint32_t *ofs = g_display.fb_addr + g_display.width - strip;
         uint32_t *ofss = _bar_savebuf;
-        const size_t row_bytes = meterWidth * sizeof(uint32_t);
-        for (uint32_t i = 0; i < g_display.height; i++, ofs += g_display.width, ofss += meterWidth) {
+        const size_t row_bytes = strip * sizeof(uint32_t);
+        for (uint32_t i = 0; i < g_display.height; i++, ofs += g_display.width, ofss += strip) {
             memcpy(ofss, ofs, row_bytes);
         }
     }
@@ -838,11 +850,11 @@ void osd_showBar(int value, int value_max, uint32_t color)
 // The volume with Tweaks' Volume bar color on Accent: the accent's light
 // colour, mute grey. On Onion, and with another theme than Silky RedOnion:
 // Onion's green, orange and red, mute red (osd_volume_in_accent). The same
-// in the panel and on the edge bar (Amiga500). Read at each key: keymon
+// in the panel and on the edge bar (Amiga500), where a dark accent is made
+// brighter (osd_edge_accent). Read at each key: keymon
 // runs from the boot, and the colour or the theme can change meanwhile.
 static uint32_t osd_volumeColor(int volume, bool mute, bool panel)
 {
-    (void)panel; // the same colours on both indicators
     if (!osd_volume_in_accent(accent_themeActive_now(), !config_flag_get(OSD_VOLUME_ONION_FLAG))) {
         if (mute)
             return OSD_MUTE_ON_COLOR;
@@ -855,7 +867,10 @@ static uint32_t osd_volumeColor(int volume, bool mute, bool panel)
             return OSD_VOLUME_COLOR;
         }
     }
-    return mute ? OSD_MUTE_ACCENT_COLOR : accent_rgb_now(ACCENT_LIGHT);
+    if (mute)
+        return OSD_MUTE_ACCENT_COLOR;
+    uint32_t light = accent_rgb_now(ACCENT_LIGHT);
+    return panel ? light : osd_edge_accent(light);
 }
 
 void osd_showVolumeBar(int volume, bool mute)

@@ -73,6 +73,42 @@ static inline bool osd_volume_in_accent(bool accent_theme, bool accent_chosen)
     return accent_theme && accent_chosen;
 }
 
+// The edge bar is a few pixels wide over the game: a black line on the
+// game's side sets it apart from a picture as bright as it is (Amiga500:
+// a violet Custom accent was lost on a mid-bright sky).
+#define OSD_EDGE_BORDER 2 // px
+
+// The accent on the edge bar: the same hue, made brighter until it is about
+// 8.5:1 on black (Onion's green is 10.8:1). First as bright as the hue goes,
+// then towards white; a colour already bright enough is left alone. The
+// panel, on its own dark background, keeps the accent as it is. Brightness
+// as the square of the channels: near enough to sRGB, no pow() in keymon.
+#define OSD_EDGE_LUMA (255L * 255 * 4200) // 0.42 of white's 255 * 255 * 10000
+
+static inline long osd_luma_square(const int c[3])
+{
+    return 2126L * c[0] * c[0] + 7152L * c[1] * c[1] + 722L * c[2] * c[2];
+}
+
+static inline uint32_t osd_edge_accent(uint32_t rgb)
+{
+    int base[3] = {(int)(rgb >> 16) & 0xFF, (int)(rgb >> 8) & 0xFF, (int)rgb & 0xFF};
+    int c[3] = {base[0], base[1], base[2]};
+    int top = base[0] > base[1] ? base[0] : base[1];
+    if (base[2] > top)
+        top = base[2];
+
+    if (top == 0)
+        return 0x00FFFFFF; // no hue
+    for (int v = top + 1; v <= 255 && osd_luma_square(c) < OSD_EDGE_LUMA; v++)
+        for (int i = 0; i < 3; i++)
+            c[i] = (base[i] * v + top / 2) / top;
+    int full[3] = {c[0], c[1], c[2]};
+    for (int w = 1; w <= 64 && osd_luma_square(c) < OSD_EDGE_LUMA; w++)
+        for (int i = 0; i < 3; i++)
+            c[i] = full[i] + (255 - full[i]) * w / 64;
+    return (uint32_t)c[0] << 16 | (uint32_t)c[1] << 8 | (uint32_t)c[2];
+}
 
 // Onion's green volume turns orange from 80 % and red from 90 % (Veuks):
 // a warning before the loudest steps. Only that bar (the edge bar, or any

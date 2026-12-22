@@ -431,6 +431,37 @@ TEST(edge_bar_unchanged_when_chosen) {
     _bar_restoreBufferBehind();
 }
 
+/* A black line between the bar and the game, as high as the screen, and the
+ * picture under both put back; nothing past them is touched. */
+TEST(edge_bar_has_a_dark_border_put_back_with_it) {
+    fb_setup();
+    static uint32_t before[SW * SH * NBUF];
+    memcpy(before, fb, sizeof(before));
+    _osd_panel = false;
+    for (int width = 1; width <= 15; width += 7) {
+        fb_setup();
+        meterWidth = width;
+        _bar_value = 20;
+        _bar_max = 20;
+        _bar_color = OSD_VOLUME_COLOR;
+        _bar_saveBufferBehind();
+        _print_bar();
+        for (int b = 0; b < NBUF; b++)
+            for (int y = 0; y < SH; y += 7) {
+                for (int x = 0; x < width; x++)
+                    ASSERT_EQ(seen(b, x, y), OSD_VOLUME_COLOR);
+                for (int x = width; x < width + OSD_EDGE_BORDER; x++)
+                    ASSERT_EQ(seen(b, x, y), 0u);
+                size_t i = (size_t)b * SW * SH + (size_t)(SH - 1 - y) * SW + (SW - 1 - width - OSD_EDGE_BORDER);
+                ASSERT_EQ(fb[i], before[i]);
+            }
+        _bar_restoreBufferBehind();
+        ASSERT_EQ(memcmp(before, fb, (size_t)SW * SH * sizeof(uint32_t)), 0);
+        ASSERT_TRUE(guard_intact(SW));
+    }
+    meterWidth = 4;
+}
+
 TEST(edge_bar_of_another_screen_size_is_not_put_back) {
     /* 752x560 panels: RetroArch can change the size while the bar is up */
     fb_setup();
@@ -473,6 +504,7 @@ int main(void)
     RUN_TEST(mode_change_while_shown_stays_in_the_mapping);
     RUN_TEST(one_buffer_mapping);
     RUN_TEST(edge_bar_unchanged_when_chosen);
+    RUN_TEST(edge_bar_has_a_dark_border_put_back_with_it);
     RUN_TEST(edge_bar_of_another_screen_size_is_not_put_back);
     TEST_REPORT();
     return test_failures;

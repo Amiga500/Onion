@@ -7,6 +7,7 @@
  */
 
 #include "onion_test.h"
+#include <math.h>
 #include <stdlib.h>
 
 #include "system/osd_panel.h"
@@ -273,6 +274,41 @@ TEST(edge_bar_fast_redraw_outside_games)
     ASSERT_FALSE(osd_edge_bar_fast(true, MODE_MAIN_UI)); /* the panel has its own */
 }
 
+/* sRGB, as WCAG 2: the header's square is an approximation of it */
+static double contrast_on_black(uint32_t rgb)
+{
+    double l = 0;
+    const double k[3] = {0.2126, 0.7152, 0.0722};
+    for (int i = 0; i < 3; i++) {
+        double x = ((rgb >> (16 - 8 * i)) & 0xFF) / 255.0;
+        l += k[i] * (x <= 0.04045 ? x / 12.92 : pow((x + 0.055) / 1.055, 2.4));
+    }
+    return (l + 0.05) / 0.05;
+}
+
+TEST(edge_bar_accent_is_bright_enough)
+{
+    /* the light shades of the 15 accents, Amiga500's Custom one, and hard
+     * ones: pure blue, almost black, black */
+    const uint32_t colors[] = {0xD65670, 0x4A94FF, 0x9C6CD9, 0x39A588, 0xE468AE, 0xF58849, 0x5FB462,
+                               0xC49F3A, 0x838A98, 0xFF766E, 0xBE875F, 0x82902D, 0x3AB2C4, 0x687ED6,
+                               0xFF56D5, 0x7A7AC7, 0x0000FF, 0x010203, 0x000000};
+    for (unsigned i = 0; i < sizeof(colors) / sizeof(colors[0]); i++) {
+        uint32_t c = osd_edge_accent(colors[i]);
+        printf("    %06X %4.1f -> %06X %4.1f\n", (unsigned)colors[i], contrast_on_black(colors[i]),
+               (unsigned)c, contrast_on_black(c));
+        ASSERT_TRUE(contrast_on_black(c) >= 8.0);
+        ASSERT_TRUE(contrast_on_black(c) + 0.01 >= contrast_on_black(colors[i]));
+        ASSERT_EQ(osd_edge_accent(c), c); /* bright enough: left alone */
+        /* the same channel stays the strongest, and the weakest */
+        for (int a = 0; a < 3; a++)
+            for (int b = 0; b < 3; b++)
+                if (((colors[i] >> (8 * a)) & 0xFF) > ((colors[i] >> (8 * b)) & 0xFF))
+                    ASSERT_TRUE(((c >> (8 * a)) & 0xFF) >= ((c >> (8 * b)) & 0xFF));
+    }
+    ASSERT_EQ(osd_edge_accent(0x1CD577), 0x1CD577u); /* Onion's green, for comparison */
+}
+
 int main(void)
 {
     RUN_TEST(geometry_640x480);
@@ -296,6 +332,7 @@ int main(void)
     RUN_TEST(edge_bar_fast_redraw_outside_games);
     RUN_TEST(panel_in_the_gameswitcher_over_a_game);
     RUN_TEST(volume_in_accent_only_when_chosen);
+    RUN_TEST(edge_bar_accent_is_bright_enough);
 
     TEST_REPORT();
     return test_failures;

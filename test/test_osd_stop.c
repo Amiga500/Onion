@@ -235,7 +235,7 @@ TEST(edge_bar_strip_is_restored_once)
     ASSERT_TRUE(now_us() - t0 < HIDE_LIMIT_US);
     ASSERT_FALSE(osd_thread_active);
 
-    int width = meterWidth;
+    int width = meterWidth + OSD_EDGE_BORDER; /* the bar and its border */
     ASSERT_TRUE(width > 0);
     int wrong = 0;
     for (int row = 0; row < SH; row++)

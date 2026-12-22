@@ -13168,7 +13168,8 @@ end
 # in Tweaks shows without a restart); brightness white, mute grey
 begin volume_bar_in_the_accent
 OSD="$ROOT/src/common/system/osd.h"
-check "the panel's volume is the accent's light one, mute grey, read now" sh -c "sed -n '/^static uint32_t osd_volumeColor(int volume, bool mute, bool panel)/,/^}/p' '$OSD' | grep -q 'return mute ? OSD_MUTE_ACCENT_COLOR : accent_rgb_now(ACCENT_LIGHT);' && grep -q '^#define OSD_MUTE_ACCENT_COLOR OSD_COLOR_GREY$' '$OSD'"
+check "the panel's volume is the accent's light one, mute grey, read now" sh -c "sed -n '/^static uint32_t osd_volumeColor(int volume, bool mute, bool panel)/,/^}/p' '$OSD' | tail -n 6 | tr -s ' \\n' ' ' | grep -qF 'if (mute) return OSD_MUTE_ACCENT_COLOR; uint32_t light = accent_rgb_now(ACCENT_LIGHT); return panel ? light : osd_edge_accent(light); }'"
+check "and the mute's colour is grey" grep -q '^#define OSD_MUTE_ACCENT_COLOR OSD_COLOR_GREY$' "$OSD"
 check "Onion's green and red with another theme, and on the edge bar" sh -c "f=\$(sed -n '/^static uint32_t osd_volumeColor(int volume, bool mute, bool panel)/,/^}/p' '$OSD'); echo \"\$f\" | grep -A2 'if (!osd_volume_in_accent(accent_themeActive_now(), !config_flag_get(OSD_VOLUME_ONION_FLAG)))' | grep -q 'return OSD_MUTE_ON_COLOR;' && echo \"\$f\" | grep -q 'return OSD_VOLUME_COLOR;'"
 check "brightness stays white" grep -q '^#define OSD_BRIGHTNESS_COLOR OSD_COLOR_WHITE$' "$OSD"
 end
@@ -13307,6 +13308,7 @@ check "Tweaks stops the bar's preview before closing the screen" sh -c 'sed -n "
 check "the look on screen, or the one it will have" sh -c 'grep -A1 "bool panel = osd_thread_active ? _osd_panel" "$1" | grep -q "osd_panel_used(config_flag_get(OSD_EDGE_BAR_FLAG), osd_state);"' _ "$OSD_H"
 check "the volume shown with it" grep -q 'osd_volumeColor(volume, mute, panel), mute);' "$OSD_H"
 check "orange and red when loud, on Onion's bar" sh -c 'sed -n "/^static uint32_t osd_volumeColor/,/^}/p" "$1" | grep -q "switch (osd_volume_level(volume, 20))"' _ "$OSD_H"
+check "a dark accent made brighter on the edge bar only" grep -q 'return panel ? light : osd_edge_accent(light);' "$OSD_H"
 check "no Accent+dark left (only Onion and Accent, Amiga500)" sh -c '! grep -q "ACCENT_DARK_FLAG\|osd_accent_step\|Accent+dark" "$@"' _ "$OSD_H" "$ROOT/src/common/system/osd_panel.h" "$ROOT/src/tweaks/actions.h" "$ROOT/src/tweaks/menus.h"
 end
 
