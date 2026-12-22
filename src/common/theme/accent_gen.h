@@ -217,15 +217,16 @@ static inline void agen_focus(uint8_t *px, int w, int h)
         }
 }
 
-// gen_accent.py accent_gradient(): Gradient's and Soft's background,
-// 640x480, the accent fading into black from the top
+// gen_accent.py accent_gradient(): Gradient's background, 640x480, the
+// accent at the top fading into black, stored upside down as every theme's
+// background is (theme/background.h turns it when it loads it)
 #define AGEN_GRADIENT_W 640
 #define AGEN_GRADIENT_H 480
 static inline void agen_gradient(uint8_t *px, const uint8_t acc[3])
 {
     const int base[3] = {8, 8, 10};
     for (int y = 0; y < AGEN_GRADIENT_H; y++) {
-        double k = 0.42 * (1 - y / 479.0) + 0.04;
+        double k = 0.42 * (1 - (AGEN_GRADIENT_H - 1 - y) / 479.0) + 0.04;
         uint8_t row[3];
         for (int c = 0; c < 3; c++)
             row[c] = (uint8_t)(int)(base[c] + (acc[c] - base[c]) * k);

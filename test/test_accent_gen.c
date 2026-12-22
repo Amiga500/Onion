@@ -114,7 +114,9 @@ TEST(every_picture_as_the_generator)
                 if (got != NULL && (l.op != AGEN_LIN || src2 != NULL))
                     agen_apply(&l, got, src2, w, h, c[i].rgb[0]);
             }
-            int tol = l.op == AGEN_LIN ? 1 : 0, diff = 0;
+            // Soft's glow is enlarged from a small picture and its icons
+            // are of a mixed colour: a rounding more
+            int tol = l.op != AGEN_LIN ? 0 : strncmp(l.out, "soft/", 5) == 0 ? 2 : 1, diff = 0;
             if (got == NULL || w != ww || h != wh)
                 diff = 999;
             else

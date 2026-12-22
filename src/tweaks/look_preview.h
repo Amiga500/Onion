@@ -44,6 +44,7 @@ static inline int look_previewCandidates(char out[3][LOOK_PATH_MAX], const char 
 #include "./look_parts.h"
 #include "./main_menu.h"
 #include "theme/look_gen.h"
+#include "utils/rotate180.h"
 
 // The Custom accent's pictures: those accent_color.sh made, when they are
 // of the colour in use; else (another look's colour, in the Look editor)
@@ -153,7 +154,9 @@ static SDL_Surface *look_makeScreen(SDL_PixelFormat *f, const LookEdit *e, const
     int style = e->value[LOOK_BACKGROUND];
     LookgenColour bars = e->value[LOOK_COLOUR];
     SDL_FillRect(full, NULL, SDL_MapRGB(full->format, 0, 0, 0));
-    look_put(full, look_load(theme_path, colour, style, "skin/background.png"), 0, 0);
+    // stored upside down, as every theme's (theme/background.h)
+    SDL_Surface *background = look_load(theme_path, colour, style, "skin/background.png");
+    look_put(full, background != NULL ? rotate180(background) : NULL, 0, 0);
     static const LookgenShape tops[4] = {LOOKGEN_NONE, LOOKGEN_LINE, LOOKGEN_FULL, LOOKGEN_ROUNDED};
     static const LookgenShape bottoms[3] = {LOOKGEN_FULL, LOOKGEN_ROUNDED, LOOKGEN_PILL};
     if (e->value[LOOK_TOP] == 0)

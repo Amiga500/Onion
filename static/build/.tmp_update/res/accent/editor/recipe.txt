@@ -61,21 +61,21 @@ recolour skin/miyoo-topbar.png theme:skin/miyoo-topbar.png
 recolour skin/num-bg.png theme:skin/num-bg.png
 recolour skin/progress-dot.png theme:skin/progress-dot.png
 recolour skin/thumb-default.png theme:skin/thumb-default.png
-tint tinted/skin/background.png editor:neutral/skin/background.png 0.07 255
-tint tinted/skin/bg-title.png editor:neutral/skin/bg-title.png 0.07 40
-tint tinted/skin/tips-bar-bg.png editor:neutral/skin/tips-bar-detached.png 0.12 60
-recolour_tint tinted/skin/ic-app-n.png editor:neutral/skin/ic-app-n.png 0.12 60
-recolour_tint tinted/skin/ic-app-f.png editor:neutral/skin/ic-app-f.png 0.12 130
-recolour_tint tinted/skin/ic-favorite-n.png editor:neutral/skin/ic-favorite-n.png 0.12 60
-recolour_tint tinted/skin/ic-favorite-f.png editor:neutral/skin/ic-favorite-f.png 0.12 130
-recolour_tint tinted/skin/ic-game-n.png editor:neutral/skin/ic-game-n.png 0.12 60
-recolour_tint tinted/skin/ic-game-f.png editor:neutral/skin/ic-game-f.png 0.12 130
-recolour_tint tinted/skin/ic-recent-n.png editor:neutral/skin/ic-recent-n.png 0.12 60
-recolour_tint tinted/skin/ic-recent-f.png editor:neutral/skin/ic-recent-f.png 0.12 130
-recolour_tint tinted/skin/ic-retroarch-n.png editor:neutral/skin/ic-retroarch-n.png 0.12 60
-recolour_tint tinted/skin/ic-retroarch-f.png editor:neutral/skin/ic-retroarch-f.png 0.12 130
-recolour_tint tinted/skin/ic-setting-n.png editor:neutral/skin/ic-setting-n.png 0.12 60
-recolour_tint tinted/skin/ic-setting-f.png editor:neutral/skin/ic-setting-f.png 0.12 130
+tint tinted/skin/background.png editor:neutral/skin/background.png 0.14 255
+tint tinted/skin/bg-title.png editor:neutral/skin/bg-title.png 0.14 40
+tint tinted/skin/tips-bar-bg.png editor:neutral/skin/tips-bar-detached.png 0.2 60
+recolour_tint tinted/skin/ic-app-n.png editor:neutral/skin/ic-app-n.png 0.2 60
+recolour_tint tinted/skin/ic-app-f.png editor:neutral/skin/ic-app-f.png 0.2 130
+recolour_tint tinted/skin/ic-favorite-n.png editor:neutral/skin/ic-favorite-n.png 0.2 60
+recolour_tint tinted/skin/ic-favorite-f.png editor:neutral/skin/ic-favorite-f.png 0.2 130
+recolour_tint tinted/skin/ic-game-n.png editor:neutral/skin/ic-game-n.png 0.2 60
+recolour_tint tinted/skin/ic-game-f.png editor:neutral/skin/ic-game-f.png 0.2 130
+recolour_tint tinted/skin/ic-recent-n.png editor:neutral/skin/ic-recent-n.png 0.2 60
+recolour_tint tinted/skin/ic-recent-f.png editor:neutral/skin/ic-recent-f.png 0.2 130
+recolour_tint tinted/skin/ic-retroarch-n.png editor:neutral/skin/ic-retroarch-n.png 0.2 60
+recolour_tint tinted/skin/ic-retroarch-f.png editor:neutral/skin/ic-retroarch-f.png 0.2 130
+recolour_tint tinted/skin/ic-setting-n.png editor:neutral/skin/ic-setting-n.png 0.2 60
+recolour_tint tinted/skin/ic-setting-f.png editor:neutral/skin/ic-setting-f.png 0.2 130
 copy tinted/skin/bg-pop-menu-1.png red:tinted/skin/bg-pop-menu-1.png
 copy tinted/skin/bg-pop-menu-2.png red:tinted/skin/bg-pop-menu-2.png
 copy tinted/skin/bg-pop-menu-3.png red:tinted/skin/bg-pop-menu-3.png
@@ -103,9 +103,9 @@ copy focus/skin/bg-pop-menu-3.png red:focus/skin/bg-pop-menu-3.png
 copy focus/skin/bg-pop-menu-4.png red:focus/skin/bg-pop-menu-4.png
 copy focus/skin/bg-pop-menu-5.png red:focus/skin/bg-pop-menu-5.png
 copy focus/skin/bg-pop-menu-6.png red:focus/skin/bg-pop-menu-6.png
-tint minimal/skin/background.png editor:neutral/skin/background.png 0.07 255
-tint minimal/skin/bg-title.png editor:neutral/skin/bg-title.png 0.07 40
-tint minimal/skin/tips-bar-bg.png editor:neutral/skin/tips-bar-detached.png 0.12 60
+lin minimal/skin/background.png editor:layers/minimal/skin/background.a.png editor:layers/minimal/skin/background.w.png
+copy minimal/skin/bg-title.png red:minimal/skin/bg-title.png
+copy minimal/skin/tips-bar-bg.png red:minimal/skin/tips-bar-bg.png
 recolour minimal/skin/ic-app-n.png red:minimal/skin/ic-app-n.png
 recolour minimal/skin/ic-app-f.png red:minimal/skin/ic-app-f.png
 recolour minimal/skin/ic-favorite-n.png red:minimal/skin/ic-favorite-n.png
@@ -166,21 +166,21 @@ copy gradient/skin/bg-pop-menu-3.png red:gradient/skin/bg-pop-menu-3.png
 copy gradient/skin/bg-pop-menu-4.png red:gradient/skin/bg-pop-menu-4.png
 copy gradient/skin/bg-pop-menu-5.png red:gradient/skin/bg-pop-menu-5.png
 copy gradient/skin/bg-pop-menu-6.png red:gradient/skin/bg-pop-menu-6.png
-gradient soft/skin/background.png
+lin soft/skin/background.png editor:layers/soft/skin/background.a.png editor:layers/soft/skin/background.w.png
 copy soft/skin/bg-title.png red:soft/skin/bg-title.png
 copy soft/skin/tips-bar-bg.png red:soft/skin/tips-bar-bg.png
-recolour soft/skin/ic-app-n.png red:soft/skin/ic-app-n.png
-recolour soft/skin/ic-app-f.png red:soft/skin/ic-app-f.png
-recolour soft/skin/ic-favorite-n.png red:soft/skin/ic-favorite-n.png
-recolour soft/skin/ic-favorite-f.png red:soft/skin/ic-favorite-f.png
-recolour soft/skin/ic-game-n.png red:soft/skin/ic-game-n.png
-recolour soft/skin/ic-game-f.png red:soft/skin/ic-game-f.png
-recolour soft/skin/ic-recent-n.png red:soft/skin/ic-recent-n.png
-recolour soft/skin/ic-recent-f.png red:soft/skin/ic-recent-f.png
-recolour soft/skin/ic-retroarch-n.png red:soft/skin/ic-retroarch-n.png
-recolour soft/skin/ic-retroarch-f.png red:soft/skin/ic-retroarch-f.png
-recolour soft/skin/ic-setting-n.png red:soft/skin/ic-setting-n.png
-recolour soft/skin/ic-setting-f.png red:soft/skin/ic-setting-f.png
+lin soft/skin/ic-app-n.png editor:layers/soft/skin/ic-app-n.a.png editor:layers/soft/skin/ic-app-n.w.png
+lin soft/skin/ic-app-f.png editor:layers/soft/skin/ic-app-f.a.png editor:layers/soft/skin/ic-app-f.w.png
+lin soft/skin/ic-favorite-n.png editor:layers/soft/skin/ic-favorite-n.a.png editor:layers/soft/skin/ic-favorite-n.w.png
+lin soft/skin/ic-favorite-f.png editor:layers/soft/skin/ic-favorite-f.a.png editor:layers/soft/skin/ic-favorite-f.w.png
+lin soft/skin/ic-game-n.png editor:layers/soft/skin/ic-game-n.a.png editor:layers/soft/skin/ic-game-n.w.png
+lin soft/skin/ic-game-f.png editor:layers/soft/skin/ic-game-f.a.png editor:layers/soft/skin/ic-game-f.w.png
+lin soft/skin/ic-recent-n.png editor:layers/soft/skin/ic-recent-n.a.png editor:layers/soft/skin/ic-recent-n.w.png
+lin soft/skin/ic-recent-f.png editor:layers/soft/skin/ic-recent-f.a.png editor:layers/soft/skin/ic-recent-f.w.png
+lin soft/skin/ic-retroarch-n.png editor:layers/soft/skin/ic-retroarch-n.a.png editor:layers/soft/skin/ic-retroarch-n.w.png
+lin soft/skin/ic-retroarch-f.png editor:layers/soft/skin/ic-retroarch-f.a.png editor:layers/soft/skin/ic-retroarch-f.w.png
+lin soft/skin/ic-setting-n.png editor:layers/soft/skin/ic-setting-n.a.png editor:layers/soft/skin/ic-setting-n.w.png
+lin soft/skin/ic-setting-f.png editor:layers/soft/skin/ic-setting-f.a.png editor:layers/soft/skin/ic-setting-f.w.png
 copy soft/skin/bg-pop-menu-1.png red:soft/skin/bg-pop-menu-1.png
 copy soft/skin/bg-pop-menu-2.png red:soft/skin/bg-pop-menu-2.png
 copy soft/skin/bg-pop-menu-3.png red:soft/skin/bg-pop-menu-3.png

@@ -186,7 +186,7 @@ for _card in ("app", "favorite", "game", "recent", "retroarch", "setting"):
     CARDS += ["skin/ic-%s-n.png" % _card, "skin/ic-%s-f.png" % _card]
 POP_MENUS = ["skin/bg-pop-menu-%d.png" % _n for _n in range(1, 7)]
 STYLE_FILES = ["skin/background.png", "skin/bg-title.png", "skin/tips-bar-bg.png"] + CARDS + POP_MENUS
-TINT_BG, TINT_SURFACE = 0.07, 0.12
+TINT_BG, TINT_SURFACE = 0.14, 0.20
 GREY_ICON = 150  # the icon's main colour on the cards not selected (focus)
 RED_LUMA = (30 * 0x9E + 59 * 0x2C + 11 * 0x45) / 100
 
@@ -297,13 +297,33 @@ def mix(c, k, base=(0, 0, 0)):
     return tuple(int(base[i] + (c[i] - base[i]) * k) for i in range(3))
 
 
+# A theme's background is stored upside down: MainUI and Onion's programs
+# turn it by 180 degrees when they load it (src/common/theme/background.h).
+# The two below are drawn as they are seen, then turned. (Focus' is drawn
+# as it is stored: turned, its light is 19 pixels lower, not visible.)
 def accent_gradient(acc):
-    """Gradient's and Soft's background: the accent fading into black."""
+    """Gradient's background: the accent at the top fading into black."""
     out = Image.new("RGBA", (640, 480))
     draw = ImageDraw.Draw(out)
     for y in range(480):
         draw.line((0, y, 640, y), fill=mix(acc, 0.42 * (1 - y / 479) + 0.04, (8, 8, 10)) + (255,))
-    return out
+    return out.transpose(Image.ROTATE_180)
+
+
+def accent_glow(acc):
+    """Soft's background: a glow of the accent behind the home cards."""
+    small = Image.new("RGB", (160, 120))
+    px = small.load()
+    for y in range(120):
+        for x in range(160):
+            d = min(1.0, (((x - 80) / 98) ** 2 + ((y - 46) / 80) ** 2) ** 0.5)
+            px[x, y] = mix(acc, 0.06 + 0.46 * (1 - d * d * (3 - 2 * d)), (8, 8, 10))
+    return small.resize((640, 480), Image.BICUBIC).convert("RGBA").transpose(Image.ROTATE_180)
+
+
+def accent_flat(acc):
+    """Minimal's background: one colour, a very dark accent."""
+    return Image.new("RGBA", (640, 480), mix(acc, 0.26, (8, 8, 10)) + (255,))
 
 
 def plain_bar(fill, pill, line=None):
@@ -355,20 +375,24 @@ def style_image(style, name, base, rel):
         return flat_card(rel, target, (14, 14, 14, 255), glyph=mix(acc, .75))
     if style in ("gradient", "soft"):
         if rel == "skin/background.png":
-            return accent_gradient(acc)
+            return accent_gradient(acc) if style == "gradient" else accent_glow(acc)
         if rel == "skin/bg-title.png":
             return plain_bar((0, 0, 0, 0), False)
         if rel == "skin/tips-bar-bg.png":
             return plain_bar((0, 0, 0, 90) if style == "gradient" else (255, 255, 255, 16), True)
-        if style == "soft":
-            return coloured(minimal(src, rel), target)
+        if style == "soft": # cards of tinted glass
+            if selected:
+                return flat_card(rel, target, acc + (150,), shadow=True)
+            return flat_card(rel, target, acc + (56,), glyph=mix((255, 255, 255), 0.38, acc))
         if selected:
             return flat_card(rel, target, (255, 255, 255, 46), shadow=True)
         return flat_card(rel, target, (255, 255, 255, 16), glyph=(225, 228, 235))
     if style == "minimal":
         if card:
             return coloured(minimal(src, rel), target)
-        style = "tinted"
+        if rel == "skin/background.png":
+            return accent_flat(acc)
+        return plain_bar((0, 0, 0, 0), False) if rel == "skin/bg-title.png" else plain_bar((0, 0, 0, 60), True)
     if style == "tinted":
         if rel == "skin/background.png":
             return tint(src, acc, TINT_BG, 255)
@@ -413,8 +437,11 @@ def palette():
 
 def main():
     images = [p for p in theme_images() if has_accent(Image.open(os.path.join(THEME, p)).convert("RGBA"))]
-    if os.path.isdir(OUT):
-        shutil.rmtree(OUT)
+    # all made again but the other themes' pictures (themes.txt), not made here
+    for name in os.listdir(OUT) if os.path.isdir(OUT) else []:
+        path = os.path.join(OUT, name)
+        if name not in ("themes", "themes.txt"):
+            shutil.rmtree(path) if os.path.isdir(path) else os.remove(path)
     for name, base in COLOURS.items():
         target = hsv(base)
         for rel in images:
@@ -472,7 +499,7 @@ def main():
 # what is written here to res/accent/editor/: recipe.txt, one picture a
 # line, made with the steps the pictures above are made with, and the
 # pictures those steps start from that the console lacks (the neutral ones,
-# and two layers for Dark's cards). A line: "op out src [args]", out under
+# and two layers for the ones drawn with the accent). A line: "op out src [args]", out under
 # the colour's folder, src as "theme:" (Silky RedOnion), "red:" (red's
 # pictures in res/accent/red) or "editor:" (this folder).
 #   recolour:        coloured(src)
@@ -480,11 +507,17 @@ def main():
 #   tint P L:        tint(src, accent, P, L)
 #   recolour_focus:  focus(coloured(src)), a selected card
 #   gradient:        accent_gradient(accent), no src
-#   lin A W:         A + (W - A) * accent / 255: Dark's cards, drawn with
-#                    the accent (outline, icon), made here in black (A) and
-#                    white (W); 1 off at most against the drawn one
+#   lin A W:         A + (W - A) * accent / 255: Dark's and Soft's cards,
+#                    Minimal's and Soft's backgrounds, drawn with the accent,
+#                    made here in black (A) and white (W); 1 off at most
+#                    against the drawn one (2 on Soft's glow)
 #   copy:            the same in every colour (red's)
 EDITOR = os.path.join(OUT, "editor")
+
+
+# drawn with the accent in it: made from two layers
+LAYERED = ([("dark", c) for c in CARDS] + [("soft", c) for c in CARDS] +
+           [("soft", "skin/background.png"), ("minimal", "skin/background.png")])
 
 
 def editor_line(style, rel):
@@ -492,21 +525,15 @@ def editor_line(style, rel):
     red = "red:%s/%s" % (style, rel)
     if rel in POP_MENUS:
         return "copy", red
-    if style == "dark":
-        if not card:
-            return "copy", red
-        layer = "editor:layers/dark/" + rel[:-len(".png")]
+    if (style, rel) in LAYERED:
+        layer = "editor:layers/%s/%s" % (style, rel[:-len(".png")])
         return "lin", layer + ".a.png", layer + ".w.png"
-    if style in ("gradient", "soft"):
-        if rel == "skin/background.png":
-            return ("gradient",)
-        if card and style == "soft":
-            return "recolour", red
+    if style in ("dark", "soft"):
         return "copy", red
+    if style == "gradient":
+        return ("gradient",) if rel == "skin/background.png" else ("copy", red)
     if style == "minimal":
-        if card:
-            return "recolour", red
-        style = "tinted"
+        return "recolour" if card else "copy", red
     if style == "tinted":
         src = "editor:neutral/" + ("skin/tips-bar-detached.png" if rel == "skin/tips-bar-bg.png" else rel)
         if rel == "skin/background.png":
@@ -539,10 +566,10 @@ def write_editor(images):
         os.makedirs(os.path.dirname(dst), exist_ok=True)
         if rel.startswith("neutral/"):
             shutil.copyfile(os.path.join(NEUTRAL, rel[len("neutral/"):]), dst)
-        else:  # layers/dark/<rel>.a.png or .w.png
-            card = rel[len("layers/dark/"):-len(".a.png")] + ".png"
+        else:  # layers/<style>/<rel>.a.png or .w.png
+            style, picture = rel[len("layers/"):-len(".a.png")].split("/", 1)
             base = "000000" if rel.endswith(".a.png") else "FFFFFF"
-            style_image("dark", "editor", base, card).save(dst, optimize=True)
+            style_image(style, "editor", base, picture + ".png").save(dst, optimize=True)
     with open(os.path.join(EDITOR, "recipe.txt"), "w") as f:
         f.write("\n".join(lines) + "\n")
     print("editor: %d pictures, %d sources" % (len(lines) - 1, len(needed)))

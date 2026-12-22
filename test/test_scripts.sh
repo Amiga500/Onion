@@ -9934,8 +9934,8 @@ fi
 end
 
 # A fourth style, Minimal (Amiga500): the home cards taken away, the icons
-# alone on the tinted background, a faint rounded halo behind the selected
-# one; background and bars as Tinted. For every colour, from Tweaks
+# alone on one flat very dark accent (4.6.2; Tinted's background before), a
+# faint rounded halo behind the selected one. For every colour, from Tweaks
 begin theme_style_minimal
 RES="$ROOT/static/build/.tmp_update/res/accent"
 check "listed for accent_color.sh" test -f "$RES/files-minimal.txt"
@@ -9963,12 +9963,13 @@ for line in open(res + "/palette.txt"):
     m = sum(icon[:3]) / 3
     if sum((u - m) * (v - sum(acc) / 3) for u, v in zip(icon[:3], acc)) <= 0:
         sys.exit("%s: icon not in the colour %s" % (name, icon))
-    # background and bars: the tinted ones
-    for rel in ("background.png", "bg-title.png", "tips-bar-bg.png"):
-        a = open("%s/%s/minimal/skin/%s" % (res, name, rel), "rb").read()
-        b = open("%s/%s/tinted/skin/%s" % (res, name, rel), "rb").read()
-        if a != b:
-            sys.exit("%s: %s not the tinted one" % (name, rel))
+    # the background one flat colour, dark for the white text
+    colours = Image.open(d + "background.png").convert("RGB").getcolors()
+    if colours is None or len(colours) != 1 or max(colours[0][1]) > 75:
+        sys.exit("%s: background not one dark colour" % name)
+    # the bar can be seen: the Look editor takes its colour from the middle
+    if Image.open(d + "tips-bar-bg.png").convert("RGBA").getpixel((320, 30))[3] == 0:
+        sys.exit("%s: no bottom bar" % name)
 ' "$RES"
 else
     skip "theme_style_minimal: no python3 with PIL"
@@ -9979,8 +9980,9 @@ end
 
 # Three more styles (Amiga500, 4.6.0-b3, picked from ten previews): Dark
 # (black, dark cards, the selected one outlined in the accent), Gradient
-# (the accent fading into black, faint white cards) and Soft (Minimal's
-# icons on Gradient's background). Made by tools/accent/gen_accent.py.
+# (the accent fading into black, faint white cards) and Soft (cards of
+# tinted glass on a glow of the accent; until 4.6.2 Minimal's icons on
+# Gradient's background). Made by tools/accent/gen_accent.py.
 begin theme_styles_dark_gradient_soft
 RES="$ROOT/static/build/.tmp_update/res/accent"
 AC="$ROOT/static/build/.tmp_update/script/accent_color.sh"
@@ -10002,7 +10004,7 @@ check "the generator makes them" grep -q 'STYLES = ("tinted", "focus", "minimal"
 # the note fits its buffer (STR_MAX, 256): a longer one was cut
 check "the Theme style note fits in 255 bytes" sh -c "sed -n '/\.label = \"Theme style\"/,/RedOnion only.\");/p' '$ROOT/src/tweaks/menus.h' | sed -n '/^ *\"/p' | sed 's/^ *\"//; s/\");\$//; s/\"\$//; s/\\\\n\$/ /' | tr -d '\n' | awk '{ exit !(length(\$0) <= 255) }'"
 if command -v python3 > /dev/null 2>&1 && python3 -c 'import PIL' 2> /dev/null; then
-    check "Dark black, Gradient and Soft lit by the accent at the top" python3 -I -c '
+    check "Dark black, Gradient lit by the accent at the top, Soft in the middle" python3 -I -c '
 import sys
 from PIL import Image
 res = sys.argv[1]
@@ -10014,17 +10016,33 @@ for line in open(res + "/palette.txt"):
     if Image.open("%s/%s/dark/skin/background.png" % (res, name)).convert("RGB").getpixel((320, 240)) != (0, 0, 0):
         sys.exit("%s: dark background not black" % name)
     for st in ("gradient", "soft"):
-        bg = Image.open("%s/%s/%s/skin/background.png" % (res, name, st)).convert("RGB")
-        top, bottom = bg.getpixel((320, 0)), bg.getpixel((320, 479))
+        # stored upside down: turned as MainUI does when it loads it
+        bg = Image.open("%s/%s/%s/skin/background.png" % (res, name, st)).convert("RGB").transpose(Image.ROTATE_180)
+        top, bottom = bg.getpixel((320, 0 if st == "gradient" else 184)), bg.getpixel((320, 479))
         if sum(top) <= sum(bottom) + 30:
-            sys.exit("%s %s: not lighter at the top" % (name, st))
+            sys.exit("%s %s: not lighter there" % (name, st))
         m = sum(top) / 3
         if sum((u - m) * (v - sum(acc) / 3) for u, v in zip(top, acc)) <= 0:
             sys.exit("%s %s: top not in the colour %s" % (name, st, top))
-    # Soft: Minimal'"'"'s cards
-    for card in ("ic-app-n.png", "ic-app-f.png"):
-        if open("%s/%s/soft/skin/%s" % (res, name, card), "rb").read() != open("%s/%s/minimal/skin/%s" % (res, name, card), "rb").read():
-            sys.exit("%s soft: %s not Minimal'"'"'s" % (name, card))
+' "$RES"
+    # Until 4.6.2 Soft had Gradient's background and Minimal's cards, and
+    # Minimal had Tinted's background and bars: another name, the same look
+    check "no two styles with the same background or the same cards" python3 -I -c '
+import sys
+from PIL import Image
+res = sys.argv[1]
+styles = ("tinted", "focus", "minimal", "dark", "gradient", "soft")
+for line in open(res + "/palette.txt"):
+    if not line.strip() or line.startswith("#"):
+        continue
+    name = line.split()[0]
+    for rel in ("background", "ic-game-n", "ic-game-f"):
+        seen = {}
+        for st in styles:
+            px = Image.open("%s/%s/%s/skin/%s.png" % (res, name, st, rel)).convert("RGBA").tobytes()
+            if px in seen:
+                sys.exit("%s: %s the same in %s and %s" % (name, rel, seen[px], st))
+            seen[px] = st
 ' "$RES"
 else
     skip "theme_styles_dark_gradient_soft: no python3 with PIL"
