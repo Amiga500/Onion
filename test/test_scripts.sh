@@ -10277,6 +10277,8 @@ dd() { # writing: a file with "Z" (whole) or "z" (cut short); reading: the signa
     esac
 }
 mkswap() { printf SIG >> "$1"; }
+CS_FREE=500000
+df() { printf 'Filesystem 1K-blocks Used Available Use%% Mounted on\n/dev/mmcblk0p1 1000000 1 %s 1%% /mnt/SDCARD\n' "$CS_FREE"; }
 stat() { grep -q Z "$3" 2> /dev/null && echo 134217728 || echo 4096; }
 printf z > "$TMP/cachefile" # cut short at its first creation
 create_swap
@@ -10292,8 +10294,17 @@ CS_FULL=1
 create_swap
 wait
 check "dd failing (card full): no partial file kept" test ! -e "$TMP/cachefile" -a ! -e "$TMP/cachefile.tmp"
-unset CS_FULL cs_made cs_out cs_in
-unset -f create_swap log swapon dd mkswap stat
+unset CS_FULL
+cs_made=0 CS_FREE=100000
+create_swap
+wait
+check "less than 128 MB free: nothing written, at any boot" test "$cs_made" = 0
+CS_FREE="?"
+create_swap
+wait
+check "free space not known: tried as before" test "$cs_made" = 1
+unset cs_made cs_out cs_in CS_FREE
+unset -f create_swap log swapon dd mkswap stat df
 end
 
 # ---- runtime.sh: check_hide_recents (the list moved between its two files) ----

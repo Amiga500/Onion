@@ -2018,6 +2018,18 @@ create_swap() {
         [ "$(dd if="$swapfile" bs=1 skip=4086 count=10 2> /dev/null)" != "SWAPSPACE2" ]; then
         log "Creating swap file"
         rm -f "$swapfile" "$swapfile.tmp"
+        # No room for it (128 MB and a little more): not written until the
+        # card is full, and deleted, at every boot.
+        _swap_free=$(df -k /mnt/SDCARD 2> /dev/null | awk 'NR == 2 { print $4 }')
+        case "$_swap_free" in
+            '' | *[!0-9]*) ;; # not known: tried
+            *)
+                if [ "$_swap_free" -lt 140000 ]; then
+                    log "No room for the swap file: $_swap_free KB free"
+                    return
+                fi
+                ;;
+        esac
         if dd if=/dev/zero of="$swapfile.tmp" bs=1M count=128 &&
             mkswap "$swapfile.tmp"; then
             mv -f "$swapfile.tmp" "$swapfile"
