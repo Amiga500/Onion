@@ -87,6 +87,7 @@ ACCENT_CUSTOM_DIR=${ACCENT_CUSTOM_DIR:-$sysdir/config/accent-custom}
 ACCENTGEN=${ACCENTGEN:-$sysdir/bin/accentgen}
 
 LIST=$OVERRIDES/.accent_files
+CUSTOM_FAILED=${CUSTOM_FAILED:-/tmp/accent_custom_failed}
 FILES=$ACCENT_RES/files.txt
 
 # The theme folder: the argument, or system.json's "theme" value.
@@ -180,7 +181,13 @@ if [ "$colour" = custom ]; then
     if [ "$theme_name" = "$ACCENT_THEME" ]; then
         _made=
         [ -f "$cdir/.made" ] && read -r _made < "$cdir/.made"
-        if [ "$_made" != "$custom_hex $files_id" ]; then
+        # Failed since the console was turned on (a full card: some 6 MB of
+        # pictures): not made again, for seconds, each time a game is left.
+        # Tweaks removes the note when a colour is chosen.
+        _failed=
+        [ -f "$CUSTOM_FAILED" ] && read -r _failed < "$CUSTOM_FAILED"
+        if [ "$_made" != "$custom_hex $files_id" ] && [ "$_failed" != "$custom_hex $files_id" ]; then
+            printf '%s\n' "$custom_hex $files_id" > "$CUSTOM_FAILED"
             rm -rf "$cdir.new"
             if "$ACCENTGEN" "$custom_hex" "$ACCENT_RES/editor/recipe.txt" "$theme_path" \
                 "$ACCENT_RES/red" "$ACCENT_RES/editor" "$cdir.new" > /dev/null 2>&1; then
@@ -197,7 +204,11 @@ if [ "$colour" = custom ]; then
         # another when accentgen failed
         _made=
         [ -f "$cdir/.made" ] && read -r _made < "$cdir/.made"
-        [ "$_made" = "$custom_hex $files_id" ] || cdir=$ACCENT_RES/none
+        if [ "$_made" = "$custom_hex $files_id" ]; then
+            rm -f "$CUSTOM_FAILED"
+        else
+            cdir=$ACCENT_RES/none
+        fi
     fi
 fi
 

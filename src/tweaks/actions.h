@@ -358,6 +358,7 @@ void accent_applyPending(bool leaving)
     if (!leaving && menu_stack[menu_level] == accent_pending_page)
         return; // still choosing
     accent_pending = false;
+    remove("/tmp/accent_custom_failed"); // chosen now: tried again
     accent_customNotice();
     system("sh /mnt/SDCARD/.tmp_update/script/accent_color.sh");
     if (leaving)

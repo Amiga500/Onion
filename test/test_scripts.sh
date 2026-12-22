@@ -32,6 +32,7 @@ begin() {
     current_failed=0
     tests=$((tests + 1))
     TMP=$(mktemp -d)
+    export CUSTOM_FAILED="$TMP/custom_failed" # accent_color.sh's, in /tmp
     # TESTS_TRACE=1 (CI's BusyBox run): the block's name before it runs, so a
     # block that hangs is named in the log when the step's time runs out.
     [ "${TESTS_TRACE:-0}" = 1 ] && echo "  [RUN ] $current" >&2
@@ -4223,8 +4224,14 @@ ac
 check "accentgen failing: red, the old colour's pictures not used" test ! -e "$TMP/ov/skin/bg-list-s.png"
 check "red for the RetroArch title" test "$(title)" = 0xFFc43b59
 check "the half-made folder removed" test ! -e "$CD.new"
-rm -f "$TMP/gen_fail"
+# every game left ran it again, for seconds, with the card full
+n=$(calls)
 ac
+check "failed: not tried again at every return to the menu" test "$(sed -n "$((n + 1)),\$p" "$TMP/gen_calls" | grep -vc -- --palette)" = 0
+rm -f "$TMP/gen_fail" "$CUSTOM_FAILED"
+check "Tweaks forgets the failure when a colour is chosen" sh -c "sed -n '/^void accent_applyPending/,/^}/p' '$ROOT/src/tweaks/actions.h' | grep -q 'remove(\"/tmp/accent_custom_failed\")'"
+ac
+check "it worked: the note removed" test ! -e "$CUSTOM_FAILED"
 check "the next time it works: made" test "$(cat "$CD/.made")" = "ABCDEF $set_id"
 check "and copied" test -e "$TMP/ov/skin/bg-list-s.png"
 # cut short after the old folder was removed, before the new one took its
@@ -14975,7 +14982,7 @@ check "system.json read through wifiWatch_read (mtime and size)" grep -q 'wifiWa
 # first (when it is shown: test_accent_custom.c)
 begin custom_accent_notice_before_making
 AC="$ROOT/src/tweaks/actions.h"
-check "the notice before accent_color.sh" sh -c "grep -A2 '^    accent_pending = false;\$' '$AC' | grep -A1 '^    accent_customNotice();\$' | grep -q 'system(\"sh /mnt/SDCARD/.tmp_update/script/accent_color.sh\");'"
+check "the notice before accent_color.sh" sh -c "grep -A3 '^    accent_pending = false;\$' '$AC' | grep -A1 '^    accent_customNotice();\$' | grep -q 'system(\"sh /mnt/SDCARD/.tmp_update/script/accent_color.sh\");'"
 check "drawn and shown on the screen" sh -c "grep -A14 '^static void accent_customNotice(void)' '$AC' | grep -q 'theme_renderDialogBusy(screen, \"Custom color\", ACCENT_CUSTOM_BUSY);' && grep -A16 '^static void accent_customNotice(void)' '$AC' | grep -q 'SDL_Flip(video);'"
 check "the words" grep -q '#define ACCENT_CUSTOM_BUSY "Making the color..."' "$AC"
 check "Custom from the list: its first colour saved (red was applied, the notice shown for nothing)" sh -c "grep -A20 '^void action_setAccentColor' '$AC' | grep -A6 'if (ACCENT_ORDER\[pos\] == ACCENT_CUSTOM_INDEX) {' | grep -q 'config_setString(\"display/accentCustom\", buf);'"
