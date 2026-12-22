@@ -138,11 +138,19 @@ void action_toggleHeader(AppState *state)
     state->changed = true;
 }
 
+// The key's state in its own event, RELEASED in another key's: the direct
+// input has no repeats, so a held key stays PRESSED and acted again with
+// every press or release of another key.
+static KeyState _gs_key(SDLKey key)
+{
+    return _gs_keystate.changed_key == key ? _gs_keystate.keystate[key] : RELEASED;
+}
+
 void handleUpdateKeystateMain(AppState *state)
 {
     KeyState *keystate = _gs_keystate.keystate;
 
-    if (keystate[SW_BTN_RIGHT] >= PRESSED) {
+    if (_gs_key(SW_BTN_RIGHT) >= PRESSED) {
         if (state->current_game < game_list_len - 1) {
             state->current_game++;
             state->current_game_changed = true;
@@ -150,7 +158,7 @@ void handleUpdateKeystateMain(AppState *state)
         }
     }
 
-    if (keystate[SW_BTN_LEFT] >= PRESSED) {
+    if (_gs_key(SW_BTN_LEFT) >= PRESSED) {
         if (state->current_game > 0) {
             state->current_game--;
             state->current_game_changed = true;
@@ -158,7 +166,7 @@ void handleUpdateKeystateMain(AppState *state)
         }
     }
 
-    if (keystate[SW_BTN_A] == PRESSED) {
+    if (_gs_key(SW_BTN_A) == PRESSED) {
         _gs_keystate.btn_a_pressed = true;
     }
     else if (keystate[SW_BTN_A] == RELEASED && _gs_keystate.btn_a_pressed) {
@@ -167,7 +175,7 @@ void handleUpdateKeystateMain(AppState *state)
         return;
     }
 
-    if (keystate[SW_BTN_B] == PRESSED) {
+    if (_gs_key(SW_BTN_B) == PRESSED) {
         state->exit_to_menu = true;
         state->quit = true;
         return;
@@ -176,7 +184,7 @@ void handleUpdateKeystateMain(AppState *state)
     if (keystate[_gs_keystate.changed_key] == PRESSED && _gs_keystate.changed_key != SW_BTN_UP && _gs_keystate.changed_key != SW_BTN_DOWN)
         state->brightness_changed = false;
 
-    if (_gs_keystate.keystate[SW_BTN_UP] >= PRESSED) {
+    if (_gs_key(SW_BTN_UP) >= PRESSED) {
         // Change brightness
         if (settings.brightness < 10) {
             settings_setBrightness(settings.brightness + 1, true, true);
@@ -186,7 +194,7 @@ void handleUpdateKeystateMain(AppState *state)
         state->changed = true;
     }
 
-    if (_gs_keystate.keystate[SW_BTN_DOWN] >= PRESSED) {
+    if (_gs_key(SW_BTN_DOWN) >= PRESSED) {
         // Change brightness
         if (settings.brightness > 0) {
             settings_setBrightness(settings.brightness - 1, true, true);
@@ -214,7 +222,7 @@ void handleUpdateKeystateMain(AppState *state)
         }
     }
 
-    if (keystate[SW_BTN_X] == PRESSED) {
+    if (_gs_key(SW_BTN_X) == PRESSED) {
         if (game_list_len != 0) {
             action_confirmRemove(state);
         }
@@ -233,13 +241,13 @@ void handleUpdateKeystatePopMenu(AppState *state)
         return;
     }
 
-    if (keystate[SW_BTN_B] == PRESSED) {
+    if (_gs_key(SW_BTN_B) == PRESSED) {
         state->pop_menu_open = false;
         state->changed = true;
         return;
     }
 
-    if (keystate[SW_BTN_A] == PRESSED) {
+    if (_gs_key(SW_BTN_A) == PRESSED) {
         _gs_keystate.btn_a_pressed = true;
     }
     else if (keystate[SW_BTN_A] == RELEASED && _gs_keystate.btn_a_pressed) {
@@ -260,11 +268,11 @@ void handleUpdateKeystatePopMenu(AppState *state)
         }
     }
 
-    if (keystate[SW_BTN_DOWN] >= PRESSED) {
+    if (_gs_key(SW_BTN_DOWN) >= PRESSED) {
         if (list_keyDown(&state->pop_menu_list, keystate[SW_BTN_DOWN] == REPEATING))
             state->changed = true;
     }
-    else if (keystate[SW_BTN_UP] >= PRESSED) {
+    else if (_gs_key(SW_BTN_UP) >= PRESSED) {
         if (list_keyUp(&state->pop_menu_list, keystate[SW_BTN_UP] == REPEATING))
             state->changed = true;
     }
@@ -274,21 +282,21 @@ void handleUpdateKeystatePopMenu(AppState *state)
     if (item != NULL && item->action_id == POP_MENU_ACTION_LOAD) {
         popMenu_finishScan(true);
 
-        if (keystate[SW_BTN_LEFT] >= PRESSED) {
+        if (_gs_key(SW_BTN_LEFT) >= PRESSED) {
             if (g_save_state_info.selected_slot > 0) {
                 g_save_state_info.selected_slot--;
                 setLoadPreview();
                 state->changed = true;
             }
         }
-        else if (keystate[SW_BTN_RIGHT] >= PRESSED) {
+        else if (_gs_key(SW_BTN_RIGHT) >= PRESSED) {
             if (g_save_state_info.selected_slot < g_save_state_info.slot_count - 1) {
                 g_save_state_info.selected_slot++;
                 setLoadPreview();
                 state->changed = true;
             }
         }
-        else if (keystate[SW_BTN_X] == PRESSED) {
+        else if (_gs_key(SW_BTN_X) == PRESSED) {
             popMenu_deleteSaveState();
             keystate[SW_BTN_X] = RELEASED;
         }
@@ -344,7 +352,7 @@ void handleKeystate(AppState *state)
             }
         }
 
-        if (keystate[SW_BTN_START] == PRESSED) {
+        if (_gs_key(SW_BTN_START) == PRESSED) {
             state->pop_menu_open = !state->pop_menu_open;
             state->changed = true;
         }

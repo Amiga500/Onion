@@ -206,6 +206,12 @@ bool _updateKeystate(KeyState keystate[320], bool *quit_flag, bool enabled, SDLK
         return false;
     }
 
+    // As updateKeystate() (keystate.h): one press or release a call, the
+    // rest left for the next, unless this call comes after a wait.
+    Uint32 now = SDL_GetTicks();
+    bool stale = keystate_last_call != 0 && now - keystate_last_call > KEYSTATE_STALE_MS;
+    keystate_last_call = now;
+
     while (poll(_fds, 1, 0) > 0) {
         if (read(_input_fd, &ev, sizeof(ev)) != sizeof(ev)) {
             fprintf(stderr, "Failed to read input event\n");
@@ -235,6 +241,9 @@ bool _updateKeystate(KeyState keystate[320], bool *quit_flag, bool enabled, SDLK
                 retval = true;
                 break;
             }
+            // Not on key repeats (value 2): they set no retval
+            if (retval && !stale)
+                break;
         }
         else if (ev.type == EV_SYN && ev.code == SYN_DROPPED) {
             // Handle SYN_DROPPED if necessary
