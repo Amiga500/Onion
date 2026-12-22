@@ -8390,6 +8390,7 @@ export PROBE="640x480 virtual 640x960 bpp 32 line_length 2560 pages 2"; launch_k
 check "already two 640x480 pages: left alone" test ! -s "$TMP/fbmode"
 rm -f $TMP/new_res_available
 unset -f launch_kids_mode fb_probe_fields log start_audioserver notify_resolution_change
+cd "$ROOT" # launch_kids_mode goes to $sysdir, removed by end
 end
 
 begin kids_mode_loop_hands_games_to_runtime
@@ -12024,11 +12025,12 @@ begin scraper_native_b_stops_the_scraper_at_once
 # its next line and died of SIGPIPE, skipping the trap.
 SCRAPER_MENU="$ROOT/static/build/.tmp_update/script/scraper/menu.sh"
 mkdir -p "$TMP/bin"
-# the progress screen: reads the tip and the game, then B
-printf '#!/bin/sh\nread -r _l; read -r _l; exit 2\n' > "$TMP/bin/progressUI"
+# the progress screen: reads up to the game, then B (not two lines: one of the
+# shell's own, before the trap was set, and the scraper was stopped too soon)
+printf '#!/bin/sh\nwhile read -r _l; do case $_l in "@@item "*) exit 2 ;; esac; done\nexit 2\n' > "$TMP/bin/progressUI"
 {
     echo '#!/bin/sh'
-    echo "trap 'echo flushed > \"$TMP/flushed\"; exit 1' TERM"
+    echo "trap 'echo flushed > \"$TMP/flushed\"; exit 1' TERM PIPE" # both, as the scraper's
     echo 'echo "@@item 1 Game"'
     echo 'while :; do sleep 1; done'
 } > "$TMP/scraper"
@@ -12063,10 +12065,10 @@ end
 begin scraper_b_stops_a_stuck_download
 SCRAPER_MENU="$ROOT/static/build/.tmp_update/script/scraper/menu.sh"
 mkdir -p "$TMP/bin"
-printf '#!/bin/sh\nread -r _l; read -r _l; exit 2\n' > "$TMP/bin/progressUI"
+printf '#!/bin/sh\nwhile read -r _l; do case $_l in "@@item "*) exit 2 ;; esac; done\nexit 2\n' > "$TMP/bin/progressUI"
 {
     echo '#!/bin/sh'
-    echo "trap 'echo flushed > \"$TMP/flushed\"; exit 1' TERM"
+    echo "trap 'echo flushed > \"$TMP/flushed\"; exit 1' TERM PIPE" # both, as the scraper's
     echo 'echo "@@item 1 Game"'
     # a download that never ends, in a $(...) as the scraper's curl
     echo 'api_result=$(sleep 60)'
@@ -12101,10 +12103,10 @@ begin scraper_b_stops_a_batch_stuck_download
 SCRAPER_MENU="$ROOT/static/build/.tmp_update/script/scraper/menu.sh"
 mkdir -p "$TMP/bin"
 rm -f "$TMP/flushed" "$TMP/second"
-printf '#!/bin/sh\nread -r _l; read -r _l; exit 2\n' > "$TMP/bin/progressUI"
+printf '#!/bin/sh\nwhile read -r _l; do case $_l in "@@item "*) exit 2 ;; esac; done\nexit 2\n' > "$TMP/bin/progressUI"
 {
     echo '#!/bin/sh'
-    echo "trap 'echo flushed > \"$TMP/flushed\"; exit 1' TERM"
+    echo "trap 'echo flushed > \"$TMP/flushed\"; exit 1' TERM PIPE" # both, as the scraper's
     echo 'echo "@@item 1 Game"'
     echo 'api_result=$(sleep 60)'
 } > "$TMP/scraper"
