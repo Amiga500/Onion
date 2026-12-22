@@ -75,9 +75,10 @@ TEST(settings_go_the_rest_stays)
         "config/active_theme", "config/active_icon_pack", "config/theme-applied-0123456789ab",
         "config/.systemSkin", "config/system_cores/FC", "config/audiotune.ini",
         "config/easterLevel", "config/easterMusicOff", "config/easterLook",
-        "config/.batterySaver-0123456789ab", "config/batterySaver/wifi-0123456789ab", NULL};
+        "config/.batterySaver-0123456789ab", "config/batterySaver/wifi-0123456789ab",
+        "config/display/cal-0123456789ab.cfg", NULL};
     static const char *const gone[] = {
-        "config/.logging", "config/smb.conf", "config/display", "config/battery/levels",
+        "config/.logging", "config/smb.conf", "config/display/accentColor", "config/display/blueLightTime", "config/battery/levels",
         "config/.gameInfoAutoScroll", "config/game-menu.json", "config/console-view.json",
         "config/.appsort", "config/gameSwitcher/showTime", "config/active_theme.old",
         "config/systemX", "config/theme-applied", NULL};
@@ -103,6 +104,15 @@ TEST(settings_go_the_rest_stays)
     }
     ASSERT_TRUE(there("config/battery") == false);
     ASSERT_TRUE(there("config/gameSwitcher") == false);
+
+    /* No calibration: the folder goes as the others, a file there too. */
+    put("config/display/cal-0123456789ab.cfg", "x\n");
+    snprintf(dir, sizeof(dir), "%s/config/display/cal-0123456789ab.cfg", tmp_root);
+    ASSERT_EQ(unlink(dir), 0);
+    put("config/display/accentColor", "1\n");
+    snprintf(dir, sizeof(dir), "%s/config", tmp_root);
+    ASSERT_TRUE(reset_clearConfigDir(dir));
+    ASSERT_FALSE(there("config/display"));
 }
 
 TEST(no_folder)

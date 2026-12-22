@@ -13,6 +13,7 @@
 #include <stdbool.h>
 #include <stdio.h>
 #include <string.h>
+#include <unistd.h>
 
 #include "utils/file.h"
 
@@ -68,6 +69,28 @@ static bool reset_keepsConfigEntry(const char *name)
     return false;
 }
 
+// config/display: the display's settings go, not DisplayCal's calibration
+// of each console (cal-<serial>.cfg): made by hand, its own app's.
+static void reset_clearDisplayDir(const char *dir)
+{
+    DIR *dp = opendir(dir);
+    if (dp == NULL) {
+        file_remove_recursive(dir); // not a folder
+        return;
+    }
+    struct dirent *ep;
+    while ((ep = readdir(dp)) != NULL) {
+        if (strcmp(ep->d_name, ".") == 0 || strcmp(ep->d_name, "..") == 0 ||
+            strncmp(ep->d_name, "cal-", 4) == 0)
+            continue;
+        char path[PATH_MAX];
+        if (snprintf(path, sizeof(path), "%s/%s", dir, ep->d_name) < (int)sizeof(path))
+            file_remove_recursive(path);
+    }
+    closedir(dp);
+    rmdir(dir); // empty: gone too
+}
+
 // Removes every entry of dir that the reset doesn't keep. False when dir
 // can't be read.
 static bool reset_clearConfigDir(const char *dir)
@@ -82,7 +105,10 @@ static bool reset_clearConfigDir(const char *dir)
         char path[PATH_MAX];
         if (snprintf(path, sizeof(path), "%s/%s", dir, ep->d_name) >= (int)sizeof(path))
             continue;
-        file_remove_recursive(path);
+        if (strcmp(ep->d_name, "display") == 0)
+            reset_clearDisplayDir(path);
+        else
+            file_remove_recursive(path);
     }
     closedir(dp);
     return true;
