@@ -398,7 +398,13 @@ resized=""
 for f in "$theme_path"/skin/bg-list-s_*.png "$theme_path"/skin/*.png.bak; do
     [ -f "$f" ] || continue
     f=${f%.bak}
-    resized="$resized${f##*/}:$(png_size "$f" | tr ' ' x) "
+    # one od each, no other process: this runs at every return to the menu
+    set -- $(od -An -tu1 -j16 -N8 "$f" 2> /dev/null)
+    if [ "$#" -eq 8 ]; then
+        resized="$resized${f##*/}:$(($1 * 16777216 + $2 * 65536 + $3 * 256 + $4))x$(($5 * 16777216 + $6 * 65536 + $7 * 256 + $8)) "
+    else
+        resized="$resized${f##*/}: "
+    fi
 done
 
 _state_colour=$colour
