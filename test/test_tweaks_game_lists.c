@@ -1101,10 +1101,10 @@ static bool home_screen_greyed(const char *label)
 
 static const char *const console_view_checked_labels[] = {
     "Expert tab view", "Remember last console", "Game count",
-    "Console page menu", "Wrap around", "Grid navigation", "Console pictures",
+    "Refresh entries", "Wrap around", "Grid navigation", "Console pictures",
     "List: row icons", "Vertical position", "Carousel look...", "Carousel movement..."};
 static const char *const home_screen_checked_labels[] = {
-    "Games tab view", "Console page...", "Manage consoles...", "Manage apps...",
+    "Games tab view", "Console view...", "Manage consoles...", "Manage apps...",
     "Tabs and menus...", "Startup..."};
 
 static void console_view_set_layout(int screen, int layout)
@@ -1249,7 +1249,7 @@ TEST(console_view_greys_out_unused_options)
     ASSERT_FALSE(console_view_greyed("Wrap around"));
     ASSERT_FALSE(console_view_greyed("Grid navigation"));
     ASSERT_FALSE(console_view_greyed("Game count"));
-    ASSERT_FALSE(console_view_greyed("Console page menu"));
+    ASSERT_FALSE(console_view_greyed("Refresh entries"));
     ASSERT_FALSE(console_view_greyed("Remember last console"));
     ASSERT_FALSE(console_view_greyed("Expert tab view"));
 
@@ -1469,8 +1469,8 @@ TEST(text_and_scrolling_has_both)
     menu_level = 0;
     menu_gameListsPreviews(NULL);
     menu_level = 0;
-    const char *rows[] = {"Long names: start after", "Long names: style", "Long names: speed",
-                          "Game Info text: auto scroll", "Game Info text: speed", "Game Info text: size"};
+    const char *rows[] = {"Long names: delay", "Long names: style", "Long names: speed",
+                          "Game Info: auto scroll", "Game Info: speed", "Game Info: text size"};
     ASSERT_EQ(_menu_game_lists_scrolling.item_count, 6);
     for (int i = 0; i < 6; i++) {
         ASSERT_STREQ(_menu_game_lists_scrolling.items[i].label, rows[i]);
@@ -1493,7 +1493,7 @@ TEST(game_lists_options_follow_what_they_depend_on)
     List *gi = sc; /* both on one page, each its own */
 
     /* The switching option comes first, so the menu opens on it. */
-    ASSERT_STREQ(sc->items[0].label, "Long names: start after");
+    ASSERT_STREQ(sc->items[0].label, "Long names: delay");
     ASSERT_STREQ(pv->items[0].label, "Preview pane");
 
     gamelists_set(pv, "Video preview", 0);
@@ -1501,24 +1501,24 @@ TEST(game_lists_options_follow_what_they_depend_on)
     gamelists_set(pv, "Video preview", 5);
     ASSERT_FALSE(gamelists_item(pv, "Video preview size")->disabled);
 
-    gamelists_set(gi, "Game Info text: auto scroll", 0);
-    ASSERT_TRUE(gamelists_item(gi, "Game Info text: speed")->disabled);
-    gamelists_set(gi, "Game Info text: auto scroll", 2);
-    ASSERT_FALSE(gamelists_item(gi, "Game Info text: speed")->disabled);
+    gamelists_set(gi, "Game Info: auto scroll", 0);
+    ASSERT_TRUE(gamelists_item(gi, "Game Info: speed")->disabled);
+    gamelists_set(gi, "Game Info: auto scroll", 2);
+    ASSERT_FALSE(gamelists_item(gi, "Game Info: speed")->disabled);
     ASSERT_FALSE(gamelists_item(pv, "Video preview size")->disabled);
 
-    gamelists_set(sc, "Long names: start after", 0);
+    gamelists_set(sc, "Long names: delay", 0);
     ASSERT_TRUE(gamelists_item(sc, "Long names: style")->disabled);
     ASSERT_TRUE(gamelists_item(sc, "Long names: speed")->disabled);
     /* Held-button repeat is MainUI-wide: under Buttons, not here. */
     ASSERT_TRUE(gamelists_item(sc, "Held button: delay") == NULL);
     ASSERT_TRUE(gamelists_item(sc, "Held button: repeat") == NULL);
-    gamelists_set(sc, "Long names: start after", 3);
+    gamelists_set(sc, "Long names: delay", 3);
     ASSERT_FALSE(gamelists_item(sc, "Long names: style")->disabled);
     ASSERT_FALSE(gamelists_item(sc, "Long names: speed")->disabled);
 
     /* Built again with scrolling Off: greyed out from the start. */
-    gamelists_set(sc, "Long names: start after", 0);
+    gamelists_set(sc, "Long names: delay", 0);
     list_free(sc);
     sc->_created = false;
     menu_level = 0;
@@ -1722,7 +1722,7 @@ TEST(game_info_and_saved_games_menus)
         ASSERT_STREQ(_menu_game_info_menu.items[i].label, info[i]);
 
     const char *saved[] = {"LEFT opens Saved Games", "Show the Auto Save", "Enlarge small pictures",
-                           "Console screen shape", "Arcade games", "Playing an older save", "Layout"};
+                           "Console screen shape", "Arcade games", "Loading an older save", "Layout"};
     ASSERT_EQ(_menu_saved_games.item_count, 7);
     for (int i = 0; i < 7; i++)
         ASSERT_STREQ(_menu_saved_games.items[i].label, saved[i]);
@@ -2364,7 +2364,7 @@ TEST(preview_pane_first_on_the_previews_page)
     ASSERT_EQ(pane->value, 0);
     ASSERT_TRUE(gamelists_item(&_menu_game_lists_previews, "Cover look...")->disabled);
     ASSERT_FALSE(gamelists_item(&_menu_game_lists_previews, "Video preview")->disabled);
-    ASSERT_FALSE(gamelists_item(&_menu_game_lists_previews, "Screenshot as missing cover")->disabled);
+    ASSERT_FALSE(gamelists_item(&_menu_game_lists_previews, "Cover from screenshot")->disabled);
 
     _menu_game_lists_previews.active_pos = 0;
     list_keyRight(&_menu_game_lists_previews, false); // On

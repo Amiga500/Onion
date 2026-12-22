@@ -382,7 +382,7 @@ void menu_gameListsLayout(void *_)
 {
     (void)_;
     if (!_menu_game_lists_layout._created) {
-        _menu_game_lists_layout = list_createWithTitle(5, LIST_SMALL, "Layout");
+        _menu_game_lists_layout = list_createWithTitle(5, LIST_SMALL, "List layout");
         list_addItemWithInfoNote(
             &_menu_game_lists_layout,
             (ListItem){
@@ -454,7 +454,7 @@ void menu_gameListsScrolling(void *_)
         list_addItemWithInfoNote(
             &_menu_game_lists_scrolling,
             (ListItem){
-                .label = "Long names: start after",
+                .label = "Long names: delay",
                 .item_type = MULTIVALUE,
                 .value_max = GAMELISTS_ARRAY_COUNT(gamelists_scroll_delays) - 1,
                 .value = gamelists_value_scroll_delay(),
@@ -488,7 +488,7 @@ void menu_gameListsScrolling(void *_)
         list_addItemWithInfoNote(
             &_menu_game_lists_scrolling,
             (ListItem){
-                .label = "Game Info text: auto scroll",
+                .label = "Game Info: auto scroll",
                 .item_type = MULTIVALUE,
                 .value_max = GAMELISTS_ARRAY_COUNT(gamelists_info_scroll_delays) - 1,
                 .value = gamelists_value_info_scroll_delay(),
@@ -499,7 +499,7 @@ void menu_gameListsScrolling(void *_)
         list_addItemWithInfoNote(
             &_menu_game_lists_scrolling,
             (ListItem){
-                .label = "Game Info text: speed",
+                .label = "Game Info: speed",
                 .item_type = MULTIVALUE,
                 .value_max = GAMELISTS_ARRAY_COUNT(gamelists_info_scroll_speeds) - 1,
                 .value = gamelists_value_info_scroll_speed(),
@@ -510,7 +510,7 @@ void menu_gameListsScrolling(void *_)
         list_addItemWithInfoNote(
             &_menu_game_lists_scrolling,
             (ListItem){
-                .label = "Game Info text: size",
+                .label = "Game Info: text size",
                 .item_type = MULTIVALUE,
                 .value_max = GAMELISTS_INFO_FONT_MAX - GAMELISTS_INFO_FONT_MIN + 1,
                 .value = gamelists_value_info_font(),
@@ -784,7 +784,7 @@ void menu_gameListsPreviews(void *_)
         list_addItemWithInfoNote(
             &_menu_game_lists_previews,
             (ListItem){
-                .label = "Screenshot as missing cover",
+                .label = "Cover from screenshot",
                 .item_type = MULTIVALUE,
                 .value_max = GAMELISTS_COVER_UPDATED,
                 .value_formatter = gamelists_formatter_romscreen_cover,

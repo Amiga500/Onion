@@ -4041,7 +4041,7 @@ show_launch_screen LOADING; wait
 show_launch_screen SAVING; wait
 show_launch_screen LOADING no_screenshot; wait
 check "None: nothing shown, nothing to dismiss (Saved Games too)" test ! -s "$TMP/calls"
-check "None in Tweaks, last; the others named by what they show" grep -q '.value_labels = {"Screenshot + message", "Screenshot only", "Black", "Message only", "None"}' "$ROOT/src/tweaks/menus.h"
+check "None in Tweaks, last; the others named by what they show" grep -q '.value_labels = {"Picture + text", "Picture only", "Black", "Text only", "None"}' "$ROOT/src/tweaks/menus.h"
 check "None when saving (keymon) and in the GameSwitcher" sh -c "grep -A1 'case 4:' '$ROOT/src/keymon/menuButtonAction.h' | grep -q 'break;' && grep -q 'if (settings.launch_screen == 4)' '$ROOT/src/gameSwitcher/gs_render.h'"
 rm -f "$TMP/calls"
 echo 0 > "$TMP/config/display/launchScreen"
@@ -9479,7 +9479,7 @@ check "no ADDITIONNAL (Ports)" sh -c "! grep -rq 'ADDITIONNAL' '$ROOT/static' '$
 # ScummVM wrote it so; Tweaks, Easy Netplay, Battery Monitor and SD Card
 # Doctor "Cancelled")
 check "Canceled on screen" sh -c "! grep -rn -i '\"[^\"]*cancelled[^\"]*\"' '$ROOT/src' '$ROOT/static' --include=*.c --include=*.h --include=*.sh | grep -v -e 'LOG(' -e printf_debug | grep -q ."
-check "ROMs in Tweaks' tools, brackets for parens" sh -c "grep -q 'short-name ROMs\",' '$ROOT/src/tweaks/menus.h' && grep -q 'rename the ROM files' '$ROOT/src/tweaks/menus.h' && grep -q '(removes brackets, rankings' '$ROOT/src/tweaks/menus.h'"
+check "ROMs in Tweaks' tools, brackets for parens" sh -c "grep -q 'Show full arcade names\",' '$ROOT/src/tweaks/menus.h' && grep -q 'rename the ROM files' '$ROOT/src/tweaks/menus.h' && grep -q '(removes brackets, rankings' '$ROOT/src/tweaks/menus.h'"
 end
 
 # Battery Monitor's texts were 15 and 12 px, and the graph's names and
@@ -12373,9 +12373,9 @@ begin osd_volume_green_on_the_edge_bar
 OSD_H="$ROOT/src/common/system/osd.h"
 check "the colour follows the look and the choice" grep -q 'if (!osd_volume_in_accent(accent_themeActive_now(), !config_flag_get(OSD_VOLUME_ONION_FLAG)))' "$OSD_H"
 check "the choice's flag: Accent unless Onion is chosen (the default, Amiga500)" grep -q '#define OSD_VOLUME_ONION_FLAG ".osdVolumeOnion"' "$OSD_H"
-check "Tweaks: Accent shown when the flag is not there" sh -c 'grep -A8 "\.label = \"Volume bar color\"," "$1" | grep -q "\.value = config_flag_get(OSD_VOLUME_ONION_FLAG) ? 0 : 1,"' _ "$ROOT/src/tweaks/menus.h"
-check "Tweaks: Volume bar color, Onion or Accent" sh -c 'grep -A6 "\.label = \"Volume bar color\"," "$1" | grep -q "\.value_labels = {\"Onion\", \"Accent\"},"' _ "$ROOT/src/tweaks/menus.h"
-check "Tweaks: greyed out with another theme" sh -c 'grep -A6 "\.label = \"Volume bar color\"," "$1" | grep -q "\.disabled = !accent_themeIsSilky(),"' _ "$ROOT/src/tweaks/menus.h"
+check "Tweaks: Accent shown when the flag is not there" sh -c 'grep -A8 "\.label = \"Volume color\"," "$1" | grep -q "\.value = config_flag_get(OSD_VOLUME_ONION_FLAG) ? 0 : 1,"' _ "$ROOT/src/tweaks/menus.h"
+check "Tweaks: Volume bar color, Onion or Accent" sh -c 'grep -A6 "\.label = \"Volume color\"," "$1" | grep -q "\.value_labels = {\"Onion\", \"Accent\"},"' _ "$ROOT/src/tweaks/menus.h"
+check "Tweaks: greyed out with another theme" sh -c 'grep -A6 "\.label = \"Volume color\"," "$1" | grep -q "\.disabled = !accent_themeIsSilky(),"' _ "$ROOT/src/tweaks/menus.h"
 check "Tweaks: the flag set" sh -c 'sed -n "/^void action_setVolumeBarColor/,/^}/p" "$1" | grep -q "config_flag_set(OSD_VOLUME_ONION_FLAG, ((ListItem \*)pt)->value == 0);"' _ "$ROOT/src/tweaks/actions.h"
 check "Tweaks: the color shown on the indicator chosen, not always the edge bar (Amiga500)" sh -c '! sed -n "/^void action_setVolumeBarColor/,/^}/p" "$1" | grep -q "osd_setState(MODE_GAME);"' _ "$ROOT/src/tweaks/actions.h"
 check "Tweaks: Hints and notes has room for all its items" sh -c 'f="$1"; n=$(sed -n "/_menu_hints_notes = list_createWithTitle(/,/menu_stack\[++menu_level\] = &_menu_hints_notes/p" "$f" | grep -c "list_addItem"); m=$(sed -n "s/.*_menu_hints_notes = list_createWithTitle(\([0-9]*\),.*/\1/p" "$f"); [ "$n" -le "$m" ]' _ "$ROOT/src/tweaks/menus.h"
@@ -13400,7 +13400,7 @@ end
 # greyed out, and it follows the style at once (Amiga500).
 begin tweaks_bar_width_only_with_the_edge_bar
 TW="$ROOT/src/tweaks"
-check "greyed out unless Edge bar" sh -c 'grep -A4 "\.label = \"Volume/brightness bar width\"," "$1" | grep -q "\.disabled = value_osdStyle() != 2,"' _ "$TW/menus.h"
+check "greyed out unless Edge bar" sh -c 'grep -A4 "\.label = \"On-screen bar width\"," "$1" | grep -q "\.disabled = value_osdStyle() != 2,"' _ "$TW/menus.h"
 check "the style rebuilds the menu" sh -c 'sed -n "/^void action_setOsdStyle/,/^}/p" "$1" | grep -q "reset_menus = true;"' _ "$TW/actions.h"
 check "the note says so" grep -q 'screen, with Edge bar only. 0 px' "$TW/menus.h"
 end

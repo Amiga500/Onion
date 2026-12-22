@@ -328,7 +328,7 @@ static ListItem *item_osdStyle(List *l)
     display_init(true);
     return list_addItemWithInfoNote(l,
                              (ListItem){
-                                 .label = "Volume/brightness indicator",
+                                 .label = "On-screen bar",
                                  .item_type = MULTIVALUE,
                                  .value_max = 2,
                                  .value_labels = {"Bottom", "Top", "Edge bar"},
@@ -375,7 +375,7 @@ void menu_systemDisplay(void *_)
         item_osdStyle(&_menu_system_display);
         list_addItemWithInfoNote(&_menu_system_display,
                                  (ListItem){
-                                     .label = "Volume/brightness bar width",
+                                     .label = "On-screen bar width",
                                      .item_type = MULTIVALUE,
                                      // the edge bar's width: greyed out with
                                      // the panel (Bottom, Top)
@@ -389,7 +389,7 @@ void menu_systemDisplay(void *_)
                                  "hides the indicator.");
         list_addItemWithInfoNote(&_menu_system_display,
                                  (ListItem){
-                                     .label = "Volume bar color",
+                                     .label = "Volume color",
                                      .item_type = MULTIVALUE,
                                      // Silky RedOnion only, as the accent
                                      .disabled = !accent_themeIsSilky(),
@@ -406,7 +406,7 @@ void menu_systemDisplay(void *_)
                                      .label = "Loading/saving screen",
                                      .item_type = MULTIVALUE,
                                      .value_max = 4,
-                                     .value_labels = {"Screenshot + message", "Screenshot only", "Black", "Message only", "None"},
+                                     .value_labels = {"Picture + text", "Picture only", "Black", "Text only", "None"},
                                      .value = settings.launch_screen,
                                      .action = action_setLaunchScreen},
                                  "Shown while a game starts or saves:\n"
@@ -517,7 +517,7 @@ void menu_datetime(void *_)
         }
         list_addItemWithInfoNote(&_menu_date_time,
                                  (ListItem){
-                                     .label = "Emulated time skip",
+                                     .label = "Add hours at startup",
                                      .item_type = MULTIVALUE,
                                      .disabled = network_state.ntp,
                                      .value_max = 24,
@@ -544,7 +544,7 @@ void menu_batteryPower(void *_)
         item_lowBatteryWarning(&_menu_battery_power);
         list_addItemWithInfoNote(&_menu_battery_power,
                                  (ListItem){
-                                     .label = "Low battery: save and quit",
+                                     .label = "Save and quit at",
                                      .item_type = MULTIVALUE,
                                      .value_max = BATTERY_EXIT_LEVEL_COUNT - 1,
                                      .value_formatter = formatter_battExit,
@@ -600,7 +600,7 @@ void menu_buttonActionMainUIMenu(void *_)
 {
     if (!_menu_button_action_mainui_menu._created) {
         _menu_button_action_mainui_menu = list_create(3, LIST_SMALL);
-        strcpy(_menu_button_action_mainui_menu.title, "MENU in MainUI");
+        strcpy(_menu_button_action_mainui_menu.title, "MENU in menus");
         list_addItemWithInfoNote(&_menu_button_action_mainui_menu,
                                  (ListItem){
                                      .label = "Short press",
@@ -611,7 +611,7 @@ void menu_buttonActionMainUIMenu(void *_)
                                      .action_id = 0,
                                      .action = action_setMenuButtonKeymap},
                                  "Set the action for a short press of\n"
-                                 "MENU in MainUI (menus and game lists).");
+                                 "MENU in the menus and game lists.");
         list_addItemWithInfoNote(&_menu_button_action_mainui_menu,
                                  (ListItem){
                                      .label = "Long press",
@@ -622,7 +622,7 @@ void menu_buttonActionMainUIMenu(void *_)
                                      .action_id = 1,
                                      .action = action_setMenuButtonKeymap},
                                  "Set the action for a long press of\n"
-                                 "MENU in MainUI (menus and game lists).");
+                                 "MENU in the menus and game lists.");
         list_addItemWithInfoNote(&_menu_button_action_mainui_menu,
                                  (ListItem){
                                      .label = "Double press",
@@ -633,7 +633,7 @@ void menu_buttonActionMainUIMenu(void *_)
                                      .action_id = 2,
                                      .action = action_setMenuButtonKeymap},
                                  "Set the action for a double press of\n"
-                                 "MENU in MainUI (menus and game lists).");
+                                 "MENU in the menus and game lists.");
     }
     menu_stack[++menu_level] = &_menu_button_action_mainui_menu;
     header_changed = true;
@@ -752,10 +752,10 @@ void menu_buttonAction(void *_)
         item_menuInGame(&_menu_button_action);
         list_addItemWithInfoNote(&_menu_button_action,
                                  (ListItem){
-                                     .label = "MENU in MainUI...",
+                                     .label = "MENU in menus...",
                                      .description = "Short, long, double press",
                                      .action = menu_buttonActionMainUIMenu},
-                                 "What MENU does in MainUI, for a short,\n"
+                                 "What MENU does in the menus, for a short,\n"
                                  "long or double press: the SELECT menu,\n"
                                  "the GameSwitcher, or Resume game (the\n"
                                  "last game played, where you left off).");
@@ -763,27 +763,27 @@ void menu_buttonAction(void *_)
         getInstalledApps(true);
         list_addItemWithInfoNote(&_menu_button_action,
                                  (ListItem){
-                                     .label = "X in MainUI",
+                                     .label = "X in menus",
                                      .item_type = MULTIVALUE,
                                      .value_max = installed_apps_count + NUM_TOOLS + MAINUI_SHORTCUT_EXTRA_COUNT,
                                      .value = value_appShortcut(0),
                                      .value_formatter = formatter_appShortcut,
                                      .action_id = 0,
                                      .action = action_setAppShortcut},
-                                 "Set the X button action in MainUI:\n"
+                                 "What X does in the menus and game lists:\n"
                                  "an app, a tool, GLO (the game's options),\n"
                                  "Toggle favorite (add or remove the game\n"
                                  "from Favorites) or Disabled (no action).");
         list_addItemWithInfoNote(&_menu_button_action,
                                  (ListItem){
-                                     .label = "Y in MainUI",
+                                     .label = "Y in menus",
                                      .item_type = MULTIVALUE,
                                      .value_max = installed_apps_count + NUM_TOOLS + MAINUI_SHORTCUT_EXTRA_COUNT,
                                      .value = value_appShortcut(1),
                                      .value_formatter = formatter_appShortcut,
                                      .action_id = 1,
                                      .action = action_setAppShortcut},
-                                 "Set the Y button action in MainUI:\n"
+                                 "What Y does in the menus and game lists:\n"
                                  "an app, a tool, GLO (the game's options),\n"
                                  "Toggle favorite (add or remove the game\n"
                                  "from Favorites) or Disabled (no action).");
@@ -1011,7 +1011,7 @@ void menu_hintsNotes(void *_)
         _menu_hints_notes = list_createWithTitle(6, LIST_SMALL, "Hints and notes");
         list_addItemWithInfoNote(&_menu_hints_notes,
                                  (ListItem){
-                                     .label = "Button hints at the bottom",
+                                     .label = "Bottom bar layout",
                                      .item_type = MULTIVALUE,
                                      .value_max = 1,
                                      .value_labels = {"Classic", "B A, page left"},
@@ -1054,7 +1054,7 @@ void menu_hintsNotes(void *_)
                                  "rows; SELECT shows the note.");
         list_addItemWithInfoNote(&_menu_hints_notes,
                                  (ListItem){
-                                     .label = "Long SELECT menu labels",
+                                     .label = "Long menu labels",
                                      .item_type = MULTIVALUE,
                                      .value_max = 1,
                                      .value_labels = {"Shorten with ...", "Cut"},
@@ -1269,7 +1269,7 @@ void menu_advanced(void *_)
         // Overclocking: with the expert rows, not the everyday buttons
         list_addItemWithInfoNote(&_menu_advanced,
                                  (ListItem){
-                                     .label = "CPU speed keys (SELECT+START+L/R)",
+                                     .label = "CPU speed keys",
                                      .item_type = TOGGLE,
                                      .value = config_flag_get(".cpuClockHotkey"),
                                      .action = action_setCpuClockHotkey},
@@ -1482,7 +1482,7 @@ void menu_tools(void *_)
                                  "save file for the whole game.");
         list_addItemWithInfoNote(&_menu_tools,
                                  (ListItem){
-                                     .label = "Make game list for short-name ROMs",
+                                     .label = "Show full arcade names",
                                      .action = tool_buildShortRomGameList},
                                  "For arcade games with short file names\n"
                                  "(e.g. sf2.zip): shows their real names\n"
@@ -1490,7 +1490,7 @@ void menu_tools(void *_)
                                  "those.");
         list_addItemWithInfoNote(&_menu_tools,
                                  (ListItem){
-                                     .label = "Make miyoogamelist with digest names",
+                                     .label = "Clean up game names",
                                      .action = tool_generateMiyoogamelists},
                                  "Use this tool to clean your game names\n"
                                  "without having to rename the ROM files\n"
@@ -1508,7 +1508,7 @@ void menu_tools(void *_)
                                  "recordings.");
         list_addItemWithInfoNote(&_menu_tools,
                                  (ListItem){
-                                     .label = "Restore removed games",
+                                     .label = "Restore play times",
                                      .action = tool_restorePlayActivity},
                                  "Games removed from the Activity\n"
                                  "Tracker (X there) come back in its\n"
@@ -1580,7 +1580,7 @@ void menu_gameListsMenu(void *_)
         item_resumeLastGame(&_menu_game_lists);
         list_addItemWithInfoNote(&_menu_game_lists,
                                  (ListItem){
-                                     .label = "Layout...",
+                                     .label = "List layout...",
                                      .description = "Rows, font, sorting",
                                      .action = menu_gameListsLayout},
                                  "Rows per page, font size, sorting and\n"
@@ -1598,7 +1598,7 @@ void menu_gameListsMenu(void *_)
                                      .description = "Auto save, older saves",
                                      .action = menu_savedGames},
                                  "Shortcut, auto save, pictures, and what\n"
-                                 "playing an older save does to the last\n"
+                                 "loading an older save does to the last\n"
                                  "auto save.");
         list_addItemWithInfoNote(&_menu_game_lists,
                                  (ListItem){
@@ -1751,7 +1751,10 @@ static void search_showResults(const char *query)
         snprintf(item.label, sizeof(item.label), "%s", row->label);
         snprintf(item.description, sizeof(item.description), "%s", search_pageName(row));
         char note[STR_MAX];
-        snprintf(note, sizeof(note), "In Tweaks > %s.\nSelect it to go there.", row->path);
+        if (row->before != NULL)
+            snprintf(note, sizeof(note), "In Tweaks > %s.\nBefore: %s.", row->path, row->before);
+        else
+            snprintf(note, sizeof(note), "In Tweaks > %s.\nSelect it to go there.", row->path);
         list_addItemWithInfoNote(&_menu_search, item, note);
     }
     menu_stack[++menu_level] = &_menu_search;

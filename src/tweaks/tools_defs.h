@@ -19,7 +19,7 @@ static const char *tools_names[NUM_TOOLS] = {
     "Make CUE files",
     "Make M3U files (one folder)",
     "Make M3U files (per game)",
-    "Game list for short names",
-    "Make miyoogamelist"};
+    "Show full arcade names",
+    "Clean up game names"};
 
 #endif // TWEAKS_TOOLS_DEFS_H__

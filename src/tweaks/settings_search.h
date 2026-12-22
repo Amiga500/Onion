@@ -70,6 +70,7 @@ typedef struct {
     const char *path;
     int pages[SEARCH_DEPTH];
     int needs;
+    const char *before; // its name up to 4.6.1, or NULL: found by it too
 } SearchRow;
 
 static const SearchRow search_rows[] = {
@@ -77,7 +78,7 @@ static const SearchRow search_rows[] = {
     {"Manage consoles...", "Home", {SEARCH_PAGE_HOME}, SEARCH_NEEDS_NOTHING},
     {"Manage apps...", "Home", {SEARCH_PAGE_HOME}, SEARCH_NEEDS_NOTHING},
     {"Settings order...", "Home > Tabs and menus", {SEARCH_PAGE_HOME, SEARCH_PAGE_TABS_MENUS}, SEARCH_NEEDS_NOTHING},
-    {"Console page...", "Home", {SEARCH_PAGE_HOME}, SEARCH_NEEDS_NOTHING},
+    {"Console view...", "Home", {SEARCH_PAGE_HOME}, SEARCH_NEEDS_NOTHING, "Console page"},
     {"SELECT menu...", "Home > Tabs and menus", {SEARCH_PAGE_HOME, SEARCH_PAGE_TABS_MENUS}, SEARCH_NEEDS_NOTHING},
     {"Recents", "Home > Tabs and menus > Tabs", {SEARCH_PAGE_HOME, SEARCH_PAGE_TABS_MENUS, SEARCH_PAGE_TABS}, SEARCH_NEEDS_NOTHING},
     {"Favorites", "Home > Tabs and menus > Tabs", {SEARCH_PAGE_HOME, SEARCH_PAGE_TABS_MENUS, SEARCH_PAGE_TABS}, SEARCH_NEEDS_NOTHING},
@@ -87,53 +88,53 @@ static const SearchRow search_rows[] = {
     {"Settings", "Home > Tabs and menus > Tabs", {SEARCH_PAGE_HOME, SEARCH_PAGE_TABS_MENUS, SEARCH_PAGE_TABS}, SEARCH_NEEDS_NOTHING},
     {"Apps view", "Home > Manage apps", {SEARCH_PAGE_HOME, SEARCH_PAGE_MANAGE_APPS}, SEARCH_NEEDS_NOTHING},
     {"Games tab view", "Home", {SEARCH_PAGE_HOME}, SEARCH_NEEDS_NOTHING},
-    {"Expert tab view", "Home > Console page", {SEARCH_PAGE_HOME, SEARCH_PAGE_CONSOLE_PAGE}, SEARCH_NEEDS_NOTHING},
-    {"Remember last console", "Home > Console page", {SEARCH_PAGE_HOME, SEARCH_PAGE_CONSOLE_PAGE}, SEARCH_NEEDS_NOTHING},
-    {"Game count", "Home > Console page", {SEARCH_PAGE_HOME, SEARCH_PAGE_CONSOLE_PAGE}, SEARCH_NEEDS_NOTHING},
-    {"Console page menu", "Home > Console page", {SEARCH_PAGE_HOME, SEARCH_PAGE_CONSOLE_PAGE}, SEARCH_NEEDS_NOTHING},
-    {"Wrap around", "Home > Console page", {SEARCH_PAGE_HOME, SEARCH_PAGE_CONSOLE_PAGE}, SEARCH_NEEDS_NOTHING},
-    {"Grid navigation", "Home > Console page", {SEARCH_PAGE_HOME, SEARCH_PAGE_CONSOLE_PAGE}, SEARCH_NEEDS_NOTHING},
-    {"Console pictures", "Home > Console page", {SEARCH_PAGE_HOME, SEARCH_PAGE_CONSOLE_PAGE}, SEARCH_NEEDS_NOTHING},
-    {"List: row icons", "Home > Console page", {SEARCH_PAGE_HOME, SEARCH_PAGE_CONSOLE_PAGE}, SEARCH_NEEDS_NOTHING},
-    {"Vertical position", "Home > Console page", {SEARCH_PAGE_HOME, SEARCH_PAGE_CONSOLE_PAGE}, SEARCH_NEEDS_NOTHING},
-    {"Carousel look...", "Home > Console page", {SEARCH_PAGE_HOME, SEARCH_PAGE_CONSOLE_PAGE}, SEARCH_NEEDS_NOTHING},
-    {"Carousel movement...", "Home > Console page", {SEARCH_PAGE_HOME, SEARCH_PAGE_CONSOLE_PAGE}, SEARCH_NEEDS_NOTHING},
-    {"Console names", "Home > Console page > Carousel look", {SEARCH_PAGE_HOME, SEARCH_PAGE_CONSOLE_PAGE, SEARCH_PAGE_CAROUSEL_LOOK}, SEARCH_NEEDS_NOTHING},
-    {"Selection box", "Home > Console page > Carousel look", {SEARCH_PAGE_HOME, SEARCH_PAGE_CONSOLE_PAGE, SEARCH_PAGE_CAROUSEL_LOOK}, SEARCH_NEEDS_NOTHING},
-    {"Selection box padding", "Home > Console page > Carousel look", {SEARCH_PAGE_HOME, SEARCH_PAGE_CONSOLE_PAGE, SEARCH_PAGE_CAROUSEL_LOOK}, SEARCH_NEEDS_NOTHING},
-    {"Nearby consoles", "Home > Console page > Carousel look", {SEARCH_PAGE_HOME, SEARCH_PAGE_CONSOLE_PAGE, SEARCH_PAGE_CAROUSEL_LOOK}, SEARCH_NEEDS_NOTHING},
-    {"Console size", "Home > Console page > Carousel look", {SEARCH_PAGE_HOME, SEARCH_PAGE_CONSOLE_PAGE, SEARCH_PAGE_CAROUSEL_LOOK}, SEARCH_NEEDS_NOTHING},
-    {"Nearby consoles size", "Home > Console page > Carousel look", {SEARCH_PAGE_HOME, SEARCH_PAGE_CONSOLE_PAGE, SEARCH_PAGE_CAROUSEL_LOOK}, SEARCH_NEEDS_NOTHING},
-    {"Space between consoles", "Home > Console page > Carousel look", {SEARCH_PAGE_HOME, SEARCH_PAGE_CONSOLE_PAGE, SEARCH_PAGE_CAROUSEL_LOOK}, SEARCH_NEEDS_NOTHING},
-    {"Animation", "Home > Console page > Carousel movement", {SEARCH_PAGE_HOME, SEARCH_PAGE_CONSOLE_PAGE, SEARCH_PAGE_CAROUSEL_MOVE}, SEARCH_NEEDS_NOTHING},
-    {"Slide motion", "Home > Console page > Carousel movement", {SEARCH_PAGE_HOME, SEARCH_PAGE_CONSOLE_PAGE, SEARCH_PAGE_CAROUSEL_MOVE}, SEARCH_NEEDS_NOTHING},
-    {"Slide time", "Home > Console page > Carousel movement", {SEARCH_PAGE_HOME, SEARCH_PAGE_CONSOLE_PAGE, SEARCH_PAGE_CAROUSEL_MOVE}, SEARCH_NEEDS_NOTHING},
-    {"Holding: time per move", "Home > Console page > Carousel movement", {SEARCH_PAGE_HOME, SEARCH_PAGE_CONSOLE_PAGE, SEARCH_PAGE_CAROUSEL_MOVE}, SEARCH_NEEDS_NOTHING},
-    {"VSync", "Home > Console page > Carousel movement", {SEARCH_PAGE_HOME, SEARCH_PAGE_CONSOLE_PAGE, SEARCH_PAGE_CAROUSEL_MOVE}, SEARCH_NEEDS_NOTHING},
+    {"Expert tab view", "Home > Console view", {SEARCH_PAGE_HOME, SEARCH_PAGE_CONSOLE_PAGE}, SEARCH_NEEDS_NOTHING},
+    {"Remember last console", "Home > Console view", {SEARCH_PAGE_HOME, SEARCH_PAGE_CONSOLE_PAGE}, SEARCH_NEEDS_NOTHING},
+    {"Game count", "Home > Console view", {SEARCH_PAGE_HOME, SEARCH_PAGE_CONSOLE_PAGE}, SEARCH_NEEDS_NOTHING},
+    {"Refresh entries", "Home > Console view", {SEARCH_PAGE_HOME, SEARCH_PAGE_CONSOLE_PAGE}, SEARCH_NEEDS_NOTHING, "Console page menu"},
+    {"Wrap around", "Home > Console view", {SEARCH_PAGE_HOME, SEARCH_PAGE_CONSOLE_PAGE}, SEARCH_NEEDS_NOTHING},
+    {"Grid navigation", "Home > Console view", {SEARCH_PAGE_HOME, SEARCH_PAGE_CONSOLE_PAGE}, SEARCH_NEEDS_NOTHING},
+    {"Console pictures", "Home > Console view", {SEARCH_PAGE_HOME, SEARCH_PAGE_CONSOLE_PAGE}, SEARCH_NEEDS_NOTHING},
+    {"List: row icons", "Home > Console view", {SEARCH_PAGE_HOME, SEARCH_PAGE_CONSOLE_PAGE}, SEARCH_NEEDS_NOTHING},
+    {"Vertical position", "Home > Console view", {SEARCH_PAGE_HOME, SEARCH_PAGE_CONSOLE_PAGE}, SEARCH_NEEDS_NOTHING},
+    {"Carousel look...", "Home > Console view", {SEARCH_PAGE_HOME, SEARCH_PAGE_CONSOLE_PAGE}, SEARCH_NEEDS_NOTHING},
+    {"Carousel movement...", "Home > Console view", {SEARCH_PAGE_HOME, SEARCH_PAGE_CONSOLE_PAGE}, SEARCH_NEEDS_NOTHING},
+    {"Console names", "Home > Console view > Carousel look", {SEARCH_PAGE_HOME, SEARCH_PAGE_CONSOLE_PAGE, SEARCH_PAGE_CAROUSEL_LOOK}, SEARCH_NEEDS_NOTHING},
+    {"Selection box", "Home > Console view > Carousel look", {SEARCH_PAGE_HOME, SEARCH_PAGE_CONSOLE_PAGE, SEARCH_PAGE_CAROUSEL_LOOK}, SEARCH_NEEDS_NOTHING},
+    {"Selection box padding", "Home > Console view > Carousel look", {SEARCH_PAGE_HOME, SEARCH_PAGE_CONSOLE_PAGE, SEARCH_PAGE_CAROUSEL_LOOK}, SEARCH_NEEDS_NOTHING},
+    {"Nearby consoles", "Home > Console view > Carousel look", {SEARCH_PAGE_HOME, SEARCH_PAGE_CONSOLE_PAGE, SEARCH_PAGE_CAROUSEL_LOOK}, SEARCH_NEEDS_NOTHING},
+    {"Console size", "Home > Console view > Carousel look", {SEARCH_PAGE_HOME, SEARCH_PAGE_CONSOLE_PAGE, SEARCH_PAGE_CAROUSEL_LOOK}, SEARCH_NEEDS_NOTHING},
+    {"Nearby consoles size", "Home > Console view > Carousel look", {SEARCH_PAGE_HOME, SEARCH_PAGE_CONSOLE_PAGE, SEARCH_PAGE_CAROUSEL_LOOK}, SEARCH_NEEDS_NOTHING},
+    {"Space between consoles", "Home > Console view > Carousel look", {SEARCH_PAGE_HOME, SEARCH_PAGE_CONSOLE_PAGE, SEARCH_PAGE_CAROUSEL_LOOK}, SEARCH_NEEDS_NOTHING},
+    {"Animation", "Home > Console view > Carousel movement", {SEARCH_PAGE_HOME, SEARCH_PAGE_CONSOLE_PAGE, SEARCH_PAGE_CAROUSEL_MOVE}, SEARCH_NEEDS_NOTHING},
+    {"Slide motion", "Home > Console view > Carousel movement", {SEARCH_PAGE_HOME, SEARCH_PAGE_CONSOLE_PAGE, SEARCH_PAGE_CAROUSEL_MOVE}, SEARCH_NEEDS_NOTHING},
+    {"Slide time", "Home > Console view > Carousel movement", {SEARCH_PAGE_HOME, SEARCH_PAGE_CONSOLE_PAGE, SEARCH_PAGE_CAROUSEL_MOVE}, SEARCH_NEEDS_NOTHING},
+    {"Holding: time per move", "Home > Console view > Carousel movement", {SEARCH_PAGE_HOME, SEARCH_PAGE_CONSOLE_PAGE, SEARCH_PAGE_CAROUSEL_MOVE}, SEARCH_NEEDS_NOTHING},
+    {"VSync", "Home > Console view > Carousel movement", {SEARCH_PAGE_HOME, SEARCH_PAGE_CONSOLE_PAGE, SEARCH_PAGE_CAROUSEL_MOVE}, SEARCH_NEEDS_NOTHING},
     {"L+R+L2+R2 shows all entries", "Home > Tabs and menus > SELECT menu", {SEARCH_PAGE_HOME, SEARCH_PAGE_TABS_MENUS, SEARCH_PAGE_SELECT_MENU}, SEARCH_NEEDS_NOTHING},
     {"Startup...", "Home", {SEARCH_PAGE_HOME}, SEARCH_NEEDS_NOTHING},
     {"Open at startup", "Home > Startup", {SEARCH_PAGE_HOME, SEARCH_PAGE_STARTUP}, SEARCH_NEEDS_NOTHING},
     {"Home screen tab", "Home > Startup", {SEARCH_PAGE_HOME, SEARCH_PAGE_STARTUP}, SEARCH_NEEDS_NOTHING},
     {"Tabs and menus...", "Home", {SEARCH_PAGE_HOME}, SEARCH_NEEDS_NOTHING},
-    {"Layout...", "Games", {SEARCH_PAGE_GAME_LISTS}, SEARCH_NEEDS_NOTHING},
+    {"List layout...", "Games", {SEARCH_PAGE_GAME_LISTS}, SEARCH_NEEDS_NOTHING, "Layout"},
     {"Previews...", "Games", {SEARCH_PAGE_GAME_LISTS}, SEARCH_NEEDS_NOTHING},
     {"Game Info menu...", "Games > Menus", {SEARCH_PAGE_GAME_LISTS, SEARCH_PAGE_LIST_MENUS}, SEARCH_NEEDS_NOTHING},
     {"Saved Games...", "Games", {SEARCH_PAGE_GAME_LISTS}, SEARCH_NEEDS_NOTHING},
-    {"Rows per page", "Games > Layout", {SEARCH_PAGE_GAME_LISTS, SEARCH_PAGE_GL_LAYOUT}, SEARCH_NEEDS_NOTHING},
-    {"Resize theme icons to fit", "Games > Layout", {SEARCH_PAGE_GAME_LISTS, SEARCH_PAGE_GL_LAYOUT}, SEARCH_NEEDS_NOTHING},
-    {"Fixed favorite star", "Games > Layout", {SEARCH_PAGE_GAME_LISTS, SEARCH_PAGE_GL_LAYOUT}, SEARCH_NEEDS_NOTHING},
-    {"Font size", "Games > Layout", {SEARCH_PAGE_GAME_LISTS, SEARCH_PAGE_GL_LAYOUT}, SEARCH_NEEDS_NOTHING},
-    {"Sorting", "Games > Layout", {SEARCH_PAGE_GAME_LISTS, SEARCH_PAGE_GL_LAYOUT}, SEARCH_NEEDS_NOTHING},
-    {"Long names: start after", "Games > Text and scrolling", {SEARCH_PAGE_GAME_LISTS, SEARCH_PAGE_GL_SCROLLING}, SEARCH_NEEDS_NOTHING},
+    {"Rows per page", "Games > List layout", {SEARCH_PAGE_GAME_LISTS, SEARCH_PAGE_GL_LAYOUT}, SEARCH_NEEDS_NOTHING},
+    {"Resize theme icons to fit", "Games > List layout", {SEARCH_PAGE_GAME_LISTS, SEARCH_PAGE_GL_LAYOUT}, SEARCH_NEEDS_NOTHING},
+    {"Fixed favorite star", "Games > List layout", {SEARCH_PAGE_GAME_LISTS, SEARCH_PAGE_GL_LAYOUT}, SEARCH_NEEDS_NOTHING},
+    {"Font size", "Games > List layout", {SEARCH_PAGE_GAME_LISTS, SEARCH_PAGE_GL_LAYOUT}, SEARCH_NEEDS_NOTHING},
+    {"Sorting", "Games > List layout", {SEARCH_PAGE_GAME_LISTS, SEARCH_PAGE_GL_LAYOUT}, SEARCH_NEEDS_NOTHING},
+    {"Long names: delay", "Games > Text and scrolling", {SEARCH_PAGE_GAME_LISTS, SEARCH_PAGE_GL_SCROLLING}, SEARCH_NEEDS_NOTHING, "Long names: start after"},
     {"Long names: style", "Games > Text and scrolling", {SEARCH_PAGE_GAME_LISTS, SEARCH_PAGE_GL_SCROLLING}, SEARCH_NEEDS_NOTHING},
     {"Long names: speed", "Games > Text and scrolling", {SEARCH_PAGE_GAME_LISTS, SEARCH_PAGE_GL_SCROLLING}, SEARCH_NEEDS_NOTHING},
     {"Preview pane", "Games > Previews", {SEARCH_PAGE_GAME_LISTS, SEARCH_PAGE_GL_PREVIEWS}, SEARCH_NEEDS_NOTHING},
     {"Video preview", "Games > Previews", {SEARCH_PAGE_GAME_LISTS, SEARCH_PAGE_GL_PREVIEWS}, SEARCH_NEEDS_NOTHING},
     {"Video preview size", "Games > Previews", {SEARCH_PAGE_GAME_LISTS, SEARCH_PAGE_GL_PREVIEWS}, SEARCH_NEEDS_NOTHING},
-    {"Game Info text: auto scroll", "Games > Text and scrolling", {SEARCH_PAGE_GAME_LISTS, SEARCH_PAGE_GL_SCROLLING}, SEARCH_NEEDS_NOTHING},
-    {"Game Info text: speed", "Games > Text and scrolling", {SEARCH_PAGE_GAME_LISTS, SEARCH_PAGE_GL_SCROLLING}, SEARCH_NEEDS_NOTHING},
-    {"Game Info text: size", "Games > Text and scrolling", {SEARCH_PAGE_GAME_LISTS, SEARCH_PAGE_GL_SCROLLING}, SEARCH_NEEDS_NOTHING},
-    {"Screenshot as missing cover", "Games > Previews", {SEARCH_PAGE_GAME_LISTS, SEARCH_PAGE_GL_PREVIEWS}, SEARCH_NEEDS_NOTHING},
+    {"Game Info: auto scroll", "Games > Text and scrolling", {SEARCH_PAGE_GAME_LISTS, SEARCH_PAGE_GL_SCROLLING}, SEARCH_NEEDS_NOTHING, "Game Info text: auto scroll"},
+    {"Game Info: speed", "Games > Text and scrolling", {SEARCH_PAGE_GAME_LISTS, SEARCH_PAGE_GL_SCROLLING}, SEARCH_NEEDS_NOTHING, "Game Info text: speed"},
+    {"Game Info: text size", "Games > Text and scrolling", {SEARCH_PAGE_GAME_LISTS, SEARCH_PAGE_GL_SCROLLING}, SEARCH_NEEDS_NOTHING, "Game Info text: size"},
+    {"Cover from screenshot", "Games > Previews", {SEARCH_PAGE_GAME_LISTS, SEARCH_PAGE_GL_PREVIEWS}, SEARCH_NEEDS_NOTHING, "Screenshot as missing cover"},
     {"Cover look...", "Games > Previews", {SEARCH_PAGE_GAME_LISTS, SEARCH_PAGE_GL_PREVIEWS}, SEARCH_NEEDS_NOTHING},
     {"Preview style", "Games > Previews > Cover look", {SEARCH_PAGE_GAME_LISTS, SEARCH_PAGE_GL_PREVIEWS, SEARCH_PAGE_COVER_LOOK}, SEARCH_NEEDS_NOTHING},
     {"Preview width", "Games > Previews > Cover look", {SEARCH_PAGE_GAME_LISTS, SEARCH_PAGE_GL_PREVIEWS, SEARCH_PAGE_COVER_LOOK}, SEARCH_NEEDS_NOTHING},
@@ -158,14 +159,14 @@ static const SearchRow search_rows[] = {
     {"Enlarge small pictures", "Games > Saved Games", {SEARCH_PAGE_GAME_LISTS, SEARCH_PAGE_SAVED_GAMES}, SEARCH_NEEDS_NOTHING},
     {"Console screen shape", "Games > Saved Games", {SEARCH_PAGE_GAME_LISTS, SEARCH_PAGE_SAVED_GAMES}, SEARCH_NEEDS_NOTHING},
     {"Arcade games", "Games > Saved Games", {SEARCH_PAGE_GAME_LISTS, SEARCH_PAGE_SAVED_GAMES}, SEARCH_NEEDS_NOTHING},
-    {"Playing an older save", "Games > Saved Games", {SEARCH_PAGE_GAME_LISTS, SEARCH_PAGE_SAVED_GAMES}, SEARCH_NEEDS_NOTHING},
+    {"Loading an older save", "Games > Saved Games", {SEARCH_PAGE_GAME_LISTS, SEARCH_PAGE_SAVED_GAMES}, SEARCH_NEEDS_NOTHING, "Playing an older save"},
     {"Resume the last game", "Games", {SEARCH_PAGE_GAME_LISTS}, SEARCH_NEEDS_NOTHING},
-    {"Menus...", "Games", {SEARCH_PAGE_GAME_LISTS}, SEARCH_NEEDS_NOTHING},
-    {"Text and scrolling...", "Games", {SEARCH_PAGE_GAME_LISTS}, SEARCH_NEEDS_NOTHING},
+    {"Menus...", "Games", {SEARCH_PAGE_GAME_LISTS}, SEARCH_NEEDS_NOTHING, "List menus"},
+    {"Text and scrolling...", "Games", {SEARCH_PAGE_GAME_LISTS}, SEARCH_NEEDS_NOTHING, "Scrolling, Game Info text"},
     {"MENU in game...", "Buttons", {SEARCH_PAGE_BUTTONS}, SEARCH_NEEDS_NOTHING},
-    {"MENU in MainUI...", "Buttons", {SEARCH_PAGE_BUTTONS}, SEARCH_NEEDS_NOTHING},
-    {"X in MainUI", "Buttons", {SEARCH_PAGE_BUTTONS}, SEARCH_NEEDS_NOTHING},
-    {"Y in MainUI", "Buttons", {SEARCH_PAGE_BUTTONS}, SEARCH_NEEDS_NOTHING},
+    {"MENU in menus...", "Buttons", {SEARCH_PAGE_BUTTONS}, SEARCH_NEEDS_NOTHING, "MENU in MainUI"},
+    {"X in menus", "Buttons", {SEARCH_PAGE_BUTTONS}, SEARCH_NEEDS_NOTHING, "X in MainUI"},
+    {"Y in menus", "Buttons", {SEARCH_PAGE_BUTTONS}, SEARCH_NEEDS_NOTHING, "Y in MainUI"},
     {"POWER (short press)", "Buttons", {SEARCH_PAGE_BUTTONS}, SEARCH_NEEDS_NOTHING},
     {"Vibration strength", "Buttons > Vibration and swaps", {SEARCH_PAGE_BUTTONS, SEARCH_PAGE_BUTTONS_MORE}, SEARCH_NEEDS_NOTHING},
     {"Vibrate on MENU", "Buttons > Vibration and swaps", {SEARCH_PAGE_BUTTONS, SEARCH_PAGE_BUTTONS_MORE}, SEARCH_NEEDS_NOTHING},
@@ -179,8 +180,8 @@ static const SearchRow search_rows[] = {
     {"Theme style", "Look", {SEARCH_PAGE_LOOK}, SEARCH_NEEDS_NOTHING},
     {"Look editor...", "Look", {SEARCH_PAGE_LOOK}, SEARCH_NEEDS_NOTHING},
     {"Icons...", "Look", {SEARCH_PAGE_LOOK}, SEARCH_NEEDS_NOTHING},
-    {"Button hints at the bottom", "Look > Hints and notes", {SEARCH_PAGE_LOOK, SEARCH_PAGE_HINTS_NOTES}, SEARCH_NEEDS_NOTHING},
-    {"Long SELECT menu labels", "Look > Hints and notes", {SEARCH_PAGE_LOOK, SEARCH_PAGE_HINTS_NOTES}, SEARCH_NEEDS_NOTHING},
+    {"Bottom bar layout", "Look > Hints and notes", {SEARCH_PAGE_LOOK, SEARCH_PAGE_HINTS_NOTES}, SEARCH_NEEDS_NOTHING, "Button hints at the bottom"},
+    {"Long menu labels", "Look > Hints and notes", {SEARCH_PAGE_LOOK, SEARCH_PAGE_HINTS_NOTES}, SEARCH_NEEDS_NOTHING, "Long SELECT menu labels"},
     {"SELECT INFO in the footer", "Look > Hints and notes", {SEARCH_PAGE_LOOK, SEARCH_PAGE_HINTS_NOTES}, SEARCH_NEEDS_NOTHING},
     {"Notes under the list", "Look > Hints and notes", {SEARCH_PAGE_LOOK, SEARCH_PAGE_HINTS_NOTES}, SEARCH_NEEDS_NOTHING},
     {"Mute background music", "Look > Hints and notes", {SEARCH_PAGE_LOOK, SEARCH_PAGE_HINTS_NOTES}, SEARCH_NEEDS_NOTHING},
@@ -190,19 +191,19 @@ static const SearchRow search_rows[] = {
     {"Edit console icon...", "Look > Icons", {SEARCH_PAGE_LOOK, SEARCH_PAGE_ICONS}, SEARCH_NEEDS_NOTHING},
     {"Edit app icon...", "Look > Icons", {SEARCH_PAGE_LOOK, SEARCH_PAGE_ICONS}, SEARCH_NEEDS_NOTHING},
     {"Edit expert icon...", "Look > Icons", {SEARCH_PAGE_LOOK, SEARCH_PAGE_ICONS}, SEARCH_NEEDS_NOTHING},
-    {"Hints and notes...", "Look", {SEARCH_PAGE_LOOK}, SEARCH_NEEDS_NOTHING},
+    {"Hints and notes...", "Look", {SEARCH_PAGE_LOOK}, SEARCH_NEEDS_NOTHING, "Look and feel, Theme tweaks"},
     {"Brightness keys", "Screen", {SEARCH_PAGE_SCREEN}, SEARCH_NEEDS_283},
     {"Loading/saving screen", "Screen", {SEARCH_PAGE_SCREEN}, SEARCH_NEEDS_NOTHING},
     {"Blue light filter...", "Screen", {SEARCH_PAGE_SCREEN}, SEARCH_NEEDS_NOTHING},
-    {"Volume/brightness indicator", "Screen", {SEARCH_PAGE_SCREEN}, SEARCH_NEEDS_NOTHING},
-    {"Volume/brightness bar width", "Screen", {SEARCH_PAGE_SCREEN}, SEARCH_NEEDS_NOTHING},
-    {"Volume bar color", "Screen", {SEARCH_PAGE_SCREEN}, SEARCH_NEEDS_NOTHING},
+    {"On-screen bar", "Screen", {SEARCH_PAGE_SCREEN}, SEARCH_NEEDS_NOTHING, "Volume/brightness indicator"},
+    {"On-screen bar width", "Screen", {SEARCH_PAGE_SCREEN}, SEARCH_NEEDS_NOTHING, "Volume/brightness bar width"},
+    {"Volume color", "Screen", {SEARCH_PAGE_SCREEN}, SEARCH_NEEDS_NOTHING, "Volume bar color"},
     {"Blue light filter", "Screen > Blue light filter", {SEARCH_PAGE_SCREEN, SEARCH_PAGE_BLUE_LIGHT}, SEARCH_NEEDS_NOTHING},
     {"Strength", "Screen > Blue light filter", {SEARCH_PAGE_SCREEN, SEARCH_PAGE_BLUE_LIGHT}, SEARCH_NEEDS_NOTHING},
     {"Battery percentage...", "System > Battery and power", {SEARCH_PAGE_SYSTEM, SEARCH_PAGE_BATTERY}, SEARCH_NEEDS_NOTHING},
     {"Date and time...", "System", {SEARCH_PAGE_SYSTEM}, SEARCH_NEEDS_NOTHING},
     {"Low battery warning", "System > Battery and power", {SEARCH_PAGE_SYSTEM, SEARCH_PAGE_BATTERY}, SEARCH_NEEDS_NOTHING},
-    {"Low battery: save and quit", "System > Battery and power", {SEARCH_PAGE_SYSTEM, SEARCH_PAGE_BATTERY}, SEARCH_NEEDS_NOTHING},
+    {"Save and quit at", "System > Battery and power", {SEARCH_PAGE_SYSTEM, SEARCH_PAGE_BATTERY}, SEARCH_NEEDS_NOTHING, "Low battery: save and quit"},
     {"Battery saver", "System > Battery and power", {SEARCH_PAGE_SYSTEM, SEARCH_PAGE_BATTERY}, SEARCH_NEEDS_NOTHING},
     {"Lid close", "System > Battery and power", {SEARCH_PAGE_SYSTEM, SEARCH_PAGE_BATTERY}, SEARCH_NEEDS_285},
     {"Set automatically via internet", "System > Date and time", {SEARCH_PAGE_SYSTEM, SEARCH_PAGE_DATE_TIME}, SEARCH_NEEDS_WIFI},
@@ -210,7 +211,7 @@ static const SearchRow search_rows[] = {
     {"Enable Wi-Fi temporarily", "System > Date and time", {SEARCH_PAGE_SYSTEM, SEARCH_PAGE_DATE_TIME}, SEARCH_NEEDS_WIFI},
     {"Get time zone via IP address", "System > Date and time", {SEARCH_PAGE_SYSTEM, SEARCH_PAGE_DATE_TIME}, SEARCH_NEEDS_WIFI},
     {"Select time zone", "System > Date and time", {SEARCH_PAGE_SYSTEM, SEARCH_PAGE_DATE_TIME}, SEARCH_NEEDS_WIFI},
-    {"Emulated time skip", "System > Date and time", {SEARCH_PAGE_SYSTEM, SEARCH_PAGE_DATE_TIME}, SEARCH_NEEDS_NOTHING},
+    {"Add hours at startup", "System > Date and time", {SEARCH_PAGE_SYSTEM, SEARCH_PAGE_DATE_TIME}, SEARCH_NEEDS_NOTHING, "Emulated time skip"},
     {"Wi-Fi hotspot and WPS...", "System > Network", {SEARCH_PAGE_SYSTEM, SEARCH_PAGE_NETWORK}, SEARCH_NEEDS_WIFI},
     {"File sharing (Samba)...", "System > Network", {SEARCH_PAGE_SYSTEM, SEARCH_PAGE_NETWORK}, SEARCH_NEEDS_WIFI},
     {"Web file manager (HTTP)...", "System > Network", {SEARCH_PAGE_SYSTEM, SEARCH_PAGE_NETWORK}, SEARCH_NEEDS_WIFI},
@@ -219,14 +220,14 @@ static const SearchRow search_rows[] = {
     {"Remote shell (Telnet)", "System > Network", {SEARCH_PAGE_SYSTEM, SEARCH_PAGE_NETWORK}, SEARCH_NEEDS_WIFI},
     {"Screen sharing (VNC)...", "System > Network", {SEARCH_PAGE_SYSTEM, SEARCH_PAGE_NETWORK}, SEARCH_NEEDS_WIFI},
     {"Folder sync (Syncthing)", "System > Network", {SEARCH_PAGE_SYSTEM, SEARCH_PAGE_NETWORK}, SEARCH_NEEDS_WIFI},
-    {"Pause these while playing", "System > Network", {SEARCH_PAGE_SYSTEM, SEARCH_PAGE_NETWORK}, SEARCH_NEEDS_WIFI},
+    {"Pause services in game", "System > Network", {SEARCH_PAGE_SYSTEM, SEARCH_PAGE_NETWORK}, SEARCH_NEEDS_WIFI, "Pause these while playing"},
     {"Wi-Fi power save", "System > Network", {SEARCH_PAGE_SYSTEM, SEARCH_PAGE_NETWORK}, SEARCH_NEEDS_WIFI},
     {"Make CUE files for BIN games", "System > Tools", {SEARCH_PAGE_SYSTEM, SEARCH_PAGE_TOOLS}, SEARCH_NEEDS_NOTHING},
     {"Make M3U files for multi-disc games...", "System > Tools", {SEARCH_PAGE_SYSTEM, SEARCH_PAGE_TOOLS}, SEARCH_NEEDS_NOTHING},
-    {"Make game list for short-name ROMs", "System > Tools", {SEARCH_PAGE_SYSTEM, SEARCH_PAGE_TOOLS}, SEARCH_NEEDS_NOTHING},
-    {"Make miyoogamelist with digest names", "System > Tools", {SEARCH_PAGE_SYSTEM, SEARCH_PAGE_TOOLS}, SEARCH_NEEDS_NOTHING},
+    {"Show full arcade names", "System > Tools", {SEARCH_PAGE_SYSTEM, SEARCH_PAGE_TOOLS}, SEARCH_NEEDS_NOTHING, "Make game list for short-name ROMs"},
+    {"Clean up game names", "System > Tools", {SEARCH_PAGE_SYSTEM, SEARCH_PAGE_TOOLS}, SEARCH_NEEDS_NOTHING, "Make miyoogamelist with digest names"},
     {"Screen recorder...", "System > Tools", {SEARCH_PAGE_SYSTEM, SEARCH_PAGE_TOOLS}, SEARCH_NEEDS_NOTHING},
-    {"Restore removed games", "System > Tools", {SEARCH_PAGE_SYSTEM, SEARCH_PAGE_TOOLS}, SEARCH_NEEDS_NOTHING},
+    {"Restore play times", "System > Tools", {SEARCH_PAGE_SYSTEM, SEARCH_PAGE_TOOLS}, SEARCH_NEEDS_NOTHING, "Restore removed games"},
     {"Start/stop recorder", "System > Tools > Screen recorder", {SEARCH_PAGE_SYSTEM, SEARCH_PAGE_TOOLS, SEARCH_PAGE_SCREEN_RECORDER}, SEARCH_NEEDS_NOTHING},
     {"Profile", "System > Tools > Screen recorder", {SEARCH_PAGE_SYSTEM, SEARCH_PAGE_TOOLS, SEARCH_PAGE_SCREEN_RECORDER}, SEARCH_NEEDS_NOTHING},
     {"Frame rate", "System > Tools > Screen recorder", {SEARCH_PAGE_SYSTEM, SEARCH_PAGE_TOOLS, SEARCH_PAGE_SCREEN_RECORDER}, SEARCH_NEEDS_NOTHING},
@@ -237,7 +238,7 @@ static const SearchRow search_rows[] = {
     {"Reset screen recorder", "System > Tools > Screen recorder", {SEARCH_PAGE_SYSTEM, SEARCH_PAGE_TOOLS, SEARCH_PAGE_SCREEN_RECORDER}, SEARCH_NEEDS_NOTHING},
     {"Delete all recordings", "System > Tools > Screen recorder", {SEARCH_PAGE_SYSTEM, SEARCH_PAGE_TOOLS, SEARCH_PAGE_SCREEN_RECORDER}, SEARCH_NEEDS_NOTHING},
     {"Fast forward speed", "System > Advanced", {SEARCH_PAGE_SYSTEM, SEARCH_PAGE_ADVANCED}, SEARCH_NEEDS_NOTHING},
-    {"CPU speed keys (SELECT+START+L/R)", "System > Advanced", {SEARCH_PAGE_SYSTEM, SEARCH_PAGE_ADVANCED}, SEARCH_NEEDS_NOTHING},
+    {"CPU speed keys", "System > Advanced", {SEARCH_PAGE_SYSTEM, SEARCH_PAGE_ADVANCED}, SEARCH_NEEDS_NOTHING, "CPU speed keys (SELECT+START+L/R)"},
     {"Volume", "System > Advanced", {SEARCH_PAGE_SYSTEM, SEARCH_PAGE_ADVANCED}, SEARCH_NEEDS_NOTHING},
     {"Screen PWM frequency", "System > Advanced", {SEARCH_PAGE_SYSTEM, SEARCH_PAGE_ADVANCED}, SEARCH_NEEDS_NOTHING},
     {"LCD undervolt", "System > Advanced", {SEARCH_PAGE_SYSTEM, SEARCH_PAGE_ADVANCED}, SEARCH_NEEDS_354},
@@ -280,7 +281,14 @@ static inline bool search_hasWord(const char *text, const char *word, size_t len
     return false;
 }
 
-// Every word of the query in the row's label or path
+// The word in the row's name, or in the one it had before
+static inline bool search_named(const SearchRow *row, const char *word, size_t len)
+{
+    return search_hasWord(row->label, word, len) ||
+           (row->before != NULL && search_hasWord(row->before, word, len));
+}
+
+// Every word of the query in the row's name or path
 static inline bool search_matches(const SearchRow *row, const char *query)
 {
     bool any = false;
@@ -294,7 +302,7 @@ static inline bool search_matches(const SearchRow *row, const char *query)
         if (len == 0)
             break;
         any = true;
-        if (!search_hasWord(row->label, q, len) && !search_hasWord(row->path, q, len))
+        if (!search_named(row, q, len) && !search_hasWord(row->path, q, len))
             return false;
         q += len;
     }
@@ -313,7 +321,7 @@ static inline int search_find(const char *query, bool (*has)(int needs),
             const SearchRow *row = &search_rows[i];
             if (!search_matches(row, query) || (has != NULL && !has(row->needs)))
                 continue;
-            SearchRow label_only = {row->label, "", {0}, 0};
+            SearchRow label_only = {row->label, "", {0}, 0, row->before};
             bool by_label = search_matches(&label_only, query);
             if (by_label == (pass == 0))
                 results[n++] = i;

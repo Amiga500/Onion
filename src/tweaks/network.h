@@ -775,7 +775,7 @@ void menu_network(void *_)
                                  "Username: onion  Password: onion");
         list_addItemWithInfoNote(&_menu_network,
                                  (ListItem){
-                                     .label = "Pause these while playing",
+                                     .label = "Pause services in game",
                                      .item_type = TOGGLE,
                                      .value = !network_state.keep_alive,
                                      .action = network_keepServicesAlive},

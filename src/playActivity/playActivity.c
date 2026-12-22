@@ -66,7 +66,7 @@ int main(int argc, char *argv[])
             play_activity_list_all();
         }
         else if (strcmp(argv[i], "unhide_all") == 0) {
-            // Tweaks > Tools > Restore removed games
+            // Tweaks > System > Tools > Restore play times
             if (!play_activity_unhide_all())
                 return EXIT_FAILURE;
         }

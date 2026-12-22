@@ -694,7 +694,7 @@ void menu_manageApps(void *_)
                                  "How Apps shows the apps: a list, or a\n"
                                  "grid of eight a page with each name\n"
                                  "under its icon. Wrap around and Grid\n"
-                                 "navigation (Console page) apply to\n"
+                                 "navigation (Console view) apply to\n"
                                  "the grid too.");
     }
     menu_stack[++menu_level] = &_menu_manage_apps;

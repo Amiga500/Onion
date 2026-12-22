@@ -1412,7 +1412,7 @@ static void consoleview_action_switch(void *pt)
         item->value = !consoleview_option(item->action_id);
 }
 
-// Greys out what neither Games nor Expert uses: in Console page the options
+// Greys out what neither Games nor Expert uses: in Console view the options
 // of a view they don't show, in Home screen the two carousel menus.
 void menu_carouselLook(void *_);
 void menu_carouselMovement(void *_);
@@ -1492,7 +1492,7 @@ void menu_consolePage(void *_)
 {
     (void)_;
     if (!_menu_console_view._created) {
-        _menu_console_view = list_createWithTitle(11, LIST_SMALL, "Console page");
+        _menu_console_view = list_createWithTitle(11, LIST_SMALL, "Console view");
         list_addItemWithInfoNote(
             &_menu_console_view,
             (ListItem){
@@ -1530,15 +1530,15 @@ void menu_consolePage(void *_)
         list_addItemWithInfoNote(
             &_menu_console_view,
             (ListItem){
-                .label = "Console page menu",
+                .label = "Refresh entries",
                 .item_type = MULTIVALUE,
                 .value_max = 3,
                 .value_labels = {"Both", "Refresh all", "Refresh", "None"},
                 .value = consoleview_option(CONSOLEVIEW_MENU),
                 .action_id = CONSOLEVIEW_MENU,
                 .action = consoleview_action_option},
-            "The menu on the Games/Expert console\n"
-            "page: both refresh actions, only one,\n"
+            "The menu on the consoles of Games and\n"
+            "Expert: both refresh actions, only one,\n"
             "or none.");
         list_addItemWithInfoNote(
             &_menu_console_view,
@@ -2618,13 +2618,13 @@ void menu_savedGames(void *_)
         list_addItemWithInfoNote(
             &_menu_saved_games,
             (ListItem){
-                .label = "Playing an older save",
+                .label = "Loading an older save",
                 .item_type = MULTIVALUE,
                 .value_max = GAMEMENU_RESUME_COUNT - 1,
                 .value_labels = {"Backup", "Overwrite (default)", "Swap"},
                 .value = gamemenu_resume_mode(),
                 .action = gamemenu_action_resume},
-            "Playing an older save from Saved Games:\n"
+            "Loading an older save from Saved Games:\n"
             "Backup keeps the last auto save as\n"
             "Previous Session, Overwrite replaces it,\n"
             "Swap trades it with that save's slot.");
@@ -3048,7 +3048,7 @@ void menu_homeScreen(void *_)
         item_gamesTabView(&_menu_home_screen);
         list_addItemWithInfoNote(&_menu_home_screen,
                                  (ListItem){
-                                     .label = "Console page...",
+                                     .label = "Console view...",
                                      .description = "Pictures, count, carousel",
                                      .action = menu_consolePage},
                                  "The Expert tab's view, console pictures,\n"

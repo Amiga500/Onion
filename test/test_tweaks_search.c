@@ -36,7 +36,7 @@ TEST(words_in_any_case)
     ASSERT_TRUE(found_label("blue", "Blue light filter..."));
     ASSERT_TRUE(found_label("BLUE light", "Blue light filter"));
     ASSERT_TRUE(found_label("vibration", "Vibration strength"));
-    ASSERT_TRUE(found_label("cpu", "CPU speed keys (SELECT+START+L/R)"));
+    ASSERT_TRUE(found_label("cpu", "CPU speed keys"));
     ASSERT_FALSE(found_label("blue zebra", "Blue light filter..."));
     ASSERT_TRUE(found_label("wait for sync", "Wait for sync on startup"));
     ASSERT_TRUE(found_label("wi-fi temporarily", "Enable Wi-Fi temporarily"));
@@ -44,7 +44,7 @@ TEST(words_in_any_case)
     ASSERT_TRUE(found_label("indicator icon", "Indicator icon"));
     ASSERT_TRUE(found_label("delete recordings", "Delete all recordings"));
     ASSERT_TRUE(found_label("reset recorder", "Reset screen recorder"));
-    ASSERT_TRUE(found_label("game info size", "Game Info text: size"));
+    ASSERT_TRUE(found_label("game info size", "Game Info: text size"));
     ASSERT_TRUE(found_label("text scrolling", "Text and scrolling..."));
     ASSERT_TRUE(found_label("battery saver", "Battery saver"));
     ASSERT_TRUE(found_label("bios", "BIOS check..."));
@@ -65,6 +65,26 @@ TEST(hyphens_left_out_of_the_words_or_not)
     int n = find("wi-fi", with, 200);
     ASSERT_TRUE(n > 0);
     ASSERT_EQ(find("wifi", without, 200), n);
+}
+
+/* Renamed in 4.6.2: the name a row had before still finds it, among those
+ * found by name, and is not shown as its name */
+TEST(the_old_names_still_find_their_row)
+{
+    ASSERT_TRUE(found_label("miyoogamelist", "Clean up game names"));
+    ASSERT_TRUE(found_label("short-name roms", "Show full arcade names"));
+    ASSERT_TRUE(found_label("restore removed", "Restore play times"));
+    ASSERT_TRUE(found_label("time skip", "Add hours at startup"));
+    ASSERT_TRUE(found_label("x in mainui", "X in menus"));
+    ASSERT_TRUE(found_label("select start", "CPU speed keys"));
+    ASSERT_TRUE(found_label("theme tweaks", "Hints and notes..."));
+    ASSERT_TRUE(found_label("clean up", "Clean up game names"));
+    int res[200];
+    ASSERT_TRUE(find("indicator", res, 200) >= 2);
+    ASSERT_STREQ(search_rows[res[0]].label, "On-screen bar");
+    for (int i = 0; i < SEARCH_ROW_COUNT; i++)
+        if (search_rows[i].before != NULL)
+            ASSERT_NE(strcmp(search_rows[i].before, search_rows[i].label), 0);
 }
 
 /* A hyphen alone is still a hyphen, not every row */
@@ -90,13 +110,13 @@ TEST(rows_named_by_the_words_first)
     ASSERT_TRUE(n > 3);
     bool seen_by_page = false;
     for (int i = 0; i < n; i++) {
-        bool by_label = search_hasWord(search_rows[res[i]].label, "screen", 6);
+        bool by_label = search_named(&search_rows[res[i]], "screen", 6);
         if (!by_label)
             seen_by_page = true;
         else
             ASSERT_FALSE(seen_by_page);
     }
-    ASSERT_TRUE(seen_by_page); /* e.g. Volume bar color, in Screen */
+    ASSERT_TRUE(seen_by_page); /* e.g. Volume color, in Screen */
 }
 
 TEST(at_most_max)
@@ -123,7 +143,7 @@ TEST(the_page_of_a_row)
 {
     for (int i = 0; i < SEARCH_ROW_COUNT; i++) {
         const SearchRow *r = &search_rows[i];
-        if (strcmp(r->label, "Volume bar color") == 0)
+        if (strcmp(r->label, "Volume color") == 0)
             ASSERT_STREQ(search_pageName(r), "Screen");
         if (strcmp(r->label, "Accent color") == 0)
             ASSERT_STREQ(search_pageName(r), "Look");
@@ -224,6 +244,7 @@ int main(void)
     printf("\n=== settings_search.h Unit Tests ===\n\n");
     RUN_TEST(words_in_any_case);
     RUN_TEST(hyphens_left_out_of_the_words_or_not);
+    RUN_TEST(the_old_names_still_find_their_row);
     RUN_TEST(a_hyphen_alone);
     RUN_TEST(nothing_for_nothing);
     RUN_TEST(rows_named_by_the_words_first);
