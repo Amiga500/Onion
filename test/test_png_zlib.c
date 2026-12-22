@@ -14,6 +14,7 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 #define STB_IMAGE_IMPLEMENTATION
 #define STBI_ONLY_PNG
@@ -97,11 +98,27 @@ TEST(zlib_level_1_and_sub_filter)
     STBIW_FREE(png);
 }
 
+// A full card (/dev/full: every write says no space left): not written, and
+// said so. It said yes, and the cut file took the place of the good one.
+TEST(a_full_card_is_an_error)
+{
+    static uint8_t px[W * H * 4];
+    picture(px);
+    ASSERT_EQ(stbi_write_png("/dev/full", W, H, 4, px, W * 4), 0);
+    char path[] = "/tmp/onion_test_png_XXXXXX";
+    int fd = mkstemp(path);
+    ASSERT_TRUE(fd >= 0);
+    close(fd);
+    ASSERT_EQ(stbi_write_png(path, W, H, 4, px, W * 4), 1);
+    unlink(path);
+}
+
 int main(void)
 {
     printf("\n=== png_zlib.h Unit Tests ===\n\n");
     RUN_TEST(same_pixels_read_back);
     RUN_TEST(zlib_level_1_and_sub_filter);
+    RUN_TEST(a_full_card_is_an_error);
     TEST_REPORT();
     return test_failures;
 }

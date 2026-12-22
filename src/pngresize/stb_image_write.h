@@ -1221,10 +1221,12 @@ STBIWDEF int stbi_write_png(char const *filename, int x, int y, int comp, const 
 
    f = stbiw__fopen(filename, "wb");
    if (!f) { STBIW_FREE(png); return 0; }
-   fwrite(png, 1, len, f);
-   fclose(f);
+   // RedOnion: a full card is an error (stb returned 1, and the cut file
+   // took the place of the good one)
+   int written = fwrite(png, 1, len, f) == (size_t)len;
+   if (fclose(f) != 0) written = 0;
    STBIW_FREE(png);
-   return 1;
+   return written;
 }
 #endif
 
