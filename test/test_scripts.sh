@@ -740,6 +740,20 @@ gi_medias=null
 check "no medias at all: nothing" test -z "$(gi_media_url box-2D)"
 end
 
+# & # % + in a ScreenScraper login cut the request: encoded in the URLs,
+# and only there (the menu shows and saves them as typed).
+begin scraper_login_encoded_in_the_urls
+SCR="$ROOT/static/build/.tmp_update/script/scraper"
+check "no login as typed in a URL" \
+    test -z "$(grep -nE 'https?://.*(ssid|sspassword)=\$(\{userSS\}|userSS|\{passSS\}|passSS)([^_a-zA-Z]|$)' "$SCR/scrap_screenscraper.sh" "$SCR/menu.sh")"
+if command -v jq > /dev/null 2>&1; then
+    userSS='me & co' passSS='a&b#c%d+e'
+    eval "$(grep -E '^(userSS|passSS)_url=' "$SCR/scrap_screenscraper.sh")"
+    check "encoded" test "$userSS_url $passSS_url" = 'me%20%26%20co a%26b%23c%25d%2Be'
+    unset userSS passSS userSS_url passSS_url
+fi
+end
+
 begin scraper_game_info_downloads
 gi_env
 mkdir -p "$TMP/bin"

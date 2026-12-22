@@ -759,6 +759,9 @@ if [ "$userStored" = "true" ]; then
 else
 	echo -e "screenscraper account not configured.\n\n"
 fi
+# For the URLs only: & # % + and spaces in the login would cut the request.
+userSS_url=$(printf %s "$userSS" | jq -sRr @uri)
+passSS_url=$(printf %s "$passSS" | jq -sRr @uri)
 
 ####################################################################################################################################
  #ls /mnt/SDCARD/Roms/$CurrentSystem
@@ -868,7 +871,7 @@ for file in $(rom_files | progress_total); do
 	
 	else
 		rom_size=$(stat -c%s "$file")
-		url="https://www.screenscraper.fr/api2/jeuInfos.php?devid=${u#???}&devpassword=${p%??}&softname=onion&output=json&ssid=${userSS}&sspassword=${passSS}&crc=&systemeid=${ssSystemID}&romtype=rom&romnom=${romNameTrimmed}.zip&romtaille=${rom_size}"
+		url="https://www.screenscraper.fr/api2/jeuInfos.php?devid=${u#???}&devpassword=${p%??}&softname=onion&output=json&ssid=${userSS_url}&sspassword=${passSS_url}&crc=&systemeid=${ssSystemID}&romtype=rom&romnom=${romNameTrimmed}.zip&romtaille=${rom_size}"
     	search_on_screenscraper
     	
     	# Don't check art if we didn't get screenscraper game ID
@@ -887,7 +890,7 @@ for file in $(rom_files | progress_total); do
 				CRC=$(xcrc "$file")
 				echo " $CRC"
 				# !!! systemid must not be specified, it impacts the search by CRC but not romtaille (must be > 2 however) or romnom. Most of other parameters than CRC are useless for the request but helps to fill SS database
-				url="https://www.screenscraper.fr/api2/jeuInfos.php?devid=${u#???}&devpassword=${p%??}&softname=onion&output=json&ssid=${userSS}&sspassword=${passSS}&crc=${CRC}&systemeid=&romtype=rom&romnom=${romNameTrimmed}.zip&romtaille=${rom_size}"  
+				url="https://www.screenscraper.fr/api2/jeuInfos.php?devid=${u#???}&devpassword=${p%??}&softname=onion&output=json&ssid=${userSS_url}&sspassword=${passSS_url}&crc=${CRC}&systemeid=&romtype=rom&romnom=${romNameTrimmed}.zip&romtaille=${rom_size}"  
 				search_on_screenscraper
 				if ! [ "$gameIDSS" -eq "$gameIDSS" ] 2> /dev/null; then	
 					echo -e "${RED}Failed to get game ID${NONE}"

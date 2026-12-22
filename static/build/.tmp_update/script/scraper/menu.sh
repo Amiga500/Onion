@@ -438,7 +438,7 @@ Screenscraper_accountState()
 	
 	echo "Retrieve account information..."
 	# Appel de l'API avec curl et stockage de la réponse JSON dans une variable
-	url="https://www.screenscraper.fr/api2/ssuserInfos.php?devid=xxx&devpassword=yyy&softname=zzz&output=json&ssid=$userSS&sspassword=$passSS"
+	url="https://www.screenscraper.fr/api2/ssuserInfos.php?devid=xxx&devpassword=yyy&softname=zzz&output=json&ssid=$(printf %s "$userSS" | jq -sRr @uri)&sspassword=$(printf %s "$passSS" | jq -sRr @uri)"
 	api_result=$(curl -k -s "$url")
 
 
