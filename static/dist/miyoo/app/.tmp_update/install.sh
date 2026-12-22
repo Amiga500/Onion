@@ -397,7 +397,10 @@ check_device_model() {
 
 check_install_ra() {
     # An existing version of Onion's RetroArch exist
-    if [ -f $RA_VERSION_FILE ] && [ -f $RA_PACKAGE_VERSION_FILE ]; then
+    # (the binaries too: they are the last files of retroarch.pak, after the
+    # version, and a power cut in between left a RetroArch without them)
+    if [ -f $RA_VERSION_FILE ] && [ -f $RA_PACKAGE_VERSION_FILE ] &&
+        [ -s /mnt/SDCARD/RetroArch/retroarch ] && [ -s /mnt/SDCARD/RetroArch/retroarch_miyoo354 ]; then
         local current_ra_version=$(cat $RA_VERSION_FILE)
         local package_ra_version=$(cat $RA_PACKAGE_VERSION_FILE)
 
