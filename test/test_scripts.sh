@@ -12142,10 +12142,9 @@ end
 # code (SDL): checked here by its source, measured on the Mini Plus
 begin search_selection_even_margins
 IF="$ROOT/third-party/SearchFilter/src/kbinput/inputfield.hpp"
-check "the letters' rows are measured" grep -q 'textInkRows(text_surface, &ink_top, &ink_bottom);' "$IF"
-check "pad above them" grep -q 'selrect.y = text_y + ink_top - pad;' "$IF"
+check "one height for every word, inside the field" grep -q 'fieldSelectionRows(&selrect.y, &selrect.h);' "$IF"
+check "as far from the field's top as from its bottom" sh -c "grep -q 'y = FIELD_Y + FIELD_SELECTION_GAP;' '$IF' && grep -q 'h = FIELD_H - 2 \* FIELD_SELECTION_GAP;' '$IF'"
 check "the letters centred by the capitals' band, not the font's box" grep -q 'int text_y = fieldTextTop(display->fonts.display, inner_rect.getCenterY(), text_surface->h);' "$IF"
-check "and the same pad under them" grep -q 'selrect.h = ink_bottom - ink_top + 1 + 2 \* pad;' "$IF"
 check "8 px left and right of the letters" sh -c "grep -q 'ink_left - srcrect.x - 8;' '$IF' && grep -q 'ink_right - srcrect.x + 1 + 8;' '$IF'"
 check "rounded and smooth, as the menus' selection" grep -q 'fillRoundRectSmooth(selrect, 10, display->COLOR_SELECTED);' "$IF"
 # SearchFilter keeps a copy of round_aa.h (tested in test_round_aa.c)
