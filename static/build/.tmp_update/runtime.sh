@@ -939,12 +939,11 @@ launch_game() {
     fi
 
     # Prevent quick switch loop
-    rm -f /tmp/quick_switch 2> /dev/null
-    rm -f /tmp/force_auto_load_state 2> /dev/null
+    rm -f /tmp/quick_switch /tmp/force_auto_load_state 2> /dev/null
 
     if [ -f $sysdir/config/.logging ]; then
-        log "----- COMMAND:"
-        log "$(cat $sysdir/cmd_to_run.sh)"
+        read_file_to _launch_log_cmd $sysdir/cmd_to_run.sh
+        log "----- COMMAND:\n$_launch_log_cmd"
     fi
 
     if [ $is_game -eq 0 ] || [ -f "$rompath" ]; then

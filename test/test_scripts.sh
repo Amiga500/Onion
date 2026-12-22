@@ -12054,6 +12054,27 @@ check "a system-only update runs it too" sh -c "grep -A3 'a system-only one here
 check "it is built with the other programs" grep -q '^	themeSettingsIcons \\$' "$ROOT/Makefile"
 end
 
+begin launch_command_logged
+eval "$(extract_fn "$RUNTIME" read_file_to)"
+sysdir="$TMP/sys"
+mkdir -p "$sysdir/config"
+printf 'LD_PRELOAD=x "/mnt/SDCARD/Emu/GBA/launch.sh" "/mnt/SDCARD/Roms/GBA/A game.zip"\n' > "$sysdir/cmd_to_run.sh"
+_block=$(sed -n '/^    # Prevent quick switch loop$/,/^    fi$/p' "$RUNTIME" | sed "s#/tmp/#$TMP/#g")
+log() { echo call >> "$TMP/calls"; echo -e "$*" >> "$TMP/log"; }
+: > "$TMP/quick_switch"
+: > "$TMP/force_auto_load_state"
+eval "$_block"
+check "the two flags are removed" test ! -e "$TMP/quick_switch" -a ! -e "$TMP/force_auto_load_state"
+check "logging off: nothing logged" test ! -e "$TMP/log"
+: > "$sysdir/config/.logging"
+eval "$_block"
+check "logging on: the command is logged whole" grep -qF "$(cat "$sysdir/cmd_to_run.sh")" "$TMP/log"
+check "under its heading" grep -q -e '----- COMMAND:' "$TMP/log"
+check "in one call" test "$(grep -c call "$TMP/calls")" = 1
+unset -f read_file_to log
+unset _block _launch_log_cmd
+end
+
 # #354: RetroArch 1.22 saves mGBA.rmp without `input_player1_btn_l3 = "-1"`,
 # then MENU presses L. runtime.sh puts the lines back before each launch.
 begin remap_menu_power_kept_disabled
