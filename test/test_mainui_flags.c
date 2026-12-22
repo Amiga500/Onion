@@ -191,35 +191,51 @@ TEST(tweaks_sources_match)
     ASSERT_TRUE(file_contains("../src/tweaks/menus.h", ".value = settings.mainui_menu_no_ellipsis,"));
 }
 
-/* list_addItem() drops items past the capacity given to list_create, so the
- * Look and feel menu must have room for every item it adds. */
-TEST(look_and_feel_menu_has_room_for_every_item)
+/* list_addItem drops a row without a word when its list is full: every page
+ * of Tweaks made for a fixed number of rows has room for all it adds. */
+TEST(every_page_has_room_for_its_rows)
 {
-    FILE *fp = fopen("../src/tweaks/menus.h", "r");
-    ASSERT_NOT_NULL(fp);
+    const char *files[] = {"menus.h", "main_menu.h", "game_lists.h", "icons.h", "network.h"};
     static char src[1 << 20];
-    size_t n = fread(src, 1, sizeof(src) - 1, fp);
-    fclose(fp);
-    src[n] = '\0';
-
-    char *start = strstr(src, "void menu_lookAndFeel(");
-    ASSERT_NOT_NULL(start);
-    char *end = strstr(start, "menu_stack[++menu_level] = &_menu_user_interface;");
-    ASSERT_NOT_NULL(end);
-    *end = '\0';
-
-    int capacity = 0;
-    char *create = strstr(start, "_menu_user_interface = list_createWithTitle(");
-    ASSERT_NOT_NULL(create);
-    ASSERT_EQ(sscanf(create, "_menu_user_interface = list_createWithTitle(%d", &capacity), 1);
-
-    int added = 0;
-    for (char *p = start; (p = strstr(p, "list_addItem")) != NULL; p++)
-        added++;
-    /* rows shared with the simple page: item_*(&_menu_user_interface) */
-    for (char *p = start; (p = strstr(p, "(&_menu_user_interface);")) != NULL; p++)
-        added++;
-    ASSERT_EQ(added, capacity);
+    int pages = 0;
+    for (size_t f = 0; f < sizeof(files) / sizeof(files[0]); f++) {
+        char path[256];
+        snprintf(path, sizeof(path), "../src/tweaks/%s", files[f]);
+        FILE *fp = fopen(path, "r");
+        ASSERT_NOT_NULL(fp);
+        size_t n = fread(src, 1, sizeof(src) - 1, fp);
+        fclose(fp);
+        src[n] = '\0';
+        for (char *p = src; (p = strstr(p, "        _menu_")) != NULL; p++) {
+            char list[64];
+            int capacity;
+            if (sscanf(p, " %63[a-z0-9_A-Z] = list_createWithTitle(%d, LIST_SMALL", list, &capacity) != 2)
+                continue;
+            char *end = strstr(p, "\n}\n");
+            ASSERT_NOT_NULL(end);
+            /* its rows: list_addItem...(&list, and item_...(&list) */
+            char arg[80];
+            snprintf(arg, sizeof(arg), "&%s", list);
+            int added = 0;
+            for (char *q = p; (q = strstr(q, arg)) != NULL && q < end; q++) {
+                char after = q[strlen(arg)];
+                if (after == ',')
+                    added++;
+                else if (after == ')') {
+                    char *line = q;
+                    while (line > src && line[-1] != '\n')
+                        line--;
+                    line += strspn(line, " ");
+                    added += strncmp(line, "item_", 5) == 0;
+                }
+            }
+            if (added > capacity)
+                printf("    %s: %d rows, room for %d\n", list, added, capacity);
+            ASSERT_TRUE(added <= capacity);
+            pages++;
+        }
+    }
+    ASSERT_TRUE(pages > 20);
 }
 
 int main(void)
@@ -232,7 +248,7 @@ int main(void)
     RUN_TEST(hand_made_files_show_as_on);
     RUN_TEST(choice_is_written_at_once);
     RUN_TEST(tweaks_sources_match);
-    RUN_TEST(look_and_feel_menu_has_room_for_every_item);
+    RUN_TEST(every_page_has_room_for_its_rows);
 
     (void)!system("rm -rf " TEST_DIR);
     TEST_REPORT();

@@ -14,13 +14,13 @@
 #include "./manage_consoles.h"
 #include "./reset.h"
 
-// Tweaks > Home screen > Manage consoles (robcodedev's plan, Amiga500 4.6.0-b3):
+// Tweaks > Home > Manage consoles (robcodedev's plan, Amiga500 4.6.0-b3):
 // Games and Expert, each console a row with its icon and a switch, hidden
 // ones too. A shows or hides it ("hide" in its config.json, manage_
 // consoles.h). All games is one of the rows: shown the first time, its list
 // is made (all_games.sh); Refresh "All games" collection makes it again. Moving and
 // renaming consoles come with Open MainUI's "order".
-// Tweaks > Home screen > Manage apps (robcodedev, Open MainUI 1.2.1): the
+// Tweaks > Home > Manage apps (robcodedev, Open MainUI 1.2.1): the
 // same pages for the apps of App, which Open MainUI 1.2.1 sorts as Games.
 
 #define MC_EMU "/mnt/SDCARD/Emu"

@@ -1,6 +1,6 @@
 /**
  * @file test_tweaks_tiles.c
- * @brief Tweaks' simple page: moving between its tiles (simple_mode.h)
+ * @brief Tweaks' first page: moving between its tiles (simple_mode.h)
  *
  * Six tiles in two rows of three. LEFT and RIGHT go along them in reading
  * order, UP and DOWN to the tile above or below; nothing past an edge, and
@@ -61,31 +61,6 @@ TEST(the_intro_once_for_those_who_used_tweaks)
     ASSERT_FALSE(tiles_introDue(false, true));
 }
 
-/* The page is read from the flag once: Reset system tweaks removes the
- * flag while Tweaks runs, and the lists made again must stay on the page
- * in use (else a freed list was activated) */
-TEST(the_page_is_read_once)
-{
-    TweaksRoot r = {0};
-    ASSERT_TRUE(tweaksRoot_all(&r, true));
-    ASSERT_TRUE(tweaksRoot_all(&r, false)); /* flag gone: same page */
-    TweaksRoot t = {0};
-    ASSERT_FALSE(tweaksRoot_all(&t, false));
-    ASSERT_FALSE(tweaksRoot_all(&t, true));
-}
-
-/* X goes to the other page even when the flag could not be written */
-TEST(a_switch_goes_to_the_other_page)
-{
-    TweaksRoot r = {0};
-    ASSERT_FALSE(tweaksRoot_all(&r, false));
-    ASSERT_TRUE(tweaksRoot_switch(&r, false));
-    ASSERT_TRUE(tweaksRoot_all(&r, false));
-    ASSERT_FALSE(tweaksRoot_switch(&r, false));
-    TweaksRoot u = {0}; /* not read yet: from the flag */
-    ASSERT_FALSE(tweaksRoot_switch(&u, true));
-}
-
 /* 10 px a character (a UTF-8 character once) */
 static int ten_px(const char *t, void *ctx)
 {
@@ -120,15 +95,6 @@ TEST(a_text_too_wide_is_shortened)
     ASSERT_STREQ(v, "Anything");
 }
 
-/* Back from the search keyboard with the flag gone (a reset): All
- * settings, where the results are shown */
-TEST(back_from_the_search_on_all_settings)
-{
-    TweaksRoot r = {0};
-    tweaksRoot_searchReturn(&r);
-    ASSERT_TRUE(tweaksRoot_all(&r, false));
-}
-
 int main(void)
 {
     printf("\n=== simple_mode.h Unit Tests ===\n\n");
@@ -138,10 +104,7 @@ int main(void)
     RUN_TEST(a_shorter_last_row);
     RUN_TEST(a_position_out_of_range);
     RUN_TEST(the_intro_once_for_those_who_used_tweaks);
-    RUN_TEST(the_page_is_read_once);
-    RUN_TEST(a_switch_goes_to_the_other_page);
     RUN_TEST(a_text_too_wide_is_shortened);
-    RUN_TEST(back_from_the_search_on_all_settings);
     TEST_REPORT();
     return test_failures;
 }

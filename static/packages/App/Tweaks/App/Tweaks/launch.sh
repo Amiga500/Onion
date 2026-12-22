@@ -3,10 +3,10 @@
 cd /mnt/SDCARD/.tmp_update
 ./bin/tweaks
 
-# Tweaks > Search settings...: Tweaks closes for the keyboard (on the
+# X on Tweaks' first page, search: Tweaks closes for the keyboard (on the
 # Miyoo two programs cannot have the screen at once: the keyboard hung
-# with Tweaks open), then opens again on the results; cancelled, on All
-# settings. Tweaks writes the last words to /tmp/tweaks_search.
+# with Tweaks open), then opens again on the results; cancelled, on
+# its first page. Tweaks writes the last words to /tmp/tweaks_search.
 while [ -f /tmp/tweaks_search ]; do
     mv -f /tmp/tweaks_search /tmp/tweaks_search_last
     LD_PRELOAD=/mnt/SDCARD/miyoo/lib/libpadsp.so ./bin/kbinput -i "$(cat /tmp/tweaks_search_last)" \

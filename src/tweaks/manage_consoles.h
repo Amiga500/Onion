@@ -1,7 +1,7 @@
 #ifndef TWEAKS_MANAGE_CONSOLES_H__
 #define TWEAKS_MANAGE_CONSOLES_H__
 
-// Tweaks > Home screen > Manage consoles (robcodedev's plan, first part):
+// Tweaks > Home > Manage consoles (robcodedev's plan, first part):
 // the consoles of Games (Emu) or Expert (RApp), hidden ones too, shown or
 // hidden with "hide" in their own config.json, which Open MainUI reads. No
 // other key is touched and nothing is removed. These helpers have no SDL,

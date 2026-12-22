@@ -478,6 +478,8 @@ void menu_expert_icons(void *_)
     header_changed = true;
 }
 
+ListItem *item_hideIconLabels(List *l); // menus.h
+
 void menu_icons(void *_)
 {
     if (!_menu_icons._created) {
@@ -496,6 +498,7 @@ void menu_icons(void *_)
         list_addItemWithInfoNote(&_menu_icons, (ListItem){.label = "Edit expert icon...", .action = menu_expert_icons},
                                  "Pick another icon for one Expert\n"
                                  "console, from the icon packs.");
+        item_hideIconLabels(&_menu_icons);
     }
     menu_stack[++menu_level] = &_menu_icons;
     header_changed = true;

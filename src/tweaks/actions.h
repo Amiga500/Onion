@@ -295,7 +295,7 @@ void action_setBatterySaver(void *pt)
     }
 }
 
-// Tweaks > Look and feel > Accent colour (Silky RedOnion). Written at once,
+// Tweaks > Look > Accent colour (Silky RedOnion). Written at once,
 // applied once chosen (below): script/accent_color.sh puts the theme
 // images in the colour into the theme overrides, then Tweaks loads them
 // again and is drawn in it. MainUI and the other programs read them when
@@ -611,7 +611,7 @@ void action_setAccentColor(void *pt)
     accent_preview(ACCENT_ORDER[pos]);
 }
 
-// Tweaks > Look and feel > Theme style (Silky RedOnion): 0 Classic (the
+// Tweaks > Look > Theme style (Silky RedOnion): 0 Classic (the
 // theme's own pictures), 1 Tinted, 2 Focus. Saved at once, applied with the
 // colour (accent_applyPending): script/accent_color.sh copies the style's
 // background, bars and main menu cards (Amiga500).
@@ -644,9 +644,9 @@ void action_setFooterLayout(void *pt)
     footer_changed = true;
 }
 
-// Look and feel > Notes under the list: config/.tweaksNoteBoxOff when off
+// Look > Hints and notes > Notes under the list: config/.tweaksNoteBoxOff when off
 // (on by default, as since beta 6).
-// Look and feel > SELECT INFO in the footer: on (as before) or off
+// Look > Hints and notes > SELECT INFO in the footer: on (as before) or off
 // (config/.tweaksInfoHintOff); SELECT opens the note anyway (a tester,
 // zazzagone, asked for it without the note box's repeat).
 void action_setInfoHint(void *pt)

@@ -1,10 +1,9 @@
 #ifndef TWEAKS_LOOK_PREVIEW_H__
 #define TWEAKS_LOOK_PREVIEW_H__
 
-// Tweaks > Look (the simple page): the home screen in small, with the
-// accent color and theme style selected, made again at each change,
-// before they are applied. Drawn from the same pictures the colour and
-// the style copy into the theme (script/accent_color.sh), laid out as
+// The home screen the Look editor shows (look_editor.h), with a colour and
+// a style before they are applied. Drawn from the same pictures the colour
+// and the style copy into the theme (script/accent_color.sh), laid out as
 // Open MainUI's home (menu_view.c: four cards of 155 px from x 10, the
 // labels at y 260). Silky RedOnion only, as the two options.
 
@@ -35,13 +34,6 @@ static inline int look_previewCandidates(char out[3][LOOK_PATH_MAX], const char 
     return n;
 }
 
-// The key of a preview: made again only when the colour or the style
-// changed
-static inline int look_previewKey(int palette_index, int style)
-{
-    return palette_index * 8 + style;
-}
-
 #ifndef LOOK_PREVIEW_PURE
 
 #include <SDL/SDL.h>
@@ -51,9 +43,6 @@ static inline int look_previewKey(int palette_index, int style)
 
 #include "./look_parts.h"
 #include "theme/look_gen.h"
-
-static SDL_Surface *look_preview = NULL;
-static int look_preview_key = -1;
 
 // The Custom accent's pictures: those accent_color.sh made, when they are
 // of the colour in use; else (another look's colour, in the Look editor)
@@ -222,58 +211,6 @@ static void look_readParts(LookEdit *e, int style)
     config_getString(LOOK_PARTS_CONFIG, line, sizeof(line));
     look_load_parts(e, style, line);
     e->value[LOOK_LABELS] = theme()->hideLabels.icons ? 0 : 1;
-}
-
-// The home screen, then made small
-static SDL_Surface *look_makePreview(SDL_PixelFormat *f, int palette_index, int style)
-{
-    LookEdit e = {{0}};
-    look_readParts(&e, style);
-    SDL_Surface *full = look_makeHome(f, palette_index, &e);
-    if (full == NULL)
-        return NULL;
-    double zoom = 0.4 * g_scale; // 256x192 on the 640x480 screens
-    SDL_Surface *small = zoomSurface(full, zoom, zoom, SMOOTHING_ON);
-    SDL_FreeSurface(full);
-    return small;
-}
-
-void look_previewForget(void)
-{
-    if (look_preview != NULL)
-        SDL_FreeSurface(look_preview);
-    look_preview = NULL;
-    look_preview_key = -1;
-}
-
-// Under the two rows of Look, above the note box (render/list.h: rows
-// of 50 px from y 62 and the box at y 366 with it; rows of 60 px without)
-void look_renderPreview(SDL_Surface *dst, int palette_index, int style)
-{
-    if (!accent_themeIsSilky())
-        return;
-    // the labels shown or not (Theme tweaks, changed while Tweaks is open)
-    int key = look_previewKey(palette_index, style) + (theme()->hideLabels.icons ? 1000 : 0);
-    if (key != look_preview_key) {
-        look_previewForget();
-        look_preview = look_makePreview(dst->format, palette_index, style);
-        look_preview_key = key;
-    }
-    if (look_preview == NULL)
-        return;
-    int x = (640.0 * g_scale - look_preview->w) / 2;
-    int top = (_list_note_box ? 166.0 : 184.0) * g_scale;
-    int bottom = (_list_note_box ? 362.0 : 416.0) * g_scale;
-    int y = top + (bottom - top - look_preview->h) / 2;
-    int b = 2.0 * g_scale;
-    int radius = 12.0 * g_scale; // the picture's corners; the frame's b more
-    SDL_Color edge = ui_secondary();
-    Uint32 edge_colour = SDL_MapRGB(dst->format, edge.r, edge.g, edge.b);
-    SDL_Rect frame = {x - b, y - b, look_preview->w + 2 * b, look_preview->h + 2 * b};
-    ui_fillRoundRect(dst, frame, radius + b, edge_colour);
-    // The picture's corners rounded too, the frame kept under them (what is
-    // outside the frame's own curve stays the page's background)
-    ui_blitRounded(look_preview, dst, (SDL_Rect){x, y, 0, 0}, radius);
 }
 
 #endif // LOOK_PREVIEW_PURE

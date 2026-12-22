@@ -4,7 +4,7 @@
 #include <SDL/SDL.h>
 #include <stdlib.h>
 
-// Tweaks > Look and feel > Accent color with a theme other than Silky
+// Tweaks > Look > Accent color with a theme other than Silky
 // RedOnion: the colour's name is written in the colour (zazzagone), the
 // only place it shows there. Of its three shades (res/accent/palette.txt:
 // accent, light, dark) the one closest in brightness to the text the row

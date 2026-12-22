@@ -33,7 +33,7 @@ static List *menu_stack[5];
 static int menu_level = 0;
 static bool header_changed = false;
 static List _menu_game_lists;
-static List _menu_home_screen, _menu_main_menu_items, _menu_main_context_items, _menu_console_view,
+static List _menu_home_screen, _menu_tabs_menus, _menu_main_menu_items, _menu_main_context_items, _menu_console_view,
     _menu_carousel_look, _menu_carousel_movement, _menu_game_menus, _menu_game_info_menu, _menu_saved_games,
     _menu_list_section, _menu_glo, _menu_settings_order;
 static bool test_glo_network = true;
@@ -42,6 +42,7 @@ static bool test_glo_network = true;
 /* Home screen > Manage consoles: its page is manage_consoles_menu.h (SDL) */
 void menu_manageConsoles(void *_) { (void)_; }
 void menu_manageApps(void *_) { (void)_; }
+void menu_systemStartup(void *_) { (void)_; }
 /* Settings order's Default order asks with reset.h's dialogs (SDL) */
 bool _confirmReset(const char *t, const char *m) { (void)t; (void)m; return true; }
 void _notifyResetDone(const char *t) { (void)t; }

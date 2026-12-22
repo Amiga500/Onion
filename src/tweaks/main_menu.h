@@ -1470,7 +1470,6 @@ static void consoleview_action_apps_view(void *pt)
     consoleview_update_enabled();
 }
 
-// Also on the simple page's Home tile (menus.h): one definition.
 static ListItem *item_gamesTabView(List *l)
 {
     return list_addItemWithInfoNote(
@@ -1493,8 +1492,7 @@ void menu_consolePage(void *_)
 {
     (void)_;
     if (!_menu_console_view._created) {
-        _menu_console_view = list_createWithTitle(12, LIST_SMALL, "Console page");
-        item_gamesTabView(&_menu_console_view);
+        _menu_console_view = list_createWithTitle(11, LIST_SMALL, "Console page");
         list_addItemWithInfoNote(
             &_menu_console_view,
             (ListItem){
@@ -2324,7 +2322,7 @@ static void gamemenu_action_switch(void *pt)
 }
 
 // Saved Games can't be opened while it is off in the Game Info menu (Open
-// MainUI then ignores LEFT too): Game lists > Saved Games... is greyed out
+// MainUI then ignores LEFT too): Games > Saved Games... is greyed out
 // meanwhile, and LEFT opens Saved Games inside it.
 void menu_savedGames(void *_);
 
@@ -2438,7 +2436,7 @@ static void glo_action_entry(void *pt)
         item->value = glo_shown(item->action_id);
 }
 
-// List menus > Games, Favorites, Recents, Search: one toggle per action of
+// Menus > Games, Favorites, Recents, Search: one toggle per action of
 // that list's SELECT menu. The four share one list, rebuilt for the one
 // opened (action_id: its section), so menu_resetAll() can open it again.
 static void menu_listSection(void *pt)
@@ -2467,7 +2465,7 @@ static void menu_listSection(void *pt)
     header_changed = true;
 }
 
-// List menus > GLO: its entries that can be hidden.
+// Menus > GLO: its entries that can be hidden.
 void menu_gloEntries(void *_)
 {
     (void)_;
@@ -2499,12 +2497,14 @@ static const char *const list_section_notes[GAMEMENU_DETAILS] = {
     "Search results shows.",
 };
 
-// List menus: a submenu for each list's SELECT menu, then GLO.
+void menu_gameInfoMenu(void *_);
+
+// Games > Menus: a page for each list's SELECT menu, GLO, the Game Info menu.
 void menu_listMenus(void *_)
 {
     (void)_;
     if (!_menu_game_menus._created) {
-        _menu_game_menus = list_createWithTitle(GAMEMENU_DETAILS + 1, LIST_SMALL, "List menus");
+        _menu_game_menus = list_createWithTitle(GAMEMENU_DETAILS + 2, LIST_SMALL, "Menus");
         for (int section = 0; section < GAMEMENU_DETAILS; section++) {
             ListItem item = {.action_id = section, .action = menu_listSection};
             snprintf(item.label, sizeof(item.label), "%s...", gamemenu_section_labels[section]);
@@ -2515,6 +2515,13 @@ void menu_listMenus(void *_)
                                  "What GLO shows: the game's options,\n"
                                  "opened with Y on a game (by default,\n"
                                  "see Buttons).");
+        list_addItemWithInfoNote(&_menu_game_menus,
+                                 (ListItem){.label = "Game Info menu...",
+                                            .description = "Gallery, maps, manual",
+                                            .action = menu_gameInfoMenu},
+                                 "What the Game Info menu (SELECT in Game\n"
+                                 "Info) shows: gallery, Saved Games, maps,\n"
+                                 "walkthrough, manual.");
     }
     menu_stack[++menu_level] = &_menu_game_menus;
     header_changed = true;
@@ -2996,47 +3003,87 @@ void menu_manageConsoles(void *_); // manage_consoles_menu.h
 void menu_manageApps(void *_);     // manage_consoles_menu.h
 
 // Tweaks > Home screen: what MainUI shows before a game list.
+// Home > Tabs and menus
+void menu_tabsAndMenus(void *_)
+{
+    (void)_;
+    if (!_menu_tabs_menus._created) {
+        _menu_tabs_menus = list_createWithTitle(3, LIST_SMALL, "Tabs and menus");
+        list_addItemWithInfoNote(&_menu_tabs_menus,
+                                 (ListItem){
+                                     .label = "Tabs...",
+                                     .description = "Show, hide",
+                                     .action = menu_mainMenuItems},
+                                 "Which tabs MainUI shows: Recents,\n"
+                                 "Favorites, Games, Expert, Apps,\n"
+                                 "Settings. Restart MainUI after changes.");
+        list_addItemWithInfoNote(&_menu_tabs_menus,
+                                 (ListItem){
+                                     .label = "SELECT menu...",
+                                     .description = "Show, hide",
+                                     .action = menu_mainContextItems},
+                                 "Which entries the SELECT menu of the\n"
+                                 "home screen shows (Shutdown, Refresh\n"
+                                 "all roms, Search...). Custom entries\n"
+                                 "defined by hand are kept.");
+        list_addItemWithInfoNote(&_menu_tabs_menus,
+                                 (ListItem){
+                                     .label = "Settings order...",
+                                     .description = "Move the rows",
+                                     .action = menu_settingsOrder},
+                                 "The order of the rows in the Settings\n"
+                                 "page. Restart MainUI after changes.");
+    }
+    menu_stack[++menu_level] = &_menu_tabs_menus;
+    header_changed = true;
+}
+
+void menu_systemStartup(void *_); // menus.h
+
 void menu_homeScreen(void *_)
 {
     (void)_;
     if (!_menu_home_screen._created) {
-        _menu_home_screen = list_createWithTitle(6, LIST_SMALL, "Home screen");
-        list_addItemWithInfoNote(
-            &_menu_home_screen,
-            (ListItem){.label = "Tabs...", .action = menu_mainMenuItems},
-            "Which tabs MainUI shows: Recents,\n"
-            "Favorites, Games, Expert, Apps,\n"
-            "Settings. Restart MainUI after changes.");
-        list_addItemWithInfoNote(
-            &_menu_home_screen,
-            (ListItem){.label = "Manage consoles...", .action = menu_manageConsoles},
-            "Show or hide the consoles of Games\n"
-            "and Expert, All games included.\n"
-            "Nothing is removed.");
-        list_addItemWithInfoNote(
-            &_menu_home_screen,
-            (ListItem){.label = "Manage apps...", .action = menu_manageApps},
-            "Show or hide the apps of Apps, their\n"
-            "order, and Apps as a list or a grid.\n"
-            "Nothing is removed.");
-        list_addItemWithInfoNote(
-            &_menu_home_screen,
-            (ListItem){.label = "Settings order...", .action = menu_settingsOrder},
-            "The order of the rows in the Settings\n"
-            "page. Restart MainUI after changes.");
-        list_addItemWithInfoNote(
-            &_menu_home_screen,
-            (ListItem){.label = "Console page...", .action = menu_consolePage},
-            "Games and Expert as a carousel, a grid\n"
-            "or a list, console pictures, game count,\n"
-            "and the carousel's look and movement.");
-        list_addItemWithInfoNote(
-            &_menu_home_screen,
-            (ListItem){.label = "SELECT menu...", .action = menu_mainContextItems},
-            "Which entries the SELECT menu of the\n"
-            "home screen shows (Shutdown, Refresh\n"
-            "all roms, Search...). Custom entries\n"
-            "defined by hand are kept.");
+        _menu_home_screen = list_createWithTitle(6, LIST_SMALL, "Home");
+        item_gamesTabView(&_menu_home_screen);
+        list_addItemWithInfoNote(&_menu_home_screen,
+                                 (ListItem){
+                                     .label = "Console page...",
+                                     .description = "Pictures, count, carousel",
+                                     .action = menu_consolePage},
+                                 "The Expert tab's view, console pictures,\n"
+                                 "game count, and the carousel's look and\n"
+                                 "movement.");
+        list_addItemWithInfoNote(&_menu_home_screen,
+                                 (ListItem){
+                                     .label = "Manage consoles...",
+                                     .description = "Show, hide, order",
+                                     .action = menu_manageConsoles},
+                                 "Show or hide the consoles of Games\n"
+                                 "and Expert, All games included.\n"
+                                 "Nothing is removed.");
+        list_addItemWithInfoNote(&_menu_home_screen,
+                                 (ListItem){
+                                     .label = "Manage apps...",
+                                     .description = "Show, hide, order",
+                                     .action = menu_manageApps},
+                                 "Show or hide the apps of Apps, their\n"
+                                 "order, and Apps as a list or a grid.\n"
+                                 "Nothing is removed.");
+        list_addItemWithInfoNote(&_menu_home_screen,
+                                 (ListItem){
+                                     .label = "Tabs and menus...",
+                                     .description = "Tabs, SELECT, Settings",
+                                     .action = menu_tabsAndMenus},
+                                 "The tabs, the SELECT menu and the order\n"
+                                 "of the Settings page.");
+        list_addItemWithInfoNote(&_menu_home_screen,
+                                 (ListItem){
+                                     .label = "Startup...",
+                                     .description = "First screen, first tab",
+                                     .action = menu_systemStartup},
+                                 "What opens when the device starts, and\n"
+                                 "the home screen tab.");
         consoleview_update_enabled();
     }
     menu_stack[++menu_level] = &_menu_home_screen;

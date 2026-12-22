@@ -5,7 +5,7 @@
 #include <stdio.h>
 #include <string.h>
 
-// All games (Tweaks > Look and feel): a Games entry, Emu/AllGames, with the
+// All games (Tweaks > Home > Manage consoles): a Games entry, Emu/AllGames, with the
 // games of every console in one list. script/all_games.sh makes the list
 // and shows or hides the entry ("hide" in its config.json, which Open MainUI
 // reads); these helpers read what it leaves, without SDL, so that they can

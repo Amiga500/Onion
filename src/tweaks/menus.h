@@ -33,10 +33,9 @@
 #include "./manage_consoles_menu.h"
 #include "./values.h"
 
-// Rows shown both on their own page and on a tile of the simple page
-// (simple_mode.h): one definition, so the two stay the same.
 void menu_datetime(void *_);
 void menu_buttonActionInGameMenu(void *_);
+void menu_buttonMore(void *_);
 void menu_blueLight(void *_);
 
 static ListItem *item_resumeLastGame(List *l)
@@ -67,13 +66,12 @@ static ListItem *item_homeScreenTab(List *l)
 
 static ListItem *item_dateTime(List *l)
 {
-    return list_addItemWithInfoNote(l,
-                             (ListItem){
-                                 .label = "Date and time...",
-                                 .action = menu_datetime},
-                             "The clock: sync it over the internet,\n"
-                             "the time zone, and a time skip for\n"
-                             "devices without a clock battery.");
+    ListItem item = {.label = "Date and time...", .action = menu_datetime};
+    strcpy(item.description, HAS_WIFI() ? "Internet, time zone" : "Time skip");
+    return list_addItemWithInfoNote(l, item,
+                                    "The clock: sync it over the internet,\n"
+                                    "the time zone, and a time skip for\n"
+                                    "devices without a clock battery.");
 }
 
 static ListItem *item_lowBatteryWarning(List *l)
@@ -110,6 +108,7 @@ static ListItem *item_menuInGame(List *l)
     return list_addItemWithInfoNote(l,
                              (ListItem){
                                  .label = "MENU in game...",
+                                 .description = "Short, long, double press",
                                  .action = menu_buttonActionInGameMenu},
                              "What MENU does while you play, for a\n"
                              "short, long or double press:\n"
@@ -147,6 +146,7 @@ static ListItem *item_blueLightFilter(List *l)
     return list_addItemWithInfoNote(l,
                              (ListItem){
                                  .label = "Blue light filter...",
+                                 .description = "Strength, schedule",
                                  .action = menu_blueLight},
                              "A warmer screen, easier on the eyes at\n"
                              "night: turn it on now, or on and off by\n"
@@ -177,12 +177,10 @@ static ListItem *item_accentColor(List *l)
                              "Custom: made in Custom color...");
 }
 
-// Look and feel > Custom color... (4.6.2): the Custom accent's colour,
+// Look > Custom color... (4.6.2): the Custom accent's colour,
 // made with hue, saturation and brightness, and Balance (accent_custom.h).
 // Saved with A, on either of its two pages; Accent color goes to Custom and
 // the page they were opened from applies it (accent_applyPending).
-void look_previewForget(void); // look_preview.h, after this file
-
 // The palette, and the colour to go back to when it is left with B: the
 // last one saved
 static AccentPalette accent_palette;
@@ -199,19 +197,13 @@ static void accentCustom_chosen(void)
     snprintf(buf, sizeof(buf), "%06X", (unsigned int)accent_customColour()->rgb);
     config_setString("display/accentCustom", buf);
     config_setNumber("display/accentColor", ACCENT_CUSTOM_INDEX);
-    // Accent color, where it is shown, on Custom
-    List *pages[] = {&_menu_user_interface, &_menu_simple_look};
-    for (size_t p = 0; p < sizeof(pages) / sizeof(pages[0]); p++) {
-        if (!pages[p]->_created)
-            continue;
-        for (int i = 0; i < pages[p]->item_count; i++)
-            if (pages[p]->items[i].action == action_setAccentColor)
-                pages[p]->items[i].value = ACCENT_COUNT - 1;
-    }
+    // Accent color on Custom
+    for (int i = 0; _menu_look._created && i < _menu_look.item_count; i++)
+        if (_menu_look.items[i].action == action_setAccentColor)
+            _menu_look.items[i].value = ACCENT_COUNT - 1;
     accent_pending = true;
     accent_pending_page = menu_stack[menu_level];
     accent_preview(ACCENT_CUSTOM_INDEX);
-    look_previewForget(); // Look's home screen in small: made again
     all_changed = true;
 }
 
@@ -307,6 +299,7 @@ static ListItem *item_accentCustom(List *l)
     return list_addItemWithInfoNote(l,
                                     (ListItem){
                                         .label = "Custom color...",
+                                        .description = "Your own color",
                                         .action = menu_accentCustom},
                                     "Make your own accent color: pick it\n"
                                     "from a palette, or set its hue,\n"
@@ -320,6 +313,7 @@ static ListItem *item_lookEditor(List *l)
     return list_addItemWithInfoNote(l,
                                     (ListItem){
                                         .label = "Look editor...",
+                                        .description = "Full screen, ready looks",
                                         .disabled = !accent_themeIsSilky(),
                                         .action = menu_lookEditor},
                                     "The home screen and the game list over\n"
@@ -351,9 +345,7 @@ static ListItem *item_osdStyle(List *l)
 void menu_systemStartup(void *_)
 {
     if (!_menu_system_startup._created) {
-        _menu_system_startup = list_createWithTitle(3, LIST_SMALL, "Startup");
-
-        item_resumeLastGame(&_menu_system_startup);
+        _menu_system_startup = list_createWithTitle(2, LIST_SMALL, "Startup");
         list_addItemWithInfoNote(&_menu_system_startup,
                                  (ListItem){
                                      .label = "Open at startup",
@@ -371,14 +363,14 @@ void menu_systemStartup(void *_)
     header_changed = true;
 }
 
-// System > Screen: the blue light filter and the volume/brightness
-// indicator (in Look and feel before 4.6.1: screen, not theme).
+// Screen: the blue light filter, the volume/brightness indicator and what
+// is shown while a game starts or saves.
 void menu_systemDisplay(void *_)
 {
     settings.blue_light_state = config_flag_get(".blfOn");
     all_changed = true;
     if (!_menu_system_display._created) {
-        _menu_system_display = list_createWithTitle(4, LIST_SMALL, "Screen");
+        _menu_system_display = list_createWithTitle(6, LIST_SMALL, "Screen");
         item_blueLightFilter(&_menu_system_display);
         item_osdStyle(&_menu_system_display);
         list_addItemWithInfoNote(&_menu_system_display,
@@ -409,6 +401,33 @@ void menu_systemDisplay(void *_)
                                  "or edge bar. Onion: green, orange\n"
                                  "from 80% and red from 90%.\n"
                                  "Accent: the accent color.");
+        list_addItemWithInfoNote(&_menu_system_display,
+                                 (ListItem){
+                                     .label = "Loading/saving screen",
+                                     .item_type = MULTIVALUE,
+                                     .value_max = 4,
+                                     .value_labels = {"Screenshot + message", "Screenshot only", "Black", "Message only", "None"},
+                                     .value = settings.launch_screen,
+                                     .action = action_setLaunchScreen},
+                                 "Shown while a game starts or saves:\n"
+                                 "the game screenshot with the message,\n"
+                                 "the screenshot alone, black, the\n"
+                                 "message on the theme's full screen,\n"
+                                 "or None: the screen stays as it was.");
+        if (DEVICE_ID == MIYOO283) {
+            list_addItemWithInfoNote(&_menu_system_display,
+                                     (ListItem){
+                                         .label = "Brightness keys",
+                                         .item_type = MULTIVALUE,
+                                         .value_max = 1,
+                                         .value_labels = {"SELECT+R2/L2",
+                                                          "MENU+UP/DOWN"},
+                                         .value = config_flag_get(".altBrightness"),
+                                         .action = action_setAltBrightness},
+                                     "The shortcut that changes the\n"
+                                     "brightness: SELECT+R2/L2 or\n"
+                                     "MENU+UP/DOWN.");
+        }
     }
     menu_stack[++menu_level] = &_menu_system_display;
     header_changed = true;
@@ -514,28 +533,16 @@ void menu_datetime(void *_)
     header_changed = true;
 }
 
-void menu_system(void *_)
+// System > Battery and power
+void menu_batteryPercentage(void *_);
+
+void menu_batteryPower(void *_)
 {
-    if (!_menu_system._created) {
-        _menu_system = list_createWithTitle(7, LIST_SMALL, "System");
-        list_addItemWithInfoNote(&_menu_system,
-                                 (ListItem){
-                                     .label = "Startup...",
-                                     .action = menu_systemStartup},
-                                 "What happens when the device starts:\n"
-                                 "resume the last game, what opens first\n"
-                                 "and the home screen tab.");
-        item_dateTime(&_menu_system);
-        list_addItemWithInfoNote(&_menu_system,
-                                 (ListItem){
-                                     .label = "Screen...",
-                                     .description = "Blue light, volume indicator",
-                                     .action = menu_systemDisplay},
-                                 "The blue light filter and the\n"
-                                 "indicator shown while you change the\n"
-                                 "volume or brightness.");
-        item_lowBatteryWarning(&_menu_system);
-        list_addItemWithInfoNote(&_menu_system,
+    (void)_;
+    if (!_menu_battery_power._created) {
+        _menu_battery_power = list_createWithTitle(5, LIST_SMALL, "Battery and power");
+        item_lowBatteryWarning(&_menu_battery_power);
+        list_addItemWithInfoNote(&_menu_battery_power,
                                  (ListItem){
                                      .label = "Low battery: save and quit",
                                      .item_type = MULTIVALUE,
@@ -547,7 +554,7 @@ void menu_system(void *_)
                                  "(RetroArch auto save state) and closed,\n"
                                  "then the console turns off. 10-20 %:\n"
                                  "stop early, with a clean save.");
-        list_addItemWithInfoNote(&_menu_system,
+        list_addItemWithInfoNote(&_menu_battery_power,
                                  (ListItem){
                                      .label = "Battery saver",
                                      .item_type = TOGGLE,
@@ -564,9 +571,17 @@ void menu_system(void *_)
                                               "Turn it off to get it back as it was. A\n"
                                               "brightness you set yourself in the\n"
                                               "meantime is kept.");
+        list_addItemWithInfoNote(&_menu_battery_power,
+                                 (ListItem){
+                                     .label = "Battery percentage...",
+                                     .description = "Font, size, position",
+                                     .action = menu_batteryPercentage},
+                                 "Show or hide the battery percentage, its\n"
+                                 "font, size and place. Theme: as the\n"
+                                 "theme sets it.");
         // Flip-specific: Lid close action
         if (DEVICE_ID == MIYOO285) {
-            list_addItemWithInfoNote(&_menu_system,
+            list_addItemWithInfoNote(&_menu_battery_power,
                                      (ListItem){
                                          .label = "Lid close",
                                          .item_type = MULTIVALUE,
@@ -577,7 +592,7 @@ void menu_system(void *_)
                                      "What happens when you close the lid.");
         }
     }
-    menu_stack[++menu_level] = &_menu_system;
+    menu_stack[++menu_level] = &_menu_battery_power;
     header_changed = true;
 }
 
@@ -666,14 +681,79 @@ void menu_buttonActionInGameMenu(void *_)
     header_changed = true;
 }
 
+// Buttons > Vibration and swaps
+void menu_buttonMore(void *_)
+{
+    (void)_;
+    if (!_menu_button_more._created) {
+        _menu_button_more = list_createWithTitle(6, LIST_SMALL, "Vibration and swaps");
+        // with Vibrate on MENU: the two vibration rows together
+        item_vibrationStrength(&_menu_button_more);
+        list_addItemWithInfoNote(&_menu_button_more,
+                                 (ListItem){
+                                     .label = "Vibrate on MENU",
+                                     .item_type = TOGGLE,
+                                     .value = (int)settings.menu_button_haptics,
+                                     .action = action_setMenuButtonHaptics},
+                                 "Vibrate when MENU is pressed once or\n"
+                                 "twice (its shortcuts).");
+        list_addItemWithInfoNote(&_menu_button_more,
+                                 (ListItem){
+                                     .label = "Swap L/L2 and R/R2",
+                                     .item_type = TOGGLE,
+                                     .value = value_getSwapTriggers(),
+                                     .action = action_advancedSetSwapTriggers},
+                                 "Swap the function of L<>L2 and R<>R2\n"
+                                 "(only affects in-game actions).");
+        list_addItemWithInfoNote(&_menu_button_more,
+                                 (ListItem){
+                                     .label = "Swap A/B in menus",
+                                     .item_type = TOGGLE,
+                                     .value = config_flag_get(".swapab"),
+                                     .action = action_setSwapAB},
+                                 "B confirms and A goes back in MainUI,\n"
+                                 "GameSwitcher, Tweaks and RedOnion's\n"
+                                 "apps. Games keep their buttons. Takes\n"
+                                 "effect when each one starts again\n"
+                                 "(Tweaks: the next time it is opened).");
+        // Held-button repeat is MainUI's, everywhere in it: here with the
+        // other buttons (4.5.1, Amiga500).
+        list_addItemWithInfoNote(
+            &_menu_button_more,
+            (ListItem){
+                .label = "Held button: delay",
+                .item_type = MULTIVALUE,
+                .value_max = 38,
+                .value = gamelists_value_repeat_delay(),
+                .value_formatter = gamelists_formatter_repeat_delay,
+                .action = gamelists_action_repeat_delay},
+            "Wait before a held button starts to\n"
+            "repeat, in all MainUI screens.");
+        list_addItemWithInfoNote(
+            &_menu_button_more,
+            (ListItem){
+                .label = "Held button: repeat",
+                .item_type = MULTIVALUE,
+                .value_max = GAMELISTS_ARRAY_COUNT(gamelists_repeat_intervals) - 1,
+                .value = gamelists_value_repeat_interval(),
+                .value_formatter = gamelists_formatter_repeat_interval,
+                .action = gamelists_action_repeat_interval},
+            "Time between repeats while a button\n"
+            "is held, in all MainUI screens.");
+    }
+    menu_stack[++menu_level] = &_menu_button_more;
+    header_changed = true;
+}
+
 void menu_buttonAction(void *_)
 {
     if (!_menu_button_action._created) {
-        _menu_button_action = list_createWithTitle(12, LIST_SMALL, "Buttons");
+        _menu_button_action = list_createWithTitle(6, LIST_SMALL, "Buttons");
         item_menuInGame(&_menu_button_action);
         list_addItemWithInfoNote(&_menu_button_action,
                                  (ListItem){
                                      .label = "MENU in MainUI...",
+                                     .description = "Short, long, double press",
                                      .action = menu_buttonActionMainUIMenu},
                                  "What MENU does in MainUI, for a short,\n"
                                  "long or double press: the SELECT menu,\n"
@@ -717,73 +797,13 @@ void menu_buttonAction(void *_)
                                      .action = action_setDisableStandby},
                                  "A short press of POWER: Standby (sleep)\n"
                                  "or Shutdown.");
-        if (DEVICE_ID == MIYOO283) {
-            list_addItemWithInfoNote(&_menu_button_action,
-                                     (ListItem){
-                                         .label = "Brightness keys",
-                                         .item_type = MULTIVALUE,
-                                         .value_max = 1,
-                                         .value_labels = {"SELECT+R2/L2",
-                                                          "MENU+UP/DOWN"},
-                                         .value = config_flag_get(".altBrightness"),
-                                         .action = action_setAltBrightness},
-                                     "The shortcut that changes the\n"
-                                     "brightness: SELECT+R2/L2 or\n"
-                                     "MENU+UP/DOWN.");
-        }
-        // with Vibrate on MENU: the two vibration rows together
-        item_vibrationStrength(&_menu_button_action);
         list_addItemWithInfoNote(&_menu_button_action,
                                  (ListItem){
-                                     .label = "Vibrate on MENU",
-                                     .item_type = TOGGLE,
-                                     .value = (int)settings.menu_button_haptics,
-                                     .action = action_setMenuButtonHaptics},
-                                 "Vibrate when MENU is pressed once or\n"
-                                 "twice (its shortcuts).");
-        list_addItemWithInfoNote(&_menu_button_action,
-                                 (ListItem){
-                                     .label = "Swap L/L2 and R/R2",
-                                     .item_type = TOGGLE,
-                                     .value = value_getSwapTriggers(),
-                                     .action = action_advancedSetSwapTriggers},
-                                 "Swap the function of L<>L2 and R<>R2\n"
-                                 "(only affects in-game actions).");
-        list_addItemWithInfoNote(&_menu_button_action,
-                                 (ListItem){
-                                     .label = "Swap A/B in menus",
-                                     .item_type = TOGGLE,
-                                     .value = config_flag_get(".swapab"),
-                                     .action = action_setSwapAB},
-                                 "B confirms and A goes back in MainUI,\n"
-                                 "GameSwitcher, Tweaks and RedOnion's\n"
-                                 "apps. Games keep their buttons. Takes\n"
-                                 "effect when each one starts again\n"
-                                 "(Tweaks: the next time it is opened).");
-        // Held-button repeat is MainUI's, everywhere in it: here with the
-        // other buttons, not under Game lists (4.5.1, Amiga500).
-        list_addItemWithInfoNote(
-            &_menu_button_action,
-            (ListItem){
-                .label = "Held button: delay",
-                .item_type = MULTIVALUE,
-                .value_max = 38,
-                .value = gamelists_value_repeat_delay(),
-                .value_formatter = gamelists_formatter_repeat_delay,
-                .action = gamelists_action_repeat_delay},
-            "Wait before a held button starts to\n"
-            "repeat, in all MainUI screens.");
-        list_addItemWithInfoNote(
-            &_menu_button_action,
-            (ListItem){
-                .label = "Held button: repeat",
-                .item_type = MULTIVALUE,
-                .value_max = GAMELISTS_ARRAY_COUNT(gamelists_repeat_intervals) - 1,
-                .value = gamelists_value_repeat_interval(),
-                .value_formatter = gamelists_formatter_repeat_interval,
-                .action = gamelists_action_repeat_interval},
-            "Time between repeats while a button\n"
-            "is held, in all MainUI screens.");
+                                     .label = "Vibration and swaps...",
+                                     .description = "Strength, A/B, L/R, holding",
+                                     .action = menu_buttonMore},
+                                 "Vibration, buttons exchanged, and how a\n"
+                                 "held button repeats.");
     }
     menu_stack[++menu_level] = &_menu_button_action;
     header_changed = true;
@@ -890,61 +910,6 @@ void menu_batteryPercentage(void *_)
     header_changed = true;
 }
 
-void menu_themeOverrides(void *_)
-{
-    if (!_menu_theme_overrides._created) {
-        _menu_theme_overrides = list_create(7, LIST_SMALL);
-        strcpy(_menu_theme_overrides.title, "Theme tweaks");
-        list_addItemWithInfoNote(&_menu_theme_overrides,
-                                 (ListItem){
-                                     .label = "Battery percentage...",
-                                     .action = menu_batteryPercentage},
-                                 "Show or hide the battery percentage, its\n"
-                                 "font, size and place. Theme: as the\n"
-                                 "theme sets it.");
-        list_addItemWithInfoNote(&_menu_theme_overrides,
-                                 (ListItem){
-                                     .label = "Mute background music",
-                                     .item_type = TOGGLE,
-                                     .value = settings.bgm_mute,
-                                     .action = action_toggleBackgroundMusic},
-                                 "Mute the theme's background music.");
-        list_addItemWithInfoNote(&_menu_theme_overrides,
-                                 (ListItem){
-                                     .label = "Hide icon labels",
-                                     .item_type = MULTIVALUE,
-                                     .value_max = 2,
-                                     .value_labels = THEME_TOGGLE_LABELS,
-                                     .value = value_hideLabelsIcons(),
-                                     .action = action_hideLabelsIcons},
-                                 "Hide the labels under the main menu icons.");
-        list_addItemWithInfoNote(&_menu_theme_overrides,
-                                 (ListItem){
-                                     .label = "Hide button hints",
-                                     .item_type = MULTIVALUE,
-                                     .value_max = 2,
-                                     .value_labels = THEME_TOGGLE_LABELS,
-                                     .value = value_hideLabelsHints(),
-                                     .action = action_hideLabelsHints},
-                                 "Hide the button hints at the bottom of\n"
-                                 "the screen.");
-        // list_addItem(&_menu_theme_overrides, (ListItem){
-        // 	.label = "[Title] Font size", .item_type = MULTIVALUE,
-        // .value_max = num_font_sizes, .value_formatter = formatter_fontSize
-        // });
-        // list_addItem(&_menu_theme_overrides, (ListItem){
-        // 	.label = "[List] Font size", .item_type = MULTIVALUE, .value_max
-        // = num_font_sizes, .value_formatter = formatter_fontSize
-        // });
-        // list_addItem(&_menu_theme_overrides, (ListItem){
-        // 	.label = "[Hint] Font size", .item_type = MULTIVALUE, .value_max
-        // = num_font_sizes, .value_formatter = formatter_fontSize
-        // });
-    }
-    menu_stack[++menu_level] = &_menu_theme_overrides;
-    header_changed = true;
-}
-
 void menu_blueLight(void *_)
 {
     bool schedule_show = (HAS_WIFI() || settings.rtc_available || settings.blue_light_schedule);
@@ -1024,45 +989,27 @@ void menu_blueLight(void *_)
     header_changed = true;
 }
 
-void menu_lookAndFeel(void *_)
+// Look > Icons (icons.h)
+ListItem *item_hideIconLabels(List *l)
 {
-    if (!_menu_user_interface._created) {
-        _menu_user_interface = list_createWithTitle(11, LIST_SMALL, "Look and feel");
-        // The accent colour first: the look's most visible choice (4.5.1,
-        // Amiga500).
-        item_accentColor(&_menu_user_interface);
-        item_accentCustom(&_menu_user_interface);
-        item_themeStyle(&_menu_user_interface);
-        item_lookEditor(&_menu_user_interface);
-        list_addItemWithInfoNote(&_menu_user_interface,
+    return list_addItemWithInfoNote(l,
                                  (ListItem){
-                                     .label = "Theme tweaks...",
-                                     .action = menu_themeOverrides},
-                                 "Change parts of the theme without\n"
-                                 "editing it: the battery percentage,\n"
-                                 "background music, icon labels and button\n"
-                                 "hints.");
-        list_addItemWithInfoNote(&_menu_user_interface,
-                                 (ListItem){
-                                     .label = "Icons...",
-                                     .action = menu_icons},
-                                 "Console, app and expert icons: apply an\n"
-                                 "icon pack (from Icons or a theme), or\n"
-                                 "change one icon at a time.");
-        list_addItemWithInfoNote(&_menu_user_interface,
-                                 (ListItem){
-                                     .label = "Loading/saving screen",
+                                     .label = "Hide icon labels",
                                      .item_type = MULTIVALUE,
-                                     .value_max = 4,
-                                     .value_labels = {"Screenshot + message", "Screenshot only", "Black", "Message only", "None"},
-                                     .value = settings.launch_screen,
-                                     .action = action_setLaunchScreen},
-                                 "Shown while a game starts or saves:\n"
-                                 "the game screenshot with the message,\n"
-                                 "the screenshot alone, black, the\n"
-                                 "message on the theme's full screen,\n"
-                                 "or None: the screen stays as it was.");
-        list_addItemWithInfoNote(&_menu_user_interface,
+                                     .value_max = 2,
+                                     .value_labels = THEME_TOGGLE_LABELS,
+                                     .value = value_hideLabelsIcons(),
+                                     .action = action_hideLabelsIcons},
+                                 "Hide the labels under the main menu icons.");
+}
+
+// Look > Hints and notes
+void menu_hintsNotes(void *_)
+{
+    (void)_;
+    if (!_menu_hints_notes._created) {
+        _menu_hints_notes = list_createWithTitle(6, LIST_SMALL, "Hints and notes");
+        list_addItemWithInfoNote(&_menu_hints_notes,
                                  (ListItem){
                                      .label = "Button hints at the bottom",
                                      .item_type = MULTIVALUE,
@@ -1076,7 +1023,36 @@ void menu_lookAndFeel(void *_)
                                  "button order, B then A. GameSwitcher:\n"
                                  "only with themes that have the B A bar\n"
                                  "(Silky RedOnion).");
-        list_addItemWithInfoNote(&_menu_user_interface,
+        list_addItemWithInfoNote(&_menu_hints_notes,
+                                 (ListItem){
+                                     .label = "Hide button hints",
+                                     .item_type = MULTIVALUE,
+                                     .value_max = 2,
+                                     .value_labels = THEME_TOGGLE_LABELS,
+                                     .value = value_hideLabelsHints(),
+                                     .action = action_hideLabelsHints},
+                                 "Hide the button hints at the bottom of\n"
+                                 "the screen.");
+        list_addItemWithInfoNote(&_menu_hints_notes,
+                                 (ListItem){
+                                     .label = "SELECT INFO in the footer",
+                                     .item_type = TOGGLE,
+                                     .value = !config_flag_get(".tweaksInfoHintOff"),
+                                     .action = action_setInfoHint},
+                                 "SELECT INFO at the bottom on rows\n"
+                                 "with a note, here, in the game menu\n"
+                                 "(GLO) and Kids Mode. Off: SELECT\n"
+                                 "still opens it.");
+        list_addItemWithInfoNote(&_menu_hints_notes,
+                                 (ListItem){
+                                     .label = "Notes under the list",
+                                     .item_type = TOGGLE,
+                                     .value = !config_flag_get(".tweaksNoteBoxOff"),
+                                     .action = action_setNoteBox},
+                                 "A box under Tweaks' lists with the\n"
+                                 "selected option's note. Off: larger\n"
+                                 "rows; SELECT shows the note.");
+        list_addItemWithInfoNote(&_menu_hints_notes,
                                  (ListItem){
                                      .label = "Long SELECT menu labels",
                                      .item_type = MULTIVALUE,
@@ -1087,28 +1063,44 @@ void menu_lookAndFeel(void *_)
                                  "SELECT menu labels too long for the\n"
                                  "theme: shortened with ... or cut at\n"
                                  "the edge. Silky RedOnion fits them all.");
-        // Tweaks' own look last, after the theme's
-        list_addItemWithInfoNote(&_menu_user_interface,
+        list_addItemWithInfoNote(&_menu_hints_notes,
                                  (ListItem){
-                                     .label = "SELECT INFO in the footer",
+                                     .label = "Mute background music",
                                      .item_type = TOGGLE,
-                                     .value = !config_flag_get(".tweaksInfoHintOff"),
-                                     .action = action_setInfoHint},
-                                 "SELECT INFO at the bottom on rows\n"
-                                 "with a note, here, in the game menu\n"
-                                 "(GLO) and Kids Mode. Off: SELECT\n"
-                                 "still opens it.");
-        list_addItemWithInfoNote(&_menu_user_interface,
-                                 (ListItem){
-                                     .label = "Notes under the list",
-                                     .item_type = TOGGLE,
-                                     .value = !config_flag_get(".tweaksNoteBoxOff"),
-                                     .action = action_setNoteBox},
-                                 "A box under Tweaks' lists with the\n"
-                                 "selected option's note. Off: larger\n"
-                                 "rows; SELECT shows the note.");
+                                     .value = settings.bgm_mute,
+                                     .action = action_toggleBackgroundMusic},
+                                 "Mute the theme's background music.");
     }
-    menu_stack[++menu_level] = &_menu_user_interface;
+    menu_stack[++menu_level] = &_menu_hints_notes;
+    header_changed = true;
+}
+
+void menu_look(void *_)
+{
+    (void)_;
+    if (!_menu_look._created) {
+        _menu_look = list_createWithTitle(6, LIST_SMALL, "Look");
+        item_lookEditor(&_menu_look);
+        item_accentColor(&_menu_look);
+        item_accentCustom(&_menu_look);
+        item_themeStyle(&_menu_look);
+        list_addItemWithInfoNote(&_menu_look,
+                                 (ListItem){
+                                     .label = "Icons...",
+                                     .description = "Packs, single icons, labels",
+                                     .action = menu_icons},
+                                 "Console, app and expert icons: apply an\n"
+                                 "icon pack (from Icons or a theme), or\n"
+                                 "change one icon at a time.");
+        list_addItemWithInfoNote(&_menu_look,
+                                 (ListItem){
+                                     .label = "Hints and notes...",
+                                     .description = "Bottom bar, notes, music",
+                                     .action = menu_hintsNotes},
+                                 "The bottom bar's hints, the notes under\n"
+                                 "Tweaks' lists and the theme's music.");
+    }
+    menu_stack[++menu_level] = &_menu_look;
     header_changed = true;
 }
 
@@ -1262,7 +1254,7 @@ void menu_diagnostics(void *pt)
 void menu_advanced(void *_)
 {
     if (!_menu_advanced._created) {
-        _menu_advanced = list_createWithTitle(7, LIST_SMALL, "Advanced");
+        _menu_advanced = list_createWithTitle(6, LIST_SMALL, "Advanced");
         list_addItemWithInfoNote(&_menu_advanced,
                                  (ListItem){
                                      .label = "Fast forward speed",
@@ -1323,20 +1315,11 @@ void menu_advanced(void *_)
         list_addItemWithInfoNote(&_menu_advanced,
                                  (ListItem){
                                      .label = "Diagnostics...",
+                                     .description = "Logs, checks",
                                      .action = menu_diagnostics},
                                  "Logging, and scripts that check or fix\n"
                                  "common problems: network check, log\n"
                                  "export and more.");
-        if (exists(RESET_CONFIGS_PAK)) {
-            list_addItemWithInfoNote(&_menu_advanced,
-                                     (ListItem){
-                                         .label = "Reset settings...",
-                                         .action = menu_resetSettings},
-                                     "Put settings back to their defaults:\n"
-                                     "Tweaks, theme tweaks, MainUI, RetroArch,\n"
-                                     "AdvanceMENU, or all of them. Games and\n"
-                                     "saves are kept.");
-        }
     }
     if (_tweaks_volume_item != NULL)
         _tweaks_volume_item->value = tweaks_volumeNow();
@@ -1535,147 +1518,107 @@ void menu_tools(void *_)
     header_changed = true;
 }
 
-void *_get_menu_icon(const char *name)
+// System: Network on the models with Wi-Fi, Reset settings with its pak.
+void menu_system(void *_)
 {
-    char path[STR_MAX * 2] = {0};
-    const char *config_path = "/mnt/SDCARD/App/Tweaks/config.json";
-
-    if (is_file(config_path)) {
-        cJSON *config = json_load(config_path);
-        char icon_path[STR_MAX];
-        if (json_getString(config, "icon", icon_path))
-            snprintf(path, STR_MAX * 2 - 1, "%s/%s.png", dirname(icon_path),
-                     name);
+    (void)_;
+    if (!_menu_system._created) {
+        _menu_system = list_createWithTitle(6, LIST_SMALL, "System");
+        if (IS_MIYOO_PLUS_OR_FLIP()) {
+            list_addItemWithInfoNote(&_menu_system,
+                                     (ListItem){
+                                         .label = "Network...",
+                                         .description = "Wi-Fi, file sharing, SSH",
+                                         .action = menu_network},
+                                     "Wi-Fi hotspot, WPS, file sharing, SSH,\n"
+                                     "FTP, VNC and Syncthing.");
+        }
+        item_dateTime(&_menu_system);
+        list_addItemWithInfoNote(&_menu_system,
+                                 (ListItem){
+                                     .label = "Battery and power...",
+                                     .description = "Warning, saver, percentage",
+                                     .action = menu_batteryPower},
+                                 "Low battery, battery saver and the\n"
+                                 "battery percentage.");
+        list_addItemWithInfoNote(&_menu_system,
+                                 (ListItem){
+                                     .label = "Tools...",
+                                     .description = "CUE, M3U, recorder",
+                                     .action = menu_tools},
+                                 "Make CUE and M3U files, record the\n"
+                                 "screen, restore removed games.");
+        list_addItemWithInfoNote(&_menu_system,
+                                 (ListItem){
+                                     .label = "Advanced...",
+                                     .description = "Speed, PWM, diagnostics",
+                                     .action = menu_advanced},
+                                 "Fast forward, CPU speed keys, volume,\n"
+                                 "screen frequency and diagnostics.");
+        if (exists(RESET_CONFIGS_PAK)) {
+            list_addItemWithInfoNote(&_menu_system,
+                                     (ListItem){
+                                         .label = "Reset settings...",
+                                         .description = "Back to the defaults",
+                                         .action = menu_resetSettings},
+                                     "Put settings back to their defaults:\n"
+                                     "Tweaks, theme tweaks, MainUI, RetroArch,\n"
+                                     "AdvanceMENU, or all of them. Games and\n"
+                                     "saves are kept.");
+        }
     }
-
-    if (!is_file(path))
-        snprintf(path, STR_MAX * 2 - 1, "res/%s.png", name);
-
-    return (void *)IMG_Load(path);
+    menu_stack[++menu_level] = &_menu_system;
+    header_changed = true;
 }
 
-// Unified look: the main menu's small line icons (res/line/<name>.png, 24
-// px); the icon pack's picture when one is missing.
-void *_get_menu_line_icon(const char *line_name, const char *fallback)
-{
-    char path[STR_MAX];
-    snprintf(path, STR_MAX - 1, "res/line/%s.png", line_name);
-    if (is_file(path))
-        return (void *)IMG_Load(path);
-    return _get_menu_icon(fallback);
-}
-
-// Tweaks > Game lists: everything about Games, Favorites, Recents, Search
-// and Game Info.
+// Games: resuming the last one, then the game lists and Game Info.
 void menu_gameListsMenu(void *_)
 {
     (void)_;
     if (!_menu_game_lists._created) {
-        _menu_game_lists = list_createWithTitle(7, LIST_SMALL, "Game lists");
+        _menu_game_lists = list_createWithTitle(6, LIST_SMALL, "Games");
+        item_resumeLastGame(&_menu_game_lists);
         list_addItemWithInfoNote(&_menu_game_lists,
-                                 (ListItem){.label = "Layout...", .action = menu_gameListsLayout},
+                                 (ListItem){
+                                     .label = "Layout...",
+                                     .description = "Rows, font, sorting",
+                                     .action = menu_gameListsLayout},
                                  "Rows per page, font size, sorting and\n"
                                  "the favorite star in game lists.");
         list_addItemWithInfoNote(&_menu_game_lists,
-                                 (ListItem){.label = "Scrolling...", .action = menu_gameListsScrolling},
-                                 "How long game names scroll: when they\n"
-                                 "start, how and how fast.");
-        list_addItemWithInfoNote(&_menu_game_lists,
-                                 (ListItem){.label = "Previews...", .action = menu_gameListsPreviews},
+                                 (ListItem){
+                                     .label = "Previews...",
+                                     .description = "Covers, video",
+                                     .action = menu_gameListsPreviews},
                                  "Video preview, covers and their look\n"
                                  "in the lists.");
         list_addItemWithInfoNote(&_menu_game_lists,
-                                 (ListItem){.label = "Game Info text...", .action = menu_gameInfoText},
-                                 "How the Game Info description scrolls\n"
-                                 "and the size of its text.");
-        list_addItemWithInfoNote(&_menu_game_lists,
-                                 (ListItem){.label = "List menus...", .action = menu_listMenus},
-                                 "Which actions the SELECT menus of Games,\n"
-                                 "Favorites, Recents and Search show, and\n"
-                                 "what GLO (the game's options) shows.");
-        list_addItemWithInfoNote(&_menu_game_lists,
-                                 (ListItem){.label = "Game Info menu...", .action = menu_gameInfoMenu},
-                                 "What the Game Info menu (SELECT in Game\n"
-                                 "Info) shows: gallery, Saved Games, maps,\n"
-                                 "walkthrough, manual.");
-        list_addItemWithInfoNote(&_menu_game_lists,
-                                 (ListItem){.label = "Saved Games...", .action = menu_savedGames},
+                                 (ListItem){
+                                     .label = "Saved Games...",
+                                     .description = "Auto save, older saves",
+                                     .action = menu_savedGames},
                                  "Shortcut, auto save, pictures, and what\n"
                                  "playing an older save does to the last\n"
                                  "auto save.");
+        list_addItemWithInfoNote(&_menu_game_lists,
+                                 (ListItem){
+                                     .label = "Menus...",
+                                     .description = "Lists, GLO, Game Info",
+                                     .action = menu_listMenus},
+                                 "What the SELECT menus of Games,\n"
+                                 "Favorites, Recents and Search show, GLO\n"
+                                 "(the game's options) and the Game Info\n"
+                                 "menu.");
+        list_addItemWithInfoNote(&_menu_game_lists,
+                                 (ListItem){
+                                     .label = "Text and scrolling...",
+                                     .description = "Long names, Game Info",
+                                     .action = menu_gameListsScrolling},
+                                 "How long game names scroll, and the text\n"
+                                 "of Game Info: scrolling and size.");
         savedgames_update_enabled();
     }
     menu_stack[++menu_level] = &_menu_game_lists;
-    header_changed = true;
-}
-
-// X, the "All settings" tile or "Simple settings...": the other page is
-// made after the key is handled (tweaks.c), not from inside the row's
-// action, whose list is freed by the change.
-static bool root_switch_pending = false;
-
-static void action_switchRoot(void *_)
-{
-    (void)_;
-    root_switch_pending = true;
-}
-
-void menu_simpleLook(void *_)
-{
-    if (!_menu_simple_look._created) {
-        _menu_simple_look = list_createWithTitle(2, LIST_SMALL, "Look");
-        item_accentColor(&_menu_simple_look);
-        item_themeStyle(&_menu_simple_look);
-    }
-    menu_stack[++menu_level] = &_menu_simple_look;
-    header_changed = true;
-}
-
-void menu_simpleHome(void *_)
-{
-    if (!_menu_simple_home._created) {
-        _menu_simple_home = list_createWithTitle(2, LIST_SMALL, "Home");
-        item_gamesTabView(&_menu_simple_home);
-        item_homeScreenTab(&_menu_simple_home);
-    }
-    menu_stack[++menu_level] = &_menu_simple_home;
-    header_changed = true;
-}
-
-void menu_simplePlay(void *_)
-{
-    if (!_menu_simple_play._created) {
-        _menu_simple_play = list_createWithTitle(3, LIST_SMALL, "Play");
-        item_resumeLastGame(&_menu_simple_play);
-        item_menuInGame(&_menu_simple_play);
-        item_vibrationStrength(&_menu_simple_play);
-    }
-    menu_stack[++menu_level] = &_menu_simple_play;
-    header_changed = true;
-}
-
-void menu_simpleScreen(void *_)
-{
-    // as Look and feel does before its Blue light filter row
-    settings.blue_light_state = config_flag_get(".blfOn");
-    all_changed = true;
-    if (!_menu_simple_screen._created) {
-        _menu_simple_screen = list_createWithTitle(2, LIST_SMALL, "Screen");
-        item_blueLightFilter(&_menu_simple_screen);
-        item_osdStyle(&_menu_simple_screen);
-    }
-    menu_stack[++menu_level] = &_menu_simple_screen;
-    header_changed = true;
-}
-
-void menu_simpleSystem(void *_)
-{
-    if (!_menu_simple_system._created) {
-        _menu_simple_system = list_createWithTitle(2, LIST_SMALL, "System");
-        item_lowBatteryWarning(&_menu_simple_system);
-        item_dateTime(&_menu_simple_system);
-    }
-    menu_stack[++menu_level] = &_menu_simple_system;
     header_changed = true;
 }
 
@@ -1686,52 +1629,57 @@ static void *_get_tile_icon(const char *name)
     return is_file(path) ? (void *)IMG_Load(path) : NULL;
 }
 
-void menu_tiles(void)
+// The first page: every option is under one of its six tiles
+void menu_root(void)
 {
     if (!_menu_tiles._created) {
         _menu_tiles = list_createWithTitle(6, LIST_SMALL, "Tweaks");
-        list_addItem(&_menu_tiles, (ListItem){.label = "Look", .description = "Accent, theme style", .action = menu_simpleLook, .icon_ptr = _get_tile_icon("look")});
-        list_addItem(&_menu_tiles, (ListItem){.label = "Home", .description = "Views, start tab", .action = menu_simpleHome, .icon_ptr = _get_tile_icon("home")});
-        list_addItem(&_menu_tiles, (ListItem){.label = "Play", .description = "Resume, MENU", .action = menu_simplePlay, .icon_ptr = _get_tile_icon("play")});
-        list_addItem(&_menu_tiles, (ListItem){.label = "Screen", .description = "Blue light, volume", .action = menu_simpleScreen, .icon_ptr = _get_tile_icon("screen")});
-        list_addItem(&_menu_tiles, (ListItem){.label = "System", .description = "Battery, date, time", .action = menu_simpleSystem, .icon_ptr = _get_tile_icon("system")});
-        list_addItem(&_menu_tiles, (ListItem){.label = "All settings", .description = "Every option", .action = action_switchRoot, .icon_ptr = _get_tile_icon("all")});
+        list_addItem(&_menu_tiles, (ListItem){.label = "Look", .description = "Colors, style, icons", .action = menu_look, .icon_ptr = _get_tile_icon("look")});
+        list_addItem(&_menu_tiles, (ListItem){.label = "Home", .description = "Consoles, apps", .action = menu_homeScreen, .icon_ptr = _get_tile_icon("home")});
+        list_addItem(&_menu_tiles, (ListItem){.label = "Games", .description = "Lists, covers, saves", .action = menu_gameListsMenu, .icon_ptr = _get_tile_icon("play")});
+        list_addItem(&_menu_tiles, (ListItem){.label = "Buttons", .description = "MENU, X, Y", .action = menu_buttonAction, .icon_ptr = _get_tile_icon("buttons")});
+        list_addItem(&_menu_tiles, (ListItem){.label = "Screen", .description = "Blue light, bar", .action = menu_systemDisplay, .icon_ptr = _get_tile_icon("screen")});
+        list_addItem(&_menu_tiles, (ListItem){.label = "System", .description = "Battery, tools", .action = menu_system, .icon_ptr = _get_tile_icon("system")});
+        if (IS_MIYOO_PLUS_OR_FLIP())
+            strcpy(_menu_tiles.items[5].description, "Network, battery");
     }
     menu_level = 0;
     menu_stack[0] = &_menu_tiles;
     header_changed = true;
 }
 
-// ---- All settings > Search settings... (settings_search.h)
+// ---- X on the first page: search (settings_search.h)
 
-// The pages a found row is on, opened one after the other from All
-// settings as their rows do
+// The pages a found row is on, opened one after the other from the tiles
+// as their rows do
 static void (*const search_page_open[SEARCH_PAGE_COUNT])(void *) = {
     [SEARCH_PAGE_HOME] = menu_homeScreen,
+    [SEARCH_PAGE_TABS_MENUS] = menu_tabsAndMenus,
     [SEARCH_PAGE_TABS] = menu_mainMenuItems,
     [SEARCH_PAGE_MANAGE_APPS] = menu_manageApps,
     [SEARCH_PAGE_CONSOLE_PAGE] = menu_consolePage,
     [SEARCH_PAGE_CAROUSEL_LOOK] = menu_carouselLook,
     [SEARCH_PAGE_CAROUSEL_MOVE] = menu_carouselMovement,
     [SEARCH_PAGE_SELECT_MENU] = menu_mainContextItems,
+    [SEARCH_PAGE_STARTUP] = menu_systemStartup,
     [SEARCH_PAGE_GAME_LISTS] = menu_gameListsMenu,
     [SEARCH_PAGE_GL_LAYOUT] = menu_gameListsLayout,
     [SEARCH_PAGE_GL_SCROLLING] = menu_gameListsScrolling,
     [SEARCH_PAGE_GL_PREVIEWS] = menu_gameListsPreviews,
-    [SEARCH_PAGE_GAME_INFO_TEXT] = menu_gameInfoText,
     [SEARCH_PAGE_COVER_LOOK] = menu_coverLook,
     [SEARCH_PAGE_LIST_MENUS] = menu_listMenus,
     [SEARCH_PAGE_GAME_INFO_MENU] = menu_gameInfoMenu,
     [SEARCH_PAGE_SAVED_GAMES] = menu_savedGames,
     [SEARCH_PAGE_BUTTONS] = menu_buttonAction,
-    [SEARCH_PAGE_LOOK] = menu_lookAndFeel,
-    [SEARCH_PAGE_THEME_TWEAKS] = menu_themeOverrides,
+    [SEARCH_PAGE_BUTTONS_MORE] = menu_buttonMore,
+    [SEARCH_PAGE_LOOK] = menu_look,
+    [SEARCH_PAGE_HINTS_NOTES] = menu_hintsNotes,
     [SEARCH_PAGE_ICONS] = menu_icons,
-    [SEARCH_PAGE_SYSTEM] = menu_system,
-    [SEARCH_PAGE_STARTUP] = menu_systemStartup,
-    [SEARCH_PAGE_DATE_TIME] = menu_datetime,
     [SEARCH_PAGE_SCREEN] = menu_systemDisplay,
     [SEARCH_PAGE_BLUE_LIGHT] = menu_blueLight,
+    [SEARCH_PAGE_SYSTEM] = menu_system,
+    [SEARCH_PAGE_DATE_TIME] = menu_datetime,
+    [SEARCH_PAGE_BATTERY] = menu_batteryPower,
     [SEARCH_PAGE_NETWORK] = menu_network,
     [SEARCH_PAGE_TOOLS] = menu_tools,
     [SEARCH_PAGE_SCREEN_RECORDER] = menu_screen_recorder,
@@ -1750,7 +1698,7 @@ static bool search_deviceHas(int needs)
         return DEVICE_ID == MIYOO285;
     case SEARCH_NEEDS_354:
         return DEVICE_ID == MIYOO354;
-    case SEARCH_NEEDS_RESET: // as menu_advanced
+    case SEARCH_NEEDS_RESET: // as menu_system
         return exists(RESET_CONFIGS_PAK);
     case SEARCH_NEEDS_REC_ICON: // as menu_screen_recorder
         return DISPLAY_WIDTH == 640 && DEVICE_ID != MIYOO285;
@@ -1781,7 +1729,7 @@ static void search_actionOpen(void *pt)
     search_open_pending = ((ListItem *)pt)->action_id;
 }
 
-// The results page for these words, over All settings
+// The results page for these words, over the tiles
 static void search_showResults(const char *query)
 {
     if (query != search_last)
@@ -1832,7 +1780,7 @@ void menu_search(void *_)
 
 // At start: a request left behind is dropped (Tweaks started some other
 // way would not come back); with --search, the keyboard's answer read, the
-// results shown. Cancelled, or nothing typed: All settings.
+// results shown. Cancelled, or nothing typed: the tiles.
 void search_resume(const char *answer_path)
 {
     remove(SEARCH_REQUEST);
@@ -1856,13 +1804,13 @@ void search_resume(const char *answer_path)
     remove(SEARCH_LAST);
     remove(answer_path);
     char query[STR_MAX];
-    if (menu_level != 0 || menu_stack[0] != &_menu_main)
-        return; // the search is a row of All settings
+    if (menu_level != 0)
+        return;
     if (search_keyboardResult(text, query, sizeof(query)) && search_hasWords(query))
         search_showResults(query);
 }
 
-// A result chosen: its pages opened from All settings, on its row. B then
+// A result chosen: its pages opened from the tiles, on its row. B then
 // goes back up its real path.
 void menu_searchOpen(void)
 {
@@ -1878,8 +1826,7 @@ void menu_searchOpen(void)
             break;
         // The parent's cursor on the row that opens the page, as if it had
         // been chosen there: menu_resetAll replays the path from these
-        // rows (it activated "Search settings..." again: the keyboard,
-        // then freed lists read, review), and B comes back to it.
+        // rows, and B comes back to it.
         // A page greyed out there (Saved Games while off) is not opened.
         List *parent = menu_stack[menu_level];
         int at = -1;
@@ -1914,109 +1861,12 @@ bool tweaks_onTiles(void)
     return menu_stack[menu_level] == &_menu_tiles;
 }
 
-void menu_main(void)
-{
-    if (!_menu_main._created) {
-        _menu_main = list_createWithTitle(10, LIST_SMALL, "Tweaks");
-        list_addItem(&_menu_main,
-                     (ListItem){
-                         .label = "Search settings...",
-                         .description = "Find any option",
-                         .action = menu_search,
-                         .icon_ptr = _get_menu_line_icon("search", "tweaks_tools")});
-        list_addItem(&_menu_main,
-                     (ListItem){
-                         .label = "Home screen",
-                         .description = "Tabs, consoles, SELECT menu",
-                         .action = menu_homeScreen,
-                         .icon_ptr = _get_menu_line_icon("home", "tweaks_user_interface")});
-        list_addItem(&_menu_main,
-                     (ListItem){
-                         .label = "Game lists",
-                         .description = "Layout, scrolling, previews, menus",
-                         .action = menu_gameListsMenu,
-                         .icon_ptr = _get_menu_line_icon("game_lists", "tweaks_icons")});
-        list_addItem(&_menu_main,
-                     (ListItem){
-                         .label = "Buttons",
-                         .description = "MENU, X, Y, POWER, vibration",
-                         .action = menu_buttonAction,
-                         .icon_ptr = _get_menu_line_icon("buttons", "tweaks_menu_button")});
-        list_addItem(&_menu_main,
-                     (ListItem){
-                         .label = "Look and feel",
-                         .description = "Theme, icons, hints",
-                         .action = menu_lookAndFeel,
-                         .icon_ptr = _get_menu_line_icon("look_and_feel", "tweaks_user_interface")});
-        list_addItem(&_menu_main,
-                     (ListItem){
-                         .label = "System",
-                         .description = "Startup, time, battery, screen",
-                         .action = menu_system,
-                         .icon_ptr = _get_menu_line_icon("system", "tweaks_system")});
-        if (IS_MIYOO_PLUS_OR_FLIP()) {
-            list_addItem(&_menu_main,
-                         (ListItem){
-                             .label = "Network",
-                             .description = "Wi-Fi, file sharing, SSH, FTP",
-                             .action = menu_network,
-                             .icon_ptr = _get_menu_line_icon("network", "tweaks_network")});
-        }
-        list_addItem(&_menu_main,
-                     (ListItem){
-                         .label = "Tools",
-                         .description = "CUE, M3U, game lists, recorder",
-                         .action = menu_tools,
-                         .icon_ptr = _get_menu_line_icon("tools", "tweaks_tools")});
-        list_addItem(&_menu_main,
-                     (ListItem){
-                         .label = "Advanced",
-                         .description = "Screen, fast forward, reset",
-                         .action = menu_advanced,
-                         .icon_ptr = _get_menu_line_icon("advanced", "tweaks_advanced")});
-        list_addItem(&_menu_main,
-                     (ListItem){
-                         .label = "Simple settings...",
-                         .description = "The short page",
-                         .action = action_switchRoot,
-                         .icon_ptr = _get_menu_line_icon("simple", "tweaks_user_interface")});
-    }
-    menu_level = 0;
-    menu_stack[0] = &_menu_main;
-    header_changed = true;
-}
-
-// The page Tweaks opens on: the last one used (simple_mode.h)
-static TweaksRoot tweaks_root;
-
-void menu_root(void)
-{
-    if (tweaksRoot_all(&tweaks_root, config_flag_get(TWEAKS_ALL_SETTINGS_FLAG)))
-        menu_main();
-    else
-        menu_tiles();
-}
-
-// From the tiles to every option or back. Every list is made again: a row
-// on both pages shows the value set on the other.
-void menu_switchRoot(void)
-{
-    root_switch_pending = false;
-    config_flag_set(TWEAKS_ALL_SETTINGS_FLAG,
-                    tweaksRoot_switch(&tweaks_root, config_flag_get(TWEAKS_ALL_SETTINGS_FLAG)));
-    // Advanced > Volume's row goes with its list: a volume key wrote
-    // into the freed one (tweaks_followKeymon, review)
-    _tweaks_volume_item = NULL;
-    menu_free_all();
-    ui_tintedForget(); // the icons were freed with the lists
-    menu_root();
-    all_changed = true;
-}
-
 void menu_resetAll(void)
 {
     int current_state[10][2];
     int current_level = menu_level;
+    // The results page is opened with X, not by the tile under the cursor
+    const bool on_search = current_level > 0 && menu_stack[1] == &_menu_search;
     for (int i = 0; i <= current_level; i++) {
         current_state[i][0] = menu_stack[i]->active_pos;
         current_state[i][1] = menu_stack[i]->scroll_pos;
@@ -2034,7 +1884,9 @@ void menu_resetAll(void)
     for (int i = 0; i <= current_level; i++) {
         menu_stack[i]->active_pos = current_state[i][0];
         menu_stack[i]->scroll_pos = current_state[i][1];
-        if (i < current_level)
+        if (i == 0 && on_search)
+            menu_search(NULL);
+        else if (i < current_level)
             list_activateItem(menu_stack[i]);
     }
     search_replaying = false;

@@ -277,7 +277,7 @@ static void renderScreen(int current_page, int num_pages, const char *total_str)
         cleanRomName(name, play_activities->play_activity[selected]->rom);
         cui_fit(name, 24, 360, fitted, sizeof(fitted));
         snprintf(title, sizeof(title), "Remove %s?", fitted);
-        cui_confirmBox(&c, title, "Play time is kept. Tweaks > Tools brings it back.",
+        cui_confirmBox(&c, title, "Play time is kept. Tweaks > System > Tools brings it back.",
                        "CANCEL", "REMOVE");
     }
 }

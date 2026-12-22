@@ -30,7 +30,7 @@ device_has_networking() {
     esac
 }
 
-# Tweaks > Game lists > List menus > GLO (game options): an entry Off writes
+# Tweaks > Games > Menus > GLO (game options): an entry Off writes
 # config/.hideGlo<name> and the entry is left out.
 glo_shown() {
     [ ! -f "$sysdir/config/.hideGlo$1" ]
@@ -264,11 +264,11 @@ main() {
         add_script_files "$emupath/romscripts"
     fi
 
-    # Nothing to list (entries hidden in Tweaks > List menus, or none that
+    # Nothing to list (entries hidden in Tweaks > Games > Menus, or none that
     # applies): one entry that says where hidden ones come back, instead of
     # an empty menu.
     if [ -z "$menu_options" ]; then
-        add_menu_option : "Nothing to show" "Hidden entries come back in Tweaks >\nGame lists > List menus > GLO"
+        add_menu_option : "Nothing to show" "Hidden entries come back in Tweaks >\nGames > Menus > GLO"
     fi
 
     log "\n\n=================================================================================================="

@@ -1,7 +1,7 @@
 #ifndef TWEAKS_ACCENT_PALETTE_H__
 #define TWEAKS_ACCENT_PALETTE_H__
 
-// Tweaks > Look and feel > Custom color...: the palette, the first page of
+// Tweaks > Look > Custom color...: the palette, the first page of
 // the Custom accent (4.6.2). 14 hues and a column of greys in 5 rows, light
 // to dark; hue, saturation and brightness by hand are behind X (Fine tune).
 //

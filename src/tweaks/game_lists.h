@@ -3,7 +3,7 @@
 
 // SPDX-License-Identifier: GPL-3.0-only
 //
-// Tweaks > Game lists: the game-list settings Open MainUI reads.
+// Tweaks > Games: the game-list settings Open MainUI reads.
 // Adapted from robcodedev/onionos-mainui-patcher (tools/src/tweaks); the file
 // handling is in game_lists_core.h. Not taken over: "Rebuild caches after case
 // change", since Open MainUI applies the sort order when it reads a cache, so
@@ -287,7 +287,7 @@ static void gamelists_action_fixed_favorite_position(void *pt)
         gamelists_write_text(GAMELISTS_DYNAMIC_FAV_PATH, "");
 }
 
-// Tweaks > Game lists > Previews > Screenshot as missing cover: Off, Missing
+// Tweaks > Games > Previews > Screenshot as missing cover: Off, Missing
 // only (a game without a cover gets one, never changed), Keep updated (the
 // covers made here follow the latest picture; others are never replaced).
 // keymon and the GameSwitcher read the flags each time they save a picture.
@@ -365,8 +365,6 @@ static void gamelists_update_enabled(void)
         gamelists_update_list(&_menu_game_lists_scrolling);
     if (_menu_game_lists_previews._created)
         gamelists_update_list(&_menu_game_lists_previews);
-    if (_menu_game_info_text._created)
-        gamelists_update_list(&_menu_game_info_text);
 }
 
 // Called when leaving the menu with B and when Tweaks exits (MENU closes it
@@ -447,11 +445,12 @@ void menu_gameListsLayout(void *_)
     header_changed = true;
 }
 
+// Games > Text and scrolling: the long names, and the text of Game Info
 void menu_gameListsScrolling(void *_)
 {
     (void)_;
     if (!_menu_game_lists_scrolling._created) {
-        _menu_game_lists_scrolling = list_createWithTitle(3, LIST_SMALL, "Scrolling");
+        _menu_game_lists_scrolling = list_createWithTitle(6, LIST_SMALL, "Text and scrolling");
         list_addItemWithInfoNote(
             &_menu_game_lists_scrolling,
             (ListItem){
@@ -486,6 +485,39 @@ void menu_gameListsScrolling(void *_)
                 .action = gamelists_action_scroll_speed},
             "How fast long titles scroll, in pixels\n"
             "per second.");
+        list_addItemWithInfoNote(
+            &_menu_game_lists_scrolling,
+            (ListItem){
+                .label = "Game Info text: auto scroll",
+                .item_type = MULTIVALUE,
+                .value_max = GAMELISTS_ARRAY_COUNT(gamelists_info_scroll_delays) - 1,
+                .value = gamelists_value_info_scroll_delay(),
+                .value_formatter = gamelists_formatter_info_scroll_delay,
+                .action = gamelists_action_info_scroll_delay},
+            "Scroll a long description in Game Info\n"
+            "by itself, after this wait. L2/R2 pause it.");
+        list_addItemWithInfoNote(
+            &_menu_game_lists_scrolling,
+            (ListItem){
+                .label = "Game Info text: speed",
+                .item_type = MULTIVALUE,
+                .value_max = GAMELISTS_ARRAY_COUNT(gamelists_info_scroll_speeds) - 1,
+                .value = gamelists_value_info_scroll_speed(),
+                .value_formatter = gamelists_formatter_info_scroll_speed,
+                .action = gamelists_action_info_scroll_speed},
+            "How fast the Game Info description\n"
+            "scrolls, in pixels per second.");
+        list_addItemWithInfoNote(
+            &_menu_game_lists_scrolling,
+            (ListItem){
+                .label = "Game Info text: size",
+                .item_type = MULTIVALUE,
+                .value_max = GAMELISTS_INFO_FONT_MAX - GAMELISTS_INFO_FONT_MIN + 1,
+                .value = gamelists_value_info_font(),
+                .value_formatter = gamelists_formatter_info_font,
+                .action = gamelists_action_info_font},
+            "Text size of the game details in Game\n"
+            "Info. Default: 3/4 of the game list's.");
         gamelists_update_list(&_menu_game_lists_scrolling);
     }
     menu_stack[++menu_level] = &_menu_game_lists_scrolling;
@@ -770,52 +802,6 @@ void menu_gameListsPreviews(void *_)
         gamelists_update_list(&_menu_game_lists_previews);
     }
     menu_stack[++menu_level] = &_menu_game_lists_previews;
-    header_changed = true;
-}
-
-// Tweaks > Game lists > Game Info text: the description's scrolling and the
-// text's size, apart from the previews (Rob).
-void menu_gameInfoText(void *_)
-{
-    (void)_;
-    if (!_menu_game_info_text._created) {
-        _menu_game_info_text = list_createWithTitle(3, LIST_SMALL, "Game Info text");
-        list_addItemWithInfoNote(
-            &_menu_game_info_text,
-            (ListItem){
-                .label = "Game Info text: auto scroll",
-                .item_type = MULTIVALUE,
-                .value_max = GAMELISTS_ARRAY_COUNT(gamelists_info_scroll_delays) - 1,
-                .value = gamelists_value_info_scroll_delay(),
-                .value_formatter = gamelists_formatter_info_scroll_delay,
-                .action = gamelists_action_info_scroll_delay},
-            "Scroll a long description in Game Info\n"
-            "by itself, after this wait. L2/R2 pause it.");
-        list_addItemWithInfoNote(
-            &_menu_game_info_text,
-            (ListItem){
-                .label = "Game Info text: speed",
-                .item_type = MULTIVALUE,
-                .value_max = GAMELISTS_ARRAY_COUNT(gamelists_info_scroll_speeds) - 1,
-                .value = gamelists_value_info_scroll_speed(),
-                .value_formatter = gamelists_formatter_info_scroll_speed,
-                .action = gamelists_action_info_scroll_speed},
-            "How fast the Game Info description\n"
-            "scrolls, in pixels per second.");
-        list_addItemWithInfoNote(
-            &_menu_game_info_text,
-            (ListItem){
-                .label = "Game Info text: size",
-                .item_type = MULTIVALUE,
-                .value_max = GAMELISTS_INFO_FONT_MAX - GAMELISTS_INFO_FONT_MIN + 1,
-                .value = gamelists_value_info_font(),
-                .value_formatter = gamelists_formatter_info_font,
-                .action = gamelists_action_info_font},
-            "Text size of the game details in Game\n"
-            "Info. Default: 3/4 of the game list's.");
-        gamelists_update_list(&_menu_game_info_text);
-    }
-    menu_stack[++menu_level] = &_menu_game_info_text;
     header_changed = true;
 }
 

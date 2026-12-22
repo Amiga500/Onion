@@ -1,7 +1,7 @@
 #ifndef TWEAKS_ACCENT_CUSTOM_H__
 #define TWEAKS_ACCENT_CUSTOM_H__
 
-// Tweaks > Look and feel > Custom color... (4.6.2): the colour of the
+// Tweaks > Look > Custom color... (4.6.2): the colour of the
 // Custom accent, chosen with hue, saturation and brightness, and Balance,
 // which makes it readable (theme/accent_balance.h). Saved as RRGGBB in
 // config/display/accentCustom; Accent color's last value, Custom, is

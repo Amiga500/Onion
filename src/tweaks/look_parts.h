@@ -1,7 +1,7 @@
 #ifndef TWEAKS_LOOK_PARTS_H__
 #define TWEAKS_LOOK_PARTS_H__
 
-// The Look editor (Tweaks > Look, X, or Look and feel > Look editor...,
+// The Look editor (Tweaks > Look > Look editor...,
 // 4.6.2): the theme style taken apart. SDL-free, for its test.
 //
 // Theme style stays the starting point (config/display/themeStyle); what

@@ -3318,7 +3318,7 @@ check "only with Silky RedOnion" sh -c "sed -n '/^static void accent_preview/,/^
 # With another theme the colour goes to the RedOnion apps only
 # (zazzagone, 4.6.0-b3): the option is open with every theme, Theme style
 # stays Silky RedOnion's.
-check "the colour can be chosen with every theme" sh -c "! sed -n '/^void menu_lookAndFeel/,/^}/p' '$ROOT/src/tweaks/menus.h' | sed -n '/\"Accent color\"/,/action_setAccentColor/p' | grep -q '.disabled'"
+check "the colour can be chosen with every theme" sh -c "! sed -n '/^static ListItem \*item_accentColor/,/^}/p' '$ROOT/src/tweaks/menus.h' | sed -n '/\"Accent color\"/,/action_setAccentColor/p' | grep -q '.disabled'"
 check "the note says other themes change only the apps" grep -q '"(Search, Activity...) take it.' "$ROOT/src/tweaks/menus.h"
 check "Theme style still Silky RedOnion only" sh -c "sed -n '/^static ListItem \*item_themeStyle/,/^}/p' '$ROOT/src/tweaks/menus.h' | sed -n '/\"Theme style\"/,/action_setThemeStyle/p' | grep -q '.disabled = !accent_themeIsSilky()'"
 for c in $(grep -v '^#' "$RES/palette.txt" | cut -d' ' -f1); do
@@ -4983,8 +4983,8 @@ end
 begin manage_consoles_in_tweaks
 MM="$ROOT/src/tweaks/main_menu.h"
 MC="$ROOT/src/tweaks/manage_consoles_menu.h"
-check "Home screen opens Manage consoles" grep -q '.label = "Manage consoles...", .action = menu_manageConsoles' "$MM"
-check "Home screen opens Manage apps" grep -q '.label = "Manage apps...", .action = menu_manageApps' "$MM"
+check "Home opens Manage consoles" sh -c "sed -n '/^void menu_homeScreen/,/^}/p' '$MM' | grep -A2 '.label = \"Manage consoles...\"' | grep -q 'action = menu_manageConsoles}'"
+check "Home opens Manage apps" sh -c "sed -n '/^void menu_homeScreen/,/^}/p' '$MM' | grep -A2 '.label = \"Manage apps...\"' | grep -q 'action = menu_manageApps}'"
 check "Manage apps: Apps and Apps order" sh -c "grep -q '.label = \"Apps...\", .action = menu_manageAppsList' '$MC' && grep -q '.label = \"Apps order...\", .action = menu_orderApps' '$MC'"
 check "Manage apps reads App" grep -q 'return kind == MC_APPS ? MC_APP : kind == MC_EXPERT ? MC_RAPP : MC_EMU;' "$MC"
 check "Tweaks' switch never hides it" sh -c "sed -n '/^static void _mc_action_toggle/,/^}/p' '$MC' | grep -q 'if (hidden && !mc_mayHide(&_mc_items\[i\], _mc_kind)) {'"
@@ -5001,7 +5001,7 @@ check "Show all consoles asks first" sh -c "sed -n '/^static void _mc_action_sho
 # end with _notifyResetDone(): without it Up and Down did nothing
 # afterwards, Tweaks stuck (Amiga500, Mini Plus, 6/12).
 check "Show all consoles turns the keys on again" sh -c "sed -n '/^static void _mc_action_showAll/,/^}/p' '$MC' | grep -q '_notifyResetDone(_mc_title());'"
-check "All games left out of Look and feel" sh -c "! sed -n '/^void menu_lookAndFeel/,/^}/p' '$ROOT/src/tweaks/menus.h' | grep -q 'action_setAllGames'"
+check "All games left out of Look" sh -c "! sed -n '/^void menu_look(/,/^}/p' '$ROOT/src/tweaks/menus.h' | grep -q 'action_setAllGames'"
 check "the lists freed with the others" sh -c "grep -q 'list_free(&_menu_manage_list);' '$ROOT/src/tweaks/appstate.h'"
 check "the unit test is in the suite" grep -q 'test_manage_consoles' "$ROOT/test/Makefile.unit"
 # Moving consoles (Open MainUI rc6's "order", robcodedev's rules 6/12):
@@ -6541,7 +6541,7 @@ TWEAKS_NET="$ROOT/src/tweaks/network.h"
 check "Tweaks has the row" grep -qF '.label = "Wi-Fi power save"' "$TWEAKS_NET"
 check "Tweaks writes .wifiPowerSaveOff" grep -qF '".wifiPowerSaveOff"' "$TWEAKS_NET"
 check "Tweaks runs wifi_power_save.sh auto" grep -qF '/wifi_power_save.sh auto' "$TWEAKS_NET"
-check "the row can be found by search" grep -qF '{"Wi-Fi power save", "Network",' "$ROOT/src/tweaks/settings_search.h"
+check "the row can be found by search" grep -qF '{"Wi-Fi power save", "System > Network",' "$ROOT/src/tweaks/settings_search.h"
 
 unset -f pso
 end
@@ -9410,14 +9410,14 @@ ac
 check "an unknown style: Classic" test ! -e "$TMP/ov/skin/ic-app-n.png"
 end
 
-# Tweaks > Look and feel > Theme style: Classic, Tinted, Focus, saved in
+# Tweaks > Look > Theme style: Classic, Tinted, Focus, saved in
 # display/themeStyle and applied with the colour; Tweaks draws its new
 # background at once (Amiga500)
 begin tweaks_theme_style
 M="$ROOT/src/tweaks/menus.h"
 A="$ROOT/src/tweaks/actions.h"
 # Custom color... (4.6.2) between them, next to the colour it makes
-check "the option, after Accent color" sh -c "sed -n '/^void menu_lookAndFeel/,/^}/p' '$M' | grep -A2 'item_accentColor(' | grep -q 'item_themeStyle('"
+check "the option, after Accent color" sh -c "sed -n '/^void menu_look(/,/^}/p' '$M' | grep -A2 'item_accentColor(' | grep -q 'item_themeStyle('"
 check "its values" grep -q '{"Classic", "Tinted", "Focus"' "$M"
 check "greyed out with another theme" sh -c "grep -A6 '\.label = \"Theme style\"' '$M' | grep -q 'disabled = !accent_themeIsSilky()'"
 check "saved where accent_color.sh reads it" sh -c "sed -n '/^void action_setThemeStyle/,/^}/p' '$A' | grep -q 'config_setNumber(\"display/themeStyle\"' && grep -q 'config/display/themeStyle' '$ROOT/static/build/.tmp_update/script/accent_color.sh'"
@@ -11507,7 +11507,7 @@ end
 # Settings icons a theme lacks: made by themeSettingsIcons when a theme is
 # applied, not by Open MainUI (robcodedev, 28/11). The program itself is
 # tested in test_theme_settings_icons.c.
-# Tweaks > Look and feel > Notes under the list: the note box can be turned
+# Tweaks > Look > Hints and notes > Notes under the list: the note box can be turned
 # off (config/.tweaksNoteBoxOff); on by default, as since beta 6 (Amiga500).
 begin tweaks_note_box_optional
 LR="$ROOT/src/common/theme/render/list.h"
@@ -11515,13 +11515,7 @@ TM="$ROOT/src/tweaks/menus.h"
 check "the box is drawn only when it is on" grep -q 'if (_list_note_box && list_small && !params.stretch_y' "$LR"
 check "on unless the flag is there" grep -q 'theme_listSetNoteBox(!config_flag_get(".tweaksNoteBoxOff"));' "$ROOT/src/tweaks/tweaks.c"
 check "the option writes the flag and applies it at once" sh -c "sed -n '/^void action_setNoteBox/,/^}/p' '$ROOT/src/tweaks/actions.h' | grep -q 'config_flag_set(\".tweaksNoteBoxOff\", !on);' && sed -n '/^void action_setNoteBox/,/^}/p' '$ROOT/src/tweaks/actions.h' | grep -q 'theme_listSetNoteBox(on);'"
-check "shown in Look and feel, from the flag" sh -c "sed -n '/^void menu_lookAndFeel/,/^}/p' '$TM' | grep -A3 '\"Notes under the list\"' | grep -q 'value = !config_flag_get(\".tweaksNoteBoxOff\")'"
-# Look and feel's list is made for a fixed number of rows: one more than it
-# holds would be written past it.
-lf=$(sed -n '/^void menu_lookAndFeel/,/^}/p' "$TM")
-made=$(printf '%s\n' "$lf" | sed -n 's/.*list_createWithTitle(\([0-9]*\), LIST_SMALL, "Look and feel").*/\1/p')
-rows=$(printf '%s\n' "$lf" | grep -c 'list_addItem')
-check "Look and feel holds its $rows rows ($made made)" test "$rows" -le "$made"
+check "shown in Hints and notes, from the flag" sh -c "sed -n '/^void menu_hintsNotes(/,/^}/p' '$TM' | grep -A3 '\"Notes under the list\"' | grep -q 'value = !config_flag_get(\".tweaksNoteBoxOff\")'"
 end
 
 # The note box's type: 18 (16 was too small), two lines in its 50 px
@@ -12384,7 +12378,7 @@ check "Tweaks: Volume bar color, Onion or Accent" sh -c 'grep -A6 "\.label = \"V
 check "Tweaks: greyed out with another theme" sh -c 'grep -A6 "\.label = \"Volume bar color\"," "$1" | grep -q "\.disabled = !accent_themeIsSilky(),"' _ "$ROOT/src/tweaks/menus.h"
 check "Tweaks: the flag set" sh -c 'sed -n "/^void action_setVolumeBarColor/,/^}/p" "$1" | grep -q "config_flag_set(OSD_VOLUME_ONION_FLAG, ((ListItem \*)pt)->value == 0);"' _ "$ROOT/src/tweaks/actions.h"
 check "Tweaks: the color shown on the indicator chosen, not always the edge bar (Amiga500)" sh -c '! sed -n "/^void action_setVolumeBarColor/,/^}/p" "$1" | grep -q "osd_setState(MODE_GAME);"' _ "$ROOT/src/tweaks/actions.h"
-check "Tweaks: Look and feel has room for all its items" sh -c 'f="$1"; n=$(sed -n "/_menu_user_interface = list_createWithTitle(/,/menu_stack\[++menu_level\] = &_menu_user_interface/p" "$f" | grep -c "list_addItem"); m=$(sed -n "s/.*_menu_user_interface = list_createWithTitle(\([0-9]*\),.*/\1/p" "$f"); [ "$n" -le "$m" ]' _ "$ROOT/src/tweaks/menus.h"
+check "Tweaks: Hints and notes has room for all its items" sh -c 'f="$1"; n=$(sed -n "/_menu_hints_notes = list_createWithTitle(/,/menu_stack\[++menu_level\] = &_menu_hints_notes/p" "$f" | grep -c "list_addItem"); m=$(sed -n "s/.*_menu_hints_notes = list_createWithTitle(\([0-9]*\),.*/\1/p" "$f"); [ "$n" -le "$m" ]' _ "$ROOT/src/tweaks/menus.h"
 check "Tweaks stops the bar's preview before closing the screen" sh -c 'sed -n "/^    Mix_CloseAudio();/,/^    display_close();/p" "$1" | grep -q "osd_hideBar();"' _ "$ROOT/src/tweaks/tweaks.c"
 check "the look on screen, or the one it will have" sh -c 'grep -A1 "bool panel = osd_thread_active ? _osd_panel" "$1" | grep -q "osd_panel_used(config_flag_get(OSD_EDGE_BAR_FLAG), osd_state);"' _ "$OSD_H"
 check "the volume shown with it" grep -q 'osd_volumeColor(volume, mute, panel), mute);' "$OSD_H"
@@ -12758,7 +12752,7 @@ end
 # review): its button is drawn under it, as the keys are set.
 begin welcome_note_names_its_button
 check "the welcome draws its button" grep -q '__showInfoDialogButton("Welcome to Tweaks!",' "$ROOT/src/tweaks/tweaks.c"
-check "the tiles' note draws its button" grep -q '__showInfoDialogButton("Tweaks is simpler now",' "$ROOT/src/tweaks/tweaks.c"
+check "the menu's note draws its button" grep -q '__showInfoDialogButton("Tweaks has a new menu",' "$ROOT/src/tweaks/tweaks.c"
 check "no note writes A in its text" sh -c "! grep -qE 'Press A to close|A opens it there' '$ROOT/src/tweaks/tweaks.c' '$ROOT/src/tweaks/menus.h'"
 check "not any button" sh -c "! grep -q 'Press any button to close' '$ROOT/src/tweaks/tweaks.c'"
 end
@@ -13411,11 +13405,10 @@ check "the style rebuilds the menu" sh -c 'sed -n "/^void action_setOsdStyle/,/^
 check "the note says so" grep -q 'screen, with Edge bar only. 0 px' "$TW/menus.h"
 end
 
-# X on Tweaks' first page switches tiles / All settings. It looked at X's
-# state, not at the key that changed: another key within X's first 300 ms
-# switched again, and X seemed to do nothing (review).
-begin tweaks_x_switches_once
-check "X switches only on its own press" grep -q 'keystate\[SW_BTN_X\] == PRESSED && changed_key == SW_BTN_X && menu_level == 0' "$ROOT/src/tweaks/tweaks.c"
+# X on Tweaks' first page searches: on its own press only, not when another
+# key changes while X is down (review).
+begin tweaks_x_searches_once
+check "X searches only on its own press" grep -q 'keystate\[SW_BTN_X\] == PRESSED && changed_key == SW_BTN_X && menu_level == 0' "$ROOT/src/tweaks/tweaks.c"
 end
 
 # Sega Saturn (Package Manager, Yabadabadoo) had no ScreenScraper system:

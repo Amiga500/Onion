@@ -1,6 +1,6 @@
 /**
  * @file test_tweaks_home_preview.c
- * @brief Tweaks > Look: the home screen in small (look_preview.h)
+ * @brief The Look editor's home screen: its pictures (look_preview.h)
  *
  * Each picture taken from where accent_color.sh copies it: the style's
  * for the colour, then the colour's, then the theme's (red's own
@@ -35,16 +35,6 @@ TEST(classic_red_is_the_theme)
     ASSERT_STREQ(p[0], "/R/red/soft/skin/ic-game-f.png");
     ASSERT_EQ(look_previewCandidates(p, "/T", "/R", "blue", 0, "skin/ic-game-f.png"), 2);
     ASSERT_STREQ(p[0], "/R/blue/skin/ic-game-f.png");
-}
-
-TEST(a_new_preview_for_each_choice)
-{
-    for (int a = 0; a < 15; a++)
-        for (int s = 0; s < 7; s++)
-            for (int b = 0; b < 15; b++)
-                for (int t = 0; t < 7; t++)
-                    if (a != b || s != t)
-                        ASSERT_NE(look_previewKey(a, s), look_previewKey(b, t));
 }
 
 static bool is_file(const char *path)
@@ -89,7 +79,6 @@ int main(void)
     printf("\n=== look_preview.h Unit Tests ===\n\n");
     RUN_TEST(style_then_colour_then_theme);
     RUN_TEST(classic_red_is_the_theme);
-    RUN_TEST(a_new_preview_for_each_choice);
     RUN_TEST(every_style_has_its_pictures);
     TEST_REPORT();
     return test_failures;

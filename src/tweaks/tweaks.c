@@ -253,13 +253,13 @@ static void tweaks_putRow(SDL_Rect *row)
     tweaks_unlockBoth();
 }
 
-// Game lists: "Resizing icons..." while a row change makes the icons again
+// Games > Layout: "Resizing icons..." while a row change makes the icons again
 // (game_lists.h), over the menu being left.
 static void tweaks_rescaleBusy(bool shown)
 {
     if (shown) {
         theme_clearDialogProgress();
-        _toolDialog("Game lists", "Resizing icons...", false);
+        _toolDialog("Games", "Resizing icons...", false);
         return;
     }
     SDL_FreeSurface(_tool_bg_cache);
@@ -311,11 +311,9 @@ int main(int argc, char *argv[])
 
     int battery_percentage = battery_getPercentage();
     int footer_info_shown = -1; // the SELECT hint as last drawn (-1: never)
-    int footer_root_shown = -1; // the X hint as last drawn: 0 none, 1 ALL, 2 SIMPLE, 3 FINE TUNE, 4 BALANCE, 5 FULL SCREEN
+    int footer_x_shown = -1;    // the X hint as last drawn: 0 none, 1 SEARCH, 2 FINE TUNE, 3 BALANCE
     bool footer_preview_shown = false; // the preview-bg under the footer, as last drawn
 
-    if (search_answer != NULL)
-        tweaksRoot_searchReturn(&tweaks_root);
     menu_root();
     search_resume(search_answer);
     gamelists_busy = tweaks_rescaleBusy;
@@ -332,7 +330,7 @@ int main(int argc, char *argv[])
     if (!config_flag_get(TWEAKS_TILES_INTRO_FLAG))
         config_flag_set(TWEAKS_TILES_INTRO_FLAG, true);
     theme_listCanScroll = true; // redrawn below while a row scrolls
-    // Look and feel > Notes under the list
+    // Look > Hints and notes > Notes under the list
     theme_listSetNoteBox(!config_flag_get(".tweaksNoteBoxOff"));
 
     // Measure (config/.tweaksFps): while a row scrolls, one line a second in
@@ -356,18 +354,13 @@ int main(int argc, char *argv[])
             // Settings order: the same with a setting (main_menu.h)
             else if (setorder_pickKey(order_key(keystate, changed_key), &key_changed)) {
             }
-            // The simple page's tiles (simple_mode.h)
+            // The first page's tiles (simple_mode.h)
             else if (tweaks_onTiles() && tiles_key(keystate, &key_changed)) {
             }
             // The Custom accent's palette and Fine tune
             else if ((accentPalette_shown() || accentFineTune_shown()) && accentCustom_key(keystate, changed_key, &key_changed)) {
             }
             else if (lookEditor_shown() && lookEditor_key(keystate, changed_key, &key_changed)) {
-            }
-            // X on Look: its editor, over the whole screen
-            else if (isMenu(&_menu_simple_look) && keystate[SW_BTN_X] == PRESSED && changed_key == SW_BTN_X && accent_themeIsSilky()) {
-                menu_lookEditor(NULL);
-                key_changed = true;
             }
             else if (keystate[SW_BTN_UP] >= PRESSED) {
                 key_changed = list_keyUp(menu_stack[menu_level], keystate[SW_BTN_UP] == REPEATING);
@@ -384,11 +377,11 @@ int main(int argc, char *argv[])
             else if (keystate[SW_BTN_Y] == PRESSED) {
                 key_changed = list_resetCurrentItem(menu_stack[menu_level]);
             }
-            // X on the first page: the tiles or every option (simple_mode.h),
-            // on its own press only (another key while X is down did it again)
+            // X on the first page: search (settings_search.h), on its own
+            // press only (another key while X is down did it again)
             else if (keystate[SW_BTN_X] == PRESSED && changed_key == SW_BTN_X && menu_level == 0) {
-                root_switch_pending = true;
-                key_changed = true;
+                sound_change();
+                menu_search(NULL);
             }
             else if (keystate[SW_BTN_SELECT] == PRESSED) {
                 // Always, even when the note box under the list shows the
@@ -456,9 +449,6 @@ int main(int argc, char *argv[])
         accent_applyPending(false);
         lookEditor_followCustom();
 
-        if (root_switch_pending)
-            menu_switchRoot();
-
         // A search result chosen: its page, on its row (menus.h)
         if (search_open_pending >= 0)
             menu_searchOpen();
@@ -479,12 +469,12 @@ int main(int argc, char *argv[])
         if (show_tiles_intro) {
             show_tiles_intro = false;
             // the button under it, A or B as the keys are set (not in the text)
-            __showInfoDialogButton("Tweaks is simpler now",
-                                   "The options most people change\n"
-                                   "are in the tiles.\n"
+            __showInfoDialogButton("Tweaks has a new menu",
+                                   "Every option is now under one\n"
+                                   "of the six tiles.\n"
                                    " \n"
-                                   "Every option is still there:\n"
-                                   "press X, or open All settings.");
+                                   "To find one, press X and type\n"
+                                   "its name.");
         }
 
         if (show_help_tooltip) {
@@ -600,14 +590,6 @@ int main(int argc, char *argv[])
                     theme_renderAccentFineTune(screen, menu_stack[menu_level], accent_customColour());
                 else
                     theme_renderList(screen, menu_stack[menu_level]);
-                // Look (the simple page): the home screen in small, with
-                // the colour and the style selected (look_preview.h)
-                if (isMenu(&_menu_simple_look) && _menu_simple_look.item_count >= 2) {
-                    int pos = _menu_simple_look.items[0].value;
-                    int style = _menu_simple_look.items[1].value;
-                    if (pos >= 0 && pos < ACCENT_COUNT && style >= 0 && style <= 6)
-                        look_renderPreview(screen, ACCENT_ORDER[pos], style);
-                }
             }
 
             // SELECT opens the selected item's info box (the first-run
@@ -616,7 +598,7 @@ int main(int argc, char *argv[])
             // It was left out when the box under the list showed the note
             // whole, but SELECT opens the window then too (in larger text):
             // the hint came and went from row to row (4.5.1, Amiga500).
-            // Look and feel > SELECT INFO in the footer: off, never shown;
+            // Look > Hints and notes > SELECT INFO in the footer: off, never shown;
             // SELECT still opens the note (a tester, zazzagone).
             int info_now = list_hasInfoNote(menu_stack[menu_level]) &&
                                    !config_flag_get(".tweaksInfoHintOff")
@@ -630,27 +612,22 @@ int main(int argc, char *argv[])
             if (footer_preview_bg != footer_preview_shown && !editor)
                 footer_changed = true;
 
-            // The first page: X to the other one (simple_mode.h)
-            // or the Custom accent's own keys
-            int root_now = accentPalette_shown() ? 3 : accentFineTune_shown() ? 4 : isMenu(&_menu_simple_look) && accent_themeIsSilky() ? 5 : menu_level != 0 ? 0 : tweaks_onTiles() ? 1 : 2;
-            if (root_now != footer_root_shown && !editor)
+            // X's hint: search on the first page, or the Custom accent's keys
+            int x_now = accentPalette_shown() ? 2 : accentFineTune_shown() ? 3 : tweaks_onTiles() ? 1 : 0;
+            if (x_now != footer_x_shown && !editor)
                 footer_changed = true;
 
             if (footer_changed) {
                 footer_info_shown = info_now;
-                footer_root_shown = root_now;
+                footer_x_shown = x_now;
                 footer_preview_shown = footer_preview_bg;
                 theme_renderFooter(screen);
-                if (root_now == 5)
-                    theme_renderStandardHintX(screen, lang_get(LANG_SELECT, LANG_FALLBACK_SELECT),
-                                              lang_get(LANG_BACK, LANG_FALLBACK_BACK), "FULL SCREEN");
-                else if (root_now >= 3)
+                if (x_now >= 2)
                     theme_renderStandardHintX(screen, "SAVE", lang_get(LANG_BACK, LANG_FALLBACK_BACK),
-                                              root_now == 3 ? "FINE TUNE" : "BALANCE");
-                else if (root_now != 0)
+                                              x_now == 2 ? "FINE TUNE" : "BALANCE");
+                else if (x_now == 1)
                     theme_renderStandardHintX(screen, lang_get(LANG_SELECT, LANG_FALLBACK_SELECT),
-                                              lang_get(LANG_BACK, LANG_FALLBACK_BACK),
-                                              root_now == 1 ? "ALL" : "SIMPLE");
+                                              lang_get(LANG_BACK, LANG_FALLBACK_BACK), "SEARCH");
                 else
                     theme_renderStandardHintSelect(screen, lang_get(LANG_SELECT, LANG_FALLBACK_SELECT),
                                                    lang_get(LANG_BACK, LANG_FALLBACK_BACK),
@@ -658,7 +635,7 @@ int main(int argc, char *argv[])
             }
 
             // The tiles have no page number
-            if ((footer_changed || list_changed) && !tweaks_onTiles() && (root_now < 3 || root_now == 5))
+            if ((footer_changed || list_changed) && x_now == 0)
                 theme_renderFooterStatus(screen, menu_stack[menu_level]->active_pos + 1, menu_stack[menu_level]->item_count);
 
             if (header_changed || battery_changed)
@@ -700,7 +677,7 @@ int main(int argc, char *argv[])
     SDL_Flip(video);
 
     // Rows changed and Tweaks closed with MENU, without going back from
-    // Game lists with B: resize the theme's list icons now. Does nothing
+    // Layout with B: resize the theme's list icons now. Does nothing
     // when no resize is pending. No message: the screen is cleared already.
     gamelists_busy = NULL;
     gamelists_on_menu_exit();

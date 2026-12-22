@@ -5,12 +5,8 @@
 #include <stdio.h>
 #include <string.h>
 
-// Tweaks opens on six tiles (Look, Home, Play, Screen, System, All
-// settings), each a short list of the options most people change; X or the
-// "All settings" tile opens every option in menus, as before. The page
-// last used is kept: config/.tweaksAllSettings while it is All settings.
-#define TWEAKS_ALL_SETTINGS_FLAG ".tweaksAllSettings"
-
+// Tweaks opens on six tiles (Look, Home, Games, Buttons, Screen, System):
+// every option is under one of them, and X searches for it by name.
 #define TILES_COLS 3
 
 enum {
@@ -78,46 +74,10 @@ static inline void tiles_shorten(char *text, size_t size, int max_w,
     }
 }
 
-// The first page in use, read from the flag once. "Reset system tweaks"
-// empties the config folder, flag included, then menu_resetAll makes the
-// lists again and replays the path: read again there, the flag switched
-// to the tiles under a path of All settings (a freed list activated,
-// review). A flag that can't be written (card read-only) no longer
-// keeps X on the same page either.
-typedef struct {
-    bool known;
-    bool all;
-} TweaksRoot;
-
-static inline bool tweaksRoot_all(TweaksRoot *r, bool flag_now)
-{
-    if (!r->known) {
-        r->known = true;
-        r->all = flag_now;
-    }
-    return r->all;
-}
-
-// To the other page: the new one (true: All settings)
-static inline bool tweaksRoot_switch(TweaksRoot *r, bool flag_now)
-{
-    r->all = !tweaksRoot_all(r, flag_now);
-    return r->all;
-}
-
-// Back from the search keyboard (tweaks --search): the search is a row of
-// All settings, so Tweaks opens there whatever the flag says now (a reset
-// deleted it, a read-only card did not keep it), or the results were lost.
-static inline void tweaksRoot_searchReturn(TweaksRoot *r)
-{
-    r->known = true;
-    r->all = true;
-}
-
-// Once, for someone who used Tweaks before the tiles: a note on where
-// the options went (tweaks.c). Not with the welcome of a first visit,
-// which comes instead; config/.tweaksTilesIntro once shown.
-#define TWEAKS_TILES_INTRO_FLAG ".tweaksTilesIntro"
+// Once, for someone who used Tweaks before every option was in the tiles
+// (4.6.2): a note on where they went (tweaks.c). Not with the welcome of a
+// first visit, which comes instead; config/.tweaksMenuIntro once shown.
+#define TWEAKS_TILES_INTRO_FLAG ".tweaksMenuIntro"
 
 static inline bool tiles_introDue(bool used_before, bool intro_shown)
 {

@@ -71,23 +71,25 @@ void menu_icons_free_all(void)
     icon_infos_len = 0;
 }
 
-static List _menu_main;
+static List _menu_look;
+static List _menu_hints_notes;
 static List _menu_system;
+static List _menu_battery_power;
 static List _menu_date_time;
 static List _menu_system_display;
 static List _menu_user_blue_light;
 static List _menu_system_startup;
 static List _menu_button_action;
+static List _menu_button_more;
 static List _menu_button_action_mainui_menu;
 static List _menu_button_action_ingame_menu;
-static List _menu_user_interface;
 static List _menu_game_lists;
 static List _menu_game_lists_layout;
 static List _menu_game_lists_scrolling;
 static List _menu_game_lists_previews;
-static List _menu_game_info_text;
 static List _menu_cover_look;
 static List _menu_home_screen;
+static List _menu_tabs_menus;
 static List _menu_main_menu_items;
 static List _menu_console_view;
 static List _menu_carousel_look;
@@ -104,7 +106,6 @@ static List _menu_manage_apps;
 static List _menu_manage_list;
 static List _menu_manage_order;
 static List _menu_manage_flat;
-static List _menu_theme_overrides;
 static List _menu_battery_percentage;
 static List _menu_advanced;
 static List _menu_reset_settings;
@@ -114,16 +115,11 @@ static List _menu_diagnostics;
 static List _menu_bios_check;
 static List _menu_screen_recorder;
 static List _menu_user_blue_light;
-// The simple page (simple_mode.h): the tiles and their short lists
+// The first page (simple_mode.h)
 static List _menu_tiles;
-static List _menu_simple_look;
-static List _menu_simple_home;
-static List _menu_simple_play;
-static List _menu_simple_screen;
-static List _menu_simple_system;
-// All settings > Search settings...: the rows found
+// X on the first page: the rows found
 static List _menu_search;
-// Look and feel > Custom color... (4.6.2)
+// Look > Custom color... (4.6.2)
 static List _menu_accent_palette;
 static List _menu_accent_custom; // its Fine tune page (X)
 static List _menu_look_editor;
@@ -131,31 +127,28 @@ static List _menu_look_editor;
 void menu_free_all(void)
 {
     list_free(&_menu_tiles);
-    list_free(&_menu_simple_look);
-    list_free(&_menu_simple_home);
-    list_free(&_menu_simple_play);
-    list_free(&_menu_simple_screen);
-    list_free(&_menu_simple_system);
     list_free(&_menu_search);
     list_free(&_menu_accent_palette);
     list_free(&_menu_accent_custom);
     list_free(&_menu_look_editor);
-    list_free(&_menu_main);
+    list_free(&_menu_look);
+    list_free(&_menu_hints_notes);
     list_free(&_menu_system);
+    list_free(&_menu_battery_power);
     list_free(&_menu_date_time);
     list_free(&_menu_system_display);
     list_free(&_menu_system_startup);
     list_free(&_menu_button_action);
+    list_free(&_menu_button_more);
     list_free(&_menu_button_action_mainui_menu);
     list_free(&_menu_button_action_ingame_menu);
-    list_free(&_menu_user_interface);
     list_free(&_menu_game_lists);
     list_free(&_menu_game_lists_layout);
     list_free(&_menu_game_lists_scrolling);
     list_free(&_menu_game_lists_previews);
-    list_free(&_menu_game_info_text);
     list_free(&_menu_cover_look);
     list_free(&_menu_home_screen);
+    list_free(&_menu_tabs_menus);
     list_free(&_menu_main_menu_items);
     list_free(&_menu_settings_order);
     list_free(&_menu_manage_consoles);
@@ -172,7 +165,6 @@ void menu_free_all(void)
     list_free(&_menu_game_info_menu);
     list_free(&_menu_saved_games);
     list_free(&_menu_main_context_items);
-    list_free(&_menu_theme_overrides);
     list_free(&_menu_battery_percentage);
     list_free(&_menu_advanced);
     list_free(&_menu_reset_settings);

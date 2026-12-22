@@ -3,7 +3,7 @@
 
 // SPDX-License-Identifier: GPL-3.0-only
 //
-// Tweaks > Game lists > Previews > Cover look: .tmp_update/config/preview.json,
+// Tweaks > Games > Previews > Cover look: .tmp_update/config/preview.json,
 // how Open MainUI (1.2.0) draws covers and inline videos in lists. Open MainUI
 // reads it once at start and never writes it. Its rules, followed here:
 //  - "style": "rounded" is the rounded style, anything else is classic;

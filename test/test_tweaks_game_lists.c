@@ -51,7 +51,7 @@ static List *menu_stack[5];
 static int menu_level = 0;
 static bool header_changed = false;
 static List _menu_game_lists;
-static List _menu_home_screen, _menu_main_menu_items, _menu_main_context_items, _menu_console_view,
+static List _menu_home_screen, _menu_tabs_menus, _menu_main_menu_items, _menu_main_context_items, _menu_console_view,
     _menu_carousel_look, _menu_carousel_movement, _menu_game_menus, _menu_game_info_menu, _menu_saved_games,
     _menu_list_section, _menu_glo, _menu_settings_order;
 static bool test_glo_network = true;
@@ -60,6 +60,7 @@ static bool test_glo_network = true;
 /* Home screen > Manage consoles: its page is manage_consoles_menu.h (SDL) */
 void menu_manageConsoles(void *_) { (void)_; }
 void menu_manageApps(void *_) { (void)_; }
+void menu_systemStartup(void *_) { (void)_; }
 /* Settings order's Default order asks with reset.h's dialogs (SDL) */
 bool _confirmReset(const char *t, const char *m) { (void)t; (void)m; return true; }
 void _notifyResetDone(const char *t) { (void)t; }
@@ -69,8 +70,7 @@ void __showInfoDialogButton(const char *t, const char *m) { (void)t; (void)m; te
 
 /* game_lists.h: its menus, with appstate.h's lists declared here. */
 #define TWEAKS_APPSTATE_H__
-static List _menu_game_lists_layout, _menu_game_lists_scrolling, _menu_game_lists_previews, _menu_cover_look,
-    _menu_game_info_text;
+static List _menu_game_lists_layout, _menu_game_lists_scrolling, _menu_game_lists_previews, _menu_cover_look;
 #include "../src/tweaks/game_lists.h"
 
 void SDL_FreeSurface(SDL_Surface *surface) { (void)surface; }
@@ -1100,15 +1100,18 @@ static bool home_screen_greyed(const char *label)
 }
 
 static const char *const console_view_checked_labels[] = {
-    "Games tab view", "Expert tab view", "Remember last console", "Game count",
+    "Expert tab view", "Remember last console", "Game count",
     "Console page menu", "Wrap around", "Grid navigation", "Console pictures",
     "List: row icons", "Vertical position", "Carousel look...", "Carousel movement..."};
 static const char *const home_screen_checked_labels[] = {
-    "Tabs...", "Console page...", "SELECT menu..."};
+    "Games tab view", "Console page...", "Manage consoles...", "Manage apps...",
+    "Tabs and menus...", "Startup..."};
 
 static void console_view_set_layout(int screen, int layout)
 {
-    ListItem *item = console_view_item(screen == CONSOLEVIEW_GAMES ? "Games tab view" : "Expert tab view");
+    /* Games tab view is on Home, one page up */
+    ListItem *item = screen == CONSOLEVIEW_GAMES ? menu_item(&_menu_home_screen, "Games tab view")
+                                                 : console_view_item("Expert tab view");
     ASSERT_TRUE(item != NULL);
     item->value = layout;
     item->action(item);
@@ -1239,9 +1242,8 @@ TEST(console_view_greys_out_unused_options)
     /* No file: Games and Expert are grids. */
     ASSERT_TRUE(console_view_greyed("Carousel look..."));
     ASSERT_TRUE(console_view_greyed("Carousel movement..."));
-    ASSERT_FALSE(home_screen_greyed("Tabs..."));
-    ASSERT_FALSE(home_screen_greyed("Console page..."));
-    ASSERT_FALSE(home_screen_greyed("SELECT menu..."));
+    for (size_t i = 0; i < sizeof(home_screen_checked_labels) / sizeof(home_screen_checked_labels[0]); i++)
+        ASSERT_FALSE(home_screen_greyed(home_screen_checked_labels[i]));
     ASSERT_TRUE(console_view_greyed("Console pictures"));
     ASSERT_TRUE(console_view_greyed("List: row icons"));
     ASSERT_FALSE(console_view_greyed("Wrap around"));
@@ -1249,7 +1251,6 @@ TEST(console_view_greys_out_unused_options)
     ASSERT_FALSE(console_view_greyed("Game count"));
     ASSERT_FALSE(console_view_greyed("Console page menu"));
     ASSERT_FALSE(console_view_greyed("Remember last console"));
-    ASSERT_FALSE(console_view_greyed("Games tab view"));
     ASSERT_FALSE(console_view_greyed("Expert tab view"));
 
     /* Games as a list, Expert still a grid. */
@@ -1454,26 +1455,25 @@ static void gamelists_set(List *list, const char *label, int value)
     item->action(item);
 }
 
-/* Game Info's three rows on a page of their own, Game lists > Game Info
- * text (Rob: not about previews), none left in Previews. */
-TEST(game_info_text_page_of_its_own)
+/* Games > Text and scrolling: the long names' rows, then Game Info's three
+ * (Rob: not about previews), none left in Previews. */
+TEST(text_and_scrolling_has_both)
 {
     reset_dir();
     list_free(&_menu_game_lists_previews);
-    list_free(&_menu_game_info_text);
-    _menu_game_lists_previews._created = _menu_game_info_text._created = false;
+    list_free(&_menu_game_lists_scrolling);
+    _menu_game_lists_previews._created = _menu_game_lists_scrolling._created = false;
+    ASSERT_TRUE(source_has("../src/tweaks/menus.h", ".action = menu_gameListsScrolling}"));
     menu_level = 0;
-    /* menus.h: its row on the Game lists page, after Previews */
-    ASSERT_TRUE(source_has("../src/tweaks/menus.h", "(ListItem){.label = \"Previews...\", .action = menu_gameListsPreviews},"));
-    ASSERT_TRUE(source_has("../src/tweaks/menus.h", "(ListItem){.label = \"Game Info text...\", .action = menu_gameInfoText},"));
-    menu_gameInfoText(NULL);
+    menu_gameListsScrolling(NULL);
     menu_level = 0;
     menu_gameListsPreviews(NULL);
     menu_level = 0;
-    const char *rows[] = {"Game Info text: auto scroll", "Game Info text: speed", "Game Info text: size"};
-    ASSERT_EQ(_menu_game_info_text.item_count, 3);
-    for (int i = 0; i < 3; i++) {
-        ASSERT_STREQ(_menu_game_info_text.items[i].label, rows[i]);
+    const char *rows[] = {"Long names: start after", "Long names: style", "Long names: speed",
+                          "Game Info text: auto scroll", "Game Info text: speed", "Game Info text: size"};
+    ASSERT_EQ(_menu_game_lists_scrolling.item_count, 6);
+    for (int i = 0; i < 6; i++) {
+        ASSERT_STREQ(_menu_game_lists_scrolling.items[i].label, rows[i]);
         ASSERT_TRUE(gamelists_item(&_menu_game_lists_previews, rows[i]) == NULL);
     }
 }
@@ -1483,18 +1483,14 @@ TEST(game_lists_options_follow_what_they_depend_on)
     reset_dir();
     list_free(&_menu_game_lists_scrolling);
     list_free(&_menu_game_lists_previews);
-    list_free(&_menu_game_info_text);
     _menu_game_lists_scrolling._created = _menu_game_lists_previews._created = false;
-    _menu_game_info_text._created = false;
     menu_level = 0;
     menu_gameListsScrolling(NULL);
     menu_level = 0;
     menu_gameListsPreviews(NULL);
     menu_level = 0;
-    menu_gameInfoText(NULL);
-    menu_level = 0;
     List *sc = &_menu_game_lists_scrolling, *pv = &_menu_game_lists_previews;
-    List *gi = &_menu_game_info_text;
+    List *gi = sc; /* both on one page, each its own */
 
     /* The switching option comes first, so the menu opens on it. */
     ASSERT_STREQ(sc->items[0].label, "Long names: start after");
@@ -1682,10 +1678,11 @@ TEST(game_info_and_saved_games_menus)
     menu_savedGames(NULL);
     menu_level = 0;
 
-    /* List menus: one submenu per list, then GLO; no Game Info here. */
-    const char *subs[] = {"Games...", "Favorites...", "Recents...", "Search...", "GLO (game options)..."};
-    ASSERT_EQ(_menu_game_menus.item_count, 5);
-    for (int i = 0; i < 5; i++)
+    /* Menus: a page per list, GLO, then the Game Info menu. */
+    const char *subs[] = {"Games...", "Favorites...", "Recents...", "Search...", "GLO (game options)...",
+                          "Game Info menu..."};
+    ASSERT_EQ(_menu_game_menus.item_count, 6);
+    for (int i = 0; i < 6; i++)
         ASSERT_STREQ(_menu_game_menus.items[i].label, subs[i]);
 
     /* Each list's submenu has its own actions, short labels. */
@@ -2616,7 +2613,7 @@ int main(void)
     RUN_TEST(cover_look_cursor_off_a_row_greyed_out);
     RUN_TEST(preview_pane_first_on_the_previews_page);
     RUN_TEST(game_info_font_size);
-    RUN_TEST(game_info_text_page_of_its_own);
+    RUN_TEST(text_and_scrolling_has_both);
 
     (void)!system("rm -rf " TEST_DIR);
     TEST_REPORT();

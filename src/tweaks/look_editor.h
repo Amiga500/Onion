@@ -194,7 +194,7 @@ static void lookEditor_save(void)
     if (labels)
         action_hideLabelsIcons(&(ListItem){.value = hide});
     // the rows with the same options, on the pages already made
-    List *pages[] = {&_menu_user_interface, &_menu_simple_look, &_menu_theme_overrides};
+    List *pages[] = {&_menu_look, &_menu_icons};
     for (size_t p = 0; p < sizeof(pages) / sizeof(pages[0]); p++)
         for (int i = 0; pages[p]->_created && i < pages[p]->item_count; i++) {
             ListItem *item = &pages[p]->items[i];
@@ -205,7 +205,6 @@ static void lookEditor_save(void)
             else if (labels && item->action == action_hideLabelsIcons)
                 item->value = hide;
         }
-    look_previewForget();
 }
 
 static void lookEditor_leave(void)

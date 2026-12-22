@@ -1,6 +1,6 @@
 /**
  * @file test_tweaks_search.c
- * @brief Tweaks > All settings > Search settings... (settings_search.h)
+ * @brief X on Tweaks' first page: search (settings_search.h)
  *
  * The rows found for a few words, those named by them first; rows a device
  * doesn't have left out; the keyboard's answer read from what it prints;
@@ -45,7 +45,7 @@ TEST(words_in_any_case)
     ASSERT_TRUE(found_label("delete recordings", "Delete all recordings"));
     ASSERT_TRUE(found_label("reset recorder", "Reset screen recorder"));
     ASSERT_TRUE(found_label("game info size", "Game Info text: size"));
-    ASSERT_TRUE(found_label("game info text", "Game Info text..."));
+    ASSERT_TRUE(found_label("text scrolling", "Text and scrolling..."));
     ASSERT_TRUE(found_label("battery saver", "Battery saver"));
     ASSERT_TRUE(found_label("bios", "BIOS check..."));
 }
@@ -96,7 +96,7 @@ TEST(rows_named_by_the_words_first)
         else
             ASSERT_FALSE(seen_by_page);
     }
-    ASSERT_TRUE(seen_by_page); /* e.g. Volume bar color, in System > Screen */
+    ASSERT_TRUE(seen_by_page); /* e.g. Volume bar color, in Screen */
 }
 
 TEST(at_most_max)
@@ -126,7 +126,7 @@ TEST(the_page_of_a_row)
         if (strcmp(r->label, "Volume bar color") == 0)
             ASSERT_STREQ(search_pageName(r), "Screen");
         if (strcmp(r->label, "Accent color") == 0)
-            ASSERT_STREQ(search_pageName(r), "Look and feel");
+            ASSERT_STREQ(search_pageName(r), "Look");
     }
 }
 
