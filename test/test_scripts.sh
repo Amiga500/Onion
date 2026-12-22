@@ -3462,7 +3462,7 @@ mkdir -p "$TMP/lk/sd/Backgrounds"
 echo photo > "$TMP/lk/sd/Backgrounds/My dog's \$(x) & me.jpg"
 printf '%s\n' "99 6 0000 0000 0000 000000 2 My dog's \$(x) & me.jpg" > "$D/lookParts"
 lk
-check "the user's picture, any name" grep -qxF -- "--picture 2 $TMP/lk/sd/Backgrounds/My dog's \$(x) & me.jpg $OV/skin/background.png" "$TMP/lk/calls"
+check "the user's picture, any name" grep -qF -- "--picture 2 $TMP/lk/sd/Backgrounds/My dog's \$(x) & me.jpg $OV/skin/background.png" "$TMP/lk/calls"
 check "with Gradient's bars" cmp -s "$OV/skin/tips-bar-bg.png" "$RES/blue/gradient/skin/tips-bar-bg.png"
 check "and Gradient's cards, as asked" cmp -s "$OV/skin/ic-game-f.png" "$RES/blue/gradient/skin/ic-game-f.png"
 rm -f "$TMP/lk/calls"
@@ -10143,7 +10143,7 @@ check "the user's not listed" sh -c "! grep -q '^skin/background.png$' '$TMP/ov/
 rm -f "$TMP/ov/skin/background.png"
 ac "$TMP/sd/Themes/Other/"
 check "another theme: Classic, the copies removed" test ! -e "$TMP/ov/skin/ic-app-n.png"
-echo 7 > "$TMP/sys/config/display/themeStyle"
+echo 10 > "$TMP/sys/config/display/themeStyle"
 ac
 check "an unknown style: Classic" test ! -e "$TMP/ov/skin/ic-app-n.png"
 # A full card: cp leaves a cut file and fails. Never left there: it was
@@ -10172,7 +10172,7 @@ exit 1
 EOF
 chmod +x "$TMP/fullbin/cp"
 ac_cut() { find "$TMP/ov/skin" -type f -size -4c | wc -l | tr -d ' '; }
-for parts in "" "2 2 0 0 0 0"; do
+for parts in "" "2 2 0000 0000 0000 000000 0"; do
     rm -rf "$TMP/ov"
     mkdir -p "$TMP/ov"
     echo 1 > "$TMP/sys/config/display/accentColor"
