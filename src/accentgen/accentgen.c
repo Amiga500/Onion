@@ -4,10 +4,15 @@
 //   accentgen RRGGBB RECIPE THEME_DIR RED_DIR EDITOR_DIR OUT_DIR
 //   accentgen --palette RRGGBB
 //   accentgen --look SHAPE COLOUR RRGGBB SRC DST
+//   accentgen --icons DIGITS SHEET GAMES_N GAMES_F OUT_DIR
 //
 // --look makes a bar or a selected row of the Look editor (theme/
 // look_gen.h, its names for SHAPE and COLOUR) as large as the picture SRC
 // it replaces, through DST.tmp (SRC may be DST).
+//
+// --icons makes the home cards (ic-<tab>-n.png and -f.png) of the tabs whose
+// digit, in LOOKGEN_TABS' order, is 1..4: SHEET's icon in place of Games' on
+// its two cards (theme/look_gen.h). Each through a .tmp.
 //
 // --palette prints the colour's three shades, "accent light dark" as in
 // res/accent/palette.txt (theme/accent_gen.h), for accent_color.sh.
@@ -119,6 +124,47 @@ static int make_look(char **arg)
     return ok ? 0 : 1;
 }
 
+static int make_icons(char **arg)
+{
+    const char *digits = arg[0];
+    if (strlen(digits) != LOOKGEN_TABS || strspn(digits, "01234") != LOOKGEN_TABS) {
+        fprintf(stderr, "usage: accentgen --icons DIGITS SHEET GAMES_N GAMES_F OUT_DIR\n");
+        return 2;
+    }
+    int w, h, n, failed = 0;
+    uint8_t *sheet = stbi_load(arg[1], &w, &h, &n, 1);
+    int ok = sheet && w == LOOKGEN_CELL * LOOKGEN_ICONS && h == LOOKGEN_CELL * LOOKGEN_TABS;
+    const size_t size = LOOKGEN_CARD_W * LOOKGEN_CARD_H * 4;
+    uint8_t *made = malloc(size), *games[2];
+    for (int s = 0; s < 2; s++) {
+        games[s] = stbi_load(arg[2 + s], &w, &h, &n, 4);
+        ok = ok && made && games[s] && w == LOOKGEN_CARD_W && h == LOOKGEN_CARD_H;
+    }
+    png_zlib_setup();
+    for (int i = 0; ok && i < LOOKGEN_TABS * 2; i++) {
+        const int tab = i / 2, icon = digits[tab] - '0';
+        if (icon == 0)
+            continue;
+        char dst[1100], tmp[1110];
+        snprintf(dst, sizeof(dst), "%s/ic-%s-%c.png", arg[4], LOOKGEN_TAB_NAMES[tab], "nf"[i % 2]);
+        snprintf(tmp, sizeof(tmp), "%s.tmp", dst);
+        memcpy(made, games[i % 2], size);
+        lookgen_icon(made, sheet, tab, icon);
+        if (!stbi_write_png(tmp, LOOKGEN_CARD_W, LOOKGEN_CARD_H, 4, made, LOOKGEN_CARD_W * 4) || rename(tmp, dst) != 0) {
+            remove(tmp);
+            fprintf(stderr, "accentgen: %s not made\n", dst);
+            failed = 1;
+        }
+    }
+    if (!ok)
+        fprintf(stderr, "accentgen: the icons' pictures not read\n");
+    stbi_image_free(sheet);
+    stbi_image_free(games[0]);
+    stbi_image_free(games[1]);
+    free(made);
+    return ok && !failed ? 0 : 1;
+}
+
 int main(int argc, char **argv)
 {
     unsigned int accent;
@@ -135,10 +181,13 @@ int main(int argc, char **argv)
     }
     if (argc == 7 && strcmp(argv[1], "--look") == 0)
         return make_look(argv + 2);
+    if (argc == 7 && strcmp(argv[1], "--icons") == 0)
+        return make_icons(argv + 2);
     if (argc != 7 || strlen(argv[1]) != 6 || sscanf(argv[1], "%6x%c", &accent, &extra) != 1) {
         fprintf(stderr, "usage: accentgen RRGGBB RECIPE THEME_DIR RED_DIR EDITOR_DIR OUT_DIR\n"
                         "       accentgen --palette RRGGBB\n"
-                        "       accentgen --look SHAPE COLOUR RRGGBB SRC DST\n");
+                        "       accentgen --look SHAPE COLOUR RRGGBB SRC DST\n"
+                        "       accentgen --icons DIGITS SHEET GAMES_N GAMES_F OUT_DIR\n");
         return 2;
     }
     dirs[0] = argv[3], dirs[1] = argv[4], dirs[2] = argv[5];

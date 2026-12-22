@@ -319,7 +319,7 @@ static ListItem *item_lookEditor(List *l)
                                     "The home screen and the game list over\n"
                                     "the whole screen while you change them:\n"
                                     "style, color, background, home cards,\n"
-                                    "bars, selected row and icon labels.\n"
+                                    "bars, selected row, icons, labels.\n"
                                     "Silky RedOnion only.");
 }
 

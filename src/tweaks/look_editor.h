@@ -7,7 +7,9 @@
 // UP and DOWN choose the part, LEFT and RIGHT change it, SELECT hides the
 // panel, L held shows the look saved, START goes back to it, A saves, B
 // leaves without saving. X on Accent color: the Custom color palette; on
-// Looks (look_looks.h): keeps the look as one of the user's, or removes it.
+// Looks (look_looks.h): keeps the look as one of the user's, or removes it;
+// on Icons: they are chosen one by one, LEFT and RIGHT the tab, UP and DOWN
+// its icon.
 // The parts are in look_parts.h, the drawing of the home
 // screen in look_preview.h.
 
@@ -23,6 +25,9 @@ static bool look_edit_before = false; // L held: the look saved
 static uint32_t look_edit_saved_rgb;  // and its Custom color
 static Look look_edit_own;            // the look made, while others are looked at
 static bool look_edit_has_own = false;
+static int look_edit_mix[LOOK_TABS];          // the icons mixed, while the sets are looked at
+static int look_edit_tab = -1;                // the tab whose icon is chosen (X on Icons)
+static int look_edit_icons_before[LOOK_TABS]; // B there goes back to these
 
 #define LOOK_CUSTOM_ACCENT (ACCENT_COUNT - 1)
 
@@ -125,7 +130,7 @@ static void lookEditor_showPart(void)
 {
     if (look_edit_part == LOOK_ROW)
         look_edit_list = true;
-    else if (look_edit_part == LOOK_CARDS || look_edit_part == LOOK_LABELS)
+    else if (look_edit_part == LOOK_CARDS || look_edit_part == LOOK_ICONS || look_edit_part == LOOK_LABELS)
         look_edit_list = false;
 }
 
@@ -154,6 +159,8 @@ void menu_lookEditor(void *_)
     look_edit_saved_rgb = accent_customColour()->rgb;
     look_edit_part = LOOK_LOOKS;
     look_edit_list = look_edit_hidden = look_edit_before = look_edit_has_own = false;
+    look_edit_tab = -1;
+    memset(look_edit_mix, 0, sizeof(look_edit_mix));
     menu_stack[++menu_level] = &_menu_look_editor;
     all_changed = true;
 }
@@ -213,6 +220,23 @@ static void lookEditor_leave(void)
     all_changed = true;
 }
 
+// X on Icons: from Games, the tab the home screen is shown on
+static void lookEditor_oneByOne(void)
+{
+    memcpy(look_edit_icons_before, look_edit.icon, sizeof(look_edit.icon));
+    look_edit_tab = 2;
+    look_edit_list = false;
+}
+
+static void lookEditor_stepTab(int dir)
+{
+    int tabs[LOOK_TABS], n = look_tabsShown(tabs), at = 0;
+    for (int i = 0; i < n; i++)
+        if (tabs[i] == look_edit_tab)
+            at = i;
+    look_edit_tab = tabs[(at + (dir > 0 ? 1 : n - 1)) % n];
+}
+
 // Every key but MENU is the editor's
 static bool lookEditor_key(KeyState *ks, SDLKey changed_key, bool *changed)
 {
@@ -241,6 +265,22 @@ static bool lookEditor_key(KeyState *ks, SDLKey changed_key, bool *changed)
         look_edit_hidden = false;
         return true;
     }
+    if (look_edit_tab >= 0) {
+        if (left || right)
+            lookEditor_stepTab(right ? 1 : -1);
+        else if (up || down)
+            look_stepIcon(&look_edit, look_edit_tab, down ? 1 : -1);
+        else if (x)
+            look_edit.icon[look_edit_tab] = 0;
+        else if (a || b) {
+            if (b)
+                memcpy(look_edit.icon, look_edit_icons_before, sizeof(look_edit.icon));
+            look_edit_tab = -1;
+        }
+        else
+            *changed = false;
+        return true;
+    }
     if (up || down) {
         look_edit_part = (look_edit_part + (down ? 1 : LOOK_PARTS - 1)) % LOOK_PARTS;
         lookEditor_showPart();
@@ -251,6 +291,8 @@ static bool lookEditor_key(KeyState *ks, SDLKey changed_key, bool *changed)
     }
     else if ((left || right) && look_edit_part == LOOK_LOOKS)
         lookEditor_stepLook(right ? 1 : -1);
+    else if ((left || right) && look_edit_part == LOOK_ICONS)
+        look_stepIcons(&look_edit, look_edit_mix, right ? 1 : -1);
     else if (left || right)
         look_step(&look_edit, look_edit_part, right ? 1 : -1, ACCENT_COUNT);
     else if (y)
@@ -261,6 +303,8 @@ static bool lookEditor_key(KeyState *ks, SDLKey changed_key, bool *changed)
         menu_accentCustom(NULL);
     else if (x && look_edit_part == LOOK_LOOKS)
         lookEditor_keep();
+    else if (x && look_edit_part == LOOK_ICONS)
+        lookEditor_oneByOne();
     else if (a || b) {
         if (a)
             lookEditor_save();
@@ -355,7 +399,7 @@ static void lookEditor_draw(SDL_Surface *screen, int battery)
 {
     int index = ACCENT_ORDER[look_edit.value[LOOK_ACCENT]];
     SDL_Surface *full = look_edit_list ? look_makeList(screen->format, index, &look_edit)
-                                       : look_makeHome(screen->format, index, &look_edit);
+                                       : look_makeHome(screen->format, index, &look_edit, look_edit_tab);
     if (full == NULL)
         return;
     if (full->w != screen->w) {
@@ -386,6 +430,12 @@ static void lookEditor_draw(SDL_Surface *screen, int battery)
     int look = -1;
     if (look_edit_before)
         x = lookEditor_hint(screen, hint, "L", "THE LOOK SAVED", accent, x);
+    else if (look_edit_tab >= 0) {
+        x = lookEditor_hint(screen, hint, swapab_letter(SW_BTN_A), "DONE", accent, x);
+        x = lookEditor_hint(screen, hint, swapab_letter(SW_BTN_B), "CANCEL", accent, x);
+        if (look_edit.icon[look_edit_tab] > 0)
+            lookEditor_hint(screen, hint, "X", "ORIGINAL", accent, x);
+    }
     else {
         if (look_edit_part == LOOK_LOOKS)
             look = lookEditor_list(&looks);
@@ -393,6 +443,8 @@ static void lookEditor_draw(SDL_Surface *screen, int battery)
         x = lookEditor_hint(screen, hint, swapab_letter(SW_BTN_B), "BACK", accent, x);
         if (look_edit_part == LOOK_ACCENT)
             x = lookEditor_hint(screen, hint, "X", "CUSTOM", accent, x);
+        else if (look_edit_part == LOOK_ICONS)
+            x = lookEditor_hint(screen, hint, "X", "ONE BY ONE", accent, x);
         else if (look >= LOOK_READY)
             x = lookEditor_hint(screen, hint, "X", looks.mine[look] >= 0 ? "REMOVE" : "KEEP", accent, x);
         x = lookEditor_hint(screen, hint, "Y", look_edit_list ? "HOME" : "LIST", accent, x);
@@ -410,6 +462,17 @@ static void lookEditor_draw(SDL_Surface *screen, int battery)
     TTF_Font *font = resource_getFont(TITLE);
     const int cy = box.y + 25 * g_scale, pad = 18 * g_scale, arrow = 32 * g_scale;
     const int part_x = box.x + pad + arrow, part_w = 200 * g_scale;
+    if (look_edit_tab >= 0) { // the arrows as the keys: the tab, then its icon
+        const char *icon = LOOK_ICON_NAMES[look_edit_tab][look_edit.icon[look_edit_tab]];
+        const int mid = box.y + box.h / 2, icon_w = 150 * g_scale, icon_x = box.x + box.w - pad - icon_w;
+        lookEditor_arrow(screen, SW_BTN_LEFT, box.x + pad + 8 * g_scale, mid);
+        lookEditor_arrow(screen, SW_BTN_RIGHT, box.x + pad + 34 * g_scale, mid);
+        accentPal_text(screen, font, LOOK_TAB_NAMES[look_edit_tab], white, box.x + pad + 56 * g_scale, mid, part_w, false);
+        lookEditor_arrow(screen, SW_BTN_UP, icon_x - 22 * g_scale, mid - 12 * g_scale);
+        lookEditor_arrow(screen, SW_BTN_DOWN, icon_x - 22 * g_scale, mid + 12 * g_scale);
+        accentPal_text(screen, font, icon, white, icon_x, mid, icon_w, false);
+        return;
+    }
     lookEditor_arrow(screen, SW_BTN_UP, box.x + pad + 8 * g_scale, box.y + 20 * g_scale);
     lookEditor_arrow(screen, SW_BTN_DOWN, box.x + pad + 8 * g_scale, box.y + 44 * g_scale);
     accentPal_text(screen, font, LOOK_PART_NAMES[look_edit_part], white, part_x, cy, part_w, false);
@@ -417,6 +480,10 @@ static void lookEditor_draw(SDL_Surface *screen, int battery)
     char text[32];
     if (look_edit_part == LOOK_LOOKS)
         look_name(&looks, look, text, sizeof(text));
+    else if (look_edit_part == LOOK_ICONS) {
+        const int set = look_iconSet(look_edit.icon);
+        snprintf(text, sizeof(text), "%s", set < 0 ? "Mixed" : LOOK_ICON_SET_NAMES[set]);
+    }
     else if (look_edit_part == LOOK_ACCENT) {
         snprintf(text, sizeof(text), "%s", name);
         if (text[0] >= 'a' && text[0] <= 'z')

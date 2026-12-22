@@ -44,10 +44,12 @@ static inline bool look_same(const Look *a, const Look *b, int custom)
     for (int p = LOOK_ACCENT; p <= LOOK_ROW; p++)
         if (a->edit.value[p] != b->edit.value[p])
             return false;
+    if (memcmp(a->edit.icon, b->edit.icon, sizeof(a->edit.icon)) != 0)
+        return false;
     return a->edit.value[LOOK_ACCENT] != custom || a->rgb == b->rgb;
 }
 
-// A look of the user's: "style accent RRGGBB" and lookParts' six numbers
+// A look of the user's: "style accent RRGGBB" and lookParts' line
 static inline void look_formatMine(const Look *l, char *out, size_t size)
 {
     char parts[64];

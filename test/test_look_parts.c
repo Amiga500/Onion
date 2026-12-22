@@ -14,7 +14,7 @@ TEST(a_style_alone_is_all_zeros)
 {
     char line[64];
     for (int s = 0; s < LOOK_STYLES; s++) {
-        LookEdit e = {{0}};
+        LookEdit e = {.value = {0}};
         look_load_parts(&e, s, NULL);
         ASSERT_EQ(e.value[LOOK_BACKGROUND], s);
         ASSERT_EQ(e.value[LOOK_CARDS], s);
@@ -26,7 +26,7 @@ TEST(a_style_alone_is_all_zeros)
 TEST(what_is_saved_is_read_back)
 {
     char line[64];
-    LookEdit e = {{0}}, back = {{0}};
+    LookEdit e = {.value = {0}}, back = {.value = {0}};
     for (int style = 0; style < LOOK_STYLES; style++)
         for (int bg = 0; bg < LOOK_STYLES; bg++)
             for (int bottom = 0; bottom < 3; bottom++)
@@ -46,7 +46,7 @@ TEST(what_is_saved_is_read_back)
 
 TEST(a_bad_line_is_the_style)
 {
-    LookEdit e = {{0}}, style = {{0}};
+    LookEdit e = {.value = {0}}, style = {.value = {0}};
     look_setStyle(&style, 4);
     const char *bad[] = {"", "1 2", "x", "9 -1 7 8 9 5"};
     for (int i = 0; i < 4; i++) {
@@ -59,7 +59,7 @@ TEST(a_bad_line_is_the_style)
 
 TEST(steps)
 {
-    LookEdit e = {{0}};
+    LookEdit e = {.value = {0}};
     look_setStyle(&e, 0);
     look_step(&e, LOOK_BACKGROUND, 1, 16); // Tinted: its bar is rounded
     ASSERT_EQ(e.value[LOOK_BOTTOM], 1);
@@ -188,6 +188,92 @@ TEST(my_looks)
     ASSERT_STREQ(line, "Custom");
 }
 
+TEST(the_icons_are_saved_and_read_back)
+{
+    char line[64];
+    LookEdit e = {.value = {0}}, back = {.value = {0}};
+    look_setStyle(&e, 3);
+    memcpy(e.icon, (int[LOOK_TABS]){4, 0, 3, 1, 2, 0}, sizeof(e.icon));
+    look_formatParts(&e, line, sizeof(line));
+    ASSERT_STREQ(line, "0 0 0 0 0 0 403120");
+    look_load_parts(&back, 3, line);
+    ASSERT_EQ(memcmp(&e, &back, sizeof(e)), 0);
+    const char *none[] = {"0 0 0 0 0 0", "0 0 0 0 0 0 40312", "0 0 0 0 0 0 4031200", "0 0 0 0 0 0 40512x", "0 0 0 0 0 0 503120"};
+    for (int i = 0; i < 5; i++) {
+        look_load_parts(&back, 3, none[i]);
+        ASSERT_EQ(look_iconSet(back.icon), 0);
+    }
+    Look mine = {e, 0x123456}, read;
+    char text[96];
+    look_formatMine(&mine, text, sizeof(text));
+    ASSERT_TRUE(look_parseMine(text, 15, &read));
+    ASSERT_TRUE(look_same(&mine, &read, 14));
+    read.edit.icon[5] = 1;
+    ASSERT_FALSE(look_same(&mine, &read, 14));
+}
+
+TEST(one_icon_at_a_time_and_the_mix_is_not_lost)
+{
+    LookEdit e = {.value = {0}};
+    int mix[LOOK_TABS] = {0};
+    look_stepIcon(&e, 1, 1);
+    look_stepIcon(&e, 2, -1);
+    const int made[LOOK_TABS] = {0, 1, 4, 0, 0, 0};
+    ASSERT_EQ(memcmp(e.icon, made, sizeof(made)), 0);
+    ASSERT_EQ(look_iconSet(e.icon), -1);
+    for (int set = 0; set <= LOOK_ICON_SETS; set++) { // through the sets, and back to it
+        look_stepIcons(&e, mix, 1);
+        ASSERT_EQ(look_iconSet(e.icon), set);
+    }
+    look_stepIcons(&e, mix, 1);
+    ASSERT_EQ(memcmp(e.icon, made, sizeof(made)), 0);
+    memset(&e, 0, sizeof(e));
+    memset(mix, 0, sizeof(mix)); // no mix: the sets alone
+    look_stepIcons(&e, mix, -1);
+    ASSERT_EQ(look_iconSet(e.icon), LOOK_ICON_SETS);
+    look_stepIcons(&e, mix, 1);
+    ASSERT_EQ(look_iconSet(e.icon), 0);
+}
+
+TEST(the_tabs_are_the_same_in_both_headers)
+{
+    ASSERT_EQ(LOOK_TABS, LOOKGEN_TABS);
+    ASSERT_EQ(LOOK_ICON_SETS, LOOKGEN_ICONS);
+}
+
+// Games' card with a console-like icon on a card lit from the top; another
+// icon in its place leaves nothing of it
+TEST(an_icon_takes_the_place_of_games)
+{
+    enum { W = LOOKGEN_CARD_W, H = LOOKGEN_CARD_H, CELL = LOOKGEN_CELL };
+    static uint8_t card[W * H * 4], sheet[CELL * LOOKGEN_ICONS * CELL * LOOKGEN_TABS];
+    for (int alpha = 255; alpha > 0; alpha -= 209) {
+        for (int y = 0; y < H; y++)
+            for (int x = 0; x < W; x++) {
+                bool icon = (x >= 31 && x <= 36 && y >= 54 && y <= 175) || (x >= 120 && x <= 125 && y >= 54 && y <= 175);
+                uint8_t *p = card + (y * W + x) * 4, grey = 60 - y / 16;
+                p[0] = icon ? 200 : grey, p[1] = icon ? 50 : grey, p[2] = icon ? 90 : grey, p[3] = icon ? 255 : alpha;
+            }
+        memset(sheet, 0, sizeof(sheet));
+        // tab 4, icon 3: a filled square of 20 in the middle
+        for (int y = 54; y < 74; y++)
+            memset(sheet + ((size_t)(4 * CELL + y) * LOOKGEN_ICONS + 2) * CELL + 54, 255, 20);
+        lookgen_icon(card, sheet, 4, 3);
+        int accent = 0;
+        for (int y = 0; y < H; y++)
+            for (int x = 0; x < W; x++) {
+                const uint8_t *p = card + (y * W + x) * 4;
+                if (p[0] == 200 && p[1] == 50 && p[2] == 90 && p[3] == 255)
+                    accent++;
+                else {
+                    ASSERT_EQ(p[0], 60 - y / 16);
+                    ASSERT_EQ(p[3], alpha);
+                }
+            }
+        ASSERT_EQ(accent, 400);
+    }
+}
+
 int main(void)
 {
     RUN_TEST(a_style_alone_is_all_zeros);
@@ -199,6 +285,10 @@ int main(void)
     RUN_TEST(dark_bars_on_black);
     RUN_TEST(ready_looks);
     RUN_TEST(my_looks);
+    RUN_TEST(the_icons_are_saved_and_read_back);
+    RUN_TEST(one_icon_at_a_time_and_the_mix_is_not_lost);
+    RUN_TEST(the_tabs_are_the_same_in_both_headers);
+    RUN_TEST(an_icon_takes_the_place_of_games);
     TEST_REPORT();
     return test_failures;
 }

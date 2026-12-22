@@ -39,7 +39,8 @@
 # config/display/lookParts, six numbers, 0 being the style's own (their
 # meaning is in tweaks/look_parts.h). The background and the cards may come
 # from two styles; the bars and the selected row are then made by accentgen
-# --look in place of the copies, and listed as them.
+# --look in place of the copies, and listed as them. A seventh field, six
+# digits, has the home screen's icons (accentgen --icons), 0 the theme's own.
 #
 # Custom (Tweaks > Look and feel > Custom color..., 4.6.2): accentColor
 # 99, a number past palette.txt's lines (left for new colours), the colour
@@ -264,10 +265,21 @@ style=$_style
 # The Look editor's parts (none: "")
 parts=
 if [ "$theme_name" = "$ACCENT_THEME" ] && [ -f "$LOOK_PARTS" ]; then
-    read -r p_bg p_cards p_top p_bottom p_colour p_row _rest < "$LOOK_PARTS"
+    read -r p_bg p_cards p_top p_bottom p_colour p_row p_icons _rest < "$LOOK_PARTS"
     case "$p_bg$p_cards$p_top$p_bottom$p_colour$p_row" in
         *[!0-7]* | 000000) ;;
         ??????) parts="$p_bg $p_cards $p_top $p_bottom $p_colour $p_row" ;;
+    esac
+    # the home screen's icons, one digit a tab; the numbers damaged: none
+    case "$p_icons" in
+        000000 | *[!0-4]*) p_icons= ;;
+        ??????) ;;
+        *) p_icons= ;;
+    esac
+    case "$p_bg$p_cards$p_top$p_bottom$p_colour$p_row" in
+        *[!0-7]*) p_icons= ;;
+        ??????) [ -z "$p_icons" ] || parts="$p_bg $p_cards $p_top $p_bottom $p_colour $p_row $p_icons" ;;
+        *) p_icons= ;;
     esac
 fi
 
@@ -641,6 +653,26 @@ make_look() { # shape colour skin/file [skin/file whose colour and size it takes
     "$ACCENTGEN" --look "$1" "$2" "${rgb%% *}" "$_src" "$OVERRIDES/$3" > /dev/null 2>&1
 }
 
+# The home cards with another icon, made from Games' of the same style and
+# colour. A tab whose card is the user's own keeps it. Failing: the cards
+# stay as copied.
+make_icons() { # style digits
+    _dir=$cdir/$1/skin
+    [ "$1" != classic ] || _dir=$cdir/skin
+    [ -f "$_dir/ic-game-n.png" ] || _dir=$theme_path/skin
+    _todo=$2
+    _digits=
+    for _tab in recent favorite game retroarch app setting; do
+        _n=${_todo%"${_todo#?}"}
+        _todo=${_todo#?}
+        is_ours "skin/ic-$_tab-n.png" && is_ours "skin/ic-$_tab-f.png" || _n=0
+        _digits=$_digits$_n
+        [ "$_n" = 0 ] || printf 'skin/ic-%s-n.png\nskin/ic-%s-f.png\n' "$_tab" "$_tab" >> "$LIST"
+    done
+    [ "$_digits" = 000000 ] ||
+        "$ACCENTGEN" --icons "$_digits" "$ACCENT_RES/home-icons.png" "$_dir/ic-game-n.png" "$_dir/ic-game-f.png" "$OVERRIDES/skin" > /dev/null 2>&1
+}
+
 apply_parts() {
     read_listed
     _bg=$style
@@ -650,6 +682,7 @@ apply_parts() {
     copy_part "$_bg" rest
     copy_part "$_cards" cards
     read_listed
+    [ -z "$p_icons" ] || make_icons "$_cards" "$p_icons"
     case "$p_colour" in 1) _c=dark ;; 2) _c=light ;; 3) _c=accent ;; *) _c=style ;; esac
     # the top bar first: both take the colour of the style's bottom bar
     case "$p_top" in 1) _s=line ;; 2) _s=full ;; 3) _s=rounded ;; *) _s= ;; esac

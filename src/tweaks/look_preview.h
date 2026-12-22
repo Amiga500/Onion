@@ -62,7 +62,7 @@ static const char *look_customBase(const char *theme_path, int style, char *name
     if (!exists(mark)) {
         snprintf(cmd, sizeof(cmd),
                  "cd /mnt/SDCARD/.tmp_update; d=" LOOK_CUSTOM_TMP "; [ -d $d/%s ] || rm -rf $d; mkdir -p $d/%s; "
-                 "grep -E ' (%s/)?skin/(background|bg-title|tips-bar-bg|bg-list-s|miyoo-topbar|ic-(favorite|game|app|setting)-[nf])[.]png( |$)' "
+                 "grep -E ' (%s/)?skin/(background|bg-title|tips-bar-bg|bg-list-s|miyoo-topbar|ic-(recent|favorite|game|retroarch|app|setting)-[nf])[.]png( |$)' "
                  "res/accent/editor/recipe.txt > $d/recipe; "
                  "bin/accentgen %s $d/recipe '%s' res/accent/red res/accent/editor $d/%s > /dev/null 2>&1; : > %s",
                  name, name, dir, name, theme_path, name, mark);
@@ -166,9 +166,67 @@ static SDL_Surface *look_makeScreen(SDL_PixelFormat *f, const LookEdit *e, const
     return full;
 }
 
-// The home screen
-static SDL_Surface *look_makeHome(SDL_PixelFormat *f, int palette_index, const LookEdit *e)
+// A tab's card with one of the other icons, from Games' card (freed) as
+// accentgen --icons makes it: look_gen.h. The card itself, should the icons'
+// picture be missing.
+static SDL_Surface *look_makeIcon(SDL_Surface *games, int tab, int icon)
 {
+    static uint8_t *sheet = NULL;
+    enum { SW = LOOKGEN_CELL * LOOKGEN_ICONS,
+           SH = LOOKGEN_CELL * LOOKGEN_TABS };
+    if (sheet == NULL) {
+        SDL_Surface *s = IMG_Load(ACCENT_RES "/home-icons.png");
+        if (s != NULL && s->w == SW && s->h == SH && s->format->BitsPerPixel == 8 && (sheet = malloc(SW * SH)) != NULL)
+            for (int y = 0; y < SH; y++)
+                for (int x = 0; x < SW; x++) {
+                    uint8_t r, g, b;
+                    SDL_GetRGB(((uint8_t *)s->pixels)[y * s->pitch + x], s->format, &r, &g, &b);
+                    sheet[y * SW + x] = g;
+                }
+        if (s != NULL)
+            SDL_FreeSurface(s);
+    }
+    if (sheet == NULL || games == NULL || games->w != LOOKGEN_CARD_W || games->h != LOOKGEN_CARD_H)
+        return games;
+    SDL_Surface *made = SDL_CreateRGBSurface(SDL_SWSURFACE, games->w, games->h, 32, 0x000000ff, 0x0000ff00,
+                                             0x00ff0000, 0xff000000);
+    if (made == NULL)
+        return games;
+    for (int y = 0; y < made->h; y++)
+        for (int x = 0; x < made->w; x++) {
+            const Uint32 px = *(const Uint32 *)((const uint8_t *)games->pixels + y * games->pitch + x * 4);
+            uint8_t *to = (uint8_t *)made->pixels + y * made->pitch + x * 4;
+            SDL_GetRGBA(px, games->format, &to[0], &to[1], &to[2], &to[3]);
+        }
+    lookgen_icon((uint8_t *)made->pixels, sheet, tab, icon);
+    SDL_FreeSurface(games);
+    return made;
+}
+
+// The tabs the user shows (Home > Tabs), in the home screen's order
+static int look_tabsShown(int tabs[LOOK_TABS])
+{
+    int n = 0;
+    for (int i = 0; i < LOOK_TABS; i++)
+        if ((i != 0 || settings.show_recents) && (i != 3 || settings.show_expert))
+            tabs[n++] = i;
+    return n;
+}
+
+// The home screen; tab: the one selected, among those shown, or -1 (Games
+// and the three around it, as most often)
+static SDL_Surface *look_makeHome(SDL_PixelFormat *f, int palette_index, const LookEdit *e, int tab)
+{
+    int tabs[LOOK_TABS] = {1, 2, 4, 5}, first = 0;
+    if (tab >= 0) { // the page moves by one, as Open MainUI's
+        int n = look_tabsShown(tabs), at = 0;
+        for (int i = 0; i < n; i++)
+            if (tabs[i] == tab)
+                at = i;
+        first = at > 3 ? at - 3 : 0;
+    }
+    else
+        tab = 2;
     SDL_Color accent;
     char colour[32], theme_path[STR_MAX];
     if (!look_sources(palette_index, &accent, colour, theme_path, sizeof(theme_path)))
@@ -180,21 +238,22 @@ static SDL_Surface *look_makeHome(SDL_PixelFormat *f, int palette_index, const L
     if (logo != NULL)
         look_put(full, logo, 20, (60 - logo->h) / 2);
 
-    static const char *const sections[4] = {"favorite", "game", "app", "setting"};
-    static const char *const labels[4] = {"Favorites", "Games", "Apps", "Settings"};
     TTF_Font *font = TTF_OpenFont(theme()->grid.font, theme()->grid.grid1x4 > 0 ? theme()->grid.grid1x4 : 25);
     for (int i = 0; i < 4; i++) {
-        bool selected = i == 1; // Games, as most often
+        const int t = tabs[first + i], icon = e->icon[t];
+        bool selected = t == tab;
         char rel[64];
-        snprintf(rel, sizeof(rel), "skin/ic-%s-%c.png", sections[i], selected ? 'f' : 'n');
+        snprintf(rel, sizeof(rel), "skin/ic-%s-%c.png", LOOKGEN_TAB_NAMES[icon > 0 ? 2 : t], selected ? 'f' : 'n');
         int x = 10 + i * 155;
         SDL_Surface *card = look_load(theme_path, colour, e->value[LOOK_CARDS], rel);
+        if (icon > 0)
+            card = look_makeIcon(card, t, icon);
         if (card != NULL)
             look_put(full, card, x + (155 - card->w) / 2, 60 + (360 - card->h) / 2 - 10);
         // Open MainUI draws no labels with the theme's "Hide icon labels"
         if (font != NULL && e->value[LOOK_LABELS]) {
             SDL_Surface *text = TTF_RenderUTF8_Blended(
-                font, labels[i], selected ? theme()->grid.selectedcolor : theme()->grid.color);
+                font, LOOK_TAB_NAMES[t], selected ? theme()->grid.selectedcolor : theme()->grid.color);
             if (text != NULL)
                 look_put(full, text, x + (155 - text->w) / 2, 260 + (50 - text->h) / 2);
         }

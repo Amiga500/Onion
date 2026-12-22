@@ -27,6 +27,8 @@ import sys
 
 from PIL import Image, ImageDraw, ImageFilter
 
+import gen_home_icons
+
 THEME = "static/build/Themes/Silky RedOnion"
 OUT = "static/build/.tmp_update/res/accent"
 
@@ -462,6 +464,7 @@ def main():
         print(name, *palette()[name])
     write_editor(images)
     write_icons()
+    gen_home_icons.main()  # the folder was made again
 
 
 # The custom colour (Tweaks > Look and feel > Accent colour > Custom, 4.6.2):

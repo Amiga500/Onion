@@ -3047,6 +3047,38 @@ check "accentgen failing: the style's bar stays" cmp -s "$OV/skin/tips-bar-bg.pn
 echo "9 9 bad; rm 1 1" > "$D/lookParts"
 lk
 check "a damaged line: the style alone" cmp -s "$OV/skin/background.png" "$RES/red/dark/skin/background.png"
+# the home screen's icons, one digit a tab
+printf '#!/bin/sh\n[ "$1" = --icons ] || exit 1\necho "$2 ${4##*/res/accent/} ${5##*/res/accent/}" > "$6/icons.txt"\n' > "$TMP/lk/gen"
+echo 1 > "$D/accentColor"
+echo 5 > "$D/themeStyle"
+echo "0 5 0 0 0 0 012003" > "$D/lookParts"
+rm -f "$OV/skin/ic-app-f.png"
+lk
+check "the icons made from Games' card of the cards' style and colour" test "$(cat "$OV/skin/icons.txt")" = "012003 blue/dark/skin/ic-game-n.png blue/dark/skin/ic-game-f.png"
+check "their cards listed" sh -c "for f in favorite game setting; do grep -q \"^skin/ic-\$f-f.png\$\" '$OV/.accent_files' || exit 1; done"
+rm -f "$OV/skin/icons.txt"
+lk
+check "nothing changed: not made again" test ! -e "$OV/skin/icons.txt"
+echo "0 0 0 0 0 0 012003" > "$D/lookParts"
+echo 0 > "$D/themeStyle"
+lk
+check "icons alone, Classic: from the colour's cards" test "$(cat "$OV/skin/icons.txt")" = "012003 blue/skin/ic-game-n.png blue/skin/ic-game-f.png"
+echo 0 > "$D/accentColor"
+rm -f "$OV/skin/icons.txt"
+lk
+check "red: from the theme's" grep -q '^012003 .*Silky RedOnion/skin/ic-game-n.png' "$OV/skin/icons.txt"
+echo mine > "$OV/skin/ic-favorite-n.png"
+echo "0 0 0 0 0 0 022003" > "$D/lookParts"
+sed -i '/ic-favorite/d' "$OV/.accent_files"
+lk
+check "the user's own card stays" grep -q mine "$OV/skin/ic-favorite-n.png"
+check "and its icon is not made" grep -q '^002003 ' "$OV/skin/icons.txt"
+rm -f "$OV/skin/ic-favorite-n.png" "$OV/skin/icons.txt"
+for bad in "0 0 0 0 0 0 01200" "0 0 0 0 0 0 0120039" "0 0 0 0 0 0 01x003" "0 0 0 0 0 0 000000" "0 0 0 0 0 0"; do
+    echo "$bad" > "$D/lookParts"
+    lk
+    check "\"$bad\": the theme's icons, the state as before" sh -c "test ! -e '$OV/skin/icons.txt' && head -n 1 '$OV/.accent_files' | grep -q '|classic||[0-9a-f]*$'"
+done
 silky=$(printf '{\n\t"theme":\t"%s/lk/sd/Themes/Other/"\n}\n' "$TMP")
 echo "$silky" > "$TMP/lk/system.json"
 mkdir -p "$TMP/lk/sd/Themes/Other/skin"
