@@ -632,8 +632,8 @@ static SDL_Surface *lookEditor_resize(SDL_Surface *src, SDL_Rect from, int w, in
 // from them, so another part of the same look needs nothing drawn again.
 #define LOOK_BIG_W 362
 #define LOOK_BIG_H 271
-#define LOOK_SMALL_W 108
-#define LOOK_SMALL_H 81
+#define LOOK_SMALL_W 96
+#define LOOK_SMALL_H 72
 #define LOOK_KEPT 10
 typedef struct {
     LookEdit edit;
@@ -902,8 +902,8 @@ static void lookEditor_draw(SDL_Surface *screen, int battery)
     }
     else
         for (int i = -1; i <= 1; i++) {
-            const int w = (i == 0 ? LOOK_SMALL_W : 88) * g_scale, h = (i == 0 ? LOOK_SMALL_H : 66) * g_scale;
-            const int cx = (446 + i * 116) * g_scale, cy = 375 * g_scale;
+            const int w = (i == 0 ? LOOK_SMALL_W : 80) * g_scale, h = (i == 0 ? LOOK_SMALL_H : 60) * g_scale;
+            const int cx = (446 + i * 114) * g_scale, cy = 371 * g_scale;
             const LookKept kept = lookEditor_swap(i);
             const LookPreview *p = i == 0 ? shown : lookEditor_preview(screen->format, false);
             lookEditor_valueText(part, text, sizeof(text), &c, &has);
@@ -923,15 +923,15 @@ static void lookEditor_draw(SDL_Surface *screen, int battery)
             if (i != 0)
                 lookEditor_textIn(screen, small, text, grey, cx, at.y + h + 10 * g_scale, 112 * g_scale, 0);
         }
-    lookEditor_arrow(screen, SW_BTN_LEFT, 274 * g_scale, 375 * g_scale);
-    lookEditor_arrow(screen, SW_BTN_RIGHT, 618 * g_scale, 375 * g_scale);
+    lookEditor_arrow(screen, SW_BTN_LEFT, 274 * g_scale, 371 * g_scale);
+    lookEditor_arrow(screen, SW_BTN_RIGHT, 618 * g_scale, 371 * g_scale);
     if (part == LOOK_BACKGROUND && failed != 0)
         lookEditor_textIn(screen, small, failed == 3 ? "Too large: try a smaller picture" : "This picture cannot be read", warm,
                           mid, 431 * g_scale, 350 * g_scale, 0);
     else if (part == LOOK_BACKGROUND && look_edit_detail < 0 && look_pictures.count == 0)
-        lookEditor_textIn(screen, small, "Your own: PNG or JPG in the Backgrounds folder", grey, mid, 434 * g_scale, 350 * g_scale, 0);
+        lookEditor_textIn(screen, small, "Your own: PNG or JPG in the Backgrounds folder", grey, mid, 431 * g_scale, 350 * g_scale, 0);
     else if (look_edit_detail < 0 && look_edit_tab < 0 && lookEditor_changed())
-        lookEditor_textIn(screen, small, "L: before     START: undo     Y: home or list", grey, mid, 434 * g_scale, 350 * g_scale, 0);
+        lookEditor_textIn(screen, small, "L: before     START: undo     Y: home or list", grey, mid, 431 * g_scale, 350 * g_scale, 0);
 
     x = lookEditor_hint(screen, hint, swapab_letter(SW_BTN_A), look_edit_detail >= 0 || look_edit_tab >= 0 ? "DONE" : "SAVE", accent, x);
     x = lookEditor_hint(screen, hint, swapab_letter(SW_BTN_B), look_edit_detail >= 0 || look_edit_tab >= 0 ? "CANCEL" : "BACK", accent, x);
