@@ -19,6 +19,9 @@ gpsp_migration_log="$save_dir/gpSP/migration_status.log"
 logfile=${0##*/}
 logfile=${logfile%.sh}
 . $sysdir/script/log.sh
+# The lines written before the menu shows have one time: about 25 of them, each
+# with its own date, were half of the wait with the log on.
+[ -f $sysdir/config/.logging ] && log_time=$(date +"%Y-%m-%d %H:%M:%S")
 
 cd $sysdir
 
@@ -271,6 +274,7 @@ main() {
     # Display menu and get user selection
     show_prompt
     retcode=$?
+    log_time=
 
     # Keep the original Recents semantics without blocking the first frame of
     # the GLO menu on a potentially slow SD-card file rewrite.

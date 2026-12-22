@@ -3078,6 +3078,31 @@ check "Scraper hidden too" test "$(scripts)" = "Other "
 unset -f add_menu_option scripts
 end
 
+begin log_line_runs_one_program_at_most
+# The log's helper: a line on the screen and in the file, as before; the time
+# read once by a script that writes many lines before it shows its menu.
+sysdir="$TMP/sys"; mkdir -p "$sysdir/config" "$sysdir/logs" "$TMP/bin"
+logfile=demo
+. "$ROOT/static/build/.tmp_update/script/log.sh"
+date() { echo x >> "$TMP/dates"; echo "2026-12-22 10:20:30"; }
+tee() { echo x >> "$TMP/tees"; command tee "$@"; }
+log "off" > "$TMP/out"
+check "log off: nothing written, no program" test ! -s "$TMP/out" -a ! -e "$sysdir/logs/demo.log" -a ! -e "$TMP/dates"
+: > "$sysdir/config/.logging"
+log "one  \ttwo" three > "$TMP/out"
+printf '(demo) 2026-12-22 10:20:30: one \ttwo three\n' > "$TMP/want"
+check "the line on the screen" cmp -s "$TMP/out" "$TMP/want"
+check "the same in the file" cmp -s "$sysdir/logs/demo.log" "$TMP/want"
+check "one date, no tee" test "$(wc -l < "$TMP/dates")" -eq 1 -a ! -e "$TMP/tees"
+log_time="2026-12-22 11:00:00"
+log again > /dev/null; log again > /dev/null
+check "log_time set: no date" test "$(wc -l < "$TMP/dates")" -eq 1
+check "its time in the lines, added to the others" test "$(grep -c '^(demo) 2026-12-22 11:00:00: again$' "$sysdir/logs/demo.log")" -eq 2 -a "$(wc -l < "$sysdir/logs/demo.log")" -eq 3
+check "the game menu reads it once, until the menu has closed" sh -c "awk '/log_time=\\$\(date/ { a = NR } /^    show_prompt\$/ { p = NR } /^    log_time=\$/ { z = NR } END { exit !(a && p > a && z > p) }' '$GLO'"
+unset -f date tee log
+unset log_time logfile program
+end
+
 # ---- SD card: a notice when the FAT was not unmounted cleanly ----
 
 begin sd_card_state_kept_for_sd_card_doctor
