@@ -13502,6 +13502,27 @@ qg_setup x9 1 blue teal
 check "a damaged accentColor: red" test "$(guide_json "$TMP/app" 354 "$TMP/sys")" = "$TMP/app/images_354.json"
 qg_setup 7 1 blue teal
 check "an index past the palette: red" test "$(guide_json "$TMP/app" 354 "$TMP/sys")" = "$TMP/app/images_354.json"
+# Custom: accentgen (a stand-in) makes them from the red pages, in /tmp
+eval "$(extract_fn "$QG" guide_custom)"
+qg_setup 99 1 blue teal
+: > "$TMP/app/page1.png"
+mkdir -p "$TMP/sys/bin" "$TMP/t"
+printf '#!/bin/sh\necho made >> "%s"\n[ -f "%s" ] && exit 1\nmkdir -p "$6"\ncp "$2" "$6/recipe"\necho "$1" > "$6/page1.png"\n' "$TMP/qg_calls" "$TMP/qg_fail" > "$TMP/sys/bin/accentgen"
+chmod +x "$TMP/sys/bin/accentgen"
+qg_custom() { (TMPDIR="$TMP/t"; guide_json "$TMP/app" 354 "$TMP/sys"); }
+check "Custom, no colour saved: the red pages" test "$(qg_custom)" = "$TMP/app/images_354.json"
+echo '#947200' > "$TMP/sys/config/display/accentCustom"
+check "Custom: its pages" test "$(qg_custom)" = "$TMP/t/quick_guide_947200/images_354.json"
+check "each page from the red one" test "$(cat "$TMP/t/quick_guide_947200/recipe")" = "recolour page1.png theme:page1.png"
+qg_custom > /dev/null
+check "opened again: not made again" test "$(wc -l < "$TMP/qg_calls")" -eq 1
+echo 1F6AD6 > "$TMP/sys/config/display/accentCustom"
+check "another colour: made, the old one's gone" sh -c "[ '$(qg_custom)' = '$TMP/t/quick_guide_1F6AD6/images_354.json' ] && [ ! -e '$TMP/t/quick_guide_947200' ]"
+echo 123456 > "$TMP/sys/config/display/accentCustom"
+: > "$TMP/qg_fail"
+check "accentgen failing: the red pages" test "$(qg_custom)" = "$TMP/app/images_354.json"
+check "and nothing left" test -z "$(ls "$TMP/t")"
+unset -f qg_custom guide_custom
 rm -f "$TMP/sys/res/accent/palette.txt"
 qg_setup_nopal() { :; }
 check "no palette: the theme's pages" test "$(guide_json "$TMP/app" 354 "$TMP/sys")" = "$TMP/app/images_354.json"
