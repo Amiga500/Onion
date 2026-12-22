@@ -653,6 +653,7 @@ static void lookEditor_forget(void)
             SDL_FreeSurface(look_kept[i].big);
     memset(look_kept, 0, sizeof(look_kept));
     look_forgetBackground();
+    look_forgetFiles();
 }
 
 // look_edit's preview; NULL when it is not made yet and make is false
@@ -731,8 +732,14 @@ static bool lookEditor_prepare(SDL_Surface *screen)
             later = later || i < 2;
             continue;
         }
+        look_ahead = true;
         const bool made = !there && lookEditor_preview(screen->format, true) != NULL;
+        look_ahead = false;
         lookEditor_swapBack(&kept);
+        if (!there && !made && look_stopped) {
+            look_stopped = false;
+            return false; // a key first
+        }
         if (made)
             return !squares && i < 2;
     }

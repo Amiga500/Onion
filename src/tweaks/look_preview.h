@@ -91,18 +91,86 @@ static const char *look_customBase(const char *theme_path, int style, char *name
     return LOOK_CUSTOM_TMP;
 }
 
+// The pictures read last, kept as they are drawn: from one choice to the next
+// most are the same (cards, logo, bars), and reading them again from the card
+// was most of the wait. Given out with one more reference: SDL_FreeSurface
+// takes it back. Not to be drawn on.
+#define LOOK_FILES 16
+typedef struct {
+    char path[LOOK_PATH_MAX];
+    uint32_t rgb; // Custom's files change with its color
+    SDL_Surface *image;
+    unsigned int used;
+} LookFile;
+static LookFile look_files[LOOK_FILES];
+static unsigned int look_files_clock = 0;
+
+static SDL_Surface *look_keptFile(const char *path, uint32_t rgb)
+{
+    for (int i = 0; i < LOOK_FILES; i++)
+        if (look_files[i].image != NULL && look_files[i].rgb == rgb && strcmp(look_files[i].path, path) == 0) {
+            look_files[i].used = ++look_files_clock;
+            look_files[i].image->refcount++;
+            return look_files[i].image;
+        }
+    return NULL;
+}
+
+static void look_keepFile(const char *path, uint32_t rgb, SDL_Surface *image)
+{
+    LookFile *to = &look_files[0];
+    for (int i = 1; i < LOOK_FILES; i++)
+        if (look_files[i].used < to->used)
+            to = &look_files[i];
+    if (to->image != NULL)
+        SDL_FreeSurface(to->image);
+    snprintf(to->path, sizeof(to->path), "%s", path);
+    to->rgb = rgb;
+    to->image = image;
+    to->used = ++look_files_clock;
+    image->refcount++;
+}
+
+static void look_forgetFiles(void)
+{
+    for (int i = 0; i < LOOK_FILES; i++)
+        if (look_files[i].image != NULL)
+            SDL_FreeSurface(look_files[i].image);
+    memset(look_files, 0, sizeof(look_files));
+}
+
+// Set while a choice is drawn before it is asked for: a key pressed
+// meanwhile comes first, what was read is kept (look_files)
+static bool look_ahead = false, look_stopped = false;
+static bool look_stop(void)
+{
+    if (!look_ahead)
+        return false;
+    SDL_Event e;
+    SDL_PumpEvents();
+    look_stopped = SDL_PeepEvents(&e, 1, SDL_PEEKEVENT, SDL_KEYDOWNMASK) > 0;
+    return look_stopped;
+}
+
 static SDL_Surface *look_load(const char *theme_path, const char *colour, int style, const char *rel)
 {
     char paths[3][LOOK_PATH_MAX];
     char custom[32];
     const char *res = ACCENT_RES;
+    uint32_t rgb = 0;
     if (strcmp(colour, "custom") == 0) {
+        rgb = accent_customColour()->rgb;
         res = look_customBase(theme_path, style, custom, sizeof(custom));
         colour = custom;
     }
     int n = look_previewCandidates(paths, theme_path, res, colour, style, rel);
     for (int i = 0; i < n; i++)
         if (exists(paths[i])) {
+            // the background has its own (look_themeBackground), turned
+            const bool keep = strcmp(rel, "skin/background.png") != 0;
+            SDL_Surface *kept = keep ? look_keptFile(paths[i], rgb) : NULL;
+            if (kept != NULL)
+                return kept;
             // At the pictures' own size: theme_loadImageFile scales them
             // to the screen (g_scale), and the home screen is laid out
             // here at 640x480, then scaled once (Mini v4, review)
@@ -115,6 +183,8 @@ static SDL_Surface *look_load(const char *theme_path, const char *colour, int st
                 SDL_FreeSurface(image);
                 image = c;
             }
+            if (keep && image != NULL)
+                look_keepFile(paths[i], rgb, image);
             return image;
         }
     return NULL;
@@ -404,9 +474,13 @@ static SDL_Surface *look_makeHome(SDL_PixelFormat *f, int palette_index, const L
     if (logo != NULL)
         look_put(full, logo, 20, (60 - logo->h) / 2);
 
-    TTF_Font *font = TTF_OpenFont(theme()->grid.font, theme()->grid.grid1x4 > 0 ? theme()->grid.grid1x4 : 25);
+    // kept: always the same theme here (Silky RedOnion)
+    static TTF_Font *font = NULL;
+    if (font == NULL)
+        font = TTF_OpenFont(theme()->grid.font, theme()->grid.grid1x4 > 0 ? theme()->grid.grid1x4 : 25);
     SDL_Surface *games[2] = {NULL, NULL}; // Games' card, the others' with another icon come from it
-    for (int i = 0; i < cards; i++) {
+    bool stop = look_stop();
+    for (int i = 0; i < cards && !stop; i++) {
         const int t = tabs[first + i], icon = e->icon[t];
         bool selected = t == tab;
         char rel[64];
@@ -431,12 +505,15 @@ static SDL_Surface *look_makeHome(SDL_PixelFormat *f, int palette_index, const L
             if (text != NULL)
                 look_put(full, text, x + (155 - text->w) / 2, 260 + (50 - text->h) / 2);
         }
+        stop = i < cards - 1 && look_stop();
     }
     for (int i = 0; i < 2; i++)
         if (games[i] != NULL)
             SDL_FreeSurface(games[i]);
-    if (font != NULL)
-        TTF_CloseFont(font);
+    if (stop) {
+        SDL_FreeSurface(full);
+        return NULL;
+    }
     return full;
 }
 
