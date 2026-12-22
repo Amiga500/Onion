@@ -6744,7 +6744,7 @@ if command -v python3 > /dev/null 2>&1; then
         printf '#!%s\n' "$(command -v python3)"
         cat << 'EOF'
 # st -q -e command...: run it in a pty and type the next scene's keys.
-import fcntl, os, pty, select, struct, sys, termios, time
+import fcntl, os, pty, select, signal, struct, sys, termios, time
 args = sys.argv[1:]
 while args and args[0] in ("-q", "-e"):
     args = args[1:]
@@ -6757,6 +6757,9 @@ keys = open(f"{d}/keys.{n}").read().split()
 send = {"A": b" ", "START": b"\n", "MENU": b"\x1b", "UP": b"\x1b[A", "DOWN": b"\x1b[B"}
 pid, fd = pty.fork()
 if pid == 0:
+    # Ignored when the tests run in background: the list then outlived this
+    # terminal and read from nothing for hours.
+    signal.signal(signal.SIGHUP, signal.SIG_DFL)
     os.execvp(args[0], args)
 fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack("HHHH", 24, 80, 0, 0))
 def pump(t):
