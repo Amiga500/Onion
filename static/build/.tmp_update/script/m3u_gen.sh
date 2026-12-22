@@ -131,6 +131,8 @@ for dir in $DIR_LIST; do
       sync
       # move matching files to directory
       find . -maxdepth 1 ! -iname '*.m3u' -type f -iname "$SEARCH_NAME.*" -exec mv -n -- '{}' "$DIR_NAME" \;
+      # the tracks of a disc ("... (Disc 1) (Track 2).bin") go with its .cue
+      find . -maxdepth 1 -type f -iname "$SEARCH_NAME (Track*" -exec mv -n -- '{}' "$DIR_NAME" \;
       # Create m3u playslist file
       find_discs "$DIR_NAME" "$SEARCH_NAME*.*" | sed -e 's@^\./@@' | sort >"$FILE_NAME".m3u
     done
@@ -153,6 +155,8 @@ for dir in $DIR_LIST; do
       mkdir -p "$DIR_NAME"
       # move matching files to directory
       find . -maxdepth 1 ! -iname '*.m3u' -type f -iname "$SEARCH_NAME.*" -exec mv -n -- '{}' "$DIR_NAME" \;
+      # the tracks of a disc ("... (Disc 1) (Track 2).bin") go with its .cue
+      find . -maxdepth 1 -type f -iname "$SEARCH_NAME (Track*" -exec mv -n -- '{}' "$DIR_NAME" \;
       # Create m3u playslist file
       find_discs "$DIR_NAME" "$SEARCH_NAME*.*" | sed -e 's@^\./@@' | sort >"$FILE_NAME".m3u
     done

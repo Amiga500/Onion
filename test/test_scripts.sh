@@ -2638,6 +2638,12 @@ cd "$TMP/Roms/PS"
 : > "Example [T-En] (Disc 1).chd"; : > "Example [T-En] (Disc 2).chd"
 : > "Other (Disc 1) (Rev 1).cue"; : > "Other (Disc 1) (Rev 1).bin"
 : > "Other (Disc 2) (Rev 1).cue"; : > "Other (Disc 2) (Rev 1).bin"
+# discs in several tracks, and another game with the same first letters
+for d in 1 2; do
+    : > "Tracks (Disc $d).cue"; : > "Tracks (Disc $d) (Track 1).bin"; : > "Tracks (Disc $d) (Track 02).bin"
+    : > "Trackser (Disc $d) (Track 1).bin"
+    : > "Songs (Disc $d) (Rev 1).cue"; : > "Songs (Disc $d) (Rev 1) (Track 1).bin"
+done
 cd "$ROOT"
 m3u_run -sd
 P=$TMP/Roms/PS
@@ -2648,6 +2654,9 @@ check "bracketed title: discs moved" test -f "$P/.multi-disc/Example [T-En] (Dis
 check "bracketed title: both listed" test "$(cat "$P/Example [T-En].m3u" 2> /dev/null)" = "$(printf '.multi-disc/Example [T-En] (Disc 1).chd\n.multi-disc/Example [T-En] (Disc 2).chd')"
 check "type 2: the .cue files listed, not the .bin" test "$(cat "$P/Other (Rev 1).m3u" 2> /dev/null)" = "$(printf '.multi-disc/Other (Disc 1) (Rev 1).cue\n.multi-disc/Other (Disc 2) (Rev 1).cue')"
 check "and the .bin moved with them" test -f "$P/.multi-disc/Other (Disc 2) (Rev 1).bin"
+check "the tracks go with their .cue" test "$(ls "$P/.multi-disc" | grep -c '^Tracks.*Track.*bin$')$(ls "$P/.multi-disc" | grep -c '^Songs.*Track.*bin$')" = 42
+check "the playlist lists the .cue files alone" test "$(cat "$P/Tracks.m3u" 2> /dev/null)" = "$(printf '.multi-disc/Tracks (Disc 1).cue\n.multi-disc/Tracks (Disc 2).cue')"
+check "another game's tracks stay" test -f "$P/Trackser (Disc 1) (Track 1).bin" -a -f "$P/Trackser (Disc 2) (Track 1).bin"
 # One folder per game (-md)
 rm -rf "$TMP/Roms"; mkdir -p "$TMP/Roms/PS"
 : > "$TMP/Roms/PS/Game [!] (Disc 1).chd"; : > "$TMP/Roms/PS/Game [!] (Disc 2).chd"
