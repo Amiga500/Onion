@@ -8604,6 +8604,33 @@ check "no file made in /tmp moved over one on the card" sh -c '! grep -nE "mv -f
 unset -f place_on_card
 end
 
+begin kids_mode_gambatte_remaps_survive_a_cut
+# The remaps put back and the power lost before the mark was removed: the
+# next unlock deleted them, with nothing left to put back.
+backupdir=$TMP/gb; current_profile=$TMP/gbp
+gambatte_remap_dir=$current_profile/config/remaps/Gambatte
+gambatte_remap_backup=$backupdir/gambatte-remaps.backup
+gambatte_remap_absent=$backupdir/gambatte-remaps.was-absent
+gambatte_remap_active=$backupdir/gambatte-remaps.active
+for f in apply_gambatte_remap_lock restore_gambatte_remap_lock patch_gambatte_remap_file; do
+    eval "$(extract_fn "$KIDS_LOOP" $f)"
+done
+log() { :; }
+sync() { :; }
+mkdir -p "$backupdir" "$gambatte_remap_dir"
+echo 'input_player1_btn_r2 = "5"' > "$gambatte_remap_dir/Gambatte.rmp"
+cp "$gambatte_remap_dir/Gambatte.rmp" "$TMP/gb.rmp"
+: > "$gambatte_remap_active"
+restore_gambatte_remap_lock
+check "the user's remaps are still there" cmp -s "$TMP/gb.rmp" "$gambatte_remap_dir/Gambatte.rmp"
+: > "$gambatte_remap_active"
+apply_gambatte_remap_lock
+check "armed again: kept before locking" cmp -s "$TMP/gb.rmp" "$gambatte_remap_backup/Gambatte.rmp"
+restore_gambatte_remap_lock
+check "and back at the unlock" cmp -s "$TMP/gb.rmp" "$gambatte_remap_dir/Gambatte.rmp"
+unset -f apply_gambatte_remap_lock restore_gambatte_remap_lock patch_gambatte_remap_file log sync
+end
+
 begin kids_mode_power_cut_at_every_step
 # Main/Guest switch, start and unlock with the power lost before each command
 # that changes the card: the kid played on the parent's saves, and profiles,

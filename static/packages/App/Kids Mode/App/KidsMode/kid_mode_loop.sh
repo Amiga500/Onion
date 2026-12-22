@@ -839,7 +839,13 @@ patch_gambatte_remap_file() { # $1 = .rmp file
 }
 
 apply_gambatte_remap_lock() {
-    [ -f "$gambatte_remap_active" ] && return 0
+    if [ -f "$gambatte_remap_active" ]; then
+        { [ -d "$gambatte_remap_backup" ] || [ -f "$gambatte_remap_absent" ]; } &&
+            return 0
+        # The mark alone: left by a restore cut short (see there). The
+        # remaps are the user's own again: locked from the start.
+        rm -f "$gambatte_remap_active"
+    fi
     rm -rf "$gambatte_remap_backup"
     rm -f "$gambatte_remap_absent"
     if [ -d "$gambatte_remap_dir" ]; then
@@ -873,7 +879,12 @@ apply_gambatte_remap_lock() {
 
 restore_gambatte_remap_lock() {
     [ -f "$gambatte_remap_active" ] || return 0
-    rm -rf "$gambatte_remap_dir"
+    # Only with what was there before still kept (or noted as absent). With
+    # neither, the remaps are back already and the power went before the
+    # mark was removed: deleting them again left nothing to put back.
+    if [ -d "$gambatte_remap_backup" ] || [ -f "$gambatte_remap_absent" ]; then
+        rm -rf "$gambatte_remap_dir"
+    fi
     if [ -d "$gambatte_remap_backup" ]; then
         mkdir -p "$(dirname "$gambatte_remap_dir")"
         mv "$gambatte_remap_backup" "$gambatte_remap_dir"
