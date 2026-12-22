@@ -11599,7 +11599,69 @@ check "and the user's copy stays" test -f "$TMP/sd/Backup/retroarch.cfg"
     restore_ra_config > /dev/null
 )
 check "with RetroArch: the live cfg comes back" test "$(cat "$TMP/sd/RetroArch/.retroarch/retroarch.cfg")" = live
+# The power goes after the old RetroArch was removed: the next run, which
+# knows nothing of the first, has no cfg to save and puts that one back
+(
+    RA_PACKAGE_FILE=$TMP/ra.zip; : > "$RA_PACKAGE_FILE"
+    maybe_remove_retroarch() { rm -f "$TMP/sd/RetroArch/.retroarch/retroarch.cfg"; exit; }; unzip_progress() { :; }
+    install_retroarch "x" > /dev/null
+)
+(
+    RA_PACKAGE_FILE=$TMP/ra.zip
+    maybe_remove_retroarch() { :; }; unzip_progress() { :; }
+    install_retroarch "x" > /dev/null
+    restore_ra_config > /dev/null
+)
+check "interrupted, then installed: the live cfg comes back" test "$(cat "$TMP/sd/RetroArch/.retroarch/retroarch.cfg" 2> /dev/null)" = live
+check "the user's own copy is still there" test "$(cat "$TMP/sd/Backup/retroarch.cfg")" = "user's old copy"
+check "nothing left behind" test "$(ls "$TMP/sd/Backup")" = retroarch.cfg
 unset -f install_retroarch restore_ra_config
+end
+
+# The version file of RetroArch comes out of its package before the two
+# programs: with the power lost in between it was "up to date" without them.
+begin installer_retroarch_up_to_date_needs_its_programs
+IN="$ROOT/static/dist/miyoo/app/.tmp_update/install.sh"
+eval "$(extract_fn "$IN" check_install_ra | sed "s#/mnt/SDCARD/#$TMP/sd/#g")"
+eval "$(extract_fn "$IN" version)"
+RA_VERSION_FILE=$TMP/v1 RA_PACKAGE_VERSION_FILE=$TMP/v2 RA_PACKAGE_FILE=$TMP/ra.pak
+echo 1.0.2 > "$TMP/v1"; echo 1.0.2 > "$TMP/v2"; : > "$TMP/ra.pak"
+mkdir -p "$TMP/sd/RetroArch"; echo x > "$TMP/sd/RetroArch/retroarch"; echo x > "$TMP/sd/RetroArch/retroarch_miyoo354"
+ira() { install_ra=1; check_install_ra > /dev/null; echo "$install_ra"; }
+check "complete and up to date: not again" test "$(ira)" = 0
+rm "$TMP/sd/RetroArch/retroarch_miyoo354"
+check "a program missing: installed" test "$(ira)" = 1
+: > "$TMP/sd/RetroArch/retroarch_miyoo354"
+check "a program empty: installed" test "$(ira)" = 1
+rm "$TMP/ra.pak"
+check "no package: nothing to install" test "$(ira)" = 0
+unset -f check_install_ra version ira
+unset RA_VERSION_FILE RA_PACKAGE_VERSION_FILE RA_PACKAGE_FILE install_ra
+end
+
+# DraStic from before Onion 4.3 (Emu/NDS): the old folder, with its saves,
+# was removed also when copying them had failed (full card).
+begin drastic_migration_keeps_the_saves
+MIG="$ROOT/static/build/.tmp_update/script/migration/00017_drastic_migration.sh"
+mkdir -p "$TMP/stub"
+dmi_run() { # 1: the archive can be made
+    rm -rf "$TMP/sd"; mkdir -p "$TMP/sd/Emu/NDS/backup" "$TMP/sd/Emu/NDS/savestates" "$TMP/sd/Roms/NDS" \
+        "$TMP/sd/Saves/CurrentProfile/states/Drastic" "$TMP/sd/App/PackageManager/data/Emu/Nintendo - DS (Drastic)/Emu/NDSnew"
+    echo old > "$TMP/sd/Emu/NDS/backup/Mario Kart (U) [!].dsv"; echo old > "$TMP/sd/Emu/NDS/backup/Zelda.dsv"
+    echo old > "$TMP/sd/Emu/NDS/savestates/Zelda_0.dss"
+    echo now > "$TMP/sd/Saves/CurrentProfile/states/Drastic/Zelda.dsv"
+    printf '#!/bin/sh\nexit %s\n' "$((1 - $1))" > "$TMP/stub/7z"; chmod +x "$TMP/stub/7z"
+    sed "s#/mnt/SDCARD#$TMP/sd#g; s#/tmp/.update_msg#$TMP/msg#" "$MIG" > "$TMP/mig.sh"
+    PATH="$TMP/stub:$PATH" sh "$TMP/mig.sh" > /dev/null 2>&1
+}
+DN=$TMP/sd/Saves/CurrentProfile/states/Drastic
+dmi_run 1
+check "the saves are copied" test "$(cat "$DN/Mario Kart (U) [!].dsv" "$DN/Zelda_0.dss")" = "$(printf 'old\nold')"
+check "one DraStic already uses is not replaced" test "$(cat "$DN/Zelda.dsv")" = now
+check "the old folder goes" test ! -d "$TMP/sd/Emu/NDS"
+dmi_run 0
+check "no archive (full card): the old folder stays" test -f "$TMP/sd/Emu/NDS/backup/Zelda.dsv"
+unset -f dmi_run
 end
 
 # ---- clean_media.sh: games hidden with GLO keep their media ----

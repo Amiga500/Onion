@@ -429,7 +429,8 @@ get_install_stats() {
 
 remove_configs() {
     echo ":: Remove configs"
-    rm -f /mnt/SDCARD/RetroArch/.retroarch/retroarch.cfg
+    rm -f /mnt/SDCARD/RetroArch/.retroarch/retroarch.cfg \
+        /mnt/SDCARD/Backup/retroarch.cfg.installer
 
     rm -rf \
         /mnt/SDCARD/Saves/CurrentProfile/config/* \
@@ -749,8 +750,9 @@ install_retroarch() {
     # Backup old RA configuration (put back by restore_ra_config on an update)
     cd /mnt/SDCARD/RetroArch
     mkdir -p /mnt/SDCARD/Backup
-    if [ -f .retroarch/retroarch.cfg ] && mv -f .retroarch/retroarch.cfg /mnt/SDCARD/Backup/; then
-        ra_cfg_saved=1
+    if [ -f .retroarch/retroarch.cfg ]; then
+        mv -f .retroarch/retroarch.cfg /mnt/SDCARD/Backup/retroarch.cfg.installer
+        sync
     fi
 
     # Remove old RetroArch before unzipping
@@ -795,11 +797,12 @@ maybe_remove_retroarch() {
 
 restore_ra_config() {
     echo ":: Restore RA config"
-    cfg_file=/mnt/SDCARD/Backup/retroarch.cfg
-    # Only the copy install_retroarch made in this run: a Backup/retroarch.cfg
-    # of the user's (or left by an older run) is not the live configuration.
-    if [ "$ra_cfg_saved" = 1 ] && [ -f $cfg_file ]; then
-        mv -f $cfg_file /mnt/SDCARD/RetroArch/.retroarch/
+    # The copy install_retroarch made, in this run or in one a power cut
+    # stopped. Its own name: a Backup/retroarch.cfg of the user's is not the
+    # live configuration.
+    cfg_file=/mnt/SDCARD/Backup/retroarch.cfg.installer
+    if [ -f $cfg_file ]; then
+        mv -f $cfg_file /mnt/SDCARD/RetroArch/.retroarch/retroarch.cfg
     fi
 }
 
