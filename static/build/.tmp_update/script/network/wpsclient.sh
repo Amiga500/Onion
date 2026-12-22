@@ -48,6 +48,7 @@ main() {
     log "WPS: Trying to connect to WPS host"
 
     waited=0 # counted, not from the clock: the time sync may change it
+    limit=60 # for the router to answer, then 20 more for the address
 
     # Connected is what wpa_supplicant says, then a new address: the one
     # of the network before stays on wlan0 while disconnected
@@ -56,6 +57,7 @@ main() {
     while true; do
         if [ $associated -eq 0 ] && wps_connected; then
             associated=1
+            limit=$((waited + 20))
             new_address
         fi
         [ $associated -eq 1 ] && IP=$(ip route get 1 2> /dev/null | awk '{print $NF;exit}')
@@ -65,7 +67,7 @@ main() {
             sleep 5
             waited=$((waited + 5))
 
-            if [ $waited -ge 60 ]; then
+            if [ $waited -ge $limit ]; then
                 wps_give_up
                 wpsfail
                 log "WPS: Failed to connect.."

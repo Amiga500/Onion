@@ -1323,7 +1323,7 @@ wps_run() { # runs main() of the script, what it showed in $TMP/shown
         ifconfig() { [ "$2" = 0.0.0.0 ] && rm -f "$TMP/ip"; return 0; }
         # an address only once connected; the one already there stays
         udhcpc() {
-            [ -f "$TMP/ip" ] && return
+            [ -f "$TMP/ip" ] || [ -f "$TMP/no_address" ] && return
             [ "$(cat "$TMP/state")" = COMPLETED ] && echo "10.0.0.3" > "$TMP/ip"
         }
         ip() { [ -f "$TMP/ip" ] && echo "1.0.0.0 via 10.0.0.1 dev wlan0  src $(cat "$TMP/ip")"; }
@@ -1350,7 +1350,14 @@ echo 4 > "$TMP/router"
 wps_run connected
 check "connected said only on the new network" test "$(cat "$TMP/shown")" = "connected to new"
 check "the new network's address" test "$(cat "$TMP/ip")" = 10.0.0.3
-rm -f "$TMP/router"
+echo 12 > "$TMP/router"
+wps_run connected
+check "the router answers at the last look: time left for the address" test "$(cat "$TMP/shown")" = "connected to new"
+echo 4 > "$TMP/router"
+: > "$TMP/no_address"
+wps_run connected
+check "no address from the router: not said connected" test "$(cat "$TMP/shown")" = fail
+rm -f "$TMP/router" "$TMP/no_address"
 echo 1 > "$TMP/refuse"
 wps_run connected
 check "WPS refused: not said connected" test "$(cat "$TMP/shown")" = fail
