@@ -10399,13 +10399,18 @@ gl_core() { # files...
     rm -rf "$TMP/g"; mkdir -p "$TMP/g/saves/gpSP" "$TMP/g/states/mGBA" "$TMP/g/states/gpSP" "$TMP/g/cfg"
     for f in "$@"; do : > "$TMP/g/$f"; done
     (
-        save_dir=$TMP/g/saves state_dir=$TMP/g/states romname=Emerald auto_core_marker=$TMP/g/cfg/marker
+        save_dir=$TMP/g/saves state_dir=$TMP/g/states romname=Emerald
+        config_dir=$TMP/g/none/.game_config auto_core_marker=$TMP/g/none/.game_config/marker
         gpsp_state="$state_dir/gpSP/$romname.state.auto" mgba_state="$state_dir/mGBA/$romname.state.auto"
         eval "$(sed -n '/^default_core=gpsp/,/^fi$/p' "$GL")"
         echo "$default_core"
+        eval "$(sed -n '/^default_core=gpsp/,/^fi$/p' "$GL")"
+        echo "$default_core" > "$TMP/g/second"
     )
 }
 check "mGBA state only: mGBA" test "$(gl_core states/mGBA/Emerald.state.auto)" = mgba
+# the marker's folder did not exist yet: never marked, never back to gpSP
+check "only once: then gpSP (Restore default core)" test "$(cat "$TMP/g/second")" = gpsp
 check "mGBA state and a gpSP save: gpSP" test "$(gl_core states/mGBA/Emerald.state.auto saves/gpSP/Emerald.srm)" = gpsp
 unset -f gl_core
 end

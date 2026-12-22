@@ -30,6 +30,7 @@ if [ ! -f "$auto_core_marker" ]; then
     if [ ! -f "$gpsp_state" ] && [ -f "$mgba_state" ] && [ ! -f "$save_dir/gpSP/$romname.srm" ]; then
         default_core=mgba
         # Mark this switch as completed so it's only done once
+        mkdir -p "$config_dir"
         touch "$auto_core_marker"
     fi
 fi
