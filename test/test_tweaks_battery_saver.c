@@ -482,6 +482,8 @@ TEST(reset_mainui_settings_forgets_what_was_kept)
 {
     tweaks_starts(7, 1);
     batterySaver_set(true, true);
+    write_text(CONFIG_PATH ".batterySaver-" OTHER_SERIAL, "");
+    write_text(CONFIG_PATH "batterySaver/wifi-" OTHER_SERIAL, "1");
 
     write_system_json("en.lang", 7, 0); /* the default system.json */
     batterySaver_forget();
@@ -493,6 +495,9 @@ TEST(reset_mainui_settings_forgets_what_was_kept)
     BatterySaverChange changed = batterySaver_set(false, true);
     ASSERT_FALSE(changed.wifi);
     ASSERT_EQ(saved_int("wifi"), 0);
+    /* another device's own is not this reset's */
+    ASSERT_TRUE(exists(CONFIG_PATH ".batterySaver-" OTHER_SERIAL));
+    ASSERT_TRUE(exists(CONFIG_PATH "batterySaver/wifi-" OTHER_SERIAL));
 }
 
 /* A Wi-Fi kept on a model that has none (a damaged file): turning off does

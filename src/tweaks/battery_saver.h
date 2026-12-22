@@ -263,12 +263,13 @@ BatterySaverChange batterySaver_beforeTweaksReset(bool has_wifi)
 }
 
 // "Reset MainUI settings" writes the default system.json: what the saver
-// kept is not to be given back over it (Wi-Fi turned on again later).
+// kept is not to be given back over it (Wi-Fi turned on again later). For
+// this device only: another one's settings are not reset.
 void batterySaver_forget(void)
 {
-    config_flag_set(BATTERY_SAVER_FLAG, false);
-    remove(CONFIG_PATH BATTERY_SAVER_KEPT_BRIGHTNESS);
-    remove(CONFIG_PATH BATTERY_SAVER_KEPT_WIFI);
+    _batterySaver_forget(BATTERY_SAVER_FLAG);
+    _batterySaver_forget(BATTERY_SAVER_KEPT_BRIGHTNESS);
+    _batterySaver_forget(BATTERY_SAVER_KEPT_WIFI);
 }
 
 #endif // TWEAKS_BATTERY_SAVER_H__
