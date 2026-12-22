@@ -10152,7 +10152,36 @@ rm -f "$TMP/panels"
     wait_for_save_return
 ) > /dev/null 2>&1
 check "client: 40 s later the host is still waited for" sh -c '! grep -q "CLEANUP\|didn.t ready up" "$1"' _ "$TMP/panels"
-unset -f wait_for_save_return
+
+# C2. client: only this session's save, and only once it is all here
+eval "$(extract_fn "$CLI" wait_for_whole_file)"
+srm_back() { # what the host does at each second -> the save on the card after
+    mkdir -p "$TMP/t" "$TMP/card"
+    printf 'before the trade' > "$TMP/card/s.srm"
+    : > "$TMP/t/ready_to_send"
+    rm -f "$TMP/panels"
+    (
+        pk_stubs
+        notify_peer() { :; }
+        cleanup() { exit 0; }
+        mv() { :; }
+        n=0
+        sleep() { n=$((n + 1)); host_step $n; }
+        save_file_matched=$TMP/card/s.srm SaveFromGambatte=0
+        wait_for_save_return
+    ) > /dev/null 2>&1
+    rm -f "$TMP/t/ready_to_send"
+    cat "$TMP/card/s.srm"
+}
+host_step() { case $1 in 5) printf half > "$TMP/t/s.srm_rcvd" ;; 6) printf 'half and the rest' > "$TMP/t/s.srm_rcvd" ;; esac; }
+check "client: the save is taken once whole" test "$(srm_back)" = "half and the rest"
+check "client: said merged" grep -q "merged successfully" "$TMP/panels"
+printf 'an earlier session' > "$TMP/t/s.srm_rcvd"
+host_step() { :; }
+check "client: nothing came back: the save on the card stays" test "$(srm_back)" = "before the trade"
+check "client: said failed" grep -q "Failed to merge" "$TMP/panels"
+check "client: cleanup removes the received file" sh -c 'sed -n "/^cleanup() {/,/^}/p" "$1" | grep -q "rm -f \"/tmp/.(basename"' _ "$CLI"
+unset -f wait_for_save_return wait_for_whole_file srm_back host_step
 
 # D. client: a TGB Dual save replaced by the Gambatte one comes back
 S=$TMP/saves

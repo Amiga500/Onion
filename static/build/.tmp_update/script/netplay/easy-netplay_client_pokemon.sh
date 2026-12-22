@@ -220,9 +220,34 @@ start_retroarch() {
     fi
 }
 
+# "ready_to_send" comes when the host starts waiting for us, not when the save
+# is here: wait for it (30 s) and for its size to stay the same for 3 s, or a
+# part of it was copied over the player's save. Not here in time: removed, so
+# that the copy fails and says so, and the save on the card stays.
+wait_for_whole_file() { # file
+    _wf_last= _wf_same=0 _wf_time=0
+    while [ $_wf_time -lt 30 ]; do
+        _wf_size=$(stat -c %s "$1" 2> /dev/null)
+        if [ "${_wf_size:-0}" -gt 0 ] && [ "$_wf_size" = "$_wf_last" ]; then
+            _wf_same=$((_wf_same + 1))
+            [ $_wf_same -ge 3 ] && return 0
+        else
+            _wf_same=0
+        fi
+        _wf_last=$_wf_size
+        sleep 1
+        _wf_time=$((_wf_time + 1))
+    done
+    rm -f "$1"
+    return 1
+}
+
 # Go into a waiting state for the host to return the save (If you don't call this you don't retransfer the saves - Users cannot under any circumstances miss this function)
 wait_for_save_return() {
     build_infoPanel_and_log "Syncing" "Waiting for host to be ready for save sync\nClose the game on the other console (MENU)"
+    received_save="/tmp/$(basename "$save_file_matched")_rcvd"
+    # Not the save of a session before this one
+    rm -f "$received_save"
     notify_peer "ready_to_receive"
     counter=0 # not the count of failed pings left by hotspot_join.sh
 
@@ -250,10 +275,8 @@ wait_for_save_return() {
         fi
     done
 
-    sleep 3
+    wait_for_whole_file "$received_save"
     sync
-
-    received_save="/tmp/$(basename "$save_file_matched")_rcvd"
 
     log "cp -f \"$received_save\" \"$save_file_matched\""
     cp -f "${received_save}" "$save_file_matched"
@@ -296,7 +319,7 @@ cleanup() {
     rm "/tmp/host_ready"
     rm "/tmp/ready_to_send"
     rm "/tmp/ready_to_receive"
-    rm "${save_file_matched}_rcvd"
+    rm -f "/tmp/$(basename "$save_file_matched")_rcvd"
     rm "/tmp/MISSING.srm"
     rm "/tmp/stop_now"
     rm "/tmp/wpa_supplicant.conf_bk"
