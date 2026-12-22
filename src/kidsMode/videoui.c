@@ -1941,6 +1941,8 @@ static void splitTwoLines(const char *text, TTF_Font *font, char *out1,
     else {
         // No space anywhere (one long word) — split at the middle char
         size_t mid = len / 2;
+        while (mid > 0 && ((unsigned char)text[mid] & 0xC0) == 0x80)
+            mid--; // not inside a UTF-8 character
         size_t l1 = mid < out1_size - 1 ? mid : out1_size - 1;
         memcpy(out1, text, l1);
         out1[l1] = '\0';
