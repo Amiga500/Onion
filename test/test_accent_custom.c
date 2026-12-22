@@ -52,6 +52,31 @@ TEST(steps_of_hue_saturation_brightness)
     ASSERT_EQ(accentCustom_valStep(&c), 20);
 }
 
+TEST(the_bars_of_fine_tune)
+{
+    AccentCustom c = {0};
+    char text[16];
+    accentCustom_set(&c, 0xFF0000);
+    // the hue goes round both ways
+    ASSERT_TRUE(accentCustom_step(&c, ACCENT_PART_HUE, -1));
+    accentCustom_partText(&c, ACCENT_PART_HUE, text, sizeof(text));
+    ASSERT_STREQ(text, "355\xC2\xB0");
+    ASSERT_TRUE(accentCustom_step(&c, ACCENT_PART_HUE, 1));
+    ASSERT_EQ(c.rgb, 0xFF0000u);
+    // the others stop at the ends
+    ASSERT_FALSE(accentCustom_step(&c, ACCENT_PART_SAT, 1));
+    ASSERT_FALSE(accentCustom_step(&c, ACCENT_PART_VAL, 1));
+    ASSERT_EQ(c.rgb, 0xFF0000u);
+    ASSERT_TRUE(accentCustom_step(&c, ACCENT_PART_VAL, -1));
+    accentCustom_partText(&c, ACCENT_PART_VAL, text, sizeof(text));
+    ASSERT_STREQ(text, "95%");
+    ASSERT_TRUE(accentCustom_partPos(&c, ACCENT_PART_VAL) > 0.94 && accentCustom_partPos(&c, ACCENT_PART_VAL) < 0.96);
+    for (int i = 0; i < 40; i++)
+        accentCustom_step(&c, ACCENT_PART_VAL, -1);
+    ASSERT_EQ(c.rgb, 0x000000u);
+    ASSERT_FALSE(accentCustom_step(&c, ACCENT_PART_VAL, -1));
+}
+
 TEST(balance_between_the_steps_kept)
 {
     AccentCustom c = {0};
@@ -125,6 +150,7 @@ int main(void)
 {
     RUN_TEST(the_saved_colour_read);
     RUN_TEST(steps_of_hue_saturation_brightness);
+    RUN_TEST(the_bars_of_fine_tune);
     RUN_TEST(balance_between_the_steps_kept);
     RUN_TEST(readability_row);
     RUN_TEST(theme_is_silky_redonion);

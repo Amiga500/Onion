@@ -179,24 +179,8 @@ static ListItem *item_accentColor(List *l)
 
 // Look and feel > Custom color... (4.6.2): the Custom accent's colour,
 // made with hue, saturation and brightness, and Balance (accent_custom.h).
-// As Accent color, a change is saved at once and applied on leaving the
-// page (accent_applyPending), and Accent color goes to Custom; the colour
-// shows at once on what Tweaks draws in the accent (accent_preview).
-#define ACCENT_CUSTOM_ROW_HUE 1
-#define ACCENT_CUSTOM_ROW_SAT 2
-#define ACCENT_CUSTOM_ROW_VAL 3
-
-// The steps shown, after Balance moved the colour
-static void accentCustom_syncRows(void)
-{
-    AccentCustom *c = accent_customColour();
-    if (!_menu_accent_custom._created)
-        return;
-    _menu_accent_custom.items[ACCENT_CUSTOM_ROW_HUE].value = accentCustom_hueStep(c);
-    _menu_accent_custom.items[ACCENT_CUSTOM_ROW_SAT].value = accentCustom_satStep(c);
-    _menu_accent_custom.items[ACCENT_CUSTOM_ROW_VAL].value = accentCustom_valStep(c);
-}
-
+// Saved with A, on either of its two pages; Accent color goes to Custom and
+// the page they were opened from applies it (accent_applyPending).
 void look_previewForget(void); // look_preview.h, after this file
 
 // The palette, and the colour to go back to when it is left with B: the
@@ -227,134 +211,31 @@ static void accentCustom_chosen(void)
     all_changed = true;
 }
 
-static void action_accentCustomHue(void *pt)
-{
-    accentCustom_setHueStep(accent_customColour(), ((ListItem *)pt)->value);
-    accentCustom_chosen();
-}
-
-static void action_accentCustomSat(void *pt)
-{
-    accentCustom_setSatStep(accent_customColour(), ((ListItem *)pt)->value);
-    accentCustom_chosen();
-}
-
-static void action_accentCustomVal(void *pt)
-{
-    accentCustom_setValStep(accent_customColour(), ((ListItem *)pt)->value);
-    accentCustom_chosen();
-}
-
-static void action_accentCustomBalance(void *pt)
-{
-    (void)pt;
-    accentCustom_balance(accent_customColour());
-    accentCustom_syncRows();
-    accentCustom_chosen();
-}
-
-static void formatter_accentCustomColour(void *pt, char *out_label)
-{
-    (void)pt;
-    snprintf(out_label, STR_MAX, "#%06X", (unsigned int)accent_customColour()->rgb);
-}
-
-static void formatter_accentCustomHue(void *pt, char *out_label)
-{
-    snprintf(out_label, STR_MAX, "%d\xC2\xB0", ((ListItem *)pt)->value * 360 / ACCENT_HUE_STEPS);
-}
-
-static void formatter_accentCustomPercent(void *pt, char *out_label)
-{
-    snprintf(out_label, STR_MAX, "%d%%", ((ListItem *)pt)->value * 100 / ACCENT_SV_STEPS);
-}
-
-static void formatter_accentCustomReadability(void *pt, char *out_label)
-{
-    (void)pt;
-    accentCustom_readability(accent_customColour()->rgb, out_label, STR_MAX);
-}
-
-// The colour's code written in the colour (its shade readable on the row)
-static bool accentCustom_valueColour(void *self, SDL_Color usual, SDL_Color *out)
-{
-    (void)self;
-    SDL_Color shades[3];
-    if (!accent_paletteShades(ACCENT_CUSTOM_INDEX, shades))
-        return false;
-    *out = accentShade_readable(shades, usual);
-    return true;
-}
-
+// Fine tune (X on the palette): a bar for hue, saturation and brightness,
+// drawn by accent_finetune_render.h. Its list holds the bars' names, the one
+// selected and the notes SELECT shows; the values are the colour's.
 static void menu_accentFineTune(void)
 {
     if (menu_level + 1 >= (int)(sizeof(menu_stack) / sizeof(menu_stack[0])))
         return;
-    AccentCustom *c = accent_customColour();
     if (!_menu_accent_custom._created) {
-        _menu_accent_custom = list_createWithTitle(6, LIST_SMALL, "Fine tune");
+        _menu_accent_custom = list_createWithTitle(ACCENT_PARTS, LIST_SMALL, "Fine tune");
         list_addItemWithInfoNote(&_menu_accent_custom,
-                                 (ListItem){
-                                     .label = "Color",
-                                     .item_type = MULTIVALUE,
-                                     .disable_arrows = true,
-                                     .disable_a_btn = true,
-                                     .value_formatter = formatter_accentCustomColour,
-                                     .value_colour = accentCustom_valueColour},
-                                 "The color being made. It shows at\n"
-                                 "once on this page; the menus and\n"
-                                 "apps take it when you leave it.");
-        list_addItemWithInfoNote(&_menu_accent_custom,
-                                 (ListItem){
-                                     .label = "Hue",
-                                     .item_type = MULTIVALUE,
-                                     .value_max = ACCENT_HUE_STEPS - 1,
-                                     .value = accentCustom_hueStep(c),
-                                     .value_formatter = formatter_accentCustomHue,
-                                     .action = action_accentCustomHue},
+                                 (ListItem){.label = "Hue"},
                                  "The color itself, around the color\n"
                                  "wheel: 0 red, 60 yellow, 120 green,\n"
                                  "180 cyan, 240 blue, 300 magenta.");
         list_addItemWithInfoNote(&_menu_accent_custom,
-                                 (ListItem){
-                                     .label = "Saturation",
-                                     .item_type = MULTIVALUE,
-                                     .value_max = ACCENT_SV_STEPS,
-                                     .value = accentCustom_satStep(c),
-                                     .value_formatter = formatter_accentCustomPercent,
-                                     .action = action_accentCustomSat},
+                                 (ListItem){.label = "Saturation"},
                                  "How strong the color is: 0% is grey.");
         list_addItemWithInfoNote(&_menu_accent_custom,
-                                 (ListItem){
-                                     .label = "Brightness",
-                                     .item_type = MULTIVALUE,
-                                     .value_max = ACCENT_SV_STEPS,
-                                     .value = accentCustom_valStep(c),
-                                     .value_formatter = formatter_accentCustomPercent,
-                                     .action = action_accentCustomVal},
-                                 "How light the color is: 0% is black.");
-        list_addItemWithInfoNote(&_menu_accent_custom,
-                                 (ListItem){
-                                     .label = "Readability",
-                                     .item_type = MULTIVALUE,
-                                     .disable_arrows = true,
-                                     .disable_a_btn = true,
-                                     .value_formatter = formatter_accentCustomReadability},
-                                 "White text on the color, as on the\n"
-                                 "selected row: 4.5:1 or more reads\n"
-                                 "well. Too light or Too dark: press\n"
-                                 "Balance.");
-        list_addItemWithInfoNote(&_menu_accent_custom,
-                                 (ListItem){
-                                     .label = "Balance",
-                                     .action = action_accentCustomBalance},
-                                 "Makes the color readable, keeping\n"
-                                 "its hue: a light color gets darker,\n"
-                                 "a very dark one lighter, as little\n"
+                                 (ListItem){.label = "Brightness"},
+                                 "How light the color is: 0% is black.\n"
+                                 "Too light or Too dark: X, Balance,\n"
+                                 "makes it readable, as little changed\n"
                                  "as needed.");
     }
-    else
-        accentCustom_syncRows();
+    _menu_accent_custom.active_pos = 0;
     menu_stack[++menu_level] = &_menu_accent_custom;
     header_changed = true;
 }
@@ -385,19 +266,23 @@ static bool accentPalette_shown(void)
     return isMenu(&_menu_accent_palette);
 }
 
-// A: the colour saved, and back to the page before, which applies it
-// (accent_applyPending)
-static void accentPalette_save(void)
+static bool accentFineTune_shown(void)
 {
-    accentCustom_set(accent_customColour(), accentPal_saved(&accent_palette));
-    accentCustom_syncRows();
-    accentCustom_chosen();
-    menu_stack[menu_level] = NULL;
-    menu_level--;
+    return isMenu(&_menu_accent_custom);
 }
 
-// X: Fine tune, from the colour picked; nothing is saved until it is
-// changed there
+// A: on the palette the readable colour shown is saved, on Fine tune the
+// one made as it is. Then back to the page the palette was opened from.
+static void accentCustom_save(void)
+{
+    if (accentPalette_shown())
+        accentCustom_set(accent_customColour(), accentPal_saved(&accent_palette));
+    accentCustom_chosen();
+    while (accentPalette_shown() || accentFineTune_shown())
+        menu_stack[menu_level--] = NULL;
+}
+
+// X on the palette: Fine tune, from the colour picked
 static void accentPalette_fineTune(void)
 {
     accentCustom_set(accent_customColour(), accentPal_picked(&accent_palette));
@@ -406,9 +291,9 @@ static void accentPalette_fineTune(void)
 
 // B on Fine tune: the palette again, on the colour made there; B on the
 // palette: the last colour saved is the Custom one again.
-static void accentPalette_onBack(void)
+static void accentCustom_onBack(void)
 {
-    if (isMenu(&_menu_accent_custom))
+    if (accentFineTune_shown())
         accentPal_open(&accent_palette, accent_customColour()->rgb);
     else if (accentPalette_shown())
         accentCustom_set(accent_customColour(), accent_paletteBack);

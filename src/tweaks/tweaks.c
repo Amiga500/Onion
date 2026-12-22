@@ -27,6 +27,7 @@
 #include "./menus.h"
 #include "./tiles_render.h"
 #include "./accent_palette_render.h"
+#include "./accent_finetune_render.h"
 #include "./look_preview.h"
 
 // The key of an order page's pick-up (main_menu.h), in mc_orderKeys' order
@@ -71,11 +72,16 @@ static bool tiles_key(KeyState *ks, bool *changed)
     return true;
 }
 
-// The keys of the palette (accent_palette.h): false for the others (B,
-// SELECT, MENU), which do what they do on every page.
-static bool accentPalette_key(KeyState *ks, SDLKey changed_key, bool *changed)
+// The keys of the Custom accent's two pages, the palette
+// (accent_palette.h) and Fine tune (accent_custom.h): false for the others
+// (B, SELECT, MENU, UP and DOWN between the bars), which do what they do on
+// every page.
+static bool accentCustom_key(KeyState *ks, SDLKey changed_key, bool *changed)
 {
+    bool palette = accentPalette_shown();
     int dir;
+    if (!palette && (ks[SW_BTN_UP] >= PRESSED || ks[SW_BTN_DOWN] >= PRESSED))
+        return false;
     if (ks[SW_BTN_UP] >= PRESSED)
         dir = ACCENT_PAL_UP;
     else if (ks[SW_BTN_DOWN] >= PRESSED)
@@ -85,19 +91,26 @@ static bool accentPalette_key(KeyState *ks, SDLKey changed_key, bool *changed)
     else if (ks[SW_BTN_RIGHT] >= PRESSED)
         dir = ACCENT_PAL_RIGHT;
     else if (ks[SW_BTN_A] == PRESSED && changed_key == SW_BTN_A) {
-        accentPalette_save();
+        accentCustom_save();
         header_changed = true;
         *changed = true;
         return true;
     }
     else if (ks[SW_BTN_X] == PRESSED && changed_key == SW_BTN_X) {
-        accentPalette_fineTune();
+        if (palette)
+            accentPalette_fineTune();
+        else
+            accentCustom_balance(accent_customColour());
         *changed = true;
         return true;
     }
     else
         return ks[SW_BTN_A] >= PRESSED || ks[SW_BTN_X] >= PRESSED || ks[SW_BTN_Y] >= PRESSED;
-    *changed = accentPal_move(&accent_palette, dir);
+    if (palette)
+        *changed = accentPal_move(&accent_palette, dir);
+    else
+        *changed = accentCustom_step(accent_customColour(), _menu_accent_custom.active_pos,
+                                     dir == ACCENT_PAL_RIGHT ? 1 : -1);
     return true;
 }
 
@@ -297,7 +310,7 @@ int main(int argc, char *argv[])
 
     int battery_percentage = battery_getPercentage();
     int footer_info_shown = -1; // the SELECT hint as last drawn (-1: never)
-    int footer_root_shown = -1; // the X hint as last drawn: 0 none, 1 ALL, 2 SIMPLE, 3 the palette's
+    int footer_root_shown = -1; // the X hint as last drawn: 0 none, 1 ALL, 2 SIMPLE, 3 FINE TUNE, 4 BALANCE
     bool footer_preview_shown = false; // the preview-bg under the footer, as last drawn
 
     if (search_answer != NULL)
@@ -345,8 +358,8 @@ int main(int argc, char *argv[])
             // The simple page's tiles (simple_mode.h)
             else if (tweaks_onTiles() && tiles_key(keystate, &key_changed)) {
             }
-            // The Custom accent's palette
-            else if (accentPalette_shown() && accentPalette_key(keystate, changed_key, &key_changed)) {
+            // The Custom accent's palette and Fine tune
+            else if ((accentPalette_shown() || accentFineTune_shown()) && accentCustom_key(keystate, changed_key, &key_changed)) {
             }
             else if (keystate[SW_BTN_UP] >= PRESSED) {
                 key_changed = list_keyUp(menu_stack[menu_level], keystate[SW_BTN_UP] == REPEATING);
@@ -410,7 +423,7 @@ int main(int argc, char *argv[])
                         gamelists_on_menu_exit();
                     if (menu_stack[menu_level] == &_menu_cover_look)
                         coverlook_on_menu_exit(true);
-                    accentPalette_onBack();
+                    accentCustom_onBack();
                     menu_stack[menu_level] = NULL;
                     menu_level--;
                     header_changed = true;
@@ -566,6 +579,8 @@ int main(int argc, char *argv[])
                     theme_renderTiles(screen, menu_stack[menu_level]);
                 else if (accentPalette_shown())
                     theme_renderAccentPalette(screen, &accent_palette);
+                else if (accentFineTune_shown())
+                    theme_renderAccentFineTune(screen, menu_stack[menu_level], accent_customColour());
                 else
                     theme_renderList(screen, menu_stack[menu_level]);
                 // Look (the simple page): the home screen in small, with
@@ -599,8 +614,8 @@ int main(int argc, char *argv[])
                 footer_changed = true;
 
             // The first page: X to the other one (simple_mode.h)
-            // or the palette's own keys
-            int root_now = accentPalette_shown() ? 3 : menu_level != 0 ? 0 : tweaks_onTiles() ? 1 : 2;
+            // or the Custom accent's own keys
+            int root_now = accentPalette_shown() ? 3 : accentFineTune_shown() ? 4 : menu_level != 0 ? 0 : tweaks_onTiles() ? 1 : 2;
             if (root_now != footer_root_shown)
                 footer_changed = true;
 
@@ -609,8 +624,9 @@ int main(int argc, char *argv[])
                 footer_root_shown = root_now;
                 footer_preview_shown = footer_preview_bg;
                 theme_renderFooter(screen);
-                if (root_now == 3)
-                    theme_renderStandardHintX(screen, "SAVE", lang_get(LANG_BACK, LANG_FALLBACK_BACK), "FINE TUNE");
+                if (root_now >= 3)
+                    theme_renderStandardHintX(screen, "SAVE", lang_get(LANG_BACK, LANG_FALLBACK_BACK),
+                                              root_now == 3 ? "FINE TUNE" : "BALANCE");
                 else if (root_now != 0)
                     theme_renderStandardHintX(screen, lang_get(LANG_SELECT, LANG_FALLBACK_SELECT),
                                               lang_get(LANG_BACK, LANG_FALLBACK_BACK),
@@ -622,7 +638,7 @@ int main(int argc, char *argv[])
             }
 
             // The tiles have no page number
-            if ((footer_changed || list_changed) && !tweaks_onTiles() && !accentPalette_shown())
+            if ((footer_changed || list_changed) && !tweaks_onTiles() && root_now < 3)
                 theme_renderFooterStatus(screen, menu_stack[menu_level]->active_pos + 1, menu_stack[menu_level]->item_count);
 
             if (header_changed || battery_changed)

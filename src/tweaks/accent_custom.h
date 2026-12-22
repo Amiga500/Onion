@@ -99,6 +99,42 @@ static inline void accentCustom_setValStep(AccentCustom *c, int step)
     _accentCustom_fromHsv(c);
 }
 
+// Fine tune's three bars
+enum { ACCENT_PART_HUE,
+       ACCENT_PART_SAT,
+       ACCENT_PART_VAL,
+       ACCENT_PARTS };
+
+// One step of a bar: the hue goes round, the others stop at the ends.
+// False when nothing changed.
+static inline bool accentCustom_step(AccentCustom *c, int part, int dir)
+{
+    if (part == ACCENT_PART_HUE) {
+        accentCustom_setHueStep(c, accentCustom_hueStep(c) + dir);
+        return true;
+    }
+    double before = c->hsv[part];
+    if (part == ACCENT_PART_SAT)
+        accentCustom_setSatStep(c, accentCustom_satStep(c) + dir);
+    else
+        accentCustom_setValStep(c, accentCustom_valStep(c) + dir);
+    return c->hsv[part] != before;
+}
+
+// Where a bar's knob is, 0 to 1
+static inline double accentCustom_partPos(const AccentCustom *c, int part)
+{
+    return c->hsv[part] < 0 ? 0 : c->hsv[part] > 1 ? 1 : c->hsv[part];
+}
+
+static inline void accentCustom_partText(const AccentCustom *c, int part, char *out, size_t size)
+{
+    if (part == ACCENT_PART_HUE)
+        snprintf(out, size, "%d\xC2\xB0", (int)lround(c->hsv[0] * 360) % 360);
+    else
+        snprintf(out, size, "%d%%", (int)lround(c->hsv[part] * 100));
+}
+
 // The closest readable colour with the hue set (Balance)
 static inline void accentCustom_balance(AccentCustom *c)
 {
