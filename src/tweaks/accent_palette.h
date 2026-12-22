@@ -43,12 +43,18 @@ static inline uint32_t accentPal_colour(int cell)
     return agen_fromHsv(hues[col] / 360.0, sv[row][0], sv[row][1]);
 }
 
-// Too light for white text (the dot on a cell). A colour can also be too
-// dark, its light shade hard to read on the dark panels: no dot, but the
-// page's row and note show it saved lighter.
+// Too light for white text
 static inline bool accentPal_tooLight(uint32_t rgb)
 {
     return agen_contrast(0xFFFFFF, rgb) < AGEN_MIN_TEXT;
+}
+
+// The dot on a cell whose colour is not saved as it is: dark (-1) when it is
+// too light and saved darker, light (1) when it is too dark, its light shade
+// hard to read on the dark panels, and saved lighter. 0: none.
+static inline int accentPal_dot(uint32_t rgb)
+{
+    return agen_readable(rgb) ? 0 : accentPal_tooLight(rgb) ? -1 : 1;
 }
 
 // The cell that looks closest to a colour (OKLab)

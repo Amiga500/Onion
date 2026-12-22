@@ -31,23 +31,25 @@ TEST(what_is_saved_is_always_readable)
     }
 }
 
-TEST(a_dot_means_saved_darker)
+TEST(the_dots_say_what_is_saved)
 {
     AccentPalette p = {0};
     p.moved = true;
     int dots = 0, lighter = 0;
     for (p.cell = 0; p.cell < ACCENT_PAL_CELLS; p.cell++) {
         uint32_t from = accentPal_picked(&p), to = accentPal_saved(&p);
-        if (accentPal_tooLight(from)) {
+        if (accentPal_dot(from) < 0) {
             dots++;
             ASSERT_TRUE(agen_luminance(to) < agen_luminance(from));
         }
-        else if (to != from) {
+        else if (accentPal_dot(from) > 0) {
             lighter++;
             ASSERT_TRUE(agen_luminance(to) > agen_luminance(from));
         }
+        else
+            ASSERT_EQ(to, from);
     }
-    printf("    %d with a dot, %d saved lighter, of %d\n", dots, lighter, ACCENT_PAL_CELLS);
+    printf("    %d with a black dot, %d with a white one, of %d\n", dots, lighter, ACCENT_PAL_CELLS);
 }
 
 TEST(opens_on_a_cell_colour)
@@ -93,7 +95,7 @@ int main(void)
 {
     RUN_TEST(every_cell_is_another_colour);
     RUN_TEST(what_is_saved_is_always_readable);
-    RUN_TEST(a_dot_means_saved_darker);
+    RUN_TEST(the_dots_say_what_is_saved);
     RUN_TEST(opens_on_a_cell_colour);
     RUN_TEST(a_colour_between_the_cells_is_kept);
     RUN_TEST(the_edges);
