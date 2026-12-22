@@ -37,24 +37,28 @@ static inline uint32_t accentPal_colour(int cell)
     static const int hues[ACCENT_PAL_COLS - 1] = {0, 18, 32, 46, 75, 115, 150, 172, 195, 215, 240, 265, 290, 325};
     static const double sv[ACCENT_PAL_ROWS][2] = {{.55, .95}, {.72, .88}, {.85, .74}, {.88, .60}, {.88, .46}};
     static const double grey[ACCENT_PAL_ROWS] = {.72, .60, .50, .42, .34};
+    // Where these would be too dark (their light shade hard to read on the
+    // dark panels): readable ones of the same hue instead, the last row less
+    // saturated, or the blues would all be the same colour
+    static const struct {
+        int row, col;
+        uint32_t rgb;
+    } instead[] = {
+        {1, 10, 0x4C4CEA}, {2, 10, 0x5F5FBD}, {2, 11, 0x7B4CBD}, {3, 0, 0xA42525}, {3, 9, 0x1651A3}, {3, 10, 0x3C3CBB}, {3, 11, 0x662DB7}, {3, 12, 0x8C23A1}, {3, 13, 0xA01F6A}, {4, 0, 0x874444}, {4, 1, 0x814B33}, {4, 2, 0x7E4F18}, {4, 8, 0x046180}, {4, 9, 0x415B81}, {4, 10, 0x4E4E93}, {4, 11, 0x65478F}, {4, 12, 0x7C4487}, {4, 13, 0x844269}, {4, 14, 0x545C6D}};
     int row = cell / ACCENT_PAL_COLS, col = cell % ACCENT_PAL_COLS;
+    for (unsigned int i = 0; i < sizeof(instead) / sizeof(instead[0]); i++)
+        if (instead[i].row == row && instead[i].col == col)
+            return instead[i].rgb;
     if (col == ACCENT_PAL_COLS - 1)
         return agen_fromHsv(220 / 360.0, .10, grey[row]);
     return agen_fromHsv(hues[col] / 360.0, sv[row][0], sv[row][1]);
 }
 
-// Too light for white text
+// Too light for white text: saved darker (the dot on its cell). The other
+// cells are saved as they are.
 static inline bool accentPal_tooLight(uint32_t rgb)
 {
     return agen_contrast(0xFFFFFF, rgb) < AGEN_MIN_TEXT;
-}
-
-// The dot on a cell whose colour is not saved as it is: dark (-1) when it is
-// too light and saved darker, light (1) when it is too dark, its light shade
-// hard to read on the dark panels, and saved lighter. 0: none.
-static inline int accentPal_dot(uint32_t rgb)
-{
-    return agen_readable(rgb) ? 0 : accentPal_tooLight(rgb) ? -1 : 1;
 }
 
 // The cell that looks closest to a colour (OKLab)
@@ -146,7 +150,7 @@ static inline uint32_t accentPal_saved(const AccentPalette *p)
         0x1A8577,
         0x0480A9,
         0x3576D1,
-        0x4545DA,
+        0x4C4CEA,
         0x823FE0,
         0xBD35D8,
         0xD53091,
@@ -161,8 +165,8 @@ static inline uint32_t accentPal_saved(const AccentPalette *p)
         0x038674,
         0x0480A9,
         0x1C5FBD,
-        0x3C3CBB,
-        0x6629BC,
+        0x5F5FBD,
+        0x7B4CBD,
         0xA21CBD,
         0xBD1C7A,
         0x727780,
@@ -181,8 +185,8 @@ static inline uint32_t accentPal_saved(const AccentPalette *p)
         0x8C23A1,
         0xA01F6A,
         0x60646B,
-        0x9A3131,
-        0x8D4120,
+        0x874444,
+        0x814B33,
         0x7E4F18,
         0x755D0E,
         0x5B750E,
@@ -190,11 +194,11 @@ static inline uint32_t accentPal_saved(const AccentPalette *p)
         0x0E7542,
         0x0E7568,
         0x046180,
-        0x1C529E,
-        0x3E3EB7,
-        0x663BA3,
-        0x853196,
-        0x92336A,
+        0x415B81,
+        0x4E4E93,
+        0x65478F,
+        0x7C4487,
+        0x844269,
         0x545C6D,
     };
     return p->moved ? cells[p->cell] : accentCustom_saved(p->start);

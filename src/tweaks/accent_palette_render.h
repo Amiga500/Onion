@@ -56,10 +56,10 @@ void theme_renderAccentPalette(SDL_Surface *screen, const AccentPalette *p)
         uint32_t rgb = accentPal_colour(i);
         SDL_Rect r = {x0 + (i % ACCENT_PAL_COLS) * (cw + gap), y0 + (i / ACCENT_PAL_COLS) * (ch + gap), cw, ch};
         ui_fillRoundRect(screen, r, radius, ui_map(screen, accentPal_sdl(rgb)));
-        int change = accentPal_dot(rgb);
-        if (change != 0) {
+        // a dot: too light for white text, saved darker
+        if (accentPal_tooLight(rgb)) {
             SDL_Rect d = {r.x + cw - dot - in, r.y + ch - dot - in, dot, dot};
-            ui_fillRoundRect(screen, d, dot / 2, ui_map(screen, change < 0 ? (SDL_Color){0, 0, 0} : (SDL_Color){205, 205, 210}));
+            ui_fillRoundRect(screen, d, dot / 2, ui_map(screen, (SDL_Color){0, 0, 0}));
         }
         if (i == p->cell)
             sel = r;

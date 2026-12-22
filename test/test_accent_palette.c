@@ -31,25 +31,36 @@ TEST(what_is_saved_is_always_readable)
     }
 }
 
-TEST(the_dots_say_what_is_saved)
+TEST(a_dot_or_saved_as_it_is)
 {
     AccentPalette p = {0};
     p.moved = true;
-    int dots = 0, lighter = 0;
+    int dots = 0;
     for (p.cell = 0; p.cell < ACCENT_PAL_CELLS; p.cell++) {
         uint32_t from = accentPal_picked(&p), to = accentPal_saved(&p);
-        if (accentPal_dot(from) < 0) {
+        if (accentPal_tooLight(from)) {
             dots++;
             ASSERT_TRUE(agen_luminance(to) < agen_luminance(from));
-        }
-        else if (accentPal_dot(from) > 0) {
-            lighter++;
-            ASSERT_TRUE(agen_luminance(to) > agen_luminance(from));
         }
         else
             ASSERT_EQ(to, from);
     }
-    printf("    %d with a black dot, %d with a white one, of %d\n", dots, lighter, ACCENT_PAL_CELLS);
+    printf("    %d with a dot of %d\n", dots, ACCENT_PAL_CELLS);
+}
+
+TEST(no_two_cells_look_the_same)
+{
+    double least = 1;
+    for (int i = 0; i < ACCENT_PAL_CELLS; i++)
+        for (int j = i + 1; j < ACCENT_PAL_CELLS; j++) {
+            double lab[3];
+            agen_oklab(accentPal_colour(i), lab);
+            double d = sqrt(agen_labDistance(accentPal_colour(j), lab));
+            if (d < least)
+                least = d;
+        }
+    printf("    the two closest cells: %.3f\n", least);
+    ASSERT_TRUE(least > 0.02); // 0.02 is about the least seen
 }
 
 TEST(opens_on_a_cell_colour)
@@ -95,7 +106,8 @@ int main(void)
 {
     RUN_TEST(every_cell_is_another_colour);
     RUN_TEST(what_is_saved_is_always_readable);
-    RUN_TEST(the_dots_say_what_is_saved);
+    RUN_TEST(a_dot_or_saved_as_it_is);
+    RUN_TEST(no_two_cells_look_the_same);
     RUN_TEST(opens_on_a_cell_colour);
     RUN_TEST(a_colour_between_the_cells_is_kept);
     RUN_TEST(the_edges);

@@ -250,9 +250,9 @@ void menu_accentCustom(void *_)
         list_addItemWithInfoNote(&_menu_accent_palette,
                                  (ListItem){.label = "Custom color"},
                                  "Pick a color and press A to save it.\n"
-                                 "Black dot: too light, saved darker.\n"
-                                 "White dot: too dark, saved lighter.\n"
-                                 "The row below shows the result.\n"
+                                 "A dot: too light for white text, it is\n"
+                                 "saved darker. The row below shows the\n"
+                                 "color as it will be.\n"
                                  "X: hue, saturation and brightness.");
     }
     accent_paletteBack = accent_customColour()->rgb;
