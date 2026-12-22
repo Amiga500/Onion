@@ -6870,6 +6870,7 @@ static void step(Game *game, int dir)
         game->total_moves += game->moves;
         game->total_pushes += game->pushes;
         game->state = game->level >= LEVEL_COUNT ? S_WIN : S_CLEAR;
+        reached_note(game->level + 1); /* now, not at the next A: leaving here lost it */
         sound_play(FX_CLEAR);
         say("level %d solved in %d moves, %d pushes", game->level, game->moves, game->pushes);
     }
