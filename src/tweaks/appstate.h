@@ -188,6 +188,7 @@ static bool battery_changed = true;
 static KeyState keystate[320] = {(KeyState)0};
 static bool keys_enabled = true;
 static bool reset_menus = false;
+static bool network_forget = false; // the network flags are to be read again
 static bool skip_next_change = false;
 static bool blf_changing = false;
 static bool prev_blf_changing = false;

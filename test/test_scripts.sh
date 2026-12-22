@@ -1058,6 +1058,7 @@ end
 # ---- Tweaks: menus built with the right state ----
 begin tweaks_menus_state
 M="$ROOT/src/tweaks/menus.h"
+check "Reset system tweaks: the network's state read again" sh -c "sed -n '/^void action_resetTweaks/,/^}/p' '$ROOT/src/tweaks/reset.h' | grep -q 'network_forget = true;' && sed -n '/^void network_loadState/,/^}/p' '$ROOT/src/tweaks/network.h' | grep -q '!network_forget'"
 # A script's thread writes its note in its row up to 5 s after it ends:
 # the menus rebuilt meanwhile (blue light's schedule) freed that row
 check "Diagnostics: its list not freed while a thread writes in it" sh -c "sed -n '/^void menu_resetAll/,/^}/p' '$M' | awk '/diags_busy\(\)/ { b = NR } /menu_free_all\(\)/ { f = NR } /_menu_diagnostics._created = true/ { k = NR } END { exit !(b && b < f && f < k) }'"

@@ -55,8 +55,9 @@ static struct network_s {
 
 void network_loadState(void)
 {
-    if (network_state.loaded)
+    if (network_state.loaded && !network_forget)
         return;
+    network_forget = false;
 
     network_state.smbd = config_flag_get(".smbdState");
     network_state.http = config_flag_get(".httpState");

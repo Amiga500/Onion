@@ -101,6 +101,7 @@ void action_resetTweaks(void *pt)
     if (saver.wifi)
         temp_flag_set("network_changed", true);
     reset_clearConfigDir("/mnt/SDCARD/.tmp_update/config");
+    network_forget = true; // read again: SSH, FTP... are off now
     system("7z x -aoa " RESET_CONFIGS_PAK " -o/mnt/SDCARD/ -ir!.tmp_update/config/*");
     // RedOnion's defaults that only a migration creates; keeping
     // migration_state without these would leave them off for good.
