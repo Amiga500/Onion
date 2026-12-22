@@ -37,12 +37,13 @@ main() {
     fi
 
     start_udhcpc
-    $WPACLI disable_network all > /dev/null 2>&1 & # disconnect any existing networks
-    log "WPS: Disconnecting from current network"
+    # wps_pbc itself disconnects and disables the saved networks, and enables
+    # again, after, those it disabled: disabled here before it ("disable_network
+    # all"), they stayed so, also in wpa_supplicant.conf
     $WPACLI wps_pbc # start wps
     log "WPS: Trying to connect to WPS host"
 
-    start_time=$(date +%s)
+    waited=0 # counted, not from the clock: the time sync may change it
 
     while true; do
         IP=$(ip route get 1 2> /dev/null | awk '{print $NF;exit}')
@@ -50,19 +51,14 @@ main() {
         if [ -z "$IP" ]; then
             wpsflicker
             sleep 5
+            waited=$((waited + 5))
 
-            current_time=$(date +%s)
-            elapsed_time=$((current_time - start_time))
-
-            if [ $elapsed_time -gt 30 ]; then
-                if [ -z "$IP" ]; then
-                    wpsfail
-                    log "WPS: Failed to connect.."
-                    sleep 5
-                    exit
-                else
-                    wpsconnected
-                fi
+            if [ $waited -ge 60 ]; then
+                wps_give_up
+                wpsfail
+                log "WPS: Failed to connect.."
+                sleep 5
+                exit
             fi
         else
             break
@@ -75,6 +71,12 @@ main() {
     sleep 2
     killall -9 imgpop
     exit
+}
+
+# Back to the saved networks: the cancel enables them again
+wps_give_up() {
+    $WPACLI wps_cancel > /dev/null 2>&1
+    $WPACLI reassociate > /dev/null 2>&1
 }
 
 start_udhcpc() {

@@ -1268,6 +1268,83 @@ check "missing file is empty" test -z "$got"
 check "update_networking.sh has the same helper" test "$(extract_fn "$NETWORK" read_file_to)" = "$(extract_fn "$RUNTIME" read_file_to)"
 end
 
+# ---- wpsclient.sh: WPS connect (Tweaks > Network) ----
+
+# wpa_cli as wpa_supplicant 2.6 answers: wps_pbc disables the networks that
+# are enabled and wps_cancel enables only those again; "router" in $TMP is
+# after how many looks at the state the router answers (none: never).
+begin wps_connect
+WPS="$ROOT/static/build/.tmp_update/script/network/wpsclient.sh"
+cat > "$TMP/wpa_cli" << 'EOF'
+#!/bin/sh
+cd "$(dirname "$0")" || exit 1
+case "$1" in
+    disable_network) echo user > disabled; echo INACTIVE > state ;;
+    wps_pbc)
+        [ -f refuse ] && { echo FAIL; exit; }
+        [ -f disabled ] || echo wps > disabled
+        echo SCANNING > state
+        echo OK
+        ;;
+    wps_cancel)
+        [ "$(cat disabled 2> /dev/null)" = wps ] && rm -f disabled
+        echo INACTIVE > state
+        ;;
+    reassociate) [ -f disabled ] || echo COMPLETED > state ;;
+    status)
+        if [ -f router ] && [ "$(cat state)" = SCANNING ]; then
+            n=$(($(cat router) - 1))
+            echo $n > router
+            # the exchange itself, then the network it gave
+            [ $n -eq 1 ] && { echo "key_mgmt=WPS"; echo "wpa_state=COMPLETED"; exit; }
+            [ $n -le 0 ] && { echo COMPLETED > state; echo new > network; }
+        fi
+        echo "key_mgmt=WPA2-PSK"
+        echo "wpa_state=$(cat state)"
+        ;;
+esac
+EOF
+chmod +x "$TMP/wpa_cli"
+wps_run() { # runs main() of the script, what it showed in $TMP/shown
+    rm -f "$TMP/disabled" "$TMP/shown"
+    echo old > "$TMP/network"
+    if [ "$1" = connected ]; then
+        echo COMPLETED > "$TMP/state"
+        echo 10.0.0.2 > "$TMP/ip"
+    else
+        echo INACTIVE > "$TMP/state"
+        rm -f "$TMP/ip"
+    fi
+    (
+        WPACLI="$TMP/wpa_cli"
+        for _fn in main wps_give_up wps_connected new_address start_udhcpc kill_udhcpc conn_cleanup; do
+            eval "$(extract_fn "$WPS" $_fn)"
+        done
+        ifconfig() { [ "$2" = 0.0.0.0 ] && rm -f "$TMP/ip"; return 0; }
+        # an address only once connected; the one already there stays
+        udhcpc() {
+            [ -f "$TMP/ip" ] && return
+            [ "$(cat "$TMP/state")" = COMPLETED ] && echo "10.0.0.3" > "$TMP/ip"
+        }
+        ip() { [ -f "$TMP/ip" ] && echo "1.0.0.0 via 10.0.0.1 dev wlan0  src $(cat "$TMP/ip")"; }
+        is_running() { return 0; }
+        pgrep() { return 1; }
+        killall() { :; }
+        sleep() { command sleep 0.02; }
+        log() { :; }
+        wifiup() { :; }
+        wpsflicker() { :; }
+        wpsfail() { echo fail >> "$TMP/shown"; }
+        wpsconnected() { echo "connected to $(cat "$TMP/network")" >> "$TMP/shown"; }
+        main
+    ) > /dev/null 2>&1
+}
+wps_run away
+check "no answer: said so" test "$(cat "$TMP/shown")" = fail
+check "no answer: the saved networks are enabled again" test ! -f "$TMP/disabled"
+check "no answer: connected again to the one before" test "$(cat "$TMP/state")" = COMPLETED
+end
+
 # ---- update_networking.sh: store_tz ----
 
 eval "$(extract_fn "$NETWORK" store_tz)"
