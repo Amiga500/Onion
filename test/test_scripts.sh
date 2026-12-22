@@ -5453,7 +5453,7 @@ end
 begin search_skips_hidden_and_all_games
 SF="$ROOT/third-party/SearchFilter/src"
 check "hide and externalcache read" sh -c "grep -q 'config.hide = isSet(\"hide\");' '$SF/common/ConfigEmu.hpp' && grep -q 'config.externalcache = isSet(\"externalcache\");' '$SF/common/ConfigEmu.hpp'"
-check "skipped before the list is opened" grep -q 'if (name.length() == 0 || searchSkips(config))' "$SF/search/search.hpp"
+check "skipped before its folders are looked for" sh -c "sed -n '/for (auto &config : configs)/,\$p' '$SF/search/search.hpp' | awk '/if \(searchSkips\(config\)\)/ && !s { s = NR } /fullpath\(emu_path, config.rompath\)/ && !f { f = NR } END { exit !(s && f && s < f) }'"
 end
 
 begin icon_pack_redonion_consoles
