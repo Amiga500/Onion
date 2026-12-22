@@ -387,6 +387,9 @@ int main(int argc, char *argv[])
                     navigating_forward = false;
                     break;
                 case SW_BTN_MENU:
+                    // a question left with MENU is not a yes; an image
+                    // viewer closed with it still ends as before
+                    canceled = info_panel_mode;
                     quit = true;
                     continue;
                     break;
