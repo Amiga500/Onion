@@ -22,7 +22,26 @@
 #define TEST_DIR "/tmp/onion_test_osd_stop"
 #define CONFIG_PATH TEST_DIR "/config/"
 
+#include <fcntl.h>
+#include <linux/fb.h>
+#include <sys/ioctl.h>
+/* overlay_surface() asks the framebuffer for its size */
+static int fake_ioctl(int fd, unsigned long request, void *arg)
+{
+    (void)fd;
+    if (request == FBIOGET_VSCREENINFO) {
+        struct fb_var_screeninfo *v = arg;
+        memset(v, 0, sizeof(*v));
+        v->xres = 640;
+        v->yres = 480;
+        v->yres_virtual = 1440;
+        v->bits_per_pixel = 32;
+    }
+    return 0;
+}
+#define ioctl(fd, request, arg) fake_ioctl(fd, request, arg)
 #include "system/osd.h"
+#undef ioctl
 
 void SDL_FreeSurface(SDL_Surface *surface) { (void)surface; }
 
@@ -238,6 +257,58 @@ TEST(edge_bar_strip_is_restored_once)
     ASSERT_TRUE(guard_intact());
 }
 
+static long vm_kb(void)
+{
+    long pages = 0;
+    FILE *f = fopen("/proc/self/statm", "r");
+    if (f != NULL) {
+        if (fscanf(f, "%ld", &pages) != 1)
+            pages = 0;
+        fclose(f);
+    }
+    return pages * (sysconf(_SC_PAGESIZE) / 1024);
+}
+
+/* The CPU clock message (SELECT+START+L1/R1): every one that ended by itself
+ * kept its thread's stack, until none could be made. */
+TEST(messages_that_end_by_themselves_leave_no_thread)
+{
+    setup(false);
+    g_display.init_done = true;
+    fb_fd = open(TEST_DIR "/fb", O_RDWR | O_CREAT, 0600);
+    ASSERT_TRUE(fb_fd >= 0);
+    ASSERT_EQ(ftruncate(fb_fd, (long)SW * SH * NBUF * 4), 0);
+    static uint32_t px[16 * 8];
+    SDL_Surface surface = {0};
+    surface.w = 16;
+    surface.h = 8;
+    surface.pitch = 16 * 4;
+    surface.pixels = px;
+    long first = 0;
+    for (int i = 0; i < 60; i++) {
+        ASSERT_EQ(overlay_surface(&surface, 10, 10, 1, true), 0);
+        for (int ms = 0; ms < 1000 && g_overlay_task.thread_id != 0; ms++)
+            usleep(1000);
+        ASSERT_TRUE(g_overlay_task.thread_id == 0);
+        if (i == 9)
+            first = vm_kb();
+    }
+    long grown = vm_kb() - first;
+    printf("    50 messages: %ld KB more\n", grown);
+    ASSERT_TRUE(grown < 100 * 1024);
+    /* one replaced or ended before its time is still waited for */
+    ASSERT_EQ(overlay_surface(&surface, 10, 10, 5000, true), 0);
+    usleep(5000);
+    ASSERT_EQ(overlay_surface(&surface, 10, 10, 5000, true), 0);
+    long t0 = now_us();
+    cancel_overlay();
+    ASSERT_TRUE(now_us() - t0 < HIDE_LIMIT_US);
+    ASSERT_TRUE(g_overlay_task.thread_id == 0);
+    cancel_overlay();
+    close(fb_fd);
+    fb_fd = -1;
+}
+
 int main(void)
 {
     printf("\n=== osd.h: stopping the indicator ===\n\n");
@@ -251,6 +322,7 @@ int main(void)
     osd_hideBar();
     if (system("rm -rf " TEST_DIR) != 0)
         fprintf(stderr, "rm failed\n");
+    RUN_TEST(messages_that_end_by_themselves_leave_no_thread);
     TEST_REPORT();
     return test_failures > 0 ? 1 : 0;
 }

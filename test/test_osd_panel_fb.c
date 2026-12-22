@@ -431,6 +431,32 @@ TEST(edge_bar_unchanged_when_chosen) {
     _bar_restoreBufferBehind();
 }
 
+TEST(edge_bar_of_another_screen_size_is_not_put_back) {
+    /* 752x560 panels: RetroArch can change the size while the bar is up */
+    fb_setup();
+    _osd_panel = false;
+    meterWidth = 4;
+    _bar_saveBufferBehind();
+    g_display.width = 320;
+    g_display.height = 240;
+    static uint32_t before[(SW + 16) * SH * NBUF + GUARD];
+    _bar_value = _bar_max = 0;
+    _print_bar();
+    memcpy(before, fb, sizeof(fb));
+    _bar_restoreBufferBehind();
+    ASSERT_EQ(memcmp(before, fb, sizeof(fb)), 0);
+    ASSERT_TRUE(_bar_savebuf == NULL);
+    /* saved from the small screen, put back on the larger one: past the end */
+    _bar_saveBufferBehind();
+    g_display.width = SW;
+    g_display.height = SH;
+    _print_bar();
+    memcpy(before, fb, sizeof(fb));
+    _bar_restoreBufferBehind();
+    ASSERT_EQ(memcmp(before, fb, sizeof(fb)), 0);
+    ASSERT_TRUE(_bar_savebuf == NULL);
+}
+
 int main(void)
 {
     RUN_TEST(panel_drawn_upside_down_on_every_buffer_then_restored);
@@ -447,6 +473,7 @@ int main(void)
     RUN_TEST(mode_change_while_shown_stays_in_the_mapping);
     RUN_TEST(one_buffer_mapping);
     RUN_TEST(edge_bar_unchanged_when_chosen);
+    RUN_TEST(edge_bar_of_another_screen_size_is_not_put_back);
     TEST_REPORT();
     return test_failures;
 }

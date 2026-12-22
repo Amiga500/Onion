@@ -87,6 +87,10 @@ void cancel_overlay()
     // Mark abort
     pthread_mutex_lock(&g_overlay_task.lock);
     pthread_t thread_to_join = g_overlay_task.thread_id;
+    if (thread_to_join == 0) { // ended by itself just now, and detached
+        pthread_mutex_unlock(&g_overlay_task.lock);
+        return;
+    }
     printf_debug("Cancelling overlay thread ID %ld\n", thread_to_join);
     g_overlay_task.cancelled = true;
     pthread_mutex_unlock(&g_overlay_task.lock);
@@ -234,6 +238,10 @@ static void *_overlay_draw_thread(void *arg)
 
     // Clean up thread data
     pthread_mutex_lock(&g_overlay_task.lock);
+    // Its time over, nobody joins it: without this every message kept its
+    // stack until no thread could be made. Cancelled: cancel_overlay joins.
+    if (!g_overlay_task.cancelled)
+        pthread_detach(pthread_self());
     g_overlay_task.cancelled = true;
     g_overlay_task.thread_id = 0;
     pthread_mutex_unlock(&g_overlay_task.lock);
@@ -247,7 +255,7 @@ static void *_overlay_draw_thread(void *arg)
  * Flickering is minimized by drawing to all buffers in the framebuffer.
  * Should work regardless of the count of buffers (double, triple, etc. buffering).
  * 
- * @param surface The SDL_Surface to overlay. The surface will be freed by this function.
+ * @param surface The SDL_Surface to overlay. Freed by this function, unless it fails.
  * @param destX The X coordinate on the screen where the overlay should be placed.
  * @param destY The Y coordinate on the screen where the overlay should be placed.
  * @param duration_ms The duration in milliseconds for which the overlay should be displayed. 0 for indefinite.
@@ -301,6 +309,7 @@ int overlay_surface(SDL_Surface *surface, int destX, int destY, int duration_ms,
     display->fb_addr = mmap(NULL, display->fb_size, PROT_READ | PROT_WRITE, MAP_SHARED, fb_fd, 0);
     if (display->fb_addr == MAP_FAILED) {
         perror("Failed to mmap framebuffer");
+        data->surface = NULL; // on failure the caller frees it
         free_overlay_data(data);
         return -1;
     }
@@ -312,6 +321,8 @@ int overlay_surface(SDL_Surface *surface, int destX, int destY, int duration_ms,
     int rc = pthread_create(&g_overlay_task.thread_id, NULL, _overlay_draw_thread, data);
     if (rc != 0) {
         fprintf(stderr, "Failed to create overlay drawing thread\n");
+        data->surface = NULL;
+        g_overlay_task.thread_id = 0;
         free_overlay_data(data);
         pthread_mutex_unlock(&g_overlay_task.lock);
         return -1;
@@ -333,6 +344,10 @@ static volatile int _bar_kind = OSD_PANEL_BRIGHTNESS;
 static volatile bool _bar_mute = false;
 #ifdef PLATFORM_MIYOOMINI
 static uint32_t *_bar_savebuf;
+// the screen it was saved from: a game started or left meanwhile can change
+// the size (752x560 panels), and rows of the old one are not put back
+static int _bar_save_w, _bar_save_h;
+static int _bar_save_meter;
 #endif
 
 // The indicator's look, read when it appears (like meterWidth) and kept
@@ -673,11 +688,13 @@ void _bar_restoreBufferBehind(void)
     _bar_color = 0;
     _print_bar();
     if (_bar_savebuf) {
-        uint32_t *ofs = g_display.fb_addr + g_display.width - meterWidth;
-        const uint32_t *ofss = _bar_savebuf;
-        const size_t row_bytes = meterWidth * sizeof(uint32_t);
-        for (uint32_t i = 0; i < g_display.height; i++, ofs += g_display.width, ofss += meterWidth) {
-            memcpy(ofs, ofss, row_bytes);
+        if (_bar_save_w == g_display.width && _bar_save_h == g_display.height && _bar_save_meter == meterWidth) {
+            uint32_t *ofs = g_display.fb_addr + g_display.width - meterWidth;
+            const uint32_t *ofss = _bar_savebuf;
+            const size_t row_bytes = meterWidth * sizeof(uint32_t);
+            for (uint32_t i = 0; i < g_display.height; i++, ofs += g_display.width, ofss += meterWidth) {
+                memcpy(ofs, ofss, row_bytes);
+            }
         }
         free(_bar_savebuf);
         _bar_savebuf = NULL;
@@ -695,6 +712,9 @@ void _bar_saveBufferBehind(void)
     // Compact buffer: only meterWidth * height pixels (was width * height — 160x smaller!)
     if ((_bar_savebuf = (uint32_t *)malloc(meterWidth * g_display.height *
                                            sizeof(uint32_t)))) {
+        _bar_save_w = g_display.width;
+        _bar_save_h = g_display.height;
+        _bar_save_meter = meterWidth;
         const uint32_t *ofs = g_display.fb_addr + g_display.width - meterWidth;
         uint32_t *ofss = _bar_savebuf;
         const size_t row_bytes = meterWidth * sizeof(uint32_t);
