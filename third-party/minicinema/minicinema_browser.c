@@ -533,10 +533,13 @@ static void apply_history_line(char *line, int completed){
         }
         if(!seconds)return;
     }
+    /* Match the directory prefix once, including its path separator. */
+    const char *name=line;
+    for(const char *p=cwd;*p;p++,name++)if(*name!=*p)return;
+    if(*name++!='/')return;
+    if(!*name)return;
     for(unsigned i=0;i<nitems;i++){
-        char full[PATH_CAP];
-        if(items[i].is_dir || append_path(full,sizeof(full),cwd,items[i].name)<0 ||
-           !str_equal(line,full))continue;
+        if(items[i].is_dir || !str_equal(name,items[i].name))continue;
         if(completed == 1) items[i].done=1;
         else if(completed == 2) items[i].bad=1;
         else {
@@ -1158,6 +1161,7 @@ struct preview_entry {
 static struct preview_entry preview_cache[PREVIEW_CACHE_COUNT];
 /* Only move slot numbers, never the large pixel buffers. MRU first. */
 static unsigned preview_order[PREVIEW_CACHE_COUNT],preview_count;
+static int preview_defer,preview_pending;
 static struct preview_entry *preview_lookup(const char *path,int *hit){
     unsigned pos=0,slot;
     for(;pos<preview_count;pos++){
@@ -1165,6 +1169,7 @@ static struct preview_entry *preview_lookup(const char *path,int *hit){
         if(str_equal(preview_cache[slot].path,path))break;
     }
     *hit=pos<preview_count;
+    if(!*hit && preview_defer){preview_pending=1;return 0;}
     if(*hit)slot=preview_order[pos];
     else{
         if(preview_count<PREVIEW_CACHE_COUNT){slot=preview_count++;}
@@ -1226,7 +1231,7 @@ static struct preview_entry *preview_load(u32 panel){
     if(len+5>sizeof(path))return 0;
     path[len++]='.';path[len++]='p';path[len++]='n';path[len++]='g';path[len]=0;
     struct preview_entry *entry=preview_lookup(path,&hit);
-    if(hit)return entry;
+    if(!entry || hit)return entry;
     unsigned got=read_png_file(path,MC_PNG_MAX_FILE);
     if(!got)return entry;
     struct preview_decode d;
@@ -1242,6 +1247,7 @@ static void preview_draw(int px,int py){
     rect(px,py,pw,ph,panel);
     small(px+(pw-small_text_width("PREVIEW"))/2,py+6,"PREVIEW",pw-26,muted);
     rect(px+13,py+36,pw-26,1,color(57,68,84));
+    preview_pending=0;
     const struct preview_entry *entry=previews_enabled?preview_load(panel):0;
     if(entry && entry->width && entry->height){
         int x0=px+11+(PREVIEW_WIDTH-(int)entry->width)/2;
@@ -1254,7 +1260,7 @@ static void preview_draw(int px,int py){
     }else{
         const char *message=!previews_enabled ? "Previews off" :
                             (nitems && !items[cursor].is_dir)?
-                            "No preview":"Select a video";
+                            (preview_pending?"Loading preview...":"No preview"):"Select a video";
         int label_w=small_text_width(message);
         /* Both empty-state labels share the exact same centered baseline. */
         small(px+(pw-label_w)/2,py+162,message,pw,muted);
@@ -1802,7 +1808,7 @@ static void display(void){
         for (const char *ch = title; *ch; ++ch)
             advance += ui_title_advance[(unsigned char)*ch - 32];
         rect(88, 62, advance, 2, red);
-        small(87+advance+15,35,"v1.2.13",95,muted);
+        small(87+advance+15,35,"v1.3.0",95,muted);
     }
     rect(22,78,596,1,color(53,62,75));
     const char *folder=cwd;
@@ -1988,66 +1994,72 @@ static int decode_button(unsigned code){
 }
 static int combo_select,combo_start,combo_latched,combo_select_used,combo_start_used,held_up,held_down;
 static int next_button(void){
+    static struct input_event32 events[16];
+    static unsigned used,at;
     struct pollfd32 fds[12];
     for(int i=0;i<evcount;i++){fds[i].fd=evfds[i];fds[i].events=POLLIN;fds[i].revents=0;}
     for(;;){
-        long r=call3(SYS_poll,(long)fds,evcount,-1);
-        if(r<0)return 5;
-        for(int i=0;i<evcount;i++)if(fds[i].revents&POLLIN){
-            struct input_event32 events[16];
-            long n=call3(SYS_read,evfds[i],(long)events,sizeof(events));
-            if(n<=0)continue;
-            int y_action=0;
-            for(unsigned k=0;k<(unsigned)n/sizeof(events[0]);k++){
-                if(events[k].type!=1)continue;
-                unsigned code=events[k].code;
-                int value=events[k].value;
-                if(code==97 || code==314 || code==28 || code==315){
-                    if(value==0 || value==1){
-                        int is_select=(code==97 || code==314);
-                        if(is_select){
-                            if(value){combo_select=1;combo_select_used=combo_start;
-                                      if(combo_start)combo_start_used=1;}
-                            else {
-                                int trigger=!combo_select_used && !combo_start;
-                                combo_select=0;combo_select_used=0;
-                                if(trigger)return 15;
-                            }
-                        }else{
-                            if(value){combo_start=1;combo_start_used=combo_select;
-                                      if(combo_select)combo_select_used=1;}
-                            else{
-                                int trigger=!combo_start_used && !combo_select;
-                                combo_start=0;combo_start_used=0;
-                                if(trigger)return 16;
-                            }
+        while(at<used){
+            struct input_event32 event=events[at++];
+            if(event.type!=1)continue;
+            unsigned code=event.code;
+            int value=event.value;
+            if(code==97 || code==314 || code==28 || code==315){
+                if(value==0 || value==1){
+                    int is_select=(code==97 || code==314);
+                    if(is_select){
+                        if(value){combo_select=1;combo_select_used=combo_start;
+                                  if(combo_start)combo_start_used=1;}
+                        else {
+                            int trigger=!combo_select_used && !combo_start;
+                            combo_select=0;combo_select_used=0;
+                            if(!combo_start)combo_latched=0;
+                            if(trigger)return 15;
                         }
-                        if(!combo_select && !combo_start)combo_latched=0;
-                        if(combo_select && combo_start && !combo_latched){
-                            combo_latched=1;combo_select_used=combo_start_used=1;return 5;
+                    }else{
+                        if(value){combo_start=1;combo_start_used=combo_select;
+                                  if(combo_select)combo_select_used=1;}
+                        else{
+                            int trigger=!combo_start_used && !combo_select;
+                            combo_start=0;combo_start_used=0;
+                            if(!combo_select)combo_latched=0;
+                            if(trigger)return 16;
                         }
                     }
-                    continue;
+                    if(!combo_select && !combo_start)combo_latched=0;
+                    if(combo_select && combo_start && !combo_latched){
+                        combo_latched=1;combo_select_used=combo_start_used=1;return 5;
+                    }
                 }
-                if(code==56 || code==308){
-                    /* A down/up pair may arrive in one read; honor its last state. */
-                    if(value==1)y_action=13;
-                    if(value==0)y_action=19;
-                    continue;
-                }
-                if(code==103 || code==544)held_up=value!=0;
-                if(code==108 || code==545)held_down=value!=0;
-                if(value==1 || (value==2 && (code==103 || code==108 ||
-                                               code==544 || code==545))){
-                    int action=decode_button(code);
-                    if(action==6 && held_up)return 10;
-                    if(action==7 && held_down)return 11;
-                    if(action)return action;
-                }
+                continue;
             }
-            if(y_action)return y_action;
+            if(code==56 || code==308){
+                if(value==1)return 13;
+                if(value==0)return 19;
+                continue;
+            }
+            if(code==103 || code==544)held_up=value!=0;
+            if(code==108 || code==545)held_down=value!=0;
+            if(value==1 || (value==2 && (code==103 || code==108 ||
+                                           code==544 || code==545))){
+                int action=decode_button(code);
+                if(action==6 && held_up)return 10;
+                if(action==7 && held_down)return 11;
+                if(action)return action;
+            }
         }
-        for(int i=0;i<evcount;i++)if(fds[i].revents&(8|16|32))return 5;
+        long r=call3(SYS_poll,(long)fds,evcount,preview_pending?120:-1);
+        if(r==0)return 0; /* quiet interval: decode the selected preview */
+        if(r==-4)continue; /* EINTR */
+        if(r<0)return 5;
+        for(int i=0;i<evcount;i++)if(fds[i].revents&POLLIN){
+            long n=call3(SYS_read,evfds[i],(long)events,sizeof(events));
+            if(n<=0)continue;
+            at=0;used=(unsigned)n/sizeof(events[0]);
+            break;
+        }
+        if(at==used)
+            for(int i=0;i<evcount;i++)if(fds[i].revents&(8|16|32))return 5;
     }
 }
 static void uint_to_text(unsigned value,char *out){
@@ -2180,6 +2192,10 @@ static int run(void){
         unsigned oldcursor=cursor, oldscroll=scrollpos;
         int full_redraw=0;
         int action=next_button();
+        if(action==0){
+            preview_pending=preview_defer=0;
+            display();flush_full();continue;
+        }
         if(picker_open){
             if(action==5)return 1;
             if(picker_navigate(action)<0)return 4;
@@ -2355,6 +2371,10 @@ static int run(void){
         }
         if(!full_redraw && oldcursor==cursor && oldscroll==scrollpos &&
            !dismiss_battery)continue;
+        if(!settings_open && !actions_open && !picker_open && !help_open &&
+           !full_redraw && oldcursor!=cursor)
+            preview_defer=1;
+        else if(full_redraw){preview_defer=0;preview_pending=0;}
         display();
         if(full_redraw)flush_full();
         else {

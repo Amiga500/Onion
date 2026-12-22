@@ -1,6 +1,6 @@
 # MiniCinema
 
-**Version: 1.2.13**
+**Version: 1.3.0**
 
 **Created by Rob and Veuks.**
 
@@ -293,7 +293,9 @@ is not displayed. The menu does not include a Video Information screen.
 ### Progress display (OSD)
 
 Rewind notices appear on the left and forward notices on the right. The progress bar has a small
-position marker. The player clears the display to black as soon as its SDL renderer starts,
+position marker for videos with a known duration. If duration is unknown, the OSD shows
+elapsed time and `--:--` instead of remaining time, without a percentage marker.
+The player clears the display to black as soon as its SDL renderer starts,
 before media loading. The startup progress OSD is Off by default. Browser Settings can turn it
 On to display immediately after the first video frame; initial timing values may be inaccurate
 until synchronization settles. Pressing A or seeking still brings up the OSD when requested.
@@ -383,8 +385,8 @@ In the default A-Z sort order, `Episode 2` comes before `Episode 10`. Latin-1 fi
 å, ä, ö, Å, Ä and Ö) render with embedded DejaVu Sans glyphs; other scripts have limited coverage.
 
 With resume enabled, the browser displays progress when duration is known, `END` for completed
-videos and `BAD` for failed videos. Older resume files without duration show a red dot until the
-video is played again. These indicators do not require probing or decoding videos while browsing.
+videos and `BAD` for failed videos. Resume entries without a known duration show a red dot
+instead of a percentage. These indicators do not require probing or decoding videos while browsing.
 
 ## Video previews
 
@@ -451,6 +453,8 @@ and so on. LEFT from 0 returns to Off. Preview capture works independently of th
 
 The browser caches the 50 most recently accessed preview paths in RAM, including missing or
 invalid images. Revisiting a cached item avoids reading, decoding and scaling it again.
+During rapid scrolling, uncached previews are loaded after navigation settles, while cached
+previews remain available immediately.
 Only display-sized pixels are cached (about 8.41 MiB of pixel storage in total). The PNG decoder
 samples scanlines directly without allocating a full-resolution decoded image buffer.
 
@@ -527,6 +531,8 @@ Subtitles default to On for new videos, unless disabled in Browser Settings > Su
 SELECT > Subtitles during playback to switch tracks, toggle visibility, change size or position,
 and adjust subtitle delay in 100 ms steps up to 15 seconds in either direction. Visibility and
 track changes are specific to the current video; size, position and timing are saved globally.
+Positive delay shows subtitles later; negative delay shows them earlier. External SRT timestamps
+are relative to the beginning of the video, including recordings with a non-zero start timestamp.
 
 Subtitle cues use regular-weight system fonts with a dark backing panel. Long lines wrap by
 measured pixel width without splitting UTF-8 characters, up to six displayed lines. Common SRT
@@ -549,7 +555,10 @@ embedded DejaVu font.
 ## Resume and playback history
 
 When resume is enabled, periodic checkpoints are written every 15 seconds.
-Pausing, seeking and exiting also save an immediate checkpoint at the actual position. Each new
+Pausing and exiting also save a checkpoint once the playback clock is valid. Seeking saves the
+new position once the seek succeeds and the playback clock is valid. Resume positions are
+relative to the beginning of the video, including recordings with non-zero start timestamps.
+Seekable videos without a known duration can also retain a resume position. Each new
 player launch that restores a saved position starts three seconds earlier, including after a full
 shutdown or reopening from MainUI. Seeking to an earlier keyframe may increase the actual rewind.
 Normal pause/resume and sleep/wake do not apply this rewind.
@@ -566,8 +575,13 @@ Change Remember resume in Browser Settings > Playback, or edit `remember_resume`
 A video that reaches its natural end after decoding video frames has its resume point cleared and
 is marked `END`. A player failure or exit without a decoded video frame is marked `BAD`. Retrying
 successfully clears `BAD`. Seeking near the end does not mark a video complete or trigger
-continuation. Returning manually to the browser preserves resume progress. Replaying a completed
-video and leaving partway through clears its previous `END` mark and shows the new position.
+continuation. Restarting or seeking away from the end allows normal completion and automatic
+continuation again. Returning manually to the browser preserves resume progress. Replaying a
+completed video and leaving partway through clears its previous `END` mark and shows the new
+position.
+
+History indexes and checkpoints are updated using temporary files to preserve the previous
+contents if a write fails, for example when the SD card runs out of space.
 
 ## Performance and CPU settings
 

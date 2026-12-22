@@ -120,6 +120,7 @@ static unsigned sws_flags = SWS_BICUBIC;
  * is advanced relative to actual audible samples, so the normal FFplay
  * video sync presents frames earlier without changing audio sample data. */
 static volatile int mc_audio_delay_ms = 0;
+static int mc_srt_delay_ms = 0;
 
 typedef struct MyAVPacketList {
     AVPacket *pkt;
@@ -220,6 +221,8 @@ typedef struct VideoState {
     int last_paused;
     int queue_attachments_req;
     int seek_req;
+    int seek_end_requested;
+    SDL_atomic_t seek_checkpoint;
     int seek_flags;
     int64_t seek_pos;
     int64_t seek_rel;
@@ -1630,18 +1633,69 @@ static void check_external_clock_speed(VideoState *is) {
    }
 }
 
-/* seek in the stream */
+/* Keep decoder/AV clocks in the original timestamp domain. UI positions
+ * and external SRT cues are relative to the container's start. */
+static int64_t mc_media_start(VideoState *is)
+{
+    return is && is->ic && is->ic->start_time != AV_NOPTS_VALUE ?
+           is->ic->start_time : 0;
+}
+
+static double mc_elapsed_clock(VideoState *is)
+{
+    return is ? get_master_clock(is) - mc_media_start(is) / (double)AV_TIME_BASE : NAN;
+}
+
+static double mc_subtitle_clock(VideoState *is)
+{
+    double now = get_master_clock(is);
+    if (get_master_sync_type(is) == AV_SYNC_AUDIO_MASTER)
+        now -= mc_audio_delay_ms / 1000.0;
+    return now - mc_srt_delay_ms / 1000.0;
+}
+
+/* Return whether the request was queued. Only the read thread commits
+ * end-seek state after the actual demuxer seek succeeds. */
+static int mc_stream_seek(VideoState *is, int64_t pos, int64_t rel,
+                          int seek_by_bytes, int end_requested)
+{
+    if (!is->ic || is->seek_req ||
+        (is->ic->pb && !(is->ic->pb->seekable & AVIO_SEEKABLE_NORMAL)))
+        return 0;
+    is->seek_pos = pos;
+    is->seek_rel = rel;
+    is->seek_flags &= ~AVSEEK_FLAG_BYTE;
+    if (seek_by_bytes)
+        is->seek_flags |= AVSEEK_FLAG_BYTE;
+    is->seek_end_requested = end_requested;
+    is->seek_req = 1;
+    SDL_CondSignal(is->continue_read_thread);
+    return 1;
+}
+
 static void stream_seek(VideoState *is, int64_t pos, int64_t rel, int seek_by_bytes)
 {
-    if (!is->seek_req) {
-        is->seek_pos = pos;
-        is->seek_rel = rel;
-        is->seek_flags &= ~AVSEEK_FLAG_BYTE;
-        if (seek_by_bytes)
-            is->seek_flags |= AVSEEK_FLAG_BYTE;
-        is->seek_req = 1;
-        SDL_CondSignal(is->continue_read_thread);
+    int end = !seek_by_bytes && is->ic && is->ic->duration > 0 &&
+              pos > mc_media_start(is) &&
+              (double)pos - mc_media_start(is) >= is->ic->duration - 2.0 * AV_TIME_BASE;
+    mc_stream_seek(is, pos, rel, seek_by_bytes, end);
+}
+
+static void mc_seek_committed(VideoState *is)
+{
+    const char *path = getenv("MC_SEEK_END_FILE");
+    if (path && *path) {
+        if (is->seek_end_requested) {
+            FILE *fp = fopen(path, "w");
+            if (fp) {
+                fputs("1\n", fp);
+                fclose(fp);
+            }
+        } else {
+            unlink(path);
+        }
     }
+    SDL_AtomicSet(&is->seek_checkpoint, 1);
 }
 
 /* pause or resume the video */
@@ -1818,9 +1872,14 @@ retry:
                     else
                         sp2 = NULL;
 
+                    /* Text cue expiry must use the same delayed clock as
+                     * the renderer. Bitmap subtitles retain FFplay timing. */
+                    double subtitle_now = sp->sub.format == 1 ?
+                                          mc_subtitle_clock(is) : is->vidclk.pts;
                     if (sp->serial != is->subtitleq.serial
-                            || (is->vidclk.pts > (sp->pts + ((float) sp->sub.end_display_time / 1000)))
-                            || (sp2 && is->vidclk.pts > (sp2->pts + ((float) sp2->sub.start_display_time / 1000))))
+                            || (subtitle_now >= sp->pts + sp->sub.end_display_time / 1000.0)
+                            || (sp2 && sp2->serial == is->subtitleq.serial &&
+                                subtitle_now >= sp2->pts + sp2->sub.start_display_time / 1000.0))
                     {
                         if (sp->uploaded && sp->sub.format == 0) {
                             int i;
@@ -3210,6 +3269,7 @@ static int read_thread(void *arg)
                 } else {
                    set_clock(&is->extclk, seek_target / (double)AV_TIME_BASE, 0);
                 }
+                mc_seek_committed(is);
             }
             is->seek_req = 0;
             is->queue_attachments_req = 1;
@@ -3243,7 +3303,7 @@ static int read_thread(void *arg)
             (!is->audio_st || (is->auddec.finished == is->audioq.serial && frame_queue_nb_remaining(&is->sampq) == 0)) &&
             (!is->video_st || (is->viddec.finished == is->videoq.serial && frame_queue_nb_remaining(&is->pictq) == 0))) {
             if (loop != 1 && (!loop || --loop)) {
-                stream_seek(is, start_time != AV_NOPTS_VALUE ? start_time : 0, 0, 0);
+                mc_stream_seek(is, mc_media_start(is) + (start_time != AV_NOPTS_VALUE ? start_time : 0), 0, 0, 0);
             } else if (autoexit) {
                 ret = AVERROR_EOF;
                 goto fail;
@@ -3512,10 +3572,17 @@ static void refresh_loop_wait_event(VideoState *is, SDL_Event *event) {
 
 static void seek_chapter(VideoState *is, int incr)
 {
-    int64_t pos = get_master_clock(is) * AV_TIME_BASE;
+    double clock = get_master_clock(is);
+    /* The clock is invalid while paused after a seek: use the last target. */
+    int64_t pos = isfinite(clock) ? (int64_t)(clock * AV_TIME_BASE) :
+                  FFMAX(is->seek_pos, mc_media_start(is));
+    /* A seek lands on the keyframe before its target. Count from the target,
+     * otherwise pressing Next again would select the same chapter. */
+    if (is->seek_pos > pos && is->seek_pos - pos < 15 * (int64_t)AV_TIME_BASE)
+        pos = is->seek_pos;
     int i;
 
-    if (!is->ic->nb_chapters)
+    if (!is->ic || !is->ic->nb_chapters)
         return;
 
     /* find the current chapter */

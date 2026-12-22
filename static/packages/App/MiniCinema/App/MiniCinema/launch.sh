@@ -1,5 +1,5 @@
 #!/bin/sh
-# MiniCinema 1.2.13 - RedOnion standalone video player (KidsPlay-derived).
+# MiniCinema 1.3.0 - RedOnion standalone video player (KidsPlay-derived).
 # Copyright 2026 MiniCinema contributors; KidsPlay engine by Veuks.
 set -u
 APP=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P) || exit 1
@@ -107,6 +107,41 @@ mc_setting() {
     [ -r "$SETTINGS_FILE" ] || return 0
     awk -F= -v wanted="$1" '{ sub(/\r$/, "") }
         $1 == wanted && index($0, "=") { value=substr($0, index($0, "=")+1) } END { print value }' "$SETTINGS_FILE"
+}
+# Snapshot per-video settings in one awk process. Fixed output keys and
+# prefixed values preserve empty strings, whitespace, and literal backslashes
+# without sourcing configuration or evaluating its contents.
+load_play_settings() {
+    play_resume= play_audio= play_subtitle= play_night= play_scaler=
+    play_performance= play_overlay= play_aspect= play_boost= play_sleep=
+    [ -r "$SETTINGS_FILE" ] || return 0
+    settings_snapshot=$(awk '
+        BEGIN {
+            n=split("remember_resume preferred_audio_language preferred_subtitle_language night_mode video_scaler performance_mode screen_overlay default_aspect_ratio cpu_boost sleep_timer_minutes", keys, " ")
+            for (i=1;i<=n;i++) wanted[keys[i]]=1
+        }
+        { sub(/\r$/, ""); p=index($0,"=")
+          if (p && (substr($0,1,p-1) in wanted))
+              values[substr($0,1,p-1)]=substr($0,p+1) }
+        END { for(i=1;i<=n;i++) print keys[i] "=" values[keys[i]] }
+    ' "$SETTINGS_FILE") || return 0
+    while IFS= read -r setting_line; do
+        value=${setting_line#*=}
+        case "${setting_line%%=*}" in
+            remember_resume) play_resume=$value ;;
+            preferred_audio_language) play_audio=$value ;;
+            preferred_subtitle_language) play_subtitle=$value ;;
+            night_mode) play_night=$value ;;
+            video_scaler) play_scaler=$value ;;
+            performance_mode) play_performance=$value ;;
+            screen_overlay) play_overlay=$value ;;
+            default_aspect_ratio) play_aspect=$value ;;
+            cpu_boost) play_boost=$value ;;
+            sleep_timer_minutes) play_sleep=$value ;;
+        esac
+    done <<EOF
+$settings_snapshot
+EOF
 }
 # CPU policy ownership is per playback chain. The marker is RAM-only and is
 # written before changing the policy, so a later launch can recover a kill.
@@ -306,7 +341,7 @@ start_cpu_boost() {
     [ "$CPU_BOOST_ATTEMPTED" -eq 0 ] || return 0
     CPU_BOOST_ATTEMPTED=1
     [ -z "$CPU_KIND" ] && [ ! -e "$CPU_STATE" ] && [ ! -L "$CPU_STATE" ] || return 0
-    boost_requested=$(mc_setting cpu_boost)
+    boost_requested=$play_boost
     case "$boost_requested" in
         1400|1600|1800) ;;
         *) start_stock_performance; return 0 ;;
@@ -396,7 +431,7 @@ start_sleep_session() {
     rm -f "$SLEEP_FIRED_FILE"
     SLEEP_DEADLINE=0
     SLEEP_END_VIDEO=0
-    setting=$(mc_setting sleep_timer_minutes)
+    setting=$play_sleep
     case "$setting" in
         15|30|60|90)
             # Kernel uptime is independent of wall-clock synchronization.
@@ -600,48 +635,54 @@ plan_playback() {
 # watched after clearing its resume position at normal end-of-file.
 # A separate BAD index prevents broken or unsupported videos from showing as
 # successfully completed, even if FFplay exits with status 0 before decoding.
-set_bad() {
-    target=$1
-    failed=$2
-    temporary="$APP/resume/.bad.$$"
-    if [ -f "$BAD_INDEX" ]; then
-        awk -v target="$target" '$0 != target' "$BAD_INDEX" > "$temporary" || : > "$temporary"
-    else
-        : > "$temporary"
-    fi
-    if [ "$failed" -eq 1 ]; then printf '%s\n' "$target" >> "$temporary"; fi
-    mv -f "$temporary" "$BAD_INDEX" || log 'WARN: bad index update failed'
-}
-
-set_completed() {
-    target=$1
-    finished=$2
-    temporary="$APP/resume/.completed.$$"
-    if [ -f "$COMPLETED_INDEX" ]; then
-        MC_COMPLETED_TARGET="$target" awk '$0 != ENVIRON["MC_COMPLETED_TARGET"]' "$COMPLETED_INDEX" > "$temporary" || : > "$temporary"
-    else
-        : > "$temporary"
-    fi
-    if [ "$finished" -eq 1 ]; then printf '%s\n' "$target" >> "$temporary"; fi
-    mv -f "$temporary" "$COMPLETED_INDEX" || log 'WARN: completed index update failed'
-}
-
-# Remove exact records, preserving the original index on an I/O failure.
-# ENVIRON avoids awk -v interpreting backslashes in filenames.
-delete_index_entry() (
+# Every filter, append and rename must succeed before publishing an index.
+# A subshell also keeps helper variables from clobbering play_video's state.
+rewrite_history() (
     index=$1
     target=$2
     kind=$3
-    [ -e "$index" ] || exit 0
-    temp="$index.delete.$$"
-    if MC_PATH_TARGET="$target" awk -F "$(printf '\t')" -v kind="$kind" '
-        (kind == "progress" ? $1 : $0) != ENVIRON["MC_PATH_TARGET"]
-    ' "$index" > "$temp" && mv -f "$temp" "$index"; then
-        exit 0
+    add=$4
+    temp="$index.tmp.$$"
+    ok="$temp.ok"
+    trap 'rm -f "$temp" "$ok"' 0
+    trap 'exit 1' 1 2 3 15
+    rm -f "$ok" || exit 1
+    if [ -e "$index" ]; then
+        # Older awk implementations may silently ignore failed buffered
+        # stdout writes. Use cat as a checked writer and a separate success
+        # marker for awk, rather than relying on non-portable pipefail.
+        ( MC_PATH_TARGET="$target" awk -F "$(printf '\t')" -v kind="$kind" '
+            (kind == "progress" ? $1 : $0) != ENVIRON["MC_PATH_TARGET"]
+        ' "$index" && : > "$ok" ) | cat > "$temp" || exit 1
+        [ -f "$ok" ] || exit 1
+    else
+        [ "$add" -eq 1 ] || exit 0
+        : > "$temp" || exit 1
     fi
-    rm -f "$temp"
-    exit 1
+    if [ "$add" -eq 1 ]; then
+        if [ "$kind" = progress ]; then
+            printf '%s\t%s\t%s\n' "$target" "$5" "$6" >> "$temp" || exit 1
+        else
+            printf '%s\n' "$target" >> "$temp" || exit 1
+        fi
+    fi
+    mv -f "$temp" "$index"
 )
+
+set_bad() {
+    rewrite_history "$BAD_INDEX" "$1" full "$2" ||
+        { log 'WARN: bad index update failed'; return 1; }
+}
+
+set_completed() {
+    rewrite_history "$COMPLETED_INDEX" "$1" full "$2" ||
+        { log 'WARN: completed index update failed'; return 1; }
+}
+
+# Exact path matching, including backslashes and literal BusyBox tab fields.
+delete_index_entry() {
+    rewrite_history "$1" "$2" "$3" 0
+}
 
 # Preview names are shared by equal stems across extensions (and FAT case).
 # Examine the entire directory, not just the browser's first 512 entries.
@@ -821,8 +862,9 @@ play_video() {
         log "ERROR: could not generate resume key: $video"
         return 1
     }
+    load_play_settings
     RESUME_ENABLED=1
-    if ! remember_resume_enabled; then RESUME_ENABLED=0; fi
+    if [ "$play_resume" = 0 ]; then RESUME_ENABLED=0; fi
     start=0
     if [ "$RESUME_ENABLED" -eq 1 ] && [ -r "$posfile" ]; then
         IFS= read -r start < "$posfile" || true
@@ -876,11 +918,11 @@ play_video() {
         log 'WARN: libpadsp missing; DSP audio bridge unavailable.'
     fi
     unset PADSP_NO_DSP
-    pref_audio=$(mc_setting preferred_audio_language)
-    pref_subtitle=$(mc_setting preferred_subtitle_language)
+    pref_audio=$play_audio
+    pref_subtitle=$play_subtitle
     case "$pref_audio" in eng|swe|deu|fra|spa|jpn|ita|nld|nor|dan|fin|zho|por|ara|tur|pol) ;; *) pref_audio=auto ;; esac
     case "$pref_subtitle" in eng|swe|deu|fra|spa|jpn|ita|nld|nor|dan|fin|zho|por|ara|tur|pol) ;; *) pref_subtitle=auto ;; esac
-    night_mode=$(mc_setting night_mode)
+    night_mode=$play_night
     [ "$night_mode" = 1 ] || night_mode=0
     # Preferred external subtitle, then untagged file, then any other named
     # language. Never interpolate an untrusted settings value into a glob.
@@ -918,21 +960,13 @@ play_video() {
     # A global scaler choice also applies to the explicit aspect-ratio scale
     # filters; -sws_flags by itself does not necessarily control those.
     scaler=bilinear
-    if [ -r "$SETTINGS_FILE" ]; then
-        setting=$(awk -F= '{ sub(/\r$/, "") } $1 == "video_scaler" { value=$2 }
-            END { print value }' "$SETTINGS_FILE")
-        case "$setting" in bicubic|bilinear|fast_bilinear) scaler=$setting ;; esac
-    fi
+    case "$play_scaler" in bicubic|bilinear|fast_bilinear) scaler=$play_scaler ;; esac
     # Per-video decoder optimizations use the browser's global preference.
     # Missing or invalid settings use Balanced's selective optimizations.
     perf_mode=balanced
-    if [ -r "$SETTINGS_FILE" ]; then
-        setting=$(awk -F= '{ sub(/\r$/, "") } $1 == "performance_mode" { value=$2 }
-            END { print value }' "$SETTINGS_FILE")
-        case "$setting" in quality|balanced|speed) perf_mode=$setting ;; esac
-    fi
+    case "$play_performance" in quality|balanced|speed) perf_mode=$play_performance ;; esac
     log "PERFORMANCE: $perf_mode"
-    overlay_name=$(mc_setting screen_overlay)
+    overlay_name=$play_overlay
     screen_overlay=
     case "$overlay_name" in
         ''|.*|*/*|*\\*) ;;
@@ -942,19 +976,17 @@ play_video() {
             fi ;;
     esac
     log "OVERLAY: ${screen_overlay:-off}"
-    if [ -r "$APP/help/controls.png" ]; then
-        log "HELP: controls.png ok"
+    help_name=controls.png
+    [ ! -e "$SYS/config/.swapab" ] || help_name=controls-swapped.png
+    if [ -r "$APP/help/$help_name" ]; then
+        log "HELP: $help_name ok"
     else
-        log "HELP: controls.png missing"
+        log "HELP: $help_name missing"
     fi
     # The browser alone changes this persistent preference. START in the player
     # only changes the aspect mode for the current playback session.
     default_aspect=0
-    if [ -r "$SETTINGS_FILE" ]; then
-        setting=$(awk -F= '{ sub(/\r$/, "") } $1 == "default_aspect_ratio" { value=$2 }
-            END { print value }' "$SETTINGS_FILE")
-        case "$setting" in 0|1|2|3) default_aspect=$setting ;; esac
-    fi
+    case "$play_aspect" in 0|1|2|3) default_aspect=$play_aspect ;; esac
     start_sleep_session
     # All graphs output 640x480. Original uses a centered native-pixel crop.
     set -- -hide_banner -loglevel warning -nostats -framedrop -autoexit \
@@ -1042,8 +1074,9 @@ play_video() {
     elif [ "$status" -eq 0 ]; then
         # Normal end-of-file, not user return: next playback starts at 0.
         if [ "$RESUME_ENABLED" -eq 1 ]; then
-            rm -f "$posfile"
-            set_completed "$video" 1
+            if set_completed "$video" 1; then
+                rm -f "$posfile" || log 'WARN: completed checkpoint removal failed'
+            fi
         fi
         PLAY_KIND=back
         # Only the player's confirmed EOF decision can advance. This keeps the
@@ -1090,29 +1123,26 @@ play_video() {
         IFS= read -r saved < "$posfile" || true
         case "$saved" in ''|*[!0-9]*) saved=0 ;; esac
     fi
-    temp_index="$APP/resume/.index.$$"
-    if [ -f "$PROGRESS_INDEX" ]; then
-        awk -F "$(printf '\t')" -v target="$video" '$1 != target' "$PROGRESS_INDEX" > "$temp_index" || : > "$temp_index"
-    else
-        : > "$temp_index"
-    fi
     if [ "$saved" -gt 0 ]; then
-        # A new partially watched session supersedes an old END marker.
-        # Wait for a decoded frame and a real checkpoint, so opening a
-        # completed video and immediately failing doesn't erase its history.
-        if [ -f "$FRAME_OK_FILE" ] && [ -r "$COMPLETED_INDEX" ] &&
-            MC_COMPLETED_TARGET="$video" awk '$0 == ENVIRON["MC_COMPLETED_TARGET"] { found=1; exit }
-                END { exit !found }' "$COMPLETED_INDEX"; then
-            set_completed "$video" 0
-        fi
         media_duration=0
         if [ -r "$DURRUNTIME" ]; then
             IFS= read -r media_duration < "$DURRUNTIME" || true
             case "$media_duration" in ''|*[!0-9]*) media_duration=0 ;; esac
         fi
-        printf '%s\t%s\t%s\n' "$video" "$saved" "$media_duration" >> "$temp_index"
+        if rewrite_history "$PROGRESS_INDEX" "$video" progress 1 "$saved" "$media_duration"; then
+            # Only supersede END after publishing a real progress record.
+            if [ -f "$FRAME_OK_FILE" ] && [ -r "$COMPLETED_INDEX" ] &&
+                MC_COMPLETED_TARGET="$video" awk '$0 == ENVIRON["MC_COMPLETED_TARGET"] { found=1; exit }
+                    END { exit !found }' "$COMPLETED_INDEX"; then
+                set_completed "$video" 0
+            fi
+        else
+            log 'WARN: resume index update failed'
+        fi
+    else
+        rewrite_history "$PROGRESS_INDEX" "$video" progress 0 ||
+            log 'WARN: resume index update failed'
     fi
-    mv -f "$temp_index" "$PROGRESS_INDEX" || log 'WARN: resume index update failed'
     fi
     if [ "$PLAY_KIND" = error ]; then
         printf '%s\n' 'Video playback failed' > "$ERROR_FILE"

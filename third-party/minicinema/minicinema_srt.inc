@@ -15,7 +15,11 @@ typedef struct McSrtCue {
 static McSrtCue *mc_cues;
 static unsigned mc_cue_count, mc_cue_capacity;
 static int mc_srt_announced;
-static int mc_srt_delay_ms = 0;
+/* Sorted, non-overlapping files use binary search. For unusual cue order
+ * or overlaps, cache intervals with the same original-file precedence. */
+static int mc_srt_ordered = 1;
+static int mc_srt_cached = -1;
+static double mc_srt_cache_from = INFINITY, mc_srt_cache_until = -INFINITY;
 static int mc_srt_enabled = 1;
 static int mc_srt_source_embedded = 0; /* Reset for every new player process. */
 /* Allocate only as many subtitles as the file needs: large 5000-cue arrays
@@ -31,6 +35,8 @@ static int mc_srt_append(const McSrtCue *cue) {
         mc_cues = grown;
         mc_cue_capacity = next;
     }
+    if (mc_cue_count && cue->start_ms < mc_cues[mc_cue_count-1].end_ms)
+        mc_srt_ordered = 0;
     mc_cues[mc_cue_count++] = *cue;
     return 0;
 }
@@ -164,6 +170,9 @@ static void mc_srt_load(const char *path) {
     int active=0, pending_number=0;
     char pending_line[MC_SRT_LINE_CAP];
     mc_cue_count=0;
+    mc_srt_ordered=1;
+    mc_srt_cache_from=INFINITY;
+    mc_srt_cache_until=-INFINITY;
     mc_srt_announced = 0;
     mc_srt_enabled = 1;
     mc_srt_source_embedded = 0;
@@ -226,19 +235,47 @@ static void mc_srt_load(const char *path) {
             mc_cue_count, path,
             mc_cue_count >= MC_SRT_MAX_CUES ? " (cue limit reached)" : "");
 }
-static int mc_srt_active(VideoState *is){
-    double clock=get_master_clock(is);
-    long ms;
-    if(!mc_srt_enabled || !mc_cue_count || mc_srt_source_embedded)return -1;
-    if(isnan(clock))clock=(double)kp.position;
-    else if(get_master_sync_type(is)==AV_SYNC_AUDIO_MASTER)
-        clock -= mc_audio_delay_ms/1000.0;
-    if(clock<0)return -1;
-    ms=(long)(clock*1000) - mc_srt_delay_ms;
-    for(unsigned i=0;i<mc_cue_count;i++){
-        if(ms>=mc_cues[i].start_ms && ms<mc_cues[i].end_ms)return (int)i;
+static int mc_srt_lookup(double ms)
+{
+    unsigned lo=0, hi=mc_cue_count;
+    if(ms>=mc_srt_cache_from && ms<mc_srt_cache_until)return mc_srt_cached;
+    mc_srt_cached=-1;
+    mc_srt_cache_from=-INFINITY;
+    mc_srt_cache_until=INFINITY;
+    if(mc_srt_ordered){
+        /* Find the last cue whose start is not after this position. */
+        while(lo<hi){
+            unsigned mid=lo+(hi-lo)/2;
+            if(mc_cues[mid].start_ms<=ms)lo=mid+1;else hi=mid;
+        }
+        if(lo && ms<mc_cues[lo-1].end_ms){
+            mc_srt_cached=(int)lo-1;
+            mc_srt_cache_from=mc_cues[lo-1].start_ms;
+            mc_srt_cache_until=mc_cues[lo-1].end_ms;
+        }else{
+            if(lo)mc_srt_cache_from=mc_cues[lo-1].end_ms;
+            if(lo<mc_cue_count)mc_srt_cache_until=mc_cues[lo].start_ms;
+        }
+    }else{
+        /* Preserve the first matching cue even for unsorted/overlapping SRT.
+         * All boundaries delimit a stable result, including empty gaps. */
+        for(unsigned i=0;i<mc_cue_count;i++){
+            double start=mc_cues[i].start_ms,end=mc_cues[i].end_ms;
+            if(mc_srt_cached<0 && ms>=start && ms<end)mc_srt_cached=(int)i;
+            if(start<=ms)mc_srt_cache_from=FFMAX(mc_srt_cache_from,start);
+            else mc_srt_cache_until=FFMIN(mc_srt_cache_until,start);
+            if(end<=ms)mc_srt_cache_from=FFMAX(mc_srt_cache_from,end);
+            else mc_srt_cache_until=FFMIN(mc_srt_cache_until,end);
+        }
     }
-    return -1;
+    return mc_srt_cached;
+}
+static int mc_srt_active(VideoState *is){
+    if(!mc_srt_enabled || !mc_cue_count || mc_srt_source_embedded ||
+       is->seek_req)return -1;
+    double clock=mc_subtitle_clock(is)-mc_media_start(is)/(double)AV_TIME_BASE;
+    if(!isfinite(clock))return -1;
+    return mc_srt_lookup(clock*1000.0);
 }
 static void mc_dim_rect(SDL_Surface *s,int x,int y,int w,int h,int keep){
     /* ARGB8888 texture surface; keep% of original video under this panel. */
@@ -318,11 +355,8 @@ static int mc_embedded_active(VideoState *is)
         frame_queue_nb_remaining(&is->subpq) <= 0) return 0;
     Frame *sp = frame_queue_peek(&is->subpq);
     if (sp->serial != is->subtitleq.serial || sp->sub.format != 1) return 0;
-    double now = get_master_clock(is);
-    if (isnan(now)) return 0;
-    if (get_master_sync_type(is) == AV_SYNC_AUDIO_MASTER)
-        now -= mc_audio_delay_ms / 1000.0;
-    now -= mc_srt_delay_ms / 1000.0;
+    double now = mc_subtitle_clock(is);
+    if (!isfinite(now) || is->seek_req) return 0;
     return now >= sp->pts + sp->sub.start_display_time / 1000.0 &&
            now < sp->pts + sp->sub.end_display_time / 1000.0;
 }

@@ -172,7 +172,6 @@ typedef struct KidsPlayUi {
     char notice[32];
     char position_file[512];
     char checkpoint_file[512];
-    char seek_end_file[512];
     char screenshot_file[512];
     char preview_file[1024];
     char settings_file[512];
@@ -757,7 +756,6 @@ static void kp_init(VideoState *is)
                         access(kp.preview_file, F_OK) == 0;
     kp_copy_env(kp.position_file, sizeof(kp.position_file), "VC_POSITION_FILE");
     kp_copy_env(kp.checkpoint_file, sizeof(kp.checkpoint_file), "VC_CHECKPOINT_FILE");
-    kp_copy_env(kp.seek_end_file, sizeof(kp.seek_end_file), "MC_SEEK_END_FILE");
     kp_copy_env(kp.screenshot_file, sizeof(kp.screenshot_file), "VC_SCREENSHOT_FILE");
     kp_copy_env(kp.artwork_file, sizeof(kp.artwork_file), "VC_ARTWORK_FILE");
     kp_copy_env(kp.media_title, sizeof(kp.media_title), "VC_MEDIA_TITLE");
@@ -862,15 +860,31 @@ static void kp_init(VideoState *is)
     kp.initialized = 1;
 }
 
+/* After a successful seek the master clock stays invalid until new audio is
+ * played, and for as long as playback is paused. Until then the requested
+ * position is the only correct one: use it for repeated seeks, OSD and resume. */
+static double kp_elapsed_or_target(VideoState *is)
+{
+    double clock = mc_elapsed_clock(is);
+    if (!isfinite(clock) && is &&
+        (is->seek_req || SDL_AtomicGet(&is->seek_checkpoint)))
+        clock = (is->seek_pos - mc_media_start(is)) / (double)AV_TIME_BASE;
+    return clock;
+}
+
 static void kp_save_position(VideoState *is, int checkpoint)
 {
-    double clock = is ? get_master_clock(is) : NAN;
-    if (!isnan(clock) && clock >= 0 &&
-        (kp.clock_ready || kp.audio_only))
-        kp.position = (long)clock;
-    if (kp.remember_resume) {
+    double clock = kp_elapsed_or_target(is);
+    if (!is || is->seek_req || !isfinite(clock) || clock < -0.5 ||
+        !(kp.clock_ready || kp.audio_only))
+        return;
+    if (kp.duration > 0)
+        clock = FFMIN(clock, kp.duration);
+    kp.position = (long)FFMAX(clock, 0);
+    if (kp.remember_resume && is->ic &&
+        (!is->ic->pb || (is->ic->pb->seekable & AVIO_SEEKABLE_NORMAL))) {
         kp_write_number(kp.position_file, kp.position);
-        if (checkpoint)
+        if (SDL_AtomicSet(&is->seek_checkpoint, 0) || checkpoint)
             kp_write_checkpoint(kp.position);
     }
 }
@@ -1297,9 +1311,10 @@ static void kp_tick_after_power(VideoState *is)
         mc_leave(is, 0);
     kp_update_status(is, 0);
     if (!kp.clock_ready && kp.clock_ready_after &&
-        SDL_TICKS_PASSED(now, kp.clock_ready_after) && kp.duration > 0) {
-        double clock = get_master_clock(is);
-        if (!isnan(clock) && clock >= 0 && clock <= (double)kp.duration + 5) {
+        SDL_TICKS_PASSED(now, kp.clock_ready_after)) {
+        double clock = mc_elapsed_clock(is);
+        if (isfinite(clock) && clock >= -0.5 &&
+            (kp.duration <= 0 || clock <= (double)kp.duration + 5)) {
             kp.clock_ready = 1;
             /* Clock readiness is independent of the startup OSD setting.
              * Off must never schedule a delayed automatic OSD. */
@@ -1578,19 +1593,20 @@ static void kp_draw_progress(SDL_Surface *surface)
     SDL_Color soft={214, 224, 234, 255};
     char elapsed[32],remaining[32];
     SDL_Rect track,fill;
-    long duration=FFMAX(kp.duration,1);
-    long position=av_clip64(kp.position,0,duration);
+    long duration=kp.duration;
+    long position=duration>0?av_clip64(kp.position,0,duration):FFMAX(kp.position,0);
     kp_format_time(position,0,elapsed,sizeof(elapsed));
-    kp_format_time(duration-position,1,remaining,sizeof(remaining));
+    if(duration>0)kp_format_time(duration-position,1,remaining,sizeof(remaining));
+    else snprintf(remaining,sizeof(remaining),"--:--");
     /* A restrained translucent overlay, not the bright Kids Mode HUD. */
     mc_dim_rect(surface,0,378,KP_W,KP_H-378,30);
     track.x=24;track.y=432;track.w=KP_W-48;track.h=3;
     SDL_FillRect(surface,&track,SDL_MapRGB(surface->format,73,83,97));
     fill=track;
-    fill.w=(int)((int64_t)track.w*position/duration);
+    fill.w=duration>0?(int)((int64_t)track.w*position/duration):0;
     if(fill.w>0)SDL_FillRect(surface,&fill,SDL_MapRGB(surface->format,235,95,99));
-    /* A small marker remains legible at both the start and end of the track. */
-    {
+    /* Unknown duration has no percentage or position marker. */
+    if(duration>0){
         int cx=track.x+FFMIN(track.w-1,fill.w);
         Uint32 edge=SDL_MapRGB(surface->format,20,24,32);
         Uint32 dot=SDL_MapRGB(surface->format,248,146,150);
@@ -2162,8 +2178,8 @@ static int kp_compose_video(VideoState *is, SDL_Texture *texture)
         kp.so_baked=0;
         kp.so_reupload=0;
         if(kp.auto_preview_pending && !is->paused){
-            double pos=get_master_clock(is);
-            capture_due=!isnan(pos) && pos>=kp.auto_preview_seconds;
+            double pos=mc_elapsed_clock(is);
+            capture_due=isfinite(pos) && pos>=kp.auto_preview_seconds;
         }
         if(!visible && !capture_due && !kp.x_preview_pending && !so){
             kp.clean_ready=0;return 1;
@@ -2319,24 +2335,20 @@ static void kp_set_notice(int forward, long step)
 
 static void kp_seek(VideoState *is, long delta, long label)
 {
-    double pos = get_master_clock(is);
-    if (isnan(pos))
-        pos = (double)is->seek_pos / AV_TIME_BASE;
+    double pos = kp_elapsed_or_target(is);
+    int end = 0;
+    if (!isfinite(pos)) pos = kp.position;
     pos = FFMAX(pos + delta, 0);
-    if (kp.duration > 0 && pos >= kp.duration - 2) {
-        /* Leave a few seconds of decodable video. A seek to the end must
-         * not mark a video DONE or trigger automatic episode advancement. */
+    if (delta > 0 && kp.duration > 0 && pos >= kp.duration - 2) {
+        /* Leave a few seconds of decodable video, without marking watched. */
         pos = FFMAX(kp.duration - 4, 0);
-        if(kp.seek_end_file[0])kp_touch(kp.seek_end_file,1);
-    } else if(kp.seek_end_file[0]) {
-        kp_touch(kp.seek_end_file,0);
+        end = 1;
     }
-    stream_seek(is, (int64_t)(pos * AV_TIME_BASE), delta * AV_TIME_BASE, 0);
-    kp.position = pos;
-    if (kp.remember_resume) {
-        kp_write_number(kp.position_file, kp.position);
-        kp_write_checkpoint(kp.position);
-    }
+    if (!mc_stream_seek(is, mc_media_start(is) + (int64_t)(pos * AV_TIME_BASE),
+                        (int64_t)delta * AV_TIME_BASE, 0, end))
+        return;
+    /* Do not persist a requested position until the seek actually succeeds
+     * and a valid post-seek master clock is available. */
     kp_set_notice(delta >= 0, label);
 }
 
@@ -2757,11 +2769,9 @@ static void mc_modify_option(VideoState *is, int index, int direction)
         }
         kp.confirm_action = 0;
         kp.confirm_from_x = 0;
-        stream_seek(is, 0, 0, 0);
-        kp.position = 0;
-        if (kp.remember_resume) {
-            kp_write_checkpoint(0);
-            kp_write_number(kp.position_file, 0);
+        if (!mc_stream_seek(is, mc_media_start(is), 0, 0, 0)) {
+            kp_notice(is, "Seek unavailable");
+            break;
         }
         if (is->paused) toggle_pause(is);
         kp.menu_open = 0;
@@ -3153,7 +3163,8 @@ static void kp_draw_options(SDL_Surface *surface, VideoState *is)
             unsigned n = first + row;
             AVChapter *ch = is->ic->chapters[n];
             AVDictionaryEntry *t = av_dict_get(ch->metadata, "title", NULL, 0);
-            int seconds = (int)(ch->start * av_q2d(ch->time_base));
+            int seconds = (int)FFMAX(ch->start * av_q2d(ch->time_base) -
+                                     mc_media_start(is) / (double)AV_TIME_BASE, 0);
             char label[96];
             SDL_Surface *line_surface;
             int y = top + 62 + (int)row * 43;
