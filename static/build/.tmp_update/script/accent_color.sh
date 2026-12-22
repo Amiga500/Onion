@@ -523,6 +523,9 @@ place() { # rel_src rel_dst
     dst=$OVERRIDES/$rel
     theme_file=$theme_path/$rel
     [ -e "$dst" ] && return 0 # the user's own override stays
+    # Listed first, as in copy_part: a picture cut by a power loss, listed
+    # nowhere, was taken for the user's own at the next run.
+    echo "$rel" >> "$LIST"
     mkdir -p "${dst%/*}"
     want=$(png_size "$theme_file" 2> /dev/null)
     have=$(png_size "$src")
@@ -534,9 +537,9 @@ place() { # rel_src rel_dst
             return 0
         }
     else
-        copy_whole "$src" "$dst" || return 0
+        copy_whole "$src" "$dst"
     fi
-    echo "$rel" >> "$LIST"
+    return 0
 }
 
 # A picture already copied (the fast way) whose theme image was resized

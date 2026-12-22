@@ -10034,6 +10034,18 @@ for parts in "" "2 2 0 0 0 0"; do
     check "its selection too" cmp -s "$TMP/ov/skin/bg-list-s.png" "$RES/teal/skin/bg-list-s.png"
 done
 rm -f "$TMP/sys/config/display/lookParts"
+# The power lost while a picture is copied (the colour's, one by one, when the
+# user has a picture of their own)
+rm -rf "$TMP/ov"; mkdir -p "$TMP/ov/skin" "$TMP/cutbin"
+echo mine > "$TMP/ov/skin/Empty.png"
+printf '#!/bin/sh\nfor a; do case "$a" in */bg-list-s.png) for last; do :; done; printf cut > "$last"; kill -9 $PPID; exit ;; esac; done\nexec %s "$@"\n' "$ac_real_cp" > "$TMP/cutbin/cp"
+chmod +x "$TMP/cutbin/cp"
+echo 1 > "$TMP/sys/config/display/accentColor"
+(PATH="$TMP/cutbin:$PATH" ac) > /dev/null 2>&1
+check "power lost in a copy: it was cut" test "$(cat "$TMP/ov/skin/bg-list-s.png" 2> /dev/null)" = cut
+ac
+check "and whole at the next start" cmp -s "$TMP/ov/skin/bg-list-s.png" "$RES/blue/skin/bg-list-s.png"
+check "the user's own picture kept" test "$(cat "$TMP/ov/skin/Empty.png")" = mine
 check "the pictures flushed before the mark that says they are there" sh -c "grep -B1 '^rm -f \"\\\$LIST.busy\"' '$AC' | grep -q '^sync'"
 unset -f ac_cut
 unset ac_real_cp
