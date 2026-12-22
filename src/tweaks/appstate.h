@@ -126,6 +126,7 @@ static List _menu_search;
 // Look and feel > Custom color... (4.6.2)
 static List _menu_accent_palette;
 static List _menu_accent_custom; // its Fine tune page (X)
+static List _menu_look_editor;
 
 void menu_free_all(void)
 {
@@ -138,6 +139,7 @@ void menu_free_all(void)
     list_free(&_menu_search);
     list_free(&_menu_accent_palette);
     list_free(&_menu_accent_custom);
+    list_free(&_menu_look_editor);
     list_free(&_menu_main);
     list_free(&_menu_system);
     list_free(&_menu_date_time);

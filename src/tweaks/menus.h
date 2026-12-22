@@ -188,8 +188,12 @@ void look_previewForget(void); // look_preview.h, after this file
 static AccentPalette accent_palette;
 static uint32_t accent_paletteBack;
 
+// Saved, for the page it was opened from (look_editor.h)
+static bool accent_customChosen = false;
+
 static void accentCustom_chosen(void)
 {
+    accent_customChosen = true;
     accent_paletteBack = accent_customColour()->rgb;
     char buf[8];
     snprintf(buf, sizeof(buf), "%06X", (unsigned int)accent_customColour()->rgb);
@@ -307,6 +311,22 @@ static ListItem *item_accentCustom(List *l)
                                     "Make your own accent color: pick it\n"
                                     "from a palette, or set its hue,\n"
                                     "saturation and brightness.");
+}
+
+void menu_lookEditor(void *_); // look_editor.h, after this file
+
+static ListItem *item_lookEditor(List *l)
+{
+    return list_addItemWithInfoNote(l,
+                                    (ListItem){
+                                        .label = "Look editor...",
+                                        .disabled = !accent_themeIsSilky(),
+                                        .action = menu_lookEditor},
+                                    "The home screen and the game list over\n"
+                                    "the whole screen while you change them:\n"
+                                    "style, color, background, home cards,\n"
+                                    "bars, selected row and icon labels.\n"
+                                    "Silky RedOnion only.");
 }
 
 static ListItem *item_osdStyle(List *l)
@@ -1007,12 +1027,13 @@ void menu_blueLight(void *_)
 void menu_lookAndFeel(void *_)
 {
     if (!_menu_user_interface._created) {
-        _menu_user_interface = list_createWithTitle(10, LIST_SMALL, "Look and feel");
+        _menu_user_interface = list_createWithTitle(11, LIST_SMALL, "Look and feel");
         // The accent colour first: the look's most visible choice (4.5.1,
         // Amiga500).
         item_accentColor(&_menu_user_interface);
         item_accentCustom(&_menu_user_interface);
         item_themeStyle(&_menu_user_interface);
+        item_lookEditor(&_menu_user_interface);
         list_addItemWithInfoNote(&_menu_user_interface,
                                  (ListItem){
                                      .label = "Theme tweaks...",

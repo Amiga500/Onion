@@ -171,6 +171,7 @@ static const SearchRow search_rows[] = {
     {"Accent color", "Look and feel", {SEARCH_PAGE_LOOK}, SEARCH_NEEDS_NOTHING},
     {"Custom color...", "Look and feel", {SEARCH_PAGE_LOOK}, SEARCH_NEEDS_NOTHING},
     {"Theme style", "Look and feel", {SEARCH_PAGE_LOOK}, SEARCH_NEEDS_NOTHING},
+    {"Look editor...", "Look and feel", {SEARCH_PAGE_LOOK}, SEARCH_NEEDS_NOTHING},
     {"Theme tweaks...", "Look and feel", {SEARCH_PAGE_LOOK}, SEARCH_NEEDS_NOTHING},
     {"Icons...", "Look and feel", {SEARCH_PAGE_LOOK}, SEARCH_NEEDS_NOTHING},
     {"Loading/saving screen", "Look and feel", {SEARCH_PAGE_LOOK}, SEARCH_NEEDS_NOTHING},

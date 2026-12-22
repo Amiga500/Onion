@@ -29,6 +29,7 @@
 #include "./accent_palette_render.h"
 #include "./accent_finetune_render.h"
 #include "./look_preview.h"
+#include "./look_editor.h"
 
 // The key of an order page's pick-up (main_menu.h), in mc_orderKeys' order
 static int order_key(KeyState *ks, SDLKey changed)
@@ -310,7 +311,7 @@ int main(int argc, char *argv[])
 
     int battery_percentage = battery_getPercentage();
     int footer_info_shown = -1; // the SELECT hint as last drawn (-1: never)
-    int footer_root_shown = -1; // the X hint as last drawn: 0 none, 1 ALL, 2 SIMPLE, 3 FINE TUNE, 4 BALANCE
+    int footer_root_shown = -1; // the X hint as last drawn: 0 none, 1 ALL, 2 SIMPLE, 3 FINE TUNE, 4 BALANCE, 5 FULL SCREEN
     bool footer_preview_shown = false; // the preview-bg under the footer, as last drawn
 
     if (search_answer != NULL)
@@ -360,6 +361,13 @@ int main(int argc, char *argv[])
             }
             // The Custom accent's palette and Fine tune
             else if ((accentPalette_shown() || accentFineTune_shown()) && accentCustom_key(keystate, changed_key, &key_changed)) {
+            }
+            else if (lookEditor_shown() && lookEditor_key(keystate, changed_key, &key_changed)) {
+            }
+            // X on Look: its editor, over the whole screen
+            else if (isMenu(&_menu_simple_look) && keystate[SW_BTN_X] == PRESSED && changed_key == SW_BTN_X && accent_themeIsSilky()) {
+                menu_lookEditor(NULL);
+                key_changed = true;
             }
             else if (keystate[SW_BTN_UP] >= PRESSED) {
                 key_changed = list_keyUp(menu_stack[menu_level], keystate[SW_BTN_UP] == REPEATING);
@@ -446,6 +454,7 @@ int main(int argc, char *argv[])
         // Before all_changed is read below: applied after it, the redraw
         // it asks for was dropped (robcodedev, 4.5.1 beta 6).
         accent_applyPending(false);
+        lookEditor_followCustom();
 
         if (root_switch_pending)
             menu_switchRoot();
@@ -564,6 +573,14 @@ int main(int argc, char *argv[])
                 fps_row = fps_full = 0;
             }
 
+            const bool editor = lookEditor_shown();
+            if (editor && (header_changed || list_changed || footer_changed || battery_changed)) {
+                lookEditor_render(screen, battery_percentage);
+                SDL_BlitSurface(screen, NULL, video, NULL);
+                SDL_Flip(video);
+                header_changed = list_changed = footer_changed = battery_changed = false;
+            }
+
             if (header_changed || battery_changed) {
                 /* Test branch (unified look): the path to this page. */
                 const char *path[5];
@@ -605,18 +622,18 @@ int main(int argc, char *argv[])
                                    !config_flag_get(".tweaksInfoHintOff")
                                ? 1
                                : 0;
-            if (info_now != footer_info_shown)
+            if (info_now != footer_info_shown && !editor)
                 footer_changed = true;
             // A list with a preview-bg taller than the list: the footer
             // draws the rest of it beneath its bar (render/footer.h), so it
             // is drawn again when that comes or goes.
-            if (footer_preview_bg != footer_preview_shown)
+            if (footer_preview_bg != footer_preview_shown && !editor)
                 footer_changed = true;
 
             // The first page: X to the other one (simple_mode.h)
             // or the Custom accent's own keys
-            int root_now = accentPalette_shown() ? 3 : accentFineTune_shown() ? 4 : menu_level != 0 ? 0 : tweaks_onTiles() ? 1 : 2;
-            if (root_now != footer_root_shown)
+            int root_now = accentPalette_shown() ? 3 : accentFineTune_shown() ? 4 : isMenu(&_menu_simple_look) && accent_themeIsSilky() ? 5 : menu_level != 0 ? 0 : tweaks_onTiles() ? 1 : 2;
+            if (root_now != footer_root_shown && !editor)
                 footer_changed = true;
 
             if (footer_changed) {
@@ -624,7 +641,10 @@ int main(int argc, char *argv[])
                 footer_root_shown = root_now;
                 footer_preview_shown = footer_preview_bg;
                 theme_renderFooter(screen);
-                if (root_now >= 3)
+                if (root_now == 5)
+                    theme_renderStandardHintX(screen, lang_get(LANG_SELECT, LANG_FALLBACK_SELECT),
+                                              lang_get(LANG_BACK, LANG_FALLBACK_BACK), "FULL SCREEN");
+                else if (root_now >= 3)
                     theme_renderStandardHintX(screen, "SAVE", lang_get(LANG_BACK, LANG_FALLBACK_BACK),
                                               root_now == 3 ? "FINE TUNE" : "BALANCE");
                 else if (root_now != 0)
@@ -638,7 +658,7 @@ int main(int argc, char *argv[])
             }
 
             // The tiles have no page number
-            if ((footer_changed || list_changed) && !tweaks_onTiles() && root_now < 3)
+            if ((footer_changed || list_changed) && !tweaks_onTiles() && (root_now < 3 || root_now == 5))
                 theme_renderFooterStatus(screen, menu_stack[menu_level]->active_pos + 1, menu_stack[menu_level]->item_count);
 
             if (header_changed || battery_changed)

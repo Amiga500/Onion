@@ -20,6 +20,7 @@
 
 #include "./accent_shade.h"
 #include "./accent_custom.h"
+#include "./look_parts.h"
 #include "./accent_palette.h"
 #include "./appstate.h"
 #include "./battery_saver.h"
@@ -620,6 +621,10 @@ void action_setThemeStyle(void *pt)
     if (value < 0 || value > 6)
         value = 0;
     config_setNumber("display/themeStyle", value);
+    // the whole style again, without the Look editor's parts
+    char parts[32];
+    if (config_getString(LOOK_PARTS_CONFIG, parts, sizeof(parts)))
+        config_setString(LOOK_PARTS_CONFIG, "0 0 0 0 0 0");
     accent_pending = true;
     accent_pending_page = menu_stack[menu_level];
 }

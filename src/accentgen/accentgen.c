@@ -3,6 +3,11 @@
 //
 //   accentgen RRGGBB RECIPE THEME_DIR RED_DIR EDITOR_DIR OUT_DIR
 //   accentgen --palette RRGGBB
+//   accentgen --look SHAPE COLOUR RRGGBB SRC DST
+//
+// --look makes a bar or a selected row of the Look editor (theme/
+// look_gen.h, its names for SHAPE and COLOUR) as large as the picture SRC
+// it replaces, through DST.tmp (SRC may be DST).
 //
 // --palette prints the colour's three shades, "accent light dark" as in
 // res/accent/palette.txt (theme/accent_gen.h), for accent_color.sh.
@@ -35,6 +40,7 @@
 #include "stb_image_write.h"
 
 #include "theme/accent_gen.h"
+#include "theme/look_gen.h"
 
 static const char *dirs[3]; // theme, red, editor
 
@@ -84,6 +90,35 @@ static int copy_file(const char *from, const char *to)
     return ok;
 }
 
+static int make_look(char **arg)
+{
+    unsigned int accent;
+    char extra, tmp[1100];
+    int shape = lookgen_find(LOOKGEN_SHAPE_NAMES, LOOKGEN_SHAPES, arg[0]);
+    int colour = lookgen_find(LOOKGEN_COLOUR_NAMES, LOOKGEN_COLOURS, arg[1]);
+    if (shape < 0 || colour < 0 || strlen(arg[2]) != 6 || sscanf(arg[2], "%6x%c", &accent, &extra) != 1) {
+        fprintf(stderr, "usage: accentgen --look SHAPE COLOUR RRGGBB SRC DST\n");
+        return 2;
+    }
+    int w, h, n;
+    uint8_t *px = stbi_load(arg[3], &w, &h, &n, 4), rgba[4];
+    if (px == NULL) {
+        fprintf(stderr, "accentgen: %s not read\n", arg[3]);
+        return 1;
+    }
+    lookgen_colour(shape, colour, accent, px + ((size_t)(h / 2) * w + w / 2) * 4, rgba);
+    lookgen_draw(px, w, h, shape, rgba);
+    png_zlib_setup();
+    snprintf(tmp, sizeof(tmp), "%s.tmp", arg[4]);
+    int ok = stbi_write_png(tmp, w, h, 4, px, w * 4) && rename(tmp, arg[4]) == 0;
+    stbi_image_free(px);
+    if (!ok) {
+        remove(tmp);
+        fprintf(stderr, "accentgen: %s not made\n", arg[4]);
+    }
+    return ok ? 0 : 1;
+}
+
 int main(int argc, char **argv)
 {
     unsigned int accent;
@@ -98,9 +133,12 @@ int main(int argc, char **argv)
         printf("%06X %06X %06X\n", (unsigned int)pal[0], (unsigned int)pal[1], (unsigned int)pal[2]);
         return 0;
     }
+    if (argc == 7 && strcmp(argv[1], "--look") == 0)
+        return make_look(argv + 2);
     if (argc != 7 || strlen(argv[1]) != 6 || sscanf(argv[1], "%6x%c", &accent, &extra) != 1) {
         fprintf(stderr, "usage: accentgen RRGGBB RECIPE THEME_DIR RED_DIR EDITOR_DIR OUT_DIR\n"
-                        "       accentgen --palette RRGGBB\n");
+                        "       accentgen --palette RRGGBB\n"
+                        "       accentgen --look SHAPE COLOUR RRGGBB SRC DST\n");
         return 2;
     }
     dirs[0] = argv[3], dirs[1] = argv[4], dirs[2] = argv[5];

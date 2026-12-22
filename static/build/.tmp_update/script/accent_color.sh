@@ -35,6 +35,12 @@
 # res/accent/files-<style>.txt) are copied over the colour's, the same way
 # and listed the same. Only with Silky RedOnion, as the colour.
 #
+# The Look editor (Tweaks > Look, 4.6.2) takes the style apart:
+# config/display/lookParts, six numbers, 0 being the style's own (their
+# meaning is in tweaks/look_parts.h). The background and the cards may come
+# from two styles; the bars and the selected row are then made by accentgen
+# --look in place of the copies, and listed as them.
+#
 # Custom (Tweaks > Look and feel > Custom color..., 4.6.2): accentColor
 # 99, a number past palette.txt's lines (left for new colours), the colour
 # in config/display/accentCustom (RRGGBB). Its pictures are made on the
@@ -68,6 +74,7 @@ ACCENT_CONFIG=${ACCENT_CONFIG:-$sysdir/config/display/accentColor}
 ACCENT_RGB=${ACCENT_RGB:-$sysdir/config/display/accentRGB}
 ACCENT_THEME_FLAG=${ACCENT_THEME_FLAG:-$sysdir/config/display/accentTheme}
 STYLE_CONFIG=${STYLE_CONFIG:-$sysdir/config/display/themeStyle}
+LOOK_PARTS=${LOOK_PARTS:-$sysdir/config/display/lookParts}
 SYSTEM_JSON=${SYSTEM_JSON:-/appconfigs/system.json}
 PNGRESIZE=${PNGRESIZE:-$sysdir/bin/pngresize}
 PNGSCALE=${PNGSCALE:-$sysdir/bin/pngScale}
@@ -234,20 +241,34 @@ fi
 
 # The style: Classic with another theme, for an unknown number, or when its
 # pictures are missing.
+style_name() {
+    case "$1" in
+        1) _style=tinted ;;
+        2) _style=focus ;;
+        3) _style=minimal ;;
+        4) _style=dark ;;
+        5) _style=gradient ;;
+        6) _style=soft ;;
+        *) _style=classic ;;
+    esac
+    if [ "$theme_name" != "$ACCENT_THEME" ] || [ ! -d "$cdir/$_style" ] ||
+        [ ! -f "$ACCENT_RES/files-$_style.txt" ]; then
+        _style=classic
+    fi
+}
 style_index=0
 [ -f "$STYLE_CONFIG" ] && read -r style_index < "$STYLE_CONFIG"
-case "$style_index" in
-    1) style=tinted ;;
-    2) style=focus ;;
-    3) style=minimal ;;
-    4) style=dark ;;
-    5) style=gradient ;;
-    6) style=soft ;;
-    *) style=classic ;;
-esac
-if [ "$theme_name" != "$ACCENT_THEME" ] || [ ! -d "$cdir/$style" ] ||
-    [ ! -f "$ACCENT_RES/files-$style.txt" ]; then
-    style=classic
+style_name "$style_index"
+style=$_style
+
+# The Look editor's parts (none: "")
+parts=
+if [ "$theme_name" = "$ACCENT_THEME" ] && [ -f "$LOOK_PARTS" ]; then
+    read -r p_bg p_cards p_top p_bottom p_colour p_row _rest < "$LOOK_PARTS"
+    case "$p_bg$p_cards$p_top$p_bottom$p_colour$p_row" in
+        *[!0-7]* | 000000) ;;
+        ??????) parts="$p_bg $p_cards $p_top $p_bottom $p_colour $p_row" ;;
+    esac
 fi
 
 # The colours applied before this run: a RetroArch title in their light
@@ -360,6 +381,7 @@ done
 _state_colour=$colour
 [ "$colour" = custom ] && _state_colour=custom:$custom_hex
 state="$theme_name|$_state_colour|$style|$resized|$files_id"
+[ -z "$parts" ] || state="$state|$parts"
 
 # Silky by DiMo (Onion's theme) lacks what Open MainUI 1.2.0 draws in
 # Silky RedOnion (Amiga500): the title on the left with the page's icon,
@@ -576,7 +598,74 @@ if [ "$colour" != red ]; then
         place skin/bg-list-s.png "skin/${f##*/}"
     done
 fi
-if [ "$style" != classic ]; then
+# The files this run has listed, to tell its copies from the user's own
+read_listed() {
+    listed="|"
+    while IFS= read -r f; do listed="$listed$f|"; done < "$LIST"
+}
+
+# May skin/... be written: not there, or ours
+is_ours() {
+    [ -e "$OVERRIDES/$1" ] || return 0
+    case "$listed" in *"|$1|"*) return 0 ;; esac
+    return 1
+}
+
+# The pictures of a style, only the home cards ($2 cards) or the others
+copy_part() { # style cards|rest
+    [ "$1" != classic ] || return 0
+    _part_style=$1
+    _part=$2
+    set --
+    while IFS= read -r f; do
+        case "$f" in
+            '' | \#*) continue ;;
+            skin/ic-*) _is=cards ;;
+            *) _is=rest ;;
+        esac
+        [ "$_is" = "$_part" ] && is_ours "$f" || continue
+        echo "$f" >> "$LIST"
+        set -- "$@" "$cdir/$_part_style/$f"
+    done < "$ACCENT_RES/files-$_part_style.txt"
+    [ "$#" -eq 0 ] || cp -f "$@" "$OVERRIDES/skin/"
+}
+
+# A bar or a row in place of the picture in use (our copy, or the theme's
+# own), in its size. Failing: that picture stays.
+make_look() { # shape colour skin/file [skin/file whose colour and size it takes]
+    is_ours "$3" || return 0
+    _src=$OVERRIDES/${4:-$3}
+    [ -f "$_src" ] || _src=$theme_path/${4:-$3}
+    [ -f "$_src" ] || return 0
+    echo "$3" >> "$LIST"
+    "$ACCENTGEN" --look "$1" "$2" "${rgb%% *}" "$_src" "$OVERRIDES/$3" > /dev/null 2>&1
+}
+
+apply_parts() {
+    read_listed
+    _bg=$style
+    _cards=$style
+    [ "$p_bg" -eq 0 ] || { style_name $((p_bg - 1)) && _bg=$_style; }
+    [ "$p_cards" -eq 0 ] || { style_name $((p_cards - 1)) && _cards=$_style; }
+    copy_part "$_bg" rest
+    copy_part "$_cards" cards
+    read_listed
+    case "$p_colour" in 1) _c=dark ;; 2) _c=light ;; 3) _c=accent ;; *) _c=style ;; esac
+    # the top bar first: both take the colour of the style's bottom bar
+    case "$p_top" in 1) _s=line ;; 2) _s=full ;; 3) _s=rounded ;; *) _s= ;; esac
+    [ -z "$_s" ] || make_look "$_s" "$_c" skin/bg-title.png skin/tips-bar-bg.png
+    case "$p_bottom" in 1) _s=full ;; 2) _s=rounded ;; 3) _s=pill ;; *) _s= ;; esac
+    [ -z "$_s" ] || make_look "$_s" "$_c" skin/tips-bar-bg.png
+    if [ "$p_row" -eq 1 ]; then
+        for f in "$theme_path"/skin/bg-list-l.png "$theme_path"/skin/bg-list-s.png "$theme_path"/skin/bg-list-s_*.png; do
+            [ -f "$f" ] && make_look row style "skin/${f##*/}"
+        done
+    fi
+}
+
+if [ -n "$parts" ]; then
+    apply_parts
+elif [ "$style" != classic ]; then
     SFILES=$ACCENT_RES/files-$style.txt
     # What this run copied (the colour's pictures): replaced by the style's;
     # any other file there is the user's own and stays.

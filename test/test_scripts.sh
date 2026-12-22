@@ -2986,6 +2986,75 @@ check "no other plain reboot but the firmware check's (no shutdown script left t
 check "the shutdown script stops the installer's updater" grep -q 'killall -9 updater' "$ROOT/static/build/.tmp_update/bin/shutdown"
 end
 
+begin look_editor_parts
+AC="$ROOT/static/build/.tmp_update/script/accent_color.sh"
+RES="$ROOT/static/build/.tmp_update/res/accent"
+SK="$ROOT/static/build/Themes/Silky RedOnion/skin"
+rm -rf "$TMP/lk"
+mkdir -p "$TMP/lk/sd/Themes/Silky RedOnion/skin" "$TMP/lk/sys/config/display" "$TMP/lk/ov"
+cp "$SK/bg-list-s.png" "$SK/bg-list-l.png" "$SK/tips-bar-bg.png" "$SK/bg-title.png" "$TMP/lk/sd/Themes/Silky RedOnion/skin/"
+printf '{\n\t"theme":\t"%s/lk/sd/Themes/Silky RedOnion/"\n}\n' "$TMP" > "$TMP/lk/system.json"
+# a stand-in accentgen: writes what it was asked for
+printf '#!/bin/sh\n[ "$1" = --look ] || exit 1\necho "$2 $3 $4 ${5##*/lk/}" > "$6.tmp" && mv "$6.tmp" "$6"\n' > "$TMP/lk/gen"
+chmod +x "$TMP/lk/gen"
+OV="$TMP/lk/ov"
+lk() { SDROOT="$TMP/lk/sd" SYSDIR="$TMP/lk/sys" ACCENT_RES="$RES" OVERRIDES="$OV" SYSTEM_JSON="$TMP/lk/system.json" ACCENTGEN="$TMP/lk/gen" PNGRESIZE=/none PNGSCALE=/none sh "$AC"; }
+D="$TMP/lk/sys/config/display"
+echo 1 > "$D/accentColor"
+echo 3 > "$D/themeStyle"
+echo "0 0 0 0 0 0" > "$D/lookParts"
+lk
+check "no part changed: the style as before" cmp -s "$OV/skin/ic-game-f.png" "$RES/blue/minimal/skin/ic-game-f.png"
+check "and its state as before" sh -c "head -n 1 '$OV/.accent_files' | grep -q '|minimal||[0-9a-f]*$'"
+# background of Gradient, cards of Dark, line, pill, dark bars, rounded row
+echo "6 5 1 3 1 1" > "$D/lookParts"
+lk
+check "the background of one style" cmp -s "$OV/skin/background.png" "$RES/blue/gradient/skin/background.png"
+check "its popups" cmp -s "$OV/skin/bg-pop-menu-3.png" "$RES/blue/gradient/skin/bg-pop-menu-3.png"
+check "the cards of another" cmp -s "$OV/skin/ic-game-f.png" "$RES/blue/dark/skin/ic-game-f.png"
+check "the top bar made" test "$(cat "$OV/skin/bg-title.png")" = "line dark 1F6AD6 ov/skin/tips-bar-bg.png"
+check "the bottom bar made" test "$(cat "$OV/skin/tips-bar-bg.png")" = "pill dark 1F6AD6 ov/skin/tips-bar-bg.png"
+check "the row made from the colour's" test "$(cat "$OV/skin/bg-list-s.png")" = "row style 1F6AD6 ov/skin/bg-list-s.png"
+check "the large one too" grep -q '^row style' "$OV/skin/bg-list-l.png"
+check "every one listed" sh -c "for f in bg-title tips-bar-bg bg-list-s bg-list-l ic-game-f background; do grep -q \"^skin/\$f.png\$\" '$OV/.accent_files' || exit 1; done"
+echo stays > "$OV/skin/bg-title.png"
+lk
+check "nothing changed: nothing made again (every boot)" grep -q stays "$OV/skin/bg-title.png"
+# red, Classic: the theme's own pictures are the source
+echo 0 > "$D/accentColor"
+echo 0 > "$D/themeStyle"
+echo "0 0 2 2 0 1" > "$D/lookParts"
+lk
+check "red and Classic: only what is made is there" test ! -e "$OV/skin/background.png" -a ! -e "$OV/skin/ic-game-f.png"
+check "made from the theme's" test "$(cat "$OV/skin/bg-list-s.png")" = "row style 9E2C45 sd/Themes/Silky RedOnion/skin/bg-list-s.png"
+check "the bars too" test "$(cat "$OV/skin/tips-bar-bg.png")" = "rounded style 9E2C45 sd/Themes/Silky RedOnion/skin/tips-bar-bg.png"
+echo "0 0 0 0 0 0" > "$D/lookParts"
+lk
+check "back to the style: nothing left" test ! -e "$OV/skin/bg-list-s.png" -a ! -e "$OV/skin/tips-bar-bg.png" -a ! -e "$OV/skin/bg-title.png"
+# the user's own picture is not replaced
+mkdir -p "$OV/skin"
+echo mine > "$OV/skin/tips-bar-bg.png"
+echo "0 0 0 3 0 0" > "$D/lookParts"
+lk
+check "the user's own bar stays" grep -q mine "$OV/skin/tips-bar-bg.png"
+check "and is not listed" sh -c "! grep -q tips-bar '$OV/.accent_files'"
+rm -f "$OV/skin/tips-bar-bg.png"
+printf '#!/bin/sh\nexit 1\n' > "$TMP/lk/gen"
+echo 4 > "$D/themeStyle"
+echo "0 0 0 1 0 0" > "$D/lookParts"
+lk
+check "accentgen failing: the style's bar stays" cmp -s "$OV/skin/tips-bar-bg.png" "$RES/red/dark/skin/tips-bar-bg.png"
+echo "9 9 bad; rm 1 1" > "$D/lookParts"
+lk
+check "a damaged line: the style alone" cmp -s "$OV/skin/background.png" "$RES/red/dark/skin/background.png"
+silky=$(printf '{\n\t"theme":\t"%s/lk/sd/Themes/Other/"\n}\n' "$TMP")
+echo "$silky" > "$TMP/lk/system.json"
+mkdir -p "$TMP/lk/sd/Themes/Other/skin"
+echo "6 5 1 3 1 1" > "$D/lookParts"
+lk
+check "another theme: nothing of ours" test ! -e "$OV/skin/background.png" -a ! -e "$OV/skin/bg-title.png"
+end
+
 begin accent_colour_follows_tweaks_and_the_theme
 AC="$ROOT/static/build/.tmp_update/script/accent_color.sh"
 RES="$ROOT/static/build/.tmp_update/res/accent"
@@ -9089,7 +9158,7 @@ check "no whole-picture blit left" sh -c '! printf "%s\n" "$1" | grep -q "SDL_Bl
 check "the list tells the footer when the picture runs on below it" sh -c 'printf "%s\n" "$1" | grep -q "footer_preview_bg = preview_bg_room >= 0 && preview_bg_src.h > preview_bg_room;"' _ "$fn"
 check "and that there is none, in a list without a picture" sh -c 'printf "%s\n" "$1" | grep -A1 -q "if (params.preview_bg)" && printf "%s\n" "$1" | grep -q "        footer_preview_bg = false;"' _ "$fn"
 for prog in tweaks/tweaks.c prompt/prompt.c; do
-    check "$prog draws the footer again when that changes" sh -c 'grep -q "if (footer_preview_bg != footer_preview_shown)" "$1" && grep -q "footer_preview_shown = footer_preview_bg;" "$1"' _ "$ROOT/src/$prog"
+    check "$prog draws the footer again when that changes" sh -c 'grep -q "if (footer_preview_bg != footer_preview_shown" "$1" && grep -q "footer_preview_shown = footer_preview_bg;" "$1"' _ "$ROOT/src/$prog"
 done
 end
 
@@ -9243,7 +9312,7 @@ for line in open(res + "/palette.txt"):
 else
     skip "theme_style_minimal: no python3 with PIL"
 fi
-check "accent_color.sh: 3 is Minimal" grep -q '3) style=minimal ;;' "$ROOT/static/build/.tmp_update/script/accent_color.sh"
+check "accent_color.sh: 3 is Minimal" grep -q '3) _style=minimal ;;' "$ROOT/static/build/.tmp_update/script/accent_color.sh"
 check "Tweaks: Minimal the fourth value" grep -q '{"Classic", "Tinted", "Focus", "Minimal",' "$ROOT/src/tweaks/menus.h"
 end
 
@@ -9265,7 +9334,7 @@ for st in dark gradient soft; do
     done
     check "$st: every picture for every colour:$missing" test -z "$missing"
 done
-check "accent_color.sh: 4 Dark, 5 Gradient, 6 Soft" sh -c "grep -q '4) style=dark ;;' '$AC' && grep -q '5) style=gradient ;;' '$AC' && grep -q '6) style=soft ;;' '$AC'"
+check "accent_color.sh: 4 Dark, 5 Gradient, 6 Soft" sh -c "grep -q '4) _style=dark ;;' '$AC' && grep -q '5) _style=gradient ;;' '$AC' && grep -q '6) _style=soft ;;' '$AC'"
 check "Tweaks: seven values" grep -q '{"Classic", "Tinted", "Focus", "Minimal", "Dark", "Gradient", "Soft"}' "$ROOT/src/tweaks/menus.h"
 check "Tweaks keeps 6" sh -c "sed -n '/^void action_setThemeStyle/,/^}/p' '$ROOT/src/tweaks/actions.h' | grep -q 'value > 6'"
 check "the generator makes them" grep -q 'STYLES = ("tinted", "focus", "minimal", "dark", "gradient", "soft")' "$ROOT/tools/accent/gen_accent.py"

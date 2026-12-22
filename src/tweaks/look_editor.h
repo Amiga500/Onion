@@ -1,0 +1,265 @@
+#ifndef TWEAKS_LOOK_EDITOR_H__
+#define TWEAKS_LOOK_EDITOR_H__
+
+// The Look editor (4.6.2, Amiga500: the preview in Look was too small): the
+// home screen, or the game list with Y, over the whole screen, as Open
+// MainUI will draw it, and a panel with one part of the look at a time.
+// UP and DOWN choose the part, LEFT and RIGHT change it, SELECT hides the
+// panel, A saves, B leaves without saving. X on Accent color: the Custom
+// color palette. The parts are in look_parts.h, the drawing of the home
+// screen in look_preview.h.
+
+#include "./look_parts.h"
+#include "./look_preview.h"
+
+static LookEdit look_edit, look_edit_saved;
+static int look_edit_part = LOOK_STYLE;
+static bool look_edit_list = false;   // the game list, not the home screen
+static bool look_edit_hidden = false; // the panel
+
+static int look_savedAccent(void)
+{
+    int index = 0;
+    config_get("display/accentColor", CONFIG_INT, &index);
+    return accent_listPosition(index);
+}
+
+void menu_lookEditor(void *_)
+{
+    (void)_;
+    if (!accent_themeIsSilky() || menu_level + 1 >= (int)(sizeof(menu_stack) / sizeof(menu_stack[0])))
+        return;
+    if (!_menu_look_editor._created) {
+        _menu_look_editor = list_createWithTitle(1, LIST_SMALL, "Look editor");
+        list_addItem(&_menu_look_editor, (ListItem){.label = "Look editor"});
+    }
+    int style = 0;
+    config_get("display/themeStyle", CONFIG_INT, &style);
+    look_readParts(&look_edit, style);
+    look_edit.value[LOOK_ACCENT] = look_savedAccent();
+    look_edit_saved = look_edit;
+    accent_customChosen = false;
+    look_edit_part = LOOK_STYLE;
+    look_edit_list = look_edit_hidden = false;
+    menu_stack[++menu_level] = &_menu_look_editor;
+    all_changed = true;
+}
+
+static bool lookEditor_shown(void)
+{
+    return isMenu(&_menu_look_editor);
+}
+
+// A: what changed is written, and applied by the page the editor was
+// opened from (accent_applyPending)
+static void lookEditor_save(void)
+{
+    const int *v = look_edit.value;
+    char line[64], saved[64];
+    look_formatParts(&look_edit, line, sizeof(line));
+    look_formatParts(&look_edit_saved, saved, sizeof(saved));
+    if (v[LOOK_ACCENT] != look_edit_saved.value[LOOK_ACCENT])
+        action_setAccentColor(&(ListItem){.value = v[LOOK_ACCENT]});
+    if (v[LOOK_STYLE] != look_edit_saved.value[LOOK_STYLE])
+        action_setThemeStyle(&(ListItem){.value = v[LOOK_STYLE]});
+    if (v[LOOK_STYLE] != look_edit_saved.value[LOOK_STYLE] || strcmp(line, saved) != 0) {
+        config_setString(LOOK_PARTS_CONFIG, line);
+        accent_pending = true;
+        accent_pending_page = menu_stack[menu_level];
+    }
+    int hide = v[LOOK_LABELS] ? 1 : 2;
+    bool labels = v[LOOK_LABELS] != look_edit_saved.value[LOOK_LABELS];
+    if (labels)
+        action_hideLabelsIcons(&(ListItem){.value = hide});
+    // the rows with the same options, on the pages already made
+    List *pages[] = {&_menu_user_interface, &_menu_simple_look, &_menu_theme_overrides};
+    for (size_t p = 0; p < sizeof(pages) / sizeof(pages[0]); p++)
+        for (int i = 0; pages[p]->_created && i < pages[p]->item_count; i++) {
+            ListItem *item = &pages[p]->items[i];
+            if (item->action == action_setAccentColor)
+                item->value = v[LOOK_ACCENT];
+            else if (item->action == action_setThemeStyle)
+                item->value = v[LOOK_STYLE];
+            else if (labels && item->action == action_hideLabelsIcons)
+                item->value = hide;
+        }
+    look_previewForget();
+}
+
+static void lookEditor_leave(void)
+{
+    menu_stack[menu_level--] = NULL;
+    all_changed = true;
+}
+
+// Every key but MENU is the editor's
+static bool lookEditor_key(KeyState *ks, SDLKey changed_key, bool *changed)
+{
+    if (ks[SW_BTN_MENU] >= PRESSED || changed_key == SW_BTN_MENU)
+        return false;
+    int up = ks[SW_BTN_UP] >= PRESSED, down = ks[SW_BTN_DOWN] >= PRESSED;
+    int left = ks[SW_BTN_LEFT] >= PRESSED, right = ks[SW_BTN_RIGHT] >= PRESSED;
+    bool a = ks[SW_BTN_A] == PRESSED && changed_key == SW_BTN_A;
+    bool b = ks[SW_BTN_B] == PRESSED && changed_key == SW_BTN_B;
+    bool x = ks[SW_BTN_X] == PRESSED && changed_key == SW_BTN_X;
+    bool y = ks[SW_BTN_Y] == PRESSED && changed_key == SW_BTN_Y;
+    bool select = ks[SW_BTN_SELECT] == PRESSED && changed_key == SW_BTN_SELECT;
+    if (!(up || down || left || right || a || b || x || y || select))
+        return true;
+    *changed = true;
+    if (look_edit_hidden) { // any key brings the panel back
+        look_edit_hidden = false;
+        return true;
+    }
+    if (up || down)
+        look_edit_part = (look_edit_part + (down ? 1 : LOOK_PARTS - 1)) % LOOK_PARTS;
+    else if (left || right)
+        look_step(&look_edit, look_edit_part, right ? 1 : -1, ACCENT_COUNT);
+    else if (y)
+        look_edit_list = !look_edit_list;
+    else if (select)
+        look_edit_hidden = true;
+    else if (x && look_edit_part == LOOK_ACCENT)
+        menu_accentCustom(NULL);
+    else if (a || b) {
+        if (a)
+            lookEditor_save();
+        lookEditor_leave();
+    }
+    else
+        *changed = false;
+    return true;
+}
+
+// The palette opened from here saved a Custom color: it is the accent now
+static void lookEditor_followCustom(void)
+{
+    if (!accent_customChosen || !lookEditor_shown())
+        return;
+    accent_customChosen = false;
+    look_edit.value[LOOK_ACCENT] = look_edit_saved.value[LOOK_ACCENT] = ACCENT_COUNT - 1;
+}
+
+// The game list: the six rows of a page
+static SDL_Surface *look_makeList(SDL_PixelFormat *f, int palette_index, const LookEdit *e)
+{
+    SDL_Color accent;
+    char colour[32], theme_path[STR_MAX];
+    if (!look_sources(palette_index, &accent, colour, theme_path, sizeof(theme_path)))
+        return NULL;
+    SDL_Surface *full = look_makeScreen(f, e, theme_path, colour, accent);
+    if (full == NULL)
+        return NULL;
+    SDL_Surface *title = TTF_RenderUTF8_Blended(resource_getFont(TITLE), "Super Nintendo", theme()->title.color);
+    if (title != NULL)
+        look_put(full, title, 20, (60 - title->h) / 2);
+    SDL_Surface *row = look_load(theme_path, colour, e->value[LOOK_BACKGROUND], "skin/bg-list-s.png");
+    if (e->value[LOOK_ROW] == 1)
+        row = look_makeShape(row, LOOKGEN_ROW, LOOKGEN_STYLE, accent);
+    static const char *const games[6] = {"Adventure Island", "Bubble Quest", "Castle Run", "Dragon Valley", "Final Lap", "Galaxy Patrol"};
+    TTF_Font *font = TTF_OpenFont(theme()->list.font, theme()->list.size > 0 ? theme()->list.size : 25);
+    for (int i = 0; i < 6; i++) {
+        if (i == 1 && row != NULL) {
+            SDL_Rect at = {0, 60 + 60 * i, 0, 0};
+            SDL_BlitSurface(row, NULL, full, &at);
+        }
+        SDL_Surface *text = font ? TTF_RenderUTF8_Blended(font, games[i], theme()->list.color) : NULL;
+        if (text != NULL)
+            look_put(full, text, 20, 60 + 60 * i + (60 - text->h) / 2);
+    }
+    if (font != NULL)
+        TTF_CloseFont(font);
+    if (row != NULL)
+        SDL_FreeSurface(row);
+    return full;
+}
+
+// A key and what it does, from x; returns where the next one starts
+static int lookEditor_hint(SDL_Surface *screen, TTF_Font *font, const char *key, const char *text,
+                           SDL_Color accent, int x)
+{
+    const int cy = 450 * g_scale, d = 28 * g_scale;
+    int kw = 0;
+    TTF_SizeUTF8(font, key, &kw, NULL);
+    int w = kw + 14 * g_scale > d ? kw + 14 * g_scale : d;
+    ui_fillRoundRect(screen, (SDL_Rect){x, cy - d / 2, w, d}, d / 2, ui_map(screen, accent));
+    accentPal_text(screen, font, key, (SDL_Color){255, 255, 255}, x + (w - kw) / 2, cy, w, false);
+    x += w + 6 * g_scale;
+    return x + accentPal_text(screen, font, text, (SDL_Color){255, 255, 255}, x, cy, 200 * g_scale, false) + 14 * g_scale;
+}
+
+void lookEditor_render(SDL_Surface *screen, int battery)
+{
+    // No row of a list scrolls here (as theme_renderTiles)
+    theme_listValueScrolling = false;
+
+    int index = ACCENT_ORDER[look_edit.value[LOOK_ACCENT]];
+    SDL_Surface *full = look_edit_list ? look_makeList(screen->format, index, &look_edit)
+                                       : look_makeHome(screen->format, index, &look_edit);
+    if (full == NULL)
+        return;
+    if (full->w != screen->w) {
+        SDL_Surface *scaled = zoomSurface(full, (double)screen->w / full->w, (double)screen->h / full->h, SMOOTHING_ON);
+        if (scaled != NULL) {
+            SDL_FreeSurface(full);
+            full = scaled;
+        }
+    }
+    SDL_BlitSurface(full, NULL, screen, NULL);
+    SDL_FreeSurface(full);
+    theme_renderHeaderBattery(screen, battery);
+
+    SDL_Color accent = {158, 44, 69};
+    char name[32];
+    accent_paletteColour(index, &accent, name);
+    static TTF_Font *hint = NULL;
+    if (hint == NULL)
+        hint = theme_loadFont(theme()->path, theme()->hint.font, 19);
+    if (hint == NULL)
+        hint = resource_getReadableHintFont();
+    int x = 20 * g_scale;
+    if (look_edit_hidden) {
+        lookEditor_hint(screen, hint, swapab_letter(SW_BTN_A), "SELECT", accent, x);
+        return;
+    }
+    x = lookEditor_hint(screen, hint, swapab_letter(SW_BTN_A), "SAVE", accent, x);
+    x = lookEditor_hint(screen, hint, swapab_letter(SW_BTN_B), "BACK", accent, x);
+    if (look_edit_part == LOOK_ACCENT)
+        x = lookEditor_hint(screen, hint, "X", "CUSTOM", accent, x);
+    x = lookEditor_hint(screen, hint, "Y", look_edit_list ? "HOME" : "LIST", accent, x);
+    lookEditor_hint(screen, hint, "SELECT", "HIDE", accent, x);
+
+    // the panel: the part, its value between arrows, a dot for each part
+    const SDL_Color white = {255, 255, 255};
+    SDL_Rect box = {20 * g_scale, 348 * g_scale, 600 * g_scale, 64 * g_scale};
+    ui_fillRoundRect(screen, box, 14 * g_scale, SDL_MapRGB(screen->format, 24, 23, 27));
+    ui_strokeRoundRect(screen, box, 14 * g_scale, 1, SDL_MapRGB(screen->format, 84, 84, 90));
+    TTF_Font *font = resource_getFont(TITLE);
+    const int cy = box.y + 25 * g_scale, pad = 18 * g_scale, arrow = 22 * g_scale;
+    accentPal_text(screen, font, LOOK_PART_NAMES[look_edit_part], white, box.x + pad, cy, box.w / 2, false);
+    int value = look_edit.value[look_edit_part];
+    char text[32];
+    if (look_edit_part == LOOK_ACCENT) {
+        snprintf(text, sizeof(text), "%s", name);
+        if (text[0] >= 'a' && text[0] <= 'z')
+            text[0] -= 32;
+    }
+    else
+        snprintf(text, sizeof(text), "%s", look_valueName(look_edit_part, value));
+    int right = box.x + box.w - pad;
+    accentPal_text(screen, font, ">", white, right, cy, arrow, true);
+    int w = accentPal_text(screen, font, text, white, right - arrow, cy, box.w / 2, true);
+    int left = right - arrow - w - arrow;
+    accentPal_text(screen, font, "<", white, left, cy, arrow, false);
+    if (look_edit_part == LOOK_ACCENT) {
+        int d = 20 * g_scale;
+        ui_fillRoundRect(screen, (SDL_Rect){left - d - 10 * g_scale, cy - d / 2, d, d}, 5 * g_scale, ui_map(screen, accent));
+    }
+    for (int i = 0; i < LOOK_PARTS; i++) {
+        int d = (i == look_edit_part ? 9 : 5) * g_scale;
+        SDL_Color c = i == look_edit_part ? white : (SDL_Color){120, 120, 126};
+        ui_fillRoundRect(screen, (SDL_Rect){box.x + box.w / 2 + (int)((i - (LOOK_PARTS - 1) / 2.0) * 18 * g_scale) - d / 2, box.y + box.h - 14 * g_scale - d / 2, d, d}, d / 2, ui_map(screen, c));
+    }
+}
+
+#endif // TWEAKS_LOOK_EDITOR_H__
