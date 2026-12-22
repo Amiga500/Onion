@@ -827,31 +827,17 @@ card_has_room() {
 }
 
 for file in $(rom_files | progress_total); do
-
-    if ! card_has_room; then
-        echo "Less than 200 MB free on the SD card: scraping stopped."
-        break
-    fi
     echo "-------------------------------------------------"
 	gameIDSS=""
 	url=""
     let romcount++;
     
     # Cleaning up names
-    romName=$(basename "$file")
+    romName=${file##*/}
     romNameNoExtension=${romName%.*}
 	echo $romNameNoExtension	
     [ -n "$PROGRESS_UI" ] && echo "@@item $romcount $romNameNoExtension"
     
-    romNameTrimmed="${romNameNoExtension/".nkit"/}"
-    romNameTrimmed="${romNameTrimmed//"!"/}"
-    romNameTrimmed="${romNameTrimmed//"&"/}"
-    romNameTrimmed="${romNameTrimmed/"Disc "/}"
-    romNameTrimmed="${romNameTrimmed/"Rev "/}"
-    romNameTrimmed="$(echo "$romNameTrimmed" | sed -e 's/ ([^()]*)//g' -e 's/ [[A-z0-9!+]*]//g' -e 's/([^()]*)//g' -e 's/[[A-z0-9!+]*]//g')"
-    romNameTrimmed="${romNameTrimmed//" - "/"%20"}"
-    romNameTrimmed="${romNameTrimmed/"-"/"%20"}"
-    romNameTrimmed="${romNameTrimmed//" "/"%20"}"
 
     
     #echo $romNameTrimmed # for debugging
@@ -870,6 +856,21 @@ for file in $(rom_files | progress_total); do
 		let Scrap_notrequired++;
 	
 	else
+		# Only for a game to look up: with most of a console done these
+		# were five programs for every game that needs nothing.
+		if ! card_has_room; then
+			echo "Less than 200 MB free on the SD card: scraping stopped."
+			break
+		fi
+		romNameTrimmed="${romNameNoExtension/".nkit"/}"
+		romNameTrimmed="${romNameTrimmed//"!"/}"
+		romNameTrimmed="${romNameTrimmed//"&"/}"
+		romNameTrimmed="${romNameTrimmed/"Disc "/}"
+		romNameTrimmed="${romNameTrimmed/"Rev "/}"
+		romNameTrimmed="$(echo "$romNameTrimmed" | sed -e 's/ ([^()]*)//g' -e 's/ [[A-z0-9!+]*]//g' -e 's/([^()]*)//g' -e 's/[[A-z0-9!+]*]//g')"
+		romNameTrimmed="${romNameTrimmed//" - "/"%20"}"
+		romNameTrimmed="${romNameTrimmed/"-"/"%20"}"
+		romNameTrimmed="${romNameTrimmed//" "/"%20"}"
 		rom_size=$(stat -c%s "$file")
 		url="https://www.screenscraper.fr/api2/jeuInfos.php?devid=${u#???}&devpassword=${p%??}&softname=onion&output=json&ssid=${userSS_url}&sspassword=${passSS_url}&crc=&systemeid=${ssSystemID}&romtype=rom&romnom=${romNameTrimmed}.zip&romtaille=${rom_size}"
     	search_on_screenscraper

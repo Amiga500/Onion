@@ -13988,6 +13988,7 @@ check "1 MB free: stops" [ "$r" = 1 ]
 has_room "" && r=0 || r=1
 check "no answer from df: goes on, as before" [ "$r" = 0 ]
 check "the game loop stops on it" sh -c "sed -n '/^for file in \$(rom_files/,/^done/p' '$SS' | grep -q 'if ! card_has_room; then'"
+check "asked only for a game to look up" test "$(sed -n '/^for file in \$(rom_files/,/^done/p' "$SS" | awk '/already Scraped/ {a = NR} /if ! card_has_room/ {b = NR} /rom_size=/ {c = NR} END {print (a < b && b < c)}')" = 1
 unset -f has_room card_has_room
 end
 
