@@ -700,9 +700,12 @@ void action_runDiagnosticScript(void *payload_ptr)
     snprintf(script_path, sizeof(script_path), "%s/%s", DIAG_SCRIPT_PATH, filename);
 
     pthread_t thread;
+    __sync_fetch_and_add(&diags_threads, 1);
     if (pthread_create(&thread, NULL, diags_runScript, payload_ptr) != 0) {
+        __sync_fetch_and_sub(&diags_threads, 1);
         list_updateStickyNote(item, "Failed to run script..."); // threading issues
         list_changed = true;
+        return;
     }
 
     pthread_detach(thread);

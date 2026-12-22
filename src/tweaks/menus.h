@@ -1880,7 +1880,14 @@ void menu_resetAll(void)
     // Advanced > Volume's row goes with its list: a volume key wrote
     // into the freed one (tweaks_followKeymon, review)
     _tweaks_volume_item = NULL;
+    // A diagnostic's threads still write their note in its row: its list
+    // is not freed under them, the same one is shown again
+    const bool diagnostics_kept = _menu_diagnostics._created && diags_busy();
+    if (diagnostics_kept)
+        _menu_diagnostics._created = false;
     menu_free_all();
+    if (diagnostics_kept)
+        _menu_diagnostics._created = true;
     ui_tintedForget(); // the icons were freed with the lists
     menu_root();
     search_replaying = true; // the results page, if on the path

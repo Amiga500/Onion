@@ -1055,6 +1055,14 @@ found=$(grep -rnE 'sed( +-[a-zA-Z]+)* +-[a-zA-Z]*E' "$ROOT/static" "$ROOT/src" -
 check "sed -E is used in: ${found:-nothing}" test -z "$found"
 end
 
+# ---- Tweaks: menus built with the right state ----
+begin tweaks_menus_state
+M="$ROOT/src/tweaks/menus.h"
+# A script's thread writes its note in its row up to 5 s after it ends:
+# the menus rebuilt meanwhile (blue light's schedule) freed that row
+check "Diagnostics: its list not freed while a thread writes in it" sh -c "sed -n '/^void menu_resetAll/,/^}/p' '$M' | awk '/diags_busy\(\)/ { b = NR } /menu_free_all\(\)/ { f = NR } /_menu_diagnostics._created = true/ { k = NR } END { exit !(b && b < f && f < k) }'"
+end
+
 # ---- update_networking.sh: time zones with 45 minutes ----
 begin utc_offset_with_its_minutes
 UNW="$ROOT/static/build/.tmp_update/script/network/update_networking.sh"

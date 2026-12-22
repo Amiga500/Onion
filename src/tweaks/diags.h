@@ -111,6 +111,10 @@ char *diags_parseNewLines(const char *input)
     return output;
 }
 
+// Threads that hold a row of the list (the script's, the note's reset)
+static int diags_threads = 0;
+static bool diags_busy(void) { return __sync_fetch_and_add(&diags_threads, 0) > 0; }
+
 void *diags_resetStickyNote(void *payload_ptr)
 {
     ListItem *item = (ListItem *)payload_ptr;
@@ -119,20 +123,25 @@ void *diags_resetStickyNote(void *payload_ptr)
 
     list_resetStickyNote(item, "Idle: Selected script not running");
     list_changed = true;
+    __sync_fetch_and_sub(&diags_threads, 1);
     return NULL;
 }
 
 void diags_createStickyResetThread(ListItem *item)
 {
     pthread_t reset_thread;
+    __sync_fetch_and_add(&diags_threads, 1);
     if (pthread_create(&reset_thread, NULL, diags_resetStickyNote, item) != 0) {
+        __sync_fetch_and_sub(&diags_threads, 1);
         perror("Failed to create reset_thread");
+        return;
     }
+    pthread_detach(reset_thread);
 }
 
 volatile int isScriptRunning = 0;
 
-void *diags_runScript(void *payload_ptr)
+static void *diags_run(void *payload_ptr)
 {
     ListItem *item = (ListItem *)payload_ptr;
     char *filename = (char *)item->payload_ptr;
@@ -181,9 +190,17 @@ void *diags_runScript(void *payload_ptr)
     else {
         list_updateStickyNote(item, "Failed to run script...");
         diags_createStickyResetThread(item);
+        __sync_lock_release(&isScriptRunning);
         list_changed = true;
     }
 
+    return NULL;
+}
+
+void *diags_runScript(void *payload_ptr)
+{
+    diags_run(payload_ptr);
+    __sync_fetch_and_sub(&diags_threads, 1); // added by who starts it
     return NULL;
 }
 
