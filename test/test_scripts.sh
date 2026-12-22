@@ -12136,7 +12136,7 @@ end
 # then back to what the system or the game asked for last.
 begin recorder_cpu_boost
 REC="$ROOT/static/build/.tmp_update/script/screen_recorder.sh"
-for fn in rec_boost_on rec_cpu_overridden rec_cpu_boost rec_cpu_keep rec_cpu_restore stop_follower; do
+for fn in rec_boost_on rec_cpu_overridden rec_cpu_faster rec_cpu_boost rec_cpu_keep rec_cpu_restore stop_follower; do
     eval "$(extract_fn "$REC" $fn)"
 done
 sysdir=$TMP; mkdir -p "$TMP/config"
@@ -12202,7 +12202,7 @@ sleep 0.2
 check "the follower stopped" sh -c '! kill -0 "$1" 2> /dev/null' _ $spid
 check "its pid file removed" test ! -e "$follow_pid_file"
 check "stop: follower, then the clock, then ffmpeg" sh -c "sed -n '/^toggle_ffmpeg() {/,/^}/p' '$REC' | grep -A2 'stop_follower' | tr -d ' \n' | grep -q 'stop_followerrec_cpu_restorepkill-2'"
-check "start: the boost, put back when ffmpeg fails" sh -c "sed -n '/^toggle_ffmpeg() {/,/^}/p' '$REC' | grep -q '^        rec_cpu_boost$' && sed -n '/^toggle_ffmpeg() {/,/^}/p' '$REC' | grep -B1 '            return 1' | grep -q rec_cpu_restore"
+check "start: the boost, put back when ffmpeg fails" sh -c "sed -n '/^toggle_ffmpeg() {/,/^}/p' '$REC' | grep -q '^        rec_cpu_boost$' && sed -n '/^toggle_ffmpeg() {/,/^}/p' '$REC' | grep -B3 '            return 1' | grep -q rec_cpu_restore"
 check "hardkill: follower and clock first" sh -c "sed -n '/^hardkill_ffmpeg() {/,/^}/p' '$REC' | tr -d ' \n' | grep -q '{stop_followerrec_cpu_restorekillall-2'"
 check "the follower keeps the boost" sh -c "sed -n '/^follow_geometry() {/,/^}/p' '$REC' | grep -q '^        rec_cpu_keep$'"
 check "no fixed 1200 MHz at the stop" sh -c '! grep -q "cpuclock 1200" "$1"' _ "$REC"
@@ -12281,6 +12281,18 @@ rec_cpu_boost
 check "boost twice: the first state kept" test "$(cat "$rec_cpu_file")" = "ondemand 1200"
 rec_cpu_restore
 check "and put back" test "$(cat "$gov_file")" = ondemand
+# ffmpeg does not start: the lock stayed, no recording until the next boot
+eval "$(extract_fn "$REC" toggle_ffmpeg)"
+for fn in pgrep; do eval "$fn() { return 1; }"; done
+for fn in sync show_countdown short_vibration pulse_display show_indicator start_ffmpeg; do eval "$fn() { :; }"; done
+killall() { echo "$*" > "$TMP/killed"; }
+echo 1 > "$TMP/config/recCountdown"; : > "$lock_file"
+rc=0; toggle_ffmpeg || rc=$?
+check "ffmpeg never started: said so" test "$rc" = 1
+check "ffmpeg never started: the lock is gone" test ! -e "$lock_file"
+check "ffmpeg never started: no REC mark left" grep -q imgpop "$TMP/killed"
+check "ffmpeg never started: not recording" test ! -e "$active_file"
+unset -f toggle_ffmpeg pgrep sync show_countdown short_vibration pulse_display show_indicator start_ffmpeg killall
 unset -f cpuclock sleep fb_geometry ffmpeg_running rec_boost_on rec_cpu_overridden rec_cpu_boost rec_cpu_keep rec_cpu_restore follow_geometry
 end
 

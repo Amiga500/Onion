@@ -438,6 +438,8 @@ toggle_ffmpeg() {
 
         if ! pgrep -f "ffmpeg -f fbdev -nostdin" >/dev/null; then
             rec_cpu_restore
+            killall -9 imgpop
+            rm -f "$lock_file"
             return 1
         fi
 
