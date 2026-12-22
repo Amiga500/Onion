@@ -192,6 +192,39 @@ TEST(keep_waiting_false_stops_early)
     ASSERT_TRUE(elapsed < 1000);
 }
 
+// One recvfrom, no wait: a reply as long as the buffer or longer put the
+// final 0 one byte after it.
+static void *_long_reply(void *arg)
+{
+    int fd = *(int *)arg;
+    char request[32], reply[64];
+    struct sockaddr_in from;
+    socklen_t from_len = sizeof(from);
+    memset(reply, 'x', sizeof(reply));
+    for (int i = 0; i < 2; i++) // the ping, then the request
+        if (recvfrom(fd, request, sizeof(request), 0, (struct sockaddr *)&from, &from_len) > 0)
+            sendto(fd, reply, sizeof(reply), 0, (struct sockaddr *)&from, from_len);
+    return NULL;
+}
+
+TEST(a_long_reply_stays_in_the_buffer)
+{
+    int fd = _bind_udp(0);
+    ASSERT_TRUE(fd >= 0);
+    pthread_t thread;
+    pthread_create(&thread, NULL, _long_reply, &fd);
+    struct {
+        char reply[16];
+        char after[16];
+    } box;
+    memset(&box, 'c', sizeof(box));
+    ASSERT_EQ(udp_send_receive("127.0.0.1", _port_of(fd), "VERSION", box.reply, sizeof(box.reply)), 0);
+    pthread_join(thread, NULL);
+    close(fd);
+    ASSERT_EQ(box.after[0], 'c');
+    ASSERT_EQ((int)strlen(box.reply), 15);
+}
+
 TEST(bad_arguments)
 {
     char response[64];
@@ -229,6 +262,7 @@ int main(void)
     RUN_TEST(fast_reply_is_quick);
     RUN_TEST(no_listener_times_out);
     RUN_TEST(keep_waiting_false_stops_early);
+    RUN_TEST(a_long_reply_stays_in_the_buffer);
     RUN_TEST(bad_arguments);
     RUN_TEST(get_status_wait_parses_neo_geo_reply);
 
