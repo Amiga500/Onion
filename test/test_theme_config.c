@@ -143,6 +143,19 @@ TEST(json_color_missing_key) {
     cJSON_Delete(root);
 }
 
+TEST(json_color_not_a_string) {
+    /* A theme edited by hand: null or a number crashed every program */
+    const char *bad[] = {"{\"color\": null}", "{\"color\": 5}", "{\"color\": {}}"};
+    for (int i = 0; i < 3; i++) {
+        cJSON *root = cJSON_Parse(bad[i]);
+        SDL_Color c = {1, 2, 3, 0};
+        ASSERT_FALSE(json_color(root, "color", &c));
+        ASSERT_EQ(c.r, 1);
+        ASSERT_EQ(c.b, 3);
+        cJSON_Delete(root);
+    }
+}
+
 TEST(json_color_arbitrary) {
     cJSON *root = cJSON_CreateObject();
     cJSON_AddStringToObject(root, "mycolor", "#1CD577");
@@ -568,6 +581,7 @@ int main(void)
     RUN_TEST(json_color_white);
     RUN_TEST(json_color_black);
     RUN_TEST(json_color_missing_key);
+    RUN_TEST(json_color_not_a_string);
     RUN_TEST(json_color_arbitrary);
 
     /* json_fontStyle */
