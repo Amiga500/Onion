@@ -49,7 +49,6 @@ void applyExtraButtonShortcut(int button)
     int i;
     char *action =
         button == 0 ? settings.mainui_button_x : settings.mainui_button_y;
-    InstalledApp *apps = getInstalledApps(false);
 
     // "fav" is Open MainUI's own (toggle favorite): nothing to do here.
     if (mainui_shortcut_launchesGlo(action)) {
@@ -58,7 +57,9 @@ void applyExtraButtonShortcut(int button)
     else if (strncmp(action, "app:", 4) == 0) {
         // keymon reads the list at the first X/Y press and keeps it: an app
         // installed since then (Package Manager, no reboot) is looked for
-        // once more in a fresh list.
+        // once more in a fresh list. Not read for "glo": the flag above
+        // must be there before runtime.sh looks for it.
+        InstalledApp *apps = getInstalledApps(false);
         for (int pass = 0; pass < 2; pass++) {
             for (i = 0; apps != NULL && i < installed_apps_count; i++)
                 if (strcmp(action + 4, apps[i].dirName) == 0) {
