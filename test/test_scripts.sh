@@ -3103,6 +3103,37 @@ unset -f date tee log
 unset log_time logfile program
 end
 
+begin glo_scripts_read_together_as_one_by_one
+eval "$(extract_fn "$GLO" script_metadata)"
+eval "$(extract_fn "$GLO" read_scripts_metadata)"
+_glo_sep=$(printf '\037')
+_glo_nl='
+'
+mkdir -p "$TMP/a b" "$TMP/none"
+cp "$ROOT"/static/build/App/romscripts/*.sh "$ROOT"/static/build/App/romscripts/*/*.sh "$TMP/a b/"
+find "$ROOT/static/packages" -path '*romscripts*' -name '*.sh' -exec cp {} "$TMP/a b/" \;
+printf 'scriptlabel="Dos %%LIST%%"\r\nscriptinfo="a\\nb = c"\r\nrequire_networking=1\r\n' > "$TMP/a b/dos.sh"
+printf '#!/bin/sh\necho nothing\n' > "$TMP/a b/plain=1.sh"
+: > "$TMP/a b/empty.sh"
+read_scripts_metadata "$TMP/none" "$TMP/a b" "$TMP/missing"
+n=0; bad=
+for f in "$TMP/a b"/*.sh; do
+    n=$((n + 1))
+    want=$(script_metadata "$f")
+    case $_glo_all in
+        *"$_glo_nl$f$_glo_sep"*) got=${_glo_all#*"$_glo_nl$f$_glo_sep"}; got=${got%%"$_glo_nl"*} ;;
+        *) got="not there" ;;
+    esac
+    [ "$got" = "$want" ] || bad="$bad ${f##*/}"
+done
+check "several scripts compared" test $n -gt 10
+check "each as read alone; the empty one is left to script_metadata" test "$bad" = " empty.sh"
+read_scripts_metadata "$TMP/none"
+check "no script: nothing" test -z "$_glo_all"
+unset -f script_metadata read_scripts_metadata
+unset _glo_all _glo_nl
+end
+
 # ---- SD card: a notice when the FAT was not unmounted cleanly ----
 
 begin sd_card_state_kept_for_sd_card_doctor

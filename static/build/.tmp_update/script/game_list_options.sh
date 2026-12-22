@@ -246,21 +246,25 @@ main() {
     # No "Refresh list" here: Open MainUI's Select menu has "Refresh roms" for
     # the same list, and a filter it drops with the cache is noticed above.
 
-    add_script_files "$globalscriptdir"
-
+    set -- "$globalscriptdir"
     if [ $current_tab -eq $TAB_GAMES ]; then
-        add_script_files "$globalscriptdir/emu"
+        set -- "$@" "$globalscriptdir/emu"
     elif [ $current_tab -eq $TAB_EXPERT ]; then
-        add_script_files "$globalscriptdir/rapp"
+        set -- "$@" "$globalscriptdir/rapp"
     elif [ $current_tab -eq $TAB_FAVORITES ]; then
-        add_script_files "$globalscriptdir/favorites"
+        set -- "$@" "$globalscriptdir/favorites"
     elif [ $current_tab -eq $TAB_RECENTS ]; then
-        add_script_files "$globalscriptdir/recents"
+        set -- "$@" "$globalscriptdir/recents"
     fi
 
     if [ $current_tab -eq $TAB_GAMES ] || [ $current_tab -eq $TAB_EXPERT ]; then
-        add_script_files "$emupath/romscripts"
+        set -- "$@" "$emupath/romscripts"
     fi
+
+    read_scripts_metadata "$@"
+    for _glo_dir in "$@"; do
+        add_script_files "$_glo_dir"
+    done
 
     # Nothing to list (entries hidden in Tweaks > Games > Menus, or none that
     # applies): one entry that says where hidden ones come back, instead of
@@ -374,6 +378,39 @@ script_metadata() {
     ' "$1"
 }
 
+# The same for every script of the folders given, with one awk: a line for
+# each in _glo_all, "path, networking flag, label, description". A script that
+# is not in it (an empty file, a read error) is read alone, by script_metadata.
+read_scripts_metadata() { # folders
+    _glo_all=
+    for _glo_dir in "$@"; do
+        shift
+        for entry in "$_glo_dir"/*.sh; do
+            [ -f "$entry" ] && set -- "$@" "$entry"
+        done
+    done
+    [ $# -gt 0 ] || return 0
+
+    _glo_all=$_glo_nl$(awk '
+        function val(s,   a,n,v) {
+            n = split(s, a, /[[:space:]]*=[[:space:]]*/)
+            if (n < 2) return ""
+            v = a[2]
+            gsub(/["\r]/, "", v)
+            return v
+        }
+        function put() {
+            if (file != "") printf "%s\037%s\037%s\037%s\n", file, network, label, info
+            network = label = info = ""
+        }
+        FNR == 1 { put(); file = FILENAME }
+        /require_networking([^[:alnum:]_]|$)/ { network = network val($0) }
+        /scriptlabel([^[:alnum:]_]|$)/       { label = label val($0) }
+        /scriptinfo([^[:alnum:]_]|$)/        { info = info val($0) }
+        END { put() }
+    ' "$@")$_glo_nl
+}
+
 # Replace %LIST% using shell string operations, not a sed process per script.
 expand_script_label() {
     _glo_left=$1
@@ -407,7 +444,13 @@ add_script_files() {
             Scraper) glo_shown Scraper || continue ;;
         esac
 
-        _glo_meta=$(script_metadata "$entry")
+        case $_glo_all in
+            *"$_glo_nl$entry$_glo_sep"*)
+                _glo_meta=${_glo_all#*"$_glo_nl$entry$_glo_sep"}
+                _glo_meta=${_glo_meta%%"$_glo_nl"*}
+                ;;
+            *) _glo_meta=$(script_metadata "$entry") ;;
+        esac
         _glo_net=${_glo_meta%%"$_glo_sep"*}
         _glo_meta=${_glo_meta#*"$_glo_sep"}
         scriptlabel=${_glo_meta%%"$_glo_sep"*}
