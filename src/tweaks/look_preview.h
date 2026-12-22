@@ -256,6 +256,37 @@ static void look_findPictures(void)
     qsort(look_pictures.name, look_pictures.count, LOOK_PICTURE_NAME, look_byName);
 }
 
+// The last background of a style, kept: most changes leave it as it is, and
+// it is the slowest picture to read. Stored upside down, as every theme's
+// (theme/background.h), and with nothing see-through: copied, not blended.
+static SDL_Surface *look_kept_background = NULL;
+static char look_kept_background_as[STR_MAX + 64];
+
+static SDL_Surface *look_themeBackground(const char *theme_path, const char *colour, int style)
+{
+    char as[sizeof(look_kept_background_as)];
+    snprintf(as, sizeof(as), "%s %06X %d %s", colour,
+             strcmp(colour, "custom") == 0 ? (unsigned int)accent_customColour()->rgb : 0, style, theme_path);
+    if (look_kept_background == NULL || strcmp(as, look_kept_background_as) != 0) {
+        if (look_kept_background != NULL)
+            SDL_FreeSurface(look_kept_background);
+        look_kept_background = look_load(theme_path, colour, style, "skin/background.png");
+        if (look_kept_background != NULL) {
+            look_kept_background = rotate180(look_kept_background);
+            SDL_SetAlpha(look_kept_background, 0, 255);
+        }
+        strcpy(look_kept_background_as, as);
+    }
+    return look_kept_background;
+}
+
+static void look_forgetBackground(void)
+{
+    if (look_kept_background != NULL)
+        SDL_FreeSurface(look_kept_background);
+    look_kept_background = NULL;
+}
+
 // A 640x480 surface for a screen drawn as Open MainUI lays it out, with the
 // background and the bars of the look
 static SDL_Surface *look_makeScreen(SDL_PixelFormat *f, const LookEdit *e, const char *theme_path,
@@ -270,12 +301,10 @@ static SDL_Surface *look_makeScreen(SDL_PixelFormat *f, const LookEdit *e, const
     look_picture_failed = 0;
     if (e->value[LOOK_BACKGROUND] > 6)
         background = look_makeBackground(e, accent);
-    if (background == NULL) { // stored upside down, as every theme's (theme/background.h)
-        background = look_load(theme_path, colour, style, "skin/background.png");
-        if (background != NULL)
-            background = rotate180(background);
-    }
-    look_put(full, background, 0, 0);
+    if (background != NULL)
+        look_put(full, background, 0, 0);
+    else if ((background = look_themeBackground(theme_path, colour, style)) != NULL)
+        SDL_BlitSurface(background, NULL, full, NULL);
     if (look_isOwn(e, LOOK_TOP))
         look_put(full, look_load(theme_path, colour, style, "skin/bg-title.png"), 0, 0);
     else
@@ -321,26 +350,29 @@ static SDL_Surface *look_makeCard(int style, int tab, int icon, bool selected, S
     return made;
 }
 
-// A tab's card with one of the other icons, from Games' card (freed) as
-// accentgen --icons makes it: look_gen.h. The card itself, should the icons'
+// A tab's card with one of the other icons, from Games' card (left as it
+// is) as accentgen --icons makes it: look_gen.h. NULL should the icons'
 // picture be missing.
 static SDL_Surface *look_makeIcon(SDL_Surface *games, int tab, int icon)
 {
     const uint8_t *sheet = look_iconSheet();
     if (sheet == NULL || games == NULL || games->w != LOOKGEN_CARD_W || games->h != LOOKGEN_CARD_H)
-        return games;
+        return NULL;
     SDL_Surface *made = SDL_CreateRGBSurface(SDL_SWSURFACE, games->w, games->h, 32, 0x000000ff, 0x0000ff00,
                                              0x00ff0000, 0xff000000);
     if (made == NULL)
-        return games;
-    for (int y = 0; y < made->h; y++)
+        return NULL;
+    const bool same = games->format->Rmask == made->format->Rmask && games->format->Gmask == made->format->Gmask &&
+                      games->format->Bmask == made->format->Bmask && games->format->Amask == made->format->Amask;
+    for (int y = 0; same && y < made->h; y++)
+        memcpy((uint8_t *)made->pixels + y * made->pitch, (const uint8_t *)games->pixels + y * games->pitch, made->w * 4);
+    for (int y = 0; !same && y < made->h; y++)
         for (int x = 0; x < made->w; x++) {
             const Uint32 px = *(const Uint32 *)((const uint8_t *)games->pixels + y * games->pitch + x * 4);
             uint8_t *to = (uint8_t *)made->pixels + y * made->pitch + x * 4;
             SDL_GetRGBA(px, games->format, &to[0], &to[1], &to[2], &to[3]);
         }
     lookgen_icon((uint8_t *)made->pixels, sheet, tab, icon);
-    SDL_FreeSurface(games);
     return made;
 }
 
@@ -371,6 +403,7 @@ static SDL_Surface *look_makeHome(SDL_PixelFormat *f, int palette_index, const L
         look_put(full, logo, 20, (60 - logo->h) / 2);
 
     TTF_Font *font = TTF_OpenFont(theme()->grid.font, theme()->grid.grid1x4 > 0 ? theme()->grid.grid1x4 : 25);
+    SDL_Surface *games[2] = {NULL, NULL}; // Games' card, the others' with another icon come from it
     for (int i = 0; i < cards; i++) {
         const int t = tabs[first + i], icon = e->icon[t];
         bool selected = t == tab;
@@ -380,11 +413,13 @@ static SDL_Surface *look_makeHome(SDL_PixelFormat *f, int palette_index, const L
         SDL_Surface *card = NULL;
         if (e->value[LOOK_CARDS] > 6)
             card = look_makeCard(e->value[LOOK_CARDS], t, icon, selected, accent);
-        if (card == NULL) {
-            card = look_load(theme_path, colour, look_baseStyle(e->value[LOOK_CARDS]), rel);
-            if (icon > 0)
-                card = look_makeIcon(card, t, icon);
+        if (card == NULL && icon > 0) {
+            if (games[selected] == NULL)
+                games[selected] = look_load(theme_path, colour, look_baseStyle(e->value[LOOK_CARDS]), rel);
+            card = look_makeIcon(games[selected], t, icon);
         }
+        if (card == NULL)
+            card = look_load(theme_path, colour, look_baseStyle(e->value[LOOK_CARDS]), rel);
         if (card != NULL)
             look_put(full, card, x + (155 - card->w) / 2, 60 + (360 - card->h) / 2 - 10);
         // Open MainUI draws no labels with the theme's "Hide icon labels"
@@ -395,6 +430,9 @@ static SDL_Surface *look_makeHome(SDL_PixelFormat *f, int palette_index, const L
                 look_put(full, text, x + (155 - text->w) / 2, 260 + (50 - text->h) / 2);
         }
     }
+    for (int i = 0; i < 2; i++)
+        if (games[i] != NULL)
+            SDL_FreeSurface(games[i]);
     if (font != NULL)
         TTF_CloseFont(font);
     return full;

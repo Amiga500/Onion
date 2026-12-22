@@ -383,24 +383,32 @@ static inline void lookgen_icon(uint8_t *card, const uint8_t *sheet, int tab, in
     }
     const uint8_t *cell = sheet + ((size_t)tab * CELL * LOOKGEN_ICONS + icon) * CELL;
     const int left = (W - CELL) / 2, top = 51;
-#define LOOKGEN_AT(x, y) ((x) < 0 || (y) < 0 || (x) >= CELL || (y) >= CELL ? 0 : cell[(y) * CELL * LOOKGEN_ICONS + (x)])
-    for (int y = -8; shadow && y < CELL + 8; y++)
-        for (int x = -8; x < CELL + 8; x++) {
-            int sum = 0, weight = 0; // 2 px lower, softened
+    // 2 px lower, softened: along the rows first, then down them (the same
+    // sums as over the whole square, in a few ms instead of 40)
+    enum { OUT = 8,
+           WEIGHT = (RADIUS + 1) * (RADIUS + 1) * (RADIUS + 1) * (RADIUS + 1) };
+    uint16_t soft[CELL][CELL + 2 * OUT];
+    for (int y = 0; shadow && y < CELL; y++)
+        for (int x = -OUT; x < CELL + OUT; x++) {
+            int sum = 0;
+            for (int i = -RADIUS; i <= RADIUS; i++)
+                if (x + i >= 0 && x + i < CELL)
+                    sum += (RADIUS + 1 - (i < 0 ? -i : i)) * cell[y * CELL * LOOKGEN_ICONS + x + i];
+            soft[y][x + OUT] = (uint16_t)sum;
+        }
+    for (int y = -OUT; shadow && y < CELL + OUT; y++)
+        for (int x = -OUT; x < CELL + OUT; x++) {
+            int sum = 0;
             for (int j = -RADIUS; j <= RADIUS; j++)
-                for (int i = -RADIUS; i <= RADIUS; i++) {
-                    int w = (RADIUS + 1 - (i < 0 ? -i : i)) * (RADIUS + 1 - (j < 0 ? -j : j));
-                    sum += w * LOOKGEN_AT(x + i, y - 2 + j);
-                    weight += w;
-                }
+                if (y - 2 + j >= 0 && y - 2 + j < CELL)
+                    sum += (RADIUS + 1 - (j < 0 ? -j : j)) * soft[y - 2 + j][x + OUT];
             uint8_t *p = card + ((top + y) * W + left + x) * 4;
             int px = left + x;
             if (sum == 0 || px <= L || px >= R)
                 continue;
             for (int c = 0; c < 3; c++)
-                p[c] = (uint8_t)(p[c] - (int)((int64_t)p[c] * sum / weight * 55 / 25500));
+                p[c] = (uint8_t)(p[c] - p[c] * sum / WEIGHT * 55 / 25500);
         }
-#undef LOOKGEN_AT
     lookgen_glyph(card, sheet, tab, icon, colour);
 }
 

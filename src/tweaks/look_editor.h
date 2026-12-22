@@ -34,6 +34,7 @@ static int look_edit_tab = -1;                // the tab whose icon is chosen (X
 static int look_edit_icons_before[LOOK_TABS]; // B there goes back to these
 static int look_edit_detail = -1;             // the row chosen on a part's page (X on a bar...)
 static uint32_t look_edit_key_at = 0;         // when a key was last pressed
+static bool look_edit_prepared = false;        // the choices round it are drawn (lookEditor_prepare)
 static int look_edit_dir = 1;                 // the last way gone: that choice is drawn first
 static LookEdit look_edit_detail_before;      // B there goes back to this
 static uint32_t look_edit_seed;               // R's
@@ -497,29 +498,29 @@ static SDL_Color lookEditor_colourOf(int part, int value, SDL_Color accent)
     return (SDL_Color){out[0], out[1], out[2]};
 }
 
-// look_edit goes one choice on (dir 1), back (-1) or stays (0), as the keys
-// do; what it was is put back by lookEditor_swapBack
+// look_edit goes some choices on or back (steps below 0), as the keys do;
+// what it was is put back by lookEditor_swapBack
 typedef struct {
     LookEdit edit;
     uint32_t rgb;
 } LookKept;
 
-static LookKept lookEditor_swap(int dir)
+static LookKept lookEditor_swap(int steps)
 {
     const LookKept kept = {look_edit, accent_customColour()->rgb};
-    if (dir == 0)
-        return kept;
-    const int part = lookEditor_shownPart();
+    const int part = lookEditor_shownPart(), dir = steps > 0 ? 1 : -1;
     int mix[LOOK_TABS];
     memcpy(mix, look_edit_mix, sizeof(mix));
-    if (look_edit_tab >= 0)
-        look_stepIcon(&look_edit, look_edit_tab, dir);
-    else if (part == LOOK_LOOKS)
-        lookEditor_stepLook(dir);
-    else if (part == LOOK_ICONS)
-        look_stepIcons(&look_edit, mix, dir);
-    else
-        look_step(&look_edit, part, dir, ACCENT_COUNT);
+    for (int n = steps > 0 ? steps : -steps; n > 0; n--) {
+        if (look_edit_tab >= 0)
+            look_stepIcon(&look_edit, look_edit_tab, dir);
+        else if (part == LOOK_LOOKS)
+            lookEditor_stepLook(dir);
+        else if (part == LOOK_ICONS)
+            look_stepIcons(&look_edit, mix, dir);
+        else
+            look_step(&look_edit, part, dir, ACCENT_COUNT);
+    }
     return kept;
 }
 
@@ -536,34 +537,75 @@ static SDL_Surface *lookEditor_compose(SDL_PixelFormat *f)
     return look_edit_list ? look_makeList(f, index, &look_edit) : look_makeHome(f, index, &look_edit, look_edit_tab);
 }
 
+// Which pixels each of n new ones covers along one side, and how much of
+// each: shares of 256, LOOK_SHARES at most (640 pixels made 88 need 9)
+#define LOOK_SHARES 12
+typedef struct {
+    int first, count;
+    uint32_t share[LOOK_SHARES];
+} LookCover;
+
+static LookCover *lookEditor_cover(int from, int length, int limit, int n)
+{
+    LookCover *all = calloc(n, sizeof(LookCover));
+    const int step = (length << 8) / n;
+    for (int i = 0; all != NULL && i < n; i++) {
+        LookCover *c = &all[i];
+        const int begin = (from << 8) + i * step, end = begin + (step > 256 ? step : 256);
+        uint32_t covered[LOOK_SHARES], total = 0, given = 0;
+        c->first = begin >> 8;
+        for (int p = c->first; p << 8 < end && p < limit && c->count < LOOK_SHARES; p++) {
+            const int a = p << 8 > begin ? p << 8 : begin, b = (p + 1) << 8 < end ? (p + 1) << 8 : end;
+            covered[c->count++] = b - a;
+            total += b - a;
+        }
+        int most = 0;
+        for (int k = 0; k < c->count; k++) {
+            c->share[k] = covered[k] * 256 / total;
+            given += c->share[k];
+            if (covered[k] > covered[most])
+                most = k;
+        }
+        c->share[most] += 256 - given;
+    }
+    return all;
+}
+
 // A part of a 32-bit surface as a w x h one, each pixel the mean of those
-// it covers
+// it covers: down the columns first, then along the row, two channels at a
+// time
 static SDL_Surface *lookEditor_resize(SDL_Surface *src, SDL_Rect from, int w, int h)
 {
     SDL_Surface *out = SDL_CreateRGBSurface(SDL_SWSURFACE, w, h, 32, src->format->Rmask, src->format->Gmask, src->format->Bmask, 0);
-    if (out == NULL || src->format->BytesPerPixel != 4)
-        return out;
-    const int kx = (from.w << 8) / w, ky = (from.h << 8) / h;
-    for (int y = 0; y < h; y++) {
-        uint8_t *to = (uint8_t *)out->pixels + y * out->pitch;
-        const int y0 = (from.y << 8) + y * ky, y1 = y0 + (ky > 256 ? ky : 256);
-        for (int x = 0; x < w; x++, to += 4) {
-            const int x0 = (from.x << 8) + x * kx, x1 = x0 + (kx > 256 ? kx : 256);
-            uint32_t sum[4] = {0, 0, 0, 0}, all = 0;
-            for (int j = y0 >> 8; j << 8 < y1 && j < src->h; j++) {
-                const int hh = ((j + 1) << 8 < y1 ? (j + 1) << 8 : y1) - (j << 8 > y0 ? j << 8 : y0);
-                const uint8_t *row = (const uint8_t *)src->pixels + j * src->pitch;
-                for (int i = x0 >> 8; i << 8 < x1 && i < src->w; i++) {
-                    const uint32_t part = (uint32_t)(hh * (((i + 1) << 8 < x1 ? (i + 1) << 8 : x1) - (i << 8 > x0 ? i << 8 : x0))) >> 8;
-                    for (int c = 0; c < 4; c++)
-                        sum[c] += row[i * 4 + c] * part;
-                    all += part;
-                }
+    LookCover *across = lookEditor_cover(from.x, from.w, src->w, w), *down = lookEditor_cover(from.y, from.h, src->h, h);
+    uint32_t *even = malloc(src->w * sizeof(uint32_t)), *odd = malloc(src->w * sizeof(uint32_t));
+    const uint32_t two = 0x00ff00ff, half = 0x00800080;
+    const bool ready = out != NULL && across != NULL && down != NULL && even != NULL && odd != NULL && src->format->BytesPerPixel == 4;
+    for (int y = 0; ready && y < h; y++) {
+        const int x0 = from.x, x1 = from.x + from.w < src->w ? from.x + from.w + 1 : src->w;
+        for (int k = 0; k < down[y].count; k++) {
+            const uint32_t *row = (const uint32_t *)((const uint8_t *)src->pixels + (down[y].first + k) * src->pitch);
+            const uint32_t share = down[y].share[k];
+            for (int x = x0; x < x1; x++) {
+                even[x] = (k > 0 ? even[x] : half) + (row[x] & two) * share;
+                odd[x] = (k > 0 ? odd[x] : half) + ((row[x] >> 8) & two) * share;
             }
-            for (int c = 0; c < 4; c++)
-                to[c] = all > 0 ? (uint8_t)(sum[c] / all) : 0;
+        }
+        uint32_t *to = (uint32_t *)((uint8_t *)out->pixels + y * out->pitch);
+        for (int x = 0; x < w; x++) {
+            const LookCover *c = &across[x];
+            uint32_t a = half, b = half;
+            for (int k = 0; k < c->count; k++) {
+                a += ((even[c->first + k] >> 8) & two) * c->share[k];
+                b += ((odd[c->first + k] >> 8) & two) * c->share[k];
+            }
+            to[x] = ((a >> 8) & two) | (b & ~two);
         }
     }
+    free(across);
+    free(down);
+    free(even);
+    free(odd);
     return out;
 }
 
@@ -591,6 +633,7 @@ static void lookEditor_forget(void)
         if (look_kept[i].big != NULL)
             SDL_FreeSurface(look_kept[i].big);
     memset(look_kept, 0, sizeof(look_kept));
+    look_forgetBackground();
 }
 
 // look_edit's preview; NULL when it is not made yet and make is false
@@ -644,25 +687,27 @@ static SDL_Surface *lookEditor_small(const LookPreview *p, int w, int h)
     return lookEditor_resize(p->big, (SDL_Rect){a[0] * bw / 640, a[1] * bh / 480, a[2] * bw / 640, a[3] * bh / 480}, w, h);
 }
 
-// The choice beside the one shown that is still to be drawn, made once no
-// key has been pressed for a moment (each takes about 0.15 s on a Mini Plus,
-// and a key held would wait for it); true when there is something new to show
+// The choices round the one shown that are still to be drawn, one at each
+// call, once no key has been pressed for a moment (a key held would wait
+// for each): the next one the same way, the one the other way, and the one
+// after the next, which is beside it when the key is pressed again. True
+// when there is something new to show.
 static bool lookEditor_prepare(SDL_Surface *screen)
 {
-    if (SDL_GetTicks() - look_edit_key_at < 150)
+    if (look_edit_prepared || look_edit_hidden || look_edit_before || SDL_GetTicks() - look_edit_key_at < 80)
         return false;
-    if (look_edit_hidden || look_edit_before)
-        return false;
-    // colors are shown as squares: only the one the next key goes to
-    const int part = lookEditor_shownPart(), beside = part == LOOK_ACCENT || look_isColour(part) ? 1 : 2;
-    for (int i = 0; i < beside; i++) {
-        const LookKept kept = lookEditor_swap(i == 0 ? look_edit_dir : -look_edit_dir);
+    // colors are shown as squares: only those the keys go to
+    const bool squares = lookEditor_shownPart() == LOOK_ACCENT || look_isColour(lookEditor_shownPart());
+    const int steps[] = {look_edit_dir, squares ? 2 * look_edit_dir : -look_edit_dir, 2 * look_edit_dir};
+    for (int i = 0; i < 3; i++) {
+        const LookKept kept = lookEditor_swap(steps[i]);
         const bool there = lookEditor_preview(screen->format, false) != NULL;
         const bool made = !there && lookEditor_preview(screen->format, true) != NULL;
         lookEditor_swapBack(&kept);
         if (made)
-            return true;
+            return !squares && i < 2;
     }
+    look_edit_prepared = true;
     return false;
 }
 
@@ -889,6 +934,7 @@ void lookEditor_render(SDL_Surface *screen, int battery)
 {
     // No row of a list scrolls here (as theme_renderTiles)
     theme_listValueScrolling = false;
+    look_edit_prepared = false;
 
     // L held: the look saved, with its Custom color
     const LookKept edited = {look_edit, accent_customColour()->rgb};

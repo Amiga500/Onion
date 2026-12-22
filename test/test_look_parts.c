@@ -5,6 +5,7 @@
  *
  * Build and run: make -f Makefile.unit test_look_parts
  */
+#include <stdlib.h>
 #include "onion_test.h"
 
 #include "../src/common/theme/look_gen.h"
@@ -523,6 +524,39 @@ TEST(an_icon_takes_the_place_of_games)
     }
 }
 
+/* The shadow under an icon, made along the rows and then down them: the
+   same, to the last bit, as the sum over the 7 by 7 square round each point */
+TEST(the_shadow_of_an_icon)
+{
+    enum { W = LOOKGEN_CARD_W, H = LOOKGEN_CARD_H, CELL = LOOKGEN_CELL, L = 16, R = 140 };
+    static uint8_t card[W * H * 4], sheet[CELL * LOOKGEN_ICONS * CELL * LOOKGEN_TABS];
+    memset(sheet, 0, sizeof(sheet));
+#define MASK(x, y) sheet[((size_t)(2 * CELL + (y)) * LOOKGEN_ICONS + 5) * CELL + (x)]
+    for (int y = 0; y < CELL; y++)
+        for (int x = 0; x < CELL; x++) /* up to every edge, with soft greys */
+            MASK(x, y) = (x * 7 + y * 13) % 31 < 9 ? (uint8_t)(255 - (x * y) % 200) : 0;
+    for (int i = 0; i < W * H; i++) /* flat, and darker where the console's shadow is */
+        card[i * 4] = card[i * 4 + 1] = card[i * 4 + 2] = 90, card[i * 4 + 3] = 255;
+    memset(card + (179 * W + 78) * 4, 60, 3);
+    lookgen_icon(card, sheet, 2, 5);
+    int shaded = 0;
+    for (int y = -8; y < CELL + 8; y++)
+        for (int x = -8; x < CELL + 8; x++) {
+            const int px = (W - CELL) / 2 + x;
+            if (px <= L || px >= R || (x >= 0 && y >= 0 && x < CELL && y < CELL && MASK(x, y) != 0))
+                continue;
+            int sum = 0;
+            for (int j = -3; j <= 3; j++)
+                for (int i = -3; i <= 3; i++)
+                    if (x + i >= 0 && y - 2 + j >= 0 && x + i < CELL && y - 2 + j < CELL)
+                        sum += (4 - abs(i)) * (4 - abs(j)) * MASK(x + i, y - 2 + j);
+            ASSERT_EQ(card[((51 + y) * W + px) * 4], 90 - 90 * sum / 256 * 55 / 25500);
+            shaded += sum > 0;
+        }
+#undef MASK
+    ASSERT_TRUE(shaded > 5000);
+}
+
 /* The page X opens: the part itself first, then its details; and a shape
    set to None there leaves only the shape */
 TEST(the_rows_of_a_parts_page)
@@ -594,6 +628,7 @@ int main(void)
     RUN_TEST(a_picture_of_any_size);
     RUN_TEST(cards_made_here);
     RUN_TEST(an_icon_takes_the_place_of_games);
+    RUN_TEST(the_shadow_of_an_icon);
     RUN_TEST(the_rows_of_a_parts_page);
     RUN_TEST(the_small_pictures_show_the_part);
     TEST_REPORT();
