@@ -300,6 +300,11 @@ void handleKeystate(AppState *state)
     KeyState *keystate = _gs_keystate.keystate;
 
     if (_updateKeystate(keystate, &state->quit, true, &_gs_keystate.changed_key)) {
+        // Swap A/B: the recorder hotkey's A (keymon, physical keys) is B
+        // here: with MENU held it does not go back.
+        if (swapab_on() && keystate[SW_BTN_MENU] != RELEASED && keystate[SW_BTN_B] == PRESSED)
+            keystate[SW_BTN_B] = REPEATING;
+
         if (_gs_keystate.menu_pressed && _gs_keystate.changed_key != SW_BTN_MENU)
             _gs_keystate.combo_key = true;
         if (_gs_keystate.select_pressed && _gs_keystate.changed_key != SW_BTN_SELECT)
