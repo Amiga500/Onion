@@ -3134,6 +3134,27 @@ unset -f script_metadata read_scripts_metadata
 unset _glo_all _glo_nl
 end
 
+begin netplay_label_as_the_pipelines
+# The label of GLO's Netplay entry, read without cut and awk
+NP="$ROOT/static/build/App/romscripts/Netplay.sh"
+conf=$(find "$ROOT/static" -name netplay_cores.conf | head -n 1)
+mkdir -p "$TMP/config"
+{ cat "$conf"; printf 'ZZ;none;x;\nYY;odd_core\n'; } > "$TMP/config/netplay_cores.conf"
+sed -e "s#^sysdir=.*#sysdir=$TMP#" -e "s#/tmp/DynamicLabel.tmp#$TMP/label#" "$NP" > "$TMP/np.sh"
+label() { rm -f "$TMP/label"; sh "$TMP/np.sh" rom emu DynamicLabel GBA some_libretro "$1" zip; cat "$TMP/label"; }
+bad=; n=0
+for k in $(cut -d ';' -f 1 "$TMP/config/netplay_cores.conf"); do
+    n=$((n + 1))
+    core=$(grep "^$k;" "$TMP/config/netplay_cores.conf" | cut -d ';' -f 2)
+    if [ "$core" = none ]; then want="No Netplay for GBA"; else want="Netplay (core supported: $(echo "$core" | awk -F "_libretro.so" '{print $1}'))"; fi
+    [ "$(label "$k")" = "$want" ] || bad="$bad $k"
+done
+check "every system of the list" test $n -gt 5 -a -z "$bad"
+check "a system that is not in it" test "$(label NOPE)" = "Netplay (core not verified: some)"
+check "no cut or awk for the label" sh -c "! sed -n '/DynamicLabel management/,/^fi/p' '$NP' | grep -qE 'cut -d|awk '"
+unset -f label
+end
+
 # ---- SD card: a notice when the FAT was not unmounted cleanly ----
 
 begin sd_card_state_kept_for_sd_card_doctor

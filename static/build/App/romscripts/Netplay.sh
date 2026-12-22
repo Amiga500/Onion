@@ -17,11 +17,12 @@ if [ "$3" = "DynamicLabel" ]; then
 	else
 		netplaycore_info=$(grep "^${romdirname};" "$sysdir/config/netplay_cores.conf")
 		if [ -n "$netplaycore_info" ]; then
-			netplaycore=$(echo "$netplaycore_info" | cut -d ';' -f 2)
+			netplaycore=${netplaycore_info#*;}
+			netplaycore=${netplaycore%%;*}
 			if [ "$netplaycore" = "none" ]; then
 				DynamicLabel="No Netplay for $emulabel"
 			else
-				netplaycore_without_suffix=$(echo "$netplaycore" | awk -F "_libretro.so" '{print $1}')
+				netplaycore_without_suffix=${netplaycore%%_libretro.so*}
 				DynamicLabel="Netplay (core supported: ${netplaycore_without_suffix})"
 			fi
 
