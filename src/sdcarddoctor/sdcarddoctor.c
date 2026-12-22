@@ -2076,6 +2076,16 @@ static void cancel_fatcheck(void) {
         LOG("read-only fsck cancellation requested");
     }
 }
+/* A scan of a large card takes longer than the sleep timer, which suspended
+ * the console and then turned it off half way. keymon's flag for a video: no
+ * sleep timer, while POWER and the lid still work. */
+static void keep_awake(bool on) {
+    static bool flag=false;
+    if (on==flag) return;
+    flag=on;
+    if (on) {FILE *f=fopen("/tmp/video_playing","w");if (f) fclose(f);}
+    else unlink("/tmp/video_playing");
+}
 static void cancel_job(void) {
     if (scan.active) {scan.cancelled=true;stop_scan();}
     if (speedtest.stage) {speedtest.cancelled=true;speed_cleanup();}
@@ -3165,6 +3175,7 @@ int main(int argc,char **argv) {
                 if (SDL_GetTicks()-batch>=30) break;
             }
         }
+        keep_awake(job!=JOB_NONE);
         if (page==PAGE_MAIN && now-last_refresh>=15000) {
             refresh_card();last_refresh=now;needs_redraw=true;
         }
@@ -3184,6 +3195,7 @@ shutdown_sdl:
 cleanup:
     /* This cleanup also executes after signal-triggered shutdown. */
     cancel_job();
+    keep_awake(false);
     if (fatcheck.active) {
         if (fatcheck.pid>0) {kill(fatcheck.pid,SIGKILL);(void)waitpid(fatcheck.pid,NULL,WNOHANG);}
         if (fatcheck.pipe_fd>=0) close(fatcheck.pipe_fd);

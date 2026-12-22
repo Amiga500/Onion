@@ -22,5 +22,6 @@ if [ ! -x ./sdcarddoctor ]; then
 fi
 ./sdcarddoctor "$@" >>"$LOG" 2>&1
 code=$?
+rm -f /tmp/video_playing # set during a check, left if it was killed
 printf '%s\n' "--- exit status: $code ---" >>"$LOG" 2>&1
 exit "$code"
