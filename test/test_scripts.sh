@@ -12054,6 +12054,33 @@ check "a system-only update runs it too" sh -c "grep -A3 'a system-only one here
 check "it is built with the other programs" grep -q '^	themeSettingsIcons \\$' "$ROOT/Makefile"
 end
 
+begin retroarch_network_commands
+RC="$TMP/retroarch.cfg"
+eval "$(extract_fn "$RUNTIME" force_retroarch_cfg | sed "s#/tmp/#$TMP/#g; s#/mnt/SDCARD/RetroArch/.retroarch/retroarch.cfg#$RC#")"
+sysdir="$TMP/sys"
+mkdir -p "$sysdir/script"
+printf '#!/bin/sh\necho patched >> "%s/calls"\ncat "$1" >> "%s"\n' "$TMP" "$RC" > "$sysdir/script/patch_ra_cfg.sh"
+chmod +x "$sysdir/script/patch_ra_cfg.sh"
+grep() { echo grep >> "$TMP/calls"; command grep "$@"; }
+ra_calls() { : > "$TMP/calls"; force_retroarch_cfg; tr '\n' ' ' < "$TMP/calls"; }
+printf 'video_vsync = "true"\nnetwork_cmd_enable = "true"\n' > "$RC"
+check "the last line, as shipped: the file is not searched" test -z "$(ra_calls)"
+printf 'a = "1"\n  network_cmd_enable="true" \nvideo_vsync = "true"\n' > "$RC"
+check "anywhere else, as RetroArch saves it: found, nothing patched" test "$(ra_calls)" = "grep "
+printf 'a = "1"\nnetwork_cmd_enable = "false"\n' > "$RC"
+check "off: patched" test "$(ra_calls)" = "grep patched "
+check "then found at the end" test -z "$(ra_calls)"
+printf 'a = "1"\n#network_cmd_enable = "true"\n' > "$RC"
+check "commented out: patched" test "$(ra_calls)" = "grep patched "
+printf 'a = "1"\nx_network_cmd_enable = "true"\n' > "$RC"
+check "another setting's name: patched" test "$(ra_calls)" = "grep patched "
+rm -f "$RC"
+check "no file: patched" test "$(ra_calls 2> /dev/null)" = "grep patched "
+unset -f grep
+check "the shipped file ends with the setting" test "$(tail -n 1 "$ROOT/static/configs/RetroArch/.retroarch/retroarch.cfg")" = 'network_cmd_enable = "true"'
+unset -f force_retroarch_cfg ra_calls
+end
+
 begin launch_command_logged
 eval "$(extract_fn "$RUNTIME" read_file_to)"
 sysdir="$TMP/sys"

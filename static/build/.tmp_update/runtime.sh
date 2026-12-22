@@ -1060,6 +1060,12 @@ launch_game() {
 
 force_retroarch_cfg() {
     ra_cfg=/mnt/SDCARD/RetroArch/.retroarch/retroarch.cfg
+    # The last line of the file as shipped, and where the patch below adds
+    # it: seen there without reading the other 3000 lines.
+    case "$(tail -c 64 "$ra_cfg" 2> /dev/null)" in
+        *"
+network_cmd_enable = \"true\"") return ;;
+    esac
     if grep -q '^[[:space:]]*network_cmd_enable[[:space:]]*=[[:space:]]*"true"[[:space:]]*$' "$ra_cfg" 2> /dev/null; then
         return
     fi
