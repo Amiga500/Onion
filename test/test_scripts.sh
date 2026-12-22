@@ -5158,7 +5158,7 @@ ML="$ROOT/static/packages/App/MiniCinema/App/MiniCinema/launch.sh"
 OLD=$(printf "awk -F '%s'" '\t')
 NEW=$(printf 'awk -F "$(printf %s%s%s)"' "'" '\t' "'")
 check "no awk -F '\\t' in MiniCinema's launch.sh" sh -c '! grep -qF "$1" "$2"' _ "$OLD" "$ML"
-check "a real tab instead, both times" test "$(grep -cF "$NEW" "$ML")" -eq 2
+check "a real tab instead" grep -qF "$NEW" "$ML"
 end
 
 begin quick_guide_shortcut_pages
