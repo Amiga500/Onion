@@ -178,8 +178,60 @@ TEST(recolour_kept_results_same_as_each_pixel)
     ASSERT_TRUE(memcmp(a, b, sizeof(a)) == 0);
 }
 
+// The app icons' rule: the crimson moves as in the other pictures, skin,
+// wood and orange stay (Battery Monitor's hand, the toolbox, the folders)
+TEST(icons_keep_skin_and_orange)
+{
+    double t[3];
+    agen_target(0x1F6AD6, t);
+    uint8_t skin[3] = {255, 183, 137}, plain[3] = {255, 183, 137};
+    agen_recolourPixelBy(skin, t, agen_iconWeight);
+    ASSERT_TRUE(skin[0] == 255 && skin[1] == 183 && skin[2] == 137);
+    agen_recolourPixel(plain, t); // the other rule moves it
+    ASSERT_FALSE(plain[0] == 255 && plain[1] == 183 && plain[2] == 137);
+    uint8_t a[3] = {184, 14, 51}, b[3] = {184, 14, 51};
+    agen_recolourPixelBy(a, t, agen_iconWeight);
+    agen_recolourPixel(b, t);
+    ASSERT_TRUE(a[2] > a[0]);
+    ASSERT_TRUE(memcmp(a, b, 3) == 0);
+}
+
+// Every line of icons.txt: an icon there, the same as the theme's, and
+// something in it changes
+TEST(every_app_icon_recoloured)
+{
+    FILE *f = fopen(RES "/icons.txt", "r");
+    ASSERT_TRUE(f != NULL);
+    if (f == NULL)
+        return;
+    char line[1024], spec[300];
+    int lines = 0;
+    while (fgets(line, sizeof(line), f)) {
+        AgenLine l;
+        if (!agen_parseLine(line, &l))
+            continue;
+        lines++;
+        ASSERT_EQ(l.op, AGEN_RECOLOUR_ICON);
+        int w = 0, h = 0, w2 = 0, h2 = 0;
+        snprintf(spec, sizeof(spec), "theme:%s", l.out);
+        uint8_t *got = load(l.src, &w, &h), *theme = load(spec, &w2, &h2);
+        ASSERT_TRUE(got != NULL && theme != NULL && w == w2 && h == h2);
+        if (got != NULL && theme != NULL && w == w2 && h == h2) {
+            ASSERT_TRUE(memcmp(got, theme, (size_t)w * h * 4) == 0);
+            agen_apply(&l, got, NULL, w, h, 0x1F6AD6);
+            ASSERT_FALSE(memcmp(got, theme, (size_t)w * h * 4) == 0);
+        }
+        free(got);
+        free(theme);
+    }
+    fclose(f);
+    ASSERT_TRUE(lines > 30);
+}
+
 int main(void)
 {
+    RUN_TEST(icons_keep_skin_and_orange);
+    RUN_TEST(every_app_icon_recoloured);
     RUN_TEST(recipe_lines_read_and_refused);
     RUN_TEST(the_palette_shades_as_the_generator);
     RUN_TEST(every_picture_as_the_generator);

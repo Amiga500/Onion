@@ -461,6 +461,7 @@ def main():
     for name in ORDER:
         print(name, *palette()[name])
     write_editor(images)
+    write_icons()
 
 
 # The custom colour (Tweaks > Look and feel > Accent colour > Custom, 4.6.2):
@@ -544,7 +545,43 @@ def write_editor(images):
     print("editor: %d pictures, %d sources" % (len(lines) - 1, len(needed)))
 
 
+# The theme's app icons (icons/app) in the accent, in every colour: made on
+# the console too (accent_color.sh with accentgen), as 42 files for each
+# colour would take 20 MB of a card's 32 KB clusters. Here only their red
+# originals, res/accent/red/icons/app, since the theme's own are written
+# over, and icons.txt, their recipe (recolour_icon: icon_weight's rule),
+# whose first line is the id of the set. The theme's .accent says the colour
+# its icons are in: red as shipped, so an update, which brings them red
+# again, brings it too and they are made again.
+def write_icons():
+    src = os.path.join(THEME, "icons", "app")
+    dst = os.path.join(OUT, "red", "icons", "app")
+    if os.path.isdir(dst):
+        shutil.rmtree(dst)
+    os.makedirs(dst)
+    digest = hashlib.sha1()
+    lines = []
+    for f in sorted(os.listdir(src)):
+        if not f.endswith(".png"):
+            continue
+        im = Image.open(os.path.join(src, f)).convert("RGBA")
+        if coloured(im, hsv(COLOURS["blue"]), icon_weight).tobytes() == im.tobytes():
+            continue
+        shutil.copyfile(os.path.join(src, f), os.path.join(dst, f))
+        with open(os.path.join(src, f), "rb") as data:
+            digest.update(f.encode() + b"\0" + data.read())
+        lines.append("recolour_icon icons/app/%s red:icons/app/%s" % (f, f))
+    icons_id = digest.hexdigest()[:12]
+    with open(os.path.join(OUT, "icons.txt"), "w") as f:
+        f.write("\n".join(["# set %s" % icons_id] + lines) + "\n")
+    with open(os.path.join(src, ".accent"), "w") as f:
+        f.write("%s %s\n" % (RED[0], icons_id))
+    print("app icons: %d" % len(lines))
+
+
 if __name__ == "__main__":
+    if sys.argv[1:] == ["--icons"]:
+        sys.exit(write_icons())
     if sys.argv[1:] == ["--editor"]:
         # Only res/accent/editor, from the pictures listed in files.txt
         with open(os.path.join(OUT, "files.txt")) as f:

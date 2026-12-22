@@ -401,6 +401,42 @@ theme_extras() {
 }
 theme_extras
 
+# The theme's app icons (icons/app, which the apps' config.json point to)
+# in the colour in use, any of them, Custom too: made here by accentgen from
+# their red originals (res/accent/red/icons/app, res/accent/icons.txt), and
+# red put back from those. .accent beside them, "<colour> <set>", says what
+# they are: removed before they are written and made after, so a run cut
+# short is done again, and brought back red by an update with the icons.
+# Another theme: left as they are.
+theme_icons() {
+    _dir="$theme_path/icons/app"
+    _recipe="$ACCENT_RES/icons.txt"
+    [ "$theme_name" = "$ACCENT_THEME" ] && [ -d "$_dir" ] && [ -f "$_recipe" ] || return 0
+    _set=
+    IFS= read -r _set < "$_recipe"
+    _set=${_set#\# set }
+    _want="${rgb%% *} $_set"
+    _have=
+    [ -f "$_dir/.accent" ] && IFS= read -r _have < "$_dir/.accent"
+    [ "$_have" = "$_want" ] && return 0
+    _new=
+    _from="$ACCENT_RES/red/icons/app"
+    if [ "$colour" != red ]; then
+        _new="${TMPDIR:-/tmp}/accent_icons.$$"
+        rm -rf "$_new"
+        "$ACCENTGEN" "${rgb%% *}" "$_recipe" "$theme_path" "$ACCENT_RES/red" "$ACCENT_RES/editor" "$_new" > /dev/null 2>&1 || {
+            rm -rf "$_new"
+            return 0
+        }
+        _from="$_new/icons/app"
+    fi
+    rm -f "$_dir/.accent"
+    sync
+    cp "$_from"/*.png "$_dir/" 2> /dev/null && sync && printf '%s\n' "$_want" > "$_dir/.accent"
+    [ -z "$_new" ] || rm -rf "$_new"
+}
+theme_icons
+
 # Nothing changed: nothing to do (every boot comes here).
 # A run cut short (the console turned off) leaves $LIST.busy: then it is
 # done again, even for the same state.

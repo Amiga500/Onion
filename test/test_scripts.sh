@@ -3989,6 +3989,54 @@ check "no direct LOADING/SAVING infoPanel left" sh -c "! grep -q 'infoPanel --me
 unset -f infoPanel bootScreen touch show_launch_screen
 end
 
+# The app icons of the theme follow every colour: made by accentgen (a
+# stand-in here) in the theme's icons/app, .accent saying their colour
+begin accent_app_icons_applied
+AC="$ROOT/static/build/.tmp_update/script/accent_color.sh"
+RES="$ROOT/static/build/.tmp_update/res/accent"
+TH="$TMP/sd/Themes/Silky RedOnion"
+IC="$TH/icons/app"
+mkdir -p "$TH/skin" "$TMP/sd/Themes/Other/skin" "$TMP/sys/config/display" "$TMP/ov" "$TMP/bin" "$TMP/t"
+cp -r "$ROOT/static/build/Themes/Silky RedOnion/icons" "$TH/"
+echo mine > "$IC/my own.png"
+{
+    echo '#!/bin/sh'
+    echo "echo \"\$*\" >> '$TMP/gen_calls'"
+    echo "[ -f '$TMP/gen_fail' ] && exit 1"
+    echo 'mkdir -p "$6/icons/app"'
+    echo 'for f in "$4"/icons/app/*.png; do echo "$1" > "$6/icons/app/${f##*/}"; done'
+} > "$TMP/bin/accentgen"
+chmod +x "$TMP/bin/accentgen"
+ic() { printf '{\n\t"theme":\t"%s/sd/Themes/%s/"\n}\n' "$TMP" "$1" > "$TMP/system.json"; echo "$2" > "$TMP/sys/config/display/accentColor"
+    TMPDIR="$TMP/t" SDROOT="$TMP/sd" SYSDIR="$TMP/sys" ACCENT_RES="$RES" OVERRIDES="$TMP/ov" SYSTEM_JSON="$TMP/system.json" ACCENTGEN="$TMP/bin/accentgen" PNGRESIZE=/none PNGSCALE=/none sh "$AC" > /dev/null 2>&1; }
+calls() { if [ -f "$TMP/gen_calls" ]; then wc -l < "$TMP/gen_calls" | tr -d ' '; else echo 0; fi; }
+iset=$(sed -n '1s/^# set //p' "$RES/icons.txt")
+check "shipped red, and marked so" test "$(cat "$ROOT/static/build/Themes/Silky RedOnion/icons/app/.accent")" = "9E2C45 $iset"
+ic "Silky RedOnion" 0
+check "red: nothing to make" test "$(calls)" -eq 0
+ic "Silky RedOnion" 1
+check "blue: the icons in blue" test "$(cat "$IC/tweaks.png")" = 1F6AD6
+check "marked with the colour and the set" test "$(cat "$IC/.accent")" = "1F6AD6 $iset"
+check "an icon that is not the theme's stays" test "$(cat "$IC/my own.png")" = mine
+check "nothing left in /tmp" test -z "$(ls "$TMP/t")"
+ic "Silky RedOnion" 1
+check "every boot: not made again" test "$(calls)" -eq 1
+ic Other 2
+check "another theme: left as they are" test "$(cat "$IC/tweaks.png")" = 1F6AD6
+rm -f "$IC/.accent"
+ic "Silky RedOnion" 1
+check "cut short (no mark): made again" test "$(calls)" -eq 2
+cp "$ROOT/static/build/Themes/Silky RedOnion/icons/app/"*.png "$ROOT/static/build/Themes/Silky RedOnion/icons/app/.accent" "$IC/"
+ic "Silky RedOnion" 1
+check "red again after an update: made again" test "$(cat "$IC/tweaks.png")" = 1F6AD6
+: > "$TMP/gen_fail"
+ic "Silky RedOnion" 2
+check "accentgen failing: the icons as they were" test "$(cat "$IC/tweaks.png")" = 1F6AD6
+check "and still marked as they are" test "$(cat "$IC/.accent")" = "1F6AD6 $iset"
+ic "Silky RedOnion" 0
+check "red: the originals back, no program needed" cmp -s "$ROOT/static/build/Themes/Silky RedOnion/icons/app/tweaks.png" "$IC/tweaks.png"
+end
+
 begin custom_accent_made_on_the_console
 # Tweaks > Look and feel > Custom color... (4.6.2): accentColor 99, the
 # colour in accentCustom. accentgen (here a stand-in: the shades worked

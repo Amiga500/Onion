@@ -105,14 +105,26 @@ static inline double agen_weight(const double hsv[3], const double red[3])
     return ws * wh;
 }
 
+// gen_accent.py icon_weight(), for the app icons: nothing on the yellow side
+// of the red, so skin, wood and orange stay as they are
+static inline double agen_iconWeight(const double hsv[3], const double red[3])
+{
+    double ahead = agen_mod1(hsv[0] - red[0]);
+    if (ahead < 0.5 && ahead > 0.07)
+        return 0.0;
+    return agen_weight(hsv, red);
+}
+
+typedef double (*AgenRule)(const double hsv[3], const double red[3]);
+
 // gen_accent.py recolour_pixel(): the red moved to the target colour
-static inline void agen_recolourPixel(uint8_t *px, const double target[3])
+static inline void agen_recolourPixelBy(uint8_t *px, const double target[3], AgenRule rule)
 {
     double red[3];
     agen_target(0x9E2C45, red);
     double hsv[3];
     agen_hsv(px[0] / 255.0, px[1] / 255.0, px[2] / 255.0, hsv);
-    double w = agen_weight(hsv, red);
+    double w = rule(hsv, red);
     if (w <= 0)
         return;
     double ns = hsv[1] * target[1] / red[1];
@@ -121,6 +133,11 @@ static inline void agen_recolourPixel(uint8_t *px, const double target[3])
     agen_rgb(target[0], ns < 1.0 ? ns : 1.0, nv < 1.0 ? nv : 1.0, n);
     for (int i = 0; i < 3; i++)
         px[i] = agen_round(px[i] + (n[i] * 255 - px[i]) * w);
+}
+
+static inline void agen_recolourPixel(uint8_t *px, const double target[3])
+{
+    agen_recolourPixelBy(px, target, agen_weight);
 }
 
 // The palette line of a colour: its light and dark shades are the theme's
@@ -143,7 +160,7 @@ static inline void agen_palette(uint32_t accent, uint32_t out[3])
 // is left as it is), and a picture has few colours: each is worked out
 // once and kept (4096 places, a colour in another's place worked out
 // again). On a PC the 188 pictures of accentgen: recolour 64 -> 12 ms.
-static inline void agen_recolour(uint8_t *px, size_t n, const double target[3])
+static inline void agen_recolourBy(uint8_t *px, size_t n, const double target[3], AgenRule rule)
 {
     uint32_t key[4096], val[4096];
     memset(key, 0xFF, sizeof(key)); // a colour is 24 bits: never 0xFFFFFFFF
@@ -152,7 +169,7 @@ static inline void agen_recolour(uint8_t *px, size_t n, const double target[3])
         uint32_t h = (rgb * 2654435761u) >> 20;
         if (key[h] != rgb) {
             uint8_t c[4] = {px[0], px[1], px[2], 255};
-            agen_recolourPixel(c, target);
+            agen_recolourPixelBy(c, target, rule);
             key[h] = rgb;
             val[h] = (uint32_t)c[0] << 16 | (uint32_t)c[1] << 8 | c[2];
         }
@@ -160,6 +177,11 @@ static inline void agen_recolour(uint8_t *px, size_t n, const double target[3])
         px[1] = (uint8_t)(val[h] >> 8);
         px[2] = (uint8_t)val[h];
     }
+}
+
+static inline void agen_recolour(uint8_t *px, size_t n, const double target[3])
+{
+    agen_recolourBy(px, n, target, agen_weight);
 }
 
 // gen_accent.py tint(): the grey pixels (no channel over limit) mixed with
@@ -224,7 +246,7 @@ static inline void agen_lin(uint8_t *out, const uint8_t *a, const uint8_t *w, si
 }
 
 // One line of the recipe
-typedef enum { AGEN_RECOLOUR, AGEN_RECOLOUR_TINT, AGEN_TINT, AGEN_RECOLOUR_FOCUS, AGEN_GRADIENT, AGEN_LIN, AGEN_COPY } AgenOp;
+typedef enum { AGEN_RECOLOUR, AGEN_RECOLOUR_ICON, AGEN_RECOLOUR_TINT, AGEN_TINT, AGEN_RECOLOUR_FOCUS, AGEN_GRADIENT, AGEN_LIN, AGEN_COPY } AgenOp;
 
 typedef struct {
     AgenOp op;
@@ -252,6 +274,8 @@ static inline int agen_parseLine(const char *line, AgenLine *l)
         strcpy(l->src, b);
     if (strcmp(op, "recolour") == 0 && n == 3)
         l->op = AGEN_RECOLOUR;
+    else if (strcmp(op, "recolour_icon") == 0 && n == 3)
+        l->op = AGEN_RECOLOUR_ICON;
     else if (strcmp(op, "recolour_focus") == 0 && n == 3)
         l->op = AGEN_RECOLOUR_FOCUS;
     else if (strcmp(op, "copy") == 0 && n == 3)
@@ -287,6 +311,9 @@ static inline void agen_apply(const AgenLine *l, uint8_t *src, const uint8_t *sr
     switch (l->op) {
     case AGEN_RECOLOUR:
         agen_recolour(src, n, t);
+        break;
+    case AGEN_RECOLOUR_ICON:
+        agen_recolourBy(src, n, t, agen_iconWeight);
         break;
     case AGEN_RECOLOUR_TINT:
         agen_recolour(src, n, t);
