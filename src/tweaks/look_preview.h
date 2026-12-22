@@ -208,13 +208,14 @@ static SDL_Surface *look_makeIcon(SDL_Surface *games, int tab, int icon)
 // and the three around it, as most often)
 static SDL_Surface *look_makeHome(SDL_PixelFormat *f, int palette_index, const LookEdit *e, int tab)
 {
-    int tabs[LOOK_TABS] = {1, 2, 4, 5}, first = 0;
+    int tabs[LOOK_TABS] = {1, 2, 4, 5}, first = 0, cards = 4;
     if (tab >= 0) { // the page moves by one, as Open MainUI's
         int n = mainmenu_tabsShown(tabs), at = 0;
         for (int i = 0; i < n; i++)
             if (tabs[i] == tab)
                 at = i;
         first = at > 3 ? at - 3 : 0;
+        cards = n < 4 ? n : 4;
     }
     else
         tab = 2;
@@ -230,7 +231,7 @@ static SDL_Surface *look_makeHome(SDL_PixelFormat *f, int palette_index, const L
         look_put(full, logo, 20, (60 - logo->h) / 2);
 
     TTF_Font *font = TTF_OpenFont(theme()->grid.font, theme()->grid.grid1x4 > 0 ? theme()->grid.grid1x4 : 25);
-    for (int i = 0; i < 4; i++) {
+    for (int i = 0; i < cards; i++) {
         const int t = tabs[first + i], icon = e->icon[t];
         bool selected = t == tab;
         char rel[64];
