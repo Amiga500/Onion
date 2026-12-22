@@ -86,7 +86,6 @@ static int lookEditor_list(LookList *l)
             look_listAdd(l, &look, i);
     int at = look_listFind(l, &now, LOOK_CUSTOM_ACCENT);
     if (at < 0) {
-
         at = l->count;
         if (look_edit_before) // L held: the look saved, not one being made
             look_listAdd(l, &now, -1);
@@ -249,11 +248,12 @@ static void lookEditor_leave(void)
     all_changed = true;
 }
 
-// X on Icons: from Games, the tab the home screen is shown on
+// X on Icons: from Games, the tab the home screen is shown on (look_firstTab)
 static void lookEditor_oneByOne(void)
 {
     memcpy(look_edit_icons_before, look_edit.icon, sizeof(look_edit.icon));
-    look_edit_tab = 2;
+    int tabs[LOOK_TABS], n = mainmenu_tabsShown(tabs);
+    look_edit_tab = look_firstTab(tabs, n);
     look_edit_list = false;
 }
 
@@ -862,7 +862,6 @@ static void lookEditor_draw(SDL_Surface *screen, int battery)
 
     // the preview
     const SDL_Rect frame = {262 * g_scale, 54 * g_scale, 366 * g_scale, 275 * g_scale};
-
     const LookPreview *shown = lookEditor_preview(screen->format, true);
     const int failed = shown != NULL ? shown->failed : 0;
     ui_fillRoundRect(screen, frame, 12 * g_scale, SDL_MapRGB(screen->format, 60, 60, 66));

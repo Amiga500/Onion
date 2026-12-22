@@ -631,6 +631,13 @@ TEST(the_picture_in_use_is_in_the_list)
     ASSERT_STREQ(look_linePicture(""), "");
 }
 
+TEST(one_by_one_starts_on_a_tab_that_is_shown)
+{
+    const int all[] = {0, 1, 2, 3, 4, 5}, no_games[] = {1, 4, 5};
+    ASSERT_EQ(look_firstTab(all, 6), 2);
+    ASSERT_EQ(look_firstTab(no_games, 3), 1);
+}
+
 int main(void)
 {
     RUN_TEST(a_style_alone_is_all_zeros);
@@ -658,6 +665,7 @@ int main(void)
     RUN_TEST(the_rows_of_a_parts_page);
     RUN_TEST(the_small_pictures_show_the_part);
     RUN_TEST(the_picture_in_use_is_in_the_list);
+    RUN_TEST(one_by_one_starts_on_a_tab_that_is_shown);
     TEST_REPORT();
     return test_failures;
 }

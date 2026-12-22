@@ -92,6 +92,15 @@ static inline const char *look_linePicture(const char *line)
     return sscanf(line, "99 %*d %*s %*s %*s %*s %*d%n", &at) == 0 && at > 0 && line[at] == ' ' ? line + at + 1 : "";
 }
 
+// The tab whose icon is changed first: Games, or the first one shown
+static inline int look_firstTab(const int *tabs, int count)
+{
+    for (int i = 0; i < count; i++)
+        if (tabs[i] == 2)
+            return 2;
+    return count > 0 ? tabs[0] : 2;
+}
+
 static const char *const LOOK_PART_NAMES[LOOK_VALUES] = {
     "Looks", "Theme style", "Accent color", "Background", "Home cards", "Top bar", "Bottom bar", "Selected row",
     "Icons", "Icon labels", "Darken", "Color", "Fill", "Opacity", "Color", "Fill", "Opacity", "Color", "Fill", "Opacity"};
