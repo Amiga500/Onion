@@ -719,15 +719,24 @@ static bool lookEditor_prepare(SDL_Surface *screen)
     // colors are shown as squares: only those the keys go to
     const bool squares = lookEditor_shownPart() == LOOK_ACCENT || look_isColour(lookEditor_shownPart());
     const int steps[] = {look_edit_dir, squares ? 2 * look_edit_dir : -look_edit_dir, 2 * look_edit_dir};
+    bool later = false;
     for (int i = 0; i < 3; i++) {
         const LookKept kept = lookEditor_swap(steps[i]);
         const bool there = lookEditor_preview(screen->format, false) != NULL;
+        // another of the user's pictures may take long to read: those beside
+        // only, and once the keys have been left alone
+        const bool slow = lookEditor_shownPart() == LOOK_BACKGROUND && look_isPicture(&look_edit) && !there;
+        if (slow && (i == 2 || SDL_GetTicks() - look_edit_key_at < 600)) {
+            lookEditor_swapBack(&kept);
+            later = later || i < 2;
+            continue;
+        }
         const bool made = !there && lookEditor_preview(screen->format, true) != NULL;
         lookEditor_swapBack(&kept);
         if (made)
             return !squares && i < 2;
     }
-    look_edit_prepared = true;
+    look_edit_prepared = !later;
     return false;
 }
 
