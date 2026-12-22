@@ -595,9 +595,6 @@ launch_main_ui() {
 
     cd $sysdir
 
-    # Generate battery percentage image
-    mainUiBatPerc
-
     # Hide any new recents if applicable
     check_hide_recents
 
@@ -614,6 +611,7 @@ launch_main_ui() {
     start_audioserver
 
     mute_theme_bgm
+    battery_percentage_image
 
     # Prepare MainUI's three-page 640x480 layout before SDL starts.
     if [ -x "$sysdir/bin/fbmode" ] && [ -f /tmp/new_res_available ]; then
@@ -1989,6 +1987,20 @@ get_screen_resolution() {
     fi
 
     echo -n "$screen_resolution" > /tmp/screen_resolution
+}
+
+# The battery percentage drawn into the theme's folder: only the original
+# MainUI shows it. Open MainUI draws its own, and this one, made again after
+# every game (the level had changed), was a picture written on the card for
+# nobody. Run too for a theme an old Onion left changed (its _back icon):
+# mainUiBatPerc puts it right. system_theme: from mute_theme_bgm.
+battery_percentage_image() {
+    if [ -x "$sysdir/mainui-test/MainUI" ] && [ ! -f "$sysdir/mainui-test/DISABLED" ] &&
+        [ ! -f "${system_theme}skin/power-full-icon_back.png" ] &&
+        [ ! -f /mnt/SDCARD/Saves/CurrentProfile/theme/skin/power-full-icon_back.png ]; then
+        return
+    fi
+    mainUiBatPerc
 }
 
 mute_theme_bgm() {

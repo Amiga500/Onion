@@ -1055,6 +1055,31 @@ found=$(grep -rnE 'sed( +-[a-zA-Z]+)* +-[a-zA-Z]*E' "$ROOT/static" "$ROOT/src" -
 check "sed -E is used in: ${found:-nothing}" test -z "$found"
 end
 
+# ---- runtime.sh: the battery picture only for the MainUI that shows it ----
+begin battery_picture_for_the_original_mainui
+eval "$(extract_fn "$RUNTIME" battery_percentage_image | sed "s#/mnt/SDCARD#$TMP/sd#g")"
+mainUiBatPerc() { bp_runs=$((bp_runs + 1)); }
+sysdir="$TMP/sd/.tmp_update" system_theme="$TMP/sd/Themes/T/"
+mkdir -p "$sysdir/mainui-test" "$TMP/sd/Themes/T/skin"
+bp_runs=0
+battery_percentage_image
+check "no Open MainUI: made for the original one" test "$bp_runs" = 1
+: > "$sysdir/mainui-test/MainUI"
+chmod +x "$sysdir/mainui-test/MainUI"
+battery_percentage_image
+check "Open MainUI draws its own: not made" test "$bp_runs" = 1
+: > "$sysdir/mainui-test/DISABLED"
+battery_percentage_image
+check "Open MainUI turned off: made" test "$bp_runs" = 2
+rm -f "$sysdir/mainui-test/DISABLED"
+: > "$TMP/sd/Themes/T/skin/power-full-icon_back.png"
+battery_percentage_image
+check "a theme an old Onion left changed: put right" test "$bp_runs" = 3
+check "before every MainUI, once the theme is known" sh -c "extract_fn() { sed -n \"/^\$2() {/,/^}/p\" \"\$1\"; }; extract_fn '$RUNTIME' launch_main_ui | awk '/^    mute_theme_bgm/ { t = NR } /^    battery_percentage_image/ { b = NR } END { exit !(t && b > t) }'"
+unset -f battery_percentage_image mainUiBatPerc
+unset bp_runs system_theme sysdir
+end
+
 # ---- Tweaks: menus built with the right state ----
 begin tweaks_menus_state
 M="$ROOT/src/tweaks/menus.h"
