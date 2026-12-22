@@ -14,8 +14,15 @@ fi
 sync
 
 # Save current Favourites + RecentList lists
-cp /mnt/SDCARD/Roms/*.json /mnt/SDCARD/Saves/CurrentProfile/lists
-rm /mnt/SDCARD/Roms/*.json
+lists=/mnt/SDCARD/Saves/CurrentProfile/lists
+if ls /mnt/SDCARD/Roms/*.json > /dev/null 2>&1; then
+	if mkdir -p "$lists" && cp /mnt/SDCARD/Roms/*.json "$lists"/ && sync; then
+		rm /mnt/SDCARD/Roms/*.json
+	else
+		infoPanel --title "Guest Mode" --message "The lists could not be saved\n(SD card full?).\nNothing was changed." --ok
+		exit 1
+	fi
+fi
 
 # Save current theme
 jq -r .theme "$json_file" > "$currentThemefile"
@@ -65,8 +72,8 @@ fi
 
 # Theme restoration
 if [ -e "$currentThemefile" ]; then
-	jq --arg theme "$(cat "$currentThemefile")" '.theme = $theme' "$json_file" > temp.json
-	mv temp.json "$json_file"
+	jq --arg theme "$(cat "$currentThemefile")" '.theme = $theme' "$json_file" > temp.json &&
+		[ -s temp.json ] && mv temp.json "$json_file"
 fi
 themeSwitcher --reapply_icons
 

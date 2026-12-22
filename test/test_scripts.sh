@@ -3994,6 +3994,7 @@ printf '#!/bin/sh\nif [ "$1" = -r ]; then echo "%s/sd/Themes/T/"; else for a; do
 printf '#!/bin/sh\necho "infoPanel $*" >> "%s/log"\n' "$TMP" > "$TMP/stub/infoPanel"
 printf '#!/bin/sh\n:\n' > "$TMP/stub/themeSwitcher"
 chmod +x "$TMP"/stub/*
+guest_before=:
 guest_switch() { # the profiles before (folder=who, ...) -> after, and the status
     rm -rf "$TMP/sd" "$TMP/log"
     mkdir -p "$TMP/sd/App/Guest_Mode/data" "$TMP/sd/Roms" "$TMP/sd/Themes/T"
@@ -4006,6 +4007,7 @@ guest_switch() { # the profiles before (folder=who, ...) -> after, and the statu
         mkdir -p "$TMP/sd/Saves/${p%=*}/lists" "$TMP/sd/Saves/${p%=*}/theme"
         echo "${p#*=}" > "$TMP/sd/Saves/${p%=*}/who"
     done
+    $guest_before
     (cd "$TMP/sd/App/Guest_Mode" && PATH="$TMP/stub:$PATH" sh ./launch.sh > /dev/null 2>&1)
     rc=$?
     for d in "$TMP"/sd/Saves/*; do
@@ -4027,7 +4029,27 @@ check "guest on, an empty GuestProfile left by an update: kept aside, nothing ne
 check "no guest profile at all: nothing changed" \
     test "$(guest_switch CurrentProfile=main)" = "CurrentProfile=main,rc=1"
 check "no guest profile at all: a message" grep -q '^infoPanel --title Guest Mode' "$TMP/log"
-unset -f guest_switch
+# The favourites and recents were removed also when their copy had failed
+guest_lists() { echo mine > "$TMP/sd/Roms/favourite.json"; }
+guest_no_copy() { guest_lists; rmdir "$TMP/sd/Saves/CurrentProfile/lists"; echo x > "$TMP/sd/Saves/CurrentProfile/lists"; }
+guest_no_folder() { guest_lists; rmdir "$TMP/sd/Saves/CurrentProfile/lists"; }
+guest_before=guest_lists
+check "lists: the profiles change" test "$(guest_switch CurrentProfile=main GuestProfile=guest)" = "CurrentProfile=guest,MainProfile=main,rc=0"
+check "lists: put away with the owner's profile" test "$(cat "$TMP/sd/Saves/MainProfile/lists/favourite.json")" = mine -a ! -e "$TMP/sd/Roms/favourite.json"
+guest_before=guest_no_folder
+guest_switch CurrentProfile=main GuestProfile=guest > /dev/null
+check "lists: their folder made when missing" test "$(cat "$TMP/sd/Saves/MainProfile/lists/favourite.json")" = mine
+guest_before=guest_no_copy
+check "lists not copied: nothing changed" test "$(guest_switch CurrentProfile=main GuestProfile=guest)" = "CurrentProfile=main,GuestProfile=guest,rc=1"
+check "lists not copied: still there" test "$(cat "$TMP/sd/Roms/favourite.json" 2> /dev/null)" = mine
+check "lists not copied: a message" grep -q '^infoPanel --title Guest Mode' "$TMP/log"
+# jq writes nothing (full card): system.json was replaced by an empty file
+guest_before=:
+printf '#!/bin/sh\nif [ "$1" = -r ]; then echo "%s/sd/Themes/T/"; fi\n' "$TMP" > "$TMP/stub/jq"
+guest_switch CurrentProfile=main GuestProfile=guest > /dev/null
+check "jq writes nothing: system.json as it was" test "$(cat "$TMP/sd/system.json")" = '{"theme":"x"}'
+unset -f guest_switch guest_lists guest_no_copy guest_no_folder
+unset guest_before
 end
 
 begin update_flag_cleared_after_update
