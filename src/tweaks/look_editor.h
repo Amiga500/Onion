@@ -272,11 +272,14 @@ static bool lookEditor_hasDetails(void)
     return look_details(&look_edit, look_edit_part, &count) >= 0;
 }
 
-// Every key but MENU is the editor's
+// Every key but MENU is the editor's; with MENU down they do nothing (B left
+// the page with the Custom color of the look it was on)
 static bool lookEditor_key(KeyState *ks, SDLKey changed_key, bool *changed)
 {
-    if (ks[SW_BTN_MENU] >= PRESSED || changed_key == SW_BTN_MENU)
+    if (changed_key == SW_BTN_MENU)
         return false;
+    if (ks[SW_BTN_MENU] >= PRESSED)
+        return true;
     bool before = ks[SW_BTN_L1] >= PRESSED;
     if (before != look_edit_before) {
         look_edit_before = before;
