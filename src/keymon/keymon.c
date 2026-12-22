@@ -526,7 +526,11 @@ static void suspend_recover(void)
 //
 void quit(int exitcode)
 {
-    display_close();
+    // Ended on purpose: a crash from here on must not start keymon again
+    // (crash_restart.h). No display_close(): the volume indicator's thread
+    // may still be drawing, and unmapping the screen under it was that
+    // crash; exit() closes it.
+    crash_can_restart = 0;
     if (input_fd > 0)
         close(input_fd);
     system_clock_get();
