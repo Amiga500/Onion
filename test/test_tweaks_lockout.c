@@ -227,6 +227,35 @@ TEST(already_locked_out_other_switches_still_work)
     ASSERT_EQ(set_hotkey(0), 1);
 }
 
+static void main_menu_json(const char *text)
+{
+    FILE *f = fopen(TEST_DIR "/main-menu.json", "w");
+    if (f != NULL) {
+        fputs(text, f);
+        fclose(f);
+    }
+}
+
+/* The Look editor's icons one by one: the tabs of Home > Tabs, which only
+ * writes main-menu.json (it read .showRecents and .showExpert). */
+TEST(the_tabs_shown_are_main_menu_jsons)
+{
+    int tabs[MAINMENU_MENU_COUNT];
+    fresh();
+    ASSERT_EQ(mainmenu_tabsShown(tabs), 4); /* no file: Favorites, Games, Apps, Settings */
+    ASSERT_EQ(tabs[0], 1);
+    main_menu_json("{\"menu\":{\"recents\":true,\"favorites\":false,\"games\":true,\"expert\":true,\"apps\":false,\"settings\":true}}");
+    ASSERT_EQ(mainmenu_tabsShown(tabs), 4);
+    ASSERT_EQ(tabs[0], 0);
+    ASSERT_EQ(tabs[1], 2);
+    ASSERT_EQ(tabs[2], 3);
+    ASSERT_EQ(tabs[3], 5);
+    main_menu_json("{\"menu\":{\"games\":true}}");
+    ASSERT_EQ(mainmenu_tabsShown(tabs), 1);
+    main_menu_json("not json");
+    ASSERT_TRUE(mainmenu_tabsShown(tabs) >= 1);
+}
+
 int main(void)
 {
     (void)menu_stack;
@@ -241,6 +270,7 @@ int main(void)
     RUN_TEST(a_missing_tweaks_app_is_not_a_way_in);
     RUN_TEST(turning_things_on_is_never_refused);
     RUN_TEST(already_locked_out_other_switches_still_work);
+    RUN_TEST(the_tabs_shown_are_main_menu_jsons);
     if (system("rm -rf " TEST_DIR) != 0)
         fprintf(stderr, "rm failed\n");
     TEST_REPORT();

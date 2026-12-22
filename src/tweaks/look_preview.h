@@ -42,6 +42,7 @@ static inline int look_previewCandidates(char out[3][LOOK_PATH_MAX], const char 
 #include <SDL/SDL_ttf.h>
 
 #include "./look_parts.h"
+#include "./main_menu.h"
 #include "theme/look_gen.h"
 
 // The Custom accent's pictures: those accent_color.sh made, when they are
@@ -203,23 +204,13 @@ static SDL_Surface *look_makeIcon(SDL_Surface *games, int tab, int icon)
     return made;
 }
 
-// The tabs the user shows (Home > Tabs), in the home screen's order
-static int look_tabsShown(int tabs[LOOK_TABS])
-{
-    int n = 0;
-    for (int i = 0; i < LOOK_TABS; i++)
-        if ((i != 0 || settings.show_recents) && (i != 3 || settings.show_expert))
-            tabs[n++] = i;
-    return n;
-}
-
 // The home screen; tab: the one selected, among those shown, or -1 (Games
 // and the three around it, as most often)
 static SDL_Surface *look_makeHome(SDL_PixelFormat *f, int palette_index, const LookEdit *e, int tab)
 {
     int tabs[LOOK_TABS] = {1, 2, 4, 5}, first = 0;
     if (tab >= 0) { // the page moves by one, as Open MainUI's
-        int n = look_tabsShown(tabs), at = 0;
+        int n = mainmenu_tabsShown(tabs), at = 0;
         for (int i = 0; i < n; i++)
             if (tabs[i] == tab)
                 at = i;

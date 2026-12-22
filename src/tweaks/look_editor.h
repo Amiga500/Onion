@@ -230,7 +230,7 @@ static void lookEditor_oneByOne(void)
 
 static void lookEditor_stepTab(int dir)
 {
-    int tabs[LOOK_TABS], n = look_tabsShown(tabs), at = 0;
+    int tabs[LOOK_TABS], n = mainmenu_tabsShown(tabs), at = 0;
     for (int i = 0; i < n; i++)
         if (tabs[i] == look_edit_tab)
             at = i;

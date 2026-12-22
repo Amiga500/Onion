@@ -438,6 +438,21 @@ static void mainmenu_load_states(bool menu_states[MAINMENU_MENU_COUNT],
     cJSON_Delete(root);
 }
 
+// The tabs of the home screen (Home > Tabs) in their order, as indexes
+// (Recents, Favorites, Games, Expert, Apps, Settings), never none: how many
+static int mainmenu_tabsShown(int tabs[MAINMENU_MENU_COUNT])
+{
+    bool shown[MAINMENU_MENU_COUNT], context[MAINMENU_CONTEXT_COUNT];
+    mainmenu_load_states(shown, context);
+    int n = 0;
+    for (int i = 0; i < MAINMENU_MENU_COUNT; i++)
+        if (shown[i])
+            tabs[n++] = i;
+    if (n == 0)
+        tabs[n++] = 2;
+    return n;
+}
+
 // What Open MainUI shows: the stored states, without an app that is missing.
 static void mainmenu_load_shown_states(bool menu_states[MAINMENU_MENU_COUNT],
                                        bool context_states[MAINMENU_CONTEXT_COUNT])
