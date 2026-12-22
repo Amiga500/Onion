@@ -1642,7 +1642,22 @@ check_hide_recents() { # sync_follows: the caller syncs next
             # The list it came from goes only once the merged one is written
             # and renamed: a full or read-only card (head's write or the mv
             # failed) lost the recent games.
-            if cat $recentlist $recentlist_hidden 2>/dev/null | head -n 200 > $recentlist_temp &&
+            # A game already in the hidden list leaves its older line, or one
+            # game started many times pushed the others past the 200th. Not
+            # after Y: Game List Options removes the first line when it is
+            # left, and the older one is then the only one of that game.
+            if { if [ -f $recentlist_hidden ] && [ ! -f /tmp/launch_alt ]; then
+                awk '{
+                    rom = launch = ""
+                    if (match($0, /"rompath": *"[^"]*"/)) rom = substr($0, RSTART + 10, RLENGTH - 10)
+                    if (match($0, /"launch": *"[^"]*"/)) launch = substr($0, RSTART + 9, RLENGTH - 9)
+                    sub(/^ */, "", rom); sub(/^ */, "", launch)
+                    if (rom != "" && seen[rom launch]++) next
+                    print
+                }' $recentlist $recentlist_hidden
+            else
+                cat $recentlist $recentlist_hidden 2>/dev/null
+            fi; } | head -n 200 > $recentlist_temp &&
                 sync && mv -f $recentlist_temp $recentlist_hidden; then
                 rm -f $recentlist
             else

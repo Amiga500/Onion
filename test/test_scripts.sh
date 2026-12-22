@@ -7503,6 +7503,43 @@ check "shown, the write failed: both lists kept" test "$(hr_lists)" = "A B | C |
 unset -f hr_env hr_lists sync
 end
 
+begin recent_lists_merged_without_repeated_games
+# A game started again added a second line to the hidden Recents: many starts
+# of one game pushed the others past the 200th line.
+eval "$(extract_fn "$RUNTIME" check_hide_recents | sed "s#/tmp/launch_alt#$TMP/hu/launch_alt#g")"
+hu_line() { printf '{"label":"%s","launch":"/mnt/SDCARD/Emu/%s/launch.sh","rompath":"/mnt/SDCARD/Roms/%s.gba","type":5}\n' "$1" "${2:-GBA}" "$1"; }
+hu_env() {
+    rm -rf "$TMP/hu"; mkdir -p "$TMP/hu/config"
+    sysdir=$TMP/hu
+    recentlist=$TMP/hu/recentlist.json recentlist_hidden=$TMP/hu/recentlist-hidden.json
+    recentlist_temp=$TMP/hu/recentlist-temp.json
+    { hu_line A; hu_line B; hu_line 'C & D (U) [!]'; } > "$recentlist_hidden"
+}
+hu_labels() { sed 's/^{"label": *"\([^"]*\)".*/\1/' "$recentlist_hidden" | tr '\n' '|'; }
+sync() { :; }
+hu_env; hu_line B > "$recentlist"; check_hide_recents
+check "a game started again: first, and once" test "$(hu_labels)" = "B|A|C & D (U) [!]|"
+hu_env; hu_line 'C & D (U) [!]' > "$recentlist"; check_hide_recents
+check "a name with signs too" test "$(hu_labels)" = "C & D (U) [!]|A|B|"
+hu_env; hu_line E > "$recentlist"; check_hide_recents
+check "a new game: first, the others stay" test "$(hu_labels)" = "E|A|B|C & D (U) [!]|"
+hu_env; hu_line B MGBA > "$recentlist"; check_hide_recents
+check "the same ROM in another emulator is another entry" test "$(hu_labels)" = "B|A|B|C & D (U) [!]|"
+hu_env; printf '{"label": "B", "launch": "/mnt/SDCARD/Emu/GBA/launch.sh", "rompath": "/mnt/SDCARD/Roms/B.gba"}\n' > "$recentlist"; check_hide_recents
+check "written with spaces: the same game" test "$(hu_labels)" = "B|A|C & D (U) [!]|"
+hu_env; { hu_line A; echo '{"label":"x"}'; echo '{"label":"x"}'; } > "$recentlist"; check_hide_recents
+check "lines without a ROM are left alone" test "$(hu_labels)" = "A|x|x|B|C & D (U) [!]|"
+hu_env; i=0; while [ $i -lt 210 ]; do hu_line A > "$recentlist"; check_hide_recents; i=$((i + 1)); done
+check "one game started 210 times: the others are still there" test "$(hu_labels)" = "A|B|C & D (U) [!]|"
+# Y, then back: Game List Options removes the first line
+hu_env; cp "$recentlist_hidden" "$TMP/hu/before"; hu_line B > "$recentlist"; : > "$TMP/hu/launch_alt"; check_hide_recents
+sed '1d' "$recentlist_hidden" > "$TMP/hu/after"
+check "Y on a recent game, then back: it stays in Recents" cmp -s "$TMP/hu/before" "$TMP/hu/after"
+rm -f "$TMP/hu/launch_alt"; hu_line A > "$recentlist"; { hu_line B; cat "$TMP/hu/before"; } > "$recentlist_hidden"; check_hide_recents
+check "Y, then the game: once from the next start on" test "$(hu_labels)" = "A|B|C & D (U) [!]|"
+unset -f hu_line hu_env hu_labels sync
+end
+
 begin mainui_crash_loop_stock_crashing_too
 mainui_env
 : > "$sysdir/mainui-test/DISABLED"
