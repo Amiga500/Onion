@@ -35,6 +35,10 @@ static int g_scan_game_index = -1;
 static void setLoadPreview(void);
 static void popMenu_finishScan(bool update_preview);
 
+// The menu's game keeps its aspect ratio (RetroArch's config files, read
+// once per menu): -1 not read yet
+static int g_keep_aspect = -1;
+
 static bool g_save_thread_running = false;
 static bool g_save_thread_success = false;
 
@@ -52,6 +56,7 @@ void popMenu_destroy(void)
     popMenu_finishScan(false);
     list_free(&appState.pop_menu_list);
     appState.pop_menu_list = (List){0};
+    g_keep_aspect = -1;
 }
 
 // Frees the menu if an action asked for a rebuild; it is created again on
@@ -209,8 +214,9 @@ static void setLoadPreview(void)
         // Give the picture the shape the game has on screen (gs_state_ratio.h):
         // scaled here to the preview's width, the list draws it as it is.
         Game_s *game = &game_list[appState.current_game];
-        double ratio = gs_stateRatio(game->recentItem.rompath,
-                                     ra_getConfigOverrideOption(game, ASPECT_RATIO_OPTION, true));
+        if (g_keep_aspect < 0)
+            g_keep_aspect = ra_getConfigOverrideOption(game, ASPECT_RATIO_OPTION, true);
+        double ratio = gs_stateRatio(game->recentItem.rompath, g_keep_aspect);
         if (ratio > 0 && item->preview_path[0] != '\0' && is_file(item->preview_path)) {
             SDL_Surface *picture = IMG_Load(item->preview_path);
             if (picture != NULL && picture->w > 0 && picture->h > 0) {
