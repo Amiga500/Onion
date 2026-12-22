@@ -33,6 +33,7 @@ static int look_edit_mix[LOOK_TABS];          // the icons mixed, while the sets
 static int look_edit_tab = -1;                // the tab whose icon is chosen (X on Icons)
 static int look_edit_icons_before[LOOK_TABS]; // B there goes back to these
 static int look_edit_detail = -1;             // the row chosen on a part's page (X on a bar...)
+static uint32_t look_edit_key_at = 0;         // when a key was last pressed
 static int look_edit_dir = 1;                 // the last way gone: that choice is drawn first
 static LookEdit look_edit_detail_before;      // B there goes back to this
 static uint32_t look_edit_seed;               // R's
@@ -280,6 +281,7 @@ static bool lookEditor_key(KeyState *ks, SDLKey changed_key, bool *changed)
     if (!(up || down || left || right || a || b || x || y || select || start || r))
         return true;
     *changed = true;
+    look_edit_key_at = SDL_GetTicks();
     if (left || right)
         look_edit_dir = right ? 1 : -1;
     if (look_edit_hidden) { // any key brings the page back
@@ -566,9 +568,8 @@ static SDL_Surface *lookEditor_resize(SDL_Surface *src, SDL_Rect from, int w, in
 }
 
 // The previews made, kept: the choice LEFT or RIGHT goes to is drawn before
-// the key is pressed, so that it is there at once. Each is the large
-// preview; the small ones are made from it, and from a part of the whole
-// screen (look_partArea) while there is one.
+// the key is pressed, so that it is there at once. The small ones are taken
+// from them, so another part of the same look needs nothing drawn again.
 #define LOOK_BIG_W 362
 #define LOOK_BIG_H 271
 #define LOOK_SMALL_W 108
@@ -577,8 +578,8 @@ static SDL_Surface *lookEditor_resize(SDL_Surface *src, SDL_Rect from, int w, in
 typedef struct {
     LookEdit edit;
     uint32_t rgb;
-    int page, area; // the list or a tab; the part the small one shows
-    SDL_Surface *big, *small;
+    int page; // the list or a tab
+    SDL_Surface *big;
     uint32_t used;
 } LookPreview;
 static LookPreview look_kept[LOOK_KEPT];
@@ -586,12 +587,9 @@ static uint32_t look_kept_clock = 0;
 
 static void lookEditor_forget(void)
 {
-    for (int i = 0; i < LOOK_KEPT; i++) {
+    for (int i = 0; i < LOOK_KEPT; i++)
         if (look_kept[i].big != NULL)
             SDL_FreeSurface(look_kept[i].big);
-        if (look_kept[i].small != NULL)
-            SDL_FreeSurface(look_kept[i].small);
-    }
     memset(look_kept, 0, sizeof(look_kept));
 }
 
@@ -604,20 +602,9 @@ static const LookPreview *lookEditor_preview(SDL_PixelFormat *f, bool make)
     if (look_edit.value[LOOK_ACCENT] != LOOK_CUSTOM_ACCENT)
         want.rgb = 0;
     want.page = look_edit_list ? -2 : look_edit_tab;
-    int area[4];
-    look_partArea(lookEditor_shownPart(), area);
-    if (look_edit_tab >= 0) { // the card chosen, where look_makeHome puts it
-        int tabs[LOOK_TABS], n = mainmenu_tabsShown(tabs), at = 0;
-        for (int i = 0; i < n; i++)
-            if (tabs[i] == look_edit_tab)
-                at = i;
-        const int x = 10 + (at > 3 ? 3 : at) * 155 - 22;
-        area[0] = x < 0 ? 0 : x > 440 ? 440 : x, area[1] = 105, area[2] = 200, area[3] = 150;
-    }
-    want.area = area[0] * 1000000 + area[1] * 1000 + area[2];
     for (int i = 0; i < LOOK_KEPT; i++) {
         LookPreview *k = &look_kept[i];
-        if (k->big != NULL && k->rgb == want.rgb && k->page == want.page && k->area == want.area &&
+        if (k->big != NULL && k->rgb == want.rgb && k->page == want.page &&
             memcmp(&k->edit, &want.edit, sizeof(want.edit)) == 0) {
             k->used = ++look_kept_clock;
             return k;
@@ -632,23 +619,43 @@ static const LookPreview *lookEditor_preview(SDL_PixelFormat *f, bool make)
         return NULL;
     if (to->big != NULL)
         SDL_FreeSurface(to->big);
-    if (to->small != NULL)
-        SDL_FreeSurface(to->small);
     *to = want;
     to->big = lookEditor_resize(full, (SDL_Rect){0, 0, full->w, full->h}, LOOK_BIG_W * g_scale, LOOK_BIG_H * g_scale);
-    to->small = lookEditor_resize(full, (SDL_Rect){area[0], area[1], area[2], area[3]}, LOOK_SMALL_W * g_scale, LOOK_SMALL_H * g_scale);
     to->used = ++look_kept_clock;
     SDL_FreeSurface(full);
     return to->big != NULL ? to : NULL;
 }
 
-// The choice beside the one shown that is still to be drawn, made while no
-// key is pressed; true when there is something new to show
+// The small picture of a preview, w x h: the part changed (look_partArea),
+// or the card of the tab chosen, where look_makeHome puts it
+static SDL_Surface *lookEditor_small(const LookPreview *p, int w, int h)
+{
+    int a[4];
+    look_partArea(lookEditor_shownPart(), a);
+    if (look_edit_tab >= 0) {
+        int tabs[LOOK_TABS], n = mainmenu_tabsShown(tabs), at = 0;
+        for (int i = 0; i < n; i++)
+            if (tabs[i] == look_edit_tab)
+                at = i;
+        const int x = 10 + (at > 3 ? 3 : at) * 155 - 22;
+        a[0] = x < 0 ? 0 : x > 440 ? 440 : x, a[1] = 105, a[2] = 200, a[3] = 150;
+    }
+    const int bw = p->big->w, bh = p->big->h;
+    return lookEditor_resize(p->big, (SDL_Rect){a[0] * bw / 640, a[1] * bh / 480, a[2] * bw / 640, a[3] * bh / 480}, w, h);
+}
+
+// The choice beside the one shown that is still to be drawn, made once no
+// key has been pressed for a moment (each takes about 0.15 s on a Mini Plus,
+// and a key held would wait for it); true when there is something new to show
 static bool lookEditor_prepare(SDL_Surface *screen)
 {
-    if (look_edit_hidden || look_edit_before || lookEditor_shownPart() == LOOK_ACCENT || look_isColour(lookEditor_shownPart()))
+    if (SDL_GetTicks() - look_edit_key_at < 150)
         return false;
-    for (int i = 0; i < 2; i++) {
+    if (look_edit_hidden || look_edit_before)
+        return false;
+    // colors are shown as squares: only the one the next key goes to
+    const int part = lookEditor_shownPart(), beside = part == LOOK_ACCENT || look_isColour(part) ? 1 : 2;
+    for (int i = 0; i < beside; i++) {
         const LookKept kept = lookEditor_swap(i == 0 ? look_edit_dir : -look_edit_dir);
         const bool there = lookEditor_preview(screen->format, false) != NULL;
         const bool made = !there && lookEditor_preview(screen->format, true) != NULL;
@@ -833,16 +840,12 @@ static void lookEditor_draw(SDL_Surface *screen, int battery)
                 const int b = 3 * g_scale;
                 ui_fillRoundRect(screen, (SDL_Rect){at.x - b, at.y - b, w + 2 * b, h + 2 * b}, 10 * g_scale, ui_map(screen, ring));
             }
-            if (p == NULL || p->small == NULL) // drawn in a moment (lookEditor_prepare)
+            SDL_Surface *less = p != NULL ? lookEditor_small(p, w, h) : NULL;
+            if (less == NULL) // drawn in a moment (lookEditor_prepare)
                 ui_fillRoundRect(screen, at, 7 * g_scale, SDL_MapRGB(screen->format, 38, 38, 44));
-            else if (i == 0)
-                ui_blitRounded(p->small, screen, at, 7 * g_scale);
             else {
-                SDL_Surface *less = lookEditor_resize(p->small, (SDL_Rect){0, 0, p->small->w, p->small->h}, w, h);
-                if (less != NULL) {
-                    ui_blitRounded(less, screen, at, 7 * g_scale);
-                    SDL_FreeSurface(less);
-                }
+                ui_blitRounded(less, screen, at, 7 * g_scale);
+                SDL_FreeSurface(less);
             }
             if (i != 0)
                 lookEditor_textIn(screen, small, text, grey, cx, at.y + h + 10 * g_scale, 112 * g_scale, 0);
