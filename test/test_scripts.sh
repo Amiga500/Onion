@@ -1317,7 +1317,7 @@ wps_run() { # runs main() of the script, what it showed in $TMP/shown
     fi
     (
         WPACLI="$TMP/wpa_cli"
-        for _fn in main wps_give_up wps_connected new_address start_udhcpc kill_udhcpc conn_cleanup; do
+        for _fn in main wps_give_up wps_connected new_address start_udhcpc kill_udhcpc; do
             eval "$(extract_fn "$WPS" $_fn)"
         done
         ifconfig() { [ "$2" = 0.0.0.0 ] && rm -f "$TMP/ip"; return 0; }
@@ -1343,6 +1343,18 @@ wps_run away
 check "no answer: said so" test "$(cat "$TMP/shown")" = fail
 check "no answer: the saved networks are enabled again" test ! -f "$TMP/disabled"
 check "no answer: connected again to the one before" test "$(cat "$TMP/state")" = COMPLETED
+wps_run connected
+check "already on a network, no answer: not said connected" test "$(cat "$TMP/shown")" = fail
+check "already on a network, no answer: back on it" test "$(cat "$TMP/state")" = COMPLETED
+echo 4 > "$TMP/router"
+wps_run connected
+check "connected said only on the new network" test "$(cat "$TMP/shown")" = "connected to new"
+check "the new network's address" test "$(cat "$TMP/ip")" = 10.0.0.3
+rm -f "$TMP/router"
+echo 1 > "$TMP/refuse"
+wps_run connected
+check "WPS refused: not said connected" test "$(cat "$TMP/shown")" = fail
+check "WPS refused: the network and its address stay" test "$(cat "$TMP/state") $(cat "$TMP/ip")" = "COMPLETED 10.0.0.2"
 end
 
 # ---- update_networking.sh: store_tz ----

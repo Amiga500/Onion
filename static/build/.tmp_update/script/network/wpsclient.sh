@@ -36,17 +36,29 @@ main() {
         sync
     fi
 
-    start_udhcpc
     # wps_pbc itself disconnects and disables the saved networks, and enables
     # again, after, those it disabled: disabled here before it ("disable_network
     # all"), they stayed so, also in wpa_supplicant.conf
-    $WPACLI wps_pbc # start wps
+    if ! $WPACLI wps_pbc | grep -q OK; then
+        wpsfail
+        log "WPS: Not started"
+        sleep 5
+        exit
+    fi
     log "WPS: Trying to connect to WPS host"
 
     waited=0 # counted, not from the clock: the time sync may change it
 
+    # Connected is what wpa_supplicant says, then a new address: the one
+    # of the network before stays on wlan0 while disconnected
+    IP=
+    associated=0
     while true; do
-        IP=$(ip route get 1 2> /dev/null | awk '{print $NF;exit}')
+        if [ $associated -eq 0 ] && wps_connected; then
+            associated=1
+            new_address
+        fi
+        [ $associated -eq 1 ] && IP=$(ip route get 1 2> /dev/null | awk '{print $NF;exit}')
 
         if [ -z "$IP" ]; then
             wpsflicker
@@ -77,6 +89,22 @@ main() {
 wps_give_up() {
     $WPACLI wps_cancel > /dev/null 2>&1
     $WPACLI reassociate > /dev/null 2>&1
+    new_address
+}
+
+# On a network, not in the WPS exchange that gives its password
+wps_connected() {
+    $WPACLI status 2> /dev/null | awk -F= '
+        $1 == "wpa_state" { state = $2 }
+        $1 == "key_mgmt" { key = $2 }
+        END { exit !(state == "COMPLETED" && key != "WPS") }'
+}
+
+# Asks the router for an address, the old one dropped
+new_address() {
+    kill_udhcpc
+    ifconfig wlan0 0.0.0.0
+    start_udhcpc
 }
 
 start_udhcpc() {
@@ -87,11 +115,6 @@ kill_udhcpc() {
     if pgrep udhcpc > /dev/null; then
         killall -9 udhcpc
     fi
-}
-
-conn_cleanup() {
-    kill_udhcpc
-    start_udhcpc
 }
 
 is_running() {
