@@ -1,17 +1,19 @@
 #ifndef TWEAKS_LOOK_EDITOR_H__
 #define TWEAKS_LOOK_EDITOR_H__
 
-// The Look editor (4.6.2, Amiga500: the preview in Look was too small): the
-// home screen, or the game list with Y, over the whole screen, as Open
-// MainUI will draw it, and a panel with one part of the look at a time.
-// UP and DOWN choose the part, LEFT and RIGHT change it, SELECT hides the
-// panel, L held shows the look saved, START goes back to it, A saves, B
-// leaves without saving, R is a surprise: another value for the part, on
-// Looks a whole look. X has more on the part: on the bars, the row and a
-// picture their details (color, fill, opacity; how dark), a page as this
-// one; on Accent color the Custom color palette; on Looks (look_looks.h)
-// it keeps the look as one of the user's, or removes it; on Icons they are
-// chosen one by one, LEFT and RIGHT the tab, UP and DOWN its icon.
+// The Look editor (4.6.2, Amiga500: the preview in Look was too small, and
+// one part at a time did not show what could be chosen): on the left the
+// parts of the look and what each is, on the right the home screen as Open
+// MainUI will draw it (or the game list, with Y and on Selected row), and
+// under it the choice before and the one after.
+// UP and DOWN choose the part, LEFT and RIGHT change it, SELECT shows the
+// look on the whole screen, L held the look saved, START goes back to it, A
+// saves, B leaves without saving, R is a surprise: another value for the
+// part, on Looks a whole look. X has more on the part: on the bars, the row
+// and a picture their details (color, fill, opacity; how dark), a page as
+// this one; on Icons a page with the tabs one by one; on Accent color the
+// Custom color palette; on Looks (look_looks.h) it keeps the look as one of
+// the user's, or removes it.
 // The parts are in look_parts.h, the drawing of the home
 // screen in look_preview.h.
 
@@ -22,7 +24,7 @@
 static LookEdit look_edit, look_edit_saved;
 static int look_edit_part = LOOK_LOOKS;
 static bool look_edit_list = false;   // the game list, not the home screen
-static bool look_edit_hidden = false; // the panel
+static bool look_edit_hidden = false; // the look alone, on the whole screen
 static bool look_edit_before = false; // L held: the look saved
 static uint32_t look_edit_saved_rgb;  // and its Custom color
 static Look look_edit_own;            // the look made, while others are looked at
@@ -30,7 +32,8 @@ static bool look_edit_has_own = false;
 static int look_edit_mix[LOOK_TABS];          // the icons mixed, while the sets are looked at
 static int look_edit_tab = -1;                // the tab whose icon is chosen (X on Icons)
 static int look_edit_icons_before[LOOK_TABS]; // B there goes back to these
-static int look_edit_detail = -1;             // the detail shown (X on a bar...)
+static int look_edit_detail = -1;             // the row chosen on a part's page (X on a bar...)
+static int look_edit_dir = 1;                 // the last way gone: that choice is drawn first
 static LookEdit look_edit_detail_before;      // B there goes back to this
 static uint32_t look_edit_seed;               // R's
 
@@ -221,8 +224,10 @@ static void lookEditor_save(void)
         }
 }
 
+static void lookEditor_forget(void);
 static void lookEditor_leave(void)
 {
+    lookEditor_forget();
     menu_stack[menu_level--] = NULL;
     all_changed = true;
 }
@@ -275,17 +280,23 @@ static bool lookEditor_key(KeyState *ks, SDLKey changed_key, bool *changed)
     if (!(up || down || left || right || a || b || x || y || select || start || r))
         return true;
     *changed = true;
-    if (look_edit_hidden) { // any key brings the panel back
+    if (left || right)
+        look_edit_dir = right ? 1 : -1;
+    if (look_edit_hidden) { // any key brings the page back
         look_edit_hidden = false;
         return true;
     }
     if (look_edit_tab >= 0) {
-        if (left || right)
-            lookEditor_stepTab(right ? 1 : -1);
-        else if (up || down)
-            look_stepIcon(&look_edit, look_edit_tab, down ? 1 : -1);
+        if (up || down)
+            lookEditor_stepTab(down ? 1 : -1);
+        else if (left || right)
+            look_stepIcon(&look_edit, look_edit_tab, right ? 1 : -1);
         else if (x)
             look_edit.icon[look_edit_tab] = 0;
+        else if (r)
+            look_edit.icon[look_edit_tab] = (look_edit.icon[look_edit_tab] + 1 + (int)look_random(&look_edit_seed, LOOK_ICON_SETS)) % (LOOK_ICON_SETS + 1);
+        else if (select)
+            look_edit_hidden = true;
         else if (a || b) {
             if (b)
                 memcpy(look_edit.icon, look_edit_icons_before, sizeof(look_edit.icon));
@@ -296,16 +307,20 @@ static bool lookEditor_key(KeyState *ks, SDLKey changed_key, bool *changed)
         return true;
     }
     if (look_edit_detail >= 0) {
-        int count = 0, first = look_details(&look_edit, look_edit_part, &count);
+        int rows[LOOK_ROWS_MAX], at = 0;
+        const int count = look_detailRows(&look_edit, look_edit_part, rows);
+        for (int i = 0; i < count; i++)
+            if (rows[i] == look_edit_detail)
+                at = i;
         if (up || down)
-            look_edit_detail = first + (look_edit_detail - first + (down ? 1 : count - 1)) % count;
+            look_edit_detail = rows[(at + (down ? 1 : count - 1)) % count];
         else if (left || right)
             look_step(&look_edit, look_edit_detail, right ? 1 : -1, ACCENT_COUNT);
         else if (r)
             look_surprise(&look_edit, look_edit_detail, ACCENT_COUNT, &look_edit_seed);
         else if (x) // the details as the style has them
-            for (int i = first; i < first + count; i++)
-                look_edit.value[i] = 0;
+            for (int i = 1; i < count; i++)
+                look_edit.value[rows[i]] = 0;
         else if (y)
             look_edit_list = !look_edit_list;
         else if (select)
@@ -415,7 +430,7 @@ static SDL_Surface *look_makeList(SDL_PixelFormat *f, int palette_index, const L
 static int lookEditor_hint(SDL_Surface *screen, TTF_Font *font, const char *key, const char *text,
                            SDL_Color accent, int x)
 {
-    const int cy = 450 * g_scale, d = 28 * g_scale;
+    const int cy = 458 * g_scale, d = 28 * g_scale;
     int kw = 0;
     TTF_SizeUTF8(font, key, &kw, NULL);
     int w = kw + 14 * g_scale > d ? kw + 14 * g_scale : d;
@@ -425,186 +440,446 @@ static int lookEditor_hint(SDL_Surface *screen, TTF_Font *font, const char *key,
     return x + accentPal_text(screen, font, text, (SDL_Color){255, 255, 255}, x, cy, 200 * g_scale, false) + 14 * g_scale;
 }
 
-// One of the theme's arrows, as beside a value in Tweaks' lists; UP and
-// DOWN are the left one turned
+// The part of the look LEFT and RIGHT change: a detail, or the part
+static int lookEditor_shownPart(void)
+{
+    return look_edit_detail >= 0 ? look_edit_detail : look_edit_part;
+}
+
+// What a part of look_edit is, and its color when it is one
+static void lookEditor_valueText(int part, char *out, size_t size, SDL_Color *swatch, bool *has_swatch)
+{
+    static LookList looks;
+    const int value = look_edit.value[part];
+    *has_swatch = false;
+    if (part == LOOK_LOOKS) {
+        int at = lookEditor_list(&looks);
+        look_name(&looks, at, out, size);
+    }
+    else if (part == LOOK_ICONS && look_edit_tab >= 0)
+        snprintf(out, size, "%s", LOOK_ICON_NAMES[look_edit_tab][look_edit.icon[look_edit_tab]]);
+    else if (part == LOOK_ICONS) {
+        const int set = look_iconSet(look_edit.icon);
+        snprintf(out, size, "%s", set < 0 ? "Mixed" : LOOK_ICON_SET_NAMES[set]);
+    }
+    else if (part == LOOK_ACCENT || (look_isColour(part) && value >= LOOKGEN_PALETTE)) {
+        char name[32] = "";
+        *has_swatch = accent_paletteColour(part == LOOK_ACCENT ? ACCENT_ORDER[value] : value - LOOKGEN_PALETTE, swatch, name);
+        if (name[0] >= 'a' && name[0] <= 'z')
+            name[0] -= 32;
+        snprintf(out, size, "%s", name);
+    }
+    else
+        snprintf(out, size, "%s", look_valueName(part, value));
+    if (part == LOOK_BACKGROUND && look_isPicture(&look_edit) && strrchr(out, '.') != NULL)
+        *strrchr(out, '.') = '\0';
+}
+
+// The color a value of a color row stands for, as the bar will have it (the
+// style's own cannot be told without the bar: grey)
+static SDL_Color lookEditor_colourOf(int part, int value, SDL_Color accent)
+{
+    SDL_Color c = accent;
+    char name[32];
+    if (value >= LOOKGEN_PALETTE) {
+        accent_paletteColour(value - LOOKGEN_PALETTE, &c, name);
+        return c;
+    }
+    const uint8_t grey[4] = {92, 92, 100, 255};
+    uint8_t out[4];
+    LookgenBar bar = {LOOKGEN_FULL, value, 0, 1, 0};
+    if (value == LOOKGEN_STYLE && part == LOOK_ROW_COLOUR)
+        return accent;
+    lookgen_colour(&bar, part == LOOK_ROW_COLOUR ? LOOKGEN_ROW : LOOKGEN_BOTTOM, 0,
+                   (uint32_t)accent.r << 16 | (uint32_t)accent.g << 8 | accent.b, grey, out);
+    return (SDL_Color){out[0], out[1], out[2]};
+}
+
+// look_edit goes one choice on (dir 1), back (-1) or stays (0), as the keys
+// do; what it was is put back by lookEditor_swapBack
+typedef struct {
+    LookEdit edit;
+    uint32_t rgb;
+} LookKept;
+
+static LookKept lookEditor_swap(int dir)
+{
+    const LookKept kept = {look_edit, accent_customColour()->rgb};
+    if (dir == 0)
+        return kept;
+    const int part = lookEditor_shownPart();
+    int mix[LOOK_TABS];
+    memcpy(mix, look_edit_mix, sizeof(mix));
+    if (look_edit_tab >= 0)
+        look_stepIcon(&look_edit, look_edit_tab, dir);
+    else if (part == LOOK_LOOKS)
+        lookEditor_stepLook(dir);
+    else if (part == LOOK_ICONS)
+        look_stepIcons(&look_edit, mix, dir);
+    else
+        look_step(&look_edit, part, dir, ACCENT_COUNT);
+    return kept;
+}
+
+static void lookEditor_swapBack(const LookKept *kept)
+{
+    look_edit = kept->edit;
+    accentCustom_set(accent_customColour(), kept->rgb);
+}
+
+// look_edit's screen, 640x480
+static SDL_Surface *lookEditor_compose(SDL_PixelFormat *f)
+{
+    const int index = ACCENT_ORDER[look_edit.value[LOOK_ACCENT]];
+    return look_edit_list ? look_makeList(f, index, &look_edit) : look_makeHome(f, index, &look_edit, look_edit_tab);
+}
+
+// A part of a 32-bit surface as a w x h one, each pixel the mean of those
+// it covers
+static SDL_Surface *lookEditor_resize(SDL_Surface *src, SDL_Rect from, int w, int h)
+{
+    SDL_Surface *out = SDL_CreateRGBSurface(SDL_SWSURFACE, w, h, 32, src->format->Rmask, src->format->Gmask, src->format->Bmask, 0);
+    if (out == NULL || src->format->BytesPerPixel != 4)
+        return out;
+    const int kx = (from.w << 8) / w, ky = (from.h << 8) / h;
+    for (int y = 0; y < h; y++) {
+        uint8_t *to = (uint8_t *)out->pixels + y * out->pitch;
+        const int y0 = (from.y << 8) + y * ky, y1 = y0 + (ky > 256 ? ky : 256);
+        for (int x = 0; x < w; x++, to += 4) {
+            const int x0 = (from.x << 8) + x * kx, x1 = x0 + (kx > 256 ? kx : 256);
+            uint32_t sum[4] = {0, 0, 0, 0}, all = 0;
+            for (int j = y0 >> 8; j << 8 < y1 && j < src->h; j++) {
+                const int hh = ((j + 1) << 8 < y1 ? (j + 1) << 8 : y1) - (j << 8 > y0 ? j << 8 : y0);
+                const uint8_t *row = (const uint8_t *)src->pixels + j * src->pitch;
+                for (int i = x0 >> 8; i << 8 < x1 && i < src->w; i++) {
+                    const uint32_t part = (uint32_t)(hh * (((i + 1) << 8 < x1 ? (i + 1) << 8 : x1) - (i << 8 > x0 ? i << 8 : x0))) >> 8;
+                    for (int c = 0; c < 4; c++)
+                        sum[c] += row[i * 4 + c] * part;
+                    all += part;
+                }
+            }
+            for (int c = 0; c < 4; c++)
+                to[c] = all > 0 ? (uint8_t)(sum[c] / all) : 0;
+        }
+    }
+    return out;
+}
+
+// The previews made, kept: the choice LEFT or RIGHT goes to is drawn before
+// the key is pressed, so that it is there at once. Each is the large
+// preview; the small ones are made from it, and from a part of the whole
+// screen (look_partArea) while there is one.
+#define LOOK_BIG_W 362
+#define LOOK_BIG_H 271
+#define LOOK_SMALL_W 108
+#define LOOK_SMALL_H 81
+#define LOOK_KEPT 10
+typedef struct {
+    LookEdit edit;
+    uint32_t rgb;
+    int page, area; // the list or a tab; the part the small one shows
+    SDL_Surface *big, *small;
+    uint32_t used;
+} LookPreview;
+static LookPreview look_kept[LOOK_KEPT];
+static uint32_t look_kept_clock = 0;
+
+static void lookEditor_forget(void)
+{
+    for (int i = 0; i < LOOK_KEPT; i++) {
+        if (look_kept[i].big != NULL)
+            SDL_FreeSurface(look_kept[i].big);
+        if (look_kept[i].small != NULL)
+            SDL_FreeSurface(look_kept[i].small);
+    }
+    memset(look_kept, 0, sizeof(look_kept));
+}
+
+// look_edit's preview; NULL when it is not made yet and make is false
+static const LookPreview *lookEditor_preview(SDL_PixelFormat *f, bool make)
+{
+    LookPreview want = {.edit = look_edit, .rgb = accent_customColour()->rgb}, *to = &look_kept[0];
+    // what does not change the picture
+    want.edit.value[LOOK_STYLE] = want.edit.value[LOOK_LOOKS] = 0;
+    if (look_edit.value[LOOK_ACCENT] != LOOK_CUSTOM_ACCENT)
+        want.rgb = 0;
+    want.page = look_edit_list ? -2 : look_edit_tab;
+    int area[4];
+    look_partArea(lookEditor_shownPart(), area);
+    if (look_edit_tab >= 0) { // the card chosen, where look_makeHome puts it
+        int tabs[LOOK_TABS], n = mainmenu_tabsShown(tabs), at = 0;
+        for (int i = 0; i < n; i++)
+            if (tabs[i] == look_edit_tab)
+                at = i;
+        const int x = 10 + (at > 3 ? 3 : at) * 155 - 22;
+        area[0] = x < 0 ? 0 : x > 440 ? 440 : x, area[1] = 105, area[2] = 200, area[3] = 150;
+    }
+    want.area = area[0] * 1000000 + area[1] * 1000 + area[2];
+    for (int i = 0; i < LOOK_KEPT; i++) {
+        LookPreview *k = &look_kept[i];
+        if (k->big != NULL && k->rgb == want.rgb && k->page == want.page && k->area == want.area &&
+            memcmp(&k->edit, &want.edit, sizeof(want.edit)) == 0) {
+            k->used = ++look_kept_clock;
+            return k;
+        }
+        if (k->used < to->used)
+            to = k;
+    }
+    if (!make)
+        return NULL;
+    SDL_Surface *full = lookEditor_compose(f);
+    if (full == NULL)
+        return NULL;
+    if (to->big != NULL)
+        SDL_FreeSurface(to->big);
+    if (to->small != NULL)
+        SDL_FreeSurface(to->small);
+    *to = want;
+    to->big = lookEditor_resize(full, (SDL_Rect){0, 0, full->w, full->h}, LOOK_BIG_W * g_scale, LOOK_BIG_H * g_scale);
+    to->small = lookEditor_resize(full, (SDL_Rect){area[0], area[1], area[2], area[3]}, LOOK_SMALL_W * g_scale, LOOK_SMALL_H * g_scale);
+    to->used = ++look_kept_clock;
+    SDL_FreeSurface(full);
+    return to->big != NULL ? to : NULL;
+}
+
+// The choice beside the one shown that is still to be drawn, made while no
+// key is pressed; true when there is something new to show
+static bool lookEditor_prepare(SDL_Surface *screen)
+{
+    if (look_edit_hidden || look_edit_before || lookEditor_shownPart() == LOOK_ACCENT || look_isColour(lookEditor_shownPart()))
+        return false;
+    for (int i = 0; i < 2; i++) {
+        const LookKept kept = lookEditor_swap(i == 0 ? look_edit_dir : -look_edit_dir);
+        const bool there = lookEditor_preview(screen->format, false) != NULL;
+        const bool made = !there && lookEditor_preview(screen->format, true) != NULL;
+        lookEditor_swapBack(&kept);
+        if (made)
+            return true;
+    }
+    return false;
+}
+
 static void lookEditor_arrow(SDL_Surface *screen, int button, int cx, int cy)
 {
     SDL_Surface *arrow = resource_getSurface(button == SW_BTN_RIGHT ? RIGHT_ARROW : LEFT_ARROW);
     if (arrow == NULL)
         return;
-    SDL_Surface *turned = NULL;
-    if (button == SW_BTN_UP || button == SW_BTN_DOWN) {
-        turned = rotozoomSurface(arrow, button == SW_BTN_UP ? -90 : 90, 1.0, SMOOTHING_ON);
-        if (turned == NULL)
-            return;
-        arrow = turned;
-    }
     SDL_Rect at = {cx - arrow->w / 2, cy - arrow->h / 2, 0, 0};
     SDL_BlitSurface(arrow, NULL, screen, &at);
-    if (turned != NULL)
-        SDL_FreeSurface(turned);
+}
+
+// Text in the middle of a place, cut with "..." when it is wider
+static void lookEditor_textIn(SDL_Surface *screen, TTF_Font *font, const char *text, SDL_Color colour, int x, int cy,
+                              int max_w, int align) // -1 from x, 0 round it, 1 up to it
+{
+    char cut[LOOK_PICTURE_NAME + 4];
+    int w = 0;
+    snprintf(cut, sizeof(cut), "%s", text);
+    for (size_t len = strlen(cut); TTF_SizeUTF8(font, cut, &w, NULL) == 0 && w > max_w && len > 1; ) {
+        do
+            len--;
+        while (len > 1 && ((unsigned char)text[len] & 0xC0) == 0x80);
+        snprintf(cut, sizeof(cut), "%.*s...", (int)len, text);
+    }
+    accentPal_text(screen, font, cut, colour, align < 0 ? x : align > 0 ? x - w : x - w / 2, cy, max_w, false);
+}
+
+// The colors round the one chosen, as squares
+static void lookEditor_drawColours(SDL_Surface *screen, int part, SDL_Color accent, SDL_Color ring)
+{
+    const int cy = 370 * g_scale;
+    for (int i = -3; i <= 3; i++) {
+        LookEdit e = look_edit; // stepped as the keys do: a row skips one
+        for (int n = i < 0 ? -i : i; n > 0; n--)
+            look_step(&e, part, i > 0 ? 1 : -1, ACCENT_COUNT);
+        SDL_Color c = accent;
+        char name[32];
+        if (part == LOOK_ACCENT)
+            accent_paletteColour(ACCENT_ORDER[e.value[part]], &c, name);
+        else
+            c = lookEditor_colourOf(part, e.value[part], accent);
+        const int d = (i == 0 ? 52 : 34) * g_scale, cx = (446 + i * 43 + (i > 0 ? 9 : i < 0 ? -9 : 0)) * g_scale;
+        const SDL_Rect box = {cx - d / 2, cy - d / 2, d, d};
+        ui_fillRoundRect(screen, box, 9 * g_scale, ui_map(screen, c));
+        ui_strokeRoundRect(screen, box, 9 * g_scale, 1, SDL_MapRGB(screen->format, 84, 84, 90));
+        if (i == 0) {
+            const int b = 4 * g_scale;
+            ui_strokeRoundRect(screen, (SDL_Rect){box.x - b, box.y - b, d + 2 * b, d + 2 * b}, 12 * g_scale, 2, ui_map(screen, ring));
+        }
+    }
 }
 
 static void lookEditor_draw(SDL_Surface *screen, int battery)
 {
-    int index = ACCENT_ORDER[look_edit.value[LOOK_ACCENT]];
-    SDL_Surface *full = look_edit_list ? look_makeList(screen->format, index, &look_edit)
-                                       : look_makeHome(screen->format, index, &look_edit, look_edit_tab);
-    if (full == NULL)
-        return;
-    if (full->w != screen->w) {
-        SDL_Surface *scaled = zoomSurface(full, (double)screen->w / full->w, (double)screen->h / full->h, SMOOTHING_ON);
-        if (scaled != NULL) {
-            SDL_FreeSurface(full);
-            full = scaled;
-        }
-    }
-    SDL_BlitSurface(full, NULL, screen, NULL);
-    SDL_FreeSurface(full);
-    theme_renderHeaderBattery(screen, battery);
-
+    const SDL_Color white = {255, 255, 255}, soft = {215, 215, 220}, grey = {165, 165, 174}, warm = {255, 170, 90};
     SDL_Color accent = {158, 44, 69};
     char name[32];
-    accent_paletteColour(index, &accent, name);
-    static TTF_Font *hint = NULL;
-    if (hint == NULL)
+    accent_paletteColour(ACCENT_ORDER[look_edit.value[LOOK_ACCENT]], &accent, name);
+    static TTF_Font *hint = NULL, *value_font = NULL, *small = NULL;
+    if (hint == NULL) {
         hint = theme_loadFont(theme()->path, theme()->hint.font, 19);
+        value_font = theme_loadFont(theme()->path, theme()->hint.font, 17);
+        small = theme_loadFont(theme()->path, theme()->hint.font, 15);
+    }
     if (hint == NULL)
         hint = resource_getReadableHintFont();
-    int x = 20 * g_scale;
-    if (look_edit_hidden) {
-        lookEditor_hint(screen, hint, swapab_letter(SW_BTN_A), "SELECT", accent, x);
-        return;
-    }
-    static LookList looks;
-    int look = -1;
-    if (look_edit_before)
-        x = lookEditor_hint(screen, hint, "L", "THE LOOK SAVED", accent, x);
-    else if (look_edit_tab >= 0) {
-        x = lookEditor_hint(screen, hint, swapab_letter(SW_BTN_A), "DONE", accent, x);
-        x = lookEditor_hint(screen, hint, swapab_letter(SW_BTN_B), "CANCEL", accent, x);
-        if (look_edit.icon[look_edit_tab] > 0)
-            lookEditor_hint(screen, hint, "X", "ORIGINAL", accent, x);
-    }
-    else if (look_edit_detail >= 0) {
-        x = lookEditor_hint(screen, hint, swapab_letter(SW_BTN_A), "DONE", accent, x);
-        x = lookEditor_hint(screen, hint, swapab_letter(SW_BTN_B), "CANCEL", accent, x);
-        x = lookEditor_hint(screen, hint, "X", "RESET", accent, x);
-        lookEditor_hint(screen, hint, "Y", look_edit_list ? "HOME" : "LIST", accent, x);
-    }
-    else {
-        if (look_edit_part == LOOK_LOOKS)
-            look = lookEditor_list(&looks);
-        x = lookEditor_hint(screen, hint, swapab_letter(SW_BTN_A), "SAVE", accent, x);
-        x = lookEditor_hint(screen, hint, swapab_letter(SW_BTN_B), "BACK", accent, x);
-        if (look_edit_part == LOOK_ACCENT)
-            x = lookEditor_hint(screen, hint, "X", "CUSTOM", accent, x);
-        else if (look_edit_part == LOOK_ICONS)
-            x = lookEditor_hint(screen, hint, "X", "ONE BY ONE", accent, x);
-        else if (lookEditor_hasDetails())
-            x = lookEditor_hint(screen, hint, "X", "MORE", accent, x);
-        else if (look >= LOOK_READY)
-            x = lookEditor_hint(screen, hint, "X", looks.mine[look] >= 0 ? "REMOVE" : "KEEP", accent, x);
-        x = lookEditor_hint(screen, hint, "Y", look_edit_list ? "HOME" : "LIST", accent, x);
-        lookEditor_hint(screen, hint, "SELECT", "HIDE", accent, x);
-    }
-    if (look_edit_before)
-        return; // the panel away too: the look as it is
+    if (value_font == NULL)
+        value_font = hint;
+    if (small == NULL)
+        small = value_font;
 
-    // the panel: the part between UP and DOWN, its value between LEFT and
-    // RIGHT, which part it is
-    const SDL_Color white = {255, 255, 255};
-    SDL_Rect box = {20 * g_scale, 348 * g_scale, 600 * g_scale, 64 * g_scale};
-    ui_fillRoundRect(screen, box, 14 * g_scale, SDL_MapRGB(screen->format, 24, 23, 27));
-    ui_strokeRoundRect(screen, box, 14 * g_scale, 1, SDL_MapRGB(screen->format, 84, 84, 90));
-    TTF_Font *font = resource_getFont(TITLE);
-    const int cy = box.y + 25 * g_scale, pad = 18 * g_scale, arrow = 32 * g_scale;
-    const int part_x = box.x + pad + arrow, part_w = 200 * g_scale;
-    if (look_edit_tab >= 0) { // the arrows as the keys: the tab, then its icon
-        const char *icon = LOOK_ICON_NAMES[look_edit_tab][look_edit.icon[look_edit_tab]];
-        const int mid = box.y + box.h / 2, icon_w = 150 * g_scale, icon_x = box.x + box.w - pad - icon_w;
-        lookEditor_arrow(screen, SW_BTN_LEFT, box.x + pad + 8 * g_scale, mid);
-        lookEditor_arrow(screen, SW_BTN_RIGHT, box.x + pad + 34 * g_scale, mid);
-        accentPal_text(screen, font, LOOK_TAB_NAMES[look_edit_tab], white, box.x + pad + 56 * g_scale, mid, part_w, false);
-        lookEditor_arrow(screen, SW_BTN_UP, icon_x - 22 * g_scale, mid - 12 * g_scale);
-        lookEditor_arrow(screen, SW_BTN_DOWN, icon_x - 22 * g_scale, mid + 12 * g_scale);
-        accentPal_text(screen, font, icon, white, icon_x, mid, icon_w, false);
+    if (look_edit_hidden) { // the look alone
+        SDL_Surface *full = lookEditor_compose(screen->format);
+        if (full == NULL)
+            return;
+        if (full->w != screen->w) {
+            SDL_Surface *scaled = zoomSurface(full, (double)screen->w / full->w, (double)screen->h / full->h, SMOOTHING_ON);
+            if (scaled != NULL) {
+                SDL_FreeSurface(full);
+                full = scaled;
+            }
+        }
+        SDL_BlitSurface(full, NULL, screen, NULL);
+        SDL_FreeSurface(full);
+        theme_renderHeaderBattery(screen, battery);
         return;
     }
-    lookEditor_arrow(screen, SW_BTN_UP, box.x + pad + 8 * g_scale, box.y + 20 * g_scale);
-    lookEditor_arrow(screen, SW_BTN_DOWN, box.x + pad + 8 * g_scale, box.y + 44 * g_scale);
-    // a detail as a part of the look: "Top bar: Color"
-    const int shown = look_edit_detail >= 0 ? look_edit_detail : look_edit_part;
-    char part[64];
-    snprintf(part, sizeof(part), look_edit_detail >= 0 ? "%s: %s" : "%s", LOOK_PART_NAMES[look_edit_part], LOOK_PART_NAMES[shown]);
-    accentPal_text(screen, font, part, white, part_x, cy, look_edit_detail >= 0 ? 280 * g_scale : part_w, false);
-    int value = look_edit.value[shown];
-    char text[LOOK_PICTURE_NAME];
-    SDL_Color swatch = accent;
-    bool has_swatch = shown == LOOK_ACCENT;
-    if (shown == LOOK_LOOKS)
-        look_name(&looks, look, text, sizeof(text));
-    else if (shown == LOOK_ICONS) {
-        const int set = look_iconSet(look_edit.icon);
-        snprintf(text, sizeof(text), "%s", set < 0 ? "Mixed" : LOOK_ICON_SET_NAMES[set]);
-    }
-    else if (shown == LOOK_ACCENT || ((shown == LOOK_TOP_COLOUR || shown == LOOK_BOTTOM_COLOUR || shown == LOOK_ROW_COLOUR) &&
-                                      value >= LOOKGEN_PALETTE)) {
-        if (shown != LOOK_ACCENT)
-            has_swatch = accent_paletteColour(value - LOOKGEN_PALETTE, &swatch, name);
-        snprintf(text, sizeof(text), "%s", name);
-        if (text[0] >= 'a' && text[0] <= 'z')
-            text[0] -= 32;
-    }
+
+    SDL_FillRect(screen, NULL, SDL_MapRGB(screen->format, 17, 17, 20));
+    accentPal_text(screen, resource_getFont(TITLE),
+                   look_edit_tab >= 0 ? "Icons" : look_edit_detail >= 0 ? LOOK_PART_NAMES[look_edit_part] : "Look editor",
+                   white, 20 * g_scale, 28 * g_scale, 400 * g_scale, false);
+    theme_renderHeaderBattery(screen, battery);
+
+    // the rows on the left: the parts, a part's details, or the tabs
+    int rows[LOOK_PARTS > LOOK_TABS ? LOOK_PARTS : LOOK_TABS], count = 0;
+    if (look_edit_tab >= 0)
+        count = mainmenu_tabsShown(rows);
+    else if (look_edit_detail >= 0)
+        count = look_detailRows(&look_edit, look_edit_part, rows);
     else
-        snprintf(text, sizeof(text), "%s", look_valueName(shown, value));
-    if (shown == LOOK_BACKGROUND && look_isPicture(&look_edit)) { // without .png, and cut when long
-        *strrchr(text, '.') = '\0';
-        int w = 0;
-        for (size_t len = strlen(text); len > 4 && TTF_SizeUTF8(font, text, &w, NULL) == 0 && w > 250 * g_scale; len--) {
-            while (len > 4 && ((unsigned char)text[len - 4] & 0xC0) == 0x80)
-                len--;
-            strcpy(text + len - 4, "...");
+        for (int i = 0; i < LOOK_PARTS; i++)
+            rows[count++] = i;
+    const int part = lookEditor_shownPart();
+    for (int i = 0; i < count; i++) {
+        const int cy = (76 + i * 37) * g_scale;
+        const int tab = look_edit_tab;
+        const bool on = rows[i] == (tab >= 0 ? tab : part);
+        const char *label = tab >= 0 ? LOOK_TAB_NAMES[rows[i]] : look_edit_detail < 0 || i > 0 ? LOOK_PART_NAMES[rows[i]]
+                                                             : look_edit_part == LOOK_BACKGROUND ? "Picture"
+                                                                                                 : "Shape";
+        char text[LOOK_PICTURE_NAME];
+        SDL_Color swatch = accent;
+        bool has_swatch;
+        if (tab >= 0)
+            look_edit_tab = rows[i];
+        lookEditor_valueText(tab >= 0 ? LOOK_ICONS : rows[i], text, sizeof(text), &swatch, &has_swatch);
+        look_edit_tab = tab;
+        if (on)
+            ui_fillRoundRect(screen, (SDL_Rect){12 * g_scale, cy - 16 * g_scale, 238 * g_scale, 33 * g_scale}, 10 * g_scale, ui_map(screen, accent));
+        int lw = accentPal_text(screen, hint, label, on ? white : soft, 22 * g_scale, cy, 150 * g_scale, false);
+        const int right = 240 * g_scale, room = right - 22 * g_scale - lw - (has_swatch ? 34 : 12) * g_scale;
+        lookEditor_textIn(screen, value_font, text, on ? white : grey, right, cy, room, 1);
+        if (has_swatch) {
+            int w = 0;
+            const int d = 16 * g_scale;
+            TTF_SizeUTF8(value_font, text, &w, NULL);
+            const SDL_Rect box = {right - w - 8 * g_scale - d, cy - d / 2, d, d};
+            ui_fillRoundRect(screen, box, 4 * g_scale, ui_map(screen, swatch));
+            if (on)
+                ui_strokeRoundRect(screen, box, 4 * g_scale, 1, ui_map(screen, white));
         }
     }
-    // the arrows stay where they are from value to value, as in a list
-    int right = box.x + box.w - pad, w = 0;
-    TTF_SizeUTF8(font, text, &w, NULL);
-    int value_w = 160 * g_scale;
-    if (w > value_w)
-        value_w = w;
-    int left = right - arrow - value_w - arrow;
-    lookEditor_arrow(screen, SW_BTN_LEFT, left + 12 * g_scale, cy);
-    lookEditor_arrow(screen, SW_BTN_RIGHT, right - 12 * g_scale, cy);
-    accentPal_text(screen, font, text, white, left + arrow + (value_w - w) / 2, cy, value_w, false);
-    if (has_swatch) {
-        int d = 20 * g_scale;
-        ui_fillRoundRect(screen, (SDL_Rect){left - d - 10 * g_scale, cy - d / 2, d, d}, 5 * g_scale, ui_map(screen, swatch));
+
+    // the preview
+    const SDL_Rect frame = {262 * g_scale, 54 * g_scale, 366 * g_scale, 275 * g_scale};
+    look_picture_failed = 0;
+    const LookPreview *shown = lookEditor_preview(screen->format, true);
+    const int failed = look_picture_failed;
+    ui_fillRoundRect(screen, frame, 12 * g_scale, SDL_MapRGB(screen->format, 60, 60, 66));
+    if (shown != NULL)
+        ui_blitRounded(shown->big, screen, (SDL_Rect){frame.x + 2 * g_scale, frame.y + 2 * g_scale, 0, 0}, 10 * g_scale);
+
+    const int mid = 446 * g_scale;
+    int x = 20 * g_scale;
+    if (look_edit_before) {
+        lookEditor_textIn(screen, hint, "The look saved", white, mid, 380 * g_scale, 340 * g_scale, 0);
+        lookEditor_hint(screen, hint, "L", "THE LOOK SAVED", accent, x);
+        return;
     }
-    static TTF_Font *small = NULL;
-    if (small == NULL)
-        small = theme_loadFont(theme()->path, theme()->hint.font, 15);
-    const SDL_Color grey = {170, 170, 176};
-    const int y = box.y + box.h - 14 * g_scale;
-    char count[16];
-    int count_w = 0;
-    if (look_edit_detail >= 0) {
-        int details = 0, first = look_details(&look_edit, look_edit_part, &details);
-        snprintf(count, sizeof(count), "%d/%d", look_edit_detail - first + 1, details);
+
+    // under it, the choice shown between the one before and the one after
+    SDL_Color ring = accent;
+    for (int k = 0; k < 3; k++)
+        ((uint8_t *)&ring)[k] += (255 - ((uint8_t *)&ring)[k]) * 38 / 100;
+    char text[LOOK_PICTURE_NAME];
+    SDL_Color c;
+    bool has;
+    if (part == LOOK_ACCENT || look_isColour(part)) {
+        lookEditor_drawColours(screen, part, accent, ring);
+        lookEditor_valueText(part, text, sizeof(text), &c, &has);
+        lookEditor_textIn(screen, value_font, text, white, mid, 412 * g_scale, 200 * g_scale, 0);
     }
     else
-        snprintf(count, sizeof(count), "%d/%d", look_edit_part + 1, LOOK_PARTS);
-    TTF_SizeUTF8(small, count, &count_w, NULL);
-    accentPal_text(screen, small, count, grey, box.x + (box.w - count_w) / 2, y, box.w / 3, false);
-    const bool changed = lookEditor_changed();
-    accentPal_text(screen, small, changed ? "R: surprise   L: before" : "R: surprise", grey, part_x, y, box.w * 2 / 5, false);
-    if (look_edit_part == LOOK_BACKGROUND && look_picture_failed != 0)
-        accentPal_text(screen, small, look_picture_failed == 3 ? "Too large: 8 megapixels at most" : "Picture not readable",
-                       (SDL_Color){255, 170, 90}, right, y, box.w * 2 / 5, true);
-    else if (look_edit_part == LOOK_BACKGROUND && look_edit_detail < 0 && look_pictures.count == 0)
-        accentPal_text(screen, small, "Yours: Backgrounds folder", grey, right, y, box.w * 2 / 5, true);
-    else if (changed && look_edit_detail < 0)
-        accentPal_text(screen, small, "START: undo", grey, right, y, box.w / 3, true);
+        for (int i = -1; i <= 1; i++) {
+            const int w = (i == 0 ? LOOK_SMALL_W : 88) * g_scale, h = (i == 0 ? LOOK_SMALL_H : 66) * g_scale;
+            const int cx = (446 + i * 116) * g_scale, cy = 375 * g_scale;
+            const LookKept kept = lookEditor_swap(i);
+            const LookPreview *p = i == 0 ? shown : lookEditor_preview(screen->format, false);
+            lookEditor_valueText(part, text, sizeof(text), &c, &has);
+            lookEditor_swapBack(&kept);
+            const SDL_Rect at = {cx - w / 2, cy - h / 2, w, h};
+            if (i == 0) {
+                const int b = 3 * g_scale;
+                ui_fillRoundRect(screen, (SDL_Rect){at.x - b, at.y - b, w + 2 * b, h + 2 * b}, 10 * g_scale, ui_map(screen, ring));
+            }
+            if (p == NULL || p->small == NULL) // drawn in a moment (lookEditor_prepare)
+                ui_fillRoundRect(screen, at, 7 * g_scale, SDL_MapRGB(screen->format, 38, 38, 44));
+            else if (i == 0)
+                ui_blitRounded(p->small, screen, at, 7 * g_scale);
+            else {
+                SDL_Surface *less = lookEditor_resize(p->small, (SDL_Rect){0, 0, p->small->w, p->small->h}, w, h);
+                if (less != NULL) {
+                    ui_blitRounded(less, screen, at, 7 * g_scale);
+                    SDL_FreeSurface(less);
+                }
+            }
+            if (i != 0)
+                lookEditor_textIn(screen, small, text, grey, cx, at.y + h + 10 * g_scale, 112 * g_scale, 0);
+        }
+    lookEditor_arrow(screen, SW_BTN_LEFT, 274 * g_scale, 375 * g_scale);
+    lookEditor_arrow(screen, SW_BTN_RIGHT, 618 * g_scale, 375 * g_scale);
+    if (part == LOOK_BACKGROUND && failed != 0)
+        lookEditor_textIn(screen, small, failed == 3 ? "Too large: 8 megapixels at most" : "This picture cannot be read", warm,
+                          mid, 434 * g_scale, 350 * g_scale, 0);
+    else if (part == LOOK_BACKGROUND && look_edit_detail < 0 && look_pictures.count == 0)
+        lookEditor_textIn(screen, small, "Your own: PNG or JPG in the Backgrounds folder", grey, mid, 434 * g_scale, 350 * g_scale, 0);
+    else if (look_edit_detail < 0 && look_edit_tab < 0 && lookEditor_changed())
+        lookEditor_textIn(screen, small, "L: before     START: undo     Y: home or list", grey, mid, 434 * g_scale, 350 * g_scale, 0);
+
+    x = lookEditor_hint(screen, hint, swapab_letter(SW_BTN_A), look_edit_detail >= 0 || look_edit_tab >= 0 ? "DONE" : "SAVE", accent, x);
+    x = lookEditor_hint(screen, hint, swapab_letter(SW_BTN_B), look_edit_detail >= 0 || look_edit_tab >= 0 ? "CANCEL" : "BACK", accent, x);
+    const char *more = NULL;
+    if (look_edit_tab >= 0)
+        more = "ORIGINAL";
+    else if (look_edit_detail >= 0)
+        more = "RESET";
+    else if (part == LOOK_ACCENT)
+        more = "CUSTOM";
+    else if (part == LOOK_ICONS)
+        more = "ONE BY ONE";
+    else if (part == LOOK_LOOKS) {
+        static LookList looks;
+        const int look = lookEditor_list(&looks);
+        more = look < LOOK_READY ? NULL : looks.mine[look] >= 0 ? "REMOVE" : "KEEP";
+    }
+    else if (lookEditor_hasDetails())
+        more = "MORE";
+    if (more != NULL)
+        x = lookEditor_hint(screen, hint, "X", more, accent, x);
+    x = lookEditor_hint(screen, hint, "R", "SURPRISE", accent, x);
+    if (x < 490 * g_scale)
+        lookEditor_hint(screen, hint, "SELECT", "FULL", accent, x);
 }
 
 void lookEditor_render(SDL_Surface *screen, int battery)
@@ -613,15 +888,12 @@ void lookEditor_render(SDL_Surface *screen, int battery)
     theme_listValueScrolling = false;
 
     // L held: the look saved, with its Custom color
-    const LookEdit edited = look_edit;
-    const uint32_t edited_rgb = accent_customColour()->rgb;
+    const LookKept edited = {look_edit, accent_customColour()->rgb};
     if (look_edit_before)
         lookEditor_undo();
     lookEditor_draw(screen, battery);
-    if (look_edit_before) {
-        look_edit = edited;
-        accentCustom_set(accent_customColour(), edited_rgb);
-    }
+    if (look_edit_before)
+        lookEditor_swapBack(&edited);
 }
 
 #endif // TWEAKS_LOOK_EDITOR_H__

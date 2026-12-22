@@ -564,6 +564,9 @@ int main(int argc, char *argv[])
             }
 
             const bool editor = lookEditor_shown();
+            // no key: the choices beside the one shown, one at a time
+            if (editor && !header_changed && !list_changed && !footer_changed && !battery_changed && lookEditor_prepare(screen))
+                list_changed = true;
             if (editor && (header_changed || list_changed || footer_changed || battery_changed)) {
                 lookEditor_render(screen, battery_percentage);
                 SDL_BlitSurface(screen, NULL, video, NULL);

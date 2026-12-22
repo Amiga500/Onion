@@ -114,7 +114,7 @@ static inline void look_stepIcons(LookEdit *e, int mix[LOOK_TABS], int dir)
         e->icon[i] = to > LOOK_ICON_SETS ? mix[i] : to;
 }
 
-// UP and DOWN on one icon
+// LEFT and RIGHT on one icon
 static inline void look_stepIcon(LookEdit *e, int tab, int dir)
 {
     if (tab >= 0 && tab < LOOK_TABS)
@@ -179,6 +179,35 @@ static inline int look_details(const LookEdit *e, LookPart part, int *count)
         return LOOK_ROW_COLOUR;
     *count = 0;
     return -1;
+}
+
+// The rows of the page X opens on a part: the part itself, then its details
+#define LOOK_ROWS_MAX 4
+static inline int look_detailRows(const LookEdit *e, LookPart part, int rows[LOOK_ROWS_MAX])
+{
+    int count, first = look_details(e, part, &count);
+    rows[0] = part;
+    for (int i = 0; i < count; i++)
+        rows[i + 1] = first + i;
+    return count + 1;
+}
+
+static inline bool look_isColour(int part)
+{
+    return part == LOOK_TOP_COLOUR || part == LOOK_BOTTOM_COLOUR || part == LOOK_ROW_COLOUR;
+}
+
+// Where on a 640x480 screen a part is, for its small pictures, 4 by 3: the
+// left end of a bar or of the rows; the whole screen for the others
+static inline void look_partArea(int part, int area[4])
+{
+    static const int all[4] = {0, 0, 640, 480}, top[4] = {0, 0, 200, 150}, bottom[4] = {0, 330, 200, 150}, row[4] = {0, 75, 200, 150};
+    const bool bars = part >= LOOK_TOP_COLOUR && part < LOOK_VALUES;
+    const int *is = part == LOOK_TOP || (bars && part <= LOOK_TOP_OPACITY)                   ? top
+                    : part == LOOK_BOTTOM || (bars && part <= LOOK_BOTTOM_OPACITY && part > LOOK_TOP_OPACITY) ? bottom
+                    : part == LOOK_ROW || (bars && part > LOOK_BOTTOM_OPACITY)               ? row
+                                                                                              : all;
+    memcpy(area, is, 4 * sizeof(int));
 }
 
 // A palette's color has no name here (""): Tweaks reads it

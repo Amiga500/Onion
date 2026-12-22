@@ -523,6 +523,54 @@ TEST(an_icon_takes_the_place_of_games)
     }
 }
 
+/* The page X opens: the part itself first, then its details; and a shape
+   set to None there leaves only the shape */
+TEST(the_rows_of_a_parts_page)
+{
+    LookEdit e;
+    memset(&e, 0, sizeof(e));
+    int rows[LOOK_ROWS_MAX];
+    e.value[LOOK_TOP] = LOOKGEN_FULL;
+    ASSERT_EQ(look_detailRows(&e, LOOK_TOP, rows), 4);
+    ASSERT_EQ(rows[0], LOOK_TOP);
+    ASSERT_EQ(rows[1], LOOK_TOP_COLOUR);
+    ASSERT_EQ(rows[3], LOOK_TOP_OPACITY);
+    e.value[LOOK_TOP] = LOOKGEN_NONE;
+    ASSERT_EQ(look_detailRows(&e, LOOK_TOP, rows), 1);
+    ASSERT_EQ(rows[0], LOOK_TOP);
+    ASSERT_EQ(look_detailRows(&e, LOOK_ROW, rows), 4);
+    ASSERT_EQ(rows[3], LOOK_ROW_OPACITY);
+}
+
+/* What the small pictures show: the bar being changed, whole parts for the
+   others, always 4 by 3 and on the screen */
+TEST(the_small_pictures_show_the_part)
+{
+    int a[4];
+    for (int part = 0; part < LOOK_VALUES; part++) {
+        look_partArea(part, a);
+        ASSERT_EQ(a[2] * 3, a[3] * 4);
+        ASSERT_TRUE(a[0] >= 0 && a[1] >= 0 && a[0] + a[2] <= 640 && a[1] + a[3] <= 480);
+    }
+    const int top[] = {LOOK_TOP, LOOK_TOP_COLOUR, LOOK_TOP_OPACITY};
+    const int bottom[] = {LOOK_BOTTOM, LOOK_BOTTOM_COLOUR, LOOK_BOTTOM_OPACITY};
+    const int row[] = {LOOK_ROW, LOOK_ROW_COLOUR, LOOK_ROW_OPACITY};
+    for (int i = 0; i < 3; i++) {
+        look_partArea(top[i], a);
+        ASSERT_TRUE(a[1] == 0 && a[3] < 240);
+        look_partArea(bottom[i], a);
+        ASSERT_EQ(a[1] + a[3], 480);
+        ASSERT_TRUE(a[1] > 240);
+        look_partArea(row[i], a); /* the second row, at 120 to 180 */
+        ASSERT_TRUE(a[1] < 120 && a[1] + a[3] > 180 && a[3] < 240);
+    }
+    look_partArea(LOOK_BACKGROUND, a);
+    ASSERT_EQ(a[2], 640);
+    look_partArea(LOOK_DARKEN, a);
+    ASSERT_EQ(a[2], 640);
+    ASSERT_TRUE(look_isColour(LOOK_ROW_COLOUR) && !look_isColour(LOOK_ACCENT) && !look_isColour(LOOK_TOP_OPACITY));
+}
+
 int main(void)
 {
     RUN_TEST(a_style_alone_is_all_zeros);
@@ -546,6 +594,8 @@ int main(void)
     RUN_TEST(a_picture_of_any_size);
     RUN_TEST(cards_made_here);
     RUN_TEST(an_icon_takes_the_place_of_games);
+    RUN_TEST(the_rows_of_a_parts_page);
+    RUN_TEST(the_small_pictures_show_the_part);
     TEST_REPORT();
     return test_failures;
 }
