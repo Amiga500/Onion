@@ -26,6 +26,7 @@
 #include "./info_dialog.h"
 #include "./menus.h"
 #include "./tiles_render.h"
+#include "./accent_palette_render.h"
 #include "./look_preview.h"
 
 // The key of an order page's pick-up (main_menu.h), in mc_orderKeys' order
@@ -67,6 +68,36 @@ static bool tiles_key(KeyState *ks, bool *changed)
     int to = tiles_move(list->active_pos, list->item_count, dir);
     *changed = to != list->active_pos;
     list->active_pos = to;
+    return true;
+}
+
+// The keys of the palette (accent_palette.h): false for the others (B,
+// SELECT, MENU), which do what they do on every page.
+static bool accentPalette_key(KeyState *ks, SDLKey changed_key, bool *changed)
+{
+    int dir;
+    if (ks[SW_BTN_UP] >= PRESSED)
+        dir = ACCENT_PAL_UP;
+    else if (ks[SW_BTN_DOWN] >= PRESSED)
+        dir = ACCENT_PAL_DOWN;
+    else if (ks[SW_BTN_LEFT] >= PRESSED)
+        dir = ACCENT_PAL_LEFT;
+    else if (ks[SW_BTN_RIGHT] >= PRESSED)
+        dir = ACCENT_PAL_RIGHT;
+    else if (ks[SW_BTN_A] == PRESSED && changed_key == SW_BTN_A) {
+        accentPalette_save();
+        header_changed = true;
+        *changed = true;
+        return true;
+    }
+    else if (ks[SW_BTN_X] == PRESSED && changed_key == SW_BTN_X) {
+        accentPalette_fineTune();
+        *changed = true;
+        return true;
+    }
+    else
+        return ks[SW_BTN_A] >= PRESSED || ks[SW_BTN_X] >= PRESSED || ks[SW_BTN_Y] >= PRESSED;
+    *changed = accentPal_move(&accent_palette, dir);
     return true;
 }
 
@@ -266,7 +297,7 @@ int main(int argc, char *argv[])
 
     int battery_percentage = battery_getPercentage();
     int footer_info_shown = -1; // the SELECT hint as last drawn (-1: never)
-    int footer_root_shown = -1; // the X hint as last drawn: 0 none, 1 ALL, 2 SIMPLE
+    int footer_root_shown = -1; // the X hint as last drawn: 0 none, 1 ALL, 2 SIMPLE, 3 the palette's
     bool footer_preview_shown = false; // the preview-bg under the footer, as last drawn
 
     if (search_answer != NULL)
@@ -313,6 +344,9 @@ int main(int argc, char *argv[])
             }
             // The simple page's tiles (simple_mode.h)
             else if (tweaks_onTiles() && tiles_key(keystate, &key_changed)) {
+            }
+            // The Custom accent's palette
+            else if (accentPalette_shown() && accentPalette_key(keystate, changed_key, &key_changed)) {
             }
             else if (keystate[SW_BTN_UP] >= PRESSED) {
                 key_changed = list_keyUp(menu_stack[menu_level], keystate[SW_BTN_UP] == REPEATING);
@@ -376,6 +410,7 @@ int main(int argc, char *argv[])
                         gamelists_on_menu_exit();
                     if (menu_stack[menu_level] == &_menu_cover_look)
                         coverlook_on_menu_exit(true);
+                    accentPalette_onBack();
                     menu_stack[menu_level] = NULL;
                     menu_level--;
                     header_changed = true;
@@ -529,6 +564,8 @@ int main(int argc, char *argv[])
             if (list_changed) {
                 if (tweaks_onTiles())
                     theme_renderTiles(screen, menu_stack[menu_level]);
+                else if (accentPalette_shown())
+                    theme_renderAccentPalette(screen, &accent_palette);
                 else
                     theme_renderList(screen, menu_stack[menu_level]);
                 // Look (the simple page): the home screen in small, with
@@ -562,7 +599,8 @@ int main(int argc, char *argv[])
                 footer_changed = true;
 
             // The first page: X to the other one (simple_mode.h)
-            int root_now = menu_level != 0 ? 0 : tweaks_onTiles() ? 1 : 2;
+            // or the palette's own keys
+            int root_now = accentPalette_shown() ? 3 : menu_level != 0 ? 0 : tweaks_onTiles() ? 1 : 2;
             if (root_now != footer_root_shown)
                 footer_changed = true;
 
@@ -571,7 +609,9 @@ int main(int argc, char *argv[])
                 footer_root_shown = root_now;
                 footer_preview_shown = footer_preview_bg;
                 theme_renderFooter(screen);
-                if (root_now != 0)
+                if (root_now == 3)
+                    theme_renderStandardHintX(screen, "SAVE", lang_get(LANG_BACK, LANG_FALLBACK_BACK), "FINE TUNE");
+                else if (root_now != 0)
                     theme_renderStandardHintX(screen, lang_get(LANG_SELECT, LANG_FALLBACK_SELECT),
                                               lang_get(LANG_BACK, LANG_FALLBACK_BACK),
                                               root_now == 1 ? "ALL" : "SIMPLE");
@@ -582,7 +622,7 @@ int main(int argc, char *argv[])
             }
 
             // The tiles have no page number
-            if ((footer_changed || list_changed) && !tweaks_onTiles())
+            if ((footer_changed || list_changed) && !tweaks_onTiles() && !accentPalette_shown())
                 theme_renderFooterStatus(screen, menu_stack[menu_level]->active_pos + 1, menu_stack[menu_level]->item_count);
 
             if (header_changed || battery_changed)

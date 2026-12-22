@@ -20,6 +20,7 @@
 
 #include "./accent_shade.h"
 #include "./accent_custom.h"
+#include "./accent_palette.h"
 #include "./appstate.h"
 #include "./battery_saver.h"
 #include "./osd_follow.h"
@@ -355,6 +356,9 @@ void accent_applyPending(bool leaving)
         return;
     if (!leaving && menu_stack[menu_level] == accent_pending_page)
         return; // still choosing
+    // Fine tune left for the palette it came from: still choosing too
+    if (!leaving && isMenu(&_menu_accent_palette))
+        return;
     accent_pending = false;
     accent_customNotice();
     system("sh /mnt/SDCARD/.tmp_update/script/accent_color.sh");

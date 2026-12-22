@@ -199,8 +199,14 @@ static void accentCustom_syncRows(void)
 
 void look_previewForget(void); // look_preview.h, after this file
 
+// The palette, and the colour to go back to when it is left with B: the
+// last one saved
+static AccentPalette accent_palette;
+static uint32_t accent_paletteBack;
+
 static void accentCustom_chosen(void)
 {
+    accent_paletteBack = accent_customColour()->rgb;
     char buf[8];
     snprintf(buf, sizeof(buf), "%06X", (unsigned int)accent_customColour()->rgb);
     config_setString("display/accentCustom", buf);
@@ -280,12 +286,13 @@ static bool accentCustom_valueColour(void *self, SDL_Color usual, SDL_Color *out
     return true;
 }
 
-void menu_accentCustom(void *_)
+static void menu_accentFineTune(void)
 {
-    (void)_;
+    if (menu_level + 1 >= (int)(sizeof(menu_stack) / sizeof(menu_stack[0])))
+        return;
     AccentCustom *c = accent_customColour();
     if (!_menu_accent_custom._created) {
-        _menu_accent_custom = list_createWithTitle(6, LIST_SMALL, "Custom color");
+        _menu_accent_custom = list_createWithTitle(6, LIST_SMALL, "Fine tune");
         list_addItemWithInfoNote(&_menu_accent_custom,
                                  (ListItem){
                                      .label = "Color",
@@ -352,15 +359,70 @@ void menu_accentCustom(void *_)
     header_changed = true;
 }
 
+// The first page: the palette (accent_palette.h, drawn by
+// accent_palette_render.h). Its list holds only the note SELECT shows.
+void menu_accentCustom(void *_)
+{
+    (void)_;
+    if (!_menu_accent_palette._created) {
+        _menu_accent_palette = list_createWithTitle(1, LIST_SMALL, "Custom color");
+        list_addItemWithInfoNote(&_menu_accent_palette,
+                                 (ListItem){.label = "Custom color"},
+                                 "Pick a color and press A to save it.\n"
+                                 "A dot: too light for white text, it is\n"
+                                 "saved darker. The row below shows the\n"
+                                 "color as it will be.\n"
+                                 "X: hue, saturation and brightness.");
+    }
+    accent_paletteBack = accent_customColour()->rgb;
+    accentPal_open(&accent_palette, accent_paletteBack);
+    menu_stack[++menu_level] = &_menu_accent_palette;
+    header_changed = true;
+}
+
+static bool accentPalette_shown(void)
+{
+    return isMenu(&_menu_accent_palette);
+}
+
+// A: the colour saved, and back to the page before, which applies it
+// (accent_applyPending)
+static void accentPalette_save(void)
+{
+    accentCustom_set(accent_customColour(), accentPal_saved(&accent_palette));
+    accentCustom_syncRows();
+    accentCustom_chosen();
+    menu_stack[menu_level] = NULL;
+    menu_level--;
+}
+
+// X: Fine tune, from the colour picked; nothing is saved until it is
+// changed there
+static void accentPalette_fineTune(void)
+{
+    accentCustom_set(accent_customColour(), accentPal_picked(&accent_palette));
+    menu_accentFineTune();
+}
+
+// B on Fine tune: the palette again, on the colour made there; B on the
+// palette: the last colour saved is the Custom one again.
+static void accentPalette_onBack(void)
+{
+    if (isMenu(&_menu_accent_custom))
+        accentPal_open(&accent_palette, accent_customColour()->rgb);
+    else if (accentPalette_shown())
+        accentCustom_set(accent_customColour(), accent_paletteBack);
+}
+
 static ListItem *item_accentCustom(List *l)
 {
     return list_addItemWithInfoNote(l,
                                     (ListItem){
                                         .label = "Custom color...",
                                         .action = menu_accentCustom},
-                                    "Make your own accent color: hue,\n"
-                                    "saturation and brightness, and\n"
-                                    "Balance to keep text readable.");
+                                    "Make your own accent color: pick it\n"
+                                    "from a palette, or set its hue,\n"
+                                    "saturation and brightness.");
 }
 
 static ListItem *item_osdStyle(List *l)
