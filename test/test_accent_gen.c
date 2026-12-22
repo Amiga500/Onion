@@ -12,6 +12,7 @@
  * Build and run: make -f Makefile.unit test_accent_gen
  */
 #include "onion_test.h"
+#include <stdbool.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -228,8 +229,38 @@ TEST(every_app_icon_recoloured)
     ASSERT_TRUE(lines > 30);
 }
 
+// The Quick Guide's pages (tools/artwork/quick_guide_accent.py) in
+// palette.txt's colours: blue, teal, coral and olive stayed in the ones they
+// had before 4.6.0 beta 6
+TEST(quick_guide_pages_in_the_palette_colours)
+{
+    const char *red = "../static/build/Themes/Silky RedOnion/system/App/PackageManager/data/App/Quick Guide/App/"
+                      "Onion_Manual/home.png";
+    Colour c[32];
+    int n = palette(c, 32);
+    for (int i = 1; i < n; i++) {
+        char path[512];
+        snprintf(path, sizeof(path), "../static/packages/App/Quick Guide/App/Onion_Manual/accent/%s/home.png", c[i].name);
+        int w = 0, h = 0, w2 = 0, h2 = 0, ch;
+        uint8_t *got = stbi_load(red, &w, &h, &ch, 4), *page = stbi_load(path, &w2, &h2, &ch, 4);
+        ASSERT_TRUE(got != NULL && page != NULL && w == w2 && h == h2);
+        if (got != NULL && page != NULL && w == w2 && h == h2) {
+            double t[3];
+            agen_target(c[i].rgb[0], t);
+            agen_recolour(got, (size_t)w * h, t);
+            bool same = memcmp(got, page, (size_t)w * h * 4) == 0;
+            if (!same)
+                fprintf(stderr, "    %s: another colour\n", c[i].name);
+            ASSERT_TRUE(same);
+        }
+        free(got);
+        free(page);
+    }
+}
+
 int main(void)
 {
+    RUN_TEST(quick_guide_pages_in_the_palette_colours);
     RUN_TEST(icons_keep_skin_and_orange);
     RUN_TEST(every_app_icon_recoloured);
     RUN_TEST(recipe_lines_read_and_refused);
