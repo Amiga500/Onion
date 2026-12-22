@@ -1079,6 +1079,7 @@ int main(int argc, char *argv[])
     printf_debug("Settings loaded. Brightness set to: %d\n",
                  settings.brightness);
 
+    display_keepPage = true;
     display_init(true);
 
     // Does nothing unless a standby was left unfinished.

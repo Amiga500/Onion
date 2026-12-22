@@ -34,6 +34,7 @@ int main(int argc, char *argv[])
     signal(SIGCONT, sigHandler);
     signal(SIGUSR1, sigHandler);
 
+    display_keepPage = true;
     display_init(true);
     int ticks = CHECK_BATTERY_TIMEOUT_S;
 

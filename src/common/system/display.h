@@ -144,6 +144,11 @@ void display_getResolution(void)
     fclose(file);
 }
 
+// Set before display_init() by batmon and keymon: they can start or end over
+// a game, and must leave the page it shows (they draw on every page or read
+// the shown one themselves). The front ends pan to page 0 and draw there.
+static bool display_keepPage = false;
+
 void display_init(bool map_fb)
 {
     if (g_display.init_done)
@@ -153,7 +158,8 @@ void display_init(bool map_fb)
     fb_fd = open("/dev/fb0", O_RDWR);
     ioctl(fb_fd, FBIOGET_FSCREENINFO, &g_display.finfo);
 
-    display_reset();
+    if (!display_keepPage)
+        display_reset();
 
     if (map_fb) {
         g_display.fb_size = g_display.finfo.smem_len;
@@ -584,7 +590,8 @@ void display_drawBatteryIcon(uint32_t color, int x, int y, int level,
 
 void display_close(void)
 {
-    display_reset();
+    if (!display_keepPage)
+        display_reset();
     display_free(&g_display);
 
     if (fb_fd >= 0)
