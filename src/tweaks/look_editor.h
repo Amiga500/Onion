@@ -331,6 +331,26 @@ static int lookEditor_hint(SDL_Surface *screen, TTF_Font *font, const char *key,
     return x + accentPal_text(screen, font, text, (SDL_Color){255, 255, 255}, x, cy, 200 * g_scale, false) + 14 * g_scale;
 }
 
+// One of the theme's arrows, as beside a value in Tweaks' lists; UP and
+// DOWN are the left one turned
+static void lookEditor_arrow(SDL_Surface *screen, int button, int cx, int cy)
+{
+    SDL_Surface *arrow = resource_getSurface(button == SW_BTN_RIGHT ? RIGHT_ARROW : LEFT_ARROW);
+    if (arrow == NULL)
+        return;
+    SDL_Surface *turned = NULL;
+    if (button == SW_BTN_UP || button == SW_BTN_DOWN) {
+        turned = rotozoomSurface(arrow, button == SW_BTN_UP ? -90 : 90, 1.0, SMOOTHING_ON);
+        if (turned == NULL)
+            return;
+        arrow = turned;
+    }
+    SDL_Rect at = {cx - arrow->w / 2, cy - arrow->h / 2, 0, 0};
+    SDL_BlitSurface(arrow, NULL, screen, &at);
+    if (turned != NULL)
+        SDL_FreeSurface(turned);
+}
+
 static void lookEditor_draw(SDL_Surface *screen, int battery)
 {
     int index = ACCENT_ORDER[look_edit.value[LOOK_ACCENT]];
@@ -381,14 +401,18 @@ static void lookEditor_draw(SDL_Surface *screen, int battery)
     if (look_edit_before)
         return; // the panel away too: the look as it is
 
-    // the panel: the part, its value between arrows, a dot for each part
+    // the panel: the part between UP and DOWN, its value between LEFT and
+    // RIGHT, which part it is
     const SDL_Color white = {255, 255, 255};
     SDL_Rect box = {20 * g_scale, 348 * g_scale, 600 * g_scale, 64 * g_scale};
     ui_fillRoundRect(screen, box, 14 * g_scale, SDL_MapRGB(screen->format, 24, 23, 27));
     ui_strokeRoundRect(screen, box, 14 * g_scale, 1, SDL_MapRGB(screen->format, 84, 84, 90));
     TTF_Font *font = resource_getFont(TITLE);
-    const int cy = box.y + 25 * g_scale, pad = 18 * g_scale, arrow = 22 * g_scale;
-    accentPal_text(screen, font, LOOK_PART_NAMES[look_edit_part], white, box.x + pad, cy, box.w / 2, false);
+    const int cy = box.y + 25 * g_scale, pad = 18 * g_scale, arrow = 32 * g_scale;
+    const int part_x = box.x + pad + arrow, part_w = 200 * g_scale;
+    lookEditor_arrow(screen, SW_BTN_UP, box.x + pad + 8 * g_scale, box.y + 20 * g_scale);
+    lookEditor_arrow(screen, SW_BTN_DOWN, box.x + pad + 8 * g_scale, box.y + 44 * g_scale);
+    accentPal_text(screen, font, LOOK_PART_NAMES[look_edit_part], white, part_x, cy, part_w, false);
     int value = look_edit.value[look_edit_part];
     char text[32];
     if (look_edit_part == LOOK_LOOKS)
@@ -400,28 +424,33 @@ static void lookEditor_draw(SDL_Surface *screen, int battery)
     }
     else
         snprintf(text, sizeof(text), "%s", look_valueName(look_edit_part, value));
-    int right = box.x + box.w - pad;
-    accentPal_text(screen, font, ">", white, right, cy, arrow, true);
-    int w = accentPal_text(screen, font, text, white, right - arrow, cy, box.w / 2, true);
-    int left = right - arrow - w - arrow;
-    accentPal_text(screen, font, "<", white, left, cy, arrow, false);
+    // the arrows stay where they are from value to value, as in a list
+    int right = box.x + box.w - pad, w = 0;
+    TTF_SizeUTF8(font, text, &w, NULL);
+    int value_w = 160 * g_scale;
+    if (w > value_w)
+        value_w = w;
+    int left = right - arrow - value_w - arrow;
+    lookEditor_arrow(screen, SW_BTN_LEFT, left + 12 * g_scale, cy);
+    lookEditor_arrow(screen, SW_BTN_RIGHT, right - 12 * g_scale, cy);
+    accentPal_text(screen, font, text, white, left + arrow + (value_w - w) / 2, cy, value_w, false);
     if (look_edit_part == LOOK_ACCENT) {
         int d = 20 * g_scale;
         ui_fillRoundRect(screen, (SDL_Rect){left - d - 10 * g_scale, cy - d / 2, d, d}, 5 * g_scale, ui_map(screen, accent));
     }
+    static TTF_Font *small = NULL;
+    if (small == NULL)
+        small = theme_loadFont(theme()->path, theme()->hint.font, 15);
+    const SDL_Color grey = {170, 170, 176};
+    const int y = box.y + box.h - 14 * g_scale;
+    char count[16];
+    int count_w = 0;
+    snprintf(count, sizeof(count), "%d/%d", look_edit_part + 1, LOOK_PARTS);
+    TTF_SizeUTF8(small, count, &count_w, NULL);
+    accentPal_text(screen, small, count, grey, box.x + (box.w - count_w) / 2, y, box.w / 3, false);
     if (lookEditor_changed()) {
-        static TTF_Font *small = NULL;
-        if (small == NULL)
-            small = theme_loadFont(theme()->path, theme()->hint.font, 15);
-        const SDL_Color grey = {170, 170, 176};
-        const int y = box.y + box.h - 14 * g_scale;
-        accentPal_text(screen, small, "L: before", grey, box.x + pad, y, box.w / 3, false);
+        accentPal_text(screen, small, "L: before", grey, part_x, y, box.w / 3, false);
         accentPal_text(screen, small, "START: undo", grey, right, y, box.w / 3, true);
-    }
-    for (int i = 0; i < LOOK_PARTS; i++) {
-        int d = (i == look_edit_part ? 9 : 5) * g_scale;
-        SDL_Color c = i == look_edit_part ? white : (SDL_Color){120, 120, 126};
-        ui_fillRoundRect(screen, (SDL_Rect){box.x + box.w / 2 + (int)((i - (LOOK_PARTS - 1) / 2.0) * 18 * g_scale) - d / 2, box.y + box.h - 14 * g_scale - d / 2, d, d}, d / 2, ui_map(screen, c));
     }
 }
 
