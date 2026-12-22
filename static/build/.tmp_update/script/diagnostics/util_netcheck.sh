@@ -130,7 +130,7 @@ test_dns_resolution() {
 
 check_firmware_for_dns_issue() {
     local version
-    version=$(/etc/fw_printenv miyoo_version)
+    version=$(/etc/fw_printenv miyoo_version | cut -d'=' -f2) # "miyoo_version=2023..."
     if [ "$version" = "202303021817" ]; then
         log_message "DNS Failure will occur due to firmware version, update your firmware. \n"
         return 0
