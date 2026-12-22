@@ -35,6 +35,7 @@ static int look_edit_icons_before[LOOK_TABS]; // B there goes back to these
 static int look_edit_detail = -1;             // the row chosen on a part's page (X on a bar...)
 static uint32_t look_edit_key_at = 0;         // when a key was last pressed
 static bool look_edit_prepared = false;        // the choices round it are drawn (lookEditor_prepare)
+static bool look_edit_going = false;          // by LEFT or RIGHT
 static int look_edit_dir = 1;                 // the last way gone: that choice is drawn first
 static LookEdit look_edit_detail_before;      // B there goes back to this
 static uint32_t look_edit_seed;               // R's
@@ -301,6 +302,7 @@ static bool lookEditor_key(KeyState *ks, SDLKey changed_key, bool *changed)
         return true;
     *changed = true;
     look_edit_key_at = SDL_GetTicks();
+    look_edit_going = left || right;
     if (left || right)
         look_edit_dir = right ? 1 : -1;
     if (look_edit_hidden) { // any key brings the page back
@@ -715,13 +717,18 @@ static SDL_Surface *lookEditor_small(const LookPreview *p, int w, int h)
 // when there is something new to show.
 static bool lookEditor_prepare(SDL_Surface *screen)
 {
-    if (look_edit_prepared || look_edit_hidden || look_edit_before || SDL_GetTicks() - look_edit_key_at < 80)
+    if (look_edit_prepared || look_edit_hidden || look_edit_before)
         return false;
     // colors are shown as squares: only those the keys go to
     const bool squares = lookEditor_shownPart() == LOOK_ACCENT || look_isColour(lookEditor_shownPart());
     const int steps[] = {look_edit_dir, squares ? 2 * look_edit_dir : -look_edit_dir, 2 * look_edit_dir};
     bool later = false;
     for (int i = 0; i < 3; i++) {
+        // going through the choices, the next one at once: it is asked for
+        // next; the others when the keys rest, and left for a key
+        const bool next = i == 0 && look_edit_going;
+        if (!next && SDL_GetTicks() - look_edit_key_at < 80)
+            return false;
         const LookKept kept = lookEditor_swap(steps[i]);
         const bool there = lookEditor_preview(screen->format, false) != NULL;
         // another of the user's pictures may take long to read: those beside
@@ -732,7 +739,7 @@ static bool lookEditor_prepare(SDL_Surface *screen)
             later = later || i < 2;
             continue;
         }
-        look_ahead = true;
+        look_ahead = !next;
         const bool made = !there && lookEditor_preview(screen->format, true) != NULL;
         look_ahead = false;
         lookEditor_swapBack(&kept);
