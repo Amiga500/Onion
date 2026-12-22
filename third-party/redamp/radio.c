@@ -243,8 +243,8 @@ static void *radio_worker(void *ctx) {
             atomic_store(&network_error,!netclock_network_available()?2:!netclock_valid()?3:4);
             break;
         }
-        /* DNS/connect failures have no value in an immediate retry: stop after
-         * the first error rather than repeating attempts for every station. */
+        /* The foreground player owns delayed retries with a fresh decoder.
+         * Do not loop here on DNS/connect failures. */
         if(code==CURLE_COULDNT_RESOLVE_HOST || code==CURLE_COULDNT_CONNECT ||
            code==CURLE_COULDNT_RESOLVE_PROXY) {
             atomic_store(&network_error,code==CURLE_COULDNT_RESOLVE_HOST?1:2);

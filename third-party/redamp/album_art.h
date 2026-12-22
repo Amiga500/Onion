@@ -1,6 +1,10 @@
 #ifndef REDAMP_ALBUM_ART_H
 #define REDAMP_ALBUM_ART_H
 #include "mini2d.h"
+/* Bound decoded image memory on 64 MB devices. */
+#define ALBUM_ART_INPUT_MAX (3u*1024u*1024u)
+#define ALBUM_ART_DIM_MAX 2048
+#define ALBUM_ART_PIXELS_MAX (1600u*1600u)
 /* Returns a cached surface, owned by module (do not free). NULL if unavailable. */
 m2d_surf *album_art_for_track(const char *path);
 void album_art_clear(void);

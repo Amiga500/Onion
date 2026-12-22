@@ -95,7 +95,7 @@ static void draw_now(void){
     int loading=audio_buffering();
     char gap_status[48];
     if(core_gap_due())format_gap_status(gap_status,sizeof gap_status,0);
-    const char *status=core_gap_due()?gap_status:loading?"Loading radio...":audio_state()==A_PLAYING?"Playing":audio_state()==A_PAUSED?"Paused":"Stopped";
+    const char *status=core_gap_due()?gap_status:radio_retry_due?"Retrying radio...":loading?"Loading radio...":audio_state()==A_PLAYING?"Playing":audio_state()==A_PAUSED?"Paused":"Stopped";
     if(S.classic_player){
         draw_main_window_at(34);
         m2d_surf *art=valid&&S.cover_player&&ambient_id(path)<0&&!radio_is_url(path)?album_art_player(path,112):NULL;

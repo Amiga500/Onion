@@ -1,6 +1,6 @@
 # RedAmp source
 
-Source of **RedAmp 1.4.8** by Rob (@robcodedev), as given with its 1.4.8 test
+Source of **RedAmp 1.5.0** by Rob (@robcodedev), as given with its 1.5.0
 build (its `src/` folder; `README.md` here is the author's). See
 `static/packages/App/RedAmp/App/RedAmp/licenses/` for its licences.
 

@@ -930,6 +930,13 @@ int audio_state(void)
     return s;
 }
 
+int audio_pause_requested(void)
+{
+    pthread_mutex_lock(&mtx);
+    int paused=cmd_paused;
+    pthread_mutex_unlock(&mtx);return paused;
+}
+
 int audio_buffering(void)
 {
     pthread_mutex_lock(&mtx);

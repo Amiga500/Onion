@@ -277,8 +277,8 @@ static int image_ok(const unsigned char *data,size_t n)
 {
     if(n<16||n>MAX_DOWNLOAD)return 0;
     int x=0,y=0,c=0;
-    if(!stbi_info_from_memory(data,(int)n,&x,&y,&c)||x<1||y<1||x>1024||y>1024||
-       (size_t)x*y>1024u*1024u)return 0;
+    if(!stbi_info_from_memory(data,(int)n,&x,&y,&c)||x<1||y<1||x>ALBUM_ART_DIM_MAX||y>ALBUM_ART_DIM_MAX||
+       (size_t)x*y>ALBUM_ART_PIXELS_MAX)return 0;
     unsigned char *pixels=stbi_load_from_memory(data,(int)n,&x,&y,&c,4);
     if(!pixels)return 0;
     stbi_image_free(pixels);return 1;

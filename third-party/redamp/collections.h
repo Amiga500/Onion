@@ -5,7 +5,7 @@
 #define COL_NAME_CHARS 40
 #define COL_NAME (4*COL_NAME_CHARS) /* UTF-8 byte capacity */
 typedef struct { char *path, *title; } col_track;
-typedef struct { col_track *items; int count, cap; } collection;
+typedef struct { col_track *items; int count, cap; int *lookup; unsigned lookup_cap; } collection;
 void col_clear(collection *c);
 int col_find(const collection *c, const char *path);
 int col_add(collection *c, const char *path, const char *title);

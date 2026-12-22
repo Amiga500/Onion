@@ -28,6 +28,7 @@ void audio_stop(void);
 void audio_seek(int ms);
 
 int audio_state(void);
+int audio_pause_requested(void); /* includes paused opens and failed streams */
 int audio_buffering(void); /* radio waiting for first decoded audio output */
 int audio_pos_ms(void);
 int audio_len_ms(void);               // 0 if unknown

@@ -23,8 +23,8 @@ int main(void){
     assert(!col_valid_name("bad\xc0\x80"));
     char longname[COL_NAME+1]="";for(int i=0;i<40;i++)assert(text_append(longname,sizeof longname,40,"å"));
     assert(col_valid_name(longname)&&!text_append(longname,sizeof longname,40,"å"));
-    char dir[]="/tmp/redamp-collections-XXXXXX";assert(mkdtemp(dir));
-    char file[256],bad[256];snprintf(file,sizeof file,"%s/Åsa & Mix.m3u",dir);snprintf(bad,sizeof bad,"%s/no-dir/fail.m3u",dir);
+    char dir[1024];snprintf(dir,sizeof dir,"%s/redamp-collections-XXXXXX",getenv("TMPDIR")?getenv("TMPDIR"):"/tmp");assert(mkdtemp(dir));
+    char file[1200],bad[1200];snprintf(file,sizeof file,"%s/Åsa & Mix.m3u",dir);snprintf(bad,sizeof bad,"%s/no-dir/fail.m3u",dir);
     collection c={0},r={0};assert(col_valid_name("My Mix 1"));assert(!col_valid_name("../bad"));assert(!col_valid_name("CON"));assert(!col_valid_name(" bad"));
     assert(col_add(&c,"/music/Track 1.mp3","Track one"));assert(col_add(&c,"https://example.org/radio","Radio station"));
     assert(!col_add(&c,"/music/bad\npath",NULL));assert(col_write(&c,file));assert(col_read(&r,file));assert(r.count==2);assert(!strcmp(r.items[1].title,"Radio station"));
@@ -48,5 +48,13 @@ int main(void){
     assert(col_find(&r,"ambient:3")==0);
     f=fopen(file,"w");assert(f);fputs("#EXTM3U\n/music/valid.mp3\nambient:10\n",f);fclose(f);
     assert(!col_read(&r,file)&&r.count==4&&col_find(&r,"ambient:3")==0);
+    col_clear(&c);col_clear(&r);
+    char path[80];
+    for(int i=0;i<10000;i++){snprintf(path,sizeof path,"/music/%d.mp3",i);assert(col_add(&c,path,NULL));}
+    for(int i=0;i<10000;i++){snprintf(path,sizeof path,"/music/./%d.mp3",i);assert(col_find(&c,path)==i);}
+    assert(col_find(&c,"/music/missing.mp3")==-1);
+    col_remove(&c,0);assert(col_find(&c,"/music/1.mp3")==0);
+    assert(col_add(&c,"/music/1.mp3","duplicate"));assert(col_find(&c,"/music/1.mp3")==0);
+    col_remove(&c,0);assert(col_find(&c,"/music/1.mp3")==9998);
     col_clear(&c);col_clear(&r);unlink(file);rmdir(dir);puts("PASS collections persistence, ambient round-trip, names, radio titles, failed write and removal");return 0;
 }

@@ -15,10 +15,49 @@
 #include <fcntl.h>
 void col_clear(collection *c){
     for(int i=0;i<c->count;i++){free(c->items[i].path);free(c->items[i].title);}
-    free(c->items);memset(c,0,sizeof *c);
+    free(c->items);free(c->lookup);memset(c,0,sizeof *c);
+}
+/* Entries are stored in canonical form by col_add. Keep the first row for
+ * duplicate paths, matching the original linear lookup semantics. */
+static unsigned path_hash(const char *p){
+    uint32_t h=2166136261u;
+    for(;*p;p++)h=(h^(unsigned char)*p)*16777619u;
+    return h;
+}
+static void lookup_insert(collection *c,int row){
+    unsigned k=path_hash(c->items[row].path)&(c->lookup_cap-1);
+    while(c->lookup[k]){
+        if(!strcmp(c->items[c->lookup[k]-1].path,c->items[row].path))return;
+        k=(k+1)&(c->lookup_cap-1);
+    }
+    c->lookup[k]=row+1;
+}
+static void lookup_rebuild(collection *c){
+    unsigned cap=32;
+    while(cap<(unsigned)c->count*2)cap*=2;
+    if(cap!=c->lookup_cap){
+        int *table=calloc(cap,sizeof *table);
+        free(c->lookup);c->lookup=table;c->lookup_cap=table?cap:0;
+    }else if(c->lookup)memset(c->lookup,0,cap*sizeof *c->lookup);
+    if(c->lookup)for(int i=0;i<c->count;i++)lookup_insert(c,i);
 }
 int col_find(const collection *c,const char *path){
-    if(path)for(int i=0;i<c->count;i++)if(path_equal(c->items[i].path,path))return i;
+    if(!path)return -1;
+    if(c->lookup){
+        char norm[2048];
+        if(path[0]=='/'&&path_needs_normalizing(path)){
+            if(!path_normalize(path,norm,sizeof norm))return -1;
+            path=norm;
+        }
+        unsigned k=path_hash(path)&(c->lookup_cap-1);
+        while(c->lookup[k]){
+            int row=c->lookup[k]-1;
+            if(!strcmp(c->items[row].path,path))return row;
+            k=(k+1)&(c->lookup_cap-1);
+        }
+        return -1;
+    }
+    for(int i=0;i<c->count;i++)if(path_equal(c->items[i].path,path))return i;
     return -1;
 }
 int col_add(collection *c,const char *path,const char *title){
@@ -28,12 +67,16 @@ int col_add(collection *c,const char *path,const char *title){
     char norm[2048];if(!path_normalize(path,norm,sizeof norm))return 0;
     char *p=strdup(norm),*t=strdup(title?title:"");
     if(!p||!t){free(p);free(t);return 0;}
-    t[strcspn(t,"\r\n")]=0;c->items[c->count++]=(col_track){p,t};return 1;
+    t[strcspn(t,"\r\n")]=0;c->items[c->count++]=(col_track){p,t};
+    if(!c->lookup||(unsigned)c->count*2>c->lookup_cap)lookup_rebuild(c);
+    else lookup_insert(c,c->count-1);
+    return 1;
 }
 void col_remove(collection *c,int row){
     if(row<0||row>=c->count)return;
     free(c->items[row].path);free(c->items[row].title);
     memmove(c->items+row,c->items+row+1,(--c->count-row)*sizeof *c->items);
+    lookup_rebuild(c);
 }
 int col_read(collection *c,const char *file){
     FILE *f=fopen(file,"r");if(!f)return 0;

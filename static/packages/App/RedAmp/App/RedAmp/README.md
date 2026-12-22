@@ -1,5 +1,5 @@
 # RedAmp
-Version 1.4.8
+Version 1.5.0
 
 RedAmp is a music player for Miyoo handhelds, designed for RedOnion and compatible OnionOS setups.
 
@@ -184,7 +184,9 @@ Archive's `front-500`. Requests are paced at least 1.5 seconds apart. HTTP 503 (
 `Retry-After` value. If it asks for more than 120 seconds, the batch stops instead of retrying
 too early. A persistently busy server is reported separately from missing artwork. The delay
 is cancellable. The User-Agent identifies RedAmp, its version and the RedOnion project URL.
-Downloads must decode within 1024x1024 and 3 MB. Missing covers are recorded in
+Cover images may have sides up to 2048 pixels, with at most 2.56 million pixels and 3 MB of
+encoded data. Larger supported covers are downscaled to 256 pixels per side for display. Shared
+folder, downloaded and identical embedded artwork is reused across tracks and views. Missing covers are recorded in
 `data/covers/missing-v2.txt`
 and retried after 30 days; expired and duplicate entries are compacted.
 
@@ -220,12 +222,15 @@ installation.
 ## Radio
 
 Add HTTP or HTTPS station URLs to `stations.m3u`, or open local M3U/PLS files through Folders. When
-a stream fails, RedAmp stops automatic station cycling instead of attempting every station. DNS and
-connection failures end their retry loop after the first failed attempt; selecting a station
-manually still retries on demand. Certificate verification errors are not retried; the player logs
+a stream fails, RedAmp does not cycle through other stations. Temporary connection failures and
+unexpected stream endings can retry the same station twice,
+with delays of two and four seconds. Pausing, changing tracks or sleep-timer expiry cancels pending
+retries. Sustained playback of 30 seconds refreshes the retry allowance. Known certificate
+verification failures stop retries; the player logs
 the detailed reason, response type, byte count and decoder result. Cancelled station opens do not
 report errors for newer requests. Redirect and HTTP error bodies are not passed to the audio
-decoder. Live MP3, Vorbis and Opus use RedAmp's existing decoders. While opening a station,
+decoder. Live MP3, Vorbis and Opus use RedAmp's existing decoders. Seeking is unavailable for
+live radio. While opening a station,
 the top player display shows `Loading radio...` and the mini spectrum/scope stays still. The normal
 display and audio
 visualization return after the first decoded audio block is sent to output.

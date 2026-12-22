@@ -1,4 +1,4 @@
-# RedAmp v1.4.8: source-only ARM build, following MiniCinema's VM workflow.
+# RedAmp v1.5.0: source-only ARM build, following MiniCinema's VM workflow.
 # No App/ directory is required. Build outputs remain here in src/RedAmp.
 # make / make all: player, game-music wrapper, private FFmpeg audio libraries.
 
@@ -126,6 +126,7 @@ test: host check
 	    python3 ./tools/test_track_gap_ui.py && \
 	    python3 ./tools/test_ambient_ui.py && \
 	    python3 ./tools/test_menu_ab_ui.py && \
+	    python3 ./tools/test_radio_retry_ui.py && \
 	    python3 ./tools/test_queue_options.py && \
 	    python3 ./tools/test_event_loop.py && \
 	    python3 ./tools/test_standby.py && \

@@ -339,8 +339,32 @@ static void update_marquee(void)
 }
 
 static void save_all(void);
+static double radio_retry_due;
+static int radio_retry_attempts, radio_retry_row=-1;
+static unsigned radio_retry_revision;
+static void radio_retry_reset(void){
+    radio_retry_due=0;radio_retry_attempts=0;radio_retry_row=-1;
+}
+static int radio_retry_transient(int net_fail,const char *detail){
+    if(net_fail)return net_fail==1||net_fail==2||net_fail==5;
+    return !strcmp(detail,"Radio stream ended / reconnect failed")||
+        strstr(detail,"Connection refused")||strstr(detail,"Connection timed out")||
+        strstr(detail,"Network is unreachable")||strstr(detail,"Temporary failure in name resolution");
+}
+static int radio_retry_schedule(int net_fail,const char *detail){
+    if(audio_pause_requested()||!radio_retry_transient(net_fail,detail))return 0;
+    if(radio_retry_row!=current||radio_retry_revision!=pl_structure_revision())radio_retry_reset();
+    if(radio_retry_attempts>=2)return 0;
+    radio_retry_row=current;radio_retry_revision=pl_structure_revision();
+    radio_retry_due=now_t+(radio_retry_attempts?4.0:2.0);
+    radio_retry_attempts++;
+    fprintf(stderr,"[radio] retry %d/2 scheduled\n",radio_retry_attempts);
+    show_toast("%s",radio_retry_attempts==1?"Radio: retry 1/2 in 2 sec":"Radio: retry 2/2 in 4 sec");
+    return 1;
+}
 static void play_index(int i, int start_ms, int paused)
 {
+    radio_retry_reset();
     if (core_play_index(i, start_ms, paused)) {
         marquee_t0 = now_t;
         save_all(); // persist position and playlist state after track changes
@@ -367,16 +391,23 @@ static void format_pause_time(char *out,size_t n,int ms){
     snprintf(out,n,"%d%s",ms/1000,fraction[(ms%1000)/250]);
 }
 static void sync_automatic_advance(int followed){
+    radio_retry_reset();
     marquee_t0=now_t;save_all();if(followed)sel=current;
 }
 static void skip(int dir)
 {
+    radio_retry_reset();
     int before = current;
     core_skip(dir);
     if (current != before || audio_pos_ms() < 1000) { sel = current; marquee_t0 = now_t; }
 }
 
 static void toggle_pause(void) {
+    if(radio_retry_due){
+        radio_retry_reset();audio_set_paused(1);
+        show_toast("%s","Radio retry cancelled");save_all();return;
+    }
+    if(audio_state()==A_STOPPED)radio_retry_reset();
     core_toggle_pause();
     stayawake_update(audio_state() == A_PLAYING, S.play_standby);
     save_all();
@@ -471,7 +502,8 @@ static mainwin_state main_window_state(void)
     st.time_s = S.remaining && len > 0 ? (len - pos + 999) / 1000 : pos / 1000;
     st.remaining = S.remaining && len > 0;
     st.blink_off = as == A_PAUSED && fmod(now_t, 1.0) < 0.5;
-    if (audio_buffering() && as!=A_PAUSED) st.marquee = "Loading radio...";
+    if (radio_retry_due) st.marquee = "Retrying radio...";
+    else if (audio_buffering() && as!=A_PAUSED) st.marquee = "Loading radio...";
     else if (msg_until > now_t) st.marquee = msg;
     else {
         char live[160];
@@ -645,102 +677,6 @@ static void clamp_scroll(int n)
     if (sel >= scroll + visible) scroll = sel - visible + 1;
     if (scroll > n - visible) scroll = n - visible;
     if (scroll < 0) scroll = 0;
-}
-
-static void draw_playlist_panel(void)
-{
-    int n = pl_count();
-    int complete;
-    long long tot = pl_total_ms(&complete);
-    char right[120], t[24];
-    fmt_time(t, sizeof t, (int)(tot > 2000000000LL ? 2000000000LL : tot));
-    if (n) snprintf(right, sizeof right, "%d track%s  ·  %s%s", n, n == 1 ? "" : "s", t, complete ? "" : "+");
-    else snprintf(right, sizeof right, "empty");
-    int top = S.playlist_expanded ? LARGE_PY : PY;
-    int height = S.playlist_expanded ? LARGE_PH : PH;
-    int visible = playlist_rows();
-    panel_frame_at("PLAY QUEUE", right, top, height);
-    m2d_surf *player_cover=NULL;
-    const char *track_path=current>=0?pl_path(current):NULL;
-    if(S.cover_player&&track_path&&ambient_id(track_path)<0&&!radio_is_url(track_path))
-        player_cover=album_art_player(track_path,S.playlist_expanded?22:150);
-    int list_width=(player_cover&&!S.playlist_expanded)?382:PW;
-    if(player_cover&&!S.playlist_expanded) {
-        /* Art remains inside the original skin's playlist panel, not over the footer. */
-        m2d_blit(player_cover,0,0,150,150,bb,PX+392,top+26,150,150,
-                 0xffffffffu,M2D_REPLACE,0);
-    }
-    clamp_scroll(n);
-    pl_set_hint(scroll);
-    if (!n) {
-        const char *a = "Your play queue is empty.", *b = "Tap SELECT to browse your music library.";
-        font_draw_mid(bb, LM->pl, PX + (PW - font_width(LM->pl, a)) / 2, top + 90, a, sk->pl_normal);
-        font_draw_mid(bb, f_small, PX + (PW - font_width(f_small, b)) / 2, top + 116, b, mix(sk->pl_normal, sk->pl_bg, 0.35f));
-        return;
-    }
-    for (int r = 0; r < visible && scroll + r < n; r++) {
-        int i = scroll + r;
-        pl_item it;
-        if (!pl_get(i, &it)) break;
-        int y = top + (S.playlist_expanded ? PL_EXPANDED_LIST_TOP : PL_NORMAL_LIST_TOP) + r * ROW_H;
-        int is_cur = i == current, is_sel = i == sel && screen == SCR_PLAYLIST;
-        if (is_sel) fill(PX + 3, y, list_width - 16, ROW_H, sk->pl_selbg);
-        uint32_t col = is_cur ? sk->pl_current : sk->pl_normal;
-        char num[16];
-        snprintf(num, sizeof num, "%d.", i + 1);
-        font_draw_mid(bb, LM->pl, PX + 12, y + ROW_H / 2, num, is_cur ? col : mix(col, sk->pl_bg, 0.4f));
-        int nx = PX + 16 + font_width(LM->pl, n >= 1000 ? "0000." : n >= 100 ? "000." : "00.");
-        char d[16] = "";
-        if (it.dur_ms > 0) fmt_time(d, sizeof d, it.dur_ms);
-        int dw = font_width(LM->pl, d);
-        char nm[220];
-        int fav=col_find(&favorites,it.path)>=0;
-        font_fit(LM->pl, it.name, PX + list_width - 30 - dw - nx - (fav?18:0), nm, sizeof nm);
-        if(fav)draw_heart(PX+list_width-27-dw-15,y+ROW_H/2,accent());
-        font_draw_mid(bb, LM->pl, nx, y + ROW_H / 2, nm, col);
-        if (d[0]) font_draw_mid(bb, LM->pl, PX + list_width - 20 - dw, y + ROW_H / 2, d, col);
-    }
-    // scroll bar
-    if (n > visible) {
-        int track = visible * ROW_H - 2, th = track * visible / n;
-        if (th < 12) th = 12;
-        int list_top = S.playlist_expanded ? PL_EXPANDED_LIST_TOP : PL_NORMAL_LIST_TOP;
-        int ty = top + list_top + (track - th) * scroll / (n - visible);
-        fill(PX + list_width - 9, top + list_top, 4, track, mix(sk->pl_bg, 0xffffffffu, 0.08f));
-        fill(PX + list_width - 9, ty, 4, th, mix(sk->pl_bg, 0xffffffffu, 0.3f));
-    }
-    if (S.playlist_expanded) {
-        fill(PX, top + height - 26, PW, 26, mix(sk->pl_bg, 0xffffffffu, 0.07f));
-        if (current >= 0) {
-            pl_item it;
-            if (pl_get(current, &it)) {
-                char name[210], tm[18], len[18], status[64];
-                font *status_font = LM->pl;
-                fmt_time(tm, sizeof tm, audio_pos_ms());
-                int ms = audio_len_ms();
-                if (ms <= 0) ms = it.dur_ms;
-                if (ms > 0) fmt_time(len, sizeof len, ms);
-                else snprintf(len, sizeof len, "--:--");
-                snprintf(status, sizeof status, "%s / %s", tm, len);
-                const char *label = audio_state() == A_PLAYING ? "Playing:" : "Paused:";
-                int cy=top+height-15;
-                int time_x=PX+PW-12-font_width(status_font,status);
-                int title_x=PX+16+font_width(status_font,label)+8;
-                font_draw_mid(bb,status_font,PX+12,cy,label,accent());
-                if(player_cover){
-                    m2d_blit(player_cover,0,0,22,22,bb,title_x,top+height-27,22,22,
-                             0xffffffffu,M2D_REPLACE,0);
-                    title_x+=26;
-                }
-                int max_name=time_x-title_x-12;
-                if(max_name<20)max_name=20;
-                font_fit(status_font,it.name,max_name,name,sizeof name);
-                font_draw_mid(bb,status_font,title_x,cy,name,sk->pl_normal);
-                font_draw_mid(bb,status_font,time_x,cy,status,sk->pl_normal);
-            }
-        }
-        draw_track_progress(PX + 2, top + height - 3, PW - 4, sk->pl_bg);
-    }
 }
 
 // ---------------------------------------------------------------- equalizer
@@ -2468,6 +2404,7 @@ static void seek_by(int delta_ms)
 {
     if (current < 0 || audio_state() == A_STOPPED) return;
     if(ambient_id(pl_path(current))>=0){show_toast("%s","Live synthesis cannot seek");return;}
+    if(radio_is_url(pl_path(current))){show_toast("%s","Live radio cannot seek");return;}
     int len = audio_len_ms();
     int p = audio_pos_ms() + delta_ms;
     if (p < 0) p = 0;
@@ -2706,7 +2643,7 @@ static ui_snapshot snapshot(int *scrolling, double *clock_wait)
     ui_snapshot v;memset(&v,0,sizeof v);
     v.screen=screen;
     if(screen==SCR_HELP){*clock_wait=1.0;return v;}
-    v.track=current;v.state=audio_state();v.buffering=audio_buffering();v.gap=gap_display_seconds();
+    v.track=current;v.state=audio_state();v.buffering=audio_buffering()||radio_retry_due!=0;v.gap=gap_display_seconds();
     int pos=audio_pos_ms(),len=audio_len_ms();
     if(len<=0&&current>=0){pl_item it;if(pl_get(current,&it))len=it.dur_ms;}
     int strip=(screen==SCR_NOW||(!main_visible()&&screen!=SCR_VIS))||
@@ -3023,8 +2960,7 @@ int main(int argc, char **argv)
             /* Live connections cannot be assumed valid after keymon resumes us.
              * Do not start a manually paused station or disturb local decoding. */
             if((sleep_at<=0||now_t<sleep_at)&&current>=0&&radio_is_url(pl_path(current))&&
-               (audio_state()==A_PLAYING || (audio_state()==A_STOPPED &&
-                 (audio_take_error() || audio_take_finished()))))
+               audio_state()==A_PLAYING)
                 play_index(current,0,0);
         }
         while (m2d_poll_key(&code, &val)) {
@@ -3188,10 +3124,12 @@ int main(int argc, char **argv)
                        net_fail==5?"Station connection timed out":
                        net_fail==6?"Station unavailable / server error":
                        audio_err[0]?audio_err:"Cannot play file or stream");
-            /* Never automatically cycle through an entire radio station list
-             * after an outage, nor after a broken individual stream. Manual
-             * selection and retries remain possible. */
-            if(bad&&radio_is_url(bad))errors=0;
+            /* Retry the same station only. Reopen the decoder so a new
+             * connection cannot be spliced onto an incompatible bitstream. */
+            if(bad&&radio_is_url(bad)){
+                errors=0;
+                radio_retry_schedule(net_fail,audio_err);
+            }
             else if (++errors < pl_count()) { int k = next_index(1); if (k >= 0) play_index(k, 0, 0); }
         }
         double fade_left=sleep_at>0?sleep_at-now_t:0;
@@ -3200,10 +3138,23 @@ int main(int argc, char **argv)
                                (float)fmax(0,fade_left/10):1.f);
         if (sleep_at > 0 && now_t >= sleep_at) {
             sleep_at = 0; sleep_min = 0;
+            radio_retry_reset();
             if(!core_gap_pause())audio_set_paused(1);
             stayawake_update(0, S.play_standby);
             save_all();
             show_toast("%s", "Sleep timer: paused");
+        }
+        if(radio_retry_due){
+            if(current!=radio_retry_row||pl_structure_revision()!=radio_retry_revision||
+               audio_state()!=A_STOPPED||audio_pause_requested())radio_retry_reset();
+            else if(now_t>=radio_retry_due){
+                radio_retry_due=0;
+                if(core_play_index(current,0,0)){
+                    marquee_t0=now_t;save_all();ui_wake=1;
+                }else radio_retry_reset();
+            }
+        }else if(radio_retry_attempts&&audio_state()==A_PLAYING&&audio_pos_ms()>=30000){
+            radio_retry_reset(); /* a sustained connection earns a fresh budget */
         }
         if(core_gap_due()){
             int followed=(screen!=SCR_PLAYLIST||sel==current),r=core_gap_poll(now_t);
@@ -3236,7 +3187,7 @@ int main(int argc, char **argv)
            now_t-fmax(last_input_at,started_at)>=S.auto_screen_off){
             set_screen_off(1);last_input_at=now_t;
         }
-        stayawake_update(playing_now, S.play_standby);
+        stayawake_update(playing_now||radio_retry_due!=0, S.play_standby);
         int saving=S.battery_cpu&&screen_dark()&&playing_now;
         if(!saving){if(battery_session)audio_watch_pressure(0);battery_session=battery_fallback=0;}
         else if(!battery_session){battery_session=1;pressure_start=audio_watch_pressure(1);}
@@ -3320,6 +3271,7 @@ int main(int argc, char **argv)
             sooner(&due,sleep_at-10>now_t?sleep_at-10:now_t+0.25);
         }
         sooner(&due,core_gap_due());
+        sooner(&due,radio_retry_due);
         if(screen_dark()){
             have_presented=0;
             m2d_wait_input((int)ceil(fmax(0,due-now())*1000),audio_event_fd());

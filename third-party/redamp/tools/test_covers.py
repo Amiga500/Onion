@@ -51,15 +51,16 @@ class Handler(http.server.BaseHTTPRequestHandler):
 srv=http.server.ThreadingHTTPServer(('127.0.0.1',0),Handler)
 threading.Thread(target=srv.serve_forever,daemon=True).start()
 addr=f'http://127.0.0.1:{srv.server_port}'
-for scenario in ('good','low','artist','title','404','503','mb503','busy','broken','priority','oversized','cancel','full','enospc','server','redirect'):
+for scenario in ('good','low','artist','title','404','503','mb503','busy','broken','priority','large','oversized','cancel','full','enospc','server','redirect'):
     state.scenario=scenario;state.hits=[];state.retries=0
     with tempfile.TemporaryDirectory() as tmp:
         base=pathlib.Path(tmp)
         (base/'Music').mkdir(); folder=base/'Music'/'sample.mp3';folder.write_bytes(b'audio')
         data=base/'data';data.mkdir()
         if scenario=='priority':(folder.parent/'cover.png').write_bytes(JPEG)
-        if scenario=='oversized':
-            original=folder.parent/'cover.jpg';Image.new('RGB',(1500,1500)).save(original,format='JPEG');original_bytes=original.read_bytes()
+        if scenario in ('large','oversized'):
+            original=folder.parent/'cover.jpg';size=1500 if scenario=='large' else 2100
+            Image.new('RGB',(size,size)).save(original,format='JPEG');original_bytes=original.read_bytes()
         if scenario=='full':(data/'covers').write_bytes(b'not a directory')
         env=os.environ.copy();env.update(MA_DATA=str(data),REDAMP_MB_URL=addr+'/ws/2/release-group',
             REDAMP_CAA_URL=addr+'/release-group',MA_VERSION='1.1.0')
@@ -74,7 +75,8 @@ for scenario in ('good','low','artist','title','404','503','mb503','busy','broke
         if scenario=='oversized':assert original.read_bytes()==original_bytes and 'saved=1' in out.stdout
         assert bool(saved)==expected, (scenario,saved,out.stdout)
         if scenario=='good':assert 'result saved=1' in out.stdout
-        if scenario=='priority':assert 'existing=1' in out.stdout
+        if scenario in ('priority','large'):assert 'existing=1' in out.stdout
+        if scenario=='large':assert original.read_bytes()==original_bytes
         if scenario in ('404','low','artist','title'):assert 'missing=1' in out.stdout
         if scenario=='broken':assert 'failed=1 status=6' in out.stdout
         if scenario=='enospc':assert 'failed=1 status=5' in out.stdout
@@ -84,7 +86,7 @@ for scenario in ('good','low','artist','title','404','503','mb503','busy','broke
         if scenario=='503':assert state.hits[2][0]-state.hits[1][0]>=4.95
         if scenario=='cancel':assert 'status=7' in out.stdout
         if scenario in ('server','busy','broken','enospc'):assert not (data/'covers/missing-v2.txt').exists()
-        if scenario=='priority':assert not state.hits
+        if scenario in ('priority','large'):assert not state.hits
         if scenario in ('low','artist','title'):assert len(state.hits)==1
         for (a,_),(b,path) in zip(state.hits,state.hits[1:]):
             if path!='/image.jpg':assert b-a>=1.45,(scenario,state.hits)

@@ -27,7 +27,7 @@ export MA_HOME="$DIR"
 export MA_VERSION="$(cat "$DIR/VERSION" 2>/dev/null)"
 # For optional performance diagnostics, set MA_PROFILE=1 outside this script.
 echo "audio: LD_PRELOAD=${LD_PRELOAD:-none}" >> "$LOG"
-"$DIR/redamp" --cleanup-cpu-policy >> "$LOG" 2>&1 || true
+# The foreground player recovers CPU policy itself before starting audio.
 "$DIR/redamp" >> "$LOG" 2>&1
 rc=$?
 "$DIR/redamp" --cleanup-cpu-policy >> "$LOG" 2>&1 || true
