@@ -222,8 +222,7 @@ main() {
         # Add "Migrate mGBA Save" option dynamically
         if [ "$retroarch_core" == "gpsp_libretro" ] && [ -f "$save_dir/mGBA/$romname.srm" ]; then
             add_menu_option transfer_mgba_save "Transfer mGBA save" \
-                "Transfer mGBA save to gpSP.\nConfirmation will be requested if a\nnon-empty save already exists." \
-                "$romname"
+                "Transfer mGBA save to gpSP.\nConfirmation will be requested if a\nnon-empty save already exists."
         fi
     fi # skip_game_options
 
@@ -974,8 +973,7 @@ run_script() {
 }
 
 transfer_mgba_save() {
-    log ":: transfer_mgba_save $*"
-    romname="$1"
+    log ":: transfer_mgba_save $romname"
 
     # Call the external transfer script, prompting user if needed
     $sysdir/script/transfer_mgba_save.sh "$romname"
