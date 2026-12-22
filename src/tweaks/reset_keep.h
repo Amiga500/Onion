@@ -35,6 +35,8 @@ static const char *const reset_config_keep[] = {
     "easterLevel",   // the easter egg's level reached: progress, not a setting
     "easterMusicOff", // and its music turned off with SELECT, its own choice
     "easterLook",     // and the look picked in its START menu
+    ".batterySaver-*", // the battery saver of each device: this one is turned
+    "batterySaver",    // off before the reset, another gives its own back later
     NULL};
 
 // Migrations that write RedOnion's defaults into .tmp_update/config: a new
