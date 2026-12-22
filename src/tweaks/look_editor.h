@@ -337,7 +337,12 @@ static SDL_Surface *look_makeList(SDL_PixelFormat *f, int palette_index, const L
     SDL_Surface *full = look_makeScreen(f, e, theme_path, colour, accent);
     if (full == NULL)
         return NULL;
-    SDL_Surface *title = TTF_RenderUTF8_Blended(resource_getFont(TITLE), "Super Nintendo", theme()->title.color);
+    // at the theme's size, as the rows: the whole picture is enlarged on the
+    // Mini v4, resource_getFont's is already
+    TTF_Font *title_font = TTF_OpenFont(theme()->title.font, theme()->title.size > 0 ? theme()->title.size : 25);
+    SDL_Surface *title = TTF_RenderUTF8_Blended(title_font != NULL ? title_font : resource_getFont(TITLE), "Super Nintendo", theme()->title.color);
+    if (title_font != NULL)
+        TTF_CloseFont(title_font);
     if (title != NULL)
         look_put(full, title, 20, (60 - title->h) / 2);
     SDL_Surface *row = look_load(theme_path, colour, e->value[LOOK_BACKGROUND], "skin/bg-list-s.png");
