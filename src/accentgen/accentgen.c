@@ -222,9 +222,10 @@ static int make_scene(char **arg)
     return ok ? 0 : 1;
 }
 
-// The largest picture read: 3 bytes a pixel, and a JPG as much again while
-// it is read, on a console with 128 MB
-#define PICTURE_MAX (8 * 1000 * 1000)
+// The largest picture read, in bytes once decoded: a photo of 8 megapixels,
+// 6 with transparency, less with 16 bits a color. Reading it takes two or
+// three times as much, on a console with 128 MB
+#define PICTURE_MAX (24 * 1000 * 1000)
 
 static int make_picture(char **arg)
 {
@@ -238,11 +239,11 @@ static int make_picture(char **arg)
         fprintf(stderr, "accentgen: %s not a PNG or JPG\n", arg[1]);
         return 1;
     }
-    if ((long long)w * h > PICTURE_MAX) {
+    const int bpp = n == 2 || n == 4 ? 4 : 3;
+    if ((long long)w * h * bpp * (stbi_is_16_bit(arg[1]) ? 2 : 1) > PICTURE_MAX) {
         fprintf(stderr, "accentgen: %s too large, %dx%d\n", arg[1], w, h);
         return 3;
     }
-    const int bpp = n == 2 || n == 4 ? 4 : 3;
     uint8_t *src = stbi_load(arg[1], &w, &h, &n, bpp);
     uint8_t *px = src ? malloc((size_t)LOOKSCENE_W * LOOKSCENE_H * 4) : NULL;
     int ok = 0;
