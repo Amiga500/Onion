@@ -415,6 +415,24 @@ ensure_config() {
     fi
 }
 
+# $1 = a file made in /tmp, $2 = its place on the SD card. Not "mv -f": /tmp
+# is another filesystem, so mv deletes $2 and then copies over it, and a
+# power cut (or a full card) in between left $2 missing or cut short
+# (retroarch.cfg at every start while armed, system.json, keymap.json...).
+# Copied beside it and renamed there; nothing is written when it is the same.
+place_on_card() {
+    if cmp -s "$1" "$2"; then
+        rm -f "$1"
+        return 0
+    fi
+    if cp "$1" "$2.tmp" && mv -f "$2.tmp" "$2"; then
+        rm -f "$1"
+        return 0
+    fi
+    rm -f "$2.tmp" "$1"
+    return 1
+}
+
 config_merge() {
     # $1 = jq filter mutating the config; keeps all other keys intact
     ensure_config
@@ -422,7 +440,7 @@ config_merge() {
     # Atomic rename is enough here. A global SD-card sync can take more than
     # 20 seconds and used to freeze the final timer screen before the
     # carousel appeared. Critical PIN data is separately backed up below.
-    if jq "$@" "$configfile" > "$tmpcfg" && mv -f "$tmpcfg" "$configfile"; then
+    if jq "$@" "$configfile" > "$tmpcfg" && place_on_card "$tmpcfg" "$configfile"; then
         load_config_cache
     fi
 }
@@ -449,7 +467,7 @@ profile_config_merge() {
               allow_save_states: $states, locked_floor: $floor}' > "$prefs_source"
     fi
     if jq "$@" "$prefs_source" > "$tmpprefs" &&
-        mv -f "$tmpprefs" "$profile_preferences_file"; then
+        place_on_card "$tmpprefs" "$profile_preferences_file"; then
         load_config_cache
     else
         rm -f "$tmpprefs"
@@ -608,7 +626,8 @@ restore_ra_state_bindings() {
             print
         }
         END { for (k in original) if (!(k in seen)) print original[k] }
-    ' "$rabackup" "$racfg" > "$tmpra" && mv -f "$tmpra" "$racfg"
+    ' "$rabackup" "$racfg" > "$tmpra" && [ -s "$tmpra" ] &&
+        place_on_card "$tmpra" "$racfg"
 }
 
 # The retroarch.cfg settings Kids Mode locks (what each does: apply_ra_lock).
@@ -740,7 +759,8 @@ END {
 AWKEOF
     } > "$awkprog"
 
-    awk -f "$awkprog" "$racfg" > "$tmpra" && mv -f "$tmpra" "$racfg"
+    awk -f "$awkprog" "$racfg" > "$tmpra" && [ -s "$tmpra" ] &&
+        place_on_card "$tmpra" "$racfg"
     rm -f "$awkprog"
     log "RetroArch kiosk lock applied (direct-key lookup, duplicates locked)."
 }
@@ -783,7 +803,7 @@ restore_ra_lock() {
         }
         END { for (k in original) if (!(k in seen)) print original[k] }
     ' "$rabackup" "$racfg" > "$tmpra" && [ -s "$tmpra" ] &&
-        mv -f "$tmpra" "$racfg"; then
+        place_on_card "$tmpra" "$racfg"; then
         rm -f "$rabackup"
         log "RetroArch config restored (the settings Kids Mode locked)."
     else
@@ -1028,7 +1048,7 @@ apply_keymap_override() {
         # (and made MENU wait 0.3 s for a second press).
         if jq '.ingame_single_press = 2 | .ingame_long_press = 0 | .ingame_double_press = 0' \
             "$keymapcfg" > "$tmpkm" 2> /dev/null; then
-            mv -f "$tmpkm" "$keymapcfg"
+            place_on_card "$tmpkm" "$keymapcfg"
         else
             rm -f "$tmpkm"
         fi
@@ -1594,7 +1614,7 @@ repair_onion_favorites_if_needed() {
             $apps |
             sort_by((.label // "") | ascii_downcase)[]' \
             "$favfile" > "$sorted_favorites" 2> /dev/null; then
-            mv -f "$sorted_favorites" "$favfile"
+            place_on_card "$sorted_favorites" "$favfile"
             log "Onion game favorites repaired and all favorites sorted A-Z after a change."
         else
             rm -f "$sorted_favorites"
@@ -1841,7 +1861,7 @@ switch_kids_profile() {
         theme_tmp=/tmp/kidsmode_system_theme.$$
         if jq --arg theme "$(sed -n 1p "$current_theme_file")" \
             '.theme = $theme' "$system_json" > "$theme_tmp" 2> /dev/null; then
-            mv -f "$theme_tmp" "$system_json"
+            place_on_card "$theme_tmp" "$system_json"
         else
             rm -f "$theme_tmp"
         fi

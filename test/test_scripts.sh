@@ -4628,7 +4628,7 @@ for t in mkdir dirname; do
 done
 printf '#!/bin/sh\necho jq >> "%s/calls"\nexec %s "$@"\n' "$W" "$(command -v jq)" > "$W/bin/jq"
 chmod +x "$W/bin/jq"
-{ extract_fn "$KL" log; extract_fn "$KL" load_config_cache; extract_fn "$KL" apply_keymap_override; extract_fn "$KL" restore_keymap_override; } > "$W/fns.sh"
+{ extract_fn "$KL" log; extract_fn "$KL" load_config_cache; extract_fn "$KL" place_on_card; extract_fn "$KL" apply_keymap_override; extract_fn "$KL" restore_keymap_override; } > "$W/fns.sh"
 cat > "$W/run.sh" << EOF
 PATH="$W/bin:\$PATH"
 logfile="$W/logs/kidsmode.log"
@@ -8067,7 +8067,7 @@ KEYMON_C="$ROOT/src/keymon/keymon.c"
 begin kids_mode_review_fixes
 # Double press off while armed; the timer kept outside the app folder;
 # a game that is not RetroArch ended with its children
-for fn in apply_keymap_override set_timer_minutes kill_tree; do
+for fn in place_on_card apply_keymap_override set_timer_minutes kill_tree; do
     eval "$(extract_fn "$KIDS_LOOP" $fn)"
 done
 backupdir=$TMP/km
@@ -8122,7 +8122,7 @@ sleep 0.3
 left=$(pgrep -P $top 2> /dev/null; for c in $(pgrep -P $top 2> /dev/null); do pgrep -P $c; done)
 check "the whole tree is ended" sh -c '! kill -0 "$1" 2> /dev/null' _ $top
 check "nothing left under it${left:+: $left}" test -z "$left"
-unset -f apply_keymap_override set_timer_minutes kill_tree restart_keymon log update_remaining_now config_merge
+unset -f place_on_card apply_keymap_override set_timer_minutes kill_tree restart_keymon log update_remaining_now config_merge
 end
 
 begin kids_mode_app_gone_gives_the_saves_back
@@ -8577,6 +8577,33 @@ DISPLAYCAL_CFGDIR=$TMP/dc DISPLAYCAL_NODE=$TMP/dcnode DISPLAYCAL_SERIAL_FILE=$TM
 check "DisplayCal --apply: nothing without a profile for this device" sh -c 'test ! -s "$1"' _ "$TMP/dcnode"
 end
 
+begin kids_mode_files_are_replaced_whole
+# /tmp is another filesystem: "mv" from there deleted the file on the card and
+# copied over it. With the card full, retroarch.cfg, kidmode.json, keymap.json
+# or system.json was left cut short.
+eval "$(extract_fn "$KIDS_LOOP" place_on_card)"
+echo old > "$TMP/card.cfg"; echo new > "$TMP/made"
+place_on_card "$TMP/made" "$TMP/card.cfg"
+check "replaced" test "$(cat "$TMP/card.cfg")" = new
+check "nothing left behind" test ! -e "$TMP/made" -a ! -e "$TMP/card.cfg.tmp"
+(
+    cp() { printf 'ne' > "$2"; return 1; } # the card is full
+    echo newer > "$TMP/made"
+    place_on_card "$TMP/made" "$TMP/card.cfg" && echo ok > "$TMP/said_ok"
+)
+check "full card: the file is as it was" test "$(cat "$TMP/card.cfg")" = new
+check "full card: it says so" test ! -e "$TMP/said_ok"
+check "full card: no cut copy left" test ! -e "$TMP/card.cfg.tmp"
+echo new > "$TMP/made"; : > "$TMP/written"
+(
+    cp() { echo x >> "$TMP/written"; }
+    place_on_card "$TMP/made" "$TMP/card.cfg"
+)
+check "the same content: nothing written" test ! -s "$TMP/written"
+check "no file made in /tmp moved over one on the card" sh -c '! grep -nE "mv -f \"\\\$(tmpcfg|tmpprefs|tmpra|tmpkm|sorted_favorites|theme_tmp)\"" "$1"' _ "$KIDS_LOOP"
+unset -f place_on_card
+end
+
 begin kids_mode_power_cut_at_every_step
 # Main/Guest switch, start and unlock with the power lost before each command
 # that changes the card: the kid played on the parent's saves, and profiles,
@@ -8708,7 +8735,7 @@ onion_battery_display_flag=$TMP/hasBatteryDisplay; onion_battery_display_marker=
 legacy_battery_warning_flag=$TMP/.noBatteryWarning; legacy_battery_warning_marker=$backupdir/no_battery_warning.created
 kidsmode_active_flag=$TMP/kidsmode; checkoff_dst=$TMP/kidmode_checkoff.sh
 timesup_since_file=$TMP/ts; timesup_resume_file=$TMP/tr
-for f in ra_lock_keys cmd_cleanup restore_ra_lock restore_gambatte_remap_lock restore_blf_lock restore_profile_isolation restore_onion_battery_warning restore_keymap_override; do
+for f in place_on_card ra_lock_keys cmd_cleanup restore_ra_lock restore_gambatte_remap_lock restore_blf_lock restore_profile_isolation restore_onion_battery_warning restore_keymap_override; do
     eval "$(extract_fn "$KIDS_LOOP" $f | sed 's#/tmp/kidsmode_ra_lock_checked#'"$TMP"'/ra_checked#')"
 done
 log() { :; }
@@ -8739,7 +8766,7 @@ check "a message says so" grep -q "Turned off from a computer" "$TMP/panel"
 cmd_cleanup "why" "Kids Mode is incomplete"
 check "its own words when the app is incomplete" grep -q "Kids Mode is incomplete" "$TMP/panel"
 check "and the same cleanup" test ! -e "$game_environment_marker"
-unset -f ra_lock_keys cmd_cleanup restore_ra_lock restore_gambatte_remap_lock restore_blf_lock restore_profile_isolation restore_onion_battery_warning restore_keymap_override log sync restart_keymon infoPanel
+unset -f place_on_card ra_lock_keys cmd_cleanup restore_ra_lock restore_gambatte_remap_lock restore_blf_lock restore_profile_isolation restore_onion_battery_warning restore_keymap_override log sync restart_keymon infoPanel
 check "the parent's profile is read for cleanup too (Guest stays Guest)" sh -c "sed -n '/^detect_source_profile() {/,/^}/p' '$KIDS_LOOP' | grep -q 'cleanup'"
 check "kid_mode_loop.sh has the cleanup command" sh -c "grep -q '^    cleanup)\$' '$KIDS_LOOP'"
 check "an incomplete app puts back what Kids Mode locked, not only the flag" sh -c "sed -n '/^cmd_run() {/,/^}/p' '$KIDS_LOOP' | sed -n '/runtime incomplete/,/return 1/p' | grep -q 'cmd_cleanup '"
@@ -8781,6 +8808,7 @@ begin kids_mode_favorites_sorted_with_an_app_among_them
 favfile=$TMP/favourite.json
 backupdir=$TMP/Saves/KidsMode
 favorites_signature_file=$backupdir/favorites_repaired.cksum
+eval "$(extract_fn "$KIDS_LOOP" place_on_card)"
 eval "$(extract_fn "$KIDS_LOOP" repair_onion_favorites_if_needed)"
 eval "$(extract_fn "$KIDS_LOOP" favorites_signature)"
 repair_favourites() { :; }
@@ -8793,7 +8821,7 @@ repair_onion_favorites_if_needed
 check "with an app among them, all favorites sorted A-Z" test "$(jq -r .label "$favfile" | tr '\n' ,)" = "alpha,Kids App,Zelda,"
 check "the app kept" grep -q KidsMode "$favfile"
 check "the log says sorted" grep -q "sorted A-Z" "$TMP/log"
-unset -f repair_onion_favorites_if_needed favorites_signature repair_favourites log tools
+unset -f place_on_card repair_onion_favorites_if_needed favorites_signature repair_favourites log tools
 end
 
 begin kids_mode_unlock_keeps_retroarch_changes_made_meanwhile
@@ -8802,6 +8830,7 @@ backupdir=$TMP/Saves/KidsMode
 rabackup=$backupdir/retroarch.cfg.backup
 cfg_allow_save_states=false
 log() { :; }
+eval "$(extract_fn "$KIDS_LOOP" place_on_card)"
 eval "$(extract_fn "$KIDS_LOOP" ra_lock_keys)"
 eval "$(extract_fn "$KIDS_LOOP" restore_ra_state_bindings)"
 eval "$(sed -n '/^apply_ra_lock() {/,/RetroArch kiosk lock applied/p' "$KIDS_LOOP"; echo '}')"
@@ -8826,7 +8855,7 @@ check "the backup gone" test ! -e "$rabackup"
 rm -f "$racfg"; echo 'kiosk_mode_enable = "false"' > "$rabackup"
 restore_ra_lock
 check "retroarch.cfg gone meanwhile: the backup put back whole" has_line "$racfg" 'kiosk_mode_enable = "false"'
-unset -f ra_lock_keys restore_ra_state_bindings apply_ra_lock restore_ra_lock log
+unset -f place_on_card ra_lock_keys restore_ra_state_bindings apply_ra_lock restore_ra_lock log
 end
 
 begin displaycal_apply_skips_neutral_and_too_dark
