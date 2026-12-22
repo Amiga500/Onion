@@ -86,9 +86,14 @@ static int lookEditor_list(LookList *l)
             look_listAdd(l, &look, i);
     int at = look_listFind(l, &now, LOOK_CUSTOM_ACCENT);
     if (at < 0) {
-        look_edit_own = now;
-        look_edit_has_own = true;
+
         at = l->count;
+        if (look_edit_before) // L held: the look saved, not one being made
+            look_listAdd(l, &now, -1);
+        else {
+            look_edit_own = now;
+            look_edit_has_own = true;
+        }
     }
     if (look_edit_has_own && look_listFind(l, &look_edit_own, LOOK_CUSTOM_ACCENT) < 0)
         look_listAdd(l, &look_edit_own, -1);
