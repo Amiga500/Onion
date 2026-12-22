@@ -8631,6 +8631,27 @@ check "and back at the unlock" cmp -s "$TMP/gb.rmp" "$gambatte_remap_dir/Gambatt
 unset -f apply_gambatte_remap_lock restore_gambatte_remap_lock patch_gambatte_remap_file log sync
 end
 
+begin kids_mode_retroarch_backup_is_whole
+# A backup cut short by a power loss was trusted for good.
+for f in place_on_card ra_lock_keys restore_ra_state_bindings; do eval "$(extract_fn "$KIDS_LOOP" $f)"; done
+eval "$(sed -n '/^apply_ra_lock() {/,/RetroArch kiosk lock applied/p' "$KIDS_LOOP"; echo '}')"
+allow_states=1
+backupdir=$TMP/rab; mkdir -p "$backupdir"
+racfg=$TMP/ra.cfg; rabackup=$backupdir/retroarch.cfg.backup
+printf 'menu_driver = "rgui"\nvideo_smooth = "false"\n' > "$racfg"; cp "$racfg" "$TMP/ra.orig"
+log() { :; }
+sync() { echo sync >> "$TMP/ra.syncs"; }
+(
+    cp() { command cp "$1" "$2"; case "$2" in "$backupdir"*) printf m > "$2"; exit 9 ;; esac; } # power lost
+    apply_ra_lock
+)
+check "a cut copy does not count as the backup" test ! -e "$rabackup"
+check "and retroarch.cfg is not locked yet" cmp -s "$racfg" "$TMP/ra.orig"
+apply_ra_lock
+check "the next start keeps the whole file" cmp -s "$rabackup" "$TMP/ra.orig"
+unset -f place_on_card ra_lock_keys restore_ra_state_bindings apply_ra_lock log sync
+end
+
 begin kids_mode_power_cut_at_every_step
 # Main/Guest switch, start and unlock with the power lost before each command
 # that changes the card: the kid played on the parent's saves, and profiles,

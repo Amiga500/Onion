@@ -674,7 +674,15 @@ apply_ra_lock() {
     [ -f "$racfg" ] || return 0
     mkdir -p "$backupdir"
     if [ ! -f "$rabackup" ]; then
-        cp "$racfg" "$rabackup" || return 1
+        # Whole and on the card under its name before retroarch.cfg is
+        # changed: a copy cut short by a power loss was trusted for good
+        # (the unlock then dropped every locked key missing from it), and
+        # one not yet on the card was made again later, from the locked file.
+        if ! { cp "$racfg" "$rabackup.tmp" && sync &&
+            mv -f "$rabackup.tmp" "$rabackup" && sync; }; then
+            rm -f "$rabackup.tmp"
+            return 1
+        fi
     fi
 
     # Parse each RetroArch line's key once, then look it up in an awk array.
@@ -1052,7 +1060,14 @@ apply_keymap_override() {
         fi
     fi
     if [ -f "$keymapcfg" ]; then
-        [ -f "$keymapbackup" ] || cp "$keymapcfg" "$keymapbackup"
+        # As retroarch.cfg's backup: whole and on the card, or not there
+        if [ ! -f "$keymapbackup" ]; then
+            if ! { cp "$keymapcfg" "$keymapbackup.tmp" && sync &&
+                mv -f "$keymapbackup.tmp" "$keymapbackup" && sync; }; then
+                rm -f "$keymapbackup.tmp"
+                return 1
+            fi
+        fi
         tmpkm=/tmp/kidmode_keymap.$$
         # The double press too: it ran keymon's Quick switch, which moved
         # the parent's two most recent games around in their recent list
