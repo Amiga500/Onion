@@ -3341,27 +3341,28 @@ mkdir -p "$TMP/lk/sd/Themes/Silky RedOnion/skin" "$TMP/lk/sys/config/display" "$
 cp "$SK/bg-list-s.png" "$SK/bg-list-l.png" "$SK/tips-bar-bg.png" "$SK/bg-title.png" "$TMP/lk/sd/Themes/Silky RedOnion/skin/"
 printf '{\n\t"theme":\t"%s/lk/sd/Themes/Silky RedOnion/"\n}\n' "$TMP" > "$TMP/lk/system.json"
 # a stand-in accentgen: writes what it was asked for
-printf '#!/bin/sh\n[ "$1" = --look ] || exit 1\necho "$2 $3 $4 ${5##*/lk/}" > "$6.tmp" && mv "$6.tmp" "$6"\n' > "$TMP/lk/gen"
+printf '#!/bin/sh\n[ "$1" = --look ] || exit 1\necho "$2 $3 $4 $5 ${6##*/lk/}" > "$7.tmp" && mv "$7.tmp" "$7"\n' > "$TMP/lk/gen"
 chmod +x "$TMP/lk/gen"
 OV="$TMP/lk/ov"
 lk() { SDROOT="$TMP/lk/sd" SYSDIR="$TMP/lk/sys" ACCENT_RES="$RES" OVERRIDES="$OV" SYSTEM_JSON="$TMP/lk/system.json" ACCENTGEN="$TMP/lk/gen" PNGRESIZE=/none PNGSCALE=/none sh "$AC"; }
 D="$TMP/lk/sys/config/display"
 echo 1 > "$D/accentColor"
 echo 3 > "$D/themeStyle"
-echo "0 0 0 0 0 0" > "$D/lookParts"
+echo "0 0 0000 0000 0000 000000 0" > "$D/lookParts"
 lk
 check "no part changed: the style as before" cmp -s "$OV/skin/ic-game-f.png" "$RES/blue/minimal/skin/ic-game-f.png"
 check "and its state as before" sh -c "head -n 1 '$OV/.accent_files' | grep -q '|minimal||[0-9a-f]*$'"
-# background of Gradient, cards of Dark, line, pill, dark bars, rounded row
-echo "6 5 1 3 1 1" > "$D/lookParts"
+# background of Gradient, cards of Dark, a line, a dark pill, a rounded row
+# shaded in another accent (teal, the palette's fourth)
+echo "6 5 2100 5100 2b10 000000 0" > "$D/lookParts"
 lk
 check "the background of one style" cmp -s "$OV/skin/background.png" "$RES/blue/gradient/skin/background.png"
 check "its popups" cmp -s "$OV/skin/bg-pop-menu-3.png" "$RES/blue/gradient/skin/bg-pop-menu-3.png"
 check "the cards of another" cmp -s "$OV/skin/ic-game-f.png" "$RES/blue/dark/skin/ic-game-f.png"
-check "the top bar made" test "$(cat "$OV/skin/bg-title.png")" = "line dark 1F6AD6 ov/skin/tips-bar-bg.png"
-check "the bottom bar made" test "$(cat "$OV/skin/tips-bar-bg.png")" = "pill dark 1F6AD6 ov/skin/tips-bar-bg.png"
-check "the row made from the colour's" test "$(cat "$OV/skin/bg-list-s.png")" = "row style 1F6AD6 ov/skin/bg-list-s.png"
-check "the large one too" grep -q '^row style' "$OV/skin/bg-list-l.png"
+check "the top bar made" test "$(cat "$OV/skin/bg-title.png")" = "top 1100 1F6AD6 - ov/skin/tips-bar-bg.png"
+check "the bottom bar made" test "$(cat "$OV/skin/tips-bar-bg.png")" = "bottom 4100 1F6AD6 - ov/skin/tips-bar-bg.png"
+check "the row made from the colour's" test "$(cat "$OV/skin/bg-list-s.png")" = "row 1b10 1F6AD6 1A7A60 ov/skin/bg-list-s.png"
+check "the large one too" grep -q '^row 1b10' "$OV/skin/bg-list-l.png"
 check "every one listed" sh -c "for f in bg-title tips-bar-bg bg-list-s bg-list-l ic-game-f background; do grep -q \"^skin/\$f.png\$\" '$OV/.accent_files' || exit 1; done"
 echo stays > "$OV/skin/bg-title.png"
 lk
@@ -3369,43 +3370,47 @@ check "nothing changed: nothing made again (every boot)" grep -q stays "$OV/skin
 # red, Classic: the theme's own pictures are the source
 echo 0 > "$D/accentColor"
 echo 0 > "$D/themeStyle"
-echo "0 0 2 2 0 1" > "$D/lookParts"
+echo "0 0 3000 4000 2000 000000 0" > "$D/lookParts"
 lk
 check "red and Classic: only what is made is there" test ! -e "$OV/skin/background.png" -a ! -e "$OV/skin/ic-game-f.png"
-check "made from the theme's" test "$(cat "$OV/skin/bg-list-s.png")" = "row style 9E2C45 sd/Themes/Silky RedOnion/skin/bg-list-s.png"
-check "the bars too" test "$(cat "$OV/skin/tips-bar-bg.png")" = "rounded style 9E2C45 sd/Themes/Silky RedOnion/skin/tips-bar-bg.png"
-echo "0 0 0 0 0 0" > "$D/lookParts"
+check "made from the theme's" test "$(cat "$OV/skin/bg-list-s.png")" = "row 1000 9E2C45 - sd/Themes/Silky RedOnion/skin/bg-list-s.png"
+check "the bars too" test "$(cat "$OV/skin/tips-bar-bg.png")" = "bottom 3000 9E2C45 - sd/Themes/Silky RedOnion/skin/tips-bar-bg.png"
+echo "0 0 0000 0000 0000 000000 0" > "$D/lookParts"
 lk
 check "back to the style: nothing left" test ! -e "$OV/skin/bg-list-s.png" -a ! -e "$OV/skin/tips-bar-bg.png" -a ! -e "$OV/skin/bg-title.png"
 # the user's own picture is not replaced
 mkdir -p "$OV/skin"
 echo mine > "$OV/skin/tips-bar-bg.png"
-echo "0 0 0 3 0 0" > "$D/lookParts"
+echo "0 0 0000 5000 0000 000000 0" > "$D/lookParts"
 lk
 check "the user's own bar stays" grep -q mine "$OV/skin/tips-bar-bg.png"
 check "and is not listed" sh -c "! grep -q tips-bar '$OV/.accent_files'"
 rm -f "$OV/skin/tips-bar-bg.png"
 printf '#!/bin/sh\nexit 1\n' > "$TMP/lk/gen"
 echo 4 > "$D/themeStyle"
-echo "0 0 0 1 0 0" > "$D/lookParts"
+echo "0 0 0000 3000 0000 000000 0" > "$D/lookParts"
 lk
 check "accentgen failing: the style's bar stays" cmp -s "$OV/skin/tips-bar-bg.png" "$RES/red/dark/skin/tips-bar-bg.png"
-echo "9 9 bad; rm 1 1" > "$D/lookParts"
-lk
-check "a damaged line: the style alone" cmp -s "$OV/skin/background.png" "$RES/red/dark/skin/background.png"
+# the last two: the line of the editor's first days, and one cut short
+for bad in "9 9 bad; rm 1 1 1" "14 1 0000 0000 0000 000000 0" "2 11 0000 0000 0000 000000 0" "2 3 9000 0000 0000 000000 0" "2 3 0000 0000 8000 000000 0" "2 3 1 2 0 1 222222" "2 3 0000 00"; do
+    echo "$bad" > "$D/lookParts"
+    lk
+    check "\"$bad\", damaged: the style alone" cmp -s "$OV/skin/background.png" "$RES/red/dark/skin/background.png"
+    check "and its cards" cmp -s "$OV/skin/ic-game-f.png" "$RES/red/dark/skin/ic-game-f.png"
+done
 # the home screen's icons, one digit a tab
 printf '#!/bin/sh\n[ "$1" = --icons ] || exit 1\necho "$2 ${4##*/res/accent/} ${5##*/res/accent/}" > "$6/icons.txt"\n' > "$TMP/lk/gen"
 echo 1 > "$D/accentColor"
 echo 5 > "$D/themeStyle"
-echo "0 5 0 0 0 0 012003" > "$D/lookParts"
+echo "0 5 0000 0000 0000 012009 0" > "$D/lookParts"
 rm -f "$OV/skin/ic-app-f.png"
 lk
-check "the icons made from Games' card of the cards' style and colour" test "$(cat "$OV/skin/icons.txt")" = "012003 blue/dark/skin/ic-game-n.png blue/dark/skin/ic-game-f.png"
+check "the icons made from Games' card of the cards' style and colour" test "$(cat "$OV/skin/icons.txt")" = "012009 blue/dark/skin/ic-game-n.png blue/dark/skin/ic-game-f.png"
 check "their cards listed" sh -c "for f in favorite game setting; do grep -q \"^skin/ic-\$f-f.png\$\" '$OV/.accent_files' || exit 1; done"
 rm -f "$OV/skin/icons.txt"
 lk
 check "nothing changed: not made again" test ! -e "$OV/skin/icons.txt"
-echo "0 0 0 0 0 0 012003" > "$D/lookParts"
+echo "0 0 0000 0000 0000 012003 0" > "$D/lookParts"
 echo 0 > "$D/themeStyle"
 lk
 check "icons alone, Classic: from the colour's cards" test "$(cat "$OV/skin/icons.txt")" = "012003 blue/skin/ic-game-n.png blue/skin/ic-game-f.png"
@@ -3414,21 +3419,75 @@ rm -f "$OV/skin/icons.txt"
 lk
 check "red: from the theme's" grep -q '^012003 .*Silky RedOnion/skin/ic-game-n.png' "$OV/skin/icons.txt"
 echo mine > "$OV/skin/ic-favorite-n.png"
-echo "0 0 0 0 0 0 022003" > "$D/lookParts"
+echo "0 0 0000 0000 0000 022003 0" > "$D/lookParts"
 sed -i '/ic-favorite/d' "$OV/.accent_files"
 lk
 check "the user's own card stays" grep -q mine "$OV/skin/ic-favorite-n.png"
 check "and its icon is not made" grep -q '^002003 ' "$OV/skin/icons.txt"
 rm -f "$OV/skin/ic-favorite-n.png" "$OV/skin/icons.txt"
-for bad in "0 0 0 0 0 0 01200" "0 0 0 0 0 0 0120039" "0 0 0 0 0 0 01x003" "0 0 0 0 0 0 000000" "0 0 0 0 0 0"; do
+for bad in "0 0 0000 0000 0000 01200 0" "0 0 0000 0000 0000 0120039 0" "0 0 0000 0000 0000 01x003 0" "0 0 0000 0000 0000 000000 0" "0 0 0 0 0 0"; do
     echo "$bad" > "$D/lookParts"
     lk
     check "\"$bad\": the theme's icons, the state as before" sh -c "test ! -e '$OV/skin/icons.txt' && head -n 1 '$OV/.accent_files' | grep -q '|classic||[0-9a-f]*$'"
 done
+# what is made here: the backgrounds and the cards from style 7 on, the
+# user's picture; the stand-in notes each call and fails when told to
+printf '#!/bin/sh\necho "$*" >> "%s/lk/calls"\n[ ! -e "%s/lk/fail" ] || exit 1\nfor to; do :; done\n[ "$1" = --cards ] && to=$to/ic-game-f.png\necho "made $1" > "$to"\n' "$TMP" "$TMP" > "$TMP/lk/gen"
+calls() { cut -d' ' -f1-3 "$TMP/lk/calls" 2> /dev/null | tr '\n' ';'; rm -f "$TMP/lk/calls"; }
+echo 1 > "$D/accentColor"
+echo 7 > "$D/themeStyle"
+rm -f "$D/lookParts" "$TMP/lk/calls"
+lk
+check "Outline alone (Theme style): its background and cards made" test "$(calls)" = "--scene 0 1F6AD6;--cards 0 000000;"
+check "in the theme" sh -c "grep -q 'made --scene' '$OV/skin/background.png' && grep -q 'made --cards' '$OV/skin/ic-game-f.png'"
+check "its bars and popups are Soft's" sh -c "cmp -s '$OV/skin/tips-bar-bg.png' '$RES/blue/soft/skin/tips-bar-bg.png' && cmp -s '$OV/skin/bg-pop-menu-3.png' '$RES/blue/soft/skin/bg-pop-menu-3.png'"
+check "all listed, to be removed" sh -c "for f in background ic-game-f ic-setting-n tips-bar-bg; do grep -q \"^skin/\$f.png\$\" '$OV/.accent_files' || exit 1; done"
+lk
+check "nothing changed: nothing made again (every boot)" test -z "$(calls)"
+echo 9 > "$D/themeStyle"
+lk
+check "another style made here is not taken for it" test "$(calls)" = "--scene 2 1F6AD6;--cards 2 000000;"
+echo 6 > "$D/themeStyle"
+lk
+check "back to Soft: its own pictures, nothing made" sh -c "cmp -s '$OV/skin/background.png' '$RES/blue/soft/skin/background.png' && cmp -s '$OV/skin/ic-game-f.png' '$RES/blue/soft/skin/ic-game-f.png' && [ ! -e '$TMP/lk/calls' ]"
+echo "13 9 0000 0000 0000 000204 0" > "$D/lookParts"
+mkdir -p "$OV/skin"
+echo mine > "$OV/skin/ic-app-n.png"
+sed -i '/ic-app-n/d' "$OV/.accent_files"
+lk
+check "Stars with Horizon's cards; the user's own card left out" test "$(calls)" = "--scene 5 1F6AD6;--cards 1 0002x4;"
+check "and still there" grep -q mine "$OV/skin/ic-app-n.png"
+rm -f "$OV/skin/ic-app-n.png"
+mkdir -p "$TMP/lk/sd/Backgrounds"
+echo photo > "$TMP/lk/sd/Backgrounds/My dog's \$(x) & me.jpg"
+printf '%s\n' "99 6 0000 0000 0000 000000 2 My dog's \$(x) & me.jpg" > "$D/lookParts"
+lk
+check "the user's picture, any name" grep -qxF -- "--picture 2 $TMP/lk/sd/Backgrounds/My dog's \$(x) & me.jpg $OV/skin/background.png" "$TMP/lk/calls"
+check "with Gradient's bars" cmp -s "$OV/skin/tips-bar-bg.png" "$RES/blue/gradient/skin/tips-bar-bg.png"
+check "and Gradient's cards, as asked" cmp -s "$OV/skin/ic-game-f.png" "$RES/blue/gradient/skin/ic-game-f.png"
+rm -f "$TMP/lk/calls"
+rm "$TMP/lk/sd/Backgrounds/"*
+lk
+check "the picture taken off the card: the style's background" cmp -s "$OV/skin/background.png" "$RES/blue/soft/skin/background.png"
+echo "99 0 0000 0000 0000 000000 0 ../../secret.png" > "$D/lookParts"
+echo x > "$TMP/lk/sd/secret.png"
+lk
+check "a name with a folder in it: not read" test -z "$(calls)"
+echo photo > "$TMP/lk/sd/Backgrounds/a.png"
+echo "99 0 0000 0000 0000 000000 0 a.png" > "$D/lookParts"
+: > "$TMP/lk/fail"
+lk
+check "a picture that cannot be read: Gradient's background" cmp -s "$OV/skin/background.png" "$RES/blue/gradient/skin/background.png"
+echo "8 0 0000 0000 0000 000000 0" > "$D/lookParts"
+lk
+check "accentgen failing: the style's background stays" cmp -s "$OV/skin/background.png" "$RES/blue/soft/skin/background.png"
+rm -f "$TMP/lk/fail" "$TMP/lk/calls"
+unset -f calls
 silky=$(printf '{\n\t"theme":\t"%s/lk/sd/Themes/Other/"\n}\n' "$TMP")
 echo "$silky" > "$TMP/lk/system.json"
 mkdir -p "$TMP/lk/sd/Themes/Other/skin"
-echo "6 5 1 3 1 1" > "$D/lookParts"
+echo "8 10 2000 4000 2000 111111 0" > "$D/lookParts"
+echo 8 > "$D/themeStyle"
 lk
 check "another theme: nothing of ours" test ! -e "$OV/skin/background.png" -a ! -e "$OV/skin/bg-title.png"
 end
@@ -9998,11 +10057,11 @@ for st in dark gradient soft; do
     check "$st: every picture for every colour:$missing" test -z "$missing"
 done
 check "accent_color.sh: 4 Dark, 5 Gradient, 6 Soft" sh -c "grep -q '4) _style=dark ;;' '$AC' && grep -q '5) _style=gradient ;;' '$AC' && grep -q '6) _style=soft ;;' '$AC'"
-check "Tweaks: seven values" grep -q '{"Classic", "Tinted", "Focus", "Minimal", "Dark", "Gradient", "Soft"}' "$ROOT/src/tweaks/menus.h"
-check "Tweaks keeps 6" sh -c "sed -n '/^void action_setThemeStyle/,/^}/p' '$ROOT/src/tweaks/actions.h' | grep -q 'value > 6'"
+check "Tweaks: ten values" grep -q '{"Classic", "Tinted", "Focus", "Minimal", "Dark", "Gradient", "Soft", "Outline", "Horizon", "Retro"}' "$ROOT/src/tweaks/menus.h"
+check "Tweaks keeps 9" sh -c "sed -n '/^void action_setThemeStyle/,/^}/p' '$ROOT/src/tweaks/actions.h' | grep -q 'value > 9'"
 check "the generator makes them" grep -q 'STYLES = ("tinted", "focus", "minimal", "dark", "gradient", "soft")' "$ROOT/tools/accent/gen_accent.py"
 # the note fits its buffer (STR_MAX, 256): a longer one was cut
-check "the Theme style note fits in 255 bytes" sh -c "sed -n '/\.label = \"Theme style\"/,/RedOnion only.\");/p' '$ROOT/src/tweaks/menus.h' | sed -n '/^ *\"/p' | sed 's/^ *\"//; s/\");\$//; s/\"\$//; s/\\\\n\$/ /' | tr -d '\n' | awk '{ exit !(length(\$0) <= 255) }'"
+check "the Theme style note fits in 255 bytes" sh -c "sed -n '/\.label = \"Theme style\"/,/Silky RedOnion.\");/p' '$ROOT/src/tweaks/menus.h' | sed -n '/^ *\"/p' | sed 's/^ *\"//; s/\");\$//; s/\"\$//; s/\\\\n\$/ /' | tr -d '\n' | awk '{ exit !(length(\$0) <= 255) }'"
 if command -v python3 > /dev/null 2>&1 && python3 -c 'import PIL' 2> /dev/null; then
     check "Dark black, Gradient lit by the accent at the top, Soft in the middle" python3 -I -c '
 import sys

@@ -3,16 +3,27 @@
 //
 //   accentgen RRGGBB RECIPE THEME_DIR RED_DIR EDITOR_DIR OUT_DIR
 //   accentgen --palette RRGGBB
-//   accentgen --look SHAPE COLOUR RRGGBB SRC DST
+//   accentgen --look PLACE SPEC RRGGBB EXTRA SRC DST
 //   accentgen --icons DIGITS SHEET GAMES_N GAMES_F OUT_DIR
+//   accentgen --cards KIND DIGITS SHEET RRGGBB OUT_DIR
+//   accentgen --scene N RRGGBB DST
+//   accentgen --picture DARK SRC DST
 //
 // --look makes a bar or a selected row of the Look editor (theme/
-// look_gen.h, its names for SHAPE and COLOUR) as large as the picture SRC
-// it replaces, through DST.tmp (SRC may be DST).
+// look_gen.h: PLACE top, bottom or row, SPEC its four digits, EXTRA the
+// color of the palette it asks for, or -) as large as the picture SRC it
+// replaces, through DST.tmp (SRC may be DST).
 //
 // --icons makes the home cards (ic-<tab>-n.png and -f.png) of the tabs whose
-// digit, in LOOKGEN_TABS' order, is 1..4: SHEET's icon in place of Games' on
+// digit, in LOOKGEN_TABS' order, is 1..9: SHEET's icon in place of Games' on
 // its two cards (theme/look_gen.h). Each through a .tmp.
+//
+// --cards makes the cards of a style drawn on the console (LOOKGEN_CARDS_)
+// with SHEET's icons, 0..9; a tab whose digit is x is left out.
+//
+// --scene makes a background (theme/look_scene.h), --picture one from the
+// user's PNG or JPG, both 640x480 and upside down as a theme's is stored.
+// DST ending in .raw: as it is seen, its RGBA bytes alone, for Tweaks.
 //
 // --palette prints the colour's three shades, "accent light dark" as in
 // res/accent/palette.txt (theme/accent_gen.h), for accent_color.sh.
@@ -38,6 +49,7 @@
 #include <unistd.h>
 
 #define STBI_ONLY_PNG
+#define STBI_ONLY_JPEG
 #define STB_IMAGE_IMPLEMENTATION
 #include "stb_image.h"
 #include "./png_zlib.h"
@@ -46,6 +58,7 @@
 
 #include "theme/accent_gen.h"
 #include "theme/look_gen.h"
+#include "theme/look_scene.h"
 
 static const char *dirs[3]; // theme, red, editor
 
@@ -95,45 +108,168 @@ static int copy_file(const char *from, const char *to)
     return ok;
 }
 
+static int parse_rgb(const char *text, unsigned int *out)
+{
+    char extra;
+    return strlen(text) == 6 && strspn(text, "0123456789abcdefABCDEF") == 6 && sscanf(text, "%6x%c", out, &extra) == 1;
+}
+
+// Written beside its name, then put there: SRC may be the same file
+static int write_png(const char *dst, const uint8_t *px, int w, int h)
+{
+    char tmp[1110];
+    snprintf(tmp, sizeof(tmp), "%s.tmp", dst);
+    if (stbi_write_png(tmp, w, h, 4, px, w * 4) && rename(tmp, dst) == 0)
+        return 1;
+    remove(tmp);
+    fprintf(stderr, "accentgen: %s not made\n", dst);
+    return 0;
+}
+
 static int make_look(char **arg)
 {
-    unsigned int accent;
-    char extra, tmp[1100];
-    int shape = lookgen_find(LOOKGEN_SHAPE_NAMES, LOOKGEN_SHAPES, arg[0]);
-    int colour = lookgen_find(LOOKGEN_COLOUR_NAMES, LOOKGEN_COLOURS, arg[1]);
-    if (shape < 0 || colour < 0 || strlen(arg[2]) != 6 || sscanf(arg[2], "%6x%c", &accent, &extra) != 1) {
-        fprintf(stderr, "usage: accentgen --look SHAPE COLOUR RRGGBB SRC DST\n");
+    unsigned int accent, extra = 0;
+    LookgenBar bar;
+    int place = lookgen_find(LOOKGEN_PLACE_NAMES, LOOKGEN_PLACES, arg[0]);
+    if (place < 0 || !lookgen_parse(arg[1], place == LOOKGEN_ROW ? LOOKGEN_ROW_SHAPES : LOOKGEN_BAR_SHAPES, &bar) ||
+        !parse_rgb(arg[2], &accent) || (bar.colour >= LOOKGEN_PALETTE && !parse_rgb(arg[3], &extra))) {
+        fprintf(stderr, "usage: accentgen --look PLACE SPEC RRGGBB EXTRA SRC DST\n");
         return 2;
     }
+    bar.extra = extra;
     int w, h, n;
-    uint8_t *px = stbi_load(arg[3], &w, &h, &n, 4), rgba[4];
+    uint8_t *px = stbi_load(arg[4], &w, &h, &n, 4);
     if (px == NULL) {
-        fprintf(stderr, "accentgen: %s not read\n", arg[3]);
+        fprintf(stderr, "accentgen: %s not read\n", arg[4]);
         return 1;
     }
-    lookgen_colour(shape, colour, accent, px + ((size_t)(h / 2) * w + w / 2) * 4, rgba);
-    lookgen_draw(px, w, h, shape, rgba);
+    lookgen_draw(px, w, h, place, &bar, accent, px + ((size_t)(h / 2) * w + w / 2) * 4);
     png_zlib_setup();
-    snprintf(tmp, sizeof(tmp), "%s.tmp", arg[4]);
-    int ok = stbi_write_png(tmp, w, h, 4, px, w * 4) && rename(tmp, arg[4]) == 0;
+    int ok = write_png(arg[5], px, w, h);
     stbi_image_free(px);
-    if (!ok) {
-        remove(tmp);
-        fprintf(stderr, "accentgen: %s not made\n", arg[4]);
+    return ok ? 0 : 1;
+}
+
+static uint8_t *load_sheet(const char *path)
+{
+    int w, h, n;
+    uint8_t *sheet = stbi_load(path, &w, &h, &n, 1);
+    if (sheet && w == LOOKGEN_CELL * LOOKGEN_ICONS && h == LOOKGEN_CELL * LOOKGEN_TABS)
+        return sheet;
+    stbi_image_free(sheet);
+    return NULL;
+}
+
+static int make_cards(char **arg)
+{
+    unsigned int accent;
+    const int kind = arg[0][0] - '0';
+    const char *digits = arg[1];
+    if (strlen(arg[0]) != 1 || kind < 0 || kind >= LOOKGEN_CARDS || strlen(digits) != LOOKGEN_TABS ||
+        strspn(digits, "0123456789x") != LOOKGEN_TABS || !parse_rgb(arg[3], &accent)) {
+        fprintf(stderr, "usage: accentgen --cards KIND DIGITS SHEET RRGGBB OUT_DIR\n");
+        return 2;
     }
+    uint8_t *sheet = load_sheet(arg[2]), *card = malloc(LOOKGEN_CARD_W * LOOKGEN_CARD_H * 4);
+    int ok = sheet && card;
+    if (!ok)
+        fprintf(stderr, "accentgen: %s not read\n", arg[2]);
+    png_zlib_setup();
+    for (int i = 0; sheet && card && i < LOOKGEN_TABS * 2; i++) {
+        if (digits[i / 2] == 'x')
+            continue;
+        char dst[1100];
+        snprintf(dst, sizeof(dst), "%s/ic-%s-%c.png", arg[4], LOOKGEN_TAB_NAMES[i / 2], "nf"[i % 2]);
+        lookgen_card(card, sheet, kind, i / 2, digits[i / 2] - '0', i % 2, accent);
+        ok &= write_png(dst, card, LOOKGEN_CARD_W, LOOKGEN_CARD_H);
+    }
+    stbi_image_free(sheet);
+    free(card);
+    return ok ? 0 : 1;
+}
+
+static int write_scene(uint8_t *px, const char *dst)
+{
+    const size_t len = strlen(dst), size = (size_t)LOOKSCENE_W * LOOKSCENE_H * 4;
+    if (len > 4 && strcmp(dst + len - 4, ".raw") == 0) {
+        FILE *fp = fopen(dst, "wb");
+        int ok = fp && fwrite(px, 1, size, fp) == size;
+        if (fp && fclose(fp) != 0)
+            ok = 0;
+        if (!ok)
+            remove(dst);
+        return ok;
+    }
+    lookscene_turn(px);
+    png_zlib_setup();
+    return write_png(dst, px, LOOKSCENE_W, LOOKSCENE_H);
+}
+
+static int make_scene(char **arg)
+{
+    unsigned int accent;
+    const int scene = arg[0][0] - '0';
+    if (strlen(arg[0]) != 1 || scene < 0 || scene >= LOOKSCENE_COUNT || !parse_rgb(arg[1], &accent)) {
+        fprintf(stderr, "usage: accentgen --scene N RRGGBB DST\n");
+        return 2;
+    }
+    uint8_t *px = malloc((size_t)LOOKSCENE_W * LOOKSCENE_H * 4);
+    if (px == NULL)
+        return 1;
+    lookscene_draw(px, scene, accent);
+    int ok = write_scene(px, arg[2]);
+    free(px);
+    return ok ? 0 : 1;
+}
+
+// The largest picture read: 3 bytes a pixel, and a JPG as much again while
+// it is read, on a console with 128 MB
+#define PICTURE_MAX (8 * 1000 * 1000)
+
+static int make_picture(char **arg)
+{
+    const int dark = arg[0][0] - '0';
+    if (strlen(arg[0]) != 1 || dark < 0 || dark > 2) {
+        fprintf(stderr, "usage: accentgen --picture DARK SRC DST\n");
+        return 2;
+    }
+    int w = 0, h = 0, n = 0;
+    if (!stbi_info(arg[1], &w, &h, &n) || w < 1 || h < 1) {
+        fprintf(stderr, "accentgen: %s not a PNG or JPG\n", arg[1]);
+        return 1;
+    }
+    if ((long long)w * h > PICTURE_MAX) {
+        fprintf(stderr, "accentgen: %s too large, %dx%d\n", arg[1], w, h);
+        return 3;
+    }
+    const int bpp = n == 2 || n == 4 ? 4 : 3;
+    uint8_t *src = stbi_load(arg[1], &w, &h, &n, bpp);
+    uint8_t *px = src ? malloc((size_t)LOOKSCENE_W * LOOKSCENE_H * 4) : NULL;
+    int ok = 0;
+    if (px != NULL) {
+        lookscene_fit(px, src, w, h, bpp);
+        stbi_image_free(src);
+        src = NULL;
+        lookscene_darken(px, dark);
+        ok = write_scene(px, arg[2]);
+    }
+    else
+        fprintf(stderr, "accentgen: %s not read\n", arg[1]);
+    stbi_image_free(src);
+    free(px);
     return ok ? 0 : 1;
 }
 
 static int make_icons(char **arg)
 {
     const char *digits = arg[0];
-    if (strlen(digits) != LOOKGEN_TABS || strspn(digits, "01234") != LOOKGEN_TABS) {
+    if (strlen(digits) != LOOKGEN_TABS || strspn(digits, "0123456789") != LOOKGEN_TABS) {
         fprintf(stderr, "usage: accentgen --icons DIGITS SHEET GAMES_N GAMES_F OUT_DIR\n");
         return 2;
     }
     int w, h, n, failed = 0;
-    uint8_t *sheet = stbi_load(arg[1], &w, &h, &n, 1);
-    int ok = sheet && w == LOOKGEN_CELL * LOOKGEN_ICONS && h == LOOKGEN_CELL * LOOKGEN_TABS;
+    uint8_t *sheet = load_sheet(arg[1]);
+    int ok = sheet != NULL;
     const size_t size = LOOKGEN_CARD_W * LOOKGEN_CARD_H * 4;
     uint8_t *made = malloc(size), *games[2];
     for (int s = 0; s < 2; s++) {
@@ -179,15 +315,24 @@ int main(int argc, char **argv)
         printf("%06X %06X %06X\n", (unsigned int)pal[0], (unsigned int)pal[1], (unsigned int)pal[2]);
         return 0;
     }
-    if (argc == 7 && strcmp(argv[1], "--look") == 0)
+    if (argc == 8 && strcmp(argv[1], "--look") == 0)
         return make_look(argv + 2);
+    if (argc == 7 && strcmp(argv[1], "--cards") == 0)
+        return make_cards(argv + 2);
+    if (argc == 5 && strcmp(argv[1], "--scene") == 0)
+        return make_scene(argv + 2);
+    if (argc == 5 && strcmp(argv[1], "--picture") == 0)
+        return make_picture(argv + 2);
     if (argc == 7 && strcmp(argv[1], "--icons") == 0)
         return make_icons(argv + 2);
     if (argc != 7 || strlen(argv[1]) != 6 || sscanf(argv[1], "%6x%c", &accent, &extra) != 1) {
         fprintf(stderr, "usage: accentgen RRGGBB RECIPE THEME_DIR RED_DIR EDITOR_DIR OUT_DIR\n"
                         "       accentgen --palette RRGGBB\n"
-                        "       accentgen --look SHAPE COLOUR RRGGBB SRC DST\n"
-                        "       accentgen --icons DIGITS SHEET GAMES_N GAMES_F OUT_DIR\n");
+                        "       accentgen --look PLACE SPEC RRGGBB EXTRA SRC DST\n"
+                        "       accentgen --icons DIGITS SHEET GAMES_N GAMES_F OUT_DIR\n"
+                        "       accentgen --cards KIND DIGITS SHEET RRGGBB OUT_DIR\n"
+                        "       accentgen --scene N RRGGBB DST\n"
+                        "       accentgen --picture DARK SRC DST\n");
         return 2;
     }
     dirs[0] = argv[3], dirs[1] = argv[4], dirs[2] = argv[5];

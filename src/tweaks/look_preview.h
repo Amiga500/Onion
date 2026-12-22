@@ -10,6 +10,7 @@
 #include <stdbool.h>
 #include <stdio.h>
 #include <string.h>
+#include <strings.h>
 
 // res/accent/<colour>/<style>/: Theme style 1..6 (0 is Classic, the
 // colour's or the theme's own pictures)
@@ -34,7 +35,23 @@ static inline int look_previewCandidates(char out[3][LOOK_PATH_MAX], const char 
     return n;
 }
 
+// A picture the editor offers: a name that lookParts' line can hold
+static inline bool look_isPictureName(const char *name)
+{
+    const char *ext = strrchr(name, '.');
+    const size_t len = strlen(name);
+    return ext != NULL && len < 81 && name[0] != '.' && name[0] != ' ' && name[len - 1] != ' ' &&
+           (strcasecmp(ext, ".png") == 0 || strcasecmp(ext, ".jpg") == 0 || strcasecmp(ext, ".jpeg") == 0);
+}
+
 #ifndef LOOK_PREVIEW_PURE
+
+#include <dirent.h>
+#include <errno.h>
+#include <stdlib.h>
+#include <sys/stat.h>
+#include <sys/wait.h>
+#include <unistd.h>
 
 #include <SDL/SDL.h>
 #include <SDL/SDL_image.h>
@@ -44,6 +61,7 @@ static inline int look_previewCandidates(char out[3][LOOK_PATH_MAX], const char 
 #include "./look_parts.h"
 #include "./main_menu.h"
 #include "theme/look_gen.h"
+#include "theme/look_scene.h"
 #include "utils/rotate180.h"
 
 // The Custom accent's pictures: those accent_color.sh made, when they are
@@ -126,7 +144,7 @@ static bool look_sources(int palette_index, SDL_Color *accent, char *colour, cha
 
 // A bar or a row made as accentgen --look makes it, from the picture it
 // replaces (freed): look_gen.h
-static SDL_Surface *look_makeShape(SDL_Surface *src, LookgenShape shape, LookgenColour colour, SDL_Color accent)
+static SDL_Surface *look_makeShape(SDL_Surface *src, LookgenPlace place, LookgenBar bar, SDL_Color accent)
 {
     if (src == NULL || src->w <= 1 || src->h <= 1)
         return src;
@@ -134,13 +152,108 @@ static SDL_Surface *look_makeShape(SDL_Surface *src, LookgenShape shape, Lookgen
                                              0x00ff0000, 0xff000000);
     if (made == NULL)
         return src;
-    uint8_t mid[4], rgba[4];
+    uint8_t mid[4];
     const uint8_t *at = (const uint8_t *)src->pixels + src->h / 2 * src->pitch + src->w / 2 * 4;
     SDL_GetRGBA(*(const Uint32 *)at, src->format, &mid[0], &mid[1], &mid[2], &mid[3]);
-    lookgen_colour(shape, colour, (uint32_t)accent.r << 16 | accent.g << 8 | accent.b, mid, rgba);
-    lookgen_draw((uint8_t *)made->pixels, made->w, made->h, shape, rgba);
+    if (bar.colour >= LOOKGEN_PALETTE) {
+        SDL_Color c = accent;
+        char name[32];
+        accent_paletteColour(bar.colour - LOOKGEN_PALETTE, &c, name);
+        bar.extra = (uint32_t)c.r << 16 | (uint32_t)c.g << 8 | c.b;
+    }
+    lookgen_draw((uint8_t *)made->pixels, made->w, made->h, place, &bar,
+                 (uint32_t)accent.r << 16 | (uint32_t)accent.g << 8 | accent.b, mid);
     SDL_FreeSurface(src);
     return made;
+}
+
+// The backgrounds made here and the user's pictures, as accentgen --scene
+// and --picture make them (theme/look_scene.h). The last one is kept: every
+// key draws the screen again. A picture is read by accentgen, which knows
+// how to read a JPG, once for each darkening; look_picture_failed says why
+// the last one asked for is not there (its exit status, 3 too large).
+#define LOOK_PICTURES_DIR "/mnt/SDCARD/Backgrounds"
+#define LOOK_PICTURE_TMP "/tmp/look_picture.raw"
+static int look_picture_failed = 0;
+
+static int look_runPicture(const char *name, int darken)
+{
+    char path[LOOK_PATH_MAX], dark[2] = {(char)('0' + darken), '\0'};
+    snprintf(path, sizeof(path), LOOK_PICTURES_DIR "/%s", name);
+    pid_t pid = fork();
+    if (pid == 0) { // no shell: the name is the user's
+        execl("/mnt/SDCARD/.tmp_update/bin/accentgen", "accentgen", "--picture", dark, path, LOOK_PICTURE_TMP, (char *)NULL);
+        _exit(127);
+    }
+    int status = 1;
+    if (pid < 0)
+        return 1;
+    while (waitpid(pid, &status, 0) < 0)
+        if (errno != EINTR)
+            return 1;
+    return WIFEXITED(status) ? WEXITSTATUS(status) : 1;
+}
+
+static SDL_Surface *look_makeBackground(const LookEdit *e, SDL_Color accent)
+{
+    static uint8_t *kept = NULL;
+    static char kept_as[LOOK_PICTURE_NAME + 32];
+    static int kept_failed = 0;
+    const size_t size = (size_t)LOOKSCENE_W * LOOKSCENE_H * 4;
+    const uint32_t rgb = (uint32_t)accent.r << 16 | (uint32_t)accent.g << 8 | accent.b;
+    const int background = e->value[LOOK_BACKGROUND];
+    char as[sizeof(kept_as)];
+    if (look_isPicture(e))
+        snprintf(as, sizeof(as), "%d/%s", e->value[LOOK_DARKEN], look_valueName(LOOK_BACKGROUND, background));
+    else
+        snprintf(as, sizeof(as), "%d %06X", background, (unsigned int)rgb);
+    if (kept == NULL && (kept = malloc(size)) == NULL)
+        return NULL;
+    if (strcmp(as, kept_as) != 0) {
+        kept_failed = 0;
+        if (look_isPicture(e)) {
+            kept_failed = look_runPicture(look_valueName(LOOK_BACKGROUND, background), e->value[LOOK_DARKEN]);
+            FILE *fp = kept_failed == 0 ? fopen(LOOK_PICTURE_TMP, "rb") : NULL;
+            if (kept_failed == 0 && (fp == NULL || fread(kept, 1, size, fp) != size))
+                kept_failed = 1;
+            if (fp != NULL)
+                fclose(fp);
+            remove(LOOK_PICTURE_TMP);
+        }
+        else
+            lookscene_draw(kept, background - 7, rgb);
+        strcpy(kept_as, as);
+    }
+    look_picture_failed = kept_failed;
+    if (kept_failed != 0)
+        return NULL;
+    SDL_Surface *made = SDL_CreateRGBSurface(SDL_SWSURFACE, LOOKSCENE_W, LOOKSCENE_H, 32, 0x000000ff, 0x0000ff00,
+                                             0x00ff0000, 0);
+    for (int y = 0; made != NULL && y < LOOKSCENE_H; y++)
+        memcpy((uint8_t *)made->pixels + y * made->pitch, kept + (size_t)y * LOOKSCENE_W * 4, LOOKSCENE_W * 4);
+    return made;
+}
+
+// The pictures in the card's Backgrounds folder (made when it is not
+// there), in the order of their names
+static int look_byName(const void *a, const void *b)
+{
+    return strcasecmp((const char *)a, (const char *)b);
+}
+
+static void look_findPictures(void)
+{
+    look_pictures.count = 0;
+    mkdir(LOOK_PICTURES_DIR, 0777);
+    DIR *dir = opendir(LOOK_PICTURES_DIR);
+    if (dir == NULL)
+        return;
+    struct dirent *entry;
+    while ((entry = readdir(dir)) != NULL && look_pictures.count < LOOK_PICTURES_MAX)
+        if (look_isPictureName(entry->d_name))
+            strcpy(look_pictures.name[look_pictures.count++], entry->d_name);
+    closedir(dir);
+    qsort(look_pictures.name, look_pictures.count, LOOK_PICTURE_NAME, look_byName);
 }
 
 // A 640x480 surface for a screen drawn as Open MainUI lays it out, with the
@@ -151,29 +264,31 @@ static SDL_Surface *look_makeScreen(SDL_PixelFormat *f, const LookEdit *e, const
     SDL_Surface *full = SDL_CreateRGBSurface(SDL_SWSURFACE, 640, 480, 32, f->Rmask, f->Gmask, f->Bmask, 0);
     if (full == NULL)
         return NULL;
-    int style = e->value[LOOK_BACKGROUND];
-    LookgenColour bars = e->value[LOOK_COLOUR];
+    const int style = look_baseStyle(e->value[LOOK_BACKGROUND]);
     SDL_FillRect(full, NULL, SDL_MapRGB(full->format, 0, 0, 0));
-    // stored upside down, as every theme's (theme/background.h)
-    SDL_Surface *background = look_load(theme_path, colour, style, "skin/background.png");
-    look_put(full, background != NULL ? rotate180(background) : NULL, 0, 0);
-    static const LookgenShape tops[4] = {LOOKGEN_NONE, LOOKGEN_LINE, LOOKGEN_FULL, LOOKGEN_ROUNDED};
-    static const LookgenShape bottoms[3] = {LOOKGEN_FULL, LOOKGEN_ROUNDED, LOOKGEN_PILL};
-    if (e->value[LOOK_TOP] == 0)
+    SDL_Surface *background = NULL;
+    look_picture_failed = 0;
+    if (e->value[LOOK_BACKGROUND] > 6)
+        background = look_makeBackground(e, accent);
+    if (background == NULL) { // stored upside down, as every theme's (theme/background.h)
+        background = look_load(theme_path, colour, style, "skin/background.png");
+        if (background != NULL)
+            background = rotate180(background);
+    }
+    look_put(full, background, 0, 0);
+    if (look_isOwn(e, LOOK_TOP))
         look_put(full, look_load(theme_path, colour, style, "skin/bg-title.png"), 0, 0);
     else
-        look_put(full, look_makeShape(look_load(theme_path, colour, style, "skin/tips-bar-bg.png"), tops[e->value[LOOK_TOP]], bars, accent), 0, 0);
+        look_put(full, look_makeShape(look_load(theme_path, colour, style, "skin/tips-bar-bg.png"), LOOKGEN_TOP, look_bar(e, LOOK_TOP), accent), 0, 0);
     SDL_Surface *tips = look_load(theme_path, colour, style, "skin/tips-bar-bg.png");
-    if (!look_bottomIsOwn(e))
-        tips = look_makeShape(tips, bottoms[e->value[LOOK_BOTTOM]], bars, accent);
+    if (!look_isOwn(e, LOOK_BOTTOM))
+        tips = look_makeShape(tips, LOOKGEN_BOTTOM, look_bar(e, LOOK_BOTTOM), accent);
     look_put(full, tips, 0, 420);
     return full;
 }
 
-// A tab's card with one of the other icons, from Games' card (freed) as
-// accentgen --icons makes it: look_gen.h. The card itself, should the icons'
-// picture be missing.
-static SDL_Surface *look_makeIcon(SDL_Surface *games, int tab, int icon)
+// The icons' picture, grey; NULL when it is missing
+static const uint8_t *look_iconSheet(void)
 {
     static uint8_t *sheet = NULL;
     enum { SW = LOOKGEN_CELL * LOOKGEN_ICONS,
@@ -190,6 +305,28 @@ static SDL_Surface *look_makeIcon(SDL_Surface *games, int tab, int icon)
         if (s != NULL)
             SDL_FreeSurface(s);
     }
+    return sheet;
+}
+
+// A card of the styles made here, as accentgen --cards makes it
+static SDL_Surface *look_makeCard(int style, int tab, int icon, bool selected, SDL_Color accent)
+{
+    const uint8_t *sheet = look_iconSheet();
+    SDL_Surface *made = sheet == NULL ? NULL
+                                      : SDL_CreateRGBSurface(SDL_SWSURFACE, LOOKGEN_CARD_W, LOOKGEN_CARD_H, 32, 0x000000ff,
+                                                             0x0000ff00, 0x00ff0000, 0xff000000);
+    if (made != NULL)
+        lookgen_card((uint8_t *)made->pixels, sheet, style - 7, tab, icon, selected,
+                     (uint32_t)accent.r << 16 | (uint32_t)accent.g << 8 | accent.b);
+    return made;
+}
+
+// A tab's card with one of the other icons, from Games' card (freed) as
+// accentgen --icons makes it: look_gen.h. The card itself, should the icons'
+// picture be missing.
+static SDL_Surface *look_makeIcon(SDL_Surface *games, int tab, int icon)
+{
+    const uint8_t *sheet = look_iconSheet();
     if (sheet == NULL || games == NULL || games->w != LOOKGEN_CARD_W || games->h != LOOKGEN_CARD_H)
         return games;
     SDL_Surface *made = SDL_CreateRGBSurface(SDL_SWSURFACE, games->w, games->h, 32, 0x000000ff, 0x0000ff00,
@@ -229,7 +366,7 @@ static SDL_Surface *look_makeHome(SDL_PixelFormat *f, int palette_index, const L
     SDL_Surface *full = look_makeScreen(f, e, theme_path, colour, accent);
     if (full == NULL)
         return NULL;
-    SDL_Surface *logo = look_load(theme_path, colour, e->value[LOOK_BACKGROUND], "skin/miyoo-topbar.png");
+    SDL_Surface *logo = look_load(theme_path, colour, look_baseStyle(e->value[LOOK_BACKGROUND]), "skin/miyoo-topbar.png");
     if (logo != NULL)
         look_put(full, logo, 20, (60 - logo->h) / 2);
 
@@ -240,9 +377,14 @@ static SDL_Surface *look_makeHome(SDL_PixelFormat *f, int palette_index, const L
         char rel[64];
         snprintf(rel, sizeof(rel), "skin/ic-%s-%c.png", LOOKGEN_TAB_NAMES[icon > 0 ? 2 : t], selected ? 'f' : 'n');
         int x = 10 + i * 155;
-        SDL_Surface *card = look_load(theme_path, colour, e->value[LOOK_CARDS], rel);
-        if (icon > 0)
-            card = look_makeIcon(card, t, icon);
+        SDL_Surface *card = NULL;
+        if (e->value[LOOK_CARDS] > 6)
+            card = look_makeCard(e->value[LOOK_CARDS], t, icon, selected, accent);
+        if (card == NULL) {
+            card = look_load(theme_path, colour, look_baseStyle(e->value[LOOK_CARDS]), rel);
+            if (icon > 0)
+                card = look_makeIcon(card, t, icon);
+        }
         if (card != NULL)
             look_put(full, card, x + (155 - card->w) / 2, 60 + (360 - card->h) / 2 - 10);
         // Open MainUI draws no labels with the theme's "Hide icon labels"
@@ -261,7 +403,7 @@ static SDL_Surface *look_makeHome(SDL_PixelFormat *f, int palette_index, const L
 // The parts saved, with a style chosen
 static void look_readParts(LookEdit *e, int style)
 {
-    char line[64] = "";
+    char line[LOOK_LINE_MAX] = "";
     config_getString(LOOK_PARTS_CONFIG, line, sizeof(line));
     look_load_parts(e, style, line);
     e->value[LOOK_LABELS] = theme()->hideLabels.icons ? 0 : 1;

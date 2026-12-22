@@ -5,25 +5,35 @@
 // 4.6.2): the theme style taken apart. SDL-free, for its test.
 //
 // Theme style stays the starting point (config/display/themeStyle); what
-// differs from it is in config/display/lookParts, six numbers on a line,
-// read by script/accent_color.sh, 0 being the style's own:
-//   background  1..7: style 0..6 (its background, bars and popups)
-//   cards       1..7: style 0..6 (the home screen's)
-//   top bar     1 line, 2 full, 3 rounded
-//   bottom bar  1 rectangular, 2 rounded, 3 pill
-//   bars color  1 dark, 2 light, 3 accent (for the bars made here)
-//   row         1 rounded
-// and, when an icon of the home screen is not the theme's own, six digits,
-// one for each tab (LOOKGEN_TABS): 1..4 its other icons (theme/look_gen.h).
+// differs from it is in config/display/lookParts, one line read by
+// script/accent_color.sh, 0 being the style's own:
+//   background  1..10 style 0..9 (its background, bars and popups), 11..13
+//               one of the others (theme/look_scene.h), 99 the picture
+//   cards       1..10 style 0..9 (the home screen's)
+//   top bar     four digits: shape + 1, color, fill, opacity
+//   bottom bar  the same
+//   row         the same (their values: theme/look_gen.h)
+//   icons       six digits, one for each tab (LOOKGEN_TABS): 1..9 its other
+//               icons (theme/look_gen.h)
+//   darken      the picture: 0 no, 1 a little, 2 a lot
+//   picture     its name in the card's Backgrounds folder, to the end of
+//               the line
 
 #include <stdbool.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <string.h>
 
+#include "theme/look_gen.h"
+
 #define LOOK_PARTS_CONFIG "display/lookParts"
-#define LOOK_STYLES 7
-#define LOOK_TABS 6  // as LOOKGEN_TABS and LOOKGEN_ICONS (theme/look_gen.h)
-#define LOOK_ICON_SETS 4
+#define LOOK_STYLES 10
+#define LOOK_BACKGROUNDS 13 // the styles', then three more
+#define LOOK_TABS LOOKGEN_TABS
+#define LOOK_ICON_SETS (LOOKGEN_ICONS - 1)
+#define LOOK_PICTURES_MAX 50
+#define LOOK_PICTURE_NAME 81
+#define LOOK_LINE_MAX 160
 
 typedef enum { LOOK_LOOKS, // whole looks (look_looks.h), no value of its own
                LOOK_STYLE,
@@ -32,32 +42,55 @@ typedef enum { LOOK_LOOKS, // whole looks (look_looks.h), no value of its own
                LOOK_CARDS,
                LOOK_TOP,
                LOOK_BOTTOM,
-               LOOK_COLOUR,
                LOOK_ROW,
                LOOK_ICONS, // in icon[], one for each tab
                LOOK_LABELS,
-               LOOK_PARTS } LookPart;
+               LOOK_PARTS,
+               // behind X: the details of a part
+               LOOK_DARKEN = LOOK_PARTS,
+               LOOK_TOP_COLOUR,
+               LOOK_TOP_FILL,
+               LOOK_TOP_OPACITY,
+               LOOK_BOTTOM_COLOUR,
+               LOOK_BOTTOM_FILL,
+               LOOK_BOTTOM_OPACITY,
+               LOOK_ROW_COLOUR,
+               LOOK_ROW_FILL,
+               LOOK_ROW_OPACITY,
+               LOOK_VALUES } LookPart;
 
 // What the editor shows: background and cards are styles, never "as the
-// style"; bottom is 0 rectangular, 1 rounded, 2 pill
+// style"; the bars and the row are shapes of look_gen.h
 typedef struct {
-    int value[LOOK_PARTS];
-    int icon[LOOK_TABS]; // 0 the theme's own, 1..4
+    int value[LOOK_VALUES];
+    int icon[LOOK_TABS]; // 0 the theme's own, 1..9
 } LookEdit;
 
-static const char *const LOOK_PART_NAMES[LOOK_PARTS] = {"Looks", "Theme style", "Accent color", "Background", "Home cards", "Top bar", "Bottom bar", "Bars color", "Selected row", "Icons", "Icon labels"};
-static const char *const LOOK_STYLE_NAMES[LOOK_STYLES] = {"Classic", "Tinted", "Focus", "Minimal", "Dark", "Gradient", "Soft"};
+// The user's pictures, by name: the backgrounds after LOOK_BACKGROUNDS
+typedef struct {
+    char name[LOOK_PICTURES_MAX][LOOK_PICTURE_NAME];
+    int count;
+} LookPictures;
+static LookPictures look_pictures;
+
+static const char *const LOOK_PART_NAMES[LOOK_VALUES] = {
+    "Looks", "Theme style", "Accent color", "Background", "Home cards", "Top bar", "Bottom bar", "Selected row",
+    "Icons", "Icon labels", "Darken", "Color", "Fill", "Opacity", "Color", "Fill", "Opacity", "Color", "Fill", "Opacity"};
+static const char *const LOOK_STYLE_NAMES[LOOK_BACKGROUNDS] = {
+    "Classic", "Tinted", "Focus", "Minimal", "Dark", "Gradient", "Soft", "Outline", "Horizon", "Retro",
+    "Stripes", "Waves", "Stars"};
 
 // The icons: a set changes all of them, and each can be chosen by itself
-static const char *const LOOK_ICON_SET_NAMES[LOOK_ICON_SETS + 1] = {"Original", "Modern", "Arcade", "Retro", "Collector"};
+static const char *const LOOK_ICON_SET_NAMES[LOOK_ICON_SETS + 1] = {
+    "Original", "Modern", "Arcade", "Retro", "Collector", "Quest", "Neon", "Pixel", "Pocket", "Studio"};
 static const char *const LOOK_TAB_NAMES[LOOK_TABS] = {"Recents", "Favorites", "Games", "Expert", "Apps", "Settings"};
 static const char *const LOOK_ICON_NAMES[LOOK_TABS][LOOK_ICON_SETS + 1] = {
-    {"Original", "Clock", "Play", "Hourglass", "Stack"},
-    {"Original", "Heart", "Trophy", "Crown", "Bookmark"},
-    {"Original", "Gamepad", "Cabinet", "Joystick", "Cartridge"},
-    {"Original", "Chip", "Bolt", "Terminal", "Flask"},
-    {"Original", "Blocks", "Rocket", "Puzzle", "Toolbox"},
-    {"Original", "Sliders", "Gear", "Wrench", "Switches"}};
+    {"Original", "Clock", "Play", "Hourglass", "Stack", "History", "Rewind", "Floppy", "Watch", "Calendar"},
+    {"Original", "Heart", "Trophy", "Crown", "Bookmark", "Diamond", "Flame", "Sparkle", "Medal", "Thumb"},
+    {"Original", "Gamepad", "Cabinet", "Joystick", "Cartridge", "Dice", "Ghost", "Invader", "D-pad", "Classic pad"},
+    {"Original", "Chip", "Bolt", "Terminal", "Flask", "Key", "Atom", "Code", "Shield", "Target"},
+    {"Original", "Blocks", "Rocket", "Puzzle", "Toolbox", "Cube", "Window", "Folder", "Bag", "Wand"},
+    {"Original", "Sliders", "Gear", "Wrench", "Switches", "Nut", "Gauge", "Knob", "Faders", "Tools"}};
 
 // The set all the icons are of, or -1 (mixed)
 static inline int look_iconSet(const int icon[LOOK_TABS])
@@ -91,100 +124,218 @@ static inline void look_stepIcon(LookEdit *e, int tab, int dir)
 // The accents are counted by the caller (their names are in Tweaks' list)
 static inline int look_partCount(LookPart part, int accents)
 {
-    static const int counts[LOOK_PARTS] = {0, LOOK_STYLES, 0, LOOK_STYLES, LOOK_STYLES, 4, 3, 4, 2, 0, 2};
-    return part == LOOK_ACCENT ? accents : counts[part];
+    switch (part) {
+    case LOOK_STYLE:
+    case LOOK_CARDS:
+        return LOOK_STYLES;
+    case LOOK_ACCENT:
+        return accents;
+    case LOOK_BACKGROUND:
+        return LOOK_BACKGROUNDS + look_pictures.count;
+    case LOOK_TOP:
+    case LOOK_BOTTOM:
+        return LOOKGEN_BAR_SHAPES;
+    case LOOK_ROW:
+        return LOOKGEN_ROW_SHAPES;
+    case LOOK_LABELS:
+        return 2;
+    case LOOK_DARKEN:
+        return 3;
+    case LOOK_TOP_COLOUR:
+    case LOOK_BOTTOM_COLOUR:
+    case LOOK_ROW_COLOUR:
+        return LOOKGEN_COLOURS;
+    case LOOK_TOP_FILL:
+    case LOOK_BOTTOM_FILL:
+    case LOOK_ROW_FILL:
+        return LOOKGEN_FILLS;
+    case LOOK_TOP_OPACITY:
+    case LOOK_BOTTOM_OPACITY:
+    case LOOK_ROW_OPACITY:
+        return LOOKGEN_OPACITIES;
+    default:
+        return 0;
+    }
 }
 
+static inline bool look_isPicture(const LookEdit *e)
+{
+    return e->value[LOOK_BACKGROUND] >= LOOK_BACKGROUNDS;
+}
+
+// The details X opens on a part as it is: the first one, or -1. How many.
+static inline int look_details(const LookEdit *e, LookPart part, int *count)
+{
+    *count = 3;
+    if (part == LOOK_BACKGROUND && look_isPicture(e)) {
+        *count = 1;
+        return LOOK_DARKEN;
+    }
+    if (part == LOOK_TOP && e->value[LOOK_TOP] != LOOKGEN_NONE)
+        return LOOK_TOP_COLOUR;
+    if (part == LOOK_BOTTOM && e->value[LOOK_BOTTOM] != LOOKGEN_NONE)
+        return LOOK_BOTTOM_COLOUR;
+    if (part == LOOK_ROW)
+        return LOOK_ROW_COLOUR;
+    *count = 0;
+    return -1;
+}
+
+// A palette's color has no name here (""): Tweaks reads it
 static inline const char *look_valueName(LookPart part, int value)
 {
-    static const char *const top[] = {"None", "Line", "Full", "Rounded"};
-    static const char *const bottom[] = {"Rectangular", "Rounded", "Pill"};
-    static const char *const colour[] = {"Style", "Dark", "Light", "Accent"};
-    static const char *const row[] = {"Full", "Rounded"};
+    static const char *const bars[] = {"None", "Line", "Full", "Rounded", "Pill", "Fade", "Outline", "Glass"};
+    static const char *const rows[] = {"Full", "Rounded", "Pill", "Outline", "Side line", "Underline"};
+    static const char *const colours[] = {"Style", "Dark", "Light", "Accent", "Accent light", "Accent dark", "Grey", "Black"};
+    static const char *const fills[] = {"Solid", "Shaded", "Left to right", "Glow", "Fade out"};
+    static const char *const opacities[] = {"Auto", "100%", "75%", "50%", "25%"};
     static const char *const labels[] = {"Hidden", "Shown"};
+    static const char *const darken[] = {"Off", "Light", "Strong"};
     if (value < 0 || value >= look_partCount(part, 0))
         return "";
     switch (part) {
-    case LOOK_STYLE:
     case LOOK_BACKGROUND:
+        if (value >= LOOK_BACKGROUNDS)
+            return look_pictures.name[value - LOOK_BACKGROUNDS];
+        return LOOK_STYLE_NAMES[value];
+    case LOOK_STYLE:
     case LOOK_CARDS:
         return LOOK_STYLE_NAMES[value];
     case LOOK_TOP:
-        return top[value];
     case LOOK_BOTTOM:
-        return bottom[value];
-    case LOOK_COLOUR:
-        return colour[value];
+        return bars[value];
     case LOOK_ROW:
-        return row[value];
+        return rows[value];
     case LOOK_LABELS:
         return labels[value];
+    case LOOK_DARKEN:
+        return darken[value];
+    case LOOK_TOP_COLOUR:
+    case LOOK_BOTTOM_COLOUR:
+    case LOOK_ROW_COLOUR:
+        return value < LOOKGEN_PALETTE ? colours[value] : "";
+    case LOOK_TOP_FILL:
+    case LOOK_BOTTOM_FILL:
+    case LOOK_ROW_FILL:
+        return fills[value];
+    case LOOK_TOP_OPACITY:
+    case LOOK_BOTTOM_OPACITY:
+    case LOOK_ROW_OPACITY:
+        return opacities[value];
     default:
         return "";
     }
+}
+
+// The style whose pictures a background or a kind of cards takes: its own
+// up to Soft; those made on the console have the bars and the popups of
+// Soft (Outline) or Gradient
+static inline int look_baseStyle(int background)
+{
+    return background <= 6 ? background : background == 7 ? 6 : 5;
 }
 
 // The bottom bar a background's style comes with: Classic's is the whole
 // width, the others' are rounded
 static inline int look_ownBottom(int background)
 {
-    return background == 0 ? 0 : 1;
+    return background == 0 ? LOOKGEN_FULL : LOOKGEN_ROUNDED;
 }
 
-// The bottom bar as the style draws it: nothing to make
-static inline bool look_bottomIsOwn(const LookEdit *e)
+static inline LookgenBar look_bar(const LookEdit *e, LookPart part)
 {
-    return e->value[LOOK_BOTTOM] == look_ownBottom(e->value[LOOK_BACKGROUND]) && e->value[LOOK_COLOUR] == 0;
+    const int first = part == LOOK_TOP ? LOOK_TOP_COLOUR : part == LOOK_BOTTOM ? LOOK_BOTTOM_COLOUR : LOOK_ROW_COLOUR;
+    return (LookgenBar){e->value[part], e->value[first], e->value[first + 1], e->value[first + 2], 0};
+}
+
+// The bar or the row as the style draws it: nothing to make
+static inline bool look_isOwn(const LookEdit *e, LookPart part)
+{
+    const LookgenBar b = look_bar(e, part);
+    if (part == LOOK_TOP && b.shape == LOOKGEN_NONE)
+        return true;
+    const int own = part == LOOK_BOTTOM ? look_ownBottom(e->value[LOOK_BACKGROUND]) : 0;
+    return b.shape == own && b.colour == 0 && b.fill == 0 && b.opacity == 0;
 }
 
 static inline void look_setStyle(LookEdit *e, int style)
 {
     e->value[LOOK_STYLE] = e->value[LOOK_BACKGROUND] = e->value[LOOK_CARDS] = style;
-    e->value[LOOK_TOP] = e->value[LOOK_COLOUR] = e->value[LOOK_ROW] = 0;
+    e->value[LOOK_TOP] = e->value[LOOK_ROW] = 0;
     e->value[LOOK_BOTTOM] = look_ownBottom(style);
+    for (int i = LOOK_PARTS; i < LOOK_VALUES; i++)
+        e->value[i] = 0;
 }
 
-// The parts from lookParts' line: a number out of range, or a missing
-// one, is the style's own; the icons' digits missing or damaged, the
-// theme's. Accent and labels are left as they are.
+static inline void look_loadBar(LookEdit *e, LookPart part, const char *spec)
+{
+    const int first = part == LOOK_TOP ? LOOK_TOP_COLOUR : part == LOOK_BOTTOM ? LOOK_BOTTOM_COLOUR : LOOK_ROW_COLOUR;
+    LookgenBar b;
+    if (strcmp(spec, "0000") == 0 ||
+        !lookgen_parse(spec, (part == LOOK_ROW ? LOOKGEN_ROW_SHAPES : LOOKGEN_BAR_SHAPES) + 1, &b) || b.shape == 0)
+        return;
+    e->value[part] = b.shape - 1;
+    e->value[first] = b.colour, e->value[first + 1] = b.fill, e->value[first + 2] = b.opacity;
+}
+
+// The parts from lookParts' line: a part damaged or missing is the style's
+// own, and so is the background whose picture is no longer on the card.
+// Accent and labels are left as they are.
 static inline void look_load_parts(LookEdit *e, int style, const char *line)
 {
-    static const int max[6] = {LOOK_STYLES, LOOK_STYLES, 3, 3, 3, 1};
-    int n[6] = {0}, at = 0;
-    char icons[LOOK_TABS + 2] = "";
+    int bg = 0, cards = 0, darken = 0, at = 0;
+    char top[6] = "", bottom[6] = "", row[6] = "", icons[LOOK_TABS + 2] = "";
     if (style < 0 || style >= LOOK_STYLES)
         style = 0;
     look_setStyle(e, style);
     memset(e->icon, 0, sizeof(e->icon));
-    if (line == NULL || sscanf(line, "%d %d %d %d %d %d%n", &n[0], &n[1], &n[2], &n[3], &n[4], &n[5], &at) != 6)
+    if (line == NULL || sscanf(line, "%d %d %5s %5s %5s %7s %d%n", &bg, &cards, top, bottom, row, icons, &darken, &at) != 7 ||
+        strlen(top) != 4 || strlen(bottom) != 4 || strlen(row) != 4)
         return;
-    if (sscanf(line + at, " %7s", icons) == 1 && strlen(icons) == LOOK_TABS && strspn(icons, "01234") == LOOK_TABS)
+    if (strlen(icons) == LOOK_TABS && strspn(icons, "0123456789") == LOOK_TABS)
         for (int i = 0; i < LOOK_TABS; i++)
             e->icon[i] = icons[i] - '0';
-    for (int i = 0; i < 6; i++)
-        if (n[i] < 0 || n[i] > max[i])
-            n[i] = 0;
-    if (n[0] > 0)
-        e->value[LOOK_BACKGROUND] = n[0] - 1;
-    if (n[1] > 0)
-        e->value[LOOK_CARDS] = n[1] - 1;
-    e->value[LOOK_TOP] = n[2];
-    e->value[LOOK_BOTTOM] = n[3] > 0 ? n[3] - 1 : look_ownBottom(e->value[LOOK_BACKGROUND]);
-    e->value[LOOK_COLOUR] = n[4];
-    e->value[LOOK_ROW] = n[5];
+    if (bg == 99 && line[at] == ' ')
+        for (int i = 0; i < look_pictures.count; i++)
+            if (strcmp(look_pictures.name[i], line + at + 1) == 0) {
+                e->value[LOOK_BACKGROUND] = LOOK_BACKGROUNDS + i;
+                e->value[LOOK_DARKEN] = darken >= 0 && darken <= 2 ? darken : 0;
+            }
+    if (bg > 0 && bg <= LOOK_BACKGROUNDS)
+        e->value[LOOK_BACKGROUND] = bg - 1;
+    if (cards > 0 && cards <= LOOK_STYLES)
+        e->value[LOOK_CARDS] = cards - 1;
+    e->value[LOOK_BOTTOM] = look_ownBottom(e->value[LOOK_BACKGROUND]);
+    look_loadBar(e, LOOK_TOP, top);
+    look_loadBar(e, LOOK_BOTTOM, bottom);
+    look_loadBar(e, LOOK_ROW, row);
+}
+
+static inline void look_formatBar(const LookEdit *e, LookPart part, char out[5])
+{
+    const LookgenBar b = look_bar(e, part);
+    if (look_isOwn(e, part)) {
+        strcpy(out, "0000");
+        return;
+    }
+    out[0] = lookgen_digit(b.shape + 1), out[1] = lookgen_digit(b.colour);
+    out[2] = lookgen_digit(b.fill), out[3] = lookgen_digit(b.opacity), out[4] = '\0';
 }
 
 static inline void look_formatParts(const LookEdit *e, char *out, size_t size)
 {
     const int *v = e->value;
-    snprintf(out, size, "%d %d %d %d %d %d",
-             v[LOOK_BACKGROUND] == v[LOOK_STYLE] ? 0 : v[LOOK_BACKGROUND] + 1,
-             v[LOOK_CARDS] == v[LOOK_STYLE] ? 0 : v[LOOK_CARDS] + 1, v[LOOK_TOP],
-             look_bottomIsOwn(e) ? 0 : v[LOOK_BOTTOM] + 1, v[LOOK_COLOUR], v[LOOK_ROW]);
-    if (look_iconSet(e->icon) == 0)
-        return; // as before the icons: nothing to make again at an update
-    size_t len = strlen(out);
-    snprintf(out + len, size - len, " %d%d%d%d%d%d", e->icon[0], e->icon[1], e->icon[2], e->icon[3], e->icon[4], e->icon[5]);
+    const bool picture = look_isPicture(e);
+    char top[5], bottom[5], row[5];
+    look_formatBar(e, LOOK_TOP, top);
+    look_formatBar(e, LOOK_BOTTOM, bottom);
+    look_formatBar(e, LOOK_ROW, row);
+    snprintf(out, size, "%d %d %s %s %s %d%d%d%d%d%d %d%s%s",
+             picture ? 99 : v[LOOK_BACKGROUND] == v[LOOK_STYLE] ? 0 : v[LOOK_BACKGROUND] + 1,
+             v[LOOK_CARDS] == v[LOOK_STYLE] ? 0 : v[LOOK_CARDS] + 1, top, bottom, row,
+             e->icon[0], e->icon[1], e->icon[2], e->icon[3], e->icon[4], e->icon[5],
+             picture ? v[LOOK_DARKEN] : 0, picture ? " " : "",
+             picture ? look_pictures.name[v[LOOK_BACKGROUND] - LOOK_BACKGROUNDS] : "");
 }
 
 // The line of a whole style (Tweaks' Theme style): every part the style's
@@ -197,23 +348,87 @@ static inline void look_styleParts(const char *line, char *out, size_t size)
     look_formatParts(&e, out, size);
 }
 
+// A background chosen: the bottom bar follows it while it is the one it
+// comes with
+static inline void look_setBackground(LookEdit *e, int background)
+{
+    const bool own = look_isOwn(e, LOOK_BOTTOM), was = look_isPicture(e);
+    e->value[LOOK_BACKGROUND] = background;
+    if (own)
+        e->value[LOOK_BOTTOM] = look_ownBottom(background);
+    if (look_isPicture(e) != was) // a photo is often light, the text is white
+        e->value[LOOK_DARKEN] = was ? 0 : 1;
+}
+
 // LEFT and RIGHT: round the values. A style puts every part back to its
-// own; the bottom bar follows the background while it is the one it
-// comes with.
+// own.
 static inline void look_step(LookEdit *e, LookPart part, int dir, int accents)
 {
     int count = look_partCount(part, accents);
     if (count <= 0)
         return;
     int to = (e->value[part] + (dir > 0 ? 1 : count - 1)) % count;
-    if (part == LOOK_STYLE) {
+    // a row's own color is the accent: not twice
+    if (part == LOOK_ROW_COLOUR && to == LOOKGEN_ACCENT)
+        to += dir > 0 ? 1 : -1;
+    if (part == LOOK_STYLE)
         look_setStyle(e, to);
+    else if (part == LOOK_BACKGROUND)
+        look_setBackground(e, to);
+    else
+        e->value[part] = to;
+}
+
+// R: a surprise, for the part shown or (Looks) for all of them. Any value
+// for one part; together, only what goes well: a whole look is drawn with
+// quiet colors, and both bars and the cards suit the background.
+static inline uint32_t look_random(uint32_t *seed, uint32_t n)
+{
+    *seed ^= *seed << 13;
+    *seed ^= *seed >> 17;
+    *seed ^= *seed << 5;
+    return n > 0 ? *seed % n : 0;
+}
+
+static inline void look_surprise(LookEdit *e, LookPart part, int accents, uint32_t *seed)
+{
+    if (*seed == 0)
+        *seed = 462;
+    if (part == LOOK_ICONS) { // one by one, not a set
+        for (int i = 0; i < LOOK_TABS; i++)
+            e->icon[i] = (int)look_random(seed, LOOK_ICON_SETS + 1);
         return;
     }
-    bool own = look_bottomIsOwn(e);
-    e->value[part] = to;
-    if (part == LOOK_BACKGROUND && own)
-        e->value[LOOK_BOTTOM] = look_ownBottom(to);
+    if (part != LOOK_LOOKS) {
+        // the row's colors are one less (look_step): never back to the same
+        const int count = look_partCount(part, accents) - (part == LOOK_ROW_COLOUR ? 1 : 0);
+        for (int n = count > 1 ? 1 + (int)look_random(seed, (uint32_t)count - 1) : 0; n > 0; n--)
+            look_step(e, part, 1, accents);
+        return;
+    }
+    static const int cards[] = {3, 5, 6, 7, 8, 9}; // see-through: on any background
+    static const int tops[] = {LOOKGEN_NONE, LOOKGEN_NONE, LOOKGEN_LINE, LOOKGEN_ROUNDED, LOOKGEN_FADE, LOOKGEN_GLASS, LOOKGEN_OUTLINE};
+    static const int bottoms[] = {LOOKGEN_ROUNDED, LOOKGEN_PILL, LOOKGEN_FADE, LOOKGEN_GLASS, LOOKGEN_OUTLINE, LOOKGEN_LINE};
+    static const int colours[] = {LOOKGEN_STYLE, LOOKGEN_STYLE, LOOKGEN_DARK, LOOKGEN_ACCENT_DARK, LOOKGEN_ACCENT};
+#define LOOK_ONE_OF(list) list[look_random(seed, sizeof(list) / sizeof(list[0]))]
+    const int background = (int)look_random(seed, LOOK_BACKGROUNDS);
+    look_setStyle(e, background < LOOK_STYLES ? background : 5);
+    look_setBackground(e, background);
+    if (look_random(seed, 3) > 0 || background >= LOOK_STYLES)
+        e->value[LOOK_CARDS] = LOOK_ONE_OF(cards);
+    e->value[LOOK_ACCENT] = (int)look_random(seed, accents > 1 ? (uint32_t)accents - 1 : 1); // not Custom, the last
+    e->value[LOOK_TOP] = LOOK_ONE_OF(tops);
+    e->value[LOOK_BOTTOM] = LOOK_ONE_OF(bottoms);
+    e->value[LOOK_TOP_COLOUR] = e->value[LOOK_BOTTOM_COLOUR] = LOOK_ONE_OF(colours);
+    e->value[LOOK_TOP_FILL] = e->value[LOOK_BOTTOM_FILL] = look_random(seed, 3) == 0 ? 1 + (int)look_random(seed, LOOKGEN_FILLS - 1) : 0;
+    e->value[LOOK_ROW] = (int)look_random(seed, LOOKGEN_ROW_SHAPES);
+    e->value[LOOK_ROW_FILL] = look_random(seed, 3) == 0 ? 1 + (int)look_random(seed, LOOKGEN_FILLS - 1) : 0;
+    if (e->value[LOOK_TOP] == LOOKGEN_NONE) // nothing left behind it
+        e->value[LOOK_TOP_COLOUR] = e->value[LOOK_TOP_FILL] = 0;
+    const int set = (int)look_random(seed, LOOK_ICON_SETS + 1);
+    for (int i = 0; i < LOOK_TABS; i++)
+        e->icon[i] = set;
+#undef LOOK_ONE_OF
 }
 
 #endif // TWEAKS_LOOK_PARTS_H__

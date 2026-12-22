@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""The home screen's other icons (Tweaks > Look > Look editor > Icons): four
+"""The home screen's other icons (Tweaks > Look > Look editor > Icons): nine
 sets for the six tabs, drawn for RedOnion as lines of one width, like the
 theme's own.
 
-Writes res/accent/home-icons.png, grey, 4 x 6 cells of 128: a column for each
-set, a row for each tab (LOOKGEN_TABS in theme/look_gen.h), white where the
+Writes res/accent/home-icons.png, grey, 10 x 6 cells of 128: a column for each
+set (the first the theme's own icons, for the cards drawn on the console), a row for each tab (LOOKGEN_TABS in theme/look_gen.h), white where the
 line is. The console draws them on the home cards in the look's colour
 (theme/look_gen.h). One picture: 24 files would each take a cluster.
 
@@ -51,6 +51,20 @@ def dot(x, y, r):  # filled
     return (x, y, r)
 
 
+def pol(cx, cy, r, degrees):  # clockwise from the top
+    return (cx + r * math.sin(math.radians(degrees)), cy - r * math.cos(math.radians(degrees)))
+
+
+def seg(*points):
+    return "M" + "L".join("%.2f %.2f" % p for p in points)
+
+
+def ell(cx, cy, rx, ry, degrees):
+    c, s = math.cos(math.radians(degrees)), math.sin(math.radians(degrees))
+    turn = [2 * math.pi * i / 72 for i in range(72)]
+    return poly([(cx + rx * math.cos(a) * c - ry * math.sin(a) * s, cy + rx * math.cos(a) * s + ry * math.sin(a) * c) for a in turn])
+
+
 CLOCK = [circle(60, 60, 50), "M60 28V60L82 74"]
 RESUME = [circle(60, 60, 50), "M48 38L84 60L48 82Z"]
 HOURGLASS = ["M28 10H92M28 110H92M36 10V28C36 46 54 50 54 60C54 70 36 74 36 92V110M84 10V28C84 46 66 50 66 60C66 70 84 74 84 92V110", "M48 98H72"]
@@ -86,14 +100,59 @@ GEAR = [gear(60, 60, 53, 40, 8), circle(60, 60, 17)]
 WRENCH = ["M106 32A28 28 0 0 1 70 66L36 104C28 112 10 96 18 86L54 50A28 28 0 0 1 88 14L74 30L78 44L92 46Z"]
 SWITCHES = [rect(10, 16, 100, 38, 19), dot(91, 35, 10), rect(10, 68, 100, 38, 19), dot(29, 87, 10)]
 
-# The sets, in LOOKGEN_ICONS' order (Modern, Arcade, Retro, Collector)
+HISTORY = ["M16 44A46 46 0 1 1 14 66", "M12 20V46H38", "M60 34V62L80 74"]
+REWIND = ["M58 26V94L12 60Z", "M106 26V94L60 60Z"]
+FLOPPY = ["M14 14H88L106 32V106H14Z", "M36 14V42H78V14", "M32 106V66H88V106", "M66 22V34"]
+WATCH = [circle(60, 60, 31), "M44 33L48 8H72L76 33M44 87L48 112H72L76 87", "M60 44V61L71 69"]
+CALENDAR = [rect(12, 20, 96, 88, 10), "M12 48H108M38 8V30M82 8V30", dot(38, 68, 5.5), dot(60, 68, 5.5),
+    dot(82, 68, 5.5), dot(38, 89, 5.5), dot(60, 89, 5.5)]
+
+DIAMOND = ["M32 16H88L110 46L60 106L10 46Z", "M10 46H110M32 16L42 46L60 106L78 46L88 16M42 46L60 16L78 46"]
+FLAME = ["M62 8C68 34 98 46 98 76C98 97 81 112 60 112C39 112 22 97 22 76C22 58 34 50 38 36C46 42 50 48 50 56C60 46 64 28 62 8Z",
+    "M60 112C47 112 42 102 42 93C42 81 54 77 60 64C66 77 78 81 78 93C78 102 73 112 60 112Z"]
+SPARK = ["M50 12C54 42 62 52 94 58C62 64 54 74 50 104C46 74 38 64 6 58C38 52 46 42 50 12Z",
+    "M94 10V34M82 22H106M98 84V104M88 94H108"]
+MEDAL = [circle(60, 76, 32), "M40 50L22 10H48L60 38L72 10H98L80 50", star(60, 77, 16, 7)]
+THUMB = ["M40 54L58 10C70 10 76 18 74 28L70 46H96C104 46 109 53 107 61L98 98C96 105 91 108 85 108H40Z", rect(12, 54, 28, 54, 4)]
+
+DICE = [rect(12, 12, 96, 96, 16), dot(37, 37, 8), dot(83, 37, 8), dot(60, 60, 8), dot(37, 83, 8), dot(83, 83, 8)]
+GHOST = ["M18 108V56C18 30 36 12 60 12C84 12 102 30 102 56V108L88 94L74 108L60 94L46 108L32 94Z",
+    circle(44, 54, 8), circle(76, 54, 8)]
+INVADER = ["M34 14H46V26H74V14H86V26H98V38H110V74H98V86H86V98H70V86H50V98H34V86H22V74H10V38H22V26H34Z",
+    dot(42, 53, 7), dot(78, 53, 7)]
+DPAD = ["M42 10H78V42H110V78H78V110H42V78H10V42H42Z", "M60 20L52 30H68ZM60 100L52 90H68ZM20 60L30 52V68ZM100 60L90 52V68Z"]
+PADNES = [rect(6, 30, 108, 60, 8), "M32 48V72M20 60H44", "M54 72H68", circle(80, 64, 7), circle(99, 56, 7)]
+
+KEY = [circle(36, 60, 26), circle(34, 60, 7), "M62 60H110V80M92 60V76"]
+ATOM = [ell(60, 60, 52, 19, 0), ell(60, 60, 52, 19, 60), ell(60, 60, 52, 19, 120), dot(60, 60, 8)]
+CODE = ["M36 28L8 60L36 92M84 28L112 60L84 92M70 16L50 104"]
+SHIELD = ["M60 8L104 24V56C104 84 86 102 60 112C34 102 16 84 16 56V24Z", "M40 58L55 74L82 44"]
+TARGET = [circle(60, 60, 42), circle(60, 60, 20), "M60 6V30M60 90V114M6 60H30M90 60H114", dot(60, 60, 5)]
+
+CUBE = ["M60 8L106 32V88L60 112L14 88V32Z", "M14 32L60 56L106 32M60 56V112", "M37 20L83 44"]
+WINDOW = [rect(8, 16, 104, 88, 10), "M8 42H112", dot(24, 29, 4.5), dot(39, 29, 4.5), "M28 60H62M28 78H50",
+    rect(76, 58, 22, 30, 3)]
+FOLDER = ["M8 98V26C8 20 12 16 18 16H44L56 30H102C108 30 112 34 112 40V98C112 102 109 104 106 104H14C11 104 8 102 8 98Z",
+    "M8 50H112"]
+BAG = ["M18 38H102L110 110H10Z", "M38 54V30C38 16 47 8 60 8C73 8 82 16 82 30V54"]
+WAND = ["M14 106L72 48L84 60L26 116Z", "M62 58L74 70", "M88 8V32M76 20H100M108 44V60M100 52H116M48 14V28M41 21H55"]
+
+NUT = [poly([pol(60, 60, 53, 30+60*i) for i in range(6)]), circle(60, 60, 22)]
+GAUGE = ["M18 98A54 54 0 1 1 102 98Z", "M60 72L82 42", dot(60, 72, 7), "M24 66H34M86 66H96M60 26V34"]
+KNOB = [circle(60, 64, 32), "M60 64L44 42", *[seg(pol(60, 64, 43, a), pol(60, 64, 52, a)) for a in (-135, -90, -45, 0, 45, 90, 135)]]
+FADERS = ["M28 12V48M28 76V108M60 12V22M60 50V108M92 12V62M92 90V108", rect(15, 48, 26, 28, 6),
+    rect(47, 22, 26, 28, 6), rect(79, 62, 26, 28, 6)]
+DRIVERS = ["M12 24L24 12L40 26V36L88 84", "M80 92L92 80L110 98C113 103 103 113 98 110Z", "M108 24L88 44L78 42L76 32L96 12C82 6 66 14 66 30L68 40L16 92C10 100 20 110 28 104L48 84"]
+
+# The sets, in the sheet's order after the theme's own (Modern, Arcade,
+# Retro, Collector, Quest, Neon, Pixel, Pocket, Studio)
 TABS = [
-    (CLOCK, RESUME, HOURGLASS, STACK),        # Recents
-    (HEART, TROPHY, CROWN, BOOKMARK),         # Favorites
-    (GAMEPAD, CABINET, STICK, CARTRIDGE),     # Games
-    (CHIP, BOLT, TERMINAL, FLASK),            # Expert
-    (BLOCKS, ROCKET, PUZZLE, TOOLBOX),        # Apps
-    (SLIDERS, GEAR, WRENCH, SWITCHES),        # Settings
+    (CLOCK, RESUME, HOURGLASS, STACK, HISTORY, REWIND, FLOPPY, WATCH, CALENDAR),    # Recents
+    (HEART, TROPHY, CROWN, BOOKMARK, DIAMOND, FLAME, SPARK, MEDAL, THUMB),          # Favorites
+    (GAMEPAD, CABINET, STICK, CARTRIDGE, DICE, GHOST, INVADER, DPAD, PADNES),       # Games
+    (CHIP, BOLT, TERMINAL, FLASK, KEY, ATOM, CODE, SHIELD, TARGET),                 # Expert
+    (BLOCKS, ROCKET, PUZZLE, TOOLBOX, CUBE, WINDOW, FOLDER, BAG, WAND),             # Apps
+    (SLIDERS, GEAR, WRENCH, SWITCHES, NUT, GAUGE, KNOB, FADERS, DRIVERS),           # Settings
 ]
 
 
@@ -182,10 +241,15 @@ def draw(icon):
 
 
 def main():
-    sheet = Image.new("L", (CELL * 4, CELL * len(TABS)), 0)
+    import gen_accent  # which imports this file
+    sheet = Image.new("L", (CELL * (len(TABS[0]) + 1), CELL * len(TABS)), 0)
     for row, sets in enumerate(TABS):
+        # the theme's own icon, where lookgen_glyph() draws a cell on a card
+        card = "skin/ic-%s-n.png" % ("recent", "favorite", "game", "retroarch", "app", "setting")[row]
+        own = gen_accent.minimal(gen_accent.neutral(card), card).split()[3]
+        sheet.paste(own.crop((14, 51, 14 + CELL, 51 + CELL)), (0, CELL * row))
         for column, icon in enumerate(sets):
-            sheet.paste(draw(icon), (CELL * column, CELL * row))
+            sheet.paste(draw(icon), (CELL * (column + 1), CELL * row))
     sheet.save(OUT, optimize=True)
 
 

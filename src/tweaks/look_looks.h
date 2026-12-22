@@ -1,7 +1,7 @@
 #ifndef TWEAKS_LOOK_LOOKS_H__
 #define TWEAKS_LOOK_LOOKS_H__
 
-// The Look editor's first entry, Looks: whole looks to start from, six
+// The Look editor's first entry, Looks: whole looks to start from, ten
 // ready ones and the user's three (config/display/myLook1..3). SDL-free,
 // for its test. Icon labels are not part of a look.
 
@@ -15,34 +15,46 @@ typedef struct {
     uint32_t rgb; // the Custom accent's, when it is the accent
 } Look;
 
-#define LOOK_READY 6
+#define LOOK_READY 10
 #define LOOK_MINE 3
 #define LOOK_LIST_MAX (LOOK_READY + LOOK_MINE + 1)
 
-static const char *const LOOK_READY_NAMES[LOOK_READY] = {"RedOnion", "Midnight", "Neon", "Sunset", "Forest", "Mono"};
+static const char *const LOOK_READY_NAMES[LOOK_READY] = {
+    "RedOnion", "Midnight", "Neon", "Sunset", "Forest", "Mono", "Synthwave", "Ocean", "Galaxy", "Aurora"};
 
-// style, accent (its place in Tweaks' list), background, cards, top bar,
-// bottom bar, bars color, row
-static const int LOOK_READY_VALUES[LOOK_READY][8] = {
-    {0, 0, 0, 0, 0, 0, 0, 0},   // Classic, Red: as RedOnion comes
-    {5, 10, 5, 5, 1, 2, 1, 1},  // Gradient, Navy
-    {4, 12, 4, 4, 1, 2, 3, 1},  // Dark, Fuchsia
-    {5, 2, 5, 5, 0, 2, 1, 1},   // Gradient, Orange
-    {1, 6, 1, 1, 3, 1, 3, 1},   // Tinted, Green
-    {3, 14, 3, 5, 0, 1, 2, 1}}; // Minimal with Gradient's white cards, Graphite
+// style, accent (its place in Tweaks' list), icon set, and lookParts' first
+// five fields
+static const struct {
+    int style, accent, icons;
+    const char *parts;
+} LOOK_READY_VALUES[LOOK_READY] = {
+    {0, 0, 0, "0 0 0000 0000 0000"},   // Classic, Red: as RedOnion comes
+    {5, 10, 0, "0 0 2100 5100 2000"},  // Gradient, Navy
+    {4, 12, 0, "0 0 2400 5500 2000"},  // Dark, Fuchsia
+    {8, 2, 0, "0 0 0000 5100 2040"},   // Horizon, Orange
+    {1, 6, 0, "0 0 4500 4500 2000"},   // Tinted, Green
+    {3, 14, 0, "0 6 0000 4200 2000"},  // Minimal with Gradient's white cards, Graphite
+    {9, 12, 7, "0 0 6000 7000 4000"},  // Retro, Fuchsia
+    {6, 8, 1, "12 0 0000 8000 3000"},  // Waves with Soft's glass, Cyan
+    {5, 11, 5, "13 9 0000 7000 5000"}, // Stars with Horizon's cards, Purple
+    {6, 7, 6, "0 0 8300 8300 2010"}};  // Soft, Teal
 
 static inline void look_ready(int i, Look *out)
 {
     memset(out, 0, sizeof(*out));
-    memcpy(&out->edit.value[LOOK_STYLE], LOOK_READY_VALUES[i], sizeof(LOOK_READY_VALUES[i]));
+    char line[LOOK_LINE_MAX];
+    const int set = LOOK_READY_VALUES[i].icons;
+    snprintf(line, sizeof(line), "%s %d%d%d%d%d%d 0", LOOK_READY_VALUES[i].parts, set, set, set, set, set, set);
+    look_load_parts(&out->edit, LOOK_READY_VALUES[i].style, line);
+    out->edit.value[LOOK_ACCENT] = LOOK_READY_VALUES[i].accent;
 }
 
 // The same look on the screen: the style it started from does not count,
 // nor the labels
 static inline bool look_same(const Look *a, const Look *b, int custom)
 {
-    for (int p = LOOK_ACCENT; p <= LOOK_ROW; p++)
-        if (a->edit.value[p] != b->edit.value[p])
+    for (int p = LOOK_ACCENT; p < LOOK_VALUES; p++)
+        if (p != LOOK_LABELS && a->edit.value[p] != b->edit.value[p])
             return false;
     if (memcmp(a->edit.icon, b->edit.icon, sizeof(a->edit.icon)) != 0)
         return false;
@@ -52,7 +64,7 @@ static inline bool look_same(const Look *a, const Look *b, int custom)
 // A look of the user's: "style accent RRGGBB" and lookParts' line
 static inline void look_formatMine(const Look *l, char *out, size_t size)
 {
-    char parts[64];
+    char parts[LOOK_LINE_MAX];
     look_formatParts(&l->edit, parts, sizeof(parts));
     snprintf(out, size, "%d %d %06X %s", l->edit.value[LOOK_STYLE], l->edit.value[LOOK_ACCENT],
              (unsigned int)(l->rgb & 0xFFFFFF), parts);

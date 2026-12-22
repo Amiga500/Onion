@@ -29,18 +29,21 @@
 #
 # The style (Tweaks > Look and feel > Theme style, config/display/
 # themeStyle: 0 Classic, 1 Tinted, 2 Focus, 3 Minimal, 4 Dark, 5 Gradient,
-# 6 Soft): Classic is the theme's own
-# pictures; the others' (background, bars, main menu cards, made for every
+# 6 Soft, and 7 Outline, 8 Horizon, 9 Retro, made on the console: below):
+# Classic is the theme's own pictures; the others' (background, bars, main menu cards, made for every
 # colour, red too: res/accent/<colour>/<style>/, listed in
 # res/accent/files-<style>.txt) are copied over the colour's, the same way
 # and listed the same. Only with Silky RedOnion, as the colour.
 #
 # The Look editor (Tweaks > Look, 4.6.2) takes the style apart:
-# config/display/lookParts, six numbers, 0 being the style's own (their
-# meaning is in tweaks/look_parts.h). The background and the cards may come
-# from two styles; the bars and the selected row are then made by accentgen
-# --look in place of the copies, and listed as them. A seventh field, six
-# digits, has the home screen's icons (accentgen --icons), 0 the theme's own.
+# config/display/lookParts, one line, 0 being the style's own (its fields
+# are in tweaks/look_parts.h). The background and the cards may come from
+# two styles; the bars and the selected row are then made by accentgen
+# --look in place of the copies, and listed as them; the home screen's
+# icons by --icons. The backgrounds and cards from style 7 on are in no
+# folder: accentgen --scene and --cards make them, on the pictures of Soft
+# or Gradient. Background 99 is the user's own picture, from the card's
+# Backgrounds folder (accentgen --picture): not there, the style's.
 #
 # Custom (Tweaks > Look and feel > Custom color..., 4.6.2): accentColor
 # 99, a number past palette.txt's lines (left for new colours), the colour
@@ -76,6 +79,7 @@ ACCENT_RGB=${ACCENT_RGB:-$sysdir/config/display/accentRGB}
 ACCENT_THEME_FLAG=${ACCENT_THEME_FLAG:-$sysdir/config/display/accentTheme}
 STYLE_CONFIG=${STYLE_CONFIG:-$sysdir/config/display/themeStyle}
 LOOK_PARTS=${LOOK_PARTS:-$sysdir/config/display/lookParts}
+PICTURES=${PICTURES:-$SDROOT/Backgrounds}
 SYSTEM_JSON=${SYSTEM_JSON:-/appconfigs/system.json}
 PNGRESIZE=${PNGRESIZE:-$sysdir/bin/pngresize}
 PNGSCALE=${PNGSCALE:-$sysdir/bin/pngScale}
@@ -253,7 +257,8 @@ fi
 
 # The style: Classic with another theme, for an unknown number, or when its
 # pictures are missing.
-style_name() {
+style_name() { # number, 0..12: _style the pictures to copy, _made what to make on them
+    _made=
     case "$1" in
         1) _style=tinted ;;
         2) _style=focus ;;
@@ -261,37 +266,51 @@ style_name() {
         4) _style=dark ;;
         5) _style=gradient ;;
         6) _style=soft ;;
+        7) _style=soft _made=0 ;;
+        8 | 9 | 10 | 11 | 12) _style=gradient _made=$(($1 - 7)) ;;
         *) _style=classic ;;
     esac
     if [ "$theme_name" != "$ACCENT_THEME" ] || [ ! -d "$cdir/$_style" ] ||
         [ ! -f "$ACCENT_RES/files-$_style.txt" ]; then
         _style=classic
+        _made=
     fi
 }
 style_index=0
 [ -f "$STYLE_CONFIG" ] && read -r style_index < "$STYLE_CONFIG"
+case "$style_index" in [0-9]) ;; *) style_index=0 ;; esac
 style_name "$style_index"
 style=$_style
 
 # The Look editor's parts (none: "")
 parts=
-if [ "$theme_name" = "$ACCENT_THEME" ] && [ -f "$LOOK_PARTS" ]; then
-    read -r p_bg p_cards p_top p_bottom p_colour p_row p_icons _rest < "$LOOK_PARTS"
-    case "$p_bg$p_cards$p_top$p_bottom$p_colour$p_row" in
-        *[!0-7]* | 000000) ;;
-        ??????) parts="$p_bg $p_cards $p_top $p_bottom $p_colour $p_row" ;;
+if [ "$theme_name" = "$ACCENT_THEME" ]; then
+    p_bg=0 p_cards=0 p_top=0000 p_bottom=0000 p_row=0000 p_icons=000000 p_dark=0 p_picture=
+    [ -f "$LOOK_PARTS" ] && read -r p_bg p_cards p_top p_bottom p_row p_icons p_dark p_picture < "$LOOK_PARTS"
+    # damaged: the style alone
+    case "$p_bg $p_cards $p_top $p_bottom $p_row $p_icons $p_dark" in
+        *[!0-9a-n\ ]*) p_top= ;;
+        [0-9]\ * | 1[0-3]\ * | 99\ *) ;;
+        *) p_top= ;;
     esac
-    # the home screen's icons, one digit a tab; the numbers damaged: none
+    case "$p_cards $p_top $p_bottom $p_row $p_dark" in
+        [0-9]\ [0-8]???\ [0-8]???\ [0-6]???\ [0-2] | 10\ [0-8]???\ [0-8]???\ [0-6]???\ [0-2]) ;;
+        *) p_bg=0 p_cards=0 p_top=0000 p_bottom=0000 p_row=0000 p_icons=000000 p_dark=0 p_picture= ;;
+    esac
     case "$p_icons" in
-        000000 | *[!0-4]*) p_icons= ;;
+        *[!0-9]*) p_icons=000000 ;;
         ??????) ;;
-        *) p_icons= ;;
+        *) p_icons=000000 ;;
     esac
-    case "$p_bg$p_cards$p_top$p_bottom$p_colour$p_row" in
-        *[!0-7]*) p_icons= ;;
-        ??????) [ -z "$p_icons" ] || parts="$p_bg $p_cards $p_top $p_bottom $p_colour $p_row $p_icons" ;;
-        *) p_icons= ;;
+    case "$p_bg $p_picture" in
+        99\ */* | 99\ ) p_bg=0 p_picture= ;;
+        99\ *) [ -f "$PICTURES/$p_picture" ] || p_bg=0 p_picture= ;;
+        *) p_picture= ;;
     esac
+    parts="$p_bg $p_cards $p_top $p_bottom $p_row $p_icons $p_dark${p_picture:+ $p_picture}" # no space at the end: read back without it
+    # nothing changed in a style that is copied: as before the editor
+    [ "$parts" != "0 0 0000 0000 0000 000000 0" ] || [ -n "$_made" ] || parts=
+    [ -z "$parts" ] || parts="$style_index $parts"
 fi
 
 # The colours applied before this run: a RetroArch title in their light
@@ -671,56 +690,97 @@ copy_part() { # style cards|rest
         for f in "$@"; do copy_whole "$f" "$OVERRIDES/skin/${f##*/}"; done
 }
 
+# The accent a digit of the parts asks for, from palette.txt: 8 its first
+# line, then 9, a, b...
+palette_hex() { # digit
+    _hex=-
+    _i=89abcdefghijklmn
+    case "$_i" in *"$1"*) ;; *) return 0 ;; esac
+    _i=${_i%%"$1"*}
+    _i=${#_i}
+    while read -r _name _a _l _d; do
+        case "$_name" in '' | \#*) continue ;; esac
+        [ "$_i" -gt 0 ] || {
+            _hex=$_a
+            break
+        }
+        _i=$((_i - 1))
+    done < "$ACCENT_RES/palette.txt"
+}
+
 # A bar or a row in place of the picture in use (our copy, or the theme's
 # own), in its size. Failing: that picture stays.
-make_look() { # shape colour skin/file [skin/file whose colour and size it takes]
+make_look() { # place digits skin/file [skin/file whose colour and size it takes]
     is_ours "$3" || return 0
     _src=$OVERRIDES/${4:-$3}
     [ -f "$_src" ] || _src=$theme_path/${4:-$3}
     [ -f "$_src" ] || return 0
+    _shape=$((${2%???} - 1))
+    _spec=${2#?}
+    palette_hex "${_spec%??}"
     echo "$3" >> "$LIST"
-    "$ACCENTGEN" --look "$1" "$2" "${rgb%% *}" "$_src" "$OVERRIDES/$3" > /dev/null 2>&1
+    "$ACCENTGEN" --look "$1" "$_shape$_spec" "${rgb%% *}" "$_hex" "$_src" "$OVERRIDES/$3" > /dev/null 2>&1
+}
+
+# The background made here or the user's picture, over the style's copy.
+# Failing: that one stays.
+make_background() { # accentgen's arguments
+    is_ours skin/background.png || return 0
+    echo skin/background.png >> "$LIST"
+    "$ACCENTGEN" "$@" "$OVERRIDES/skin/background.png" > /dev/null 2>&1
 }
 
 # The home cards with another icon, made from Games' of the same style and
-# colour. A tab whose card is the user's own keeps it. Failing: the cards
-# stay as copied.
-make_icons() { # style digits
+# colour, or all of them drawn when the style's are made here. A tab whose
+# card is the user's own keeps it. Failing: the cards stay as copied.
+make_icons() { # style digits what_to_make
     _dir=$cdir/$1/skin
     [ "$1" != classic ] || _dir=$cdir/skin
     [ -f "$_dir/ic-game-n.png" ] || _dir=$theme_path/skin
     _todo=$2
     _digits=
+    _none=0
+    [ -z "$3" ] || _none=x
     for _tab in recent favorite game retroarch app setting; do
         _n=${_todo%"${_todo#?}"}
         _todo=${_todo#?}
-        is_ours "skin/ic-$_tab-n.png" && is_ours "skin/ic-$_tab-f.png" || _n=0
+        is_ours "skin/ic-$_tab-n.png" && is_ours "skin/ic-$_tab-f.png" || _n=$_none
         _digits=$_digits$_n
-        [ "$_n" = 0 ] || printf 'skin/ic-%s-n.png\nskin/ic-%s-f.png\n' "$_tab" "$_tab" >> "$LIST"
+        [ "$_n" = "$_none" ] || printf 'skin/ic-%s-n.png\nskin/ic-%s-f.png\n' "$_tab" "$_tab" >> "$LIST"
     done
-    [ "$_digits" = 000000 ] ||
+    if [ -n "$3" ]; then
+        "$ACCENTGEN" --cards "$3" "$_digits" "$ACCENT_RES/home-icons.png" "${rgb%% *}" "$OVERRIDES/skin" > /dev/null 2>&1
+    elif [ "$_digits" != 000000 ]; then
         "$ACCENTGEN" --icons "$_digits" "$ACCENT_RES/home-icons.png" "$_dir/ic-game-n.png" "$_dir/ic-game-f.png" "$OVERRIDES/skin" > /dev/null 2>&1
+    fi
 }
 
 apply_parts() {
     read_listed
-    _bg=$style
-    _cards=$style
-    [ "$p_bg" -eq 0 ] || { style_name $((p_bg - 1)) && _bg=$_style; }
-    [ "$p_cards" -eq 0 ] || { style_name $((p_cards - 1)) && _cards=$_style; }
-    copy_part "$_bg" rest
-    copy_part "$_cards" cards
+    _bg=$style_index
+    _cards=$style_index
+    [ "$p_bg" -eq 0 ] || _bg=$((p_bg - 1))
+    [ "$p_cards" -eq 0 ] || _cards=$((p_cards - 1))
+    # under a picture of the user's, Gradient's bars and popups
+    [ -z "$p_picture" ] || _bg=5
+    style_name "$_bg"
+    copy_part "$_style" rest
     read_listed
-    [ -z "$p_icons" ] || make_icons "$_cards" "$p_icons"
-    case "$p_colour" in 1) _c=dark ;; 2) _c=light ;; 3) _c=accent ;; *) _c=style ;; esac
+    if [ -n "$p_picture" ]; then
+        make_background --picture "$p_dark" "$PICTURES/$p_picture"
+    elif [ -n "$_made" ]; then
+        make_background --scene "$_made" "${rgb%% *}"
+    fi
+    style_name "$_cards"
+    copy_part "$_style" cards
+    read_listed
+    make_icons "$_style" "$p_icons" "$_made"
     # the top bar first: both take the colour of the style's bottom bar
-    case "$p_top" in 1) _s=line ;; 2) _s=full ;; 3) _s=rounded ;; *) _s= ;; esac
-    [ -z "$_s" ] || make_look "$_s" "$_c" skin/bg-title.png skin/tips-bar-bg.png
-    case "$p_bottom" in 1) _s=full ;; 2) _s=rounded ;; 3) _s=pill ;; *) _s= ;; esac
-    [ -z "$_s" ] || make_look "$_s" "$_c" skin/tips-bar-bg.png
-    if [ "$p_row" -eq 1 ]; then
+    [ "$p_top" = 0000 ] || make_look top "$p_top" skin/bg-title.png skin/tips-bar-bg.png
+    [ "$p_bottom" = 0000 ] || make_look bottom "$p_bottom" skin/tips-bar-bg.png
+    if [ "$p_row" != 0000 ]; then
         for f in "$theme_path"/skin/bg-list-l.png "$theme_path"/skin/bg-list-s.png "$theme_path"/skin/bg-list-s_*.png; do
-            [ -f "$f" ] && make_look row style "skin/${f##*/}"
+            [ -f "$f" ] && make_look row "$p_row" "skin/${f##*/}"
         done
     fi
 }

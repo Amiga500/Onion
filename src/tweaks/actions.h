@@ -613,18 +613,18 @@ void action_setAccentColor(void *pt)
 }
 
 // Tweaks > Look > Theme style (Silky RedOnion): 0 Classic (the
-// theme's own pictures), 1 Tinted, 2 Focus. Saved at once, applied with the
+// theme's own pictures), 1 Tinted... 9 Retro (look_parts.h). Saved at once, applied with the
 // colour (accent_applyPending): script/accent_color.sh copies the style's
 // background, bars and main menu cards (Amiga500).
 void action_setThemeStyle(void *pt)
 {
     int value = ((ListItem *)pt)->value;
-    if (value < 0 || value > 6)
+    if (value < 0 || value > 9)
         value = 0;
     config_setNumber("display/themeStyle", value);
     // the whole style again, without the Look editor's parts; the home
     // icons are not the style's: they stay
-    char parts[32], style_parts[32];
+    char parts[LOOK_LINE_MAX], style_parts[LOOK_LINE_MAX];
     if (config_getString(LOOK_PARTS_CONFIG, parts, sizeof(parts))) {
         look_styleParts(parts, style_parts, sizeof(style_parts));
         config_setString(LOOK_PARTS_CONFIG, style_parts);

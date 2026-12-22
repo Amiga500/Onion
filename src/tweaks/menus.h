@@ -127,18 +127,17 @@ static ListItem *item_themeStyle(List *l)
                                  .label = "Theme style",
                                  .item_type = MULTIVALUE,
                                  .disabled = !accent_themeIsSilky(),
-                                 .value_max = 6,
-                                 .value_labels = {"Classic", "Tinted", "Focus", "Minimal", "Dark", "Gradient", "Soft"},
-                                 .value = theme_style >= 0 && theme_style <= 6 ? theme_style : 0,
+                                 .value_max = 9,
+                                 .value_labels = {"Classic", "Tinted", "Focus", "Minimal", "Dark", "Gradient", "Soft", "Outline", "Horizon", "Retro"},
+                                 .value = theme_style >= 0 && theme_style <= 9 ? theme_style : 0,
                                  .action = action_setThemeStyle},
                              "Background, bars and home cards.\n"
-                             "Classic: the theme's. Tinted: a\n"
-                             "little color in the greys. Focus:\n"
-                             "only the selected card in color.\n"
+                             "Classic: the theme's. Focus: only\n"
+                             "the selected card in color.\n"
                              "Minimal: the icons alone. Dark:\n"
-                             "black. Gradient: color into black.\n"
-                             "Soft: Minimal on Gradient. Silky\n"
-                             "RedOnion only.");
+                             "black. Outline: lines. The others:\n"
+                             "more color. Look editor changes\n"
+                             "each part. Silky RedOnion.");
 }
 
 static ListItem *item_blueLightFilter(List *l)
