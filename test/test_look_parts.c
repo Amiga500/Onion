@@ -212,6 +212,15 @@ TEST(the_icons_are_saved_and_read_back)
     ASSERT_FALSE(look_same(&mine, &read, 14));
 }
 
+TEST(theme_style_keeps_the_icons)
+{
+    char line[32];
+    look_styleParts("2 3 1 2 0 1 403120", line, sizeof(line));
+    ASSERT_STREQ(line, "0 0 0 0 0 0 403120");
+    look_styleParts("2 3 1 2 0 1", line, sizeof(line));
+    ASSERT_STREQ(line, "0 0 0 0 0 0");
+}
+
 TEST(one_icon_at_a_time_and_the_mix_is_not_lost)
 {
     LookEdit e = {.value = {0}};
@@ -286,6 +295,7 @@ int main(void)
     RUN_TEST(ready_looks);
     RUN_TEST(my_looks);
     RUN_TEST(the_icons_are_saved_and_read_back);
+    RUN_TEST(theme_style_keeps_the_icons);
     RUN_TEST(one_icon_at_a_time_and_the_mix_is_not_lost);
     RUN_TEST(the_tabs_are_the_same_in_both_headers);
     RUN_TEST(an_icon_takes_the_place_of_games);

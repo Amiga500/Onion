@@ -187,6 +187,16 @@ static inline void look_formatParts(const LookEdit *e, char *out, size_t size)
     snprintf(out + len, size - len, " %d%d%d%d%d%d", e->icon[0], e->icon[1], e->icon[2], e->icon[3], e->icon[4], e->icon[5]);
 }
 
+// The line of a whole style (Tweaks' Theme style): every part the style's
+// own, the home icons of the line it replaces kept
+static inline void look_styleParts(const char *line, char *out, size_t size)
+{
+    LookEdit e = {.value = {0}};
+    look_load_parts(&e, 0, line);
+    look_setStyle(&e, 0);
+    look_formatParts(&e, out, size);
+}
+
 // LEFT and RIGHT: round the values. A style puts every part back to its
 // own; the bottom bar follows the background while it is the one it
 // comes with.

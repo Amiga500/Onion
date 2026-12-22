@@ -621,10 +621,13 @@ void action_setThemeStyle(void *pt)
     if (value < 0 || value > 6)
         value = 0;
     config_setNumber("display/themeStyle", value);
-    // the whole style again, without the Look editor's parts
-    char parts[32];
-    if (config_getString(LOOK_PARTS_CONFIG, parts, sizeof(parts)))
-        config_setString(LOOK_PARTS_CONFIG, "0 0 0 0 0 0");
+    // the whole style again, without the Look editor's parts; the home
+    // icons are not the style's: they stay
+    char parts[32], style_parts[32];
+    if (config_getString(LOOK_PARTS_CONFIG, parts, sizeof(parts))) {
+        look_styleParts(parts, style_parts, sizeof(style_parts));
+        config_setString(LOOK_PARTS_CONFIG, style_parts);
+    }
     accent_pending = true;
     accent_pending_page = menu_stack[menu_level];
 }
