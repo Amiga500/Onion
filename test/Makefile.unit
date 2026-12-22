@@ -866,7 +866,7 @@ test_look_parts: $(BUILD_DIR)/test_look_parts
 	@echo ""
 	@$(BUILD_DIR)/test_look_parts
 
-$(BUILD_DIR)/test_look_parts: test_look_parts.c onion_test.h ../src/tweaks/look_parts.h ../src/common/theme/look_gen.h ../src/common/theme/render/round_aa.h
+$(BUILD_DIR)/test_look_parts: test_look_parts.c onion_test.h ../src/tweaks/look_parts.h ../src/tweaks/look_looks.h ../src/common/theme/look_gen.h ../src/common/theme/render/round_aa.h
 	@mkdir -p $(BUILD_DIR)
 	$(CC) $(CFLAGS) -Wno-unused-function -o $@ test_look_parts.c $(LDFLAGS)
 

@@ -20,7 +20,8 @@
 #define LOOK_PARTS_CONFIG "display/lookParts"
 #define LOOK_STYLES 7
 
-typedef enum { LOOK_STYLE,
+typedef enum { LOOK_LOOKS, // whole looks (look_looks.h), no value of its own
+               LOOK_STYLE,
                LOOK_ACCENT,
                LOOK_BACKGROUND,
                LOOK_CARDS,
@@ -37,13 +38,13 @@ typedef struct {
     int value[LOOK_PARTS];
 } LookEdit;
 
-static const char *const LOOK_PART_NAMES[LOOK_PARTS] = {"Theme style", "Accent color", "Background", "Home cards", "Top bar", "Bottom bar", "Bars color", "Selected row", "Icon labels"};
+static const char *const LOOK_PART_NAMES[LOOK_PARTS] = {"Looks", "Theme style", "Accent color", "Background", "Home cards", "Top bar", "Bottom bar", "Bars color", "Selected row", "Icon labels"};
 static const char *const LOOK_STYLE_NAMES[LOOK_STYLES] = {"Classic", "Tinted", "Focus", "Minimal", "Dark", "Gradient", "Soft"};
 
 // The accents are counted by the caller (their names are in Tweaks' list)
 static inline int look_partCount(LookPart part, int accents)
 {
-    static const int counts[LOOK_PARTS] = {LOOK_STYLES, 0, LOOK_STYLES, LOOK_STYLES, 4, 3, 4, 2, 2};
+    static const int counts[LOOK_PARTS] = {0, LOOK_STYLES, 0, LOOK_STYLES, LOOK_STYLES, 4, 3, 4, 2, 2};
     return part == LOOK_ACCENT ? accents : counts[part];
 }
 
@@ -135,6 +136,8 @@ static inline void look_formatParts(const LookEdit *e, char *out, size_t size)
 static inline void look_step(LookEdit *e, LookPart part, int dir, int accents)
 {
     int count = look_partCount(part, accents);
+    if (count <= 0)
+        return;
     int to = (e->value[part] + (dir > 0 ? 1 : count - 1)) % count;
     if (part == LOOK_STYLE) {
         look_setStyle(e, to);

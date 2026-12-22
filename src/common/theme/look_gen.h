@@ -51,6 +51,12 @@ static inline void lookgen_colour(LookgenShape shape, LookgenColour colour, uint
         out[3] = 255;
         return;
     }
+    // black at 43% can't be seen on a black page (the Dark style, whose own
+    // bar is 18,18,18): a dark grey there
+    if (colour == LOOKGEN_DARK && sampled[3] == 255 && sampled[0] < 24 && sampled[1] < 24 && sampled[2] < 24) {
+        out[0] = out[1] = 34, out[2] = 37, out[3] = 255;
+        return;
+    }
     memcpy(out, colour == LOOKGEN_DARK ? dark : colour == LOOKGEN_LIGHT ? light
                                                                         : sampled,
            4);

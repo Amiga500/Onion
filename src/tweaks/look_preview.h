@@ -55,14 +55,43 @@ static inline int look_previewKey(int palette_index, int style)
 static SDL_Surface *look_preview = NULL;
 static int look_preview_key = -1;
 
+// The Custom accent's pictures: those accent_color.sh made, when they are
+// of the colour in use; else (another look's colour, in the Look editor)
+// the few drawn here, made in /tmp for the style asked, once a colour.
+#define LOOK_CUSTOM_TMP "/tmp/look_custom"
+static const char *look_customBase(const char *theme_path, int style, char *name, size_t size)
+{
+    const uint32_t rgb = accent_customColour()->rgb;
+    if (!accentCustom_needsMaking(ACCENT_CUSTOM_MADE, rgb)) {
+        snprintf(name, size, "accent-custom");
+        return "/mnt/SDCARD/.tmp_update/config";
+    }
+    snprintf(name, size, "%06X", (unsigned int)rgb);
+    const char *dir = style >= 1 && style <= 6 ? LOOK_STYLE_DIRS[style] : "classic";
+    char mark[96], cmd[1200];
+    snprintf(mark, sizeof(mark), LOOK_CUSTOM_TMP "/%s/.%s", name, dir);
+    if (!exists(mark)) {
+        snprintf(cmd, sizeof(cmd),
+                 "cd /mnt/SDCARD/.tmp_update; d=" LOOK_CUSTOM_TMP "; [ -d $d/%s ] || rm -rf $d; mkdir -p $d/%s; "
+                 "grep -E ' (%s/)?skin/(background|bg-title|tips-bar-bg|bg-list-s|miyoo-topbar|ic-(favorite|game|app|setting)-[nf])[.]png( |$)' "
+                 "res/accent/editor/recipe.txt > $d/recipe; "
+                 "bin/accentgen %s $d/recipe '%s' res/accent/red res/accent/editor $d/%s > /dev/null 2>&1; : > %s",
+                 name, name, dir, name, theme_path, name, mark);
+        system(cmd);
+    }
+    return LOOK_CUSTOM_TMP;
+}
+
 static SDL_Surface *look_load(const char *theme_path, const char *colour, int style, const char *rel)
 {
     char paths[3][LOOK_PATH_MAX];
-    // Custom: its pictures, made by accent_color.sh where an update keeps
-    // them (config/accent-custom); the theme's until they are made
-    int n = strcmp(colour, "custom") == 0
-                ? look_previewCandidates(paths, theme_path, "/mnt/SDCARD/.tmp_update/config", "accent-custom", style, rel)
-                : look_previewCandidates(paths, theme_path, ACCENT_RES, colour, style, rel);
+    char custom[32];
+    const char *res = ACCENT_RES;
+    if (strcmp(colour, "custom") == 0) {
+        res = look_customBase(theme_path, style, custom, sizeof(custom));
+        colour = custom;
+    }
+    int n = look_previewCandidates(paths, theme_path, res, colour, style, rel);
     for (int i = 0; i < n; i++)
         if (exists(paths[i])) {
             // At the pictures' own size: theme_loadImageFile scales them

@@ -8,7 +8,7 @@
 #include "onion_test.h"
 
 #include "../src/common/theme/look_gen.h"
-#include "../src/tweaks/look_parts.h"
+#include "../src/tweaks/look_looks.h"
 
 TEST(a_style_alone_is_all_zeros)
 {
@@ -73,7 +73,7 @@ TEST(steps)
     ASSERT_EQ(e.value[LOOK_BOTTOM], 1);
     look_step(&e, LOOK_ACCENT, -1, 16);
     ASSERT_EQ(e.value[LOOK_ACCENT], 15);
-    for (int p = 0; p < LOOK_PARTS; p++)
+    for (int p = LOOK_STYLE; p < LOOK_PARTS; p++)
         for (int v = 0; p != LOOK_ACCENT && v < look_partCount(p, 16); v++)
             ASSERT_TRUE(look_valueName(p, v)[0] != 0);
 }
@@ -126,6 +126,68 @@ TEST(colours)
     ASSERT_EQ(lookgen_find(LOOKGEN_COLOUR_NAMES, LOOKGEN_COLOURS, "x"), -1);
 }
 
+TEST(dark_bars_on_black)
+{
+    const uint8_t own[4] = {18, 18, 18, 255}, grey[4] = {39, 39, 39, 255};
+    uint8_t out[4];
+    lookgen_colour(LOOKGEN_PILL, LOOKGEN_DARK, 0, own, out);
+    ASSERT_TRUE(out[0] > 18 && out[3] == 255);
+    lookgen_colour(LOOKGEN_PILL, LOOKGEN_DARK, 0, grey, out);
+    ASSERT_EQ(out[0], 0);
+}
+
+TEST(ready_looks)
+{
+    Look a, b;
+    for (int i = 0; i < LOOK_READY; i++) {
+        look_ready(i, &a);
+        for (int p = LOOK_STYLE; p <= LOOK_ROW; p++)
+            ASSERT_TRUE(a.edit.value[p] >= 0 && a.edit.value[p] < look_partCount(p, 15));
+        for (int j = 0; j < i; j++) {
+            look_ready(j, &b);
+            ASSERT_FALSE(look_same(&a, &b, 15));
+        }
+    }
+    look_ready(0, &a);
+    ASSERT_TRUE(look_bottomIsOwn(&a.edit)); // as RedOnion comes
+}
+
+TEST(my_looks)
+{
+    char line[96];
+    Look a, back;
+    for (int i = 0; i < LOOK_READY; i++) {
+        look_ready(i, &a);
+        a.edit.value[LOOK_ACCENT] = 15;
+        a.rgb = 0x0823FE;
+        look_formatMine(&a, line, sizeof(line));
+        ASSERT_TRUE(look_parseMine(line, 16, &back));
+        ASSERT_TRUE(look_same(&a, &back, 15));
+        ASSERT_EQ(back.edit.value[LOOK_STYLE], a.edit.value[LOOK_STYLE]);
+        back.rgb++;
+        ASSERT_FALSE(look_same(&a, &back, 15));
+    }
+    ASSERT_FALSE(look_parseMine("", 16, &back));
+    ASSERT_FALSE(look_parseMine("3 99 000000 0 0 0 0 0 0", 16, &back));
+    ASSERT_FALSE(look_parseMine(NULL, 16, &back));
+    LookList l = {.count = 0};
+    for (int i = 0; i < LOOK_READY; i++) {
+        look_ready(i, &a);
+        look_listAdd(&l, &a, -1);
+    }
+    a.rgb = 1;
+    a.edit.value[LOOK_ACCENT] = 15;
+    ASSERT_EQ(look_listFind(&l, &a, 15), -1);
+    look_listAdd(&l, &a, 1);
+    ASSERT_EQ(look_listFind(&l, &a, 15), LOOK_READY);
+    look_name(&l, LOOK_READY, line, sizeof(line));
+    ASSERT_STREQ(line, "My look 2");
+    look_name(&l, 3, line, sizeof(line));
+    ASSERT_STREQ(line, "Sunset");
+    look_name(&l, -1, line, sizeof(line));
+    ASSERT_STREQ(line, "Custom");
+}
+
 int main(void)
 {
     RUN_TEST(a_style_alone_is_all_zeros);
@@ -134,6 +196,9 @@ int main(void)
     RUN_TEST(steps);
     RUN_TEST(shapes);
     RUN_TEST(colours);
+    RUN_TEST(dark_bars_on_black);
+    RUN_TEST(ready_looks);
+    RUN_TEST(my_looks);
     TEST_REPORT();
     return test_failures;
 }
