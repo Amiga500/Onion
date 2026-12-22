@@ -490,6 +490,14 @@ scale() { # src dst width height
     fi
 }
 
+# A copy whole or not at all: cut by a full card, it was listed nowhere and
+# taken for the user's own picture, empty for good.
+copy_whole() { # from to
+    cp -f "$1" "$2" && return 0
+    rm -f "$2"
+    return 1
+}
+
 # One picture, file by file: as large as the theme's own file is now
 # (resized for the row count, or as it came). For the slow way only.
 place() { # rel_src rel_dst
@@ -509,7 +517,7 @@ place() { # rel_src rel_dst
             return 0
         }
     else
-        cp -f "$src" "$dst" || return 0
+        copy_whole "$src" "$dst" || return 0
     fi
     echo "$rel" >> "$LIST"
 }
@@ -639,7 +647,8 @@ copy_part() { # style cards|rest
         echo "$f" >> "$LIST"
         set -- "$@" "$cdir/$_part_style/$f"
     done < "$ACCENT_RES/files-$_part_style.txt"
-    [ "$#" -eq 0 ] || cp -f "$@" "$OVERRIDES/skin/"
+    [ "$#" -eq 0 ] || cp -f "$@" "$OVERRIDES/skin/" ||
+        for f in "$@"; do copy_whole "$f" "$OVERRIDES/skin/${f##*/}"; done
 }
 
 # A bar or a row in place of the picture in use (our copy, or the theme's
@@ -720,7 +729,10 @@ elif [ "$style" != classic ]; then
             case "$f" in '' | \#*) continue ;; esac
             echo "$f"
         done < "$SFILES" >> "$LIST"
-        cp -r "$cdir/$style/skin" "$OVERRIDES/" || sfast=0
+        cp -r "$cdir/$style/skin" "$OVERRIDES/" || {
+            sfast=0
+            read_listed # what it copied is ours, not the user's
+        }
     fi
     if [ "$sfast" -eq 0 ]; then
         while IFS= read -r f; do
@@ -729,10 +741,12 @@ elif [ "$style" != classic ]; then
                 case "$listed" in *"|$f|"*) ;; *) continue ;; esac
             fi
             mkdir -p "$OVERRIDES/${f%/*}"
-            cp -f "$cdir/$style/$f" "$OVERRIDES/$f" && echo "$f" >> "$LIST"
+            copy_whole "$cdir/$style/$f" "$OVERRIDES/$f" && echo "$f" >> "$LIST"
         done < "$SFILES"
     fi
 fi
+# the pictures on the card before the mark that says they are there
+sync
 rm -f "$LIST.busy"
 case "$FILES" in /tmp/accent_files.*) rm -f "$FILES" ;; esac
 rmdir "$OVERRIDES/skin/extra" "$OVERRIDES/skin" 2> /dev/null

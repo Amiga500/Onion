@@ -9613,6 +9613,51 @@ check "another theme: Classic, the copies removed" test ! -e "$TMP/ov/skin/ic-ap
 echo 7 > "$TMP/sys/config/display/themeStyle"
 ac
 check "an unknown style: Classic" test ! -e "$TMP/ov/skin/ic-app-n.png"
+# A full card: cp leaves a cut file and fails. Never left there: it was
+# taken for the user's own picture and stayed for good
+ac_real_cp=$(command -v cp)
+mkdir -p "$TMP/fullbin"
+cat > "$TMP/fullbin/cp" << EOF
+#!/bin/sh
+for a; do
+    case "\$a" in
+        -r) exit_now=1 ;;
+        */ic-app-n.png | */bg-list-s.png | */tips-bar-bg.png) cut=\$a ;;
+    esac
+    last=\$a
+done
+if [ "\$exit_now" = 1 ]; then # one good, one cut, then full
+    $ac_real_cp "\$2/ic-game-n.png" "\$3/skin/" 2> /dev/null
+    [ -f "\$2/ic-app-f.png" ] && printf cut > "\$3/skin/ic-app-f.png"
+    [ -f "\$2/bg-list-s.png" ] && printf cut > "\$3/skin/bg-list-s.png"
+    exit 1
+fi
+[ -n "\$cut" ] || exec $ac_real_cp "\$@"
+[ -d "\$last" ] && last=\$last\${cut##*/}
+printf cut > "\$last"
+exit 1
+EOF
+chmod +x "$TMP/fullbin/cp"
+ac_cut() { find "$TMP/ov/skin" -type f -size -4c | wc -l | tr -d ' '; }
+for parts in "" "2 2 0 0 0 0"; do
+    rm -rf "$TMP/ov"
+    mkdir -p "$TMP/ov"
+    echo 1 > "$TMP/sys/config/display/accentColor"
+    echo 2 > "$TMP/sys/config/display/themeStyle"
+    rm -f "$TMP/sys/config/display/lookParts"
+    [ -z "$parts" ] || echo "$parts" > "$TMP/sys/config/display/lookParts"
+    PATH="$TMP/fullbin:$PATH" ac 2> /dev/null
+    check "a full card (parts '$parts'): no cut picture left" test "$(ac_cut)" = 0
+    check "the ones that fitted are there" cmp -s "$TMP/ov/skin/ic-game-n.png" "$RES/blue/$([ -z "$parts" ] && echo focus || echo tinted)/skin/ic-game-n.png"
+    echo 3 > "$TMP/sys/config/display/accentColor"
+    ac
+    check "with room again, the next colour is complete" cmp -s "$TMP/ov/skin/ic-app-n.png" "$RES/teal/$([ -z "$parts" ] && echo focus || echo tinted)/skin/ic-app-n.png"
+    check "its selection too" cmp -s "$TMP/ov/skin/bg-list-s.png" "$RES/teal/skin/bg-list-s.png"
+done
+rm -f "$TMP/sys/config/display/lookParts"
+check "the pictures flushed before the mark that says they are there" sh -c "grep -B1 '^rm -f \"\\\$LIST.busy\"' '$AC' | grep -q '^sync'"
+unset -f ac_cut
+unset ac_real_cp
 end
 
 # Tweaks > Look > Theme style: Classic, Tinted, Focus, saved in
