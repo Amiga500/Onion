@@ -884,6 +884,92 @@ check "no quotes" same_as_pipeline 'run b' "$R"
 check "path with \$ and spaces" same_as_pipeline 'run "x" "/mnt/SDCARD/Roms/A/\$weird name.zip"' '/mnt/SDCARD/Roms/A/$weird name.zip'
 end
 
+# ---- the game menu (Y): its values as the pipelines gave them ----
+
+# Opening it ran about 40 programs before the first frame. The old
+# pipelines are kept here and compared with what replaced them. BusyBox's
+# awk takes substr(s, 0, n) as substr(s, 1, n), other awks do not: 1 here.
+begin glo_start_values_match_the_pipelines
+GLO="$ROOT/static/build/.tmp_update/script/game_list_options.sh"
+for fn in glo_emu_path glo_rom_path glo_emu_config launcher_default_core get_core_name; do eval "$(extract_fn "$GLO" $fn)"; done
+eval "$(grep '^_glo_sep=' "$GLO")"
+old_json() { echo "$1" | grep "\"$2\"\s*:" | awk '{split($0,a,/\s*:\s*/); print a[2]}' | awk -F'"' '{print $2}' | tr -d '\n' | tr -d '\r'; }
+old_paths() {
+    dirname $(echo "$cmd" | awk '{ gsub(/"/, "", $2); st = index($2,".."); if (st) { print substr($2,1,st) } else { print $2 } }') 2> /dev/null
+    old=$(echo "$cmd" | awk '{ st = index($0,"\" \""); print substr($0,st+3,length($0)-st-3) }')
+    if echo "$old" | grep -q ":"; then old=$(echo "$old" | awk '{st = index($0,":"); print substr($0,st+1)}'); fi
+    echo "$old"
+}
+new_paths() { glo_emu_path; glo_rom_path; printf '%s\n' "$emupath" "$rompath"; }
+bad=0 n=0
+while IFS= read -r name; do
+    for cmd in "LD_PRELOAD=/x/libpadsp.so \"/mnt/SDCARD/Emu/$name/../../.tmp_update/proxy.sh\" \"/mnt/SDCARD/Emu/$name/../../Roms/$name/$name.zip\"" \
+        "LD_PRELOAD=/x/libpadsp.so \"/mnt/SDCARD/Emu/$name/launch.sh\" \"script:/mnt/SDCARD/Roms/$name/sub dir/$name.zip\""; do
+        n=$((n + 1))
+        [ "$(old_paths)" = "$(new_paths)" ] || { bad=$((bad + 1)); echo "    $cmd"; }
+    done
+done << 'EOF'
+GBA
+Two  spaces
+Game (U) [!]
+[T-En] x
+It's
+say "hi"
+back\slash\\two
+caffè ポケモン
+-dash
+$HOME $(id) `id`
+a&b%20c%d
+a..b
+dot.
+star*q?
+semi;colon
+a:b
+\n\t-e
+EOF
+check "folder and game, $n commands with difficult names" test "$bad" = 0
+bad=0 n=0
+for f in "$ROOT"/static/packages/*/*/*/*/config.json "$TMP/one.json" "$TMP/two.json"; do
+    case $f in
+        "$TMP/one.json") printf '{\r\n\t"label":\t"  Caff\\u00e8: \\"mini\\" $x `y` ",\r\n\t"rompath":\t"../../Roms/a b"\r\n}\r\n' > "$f" ;;
+        "$TMP/two.json") printf '{ "label" : "x", "rompath" : "r1",\n "launchlist": [ { "name": "n", "label": "second" } ],\n "icon": 5 }' > "$f" ;;
+    esac
+    [ -f "$f" ] || continue
+    n=$((n + 1)); mkdir -p "$TMP/emu"; cp "$f" "$TMP/emu/config.json"; emupath=$TMP/emu
+    glo_emu_config
+    json=$(cat "$f")
+    [ "$romroot|$emulabel" = "$emupath/$(old_json "$json" rompath)|$(old_json "$json" label | sed -e 's/^\s*//g' -e 's/\s*$//g')" ] || { bad=$((bad + 1)); echo "    $f"; }
+done
+check "folder of the games and label, $n config.json" test "$bad" = 0 -a "$n" -gt 100
+bad=0 n=0
+for f in "$ROOT"/static/packages/*/*/*/*/launch.sh; do
+    grep -qE 'default_core=|retroarch/cores/' "$f" || continue
+    n=$((n + 1))
+    if grep -q "default_core=" "$f"; then
+        old="$(cat "$f" | grep "default_core=" | head -1 | awk '{split($0,a,"="); print a[2]}' | xargs)_libretro"
+    else
+        old=$(cat "$f" | grep ".retroarch/cores/" | awk '{st = index($0,".retroarch/cores/"); s = substr($0,st+17); st2 = index(s,".so"); print substr(s,1,st2-1)}' | xargs)
+    fi
+    [ "$(launcher_default_core "$f")" = "$old" ] || { bad=$((bad + 1)); echo "    $f: $old"; }
+done
+check "the launcher's core, $n launch.sh" test "$bad" = 0 -a "$n" -gt 80
+bad=0 n=0
+find "$ROOT/static" -name '*_libretro.info' > "$TMP/infos"
+while IFS= read -r f; do
+    n=$((n + 1))
+    old=$(cat "$f" | grep "corename\b" | awk '{split($0,a,/\s*=\s*/); print a[2]}' | tr -d '"' | tr -d '\n' | tr -d '\r')
+    [ "$(get_core_name "$f")" = "$old" ] || { bad=$((bad + 1)); echo "    $f: $old"; }
+done < "$TMP/infos"
+check "the core's name, $n .info" test "$bad" = 0 -a "$n" -gt 100
+# the tab: the second "type" of the state
+tab_of() { eval "$(sed -n '/^current_tab=\$(awk/,/^}/p' "$GLO" | sed "s#/tmp/state.json#$1#")"; echo "$current_tab"; }
+printf '{\n\t"list":\t[{\n\t\t\t"title":\t1,\n\t\t\t"type":\t1,\n\t\t\t"currpos":\t7\n\t\t}, {\n\t\t\t"title":\t0,\n\t\t\t"type":\t16,\n\t\t\t"currpos":\t3\n\t\t}]\n}\n' > "$TMP/state.json"
+check "the tab" test "$(tab_of "$TMP/state.json")" = 16
+printf '{\n"type":\t1\n}\n' > "$TMP/state.json"
+check "no second type: empty, as before" test -z "$(tab_of "$TMP/state.json")"
+unset -f glo_emu_path glo_rom_path glo_emu_config launcher_default_core get_core_name old_json old_paths new_paths tab_of
+end
+
 # ---- the Scraper, however its menu ended, gives standby and the CPU back ----
 
 begin scraper_leaves_no_stay_awake
@@ -2647,6 +2733,7 @@ check "change_core asks for the scope and saves All games" sh -c \
 # only default_core and launcher_core are checked under this shell)
     eval "$(extract_fn "$GLO" get_core_info)"
     eval "$(extract_fn "$GLO" get_info_value)"
+    eval "$(extract_fn "$GLO" launcher_default_core)"
     eval "$(extract_fn "$GLO" system_core_file)"
     eval "$(extract_fn "$GLO" system_default_core)"
     log() { :; }

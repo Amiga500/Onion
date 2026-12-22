@@ -52,7 +52,11 @@ TAB_FAVORITES=2
 TAB_APPS=3
 TAB_RECENTS=10
 TAB_EXPERT=16
-current_tab=$(cat /tmp/state.json | grep "\"type\":" | sed -e 's/^.*:\s*//g' | sed -e 's/\s*,$//g' | xargs | awk '{ print $2 }')
+# The second "type" in it.
+current_tab=$(awk '/"type":/ {
+    sub(/^.*:[[:space:]]*/, ""); sub(/[[:space:]]*,$/, "")
+    for (i = 1; i <= NF; i++) if (++n == 2) { print $i; exit }
+}' /tmp/state.json)
 # For the scripts started from here: the Scraper offers "Scrape all
 # favorites" in its main menu when opened from the Favorites tab.
 export glo_tab="$current_tab"
@@ -72,7 +76,6 @@ default_core=""
 retroarch_core=""
 corepath=""
 coreinfopath=""
-coreinfo=""
 corename=""
 manpath=""
 
@@ -116,16 +119,12 @@ main() {
         exit
     fi
 
-    emupath=$(dirname $(echo "$cmd" | awk '{ gsub(/"/, "", $2); st = index($2,".."); if (st) { print substr($2,0,st) } else { print $2 } }'))
+    glo_emu_path
 
     if [ "$emupath" == "/mnt/SDCARD/App" ]; then
         romtype=$ROM_TYPE_APP
     else
-        rompath=$(echo "$cmd" | awk '{ st = index($0,"\" \""); print substr($0,st+3,length($0)-st-3) }')
-
-        if echo "$rompath" | grep -q ":"; then
-            rompath=$(echo "$rompath" | awk '{st = index($0,":"); print substr($0,st+1)}')
-        fi
+        glo_rom_path
 
         export cookie_rom_path="$rompath"
 
@@ -139,9 +138,7 @@ main() {
             *[A-Z]*) romext=$(printf '%s' "$romext" | tr '[:upper:]' '[:lower:]') ;;
         esac
 
-        emu_config_json=$(cat "$emupath/config.json")
-        romroot="$emupath/$(get_json_value "$emu_config_json" "rompath")"
-        emulabel="$(get_json_value "$emu_config_json" "label" | sed -e 's/^\s*//g' -e 's/\s*$//g')"
+        glo_emu_config
         system_label=$emulabel
         launch_path="$emupath/launch.sh"
     fi
@@ -185,8 +182,7 @@ main() {
         add_reset_core=0
 
         if [ -f "$corepath" ] && [ -f "$coreinfopath" ]; then
-            coreinfo=$(cat "$coreinfopath")
-            corename=$(get_info_value "$coreinfo" corename)
+            corename=$(get_core_name "$coreinfopath")
 
             game_core_label="Game core: $corename"
 
@@ -488,11 +484,7 @@ get_core_info() {
         retroarch_core=$(get_info_value "$romcfg" core)
     fi
 
-    if grep -q "default_core=" "$launch_path"; then
-        default_core="$(cat "$launch_path" | grep "default_core=" | head -1 | awk '{split($0,a,"="); print a[2]}' | xargs)_libretro"
-    else
-        default_core=$(cat "$launch_path" | grep ".retroarch/cores/" | awk '{st = index($0,".retroarch/cores/"); s = substr($0,st+17); st2 = index(s,".so"); print substr(s,0,st2-1)}' | xargs)
-    fi
+    default_core=$(launcher_default_core "$launch_path")
 
     # The core chosen for all games of this system (Game core > All games),
     # in place of the launcher's own, while it is installed.
@@ -520,8 +512,76 @@ get_info_value() {
     echo "$1" | grep "$2\b" | awk '{split($0,a,/\s*=\s*/); print a[2]}' | tr -d '"' | tr -d '\n' | tr -d '\r'
 }
 
-get_json_value() {
-    echo "$1" | grep "\"$2\"\s*:" | awk '{split($0,a,/\s*:\s*/); print a[2]}' | awk -F'"' '{print $2}' | tr -d '\n' | tr -d '\r'
+# What the menu needs before it is drawn, read with four programs instead of
+# about forty: the same values as the pipelines these replaced (the test
+# glo_start_values_match_the_pipelines keeps those and compares).
+
+# The emulator's folder, from the command's first quoted path.
+glo_emu_path() { # sets emupath
+    set -f
+    set -- $cmd
+    set +f
+    _ge=$2
+    while :; do
+        case $_ge in
+            *\"*) _ge=${_ge%%\"*}${_ge#*\"} ;;
+            *) break ;;
+        esac
+    done
+    case $_ge in *..*) _ge=${_ge%%..*}. ;; esac
+    case $_ge in
+        /*/*) emupath=${_ge%/*} ;;
+        *) emupath=$(dirname "$_ge") ;;
+    esac
+}
+
+# The second quoted path, without a "script:" in front.
+glo_rom_path() { # sets rompath
+    rompath=${cmd#*\"\ \"}
+    if [ "$rompath" = "$cmd" ]; then
+        rompath=${cmd#??}
+    fi
+    rompath=${rompath%?}
+    case $rompath in *:*) rompath=${rompath#*:} ;; esac
+}
+
+# "rompath" and "label" of the emulator's config.json.
+glo_emu_config() { # sets romroot, emulabel
+    _gc=$(awk '
+        function val(s,   a, q) {
+            split(s, a, /[[:space:]]*:[[:space:]]*/)
+            split(a[2], q, "\"")
+            return q[2]
+        }
+        /"rompath"[[:space:]]*:/ { rp = rp val($0) }
+        /"label"[[:space:]]*:/ { lb = lb val($0) }
+        END {
+            gsub(/\r/, "", rp); gsub(/\r/, "", lb)
+            sub(/^[[:space:]]+/, "", lb); sub(/[[:space:]]+$/, "", lb)
+            printf "%s\037%s", rp, lb
+        }' "$emupath/config.json")
+    romroot="$emupath/${_gc%%"$_glo_sep"*}"
+    emulabel=${_gc#*"$_glo_sep"}
+}
+
+# The core a launch.sh starts: its default_core=, or the one it names.
+launcher_default_core() { # launch.sh
+    awk '
+        function words(s) { gsub(/["\047]/, "", s); $0 = s; $1 = $1; return $0 }
+        { line = $0 }
+        !has && index(line, "default_core=") { has = 1; split(line, a, "="); own = words(a[2]) }
+        !has && (st = index(line, ".retroarch/cores/")) {
+            s = substr(line, st + 17); s = words(substr(s, 1, index(s, ".so") - 1))
+            if (s != "") { all = all sep s; sep = " " }
+        }
+        END { printf "%s", has ? own "_libretro" : all }' "$1"
+}
+
+# corename of a core's .info
+get_core_name() { # file
+    awk '
+        /corename($|[^[:alnum:]_])/ { split($0, a, /[[:space:]]*=[[:space:]]*/); v = v a[2] }
+        END { gsub(/["\r]/, "", v); printf "%s", v }' "$1"
 }
 
 reset_game() {
