@@ -60,7 +60,8 @@ In GLO (press Y in game list):\n\
 Press OK to load gpSP save."
     if [ $? -eq 0 ]; then
         # If not canceled, remove from migration log
-        sed -i "/^$romname$/d" "$migration_log"
+        MGBA_ROM="$romname" awk '($0 "") != (ENVIRON["MGBA_ROM"] "")' "$migration_log" > "$migration_log.tmp" &&
+            mv -f "$migration_log.tmp" "$migration_log"
     else
         # If canceled, exit without launching
         exit 0

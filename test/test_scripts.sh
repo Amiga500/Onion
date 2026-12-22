@@ -1037,6 +1037,56 @@ unset -f not_needed not_a_line
 unset -f needs_migration gi_has_line
 end
 
+# ---- the mGBA save moved to gpSP: names with [ ] and with $ ----
+
+# The game's line was taken out of the migration list with its name as a
+# sed pattern: "Zelda [!]" stayed in, the notice came back at each start.
+# And the name went through the game menu's eval: $( ) in it was run.
+begin mgba_save_transfer_takes_the_name_as_it_is
+GLO="$ROOT/static/build/.tmp_update/script/game_list_options.sh"
+for fn in add_menu_option get_item transfer_mgba_save; do eval "$(extract_fn "$GLO" $fn)"; done
+log() { :; }; infoPanel() { :; }
+sysdir=$TMP/sys; mkdir -p "$sysdir/script"
+printf '#!/bin/sh\nprintf "%%s" "$1" > "%s/moved"\n' "$TMP" > "$sysdir/script/transfer_mgba_save.sh"
+chmod +x "$sysdir/script/transfer_mgba_save.sh"
+gpsp_migration_log=$TMP/list
+save_dir=$TMP/saves; mkdir -p "$save_dir/mGBA"; retroarch_core=gpsp_libretro
+mst_run() { # name: the menu's entry made and chosen, as the script does
+    romname=$1; : > "$save_dir/mGBA/$romname.srm"
+    menu_options=; menu_option_labels=; menu_option_args=; menu_option_info=; retcode=0
+    eval "$(sed -n '/# Add "Migrate mGBA Save" option/,/^        fi$/p' "$GLO")"
+    eval "$(sed -n '/# Execute chosen action/,/^    eval \$runcmd$/p' "$GLO")"
+}
+printf 'Metroid (U) [!]\nMetroid (U) !\n7\nZelda [x\n' > "$TMP/list"
+mst_run 'Metroid (U) [!]'
+check "a name with [ ]: its line goes, the others stay" test "$(cat "$TMP/list")" = "$(printf 'Metroid (U) !\n7\nZelda [x')"
+mst_run 'Zelda [x'
+check "an open [: its line goes" test "$(cat "$TMP/list")" = "$(printf 'Metroid (U) !\n7')"
+mst_run 007
+check "007 is not 7" test "$(cat "$TMP/list")" = "$(printf 'Metroid (U) !\n7')"
+cd "$TMP"
+mst_run 'Game $(touch RAN) `touch RAN` $HOME'
+cd "$ROOT"
+check "a name with \$: as it is" test "$(cat "$TMP/moved")" = 'Game $(touch RAN) `touch RAN` $HOME'
+check "nothing in it was run" test ! -e "$TMP/RAN"
+unset -f mst_run transfer_mgba_save add_menu_option get_item log infoPanel
+# The launcher's own notice
+GL="$ROOT/static/packages/Emu/Nintendo - GBA (gpSP)/Emu/GBA/launch.sh"
+migration_log=$TMP/list; romname='Metroid (U) [!]'
+printf 'Metroid (U) [!]\nMetroid (U) !\n7\n' > "$TMP/list"
+eval "$(grep -A2 '# If not canceled, remove from migration log' "$GL")"
+check "launcher: the same" test "$(cat "$TMP/list")" = "$(printf 'Metroid (U) !\n7')"
+unset migration_log gpsp_migration_log retroarch_core save_dir romname
+end
+
+begin port_with_a_missing_file_says_which
+sed "s#/mnt/SDCARD#$TMP/sd#g; s#/tmp/MissingPortFile.tmp#$TMP/missing#g" \
+    "$ROOT/static/packages/Emu/Ports Collection/Emu/PORTS/launch_retroarch.sh" > "$TMP/port.sh"
+mkdir -p "$TMP/sd/Roms/PORTS/Games/doom"
+sh "$TMP/port.sh" "Doom" prboom doom Doom1.wad "" 0 0 > /dev/null 2>&1
+check "the file and its folder" sh -c 'case "$(cat "$1")" in "Doom1.wad is missing in"*"Roms/PORTS/Games/doom.") ;; *) exit 1 ;; esac' _ "$TMP/missing"
+end
+
 # ---- model tests compare with the value ($MODEL_MM), not the word ----
 
 begin model_tests_use_the_value

@@ -983,7 +983,8 @@ transfer_mgba_save() {
 
         # Remove rom from migration needed list
         if [ -f "$gpsp_migration_log" ]; then
-            sed -i "/^$romname$/d" "$gpsp_migration_log"
+            MGBA_ROM="$romname" awk '($0 "") != (ENVIRON["MGBA_ROM"] "")' "$gpsp_migration_log" > "$gpsp_migration_log.tmp" &&
+                mv -f "$gpsp_migration_log.tmp" "$gpsp_migration_log"
         fi
 
         # Show info panel
