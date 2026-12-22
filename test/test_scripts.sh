@@ -10372,6 +10372,27 @@ rm -f "$ST"/*
 gba_run 1
 check "after a session: put away with a date" test -f "$ST/Emerald.state.auto_20261120" -a ! -f "$ST/Emerald.state.auto"
 unset -f cleanup lets_go gba_run
+# The joining console: its own auto state was loaded over the traded save
+GBC="$ROOT/static/build/.tmp_update/script/netplay/easy-netplay_client_pokemon_GBA.sh"
+eval "$(extract_fn "$GBC" lets_go | sed "s#/mnt/SDCARD/Saves/CurrentProfile/states/gpSP#$ST#g")"
+: > "$TMP/sd/script/network/hotspot_join.sh"
+gbc_run() { # host_ready
+    rm -f "$ST"/*; : > "$ST/Emerald (U) [!].state.auto"
+    (
+        sysdir=$TMP/sd client_rom=/x/y.gba client_rom_filename_NoExt="Emerald (U) [!]"
+        eval "$(grep '^CurDate=' "$GBC")"
+        build_infoPanel_and_log() { :; }; pkill() { :; }; pressMenu2Kill() { :; }; start_ftp() { :; }
+        stripped_game_names() { :; }; confirm_join_panel() { :; }; start_retroarch() { :; }
+        cleanup() { exit; }
+        if [ "$1" = 1 ]; then wait_for_host() { :; }; else wait_for_host() { cleanup; }; fi
+        lets_go
+    ) > /dev/null 2>&1
+}
+gbc_run 0
+check "joining, the host never ready: the auto state stays" test -f "$ST/Emerald (U) [!].state.auto"
+gbc_run 1
+check "joining, after a session: put away with a date" test "$(ls "$ST" | grep -c '^Emerald (U) \[!\]\.state\.auto_20[0-9_]*$')$(ls "$ST" | wc -l | tr -d ' ')" = 11
+unset -f lets_go gbc_run
 # The launcher keeps gpSP for a game with a gpSP save and no gpSP state
 GL="$ROOT/static/packages/Emu/Nintendo - GBA (gpSP)/Emu/GBA/launch.sh"
 gl_core() { # files...

@@ -12,6 +12,7 @@ romdirname=$(echo "$client_rom" | grep -o '/Roms/[^/]*' | cut -d'/' -f3)
 client_rom_filename=$(basename "$client_rom")
 client_rom_filename_NoExt="${client_rom_filename%.*}"
 netplaycore="/mnt/SDCARD/RetroArch/.retroarch/cores/gpsp_libretro.so"
+CurDate=$(date +%Y%m%d_%H%M%S)
 
 ## Source global utils
 logfile=pokemon_link
@@ -242,6 +243,9 @@ lets_go() {
     confirm_join_panel "Join now?" "Start the game on the host first! \n $game_name_client"
     pkill -9 pressMenu2Kill
     start_retroarch
+    # As on the host: the in-game save of the session is newer than the auto
+    # save state, which must not be loaded over it at the next start.
+    mv -f "/mnt/SDCARD/Saves/CurrentProfile/states/gpSP/$client_rom_filename_NoExt.state.auto" "/mnt/SDCARD/Saves/CurrentProfile/states/gpSP/$client_rom_filename_NoExt.state.auto_$CurDate"
     cleanup
 }
 
