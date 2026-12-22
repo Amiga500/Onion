@@ -1054,6 +1054,17 @@ found=$(grep -rnE 'sed( +-[a-zA-Z]+)* +-[a-zA-Z]*E' "$ROOT/static" "$ROOT/src" -
 check "sed -E is used in: ${found:-nothing}" test -z "$found"
 end
 
+# ---- update_networking.sh: time zones with 45 minutes ----
+begin utc_offset_with_its_minutes
+UNW="$ROOT/static/build/.tmp_update/script/network/update_networking.sh"
+eval "$(extract_fn "$UNW" abs)"
+eval "$(extract_fn "$UNW" convert_seconds_to_utc_offset)"
+for z in "0 UTC" "3600 UTC+01:00" "19800 UTC+05:30" "20700 UTC+05:45" "45900 UTC+12:45" "-18000 UTC-05:00" "-12600 UTC-03:30" "-1800 UTC-00:30"; do
+    check "${z% *} s" test "$(convert_seconds_to_utc_offset "${z% *}")" = "${z#* }"
+done
+unset -f abs convert_seconds_to_utc_offset
+end
+
 # ---- runtime.sh: a value that is not a number does not stop the boot ----
 
 begin boot_survives_bad_time_and_pwm_files

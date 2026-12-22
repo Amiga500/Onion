@@ -904,10 +904,12 @@ full_reset() {
 convert_seconds_to_utc_offset() {
     seconds=$(($1))
     if [ $seconds -ne 0 ]; then
-        printf "UTC%s%02d%s" \
+        # The minutes as they are: 45 in Nepal, Eucla and Chatham (they
+        # were always 30)
+        printf "UTC%s%02d:%02d" \
             $([[ $seconds -lt 0 ]] && echo -n "-" || echo -n "+") \
-            $(abs $(($seconds / 3600))) \
-            $([[ $(($seconds % 3600)) -eq 0 ]] && echo -n ":00" || echo -n ":30")
+            $(($(abs $seconds) / 3600)) \
+            $(($(abs $seconds) % 3600 / 60))
     else
         echo -n "UTC"
     fi
