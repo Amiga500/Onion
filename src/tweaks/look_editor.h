@@ -635,7 +635,8 @@ static SDL_Surface *lookEditor_resize(SDL_Surface *src, SDL_Rect from, int w, in
 typedef struct {
     LookEdit edit;
     uint32_t rgb;
-    int page; // the list or a tab
+    int page;   // the list or a tab
+    int failed; // why its picture is not there (look_picture_failed)
     SDL_Surface *big;
     uint32_t used;
 } LookPreview;
@@ -678,6 +679,7 @@ static const LookPreview *lookEditor_preview(SDL_PixelFormat *f, bool make)
     if (to->big != NULL)
         SDL_FreeSurface(to->big);
     *to = want;
+    to->failed = look_picture_failed;
     to->big = lookEditor_resize(full, (SDL_Rect){0, 0, full->w, full->h}, LOOK_BIG_W * g_scale, LOOK_BIG_H * g_scale);
     to->used = ++look_kept_clock;
     SDL_FreeSurface(full);
@@ -860,9 +862,9 @@ static void lookEditor_draw(SDL_Surface *screen, int battery)
 
     // the preview
     const SDL_Rect frame = {262 * g_scale, 54 * g_scale, 366 * g_scale, 275 * g_scale};
-    look_picture_failed = 0;
+
     const LookPreview *shown = lookEditor_preview(screen->format, true);
-    const int failed = look_picture_failed;
+    const int failed = shown != NULL ? shown->failed : 0;
     ui_fillRoundRect(screen, frame, 12 * g_scale, SDL_MapRGB(screen->format, 60, 60, 66));
     if (shown != NULL)
         ui_blitRounded(shown->big, screen, (SDL_Rect){frame.x + 2 * g_scale, frame.y + 2 * g_scale, 0, 0}, 10 * g_scale);
@@ -913,8 +915,8 @@ static void lookEditor_draw(SDL_Surface *screen, int battery)
     lookEditor_arrow(screen, SW_BTN_LEFT, 274 * g_scale, 375 * g_scale);
     lookEditor_arrow(screen, SW_BTN_RIGHT, 618 * g_scale, 375 * g_scale);
     if (part == LOOK_BACKGROUND && failed != 0)
-        lookEditor_textIn(screen, small, failed == 3 ? "Too large: 8 megapixels at most" : "This picture cannot be read", warm,
-                          mid, 434 * g_scale, 350 * g_scale, 0);
+        lookEditor_textIn(screen, small, failed == 3 ? "Too large: try a smaller picture" : "This picture cannot be read", warm,
+                          mid, 431 * g_scale, 350 * g_scale, 0);
     else if (part == LOOK_BACKGROUND && look_edit_detail < 0 && look_pictures.count == 0)
         lookEditor_textIn(screen, small, "Your own: PNG or JPG in the Backgrounds folder", grey, mid, 434 * g_scale, 350 * g_scale, 0);
     else if (look_edit_detail < 0 && look_edit_tab < 0 && lookEditor_changed())
