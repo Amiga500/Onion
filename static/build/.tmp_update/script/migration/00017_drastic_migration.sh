@@ -18,10 +18,14 @@ migrate_drastic() {
         echo "Migrating Drastic from $1 folder..." >>/tmp/.update_msg
 
         mkdir -p "$new_save_folder"
-        cp "$old_save_folder"/*.* "$new_save_folder"/
-        cp "$old_savestate_folder"/*.* "$new_save_folder"/
+        # Not over a save already there: it is the one DraStic uses now
+        for f in "$old_save_folder"/*.* "$old_savestate_folder"/*.*; do
+            [ -e "$f" ] && [ ! -e "$new_save_folder/${f##*/}" ] || continue
+            cp "$f" "$new_save_folder"/ || return
+        done
 
-        7z a -r -mx0 "$backup_zip_file" "$old_drastic_folder"/
+        # The old folder goes only when its copy is complete (card full)
+        7z a -r -mx0 "$backup_zip_file" "$old_drastic_folder"/ || return
         rm -rf "$old_drastic_folder"/
 
         cp -r "$drastic_package_location"/* "/mnt/SDCARD/"
