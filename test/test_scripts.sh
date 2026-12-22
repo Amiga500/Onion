@@ -2655,6 +2655,33 @@ check "Mini (283) has none" test "$(device_has_networking 283)" = 0
 check "unknown model has none" test "$(device_has_networking "")" = 0
 end
 
+begin glo_rename_gives_the_keyboard_the_name_as_it_is
+# The keyboard was started through eval: "The $100,000 Pyramid" came up as
+# "The 00,000 Pyramid", two spaces as one, and a name with `...` or $(...)
+# ran it as a command.
+mkdir -p "$TMP/bin"
+cat > "$TMP/bin/kbinput" << 'EOF'
+#!/bin/sh
+printf '%s\n' "$2" >> "$(dirname "$0")/../kb_names"
+exit 1
+EOF
+chmod +x "$TMP/bin/kbinput"
+(
+    eval "$(extract_fn "$GLO" rename_rom)"
+    log() { :; }
+    cd "$TMP" || exit 1
+    sysdir=$TMP
+    romext=zip
+    for rompath in 'Roms/The $100,000 Pyramid.zip' 'Roms/Two  spaces `touch ran1`.zip' 'Roms/It'"'"'s $(touch ran2).zip'; do
+        rename_rom
+    done
+) > /dev/null 2>&1
+check "a name with a dollar" has_line "$TMP/kb_names" 'The $100,000 Pyramid'
+check "two spaces and backquotes" has_line "$TMP/kb_names" 'Two  spaces `touch ran1`'
+check "an apostrophe and \$(...)" has_line "$TMP/kb_names" 'It'"'"'s $(touch ran2)'
+check "nothing in the name was run" sh -c "! ls '$TMP'/ran* > /dev/null 2>&1"
+end
+
 # ---- romscripts: Scraper.sh hands control back to the game list ----
 
 SCRAPER="$ROOT/static/build/App/romscripts/Scraper.sh"

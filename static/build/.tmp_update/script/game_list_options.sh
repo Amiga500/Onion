@@ -789,9 +789,7 @@ get_core_extensions() {
 rename_rom() {
     log ":: rename_rom $*"
     prev_name="$(basename "$rompath" ".$romext")"
-    runcmd="LD_PRELOAD=/mnt/SDCARD/miyoo/lib/libpadsp.so ./bin/kbinput -i \"$prev_name\" -t \"RENAME ROM\""
-
-    eval $runcmd > temp
+    LD_PRELOAD=/mnt/SDCARD/miyoo/lib/libpadsp.so ./bin/kbinput -i "$prev_name" -t "RENAME ROM" > temp
     retcode=$?
 
     kboutput=$(cat temp | tail -1)
