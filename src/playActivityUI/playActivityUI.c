@@ -138,6 +138,14 @@ SDL_Surface *loadRomImage(const char *image_path)
         SDL_FreeSurface(img);
         return NULL;
     }
+    if (img->format->palette != NULL) {
+        // SDL_SoftStretch copies indexes, and the copy has no palette
+        SDL_Surface *rgba = SDL_DisplayFormatAlpha(img);
+        SDL_FreeSurface(img);
+        if (rgba == NULL)
+            return NULL;
+        img = rgba;
+    }
 
     double sw = (double)IMG_MAX_WIDTH / img->w;
     double sh = (double)IMG_MAX_HEIGHT / img->h;
