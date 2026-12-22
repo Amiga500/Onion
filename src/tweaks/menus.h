@@ -912,10 +912,10 @@ void menu_batteryPercentage(void *_)
 
 void menu_blueLight(void *_)
 {
+    network_loadState(); // before the clock's state is looked at
     bool schedule_show = (HAS_WIFI() || settings.rtc_available || settings.blue_light_schedule);
     bool schedule_disable = (!settings.rtc_available && !network_state.ntp && !settings.blue_light_schedule);
     if (!_menu_user_blue_light._created) {
-        network_loadState();
         _menu_user_blue_light = list_createWithTitle(6, LIST_SMALL, "Blue light filter");
         if (schedule_show) {
             list_addItem(&_menu_user_blue_light,
