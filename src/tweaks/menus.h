@@ -271,12 +271,11 @@ static bool accentFineTune_shown(void)
     return isMenu(&_menu_accent_custom);
 }
 
-// A: on the palette the readable colour shown is saved, on Fine tune the
-// one made as it is. Then back to the page the palette was opened from.
+// A: the readable colour both pages show is saved. Then back to the page the palette was opened from.
 static void accentCustom_save(void)
 {
-    if (accentPalette_shown())
-        accentCustom_set(accent_customColour(), accentPal_saved(&accent_palette));
+    AccentCustom *c = accent_customColour();
+    accentCustom_set(c, accentPalette_shown() ? accentPal_saved(&accent_palette) : accentCustom_saved(c->rgb));
     accentCustom_chosen();
     while (accentPalette_shown() || accentFineTune_shown())
         menu_stack[menu_level--] = NULL;

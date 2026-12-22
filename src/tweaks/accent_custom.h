@@ -145,19 +145,18 @@ static inline void accentCustom_balance(AccentCustom *c)
         c->hsv[0] = hue; // the 8-bit colour's hue a little off: the one set stays
 }
 
-// The readability row: the contrast of white text on the colour, rounded
-// down (4.47 is not "4.5"), and what is wrong with it if anything.
-static inline void accentCustom_readability(uint32_t rgb, char *out, size_t size)
+// The colour A saves on both pages: the one made, or the closest readable
+// one, kept for the next time it is asked (at every drawing).
+static inline uint32_t accentCustom_saved(uint32_t rgb)
 {
-    double w, l;
-    agen_readability(rgb, &w, &l);
-    double shown = floor(w * 10) / 10;
-    if (w < AGEN_MIN_TEXT)
-        snprintf(out, size, "%.1f:1 Too light", shown);
-    else if (l < AGEN_MIN_LIGHT)
-        snprintf(out, size, "%.1f:1 Too dark", shown);
-    else
-        snprintf(out, size, "%.1f:1 Good", shown);
+    static uint32_t from, to;
+    static bool known = false;
+    if (!known || from != rgb) {
+        from = rgb;
+        to = agen_balance(rgb, NULL);
+        known = true;
+    }
+    return to;
 }
 
 // True when the theme path (settings.theme, "/mnt/SDCARD/Themes/<name>/",

@@ -90,6 +90,63 @@ TEST(contrast_as_wcag)
     ASSERT_TRUE(fabs(agen_contrast(0xFFFFFF, 0xFCB161) - 1.81) < 0.01);
 }
 
+// The search as it was, every colour tried: the readable colour closest to accent with its hue: accent itself when
+// it is readable. 0 in *found (when given) if no colour of that hue is.
+static uint32_t exact_balance(uint32_t accent, int *found)
+{
+    accent &= 0xFFFFFF;
+    if (found)
+        *found = 1;
+    if (agen_readable(accent))
+        return accent;
+    double hsv[3], want[3];
+    agen_target(accent, hsv);
+    agen_oklab(accent, want);
+    uint32_t best = accent;
+    double best_d = -1;
+    for (int si = 0; si <= 255; si++)
+        for (int vi = 0; vi <= 255; vi++) {
+            uint32_t c = agen_fromHsv(hsv[0], si / 255.0, vi / 255.0);
+            double lab[3];
+            agen_oklab(c, lab);
+            double d = (lab[0] - want[0]) * (lab[0] - want[0]) + (lab[1] - want[1]) * (lab[1] - want[1]) +
+                       (lab[2] - want[2]) * (lab[2] - want[2]);
+            if ((best_d < 0 || d < best_d) && agen_readable(c)) {
+                best = c;
+                best_d = d;
+            }
+        }
+    if (best_d < 0 && found)
+        *found = 0;
+    return best;
+}
+
+TEST(the_quick_search_as_the_whole_one)
+{
+    int tried = 0, other = 0;
+    double worst = 0;
+    unsigned int x = 1;
+    for (int i = 0; i < 700; i++) {
+        x = x * 1103515245u + 12345u;
+        uint32_t c = (x >> 8) & 0xFFFFFF;
+        if (agen_readable(c))
+            continue;
+        double want[3];
+        agen_oklab(c, want);
+        uint32_t a = exact_balance(c, NULL), b = agen_balance(c, NULL);
+        ASSERT_TRUE(agen_readable(b));
+        double more = sqrt(agen_labDistance(b, want)) - sqrt(agen_labDistance(a, want));
+        if (more > worst)
+            worst = more;
+        tried++;
+        other += a != b;
+    }
+    printf("    %d colours, %d not the very closest, at most %.4f farther\n", tried, other, worst);
+    ASSERT_TRUE(tried > 400);
+    ASSERT_TRUE(other * 50 < tried);
+    ASSERT_TRUE(worst < 0.005); // 0.02 is about the least seen
+}
+
 int main(void)
 {
     RUN_TEST(contrast_as_wcag);
@@ -97,6 +154,7 @@ int main(void)
     RUN_TEST(a_light_colour_is_darkened_with_its_hue);
     RUN_TEST(a_dark_colour_is_brightened_for_its_light_shade);
     RUN_TEST(every_hue_has_a_readable_colour);
+    RUN_TEST(the_quick_search_as_the_whole_one);
     TEST_REPORT();
     return test_failures;
 }

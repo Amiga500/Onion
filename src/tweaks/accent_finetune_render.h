@@ -76,7 +76,8 @@ static void accentFt_bar(SDL_Surface *screen, const AccentCustom *c, int part, c
     }
 }
 
-// The colour on a selected row, and its light shade as text, on the dark
+// The colour made, and beside it the one saved (the same when it is
+// readable) on a selected row, with its light shade as text, on the dark
 // panel Balance measures it on
 static void accentFt_sample(SDL_Surface *screen, const AccentCustom *c)
 {
@@ -85,7 +86,8 @@ static void accentFt_sample(SDL_Surface *screen, const AccentCustom *c)
     const int w = ACCENT_FT_W * g_scale, h = ACCENT_FT_SAMPLE_H * g_scale, sw = ACCENT_FT_SWATCH_W * g_scale;
     TTF_Font *font = resource_getFont(LIST);
     uint32_t pal[3];
-    agen_palette(c->rgb, pal);
+    const uint32_t saved = accentCustom_saved(c->rgb);
+    agen_palette(saved, pal);
 
     ui_fillRoundRect(screen, (SDL_Rect){x, y, w, h}, 12 * g_scale, ui_map(screen, accentPal_sdl(AGEN_PANEL)));
     ui_strokeRoundRect(screen, (SDL_Rect){x, y, w, h}, 12 * g_scale, g_scale < 1 ? 1 : (int)g_scale, ui_map(screen, (SDL_Color){70, 70, 74}));
@@ -93,16 +95,20 @@ static void accentFt_sample(SDL_Surface *screen, const AccentCustom *c)
     ui_fillRoundRect(screen, (SDL_Rect){x + m, y + m, sw, h - 2 * m}, 10 * g_scale, ui_map(screen, accentPal_sdl(c->rgb)));
 
     const int rx = x + sw + 2 * m, rw = x + w - m - rx, rh = 44 * g_scale, pad = 14 * g_scale;
-    ui_fillRoundRect(screen, (SDL_Rect){rx, y + m, rw, rh}, 10 * g_scale, ui_map(screen, accentPal_sdl(c->rgb)));
+    ui_fillRoundRect(screen, (SDL_Rect){rx, y + m, rw, rh}, 10 * g_scale, ui_map(screen, accentPal_sdl(saved)));
     accentPal_text(screen, font, "Selected row", white, rx + pad, y + m + rh / 2, rw / 2, false);
     char text[32];
-    snprintf(text, sizeof(text), "#%06X", (unsigned int)c->rgb);
+    snprintf(text, sizeof(text), "#%06X", (unsigned int)saved);
     accentPal_text(screen, font, text, white, rx + rw - pad, y + m + rh / 2, rw / 2, true);
 
     const int y2 = y + 83 * g_scale;
-    accentPal_text(screen, font, "Text", accentPal_sdl(pal[1]), rx + pad, y2, rw / 3, false);
-    accentCustom_readability(c->rgb, text, sizeof(text));
-    accentPal_text(screen, font, text, agen_readable(c->rgb) ? grey : (SDL_Color){255, 190, 90}, rx + rw - pad, y2, rw * 2 / 3, true);
+    accentPal_text(screen, font, "Text", accentPal_sdl(pal[1]), rx + pad, y2, rw / 4, false);
+    if (saved == c->rgb)
+        snprintf(text, sizeof(text), "Readable");
+    else
+        snprintf(text, sizeof(text), "Too %s, saved %s", accentPal_tooLight(c->rgb) ? "light" : "dark",
+                 accentPal_tooLight(c->rgb) ? "darker" : "lighter");
+    accentPal_text(screen, font, text, saved == c->rgb ? grey : (SDL_Color){255, 190, 90}, rx + rw - pad, y2, rw * 3 / 4, true);
 }
 
 void theme_renderAccentFineTune(SDL_Surface *screen, List *list, const AccentCustom *c)

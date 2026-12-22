@@ -15,6 +15,7 @@
 // light shade brighter.
 
 #include <math.h>
+#include <stdbool.h>
 #include <stdint.h>
 
 #include "theme/accent_gen.h"
@@ -84,32 +85,68 @@ static inline uint32_t agen_fromHsv(double h, double s, double v)
     return (uint32_t)agen_round(c[0] * 255) << 16 | (uint32_t)agen_round(c[1] * 255) << 8 | agen_round(c[2] * 255);
 }
 
+static inline double agen_labDistance(uint32_t rgb, const double want[3])
+{
+    double lab[3], d = 0;
+    agen_oklab(rgb, lab);
+    for (int i = 0; i < 3; i++)
+        d += (lab[i] - want[i]) * (lab[i] - want[i]);
+    return d;
+}
+
 // The readable colour closest to accent with its hue: accent itself when
 // it is readable. 0 in *found (when given) if no colour of that hue is.
+//
+// Trying the 65536 colours of a hue is too slow for a held key on the
+// console. For each saturation the readable ones are a stretch of
+// brightness: its end next to accent is found by halving, and only the
+// colours from there on are tried, until they get farther. In about one
+// colour of a hundred, from the 8-bit steps, the answer is a hair farther
+// than the closest (test_accent_balance).
 static inline uint32_t agen_balance(uint32_t accent, int *found)
 {
+    double on_white, light, hsv[3], want[3], best_d = -1;
     accent &= 0xFFFFFF;
     if (found)
         *found = 1;
-    if (agen_readable(accent))
+    agen_readability(accent, &on_white, &light);
+    if (on_white >= AGEN_MIN_TEXT && light >= AGEN_MIN_LIGHT)
         return accent;
-    double hsv[3], want[3];
+    bool too_light = on_white < AGEN_MIN_TEXT;
+    int step = too_light ? -1 : 1;
+    uint32_t best = accent;
     agen_target(accent, hsv);
     agen_oklab(accent, want);
-    uint32_t best = accent;
-    double best_d = -1;
-    for (int si = 0; si <= 255; si++)
-        for (int vi = 0; vi <= 255; vi++) {
+    for (int si = 0; si <= 255; si++) {
+        int lo = 0, hi = 255;
+        while (lo < hi) {
+            int mid = (lo + hi + too_light) / 2;
+            agen_readability(agen_fromHsv(hsv[0], si / 255.0, mid / 255.0), &on_white, &light);
+            if (too_light ? on_white >= AGEN_MIN_TEXT : light < AGEN_MIN_LIGHT)
+                lo = too_light ? mid : mid + 1;
+            else
+                hi = too_light ? mid - 1 : mid;
+        }
+        // from a little before the end: the steps are not quite even there
+        double row_d = -1;
+        int farther = 0;
+        for (int vi = lo - 6 * step; too_light ? vi >= 0 : vi <= 255; vi += step) {
+            if (vi < 0 || vi > 255)
+                continue;
             uint32_t c = agen_fromHsv(hsv[0], si / 255.0, vi / 255.0);
-            double lab[3];
-            agen_oklab(c, lab);
-            double d = (lab[0] - want[0]) * (lab[0] - want[0]) + (lab[1] - want[1]) * (lab[1] - want[1]) +
-                       (lab[2] - want[2]) * (lab[2] - want[2]);
+            double d = agen_labDistance(c, want);
+            if (row_d < 0 || d < row_d) {
+                row_d = d;
+                farther = 0;
+            }
+            else if ((vi - lo) * step > 0 && ++farther > 4)
+                break;
             if ((best_d < 0 || d < best_d) && agen_readable(c)) {
                 best = c;
                 best_d = d;
             }
         }
+    }
     if (best_d < 0 && found)
         *found = 0;
     return best;

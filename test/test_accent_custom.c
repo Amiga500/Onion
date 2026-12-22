@@ -4,7 +4,7 @@
  *
  * The colour saved read back; hue, saturation and brightness in steps,
  * the hue kept while the colour is a grey; Balance between the steps,
- * kept until a step changes; the readability row as shown.
+ * kept until a step changes; the colour saved readable.
  *
  * Build and run: make -f Makefile.unit test_accent_custom
  */
@@ -94,22 +94,13 @@ TEST(balance_between_the_steps_kept)
     ASSERT_TRUE(c.rgb != 0xB66005u);
 }
 
-TEST(readability_row)
+TEST(what_a_saves_is_readable)
 {
-    char s[64];
-    accentCustom_readability(0xFCB161, s, sizeof(s));
-    ASSERT_STREQ(s, "1.8:1 Too light");
-    accentCustom_readability(0x917016, s, sizeof(s));
-    ASSERT_STREQ(s, "4.6:1 Good");
-    accentCustom_readability(0x10183A, s, sizeof(s));
-    ASSERT_TRUE(strstr(s, "Too dark") != NULL);
-    // 4.47 is shown as 4.4, never as 4.5 with "Too light"
-    uint32_t c = 0x8A6A00;
-    double w, l;
-    agen_readability(c, &w, &l);
-    accentCustom_readability(c, s, sizeof(s));
-    if (w < 4.5)
-        ASSERT_TRUE(strncmp(s, "4.5", 3) != 0);
+    ASSERT_EQ(accentCustom_saved(0x9E2C45), 0x9E2C45u);
+    ASSERT_EQ(accentCustom_saved(0xFCB161), agen_balance(0xFCB161, NULL));
+    ASSERT_TRUE(agen_readable(accentCustom_saved(0xFFFF00)));
+    ASSERT_TRUE(agen_readable(accentCustom_saved(0x000000)));
+    ASSERT_EQ(accentCustom_saved(0x9E2C45), 0x9E2C45u); // not the one kept
 }
 
 // "Making the color..." only for the theme that makes the pictures
@@ -152,7 +143,7 @@ int main(void)
     RUN_TEST(steps_of_hue_saturation_brightness);
     RUN_TEST(the_bars_of_fine_tune);
     RUN_TEST(balance_between_the_steps_kept);
-    RUN_TEST(readability_row);
+    RUN_TEST(what_a_saves_is_readable);
     RUN_TEST(theme_is_silky_redonion);
     RUN_TEST(pictures_to_make);
     TEST_REPORT();

@@ -110,9 +110,8 @@ static inline uint32_t accentPal_picked(const AccentPalette *p)
 }
 
 // The colour A saves: the one picked, or the closest readable one with its
-// hue. Balance tries 65536 colours, too slow for a held key on the console:
-// the cells' answers are written here (test_accent_palette checks them
-// against Balance), the opening colour's is kept.
+// hue. The cells' answers are written here, for a held key on the console
+// (test_accent_palette checks them against Balance).
 static inline uint32_t accentPal_saved(const AccentPalette *p)
 {
     static const uint32_t cells[ACCENT_PAL_CELLS] = {
@@ -192,16 +191,7 @@ static inline uint32_t accentPal_saved(const AccentPalette *p)
         0x92336A,
         0x545C6D,
     };
-    static uint32_t start_from, start_to;
-    static bool start_known = false;
-    if (p->moved)
-        return cells[p->cell];
-    if (!start_known || start_from != p->start) {
-        start_from = p->start;
-        start_to = agen_balance(p->start, NULL);
-        start_known = true;
-    }
-    return start_to;
+    return p->moved ? cells[p->cell] : accentCustom_saved(p->start);
 }
 
 #endif // TWEAKS_ACCENT_PALETTE_H__
