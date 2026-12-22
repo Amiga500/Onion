@@ -7316,8 +7316,11 @@ hr_env() { # .showRecents: on or off
     printf 'C\n' > "$recentlist_hidden"
 }
 hr_lists() { echo "$(cat "$recentlist" 2> /dev/null | tr '\n' ' ')| $(cat "$recentlist_hidden" 2> /dev/null | tr '\n' ' ')| $([ -e "$recentlist_temp" ] && echo temp left)"; }
-sync() { :; }
+sync() { echo . >> "$TMP/syncs"; }
 hr_env off; check_hide_recents
+check "synced before the rename and after" test "$(wc -l < "$TMP/syncs")" -eq 2
+rm -f "$TMP/syncs"; hr_env off; check_hide_recents sync_follows
+check "the caller syncs next: once, before the rename" test "$(wc -l < "$TMP/syncs")" -eq 1
 check "hidden: merged into the hidden list, Recents gone" test "$(hr_lists)" = "| A B C | "
 hr_env on; check_hide_recents
 check "shown: merged back, the hidden list gone" test "$(hr_lists)" = "A B C | | "
@@ -14230,6 +14233,16 @@ bm_run() { # pidof's exit status -> what was started
 }
 check "batmon running (or stopped for a standby): left alone" test -z "$(bm_run 0)"
 check "batmon gone: started again" test "$(bm_run 1)" = started
+sleep 30 & # its pid, taken by another program
+batmon_pid=$!
+check "the pid is another program's: asked by name" test "$(bm_run 1)" = started
+mkdir -p "$TMP/bin"; cp "$(command -v sleep)" "$TMP/bin/batmon"
+if (exec "$TMP/bin/batmon" 0) 2> /dev/null; then
+    "$TMP/bin/batmon" 30 &
+    kill $batmon_pid; batmon_pid=$!; sleep 0.2
+    check "its own pid: running, nobody asked" test -z "$(bm_run 1)"
+fi
+kill $batmon_pid; unset batmon_pid
 check "the main loop checks it" sh -c "sed -n '/^    while true; do\$/,/^    done\$/p' '$RUNTIME' | grep -q '^        check_batmon\$'"
 unset -f bm_run
 end

@@ -156,6 +156,7 @@ main() {
 
     # Start the battery monitor
     batmon &
+    batmon_pid=$!
     boot_trace "batmon started"
 
     # Reapply theme when this SD is first used on a device.
@@ -660,7 +661,7 @@ launch_main_ui() {
 
     # Merge the last game launched into the recent list
     perf_begin mr_recents
-    check_hide_recents
+    check_hide_recents sync_follows
     perf_end mr_recents
 
     # The command MainUI left goes to the card before the sync below.
@@ -912,8 +913,9 @@ launch_game() {
             echo "$temp" | sed 's/\\\$/$/g; s/\\`/`/g; s/\$/\\$/g; s/`/\\`/g' > $sysdir/cmd_to_run.sh
         fi
 
-        # Kill services while remaining launch preparation continues.
-        if [ ! -f $sysdir/config/.keepServicesAlive ]; then
+        # Kill services while remaining launch preparation continues (not on
+        # the Mini: it has no Wi-Fi, so none can be running).
+        if [ "$HAS_AXP" = 1 ] && [ ! -f $sysdir/config/.keepServicesAlive ]; then
             # Tells the boot-time network bring-up (still running in the
             # background when a game resumes at boot) not to start them.
             # Syncthing is asked to stop (it closes its database) and is
@@ -1294,7 +1296,9 @@ launch_game_postprocess() {
 
         # Reset networking if needed
         rm -f /tmp/services_paused_in_game
-        if [ ! -f "$sysdir/config/.keepServicesAlive" ]; then
+        # (with Wi-Fi off nothing was stopped, and nothing has to start)
+        if [ ! -f "$sysdir/config/.keepServicesAlive" ] &&
+            [ "$(sysjson_get wifi)" = 1 -o -f "$sysdir/config/.hotspotState" ]; then
             for service in smbd http ssh ftp telnet syncthing; do
                 if [ -f "$sysdir/config/.${service}State" ]; then
                     touch /tmp/network_changed
@@ -1628,7 +1632,7 @@ recentlist_hidden=/mnt/SDCARD/Roms/recentlist-hidden.json
 # card, and a power loss during it left a cut list in place of the whole one.
 recentlist_temp=/mnt/SDCARD/Roms/recentlist-temp.json
 
-check_hide_recents() {
+check_hide_recents() { # sync_follows: the caller syncs next
     # Global sync only when a list was actually moved (it used to run
     # unconditionally, twice per MainUI cycle).
     # Hide recents on
@@ -1644,7 +1648,7 @@ check_hide_recents() {
             else
                 rm -f $recentlist_temp
             fi
-            sync
+            [ "$1" = sync_follows ] || sync
         fi
     else
         # Restore recentlist
@@ -1655,7 +1659,7 @@ check_hide_recents() {
             else
                 rm -f $recentlist_temp
             fi
-            sync
+            [ "$1" = sync_follows ] || sync
         fi
     fi
 }
@@ -1664,10 +1668,16 @@ check_hide_recents() {
 # crash, out of memory) the battery level stood still, with no low battery
 # warning and no save and shutdown before the battery ran out. A process
 # stopped for a standby (SIGSTOP) is still there and is left alone.
+# Its pid's name is read first, no program started (as ensure_keymon).
 check_batmon() {
+    if [ -n "$batmon_pid" ] && [ -r "/proc/$batmon_pid/comm" ]; then
+        read -r _batmon_comm 2> /dev/null < "/proc/$batmon_pid/comm"
+        [ "$_batmon_comm" = "batmon" ] && return
+    fi
     pidof batmon > /dev/null && return
     log "batmon was not running: started again"
     batmon &
+    batmon_pid=$!
 }
 
 mainui_target=$miyoodir/app/MainUI
