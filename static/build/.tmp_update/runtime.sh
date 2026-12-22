@@ -1081,14 +1081,24 @@ EOM
 # the core gives no name, so MENU then presses L in mGBA (#354). Put the
 # line back before each launch, only where the button has no line at all:
 # a button the user remapped to something else is kept.
+# The files are read by the shell itself: a grep for each button took about
+# 50 ms before every game (robcodedev).
 remap_keep_disabled() { # remaps folder
     for _rk in "mGBA:l3 r3" "FCEUmm:l3 r3" "PCSX-ReARMed:l3 r3" \
         "FB Alpha 2012:r3" "FB Alpha 2012 CPS-1:r3" "FB Alpha 2012 CPS-2:r3" \
         "FB Alpha 2012 CPS-3:r3" "FB Alpha 2012 Neo Geo:r3" "FinalBurn Neo:r3"; do
         for _rf in "$1/${_rk%%:*}"/*.rmp; do
             [ -f "$_rf" ] || continue
+            _rk_found=""
+            while IFS= read -r _rl || [ -n "$_rl" ]; do
+                case "$_rl" in input_player1_btn_[lr]3*=*) ;; *) continue ;; esac
+                _rl=${_rl%%=*}
+                case "${_rl#input_player1_btn_?3}" in *[![:space:]]*) continue ;; esac
+                _rl=${_rl#input_player1_btn_}
+                _rk_found="$_rk_found ${_rl%"${_rl#??}"}"
+            done < "$_rf"
             for _rb in ${_rk#*:}; do
-                grep -q "^input_player1_btn_$_rb[[:space:]]*=" "$_rf" && continue
+                case "$_rk_found " in *" $_rb "*) continue ;; esac
                 [ -n "$(tail -c 1 "$_rf")" ] && echo >> "$_rf"
                 echo "input_player1_btn_$_rb = \"-1\"" >> "$_rf"
             done

@@ -12077,6 +12077,22 @@ check "a game remap too, on its own line" sh -c "grep -q '^input_player1_btn_a =
 check "a button the user remapped is kept" test "$(cat "$RM/FinalBurn Neo/FinalBurn Neo.rmp")" = 'input_player1_btn_r3 = "0"'
 check "FinalBurn Neo: L3 left alone, as shipped" sh -c "! grep -q btn_l3 '$RM/FinalBurn Neo/FinalBurn Neo.rmp'"
 check "other cores untouched" test "$(cat "$RM/Gambatte/Gambatte.rmp")" = 'input_player1_btn_a = "8"'
+# RetroArch's own lines count with any blanks before the "="; a longer name,
+# a commented line and one with no "=" do not.
+printf 'input_player1_btn_l3="4"\ninput_player1_btn_r3 \t = "5"\n' > "$RM/mGBA/Blanks.rmp"
+printf '#input_player1_btn_l3 = "4"\ninput_player1_btn_r3_axis = "5"\ninput_player1_btn_r3\n' > "$RM/mGBA/Other.rmp"
+: > "$RM/mGBA/Empty.rmp"
+printf 'input_player1_btn_r3 = "7"' > "$RM/mGBA/Last line.rmp"
+cp "$RM/mGBA/Blanks.rmp" "$TMP/blanks.before"
+remap_keep_disabled "$RM"
+check "blanks before the =: both kept" cmp -s "$RM/mGBA/Blanks.rmp" "$TMP/blanks.before"
+check "other lines do not count: both added" test "$(grep -c '^input_player1_btn_[lr]3 = "-1"$' "$RM/mGBA/Other.rmp")" = 2
+check "an empty file gets the two lines" test "$(cat "$RM/mGBA/Empty.rmp")" = 'input_player1_btn_l3 = "-1"
+input_player1_btn_r3 = "-1"'
+check "a last line without a newline is read" test "$(cat "$RM/mGBA/Last line.rmp")" = 'input_player1_btn_r3 = "7"
+input_player1_btn_l3 = "-1"'
+# Nothing to repair, the case of nearly every launch: no program is started.
+check "nothing missing: no program started" test -z "$(PATH=/nonexistent; remap_keep_disabled "$RM" 2>&1)"
 check "called before the launch" sh -c "grep -A1 '^ *force_retroarch_cfg\$' '$RUNTIME' | grep -q 'remap_keep_disabled /mnt/SDCARD/Saves/CurrentProfile/config/remaps'"
 SR="$ROOT/static/configs/Saves/CurrentProfile/config/remaps"
 check "the list matches the shipped remaps" sh -c "cd '$SR' && grep -l 'btn_[lr]3 = \"-1\"' */*.rmp | grep -v scummvm | while read f; do for b in l3 r3; do grep -q \"btn_\$b = \\\"-1\\\"\" \"\$f\" || continue; d=\${f%%/*}; sed -n '/^remap_keep_disabled() {/,/^}/p' '$RUNTIME' | grep -q \"\\\"\$d:[^\\\"]*\$b\" || exit 1; done; done"
