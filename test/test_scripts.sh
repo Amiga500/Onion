@@ -8577,6 +8577,25 @@ DISPLAYCAL_CFGDIR=$TMP/dc DISPLAYCAL_NODE=$TMP/dcnode DISPLAYCAL_SERIAL_FILE=$TM
 check "DisplayCal --apply: nothing without a profile for this device" sh -c 'test ! -s "$1"' _ "$TMP/dcnode"
 end
 
+begin kids_mode_power_cut_at_every_step
+# Main/Guest switch, start and unlock with the power lost before each command
+# that changes the card: the kid played on the parent's saves, and profiles,
+# favourites or theme ended in the other profile's place (kids_power_cut.sh).
+if command -v jq > /dev/null 2>&1; then
+    kpc() { # scenario, stale
+        ( sh "$ROOT/test/kids_power_cut.sh" "$KIDS_LOOP" "$TMP/kpc-$1" "$1" $2 > "$TMP/kpc-$1.log" 2>&1; echo $? > "$TMP/kpc-$1.rc" ) &
+    }
+    kpc switch; kpc switchback; kpc arm Guest; kpc unlock; kpc unlockg
+    wait
+    for sc in switch switchback arm unlock unlockg; do
+        check "$(tail -n 1 "$TMP/kpc-$sc.log")" test "$(cat "$TMP/kpc-$sc.rc")" = 0
+    done
+    unset -f kpc
+else
+    skip "$current: no jq"
+fi
+end
+
 begin kids_mode_saves_swap_survives_an_interruption
 backupdir=$TMP/Saves/KidsMode
 current_profile=$TMP/Saves/CurrentProfile
@@ -11216,6 +11235,7 @@ echo off > "$W/sd/App/Guest_Mode/data/configOFF.json"
 echo Main > "$SV/KidsMode/entry_profile.txt"
 {
     echo 'log() { echo "$*" >> "$W/log"; }'
+    extract_fn "$KL" undo_interrupted_profile_switch
     extract_fn "$KL" return_to_entry_profile
 } > "$W/fn.sh"
 run_rep() { # source profile

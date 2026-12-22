@@ -926,6 +926,8 @@ apply_profile_isolation() {
     done
     touch "$profile_isolation_marker"
     log "Switched to the kid's own saves/states/thumbnails for this session."
+    # Not log's result (it fails on a full card)
+    return 0
 }
 
 restore_profile_isolation() {
@@ -1430,7 +1432,9 @@ prepare_game_environment() {
     [ -f "$game_environment_marker" ] && return 0
     apply_ra_lock
     apply_gambatte_remap_lock
-    apply_profile_isolation
+    # Not marked ready with the parent's saves still in CurrentProfile: tried
+    # again at the next start and before a game (the keymap: cmd_run).
+    apply_profile_isolation || return 1
     apply_keymap_override
     touch "$game_environment_marker"
 }
@@ -1820,24 +1824,8 @@ switch_kids_profile() {
         return 1
     fi
 
-    # Make the new origin authoritative immediately after the directory swap.
-    # If the marker cannot be committed, put both Onion profiles back exactly
-    # where they were rather than continuing with ambiguous ownership.
-    if ! printf '%s\n' "$target_profile" > "$source_profile_file.tmp" ||
-        ! mv -f "$source_profile_file.tmp" "$source_profile_file"; then
-        rm -f "$source_profile_file.tmp"
-        mv "$current_profile" "$incoming_profile" 2> /dev/null
-        mv "$parked_profile" "$current_profile" 2> /dev/null
-        [ -n "$stale_profile_recovery" ] &&
-            mv "$stale_profile_recovery" "$parked_profile" 2> /dev/null
-        log "Profile switch rolled back: could not save the active profile."
-        if [ "$initial_switch" != initial ]; then
-            apply_gambatte_remap_lock
-            apply_profile_isolation
-            start_ticker
-        fi
-        return 1
-    fi
+    # The two moves on the card before the lists and the theme change
+    sync
 
     # Replace the global favorites/recent JSON files with the newly active
     # Onion profile's copies. This intentionally mirrors Guest Mode itself.
@@ -1866,6 +1854,29 @@ switch_kids_profile() {
         cp -f "$guest_app/data/$guest_config" "$guest_app/config.json"
     fi
     command -v themeSwitcher > /dev/null 2>&1 && themeSwitcher --reapply_icons
+
+    # The new origin is written last, with everything above on the card:
+    # until then source_profile.txt names the profile left, and a power cut
+    # anywhere above is taken back at the next start, lists and theme too
+    # (undo_interrupted_profile_switch while armed, return_to_entry_profile
+    # in the clean-up). Written right after the moves, a cut in the lists
+    # left one profile with the other's favourites, or with none.
+    # If it cannot be written, everything is put back in the same way.
+    sync
+    if ! printf '%s\n' "$target_profile" > "$source_profile_file.tmp" ||
+        ! mv -f "$source_profile_file.tmp" "$source_profile_file"; then
+        rm -f "$source_profile_file.tmp"
+        undo_interrupted_profile_switch
+        [ -n "$stale_profile_recovery" ] &&
+            mv "$stale_profile_recovery" "$parked_profile" 2> /dev/null
+        log "Profile switch rolled back: could not save the active profile."
+        if [ "$initial_switch" != initial ]; then
+            apply_gambatte_remap_lock
+            apply_profile_isolation
+            start_ticker
+        fi
+        return 1
+    fi
 
     rm -f /tmp/kidsmode_floor /tmp/kidsmode_selection \
         /tmp/kidsmode_game_selection /tmp/kidsmode_video_selection \
@@ -1904,6 +1915,10 @@ return_to_entry_profile() {
             ;;
     esac
     if [ "$entry" = "$source_profile" ]; then
+        # Already there, unless a switch away from it was cut short before
+        # source_profile.txt was written: that one is taken back first (its
+        # lists and theme, then the folders, so a second cut is done again).
+        undo_interrupted_profile_switch || return 1
         rm -f "$entry_profile_file"
         return 0
     fi
@@ -1953,7 +1968,6 @@ return_to_entry_profile() {
         log "Left in the $source_profile profile: the $entry profile was not where expected."
         return 1
     fi
-    printf '%s\n' "$entry" > "$source_profile_file"
     rm -f "$rep_sd"/Roms/*.json
     for rep_list in "$current_profile"/lists/*.json; do
         [ -f "$rep_list" ] && cp -f "$rep_list" "$rep_sd/Roms/"
@@ -1968,9 +1982,68 @@ return_to_entry_profile() {
     [ -f "$rep_sd/App/Guest_Mode/data/$rep_config" ] &&
         cp -f "$rep_sd/App/Guest_Mode/data/$rep_config" "$rep_sd/App/Guest_Mode/config.json"
     command -v themeSwitcher > /dev/null 2>&1 && themeSwitcher --reapply_icons
+    # Last: until then the next start finds the two names different and does
+    # the lists and the theme again (written first, a cut left them half
+    # done and the next start took the swap for finished).
+    printf '%s\n' "$entry" > "$source_profile_file"
     rm -f "$entry_profile_file"
     sync
     log "Back to the $entry profile Kids Mode was started from."
+}
+
+# A Main/Guest switch (switch_kids_profile) cut short by a power loss, found
+# at the next start while armed. source_profile.txt is written after the two
+# moves, so it still names the profile the switch was leaving: that one is
+# put back, as when a step of the switch fails. Left alone, the missing
+# CurrentProfile was made again, empty (the parent's whole profile stayed
+# in Saves/MainProfile and looked lost), or the kid went on in the other
+# profile under this one's name.
+undo_interrupted_profile_switch() {
+    uips_saves="${current_profile%/*}"
+    uips_sd="${uips_saves%/*}"
+    if [ "$source_profile" = Main ]; then
+        uips_mine="$uips_saves/MainProfile"
+        uips_other="$uips_saves/GuestProfile"
+        uips_config=configOFF.json
+    else
+        uips_mine="$uips_saves/GuestProfile"
+        uips_other="$uips_saves/MainProfile"
+        uips_config=configON.json
+    fi
+    # The usual case: this profile is the current one, not a parked folder
+    [ -d "$uips_mine" ] || return 0
+    if [ -d "$current_profile" ] && [ ! -e "$uips_other" ]; then
+        : # both moves were done
+    elif [ ! -e "$current_profile" ] && [ -d "$uips_other" ]; then
+        : # between the two moves
+    else
+        # Both parked beside a CurrentProfile: not left by a switch
+        return 0
+    fi
+    # This profile's lists and theme first, from where it is parked (saved
+    # there before the moves): cut again, all of this is done again.
+    rm -f "$uips_sd"/Roms/*.json
+    for uips_list in "$uips_mine"/lists/*.json; do
+        [ -f "$uips_list" ] && cp -f "$uips_list" "$uips_sd/Roms/"
+    done
+    uips_theme="$(sed -n 1p "$uips_mine/theme/currentTheme" 2> /dev/null)"
+    if [ -n "$uips_theme" ] && [ -f "$onion_system_json" ] &&
+        command -v jq > /dev/null 2>&1; then
+        jq --arg theme "$uips_theme" '.theme = $theme' "$onion_system_json" > "$onion_system_json.tmp" 2> /dev/null &&
+            mv -f "$onion_system_json.tmp" "$onion_system_json"
+        rm -f "$onion_system_json.tmp"
+    fi
+    [ -f "$uips_sd/App/Guest_Mode/data/$uips_config" ] &&
+        cp -f "$uips_sd/App/Guest_Mode/data/$uips_config" "$uips_sd/App/Guest_Mode/config.json"
+    sync
+    if [ -d "$current_profile" ]; then
+        mv "$current_profile" "$uips_other" || return 1
+    fi
+    mv "$uips_mine" "$current_profile" || return 1
+    command -v themeSwitcher > /dev/null 2>&1 && themeSwitcher --reapply_icons
+    sync
+    log "A profile switch cut short was taken back: still the $source_profile profile."
+    return 0
 }
 
 # ------------------------------ parent menu --------------------------------
@@ -2910,6 +2983,8 @@ cmd_run() {
     { [ -x "$kidsplay" ] && [ -x "$kidsplay_fb_reset" ]; } ||
         chmod a+x "$kidsplay" "$kidsplay_fb_reset" 2> /dev/null
     touch "$kidsmode_active_flag"
+    # Before anything makes folders in Saves/CurrentProfile
+    undo_interrupted_profile_switch
     install_hook
     rm -f /tmp/kidsmode_carousel_dimmed /tmp/kidsmode_media_dimmed \
         /tmp/kidsmode_media_playing "$parent_menu_active_file"
@@ -2932,6 +3007,21 @@ cmd_run() {
     # The operation is idempotent and only writes on the first run, so checking
     # it here also covers app updates performed while Kids Mode stays active.
     apply_gambatte_remap_lock
+    # game_environment_ready is believed only while the kid's saves are in
+    # place: a profile switch or an unlock cut short by a power loss puts the
+    # parent's back and can leave the marker (the kid then played on the
+    # parent's saves). Without it, the preparation below finishes the swap
+    # from where it is (apply_profile_isolation).
+    if [ -f "$game_environment_marker" ]; then
+        for d in $isolated_subdirs; do
+            if [ ! -d "$backupdir/profile-parked-$d" ] ||
+                [ ! -d "$current_profile/$d" ]; then
+                rm -f "$game_environment_marker"
+                log "Marked ready, but the saves are not swapped ($d): preparing again."
+                break
+            fi
+        done
+    fi
     # A previous armed session or app update can leave preparation marked
     # complete. Reapply the current profile's permission in that case too,
     # once per boot (this script is started again after every game).
@@ -3303,7 +3393,12 @@ cmd_arm() {
     fi
 
     if [ "$profile_selection_done" != 1 ]; then
-        # Before the picker, which can switch profile and run arm again
+        # Before the picker, which can switch profile and run arm again.
+        # source_profile.txt first: the one left by an earlier session can
+        # name the other profile (Guest Mode used since), and the clean-up
+        # of an arm cut short reads it (it then "finished" a swap never
+        # made: Roms/*.json replaced by the old copies in the profile).
+        printf '%s\n' "$source_profile" > "$source_profile_file"
         printf '%s\n' "$source_profile" > "$entry_profile_file"
         if ! pick_start_session; then
             rm -f "$entry_profile_file"
