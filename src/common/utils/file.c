@@ -337,6 +337,8 @@ char *file_parseKeyValue(const char *file_path, const char *key_in,
         key[0] = 0;
         val[0] = 0;
         while ((read = getline(&line, &len, fp)) != -1) {
+            if (strstr(line, key_in) == NULL)
+                continue; // not this key: no sscanf
             if (!(f = sscanf(line, search_str, key, val)))
                 continue;
             if (str_trim(key_search, 256, key, true)) {

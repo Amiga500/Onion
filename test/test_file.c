@@ -1047,6 +1047,24 @@ TEST(file_parseKeyValue_key_not_found) {
     unlink(tmpfile);
 }
 
+TEST(file_parseKeyValue_only_the_key_itself) {
+    /* Lines without the key in them are skipped unread: the ones with it
+     * somewhere else still do not count */
+    const char *tmpfile = "/tmp/onion_parsekv_only.cfg";
+    FILE *fp = fopen(tmpfile, "w");
+    ASSERT_NOT_NULL(fp);
+    fprintf(fp, "video_rotation = \"9\"\nother = \"rotation\"\n  rotation  = \"2\"\nrotation = \"3\"\n");
+    fclose(fp);
+
+    char r0[256] = {0}, r1[256] = {0};
+    ASSERT_NOT_NULL(file_parseKeyValue(tmpfile, "rotation", r0, '=', 0));
+    ASSERT_NOT_NULL(file_parseKeyValue(tmpfile, "rotation", r1, '=', 1));
+    ASSERT_STREQ(r0, "2");
+    ASSERT_STREQ(r1, "3");
+
+    unlink(tmpfile);
+}
+
 TEST(file_parseKeyValue_select_index) {
     /* When a key appears multiple times, select_index picks which occurrence */
     const char *tmpfile = "/tmp/onion_parsekv_idx.cfg";
@@ -1445,6 +1463,7 @@ int main(void)
 
     RUN_TEST(file_parseKeyValue_colon_divider);
     RUN_TEST(file_parseKeyValue_key_not_found);
+    RUN_TEST(file_parseKeyValue_only_the_key_itself);
     RUN_TEST(file_parseKeyValue_select_index);
 
     RUN_TEST(file_cleanName_numbered_prefix);
