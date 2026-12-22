@@ -2559,6 +2559,30 @@ unset -f grep killall
 unset proc_dir
 end
 
+# The audio server stopped before a game: the volume and the mute read at
+# once, the two daemons as update_networking.sh does.
+begin stop_audioserver_level_and_daemons
+SAS="$ROOT/static/build/.tmp_update/script/stop_audioserver.sh"
+for fn in get_curlevel lowest_pid_named libpadspblocker; do eval "$(extract_fn "$SAS" $fn)"; done
+mi_ao=$TMP/mi_ao0
+printf 'AoDev x\nLineOut       48000  16bit     stereo   768          0      (-19 ,-19 )  1                  2\nLineOut       0      0       0        48000\n' > "$mi_ao"
+check "mute and volume of the first output" test "$(get_curlevel)" = "0 -19"
+sas_main() { eval "$(extract_fn "$SAS" main)"; kill_audio_servers() { :; }; libpadspblocker() { :; }; set_snd_level() { echo "$1|$2" > "$TMP/level"; }; main; wait; cat "$TMP/level"; }
+check "given back as they were" test "$(sas_main)" = "-19|0"
+: > "$mi_ao"
+check "nothing read: both empty, as before" test "$(sas_main)" = "|"
+proc_dir="$TMP/proc"
+fake_proc 905 wpa_supplicant; fake_proc 812 wpa_supplicant; fake_proc 830 udhcpc; fake_proc 700 udhcpc.script
+grep() { echo "$*" >> "$TMP/greps"; return 1; }
+killall() { echo "$*" >> "$TMP/killed"; }
+libpadspblocker
+check "the two daemons, by their exact name" test "$(cat "$TMP/greps")" = "-q libpadsp.so /proc/812/maps
+-q libpadsp.so /proc/830/maps"
+check "not preloaded: left alone" test ! -e "$TMP/killed"
+unset -f grep killall get_curlevel lowest_pid_named libpadspblocker sas_main
+unset proc_dir mi_ao
+end
+
 begin no_pgrep_x_in_shipped_scripts
 # The firmware's BusyBox 1.20.2 pgrep -x never matches anything.
 check "no pgrep with -x under static/" test -z "$(command grep -rlE '^[^#]*pgrep +-[a-z]*x' "$ROOT/static")"

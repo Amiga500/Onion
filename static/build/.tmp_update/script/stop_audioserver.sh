@@ -1,26 +1,31 @@
 #!/bin/sh
 
-get_curvol() {
-    awk '/LineOut/ {if (!printed) {gsub(",", "", $8); print $8; printed=1}}' /proc/mi_modules/mi_ao/mi_ao0
+# The mute and the volume of the first output: "0 -19". The mute first: an
+# empty volume cannot take its place.
+get_curlevel() {
+    awk '/LineOut/ { gsub(",", "", $8); print $6, $8; exit }' "${mi_ao:-/proc/mi_modules/mi_ao/mi_ao0}"
 }
 
-get_curmute() {
-    awk '/LineOut/ {if (!printed) {gsub(",", "", $8); print $6; printed=1}}' /proc/mi_modules/mi_ao/mi_ao0
-}
-
-is_process_running() {
-    process_name="$1"
-    if [ -z "$(pgrep -f "$process_name")" ]; then
-        return 1
-    else
-        return 0
-    fi
+# Lowest pid with this exact process name, no program started (as in
+# update_networking.sh).
+lowest_pid_named() { # sets found_pid
+    found_pid=
+    for _pd in "${proc_dir:-/proc}"/[0-9]*; do
+        read -r _pc 2> /dev/null < "$_pd/comm" || continue
+        [ "$_pc" = "$1" ] || continue
+        _pp=${_pd##*/}
+        if [ -z "$found_pid" ] || [ "$_pp" -lt "$found_pid" ]; then
+            found_pid=$_pp
+        fi
+    done
 }
 
 # when wifi is restarted, udhcpc and wpa_supplicant may be started with libpadsp.so preloaded, this is bad as they can hold mi_ao open even after audioserver has been killed.
 libpadspblocker() {
-    wpa_pid=$(ps -e | grep "[w]pa_supplicant" | awk 'NR==1{print $1}')
-    udhcpc_pid=$(ps -e | grep "[u]dhcpc" | awk 'NR==1{print $1}')
+    lowest_pid_named wpa_supplicant
+    wpa_pid=$found_pid
+    lowest_pid_named udhcpc
+    udhcpc_pid=$found_pid
     if [ -n "$wpa_pid" ] && [ -n "$udhcpc_pid" ]; then
         if grep -q "libpadsp.so" /proc/$wpa_pid/maps || grep -q "libpadsp.so" /proc/$udhcpc_pid/maps; then
             echo "Network Checker: $wpa_pid(WPA) and $udhcpc_pid(UDHCPC) found preloaded with libpadsp.so"
@@ -35,15 +40,14 @@ libpadspblocker() {
 }
 
 kill_audio_servers() {
-    is_process_running "audioserver" && pkill -9 -f "audioserver"
-    is_process_running "audioserver.mod" && killall -q "audioserver.mod"
+    pkill -9 -f "audioserver"
+    killall -q "audioserver.mod"
 }
 
 set_snd_level() {
     local target_vol="$1"
     local target_mute="$2"
-    local current_vol
-    local current_mute
+    local current
     local start_time
     local elapsed_time
 
@@ -63,11 +67,10 @@ set_snd_level() {
         echo "set_ao_volume 1 ${target_vol}dB" >/proc/mi_modules/mi_ao/mi_ao0
         echo "set_ao_mute ${target_mute}" >/proc/mi_modules/mi_ao/mi_ao0
 
-        current_vol=$(get_curvol)
-        current_mute=$(get_curmute)
+        current=$(get_curlevel)
 
-        if [ "$current_vol" = "$target_vol" ] && [ "$current_mute" = "$target_mute" ]; then
-            echo "Volume set to ${current_vol}dB, Mute status: ${current_mute}"
+        if [ "$current" = "$target_mute $target_vol" ]; then
+            echo "Volume set to ${target_vol}dB, Mute status: ${target_mute}"
             return 0
         fi
 
@@ -82,8 +85,9 @@ set_snd_level() {
 }
 
 main() {
-    curvol=$(get_curvol)
-    curmute=$(get_curmute)
+    curmute=$(get_curlevel)
+    curvol=${curmute#* }
+    curmute=${curmute%% *}
     kill_audio_servers
     libpadspblocker
     set_snd_level "${curvol}" "${curmute}" &
