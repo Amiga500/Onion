@@ -453,7 +453,7 @@ int main(int argc, char *argv[])
         if (search_open_pending >= 0)
             menu_searchOpen();
 
-        if (reset_menus)
+        if (reset_menus && !lookEditor_isOpen())
             menu_resetAll();
 
         if (all_changed) {

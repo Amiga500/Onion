@@ -182,6 +182,16 @@ static bool lookEditor_shown(void)
     return isMenu(&_menu_look_editor);
 }
 
+// Open, or under the Custom color's pages: the menus are not made again
+// meanwhile (the blue light filter's schedule), the look not saved was lost
+static bool lookEditor_isOpen(void)
+{
+    for (int i = 0; i <= menu_level; i++)
+        if (menu_stack[i] == &_menu_look_editor)
+            return true;
+    return false;
+}
+
 // A: what changed is written, and applied by the page the editor was
 // opened from (accent_applyPending)
 static void lookEditor_save(void)
