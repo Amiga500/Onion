@@ -6781,65 +6781,67 @@ check "SDL from miyoo/lib, as MainUI loads it" test "$(cat "$sysdir/ld_path")" =
 check "timing.log records its time and exit code" grep -Eq '^warmup [0-9]+\.[0-9]+ s \(exit 0\)$' "$sysdir/logs/timing.log"
 end
 
-begin warmup_starts_after_colours_and_boot_screen
+begin warmup_places_in_the_boot
+# After the backlight, before the resolution is read, on every model
+# (robcodedev)
+in_order() { # numbers, each present and higher than the one before
+    _io_last=0
+    for _io_n in "$@"; do
+        [ "$_io_n" -gt "$_io_last" ] || return 1
+        _io_last=$_io_n
+    done
+}
+line_of() { printf '%s\n' "$1" | grep -n "^ *$2" | sed -n "${3:-1}p" | cut -d: -f1 | grep . || echo 0; }
 init_fn=$(extract_fn "$RUNTIME" init_system)
-check "not in init_system any more" sh -c '! printf "%s\n" "$1" | grep -q "^ *start_warmup"' _ "$init_fn"
+settings=$(line_of "$init_fn" load_settings)
+light=$(line_of "$init_fn" 'echo 1 > /sys/class/pwm/pwmchip0/pwm0/enable')
+charging=$(line_of "$init_fn" read_charging_state)
+start=$(line_of "$init_fn" start_warmup_early)
+res=$(line_of "$init_fn" get_screen_resolution)
+check "settings, backlight, charging state, warmup, resolution ($settings $light $charging $start $res)" in_order "$settings" "$light" "$charging" "$start" "$res"
+check "the same on every model" sh -c 'printf "%s\n" "$1" | grep -q "^    start_warmup_early$"' _ "$init_fn"
+check "init_system starts it in one place" test "$(printf '%s\n' "$init_fn" | grep -c '^ *start_warmup')" -eq 1
+check "the LCD's 0.25 s in one piece" test "$(line_of "$init_fn" 'sleep 0.25')" -eq $(($(line_of "$init_fn" 'cat /proc/ls') + 1))
 boot_fn=$(sed -n '/^main() {/,/^}/p' "$RUNTIME")
-line_of() { printf '%s\n' "$boot_fn" | grep -n "^ *$1" | head -1 | cut -d: -f1; }
-init=$(line_of init_system)
-charging=$(line_of read_charging_state)
-early=$(line_of 'if warmup_early_ok')
-flip=$(line_of restore_display_colours)
-blf=$(line_of "(")
-screen=$(line_of 'bootScreen "Boot"')
-late=$(line_of 'if \[ -z "\$warmup_pid" \]')
-check "early when warmup_early_ok, right after init_system ($init < $charging < $early < $flip)" sh -c 'test "${1:-0}" -gt 0 -a "${2:-0}" -gt "${1:-0}" -a "${3:-0}" -gt "${2:-0}" -a "${4:-0}" -gt "${3:-0}"' _ "$init" "$charging" "$early" "$flip"
-check "otherwise robcodedev's order: Flip colours, filter and DisplayCal, boot screen, warmup ($flip < $blf < $screen < $late)" sh -c 'test "${1:-0}" -gt 0 -a "${2:-0}" -gt "${1:-0}" -a "${3:-0}" -gt "${2:-0}" -a "${4:-0}" -gt "${3:-0}"' _ "$flip" "$blf" "$screen" "$late"
-check "warmup_pid emptied before the early check" sh -c 'printf "%s\n" "$1" | sed -n "/^ *read_charging_state/,/if warmup_early_ok/p" | grep -q "^ *warmup_pid=\"\"$"' _ "$boot_fn"
+empty=$(line_of "$boot_fn" 'warmup_pid=""')
+init=$(line_of "$boot_fn" init_system)
+flip=$(line_of "$boot_fn" restore_display_colours)
+blf=$(line_of "$boot_fn" "(")
+screen=$(line_of "$boot_fn" 'bootScreen "Boot"')
+late=$(line_of "$boot_fn" 'if \[ -z "\$warmup_pid" \]')
+check "warmup_pid emptied before init_system; when not started there, after the colours and the boot screen ($empty $init $flip $blf $screen $late)" in_order "$empty" "$init" "$flip" "$blf" "$screen" "$late"
+check "no other start in the boot" test "$(printf '%s\n' "$boot_fn" | grep -c '^ *start_warmup')" -eq 1
 check "the charging screen uses the state read early" sh -c 'printf "%s\n" "$1" | grep -q "if \[ \"\$is_charging\" = 1 \]; then" && ! printf "%s\n" "$1" | grep -q "axp 0"' _ "$boot_fn"
 check "nothing waits for warmup" sh -c '! grep -q "kill -0 \"\$warmup_pid\"" "$1"' _ "$RUNTIME"
-unset -f line_of
+unset -f line_of in_order
 end
 
-# ---- runtime.sh: warmup_early_ok, read_charging_state (robcodedev 20/12) ----
+# ---- runtime.sh: start_warmup_early, read_charging_state (robcodedev) ----
 
-eval "$(extract_fn "$RUNTIME" warmup_early_ok)"
+eval "$(extract_fn "$RUNTIME" start_warmup_early)"
 eval "$(extract_fn "$RUNTIME" read_charging_state)"
 
 early_env() {
-    sysdir="$TMP/sys"
-    rm -rf "$sysdir"
-    mkdir -p "$sysdir/config/display"
-    MI_FB_NODE="$TMP/mi_fb0"
-    printf 'Current TimingWidth=640,TimingWidth=480,\n' > "$MI_FB_NODE"
     DEVICE_ID=354 MODEL_MMF=285 MODEL_MM=283 HAS_AXP=1
-    SERIAL_NUMBER=0123abcd
     is_charging=0
+    warmup_pid=""
+    warmups=0
 }
 
-begin warmup_early_on_a_plain_boot
-early_env
-check "unplugged, no colours to put back, display driver up" warmup_early_ok
-end
-
-begin warmup_early_also_with_colours_written_later
-early_env; DEVICE_ID=285
-check "Mini Flip (saved colours survive warmup)" warmup_early_ok
-early_env; touch "$sysdir/config/.blfOn"
-check "Blue Light Filter on" warmup_early_ok
-early_env; echo R=140 > "$sysdir/config/display/cal-0123abcd.cfg"
-check "DisplayCal profile" warmup_early_ok
-end
-
-begin warmup_not_early_charging_unknown_or_driver_not_up
-early_env; is_charging=1
-! warmup_early_ok; check "charging" test $? -eq 0
-early_env; is_charging=""
-! warmup_early_ok; check "charging state unknown" test $? -eq 0
-early_env; printf 'nothing yet\n' > "$MI_FB_NODE"
-! warmup_early_ok; check "mi_fb0 without its timing" test $? -eq 0
-early_env; rm -f "$MI_FB_NODE"
-! warmup_early_ok; check "no mi_fb0" test $? -eq 0
+begin warmup_early_once_and_not_while_charging
+(
+    start_warmup() { warmups=$((warmups + 1)); warmup_pid=123; }
+    boot_trace() { :; }
+    early_env; start_warmup_early; start_warmup_early
+    echo "twice=$warmups"
+    early_env; is_charging=1; start_warmup_early
+    echo "charging=$warmups"
+    early_env; is_charging=""; start_warmup_early
+    echo "unknown=$warmups"
+) > "$TMP/early"
+check "called twice: one warmup" grep -q '^twice=1$' "$TMP/early"
+check "charging: left to the place after the boot screen" grep -q '^charging=0$' "$TMP/early"
+check "charging state unknown: the same" grep -q '^unknown=0$' "$TMP/early"
 end
 
 begin read_charging_state_from_the_axp

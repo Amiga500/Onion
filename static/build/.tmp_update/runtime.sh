@@ -142,18 +142,11 @@ main() {
     fi
     perf_begin boot
     perf_begin boot_init
+    # Warmup starts in init_system (start_warmup_early); when it did not,
+    # after the boot screen, below.
+    warmup_pid=""
     init_system
     perf_end boot_init
-
-    # Warmup right away when warmup_early_ok; otherwise after the boot
-    # screen, below.
-    read_charging_state
-    boot_trace "charging checked ($is_charging)"
-    warmup_pid=""
-    if warmup_early_ok; then
-        start_warmup
-        boot_trace "warmup started early"
-    fi
     restore_romwinidx
     restore_console_position
     boot_trace "positions restored"
@@ -188,7 +181,7 @@ main() {
     fi
     boot_trace "theme checked"
 
-    # Show charging animation (charging state read after init_system)
+    # Show charging animation (charging state read in init_system)
     if [ "$is_charging" = 1 ]; then
         cd $sysdir
         chargingState
@@ -207,7 +200,7 @@ main() {
     # in Settings > Display were then applied only after a reboot. In
     # robcodedev's boot order: the colours first, then the Blue Light
     # Filter and DisplayCal, then the boot screen. Warmup usually starts
-    # before them (warmup_early_ok); written to this node, they survive it
+    # before them (start_warmup_early); written to this node, they survive it
     # (robcodedev, 20/12, Mini v2, v4, Plus and Flip).
     if [ "$DEVICE_ID" -eq "$MODEL_MMF" ]; then
         restore_display_colours
@@ -245,9 +238,8 @@ main() {
     # background so MainUI does not. After the display colours, the Blue
     # Light Filter and DisplayCal have started, and after the boot screen
     # (robcodedev's order): the boot screen draws on the framebuffer
-    # directly, not through MI. Here only when it did not start right after
-    # init_system (warmup_early_ok): there it gains about 0.4 s more on a
-    # Mini Plus (robcodedev, 20/12).
+    # directly, not through MI. Here only when it did not start before
+    # (start_warmup_early), where it gains more.
     if [ -z "$warmup_pid" ]; then
         start_warmup
     fi
@@ -2131,6 +2123,14 @@ init_system() {
     echo $brightness_raw > /sys/class/pwm/pwmchip0/pwm0/duty_cycle
     echo 1 > /sys/class/pwm/pwmchip0/pwm0/enable
 
+    # Warmup's place on every model (robcodedev). Not earlier: on a Mini Plus
+    # it warmed nothing in 4 of 8 reboots right after the LCD's 0.25 s, and
+    # in 3 of 3 at 0.05 s (22/12). gpio59, read on the Mini, is exported by
+    # load_settings.
+    read_charging_state
+    boot_trace "charging checked ($is_charging)"
+    start_warmup_early
+
     perf_begin boot_display
     get_screen_resolution
     perf_end boot_display
@@ -2145,7 +2145,7 @@ init_system() {
     fi
 }
 
-# Charging state for the charging screen and for warmup_early_ok: 1, 0, or
+# Charging state for the charging screen and for start_warmup_early: 1, 0, or
 # empty when it cannot be read (the charging screen is then not shown, as
 # before, and warmup keeps its place after the boot screen).
 read_charging_state() {
@@ -2161,19 +2161,18 @@ read_charging_state() {
     fi
 }
 
-# Whether warmup can start right after init_system, before the boot screen
-# (robcodedev, 20/12: MainUI's SDL setup about 1.65 s -> 1.22 s on a Mini
-# Plus). The display colours written later in the boot (Flip, Blue Light
-# Filter, DisplayCal) survive it: robcodedev checked saved colours on a
-# Mini v2, Mini v4, Mini Plus and Mini Flip, and the filter on a Mini Plus
-# and Mini Flip (they are written to the display driver's proc node, not
-# through MI_SYS). Not while charging (the charging screen comes
-# first), nor before mi_fb0 has its timing (the display driver is still
-# starting).
-warmup_early_ok() {
-    [ "$is_charging" = 0 ] || return 1
-    [ ! -f /tmp/get_screen_resolution_failed ] || return 1
-    grep -q 'Current TimingWidth=' "${MI_FB_NODE:-/proc/mi_modules/fb/mi_fb0}" 2> /dev/null
+# Warmup before the boot screen, once a boot (robcodedev). MainUI's SDL
+# setup, from its log, with it after the backlight (robcodedev, 22/12): Mini
+# Plus about 1.65 s -> 0.78 s, Mini v4 0.13 s, Mini Flip about 0.7 s. Too early
+# it warms nothing: MainUI then pays the whole setup, about 2.2 s. The
+# display colours written later in the boot (Flip, Blue Light Filter,
+# DisplayCal) go to the display driver's proc node, not through MI_SYS, and
+# survive it (robcodedev, 20/12). Not while charging, or with the charging
+# state unknown: the charging screen comes first.
+start_warmup_early() {
+    [ -z "$warmup_pid" ] && [ "$is_charging" = 0 ] || return 0
+    start_warmup
+    boot_trace "warmup started early"
 }
 
 # Runs warmup in the background. With logging on, timing.log records how long
