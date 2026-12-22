@@ -115,6 +115,8 @@ bool summaryScrollBy(int offset)
 {
     bool changed = false;
     int y_max = surfaceSummary->h - PM_SUMMARY_H;
+    if (y_max < 0) // a short summary does not scroll
+        y_max = 0;
 
     if ((offset > 0 && summaryScrollY < y_max) ||
         (offset < 0 && summaryScrollY > 0)) {

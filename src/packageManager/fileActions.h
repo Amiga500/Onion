@@ -30,9 +30,11 @@ bool checkAppInstalled(const char *basePath, int base_len, int level, bool compl
         if (strcmp(dp->d_name, ".") == 0 || strcmp(dp->d_name, "..") == 0)
             continue;
 
-        // Ignore other dirs
-        if ((level == 0 && strcmp(dp->d_name, "Emu") > 0 &&
-             strcmp(dp->d_name, "App") > 0 && strcmp(dp->d_name, "RApp") > 0) ||
+        // Ignore other dirs: a sample in Media or Icons deleted by the user
+        // made the app count as not installed (only names after "RApp" in
+        // the alphabet were ignored)
+        if ((level == 0 && strcmp(dp->d_name, "Emu") != 0 &&
+             strcmp(dp->d_name, "App") != 0 && strcmp(dp->d_name, "RApp") != 0) ||
             (level == 1 && strcmp(dp->d_name, "romscripts") == 0))
             continue;
 

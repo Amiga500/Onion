@@ -76,6 +76,7 @@ TESTS += test_gs_overlay_orphan
 TESTS += test_keymon_actions
 TESTS += test_menu_double_press
 TESTS += test_gs_input
+TESTS += test_pm_installed
 # keymon: MENU in a game while RetroArch does not answer yet
 TESTS += test_ra_gameswitcher
 # keymon: long MENU press in MainUI with no action
@@ -1507,6 +1508,19 @@ $(BUILD_DIR)/ra_gameswitcher_fns.c: ../src/keymon/menuButtonAction.h
 $(BUILD_DIR)/test_ra_gameswitcher: test_ra_gameswitcher.c onion_test.h $(BUILD_DIR)/ra_gameswitcher_fns.c
 	@mkdir -p $(BUILD_DIR)
 	$(CC) $(CFLAGS) -DRA_GS_FNS='"$(abspath $(BUILD_DIR))/ra_gameswitcher_fns.c"' -o $@ test_ra_gameswitcher.c $(LDFLAGS)
+
+test_pm_installed: $(BUILD_DIR)/test_pm_installed
+	@echo ""
+	@$(BUILD_DIR)/test_pm_installed
+
+$(BUILD_DIR)/pm_fns.c: ../src/packageManager/fileActions.h ../src/packageManager/summary.h
+	@mkdir -p $(BUILD_DIR)
+	{ sed -n '/^bool checkAppInstalled(/,/^}/p' ../src/packageManager/fileActions.h | sed 's#"/mnt/SDCARD%s"#"/tmp/onion_test_pm_installed/sd%s"#'; \
+	  sed -n '/^bool summaryScrollBy(/,/^}/p' ../src/packageManager/summary.h; } > $@
+
+$(BUILD_DIR)/test_pm_installed: test_pm_installed.c onion_test.h $(BUILD_DIR)/pm_fns.c $(COMMON_SRCS)
+	@mkdir -p $(BUILD_DIR)
+	$(CC) $(CFLAGS) -DPM_FNS='"$(abspath $(BUILD_DIR))/pm_fns.c"' -o $@ test_pm_installed.c $(COMMON_SRCS) $(LDFLAGS)
 
 test_gs_input: $(BUILD_DIR)/test_gs_input
 	@echo ""
