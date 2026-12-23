@@ -131,6 +131,7 @@ main() {
     touch /tmp/is_booting
     check_installer
     boot_trace "installer checked"
+    fast_boot_begin
     # Early, while the kernel's mount message is surely still in dmesg.
     sd_card_boot_state
     clear_logs
@@ -180,8 +181,11 @@ main() {
     # Show charging animation (charging state read in init_system)
     if [ "$is_charging" = 1 ]; then
         cd $sysdir
+        fast_boot_screen_ready
+        fast_boot_end # it can stay up for hours
         chargingState
         boot_trace "charging screen closed"
+        fast_boot_begin
     fi
 
     # Make sure MainUI doesn't show charging animation
@@ -223,8 +227,12 @@ main() {
 
     cd $sysdir
     boot_trace "boot screen"
-    bootScreen "Boot"
-    boot_trace "boot screen shown"
+    if [ -f "$fast_boot_flag" ]; then
+        boot_trace "boot screen left out (fast boot)"
+    else
+        bootScreen "Boot"
+        boot_trace "boot screen shown"
+    fi
     boot_trace_file=""
     clear_ra_cache "$RA_CACHE_DIR"
 
@@ -278,6 +286,7 @@ main() {
 
     rm -rf /tmp/is_booting
 
+    fast_boot_screen_ready
     check_sd_card "$sd_card_was_dirty"
 
     #EmuDeck - Startup scripts
@@ -324,6 +333,8 @@ main() {
     fi
 
     perf_end boot "(until the first menu/game)"
+    # MainUI or GameSwitcher starts at the boot clock too.
+    [ -f "$fast_boot_active" ] && { sleep 3; fast_boot_end; } &
     state_change check_switcher
     set_startup_tab
     # Main runtime loop
@@ -504,6 +515,7 @@ kids_mode_cleanup_if_disarmed() {
 # Kids Mode turned off (then MainUI), or for a shutdown.
 launch_kids_mode() {
     log "\n:: Launch Kids Mode"
+    fast_boot_end # it can start a game at once
     cd $sysdir
     start_audioserver
 
@@ -761,6 +773,7 @@ change_resolution() {
 launch_game() {
     perf_begin game_prepare
     log "\n:: Launch game"
+    fast_boot_end # before the game sets a clock of its own
     rm -f /tmp/.forceKillRetroarch
     read_file_to cmd $sysdir/cmd_to_run.sh
     read_file_to TZ_VALUE "$sysdir/config/.tz"
@@ -1979,6 +1992,8 @@ get_screen_resolution() {
         touch /tmp/get_screen_resolution_failed
     fi
 
+    panel_resolution=$screen_resolution
+
     if [ -f "$sysdir/config/.force640Res" ]; then
         log "get_screen_resolution: .force640Res set, forcing 640x480"
         rm -f /tmp/new_res_available
@@ -1995,6 +2010,7 @@ get_screen_resolution() {
     fi
 
     echo -n "$screen_resolution" > /tmp/screen_resolution
+    fast_boot_save_resolution "$panel_resolution"
 }
 
 # The battery percentage drawn into the theme's folder: only the original
@@ -2124,7 +2140,7 @@ init_system() {
     boot_trace "time set"
 
     perf_begin boot_display
-    get_screen_resolution
+    fast_boot_resolution || get_screen_resolution
     perf_end boot_display
     boot_trace "screen resolution read"
 
@@ -2132,9 +2148,165 @@ init_system() {
     # means the boot screen is painted in the mode MainUI will use, so nothing
     # has to clear it later and it stays up until MainUI paints over it. On
     # 640-only devices this is skipped and behaviour is unchanged.
-    if [ -f /tmp/new_res_available ] && [ -x "$sysdir/bin/fbmode" ]; then
+    # Fast boot: later, see fast_boot_screen_ready.
+    if [ "$fast_boot_unchecked" != 1 ] &&
+        [ -f /tmp/new_res_available ] && [ -x "$sysdir/bin/fbmode" ]; then
         commit_mainui_fbmode 150 500
     fi
+}
+
+# ---------------------------------------------------------------------------
+# Fast boot: on while config/.fastBoot exists (delete it to turn it off, on a
+# computer too if the console does not start with it).
+#   - The CPU runs at 1600 MHz from the installer check until 3 s after the
+#     first menu starts, or until the first game. A number in the file sets
+#     another clock, 1200 to 1800 (1600 at most on the Mini), as keymon
+#     allows. 1200 is the kernel's own maximum: no overclock.
+#   - The screen resolution comes from config/screen-<serial>, saved by an
+#     earlier boot.
+#   - No boot screen: the menu comes sooner.
+# ---------------------------------------------------------------------------
+fast_boot_flag="$sysdir/config/.fastBoot"
+fast_boot_active=/tmp/fast_boot_active # holds the governor to put back
+cpufreq_dir=/sys/devices/system/cpu/cpu0/cpufreq
+
+fast_boot_begin() {
+    [ -f "$fast_boot_flag" ] || return 0
+
+    _fb_mhz=""
+    read -r _fb_mhz < "$fast_boot_flag"
+    _fb_mhz=${_fb_mhz%%[!0-9]*} # a file saved on Windows ends in \r
+    _fb_max=1800
+    [ "$DEVICE_ID" = "$MODEL_MM" ] && _fb_max=1600
+    case "$_fb_mhz" in
+        1[2-9][0-9][0-9]) [ "$_fb_mhz" -le $_fb_max ] || _fb_mhz=$_fb_max ;;
+        *) _fb_mhz=1600 ;;
+    esac
+
+    _fb_gov=""
+    read -r _fb_gov < $cpufreq_dir/scaling_governor
+    echo "$_fb_gov" > "$fast_boot_active"
+
+    # performance stops at 1200 MHz. cpuclock goes higher and holds the clock
+    # there; if it fails, performance stays.
+    echo performance > $cpufreq_dir/scaling_governor
+    _fb_now=1200
+    [ "$_fb_mhz" -gt 1200 ] && _fb_now=$(cpuclock "$_fb_mhz" 2> /dev/null)
+    boot_trace "fast boot: CPU $_fb_now MHz (was $_fb_gov)"
+}
+
+# Back to the normal clock. Safe to call any time: only the first call after
+# fast_boot_begin does anything.
+fast_boot_end() {
+    [ -f "$fast_boot_active" ] || return 0
+    _fb_gov=""
+    read -r _fb_gov < "$fast_boot_active"
+    # Only one of two callers at the same moment gets past this.
+    rm "$fast_boot_active" 2> /dev/null || return 0
+    case "$_fb_gov" in '' | userspace) _fb_gov=ondemand ;; esac
+    # The overclock is set behind the kernel's back: undone the same way
+    # before the governor takes over.
+    cpuclock 1200 > /dev/null 2>&1
+    echo "$_fb_gov" > $cpufreq_dir/scaling_governor
+    log "Fast boot: clock back to $_fb_gov"
+}
+
+fast_boot_resolution_file() {
+    fast_boot_res_file=""
+    [ -f "$fast_boot_flag" ] || return 1
+    [ ! -f "$sysdir/config/.force640Res" ] || return 1
+    case "$SERIAL_NUMBER" in '' | *[!0-9A-Za-z_-]*) return 1 ;; esac
+    fast_boot_res_file="$sysdir/config/screen-$SERIAL_NUMBER"
+}
+
+# The saved resolution is taken as it is, without waiting for the display
+# driver: fast_boot_screen_ready does, once the rest of the boot is done. There
+# is no boot screen: it took 0.2 to 0.3 s, and on the Mini v4 (640x480 on a
+# 752x560 screen) a picture drawn before the driver was ready was garbled
+# until MainUI (robcodedev, 23/12). Fails only when nothing is saved.
+fast_boot_resolution() {
+    fast_boot_unchecked=0
+    fast_boot_resolution_file || return 1
+    read_file_to _fb_saved "$fast_boot_res_file"
+    case "$_fb_saved" in
+        640x480) ;;
+        752x560) touch /tmp/new_res_available ;;
+        *) return 1 ;;
+    esac
+    fast_boot_unchecked=1
+    screen_resolution=$_fb_saved
+    echo -n "$screen_resolution" > /tmp/screen_resolution
+}
+
+# Before the first program that sets the screen up (charging screen, SD card
+# notice, menu or game): the display driver has to be ready by then. Mostly it
+# is, and this takes one look. The saved resolution is checked against it. Then
+# MainUI's mode on 752x560 models, which init_system sets without fast boot.
+fast_boot_screen_ready() {
+    [ "$fast_boot_unchecked" = 1 ] || return 0
+    fast_boot_unchecked=0
+    perf_begin fast_boot_screen
+    _fb_panel=$(read_mi_fb_resolution)
+    _fb_try=0
+    while [ $_fb_try -lt 250 ]; do
+        case "$_fb_panel" in 640x480 | 752x560) break ;; esac
+        _fb_try=$((_fb_try + 1))
+        sleep 0.02
+        _fb_panel=$(read_mi_fb_resolution)
+    done
+    _fb_note="driver ready after $_fb_try polls"
+    case "$_fb_panel" in
+        "$_fb_saved") ;;
+        640x480 | 752x560)
+            _fb_note="saved $_fb_saved, screen says $_fb_panel"
+            rm -f "$fast_boot_res_file" /tmp/new_res_available
+            get_screen_resolution
+            ;;
+        *) _fb_note="driver NOT ready" ;;
+    esac
+    fast_boot_set_mode
+    perf_end fast_boot_screen "($_fb_note$_fb_mode)"
+}
+
+# MainUI's 640x480 with three pages.
+fast_boot_set_mode() {
+    _fb_mode=""
+    [ -f /tmp/new_res_available ] && [ -x "$sysdir/bin/fbmode" ] || return 0
+    probe=$($sysdir/bin/fbmode --probe 2> /dev/null)
+    fb_probe_fields "$probe"
+    _fb_mode=", mode was $fb_f1/$fb_flast"
+    if [ "$fb_f1" = "640x480" ] && [ "$fb_f3" = "640x1440" ] &&
+        [ "$fb_f5" = "32" ] && [ "$fb_flast" = "3" ]; then
+        # The Mini v4: the mode has the right name, but batmon and keymon
+        # opened the screen before the driver was ready. Setting the same mode
+        # again does nothing in the kernel, so go by way of two pages.
+        if [ "$DEVICE_ID" = "$MODEL_MM" ]; then
+            fbset -g 640 480 640 960 32
+            fbset -g 640 480 640 1440 32
+            _fb_mode="$_fb_mode, set again"
+        fi
+        return 0
+    fi
+    # What is on the screen stays when only the number of pages changes.
+    _fb_clear=--preclear
+    [ "$fb_f1" = "640x480" ] && [ "$fb_f5" = "32" ] && _fb_clear=
+    if ! $sysdir/bin/fbmode 640x480 --pages 3 $_fb_clear --no-clear \
+        --linger 150 --timeout 500; then
+        log "fbmode failed, falling back to fbset"
+        _fb_mode="$_fb_mode, fbmode failed"
+        fbset -g 640 480 640 1440 32
+    fi
+    notify_resolution_change
+}
+
+# Save what get_screen_resolution found for the next boot, only when the
+# screen's own resolution is the one used: a 752x560 screen held at 640x480 by
+# an old firmware is looked at again at every boot, so a firmware update counts.
+fast_boot_save_resolution() { # screen's own resolution
+    [ "$1" = "$screen_resolution" ] || return 0
+    fast_boot_resolution_file || return 0
+    echo "$1" > "$fast_boot_res_file.tmp" &&
+        mv -f "$fast_boot_res_file.tmp" "$fast_boot_res_file"
 }
 
 # Charging state for the charging screen: 1, 0, or empty when it cannot be read
