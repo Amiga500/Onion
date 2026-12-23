@@ -16,7 +16,12 @@
  * half opaque. A faint shadow around a bar (Silky RedOnion's before 4.6.0
  * beta 6: alpha 1 to 17 on the 3 rows above and below its 50 px bar) does
  * not count: counted, it made the bar 56 px and shrank it to 44 in a 50 px
- * row. */
+ * row.
+ * When they are less than half of the picture they are not a bar but a line
+ * or a marker, and where it sits in the row is part of the picture (the Look
+ * editor's Underline: 3 rows at the bottom, under a glow; RetroRama: 5 rows).
+ * All its rows count then, as MainUI draws it: centred by its few opaque
+ * rows, the line went through the middle of the text. */
 #define SELECTION_SHOWN_ALPHA 128
 
 static inline void selectionRows(const unsigned char *row_alpha, int rows, int *first, int *count)
@@ -30,6 +35,10 @@ static inline void selectionRows(const unsigned char *row_alpha, int rows, int *
         }
     *first = top < 0 ? 0 : top;
     *count = top < 0 ? 0 : bottom - top + 1;
+    if (*count > 0 && *count * 2 < rows) {
+        *first = 0;
+        *count = rows;
+    }
 }
 
 static inline int selectionFit(int first, int count, int row_h, double *zy)
