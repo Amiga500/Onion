@@ -356,6 +356,31 @@ TEST(the_underline_row_is_not_a_border)
     ASSERT_TRUE(alpha(30, 58) < alpha(60, 58) && alpha(610, 58) < alpha(580, 58));
 }
 
+// The A button and the logo, in the accent, went out of sight on a light bar
+// of the same accent
+TEST(the_buttons_stand_out_on_a_bar)
+{
+    static const uint32_t accents[] = {0x9E2C45, 0x4E4E93, 0xB5541C, 0x5E6B12, 0x2A3A66, 0x4A4A50, 0xC8A21A, 0x101014};
+    static const int at[] = {28, 60, 190};
+    for (int shape = LOOKGEN_FULL; shape <= LOOKGEN_PILL; shape++)
+        for (int colour = 0; colour <= LOOKGEN_BLACK; colour++)
+            for (int fill = 0; fill < LOOKGEN_FADE_OUT; fill++)
+                for (int a = 0; a < 8; a++) {
+                    if (colour == LOOKGEN_STYLE && fill == LOOKGEN_SOLID)
+                        continue; // as the style drew it
+                    const uint8_t acc[3] = {(uint8_t)(accents[a] >> 16), (uint8_t)(accents[a] >> 8), (uint8_t)accents[a]};
+                    LookgenBar b = {shape, colour, fill, 0, 0};
+                    memset(px, 0, sizeof(px));
+                    lookgen_draw(px, 640, 60, LOOKGEN_BOTTOM, &b, accents[a], bar_mid);
+                    for (int p = 0; p < 3; p++) {
+                        const int own = lookgen_light(acc) + 500, bar = lookgen_light(&px[(30 * 640 + at[p]) * 4]) + 500;
+                        const int least = p < 2 ? 15 : 13;
+                        ASSERT_TRUE(bar * least <= own * 10 + 300 || own * least <= bar * 10 + 300);
+                        ASSERT_TRUE(bar <= 3700 || px[(30 * 640 + at[p]) * 4 + 3] < 255); // white is still read on it
+                    }
+                }
+}
+
 TEST(specs)
 {
     LookgenBar b;
@@ -720,6 +745,7 @@ int main(void)
     RUN_TEST(dark_bars_on_black);
     RUN_TEST(a_line_is_seen_on_any_page);
     RUN_TEST(the_underline_row_is_not_a_border);
+    RUN_TEST(the_buttons_stand_out_on_a_bar);
     RUN_TEST(specs);
     RUN_TEST(ready_looks);
     RUN_TEST(my_looks);

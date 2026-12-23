@@ -58,6 +58,9 @@ enum { LOOKGEN_SOLID,
        LOOKGEN_FILLS };
 // How much of what is under shows: the color's own, 100, 75, 50, 25%
 #define LOOKGEN_OPACITIES 5
+// Left to right on a bar: the light end on the right, away from the buttons
+// and the logo (drawn only, not a value of its own)
+#define LOOKGEN_SIDEWAYS_BAR LOOKGEN_FILLS
 
 typedef struct {
     int shape, colour, fill, opacity;
@@ -183,9 +186,11 @@ static inline void lookgen_fillAt(const uint8_t c[4], int fill, int x, int y, in
         out[3] = (uint8_t)(c[3] * (256 - along) / 256);
         return;
     }
-    int t = fill == LOOKGEN_SHADED ? down : fill == LOOKGEN_SIDEWAYS ? along : (along < 128 ? 128 - along : along - 128) * 2;
+    int t = fill == LOOKGEN_SHADED ? down : fill == LOOKGEN_SIDEWAYS_BAR ? 256 - along : fill == LOOKGEN_SIDEWAYS ? along : (along < 128 ? 128 - along : along - 128) * 2;
     if (t > 256)
         t = 256;
+    else if (t < 0)
+        t = 0;
     uint8_t light[3];
     lookgen_lighten(c, 28, light);
     lookgen_readable(light);
@@ -274,6 +279,35 @@ static inline void lookgen_line(uint8_t *rgba, int w, int y0, const LookgenBar *
         }
 }
 
+static inline int lookgen_light(const uint8_t c[3])
+{
+    return 2126 * c[0] * c[0] / 65025 + 7152 * c[1] * c[1] / 65025 + 722 * c[2] * c[2] / 65025;
+}
+
+// The buttons and the logo on a bar are in the accent: the bar's color c is
+// made darker (or lighter, under a very dark accent) until they stand out
+// (1.5:1, 1.3 for B) where they are, as the fill lays it
+static inline void lookgen_apart(uint8_t c[4], int fill, uint32_t accent, int w, int h)
+{
+    static const int places[] = {28, 60, 190}; // A and the page's badge, the logo, B
+    const uint8_t acc[3] = {(uint8_t)(accent >> 16), (uint8_t)(accent >> 8), (uint8_t)accent};
+    const int own = lookgen_light(acc) + 500, lighter = own < 800;
+    for (int i = 0; i < 40; i++) {
+        int near = 0;
+        for (int p = 0; p < 3; p++) {
+            uint8_t at[4];
+            lookgen_fillAt(c, fill, places[p] * w / 640, h / 2, w, h, at);
+            const int bar = lookgen_light(at) + 500;
+            const int least = p < 2 ? 15 : 13; // B, less so: it is never alone
+            near |= bar * 10 < own * least && own * 10 < bar * least;
+        }
+        if (!near)
+            return;
+        for (int k = 0; k < 3; k++)
+            c[k] = (uint8_t)(lighter ? c[k] + (255 - c[k]) * 5 / 100 + (c[k] < 255) : c[k] * 94 / 100);
+    }
+}
+
 // The bar or row b in a w x h picture (a bar is 640 x 60), cleared first
 static inline void lookgen_draw(uint8_t *rgba, int w, int h, LookgenPlace place, const LookgenBar *b,
                                 uint32_t accent, const uint8_t sampled[4])
@@ -320,26 +354,30 @@ static inline void lookgen_draw(uint8_t *rgba, int w, int h, LookgenPlace place,
         }
         return;
     }
+    // a style's own color is as its bar was drawn: only a fill changes it
+    const int fill = b->fill == LOOKGEN_SIDEWAYS ? LOOKGEN_SIDEWAYS_BAR : b->fill;
+    if (b->colour != LOOKGEN_STYLE || fill != LOOKGEN_SOLID)
+        lookgen_apart(c, fill, accent, w, h);
     switch (b->shape) {
     case LOOKGEN_LINE: // towards the page
         lookgen_line(rgba, w, place == LOOKGEN_TOP ? h - 2 : 0, b, line);
         break;
     case LOOKGEN_FULL:
-        lookgen_box(rgba, w, h, 0, 0, w, h, 0, 0, c, b->fill);
+        lookgen_box(rgba, w, h, 0, 0, w, h, 0, 0, c, fill);
         break;
     case LOOKGEN_ROUNDED:
     case LOOKGEN_PILL: // as the styles' own rounded bars
-        lookgen_box(rgba, w, h, 8, 7, w - 16, h - 14, b->shape == LOOKGEN_PILL ? (h - 14) / 2 : 12, 0, c, b->fill);
+        lookgen_box(rgba, w, h, 8, 7, w - 16, h - 14, b->shape == LOOKGEN_PILL ? (h - 14) / 2 : 12, 0, c, fill);
         break;
     case LOOKGEN_FADE: // from the edge of the screen
         if (b->opacity == 0 && c[3] < 230)
             c[3] = 230;
-        lookgen_ramp(rgba, w, h, c, b->fill, place == LOOKGEN_TOP);
+        lookgen_ramp(rgba, w, h, c, fill, place == LOOKGEN_TOP);
         break;
     case LOOKGEN_OUTLINE:
-        lookgen_box(rgba, w, h, 8, 7, w - 16, h - 14, 14, 2, line, b->fill);
+        lookgen_box(rgba, w, h, 8, 7, w - 16, h - 14, 14, 2, line, fill);
         if (lookgen_isDim(b->colour))
-            lookgen_box(rgba, w, h, 9, 8, w - 18, h - 16, 13, 1, LOOKGEN_CUT, b->fill == LOOKGEN_FADE_OUT ? b->fill : LOOKGEN_SOLID);
+            lookgen_box(rgba, w, h, 9, 8, w - 18, h - 16, 13, 1, LOOKGEN_CUT, fill == LOOKGEN_FADE_OUT ? fill : LOOKGEN_SOLID);
         break;
     case LOOKGEN_GLASS: { // a pane with a lighter edge
         uint8_t pane[4] = {255, 255, 255, 26}, edge[4] = {255, 255, 255, 80};
@@ -352,8 +390,8 @@ static inline void lookgen_draw(uint8_t *rgba, int w, int h, LookgenPlace place,
             pane[3] = (uint8_t)(pane[3] * (5 - b->opacity) / 4 + (b->opacity == 1 ? 40 : 0));
             edge[3] = (uint8_t)(edge[3] * (5 - b->opacity) / 4 + (b->opacity == 1 ? 40 : 0));
         }
-        lookgen_box(rgba, w, h, 8, 7, w - 16, h - 14, 14, 0, pane, b->fill);
-        lookgen_box(rgba, w, h, 8, 7, w - 16, h - 14, 14, 1, edge, b->fill);
+        lookgen_box(rgba, w, h, 8, 7, w - 16, h - 14, 14, 0, pane, fill);
+        lookgen_box(rgba, w, h, 8, 7, w - 16, h - 14, 14, 1, edge, fill);
         break;
     }
     default:
