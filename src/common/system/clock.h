@@ -14,7 +14,9 @@
 #include "utils/file.h"
 #include "utils/str.h"
 
+#ifndef CLOCK_SAVE_FILE
 #define CLOCK_SAVE_FILE "/mnt/SDCARD/Saves/CurrentProfile/saves/currentTime.txt"
+#endif
 
 static struct tm clk;
 static bool clock_paused = false;
@@ -72,11 +74,15 @@ void system_rtc_set(void)
 //
 void system_clock_save(void)
 {
-    FILE *fp;
     if (clock_paused)
         return;
     system_clock_get();
-    file_put_sync(fp, CLOCK_SAVE_FILE, "%ld", mktime(&clk));
+    // Beside it, then renamed: keymon saves it when bin/shutdown ends it, and
+    // is killed about 0.1 s later. Written in place it could be left empty,
+    // and a console without an RTC started again from 1970.
+    char text[24];
+    int len = snprintf(text, sizeof(text), "%ld", (long)mktime(&clk));
+    file_atomic_write(CLOCK_SAVE_FILE, text, (size_t)len);
 }
 
 //

@@ -11,6 +11,7 @@
 #include <time.h>
 #include <unistd.h>
 
+#define CLOCK_SAVE_FILE "/tmp/onion_test_currentTime.txt"
 #include "../src/common/system/clock.h"
 
 /* ---- getMilliseconds ---- */
@@ -69,12 +70,37 @@ TEST(getMilliseconds_matches_monotonic_raw) {
     ASSERT_TRUE(ms >= lo && ms <= hi);
 }
 
+/* ---- system_clock_save ---- */
+
+/* keymon can be killed while it saves: whoever has the old file open still
+ * reads the old time, so it was never emptied. */
+TEST(clock_save_never_empties_the_file) {
+    char text[32] = "";
+    FILE *fp = fopen(CLOCK_SAVE_FILE, "w");
+    fputs("1700000000", fp);
+    fclose(fp);
+    FILE *old = fopen(CLOCK_SAVE_FILE, "r");
+    system_clock_save();
+    size_t n = fread(text, 1, sizeof(text) - 1, old);
+    text[n] = 0;
+    fclose(old);
+    ASSERT_STREQ("1700000000", text);
+
+    long saved = 0;
+    fp = fopen(CLOCK_SAVE_FILE, "r");
+    ASSERT_EQ(fscanf(fp, "%ld", &saved), 1);
+    fclose(fp);
+    remove(CLOCK_SAVE_FILE);
+    ASSERT_GT(saved, 1700000000L);
+}
+
 /* ---- main ---- */
 
 int main(void)
 {
     printf("\n=== clock.h Unit Tests ===\n\n");
 
+    RUN_TEST(clock_save_never_empties_the_file);
     RUN_TEST(getMilliseconds_positive);
     RUN_TEST(getMilliseconds_monotonic);
     RUN_TEST(getMilliseconds_advances_with_sleep);

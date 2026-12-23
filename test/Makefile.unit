@@ -232,9 +232,9 @@ test_clock: $(BUILD_DIR)/test_clock
 	@echo ""
 	@$(BUILD_DIR)/test_clock
 
-$(BUILD_DIR)/test_clock: test_clock.c onion_test.h
+$(BUILD_DIR)/test_clock: test_clock.c onion_test.h ../src/common/system/clock.h
 	@mkdir -p $(BUILD_DIR)
-	$(CC) $(CFLAGS) -o $@ test_clock.c $(LDFLAGS) -lrt
+	$(CC) $(CFLAGS) -o $@ test_clock.c $(COMMON_SRCS) $(LDFLAGS) -lrt
 
 test_msleep: $(BUILD_DIR)/test_msleep
 	@echo ""
