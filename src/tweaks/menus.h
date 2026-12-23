@@ -712,9 +712,8 @@ void menu_buttonMore(void *_)
                                      .action = action_setSwapAB},
                                  "B confirms and A goes back in MainUI,\n"
                                  "GameSwitcher, Tweaks and RedOnion's\n"
-                                 "apps. Games keep their buttons. Takes\n"
-                                 "effect when each one starts again\n"
-                                 "(Tweaks: the next time it is opened).");
+                                 "apps, from now on. Games keep their\n"
+                                 "buttons.");
         // Held-button repeat is MainUI's, everywhere in it: here with the
         // other buttons (4.5.1, Amiga500).
         list_addItemWithInfoNote(

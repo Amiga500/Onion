@@ -108,6 +108,7 @@ void action_resetTweaks(void *pt)
     char migrations[512];
     if (reset_migrationCommand(migrations, sizeof(migrations), "/mnt/SDCARD/.tmp_update/script/migration"))
         system(migrations);
+    keystate_swapab_pending = true; // the swap is off again, here too
     reset_menus = true;
     settings_load();
     if (!_disable_confirm)

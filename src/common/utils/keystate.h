@@ -88,4 +88,23 @@ static inline KeyState keystate_resync(SDLKey key)
     return keys != NULL && keys[swapab_key(key)] ? PRESSED : RELEASED;
 }
 
+// Swap A/B in menus turned on or off in this program: the flag is read again
+// once A and B are both up and their releases were read, never under a held
+// one (its release would be the other key's, and that one stay pressed).
+static bool keystate_swapab_pending = false;
+
+// True when A and B were exchanged now: the hints are to be drawn again.
+static inline bool keystate_applySwapAB(const KeyState keystate[320])
+{
+    if (!keystate_swapab_pending || keystate[SW_BTN_A] != RELEASED || keystate[SW_BTN_B] != RELEASED)
+        return false;
+    const Uint8 *keys = SDL_GetKeyState(NULL);
+    if (keys != NULL && (keys[SW_BTN_A] || keys[SW_BTN_B]))
+        return false;
+    keystate_swapab_pending = false;
+    const bool before = swapab_on();
+    swapab_reload();
+    return swapab_on() != before;
+}
+
 #endif

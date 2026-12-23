@@ -448,6 +448,9 @@ int main(int argc, char *argv[])
         // it asks for was dropped (robcodedev, 4.5.1 beta 6).
         accent_applyPending(false);
         lookEditor_followCustom();
+        // Swap A/B in menus changed: from now on here too
+        if (swapab_applyPending(keystate))
+            all_changed = true;
 
         // A search result chosen: its page, on its row (menus.h)
         if (search_open_pending >= 0)

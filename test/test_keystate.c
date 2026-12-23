@@ -286,6 +286,43 @@ TEST(swap_exchanges_a_and_b_only) {
     swap(false);
 }
 
+/* Turned on in Tweaks with A: nothing changes until A is up and its release
+ * was read, then B confirms; the held A leaves neither key pressed */
+TEST(swap_turned_on_waits_for_the_keys) {
+    reset();
+    swap(false);
+    bool quit = false;
+    SDLKey changed = SDLK_UNKNOWN;
+    ASSERT_FALSE(keystate_applySwapAB(keystate)); /* nothing asked */
+    push(SDL_KEYDOWN, SW_BTN_A);
+    sdl_keys[SW_BTN_A] = 1;
+    updateKeystate(keystate, &quit, true, &changed);
+    FILE *f = fopen(SWAPAB_FLAG_PATH, "w");
+    ASSERT_NOT_NULL(f);
+    fclose(f);
+    keystate_swapab_pending = true;
+    ASSERT_FALSE(keystate_applySwapAB(keystate)); /* held */
+    ASSERT_FALSE(swapab_on());
+    sdl_keys[SW_BTN_A] = 0;
+    ASSERT_FALSE(keystate_applySwapAB(keystate)); /* up, its release not read */
+    push(SDL_KEYUP, SW_BTN_A);
+    updateKeystate(keystate, &quit, true, &changed);
+    ASSERT_EQ(changed, SW_BTN_A);
+    ASSERT_TRUE(keystate_applySwapAB(keystate));
+    ASSERT_TRUE(swapab_on());
+    ASSERT_EQ(keystate[SW_BTN_A], RELEASED);
+    ASSERT_EQ(keystate[SW_BTN_B], RELEASED);
+    ASSERT_FALSE(keystate_applySwapAB(keystate)); /* once */
+    push(SDL_KEYDOWN, SW_BTN_B);
+    updateKeystate(keystate, &quit, true, &changed);
+    ASSERT_EQ(changed, SW_BTN_A);
+    /* asked, but back as it was: nothing to draw */
+    reset();
+    keystate_swapab_pending = true;
+    ASSERT_FALSE(keystate_applySwapAB(keystate));
+    swap(false);
+}
+
 /* A held confirm (the physical B with the swap) runs its action once */
 TEST(swap_held_confirm_runs_the_action_once) {
     reset();
@@ -409,6 +446,7 @@ int main(void)
     RUN_TEST(resync_follows_sdl);
     RUN_TEST(no_swap_a_is_a);
     RUN_TEST(swap_exchanges_a_and_b_only);
+    RUN_TEST(swap_turned_on_waits_for_the_keys);
     RUN_TEST(swap_held_confirm_runs_the_action_once);
     RUN_TEST(swap_resync_reads_the_physical_key);
     RUN_TEST(swap_in_the_gameswitcher_direct_input);

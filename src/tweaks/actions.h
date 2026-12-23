@@ -930,11 +930,25 @@ void action_setAltBrightness(void *pt)
     config_flag_set(".altBrightness", ((ListItem *)pt)->value);
 }
 
-// .swapab, read by Open MainUI 1.2.1 and swap_ab.h; Tweaks keeps its own
-// buttons until it is opened again (no swap under a held A).
+// .swapab, read by Open MainUI 1.2.1 and swap_ab.h; here at once, when A
+// and B are up (swapab_applyPending)
 void action_setSwapAB(void *pt)
 {
     config_flag_set(".swapab", ((ListItem *)pt)->value);
+    keystate_swapab_pending = true;
+}
+
+// Tweaks' own buttons after a change of the option: the keys (keystate.h)
+// and the two pictures of the hints, exchanged as they are (an accent being
+// previewed keeps its color). True: everything is to be drawn again.
+static bool swapab_applyPending(const KeyState keystate[320])
+{
+    if (!keystate_applySwapAB(keystate))
+        return false;
+    SDL_Surface *a = resources.surfaces[BUTTON_A];
+    resources.surfaces[BUTTON_A] = resources.surfaces[BUTTON_B];
+    resources.surfaces[BUTTON_B] = a;
+    return true;
 }
 
 void action_toggleScreenRecIndicator(void *pt)

@@ -27,7 +27,7 @@ static inline bool swapab_on(void)
     return swapab_state == 1;
 }
 
-// For the tests: read the flag again.
+// Read the flag again (keystate_applySwapAB, the tests).
 static inline void swapab_reload(void)
 {
     swapab_state = -1;
