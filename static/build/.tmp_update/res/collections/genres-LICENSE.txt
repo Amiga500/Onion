@@ -1,0 +1,12 @@
+genres.tsv is made from the libretro database
+https://github.com/libretro/libretro-database
+(metadat/genre and metadat/maxusers, commit 2e90a30e1d9c97d254d4a8cf1a73c0c92a33c6d8),
+by the libretro team and contributors.
+
+It was changed: only the title, the genre and whether the game has 2 or more
+players are kept, titles are shortened to a search key, and the genres are
+grouped into fewer folders.
+
+Licence: Creative Commons Attribution-ShareAlike 4.0 International (CC BY-SA 4.0)
+https://creativecommons.org/licenses/by-sa/4.0/
+genres.tsv stays under this licence. It comes with no warranty.

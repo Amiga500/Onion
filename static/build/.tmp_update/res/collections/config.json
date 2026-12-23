@@ -1,0 +1,10 @@
+{
+	"label":	"Collections",
+	"icon":	"../../Icons/Default/allgames.png",
+	"iconsel":	"../../Icons/Default/allgames.png",
+	"launch":	"launch.sh",
+	"rompath":	"../../App/Collections/data",
+	"externalcache":	1,
+	"hide":	1,
+	"order":	21
+}

@@ -14001,6 +14001,221 @@ unset ALL_GAMES_TEMPLATE
 end
 fi
 
+# ---- Collections: every console's games in folders, by genre ----
+
+if ! command -v sqlite3 > /dev/null 2>&1 || ! command -v jq > /dev/null 2>&1; then
+    skip collections "sqlite3 and jq"
+else
+CL="$ROOT/static/build/.tmp_update/script/collections.sh"
+CL_RES="$ROOT/static/build/.tmp_update/res/collections"
+
+cl_card() { # a card with the consoles named, each with an empty list
+    SD="$TMP/sd"
+    LIST="$SD/App/Collections/data/data_cache6.db"
+    PLAYS="$SD/Saves/CurrentProfile/play_activity/play_activity_db.sqlite"
+    GENRES="$TMP/genres.tsv"
+    : > "$GENRES"
+    for c in "$@"; do
+        mkdir -p "$SD/Emu/$c" "$SD/Roms/$c"
+        printf '{"label": "%s", "launch": "launch.sh", "rompath": "../../Roms/%s"}\n' "$c" "$c" > "$SD/Emu/$c/config.json"
+        sqlite3 "$SD/Roms/$c/${c}_cache6.db" "CREATE TABLE ${c}_roms (id INTEGER PRIMARY KEY, disp TEXT, path TEXT, imgpath TEXT, type INTEGER, ppath TEXT, pinyin TEXT, cpinyin TEXT);"
+    done
+}
+cl_game() { # console, file name: as Open MainUI writes it, "../.." and all
+    _cl_f=$(printf %s "$2" | sed "s/'/''/g")
+    sqlite3 "$SD/Roms/$1/$1_cache6.db" "INSERT INTO $1_roms (disp, path, imgpath, type, ppath, pinyin, cpinyin) VALUES ('${_cl_f%.*}', '/mnt/SDCARD/Emu/$1/../../Roms/$1/$_cl_f', '/pic/${_cl_f%.*}.png', 0, '.', '', '');"
+}
+cl_genre() { printf '%s\t%s\t%s\t%s\n' "$@" >> "$GENRES"; } # console, key, genre, players
+cl_played() { # file under Roms, play time (NULL: still open)
+    mkdir -p "${PLAYS%/*}"
+    sqlite3 "$PLAYS" "CREATE TABLE IF NOT EXISTS rom(id INTEGER PRIMARY KEY, type TEXT, name TEXT, file_path TEXT, image_path TEXT);
+CREATE TABLE IF NOT EXISTS play_activity(rom_id INTEGER, play_time INTEGER);
+INSERT INTO rom(file_path) VALUES ('$(printf %s "$1" | sed "s/'/''/g")');
+INSERT INTO play_activity VALUES (last_insert_rowid(), $2);"
+}
+cl_run() {
+    ALL_GAMES_SD="$SD" ALL_GAMES_SQLITE=sqlite3 ALL_GAMES_JQ=jq COLLECTIONS_RESULT="$TMP/result" \
+        COLLECTIONS_TEMPLATE="$CL_RES" COLLECTIONS_GENRES="$GENRES" COLLECTIONS_TMP="$TMP" sh "$CL" "$@"
+}
+cl_folders() { sqlite3 "$LIST" "SELECT disp FROM data_roms WHERE type = 1 ORDER BY disp COLLATE NOCASE;" | tr '\n' '|'; }
+cl_in() { # folder: its games, by name
+    sqlite3 "$LIST" "SELECT g.disp FROM data_roms g JOIN data_roms f ON f.type = 1 AND f.path = g.ppath WHERE f.disp = '$(printf %s "$1" | sed "s/'/''/g")' AND g.type = 0 ORDER BY g.disp;" | tr '\n' '|'
+}
+cl_is() { # what is checked, found, expected
+    check "$1 (found: $2)" test "$2" = "$3"
+}
+
+begin collections_by_genre
+cl_card GBA GBC
+cl_genre GBA metroidfusion action 1
+cl_genre GBC tetrisdx puzzle 2
+cl_game GBA "Metroid Fusion (USA).gba"
+cl_game GBC "Tetris DX.gbc"
+cl_game GBC "Homebrew.gbc"
+cl_run on; status=$?
+cl_is "on: done" "$status" 0
+cl_is "a folder for each genre found, 2 players first, Never played last" "$(cl_folders)" "2 players|Action|Other|Puzzle|~ Never played|"
+cl_is "the genre comes from the table, by file name" "$(cl_in Action)" "Metroid Fusion (USA)|"
+cl_is "a game not in the table goes to Other" "$(cl_in Other)" "Homebrew|"
+cl_is "a game for two is in its genre too" "$(cl_in Puzzle)$(cl_in "2 players")" "Tetris DX|Tetris DX|"
+cl_is "a folder's short path is the text of its games' ppath" "$(sqlite3 "$LIST" "SELECT ppath, path FROM data_roms WHERE disp = 'Puzzle';")" ".|puzzle"
+cl_is "a game starts from its own console, with its picture" "$(sqlite3 "$LIST" "SELECT path, imgpath FROM data_roms WHERE ppath = 'action';")" "$SD/Emu/GBA/launch.sh:/mnt/SDCARD/Emu/GBA/../../Roms/GBA/Metroid Fusion (USA).gba|/pic/Metroid Fusion (USA).png"
+cl_is "result: each game counted once" "$(cat "$TMP/result")" 3
+check "the menu's index" test -n "$(sqlite3 "$LIST" "SELECT 1 FROM sqlite_master WHERE name = 'mainui_rom_browse';")"
+check "shown, a Search-style list" sh -c "jq -e '.hide == 0 and .externalcache == 1 and .rompath == \"../../App/Collections/data\"' '$SD/Emu/Collections/config.json' > /dev/null"
+check "nothing left behind" sh -c "! ls -A '${LIST%/*}' '$TMP' | grep -v -e '^data_cache6.db\$' -e '^sd\$' -e '^genres.tsv\$' -e '^result\$' | grep -q '[^:]\$'"
+end
+
+# How a file is named varies more than the title does.
+begin collections_finds_the_title_in_the_file_name
+cl_card GB GBC FC
+cl_genre GB pokemonred rpg 2
+cl_genre GB megaman4 platform 1
+cl_genre GB legendofzeldalinksawakening adventure 1
+cl_genre GB castlevaniaadventure action 1
+cl_genre GB doubledragon beat-em-up 2
+cl_genre GB doubledragon2 fighting 2
+cl_genre GB wariolandsupermarioland3 platform 1
+cl_genre GB kirbysdreamland platform 1
+cl_genre GBC kirbysdreamland other 1
+cl_genre GB qix puzzle 1
+cl_genre GB sharkattack racing 1
+cl_genre GB sharkattackreturns puzzle 1
+cl_genre FC 1942 shooter 2
+cl_genre FC 32in other 2
+cl_game GB "012 Pokémon - Red Version (USA) [S][!].gb"
+cl_game GB "Mega Man IV.gb"
+cl_game GB "Legend of Zelda, The - Link's Awakening.gb"
+cl_game GB "Castlevania Adventure, The.gb"
+cl_game GB "Double Dragon 1.gb"
+cl_game GB "Double Dragon - The Revenge.gb"
+cl_game GB "00 - Wario Land.gb"
+cl_game GB "Shark Att.gb"
+cl_game GB "03 Qix.gb"
+cl_game GBC "Kirby's Dream Land.gbc"
+cl_game FC "1942.nes"
+cl_game FC "32-in-1.nes"
+cl_run on
+cl_is "accents, a number in front, tags and Version" "$(cl_in RPG)" "012 Pokémon - Red Version (USA) [S][!]|"
+cl_is "Roman numerals; the start of one title; no genre here, one in its sister's table" "$(cl_in Platform)" "00 - Wario Land|Kirby's Dream Land|Mega Man IV|"
+cl_is "\"The\" moved to the end, the apostrophe" "$(cl_in Adventure)$(cl_in Action)" "Legend of Zelda, The - Link's Awakening|Castlevania Adventure, The|"
+cl_is "a 1 at the end; the main title of an unknown subtitle" "$(cl_in "Beat 'em up")" "Double Dragon - The Revenge|Double Dragon 1|"
+cl_is "a number in front of a short title" "$(cl_in Puzzle)" "03 Qix|"
+cl_is "a title that is a number" "$(cl_in Shooter)" "1942|"
+cl_is "a start shared by games of two genres says nothing" "$(cl_in Other)" "32-in-1|Shark Att|"
+cl_is "no genre, but for two players" "$(cl_in "2 players" | grep -c '32-in-1')" 1
+end
+
+begin collections_scraper_first
+cl_card GBA
+cl_genre GBA zoo action 1
+cl_genre GBA golf sports 2
+cl_genre GBA cave action 1
+cl_genre GBA maze puzzle 1
+for g in "Zoo & Friends's" Golf Cave Maze Loop Rally; do cl_game GBA "$g.gba"; done
+cat > "$SD/Roms/GBA/gamelist.xml" << 'EOF'
+<?xml version="1.0"?>
+<gameList>
+  <game>
+    <path>./Zoo &amp; Friends&#39;s.gba</path>
+    <name>Zoo</name>
+    <desc>A sports game
+on two lines</desc>
+    <genre>Action, Simulation</genre>
+    <players>1-4</players>
+  </game>
+  <game id="7"><path>Cave.gba</path><genre>Shoot&#39;em Up / Vertical, Shoot&#39;em Up</genre><players>1</players></game>
+  <game><path>./Maze.gba</path><genre>Rompecabezas</genre></game>
+  <game><path>./Loop.gba</path><genre>Platform / Run Jump, Action</genre></game>
+  <game><path>./Rally.gba</path><genre>Race, Driving</genre></game>
+</gameList>
+EOF
+cl_run on
+cl_is "the scraper's genre, its path unescaped" "$(cl_in Simulation)" "Zoo & Friends's|"
+cl_is "its genre before the table's, a game on one line" "$(cl_in Shooter)$(cl_in Action)" "Cave|"
+cl_is "the most telling of its genres" "$(cl_in Platform)$(cl_in Racing)" "Loop|Rally|"
+cl_is "a genre it names in another language: the table's" "$(cl_in Puzzle)" "Maze|"
+cl_is "not scraped: the table's" "$(cl_in Sports)" "Golf|"
+cl_is "players from the scraper, else from the table" "$(cl_in "2 players")" "Golf|Zoo & Friends's|"
+end
+
+begin collections_never_played
+cl_card GBA
+for g in One Two Three "It's"; do cl_game GBA "$g.gba"; done
+cl_run on
+cl_is "no play history: every game" "$(cl_in "~ Never played")" "It's|One|Three|Two|"
+check "the history not made here" test ! -e "$PLAYS"
+cl_played GBA/One.gba 30
+cl_played GBA/Two.gba NULL
+cl_run refresh
+cl_is "refresh: without the games played, an open session is not one" "$(cl_in "~ Never played")" "It's|Three|Two|"
+before=$(sqlite3 "$LIST" "SELECT count(*) FROM data_roms;")
+cl_run played "/mnt/SDCARD/Roms/GBA/Three.gba"
+cl_is "a game closed, its session not kept: it stays" "$(cl_in "~ Never played")" "It's|Three|Two|"
+cl_played GBA/Three.gba 5
+cl_played "GBA/It's.gba" 5
+cl_run played "/mnt/SDCARD/Roms/GBA/Three.gba"
+cl_is "played: that game leaves, and only that one" "$(cl_in "~ Never played")" "It's|Two|"
+cl_is "played: one row less, still in its genre" "$(sqlite3 "$LIST" "SELECT count(*) FROM data_roms;") $(cl_in Other)" "$((before - 1)) It's|One|Three|Two|"
+cl_run played "/mnt/SDCARD/Emu/GBA/../../Roms/GBA/It's.gba"
+cl_is "played: a path with ../.. and an apostrophe" "$(cl_in "~ Never played")" "Two|"
+cl_run off
+sqlite3 "$PLAYS" "UPDATE play_activity SET play_time = 9 WHERE play_time IS NULL;"
+cl_run played "/mnt/SDCARD/Roms/GBA/Two.gba"
+cl_is "hidden: the list is not touched when a game closes" "$(cl_in "~ Never played")" "Two|"
+cl_run on
+cl_is "shown again: what was played meanwhile left, its folder with the last" "$(cl_folders)" "Other|"
+end
+
+begin collections_consoles_and_failures
+cl_card GBA MD
+cl_run off
+check "off before ever on: nothing made" test ! -e "$SD/Emu/Collections"
+cl_run refresh
+cl_run played /mnt/SDCARD/Roms/GBA/A.gba
+check "refresh and played before ever on: nothing made" test ! -e "$SD/App/Collections"
+cl_run on; status=$?
+cl_is "no game: exit 2" "$status" 2
+check "no game: no empty list, entry hidden" sh -c "test ! -e '$LIST' && jq -e '.hide == 1' '$SD/Emu/Collections/config.json' > /dev/null"
+cl_game GBA A.gba
+cl_game GBA "~Refresh roms.miyoocmd"
+cl_game MD Sonic.md
+jq '.hide = 1' "$SD/Emu/MD/config.json" > "$TMP/md" && mv "$TMP/md" "$SD/Emu/MD/config.json"
+mkdir -p "$SD/Emu/NDS" "$SD/Roms/NDS"
+printf '{"launch": "launch.sh", "rompath": "../../Roms/NDS"}\n' > "$SD/Emu/NDS/config.json"
+touch "$SD/Roms/NDS/Mario.nds"
+cl_run on
+cl_is "hidden consoles and commands are left out" "$(cl_in Other)" "A|"
+cl_is "result: the count, then the console never opened" "$(tr '\n' ' ' < "$TMP/result")" "1 NDS "
+cl_run off
+check "off: hidden, the list stays" sh -c "test -s '$LIST' && jq -e '.hide == 1' '$SD/Emu/Collections/config.json' > /dev/null"
+cl_game GBA B.gba
+cl_run refresh
+cl_is "refresh while hidden: not made again" "$(cl_in Other)" "A|"
+cl_run on
+cl_is "on again: the list already made" "$(cl_in Other) $(tr '\n' ' ' < "$TMP/result")" "A| 1 NDS "
+cl_run refresh
+cl_is "refresh: made again" "$(cl_in Other)" "A|B|"
+rm -f "$GENRES"
+cl_run refresh; status=$?
+cl_is "no genre table: Other" "$status $(cl_in Other)" "0 A|B|"
+ALL_GAMES_SD="$SD" ALL_GAMES_SQLITE=false ALL_GAMES_JQ=jq COLLECTIONS_RESULT="$TMP/result" COLLECTIONS_TEMPLATE="$CL_RES" COLLECTIONS_GENRES="$GENRES" COLLECTIONS_TMP="$TMP" sh "$CL" refresh; status=$?
+cl_is "sqlite failing: exit 1, the old list kept" "$status $(cl_in Other)" "1 A|B|"
+check "sqlite failing: no .tmp left" test ! -e "$LIST.tmp"
+end
+
+# The real table, as it ships: made by a tool, so its shape is checked here.
+begin collections_genre_table
+cl_is "every line: console, key, a genre with a folder, 1 or 2 players" "$(awk -F "$(printf '\t')" 'NF != 4 || $1 !~ /^[A-Z0-9]+$/ || $2 !~ /^[a-z0-9]+$/ || $3 !~ /^(action|adventure|beat-em-up|board-card|fighting|other|pinball|platform|puzzle|racing|rpg|shooter|simulation|sports|strategy)$/ || $4 !~ /^[12]$/' "$CL_RES/genres.tsv" 2>&1 | wc -l | tr -d ' ')" 0
+check "it has its lines" test -s "$CL_RES/genres.tsv"
+cl_is "no title twice" "$(cut -f 1,2 "$CL_RES/genres.tsv" | sort | uniq -d | wc -l | tr -d ' ')" 0
+check "its credit and licence next to it" grep -q 'https://creativecommons.org/licenses/by-sa/4.0/' "$CL_RES/genres-LICENSE.txt"
+check "the entry not in the update package" test ! -e "$ROOT/static/build/Emu/Collections"
+check "off until turned on, next to All games" sh -c "jq -e '.hide == 1 and .order == 21' '$CL_RES/config.json' > /dev/null"
+end
+unset -f cl_card cl_game cl_genre cl_played cl_run cl_folders cl_in cl_is
+fi
+
 # Tweaks' welcome note: the heading ":: TOOLTIPS ::" was centred over a text
 # on the left (f1787a00); every line of a note is on the left now (Amiga500).
 begin note_heading_on_the_left
