@@ -13,12 +13,19 @@
 #define LOOKSCENE_W 640
 #define LOOKSCENE_H 480
 
+// The icons of the last two (res/accent/scene-icons.png, made by
+// tools/accent/gen_scene_icons.py): grey, a screen of app icons with 128 for
+// the page, then one of line icons with 0 for the page
+#define LOOKSCENE_SHEET_H (LOOKSCENE_H * 2)
+
 typedef enum { LOOKSCENE_OUTLINE, // almost black
                LOOKSCENE_HORIZON, // the accent rising from the foot
                LOOKSCENE_RETRO,   // a grid that runs away
                LOOKSCENE_STRIPES,
                LOOKSCENE_WAVES,
                LOOKSCENE_STARS,
+               LOOKSCENE_APPS,  // the app icons in relief, fading down
+               LOOKSCENE_LINES, // the home screen's line icons
                LOOKSCENE_COUNT } LookScene;
 
 static inline void lookscene_mix(uint8_t *p, const uint8_t c[3], float k)
@@ -32,8 +39,11 @@ static inline float lookscene_clamp(float v)
     return v < 0 ? 0 : v > 1 ? 1 : v;
 }
 
-static inline void lookscene_draw(uint8_t *rgba, LookScene scene, uint32_t accent)
+// sheet: the icons, LOOKSCENE_W x LOOKSCENE_SHEET_H; NULL (not read) leaves
+// their page without them
+static inline void lookscene_draw(uint8_t *rgba, LookScene scene, uint32_t accent, const uint8_t *sheet)
 {
+    static const uint8_t black[3] = {0, 0, 0};
     const uint8_t acc[3] = {(uint8_t)(accent >> 16), (uint8_t)(accent >> 8), (uint8_t)accent};
     const int horizon = 356; // under the dots of the home screen's pages
     float wave[3][LOOKSCENE_W];
@@ -56,8 +66,10 @@ static inline void lookscene_draw(uint8_t *rgba, LookScene scene, uint32_t accen
                 if (y >= horizon)
                     across = fmaxf(across, 1 - fabsf(y - line));
         }
-        else if (scene == LOOKSCENE_STRIPES)
+        else if (scene == LOOKSCENE_STRIPES || scene == LOOKSCENE_LINES)
             lookscene_mix(row, acc, 0.13f);
+        else if (scene == LOOKSCENE_APPS)
+            lookscene_mix(row, acc, 0.24f - 0.18f * down);
         else
             lookscene_mix(row, acc, 0.06f + 0.10f * down);
         for (int x = 0; x < LOOKSCENE_W; x++) {
@@ -78,6 +90,12 @@ static inline void lookscene_draw(uint8_t *rgba, LookScene scene, uint32_t accen
             else if (scene == LOOKSCENE_WAVES)
                 for (int i = 0; i < 3; i++)
                     lookscene_mix(p, acc, 0.17f * lookscene_clamp(y - wave[i][x]));
+            else if (scene == LOOKSCENE_APPS && sheet != NULL) {
+                const float k = (sheet[(size_t)y * LOOKSCENE_W + x] - 128) / 127.0f * lookscene_clamp(1.25f - 1.05f * down);
+                lookscene_mix(p, k > 0 ? acc : black, k > 0 ? 0.19f * k : -0.45f * k);
+            }
+            else if (scene == LOOKSCENE_LINES && sheet != NULL)
+                lookscene_mix(p, acc, 0.17f * sheet[(size_t)(y + LOOKSCENE_H) * LOOKSCENE_W + x] / 255.0f);
         }
     }
     if (scene != LOOKSCENE_STARS)

@@ -3398,7 +3398,7 @@ echo "0 0 0000 3000 0000 000000 0" > "$D/lookParts"
 lk
 check "accentgen failing: the style's bar stays" cmp -s "$OV/skin/tips-bar-bg.png" "$RES/red/dark/skin/tips-bar-bg.png"
 # the last two: the line of the editor's first days, and one cut short
-for bad in "9 9 bad; rm 1 1 1" "14 1 0000 0000 0000 000000 0" "2 11 0000 0000 0000 000000 0" "2 3 9000 0000 0000 000000 0" "2 3 0000 0000 8000 000000 0" "2 3 1 2 0 1 222222" "2 3 0000 00"; do
+for bad in "9 9 bad; rm 1 1 1" "16 1 0000 0000 0000 000000 0" "2 11 0000 0000 0000 000000 0" "2 3 9000 0000 0000 000000 0" "2 3 0000 0000 8000 000000 0" "2 3 1 2 0 1 222222" "2 3 0000 00"; do
     echo "$bad" > "$D/lookParts"
     lk
     check "\"$bad\", damaged: the style alone" cmp -s "$OV/skin/background.png" "$RES/red/dark/skin/background.png"
@@ -3465,6 +3465,18 @@ lk
 check "Stars with Horizon's cards; the user's own card left out" test "$(calls)" = "--scene 5 1F6AD6;--cards 1 0002x4;"
 check "and still there" grep -q mine "$OV/skin/ic-app-n.png"
 rm -f "$OV/skin/ic-app-n.png"
+# App icons and Line icons, with the sheet they are drawn from
+for bg in 14 15; do
+    echo "$bg 5 0000 0000 0000 000000 0" > "$D/lookParts"
+    rm -f "$TMP/lk/calls"
+    lk
+    check "background $bg: scene $((bg - 8)) with the small icons" \
+        grep -q "^--scene $((bg - 8)) 1F6AD6 $RES/scene-icons.png $OV/skin/background.png\$" "$TMP/lk/calls"
+done
+echo "16 5 0000 0000 0000 000000 0" > "$D/lookParts"
+rm -f "$TMP/lk/calls"
+lk
+check "there is no background 16: the style alone" sh -c "! grep -q scene '$TMP/lk/calls' 2> /dev/null"
 mkdir -p "$TMP/lk/sd/Backgrounds"
 echo photo > "$TMP/lk/sd/Backgrounds/My dog's \$(x) & me.jpg"
 printf '%s\n' "99 6 0000 0000 0000 000000 2 My dog's \$(x) & me.jpg" > "$D/lookParts"

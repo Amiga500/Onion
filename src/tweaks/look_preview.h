@@ -264,6 +264,32 @@ static int look_runPicture(const char *name, int darken)
     return WIFEXITED(status) ? WEXITSTATUS(status) : 1;
 }
 
+// One of the grey pictures of res/accent; NULL when it is missing. Kept
+static uint8_t *look_loadGrey(const char *path, int w, int h)
+{
+    uint8_t *px = NULL;
+    SDL_Surface *s = IMG_Load(path);
+    if (s != NULL && s->w == w && s->h == h && s->format->BitsPerPixel == 8 && (px = malloc((size_t)w * h)) != NULL)
+        for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++) {
+                uint8_t r, g, b;
+                SDL_GetRGB(((uint8_t *)s->pixels)[y * s->pitch + x], s->format, &r, &g, &b);
+                px[y * w + x] = g;
+            }
+    if (s != NULL)
+        SDL_FreeSurface(s);
+    return px;
+}
+
+// The small icons of two backgrounds
+static const uint8_t *look_sceneSheet(void)
+{
+    static uint8_t *sheet = NULL;
+    if (sheet == NULL)
+        sheet = look_loadGrey(ACCENT_RES "/scene-icons.png", LOOKSCENE_W, LOOKSCENE_SHEET_H);
+    return sheet;
+}
+
 static SDL_Surface *look_makeBackground(const LookEdit *e, SDL_Color accent)
 {
     static uint8_t *kept = NULL;
@@ -291,7 +317,7 @@ static SDL_Surface *look_makeBackground(const LookEdit *e, SDL_Color accent)
             remove(LOOK_PICTURE_TMP);
         }
         else
-            lookscene_draw(kept, background - 7, rgb);
+            lookscene_draw(kept, background - 7, rgb, background - 7 >= LOOKSCENE_APPS ? look_sceneSheet() : NULL);
         strcpy(kept_as, as);
     }
     look_picture_failed = kept_failed;
@@ -392,20 +418,8 @@ static SDL_Surface *look_makeScreen(SDL_PixelFormat *f, const LookEdit *e, const
 static const uint8_t *look_iconSheet(void)
 {
     static uint8_t *sheet = NULL;
-    enum { SW = LOOKGEN_CELL * LOOKGEN_ICONS,
-           SH = LOOKGEN_CELL * LOOKGEN_TABS };
-    if (sheet == NULL) {
-        SDL_Surface *s = IMG_Load(ACCENT_RES "/home-icons.png");
-        if (s != NULL && s->w == SW && s->h == SH && s->format->BitsPerPixel == 8 && (sheet = malloc(SW * SH)) != NULL)
-            for (int y = 0; y < SH; y++)
-                for (int x = 0; x < SW; x++) {
-                    uint8_t r, g, b;
-                    SDL_GetRGB(((uint8_t *)s->pixels)[y * s->pitch + x], s->format, &r, &g, &b);
-                    sheet[y * SW + x] = g;
-                }
-        if (s != NULL)
-            SDL_FreeSurface(s);
-    }
+    if (sheet == NULL)
+        sheet = look_loadGrey(ACCENT_RES "/home-icons.png", LOOKGEN_CELL * LOOKGEN_ICONS, LOOKGEN_CELL * LOOKGEN_TABS);
     return sheet;
 }
 

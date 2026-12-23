@@ -7,7 +7,7 @@
 // Theme style stays the starting point (config/display/themeStyle); what
 // differs from it is in config/display/lookParts, one line read by
 // script/accent_color.sh, 0 being the style's own:
-//   background  1..10 style 0..9 (its background, bars and popups), 11..13
+//   background  1..10 style 0..9 (its background, bars and popups), 11..15
 //               one of the others (theme/look_scene.h), 99 the picture
 //   cards       1..10 style 0..9 (the home screen's)
 //   top bar     four digits: shape + 1, color, fill, opacity
@@ -28,7 +28,7 @@
 
 #define LOOK_PARTS_CONFIG "display/lookParts"
 #define LOOK_STYLES 10
-#define LOOK_BACKGROUNDS 13 // the styles', then three more
+#define LOOK_BACKGROUNDS 15 // the styles', then five more
 #define LOOK_TABS LOOKGEN_TABS
 #define LOOK_ICON_SETS (LOOKGEN_ICONS - 1)
 #define LOOK_PICTURES_MAX 50
@@ -106,7 +106,7 @@ static const char *const LOOK_PART_NAMES[LOOK_VALUES] = {
     "Icons", "Icon labels", "Darken", "Color", "Fill", "Opacity", "Color", "Fill", "Opacity", "Color", "Fill", "Opacity"};
 static const char *const LOOK_STYLE_NAMES[LOOK_BACKGROUNDS] = {
     "Classic", "Tinted", "Focus", "Minimal", "Dark", "Gradient", "Soft", "Outline", "Horizon", "Retro",
-    "Stripes", "Waves", "Stars"};
+    "Stripes", "Waves", "Stars", "App icons", "Line icons"};
 
 // The icons: a set changes all of them, and each can be chosen by itself
 static const char *const LOOK_ICON_SET_NAMES[LOOK_ICON_SETS + 1] = {

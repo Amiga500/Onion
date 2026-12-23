@@ -66,7 +66,7 @@ TEST(a_bad_line_is_the_style)
     LookEdit e = {.value = {0}}, style = {.value = {0}};
     look_setStyle(&style, 4);
     // the last: the line of the editor's first days, never released
-    const char *bad[] = {"", "1 2", "x", "14 11 9zzz 0100 z000 01200x 9", "7 1 2 0 0 1 222222"};
+    const char *bad[] = {"", "1 2", "x", "16 11 9zzz 0100 z000 01200x 9", "7 1 2 0 0 1 222222"};
     for (int i = 0; i < 5; i++) {
         look_load_parts(&e, 4, bad[i]);
         ASSERT_TRUE(same(&e, &style));
@@ -510,20 +510,23 @@ TEST(pane_takes_the_background_it_stands_on)
     ASSERT_EQ(below[1], 479 / 4); /* one taller than the screen */
 }
 
+static uint8_t sheet[LOOKSCENE_W * LOOKSCENE_SHEET_H];
+
 TEST(scenes)
 {
     ASSERT_EQ(LOOKSCENE_COUNT, LOOK_BACKGROUNDS - 7);
     ASSERT_EQ(LOOKGEN_CARDS, LOOK_STYLES - 7);
     const uint32_t accents[] = {0x4E4E93, 0xB5541C, 0xFFFFFF};
+    memset(sheet, 255, sizeof(sheet)); // the lightest the icons can be
     for (int a = 0; a < 3; a++)
         for (int i = 0; i < LOOKSCENE_COUNT; i++) {
-            lookscene_draw(scene[0], i, accents[a]);
+            lookscene_draw(scene[0], i, accents[a], sheet);
             long top = 0;
             for (int p = 0; p < 640 * 330; p++) // where the lists' text starts from
                 top += scene[0][p * 4 + 1];
             ASSERT_TRUE(top / (640 * 330) < 90);
             for (int j = 0; j < i; j++) {
-                lookscene_draw(scene[1], j, accents[a]);
+                lookscene_draw(scene[1], j, accents[a], sheet);
                 ASSERT_TRUE(memcmp(scene[0], scene[1], sizeof(scene[0])) != 0);
             }
         }
@@ -532,6 +535,44 @@ TEST(scenes)
     ASSERT_EQ(memcmp(scene[0], scene[1] + sizeof(scene[1]) - 4, 4), 0);
     lookscene_turn(scene[1]);
     ASSERT_EQ(memcmp(scene[0], scene[1], sizeof(scene[0])), 0);
+}
+
+// App icons and Line icons: the first screen of the sheet in relief around
+// 128, the second as lines on 0
+TEST(scenes_of_small_icons)
+{
+    const size_t at = 100 * LOOKSCENE_W + 50, low = 470 * LOOKSCENE_W + 50, screen = LOOKSCENE_W * LOOKSCENE_H;
+    memset(sheet, 128, screen);
+    memset(sheet + screen, 0, screen);
+    for (int i = LOOKSCENE_APPS; i <= LOOKSCENE_LINES; i++) { // nothing on the page, and no sheet
+        lookscene_draw(scene[0], i, 0xB5541C, NULL);
+        lookscene_draw(scene[1], i, 0xB5541C, sheet);
+        ASSERT_EQ(memcmp(scene[0], scene[1], sizeof(scene[0])), 0);
+    }
+    sheet[at] = 255, sheet[at + 1] = 1, sheet[low] = 255, sheet[screen + at + 2] = 255;
+    lookscene_draw(scene[0], LOOKSCENE_APPS, 0xB5541C, sheet);
+    const uint8_t *p = scene[0] + at * 4, *foot = scene[0] + low * 4;
+    ASSERT_TRUE(p[0] > p[8] + 20 && p[4] + 10 < p[8]); // lighter, darker, the page
+    ASSERT_TRUE(foot[0] - foot[8] < (p[0] - p[8]) / 2);  // fading down
+    ASSERT_TRUE(p[8] > foot[8] + 15);
+    lookscene_draw(scene[0], LOOKSCENE_LINES, 0xB5541C, sheet);
+    ASSERT_TRUE(p[8] > p[0] + 20);
+    ASSERT_EQ(memcmp(p, p + 4, 4), 0);
+}
+
+// Tweaks and accentgen leave a sheet of another size out
+TEST(the_sheet_of_small_icons_is_as_read)
+{
+    uint8_t head[26];
+    FILE *fp = fopen("../static/build/.tmp_update/res/accent/scene-icons.png", "rb");
+    ASSERT_TRUE(fp != NULL);
+    const size_t n = fread(head, 1, sizeof(head), fp);
+    fclose(fp);
+    ASSERT_EQ(n, sizeof(head));
+    ASSERT_EQ(head[18] << 8 | head[19], LOOKSCENE_W);
+    ASSERT_EQ(head[22] << 8 | head[23], LOOKSCENE_SHEET_H);
+    ASSERT_EQ(head[24], 8); // bits, grey
+    ASSERT_EQ(head[25], 0);
 }
 
 TEST(a_picture_of_any_size)
@@ -753,6 +794,8 @@ int main(void)
     RUN_TEST(one_icon_at_a_time_and_the_mix_is_not_lost);
     RUN_TEST(pane_takes_the_background_it_stands_on);
     RUN_TEST(scenes);
+    RUN_TEST(scenes_of_small_icons);
+    RUN_TEST(the_sheet_of_small_icons_is_as_read);
     RUN_TEST(a_picture_of_any_size);
     RUN_TEST(cards_made_here);
     RUN_TEST(an_icon_takes_the_place_of_games);

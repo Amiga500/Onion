@@ -6,7 +6,7 @@
 //   accentgen --look PLACE SPEC RRGGBB EXTRA SRC DST
 //   accentgen --icons DIGITS SHEET GAMES_N GAMES_F OUT_DIR
 //   accentgen --cards KIND DIGITS SHEET RRGGBB OUT_DIR
-//   accentgen --scene N RRGGBB DST
+//   accentgen --scene N RRGGBB SHEET DST
 //   accentgen --picture DARK SRC DST
 //   accentgen --pane BACKGROUND SRC DST
 //
@@ -22,7 +22,8 @@
 // --cards makes the cards of a style drawn on the console (LOOKGEN_CARDS_)
 // with SHEET's icons, 0..9; a tab whose digit is x is left out.
 //
-// --scene makes a background (theme/look_scene.h), --picture one from the
+// --scene makes a background (theme/look_scene.h; SHEET the small icons of
+// two of them, res/accent/scene-icons.png), --picture one from the
 // user's PNG or JPG, both 640x480 and upside down as a theme's is stored.
 // DST ending in .raw: as it is seen, its RGBA bytes alone, for Tweaks.
 //
@@ -155,11 +156,11 @@ static int make_look(char **arg)
     return ok ? 0 : 1;
 }
 
-static uint8_t *load_sheet(const char *path)
+static uint8_t *load_sheet(const char *path, int want_w, int want_h)
 {
     int w, h, n;
     uint8_t *sheet = stbi_load(path, &w, &h, &n, 1);
-    if (sheet && w == LOOKGEN_CELL * LOOKGEN_ICONS && h == LOOKGEN_CELL * LOOKGEN_TABS)
+    if (sheet && w == want_w && h == want_h)
         return sheet;
     stbi_image_free(sheet);
     return NULL;
@@ -175,7 +176,7 @@ static int make_cards(char **arg)
         fprintf(stderr, "usage: accentgen --cards KIND DIGITS SHEET RRGGBB OUT_DIR\n");
         return 2;
     }
-    uint8_t *sheet = load_sheet(arg[2]), *card = malloc(LOOKGEN_CARD_W * LOOKGEN_CARD_H * 4);
+    uint8_t *sheet = load_sheet(arg[2], LOOKGEN_CELL * LOOKGEN_ICONS, LOOKGEN_CELL * LOOKGEN_TABS), *card = malloc(LOOKGEN_CARD_W * LOOKGEN_CARD_H * 4);
     int ok = sheet && card;
     if (!ok)
         fprintf(stderr, "accentgen: %s not read\n", arg[2]);
@@ -215,14 +216,16 @@ static int make_scene(char **arg)
     unsigned int accent;
     const int scene = arg[0][0] - '0';
     if (strlen(arg[0]) != 1 || scene < 0 || scene >= LOOKSCENE_COUNT || !parse_rgb(arg[1], &accent)) {
-        fprintf(stderr, "usage: accentgen --scene N RRGGBB DST\n");
+        fprintf(stderr, "usage: accentgen --scene N RRGGBB SHEET DST\n");
         return 2;
     }
     uint8_t *px = malloc((size_t)LOOKSCENE_W * LOOKSCENE_H * 4);
     if (px == NULL)
         return 1;
-    lookscene_draw(px, scene, accent);
-    int ok = write_scene(px, arg[2]);
+    uint8_t *sheet = scene >= LOOKSCENE_APPS ? load_sheet(arg[2], LOOKSCENE_W, LOOKSCENE_SHEET_H) : NULL;
+    lookscene_draw(px, scene, accent, sheet);
+    stbi_image_free(sheet);
+    int ok = write_scene(px, arg[3]);
     free(px);
     return ok ? 0 : 1;
 }
@@ -292,7 +295,7 @@ static int make_icons(char **arg)
         return 2;
     }
     int w, h, n, failed = 0;
-    uint8_t *sheet = load_sheet(arg[1]);
+    uint8_t *sheet = load_sheet(arg[1], LOOKGEN_CELL * LOOKGEN_ICONS, LOOKGEN_CELL * LOOKGEN_TABS);
     int ok = sheet != NULL;
     const size_t size = LOOKGEN_CARD_W * LOOKGEN_CARD_H * 4;
     uint8_t *made = malloc(size), *games[2];
@@ -343,7 +346,7 @@ int main(int argc, char **argv)
         return make_look(argv + 2);
     if (argc == 7 && strcmp(argv[1], "--cards") == 0)
         return make_cards(argv + 2);
-    if (argc == 5 && strcmp(argv[1], "--scene") == 0)
+    if (argc == 6 && strcmp(argv[1], "--scene") == 0)
         return make_scene(argv + 2);
     if (argc == 5 && strcmp(argv[1], "--picture") == 0)
         return make_picture(argv + 2);
@@ -357,7 +360,7 @@ int main(int argc, char **argv)
                         "       accentgen --look PLACE SPEC RRGGBB EXTRA SRC DST\n"
                         "       accentgen --icons DIGITS SHEET GAMES_N GAMES_F OUT_DIR\n"
                         "       accentgen --cards KIND DIGITS SHEET RRGGBB OUT_DIR\n"
-                        "       accentgen --scene N RRGGBB DST\n"
+                        "       accentgen --scene N RRGGBB SHEET DST\n"
                         "       accentgen --picture DARK SRC DST\n"
                         "       accentgen --pane BACKGROUND SRC DST\n");
         return 2;

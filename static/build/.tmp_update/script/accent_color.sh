@@ -257,7 +257,7 @@ fi
 
 # The style: Classic with another theme, for an unknown number, or when its
 # pictures are missing.
-style_name() { # number, 0..12: _style the pictures to copy, _made what to make on them
+style_name() { # number, 0..14: _style the pictures to copy, _made what to make on them
     _made=
     case "$1" in
         1) _style=tinted ;;
@@ -267,7 +267,7 @@ style_name() { # number, 0..12: _style the pictures to copy, _made what to make 
         5) _style=gradient ;;
         6) _style=soft ;;
         7) _style=soft _made=0 ;;
-        8 | 9 | 10 | 11 | 12) _style=gradient _made=$(($1 - 7)) ;;
+        8 | 9 | 1[0-4]) _style=gradient _made=$(($1 - 7)) ;;
         *) _style=classic ;;
     esac
     if [ "$theme_name" != "$ACCENT_THEME" ] || [ ! -d "$cdir/$_style" ] ||
@@ -290,7 +290,7 @@ if [ "$theme_name" = "$ACCENT_THEME" ]; then
     # damaged: the style alone
     case "$p_bg $p_cards $p_top $p_bottom $p_row $p_icons $p_dark" in
         *[!0-9a-n\ ]*) p_top= ;;
-        [0-9]\ * | 1[0-3]\ * | 99\ *) ;;
+        [0-9]\ * | 1[0-5]\ * | 99\ *) ;;
         *) p_top= ;;
     esac
     case "$p_cards $p_top $p_bottom $p_row $p_dark" in
@@ -790,7 +790,7 @@ apply_parts() {
     if [ -n "$p_picture" ]; then
         make_background --picture "$p_dark" "$PICTURES/$p_picture"
     elif [ -n "$_made" ]; then
-        make_background --scene "$_made" "${rgb%% *}"
+        make_background --scene "$_made" "${rgb%% *}" "$ACCENT_RES/scene-icons.png"
     fi
     style_name "$_cards"
     copy_part "$_style" cards
