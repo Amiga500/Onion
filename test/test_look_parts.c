@@ -313,6 +313,37 @@ TEST(dark_bars_on_black)
     ASSERT_EQ(out[0], 0);
 }
 
+static int over(int page, int x, int y) // a grey page under the picture
+{
+    const uint8_t *p = &px[(y * 640 + x) * 4];
+    return (p[0] * p[3] + page * (255 - p[3])) / 255;
+}
+
+// "a line where there should not be one" (Andy, 4.6.2-dev5): black on a dark
+// page, seen in the middle only; and one that ended halfway
+TEST(a_line_is_seen_on_any_page)
+{
+    static const char *const specs[] = {"1000", "1100", "1130", "1140", "1500", "1700"};
+    for (int i = 0; i < 6; i++)
+        for (int page = 0; page <= (i == 0 ? 80 : 240); page += 40) {
+            draw(LOOKGEN_BOTTOM, 60, specs[i]);
+            for (int x = 180; x <= 460; x += 20) {
+                const int a = abs(over(page, x, 0) - page), b = abs(over(page, x, 1) - page);
+                ASSERT_TRUE(a >= 20 || b >= 20);
+            }
+        }
+    draw(LOOKGEN_BOTTOM, 60, "1040"); // both its ends alike
+    ASSERT_EQ(alpha(320, 0), 255);
+    ASSERT_EQ(alpha(20, 0), 0);
+    ASSERT_EQ(alpha(619, 0), 0);
+    for (int x = 20; x < 320; x++)
+        ASSERT_EQ(alpha(x, 0), alpha(639 - x, 0));
+    draw(LOOKGEN_TOP, 60, "6100"); // a dark frame has a light side
+    ASSERT_TRUE(over(0, 320, 7) + over(0, 320, 8) > 40);
+    draw(LOOKGEN_ROW, 60, "3100");
+    ASSERT_TRUE(over(0, 320, 2) + over(0, 320, 3) > 40);
+}
+
 TEST(specs)
 {
     LookgenBar b;
@@ -675,6 +706,7 @@ int main(void)
     RUN_TEST(colours);
     RUN_TEST(fills);
     RUN_TEST(dark_bars_on_black);
+    RUN_TEST(a_line_is_seen_on_any_page);
     RUN_TEST(specs);
     RUN_TEST(ready_looks);
     RUN_TEST(my_looks);

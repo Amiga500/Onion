@@ -248,6 +248,32 @@ static inline void lookgen_ramp(uint8_t *rgba, int w, int h, const uint8_t c[4],
     }
 }
 
+// A line or a frame of one of these can't be seen on a dark page: half of it
+// is drawn light, as if cut in the page
+static inline int lookgen_isDim(int colour)
+{
+    return colour == LOOKGEN_DARK || colour == LOOKGEN_BLACK || colour == LOOKGEN_ACCENT_DARK;
+}
+
+static const uint8_t LOOKGEN_CUT[4] = {255, 255, 255, 64};
+
+// The line of a bar, 2 high from y0. Faded out, it goes at both its ends: to
+// one side only it seemed cut
+static inline void lookgen_line(uint8_t *rgba, int w, int y0, const LookgenBar *b, const uint8_t line[4])
+{
+    const int x0 = 20, bw = w - 40, dim = lookgen_isDim(b->colour), faded = b->fill == LOOKGEN_FADE_OUT;
+    for (int y = 0; y < 2; y++)
+        for (int x = 0; x < bw; x++) {
+            uint8_t at[4];
+            lookgen_fillAt(dim && y == 1 ? LOOKGEN_CUT : line, dim || faded ? LOOKGEN_SOLID : b->fill, x, y, bw, 2, at);
+            if (faded) {
+                const int end = (x < bw - 1 - x ? x : bw - 1 - x) * 1024 / bw; // whole in the middle half
+                at[3] = (uint8_t)(at[3] * (end < 256 ? end : 256) / 256);
+            }
+            lookgen_over(rgba + ((size_t)(y0 + y) * w + x0 + x) * 4, at, ROUND_AA_SAMPLES);
+        }
+}
+
 // The bar or row b in a w x h picture (a bar is 640 x 60), cleared first
 static inline void lookgen_draw(uint8_t *rgba, int w, int h, LookgenPlace place, const LookgenBar *b,
                                 uint32_t accent, const uint8_t sampled[4])
@@ -268,6 +294,8 @@ static inline void lookgen_draw(uint8_t *rgba, int w, int h, LookgenPlace place,
             c[3] = (uint8_t)(c[3] * 24 / 100);
             lookgen_box(rgba, w, h, 8, y0, w - 16, rh, 12, 0, c, b->fill);
             lookgen_box(rgba, w, h, 8, y0, w - 16, rh, 12, 2, line, b->fill);
+            if (lookgen_isDim(b->colour))
+                lookgen_box(rgba, w, h, 9, y0 + 1, w - 18, rh - 2, 11, 1, LOOKGEN_CUT, b->fill == LOOKGEN_FADE_OUT ? b->fill : LOOKGEN_SOLID);
             break;
         case LOOKGEN_ROW_SIDE:
             c[3] = (uint8_t)(c[3] * 30 / 100);
@@ -286,7 +314,7 @@ static inline void lookgen_draw(uint8_t *rgba, int w, int h, LookgenPlace place,
     }
     switch (b->shape) {
     case LOOKGEN_LINE: // towards the page
-        lookgen_box(rgba, w, h, 20, place == LOOKGEN_TOP ? h - 2 : 0, w - 40, 2, 0, 0, line, b->fill);
+        lookgen_line(rgba, w, place == LOOKGEN_TOP ? h - 2 : 0, b, line);
         break;
     case LOOKGEN_FULL:
         lookgen_box(rgba, w, h, 0, 0, w, h, 0, 0, c, b->fill);
@@ -302,6 +330,8 @@ static inline void lookgen_draw(uint8_t *rgba, int w, int h, LookgenPlace place,
         break;
     case LOOKGEN_OUTLINE:
         lookgen_box(rgba, w, h, 8, 7, w - 16, h - 14, 14, 2, line, b->fill);
+        if (lookgen_isDim(b->colour))
+            lookgen_box(rgba, w, h, 9, 8, w - 18, h - 16, 13, 1, LOOKGEN_CUT, b->fill == LOOKGEN_FADE_OUT ? b->fill : LOOKGEN_SOLID);
         break;
     case LOOKGEN_GLASS: { // a pane with a lighter edge
         uint8_t pane[4] = {255, 255, 255, 26}, edge[4] = {255, 255, 255, 80};
