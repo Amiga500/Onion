@@ -15752,6 +15752,14 @@ check "first reading before the main loop (Wi-Fi on before the first tick was mi
 check "no second update_networking.sh" sh -c "grep -B12 'run_script_detached(NETWORK_SCRIPT, \"check\");' '$KM' | grep -q 'wifiWatch_scriptRunning(\"/proc\", \"update_networking.sh\")'"
 check "a running one is waited for, the check tried on the next tick" sh -c "grep -A4 'wifiWatch_scriptRunning(\"/proc\", \"update_networking.sh\")' '$KM' | grep -q 'watch.wifi = 0;'"
 check "system.json read through wifiWatch_read (mtime and size)" grep -q 'wifiWatch_read(&file, "/mnt/SDCARD/system.json")' "$KM"
+# The badges and switches of the RedOnion programs took the color from the
+# selected row's picture: see-through in the Look editor's Outline, Side
+# line and Underline, they stayed red with any accent
+begin badges_take_the_accent_itself
+UN="$ROOT/src/common/theme/render/unified.h"
+check "with Silky RedOnion, the accent saved" sh -c "sed -n '/^static inline SDL_Color ui_accent(void)/,/^}/p' '$UN' | grep -A2 'if (accent_themeActive_now()) {' | grep -q 'accent_rgb_now(ACCENT_MAIN)'"
+end
+
 # Leaving the Custom color page with pictures to make: about 10 s of
 # accent_color.sh, Tweaks seemed frozen. "Making the color..." is shown
 # first (when it is shown: test_accent_custom.c)

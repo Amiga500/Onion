@@ -17,6 +17,7 @@
 #include "theme/background.h"
 #include "theme/resources.h"
 #include "round_aa.h"
+#include "../accent.h"
 #include "selection_fit.h"
 #include <SDL/SDL_rotozoom.h>
 #include "./selection_text.h"
@@ -138,8 +139,16 @@ static inline SDL_Color ui_accent(void)
     if (_ui_accent_preview)
         return _ui_accent_preview_colour;
     if (!_ui_accent_done) {
-        c = _ui_visibleSelection(
-            ui_sampleColor(resource_getSurface(BG_LIST_S), (SDL_Color){168, 41, 74}));
+        // Silky RedOnion: the accent itself. The Look editor's rows can be
+        // see-through (Outline, Side line, Underline) or of another color:
+        // the badges and switches stayed red.
+        if (accent_themeActive_now()) {
+            const uint32_t accent = accent_rgb_now(ACCENT_MAIN);
+            c = _ui_visibleSelection((SDL_Color){(Uint8)(accent >> 16), (Uint8)(accent >> 8), (Uint8)accent});
+        }
+        else
+            c = _ui_visibleSelection(
+                ui_sampleColor(resource_getSurface(BG_LIST_S), (SDL_Color){168, 41, 74}));
         _ui_accent_done = true;
     }
     return c;
