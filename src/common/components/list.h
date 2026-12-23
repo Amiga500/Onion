@@ -546,6 +546,14 @@ bool list_item_wantsPreviewLoad(const ListItem *item)
            item->preview_path[0] != '\0' && !item->_preview_missing;
 }
 
+// The width given to a row's value: the usual one, or up to what the row's
+// name leaves (free, beyond the usual) for one a little too wide, which then
+// shows whole and does not scroll ("Unlimited (default)", 4.6.2).
+int list_valueWidth(int text, int usual, int free)
+{
+    return text > usual && text - usual <= free ? text : usual;
+}
+
 // Scroll of a MULTIVALUE value too wide for its place (Tweaks: long app
 // names such as "RedOnion OTA update"): how many pixels of its start are
 // hidden, elapsed_ms after it was first shown. It rests at the start, slides

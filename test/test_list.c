@@ -2000,6 +2000,19 @@ TEST(count_visible_single_disabled) {
 
 /* A value too wide for its place scrolls: 1.5 s at the start, 150 px/s to
  * the end, 1.5 s there, and back. */
+TEST(value_width_takes_free_room)
+{
+    /* it fits: the usual width */
+    ASSERT_EQ(list_valueWidth(200, 226, 60), 226);
+    ASSERT_EQ(list_valueWidth(226, 226, 60), 226);
+    /* a little too wide, with room: whole */
+    ASSERT_EQ(list_valueWidth(243, 226, 60), 243);
+    ASSERT_EQ(list_valueWidth(286, 226, 60), 286);
+    /* no room for all of it: it scrolls in the usual width */
+    ASSERT_EQ(list_valueWidth(287, 226, 60), 226);
+    ASSERT_EQ(list_valueWidth(243, 226, -20), 226);
+}
+
 TEST(value_scroll_offset)
 {
     ASSERT_EQ(list_valueScrollOffset(5000, 0), 0);
@@ -2427,6 +2440,7 @@ int main(void)
     RUN_TEST(count_visible_empty_list);
     RUN_TEST(count_visible_single_enabled);
     RUN_TEST(count_visible_single_disabled);
+    RUN_TEST(value_width_takes_free_room);
     RUN_TEST(value_scroll_offset);
     RUN_TEST(value_scroll_step);
     RUN_TEST(value_scroll_rests_need_no_redraw);

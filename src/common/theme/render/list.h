@@ -521,19 +521,6 @@ void theme_renderListCustom(SDL_Surface *screen, List *list, ListRenderParams_s 
         else if (item->item_type == MULTIVALUE) {
             SDL_Surface *arrow_left = show_disabled ? g_hidden_items.arrow_left : resource_getSurface(LEFT_ARROW);
             SDL_Surface *arrow_right = show_disabled ? g_hidden_items.arrow_right : resource_getSurface(RIGHT_ARROW);
-            SDL_Rect arrow_left_pos = {
-                scaled_640 - scaled_20 - arrow_right->w - scaled_226 - arrow_left->w,
-                item_center_y - arrow_left->h / 2};
-            SDL_Rect arrow_right_pos = {
-                scaled_640 - scaled_20 - arrow_right->w,
-                item_center_y - arrow_right->h / 2};
-            // Unified look: the arrows only on the selected row, the value
-            // in grey on the others.
-            if (i == list->active_pos) {
-                SDL_BlitSurface(arrow_left, NULL, screen, &arrow_left_pos);
-                SDL_BlitSurface(arrow_right, NULL, screen, &arrow_right_pos);
-            }
-            label_end = arrow_left_pos.x;
             SDL_Color value_color = i == list->active_pos
                                         ? list_color
                                         : ui_secondary();
@@ -557,14 +544,35 @@ void theme_renderListCustom(SDL_Surface *screen, List *list, ListRenderParams_s 
                 item->_cached_color = list_color_key;
             }
             SDL_Surface *value_label = (SDL_Surface *)item->_value_cache;
+            // a value a little too wide takes what the name leaves free
+            int value_w = scaled_226;
+            int name_w = 0;
+            if (value_label != NULL && value_label->w > value_w && item->description[0] == '\0' &&
+                TTF_SizeUTF8(list_font, item->label, &name_w, NULL) == 0)
+                value_w = list_valueWidth(value_label->w, scaled_226,
+                                          scaled_640 - scaled_20 - arrow_right->w - scaled_226 - arrow_left->w -
+                                              (offset_x + name_w + (int)(12.0 * g_scale)));
+            SDL_Rect arrow_left_pos = {
+                scaled_640 - scaled_20 - arrow_right->w - value_w - arrow_left->w,
+                item_center_y - arrow_left->h / 2};
+            SDL_Rect arrow_right_pos = {
+                scaled_640 - scaled_20 - arrow_right->w,
+                item_center_y - arrow_right->h / 2};
+            // Unified look: the arrows only on the selected row, the value
+            // in grey on the others.
+            if (i == list->active_pos) {
+                SDL_BlitSurface(arrow_left, NULL, screen, &arrow_left_pos);
+                SDL_BlitSurface(arrow_right, NULL, screen, &arrow_right_pos);
+            }
+            label_end = arrow_left_pos.x;
             if (value_label == NULL)
                 continue;
-            SDL_Rect value_size = {0, 0, scaled_226, value_label->h};
+            SDL_Rect value_size = {0, 0, value_w, value_label->h};
             int label_width = value_label->w > value_size.w ? value_size.w : value_label->w;
             // The selected row's value, when too wide, scrolls back and forth
             // instead of being cut; the others show their start.
             if (theme_listCanScroll && i == list->active_pos &&
-                value_label->w > scaled_226) {
+                value_label->w > value_w) {
                 uint32_t now = SDL_GetTicks();
                 if (!was_scrolling || _value_scroll_item != item ||
                     _value_scroll_hash != value_hash) {
@@ -575,13 +583,13 @@ void theme_renderListCustom(SDL_Surface *screen, List *list, ListRenderParams_s 
                 }
                 _value_scroll_drawn = list_valueScrollStep(
                     _value_scroll_drawn,
-                    list_valueScrollOffset(now - _value_scroll_start, value_label->w - scaled_226));
+                    list_valueScrollOffset(now - _value_scroll_start, value_label->w - value_w));
                 value_size.x = _value_scroll_drawn;
-                _value_scroll_overflow = value_label->w - scaled_226;
+                _value_scroll_overflow = value_label->w - value_w;
                 theme_listValueScrolling = true;
             }
             SDL_Rect value_pos = {
-                scaled_640 - scaled_20 - arrow_right->w - scaled_226 / 2 - label_width / 2,
+                scaled_640 - scaled_20 - arrow_right->w - value_w / 2 - label_width / 2,
                 item_center_y - value_size.h / 2};
             _blit_cached_label(value_label, &value_size, screen, &value_pos,
                                show_disabled);
