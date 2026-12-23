@@ -3353,7 +3353,7 @@ lk
 check "the pane behind the covers, over the style's background" test "$(cat "$OV/skin/preview-bg.png")" = "pane ov/skin/background.png sd/Themes/Silky RedOnion/skin/preview-bg.png"
 check "listed, to be removed" grep -q '^skin/preview-bg.png$' "$OV/.accent_files"
 check "no part changed: the style as before" cmp -s "$OV/skin/ic-game-f.png" "$RES/blue/minimal/skin/ic-game-f.png"
-check "and its state as before" sh -c "head -n 1 '$OV/.accent_files' | grep -q '|minimal||[0-9a-f]*|pane$'"
+check "and its state as before" sh -c "head -n 1 '$OV/.accent_files' | grep -q '|minimal||[0-9a-f]*|pane2$'"
 # background of Gradient, cards of Dark, a line, a dark pill, a rounded row
 # shaded in another accent (teal, the palette's fourth)
 echo "6 5 2100 5100 2b10 000000 0" > "$D/lookParts"
@@ -3375,10 +3375,13 @@ echo 0 > "$D/accentColor"
 echo 0 > "$D/themeStyle"
 echo "0 0 3000 4000 2000 000000 0" > "$D/lookParts"
 lk
-check "red and Classic: the theme's own pane" test ! -e "$OV/skin/preview-bg.png"
+check "red and Classic, other bars: the pane over Classic's own page" test "$(cat "$OV/skin/preview-bg.png")" = "pane sd/Themes/Silky RedOnion/skin/background.png sd/Themes/Silky RedOnion/skin/preview-bg.png"
 check "red and Classic: only what is made is there" test ! -e "$OV/skin/background.png" -a ! -e "$OV/skin/ic-game-f.png"
 check "made from the theme's" test "$(cat "$OV/skin/bg-list-s.png")" = "row 1000 9E2C45 - sd/Themes/Silky RedOnion/skin/bg-list-s.png"
 check "the bars too" test "$(cat "$OV/skin/tips-bar-bg.png")" = "bottom 3000 9E2C45 - sd/Themes/Silky RedOnion/skin/tips-bar-bg.png"
+echo "0 0 0000 0000 2000 000000 0" > "$D/lookParts"
+lk
+check "Classic with its own bars: the theme's own pane" test ! -e "$OV/skin/preview-bg.png"
 echo "0 0 0000 0000 0000 000000 0" > "$D/lookParts"
 lk
 check "back to the style: nothing left" test ! -e "$OV/skin/bg-list-s.png" -a ! -e "$OV/skin/tips-bar-bg.png" -a ! -e "$OV/skin/bg-title.png"

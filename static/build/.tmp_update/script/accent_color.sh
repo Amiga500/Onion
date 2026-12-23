@@ -430,8 +430,9 @@ _state_colour=$colour
 [ "$colour" = custom ] && _state_colour=custom:$custom_hex
 state="$theme_name|$_state_colour|$style|$resized|$files_id"
 # "pane": the picture behind the covers follows the background (4.6.2); a
-# background put there before it is done again once
-[ "$style" = classic ] && [ -z "$parts" ] || state="$state|pane"
+# look put there before it is done again once (2: Classic's page too, and
+# the bars whose line or buttons could not be seen)
+[ "$style" = classic ] && [ -z "$parts" ] || state="$state|pane2"
 [ -z "$parts" ] || state="$state|$parts"
 
 # Silky by DiMo (Onion's theme) lacks what Open MainUI 1.2.0 draws in
@@ -738,10 +739,16 @@ make_background() { # accentgen's arguments
 # beside the cover on any other (Guigacmt, 4.6.2-dev4). Failing: the
 # theme's stays.
 make_pane() {
-    case "$listed" in *"|skin/background.png|"*) ;; *) return 0 ;; esac
+    _page=$OVERRIDES/skin/background.png
+    case "$listed" in *"|skin/background.png|"*) ;; *)
+        # Classic's own page: its strip goes with its own bars only
+        [ -n "$parts" ] && [ "$p_top$p_bottom" != 00000000 ] && [ ! -e "$_page" ] || return 0
+        _page=$theme_path/skin/background.png
+        ;;
+    esac
     is_ours skin/preview-bg.png && [ -f "$theme_path/skin/preview-bg.png" ] || return 0
     echo skin/preview-bg.png >> "$LIST"
-    "$ACCENTGEN" --pane "$OVERRIDES/skin/background.png" "$theme_path/skin/preview-bg.png" "$OVERRIDES/skin/preview-bg.png" > /dev/null 2>&1
+    "$ACCENTGEN" --pane "$_page" "$theme_path/skin/preview-bg.png" "$OVERRIDES/skin/preview-bg.png" > /dev/null 2>&1
 }
 
 # The home cards with another icon, made from Games' of the same style and
