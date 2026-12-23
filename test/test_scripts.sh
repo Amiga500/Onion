@@ -3467,11 +3467,11 @@ check "and still there" grep -q mine "$OV/skin/ic-app-n.png"
 rm -f "$OV/skin/ic-app-n.png"
 # App icons and Line icons, with the sheet they are drawn from
 for bg in 14 15; do
-    echo "$bg 5 0000 0000 0000 000000 0" > "$D/lookParts"
+    echo "$bg 5 0000 0000 0000 000000 $((bg - 13))" > "$D/lookParts"
     rm -f "$TMP/lk/calls"
     lk
-    check "background $bg: scene $((bg - 8)) with the small icons" \
-        grep -q "^--scene $((bg - 8)) 1F6AD6 $RES/scene-icons.png $OV/skin/background.png\$" "$TMP/lk/calls"
+    check "background $bg: scene $((bg - 8)) with the small icons, as strong as chosen" \
+        grep -q "^--scene $((bg - 8)) 1F6AD6 $((bg - 13)) $RES/scene-icons.png $OV/skin/background.png\$" "$TMP/lk/calls"
 done
 echo "16 5 0000 0000 0000 000000 0" > "$D/lookParts"
 rm -f "$TMP/lk/calls"

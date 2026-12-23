@@ -302,7 +302,7 @@ static SDL_Surface *look_makeBackground(const LookEdit *e, SDL_Color accent)
     if (look_isPicture(e))
         snprintf(as, sizeof(as), "%d/%s", e->value[LOOK_DARKEN], look_valueName(LOOK_BACKGROUND, background));
     else
-        snprintf(as, sizeof(as), "%d %06X", background, (unsigned int)rgb);
+        snprintf(as, sizeof(as), "%d %06X %d", background, (unsigned int)rgb, e->value[LOOK_INTENSITY]);
     if (kept == NULL && (kept = malloc(size)) == NULL)
         return NULL;
     if (strcmp(as, kept_as) != 0) {
@@ -317,7 +317,7 @@ static SDL_Surface *look_makeBackground(const LookEdit *e, SDL_Color accent)
             remove(LOOK_PICTURE_TMP);
         }
         else
-            lookscene_draw(kept, background - 7, rgb, background - 7 >= LOOKSCENE_APPS ? look_sceneSheet() : NULL);
+            lookscene_draw(kept, background - 7, rgb, e->value[LOOK_INTENSITY], background - 7 >= LOOKSCENE_APPS ? look_sceneSheet() : NULL);
         strcpy(kept_as, as);
     }
     look_picture_failed = kept_failed;

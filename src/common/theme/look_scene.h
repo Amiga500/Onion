@@ -40,9 +40,12 @@ static inline float lookscene_clamp(float v)
 }
 
 // sheet: the icons, LOOKSCENE_W x LOOKSCENE_SHEET_H; NULL (not read) leaves
-// their page without them
-static inline void lookscene_draw(uint8_t *rgba, LookScene scene, uint32_t accent, const uint8_t *sheet)
+// their page without them. level: how strong the drawing on the page is, 0
+// strong, 1 medium, 2 light; from Stripes on, the first three have one only
+static inline void lookscene_draw(uint8_t *rgba, LookScene scene, uint32_t accent, int level, const uint8_t *sheet)
 {
+    static const float levels[2][3] = {{1, 0.65f, 0.35f}, {1, 0.75f, 0.55f}}; // the stars are small
+    const float strength = levels[scene == LOOKSCENE_STARS][level < 0 || level > 2 ? 0 : level];
     static const uint8_t black[3] = {0, 0, 0};
     const uint8_t acc[3] = {(uint8_t)(accent >> 16), (uint8_t)(accent >> 8), (uint8_t)accent};
     const int horizon = 356; // under the dots of the home screen's pages
@@ -85,17 +88,17 @@ static inline void lookscene_draw(uint8_t *rgba, LookScene scene, uint32_t accen
             else if (scene == LOOKSCENE_STRIPES) {
                 const int at = (x + y) % 56; // soft edges, 1 px
                 const float k = at < 27 ? 1 : at == 27 || at == 55 ? 0.5f : 0;
-                lookscene_mix(p, acc, 0.12f * k);
+                lookscene_mix(p, acc, 0.12f * k * strength);
             }
             else if (scene == LOOKSCENE_WAVES)
                 for (int i = 0; i < 3; i++)
-                    lookscene_mix(p, acc, 0.17f * lookscene_clamp(y - wave[i][x]));
+                    lookscene_mix(p, acc, 0.17f * lookscene_clamp(y - wave[i][x]) * strength);
             else if (scene == LOOKSCENE_APPS && sheet != NULL) {
                 const float k = (sheet[(size_t)y * LOOKSCENE_W + x] - 128) / 127.0f * lookscene_clamp(1.25f - 1.05f * down);
-                lookscene_mix(p, k > 0 ? acc : black, k > 0 ? 0.19f * k : -0.45f * k);
+                lookscene_mix(p, k > 0 ? acc : black, (k > 0 ? 0.19f * k : -0.45f * k) * strength);
             }
             else if (scene == LOOKSCENE_LINES && sheet != NULL)
-                lookscene_mix(p, acc, 0.17f * sheet[(size_t)(y + LOOKSCENE_H) * LOOKSCENE_W + x] / 255.0f);
+                lookscene_mix(p, acc, 0.17f * sheet[(size_t)(y + LOOKSCENE_H) * LOOKSCENE_W + x] / 255.0f * strength);
         }
     }
     if (scene != LOOKSCENE_STARS)
@@ -118,7 +121,7 @@ static inline void lookscene_draw(uint8_t *rgba, LookScene scene, uint32_t accen
             for (int i = -r; i <= r; i++) {
                 const float far = sqrtf((float)(i * i + j * j));
                 if (far <= r + 0.2f)
-                    lookscene_mix(rgba + ((size_t)(y + j) * LOOKSCENE_W + x + i) * 4, star, light * (1 - far / (r + 1)));
+                    lookscene_mix(rgba + ((size_t)(y + j) * LOOKSCENE_W + x + i) * 4, star, light * (1 - far / (r + 1)) * strength);
             }
     }
 }

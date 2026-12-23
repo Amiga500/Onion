@@ -6,7 +6,7 @@
 //   accentgen --look PLACE SPEC RRGGBB EXTRA SRC DST
 //   accentgen --icons DIGITS SHEET GAMES_N GAMES_F OUT_DIR
 //   accentgen --cards KIND DIGITS SHEET RRGGBB OUT_DIR
-//   accentgen --scene N RRGGBB SHEET DST
+//   accentgen --scene N RRGGBB LEVEL SHEET DST
 //   accentgen --picture DARK SRC DST
 //   accentgen --pane BACKGROUND SRC DST
 //
@@ -214,18 +214,19 @@ static int write_scene(uint8_t *px, const char *dst)
 static int make_scene(char **arg)
 {
     unsigned int accent;
-    const int scene = arg[0][0] - '0';
-    if (strlen(arg[0]) != 1 || scene < 0 || scene >= LOOKSCENE_COUNT || !parse_rgb(arg[1], &accent)) {
-        fprintf(stderr, "usage: accentgen --scene N RRGGBB SHEET DST\n");
+    const int scene = arg[0][0] - '0', level = arg[2][0] - '0';
+    if (strlen(arg[0]) != 1 || scene < 0 || scene >= LOOKSCENE_COUNT || !parse_rgb(arg[1], &accent) ||
+        strlen(arg[2]) != 1 || level < 0 || level > 2) {
+        fprintf(stderr, "usage: accentgen --scene N RRGGBB LEVEL SHEET DST\n");
         return 2;
     }
     uint8_t *px = malloc((size_t)LOOKSCENE_W * LOOKSCENE_H * 4);
     if (px == NULL)
         return 1;
-    uint8_t *sheet = scene >= LOOKSCENE_APPS ? load_sheet(arg[2], LOOKSCENE_W, LOOKSCENE_SHEET_H) : NULL;
-    lookscene_draw(px, scene, accent, sheet);
+    uint8_t *sheet = scene >= LOOKSCENE_APPS ? load_sheet(arg[3], LOOKSCENE_W, LOOKSCENE_SHEET_H) : NULL;
+    lookscene_draw(px, scene, accent, level, sheet);
     stbi_image_free(sheet);
-    int ok = write_scene(px, arg[3]);
+    int ok = write_scene(px, arg[4]);
     free(px);
     return ok ? 0 : 1;
 }
@@ -346,7 +347,7 @@ int main(int argc, char **argv)
         return make_look(argv + 2);
     if (argc == 7 && strcmp(argv[1], "--cards") == 0)
         return make_cards(argv + 2);
-    if (argc == 6 && strcmp(argv[1], "--scene") == 0)
+    if (argc == 7 && strcmp(argv[1], "--scene") == 0)
         return make_scene(argv + 2);
     if (argc == 5 && strcmp(argv[1], "--picture") == 0)
         return make_picture(argv + 2);
@@ -360,7 +361,7 @@ int main(int argc, char **argv)
                         "       accentgen --look PLACE SPEC RRGGBB EXTRA SRC DST\n"
                         "       accentgen --icons DIGITS SHEET GAMES_N GAMES_F OUT_DIR\n"
                         "       accentgen --cards KIND DIGITS SHEET RRGGBB OUT_DIR\n"
-                        "       accentgen --scene N RRGGBB SHEET DST\n"
+                        "       accentgen --scene N RRGGBB LEVEL SHEET DST\n"
                         "       accentgen --picture DARK SRC DST\n"
                         "       accentgen --pane BACKGROUND SRC DST\n");
         return 2;

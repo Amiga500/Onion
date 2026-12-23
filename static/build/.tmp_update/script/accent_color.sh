@@ -790,7 +790,7 @@ apply_parts() {
     if [ -n "$p_picture" ]; then
         make_background --picture "$p_dark" "$PICTURES/$p_picture"
     elif [ -n "$_made" ]; then
-        make_background --scene "$_made" "${rgb%% *}" "$ACCENT_RES/scene-icons.png"
+        make_background --scene "$_made" "${rgb%% *}" "$p_dark" "$ACCENT_RES/scene-icons.png"
     fi
     style_name "$_cards"
     copy_part "$_style" cards

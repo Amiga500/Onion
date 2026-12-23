@@ -10,7 +10,7 @@
 // look on the whole screen, L held the look saved, START goes back to it, A
 // saves, B leaves without saving, R is a surprise: another value for the
 // part, on Looks a whole look. X has more on the part: on the bars, the row
-// and a picture their details (color, fill, opacity; how dark), a page as
+// and a picture their details (color, fill, opacity; how dark, how strong), a page as
 // this one; on Icons a page with the tabs one by one; on Accent color the
 // Custom color palette; on Looks (look_looks.h) it keeps the look as one of
 // the user's, or removes it.
@@ -861,7 +861,7 @@ static void lookEditor_draw(SDL_Surface *screen, int battery)
         const int tab = look_edit_tab;
         const bool on = rows[i] == (tab >= 0 ? tab : part);
         const char *label = tab >= 0 ? LOOK_TAB_NAMES[rows[i]] : look_edit_detail < 0 || i > 0 ? LOOK_PART_NAMES[rows[i]]
-                                                             : look_edit_part == LOOK_BACKGROUND ? "Picture"
+                                                             : look_edit_part == LOOK_BACKGROUND ? (look_isPicture(&look_edit) ? "Picture" : "Background")
                                                                                                  : "Shape";
         char text[LOOK_PICTURE_NAME];
         SDL_Color swatch = accent;

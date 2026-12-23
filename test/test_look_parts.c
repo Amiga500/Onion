@@ -50,6 +50,8 @@ TEST(what_is_saved_is_read_back)
             e.value[LOOK_TOP_COLOUR] = e.value[LOOK_TOP_FILL] = e.value[LOOK_TOP_OPACITY] = 0;
         if (!look_isPicture(&e))
             e.value[LOOK_DARKEN] = 0;
+        if (!look_isScene(&e))
+            e.value[LOOK_INTENSITY] = 0;
         pictures += look_isPicture(&e);
         look_formatParts(&e, line, sizeof(line));
         back.value[LOOK_ACCENT] = e.value[LOOK_ACCENT];
@@ -520,13 +522,13 @@ TEST(scenes)
     memset(sheet, 255, sizeof(sheet)); // the lightest the icons can be
     for (int a = 0; a < 3; a++)
         for (int i = 0; i < LOOKSCENE_COUNT; i++) {
-            lookscene_draw(scene[0], i, accents[a], sheet);
+            lookscene_draw(scene[0], i, accents[a], 0, sheet);
             long top = 0;
             for (int p = 0; p < 640 * 330; p++) // where the lists' text starts from
                 top += scene[0][p * 4 + 1];
             ASSERT_TRUE(top / (640 * 330) < 90);
             for (int j = 0; j < i; j++) {
-                lookscene_draw(scene[1], j, accents[a], sheet);
+                lookscene_draw(scene[1], j, accents[a], 0, sheet);
                 ASSERT_TRUE(memcmp(scene[0], scene[1], sizeof(scene[0])) != 0);
             }
         }
@@ -545,19 +547,70 @@ TEST(scenes_of_small_icons)
     memset(sheet, 128, screen);
     memset(sheet + screen, 0, screen);
     for (int i = LOOKSCENE_APPS; i <= LOOKSCENE_LINES; i++) { // nothing on the page, and no sheet
-        lookscene_draw(scene[0], i, 0xB5541C, NULL);
-        lookscene_draw(scene[1], i, 0xB5541C, sheet);
+        lookscene_draw(scene[0], i, 0xB5541C, 0, NULL);
+        lookscene_draw(scene[1], i, 0xB5541C, 0, sheet);
         ASSERT_EQ(memcmp(scene[0], scene[1], sizeof(scene[0])), 0);
     }
     sheet[at] = 255, sheet[at + 1] = 1, sheet[low] = 255, sheet[screen + at + 2] = 255;
-    lookscene_draw(scene[0], LOOKSCENE_APPS, 0xB5541C, sheet);
+    lookscene_draw(scene[0], LOOKSCENE_APPS, 0xB5541C, 0, sheet);
     const uint8_t *p = scene[0] + at * 4, *foot = scene[0] + low * 4;
     ASSERT_TRUE(p[0] > p[8] + 20 && p[4] + 10 < p[8]); // lighter, darker, the page
     ASSERT_TRUE(foot[0] - foot[8] < (p[0] - p[8]) / 2);  // fading down
     ASSERT_TRUE(p[8] > foot[8] + 15);
-    lookscene_draw(scene[0], LOOKSCENE_LINES, 0xB5541C, sheet);
+    lookscene_draw(scene[0], LOOKSCENE_LINES, 0xB5541C, 0, sheet);
     ASSERT_TRUE(p[8] > p[0] + 20);
     ASSERT_EQ(memcmp(p, p + 4, 4), 0);
+}
+
+// How far the drawing is from the page it is on
+static long drawn(int which, int level)
+{
+    long sum = 0;
+    lookscene_draw(scene[0], which, 0xB5541C, level, sheet);
+    lookscene_draw(scene[1], which, 0xB5541C, 99, NULL); // no such level: strong
+    if (which >= LOOKSCENE_APPS) { // without the sheet, the page alone
+        for (size_t i = 0; i < sizeof(scene[0]); i++)
+            sum += abs(scene[0][i] - scene[1][i]);
+        return sum;
+    }
+    for (size_t i = 0; i < sizeof(scene[0]); i++)
+        sum += scene[0][i];
+    return sum;
+}
+
+TEST(intensity)
+{
+    const size_t screen = LOOKSCENE_W * LOOKSCENE_H;
+    for (size_t i = 0; i < screen; i++)
+        sheet[i] = i % 3 ? 255 : 1, sheet[screen + i] = i % 2 ? 255 : 0;
+    for (int i = 0; i < LOOKSCENE_COUNT; i++) {
+        const long strong = drawn(i, 0), medium = drawn(i, 1), light = drawn(i, 2);
+        if (i < LOOKSCENE_STRIPES)
+            ASSERT_TRUE(strong == medium && medium == light);
+        else
+            ASSERT_TRUE(strong > medium && medium > light);
+    }
+    char line[LOOK_LINE_MAX];
+    int count, rows[LOOK_ROWS_MAX];
+    LookEdit e = {.value = {0}}, back = {.value = {0}};
+    look_load_parts(&e, 5, "14 4 0000 4130 4000 557556 0"); // kept before there was one
+    ASSERT_EQ(e.value[LOOK_INTENSITY], 0);
+    ASSERT_STREQ(look_valueName(LOOK_INTENSITY, 0), "Strong");
+    ASSERT_EQ(look_details(&e, LOOK_BACKGROUND, &count), LOOK_INTENSITY);
+    ASSERT_EQ(look_detailRows(&e, LOOK_BACKGROUND, rows), 2);
+    ASSERT_STREQ(LOOK_PART_NAMES[rows[1]], "Intensity");
+    look_step(&e, LOOK_INTENSITY, -1, 16);
+    look_formatParts(&e, line, sizeof(line));
+    ASSERT_STREQ(line, "14 4 0000 4130 4000 557556 2");
+    look_load_parts(&back, 5, line);
+    ASSERT_TRUE(same(&e, &back));
+    look_step(&e, LOOK_BACKGROUND, 1, 16); // Line icons: as light
+    ASSERT_EQ(e.value[LOOK_INTENSITY], 2);
+    look_setBackground(&e, 9); // Retro has none
+    ASSERT_EQ(e.value[LOOK_INTENSITY], 0);
+    ASSERT_EQ(look_details(&e, LOOK_BACKGROUND, &count), -1);
+    look_load_parts(&back, 5, "12 0 0000 0000 0000 000000 7");
+    ASSERT_EQ(back.value[LOOK_INTENSITY], 0);
 }
 
 // Tweaks and accentgen leave a sheet of another size out
@@ -795,6 +848,7 @@ int main(void)
     RUN_TEST(pane_takes_the_background_it_stands_on);
     RUN_TEST(scenes);
     RUN_TEST(scenes_of_small_icons);
+    RUN_TEST(intensity);
     RUN_TEST(the_sheet_of_small_icons_is_as_read);
     RUN_TEST(a_picture_of_any_size);
     RUN_TEST(cards_made_here);

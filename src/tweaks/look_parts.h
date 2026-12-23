@@ -15,7 +15,8 @@
 //   row         the same (their values: theme/look_gen.h)
 //   icons       six digits, one for each tab (LOOKGEN_TABS): 1..9 its other
 //               icons (theme/look_gen.h)
-//   darken      the picture: 0 no, 1 a little, 2 a lot
+//   darken      the picture: 0 no, 1 a little, 2 a lot; the backgrounds
+//               11..15: how strong, 0 strong, 1 medium, 2 light
 //   picture     its name in the card's Backgrounds folder, to the end of
 //               the line
 
@@ -48,6 +49,7 @@ typedef enum { LOOK_LOOKS, // whole looks (look_looks.h), no value of its own
                LOOK_PARTS,
                // behind X: the details of a part
                LOOK_DARKEN = LOOK_PARTS,
+               LOOK_INTENSITY,
                LOOK_TOP_COLOUR,
                LOOK_TOP_FILL,
                LOOK_TOP_OPACITY,
@@ -103,7 +105,7 @@ static inline int look_firstTab(const int *tabs, int count)
 
 static const char *const LOOK_PART_NAMES[LOOK_VALUES] = {
     "Looks", "Theme style", "Accent color", "Background", "Home cards", "Top bar", "Bottom bar", "Selected row",
-    "Icons", "Icon labels", "Darken", "Color", "Fill", "Opacity", "Color", "Fill", "Opacity", "Color", "Fill", "Opacity"};
+    "Icons", "Icon labels", "Darken", "Intensity", "Color", "Fill", "Opacity", "Color", "Fill", "Opacity", "Color", "Fill", "Opacity"};
 static const char *const LOOK_STYLE_NAMES[LOOK_BACKGROUNDS] = {
     "Classic", "Tinted", "Focus", "Minimal", "Dark", "Gradient", "Soft", "Outline", "Horizon", "Retro",
     "Stripes", "Waves", "Stars", "App icons", "Line icons"};
@@ -168,6 +170,7 @@ static inline int look_partCount(LookPart part, int accents)
     case LOOK_LABELS:
         return 2;
     case LOOK_DARKEN:
+    case LOOK_INTENSITY:
         return 3;
     case LOOK_TOP_COLOUR:
     case LOOK_BOTTOM_COLOUR:
@@ -191,6 +194,12 @@ static inline bool look_isPicture(const LookEdit *e)
     return e->value[LOOK_BACKGROUND] >= LOOK_BACKGROUNDS;
 }
 
+// Stripes and the others that are only backgrounds
+static inline bool look_isScene(const LookEdit *e)
+{
+    return e->value[LOOK_BACKGROUND] >= LOOK_STYLES && !look_isPicture(e);
+}
+
 // The details X opens on a part as it is: the first one, or -1. How many.
 static inline int look_details(const LookEdit *e, LookPart part, int *count)
 {
@@ -198,6 +207,10 @@ static inline int look_details(const LookEdit *e, LookPart part, int *count)
     if (part == LOOK_BACKGROUND && look_isPicture(e)) {
         *count = 1;
         return LOOK_DARKEN;
+    }
+    if (part == LOOK_BACKGROUND && look_isScene(e)) {
+        *count = 1;
+        return LOOK_INTENSITY;
     }
     if (part == LOOK_TOP && e->value[LOOK_TOP] != LOOKGEN_NONE)
         return LOOK_TOP_COLOUR;
@@ -248,6 +261,7 @@ static inline const char *look_valueName(LookPart part, int value)
     static const char *const opacities[] = {"Auto", "100%", "75%", "50%", "25%"};
     static const char *const labels[] = {"Hidden", "Shown"};
     static const char *const darken[] = {"Off", "Light", "Strong"};
+    static const char *const intensity[] = {"Strong", "Medium", "Light"};
     if (value < 0 || value >= look_partCount(part, 0))
         return "";
     switch (part) {
@@ -267,6 +281,8 @@ static inline const char *look_valueName(LookPart part, int value)
         return labels[value];
     case LOOK_DARKEN:
         return darken[value];
+    case LOOK_INTENSITY:
+        return intensity[value];
     case LOOK_TOP_COLOUR:
     case LOOK_BOTTOM_COLOUR:
     case LOOK_ROW_COLOUR:
@@ -360,6 +376,8 @@ static inline void look_load_parts(LookEdit *e, int style, const char *line)
             }
     if (bg > 0 && bg <= LOOK_BACKGROUNDS)
         e->value[LOOK_BACKGROUND] = bg - 1;
+    if (look_isScene(e))
+        e->value[LOOK_INTENSITY] = darken >= 0 && darken <= 2 ? darken : 0;
     if (cards > 0 && cards <= LOOK_STYLES)
         e->value[LOOK_CARDS] = cards - 1;
     e->value[LOOK_BOTTOM] = look_ownBottom(e->value[LOOK_BACKGROUND]);
@@ -391,7 +409,7 @@ static inline void look_formatParts(const LookEdit *e, char *out, size_t size)
              picture ? 99 : v[LOOK_BACKGROUND] == v[LOOK_STYLE] ? 0 : v[LOOK_BACKGROUND] + 1,
              v[LOOK_CARDS] == v[LOOK_STYLE] ? 0 : v[LOOK_CARDS] + 1, top, bottom, row,
              e->icon[0], e->icon[1], e->icon[2], e->icon[3], e->icon[4], e->icon[5],
-             picture ? v[LOOK_DARKEN] : 0, picture ? " " : "",
+             picture ? v[LOOK_DARKEN] : look_isScene(e) ? v[LOOK_INTENSITY] : 0, picture ? " " : "",
              picture ? look_pictures.name[v[LOOK_BACKGROUND] - LOOK_BACKGROUNDS] : "");
 }
 
@@ -415,6 +433,8 @@ static inline void look_setBackground(LookEdit *e, int background)
         e->value[LOOK_BOTTOM] = look_ownBottom(background);
     if (look_isPicture(e) != was) // a photo is often light, the text is white
         e->value[LOOK_DARKEN] = was ? 0 : 1;
+    if (!look_isScene(e)) // kept from one to the other
+        e->value[LOOK_INTENSITY] = 0;
 }
 
 // LEFT and RIGHT: round the values. A style puts every part back to its
@@ -471,6 +491,8 @@ static inline void look_surprise(LookEdit *e, LookPart part, int accents, uint32
     const int background = (int)look_random(seed, LOOK_BACKGROUNDS);
     look_setStyle(e, background < LOOK_STYLES ? background : 5);
     look_setBackground(e, background);
+    if (look_isScene(e))
+        e->value[LOOK_INTENSITY] = 1;
     if (look_random(seed, 3) > 0 || background >= LOOK_STYLES)
         e->value[LOOK_CARDS] = LOOK_ONE_OF(cards);
     e->value[LOOK_ACCENT] = (int)look_random(seed, accents > 1 ? (uint32_t)accents - 1 : 1); // not Custom, the last
