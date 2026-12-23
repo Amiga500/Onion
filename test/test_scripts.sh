@@ -6856,6 +6856,35 @@ check "turned off while booting: no mark" sh -c "awk '/killall -9 runtime.sh/ { 
 unset -f fast clock
 end
 
+begin preload_retroarch
+P="$TMP/preload"
+rm -rf "$P"
+mkdir -p "$P/.tmp_update" "$P/RetroArch"
+echo binary > "$P/RetroArch/retroarch"
+{
+    echo "sysdir='$P/.tmp_update'"
+    echo "sleep() { echo \"sleep \$1\" >> '$P/log'; }"
+    echo "pidof() { echo \"pidof \$1\" >> '$P/log'; [ \"\$OPEN\" = \"\$1\" ]; }"
+    echo "cat() { echo \"read \$(command cat \"\$1\")\" >> '$P/log'; command cat \"\$1\"; }"
+    extract_fn "$RUNTIME" preload_retroarch
+} > "$P/env.sh"
+preload() { # the program open
+    rm -f "$P/log"
+    OPEN=$1 sh -c '. "$1"; preload_retroarch' _ "$P/env.sh" > "$P/out" 2>&1
+    echo "$?" >> "$P/out"
+    tr '\n' ' ' < "$P/log"
+}
+check "menu open: RetroArch is read, after the menu" test "$(preload MainUI)" = "sleep 4 pidof MainUI read binary "
+check "and nothing is printed" test "$(cat "$P/out")" = 0
+check "a game open: not read" test "$(preload retroarch)" = "sleep 4 pidof MainUI "
+rm -f "$P/RetroArch/retroarch"
+preload MainUI > /dev/null
+check "no RetroArch: silent" test "$(wc -l < "$P/out")" -eq 1
+boot_fn=$(sed -n '/^main() {/,/^}/p' "$RUNTIME")
+check "in the background, once, after the boot and before the first menu" sh -c 'printf "%s\n" "$1" | awk "/perf_end boot / { b = NR } /^ *preload_retroarch &\$/ { p = NR; n++ } /preload_retroarch/ { c++ } /while true/ { w = NR } END { exit !(b && b < p && p < w && n == 1 && c == 1) }"' _ "$boot_fn"
+unset -f preload
+end
+
 begin skip_mi_wait_places_in_the_boot
 in_order() { # numbers, each present and higher than the one before
     _io_last=0

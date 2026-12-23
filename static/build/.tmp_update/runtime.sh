@@ -344,6 +344,7 @@ main() {
         { sleep 3; fast_boot_end; } &
         fast_boot_timer=$!
     fi
+    preload_retroarch &
     state_change check_switcher
     set_startup_tab
     # Main runtime loop
@@ -354,6 +355,17 @@ main() {
         state_change check_game
         state_change check_switcher
     done
+}
+
+# RetroArch into memory while the first menu is open (robcodedev's idea): the
+# first game after power-on starts sooner, 1.33 -> 1.07 s from A to the first
+# picture with an NES game on a Mini+. It stays there as long as the memory is
+# not needed. 8 MB, read in 0.45 s, once the menu has read its own pictures.
+# With a game already open there is nothing to gain.
+preload_retroarch() {
+    sleep 4
+    pidof MainUI > /dev/null || return 0
+    cat "$sysdir/../RetroArch/retroarch" > /dev/null 2>&1
 }
 
 # Runs every *.sh under a folder (startup/, checkoff/). The list was split
