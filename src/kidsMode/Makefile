@@ -2,7 +2,7 @@ INCLUDE_CJSON=1
 include ../common/config.mk
 
 TARGET = kidui
-LDFLAGS := $(LDFLAGS) -lSDL -lSDL_ttf -lSDL_image -lSDL_rotozoom -pthread
+LDFLAGS := $(LDFLAGS) -lSDL -lSDL_ttf -lSDL_image -lSDL_rotozoom -lz -pthread
 
 all: $(TARGET)
 

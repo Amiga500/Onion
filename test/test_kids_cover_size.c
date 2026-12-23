@@ -1,6 +1,6 @@
 /**
  * @file test_kids_cover_size.c
- * @brief Kids Mode's covers: a PNG too large to open is left out
+ * @brief Kids Mode's covers: a PNG too large to open whole is told
  * (src/kidsMode/artwork_size.h).
  *
  * Build and run: make -f Makefile.unit test_kids_cover_size
@@ -34,7 +34,7 @@ TEST(usual_covers_are_opened)
     ASSERT_TRUE(artwork_size_ok(b, sizeof(b), NULL, NULL));
 }
 
-/* The one tried on the Mini Plus (81 MB) and larger ones are left out */
+/* The one tried on the Mini Plus (81 MB) and larger ones are not opened whole */
 TEST(huge_covers_are_left_out)
 {
     unsigned char b[ARTWORK_HEAD_BYTES];

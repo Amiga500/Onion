@@ -131,7 +131,10 @@ supported file, either directly or in one of its subfolders. Entries are sorted
 alphabetically.
 
 Each directory can have its own `Imgs` folder. An image uses the same base name
-as the media file beside it. PNG, JPG and JPEG are accepted. The complete
+as the media file beside it. Covers must be PNG files: the console's image
+library cannot open JPG or JPEG. Any usual size works, a 2000 × 3000 poster too:
+Kids Mode makes it smaller, up to 8192 × 8192 pixels. Over 2048 pixels a side,
+save it without interlacing. The complete
 package includes four ready-to-use category folders and their 256 × 256
 artwork. This organisation is recommended:
 
@@ -147,14 +150,14 @@ Media/KidsMode/
 │   ├── The Visitors.mkv
 │   └── Imgs/
 │       ├── The Lion King.png
-│       └── The Visitors.jpg
+│       └── The Visitors.png
 ├── Series/
 │   └── Ulysses 31/
 │       ├── Episode 01.mp4
 │       ├── Episode 02.mp4
 │       └── Imgs/
 │           ├── Ulysses 31.png
-│           └── Episode 02.jpg
+│           └── Episode 02.png
 ├── Music/
 │   ├── Song 01.mp3
 │   ├── Music video 01.mp4
@@ -163,14 +166,14 @@ Media/KidsMode/
 └── Stories/
     ├── Story 01.mp3
     └── Imgs/
-        └── Story 01.jpg
+        └── Story 01.png
 ```
 
 For a folder cover, place an image named after that folder inside its own
 `Imgs` directory. For example, `Series/Ulysses 31/Imgs/Ulysses 31.png` is used
 for the Ulysses 31 folder in its parent carousel and as fallback artwork for
 episodes without their own image. An exact episode image such as
-`Imgs/Episode 02.jpg` takes priority. Folder captions show only the folder
+`Imgs/Episode 02.png` takes priority. Folder captions show only the folder
 name; movie and episode names remain below the selected image.
 
 Artwork fallback follows the folder hierarchy. If the current folder has no
@@ -262,7 +265,7 @@ To create a carousel image from a video, pause with B and press MENU + X + Y
 together (all three, so a capture can't happen by mistake). There is no
 on-screen confirmation yet.
 Kids Mode saves `Imgs/Video name.bmp` beside that video. A later capture
-replaces the BMP. Captured BMP files take priority over supplied PNG/JPG
+replaces the BMP. Captured BMP files take priority over supplied PNG
 posters; deleting the BMP restores the former poster or inherited folder
 cover.
 

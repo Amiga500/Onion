@@ -1,7 +1,7 @@
 #ifndef KIDS_ARTWORK_SIZE_H__
 #define KIDS_ARTWORK_SIZE_H__
-// kidui's covers: a PNG too large to open is left out (the card's own
-// picture instead). A 4000x3000 PNG of 57 KB took kidui to 81 MB on a
+// kidui's covers: a PNG too large to open whole is read a row at a time
+// instead (artwork_large.h). A 4000x3000 PNG of 57 KB took kidui to 81 MB on a
 // Mini Plus (100 MB in all, stability review b3); a bigger one would get
 // it killed. The card shows a picture some 330 px high: 2048 a side is
 // plenty, 16 MB once opened. Only the PNG header is read (width and

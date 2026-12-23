@@ -1,3 +1,4 @@
 Add optional cartoon covers to this folder.
 
-Covers must be PNG files, at most 2048 x 2048 pixels.
+Covers must be PNG files, not interlaced if a side is over 2048 pixels.
+Large ones are made smaller by Kids Mode, up to 8192 x 8192 pixels.

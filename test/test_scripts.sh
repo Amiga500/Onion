@@ -8660,17 +8660,25 @@ begin kids_mode_huge_covers_left_out
 # review b3): every cover goes through the size check (artwork_size.h).
 fn=$(sed -n '/^static SDL_Surface \*loadArtworkImage(const char \*path)/,/^}/p' "$ROOT/src/kidsMode/videoui.c")
 check "the loader reads the PNG size first" sh -c 'printf "%s\n" "$1" | grep -q "artwork_size_ok(head, n, &w, &h)"' _ "$fn"
+check "a large cover is read a row at a time, not left out" sh -c 'printf "%s\n" "$1" | grep -q "= loadLargeArtwork(path);"' _ "$fn"
 fn=$(sed -n '/^static SDL_Surface \*prepareArtwork(int index)/,/^}/p' "$ROOT/src/kidsMode/videoui.c")
 check "covers opened through the size check" sh -c 'printf "%s\n" "$1" | grep -q "loadArtworkImage(imgpath)"' _ "$fn"
 check "no cover opened without it" sh -c '! printf "%s\n" "$1" | grep -q "IMG_Load("' _ "$fn"
 end
 
 begin kids_mode_covers_hint_png_only
-# kidui shows PNG covers only, up to 2048 a side (artwork_size.h; the
-# Mini's image library cannot open JPEG): the hint in every Imgs says so.
+# kidui shows PNG covers only (the Mini's image library cannot open JPEG),
+# up to 8192 a side (artwork_large.h): the hint in every Imgs says so, and
+# the README, which said JPG was accepted and nothing about the size.
 for f in "$ROOT/static/packages/App/Kids Mode/Media/KidsMode"/*/*/Imgs/ADD_COVERS_HERE.txt; do
-    check "${f#$ROOT/}: PNG only, 2048 at most" grep -q 'PNG files, at most 2048 x 2048' "$f"
+    check "${f#$ROOT/}: PNG only" grep -q 'Covers must be PNG files' "$f"
+    check "${f#$ROOT/}: 8192 at most" grep -q 'up to 8192 x 8192 pixels' "$f"
 done
+KIDS_README="$ROOT/static/packages/App/Kids Mode/App/KidsMode/README.md"
+check "the README: PNG only" grep -q 'Covers must be PNG files' "$KIDS_README"
+check "the README: 8192 at most" grep -q 'up to 8192 × 8192 pixels' "$KIDS_README"
+check "the README: no JPG cover in its examples" sh -c '! grep -q "[.]jpg" "$1"' _ "$KIDS_README"
+check "8192 is what the reader takes" grep -q 'define ARTWORK_LARGE_SIDE 8192u' "$ROOT/src/kidsMode/artwork_large.h"
 end
 
 begin kids_mode_keymon_behaviour_only_while_armed

@@ -70,6 +70,7 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
+#include "artwork_large.h"
 #include "artwork_prefetch.h"
 #include "artwork_scaler.h"
 #include "artwork_size.h"
@@ -2484,8 +2485,30 @@ static void drawVideoDurationOnCard(const char *source, int right_x,
 
 // The picture of games[index], from the artwork cache or prepared (and
 // cached): the selected one (loadArtwork) or one next to it, while idle.
-// A cover too large to open (artwork_size.h) is not loaded: the card's
-// own picture is drawn instead.
+// A cover too large to open whole (artwork_size.h) is read a row at a time
+// and made smaller on the way (artwork_large.h). One that cannot be (damaged,
+// interlaced, over ARTWORK_LARGE_SIDE) is not loaded: the card's own picture
+// is drawn instead.
+static SDL_Surface *loadLargeArtwork(const char *path)
+{
+    SDL_Surface *surface = NULL;
+    FILE *fp = fopen(path, "rb");
+    if (fp == NULL)
+        return NULL;
+    ArtworkLarge large;
+    if (artworkLarge_open(&large, fp))
+        surface = SDL_CreateRGBSurface(
+            SDL_SWSURFACE, (int)large.out_w, (int)large.out_h, 32, 0x000000ff,
+            0x0000ff00, 0x00ff0000, 0xff000000);
+    if (surface != NULL &&
+        !artworkLarge_read(&large, surface->pixels, surface->pitch)) {
+        SDL_FreeSurface(surface);
+        surface = NULL;
+    }
+    fclose(fp);
+    return surface;
+}
+
 static SDL_Surface *loadArtworkImage(const char *path)
 {
     unsigned char head[ARTWORK_HEAD_BYTES];
@@ -2497,9 +2520,10 @@ static SDL_Surface *loadArtworkImage(const char *path)
     }
     unsigned w, h;
     if (!artwork_size_ok(head, n, &w, &h)) {
-        fprintf(stderr, "Cover too large (%ux%u, max %u a side): %s\n", w,
-                h, ARTWORK_MAX_SIDE, path);
-        return NULL;
+        SDL_Surface *large = loadLargeArtwork(path);
+        if (large == NULL)
+            fprintf(stderr, "Large cover (%ux%u) not shown: %s\n", w, h, path);
+        return large;
     }
     return IMG_Load(path);
 }
