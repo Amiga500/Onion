@@ -2168,12 +2168,12 @@ init_system() {
 # ---------------------------------------------------------------------------
 # Fast boot: on while config/.fastBoot exists (delete it to turn it off, on a
 # computer too if the console does not start with it).
-#   - The CPU runs at 1600 MHz from the installer check until 3 s after the
-#     first menu starts, or until the first game. A number in the file sets
-#     another clock, 1200 to 1800 (1600 at most on the Mini), as keymon
-#     allows. 1200 is the kernel's own maximum: no overclock. A boot at a
-#     higher clock that did not get as far as giving it back (a console that
-#     hangs there) leaves config/.fastBootTry: from then on 1200.
+#   - The CPU runs at 1200 MHz, the kernel's own maximum (no overclock), from
+#     the installer check until 3 s after the first menu starts, or until the
+#     first game. A number in the file sets another clock, 1200 to 1800 (1600
+#     at most on the Mini), as keymon allows: 1600 saved 0.16 s on a Mini+. A
+#     boot at a higher clock that did not get as far as giving it back (a
+#     console that hangs there) leaves config/.fastBootTry: from then on 1200.
 #   - The screen resolution comes from config/screen-<serial>, saved by an
 #     earlier boot.
 #   - No boot screen: the menu comes sooner.
@@ -2195,7 +2195,7 @@ fast_boot_begin() {
     [ "$DEVICE_ID" = "$MODEL_MM" ] && _fb_max=1600
     case "$_fb_mhz" in
         1[2-9][0-9][0-9]) [ "$_fb_mhz" -le $_fb_max ] || _fb_mhz=$_fb_max ;;
-        *) _fb_mhz=1600 ;;
+        *) _fb_mhz=1200 ;;
     esac
     if [ -f "$fast_boot_try" ]; then
         log "Fast boot: the last boot stopped at a higher clock, 1200 MHz from now on"

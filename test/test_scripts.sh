@@ -6815,7 +6815,7 @@ clock() { [ ! -f "$F/clock" ] || tr '\n' ' ' < "$F/clock"; cat "$F/cpu/scaling_g
 echo 640x480 > "$F/panel"
 fast 354 'fast_boot_begin; fast_boot_resolution && echo saved; fast_boot_screen_ready; fast_boot_end' > "$F/out"
 check "off: nothing done, nothing written" sh -c "test '$(clock)' = ondemand && test ! -s '$F/out' && test -z \"\$(find '$F/config' '$F/tmp' -type f)\""
-for want in ":354:1600" "1800:354:1800" "1800:283:1600" "1200:354:1200" "900:354:1600" "x:354:1600"; do
+for want in ":354:1200" "1600:354:1600" "1800:354:1800" "1800:283:1600" "1200:354:1200" "900:354:1200" "x:354:1200"; do
     printf '%s\r\n' "${want%%:*}" > "$F/config/.fastBoot"
     dev=${want#*:}
     fast "${dev%%:*}" 'fast_boot_begin; fast_boot_end; fast_boot_end'
@@ -6823,13 +6823,13 @@ for want in ":354:1600" "1800:354:1800" "1800:283:1600" "1200:354:1200" "900:354
     check "\"${want%%:*}\" on ${dev%%:*}: up to ${want##*:}, given back once" test "$(clock)" = "${up}1200 ondemand"
     check "and no mark left" test ! -e "$F/config/.fastBootTry"
 done
-: > "$F/config/.fastBoot"
+echo 1600 > "$F/config/.fastBoot"
 fast 354 'fast_boot_begin' # and it hangs
 check "a boot that hangs at 1600 leaves its mark" test -e "$F/config/.fastBootTry"
 fast 354 'fast_boot_begin; cat "$cpufreq_dir/scaling_governor"; fast_boot_end' > "$F/out"
 check "the next one starts at 1200" sh -c "test '$(clock)' = '1200 ondemand' && grep -q performance '$F/out'"
 check "and so do the others" sh -c "test \"\$(cat '$F/config/.fastBoot')\" = 1200 && test ! -e '$F/config/.fastBootTry'"
-: > "$F/config/.fastBoot"
+echo 1600 > "$F/config/.fastBoot"
 SLEEP=0.3 fast 354 'fast_boot_begin; { sleep 3; fast_boot_end; } & fast_boot_timer=$!; fast_boot_end; echo userspace > "$cpufreq_dir/scaling_governor"; cpuclock 1500 > /dev/null; command sleep 0.6'
 check "the timer does not touch the clock of a game started before it" test "$(clock)" = "kept 1600 1200 1500 userspace"
 fast 354 'fast_boot_resolution || echo none; get_screen_resolution' > "$F/out"
