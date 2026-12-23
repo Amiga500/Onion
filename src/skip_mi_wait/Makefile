@@ -1,10 +1,10 @@
-# SDL video warmup uses no Onion common utilities.
+# Uses no Onion common utilities and no MI or SDL library.
 INCLUDE_UTILS=0
 include ../common/config.mk
 
-TARGET = warmup
+TARGET = skip_mi_wait
 # clock_gettime may live in librt with older Linux cross-toolchains.
-LDFLAGS := $(LDFLAGS) -lSDL -lrt
+LDFLAGS := $(LDFLAGS) -lrt
 
 include ../common/commands.mk
 include ../common/recipes.mk

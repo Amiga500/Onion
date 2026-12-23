@@ -142,9 +142,6 @@ main() {
     fi
     perf_begin boot
     perf_begin boot_init
-    # Warmup starts in init_system (start_warmup_early); when it did not,
-    # after the boot screen, below.
-    warmup_pid=""
     init_system
     perf_end boot_init
     restore_romwinidx
@@ -181,6 +178,10 @@ main() {
     fi
     boot_trace "theme checked"
 
+    # In the background, and well after audioserver has opened the device: the
+    # charging screen below is the first program that would wait 2 s.
+    skip_mi_wait early &
+
     # Show charging animation (charging state read in init_system)
     if [ "$is_charging" = 1 ]; then
         cd $sysdir
@@ -199,9 +200,8 @@ main() {
     # MI_SYS_Exit takes the display device down for everyone, and changes
     # in Settings > Display were then applied only after a reboot. In
     # robcodedev's boot order: the colours first, then the Blue Light
-    # Filter and DisplayCal, then the boot screen. Warmup usually starts
-    # before them (start_warmup_early); written to this node, they survive it
-    # (robcodedev, 20/12, Mini v2, v4, Plus and Flip).
+    # Filter and DisplayCal, then the boot screen. Written to this node, they
+    # survive a later SDL start (robcodedev, 20/12, Mini v2, v4, Plus, Flip).
     if [ "$DEVICE_ID" -eq "$MODEL_MMF" ]; then
         restore_display_colours
     fi
@@ -232,17 +232,6 @@ main() {
     boot_trace "boot screen shown"
     boot_trace_file=""
     clear_ra_cache "$RA_CACHE_DIR"
-
-    # The first process to call SDL_Init(SDL_INIT_VIDEO) after a cold boot
-    # pays a one-time MI setup cost of about 2 s. Pay it here in the
-    # background so MainUI does not. After the display colours, the Blue
-    # Light Filter and DisplayCal have started, and after the boot screen
-    # (robcodedev's order): the boot screen draws on the framebuffer
-    # directly, not through MI. Here only when it did not start before
-    # (start_warmup_early), where it gains more.
-    if [ -z "$warmup_pid" ]; then
-        start_warmup
-    fi
 
     # Set filebrowser branding to "Onion" and apply custom theme
     if [ -f "$sysdir/config/filebrowser/first.run" ]; then
@@ -302,6 +291,10 @@ main() {
     run_scripts_in "$sysdir/startup"
 
     kids_mode_cleanup_if_disarmed
+
+    # Again, and waited for: right before the first MainUI, game or Kids Mode.
+    # Usually ready already, which takes a few ms.
+    skip_mi_wait launch
 
     if kids_mode_armed; then
         # Kids Mode decides what runs, a game left from before included
@@ -2123,13 +2116,9 @@ init_system() {
     echo $brightness_raw > /sys/class/pwm/pwmchip0/pwm0/duty_cycle
     echo 1 > /sys/class/pwm/pwmchip0/pwm0/enable
 
-    # Warmup's place on every model (robcodedev). Not earlier: on a Mini Plus
-    # it warmed nothing in 4 of 8 reboots right after the LCD's 0.25 s, and
-    # in 3 of 3 at 0.05 s (22/12). gpio59, read on the Mini, is exported by
-    # load_settings.
+    # gpio59, read on the Mini, is exported by load_settings.
     read_charging_state
     boot_trace "charging checked ($is_charging)"
-    start_warmup_early
 
     perf_begin boot_display
     get_screen_resolution
@@ -2145,9 +2134,8 @@ init_system() {
     fi
 }
 
-# Charging state for the charging screen and for start_warmup_early: 1, 0, or
-# empty when it cannot be read (the charging screen is then not shown, as
-# before, and warmup keeps its place after the boot screen).
+# Charging state for the charging screen: 1, 0, or empty when it cannot be read
+# (the charging screen is then not shown, as before).
 read_charging_state() {
     is_charging=""
     if [ "$DEVICE_ID" -eq "$MODEL_MM" ]; then
@@ -2161,33 +2149,22 @@ read_charging_state() {
     fi
 }
 
-# Warmup before the boot screen, once a boot (robcodedev). MainUI's SDL
-# setup, from its log, with it after the backlight (robcodedev, 22/12): Mini
-# Plus about 1.65 s -> 0.78 s, Mini v4 0.13 s, Mini Flip about 0.7 s. Too early
-# it warms nothing: MainUI then pays the whole setup, about 2.2 s. The
-# display colours written later in the boot (Flip, Blue Light Filter,
-# DisplayCal) go to the display driver's proc node, not through MI_SYS, and
-# survive it (robcodedev, 20/12). Not while charging, or with the charging
-# state unknown: the charging screen comes first.
-start_warmup_early() {
-    [ -z "$warmup_pid" ] && [ "$is_charging" = 0 ] || return 0
-    start_warmup
-    boot_trace "warmup started early"
-}
-
-# Runs warmup in the background. With logging on, timing.log records how long
-# it took; a working warmup takes about 2 s on a cold boot, and finishing in a
-# few ms means it warmed nothing.
-start_warmup() {
-    [ -x $sysdir/bin/warmup ] || return 0
-    (
-        # Started early, the boot has not gone to $sysdir yet.
-        cd "$sysdir" || exit 1
-        perf_begin warmup
-        LD_LIBRARY_PATH="$miyoodir/lib:/config/lib:/lib" $sysdir/bin/warmup > /dev/null 2>&1
-        perf_end warmup "(exit $?)"
-    ) &
-    warmup_pid=$!
+# Opening /dev/mi_sys (MI_SYS_Init, in every SDL_Init) waits up to 2 s for a
+# "client disconnected" flag, which the driver clears at each open and sets at
+# each close. audioserver opens the device and keeps it open, so the next
+# program waited the full 2 s. Nothing is being set up in that time: warmup
+# only waited it out, and its exit set the flag for MainUI. skip_mi_wait sets
+# the flag in about 0.1 s: it cuts its own wait short with a signal, then
+# closes. Not before audioserver has opened the device, which would clear the
+# flag again (why warmup started early "warmed nothing").
+skip_mi_wait() { # early|launch
+    if [ ! -x $sysdir/bin/skip_mi_wait ]; then
+        log "skip_mi_wait missing: the first program may wait 2 s"
+        return 0
+    fi
+    perf_begin skip_mi_wait_$1
+    _smw_out=$($sysdir/bin/skip_mi_wait 2> /dev/null)
+    perf_end skip_mi_wait_$1 "($_smw_out)"
 }
 
 device_uuid=$(read_uuid)

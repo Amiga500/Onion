@@ -180,7 +180,7 @@ CORE_MODULES := chargingState \
 	accentgen \
 	themeSettingsIcons \
 	pdflight \
-	warmup \
+	skip_mi_wait \
 	libgamename \
 	gameNameList \
 	sendUDP \
