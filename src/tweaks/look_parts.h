@@ -456,6 +456,24 @@ static inline void look_step(LookEdit *e, LookPart part, int dir, int accents)
         e->value[part] = to;
 }
 
+// The choices round the one shown, in the order they are drawn before they
+// are asked for: the next the same way, the one the other way, the one after
+// the next. On Looks (their number in looks, else 0) all the others follow:
+// whole looks take the longest, and there are few. 0: no more.
+static inline int look_aheadStep(int i, int dir, bool squares, int looks)
+{
+    if (i < 3)
+        return i == 0 ? dir : i == 1 && !squares ? -dir : 2 * dir; // squares: only those the keys go to
+    return i < looks - 1 ? i * dir : 0;
+}
+
+// How long the keys must have rested before it is drawn, ms: going through
+// the choices, the next two are the very ones asked for next
+static inline uint32_t look_aheadRest(int i, bool going)
+{
+    return going && (i == 0 || i == 2) ? 0 : i < 3 ? 80 : 400;
+}
+
 // R: a surprise, for the part shown or (Looks) for all of them. Any value
 // for one part; together, only what goes well: a whole look is drawn with
 // quiet colors, and both bars and the cards suit the background.

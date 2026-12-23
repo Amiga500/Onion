@@ -109,6 +109,12 @@ static inline int look_listFind(const LookList *l, const Look *look, int custom)
     return -1;
 }
 
+// The one some steps on or back (below 0) from at
+static inline int look_listStep(const LookList *l, int at, int steps)
+{
+    return ((at + steps) % l->count + l->count) % l->count;
+}
+
 static inline void look_name(const LookList *l, int i, char *out, size_t size)
 {
     if (i < 0 || i >= l->count || (i >= LOOK_READY && l->mine[i] < 0))

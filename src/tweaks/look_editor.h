@@ -66,11 +66,26 @@ static void look_mineKey(int i, char *out, size_t size)
     snprintf(out, size, "display/myLook%d", i + 1);
 }
 
+// Read once: the list is made several times at every key
+static Look look_mine[LOOK_MINE];
+static int look_mine_there[LOOK_MINE]; // 0 not read, 1 there, -1 not
 static bool look_readMine(int i, Look *out)
 {
     char key[32], line[LOOK_LINE_MAX + 32];
+    if (look_mine_there[i] == 0) {
+        look_mineKey(i, key, sizeof(key));
+        look_mine_there[i] = config_getString(key, line, sizeof(line)) && look_parseMine(line, ACCENT_COUNT, &look_mine[i]) ? 1 : -1;
+    }
+    *out = look_mine[i];
+    return look_mine_there[i] > 0;
+}
+
+static void look_writeMine(int i, const char *line)
+{
+    char key[32];
     look_mineKey(i, key, sizeof(key));
-    return config_getString(key, line, sizeof(line)) && look_parseMine(line, ACCENT_COUNT, out);
+    config_setString(key, line);
+    look_mine_there[i] = 0;
 }
 
 // The looks, and which one is shown: -1 never, the one made is the last
@@ -100,11 +115,11 @@ static int lookEditor_list(LookList *l)
     return at;
 }
 
-static void lookEditor_stepLook(int dir)
+static void lookEditor_stepLook(int steps)
 {
     static LookList l;
     int at = lookEditor_list(&l), labels = look_edit.value[LOOK_LABELS];
-    const Look *to = &l.look[(at + (dir > 0 ? 1 : l.count - 1)) % l.count];
+    const Look *to = &l.look[look_listStep(&l, at, steps)];
     look_edit = to->edit;
     look_edit.value[LOOK_LABELS] = labels;
     if (to->edit.value[LOOK_ACCENT] == LOOK_CUSTOM_ACCENT)
@@ -117,10 +132,9 @@ static void lookEditor_keep(void)
 {
     static LookList l;
     int at = lookEditor_list(&l);
-    char key[32], line[LOOK_LINE_MAX + 32];
+    char line[LOOK_LINE_MAX + 32];
     if (l.mine[at] >= 0) {
-        look_mineKey(l.mine[at], key, sizeof(key));
-        config_setString(key, "");
+        look_writeMine(l.mine[at], "");
         return;
     }
     if (at < LOOK_READY)
@@ -131,8 +145,7 @@ static void lookEditor_keep(void)
             continue;
         Look now = lookEditor_current();
         look_formatMine(&now, line, sizeof(line));
-        look_mineKey(i, key, sizeof(key));
-        config_setString(key, line);
+        look_writeMine(i, line);
         return;
     }
     __showInfoDialogButton("Looks", "My look 1, 2 and 3 are in use.\n"
@@ -530,12 +543,15 @@ static LookKept lookEditor_swap(int steps)
     const LookKept kept = {look_edit, accent_customColour()->rgb};
     const int part = lookEditor_shownPart(), dir = steps > 0 ? 1 : -1;
     int mix[LOOK_TABS];
+    if (part == LOOK_LOOKS && look_edit_tab < 0) {
+        if (steps != 0)
+            lookEditor_stepLook(steps);
+        return kept;
+    }
     memcpy(mix, look_edit_mix, sizeof(mix));
     for (int n = steps > 0 ? steps : -steps; n > 0; n--) {
         if (look_edit_tab >= 0)
             look_stepIcon(&look_edit, look_edit_tab, dir);
-        else if (part == LOOK_LOOKS)
-            lookEditor_stepLook(dir);
         else if (part == LOOK_ICONS)
             look_stepIcons(&look_edit, mix, dir);
         else
@@ -636,30 +652,40 @@ static SDL_Surface *lookEditor_resize(SDL_Surface *src, SDL_Rect from, int w, in
 #define LOOK_BIG_H 271
 #define LOOK_SMALL_W 96
 #define LOOK_SMALL_H 72
-#define LOOK_KEPT 10
+#define LOOK_KEPT (LOOK_LIST_MAX + 2) // all the looks
 typedef struct {
     LookEdit edit;
     uint32_t rgb;
     int page;   // the list or a tab
     int failed; // why its picture is not there (look_picture_failed)
     SDL_Surface *big;
+    SDL_Surface *small[2]; // the last small ones taken from it: in the middle, beside it
+    int from[2][4];        // and the place each is of
     uint32_t used;
 } LookPreview;
 static LookPreview look_kept[LOOK_KEPT];
 static uint32_t look_kept_clock = 0;
 
+static void look_freePreview(LookPreview *p)
+{
+    SDL_Surface *s[] = {p->big, p->small[0], p->small[1]};
+    for (int i = 0; i < 3; i++)
+        if (s[i] != NULL)
+            SDL_FreeSurface(s[i]);
+}
+
 static void lookEditor_forget(void)
 {
     for (int i = 0; i < LOOK_KEPT; i++)
-        if (look_kept[i].big != NULL)
-            SDL_FreeSurface(look_kept[i].big);
+        look_freePreview(&look_kept[i]);
+    memset(look_mine_there, 0, sizeof(look_mine_there));
     memset(look_kept, 0, sizeof(look_kept));
     look_forgetBackground();
     look_forgetFiles();
 }
 
 // look_edit's preview; NULL when it is not made yet and make is false
-static const LookPreview *lookEditor_preview(SDL_PixelFormat *f, bool make)
+static LookPreview *lookEditor_preview(SDL_PixelFormat *f, bool make)
 {
     LookPreview want = {.edit = look_edit, .rgb = accent_customColour()->rgb}, *to = &look_kept[0];
     // what does not change the picture
@@ -682,8 +708,7 @@ static const LookPreview *lookEditor_preview(SDL_PixelFormat *f, bool make)
     SDL_Surface *full = lookEditor_compose(f);
     if (full == NULL)
         return NULL;
-    if (to->big != NULL)
-        SDL_FreeSurface(to->big);
+    look_freePreview(to);
     *to = want;
     to->failed = look_picture_failed;
     to->big = lookEditor_resize(full, (SDL_Rect){0, 0, full->w, full->h}, LOOK_BIG_W * g_scale, LOOK_BIG_H * g_scale);
@@ -693,8 +718,9 @@ static const LookPreview *lookEditor_preview(SDL_PixelFormat *f, bool make)
 }
 
 // The small picture of a preview, w x h: the part changed (look_partArea),
-// or the card of the tab chosen, where look_makeHome puts it
-static SDL_Surface *lookEditor_small(const LookPreview *p, int w, int h)
+// or the card of the tab chosen, where look_makeHome puts it. The preview's:
+// not to be freed
+static SDL_Surface *lookEditor_small(LookPreview *p, bool middle)
 {
     int a[4];
     look_partArea(lookEditor_shownPart(), a);
@@ -706,44 +732,58 @@ static SDL_Surface *lookEditor_small(const LookPreview *p, int w, int h)
         const int x = 10 + (at > 3 ? 3 : at) * 155 - 22;
         a[0] = x < 0 ? 0 : x > 440 ? 440 : x, a[1] = 105, a[2] = 200, a[3] = 150;
     }
-    const int bw = p->big->w, bh = p->big->h;
-    return lookEditor_resize(p->big, (SDL_Rect){a[0] * bw / 640, a[1] * bh / 480, a[2] * bw / 640, a[3] * bh / 480}, w, h);
+    SDL_Surface **s = &p->small[middle ? 0 : 1];
+    if (*s == NULL || memcmp(p->from[middle ? 0 : 1], a, sizeof(a)) != 0) {
+        const int bw = p->big->w, bh = p->big->h;
+        if (*s != NULL)
+            SDL_FreeSurface(*s);
+        *s = lookEditor_resize(p->big, (SDL_Rect){a[0] * bw / 640, a[1] * bh / 480, a[2] * bw / 640, a[3] * bh / 480},
+                               (middle ? LOOK_SMALL_W : 80) * g_scale, (middle ? LOOK_SMALL_H : 60) * g_scale);
+        memcpy(p->from[middle ? 0 : 1], a, sizeof(a));
+    }
+    return *s;
 }
 
 // The choices round the one shown that are still to be drawn, one at each
-// call, once no key has been pressed for a moment (a key held would wait
-// for each): the next one the same way, the one the other way, and the one
-// after the next, which is beside it when the key is pressed again. True
-// when there is something new to show.
+// call, in look_aheadStep's order. Going through the choices the next two
+// at once, the others when the keys rest (a key held would wait for each),
+// and left for a key. True when there is something new to show.
 static bool lookEditor_prepare(SDL_Surface *screen)
 {
+    static LookList looks;
     if (look_edit_prepared || look_edit_hidden || look_edit_before)
         return false;
+    const int part = lookEditor_shownPart();
     // colors are shown as squares: only those the keys go to
-    const bool squares = lookEditor_shownPart() == LOOK_ACCENT || look_isColour(lookEditor_shownPart());
-    const int steps[] = {look_edit_dir, squares ? 2 * look_edit_dir : -look_edit_dir, 2 * look_edit_dir};
+    const bool squares = part == LOOK_ACCENT || look_isColour(part);
+    if (part == LOOK_LOOKS && look_edit_tab < 0)
+        lookEditor_list(&looks);
+    else
+        looks.count = 0;
     bool later = false;
-    for (int i = 0; i < 3; i++) {
-        // going through the choices, the next one at once: it is asked for
-        // next; the others when the keys rest, and left for a key
-        const bool next = i == 0 && look_edit_going;
-        if (!next && SDL_GetTicks() - look_edit_key_at < 80)
-            return false;
-        const LookKept kept = lookEditor_swap(steps[i]);
+    for (int i = 0, step; (step = look_aheadStep(i, look_edit_dir, squares, looks.count)) != 0; i++) {
+        const LookKept kept = lookEditor_swap(step);
         const bool there = lookEditor_preview(screen->format, false) != NULL;
-        // another of the user's pictures may take long to read: those beside
-        // only, and once the keys have been left alone
-        const bool slow = lookEditor_shownPart() == LOOK_BACKGROUND && look_isPicture(&look_edit) && !there;
-        if (slow && (i == 2 || SDL_GetTicks() - look_edit_key_at < 600)) {
+        const uint32_t rest = SDL_GetTicks() - look_edit_key_at;
+        // a picture of the user's may take long to read: those beside only,
+        // and once the keys have been left alone
+        const bool slow = !there && look_isPicture(&look_edit) && (part == LOOK_BACKGROUND || i > 2);
+        if (there || (slow && (i >= 2 || rest < 600))) {
             lookEditor_swapBack(&kept);
-            later = later || i < 2;
+            later = later || (slow && i < 2);
             continue;
         }
-        look_ahead = !next;
-        const bool made = !there && lookEditor_preview(screen->format, true) != NULL;
+        if (rest < look_aheadRest(i, look_edit_going)) {
+            lookEditor_swapBack(&kept);
+            return false;
+        }
+        const bool asked = look_edit_going && (i == 0 || i == 2);
+        look_ahead = !(asked && i == 0);
+        look_ahead_key = asked && !look_isPicture(&look_edit) ? (look_edit_dir > 0 ? SW_BTN_RIGHT : SW_BTN_LEFT) : SDLK_UNKNOWN;
+        const bool made = lookEditor_preview(screen->format, true) != NULL;
         look_ahead = false;
         lookEditor_swapBack(&kept);
-        if (!there && !made && look_stopped) {
+        if (!made && look_stopped) {
             look_stopped = false;
             return false; // a key first
         }
@@ -888,7 +928,7 @@ static void lookEditor_draw(SDL_Surface *screen, int battery)
 
     // the preview
     const SDL_Rect frame = {262 * g_scale, 54 * g_scale, 366 * g_scale, 275 * g_scale};
-    const LookPreview *shown = lookEditor_preview(screen->format, true);
+    LookPreview *shown = lookEditor_preview(screen->format, true);
     const int failed = shown != NULL ? shown->failed : 0;
     ui_fillRoundRect(screen, frame, 12 * g_scale, SDL_MapRGB(screen->format, 60, 60, 66));
     if (shown != NULL)
@@ -919,7 +959,7 @@ static void lookEditor_draw(SDL_Surface *screen, int battery)
             const int w = (i == 0 ? LOOK_SMALL_W : 80) * g_scale, h = (i == 0 ? LOOK_SMALL_H : 60) * g_scale;
             const int cx = (446 + i * 114) * g_scale, cy = 371 * g_scale;
             const LookKept kept = lookEditor_swap(i);
-            const LookPreview *p = i == 0 ? shown : lookEditor_preview(screen->format, false);
+            LookPreview *p = i == 0 ? shown : lookEditor_preview(screen->format, false);
             lookEditor_valueText(part, text, sizeof(text), &c, &has);
             lookEditor_swapBack(&kept);
             const SDL_Rect at = {cx - w / 2, cy - h / 2, w, h};
@@ -927,13 +967,11 @@ static void lookEditor_draw(SDL_Surface *screen, int battery)
                 const int b = 3 * g_scale;
                 ui_fillRoundRect(screen, (SDL_Rect){at.x - b, at.y - b, w + 2 * b, h + 2 * b}, 10 * g_scale, ui_map(screen, ring));
             }
-            SDL_Surface *less = p != NULL ? lookEditor_small(p, w, h) : NULL;
+            SDL_Surface *less = p != NULL ? lookEditor_small(p, i == 0) : NULL;
             if (less == NULL) // drawn in a moment (lookEditor_prepare)
                 ui_fillRoundRect(screen, at, 7 * g_scale, SDL_MapRGB(screen->format, 38, 38, 44));
-            else {
+            else
                 ui_blitRounded(less, screen, at, 7 * g_scale);
-                SDL_FreeSurface(less);
-            }
             if (i != 0)
                 lookEditor_textIn(screen, small, text, grey, cx, at.y + h + 10 * g_scale, 112 * g_scale, 0);
         }

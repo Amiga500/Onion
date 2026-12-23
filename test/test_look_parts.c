@@ -744,6 +744,42 @@ TEST(the_shadow_of_an_icon)
 
 /* The page X opens: the part itself first, then its details; and a shape
    set to None there leaves only the shape */
+// The choices drawn before they are asked for
+TEST(the_choices_drawn_ahead)
+{
+    ASSERT_EQ(look_aheadStep(0, 1, false, 0), 1); // the right one, the left one, the one after
+    ASSERT_EQ(look_aheadStep(1, 1, false, 0), -1);
+    ASSERT_EQ(look_aheadStep(2, 1, false, 0), 2);
+    ASSERT_EQ(look_aheadStep(3, 1, false, 0), 0);
+    ASSERT_EQ(look_aheadStep(1, -1, true, 0), -2); // colors: only the way the keys go
+    // Looks: all of them, each way
+    for (int count = LOOK_READY; count <= LOOK_LIST_MAX; count++)
+        for (int dir = -1; dir <= 1; dir += 2) {
+            LookList l = {.count = count};
+            bool drawn[LOOK_LIST_MAX] = {false};
+            int step, n = 0;
+            for (int i = 0; (step = look_aheadStep(i, dir, false, count)) != 0; i++, n++)
+                drawn[look_listStep(&l, 4, step)] = true;
+            ASSERT_TRUE(n <= count);
+            for (int i = 0; i < count; i++)
+                ASSERT_EQ(drawn[i], i != 4);
+        }
+    // going through them, the next two are not left for later
+    ASSERT_EQ(look_aheadRest(0, true), 0);
+    ASSERT_EQ(look_aheadRest(2, true), 0);
+    ASSERT_TRUE(look_aheadRest(1, true) > 0 && look_aheadRest(0, false) > 0 && look_aheadRest(2, false) > 0);
+    ASSERT_TRUE(look_aheadRest(3, true) > look_aheadRest(1, true));
+}
+
+TEST(some_looks_on_or_back)
+{
+    LookList l = {.count = 11};
+    ASSERT_EQ(look_listStep(&l, 10, 1), 0);
+    ASSERT_EQ(look_listStep(&l, 0, -1), 10);
+    ASSERT_EQ(look_listStep(&l, 9, 5), 3);
+    ASSERT_EQ(look_listStep(&l, 1, -10), 2);
+}
+
 TEST(the_rows_of_a_parts_page)
 {
     LookEdit e;
@@ -854,6 +890,8 @@ int main(void)
     RUN_TEST(cards_made_here);
     RUN_TEST(an_icon_takes_the_place_of_games);
     RUN_TEST(the_shadow_of_an_icon);
+    RUN_TEST(the_choices_drawn_ahead);
+    RUN_TEST(some_looks_on_or_back);
     RUN_TEST(the_rows_of_a_parts_page);
     RUN_TEST(the_small_pictures_show_the_part);
     RUN_TEST(the_picture_in_use_is_in_the_list);

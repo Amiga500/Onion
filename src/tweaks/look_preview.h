@@ -140,15 +140,18 @@ static void look_forgetFiles(void)
 }
 
 // Set while a choice is drawn before it is asked for: a key pressed
-// meanwhile comes first, what was read is kept (look_files)
+// meanwhile comes first, what was read is kept (look_files). Not the key
+// that asks for this very choice (look_ahead_key): begun again it would come
+// later
 static bool look_ahead = false, look_stopped = false;
+static SDLKey look_ahead_key = SDLK_UNKNOWN;
 static bool look_stop(void)
 {
     if (!look_ahead)
         return false;
     SDL_Event e;
     SDL_PumpEvents();
-    look_stopped = SDL_PeepEvents(&e, 1, SDL_PEEKEVENT, SDL_KEYDOWNMASK) > 0;
+    look_stopped = SDL_PeepEvents(&e, 1, SDL_PEEKEVENT, SDL_KEYDOWNMASK) > 0 && e.key.keysym.sym != look_ahead_key;
     return look_stopped;
 }
 
