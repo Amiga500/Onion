@@ -6784,6 +6784,78 @@ check "timing.log has both, with what it said" test "$(grep -Ec '^skip_mi_wait_(
 unset -f log
 end
 
+begin fast_boot
+# robcodedev's fast boot (config/.fastBoot): the functions as they are, with
+# the clock, the screen and the card's folder made here
+F="$TMP/fast"
+rm -rf "$F"
+mkdir -p "$F/config" "$F/bin" "$F/tmp" "$F/cpu"
+cat > "$F/env.sh" << EOF
+sysdir="$F" MODEL_MM=283 MODEL_MMP=354 MODEL_MMF=285 SERIAL_NUMBER=ABC123 RUNTIME="$RUNTIME"
+$(sed -n '/^fast_boot_flag=/,/^fast_boot_timer=/p' "$RUNTIME" | sed "s#=/tmp/#=$F/tmp/#")
+cpufreq_dir="$F/cpu"
+boot_trace() { :; }; perf_begin() { :; }; sync() { [ ! -f "\$fast_boot_try" ] || echo "kept" >> "$F/clock"; }
+log() { echo "\$*" >> "$F/log"; }; perf_end() { echo "\$2" >> "$F/log"; }
+cpuclock() { echo "\$1" >> "$F/clock"; echo "\$1"; }
+read_file_to() { eval "\$1="; [ ! -f "\$2" ] || { read -r _l < "\$2"; eval "\$1=\\\$_l"; }; }
+read_mi_fb_resolution() { cat "$F/panel"; }
+get_screen_resolution() { echo detected >> "$F/log"; screen_resolution=\$(cat "$F/panel"); fast_boot_save_resolution "\$screen_resolution"; }
+fast_boot_set_mode() { :; }
+sleep() { command sleep "\${SLEEP:-0.01}"; }
+EOF
+for fn in fast_boot_begin fast_boot_end fast_boot_resolution_file fast_boot_resolution fast_boot_screen_ready fast_boot_wait_screen fast_boot_save_resolution; do
+    extract_fn "$RUNTIME" $fn | sed "s#/tmp/#$F/tmp/#g"
+done >> "$F/env.sh"
+fast() { # model, commands: a boot
+    rm -f "$F/clock" "$F/log" "$F"/tmp/*
+    echo ondemand > "$F/cpu/scaling_governor"
+    sh -c '. "$1"; DEVICE_ID=$2; eval "$3"; wait' _ "$F/env.sh" "$1" "$2" 2>&1
+}
+clock() { [ ! -f "$F/clock" ] || tr '\n' ' ' < "$F/clock"; cat "$F/cpu/scaling_governor"; }
+echo 640x480 > "$F/panel"
+fast 354 'fast_boot_begin; fast_boot_resolution && echo saved; fast_boot_screen_ready; fast_boot_end' > "$F/out"
+check "off: nothing done, nothing written" sh -c "test '$(clock)' = ondemand && test ! -s '$F/out' && test -z \"\$(find '$F/config' '$F/tmp' -type f)\""
+for want in ":354:1600" "1800:354:1800" "1800:283:1600" "1200:354:1200" "900:354:1600" "x:354:1600"; do
+    printf '%s\r\n' "${want%%:*}" > "$F/config/.fastBoot"
+    dev=${want#*:}
+    fast "${dev%%:*}" 'fast_boot_begin; fast_boot_end; fast_boot_end'
+    case "$want" in *:1200) up="" ;; *) up="kept ${want##*:} " ;; esac
+    check "\"${want%%:*}\" on ${dev%%:*}: up to ${want##*:}, given back once" test "$(clock)" = "${up}1200 ondemand"
+    check "and no mark left" test ! -e "$F/config/.fastBootTry"
+done
+: > "$F/config/.fastBoot"
+fast 354 'fast_boot_begin' # and it hangs
+check "a boot that hangs at 1600 leaves its mark" test -e "$F/config/.fastBootTry"
+fast 354 'fast_boot_begin; cat "$cpufreq_dir/scaling_governor"; fast_boot_end' > "$F/out"
+check "the next one starts at 1200" sh -c "test '$(clock)' = '1200 ondemand' && grep -q performance '$F/out'"
+check "and so do the others" sh -c "test \"\$(cat '$F/config/.fastBoot')\" = 1200 && test ! -e '$F/config/.fastBootTry'"
+: > "$F/config/.fastBoot"
+SLEEP=0.3 fast 354 'fast_boot_begin; { sleep 3; fast_boot_end; } & fast_boot_timer=$!; fast_boot_end; echo userspace > "$cpufreq_dir/scaling_governor"; cpuclock 1500 > /dev/null; command sleep 0.6'
+check "the timer does not touch the clock of a game started before it" test "$(clock)" = "kept 1600 1200 1500 userspace"
+fast 354 'fast_boot_resolution || echo none; get_screen_resolution' > "$F/out"
+check "first boot: detected and saved for this console" sh -c "grep -q none '$F/out' && test \"\$(cat '$F/config/screen-ABC123')\" = 640x480"
+fast 354 'fast_boot_resolution && echo "$screen_resolution"; { command sleep 0.2; fast_boot_wait_screen; echo colours; } & fast_boot_screen_ready' > "$F/out"
+check "then read, and checked before the menu" sh -c "test \"\$(tr '\n' ' ' < '$F/out')\" = '640x480 colours ' && ! grep -q detected '$F/log'"
+echo 752x560 > "$F/config/screen-ABC123"
+fast 354 'fast_boot_resolution; fast_boot_screen_ready'
+check "a wrong one is detected again and corrected" sh -c "grep -q detected '$F/log' && test \"\$(cat '$F/config/screen-ABC123')\" = 640x480 && test ! -e '$F/tmp/new_res_available'"
+for bad in "" "640x4" "752"; do
+    printf '%s' "$bad" > "$F/config/screen-ABC123"
+    check "\"$bad\" is not a resolution" test "$(fast 354 'fast_boot_resolution || echo no')" = no
+done
+echo 640x480 > "$F/config/screen-ABC123"
+: > "$F/config/.force640Res"
+check ".force640Res: nothing saved is used" test "$(fast 354 'fast_boot_resolution || echo no')" = no
+boot_fn=$(sed -n '/^main() {/,/^}/p' "$RUNTIME")
+check "the filter, DisplayCal and the Flip's colours wait for the screen" sh -c 'printf "%s\n" "$1" | sed -n "/^    (\$/,/^    ) &\$/p" | sed -n "2,4p" | grep -q "fast_boot_wait_screen"' _ "$boot_fn"
+for fn in launch_game launch_kids_mode launch_main_ui sd_card_notice; do
+    extract_fn "$RUNTIME" $fn > "$F/fn"
+    check "$fn gives the clock back" grep -q "^    fast_boot_end" "$F/fn"
+done
+check "turned off while booting: no mark" sh -c "awk '/killall -9 runtime.sh/ { k = NR } /fastBootTry/ { t = NR } /umount -r/ { u = NR } END { exit !(k && k < t && t < u) }' '$ROOT/static/build/.tmp_update/bin/shutdown'"
+unset -f fast clock
+end
+
 begin skip_mi_wait_places_in_the_boot
 in_order() { # numbers, each present and higher than the one before
     _io_last=0
@@ -6809,7 +6881,7 @@ game=$(line_of "$boot_fn" 'state_change check_game')
 menu=$(line_of "$boot_fn" 'state_change check_main_ui')
 check "in the background before the charging screen; waited for before Kids Mode, a game and MainUI ($init $early $charge $screen $start $launch $kids $game $menu)" in_order "$init" "$early" "$charge" "$screen" "$start" "$launch" "$kids" "$game" "$menu"
 clock=$(line_of "$init_fn" update_time)
-res=$(line_of "$init_fn" get_screen_resolution)
+res=$(line_of "$init_fn" "fast_boot_resolution || get_screen_resolution")
 settings=$(line_of "$init_fn" load_settings)
 places=$(line_of "$init_fn" restore_romwinidx)
 check "positions and time while the screen gets ready ($settings $places $clock $res)" in_order "$settings" "$places" "$clock" "$res"
@@ -11179,7 +11251,7 @@ boot_trace_start "$L"
 check "a damaged counter starts again" sh -c 'head -1 "$1" | grep -q "^boot 1$"' _ "$L/boot_trace.txt"
 main_body=$(sed -n '/^main() {/,/^}/p' "$RUNTIME")
 check "main starts the trace first" sh -c 'printf "%s\n" "$1" | sed -n 2p | grep -q "boot_trace_start \"\$sysdir/logs\""' _ "$main_body"
-check "the trace ends after the boot screen" sh -c 'printf "%s\n" "$1" | grep -A2 "^    bootScreen \"Boot\"$" | grep -q "boot_trace_file=\"\""' _ "$main_body"
+check "the trace ends after the boot screen" sh -c 'printf "%s\n" "$1" | grep -A3 "^ *bootScreen \"Boot\"$" | grep -q "^    boot_trace_file=\"\""' _ "$main_body"
 check "clear_logs leaves the trace" sh -c '! sed -n "/^clear_logs() {/,/^}/p" "$1" | grep -q "boot_trace"' _ "$RUNTIME"
 unset -f boot_trace_start boot_trace; unset boot_trace_file main_body
 end

@@ -201,7 +201,8 @@ main() {
     # robcodedev's boot order: the colours first, then the Blue Light
     # Filter and DisplayCal, then the boot screen. Written to this node, they
     # survive a later SDL start (robcodedev, 20/12, Mini v2, v4, Plus, Flip).
-    if [ "$DEVICE_ID" -eq "$MODEL_MMF" ]; then
+    # Fast boot has not waited for the display driver yet: in the job below.
+    if [ "$DEVICE_ID" -eq "$MODEL_MMF" ] && [ "$fast_boot_unchecked" != 1 ]; then
         restore_display_colours
     fi
 
@@ -213,6 +214,11 @@ main() {
     # --apply only uses shell built-ins and changes nothing without a
     # profile for this device's serial (/tmp/deviceSN, written above).
     (
+        if [ "$fast_boot_unchecked" = 1 ]; then
+            fast_boot_wait_screen
+            [ "$DEVICE_ID" -ne "$MODEL_MMF" ] || restore_display_colours
+        fi
+
         if [ -f $sysdir/config/.blf ]; then
             /mnt/SDCARD/.tmp_update/script/blue_light.sh check
         elif [ -f $sysdir/config/.blfOn ]; then
@@ -334,7 +340,10 @@ main() {
 
     perf_end boot "(until the first menu/game)"
     # MainUI or GameSwitcher starts at the boot clock too.
-    [ -f "$fast_boot_active" ] && { sleep 3; fast_boot_end; } &
+    if [ -f "$fast_boot_active" ]; then
+        { sleep 3; fast_boot_end; } &
+        fast_boot_timer=$!
+    fi
     state_change check_switcher
     set_startup_tab
     # Main runtime loop
@@ -649,6 +658,7 @@ launch_main_ui() {
         LD_LIBRARY_PATH="$miyoodir/lib:/config/lib:/lib" \
         LD_PRELOAD="$miyoodir/lib/libpadsp.so" \
         ./MainUI 2>&1 > /dev/null
+    fast_boot_end
     perf_now
     mainui_check_crash_loop $((perf_cs - mainui_started))
     perf_end mainui_session
@@ -2161,13 +2171,18 @@ init_system() {
 #   - The CPU runs at 1600 MHz from the installer check until 3 s after the
 #     first menu starts, or until the first game. A number in the file sets
 #     another clock, 1200 to 1800 (1600 at most on the Mini), as keymon
-#     allows. 1200 is the kernel's own maximum: no overclock.
+#     allows. 1200 is the kernel's own maximum: no overclock. A boot at a
+#     higher clock that did not get as far as giving it back (a console that
+#     hangs there) leaves config/.fastBootTry: from then on 1200.
 #   - The screen resolution comes from config/screen-<serial>, saved by an
 #     earlier boot.
 #   - No boot screen: the menu comes sooner.
 # ---------------------------------------------------------------------------
 fast_boot_flag="$sysdir/config/.fastBoot"
+fast_boot_try="$sysdir/config/.fastBootTry"
 fast_boot_active=/tmp/fast_boot_active # holds the governor to put back
+fast_boot_screen_done=/tmp/fast_boot_screen_done
+fast_boot_timer=""
 cpufreq_dir=/sys/devices/system/cpu/cpu0/cpufreq
 
 fast_boot_begin() {
@@ -2182,6 +2197,16 @@ fast_boot_begin() {
         1[2-9][0-9][0-9]) [ "$_fb_mhz" -le $_fb_max ] || _fb_mhz=$_fb_max ;;
         *) _fb_mhz=1600 ;;
     esac
+    if [ -f "$fast_boot_try" ]; then
+        log "Fast boot: the last boot stopped at a higher clock, 1200 MHz from now on"
+        echo 1200 > "$fast_boot_flag"
+        rm -f "$fast_boot_try"
+        _fb_mhz=1200
+    elif [ "$_fb_mhz" -gt 1200 ]; then
+        # on the card before the clock goes up
+        touch "$fast_boot_try" 2> /dev/null
+        sync
+    fi
 
     _fb_gov=""
     read -r _fb_gov < $cpufreq_dir/scaling_governor
@@ -2196,18 +2221,24 @@ fast_boot_begin() {
 }
 
 # Back to the normal clock. Safe to call any time: only the first call after
-# fast_boot_begin does anything.
+# fast_boot_begin does anything. Main's timer calls it too: stopped first, or
+# it could put the clock back over the one a game has just set.
 fast_boot_end() {
     [ -f "$fast_boot_active" ] || return 0
+    if [ -n "$fast_boot_timer" ]; then
+        kill "$fast_boot_timer" 2> /dev/null
+        wait "$fast_boot_timer" 2> /dev/null
+        fast_boot_timer=""
+    fi
     _fb_gov=""
     read -r _fb_gov < "$fast_boot_active"
-    # Only one of two callers at the same moment gets past this.
-    rm "$fast_boot_active" 2> /dev/null || return 0
     case "$_fb_gov" in '' | userspace) _fb_gov=ondemand ;; esac
     # The overclock is set behind the kernel's back: undone the same way
     # before the governor takes over.
     cpuclock 1200 > /dev/null 2>&1
     echo "$_fb_gov" > $cpufreq_dir/scaling_governor
+    rm -f "$fast_boot_active"
+    [ -f "$fast_boot_try" ] && { rm -f "$fast_boot_try"; sync; } &
     log "Fast boot: clock back to $_fb_gov"
 }
 
@@ -2266,6 +2297,17 @@ fast_boot_screen_ready() {
     esac
     fast_boot_set_mode
     perf_end fast_boot_screen "($_fb_note$_fb_mode)"
+    : > "$fast_boot_screen_done"
+}
+
+# The colours are written to the display driver once it is ready and in
+# MainUI's mode, as without fast boot.
+fast_boot_wait_screen() {
+    _fb_try=0
+    while [ ! -f "$fast_boot_screen_done" ] && [ $_fb_try -lt 200 ]; do
+        _fb_try=$((_fb_try + 1))
+        sleep 0.05
+    done
 }
 
 # MainUI's 640x480 with three pages.
@@ -2720,6 +2762,7 @@ check_sd_card() { # 1 if the card was dirty at boot
 # to repair the card on a PC, which is what clears the flag. B or OK goes on.
 SD_DOCTOR_DIR=${SD_DOCTOR_DIR:-/mnt/SDCARD/App/SDCardDoctor}
 sd_card_notice() {
+    fast_boot_end # it waits for a key
     # prompt plays a click on each key: through the audio server, as everywhere
     # else (libpadsp.so). Without it, with the server running, prompt opened
     # the audio device itself and was killed by SIGFPE on A (exit 136), so
