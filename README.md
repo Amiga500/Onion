@@ -98,7 +98,7 @@ Before you start:
 ### New SD card or clean install
 
 1. Back up your SD card, at least the `Roms`, `Saves`, `BIOS` and `Screenshots` folders, and the themes you added in `Themes`.
-2. Format the card as FAT32, not exFAT. Windows: up to 32 GB with the built-in format, larger cards with [Rufus](https://rufus.ie) (Non bootable, MBR, Large FAT32, 32 KB clusters). Mac: Disk Utility, select the card itself, Erase, MS-DOS (FAT), Master Boot Record. See also the [Onion formatting guide](https://onionui.github.io/docs/installation/fresh#format-your-sd-card-as-fat32-not-exfat).
+2. Format the card as FAT32, not exFAT. Windows: up to 32 GB with the built-in format, larger cards with [Rufus](https://rufus.ie) (Non bootable, MBR, Large FAT32, 32 KB clusters; 16 KB also works on cards up to 128 GB and, according to the Onion guide, might extend the life of the card). Mac: Disk Utility, select the card itself, Erase, MS-DOS (FAT), Master Boot Record. See also the [Onion formatting guide](https://onionui.github.io/docs/installation/fresh#format-your-sd-card-as-fat32-not-exfat).
 3. Copy the seven folders onto the empty card, then copy back your folders and themes.
 4. Insert the card and power on the device.
 
