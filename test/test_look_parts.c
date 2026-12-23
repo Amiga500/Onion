@@ -344,6 +344,18 @@ TEST(a_line_is_seen_on_any_page)
     ASSERT_TRUE(over(0, 320, 2) + over(0, 320, 3) > 40);
 }
 
+// Under the first row, from edge to edge, it was taken for a border of the
+// top bar
+TEST(the_underline_row_is_not_a_border)
+{
+    draw(LOOKGEN_ROW, 60, "5000");
+    ASSERT_EQ(alpha(320, 58), 255);
+    ASSERT_EQ(alpha(130, 58), 255);
+    ASSERT_EQ(alpha(0, 58), 0);
+    ASSERT_EQ(alpha(639, 58), 0);
+    ASSERT_TRUE(alpha(30, 58) < alpha(60, 58) && alpha(610, 58) < alpha(580, 58));
+}
+
 TEST(specs)
 {
     LookgenBar b;
@@ -707,6 +719,7 @@ int main(void)
     RUN_TEST(fills);
     RUN_TEST(dark_bars_on_black);
     RUN_TEST(a_line_is_seen_on_any_page);
+    RUN_TEST(the_underline_row_is_not_a_border);
     RUN_TEST(specs);
     RUN_TEST(ready_looks);
     RUN_TEST(my_looks);

@@ -303,9 +303,17 @@ static inline void lookgen_draw(uint8_t *rgba, int w, int h, LookgenPlace place,
             lookgen_box(rgba, w, h, 0, 0, 7, h, 0, 0, line, LOOKGEN_SOLID);
             break;
         case LOOKGEN_ROW_UNDERLINE:
+            // to the edges of the screen, under the first row, it was taken
+            // for a border of the top bar (Andy): it goes at both its ends
             c[3] = (uint8_t)(c[3] * 45 / 100);
             lookgen_ramp(rgba, w, h, c, b->fill, 0);
             lookgen_box(rgba, w, h, 0, h - 3, w, 3, 0, 0, line, b->fill);
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++) {
+                    const int end = x < w - 1 - x ? x : w - 1 - x;
+                    uint8_t *a = &rgba[((size_t)y * w + x) * 4 + 3];
+                    *a = (uint8_t)(end < 8 ? 0 : end < 88 ? *a * (end - 8) / 80 : *a);
+                }
             break;
         default:
             lookgen_box(rgba, w, h, 0, 0, w, h, 0, 0, c, b->fill);
