@@ -9,6 +9,10 @@
  * SDL still sees it down, and releases it when a dialog has already read
  * the release.
  *
+ * Swap A/B in menus (.swapab, issue #328): A and B are exchanged as they
+ * are read, press, repeat and release alike; the other keys stay; the
+ * resync looks at the physical key of the menu's A or B.
+ *
  * Build and run: make -f Makefile.unit test_keystate
  */
 
@@ -17,7 +21,11 @@
 #include <stdbool.h>
 #include <string.h>
 
+#define SWAPAB_DEVICE_PATH "/mnt/SDCARD/.tmp_update/config/.swapab"
+#define SWAPAB_FLAG_PATH "/tmp/test_keystate_swapab"
 #include "utils/keystate.h"
+#include <stdio.h>
+#include <unistd.h>
 
 /* ---- SDL stubs: a scripted event queue and the SDL key array ---- */
 
@@ -218,9 +226,177 @@ TEST(resync_follows_sdl) {
     ASSERT_EQ(keystate_resync(SDLK_SPACE), PRESSED);
 }
 
+static void swap(bool on)
+{
+    if (on) {
+        FILE *f = fopen(SWAPAB_FLAG_PATH, "w");
+        if (f)
+            fclose(f);
+    }
+    else
+        unlink(SWAPAB_FLAG_PATH);
+    swapab_reload();
+}
+
+/* No flag: A is A */
+TEST(no_swap_a_is_a) {
+    reset();
+    swap(false);
+    bool quit = false;
+    SDLKey changed = SDLK_UNKNOWN;
+    push(SDL_KEYDOWN, SW_BTN_A);
+    ASSERT_TRUE(updateKeystate(keystate, &quit, true, &changed));
+    ASSERT_EQ(changed, SW_BTN_A);
+    ASSERT_EQ(keystate[SW_BTN_A], PRESSED);
+    ASSERT_EQ(keystate[SW_BTN_B], RELEASED);
+}
+
+/* The flag: the physical A is the menus' B, and B is A, on press, repeat and
+ * release; X, START and the d-pad stay */
+TEST(swap_exchanges_a_and_b_only) {
+    reset();
+    swap(true);
+    bool quit = false;
+    SDLKey changed = SDLK_UNKNOWN;
+    push(SDL_KEYDOWN, SW_BTN_A);
+    ASSERT_TRUE(updateKeystate(keystate, &quit, true, &changed));
+    ASSERT_EQ(changed, SW_BTN_B);
+    ASSERT_EQ(keystate[SW_BTN_B], PRESSED);
+    ASSERT_EQ(keystate[SW_BTN_A], RELEASED);
+    push(SDL_KEYDOWN, SW_BTN_A); /* SDL key repeat */
+    updateKeystate(keystate, &quit, true, &changed);
+    ASSERT_EQ(keystate[SW_BTN_B], REPEATING);
+    push(SDL_KEYUP, SW_BTN_A);
+    updateKeystate(keystate, &quit, true, &changed);
+    ASSERT_EQ(changed, SW_BTN_B);
+    ASSERT_EQ(keystate[SW_BTN_B], RELEASED);
+
+    push(SDL_KEYDOWN, SW_BTN_B);
+    updateKeystate(keystate, &quit, true, &changed);
+    ASSERT_EQ(changed, SW_BTN_A);
+    ASSERT_EQ(keystate[SW_BTN_A], PRESSED);
+
+    SDLKey others[] = {SW_BTN_X, SW_BTN_Y, SW_BTN_START, SW_BTN_SELECT, SW_BTN_MENU, SW_BTN_UP};
+    for (size_t i = 0; i < sizeof(others) / sizeof(others[0]); i++) {
+        push(SDL_KEYDOWN, others[i]);
+        updateKeystate(keystate, &quit, true, &changed);
+        ASSERT_EQ(changed, others[i]);
+        ASSERT_EQ(keystate[others[i]], PRESSED);
+    }
+    swap(false);
+}
+
+/* A held confirm (the physical B with the swap) runs its action once */
+TEST(swap_held_confirm_runs_the_action_once) {
+    reset();
+    swap(true);
+    push(SDL_KEYDOWN, SW_BTN_B);
+    for (int i = 0; i < 6; i++)
+        push(SDL_KEYDOWN, SW_BTN_B);
+    push(SDL_KEYUP, SW_BTN_B);
+    run_events(NULL);
+    ASSERT_EQ(actions, 1);
+    ASSERT_EQ(keystate[SW_BTN_A], RELEASED);
+    swap(false);
+}
+
+/* The resync reads the physical key of the menu's A: B with the swap */
+TEST(swap_resync_reads_the_physical_key) {
+    reset();
+    swap(true);
+    sdl_keys[SW_BTN_B] = 1;
+    ASSERT_EQ(keystate_resync(SW_BTN_A), PRESSED);
+    ASSERT_EQ(keystate_resync(SW_BTN_B), RELEASED);
+    swap(false);
+    ASSERT_EQ(keystate_resync(SW_BTN_A), RELEASED);
+}
+
+/* The GameSwitcher over a game reads /dev/input itself (_updateKeystate in
+ * sdl_direct_fb.h): the same swap there */
+TEST(swap_in_the_gameswitcher_direct_input) {
+    FILE *f = fopen("../src/common/utils/sdl_direct_fb.h", "r");
+    ASSERT_TRUE(f != NULL);
+    static char text[65536];
+    size_t n = fread(text, 1, sizeof(text) - 1, f);
+    fclose(f);
+    text[n] = 0;
+    ASSERT_TRUE(strstr(text, "SDLKey key = swapab_key(_translate_input(ev.code));") != NULL);
+}
+
+/* The hints show the button that does the job: OK (the menus' A) on B and
+ * BACK on A with the swap, the theme's pictures as well */
+TEST(swap_hints_show_the_button_to_press) {
+    swap(false);
+    ASSERT_STREQ(swapab_letter(SW_BTN_A), "A");
+    ASSERT_STREQ(swapab_letter(SW_BTN_B), "B");
+    ASSERT_STREQ(swapab_icon(SW_BTN_A), "icon-A-54");
+    swap(true);
+    ASSERT_STREQ(swapab_letter(SW_BTN_A), "B");
+    ASSERT_STREQ(swapab_letter(SW_BTN_B), "A");
+    ASSERT_STREQ(swapab_icon(SW_BTN_A), "icon-B-54");
+    ASSERT_STREQ(swapab_icon(SW_BTN_B), "icon-A-54");
+    ASSERT_STREQ(swapab_hint("A"), "B");
+    ASSERT_STREQ(swapab_hint("B"), "A");
+    ASSERT_STREQ(swapab_hint("X"), "X");
+    ASSERT_STREQ(swapab_hint("SELECT+START"), "SELECT+START");
+    ASSERT_STREQ(swapab_hint("AB"), "AB");
+    swap(false);
+    ASSERT_STREQ(swapab_hint("A"), "A");
+}
+
+static bool source_has(const char *path, const char *text)
+{
+    static char buf[262144];
+    FILE *f = fopen(path, "r");
+    if (f == NULL)
+        return false;
+    size_t n = fread(buf, 1, sizeof(buf) - 1, f);
+    fclose(f);
+    buf[n] = 0;
+    return strstr(buf, text) != NULL;
+}
+
+/* Where the hints are drawn: the footer and dialogs' theme pictures, the
+ * dialogs' drawn keys, the canvas dialogs, Tweaks' accent preview */
+TEST(swap_hints_used_where_drawn) {
+    ASSERT_TRUE(source_has("../src/common/theme/resources.h", "return theme_loadImage(t->path, swapab_icon(SW_BTN_A));"));
+    ASSERT_TRUE(source_has("../src/common/theme/resources.h", "return theme_loadImage(t->path, swapab_icon(SW_BTN_B));"));
+    ASSERT_TRUE(source_has("../src/common/theme/resources.h", "resource_getSurface(swapab_on() ? BUTTON_A : BUTTON_B);"));
+    ASSERT_TRUE(source_has("../src/common/theme/render/dialog.h", "true, swapab_letter(SW_BTN_B));"));
+    ASSERT_TRUE(source_has("../src/common/theme/render/dialog.h", "false, swapab_letter(SW_BTN_A));"));
+    ASSERT_TRUE(source_has("../src/common/theme/render/canvas_ui.h", "{swapab_letter(SW_BTN_B), swapab_letter(SW_BTN_A)}"));
+    ASSERT_TRUE(source_has("../src/common/theme/render/canvas_ui.h", "button = swapab_hint(button);"));
+    ASSERT_TRUE(source_has("../src/tweaks/actions.h", "{swapab_on() ? BUTTON_B : BUTTON_A, \"skin/icon-A-54.png\"}"));
+}
+
+/* The programs that read the buttons themselves swap them too: clock,
+ * themeSwitcher, installUI and progressUI on SDL's events, AudioTune and
+ * SD Card Doctor in their key tables, DisplayCal in its key codes (with the
+ * same flag, read without libc). Button Lab shows the buttons as they are. */
+TEST(swap_in_the_apps_own_input) {
+    ASSERT_TRUE(source_has("../src/clock/main.c", "event.key.keysym.sym = swapab_key(event.key.keysym.sym);"));
+    ASSERT_TRUE(source_has("../src/themeSwitcher/themeSwitcher.c", "SDLKey key = swapab_key(event.key.keysym.sym);"));
+    ASSERT_TRUE(source_has("../src/installUI/installUI.c", "switch (swapab_key(event.key.keysym.sym)) {"));
+    ASSERT_TRUE(source_has("../src/progressUI/progressUI.c", "SDLKey key = swapab_key(event.key.keysym.sym);"));
+    ASSERT_TRUE(source_has("../src/progressUI/progressUI.c", "swapab_letter(SW_BTN_A), swapab_letter(SW_BTN_B));"));
+    ASSERT_TRUE(source_has("../src/audiotune/audiotune.c", "InputKey t=keys[KEY_A_ID]; keys[KEY_A_ID]=keys[KEY_B_ID]; keys[KEY_B_ID]=t;"));
+    ASSERT_TRUE(source_has("../src/audiotune/audiotune.c", "    swap_ab_keys();\n    input_fd=open("));
+    ASSERT_TRUE(source_has("../src/sdcarddoctor/sdcarddoctor.c", "Key t=keys[KEY_A_ID]; keys[KEY_A_ID]=keys[KEY_B_ID]; keys[KEY_B_ID]=t;"));
+    ASSERT_TRUE(source_has("../src/sdcarddoctor/sdcarddoctor.c", "    swap_ab_keys();\n    input_fd=open("));
+    ASSERT_TRUE(source_has("../src/sdcarddoctor/sdcarddoctor.c", "keys[KEY_START_ID].sdl=SDLK_RETURN;\n        swap_ab_keys();"));
+    ASSERT_TRUE(source_has("../src/sdcarddoctor/sdcarddoctor.c", "swapab_hint(\"A\"),a_word)"));
+    ASSERT_TRUE(source_has("../src/common/utils/swap_ab.h", "#define SWAPAB_FLAG_PATH \"" SWAPAB_DEVICE_PATH "\""));
+    ASSERT_TRUE(source_has("../src/displaycal/displaycal_gui.c", "xopen(\"" SWAPAB_DEVICE_PATH "\",0,0)"));
+    ASSERT_TRUE(source_has("../src/displaycal/displaycal_gui.c", "static int is_a(u16 c){return c==(swapab_on()?29:57);}"));
+    ASSERT_TRUE(source_has("../src/displaycal/displaycal_gui.c", "static int is_b(u16 c){return c==(swapab_on()?57:29) || c==1;}"));
+    ASSERT_TRUE(source_has("../src/displaycal/displaycal_gui.c", "footer_item(396,452,swapab_on()?\"A\":\"B\",\"CANCEL\");"));
+    ASSERT_TRUE(!source_has("../src/buttonlab/buttonlab.c", "swapab"));
+}
+
 int main(void)
 {
     printf("\n=== keystate.h Unit Tests ===\n\n");
+    swap(false); /* the tests before the swap ones: no flag */
 
     RUN_TEST(held_key_runs_the_action_once);
     RUN_TEST(each_new_press_runs_the_action);
@@ -231,6 +407,14 @@ int main(void)
     RUN_TEST(tap_during_a_wait_is_dropped);
     RUN_TEST(key_held_through_a_wait_is_pressed);
     RUN_TEST(resync_follows_sdl);
+    RUN_TEST(no_swap_a_is_a);
+    RUN_TEST(swap_exchanges_a_and_b_only);
+    RUN_TEST(swap_held_confirm_runs_the_action_once);
+    RUN_TEST(swap_resync_reads_the_physical_key);
+    RUN_TEST(swap_in_the_gameswitcher_direct_input);
+    RUN_TEST(swap_hints_show_the_button_to_press);
+    RUN_TEST(swap_hints_used_where_drawn);
+    RUN_TEST(swap_in_the_apps_own_input);
 
     TEST_REPORT();
     return test_failures;

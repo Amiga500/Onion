@@ -1,6 +1,6 @@
 # MiniCinema
 
-**Version: 1.2.11**
+**Version: 1.2.13**
 
 **Created by Rob and Veuks.**
 
@@ -73,6 +73,7 @@ for encoding settings and conversion guides.
 ### Controls and customization
 
 - Configurable playback shortcuts, including shoulder buttons and a customizable X button.
+- Full A/B swap using RedOnion's shared menu preference, with matching button hints.
 - Optional transparent PNG screen overlays and bezels.
 - Support for an in-app Controls Help image in both the browser and player.
 
@@ -128,6 +129,32 @@ for encoding settings and conversion guides.
 | Hold Y | Show battery level while held; release to hide immediately |
 | MENU or START+SELECT | Return to RedOnion MainUI |
 
+### Shared A/B preference
+
+MiniCinema follows RedOnion's shared menu setting at `/mnt/SDCARD/.tmp_update/config/.swapab`.
+If the flag can be opened for reading, B confirms and A goes back or cancels in the video browser,
+settings, folder picker, confirmation dialogs, player menus and continuation countdown.
+An empty flag is valid. Its contents are ignored, including a value of 0. Remove it to restore
+the normal mapping. The browser and player read the flag each time they start, including when
+returning from playback to the browser. No separate MiniCinema setting is needed.
+
+MiniCinema also swaps the two buttons throughout playback, including pause/resume, the progress
+display, the optional second-press exit and wake controls. Generated hints and Controls setting
+labels follow the flag.
+
+| Action | Normal | Swapped |
+| --- | --- | --- |
+| Open, select or confirm in menus | A | B |
+| Back or cancel in menus | B | A |
+| Resume, show progress or optional pause shortcut | A | B |
+| Pause or second-press exit (if enabled) | B | A |
+| Wake and resume from a dimmed or blanked screen | A | B |
+
+Throughout this README, A and B refer to the normal mapping. When swapping is enabled, exchange
+A and B in all control descriptions. The setting names
+`a_pause_shortcut` and `b_second_press_exit` are unchanged for compatibility. Their actions
+follow the swapped buttons. Other buttons are unchanged.
+
 ### Playback shortcuts and seeking
 
 MENU double-tap is recognized within 320 ms. Holding MENU does not exit. A single tap
@@ -180,15 +207,21 @@ subtitles or the held-Y battery indicator. X always opens Actions in the browser
 ### Controls Help
 
 Both the browser Settings root and the player Playback Options main menu have a **Controls help**
-entry. They display the same `App/MiniCinema/help/controls.png` image, an 8-bit, non-interlaced
-640x480 RGB/RGBA PNG up to 2 MB. B or SELECT closes help and returns to the previous menu; other
-buttons are ignored except POWER, which retains its normal sleep behavior. The player pauses
-while help is open and resumes only if the video was already playing. The image never appears
-in previews. A missing or unsupported image shows a help-unavailable message.
+entry. They automatically select the image matching the shared A/B preference.
 
-Supply your own `App/MiniCinema/help/controls.png` image. The source package intentionally does
-not include a default image or artwork export files. Use neutral descriptions for configurable
-shortcuts so the same picture remains accurate in both the browser and player.
+| A/B mapping | Image path |
+| --- | --- |
+| Normal | `App/MiniCinema/help/controls.png` |
+| Swapped | `App/MiniCinema/help/controls-swapped.png` |
+
+Both images must be 640x480, 8-bit, non-interlaced RGB/RGBA PNG files up to 2 MB. Supply your own
+artwork for each mapping. The source package does not include default images or artwork exports.
+If the selected image is missing or unsupported, MiniCinema displays an unavailable message
+rather than showing artwork for the wrong button mapping.
+
+B (A when swapped) or SELECT closes help and returns to the previous menu. Other buttons are
+ignored except POWER, which retains its normal sleep behavior. The player pauses while help is
+open and resumes only if the video was already playing. The image never appears in previews.
 
 ## Installation
 

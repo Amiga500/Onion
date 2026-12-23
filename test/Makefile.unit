@@ -36,7 +36,7 @@ endif
 COMMON_SRCS := ../src/common/utils/str.c ../src/common/utils/log.c ../src/common/utils/file.c
 
 # Test targets
-TESTS := test_str test_perf test_file test_images_browser test_hash test_json test_state test_history_recent test_neon test_playactivity test_clock test_msleep test_config test_log test_flags test_process test_timer test_apply_icons test_settings test_list test_color test_apps test_changes test_gs_history test_gs_popmenu test_gs_retroarch test_has_changed test_settings_reload test_settings_merge test_str_security test_file_security test_json_security test_game_entry test_state_security test_config_security test_volume test_display test_lang test_signal_handler test_battery test_battery_model test_playactivity_paths test_theme_config test_device_model test_theme_load test_theme_font test_console_keys test_manage_consoles test_cache_db test_legacy_db test_keymap test_resources_enum test_screenshot_path test_system_utils test_display_buffers test_rom_image_path test_savestate_path test_overlay_content test_romscreen_find test_neon_pixel test_formatters test_pacman_changes test_alpha_scale test_osd_constants test_osd_panel test_osd_panel_fb test_null_safety test_critical_fixes test_cjson_null_safety test_json_null_guards test_scripts test_romscreen_window test_theme_marker test_gs_longpress test_netinfo test_flip_suspend test_display_rotate test_gs_frame test_input_inject test_state_scan test_state_decide test_keystate test_warn_reload test_proc_exited test_warn_show test_theme_previews test_playactivity_close test_textbox_fit test_round_aa test_selection_fit test_search_accent test_accent_recolour test_charging_accent test_pm_accent test_accent_cache test_progress_log_tidy test_progress_end_keys test_progress_tally test_net_activity test_tweaks_game_lists test_theme_list_rescale test_udp_wait test_romscreen_cover test_low_battery test_suspend_timer test_konami test_button_x test_rec_hotkey test_kp_overlay test_activity_nav test_gs_menu_a test_osd_follow test_infopanel_dialog test_textbox_long test_battery_monitor_axp test_battery_log_busy test_batmon_adc
+TESTS := test_str test_perf test_file test_images_browser test_hash test_json test_state test_history_recent test_neon test_playactivity test_clock test_msleep test_config test_log test_flags test_process test_timer test_apply_icons test_settings test_list test_color test_apps test_changes test_gs_history test_gs_popmenu test_gs_retroarch test_has_changed test_settings_reload test_settings_merge test_str_security test_file_security test_json_security test_game_entry test_state_security test_config_security test_volume test_display test_lang test_signal_handler test_battery test_battery_model test_playactivity_paths test_theme_config test_device_model test_theme_load test_theme_font test_console_keys test_manage_consoles test_cache_db test_legacy_db test_keymap test_resources_enum test_screenshot_path test_system_utils test_display_buffers test_rom_image_path test_savestate_path test_overlay_content test_romscreen_find test_neon_pixel test_formatters test_pacman_changes test_alpha_scale test_osd_constants test_osd_panel test_osd_panel_fb test_null_safety test_critical_fixes test_cjson_null_safety test_json_null_guards test_scripts test_romscreen_window test_theme_marker test_gs_longpress test_netinfo test_flip_suspend test_display_rotate test_gs_frame test_input_inject test_state_scan test_wifi_menu_watch test_state_decide test_keystate test_warn_reload test_proc_exited test_warn_show test_theme_previews test_playactivity_close test_textbox_fit test_round_aa test_selection_fit test_search_accent test_accent_recolour test_charging_accent test_pm_accent test_pm_log test_accent_cache test_progress_log_tidy test_progress_end_keys test_progress_tally test_net_activity test_tweaks_game_lists test_theme_list_rescale test_udp_wait test_romscreen_cover test_low_battery test_suspend_timer test_konami test_button_x test_rec_hotkey test_kp_overlay test_activity_nav test_gs_menu_a test_osd_follow test_infopanel_dialog test_textbox_long test_battery_monitor_axp test_battery_log_busy test_batmon_adc test_batmon_single test_batmon_watch test_accent_shade test_easter_select_start
 
 # Build-only targets (compilation without running)
 # Suites for Tweaks > Appearance > Footer layout and the GameSwitcher bar
@@ -47,7 +47,15 @@ TESTS += test_tweaks_reset_keep
 TESTS += test_powersave_recover
 # Tweaks > Home screen: the last way back to Tweaks stays on
 TESTS += test_tweaks_lockout
+# Tweaks > Game lists > Previews > Cover look: preview.json
+TESTS += test_tweaks_preview_look
 TESTS += test_tweaks_settings_order
+# Tweaks: the simple page's tiles
+TESTS += test_tweaks_tiles
+# Tweaks: Search settings
+TESTS += test_tweaks_search
+# Tweaks: Look, the home screen in small
+TESTS += test_tweaks_home_preview
 # Tweaks > Manage consoles > Show all consoles: no crash after "Done"
 TESTS += test_mc_show_all
 # Tweaks > Look and feel > All games: on/off from its config.json, the message
@@ -73,6 +81,7 @@ TESTS += test_hash_equiv
 TESTS += test_osd_stop
 # Kids Mode: video duration probes, one at a time
 TESTS += test_kids_duration
+TESTS += test_dialog_width
 # Kids Mode: carousel pictures prepared while idle
 TESTS += test_kids_prefetch
 # Kids Mode: the parent menu's timer pill readable with any theme
@@ -740,9 +749,17 @@ test_tweaks_game_lists: $(BUILD_DIR)/test_tweaks_game_lists
 	@echo ""
 	@$(BUILD_DIR)/test_tweaks_game_lists
 
-$(BUILD_DIR)/test_tweaks_game_lists: test_tweaks_game_lists.c onion_test.h ../src/tweaks/game_lists_core.h ../src/tweaks/main_menu.h ../src/common/components/list.h stubs/SDL/SDL.h $(COMMON_SRCS)
+$(BUILD_DIR)/test_tweaks_game_lists: test_tweaks_game_lists.c onion_test.h ../src/tweaks/game_lists_core.h ../src/tweaks/preview_look.h ../src/tweaks/game_lists.h ../src/tweaks/main_menu.h ../src/common/components/list.h stubs/SDL/SDL.h $(COMMON_SRCS)
 	@mkdir -p $(BUILD_DIR)
 	$(CC) -Istubs $(CFLAGS) -o $@ test_tweaks_game_lists.c $(COMMON_SRCS) ../include/cjson/cJSON.c $(LDFLAGS) -lm
+
+test_tweaks_preview_look: $(BUILD_DIR)/test_tweaks_preview_look
+	@echo ""
+	@$(BUILD_DIR)/test_tweaks_preview_look
+
+$(BUILD_DIR)/test_tweaks_preview_look: test_tweaks_preview_look.c onion_test.h ../src/tweaks/preview_look.h ../src/tweaks/game_lists_core.h ../src/tweaks/game_lists.h
+	@mkdir -p $(BUILD_DIR)
+	$(CC) $(CFLAGS) -o $@ test_tweaks_preview_look.c ../include/cjson/cJSON.c $(LDFLAGS) -lm
 
 test_formatters: $(BUILD_DIR)/test_formatters
 	@echo ""
@@ -815,6 +832,14 @@ test_pm_accent: $(BUILD_DIR)/test_pm_accent
 $(BUILD_DIR)/test_pm_accent: test_pm_accent.c onion_test.h ../src/packageManager/pm_accent.h ../src/packageManager/apply.h
 	@mkdir -p $(BUILD_DIR)
 	$(CC) $(CFLAGS) -o $@ test_pm_accent.c $(LDFLAGS)
+
+test_pm_log: $(BUILD_DIR)/test_pm_log
+	@echo ""
+	@$(BUILD_DIR)/test_pm_log
+
+$(BUILD_DIR)/test_pm_log: test_pm_log.c onion_test.h ../src/packageManager/pm_log.h ../src/packageManager/apply.h ../src/packageManager/packageManager.c
+	@mkdir -p $(BUILD_DIR)
+	$(CC) $(CFLAGS) -o $@ test_pm_log.c $(LDFLAGS)
 
 test_charging_accent: $(BUILD_DIR)/test_charging_accent
 	@echo ""
@@ -1033,6 +1058,14 @@ $(BUILD_DIR)/test_konami: test_konami.c onion_test.h ../src/keymon/konami.h
 	@mkdir -p $(BUILD_DIR)
 	$(CC) $(CFLAGS) -o $@ test_konami.c $(LDFLAGS)
 
+test_easter_select_start: $(BUILD_DIR)/test_easter_select_start
+	@echo ""
+	@$(BUILD_DIR)/test_easter_select_start
+
+$(BUILD_DIR)/test_easter_select_start: test_easter_select_start.c onion_test.h ../src/easter/select_start.h ../src/easter/easter.c
+	@mkdir -p $(BUILD_DIR)
+	$(CC) $(CFLAGS) -o $@ test_easter_select_start.c $(LDFLAGS)
+
 test_textbox_long: $(BUILD_DIR)/test_textbox_long
 	@echo ""
 	@$(BUILD_DIR)/test_textbox_long
@@ -1088,6 +1121,14 @@ test_kids_duration: $(BUILD_DIR)/test_kids_duration
 $(BUILD_DIR)/test_kids_duration: test_kids_duration.c onion_test.h ../src/kidsMode/duration_probe.h
 	@mkdir -p $(BUILD_DIR)
 	$(CC) $(CFLAGS) -o $@ test_kids_duration.c $(LDFLAGS)
+
+test_dialog_width: $(BUILD_DIR)/test_dialog_width
+	@echo ""
+	@$(BUILD_DIR)/test_dialog_width
+
+$(BUILD_DIR)/test_dialog_width: test_dialog_width.c onion_test.h ../src/common/theme/render/dialog_width.h
+	@mkdir -p $(BUILD_DIR)
+	$(CC) $(CFLAGS) -o $@ test_dialog_width.c $(LDFLAGS)
 
 test_kp_overlay: $(BUILD_DIR)/test_kp_overlay
 	@echo ""
@@ -1153,6 +1194,14 @@ $(BUILD_DIR)/test_rec_hotkey: test_rec_hotkey.c onion_test.h ../src/keymon/rec_h
 	@mkdir -p $(BUILD_DIR)
 	$(CC) $(CFLAGS) -o $@ test_rec_hotkey.c $(LDFLAGS)
 
+test_wifi_menu_watch: $(BUILD_DIR)/test_wifi_menu_watch
+	@echo ""
+	@$(BUILD_DIR)/test_wifi_menu_watch
+
+$(BUILD_DIR)/test_wifi_menu_watch: test_wifi_menu_watch.c onion_test.h ../src/keymon/wifi_menu_watch.h
+	@mkdir -p $(BUILD_DIR)
+	$(CC) $(CFLAGS) -o $@ test_wifi_menu_watch.c $(LDFLAGS)
+
 test_state_scan: $(BUILD_DIR)/test_state_scan
 	@echo ""
 	@$(BUILD_DIR)/test_state_scan
@@ -1173,7 +1222,7 @@ test_keystate: $(BUILD_DIR)/test_keystate
 	@echo ""
 	@$(BUILD_DIR)/test_keystate
 
-$(BUILD_DIR)/test_keystate: test_keystate.c onion_test.h ../src/common/utils/keystate.h stubs/SDL/SDL.h
+$(BUILD_DIR)/test_keystate: test_keystate.c onion_test.h ../src/common/utils/keystate.h ../src/common/utils/swap_ab.h ../src/common/utils/sdl_direct_fb.h stubs/SDL/SDL.h
 	@mkdir -p $(BUILD_DIR)
 	$(CC) -Istubs $(CFLAGS) -o $@ test_keystate.c $(LDFLAGS)
 
@@ -1293,6 +1342,22 @@ $(BUILD_DIR)/test_osd_follow: test_osd_follow.c onion_test.h ../src/tweaks/osd_f
 	@mkdir -p $(BUILD_DIR)
 	$(CC) $(CFLAGS) -o $@ test_osd_follow.c $(LDFLAGS)
 
+test_tweaks_tiles: $(BUILD_DIR)/test_tweaks_tiles
+	@echo ""
+	@$(BUILD_DIR)/test_tweaks_tiles
+
+$(BUILD_DIR)/test_tweaks_tiles: test_tweaks_tiles.c onion_test.h ../src/tweaks/simple_mode.h
+	@mkdir -p $(BUILD_DIR)
+	$(CC) $(CFLAGS) -o $@ test_tweaks_tiles.c $(LDFLAGS)
+
+test_tweaks_search: $(BUILD_DIR)/test_tweaks_search
+	@echo ""
+	@$(BUILD_DIR)/test_tweaks_search
+
+$(BUILD_DIR)/test_tweaks_search: test_tweaks_search.c onion_test.h ../src/tweaks/settings_search.h ../src/tweaks/menus.h ../src/tweaks/main_menu.h ../src/tweaks/game_lists.h ../src/tweaks/network.h
+	@mkdir -p $(BUILD_DIR)
+	$(CC) $(CFLAGS) -o $@ test_tweaks_search.c $(LDFLAGS)
+
 test_all_games: $(BUILD_DIR)/test_all_games
 	@echo ""
 	@$(BUILD_DIR)/test_all_games
@@ -1323,7 +1388,7 @@ $(BUILD_DIR)/keymon_actions_fns.c: ../src/keymon/menuButtonAction.h ../src/keymo
 	sed -n '/^int suspend(/,/^}/p' ../src/keymon/keymon.c >> $@
 	sed -n '/^static bool open_mainui_active(/,/^}/p' ../src/keymon/keymon.c >> $@
 
-$(BUILD_DIR)/test_keymon_actions: test_keymon_actions.c onion_test.h $(BUILD_DIR)/keymon_actions_fns.c
+$(BUILD_DIR)/test_keymon_actions: test_keymon_actions.c onion_test.h $(BUILD_DIR)/keymon_actions_fns.c ../src/keymon/batmon_watch.h
 	@mkdir -p $(BUILD_DIR)
 	$(CC) $(CFLAGS) -DKEYMON_FNS='"$(abspath $(BUILD_DIR))/keymon_actions_fns.c"' -o $@ test_keymon_actions.c $(LDFLAGS)
 
@@ -1426,3 +1491,35 @@ test_batmon_adc: $(BUILD_DIR)/test_batmon_adc
 $(BUILD_DIR)/test_batmon_adc: test_batmon_adc.c onion_test.h ../src/batmon/adc_filter.h
 	@mkdir -p $(BUILD_DIR)
 	$(CC) $(CFLAGS) -fsanitize=address,undefined -fno-sanitize-recover=all -o $@ test_batmon_adc.c $(LDFLAGS)
+
+test_batmon_single: $(BUILD_DIR)/test_batmon_single
+	@echo ""
+	@$(BUILD_DIR)/test_batmon_single
+
+$(BUILD_DIR)/test_batmon_single: test_batmon_single.c onion_test.h ../src/batmon/single.h ../src/batmon/batmon.c $(COMMON_SRCS)
+	@mkdir -p $(BUILD_DIR)
+	$(CC) $(CFLAGS) -o $@ test_batmon_single.c $(COMMON_SRCS) $(LDFLAGS)
+
+test_batmon_watch: $(BUILD_DIR)/test_batmon_watch
+	@echo ""
+	@$(BUILD_DIR)/test_batmon_watch
+
+$(BUILD_DIR)/test_batmon_watch: test_batmon_watch.c onion_test.h ../src/keymon/batmon_watch.h ../src/keymon/keymon.c
+	@mkdir -p $(BUILD_DIR)
+	$(CC) $(CFLAGS) -o $@ test_batmon_watch.c $(LDFLAGS)
+
+test_tweaks_home_preview: $(BUILD_DIR)/test_tweaks_home_preview
+	@echo ""
+	@$(BUILD_DIR)/test_tweaks_home_preview
+
+$(BUILD_DIR)/test_tweaks_home_preview: test_tweaks_home_preview.c onion_test.h ../src/tweaks/look_preview.h
+	@mkdir -p $(BUILD_DIR)
+	$(CC) $(CFLAGS) -o $@ test_tweaks_home_preview.c $(LDFLAGS)
+
+test_accent_shade: $(BUILD_DIR)/test_accent_shade
+	@echo ""
+	@$(BUILD_DIR)/test_accent_shade
+
+$(BUILD_DIR)/test_accent_shade: test_accent_shade.c onion_test.h stubs/SDL/SDL.h ../src/tweaks/accent_shade.h ../src/tweaks/actions.h ../src/tweaks/menus.h ../src/common/theme/render/list.h
+	@mkdir -p $(BUILD_DIR)
+	$(CC) -Istubs $(CFLAGS) -o $@ test_accent_shade.c $(LDFLAGS)

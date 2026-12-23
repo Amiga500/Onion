@@ -22,6 +22,7 @@ typedef unsigned long usize;
 #include "minicinema_png.h"
 #define SD_ROOT "/mnt/SDCARD"
 #define DEFAULT_ROOT SD_ROOT "/Media/Videos"
+#define MENU_SWAP_FLAG SD_ROOT "/.tmp_update/config/.swapab"
 #define SELECT_FILE "/tmp/minicinema_selected"
 #define FOLDER_FILE "/mnt/SDCARD/App/MiniCinema/data/.last-folder.txt"
 #define BROWSER_SELECTION_FILE "/mnt/SDCARD/App/MiniCinema/data/.browser-selection.txt"
@@ -35,6 +36,7 @@ typedef unsigned long usize;
 #define PLAYLIST_TEMP PLAYLIST_FILE ".tmp"
 #define SETTINGS_FILE "/mnt/SDCARD/App/MiniCinema/data/player-settings.conf"
 #define HELP_PNG "/mnt/SDCARD/App/MiniCinema/help/controls.png"
+#define HELP_SWAPPED_PNG "/mnt/SDCARD/App/MiniCinema/help/controls-swapped.png"
 #define OVERLAY_DIR "/mnt/SDCARD/App/MiniCinema/overlays"
 #define MAX_OVERLAYS 32
 #define SETTINGS_TEMP "/mnt/SDCARD/App/MiniCinema/data/.player-settings.browser.tmp"
@@ -103,6 +105,13 @@ static inline long call6(long n, long a, long b, long c,
 }
 static int open_ro(const char *path) {
     return (int)call4(SYS_openat, AT_FDCWD, (long)path, O_RDONLY|O_CLOEXEC, 0);
+}
+/* Shared RedOnion menu preference: successful open, even for an empty flag. */
+static int menu_ab_swapped;
+static void load_menu_ab_swap(void){
+    int fd=open_ro(MENU_SWAP_FLAG);
+    menu_ab_swapped=fd>=0;
+    if(fd>=0)call1(SYS_close,fd);
 }
 static int open_dir(const char *path) {
     return (int)call4(SYS_openat, AT_FDCWD, (long)path, O_RDONLY|O_DIRECTORY|O_CLOEXEC, 0);
@@ -958,7 +967,7 @@ static int help_row(void *ctx,unsigned y,const u8 *row){
     return 0;
 }
 static void load_controls_help(void){
-    unsigned got=read_png_file(HELP_PNG,HELP_PNG_MAX_FILE);
+    unsigned got=read_png_file(menu_ab_swapped?HELP_SWAPPED_PNG:HELP_PNG,HELP_PNG_MAX_FILE);
     help_ready=got && mc_png_decode(mc_png_file,got,640,480,help_row,0)==0;
 }
 static struct fb_var_screeninfo vinfo;
@@ -1090,7 +1099,7 @@ static int small_text_width(const char *s){
     return width;
 }
 static void draw_footer_hints(u32 keycolor,u32 textcolor){
-    const char *keys[]={"A","B","X","SELECT","MENU"};
+    const char *keys[]={menu_ab_swapped?"B":"A",menu_ab_swapped?"A":"B","X","SELECT","MENU"};
     const char *actions[]={"OPEN","BACK","ACTIONS","OPTIONS","EXIT"};
     int widths[5],total=0;
     int x=12;
@@ -1313,7 +1322,11 @@ static const char *menu_row_name(int page,int row){
     static const char *power[]={"Pause auto dim","Low battery notice","Sleep timer"};
     if(page<0)return sections[row];
     if(page==0)return play[row];
-    if(page==1)return controls[row];
+    if(page==1){
+        if(menu_ab_swapped && row==3)return "B pause/resume shortcut";
+        if(menu_ab_swapped && row==4)return "A twice exits video";
+        return controls[row];
+    }
     if(page==2)return audio[row];
     if(page==3)return subs[row];
     if(page==4)return browse[row];
@@ -1497,9 +1510,12 @@ static void draw_settings_menu(void){
         small(left+29,top+205,*path?path:"/ (SD card)",width-58,muted);
     }
     rect(left+23,top+389,width-46,1,color(58,72,92));
-    const char *hint=settings_page<0?"A OPEN   RIGHT OPEN   B CLOSE":
-        settings_page==4 && settings_selection==2?"A OPEN   RIGHT OPEN   B BACK":
-        "UP/DOWN MOVE   LEFT/RIGHT CHANGE   B BACK";
+    const char *hint=settings_page<0?
+        (menu_ab_swapped?"B OPEN   RIGHT OPEN   A CLOSE":"A OPEN   RIGHT OPEN   B CLOSE"):
+        settings_page==4 && settings_selection==2?
+        (menu_ab_swapped?"B OPEN   RIGHT OPEN   A BACK":"A OPEN   RIGHT OPEN   B BACK"):
+        (menu_ab_swapped?"UP/DOWN MOVE   LEFT/RIGHT CHANGE   A BACK":
+                         "UP/DOWN MOVE   LEFT/RIGHT CHANGE   B BACK");
     draw_popup_hints(hint,left,width,top+397);
 }
 /* Keep the saved and displayed setting unchanged until a warning is accepted.
@@ -1657,7 +1673,7 @@ static void draw_cpu_boost_warning(void){
     popup_center("Do not use 1800 MHz on other models.",top+154,available,soft);
     popup_center("Start at 1400 MHz. Use at your own risk.",top+191,available,white);
     rect(left+23,top+245,width-46,1,color(58,72,92));
-    draw_popup_hints("A CONFIRM    B CANCEL",left,width,top+260);
+    draw_popup_hints(menu_ab_swapped?"B CONFIRM    A CANCEL":"A CONFIRM    B CANCEL",left,width,top+260);
 }
 /* Return the end of one filename line without splitting UTF-8 characters. */
 static const char *filename_line_end(const char *start,int width){
@@ -1693,7 +1709,7 @@ static void draw_delete_confirm(void){
     }
     popup_center(selected_video()?"This will permanently delete the video.":
                  "Only empty folders can be deleted.",top+65+lines*step,available,soft);
-    draw_popup_hints("A DELETE    B CANCEL",left,width,top+height-42);
+    draw_popup_hints(menu_ab_swapped?"B DELETE    A CANCEL":"A DELETE    B CANCEL",left,width,top+height-42);
 }
 static void draw_actions_menu(void){
     const int left=95,width=450,top=sort_open?104:110;
@@ -1723,7 +1739,7 @@ static void draw_actions_menu(void){
         }
     }
     rect(left+23,top+height-35,width-46,1,color(58,72,92));
-    draw_popup_hints("A SELECT   B BACK",left,width,top+height-27);
+    draw_popup_hints(menu_ab_swapped?"B SELECT   A BACK":"A SELECT   B BACK",left,width,top+height-27);
 }
 static void draw_root_picker(void){
     u32 white=color(244,246,250),muted=color(174,190,211),red=color(251,86,89);
@@ -1750,7 +1766,7 @@ static void draw_root_picker(void){
     if(picker_error)small(38,385,picker_error,560,red);
     else small(38,385,"X selects the folder shown above",560,muted);
     rect(38,412,564,1,color(58,72,92));
-    draw_popup_hints("A OPEN    X USE CURRENT FOLDER    B BACK",22,596,419);
+    draw_popup_hints(menu_ab_swapped?"B OPEN    X USE CURRENT FOLDER    A BACK":"A OPEN    X USE CURRENT FOLDER    B BACK",22,596,419);
     draw_popup_hints("Y RESTORE DEFAULT    SELECT CANCEL",22,596,442);
 }
 static void display(void){
@@ -1768,7 +1784,8 @@ static void display(void){
             }
         }else{
             label(72,205,"Help image not found",500,color(244,246,250));
-            small(75,238,"help/controls.png",480,color(172,186,207));
+            small(75,238,menu_ab_swapped?"help/controls-swapped.png":"help/controls.png",
+                  480,color(172,186,207));
         }
         return;
     }
@@ -1785,7 +1802,7 @@ static void display(void){
         for (const char *ch = title; *ch; ++ch)
             advance += ui_title_advance[(unsigned char)*ch - 32];
         rect(88, 62, advance, 2, red);
-        small(87+advance+15,35,"v1.2.11",95,muted);
+        small(87+advance+15,35,"v1.2.13",95,muted);
     }
     rect(22,78,596,1,color(53,62,75));
     const char *folder=cwd;
@@ -1898,7 +1915,7 @@ static void display(void){
         rect(59,174,522,132,color(24,33,46));
         rect(59,174,522,3,red);
         popup_center(browser_error,200,490,white);
-        draw_popup_hints("A OK    B CLOSE",59,522,265);
+        draw_popup_hints(menu_ab_swapped?"B OK    A CLOSE":"A OK    B CLOSE",59,522,265);
     }
     if(restart_confirm){
         u32 back=color(24,33,46),white2=color(244,246,250),muted2=color(174,190,211);
@@ -1909,7 +1926,7 @@ static void display(void){
         const char *message="Play this video from the beginning?";
         small(320-small_text_width(title)/2,192,title,450,white2);
         small(320-small_text_width(message)/2,224,message,450,muted2);
-        draw_popup_hints("A RESTART    B CANCEL",95,450,266);
+        draw_popup_hints(menu_ab_swapped?"B RESTART    A CANCEL":"A RESTART    B CANCEL",95,450,266);
     }
     draw_battery();
 }
@@ -1955,10 +1972,10 @@ static int decode_button(unsigned code){
     case 105: case 546: return 17;
     case 106: case 547: return 18;
     case 108: case 545: return 2;
-    case 57: case 304: return 3;
+    case 57: case 304: return menu_ab_swapped?4:3;
     case 56: case 308: return 13; /* Y: battery OSD */
     case 42: case 307: return 14; /* X: browser actions */
-    case 29: case 305: return 4;
+    case 29: case 305: return menu_ab_swapped?3:4;
     case 1: case 139: case 316: return 5;
     /* These always navigate in the browser; the Settings toggles apply only
      * to player chapter/video skips, not browser sort groups or pages. */
@@ -2141,6 +2158,7 @@ static int restore_browser_position(void){
     return 0;
 }
 static int run(void){
+    load_menu_ab_swap();
     int restored=restore_browser_position();
     if(restored)return restored;
     load_resume_marks();

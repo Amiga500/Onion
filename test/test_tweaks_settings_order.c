@@ -42,6 +42,7 @@ static bool test_glo_network = true;
 #include "../src/tweaks/main_menu.h"
 /* Home screen > Manage consoles: its page is manage_consoles_menu.h (SDL) */
 void menu_manageConsoles(void *_) { (void)_; }
+void menu_manageApps(void *_) { (void)_; }
 /* Default order's question and "Done" (reset.h, SDL): the answer set here */
 static bool confirm_answer = true;
 static int confirm_asked = 0, reset_notified = 0;

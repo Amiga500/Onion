@@ -1748,22 +1748,6 @@ static void drawRectFill(int x, int y, int w, int h, Uint32 color)
     SDL_FillRect(screen, &r, color);
 }
 
-static void drawFrame1px(int x, int y, int w, int h, Uint32 color)
-{
-    drawRectFill(x, y, w, 1, color);
-    drawRectFill(x, y + h - 1, w, 1, color);
-    drawRectFill(x, y, 1, h, color);
-    drawRectFill(x + w - 1, y, 1, h, color);
-}
-
-static void drawFrame2px(int x, int y, int w, int h, Uint32 color)
-{
-    drawRectFill(x, y, w, 2, color);
-    drawRectFill(x, y + h - 2, w, 2, color);
-    drawRectFill(x, y, 2, h, color);
-    drawRectFill(x + w - 2, y, 2, h, color);
-}
-
 static void dimScreen(Uint8 alpha)
 {
     SDL_Surface *dim = SDL_CreateRGBSurface(SDL_SWSURFACE, 640, 480, 32, 0, 0, 0, 0);
@@ -1787,10 +1771,11 @@ static void drawCenteredText(const char *text, TTF_Font *font, SDL_Color color, 
     renderText(text, font, color, &(SDL_Rect){tx, y, tw, th});
 }
 
+static void drawRoundBox(int x, int y, int w, int h, int radius, Uint32 bg, Uint32 border, int bw);
+
 static void drawBadgePill(const char *text, TTF_Font *font, SDL_Color txt_col, Uint32 bg_col, Uint32 border_col, int x, int y, int w, int h)
 {
-    drawRectFill(x, y, w, h, bg_col);
-    drawFrame1px(x, y, w, h, border_col);
+    drawRoundBox(x, y, w, h, h / 2, bg_col, border_col, 1); // a pill
     int tw = 0, th = 0;
     TTF_SizeUTF8(font, text, &tw, &th);
     renderText(text, font, txt_col, &(SDL_Rect){x + (w - tw) / 2, y + (h - th) / 2, tw, th});
@@ -1870,6 +1855,14 @@ static void fillRoundRect(SDL_Rect r, int radius, Uint32 color)
         }
     if (SDL_MUSTLOCK(screen))
         SDL_UnlockSurface(screen);
+}
+
+// A box of the new look: rounded, its border bw pixels wide (the border's
+// colour under it, the box's inside over it)
+static void drawRoundBox(int x, int y, int w, int h, int radius, Uint32 bg, Uint32 border, int bw)
+{
+    fillRoundRect((SDL_Rect){x, y, w, h}, radius, border);
+    fillRoundRect((SDL_Rect){x + bw, y + bw, w - 2 * bw, h - 2 * bw}, radius - bw, bg);
 }
 
 static void upperCopy(char *dst, size_t len, const char *src)
@@ -2057,8 +2050,7 @@ static void renderAxpMenu(void)
         int mw = 520, mh = 240, mx = 60, my = 120;
         Uint32 err_bg = SDL_MapRGB(screen->format, 58, 58, 61);
         Uint32 err_border = SDL_MapRGB(screen->format, 224, 108, 117);
-        drawRectFill(mx, my, mw, mh, err_bg);
-        drawFrame2px(mx, my, mw, mh, err_border);
+        drawRoundBox(mx, my, mw, mh, 14, err_bg, err_border, 2);
 
         drawCenteredText("HARDWARE FUEL GAUGE NOT AVAILABLE", font_title ? font_title : font_Arkhip, (SDL_Color){224, 108, 117}, mx, my + 22, mw);
         drawCenteredText("Capacity Learning requires an AXP PMIC chip,", font_small ? font_small : font_Arkhip, col_val, mx, my + 62, mw);
@@ -2081,12 +2073,10 @@ static void renderAxpMenu(void)
     int lx = 25;
     int rx = 325;
 
-    drawRectFill(lx, card_y, card_w, card_h, col_card_bg);
-    drawFrame1px(lx, card_y, card_w, card_h, col_card_border);
+    drawRoundBox(lx, card_y, card_w, card_h, 12, col_card_bg, col_card_border, 1);
 
     // Right Card: Fuel Gauge Readings (enlarged table)
-    drawRectFill(rx, card_y, card_w, card_h, col_card_bg);
-    drawFrame1px(rx, card_y, card_w, card_h, col_card_border);
+    drawRoundBox(rx, card_y, card_w, card_h, 12, col_card_bg, col_card_border, 1);
 
     // Subtle horizontal divider lines between table rows
     for (int i = 1; i < 5; i++) {
@@ -2162,13 +2152,12 @@ static void renderAxpMenu(void)
     for (int i = 0; i < AXP_MENU_COUNT; i++) {
         int y = row_y0 + i * row_pitch;
         bool sel = (axp_menu_selected == i);
-        drawRectFill(25, y, 590, row_h, sel ? col_sel_bg : col_card_bg);
         if (sel) {
-            drawFrame2px(25, y, 590, row_h, col_sel_border);
+            drawRoundBox(25, y, 590, row_h, 8, col_sel_bg, col_sel_border, 2);
             renderText(">", font_Arkhip, col_val, &(SDL_Rect){35, y + txt_dy, 15, 20});
         }
         else
-            drawFrame1px(25, y, 590, row_h, col_card_border);
+            drawRoundBox(25, y, 590, row_h, 8, col_card_bg, col_card_border, 1);
     }
 #define ROW_TY(i) (row_y0 + (i) * row_pitch + txt_dy)
 
@@ -2249,8 +2238,7 @@ static void renderAxpMenu(void)
         Uint32 t_bg = SDL_MapRGB(screen->format, 20, 50, 30);
         Uint32 t_border = SDL_MapRGB(screen->format, 60, 180, 90);
         // 26 px tall, the text 2 px higher: at 16 px its descenders met the frame
-        drawRectFill(bx, 44, tw + 30, 26, t_bg);
-        drawFrame1px(bx, 44, tw + 30, 26, t_border);
+        drawRoundBox(bx, 44, tw + 30, 26, 13, t_bg, t_border, 1);
         drawCenteredText(axp_feedback_msg, font_small ? font_small : font_Arkhip, col_green, bx, 46, tw + 30);
     }
 
@@ -2357,8 +2345,7 @@ static void renderAxpMenu(void)
         dimScreen(190);
         int mw = 540, mh = 330, mx = 50, my = 75;
         Uint32 m_border = bt.state == BT_ABORTED ? SDL_MapRGB(screen->format, 224, 108, 117) : SDL_MapRGB(screen->format, 220, 140, 50);
-        drawRectFill(mx, my, mw, mh, SDL_MapRGB(screen->format, 39, 39, 39));
-        drawFrame2px(mx, my, mw, mh, m_border);
+        drawRoundBox(mx, my, mw, mh, 14, SDL_MapRGB(screen->format, 39, 39, 39), m_border, 2);
         drawCenteredText("BATTERY HEALTH TEST", font_title ? font_title : font_Arkhip, col_val, mx, my + 14, mw);
 
         static const char *stage_names[BT_STAGES_MAX] = {"Idle baseline", "Load 2 cores @ 1200 MHz", "Load 2 cores @ 1600 MHz",
@@ -2376,8 +2363,9 @@ static void renderAxpMenu(void)
             int pb_x = mx + 30, pb_y = my + 66, pb_w = mw - 60, pb_h = 12;
             long total = (long)bt.stages * BT_STAGE_MS;
             long done = (long)bt.stage * BT_STAGE_MS + el;
-            drawRectFill(pb_x, pb_y, pb_w, pb_h, SDL_MapRGB(screen->format, 30, 40, 58));
-            drawRectFill(pb_x, pb_y, (int)(pb_w * done / total), pb_h, SDL_MapRGB(screen->format, 100, 215, 255));
+            fillRoundRect((SDL_Rect){pb_x, pb_y, pb_w, pb_h}, pb_h / 2, SDL_MapRGB(screen->format, 30, 40, 58));
+            fillRoundRect((SDL_Rect){pb_x, pb_y, (int)(pb_w * done / total), pb_h}, pb_h / 2,
+                          SDL_MapRGB(screen->format, 100, 215, 255));
 
             if (bt.stage > 0)
                 snprintf(line, sizeof(line), "Live: %.3f V   %d mA  [2x CPU 100%%  BL 100%%]", bt.live_v / 1000.0, bt.live_i);
@@ -2404,8 +2392,8 @@ static void renderAxpMenu(void)
         // per-stage table: 4 rows closer together, to keep clear of the button
         int tx = mx + 30, ty = my + 116, tw = mw - 60;
         int row_h = bt.stages > 3 ? 24 : 30, th = bt.stages > 3 ? 136 : 128;
-        drawRectFill(tx, ty, tw, th, SDL_MapRGB(screen->format, 46, 46, 49));
-        drawFrame1px(tx, ty, tw, th, SDL_MapRGB(screen->format, 58, 58, 61));
+        drawRoundBox(tx, ty, tw, th, 10, SDL_MapRGB(screen->format, 46, 46, 49),
+                     SDL_MapRGB(screen->format, 58, 58, 61), 1);
         renderText("Stage", fs, col_lbl, &(SDL_Rect){tx + 12, ty + 8, 200, 18});
         renderTextAlignRight("Voltage", fs, col_lbl, &(SDL_Rect){tx + 300, ty + 8, 80, 18});
         renderTextAlignRight("Current", fs, col_lbl, &(SDL_Rect){tx + 390, ty + 8, 80, 18});

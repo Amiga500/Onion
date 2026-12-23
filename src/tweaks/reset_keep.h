@@ -32,19 +32,22 @@ static const char *const reset_config_keep[] = {
     ".systemSkin",
     "system_cores",  // cores chosen per console in the game list menu
     "audiotune.ini", // AudioTune's settings (its own app, not Tweaks)
+    "easterLevel",   // the easter egg's level reached: progress, not a setting
+    "easterMusicOff", // and its music turned off with SELECT, its own choice
+    "easterLook",     // and the look picked in its START menu
     NULL};
 
 // Migrations that write RedOnion's defaults into .tmp_update/config: a new
 // install gets them from there, not from the pak. Each only writes a file
 // that is missing, and the reset removed it.
 static const char *const reset_default_migrations[] = {
-    "00021_sort_apps_by_name.sh",
     "00026_console_pictures_default.sh",
     "00028_saved_games_overwrite_default.sh",
     "00029_game_info_auto_scroll_default.sh",
     "00032_note_box_off_default.sh",
     "00033_edge_bar_default.sh",
     "00036_row_icons_console_default.sh",
+    "00044_apps_grid_default.sh",
     NULL};
 
 static bool reset_keepsConfigEntry(const char *name)

@@ -1,5 +1,6 @@
 #include "./playActivityUI.h"
 #include "./activity_nav.h"
+#include "theme/render/round_aa.h"
 
 static bool quit = false;
 
@@ -216,7 +217,18 @@ static void renderScreen(int current_page, int num_pages, const char *total_str)
         SDL_Surface *romImage = rom_image_cache[row];
         if (romImage != NULL) {
             SDL_Rect r = {76 + (72 - romImage->w) / 2, (Sint16)(top + 4 + (72 - romImage->h) / 2)};
+            // rounded corners, as the new look's pictures (round_aa.h)
+            enum { THUMB_RADIUS = 8 };
+            uint32_t corners[4 * THUMB_RADIUS * THUMB_RADIUS];
+            bool round = romImage->w >= 2 * THUMB_RADIUS && romImage->h >= 2 * THUMB_RADIUS &&
+                         r.x >= 0 && r.y >= 0 && r.x + romImage->w <= screen->w &&
+                         r.y + romImage->h <= screen->h;
+            uint32_t *at = c.px + r.y * c.pitch + r.x;
+            if (round)
+                roundAA_saveCorners(at, c.pitch, romImage->w, romImage->h, THUMB_RADIUS, corners);
             SDL_BlitSurface(romImage, NULL, screen, &r);
+            if (round)
+                roundAA_putCornersBack(at, c.pitch, romImage->w, romImage->h, THUMB_RADIUS, corners);
         }
 
         char rom_name[STR_MAX];

@@ -59,13 +59,18 @@ static bool test_glo_network = true;
 #include "../src/tweaks/main_menu.h"
 /* Home screen > Manage consoles: its page is manage_consoles_menu.h (SDL) */
 void menu_manageConsoles(void *_) { (void)_; }
+void menu_manageApps(void *_) { (void)_; }
 /* Settings order's Default order asks with reset.h's dialogs (SDL) */
 bool _confirmReset(const char *t, const char *m) { (void)t; (void)m; return true; }
 void _notifyResetDone(const char *t) { (void)t; }
+/* Cover look's errors: info_dialog.h (SDL) */
+static int test_error_shown = 0;
+void __showInfoDialogButton(const char *t, const char *m) { (void)t; (void)m; test_error_shown++; }
 
 /* game_lists.h: its menus, with appstate.h's lists declared here. */
 #define TWEAKS_APPSTATE_H__
-static List _menu_game_lists_layout, _menu_game_lists_scrolling, _menu_game_lists_previews;
+static List _menu_game_lists_layout, _menu_game_lists_scrolling, _menu_game_lists_previews, _menu_cover_look,
+    _menu_game_info_text;
 #include "../src/tweaks/game_lists.h"
 
 void SDL_FreeSurface(SDL_Surface *surface) { (void)surface; }
@@ -418,6 +423,46 @@ TEST(rows_and_font_menu_values)
     gamelists_write_int(GAMELISTS_FONT_PATH, 24);
     gamelists_label_font(gamelists_value_font(), label, sizeof(label));
     ASSERT_STREQ(label, "24 px");
+}
+
+/* Game Info's text size (Open MainUI 1.2.1, Rob's plan): Default without
+ * the file, 15..36 written as a plain number, Default removes it, a size
+ * out of the range shows as Default (MainUI ignores it too). */
+TEST(game_info_font_size)
+{
+    char label[64];
+    remove(GAMELISTS_INFO_FONT_PATH);
+    ASSERT_EQ(gamelists_value_info_font(), 0);
+    gamelists_label_info_font(0, label, sizeof(label));
+    ASSERT_STREQ(label, "Default");
+
+    ListItem item = {.value = 25 - GAMELISTS_INFO_FONT_MIN + 1};
+    gamelists_action_info_font(&item);
+    char text[32] = "";
+    read_file(GAMELISTS_INFO_FONT_PATH, text, sizeof(text));
+    ASSERT_EQ(atoi(text), 25);
+    ASSERT_EQ(gamelists_value_info_font(), item.value);
+    gamelists_label_info_font(gamelists_value_info_font(), label, sizeof(label));
+    ASSERT_STREQ(label, "25 px");
+
+    item.value = GAMELISTS_INFO_FONT_MAX - GAMELISTS_INFO_FONT_MIN + 1;
+    gamelists_action_info_font(&item);
+    gamelists_label_info_font(gamelists_value_info_font(), label, sizeof(label));
+    ASSERT_STREQ(label, "36 px");
+
+    gamelists_write_int(GAMELISTS_INFO_FONT_PATH, 40);
+    ASSERT_EQ(gamelists_value_info_font(), 0);
+
+    item.value = 0;
+    gamelists_action_info_font(&item);
+    ASSERT_EQ(access(GAMELISTS_INFO_FONT_PATH, F_OK), -1);
+
+    /* the game list's size is a file of its own, left as it was */
+    gamelists_write_int(GAMELISTS_FONT_PATH, 30);
+    item.value = 20 - GAMELISTS_INFO_FONT_MIN + 1;
+    gamelists_action_info_font(&item);
+    read_file(GAMELISTS_FONT_PATH, text, sizeof(text));
+    ASSERT_EQ(atoi(text), 30);
 }
 
 /* A new row count drops the saved list positions: the device's file and
@@ -1112,6 +1157,76 @@ TEST(console_view_option_views)
     }
 }
 
+/* Apps view (Open MainUI 1.2.1): "apps": "grid" in console-view.json, only
+ * that exact string; List writes "apps": "list" (the grid is RedOnion's
+ * default, migration 00044); the other keys are kept; the Apps grid opens Wrap around and
+ * Grid navigation even when Games and Expert don't use the grid. */
+TEST(console_view_apps_grid)
+{
+    reset_dir();
+    ASSERT_EQ(consoleview_apps_view(), CONSOLEVIEW_APPS_LIST);
+    const char *lists[] = {"{\"apps\": \"list\"}", "{\"apps\": \"Grid\"}", "{\"apps\": true}", "{ apps"};
+    for (size_t i = 0; i < sizeof(lists) / sizeof(lists[0]); i++) {
+        gamelists_write_text(CONSOLEVIEW_CONFIG_PATH, lists[i]);
+        ASSERT_EQ(consoleview_apps_view(), CONSOLEVIEW_APPS_LIST);
+    }
+
+    reset_dir();
+    ASSERT_TRUE(consoleview_store_apps_view(CONSOLEVIEW_APPS_GRID));
+    ASSERT_EQ(consoleview_apps_view(), CONSOLEVIEW_APPS_GRID);
+    char text[512];
+    read_file(CONSOLEVIEW_CONFIG_PATH, text, sizeof(text));
+    ASSERT_TRUE(strstr(text, "\"apps\":\t\"grid\"") != NULL);
+    ASSERT_TRUE(consoleview_store_apps_view(CONSOLEVIEW_APPS_LIST));
+    ASSERT_EQ(consoleview_apps_view(), CONSOLEVIEW_APPS_LIST);
+    read_file(CONSOLEVIEW_CONFIG_PATH, text, sizeof(text));
+    ASSERT_TRUE(strstr(text, "\"apps\":\t\"list\"") != NULL); /* kept: not the default */
+
+    gamelists_write_text(CONSOLEVIEW_CONFIG_PATH,
+                         "{\"games\": \"carousel\", \"count\": false, \"grid\": {\"wrap\": false}}");
+    ASSERT_TRUE(consoleview_store_apps_view(CONSOLEVIEW_APPS_GRID));
+    ASSERT_TRUE(consoleview_store_apps_view(CONSOLEVIEW_APPS_LIST));
+    read_file(CONSOLEVIEW_CONFIG_PATH, text, sizeof(text));
+    ASSERT_TRUE(strstr(text, "\"apps\":\t\"list\"") != NULL);
+    ASSERT_TRUE(strstr(text, "\"games\":\t\"carousel\"") != NULL);
+    ASSERT_TRUE(strstr(text, "\"count\":\tfalse") != NULL);
+    ASSERT_TRUE(strstr(text, "\"wrap\":\tfalse") != NULL);
+
+    /* A file that can't be read is left alone */
+    gamelists_write_text(CONSOLEVIEW_CONFIG_PATH, "{ broken");
+    ASSERT_FALSE(consoleview_store_apps_view(CONSOLEVIEW_APPS_GRID));
+    read_file(CONSOLEVIEW_CONFIG_PATH, text, sizeof(text));
+    ASSERT_STREQ(text, "{ broken");
+
+    /* Games and Expert as lists: the grid's options greyed out, until Apps
+       is a grid (its row in Manage apps) */
+    reset_dir();
+    console_view_menus_build();
+    console_view_set_layout(CONSOLEVIEW_GAMES, CONSOLEVIEW_LIST);
+    console_view_set_layout(CONSOLEVIEW_EXPERT, CONSOLEVIEW_LIST);
+    ASSERT_TRUE(console_view_greyed("Wrap around"));
+    ASSERT_TRUE(console_view_greyed("Grid navigation"));
+    /* the row in Manage apps (manage_consoles_menu.h) */
+    ASSERT_TRUE(source_has("../src/tweaks/manage_consoles_menu.h",
+                           "                                     .label = \"Apps view\",\n"
+                           "                                     .item_type = MULTIVALUE,\n"
+                           "                                     .value_max = 1,\n"
+                           "                                     .value_labels = {\"List\", \"Grid\"},\n"
+                           "                                     .value = consoleview_apps_view(),\n"
+                           "                                     .action = consoleview_action_apps_view},"));
+    ListItem row = {.item_type = MULTIVALUE, .value = CONSOLEVIEW_APPS_GRID,
+                    .action = consoleview_action_apps_view};
+    ListItem *apps = &row;
+    apps->action(apps);
+    ASSERT_EQ(consoleview_apps_view(), CONSOLEVIEW_APPS_GRID);
+    ASSERT_FALSE(console_view_greyed("Wrap around"));
+    ASSERT_FALSE(console_view_greyed("Grid navigation"));
+    ASSERT_TRUE(console_view_greyed("Carousel look..."));
+    apps->value = CONSOLEVIEW_APPS_LIST;
+    apps->action(apps);
+    ASSERT_TRUE(console_view_greyed("Wrap around"));
+}
+
 TEST(console_view_greys_out_unused_options)
 {
     reset_dir();
@@ -1339,32 +1454,61 @@ static void gamelists_set(List *list, const char *label, int value)
     item->action(item);
 }
 
+/* Game Info's three rows on a page of their own, Game lists > Game Info
+ * text (Rob: not about previews), none left in Previews. */
+TEST(game_info_text_page_of_its_own)
+{
+    reset_dir();
+    list_free(&_menu_game_lists_previews);
+    list_free(&_menu_game_info_text);
+    _menu_game_lists_previews._created = _menu_game_info_text._created = false;
+    menu_level = 0;
+    /* menus.h: its row on the Game lists page, after Previews */
+    ASSERT_TRUE(source_has("../src/tweaks/menus.h", "(ListItem){.label = \"Previews...\", .action = menu_gameListsPreviews},"));
+    ASSERT_TRUE(source_has("../src/tweaks/menus.h", "(ListItem){.label = \"Game Info text...\", .action = menu_gameInfoText},"));
+    menu_gameInfoText(NULL);
+    menu_level = 0;
+    menu_gameListsPreviews(NULL);
+    menu_level = 0;
+    const char *rows[] = {"Game Info text: auto scroll", "Game Info text: speed", "Game Info text: size"};
+    ASSERT_EQ(_menu_game_info_text.item_count, 3);
+    for (int i = 0; i < 3; i++) {
+        ASSERT_STREQ(_menu_game_info_text.items[i].label, rows[i]);
+        ASSERT_TRUE(gamelists_item(&_menu_game_lists_previews, rows[i]) == NULL);
+    }
+}
+
 TEST(game_lists_options_follow_what_they_depend_on)
 {
     reset_dir();
     list_free(&_menu_game_lists_scrolling);
     list_free(&_menu_game_lists_previews);
+    list_free(&_menu_game_info_text);
     _menu_game_lists_scrolling._created = _menu_game_lists_previews._created = false;
+    _menu_game_info_text._created = false;
     menu_level = 0;
     menu_gameListsScrolling(NULL);
     menu_level = 0;
     menu_gameListsPreviews(NULL);
     menu_level = 0;
+    menu_gameInfoText(NULL);
+    menu_level = 0;
     List *sc = &_menu_game_lists_scrolling, *pv = &_menu_game_lists_previews;
+    List *gi = &_menu_game_info_text;
 
     /* The switching option comes first, so the menu opens on it. */
     ASSERT_STREQ(sc->items[0].label, "Long names: start after");
-    ASSERT_STREQ(pv->items[0].label, "Video preview");
+    ASSERT_STREQ(pv->items[0].label, "Preview pane");
 
     gamelists_set(pv, "Video preview", 0);
     ASSERT_TRUE(gamelists_item(pv, "Video preview size")->disabled);
     gamelists_set(pv, "Video preview", 5);
     ASSERT_FALSE(gamelists_item(pv, "Video preview size")->disabled);
 
-    gamelists_set(pv, "Game Info text: auto scroll", 0);
-    ASSERT_TRUE(gamelists_item(pv, "Game Info text: speed")->disabled);
-    gamelists_set(pv, "Game Info text: auto scroll", 2);
-    ASSERT_FALSE(gamelists_item(pv, "Game Info text: speed")->disabled);
+    gamelists_set(gi, "Game Info text: auto scroll", 0);
+    ASSERT_TRUE(gamelists_item(gi, "Game Info text: speed")->disabled);
+    gamelists_set(gi, "Game Info text: auto scroll", 2);
+    ASSERT_FALSE(gamelists_item(gi, "Game Info text: speed")->disabled);
     ASSERT_FALSE(gamelists_item(pv, "Video preview size")->disabled);
 
     gamelists_set(sc, "Long names: start after", 0);
@@ -2092,6 +2236,292 @@ TEST(rescale_failed_takes_the_message_away) {
     gamelists_rescale_pending = false;
 }
 
+/* ---- Previews > Cover look ---- */
+
+static void coverlook_open(void)
+{
+    list_free(&_menu_cover_look);
+    _menu_cover_look._created = false;
+    menu_level = 0;
+    menu_coverLook(NULL);
+    menu_level = 0;
+}
+
+static char *coverlook_file(void)
+{
+    static char text[4096];
+    FILE *fp = fopen(TEST_DIR "/preview.json", "r");
+    if (fp == NULL)
+        return NULL;
+    size_t n = fread(text, 1, sizeof(text) - 1, fp);
+    text[n] = '\0';
+    fclose(fp);
+    return text;
+}
+
+static void coverlook_put(const char *text)
+{
+    FILE *fp = fopen(TEST_DIR "/preview.json", "w");
+    fputs(text, fp);
+    fclose(fp);
+}
+
+/* A row of the page by its label: rows are added to it over time */
+static int coverlook_index(const char *label)
+{
+    for (int i = 0; i < _menu_cover_look.item_count; i++)
+        if (strcmp(_menu_cover_look.items[i].label, label) == 0)
+            return i;
+    return -1;
+}
+
+TEST(cover_look_is_on_the_previews_page)
+{
+    reset_dir();
+    list_free(&_menu_game_lists_previews);
+    _menu_game_lists_previews._created = false;
+    menu_level = 0;
+    menu_gameListsPreviews(NULL);
+    menu_level = 0;
+    ListItem *item = gamelists_item(&_menu_game_lists_previews, "Cover look...");
+    ASSERT_TRUE(item != NULL);
+    ASSERT_TRUE(item->action == menu_coverLook);
+}
+
+TEST(cover_look_written_once_when_the_page_is_left)
+{
+    reset_dir();
+    coverlook_put("{\"radius\": 5, \"future\": 1}");
+    coverlook_open();
+    ListItem *radius = gamelists_item(&_menu_cover_look, "Corner radius");
+    ASSERT_TRUE(radius != NULL);
+    char label[STR_MAX];
+    radius->value_formatter(radius, label);
+    ASSERT_STREQ(label, "5 px");
+
+    _menu_cover_look.active_pos = coverlook_index("Corner radius");
+    ASSERT_STREQ(list_currentItem(&_menu_cover_look)->label, "Corner radius");
+    list_keyRight(&_menu_cover_look, false); // 6
+    list_keyRight(&_menu_cover_look, true);  // 8
+    radius->value_formatter(radius, label);
+    ASSERT_STREQ(label, "8 px");
+    ASSERT_STREQ(coverlook_file(), "{\"radius\": 5, \"future\": 1}"); // not yet
+
+    coverlook_on_menu_exit(true);
+    /* tweaks.c: leaving the page with B, and Tweaks closed with MENU */
+    ASSERT_TRUE(source_has("../src/tweaks/tweaks.c", "if (menu_stack[menu_level] == &_menu_cover_look)\n                        coverlook_on_menu_exit(true);"));
+    ASSERT_TRUE(source_has("../src/tweaks/tweaks.c", "    coverlook_on_menu_exit(true);\n\n    // Clear the screen when exiting"));
+    cJSON *root = cJSON_Parse(coverlook_file());
+    ASSERT_EQ(cJSON_GetObjectItem(root, "radius")->valueint, 8);
+    ASSERT_EQ(cJSON_GetObjectItem(root, "future")->valueint, 1);
+    ASSERT_TRUE(cJSON_GetObjectItem(root, "style") == NULL);
+    cJSON_Delete(root);
+}
+
+/* The rounded style's rows greyed out with Classic (Rob): radius, padding,
+ * colour and opacity change nothing there; width and the selected row on
+ * top work in both styles and stay. Switching the style updates at once. */
+TEST(cover_look_rounded_rows_greyed_out_with_classic)
+{
+    reset_dir();
+    coverlook_put("{\"style\": \"classic\"}");
+    coverlook_open();
+    const char *rounded_rows[] = {"Corner radius", "Padding", "Background color", "Background opacity"};
+    for (int i = 0; i < 4; i++)
+        ASSERT_TRUE(gamelists_item(&_menu_cover_look, rounded_rows[i])->disabled);
+    ASSERT_FALSE(gamelists_item(&_menu_cover_look, "Preview style")->disabled);
+    ASSERT_FALSE(gamelists_item(&_menu_cover_look, "Preview width")->disabled);
+    ASSERT_FALSE(gamelists_item(&_menu_cover_look, "Selected row on top")->disabled);
+    ASSERT_FALSE(gamelists_item(&_menu_cover_look, "Restore defaults")->disabled);
+
+    _menu_cover_look.active_pos = coverlook_index("Preview style");
+    ASSERT_STREQ(list_currentItem(&_menu_cover_look)->label, "Preview style");
+    list_keyRight(&_menu_cover_look, false); // Rounded
+    for (int i = 0; i < 4; i++)
+        ASSERT_FALSE(gamelists_item(&_menu_cover_look, rounded_rows[i])->disabled);
+    list_keyLeft(&_menu_cover_look, false); // Classic again
+    for (int i = 0; i < 4; i++)
+        ASSERT_TRUE(gamelists_item(&_menu_cover_look, rounded_rows[i])->disabled);
+    coverlook_on_menu_exit(true);
+}
+
+static void previews_open(void)
+{
+    list_free(&_menu_game_lists_previews);
+    _menu_game_lists_previews._created = false;
+    menu_level = 0;
+    menu_gameListsPreviews(NULL);
+    menu_level = 0;
+}
+
+/* Preview pane is the first row of Previews (Rob, 17/12): Off hides only
+ * the pane, so only Cover look... is greyed out; the video rows stay (Full
+ * screen plays without the pane). Written at once, other keys kept. */
+TEST(preview_pane_first_on_the_previews_page)
+{
+    reset_dir();
+    coverlook_put("{\"style\": \"rounded\", \"enabled\": false}");
+    previews_open();
+    ASSERT_STREQ(_menu_game_lists_previews.items[0].label, "Preview pane");
+    ListItem *pane = &_menu_game_lists_previews.items[0];
+    ASSERT_EQ(pane->value, 0);
+    ASSERT_TRUE(gamelists_item(&_menu_game_lists_previews, "Cover look...")->disabled);
+    ASSERT_FALSE(gamelists_item(&_menu_game_lists_previews, "Video preview")->disabled);
+    ASSERT_FALSE(gamelists_item(&_menu_game_lists_previews, "Screenshot as missing cover")->disabled);
+
+    _menu_game_lists_previews.active_pos = 0;
+    list_keyRight(&_menu_game_lists_previews, false); // On
+    ASSERT_FALSE(gamelists_item(&_menu_game_lists_previews, "Cover look...")->disabled);
+    cJSON *root = cJSON_Parse(coverlook_file());
+    ASSERT_TRUE(cJSON_GetObjectItem(root, "enabled") == NULL);
+    ASSERT_STREQ(cJSON_GetObjectItem(root, "style")->valuestring, "rounded");
+    cJSON_Delete(root);
+
+    list_keyLeft(&_menu_game_lists_previews, false); // Off again
+    ASSERT_TRUE(gamelists_item(&_menu_game_lists_previews, "Cover look...")->disabled);
+    ASSERT_EQ(_menu_game_lists_previews.active_pos, 0);
+    root = cJSON_Parse(coverlook_file());
+    ASSERT_TRUE(cJSON_IsFalse(cJSON_GetObjectItem(root, "enabled")));
+    ASSERT_STREQ(cJSON_GetObjectItem(root, "style")->valuestring, "rounded");
+    cJSON_Delete(root);
+
+    /* no longer on the Cover look page, whose rows are not greyed by it */
+    coverlook_open();
+    ASSERT_EQ(coverlook_index("Preview pane"), -1);
+    ASSERT_FALSE(gamelists_item(&_menu_cover_look, "Preview width")->disabled);
+    ASSERT_FALSE(gamelists_item(&_menu_cover_look, "Corner radius")->disabled);
+    previews_open();
+}
+
+/* A save that fails puts the page back to the file: back to Classic, the
+ * cursor must not stay on a row just greyed out (review). */
+TEST(cover_look_cursor_off_a_row_greyed_out)
+{
+    reset_dir();
+    coverlook_put("{\"style\": \"classic\"}");
+    coverlook_open();
+    _menu_cover_look.active_pos = coverlook_index("Preview style");
+    list_keyRight(&_menu_cover_look, false); // Rounded
+    _menu_cover_look.active_pos = coverlook_index("Corner radius");
+    ASSERT_STREQ(list_currentItem(&_menu_cover_look)->label, "Corner radius");
+    coverlook_reload(); // what a failed save does: the file's Classic back
+    ASSERT_FALSE(list_currentItem(&_menu_cover_look)->disabled);
+}
+
+/* Selected row on top (Open MainUI 1.2.1): a toggle under Preview width,
+ * saved with the page as the others, the other keys kept */
+TEST(cover_look_selected_row_on_top)
+{
+    reset_dir();
+    coverlook_put("{\"width\": 320, \"future\": 1}");
+    coverlook_open();
+    int at = coverlook_index("Selected row on top");
+    ASSERT_TRUE(at > coverlook_index("Preview width")); // under it
+    ListItem *ontop = &_menu_cover_look.items[at];
+    ASSERT_STREQ(ontop->label, "Selected row on top");
+    ASSERT_EQ(ontop->item_type, TOGGLE);
+    ASSERT_EQ(ontop->value, 0);
+
+    _menu_cover_look.active_pos = at;
+    list_keyRight(&_menu_cover_look, false); // On
+    ASSERT_EQ(ontop->value, 1);
+    ASSERT_STREQ(coverlook_file(), "{\"width\": 320, \"future\": 1}"); // not yet
+    coverlook_on_menu_exit(true);
+    cJSON *root = cJSON_Parse(coverlook_file());
+    ASSERT_TRUE(cJSON_IsTrue(cJSON_GetObjectItem(root, "selectedontop")));
+    ASSERT_EQ(cJSON_GetObjectItem(root, "width")->valueint, 320);
+    ASSERT_EQ(cJSON_GetObjectItem(root, "future")->valueint, 1);
+    cJSON_Delete(root);
+
+    // opened again: On; Off removes the key
+    coverlook_open();
+    ASSERT_EQ(_menu_cover_look.items[at].value, 1);
+    _menu_cover_look.active_pos = at;
+    list_keyLeft(&_menu_cover_look, false);
+    coverlook_on_menu_exit(true);
+    root = cJSON_Parse(coverlook_file());
+    ASSERT_TRUE(cJSON_GetObjectItem(root, "selectedontop") == NULL);
+    ASSERT_EQ(cJSON_GetObjectItem(root, "width")->valueint, 320);
+    cJSON_Delete(root);
+}
+
+TEST(cover_look_not_saved_shows_why_and_the_file)
+{
+    reset_dir();
+    coverlook_put("{ radius: 5");
+    coverlook_open();
+    int style = coverlook_index("Preview style");
+    _menu_cover_look.active_pos = style;
+    list_keyRight(&_menu_cover_look, false); // Rounded
+    int shown = test_error_shown;
+    coverlook_on_menu_exit(true);
+    ASSERT_EQ(test_error_shown, shown + 1);
+    ASSERT_STREQ(coverlook_file(), "{ radius: 5");
+    char label[STR_MAX];
+    _menu_cover_look.items[style].value_formatter(&_menu_cover_look.items[style], label);
+    ASSERT_STREQ(label, "Classic"); // what the file says
+}
+
+TEST(cover_look_restore_defaults)
+{
+    reset_dir();
+    coverlook_put("{\"style\": \"rounded\", \"opacity\": 60, \"future\": 1}");
+    coverlook_open();
+    ListItem *restore = gamelists_item(&_menu_cover_look, "Restore defaults");
+    ASSERT_TRUE(restore != NULL);
+    restore->action(restore);
+    ASSERT_STREQ(coverlook_file(), "{\n\t\"future\":\t1\n}\n");
+    char label[STR_MAX];
+    ListItem *opacity = gamelists_item(&_menu_cover_look, "Background opacity");
+    opacity->value_formatter(opacity, label);
+    ASSERT_STREQ(label, "25%");
+    coverlook_on_menu_exit(true); // nothing more to write
+    ASSERT_STREQ(coverlook_file(), "{\n\t\"future\":\t1\n}\n");
+}
+
+TEST(cover_look_width_under_the_style)
+{
+    reset_dir();
+    coverlook_put("{\"width\": 315, \"style\": \"rounded\"}");
+    coverlook_open();
+    int at = coverlook_index("Preview width");
+    ASSERT_TRUE(at > 0);
+    ASSERT_STREQ(_menu_cover_look.items[at - 1].label, "Preview style"); // right under it
+    ListItem *width = &_menu_cover_look.items[at];
+    char label[STR_MAX];
+    width->value_formatter(width, label);
+    ASSERT_STREQ(label, "315 px"); // as written, and not written again
+    ASSERT_STREQ(coverlook_file(), "{\"width\": 315, \"style\": \"rounded\"}");
+
+    _menu_cover_look.active_pos = at;
+    list_keyLeft(&_menu_cover_look, false);
+    width->value_formatter(width, label);
+    ASSERT_STREQ(label, "310 px");
+    list_keyRight(&_menu_cover_look, false);
+    list_keyRight(&_menu_cover_look, false);
+    width->value_formatter(width, label);
+    ASSERT_STREQ(label, "320 px");
+    coverlook_on_menu_exit(true);
+    cJSON *root = cJSON_Parse(coverlook_file());
+    ASSERT_TRUE(cJSON_IsNumber(cJSON_GetObjectItem(root, "width")));
+    ASSERT_EQ(cJSON_GetObjectItem(root, "width")->valueint, 320);
+    ASSERT_STREQ(cJSON_GetObjectItem(root, "style")->valuestring, "rounded");
+    cJSON_Delete(root);
+
+    /* Default, at either end: no "width" at all */
+    width->value = 0;
+    width->action(width);
+    width->value_formatter(width, label);
+    ASSERT_STREQ(label, "Default");
+    coverlook_on_menu_exit(true);
+    root = cJSON_Parse(coverlook_file());
+    ASSERT_TRUE(cJSON_GetObjectItem(root, "width") == NULL);
+    cJSON_Delete(root);
+    list_keyLeft(&_menu_cover_look, false);
+    width->value_formatter(width, label);
+    ASSERT_STREQ(label, "480 px");
+}
+
 int main(void)
 {
     RUN_TEST(rescale_long_shows_the_busy_message);
@@ -2136,6 +2566,7 @@ int main(void)
     RUN_TEST(console_view_layout_keys);
     RUN_TEST(console_view_option_views);
     RUN_TEST(console_view_greys_out_unused_options);
+    RUN_TEST(console_view_apps_grid);
     RUN_TEST(game_info_and_saved_games_menus);
     RUN_TEST(glo_entries_in_list_menus);
     RUN_TEST(console_view_on_off_switches);
@@ -2175,6 +2606,17 @@ int main(void)
     RUN_TEST(search_toggle_without_app_stays_off);
     RUN_TEST(custom_action_without_definition_shows_off);
     RUN_TEST(custom_action_needs_label_and_launch);
+    RUN_TEST(cover_look_is_on_the_previews_page);
+    RUN_TEST(cover_look_written_once_when_the_page_is_left);
+    RUN_TEST(cover_look_selected_row_on_top);
+    RUN_TEST(cover_look_not_saved_shows_why_and_the_file);
+    RUN_TEST(cover_look_restore_defaults);
+    RUN_TEST(cover_look_width_under_the_style);
+    RUN_TEST(cover_look_rounded_rows_greyed_out_with_classic);
+    RUN_TEST(cover_look_cursor_off_a_row_greyed_out);
+    RUN_TEST(preview_pane_first_on_the_previews_page);
+    RUN_TEST(game_info_font_size);
+    RUN_TEST(game_info_text_page_of_its_own);
 
     (void)!system("rm -rf " TEST_DIR);
     TEST_REPORT();

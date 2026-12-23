@@ -243,6 +243,40 @@ check "all five toggles still on" toggles_kept
 check "nothing killed" test ! -e "$TMP/killed"
 end
 
+# SSH found off after a reboot with its toggle on (17/12/2026), cause not
+# known: the log says why dropbear was not started, and whether it still
+# runs a second after its start, with its error.
+begin ssh_start_logged_with_its_reason
+eval "$(extract_fn "$NETWORK" ssh_check_started)"
+net_env 0
+dropbear_errfile=$TMP/dropbear.err
+log() { echo "$*" >> "$TMP/log"; }
+sync() { :; }
+pidof() { echo 321; }
+dropbear() { echo "Failed listening on '22': Address in use" >&2; }
+WIFI_STATE_CACHED=1
+check_sshstate
+check "the start logged" grep -q "SSH: Starting dropbear without auth" "$TMP/log"
+check "its death and error logged" grep -q "SSH: dropbear not running 1 s after its start: Failed listening on '22': Address in use" "$TMP/log"
+: > "$TMP/log"
+dropbear() { :; }
+is_running() { [ -e "$TMP/started" ]; }
+dropbear() { touch "$TMP/started"; }
+check_sshstate
+check "running after its start logged" grep -q "SSH: dropbear running (pid 321)" "$TMP/log"
+: > "$TMP/log"
+check_sshstate
+check "already running logged" grep -q "SSH: dropbear already running (pid 321)" "$TMP/log"
+: > "$TMP/log"
+rm -f "$TMP/started"
+WIFI_STATE_CACHED=0
+check_sshstate
+check "not started without Wi-Fi, logged" grep -q "SSH: Wi-Fi is off, dropbear not started" "$TMP/log"
+check "the errors kept in /tmp on the device" grep -q '^dropbear_errfile=/tmp/dropbear.err$' "$NETWORK"
+check "every dropbear start keeps its errors" test "$(grep -c 'dropbear -R.*2> "\$dropbear_errfile"' "$NETWORK")" -eq 3
+unset -f ssh_check_started dropbear pidof sync
+end
+
 # ---- Syncthing ----
 
 SYNCTHING="$ROOT/static/build/.tmp_update/script/network/syncthing.sh"
@@ -1047,6 +1081,14 @@ check "currentTime.txt with two lines: the first" test "$(ut_run '1000\n2000\n' 
 check "addHours empty: 4 hours" test "$(ut_run '1000\n' '')" = "+%s -s @15400 boot goes on "
 check "addHours 4.5: 4 hours" test "$(ut_run '1000\n' '4.5\n')" = "+%s -s @15400 boot goes on "
 check "addHours negative" test "$(ut_run '10000\n' '-1\n')" = "+%s -s @6400 boot goes on "
+# A leading 0 made $(( )) read the number as octal: 08 and 09 stopped
+# runtime.sh (and updater rebooted, at every start), 010 was 8
+check "addHours 08: 8 hours" test "$(ut_run '1000\n' '08\n')" = "+%s -s @29800 boot goes on "
+check "addHours 010: 10 hours" test "$(ut_run '1000\n' '010\n')" = "+%s -s @37000 boot goes on "
+check "addHours -08" test "$(ut_run '100000\n' '-08\n')" = "+%s -s @71200 boot goes on "
+check "addHours 00: none" test "$(ut_run '1000\n' '00\n')" = "+%s -s @1000 boot goes on "
+check "currentTime.txt 01000: 1000" test "$(ut_run '01000\n' '2\n')" = "+%s -s @8200 boot goes on "
+check "currentTime.txt 0900: 900" test "$(ut_run '0900\n' '0\n')" = "+%s -s @900 boot goes on "
 # The backlight's PWM frequency (init_system)
 pwm_run() { # .pwmfrequency content -> frequency
     mkdir -p "$TMP/sys/config"
@@ -1797,7 +1839,7 @@ wait
 check "the steps on the screen: on, connecting, address" test "$(tr '\n' '|' < "$TMP/busy")" = "Wi-Fi is off: turning it on for the update...|Connecting to Wi-Fi (this can take up to a minute)...|Connected to Wi-Fi: getting an address...|"
 # Not joined in 50 s (it took up to 60 s, or a driver that never says
 # "up"): udhcpc all the same, as before beta 6, so a later join still
-# gets an address (Fable review, 4.5.1)
+# gets an address (review, 4.5.1)
 rm -f "$TMP/busy" "$TMP/udhcpc_args"
 wait_for_link() { return 1; }
 wait_for_ip() { echo waited > "$TMP/waited_ip"; }
@@ -2951,7 +2993,7 @@ echo theirs > "$D/skin/header/apps.png"
 echo red > "$TMP/sd/Themes/Silky RedOnion/skin/header/apps.png"
 printf '{\n    "name": "Silky",\n    "batteryPercentage": {\n        "textAlign": "right",\n        "size": 18\n    },\n    "title": {\n        "size": 25,\n        "color": "#FFFFFF"\n    },\n    "list": {\n        "size": 25\n    }\n}\n' > "$D/config.json"
 # The devices' BusyBox 1.20.2 cp has no -n ("cp: invalid option -- 'n'",
-# Fable review): a cp that refuses it, as theirs, for this run.
+# review): a cp that refuses it, as theirs, for this run.
 mkdir -p "$TMP/oldbb"
 printf '#!/bin/sh\nfor a; do case "$a" in --*) ;; -*n*) echo "cp: invalid option -- n" >&2; exit 1 ;; esac; done\nexec %s "$@"\n' "$(command -v cp)" > "$TMP/oldbb/cp"
 chmod +x "$TMP/oldbb/cp"
@@ -2966,7 +3008,7 @@ cp "$D/config.json" "$TMP/dimo.json"
 ac "$D/"
 check "again: config.json not changed (every boot)" cmp -s "$D/config.json" "$TMP/dimo.json"
 # A config.json awk can't place the key in (on one line): left alone, not
-# written again at every boot (Fable review).
+# written again at every boot (review).
 printf '{"name": "Silky", "title": {"size": 25}}\n' > "$D/config.json"
 before=$(ls -i "$D/config.json")
 PATH="$TMP/oldbb:$PATH" ac "$D/"
@@ -3037,7 +3079,7 @@ check "no .tmp left" test -z "$(find "$TMP/ov" -name '*.tmp')"
 rm -f "$TMP/sd/Themes/Silky RedOnion/skin/ic-favorite-mark.png" "$TMP/sd/Themes/Silky RedOnion/skin/ic-favorite-mark.png.bak"
 check "a finished run leaves no busy mark" test ! -e "$TMP/ov/.accent_files.busy"
 # Cut short (the console turned off) during the copy: the next run takes
-# what it left for ours, not the user's (Fable review, 4.5.1). The cp of
+# what it left for ours, not the user's (review, 4.5.1). The cp of
 # all the pictures copies, then the run is killed.
 mkdir -p "$TMP/cut"
 printf '#!/bin/sh
@@ -3105,7 +3147,7 @@ check "only with Silky RedOnion" sh -c "sed -n '/^static void accent_preview/,/^
 # stays Silky RedOnion's.
 check "the colour can be chosen with every theme" sh -c "! sed -n '/^void menu_lookAndFeel/,/^}/p' '$ROOT/src/tweaks/menus.h' | sed -n '/\"Accent color\"/,/action_setAccentColor/p' | grep -q '.disabled'"
 check "the note says other themes change only the apps" grep -q '"(Search, Activity...) take it."' "$ROOT/src/tweaks/menus.h"
-check "Theme style still Silky RedOnion only" sh -c "sed -n '/^void menu_lookAndFeel/,/^}/p' '$ROOT/src/tweaks/menus.h' | sed -n '/\"Theme style\"/,/action_setThemeStyle/p' | grep -q '.disabled = !accent_themeIsSilky()'"
+check "Theme style still Silky RedOnion only" sh -c "sed -n '/^static ListItem \*item_themeStyle/,/^}/p' '$ROOT/src/tweaks/menus.h' | sed -n '/\"Theme style\"/,/action_setThemeStyle/p' | grep -q '.disabled = !accent_themeIsSilky()'"
 for c in $(grep -v '^#' "$RES/palette.txt" | cut -d' ' -f1); do
     pal=$(grep "^$c " "$RES/palette.txt" | cut -d' ' -f2)
     if [ "$c" = red ]; then f="$ROOT/static/build/Themes/Silky RedOnion/skin/bg-list-s.png"; else f="$RES/$c/skin/bg-list-s.png"; fi
@@ -3153,6 +3195,88 @@ check "the programs without theme images read it" grep -q 'define CUI_ACCENT acc
 check "with red when the file is missing" grep -q '{0x9E2C45, 0xD65670, 0x782036}' "$ROOT/src/common/theme/accent.h"
 check "Battery Monitor's own pictures follow it (header badge, battery)" sh -c "grep -q 'recolourAccent(background);' '$ROOT/src/batteryMonitorUI/batteryMonitorUI.c' && grep -q 'recolourAccent(waiting_screen);' '$ROOT/src/batteryMonitorUI/batteryMonitorUI.c'"
 check "the C recolouring uses the same red as the pictures' script" sh -c "grep -q 'RED = (\"9E2C45\"' '$ROOT/tools/accent/gen_accent.py' && grep -q 'red_h = 0.96345f, red_s = 0.72152f, red_v = 0.61961f' '$ROOT/src/common/theme/accent.h'"
+end
+
+# The update's last step in install.log: a line before and after each
+# program, with the seconds since power-on, synced at once (POGMAN's update
+# stopped on "Finishing up" twice and the log could not tell where).
+begin installer_marks_the_last_step
+INST="$ROOT/static/dist/miyoo/app/.tmp_update/install.sh"
+eval "$(extract_fn "$INST" installer_mark | sed "s#/proc/uptime#$TMP/uptime#")"
+sync() { : > "$TMP/synced"; }
+printf '123.45 456.78\n' > "$TMP/uptime"
+check "the line: seconds since power-on and the text" test "$(installer_mark "Theme: start")" = "[123.45] :: Theme: start"
+check "the card is synced after it" test -e "$TMP/synced"
+rm -f "$TMP/synced"
+check "an exit code taken from an if is the program's" test "$(if false; then :; else sh -c 'exit 3'; fi; installer_mark "Package Manager: end ($?)")" = "[123.45] :: Package Manager: end (3)"
+rm -f "$TMP/uptime"
+check "no /proc/uptime: the line all the same" test "$(installer_mark x)" = "[] :: x"
+unset -f sync
+# each program between its two lines, in the order they run
+marks_order() { # first second ...
+    MO_LIST="$*" awk 'BEGIN { n = split(ENVIRON["MO_LIST"], want, "|") }
+        i < n && index($0, want[i + 1]) { i++ } END { exit !(i == n) }' "$INST"
+}
+check "Finishing up is marked" grep -q '^    installer_mark "Finishing up"$' "$INST"
+check "themeSwitcher between Theme: start and end" marks_order 'installer_mark "Theme: start"|themeSwitcher --update|installer_mark "Theme: end ($?)"'
+check "Package Manager between its start and end, then free_mma and its line" marks_order 'installer_mark "Package Manager: start"|packageManager --confirm --auto_update|installer_mark "Package Manager: end ($?)"|free_mma|installer_mark "Memory freed ($?)"'
+check "the end of the update is marked" marks_order 'installer_mark "Memory freed|installer_mark "$verb2 complete"|complete - Rebooting'
+end
+
+# While Package Manager runs in the update: after 2 minutes, every 30 s,
+# what it is waiting on, in install.log; it ends with the flag and stops
+# nothing.
+begin installer_watches_package_manager
+INST="$ROOT/static/dist/miyoo/app/.tmp_update/install.sh"
+eval "$(extract_fn "$INST" installer_mark | sed "s#/proc/uptime#$TMP/uptime#")"
+eval "$(extract_fn "$INST" installer_watch | sed "s#/proc/#$TMP/proc/#g")"
+printf '200.00 1.00\n' > "$TMP/uptime"
+mkdir -p "$TMP/proc/4242/fd"
+printf '54 0x3 0x5607 0x1 0x0 0x0 0x0 0xbe 0xb6\n' > "$TMP/proc/4242/syscall"
+ln -s /dev/tty0 "$TMP/proc/4242/fd/3"
+ln -s /mnt/SDCARD/.tmp_update/logs/install.log "$TMP/proc/4242/fd/1"
+pidof() { [ "$1" = packageManager ] && echo 4242; }
+ps() { echo "PS LIST"; }
+free() { echo "FREE LINE"; }
+sync() { echo x >> "$TMP/syncs"; }
+# the flag goes after a number of seconds
+watch_for() { # seconds
+    WF_LEFT=$1
+    sleep() { WF_LEFT=$((WF_LEFT - 1)); [ $WF_LEFT -gt 0 ] || rm -f "$TMP/flag"; }
+    touch "$TMP/flag"
+    installer_watch packageManager "$TMP/flag" > "$TMP/out"
+    unset -f sleep
+}
+watch_for 119
+check "under 2 minutes: nothing written" test ! -s "$TMP/out"
+watch_for 185
+check "2 minutes, then every 30 s: at 120, 150 and 180" test "$(grep -c 'still running after' "$TMP/out")" = 3
+check "the first line: time, program, seconds and process" has_line "$TMP/out" "[200.00] :: packageManager still running after 120 s (4242)"
+check "the system call it is in" has_line "$TMP/out" "   4242 syscall: 54 0x3 0x5607 0x1 0x0 0x0 0x0 0xbe 0xb6"
+check "its open files" grep -q '^   4242 files: .*/dev/tty0' "$TMP/out"
+check "every process and the memory" sh -c "grep -q '^PS LIST$' '$TMP/out' && grep -q '^FREE LINE$' '$TMP/out'"
+check "synced after each report" test "$(grep -c . "$TMP/syncs")" -ge 3
+pidof() { return 1; }
+watch_for 121
+check "no process: said so" has_line "$TMP/out" "[200.00] :: packageManager still running after 120 s (no process)"
+unset -f pidof ps free sync
+check "the flag made before the watch and removed after Package Manager's end line" marks_order 'touch /tmp/.installer_watch|installer_watch packageManager /tmp/.installer_watch &|packageManager --confirm --auto_update|installer_mark "Package Manager: end ($?)"|rm -f /tmp/.installer_watch'
+check "nothing in it stops a process" sh -c "! sed -n '/^installer_watch() {/,/^}/p' '$INST' | grep -q kill"
+end
+
+# The installer's errors in install.log too: "2>&1 > log" sent them to the
+# updater's own output, and a failing command left nothing in the log.
+begin installer_errors_in_its_log
+UPD="$ROOT/static/dist/miyoo/app/.tmp_update/updater"
+check "install.sh's output and errors both into install.log" has_line "$UPD" './install.sh > ./logs/install.log 2>&1'
+check "and only once" test "$(grep -c 'install.sh' "$UPD")" -le 2
+# the line as the updater runs it: an error ends up in the log
+mkdir -p "$TMP/u/logs"
+printf '#!/bin/sh\necho out\necho err >&2\n' > "$TMP/u/install.sh"
+chmod +x "$TMP/u/install.sh"
+(cd "$TMP/u" && eval "$(grep '^\./install\.sh' "$UPD")") > "$TMP/u/elsewhere" 2>&1
+check "an error is in the log" grep -q '^err$' "$TMP/u/logs/install.log"
+check "and not elsewhere" test ! -s "$TMP/u/elsewhere"
 end
 
 begin installer_uses_the_consoles_brightness
@@ -3307,7 +3431,7 @@ printf '{\n\t"lumination":\t99,\n\t"contrast":\t3\n}\n' > "$TMP/app/system.json"
 installer_display_colours
 check "a value out of range: its default" test "$(cat "$TMP/mi_disp0")" = "csc 0 3 36 50 42 50 0 0"
 # The card's system.json left empty by a crash: the colours come from the
-# file the brightness comes from, the saved settings (Fable review, 4.5.1)
+# file the brightness comes from, the saved settings (review, 4.5.1)
 : > "$TMP/sd/system.json"
 echo SERIAL1 > "$TMP/deviceSN"
 mkdir -p "$TMP/sd/.tmp_update/config/system"
@@ -3394,12 +3518,12 @@ check "first stage, power off on a Plus: fallback poweroff" \
 unset -f shutdown_run
 end
 
-# ---- migration 00021: Apps sorted by name once, as before Open MainUI 1.0.6 ----
+# ---- .appsort: Open MainUI 1.2.1 sorts Apps by name and no longer reads it ----
 
-begin migration_sorts_apps_by_name
-sysdir=$TMP sh "$ROOT/static/build/.tmp_update/script/migration/00021_sort_apps_by_name.sh"
-check ".appsort created" test -f "$TMP/config/.appsort"
-check "not shipped in the default configs (an update would bring it back)" \
+begin no_appsort_flag
+check "no migration creates .appsort" \
+    sh -c '! grep -rl appsort "$1"' _ "$ROOT/static/build/.tmp_update/script/migration"
+check "not shipped in the default configs" \
     test ! -e "$ROOT/static/configs/.tmp_update/config/.appsort"
 end
 
@@ -3776,14 +3900,44 @@ mkdir -p "$TMP/sd/Themes/Other/system" "$TMP/sd/.tmp_update/res/accent"
 cp "$RES/palette.txt" "$TMP/sd/.tmp_update/res/accent/"
 (SDROOT="$TMP/sd"; . "$ROOT/static/build/.tmp_update/script/system_skin.sh"; apply_system_skin "$TMP/sd/Themes/Other/")
 ac "$TMP/sd/Themes/Other/"
-check "another theme with a system folder: the theme's red" test "$(title)" = 0xFFc43b59
-# Back to Silky in blue, then a theme without one: Onion's purple
+# zazzagone (4.6.2): another theme follows the colour chosen too
+check "another theme with a system folder: blue too" test "$(title)" = 0xFF4A94FF
+echo 0 > "$TMP/sys/config/display/accentColor"
+ac "$TMP/sd/Themes/Other/"
+check "red there: the theme's red" test "$(title)" = 0xFFc43b59
+echo 1 > "$TMP/sys/config/display/accentColor"
+# Back to Silky in blue, then a theme without one
 ac "$TMP/sd/Themes/Silky RedOnion/"
 check "back to Silky RedOnion: blue again" test "$(title)" = 0xFF4A94FF
 rm -rf "$TMP/sd/Themes/Other/system"
 (SDROOT="$TMP/sd"; . "$ROOT/static/build/.tmp_update/script/system_skin.sh"; apply_system_skin "$TMP/sd/Themes/Other/")
 ac "$TMP/sd/Themes/Other/"
-check "a theme without one: Onion's purple" test "$(title)" = 0xFF9160fd
+check "a theme without one: blue too" test "$(title)" = 0xFF4A94FF
+echo 7 > "$TMP/sys/config/display/accentColor"
+ac "$TMP/sd/Themes/Other/"
+check "gold there: gold's light shade" test "$(title)" = 0xFFC49F3A
+echo 0 > "$TMP/sys/config/display/accentColor"
+ac "$TMP/sd/Themes/Other/"
+check "red there: Onion's purple" test "$(title)" = 0xFF9160fd
+ac "$TMP/sd/Themes/Other/"
+check "every boot: the same" test "$(title)" = 0xFF9160fd
+echo 1 > "$TMP/sys/config/display/accentColor"
+sed -i 's/^rgui_title_color = .*/rgui_title_color = "0xFF123456"/' "$RGUI"
+ac "$TMP/sd/Themes/Other/"
+check "another theme: a title the user set stays" test "$(title)" = 0xFF123456
+# Red on a theme without a system folder gives Onion's purple; back on
+# Silky RedOnion without the Theme Switcher (no system_skin.sh), the red
+# comes back
+echo 0 > "$TMP/sys/config/display/accentColor"
+sed -i 's/^rgui_title_color = .*/rgui_title_color = "0xFF9160fd"/' "$RGUI"
+ac "$TMP/sd/Themes/Silky RedOnion/"
+check "Silky RedOnion after another theme's purple: red again" test "$(title)" = 0xFFc43b59
+# No theme read (system.json gone): the title left alone
+sed -i 's/^rgui_title_color = .*/rgui_title_color = "0xFFc43b59"/' "$RGUI"
+mv "$TMP/system.json" "$TMP/system.json.off"
+ac
+check "no theme read: the title untouched" test "$(title)" = 0xFFc43b59
+mv "$TMP/system.json.off" "$TMP/system.json"
 end
 
 # Kids Mode read the theme's OSD fonts and battery layout for KidsPlay
@@ -4404,11 +4558,13 @@ end
 # text, and the box ends under them.
 begin busy_dialog_closed_under_the_dots
 DH="$ROOT/src/common/theme/render/dialog.h"
-check "the box has room for the dots" grep -q '(buttons ? 22.0 \* g_scale + btn_h : 0) + _dialog_dots_room + pad;' "$DH"
-check "the dots drawn under the text" sh -c "sed -n '/^void theme_renderDialogBusy/,/^}/p' '$DH' | grep -q '_dialog_dots(screen, _dialog_dots_y);'"
+# Then no moving dots at all (Amiga500): the box with its text only, as
+# Themes' "Installing the theme...".
+check "no moving dots in busy or progress dialogs" sh -c "! grep -q '_dialog_dots' '$DH' && ! grep -q 'progress_dot.h' '$DH'"
+check "the box closed under its text" grep -q '(buttons ? 22.0 \* g_scale + btn_h : 0) + pad;' "$DH"
 check "Tweaks' tools use it" grep -q 'theme_renderDialogBusy(screen, title_str, message_str);' "$ROOT/src/tweaks/tools.h"
-check "the GameSwitcher's Saving too, its dots under the title" grep -q 'theme_renderDialogBusy(screen, "Saving", "");' "$ROOT/src/gameSwitcher/gs_popMenu.h"
-check "no text: no empty line" grep -q 'bool no_text = _dialog_dots_room > 0 && (message_str == NULL || !\*message_str);' "$DH"
+check "the GameSwitcher's Saving too, the title alone" grep -q 'theme_renderDialogBusy(screen, "Saving", "");' "$ROOT/src/gameSwitcher/gs_popMenu.h"
+check "no text: no empty line" grep -q 'bool no_text = _dialog_busy && (message_str == NULL || !\*message_str);' "$DH"
 check "no empty lines under Applying tool" grep -q 'msg_apply\[\] = "Applying tool...";' "$ROOT/src/tweaks/tools.h"
 check "the first frame as tall as the others" sh -c "grep -q '_toolDialog(tool_name, msg_apply, true); // its box' '$ROOT/src/tweaks/tools.h' && grep -q '_toolDialog(\"All games\", busy, true); // its box' '$ROOT/src/tweaks/all_games_menu.h'"
 end
@@ -4486,8 +4642,12 @@ begin manage_consoles_in_tweaks
 MM="$ROOT/src/tweaks/main_menu.h"
 MC="$ROOT/src/tweaks/manage_consoles_menu.h"
 check "Home screen opens Manage consoles" grep -q '.label = "Manage consoles...", .action = menu_manageConsoles' "$MM"
+check "Home screen opens Manage apps" grep -q '.label = "Manage apps...", .action = menu_manageApps' "$MM"
+check "Manage apps: Apps and Apps order" sh -c "grep -q '.label = \"Apps...\", .action = menu_manageAppsList' '$MC' && grep -q '.label = \"Apps order...\", .action = menu_orderApps' '$MC'"
+check "Manage apps reads App" grep -q 'return kind == MC_APPS ? MC_APP : kind == MC_EXPERT ? MC_RAPP : MC_EMU;' "$MC"
+check "Tweaks' switch never hides it" sh -c "sed -n '/^static void _mc_action_toggle/,/^}/p' '$MC' | grep -q 'if (hidden && !mc_mayHide(&_mc_items\[i\], _mc_kind)) {'"
 check "Expert only with a system in it" grep -q 'if (mc_scan(MC_RAPP, true, _mc_items, MC_MAX) > 0)' "$MC"
-check "Games and Expert" sh -c "grep -q '.label = \"Games...\", .action = menu_manageGames' '$MC' && grep -q '.label = \"Expert...\", .action = menu_manageExpert' '$MC'"
+check "Games and Expert" sh -c "grep -q '.label = \"Games consoles...\", .action = menu_manageGames' '$MC' && grep -q '.label = \"Expert consoles...\", .action = menu_manageExpert' '$MC'"
 check "a console's switch writes hide" sh -c "sed -n '/^static void _mc_action_toggle/,/^}/p' '$MC' | grep -q 'mc_setHidden(_mc_items\[i\].config, hidden)'"
 check "a failed write puts the switch back" sh -c "sed -n '/^static void _mc_action_toggle/,/^}/p' '$MC' | grep -q 'item->value = _mc_items\[i\].hidden ? 0 : 1;'"
 check "All games' row makes its list (all_games.sh)" sh -c "sed -n '/^static void _mc_action_allGames/,/^}/p' '$MC' | grep -q 'action_setAllGames(pt);'"
@@ -4498,7 +4658,7 @@ check "Show all consoles asks first" sh -c "sed -n '/^static void _mc_action_sho
 # _confirmReset() leaves the keys off when A says yes, for the reset to
 # end with _notifyResetDone(): without it Up and Down did nothing
 # afterwards, Tweaks stuck (Amiga500, Mini Plus, 6/12).
-check "Show all consoles turns the keys on again" sh -c "sed -n '/^static void _mc_action_showAll/,/^}/p' '$MC' | grep -q '_notifyResetDone(\"Manage consoles\");'"
+check "Show all consoles turns the keys on again" sh -c "sed -n '/^static void _mc_action_showAll/,/^}/p' '$MC' | grep -q '_notifyResetDone(_mc_title());'"
 check "All games left out of Look and feel" sh -c "! sed -n '/^void menu_lookAndFeel/,/^}/p' '$ROOT/src/tweaks/menus.h' | grep -q 'action_setAllGames'"
 check "the lists freed with the others" sh -c "grep -q 'list_free(&_menu_manage_list);' '$ROOT/src/tweaks/appstate.h'"
 check "the unit test is in the suite" grep -q 'test_manage_consoles' "$ROOT/test/Makefile.unit"
@@ -4523,6 +4683,12 @@ check "MENU still closes Tweaks" sh -c "sed -n '/^static bool mc_orderKeys/,/^}/
 check "Default order above the consoles" sh -c "sed -n '/^static void _mc_order_open/,/^}/p' '$MC' | awk '/\\.label = \"Default order\"/{d=NR} /for \\(int i = 0; i < _mc_count; i\\+\\+\\)/{f=NR} END{exit !(d && f && d < f)}'"
 check "the cursor on the first console" sh -c "sed -n '/^static void _mc_order_open/,/^}/p' '$MC' | grep -q '_mc_order_show(0);'"
 check "A on Default order picks nothing up" sh -c "sed -n '/^static bool mc_orderKeys/,/^}/p' '$MC' | grep -q 'int at = list->active_pos - MC_ORDER_TOP;'"
+# Sort A to Z and Z to A under Default order, L1 and R1 carry it to the
+# top and the bottom (robcodedev, Open MainUI 1.2.1)
+check "three rows above the consoles" grep -q '^#define MC_ORDER_TOP 3$' "$MC"
+check "Sort A to Z and Sort Z to A" sh -c "sed -n '/^static void _mc_order_open/,/^}/p' '$MC' | grep -q '.label = \"Sort A to Z\",' && sed -n '/^static void _mc_order_open/,/^}/p' '$MC' | grep -q '.label = \"Sort Z to A\",'"
+check "a sort numbers every one by name" sh -c "sed -n '/^static void _mc_sortByName/,/^}/p' '$MC' | grep -q 'mc_numberByName(_mc_items, _mc_count, descending);'"
+check "L1 and R1 carry it to the top and the bottom" sh -c "sed -n '/^static bool mc_orderKeys/,/^}/p' '$MC' | grep -q 'int at = ks\[SW_BTN_L1\] == PRESSED ? 0 : _mc_count - 1;'"
 # Left on the first console, Right on the last: no move to the other end
 # (every console renumbered, some 56 files written)
 check "no wrap at the ends" sh -c "sed -n '/^static bool mc_orderKeys/,/^}/p' '$MC' | grep -A2 'at == 0 && ks\[SW_BTN_LEFT\] >= PRESSED' | grep -q 'return true;'"
@@ -4631,6 +4797,22 @@ check "the update reads them from the user's file" sh -c 'printf "%s\n" "$1" | g
 check "and puts them back after the copy" sh -c 'awk "/cp -rf \"\\\$FILE\"/{a=NR} /set_json_number hide \"\\\$preserved_hide\"/{b=NR} /set_json_number order \"\\\$preserved_order\"/{c=NR} END{exit !(a && b > a && c > a)}" "$1"' _ "$PACMAN"
 end
 
+begin pacman_install_keeps_flatlist
+# Manage consoles > ROM lists (Tweaks, Open MainUI 1.2.1) writes "flatlist"
+# in a console's config.json; an update reinstalls the package with cp -rf,
+# and a console set to Flat went back to folders after each OTA.
+PACMAN="$ROOT/src/packageManager/script/pacman_install.sh"
+eval "$(extract_fn "$PACMAN" get_json_number)"
+eval "$(extract_fn "$PACMAN" set_json_number)"
+printf '{\n  "label": "SNES",\n  "flatlist": 1\n}\n' > "$TMP/user.json"
+check "flatlist read" test "$(get_json_number flatlist < "$TMP/user.json")" = 1
+printf '{\n"label":"SNES",\n"rompath":"../../Roms/SFC"\n}\n' > "$TMP/config.json"
+set_json_number flatlist 1 "$TMP/config.json"
+check "put back into the package's file, the rest kept" sh -c 'jq -e ".flatlist == 1 and .rompath == \"../../Roms/SFC\" and .label == \"SNES\"" "$1" > /dev/null' _ "$TMP/config.json"
+check "the update reads it from the user's file" grep -q 'preserved_flatlist=$(get_json_number flatlist < "$config")' "$PACMAN"
+check "and puts it back after the copy" sh -c 'awk "/cp -rf \"\\\$FILE\"/{a=NR} /set_json_number flatlist \"\\\$preserved_flatlist\"/{b=NR} END{exit !(a && b > a)}" "$1"' _ "$PACMAN"
+end
+
 begin pacman_install_keeps_a_label_with_sed_characters
 # An update reinstalls each package, then puts the user's console name and
 # image folder back with sed: an "&" in the name became the text sed had
@@ -4666,6 +4848,23 @@ done
 check "a name not in the file: nothing" test -z "$(printf '{"icon":"a"}\n' | get_json_value label)"
 check "the first of two" test "$(printf '"imgpath":"x",\n"imgpath":"y"\n' | get_json_value imgpath)" = x
 check "it uses sed -r, as the firmware's BusyBox 1.20.2 (no -E)" sh -c 'extract_fn() { sed -n "/^$2() {/,/^}/p" "$1"; }; extract_fn "$1" get_json_value | grep -q "sed -nr "' _ "$PACMAN"
+unset -f set_json_value get_json_value
+end
+
+begin app_short_labels_for_the_apps_grid
+# Open MainUI 1.2.1's Apps grid shows "labelshort" under each icon (the
+# list keeps "label"): the two long RedOnion names get a short one. An
+# update keeps the user's "label" with sed: "labelshort" must stay.
+PKG="$ROOT/static/packages/App"
+check "Battery Monitor's short name" sh -c 'jq -e ".label == \"RedOnion Battery Monitor\" and .labelshort == \"Battery Monitor\"" "$1" > /dev/null' _ "$PKG/RedOnion Battery Monitor/App/BatteryMonitorUI/config.json"
+check "OTA Update's short name" sh -c 'jq -e ".label == \"RedOnion OTA Update\" and .labelshort == \"OTA Update\"" "$1" > /dev/null' _ "$PKG/RedOnion OTA update/App/OtaUpdate/config.json"
+PACMAN="$ROOT/src/packageManager/script/pacman_install.sh"
+eval "$(extract_fn "$PACMAN" get_json_value)"
+eval "$(extract_fn "$PACMAN" set_json_value)"
+cp "$PKG/RedOnion OTA update/App/OtaUpdate/config.json" "$TMP/config.json"
+check "the label read, not the short one" test "$(get_json_value label < "$TMP/config.json")" = "RedOnion OTA Update"
+set_json_value label "My updater" "$TMP/config.json"
+check "a label put back leaves labelshort" sh -c 'jq -e ".label == \"My updater\" and .labelshort == \"OTA Update\"" "$1" > /dev/null' _ "$TMP/config.json"
 unset -f set_json_value get_json_value
 end
 
@@ -5467,7 +5666,7 @@ end
 # ---- rescale_theme_list_icons.sh: a run cut short keeps the original ----
 
 begin rescale_record_survives_a_cut_run
-# Fable review: the file was written before its record line was updated. A
+# review: the file was written before its record line was updated. A
 # run cut there (a power cut, a full card) left a stale line, and the next
 # run took the resized or half-written icon for the theme's new one: it
 # became the .bak, and the icons stayed small (or empty) for good.
@@ -5511,7 +5710,7 @@ check "a record line without its MD5: the script ends normally" test "$rc" -eq 0
 unset -f tagpng wh rs
 end
 
-# ---- rescale_theme_list_icons.sh: more runs cut short (Fable review) ----
+# ---- rescale_theme_list_icons.sh: more runs cut short (review) ----
 
 begin rescale_cut_runs_keep_the_theme
 # A row bar's resize that failed left the old bar with no record line: it
@@ -5968,6 +6167,43 @@ check "a game that pauses the services sets it" sh -c "grep -A12 ': > /tmp/servi
 unset -f ps_auto
 end
 
+begin wifi_power_save_turned_off_in_tweaks
+# Some routers, netplay and weak signals do badly with power save, and the
+# only way to turn it off was to switch FTP on (Discord, December 2026).
+# "Wi-Fi power save" in Tweaks > Network, on by default, leaves the flag
+# .wifiPowerSaveOff when turned off: auto is then always off.
+PS="$ROOT/static/build/.tmp_update/script/network/wifi_power_save.sh"
+mkdir -p "$TMP/pso/bin" "$TMP/pso/config" "$TMP/pso/net/wlan0" "$TMP/pso/net/wlan1"
+printf '#!/bin/sh\necho "$*" >> "%s/pso/iw"\n' "$TMP" > "$TMP/pso/bin/iw"
+chmod +x "$TMP/pso/bin/iw"
+pso() {
+    rm -f "$TMP/pso/iw"
+    sysdir="$TMP/pso" WIFI_NET_DIR="$TMP/pso/net" SERVICES_PAUSED_FLAG="$TMP/pso/paused" sh "$PS" "$1"
+    tr '\n' ' ' < "$TMP/pso/iw" 2> /dev/null
+}
+check "the option on (no flag), no service: on" [ "$(pso auto)" = "dev wlan0 set power_save on dev wlan1 set power_save on " ]
+: > "$TMP/pso/config/.wifiPowerSaveOff"
+check "the option off: auto is off" [ "$(pso auto)" = "dev wlan0 set power_save off dev wlan1 set power_save off " ]
+: > "$TMP/pso/paused"
+check "the option off, services paused for a game: still off" [ "$(pso auto)" = "dev wlan0 set power_save off dev wlan1 set power_save off " ]
+rm -f "$TMP/pso/paused"
+: > "$TMP/pso/config/.ftpState"
+check "the option off, FTP on: off" [ "$(pso auto)" = "dev wlan0 set power_save off dev wlan1 set power_save off " ]
+rm -f "$TMP/pso/config/.wifiPowerSaveOff"
+check "the option on again, FTP on: off (as before)" [ "$(pso auto)" = "dev wlan0 set power_save off dev wlan1 set power_save off " ]
+rm -f "$TMP/pso/config/.ftpState"
+check "the option on again, no service: on" [ "$(pso auto)" = "dev wlan0 set power_save on dev wlan1 set power_save on " ]
+
+# Tweaks writes the flag the script reads, and applies it at once.
+TWEAKS_NET="$ROOT/src/tweaks/network.h"
+check "Tweaks has the row" grep -qF '.label = "Wi-Fi power save"' "$TWEAKS_NET"
+check "Tweaks writes .wifiPowerSaveOff" grep -qF '".wifiPowerSaveOff"' "$TWEAKS_NET"
+check "Tweaks runs wifi_power_save.sh auto" grep -qF '/wifi_power_save.sh auto' "$TWEAKS_NET"
+check "the row can be found by search" grep -qF '{"Wi-Fi power save", "Network",' "$ROOT/src/tweaks/settings_search.h"
+
+unset -f pso
+end
+
 begin update_cleanup_keeps_ssh_host_key
 # The update cleanup in miyoo/app/MainUI removed .tmp_update/etc, so dropbear
 # generated a new host key on every update and SSH/SFTP clients warned (#292).
@@ -6188,6 +6424,117 @@ done
 check "exits asked for (game, app, GameSwitcher, shutdown) are not crashes" \
     test ! -e "$sysdir/mainui-test/DISABLED"
 check "and leave no count" test ! -e "$MAINUI_CRASH_COUNT"
+end
+
+begin runtime_numbers_with_a_leading_zero
+# Counters and settings read from files go into $(( )), where 08 or 09 is a
+# syntax error that ends runtime.sh (updater then reboots) and 010 is 8.
+# Each is run in a subshell: "goes on" is printed only if it was not ended.
+eval "$(extract_fn "$RUNTIME" read_file_to)"
+(
+    eval "$(extract_fn "$RUNTIME" mainui_check_crash_loop)"
+    sysdir=$TMP/sys MAINUI_HANDOFF_DIR=$TMP/tmp MAINUI_CRASH_COUNT=$TMP/tmp/mainui_quick_exits
+    MAINUI_START_STAMP=$TMP/tmp/mainui_started MAINUI_CRASH_LIMIT=3 MAINUI_QUICK_CS=300
+    DEVICE_ID=354 mainui_mode=clean
+    mkdir -p "$sysdir/mainui-test/stock" "$MAINUI_HANDOFF_DIR"
+    printf '#!/bin/sh\n' > "$sysdir/mainui-test/stock/MainUI-354-clean"
+    chmod +x "$sysdir/mainui-test/stock/MainUI-354-clean"
+    log() { :; }; sync() { :; }; sleep() { :; }; infoPanel() { :; }
+    echo 08 > "$MAINUI_CRASH_COUNT"
+    (mainui_check_crash_loop 10; echo goes on) 2> /dev/null > "$TMP/mc_out"
+)
+check "MainUI quick exits 08: counted as 9, the stock MainUI" sh -c '[ "$(cat "$1")" = "goes on" ] && [ -e "$2" ]' _ \
+    "$TMP/mc_out" "$TMP/sys/mainui-test/DISABLED"
+(
+    eval "$(extract_fn "$RUNTIME" kids_mode_check_crash_loop)"
+    kids_mode_armed() { return 0; }
+    kids_mode_cleanup_if_disarmed() { :; }
+    log() { :; }; sync() { :; }; infoPanel() { :; }
+    KIDS_CRASH_COUNT=$TMP/kids_quick_exits KIDS_CRASH_LIMIT=20 KIDS_QUICK_CS=300 KIDS_MODE_FLAG=$TMP/kidmode
+    echo 010 > "$KIDS_CRASH_COUNT"
+    (kids_mode_check_crash_loop 10; echo goes on) 2> /dev/null > "$TMP/kids_out"
+    echo "$(cat "$TMP/kids_out") $(cat "$KIDS_CRASH_COUNT")" > "$TMP/kids_res"
+)
+check "Kids Mode quick exits 010: 11, not 9" test "$(cat "$TMP/kids_res")" = "goes on 11"
+(
+    eval "$(extract_fn "$RUNTIME" boot_trace_start)"
+    boot_trace() { :; }
+    mkdir -p "$TMP/logs"
+    echo 09 > "$TMP/logs/boot_count"
+    (boot_trace_start "$TMP/logs"; echo goes on) 2> /dev/null > "$TMP/bt_out"
+)
+check "boot count 09: the next is 10" test "$(cat "$TMP/bt_out") $(cat "$TMP/logs/boot_count")" = "goes on 10"
+(
+    eval "$(extract_fn "$RUNTIME" low_battery_shutdown_due | sed "s#/tmp/percBat#$TMP/percBat#g")"
+    DEVICE_ID=354 MODEL_MM=283 HAS_AXP=0
+    mkdir -p "$TMP/bat/config/battery"
+    sysdir=$TMP/bat
+    echo 9 > "$TMP/percBat"
+    echo 08 > "$TMP/bat/config/battery/exitAt"
+    (low_battery_shutdown_due && echo due; echo goes on) 2> /dev/null | tr '\n' ' ' > "$TMP/lb_out"
+)
+check "low battery exit at 08, battery 9: still due" test "$(cat "$TMP/lb_out")" = "due goes on "
+(
+    eval "$(extract_fn "$RUNTIME" restore_display_colours)"
+    MI_DISP_NODE=$TMP/mi_disp0
+    : > "$MI_DISP_NODE"
+    DEVICE_ID=285 MODEL_MM=283
+    log() { :; }
+    sysjson_get() { case "$1" in lumination) echo 08 ;; hue) echo 09 ;; saturation) echo 010 ;; contrast) echo 0 ;; esac; }
+    (restore_display_colours; echo goes on) 2> /dev/null > "$TMP/csc_out"
+)
+check "display colours 08, 09, 010: as 8, 9, 10" test "$(cat "$TMP/mi_disp0") $(cat "$TMP/csc_out")" = "csc 0 3 30 45 43 50 0 0 goes on"
+end
+
+begin guest_mode_load_time_with_a_leading_zero
+# Guest Mode's loadTime.sh, as runtime.sh's update_time: a leading 0 in
+# addHours or currentTime.txt was octal in $(( )), 08 a syntax error that
+# ended the script before the time was set.
+GUEST_LOAD="$ROOT/static/packages/App/Guest Mode/App/Guest_Mode/loadTime.sh"
+gl_run() { # currentTime.txt, addHours -> the time set
+    rm -rf "$TMP/gl"; mkdir -p "$TMP/gl/Saves/CurrentProfile/saves" "$TMP/gl/.tmp_update/config/startup"
+    printf '%b' "$1" > "$TMP/gl/Saves/CurrentProfile/saves/currentTime.txt"
+    printf '%b' "$2" > "$TMP/gl/.tmp_update/config/startup/addHours"
+    { echo 'date() { echo "$*"; }'; sed "s#/mnt/SDCARD#$TMP/gl#g" "$GUEST_LOAD"; } | sh 2> /dev/null
+}
+check "valid: time + hours" test "$(gl_run '1000\n' '2\n')" = "+%s -s @8200"
+check "addHours 08: 8 hours" test "$(gl_run '1000\n' '08\n')" = "+%s -s @29800"
+check "addHours -08" test "$(gl_run '100000\n' '-08\n')" = "+%s -s @71200"
+check "currentTime.txt 0900: 900" test "$(gl_run '0900\n' '0\n')" = "+%s -s @900"
+unset -f gl_run
+end
+
+begin recent_lists_kept_when_the_merge_fails
+# check_hide_recents merges Recents into its hidden copy (or back) through a
+# temporary file. The list it came from was removed even when head's write
+# or the rename failed (a full or read-only card): the recent games lost.
+eval "$(extract_fn "$RUNTIME" check_hide_recents)"
+hr_env() { # .showRecents: on or off
+    rm -rf "$TMP/hr"; mkdir -p "$TMP/hr/config"
+    sysdir=$TMP/hr
+    recentlist=$TMP/hr/recentlist.json recentlist_hidden=$TMP/hr/recentlist-hidden.json
+    recentlist_temp=$TMP/hr/recentlist-temp.json
+    [ "$1" = on ] && touch "$sysdir/config/.showRecents"
+    printf 'A\nB\n' > "$recentlist"
+    printf 'C\n' > "$recentlist_hidden"
+}
+hr_lists() { echo "$(cat "$recentlist" 2> /dev/null | tr '\n' ' ')| $(cat "$recentlist_hidden" 2> /dev/null | tr '\n' ' ')| $([ -e "$recentlist_temp" ] && echo temp left)"; }
+sync() { :; }
+hr_env off; check_hide_recents
+check "hidden: merged into the hidden list, Recents gone" test "$(hr_lists)" = "| A B C | "
+hr_env on; check_hide_recents
+check "shown: merged back, the hidden list gone" test "$(hr_lists)" = "A B C | | "
+hr_env off; seq 1 300 > "$recentlist"; check_hide_recents
+check "at most 200 lines" test "$(wc -l < "$recentlist_hidden")" -eq 200
+hr_env off; (mv() { return 1; }; check_hide_recents)
+check "hidden, the rename refused: both lists kept, no temporary left" test "$(hr_lists)" = "A B | C | "
+hr_env on; (mv() { return 1; }; check_hide_recents)
+check "shown, the rename refused: both lists kept" test "$(hr_lists)" = "A B | C | "
+hr_env off; (head() { command head "$@" > /dev/null; return 1; }; check_hide_recents)
+check "hidden, the write failed (full card): both lists kept" test "$(hr_lists)" = "A B | C | "
+hr_env on; (head() { command head "$@" > /dev/null; return 1; }; check_hide_recents)
+check "shown, the write failed: both lists kept" test "$(hr_lists)" = "A B | C | "
+unset -f hr_env hr_lists sync
 end
 
 begin mainui_crash_loop_stock_crashing_too
@@ -8397,7 +8744,7 @@ end
 
 # Silky RedOnion's large selected row (bg-list-l.png) as tall as the large
 # rows, 90 px: at 94 Open MainUI's Apps list cut its bottom corners, and
-# RedOnion's apps shrank it to 90 (Fable review)
+# RedOnion's apps shrank it to 90 (review)
 begin silky_large_bar_fits_the_row
 if command -v python3 > /dev/null 2>&1 && python3 -c 'import PIL' 2> /dev/null; then
     check "the theme's and every colour's bg-list-l.png are 640x90" python3 -I -c '
@@ -8727,7 +9074,7 @@ end
 begin tweaks_theme_style
 M="$ROOT/src/tweaks/menus.h"
 A="$ROOT/src/tweaks/actions.h"
-check "the option, after Accent color" sh -c "grep -A40 '\.label = \"Accent color\"' '$M' | grep -q '\.label = \"Theme style\"'"
+check "the option, after Accent color" sh -c "sed -n '/^void menu_lookAndFeel/,/^}/p' '$M' | grep -A1 'item_accentColor(' | grep -q 'item_themeStyle('"
 check "its values" grep -q '{"Classic", "Tinted", "Focus"' "$M"
 check "greyed out with another theme" sh -c "grep -A6 '\.label = \"Theme style\"' '$M' | grep -q 'disabled = !accent_themeIsSilky()'"
 check "saved where accent_color.sh reads it" sh -c "sed -n '/^void action_setThemeStyle/,/^}/p' '$A' | grep -q 'config_setNumber(\"display/themeStyle\"' && grep -q 'config/display/themeStyle' '$ROOT/static/build/.tmp_update/script/accent_color.sh'"
@@ -9112,7 +9459,16 @@ for f in easy-netplay_client.sh easy-netplay_client_pokemon.sh; do
     check "$f: no ROM outside Roms/" test $? -eq 0
     ! cp_ok "$C/none" "/mnt/SDCARD/Roms/NDS/a.nds"
     check "$f: no core named none" test $? -eq 0
-    unset -f cookie_paths_ok cp_ok
+    # #370: the host sends the game as Open MainUI's lists spell it
+    eval "$(extract_fn "$NPD/$f" rom_under_roms)"
+    check "$f: Emu/<console>/../../Roms is the game under Roms" test "$(rom_under_roms "/mnt/SDCARD/Emu/FC/../../Roms/FC/Super Mario Bros (U).nes")" = "/mnt/SDCARD/Roms/FC/Super Mario Bros (U).nes"
+    check "$f: and is accepted" cp_ok "$C/fceumm_libretro.so" "$(rom_under_roms "/mnt/SDCARD/Emu/FC/../../Roms/FC/Super Mario Bros (U).nes")"
+    check "$f: a path under Roms unchanged" test "$(rom_under_roms "/mnt/SDCARD/Roms/SFC/RPG/a.sfc")" = "/mnt/SDCARD/Roms/SFC/RPG/a.sfc"
+    for r in "/mnt/SDCARD/Emu/FC/../../../.tmp_update/runtime.sh" "/mnt/SDCARD/Emu/../../Roms/FC/a.nes" "/mnt/SDCARD/Emu/./../../Roms/FC/a.nes" "/mnt/SDCARD/Emu/FC/../../Roms/../.tmp_update/runtime.sh" "/mnt/SDCARD/Emu/FC/x/../../Roms/FC/a.nes"; do
+        ! cp_ok "$C/fceumm_libretro.so" "$(rom_under_roms "$r")"
+        check "$f: still refused: $r" test $? -eq 0
+    done
+    unset -f cookie_paths_ok cp_ok rom_under_roms
 done
 
 # Host: a console without netplay stops before anything is set up
@@ -9143,6 +9499,7 @@ netplaycore=$TMP/core.so cookie_rom_path=$TMP/rom.sfc cpuspeed=1500
 create_cookie_info
 check "the cookie has the speed" grep -q '^\[cpuspeed\]: 1500$' "$TMP/cookie"
 { echo "[core]: /mnt/SDCARD/RetroArch/.retroarch/cores/snes9x2005_libretro.so"; echo "[rom]: /mnt/SDCARD/Roms/SFC/Mario.sfc"; echo "[cpuspeed]: 1500"; } > "$TMP/cookie.client"
+eval "$(extract_fn "$NPD/easy-netplay_client.sh" rom_under_roms)"
 eval "$(extract_fn "$NPD/easy-netplay_client.sh" read_cookie | sed "s#/mnt/SDCARD/RetroArch/retroarch.cookie.client#$TMP/cookie.client#")"
 url_encode() { echo "$*"; }
 core= rom= cpuspeed= core_config_folder=
@@ -9152,8 +9509,11 @@ check "client: the core's folder" test "$core_config_folder" = "Snes9x 2005"
 sed -i 's#Roms/SFC#Roms/FC#' "$TMP/cookie.client"
 cpuspeed= ; read_cookie
 check "client: no folder, no speed" test -z "$cpuspeed"
+sed -i 's#^\[rom\]: /mnt/SDCARD/Roms/FC/#[rom]: /mnt/SDCARD/Emu/FC/../../Roms/FC/#' "$TMP/cookie.client"
+read_cookie
+check "client: the game read under Roms (#370)" test "$rom" = /mnt/SDCARD/Roms/FC/Mario.sfc
 check "host FTP is read-only" sh -c '! grep -n "ftpd -w" "$1"' _ "$NPD/easy-netplay_server.sh"
-unset -f create_cookie_info read_cookie log xcrc url_encode
+unset -f create_cookie_info read_cookie rom_under_roms log xcrc url_encode
 end
 
 # ---- Pokemon trade (GB/GBC): the client's save is never lost, cookies, TGB Dual ----
@@ -9263,7 +9623,28 @@ printf 'gambatte' > "$S/Gambatte/Blue.srm"; printf 'tgb dual 40 hours' > "$S/TGB
 check "client: Gambatte save used for the session" test -f "$TMP/during"
 check "client: the TGB Dual save is back" test "$(cat "$S/TGB Dual/Blue.srm")" = "tgb dual 40 hours"
 check "client: no dated copy left" test ! -e "$S/TGB Dual/Blue.srm_20261120"
-unset -f backup_and_send_save cleanup pk_stubs
+unset -f backup_and_send_save cleanup
+
+# E. host: the client's cookie names the game it downloads; only a game under Roms
+eval "$(extract_fn "$SRV" rom_under_roms)"
+eval "$(extract_fn "$SRV" client_rom_ok)"
+eval "$(extract_fn "$SRV" client_read_cookie | sed "s#/mnt/SDCARD/RetroArch/retroarch.cookie.client#$TMP/pk.cookie#")"
+pk_read() { # rom line -> client_rom, or STOP
+    printf '[core]: /x_libretro.so\n[rom]: %s\n' "$1" > "$TMP/pk.cookie"
+    (
+        pk_stubs
+        url_encode() { echo "$*"; }
+        notify_stop() { echo STOP; exit 0; }
+        client_read_cookie
+        echo "$client_rom"
+    ) 2> /dev/null
+}
+check "host: a game under Roms" test "$(pk_read "/mnt/SDCARD/Roms/GB/Pokemon Red.gb")" = "/mnt/SDCARD/Roms/GB/Pokemon Red.gb"
+check "host: Emu/<console>/../../Roms is the game under Roms" test "$(pk_read "/mnt/SDCARD/Emu/GB/../../Roms/GB/Pokemon Red.gb")" = "/mnt/SDCARD/Roms/GB/Pokemon Red.gb"
+for r in /mnt/SDCARD/.tmp_update/runtime.sh "/mnt/SDCARD/Roms/../.tmp_update/runtime.sh" "/mnt/SDCARD/Roms/GB/.." "/mnt/SDCARD/Emu/GB/../../Roms/../.tmp_update/x" "/mnt/SDCARD/Emu/GB/../../../.tmp_update/x" /mnt/SDCARD/Roms/a.gb; do
+    check "host: refused: $r" test "$(pk_read "$r")" = STOP
+done
+unset -f rom_under_roms client_rom_ok client_read_cookie pk_read pk_stubs
 end
 
 # ---- Pokemon trade (GBA) host: the auto state is put away only after a session ----
@@ -9505,6 +9886,26 @@ check "clear_logs leaves the trace" sh -c '! sed -n "/^clear_logs() {/,/^}/p" "$
 unset -f boot_trace_start boot_trace; unset boot_trace_file main_body
 end
 
+# SSH found off after a reboot (17/12/2026): the reboot cleared the network
+# log of the boot that failed. clear_logs keeps it as update_networking.prev.log.
+begin clear_logs_keeps_the_previous_network_log
+eval "$(extract_fn "$RUNTIME" clear_logs)"
+sysdir=$TMP
+mkdir -p "$TMP/logs"
+echo "SSH: old boot" > "$TMP/logs/update_networking.log"
+echo "old runtime" > "$TMP/logs/runtime.log"
+(clear_logs)
+check "the old network log kept" grep -q "SSH: old boot" "$TMP/logs/update_networking.prev.log"
+check "no network log for the new boot yet" test ! -e "$TMP/logs/update_networking.log"
+check "other logs still cleared" test ! -e "$TMP/logs/runtime.log"
+echo "SSH: newer boot" > "$TMP/logs/update_networking.log"
+(clear_logs)
+check "replaced by the next boot" grep -q "SSH: newer boot" "$TMP/logs/update_networking.prev.log"
+(clear_logs)
+check "a boot without a network log keeps the last one" grep -q "SSH: newer boot" "$TMP/logs/update_networking.prev.log"
+unset -f clear_logs
+end
+
 # Resuming a game from the GameSwitcher rewrote cmd_to_run.sh in place: on
 # a quick switch the shell is still running the old one and could read the
 # new one on from the middle (stability review; v5-alpha ba86c834).
@@ -9538,44 +9939,13 @@ check "standby: the bar hidden first" sh -c 'printf "%s\n" "$1" | grep -v "^ *//
 unset ds_body se_body
 end
 
-# Sort applist moves every app to App.temp and back in label order, then
-# removed App.temp with rm -rf. An app whose move back failed was deleted:
-# a label with ":" (label and folder were split at the first ":"), or any
-# failing mv. A power cut in the middle left apps in App.temp, gone from
-# the menu (stability review).
-begin app_sorter_never_deletes_an_app
-sed "s|/mnt/SDCARD|$TMP|g" "$ROOT/static/build/.tmp_update/script/app_sorter.sh" > "$TMP/app_sorter.sh"
-mkapp() { mkdir -p "$TMP/$1/$2"; printf '{\n"label":"%s",\n"launch":"launch.sh"\n}\n' "$3" > "$TMP/$1/$2/config.json"; }
-mkapp App Zeta "Zeta"
-mkapp App Colon "RetroArch: Expert"
-mkapp App Alpha "alpha"
-mkapp App.temp Left "Left over"
-mkdir -p "$TMP/App/NoConfig"
-mkdir -p "$TMP/logbin"; cat > "$TMP/logbin/mv" <<MV
-#!/bin/sh
-echo "\$1" >> "$TMP/mv.log"
-exec /bin/mv "\$@"
-MV
-chmod +x "$TMP/logbin/mv"
-(cd "$TMP" && PATH="$TMP/logbin:$PATH" sh "$TMP/app_sorter.sh") > /dev/null 2>&1
-check "an app with : in its label is kept" test -f "$TMP/App/Colon/config.json"
-check "the others are kept" test -f "$TMP/App/Zeta/config.json" -a -f "$TMP/App/Alpha/config.json"
-check "an app left by a cut-short sort comes back" test -f "$TMP/App/Left/config.json"
-check "a folder without config.json is not touched" test -d "$TMP/App/NoConfig"
-check "App.temp is gone" test ! -e "$TMP/App.temp"
-check "no list file left" test ! -e "$TMP/temp_labels.txt"
-check "moved back in label order (FAT lists them in that order)" sh -c 'grep "App.temp/" "$1" | sed "s|.*App.temp/||; s|/*$||" | tr "\n" " " | grep -q "Alpha Left Colon Zeta $"' _ "$TMP/mv.log"
-# an app whose move back fails stays in App.temp, never deleted
-mkapp App Stuck "Stuck"
-mkdir -p "$TMP/nobin"; cat > "$TMP/nobin/mv" <<'MV'
-#!/bin/sh
-case "$1" in *App.temp/Stuck*) exit 1 ;; esac
-exec /bin/mv "$@"
-MV
-chmod +x "$TMP/nobin/mv"
-(cd "$TMP" && PATH="$TMP/nobin:$PATH" sh "$TMP/app_sorter.sh") > /dev/null 2>&1
-check "an app that cannot move back is kept" test -f "$TMP/App.temp/Stuck/config.json" -o -f "$TMP/App/Stuck/config.json"
-unset -f mkapp
+# Open MainUI 1.2.1 sorts Apps by name, or by "order" (Manage apps): the
+# tools that sorted them by moving their folders on the card are gone.
+begin no_app_sort_tools
+check "no Sort apps tool in Tweaks" \
+    sh -c '! grep -q "sort_apps\|app_sorter" "$1" "$2" "$3"' _ \
+    "$ROOT/src/tweaks/tools_defs.h" "$ROOT/src/tweaks/tools.h" "$ROOT/src/tweaks/menus.h"
+check "app_sorter.sh is gone" test ! -e "$ROOT/static/build/.tmp_update/script/app_sorter.sh"
 end
 
 # Tweaks › Reset… and "Delete all recordings": after A, "Resetting..." and
@@ -9659,7 +10029,7 @@ check "buttons whatever the icons' size" grep -q '^    bool buttons = show_hint;
 fn=$(sed -n '/^static void _dialog_button(SDL_Surface \*screen, SDL_Rect r, SDL_Surface \*button,/,/^}/p' "$DIALOG_H")
 check "the icon's visible part, when it fits" sh -c 'printf "%s\n" "$1" | grep -q "icon_fitsButton(b, r.w / 3"' _ "$fn"
 check "otherwise a drawn key" sh -c 'printf "%s\n" "$1" | grep -q "_dialog_drawKey(screen, key, x, cy, key_d)"' _ "$fn"
-check "B and A named" grep -q '_dialog_label_cancel, true, "B");' "$DIALOG_H"
+check "B and A named (swapped with Swap A/B in menus)" grep -q '_dialog_label_cancel, true, swapab_letter(SW_BTN_B));' "$DIALOG_H"
 end
 
 # RetroRama's selection picture is a marker with a see-through middle: the
@@ -9737,7 +10107,7 @@ else
     check "test_progress_dot builds (progress_dot.h)" false
 fi
 check "no theme picture for the dots" sh -c '! grep -q "resource_getSurface(PROGRESS_DOT)" "$1"' _ "$DIALOG_H"
-check "the colour chosen with progress_dotUsesAccent" grep -q 'progress_dotUsesAccent(a.r, a.g, a.b) ? a : (SDL_Color){244, 244, 245};' "$DIALOG_H"
+# The dots are gone from the dialogs now (Amiga500, busy_dialog_closed_under_the_dots).
 end
 
 # In standby, POWER held 5 s kills the app. In Kids Mode the app is kidui:
@@ -9941,7 +10311,7 @@ check "and the marker gone" test ! -e "$SV/KidsMode/entry_profile.txt"
 check "the boot clean-up runs while the marker is there" grep -q '^        entry_profile.txt; do$' "$ROOT/static/build/.tmp_update/runtime.sh"
 end
 
-# Tweaks > System > Volume: the volume without the volume buttons (a
+# Tweaks > Advanced > Volume: the volume without the volume buttons (a
 # Mini Plus whose buttons broke, asked on Reddit).
 begin tweaks_volume_without_buttons
 TM="$ROOT/src/tweaks/menus.h"; TA="$ROOT/src/tweaks/actions.h"
@@ -9950,8 +10320,8 @@ if cc -std=c99 -w -o "$TMP/test_tweaks_volume" "$ROOT/test/test_tweaks_volume.c"
 else
     check "test_tweaks_volume builds (volume_item.h)" false
 fi
-check "System has a Volume row" sh -c 'sed -n "/^void menu_system(void \*_)/,/^}/p" "$1" | grep -q "\.label = \"Volume\","' _ "$TM"
-check "it shows the volume now (keymon's)" sh -c 'sed -n "/^void menu_system(void \*_)/,/^}/p" "$1" | grep -q "_tweaks_volume_item->value = tweaks_volumeNow();"' _ "$TM"
+check "Advanced has a Volume row" sh -c 'sed -n "/^void menu_advanced(void \*_)/,/^}/p" "$1" | grep -q "\.label = \"Volume\","' _ "$TM"
+check "it shows the volume now (keymon's)" sh -c 'sed -n "/^void menu_advanced(void \*_)/,/^}/p" "$1" | grep -q "_tweaks_volume_item->value = tweaks_volumeNow();"' _ "$TM"
 fn=$(sed -n '/^void action_setVolume(void \*pt)/,/^}/p' "$TA")
 check "applied at once" sh -c 'printf "%s\n" "$1" | grep -q "setVolume(tweaks_volumeToApply(volume, settings.mute));"' _ "$fn"
 check "saved at once, keymon told" sh -c 'printf "%s\n" "$1" | grep -q "settings_saveSystemProperty(\"vol\", volume);"' _ "$fn"
@@ -10037,7 +10407,7 @@ TS="$ROOT/src/themeSwitcher/themeSwitcher.c"
 CU="$ROOT/src/common/theme/render/canvas_ui.h"
 nb_body=$(sed -n '/^static inline void cui_noticeBox(/,/^}/p' "$CU")
 check "the notice box: 66 % backdrop" sh -c 'printf "%s\n" "$1" | grep -q "cui_mix(c->px\[y \* c->pitch + x\], 0, 170 / 255.0f)"' _ "$nb_body"
-check "the notice box: 500 px, radius 16, panel colour, centred" sh -c 'printf "%s\n" "$1" | grep -q "bw = 500" && printf "%s\n" "$1" | grep -q "cui_rrect(c, bx, by, bw, bh, 16, CUI_PANEL);" && printf "%s\n" "$1" | grep -q "bx = (CUI_W - bw) / 2, by = (CUI_H - bh) / 2;"' _ "$nb_body"
+check "the notice box: as wide as its text (240-500 px), radius 16, panel colour, centred" sh -c 'printf "%s\n" "$1" | grep -q "bw = dialog_noticeWidth(cui_text_width(up, 24), cui_text_width(text, 18));" && printf "%s\n" "$1" | grep -q "cui_rrect(c, bx, by, bw, bh, 16, CUI_PANEL);" && printf "%s\n" "$1" | grep -q "bx = (CUI_W - bw) / 2, by = (CUI_H - bh) / 2;"' _ "$nb_body"
 check "the notice box: title in capitals, message grey" sh -c 'printf "%s\n" "$1" | grep -q "title\[n\] - 32" && printf "%s\n" "$1" | grep -q "CUI_RGB(200, 200, 206)"' _ "$nb_body"
 tm_body=$(sed -n '/^static void drawThemesMessage(/,/^}/p' "$TS")
 check "the message in the box" sh -c 'printf "%s\n" "$1" | grep -q "cui_noticeBox(&c, \"Themes\", message);"' _ "$tm_body"
@@ -11228,7 +11598,7 @@ check "one pulse: 20 colour steps" test "$(wc -l < "$TMP/disp")" -eq 20
 check "it goes to the pulse colour" grep -q "colortemp 0 0 0 0 200 200 200" "$TMP/disp"
 check "and back to the panel's" test "$(tail -n 1 "$TMP/disp")" = "colortemp 0 0 0 0 128 128 128"
 # The pulse ends on the neutral 128s: DisplayCal's calibration, written at
-# boot, was gone until a reboot (Fable review). Put back after it, as the
+# boot, was gone until a reboot (review). Put back after it, as the
 # filter does when it fades out; not when the filter is on (it owns the
 # colours then; DisplayCal's --apply skips too) and not when nothing was
 # written.
@@ -11259,7 +11629,7 @@ check "Profile saved in recProfile" sh -c 'sed -n "/^void action_setRecProfile/,
 check "Frame rate: Auto and the five" sh -c 'grep -q "\.value_labels = {\"Auto\", \"10 fps\", \"15 fps\", \"20 fps\", \"25 fps\", \"30 fps\"}," "$1/menus.h" && grep -q "rec_fps_values\[\] = {0, 10, 15, 20, 25, 30};" "$1/actions.h"' _ "$TW"
 check "Frame rate saved in recFps" sh -c 'sed -n "/^void action_setRecFps/,/^}/p" "$1" | grep -q "config_setNumber(\"recFps\", rec_fps_values\[i\]);"' _ "$TW/actions.h"
 check "CPU boost: on unless .recCpuBoostOff" sh -c 'grep -q "\.value = !config_flag_get(\".recCpuBoostOff\")," "$1/menus.h" && grep -q "config_flag_set(\".recCpuBoostOff\", ((ListItem \*)pt)->value == 0);" "$1/actions.h"' _ "$TW"
-check "room for the three new items" grep -q 'list_createWithSticky(10, "Screen recorder setup");' "$TW/menus.h"
+check "room for the three new items" grep -q 'list_createWithSticky(10, "Screen recorder");' "$TW/menus.h"
 check "the script reads the same names" sh -c 'grep -q "config/recProfile" "$1" && grep -q "config/recFps" "$1" && grep -q "config/.recCpuBoostOff" "$1"' _ "$ROOT/static/build/.tmp_update/script/screen_recorder.sh"
 end
 
@@ -11812,6 +12182,19 @@ else
 fi
 end
 
+# Open MainUI 1.2.1 lays Settings out as Tweaks with list.settingsicons
+# "compact" (icons centred on x 34, names from x 65): Silky's 48 px
+# pictures hold a 30 px icon in their middle, as that layout expects.
+begin silky_settings_icons_compact_for_open_mainui_1_2_1
+CFG="$ROOT/static/build/Themes/Silky RedOnion/config.json"
+if command -v jq > /dev/null 2>&1; then
+    check "compact Settings icons" test "$(jq -r '.list.settingsicons' "$CFG")" = compact
+    check "the other list keys kept" test "$(jq -r '.list.arrows + " " + .list.valuecolor' "$CFG")" = "selected #A3A3A8"
+else
+    skip "silky_settings_icons_compact_for_open_mainui_1_2_1 (jq)"
+fi
+end
+
 # Open MainUI's Settings list draws each row's icon (48x48, the pictures of
 # mainui_stock_setting_icon) in the middle of the row: Wi-Fi's was drawn
 # 3.5 px low inside its picture (rows 18-36; robcodedev).
@@ -11888,7 +12271,7 @@ end
 begin infopanel_y_ignored_in_the_dialog
 # In the box Y has no header or footer to hide. "break" left the switch with
 # navigation_pressed still true: the question closed with exit code 0, as A,
-# and Netplay's "join?" went on (Fable review). "continue" waits for a key.
+# and Netplay's "join?" went on (review). "continue" waits for a key.
 y_case=$(sed -n '/case SW_BTN_Y:/,/case \|default:/p' "$ROOT/src/infoPanel/infoPanel.c" | sed -n '/if (dialog_mode)/{n;p;q}' | tr -d ' \t')
 check "Y in the box waits for another key (found: ${y_case:-nothing})" test "$y_case" = "continue;"
 end
@@ -12010,10 +12393,13 @@ check "no line of a note centred for its \"::\"" sh -c "! grep -q 'strncmp(lines
 check "the note still has its heading" grep -q '":: TOOLTIPS ::\\n"' "$ROOT/src/tweaks/tweaks.c"
 end
 
-# Tweaks' welcome note said "Press any button to close", and X did nothing:
-# __showInfoDialog closes with A, B or SELECT (Amiga500).
+# Tweaks' welcome note said "Press any button to close", and X did nothing
+# (Amiga500); then "Press A to close", wrong with A and B swapped (a
+# review): its button is drawn under it, as the keys are set.
 begin welcome_note_names_its_button
-check "the note says A" grep -q '"Press A to close");' "$ROOT/src/tweaks/tweaks.c"
+check "the welcome draws its button" grep -q '__showInfoDialogButton("Welcome to Tweaks!",' "$ROOT/src/tweaks/tweaks.c"
+check "the tiles' note draws its button" grep -q '__showInfoDialogButton("Tweaks is simpler now",' "$ROOT/src/tweaks/tweaks.c"
+check "no note writes A in its text" sh -c "! grep -qE 'Press A to close|A opens it there' '$ROOT/src/tweaks/tweaks.c' '$ROOT/src/tweaks/menus.h'"
 check "not any button" sh -c "! grep -q 'Press any button to close' '$ROOT/src/tweaks/tweaks.c'"
 end
 
@@ -12104,6 +12490,127 @@ check "then in place, no temporary file left" sh -c '[ "$(jq -r .list.row_icon "
 unset -f m36
 end
 
+# Apps as a grid by default (console-view.json "apps": "grid", Open MainUI
+# 1.2.1; Amiga500, 14/12), once, and again by Reset system tweaks.
+begin migration_00044_apps_grid_default
+MIG="$ROOT/static/build/.tmp_update/script/migration/00044_apps_grid_default.sh"
+C="$TMP/cv44/console-view.json"
+m44() { CONSOLE_VIEW_CONFIG="$C" JQ="$(command -v jq)" sh "$MIG"; }
+check "the migration exists, executable" test -x "$MIG"
+check "only one migration 00044" test "$(ls "$ROOT/static/build/.tmp_update/script/migration/" | grep -c '^00044_')" -eq 1
+rm -rf "$TMP/cv44"
+m44
+check "no console-view.json: made with the grid" jq -e '. == {apps: "grid"}' "$C"
+printf '{\n\t"thumbs":\t"/mnt/SDCARD/miyoo/app/consoles",\n\t"list":\t{"row_icon": "console"}\n}\n' > "$C"
+m44
+check "an update: the grid, the rest kept" jq -e '.apps == "grid" and .thumbs == "/mnt/SDCARD/miyoo/app/consoles" and .list.row_icon == "console"' "$C"
+printf '{"apps": "list"}\n' > "$C"
+m44
+check "List chosen in Tweaks stays" jq -e '.apps == "list"' "$C"
+printf '{ broken\n' > "$C"
+m44
+check "a file jq cannot read is left alone" test "$(cat "$C")" = "{ broken"
+printf '[1]\n' > "$C"
+m44
+check "not an object: left alone" jq -e '. == [1]' "$C"
+check "no temporary file left" test ! -e "$C.tmp"
+check "Reset system tweaks runs it again" grep -q '"00044_apps_grid_default.sh",' "$ROOT/src/tweaks/reset_keep.h"
+unset -f m44
+end
+
+begin install_keeps_hidden_and_ordered_apps
+INST="$ROOT/static/dist/miyoo/app/.tmp_update/install.sh"
+W="$TMP/apps_keep"; rm -rf "$W"; mkdir -p "$W/App/Quick Guide" "$W/App/Tweaks" "$W/App/Gallery"
+{
+    for fn in app_json_number app_json_set apps_choices_save apps_choices_restore; do
+        extract_fn "$INST" $fn
+    done
+} > "$W/fns.sh"
+printf '{\n\t"label":\t"Quick Guide",\n\t"hide":\ttrue,\n\t"order":\t3\n}\n' > "$W/App/Quick Guide/config.json"
+printf '{"label": "Tweaks", "order": 5}\n' > "$W/App/Tweaks/config.json"
+printf '{"label": "Gallery"}\n' > "$W/App/Gallery/config.json"
+for shell in sh "busybox sh"; do
+    cp "$W/App/Quick Guide/config.json" "$W/qg.json"; cp "$W/App/Tweaks/config.json" "$W/tw.json"
+    $shell -c ". '$W/fns.sh'; APPS_DIR='$W/App'; APPS_CHOICES='$W/choices'; apps_choices_save
+        # the core zip: config.json without hide or order
+        printf '{\n\t\"label\":\t\"Quick Guide\"\n}\n' > '$W/App/Quick Guide/config.json'
+        printf '{\"label\": \"Tweaks\", \"order\": 0}\n' > '$W/App/Tweaks/config.json'
+        apps_choices_restore"
+    check "$shell: a hidden app stays hidden, in its place" jq -e '.hide == true and .order == 3 and .label == "Quick Guide"' "$W/App/Quick Guide/config.json"
+    check "$shell: an ordered app keeps its place" jq -e '.order == 5' "$W/App/Tweaks/config.json"
+    check "$shell: an app with neither is untouched" jq -e '. == {label: "Gallery"}' "$W/App/Gallery/config.json"
+    check "$shell: nothing left aside" test ! -e "$W/choices"
+    cp "$W/qg.json" "$W/App/Quick Guide/config.json"; cp "$W/tw.json" "$W/App/Tweaks/config.json"
+done
+check "install_core keeps them round the core zip" \
+    sh -c 'sed -n "/^install_core() {/,/^}/p" "$1" | grep -A1 "^    apps_choices_save$" | grep -q unzip_progress' _ "$INST"
+# An update cut short (review): the choices were in /tmp, lost with the
+# power, and a failed 7z rebooted before putting them back.
+for shell in sh "busybox sh"; do
+    cp "$W/App/Quick Guide/config.json" "$W/qg.json"
+    $shell -c ". '$W/fns.sh'; APPS_DIR='$W/App'; APPS_CHOICES='$W/choices'; apps_choices_save
+        # power lost halfway: the zip's config.json, the choices still aside
+        printf '{\n\t\"label\":\t\"Quick Guide\"\n}\n' > '$W/App/Quick Guide/config.json'
+        # the next attempt saves again: what it finds must not replace them
+        apps_choices_save
+        apps_choices_restore"
+    check "$shell: after an update cut short, still hidden, in its place" jq -e '.hide == true and .order == 3' "$W/App/Quick Guide/config.json"
+    check "$shell: nothing left aside after it" test ! -e "$W/choices"
+    cp "$W/qg.json" "$W/App/Quick Guide/config.json"
+done
+check "kept on the card, not in /tmp" grep -q '^APPS_CHOICES=${APPS_CHOICES:-/mnt/SDCARD/.tmp_update/config/.apps_choices}$' "$INST"
+check "a failed extraction puts them back before the reboot" \
+    sh -c 'sed -n "/^unzip_progress() {/,/^}/p" "$1" | sed -n "/Installation failed/,/installer_reboot/p" | grep -q "apps_choices_restore"' _ "$INST"
+end
+
+begin migration_00045_buttons_without_sort_apps
+MIG="$ROOT/static/build/.tmp_update/script/migration/00045_buttons_without_sort_apps.sh"
+K="$TMP/km45/keymap.json"
+m45() { KEYMAP_CONFIG="$K" JQ="$(command -v jq)" sh "$MIG"; }
+check "the migration exists, executable" test -x "$MIG"
+check "only one migration 00045" test "$(ls "$ROOT/static/build/.tmp_update/script/migration/" | grep -c '^00045_')" -eq 1
+rm -rf "$TMP/km45"; mkdir -p "$TMP/km45"
+m45
+check "no keymap.json: none made" test ! -e "$K"
+printf '{\n\t"mainui_single_press":\t1,\n\t"mainui_button_x":\t"tool:sort_apps_az",\n\t"mainui_button_y":\t"tool:sort_apps_za"\n}\n' > "$K"
+m45
+check "both sort tools cleared, the rest kept" jq -e '.mainui_button_x == "" and .mainui_button_y == "" and .mainui_single_press == 1' "$K"
+printf '{"mainui_button_x": "tool:sort_apps_za", "mainui_button_y": "app:Gallery"}\n' > "$K"
+m45
+check "only the sort tool cleared" jq -e '.mainui_button_x == "" and .mainui_button_y == "app:Gallery"' "$K"
+printf '{"mainui_button_x": "tool:recents", "mainui_button_y": false}\n' > "$K"
+cp "$K" "$K.before"
+m45
+check "other tools and false: the file untouched" cmp -s "$K" "$K.before"
+printf '{ broken\n' > "$K"
+m45
+check "a file jq cannot read is left alone" test "$(cat "$K")" = "{ broken"
+check "no temporary file left" test ! -e "$K.tmp"
+unset -f m45
+end
+
+begin migration_00046_apps_back_from_app_temp
+MIG="$ROOT/static/build/.tmp_update/script/migration/00046_apps_back_from_app_temp.sh"
+SD46="$TMP/sd46"
+m46() { SDCARD_ROOT="$SD46" sh "$MIG"; }
+check "the migration exists, executable" test -x "$MIG"
+check "only one migration 00046" test "$(ls "$ROOT/static/build/.tmp_update/script/migration/" | grep -c '^00046_')" -eq 1
+rm -rf "$SD46"; mkdir -p "$SD46/App/Gallery"
+m46
+check "no App.temp: nothing done" test -d "$SD46/App/Gallery"
+mkdir -p "$SD46/App.temp/Quick Guide" "$SD46/App.temp/Gallery"
+echo stranded > "$SD46/App.temp/Quick Guide/config.json"
+echo old > "$SD46/App.temp/Gallery/config.json"
+m46
+check "a stranded app back in App" test "$(cat "$SD46/App/Quick Guide/config.json")" = stranded
+check "not over an app of the same name" test ! -e "$SD46/App/Gallery/config.json"
+check "the one that could not go stays in App.temp" test -e "$SD46/App.temp/Gallery/config.json"
+rm -rf "$SD46/App.temp/Gallery"
+m46
+check "App.temp gone once empty" test ! -e "$SD46/App.temp"
+unset -f m46
+end
+
 # Silky RedOnion's copies made before the resize kept a record
 # (robcodedev, 4.6.0 beta 5): the old folder icon came back from its .bak
 # at every update, and the old bg-list-s_10.png stayed.
@@ -12130,7 +12637,7 @@ check "no Silky RedOnion: nothing, exit 0" test "$rc" -eq 0
 # Its safety rests on the installer's order: the theme's files extracted
 # (install_core), then the migrations, then the theme reapplied
 # (themeSwitcher, which runs the resize). Run before the extraction, or
-# after the resize, it would make a resized icon the .bak (Fable review).
+# after the resize, it would make a resized icon the .bak (review).
 INST="$ROOT/static/dist/miyoo/app/.tmp_update/install.sh"
 order() { awk -v pat="$2" '$0 ~ pat { print NR; exit }' "$1"; }
 inst_order() {
@@ -12167,7 +12674,7 @@ check "the volume stays in the accent unless Onion was chosen" sh -c "! grep -q 
 # The installer extracts configs.pak (static/configs) before the
 # migrations: its .osd* files are on every card, new or updated, and are
 # no one's choice. 00033 took .osdPanelTop_ for one and never set the edge
-# bar (Fable review, 4.6.0-b7).
+# bar (review, 4.6.0-b7).
 SHIPPED="$ROOT/static/configs/.tmp_update/config"
 rm -rf "$TMP/cfg33"; mkdir -p "$TMP/cfg33"
 for f in "$SHIPPED"/.osd*; do cp "$f" "$TMP/cfg33/"; done
@@ -12193,6 +12700,168 @@ rm -f "$TMP/cfg40/.osdEdgeBar"; : > "$TMP/cfg40/.osdEdgeBar_"
 EDGE_BAR_CONFIG="$TMP/cfg40/.osdEdgeBar" sh "$MIG40"
 check "a panel chosen in Tweaks stays" test ! -e "$TMP/cfg40/.osdEdgeBar"
 rm -rf "$TMP/cfg40"
+end
+
+# 4.6.0 shipped core_extensions.cache with every line empty (";core;",
+# #368), and Game core saved the lists per format made from it empty too.
+# 00041 removes the broken list and every per-format list, once; Game core
+# makes them again. A list made on the device stays.
+begin migration_00041_core_lists_made_again
+MIG41="$ROOT/static/build/.tmp_update/script/migration/00041_core_lists_made_again.sh"
+check "only one migration 00041" test "$(ls "$ROOT/static/build/.tmp_update/script/migration/" | grep -c '^00041_')" -eq 1
+C41="$TMP/ra41/cores/cache"
+rm -rf "$TMP/ra41"; mkdir -p "$C41"
+printf ';gpsp_libretro;\n;mgba_libretro;\n' > "$C41/core_extensions.cache"
+: > "$C41/ext_cores_gba.cache"; : > "$C41/ext_cores_zip.cache"
+RA_DIR="$TMP/ra41" sh "$MIG41"; rc=$?
+check "exits 0" test $rc -eq 0
+check "the empty list of every core goes" test ! -e "$C41/core_extensions.cache"
+check "the per-format lists go" test ! -e "$C41/ext_cores_gba.cache"
+check "every per-format list goes" test ! -e "$C41/ext_cores_zip.cache"
+# A whole list (made on the device, or by a new RetroArch package) stays;
+# per-format lists made from the empty one go all the same
+printf 'gpSP;gpsp_libretro;gba|bin\nmGBA;mgba_libretro;gb|gbc|gba\n' > "$C41/core_extensions.cache"
+: > "$C41/ext_cores_gba.cache"
+RA_DIR="$TMP/ra41" sh "$MIG41"
+check "a whole list stays" grep -q '^gpSP;gpsp_libretro;gba|bin$' "$C41/core_extensions.cache"
+check "per-format lists go with a whole list too" test ! -e "$C41/ext_cores_gba.cache"
+# One line without a name is enough: the list is made again
+printf 'gpSP;gpsp_libretro;gba|bin\n;mgba_libretro;\n' > "$C41/core_extensions.cache"
+RA_DIR="$TMP/ra41" sh "$MIG41"
+check "a list with a line without name goes" test ! -e "$C41/core_extensions.cache"
+RA_DIR="$TMP/ra41-missing" sh "$MIG41" 2> /dev/null
+check "no cache folder is fine" test $? -eq 0
+check "no cache folder made" test ! -e "$TMP/ra41-missing"
+rm -rf "$TMP/ra41"
+end
+
+# The game lists kept from Onion get Open MainUI's browsing index once.
+begin migration_00042_game_list_index
+MIG42="$ROOT/static/build/.tmp_update/script/migration/00042_game_list_index.sh"
+check "only one migration 00042" test "$(ls "$ROOT/static/build/.tmp_update/script/migration/" | grep -c '^00042_')" -eq 1
+if command -v sqlite3 > /dev/null 2>&1; then
+    SD42="$TMP/sd42"
+    mkdir -p "$SD42/.tmp_update/bin" "$SD42/.tmp_update/config"
+    ln -s "$(command -v sqlite3)" "$SD42/.tmp_update/bin/sqlite3"
+    make_list() { # folder [index]
+        mkdir -p "$SD42/Roms/$1"
+        {
+            echo "CREATE TABLE \"$1_roms\" (id INTEGER PRIMARY KEY AUTOINCREMENT,disp TEXT NOT NULL,path TEXT NOT NULL,imgpath TEXT NOT NULL,type INTEGER DEFAULT 0,ppath TEXT NOT NULL,pinyin TEXT NOT NULL,cpinyin TEXT NOT NULL);"
+            for i in 1 2 3 4 5; do
+                echo "INSERT INTO \"$1_roms\" (disp,path,imgpath,type,ppath,pinyin,cpinyin) VALUES ('Game $i','/r/$i.zip','/i/$i.png',0,'.','','');"
+            done
+            [ -n "$2" ] && echo "CREATE INDEX mainui_rom_browse ON \"$1_roms\" (ppath,type DESC,disp COLLATE NOCASE);"
+        } | sqlite3 "$SD42/Roms/$1/$1_cache6.db"
+    }
+    index_of() { sqlite3 "$SD42/Roms/$1/$1_cache6.db" "SELECT sql FROM sqlite_master WHERE name = 'mainui_rom_browse';"; }
+    make_list GBA
+    make_list SFC yes
+    make_list MD
+    : > "$SD42/Roms/MD/MD_cache6.db-journal"
+    mkdir -p "$SD42/Roms/FC"; printf 'not a database' > "$SD42/Roms/FC/FC_cache6.db"
+    sfc_before=$(cksum < "$SD42/Roms/SFC/SFC_cache6.db")
+    md_before=$(cksum < "$SD42/Roms/MD/MD_cache6.db")
+    fc_before=$(cksum < "$SD42/Roms/FC/FC_cache6.db")
+    SD="$SD42" sh "$MIG42"; rc=$?
+    check "exits 0" test $rc -eq 0
+    check "an Onion list gets the index as Open MainUI makes it" test "$(index_of GBA)" = 'CREATE INDEX mainui_rom_browse ON "GBA_roms" (ppath,type DESC,disp COLLATE NOCASE)'
+    check "its games all there" test "$(sqlite3 "$SD42/Roms/GBA/GBA_cache6.db" 'SELECT count(*) FROM GBA_roms;')" = 5
+    check "Open MainUI's page query uses it" sh -c "sqlite3 '$SD42/Roms/GBA/GBA_cache6.db' \"EXPLAIN QUERY PLAN SELECT disp,path,imgpath,type FROM GBA_roms WHERE ppath='.' ORDER BY type DESC,disp COLLATE NOCASE,id LIMIT 64 OFFSET 0;\" | grep -q 'USING INDEX mainui_rom_browse'"
+    check "a list with the index already: not touched" test "$(cksum < "$SD42/Roms/SFC/SFC_cache6.db")" = "$sfc_before"
+    check "a list with a journal: left to Open MainUI" test "$(cksum < "$SD42/Roms/MD/MD_cache6.db")" = "$md_before"
+    check "a file that is not a list: left as it is" test "$(cksum < "$SD42/Roms/FC/FC_cache6.db")" = "$fc_before"
+    check "no copy left behind" test -z "$(find "$SD42/Roms" -name '*.building.*')"
+    # case-sensitive sorting on: the index without NOCASE, as Open MainUI's
+    make_list GB
+    : > "$SD42/.tmp_update/config/.romListCaseSensitiveSort"
+    SD="$SD42" sh "$MIG42"
+    check "case-sensitive sorting: no NOCASE" test "$(index_of GB)" = 'CREATE INDEX mainui_rom_browse ON "GB_roms" (ppath,type DESC,disp)'
+    # the index fails (a table with another layout): the list stays
+    mkdir -p "$SD42/Roms/PS"
+    sqlite3 "$SD42/Roms/PS/PS_cache6.db" 'CREATE TABLE "PS_roms" (id INTEGER, disp TEXT);'
+    ps_before=$(cksum < "$SD42/Roms/PS/PS_cache6.db")
+    SD="$SD42" sh "$MIG42"
+    check "a failed index: the list as it was, no copy" sh -c "test \"\$(cksum < '$SD42/Roms/PS/PS_cache6.db')\" = '$ps_before' && test ! -e '$SD42/Roms/PS/PS_cache6.db.building.index'"
+    rm -rf "$SD42/.tmp_update/bin"
+    SD="$SD42" sh "$MIG42"; rc=$?
+    check "no sqlite3: nothing done, exits 0" test $rc -eq 0
+else
+    skip "migration 00042 (sqlite3 not installed)"
+fi
+end
+
+# Zipped games are extracted into RetroArch's cache folder, emptied at boot:
+# a copy left by a crash no longer stays next to the zip in the game list.
+begin retroarch_cache_folder_emptied_at_boot
+RT="$ROOT/static/build/.tmp_update/runtime.sh"
+eval "$(extract_fn "$RT" clear_ra_cache)"
+C="$TMP/ra/.retroarch/cache"
+mkdir -p "$C/sub"
+: > "$C/Game (USA).gba"; : > "$C/.hidden"; : > "$C/..odd"; : > "$C/sub/x.bin"
+: > "$TMP/ra/.retroarch/keep.cfg"
+clear_ra_cache "$C"; rc=$?
+check "exits 0" test $rc -eq 0
+check "the folder stays" test -d "$C"
+check "and is empty, hidden files too" test -z "$(ls -A "$C")"
+check "nothing beside it is touched" test -e "$TMP/ra/.retroarch/keep.cfg"
+rm -rf "$C"
+clear_ra_cache "$C"
+check "a missing folder is made" test -d "$C"
+mkdir -p "$TMP/other"; : > "$TMP/other/f"
+clear_ra_cache "$TMP/other"; rc=$?
+check "a folder not named cache: refused, left as it is" sh -c "test $rc -ne 0 && test -e '$TMP/other/f'"
+clear_ra_cache ""; rc=$?
+check "an empty path: refused" test $rc -ne 0
+check "the folder is the one in the shipped retroarch.cfg" sh -c "grep -q '^RA_CACHE_DIR=/mnt/SDCARD/RetroArch/.retroarch/cache$' '$RT' && grep -q '^cache_directory = \"/mnt/SDCARD/RetroArch/.retroarch/cache\"$' '$ROOT/static/configs/RetroArch/.retroarch/retroarch.cfg'"
+check "emptied at boot, after the boot screen" line_follows "$RT" 'boot_trace_file=""' 'clear_ra_cache "$RA_CACHE_DIR"'
+end
+
+# Updated cards: Onion's "" becomes the cache folder, a folder of the user's stays.
+begin migration_00043_retroarch_cache_folder
+MIG43="$ROOT/static/build/.tmp_update/script/migration/00043_retroarch_cache_folder.sh"
+check "only one migration 00043" test "$(ls "$ROOT/static/build/.tmp_update/script/migration/" | grep -c '^00043_')" -eq 1
+R43="$TMP/ra43"
+mkdir -p "$R43"
+printf 'a = "1"\ncache_directory = ""\nz = "2"\n' > "$R43/retroarch.cfg"
+RA_DIR="$R43" sh "$MIG43"; rc=$?
+check "exits 0" test $rc -eq 0
+check "Onion's empty value becomes the cache folder" has_line "$R43/retroarch.cfg" "cache_directory = \"$R43/cache\""
+check "the other lines stay" sh -c "test \"\$(sed -n '1p;3p' '$R43/retroarch.cfg' | tr '\n' ' ')\" = 'a = \"1\" z = \"2\" '"
+check "the folder is made" test -d "$R43/cache"
+check "no tmp file left" test ! -e "$R43/retroarch.cfg.tmp"
+printf 'cache_directory = "/mnt/SDCARD/mine"\n' > "$R43/retroarch.cfg"
+RA_DIR="$R43" sh "$MIG43"
+check "a folder chosen in RetroArch stays" has_line "$R43/retroarch.cfg" 'cache_directory = "/mnt/SDCARD/mine"'
+rm -rf "$R43"; mkdir -p "$R43"
+RA_DIR="$R43" sh "$MIG43"; rc=$?
+check "no retroarch.cfg: exits 0, nothing made" sh -c "test $rc -eq 0 && test -z \"\$(ls -A '$R43')\""
+check "its default is the folder runtime.sh empties" grep -q '^RA_DIR=${RA_DIR:-/mnt/SDCARD/RetroArch/.retroarch}$' "$MIG43"
+end
+
+# V-Sync on: the Miyoo video driver waits for the panel (~59.7 Hz) while
+# RetroArch counts 60 Hz. The gap (~0.55%) is just over the 0.5% dynamic
+# audio rate control corrects, and the sound popped after a few minutes
+# (#365). 1% by default; 00047 moves an updated card still on the old
+# default, a value chosen by the user stays.
+begin migration_00047_audio_rate_control_one_percent
+MIG47="$ROOT/static/build/.tmp_update/script/migration/00047_audio_rate_control_one_percent.sh"
+RACFG47="$ROOT/static/configs/RetroArch/.retroarch/retroarch.cfg"
+check "only one migration 00047" test "$(ls "$ROOT/static/build/.tmp_update/script/migration/" | grep -c '^00047_')" -eq 1
+check "new installs: 1%" grep -q '^audio_rate_control_delta = "0.010000"$' "$RACFG47"
+rm -rf "$TMP/ra47"; mkdir -p "$TMP/ra47"
+printf 'audio_rate_control = "true"\naudio_rate_control_delta = "0.005000"\naudio_sync = "true"\n' > "$TMP/ra47/retroarch.cfg"
+RA_CFG="$TMP/ra47/retroarch.cfg" sh "$MIG47"; rc=$?
+check "exits 0" test $rc -eq 0
+check "the old default becomes 1%" grep -q '^audio_rate_control_delta = "0.010000"$' "$TMP/ra47/retroarch.cfg"
+check "the other lines stay" test "$(grep -c . "$TMP/ra47/retroarch.cfg")" -eq 3
+check "no temporary file left" test ! -e "$TMP/ra47/retroarch.cfg.tmp"
+printf 'audio_rate_control_delta = "0.002000"\n' > "$TMP/ra47/retroarch.cfg"
+RA_CFG="$TMP/ra47/retroarch.cfg" sh "$MIG47"
+check "a value chosen by the user stays" grep -q '^audio_rate_control_delta = "0.002000"$' "$TMP/ra47/retroarch.cfg"
+RA_CFG="$TMP/ra47-missing/retroarch.cfg" sh "$MIG47" 2> /dev/null
+check "no retroarch.cfg is fine" test $? -eq 0
+check "no retroarch.cfg made" test ! -e "$TMP/ra47-missing"
+rm -rf "$TMP/ra47"
 end
 
 # The sleep timer counted from the time taken before its standby: after a
@@ -12285,6 +12954,34 @@ check "00034: no cache folder is fine" test $? -eq 0
 unset -f core_handles_ext
 end
 
+# The list of every core (core_extensions.cache) is made during the build,
+# by the container's awk: mawk 1.3.3, which knows no [[:space:]]. Since
+# 4.6.0-b2 every line came out without name and extensions
+# (";gpsp_libretro;") and Game core had no core to offer on any console.
+begin core_cache_any_awk
+BEC="$ROOT/static/build/.tmp_update/script/build_ext_cache.sh"
+check "no POSIX character class (mawk 1.3.3 of the build)" sh -c "! grep -q '\\[\\[:' \"\$1\"" _ "$BEC"
+rm -rf "$TMP/rabec"; mkdir -p "$TMP/rabec/cores" "$TMP/rabec/awkbb"
+printf 'display_name = "Nintendo - GBA (gpSP)"\ncorename = "gpSP"\nsupported_extensions = "gba|bin"\n' > "$TMP/rabec/cores/gpsp_libretro.info"
+printf 'corename\t= "mGBA"\nsupported_extensions="gb|gbc|gba"\n' > "$TMP/rabec/cores/mgba_libretro.info"
+printf 'corename = "No so"\n' > "$TMP/rabec/cores/noso_libretro.info"
+: > "$TMP/rabec/cores/gpsp_libretro.so"; : > "$TMP/rabec/cores/mgba_libretro.so"
+ln -s "$(command -v busybox)" "$TMP/rabec/awkbb/awk"
+for bec_awk in system busybox; do
+    rm -rf "$TMP/rabec/cores/cache"
+    if [ $bec_awk = busybox ]; then
+        PATH="$TMP/rabec/awkbb:$PATH" sh "$BEC" "$TMP/rabec"
+    else
+        sh "$BEC" "$TMP/rabec"
+    fi
+    check "$bec_awk awk: the list made" test -f "$TMP/rabec/cores/cache/core_extensions.cache"
+    check "$bec_awk awk: gpSP whole" grep -q '^gpSP;gpsp_libretro;gba|bin$' "$TMP/rabec/cores/cache/core_extensions.cache"
+    check "$bec_awk awk: a tab before = read too" grep -q '^mGBA;mgba_libretro;gb|gbc|gba$' "$TMP/rabec/cores/cache/core_extensions.cache"
+    check "$bec_awk awk: a core without .so left out" sh -c "! grep -q noso \"\$1\"" _ "$TMP/rabec/cores/cache/core_extensions.cache"
+done
+unset bec_awk
+end
+
 # A backtick in a ROM name: inside the double quotes of cmd_to_run.sh the
 # shell ran the text between two backticks as a command and the game was
 # not found. Escaped like the $, once.
@@ -12318,6 +13015,13 @@ TW="$ROOT/src/tweaks"
 check "greyed out unless Edge bar" sh -c 'grep -A4 "\.label = \"Volume/brightness bar width\"," "$1" | grep -q "\.disabled = value_osdStyle() != 2,"' _ "$TW/menus.h"
 check "the style rebuilds the menu" sh -c 'sed -n "/^void action_setOsdStyle/,/^}/p" "$1" | grep -q "reset_menus = true;"' _ "$TW/actions.h"
 check "the note says so" grep -q 'screen, with Edge bar only. 0 px' "$TW/menus.h"
+end
+
+# X on Tweaks' first page switches tiles / All settings. It looked at X's
+# state, not at the key that changed: another key within X's first 300 ms
+# switched again, and X seemed to do nothing (review).
+begin tweaks_x_switches_once
+check "X switches only on its own press" grep -q 'keystate\[SW_BTN_X\] == PRESSED && changed_key == SW_BTN_X && menu_level == 0' "$ROOT/src/tweaks/tweaks.c"
 end
 
 # Sega Saturn (Package Manager, Yabadabadoo) had no ScreenScraper system:
@@ -12804,9 +13508,58 @@ PYEOF
 else
     skip "grid icon sizes (no python3)"
 fi
+# dsfast (Package Manager) shares Emu/NDS with DraStic's package: the Package
+# Manager counts a package installed when one of its files is on the card and
+# removes all of them on uninstall. Its files in Emu/NDS itself (launch.sh,
+# libs/libSDL2-2.0.so.0, libs/libasound.so.2, as the release zip has them)
+# showed it installed with DraStic alone, and uninstalling it deleted
+# DraStic's launcher and libraries. Kept in Emu/NDS/dsfast/ instead.
+begin dsfast_package_in_its_own_folder
+DSF="$ROOT/static/packages/Emu/Nintendo - DS (dsfast for DraStic)"
+check "the package is there" test -f "$DSF/Emu/NDS/dsfast/launch.sh"
+# The Package Manager sorts with strcmp: named "(DraStic dsfast)" it came
+# just above "(Drastic)", with almost the same name, and the DraStic row
+# was switched off by mistake. Now it comes after DraStic's, naming it.
+check "the package comes after DraStic's in the list" test "$(cd "$ROOT/static/packages/Emu" && ls -d 'Nintendo - DS ('* | LC_ALL=C sort | tr '\n' '|')" = 'Nintendo - DS (Drastic)|Nintendo - DS (dsfast for DraStic)|'
+check "every file of the package is under Emu/NDS/dsfast" test -z "$(cd "$DSF" && find . -type f ! -path './Emu/NDS/dsfast/*')"
+for f in libs/libdsfast.so libs/libSDL2-2.0.so.0 libs/libasound.so.2 LICENSE-dsfast.txt SOURCE-dsfast.txt; do
+    check "dsfast/$f is in the package" test -s "$DSF/Emu/NDS/dsfast/$f"
+done
+DSL="$DSF/Emu/NDS/dsfast/launch.sh"
+check "DraStic still runs from Emu/NDS (the folder above dsfast)" has_line "$DSL" 'mydir=$(dirname "$(dirname "$0")")'
+check "dsfast's libraries come before DraStic's" has_line "$DSL" 'export LD_LIBRARY_PATH=$mydir/dsfast/libs:$mydir/libs:$LD_LIBRARY_PATH'
+check "libdsfast is preloaded from dsfast/libs" grep -q 'LD_PRELOAD="$(pwd)/dsfast/libs/libdsfast.so' "$DSL"
+check "no path left to the zip's Emu/NDS/libs/libdsfast.so" test -z "$(grep -n '/libs/libdsfast' "$DSL" | grep -v 'dsfast/libs/libdsfast')"
+end
+
+# With the dsfast package installed (Emu/NDS/dsfast/launch.sh), DraStic's
+# launcher hands the game over to it before doing anything itself, so
+# swappiness, CPU clock and the screen mode are set once, by dsfast's.
+# Without it nothing changes. Run on a copy, with a stub dsfast launcher.
+begin drastic_launch_hands_over_to_dsfast
+NDSL="$ROOT/static/packages/Emu/Nintendo - DS (Drastic)/Emu/NDS/launch.sh"
+mkdir -p "$TMP/NDS/dsfast"
+cp "$NDSL" "$TMP/NDS/launch.sh"
+printf '#!/bin/sh\necho "dsfast:$0:$#:$1"\nexit 7\n' > "$TMP/NDS/dsfast/launch.sh"
+out=$(sh "$TMP/NDS/launch.sh" "/mnt/SDCARD/Roms/NDS/A b.nds" 2> /dev/null)
+rc=$?
+check "dsfast's launcher runs, with the ROM as its one argument" test "$out" = "dsfast:$TMP/NDS/dsfast/launch.sh:1:/mnt/SDCARD/Roms/NDS/A b.nds"
+check "its exit status is the launcher's" test $rc -eq 7
+check "the hand-over comes before DraStic's own setup" test "$(grep -n 'dsfast/launch.sh' "$NDSL" | head -n 1 | cut -d: -f1)" -lt "$(grep -n 'stop_audioserver' "$NDSL" | head -n 1 | cut -d: -f1)"
 end
 
 echo ""
+# Wi-Fi turned on in the menu (deciding it is tested in
+# test_wifi_menu_watch.c): the first reading is taken at keymon's start, not
+# on the first 15 s tick, and no second network script is started
+begin wifi_menu_watch_in_keymon
+KM="$ROOT/src/keymon/keymon.c"
+check "first reading before the main loop (Wi-Fi on before the first tick was missed)" sh -c "awk '/^    if \\(IS_MIYOO_PLUS_OR_FLIP\\(\\)\\)\$/{p=NR} /^        wifi_menu_check\\(\\);\$/{if (p == NR-1) c=NR} /^    while \\(1\\) \\{\$/{if (c && !w) w=NR} END{exit !(c && w && c < w)}' '$KM'"
+check "no second update_networking.sh" sh -c "grep -B12 'run_script_detached(NETWORK_SCRIPT, \"check\");' '$KM' | grep -q 'wifiWatch_scriptRunning(\"/proc\", \"update_networking.sh\")'"
+check "a running one is waited for, the check tried on the next tick" sh -c "grep -A4 'wifiWatch_scriptRunning(\"/proc\", \"update_networking.sh\")' '$KM' | grep -q 'watch.wifi = 0;'"
+check "system.json read through wifiWatch_read (mtime and size)" grep -q 'wifiWatch_read(&file, "/mnt/SDCARD/system.json")' "$KM"
+end
+
 echo "========================================"
 echo "  Tests: $tests | Assertions: $asserts | Failures: $fails | Skipped blocks: $skipped"
 # A skipped block is not a pass: with TESTS_NO_SKIP=1 (CI, where every tool

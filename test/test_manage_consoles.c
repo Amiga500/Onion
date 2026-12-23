@@ -1,8 +1,9 @@
 /**
  * @file test_manage_consoles.c
- * @brief Tweaks > Home screen > Manage consoles: the consoles read from
- * Emu or RApp as Open MainUI lists them, and "hide" written without touching
- * the rest (src/tweaks/manage_consoles.h).
+ * @brief Tweaks > Home screen > Manage consoles and Manage apps: the
+ * consoles read from Emu or RApp and the apps from App as Open MainUI lists
+ * them, and "hide" written without touching the rest
+ * (src/tweaks/manage_consoles.h).
  *
  * Build and run: make -f Makefile.unit test_manage_consoles
  */
@@ -33,7 +34,8 @@ static void setup(void)
     snprintf(cmd, sizeof(cmd), "rm -rf %s; mkdir -p %s", root, root);
     system(cmd);
     put("GBA", "{\"label\":\"GBA\",\"icon\":\"gba.png\",\"rompath\":\"../../Roms/GBA\",\"launch\":\"launch.sh\"}");
-    put("SEARCH", "{\"label\":\" Search \",\"icon\":\"/mnt/SDCARD/Icons/search.png\",\"rompath\":\"../../App/Search/data\",\"externalcache\":1}");
+    /* as SearchFilter's search_config.json: no "externalcache" (its launch left out: Apps scan this folder too) */
+    put("SEARCH", "{\"label\":\" Search \",\"icon\":\"/mnt/SDCARD/Icons/search.png\",\"rompath\":\"../../App/Search/data\",\"hidebios\":0,\"extlist\":\"miyoocmd\"}");
     put("arcade", "{\"label\":\"arcade\",\"rompath\":\"../../Roms/ARCADE\",\"hide\":1}");
     put("ATARI", "{\"label\":\"Atari 2600\",\"rompath\":\"../../Roms/ATARI\",\"hide\":true}");
     put("TOOL", "{\"label\":\"Tool\",\"launch\":\"launch.sh\"}");
@@ -68,6 +70,27 @@ TEST(expert_lists_launchers_too)
 {
     ManagedConsole list[MC_MAX];
     ASSERT_EQ(mc_scan(root, true, list, MC_MAX), 5);
+}
+
+/* Apps: those with a launch, hidden ones too, in Open MainUI 1.2.1's order
+ * (as Games); Tweaks is never hidden there, it is a way back to Tweaks */
+TEST(apps_listed_with_a_launch)
+{
+    ManagedConsole list[MC_MAX];
+    ASSERT_EQ(mc_scan(root, MC_APPS, list, MC_MAX), 2); /* no rompath alone */
+    ASSERT_STREQ(list[0].shown, "GBA");
+    ASSERT_STREQ(list[1].shown, "Tool");
+    ASSERT_TRUE(mc_mayHide(&list[1], MC_APPS));
+
+    put("Tweaks", "{\"label\":\"Tweaks\",\"launch\":\"launch.sh\",\"hide\":true,\"order\":0}");
+    ASSERT_EQ(mc_scan(root, MC_APPS, list, MC_MAX), 3);
+    ASSERT_STREQ(list[0].shown, "Tweaks"); /* order 0 first */
+    ASSERT_TRUE(list[0].hidden);
+    ASSERT_FALSE(mc_mayHide(&list[0], MC_APPS));
+    ASSERT_TRUE(mc_mayHide(&list[0], MC_EXPERT)); /* only in Apps */
+    char cmd[300];
+    snprintf(cmd, sizeof(cmd), "rm -rf %s/Tweaks", root);
+    system(cmd);
 }
 
 /* Icons: relative to the console's folder, or as written when absolute */
@@ -200,6 +223,38 @@ TEST(carried_rows_as_after_the_move)
 }
 
 /* "order" written alone, removed with -1, nothing written when the same */
+/* Sort A to Z and Z to A: every one by name, numbered in tens, whatever
+ * order it had */
+TEST(numbered_by_name)
+{
+    ManagedConsole list[4];
+    memset(list, 0, sizeof(list));
+    const char *labels[] = {"beta", "Alpha", "gamma", "Delta"};
+    for (int i = 0; i < 4; i++) {
+        snprintf(list[i].label, sizeof(list[i].label), "%s", labels[i]);
+        snprintf(list[i].dir, sizeof(list[i].dir), "/App/%d", i);
+    }
+    list[2].has_order = true; /* gamma was first */
+    list[2].order = 0;
+    mc_numberByName(list, 4, false);
+    ASSERT_STREQ(list[0].label, "Alpha");
+    ASSERT_STREQ(list[1].label, "beta");
+    ASSERT_STREQ(list[2].label, "Delta");
+    ASSERT_STREQ(list[3].label, "gamma");
+    for (int i = 0; i < 4; i++) {
+        ASSERT_TRUE(list[i].has_order);
+        ASSERT_EQ(list[i].order, (i + 1) * 10);
+    }
+    mc_numberByName(list, 4, true);
+    ASSERT_STREQ(list[0].label, "gamma");
+    ASSERT_STREQ(list[3].label, "Alpha");
+    ASSERT_EQ(list[0].order, 10);
+    ASSERT_EQ(list[3].order, 40);
+    /* mc_sort then keeps that order */
+    mc_sort(list, 4);
+    ASSERT_STREQ(list[0].label, "gamma");
+}
+
 TEST(order_written_alone)
 {
     char path[400];
@@ -218,6 +273,53 @@ TEST(order_written_alone)
     ASSERT_TRUE(mc_setOrder(path, -1)); /* already none */
 }
 
+/* Flat ROM list (robcodedev, Open MainUI 1.2.1): "flatlist": 1 in the
+ * console's config.json, removed for folders; the other keys kept */
+TEST(flat_list_written_alone)
+{
+    char path[400], dir[300];
+    snprintf(path, sizeof(path), "%s/GBA/config.json", root);
+    snprintf(dir, sizeof(dir), "%s/GBA", root);
+    ManagedConsole mc;
+    ASSERT_TRUE(mc_load(&mc, dir, MC_GAMES));
+    ASSERT_FALSE(mc.flat);
+    ASSERT_TRUE(mc_setFlat(path, true));
+    char *text = _mc_readText(path);
+    cJSON *json = cJSON_Parse(text);
+    free(text);
+    const cJSON *flat = cJSON_GetObjectItemCaseSensitive(json, "flatlist");
+    ASSERT_TRUE(cJSON_IsNumber(flat) && flat->valueint == 1);
+    ASSERT_STREQ(cJSON_GetObjectItemCaseSensitive(json, "rompath")->valuestring, "../../Roms/GBA");
+    ASSERT_STREQ(cJSON_GetObjectItemCaseSensitive(json, "icon")->valuestring, "gba.png");
+    cJSON_Delete(json);
+    ASSERT_TRUE(mc_load(&mc, dir, MC_GAMES));
+    ASSERT_TRUE(mc.flat);
+    ASSERT_TRUE(mc_setFlat(path, true)); /* already flat */
+    ASSERT_TRUE(mc_setFlat(path, false));
+    text = _mc_readText(path);
+    ASSERT_TRUE(strstr(text, "flatlist") == NULL);
+    free(text);
+    ASSERT_TRUE(mc_load(&mc, dir, MC_GAMES));
+    ASSERT_FALSE(mc.flat);
+    snprintf(path, sizeof(path), "%s/BROKEN/config.json", root);
+    ASSERT_FALSE(mc_setFlat(path, true));
+}
+
+/* Offered for the consoles with a ROM list, hidden ones too: not for Search
+ * or All games (externalcache) nor an Expert launcher without a rompath */
+TEST(flat_list_only_for_rom_lists)
+{
+    ManagedConsole list[MC_MAX];
+    int n = mc_scan(root, MC_EXPERT, list, MC_MAX);
+    int offered = 0;
+    for (int i = 0; i < n; i++) {
+        bool rom_list = strcmp(list[i].shown, "Search") != 0 && strcmp(list[i].shown, "Tool") != 0;
+        ASSERT_EQ(mc_mayFlatten(&list[i]), rom_list);
+        offered += mc_mayFlatten(&list[i]);
+    }
+    ASSERT_EQ(offered, 3); /* arcade (hidden), Atari 2600, GBA */
+}
+
 /* A broken config.json is not rewritten */
 TEST(broken_config_left_as_it_is)
 {
@@ -234,13 +336,17 @@ int main(void)
     setup();
     RUN_TEST(games_listed_as_mainui_sorts_them);
     RUN_TEST(expert_lists_launchers_too);
+    RUN_TEST(apps_listed_with_a_launch);
     RUN_TEST(icon_paths);
     RUN_TEST(join_without_the_folder);
     RUN_TEST(hide_written_alone);
     RUN_TEST(order_first_then_names);
     RUN_TEST(move_numbers_only_the_top);
     RUN_TEST(carried_rows_as_after_the_move);
+    RUN_TEST(numbered_by_name);
     RUN_TEST(order_written_alone);
+    RUN_TEST(flat_list_written_alone);
+    RUN_TEST(flat_list_only_for_rom_lists);
     RUN_TEST(broken_config_left_as_it_is);
     teardown();
     TEST_REPORT();

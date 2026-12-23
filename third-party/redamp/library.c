@@ -28,8 +28,8 @@ static pthread_t thread;
 static int running, complete, cancel_scan;
 static char scan_root[LIB_MAX_PATH], second_root[LIB_MAX_PATH], cache_file[LIB_MAX_PATH];
 static int cache_loaded, cache_current, pending_saved, incremental, scan_error, reused, refreshed;
-static const library_track **lookup;
-static int lookup_count;
+static const library_track **lookup, **partial_lookup;
+static int lookup_count, partial_count;
 
 static char *copy_nonempty(const char *s, const char *fallback)
 {
@@ -112,13 +112,28 @@ static int cmp_path_ptr(const void *a,const void *b)
     const library_track *const *x=a,*const *y=b;
     return strcmp((*x)->path,(*y)->path);
 }
-static const library_track *cached_track(const char *path)
+static int cmp_track_path(const void *a,const void *b){
+    const library_track *x=a,*y=b;return strcmp(x->path,y->path);
+}
+static int contains_path(const library_track *v,int n,const char *path){
+    int lo=0,hi=n;
+    while(lo<hi){int mid=lo+(hi-lo)/2,c=strcmp(path,v[mid].path);
+        if(!c)return 1;
+        if(c<0)hi=mid;else lo=mid+1;
+    }return 0;
+}
+static const library_track *find_cached(const char *path,const library_track **lookup,int lookup_count)
 {
     int lo=0,hi=lookup_count;
     while(lo<hi){int mid=lo+(hi-lo)/2;int c=strcmp(path,lookup[mid]->path);
         if(!c)return lookup[mid];
         if(c<0)hi=mid;else lo=mid+1;}
     return NULL;
+}
+static const library_track *cached_track(const char *path)
+{
+    const library_track *t=find_cached(path,partial_lookup,partial_count);
+    return t&&t->stamp_valid?t:find_cached(path,lookup,lookup_count);
 }
 static void scan_dir(index_data *d,const char *dir,int depth)
 {
@@ -172,10 +187,10 @@ static char *read_str(FILE *f,int max)
     if(fread(s,1,n,f)!=n||memchr(s,0,n)){free(s);return NULL;}
     s[n]=0;return s;
 }
-static int store_cache(const index_data *d)
+static int store_cache(const index_data *d,const char *filename)
 {
-    char tmp[LIB_MAX_PATH+20];
-    if(snprintf(tmp,sizeof tmp,"%s.tmp.XXXXXX",cache_file)>=(int)sizeof tmp)return 0;
+    char tmp[LIB_MAX_PATH+40];
+    if(snprintf(tmp,sizeof tmp,"%s.tmp.XXXXXX",filename)>=(int)sizeof tmp)return 0;
     int fd=mkstemp(tmp);if(fd<0)return 0;
     FILE *f=fdopen(fd,"wb");if(!f){close(fd);unlink(tmp);return 0;}
     int ok=fwrite(LIB_CACHE_MAGIC,1,8,f)==8 && write_str(f,scan_root)&&write_str(f,second_root)&&write_u32(f,(uint32_t)d->n);
@@ -188,7 +203,7 @@ static int store_cache(const index_data *d)
     }
     if(fflush(f)||fsync(fileno(f)))ok=0;
     if(fclose(f))ok=0;
-    if(ok&&rename(tmp,cache_file)==0)return 1;
+    if(ok&&rename(tmp,filename)==0)return 1;
     unlink(tmp);return 0;
 }
 static int under_root(const char *path,const char *root){size_t n=strlen(root);return n&&strncmp(path,root,n)==0&&path[n]=='/';}
@@ -259,18 +274,49 @@ static void *worker(void *unused)
         if(lookup){lookup_count=active.n;for(int i=0;i<active.n;i++)lookup[i]=&active.v[i];
             qsort(lookup,(size_t)lookup_count,sizeof *lookup,cmp_path_ptr);}
     }
+    /* Keep an incomplete migration separate from the published index. Stamps
+     * make already refreshed entries reusable on the next launch. */
+    char partial_file[LIB_MAX_PATH+16];
+    snprintf(partial_file,sizeof partial_file,"%s.partial",cache_file);
+    index_data partial={0};
+    if(incremental&&!cache_current&&load_cache(&partial,partial_file,0)&&partial.n){
+        partial_lookup=malloc((size_t)partial.n*sizeof *partial_lookup);
+        if(partial_lookup){partial_count=partial.n;for(int i=0;i<partial.n;i++)partial_lookup[i]=&partial.v[i];
+            qsort(partial_lookup,(size_t)partial_count,sizeof *partial_lookup,cmp_path_ptr);}
+    }
     scan_root_dir(&d,scan_root);scan_root_dir(&d,second_root);
     free(lookup);lookup=NULL;lookup_count=0;
+    free(partial_lookup);partial_lookup=NULL;partial_count=0;
     int status=-1;
     if(!stopped()&&!scan_error&&build_groups(&d)){
         /* Directory iteration or sorting ties need not force a write when every
          * entry was reused and the set of paths has not changed. */
         int same=cache_current&&((incremental&&reused==active.n&&d.n==active.n)||same_index(&active,&d));
-        if(!same){pending_saved=store_cache(&d);if(!pending_saved)fprintf(stderr,"[library] cache save failed\n");status=1;}
+        if(!same){pending_saved=store_cache(&d,cache_file);if(!pending_saved)fprintf(stderr,"[library] cache save failed\n");status=1;}
         else status=2;
         fprintf(stderr,"[library] %s: %d tracks, %d reused, %d metadata reads, %s\n",
             incremental?"validation":"rescan",d.n,reused,refreshed,same?"unchanged":"updated");
-    }else fprintf(stderr,"[library] scan cancelled or failed; retaining previous index\n");
+        if(same||pending_saved)unlink(partial_file);
+    }else{
+        /* Save only refreshed metadata, never publish a partial library.
+         * Preserve previous checkpoint entries not reached on this attempt. */
+        if(incremental&&!cache_current&&d.n&&refreshed){
+            int scanned=d.n;
+            qsort(d.v,(size_t)scanned,sizeof *d.v,cmp_track_path);
+            for(int i=0;i<partial.n&&d.n<LIB_MAX_TRACKS;i++){
+                library_track *t=&partial.v[i];
+                if(!t->stamp_valid||contains_path(d.v,scanned,t->path))continue;
+                track_meta m={0};snprintf(m.title,sizeof m.title,"%s",t->title);snprintf(m.artist,sizeof m.artist,"%s",t->artist);
+                snprintf(m.album,sizeof m.album,"%s",t->album);snprintf(m.album_artist,sizeof m.album_artist,"%s",t->album_artist);
+                m.track_no=t->track_no;m.disc_no=t->disc_no;m.dur_ms=t->duration_ms;
+                if(!add(&d,t->path,&m))break;
+                library_track *v=&d.v[d.n-1];v->file_size=t->file_size;v->file_mtime=t->file_mtime;v->mtime_ns=t->mtime_ns;v->stamp_valid=t->stamp_valid;
+            }
+            if(!store_cache(&d,partial_file))fprintf(stderr,"[library] migration checkpoint save failed\n");
+        }
+        fprintf(stderr,"[library] scan cancelled or failed; retaining previous index\n");
+    }
+    free_index(&partial);
     pthread_mutex_lock(&lock);
     if(status==1)pending=d;else free_index(&d);
     complete=status;running=0;pthread_mutex_unlock(&lock);

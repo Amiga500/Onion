@@ -7,6 +7,7 @@
 #include <limits.h>
 #include <sys/stat.h>
 #include "meta.h"
+#include "ambient.h"
 #include "opus_ogg.h"
 #include "radio.h"
 #include "ffaudio.h"
@@ -412,6 +413,10 @@ int meta_read(const char *path, track_meta *m)
 {
     memset(m, 0, sizeof *m);
     /* Radio metadata is supplied asynchronously via ICY, not a local file. */
+    int aid=ambient_id(path);
+    if(aid>=0){snprintf(m->title,sizeof m->title,"%s",ambient_name(aid));
+        snprintf(m->artist,sizeof m->artist,"Ambient Radio");
+        snprintf(m->album,sizeof m->album,"Procedural");m->samplerate=48000;m->channels=2;return 1;}
     if (radio_is_url(path)) return 0;
     const char *e = strrchr(path, '.');
     if (e && !strcasecmp(e+1,"opus")) return opus_local_metadata(path,m);
@@ -431,6 +436,7 @@ int meta_read(const char *path, track_meta *m)
 
 void meta_display_name(const track_meta *m, const char *path, char *out, int n)
 {
+    if(ambient_id(path)>=0){snprintf(out,n,"%s",ambient_name(ambient_id(path)));return;}
     if (m && m->title[0] && m->artist[0]) snprintf(out, n, "%s - %s", m->artist, m->title);
     else if (m && m->title[0]) snprintf(out, n, "%s", m->title);
     else {

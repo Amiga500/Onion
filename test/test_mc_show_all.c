@@ -35,7 +35,10 @@ typedef struct {
 } ManagedConsole;
 static ManagedConsole _mc_items[MC_MAX];
 static int _mc_count = 0;
-static bool _mc_expert = false;
+#define MC_GAMES 0
+#define MC_APPS 2
+static int _mc_kind = MC_GAMES;
+static const char *_mc_title(void) { return "Manage consoles"; }
 static List _menu_manage_list;
 static bool all_changed = false;
 static int builds = 0, saved = 0;
@@ -64,9 +67,9 @@ static bool mc_setHidden(const char *config, bool hidden)
 static void _mc_action_showAll(void *pt);
 
 /* The page: the two rows for the whole page, then one per console */
-static void _mc_build(bool expert)
+static void _mc_build(int kind)
 {
-    (void)expert;
+    (void)kind;
     builds++;
     list_free(&_menu_manage_list);
     _menu_manage_list = list_createWithTitle(_mc_count + 2, LIST_SMALL, "Games");
@@ -88,7 +91,7 @@ static void setup(void)
     }
     builds = saved = 0;
     _menu_manage_list = (List){0};
-    _mc_build(false);
+    _mc_build(MC_GAMES);
     builds = 0;
     _menu_manage_list.active_pos = 1;
 }

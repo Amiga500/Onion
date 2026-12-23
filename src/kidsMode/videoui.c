@@ -2715,6 +2715,17 @@ static void fillRect(int x, int y, int w, int h, uint32_t color)
                             (color >> 8) & 0xFF, color & 0xFF));
 }
 
+// The carousel's cards (a game's picture, the "?" tile, the black card)
+// with rounded corners, as the new look's windows
+#define KIDS_CARD_RADIUS ((int)(ROUND_PANEL_RADIUS * g_scale))
+
+static void fillRoundRect(int x, int y, int w, int h, uint32_t color)
+{
+    ui_fillRoundRect(screen, (SDL_Rect){x, y, w, h}, KIDS_CARD_RADIUS,
+                     SDL_MapRGB(screen->format, (color >> 16) & 0xFF, (color >> 8) & 0xFF,
+                                color & 0xFF));
+}
+
 static void drawLastPlayedMarker(int x, int y, int w, int h)
 {
     if (w <= 0 || h <= 0)
@@ -2723,10 +2734,10 @@ static void drawLastPlayedMarker(int x, int y, int w, int h)
     if (border < 1)
         border = 1;
     uint32_t color = markerAccentHex();
-    fillRect(x, y, w, border, color);
-    fillRect(x, y + h - border, w, border, color);
-    fillRect(x, y, border, h, color);
-    fillRect(x + w - border, y, border, h, color);
+    // round as the card it frames
+    ui_strokeRoundRect(screen, (SDL_Rect){x, y, w, h}, KIDS_CARD_RADIUS, border,
+                       SDL_MapRGB(screen->format, (color >> 16) & 0xFF, (color >> 8) & 0xFF,
+                                  color & 0xFF));
 }
 
 // Active theme background, like every native Onion screen (guarded: a
@@ -3194,14 +3205,14 @@ static void renderCarousel(int remaining)
 
     if (artwork != NULL) {
         SDL_Rect pos = {cx - artwork->w / 2, art_cy - artwork->h / 2};
-        SDL_BlitSurface(artwork, NULL, screen, &pos);
+        ui_blitRounded(artwork, screen, pos, KIDS_CARD_RADIUS);
     }
     else {
         if (current_floor == FLOOR_GAMES) {
             int tile_w = (int)(g_display.width * 0.55);
             int tile_h = (int)(g_display.height * 0.50);
-            fillRect(cx - tile_w / 2, art_cy - tile_h / 2, tile_w, tile_h,
-                     PIN_BOX_COLOR);
+            fillRoundRect(cx - tile_w / 2, art_cy - tile_h / 2, tile_w, tile_h,
+                          PIN_BOX_COLOR);
             // "?" is for a game without a picture, not one still to come
             if (!artwork_deferred)
                 drawText("?", cx, art_cy, getFontBigValue(), COLOR_WHITE, 0);
@@ -3222,11 +3233,11 @@ static void renderCarousel(int remaining)
         SDL_Surface *crt = loadCrtFallback(tile_w, tile_h);
         if (crt != NULL) {
             SDL_Rect crt_pos = {cx - tile_w / 2, art_cy - tile_h / 2};
-            SDL_BlitSurface(crt, NULL, screen, &crt_pos);
+            ui_blitRounded(crt, screen, crt_pos, KIDS_CARD_RADIUS);
         }
         else {
-            fillRect(cx - tile_w / 2, art_cy - tile_h / 2, tile_w, tile_h,
-                     0x000000);
+            fillRoundRect(cx - tile_w / 2, art_cy - tile_h / 2, tile_w, tile_h,
+                          0x000000);
         }
 
         drawAdaptiveCardTitle(fallback_label, cx, art_cy, tile_w,

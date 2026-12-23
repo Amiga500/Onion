@@ -28,4 +28,26 @@ static GsFrame_e gs_frameKind(bool changed, bool name_shown, bool name_scrolls)
     return GS_FRAME_SKIP;
 }
 
+// A game name wider than its bar scrolls (renderGameName): scroll_x goes
+// from -start * speed up by speed each frame; the part shown starts at
+// scroll_x kept within 0..name_w - shown_w, so it rests start frames at
+// the beginning and end frames at the end, then starts over.
+
+// Where the part shown starts for scroll_x.
+static int gs_nameOffset(int scroll_x, int name_w, int shown_w)
+{
+    int max = name_w - shown_w;
+    return scroll_x < max ? (scroll_x > 0 ? scroll_x : 0) : max;
+}
+
+// scroll_x for the next frame.
+static int gs_nameScrollNext(int scroll_x, int speed, int name_w, int shown_w,
+                             int start, int end)
+{
+    scroll_x += speed;
+    if (scroll_x > name_w - shown_w + end * speed)
+        scroll_x = -start * speed;
+    return scroll_x;
+}
+
 #endif // GAME_SWITCHER_FRAME_H__

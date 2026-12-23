@@ -531,6 +531,10 @@ static Key keys[KEY_COUNT] = {
     {KEY_SPACE, SDLK_SPACE, false}, {KEY_LEFTCTRL, SDLK_LCTRL, false},
     {KEY_RIGHTCTRL, SDLK_RCTRL, false}, {KEY_ENTER, SDLK_RETURN, false}
 };
+/* Swap A/B in menus (swap_ab.h): the physical B does A's job and A does B's */
+static void swap_ab_keys(void) {
+    if (swapab_on()) { Key t=keys[KEY_A_ID]; keys[KEY_A_ID]=keys[KEY_B_ID]; keys[KEY_B_ID]=t; }
+}
 
 static uint16_t u16le(const unsigned char *p) { return (uint16_t)(p[0]|(p[1]<<8)); }
 static uint32_t u32le(const unsigned char *p) { return (uint32_t)p[0]|((uint32_t)p[1]<<8)|((uint32_t)p[2]<<16)|((uint32_t)p[3]<<24); }
@@ -2666,9 +2670,9 @@ static void dialog_box(Canvas *c,const char *title,const char *text,const char *
     }
     y+=22;
     if (a_word) {
-        dlg_button(c,bx+DLG_PAD,y,bw,btn_h,"B",b_word);
-        dlg_button(c,bx+DLG_PAD+bw+12,y,bw,btn_h,"A",a_word);
-    } else dlg_button(c,bx+(DLG_W-bw)/2,y,bw,btn_h,"B",b_word);
+        dlg_button(c,bx+DLG_PAD,y,bw,btn_h,swapab_hint("B"),b_word);
+        dlg_button(c,bx+DLG_PAD+bw+12,y,bw,btn_h,swapab_hint("A"),a_word);
+    } else dlg_button(c,bx+(DLG_W-bw)/2,y,bw,btn_h,swapab_hint("B"),b_word);
 }
 static void live_fat_check_warning(Canvas *c) {
     draw_under(c,PAGE_REPAIR_MENU);
@@ -3069,6 +3073,7 @@ static void poll_raw(void) {
         keys[KEY_B_ID].evdev_code=KEY_LEFTCTRL; keys[KEY_B_ID].sdl=SDLK_LCTRL;
         keys[KEY_SELECT_ID].evdev_code=KEY_RIGHTCTRL; keys[KEY_SELECT_ID].sdl=SDLK_RCTRL;
         keys[KEY_START_ID].evdev_code=KEY_ENTER; keys[KEY_START_ID].sdl=SDLK_RETURN;
+        swap_ab_keys();
     }
 }
 static void poll_sdl(SDL_Event *event) {
@@ -3121,6 +3126,7 @@ int main(int argc,char **argv) {
     LOG("v0.7.0 startup: mounted=%d device=%s fs=%s fat32=%d",
          card.mounted,card.device,card.fstype,card.fat32);
     remove_leftover_tests();
+    swap_ab_keys();
     input_fd=open("/dev/input/event0",O_RDONLY|O_NONBLOCK|O_CLOEXEC);
     raw_input=input_fd>=0;
     if (!raw_input) LOG("evdev inaccessible, SDL keyboard fallback");

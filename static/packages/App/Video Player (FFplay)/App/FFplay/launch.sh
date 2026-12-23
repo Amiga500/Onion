@@ -49,4 +49,7 @@ do
 	touch /tmp/video_playing
 	./bin/ffplay -autoexit -vf "hflip,vflip" -i "$selected_file" $startTimer
 	rm -f /tmp/video_playing
+	# Back to the list: ondemand again, as it was the first time (performance
+	# stayed on until the app was closed).
+	echo ondemand > /sys/devices/system/cpu/cpu0/cpufreq/scaling_governor
 done

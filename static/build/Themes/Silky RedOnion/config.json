@@ -38,7 +38,8 @@
         "size": 25,
         "color": "#FFFFFF",
         "valuecolor": "#A3A3A8",
-        "arrows": "selected"
+        "arrows": "selected",
+        "settingsicons": "compact"
     },
     "gamelist": {
         "searchColor": "#9E2C45"

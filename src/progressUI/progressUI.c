@@ -280,11 +280,12 @@ static void draw(CuiCanvas *c, int battery)
     }
     char next_line[128];
     if (finished && next_task[0]) {
-        snprintf(next_line, sizeof(next_line), "Done. Next: %s. Press A to go on, B to stop here.", next_task);
+        snprintf(next_line, sizeof(next_line), "Done. Next: %s. Press %s to go on, %s to stop here.", next_task,
+                 swapab_letter(SW_BTN_A), swapab_letter(SW_BTN_B));
         shown = next_line;
     }
     else if (finished && !strcmp(note, DEFAULT_NOTE))
-        shown = "Done. Press A to close this screen.";
+        shown = swapab_on() ? "Done. Press B to close this screen." : "Done. Press A to close this screen.";
     cui_fit(shown, CUI_HELP_SIZE, 576, fitted, sizeof(fitted));
     cui_text(c, 32, 396, fitted, CUI_HELP_SIZE, CUI_GREY, CUI_LEFT);
 
@@ -378,7 +379,8 @@ int main(int argc, char *argv[])
                 quit = true;
             if (event.type != SDL_KEYDOWN)
                 continue;
-            SDLKey key = event.key.keysym.sym;
+            // A and B exchanged with Swap A/B in menus (swap_ab.h)
+            SDLKey key = swapab_key(event.key.keysym.sym);
             if (finished) {
                 int end = progress_endCode(key == SW_BTN_A ? PROGRESS_KEY_A
                                            : key == SW_BTN_B || key == SW_BTN_MENU ? PROGRESS_KEY_BACK

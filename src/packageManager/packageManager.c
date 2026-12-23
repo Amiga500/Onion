@@ -7,6 +7,7 @@
 #include "./globals.h"
 #include "./keystateHandler.h"
 #include "./listActions.h"
+#include "./pm_log.h"
 #include "./render.h"
 #include "./summary.h"
 
@@ -28,7 +29,13 @@ int main(int argc, char *argv[])
         }
     }
 
+    if (auto_update)
+        pm_log("start");
+
     initResources();
+
+    if (auto_update)
+        pm_log("screen ready");
 
     if (!auto_update) {
         /* New UI: the header, and what it is doing in the middle */
@@ -41,6 +48,9 @@ int main(int argc, char *argv[])
     }
 
     loadPackages(auto_update);
+
+    if (auto_update)
+        pm_log("packages read");
 
     if (show_confirm) {
         layerToggleAll(0, true);
@@ -80,6 +90,9 @@ int main(int argc, char *argv[])
 #endif
 
     freeResources();
+
+    if (auto_update)
+        pm_log("end");
 
     return EXIT_SUCCESS;
 }

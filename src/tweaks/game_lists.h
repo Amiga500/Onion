@@ -20,6 +20,7 @@
 
 #include "./appstate.h"
 #include "./game_lists_core.h"
+#include "./preview_look.h"
 
 #ifndef GAMELISTS_ROMWINIDX_PATH
 #define GAMELISTS_ROMWINIDX_PATH "/appconfigs/romwinidx.json"
@@ -117,6 +118,11 @@ static void gamelists_formatter_font(void *pt, char *out_label)
     gamelists_label_font(((ListItem *)pt)->value, out_label, STR_MAX);
 }
 
+static void gamelists_formatter_info_font(void *pt, char *out_label)
+{
+    gamelists_label_info_font(((ListItem *)pt)->value, out_label, STR_MAX);
+}
+
 static void gamelists_formatter_scroll_delay(void *pt, char *out_label)
 {
     gamelists_label_scroll_delay(((ListItem *)pt)->value, out_label, STR_MAX);
@@ -184,6 +190,15 @@ static void gamelists_action_font(void *pt)
         gamelists_remove_file(GAMELISTS_FONT_PATH);
     else
         gamelists_write_int(GAMELISTS_FONT_PATH, value + GAMELISTS_FONT_MIN - 1);
+}
+
+static void gamelists_action_info_font(void *pt)
+{
+    int value = ((ListItem *)pt)->value;
+    if (value <= 0)
+        gamelists_remove_file(GAMELISTS_INFO_FONT_PATH);
+    else
+        gamelists_write_int(GAMELISTS_INFO_FONT_PATH, value + GAMELISTS_INFO_FONT_MIN - 1);
 }
 
 static void gamelists_update_enabled(void);
@@ -312,12 +327,17 @@ static void gamelists_formatter_romscreen_cover(void *pt, char *out_label)
 // one is Off (its first value): the video size without video preview, the
 // Game Info text speed without auto scroll, the long-name style and speed
 // without scrolling. They keep their values.
+static void gamelists_action_preview_pane(void *pt);
+void menu_coverLook(void *);
+
 static void gamelists_update_list(List *list)
 {
-    bool video = true, info = true, names = true;
+    bool video = true, info = true, names = true, pane = true;
     for (int i = 0; i < list->item_count; i++) {
         void (*action)(void *) = list->items[i].action;
-        if (action == gamelists_action_video_preview)
+        if (action == gamelists_action_preview_pane)
+            pane = list->items[i].value != 0;
+        else if (action == gamelists_action_video_preview)
             video = list->items[i].value != 0;
         else if (action == gamelists_action_info_scroll_delay)
             info = list->items[i].value != 0;
@@ -328,6 +348,8 @@ static void gamelists_update_list(List *list)
         ListItem *item = &list->items[i];
         if (item->action == gamelists_action_video_size)
             item->disabled = !video;
+        else if (item->action == menu_coverLook)
+            item->disabled = !pane;
         else if (item->action == gamelists_action_info_scroll_speed)
             item->disabled = !info;
         else if (item->action == gamelists_action_scroll_style || item->action == gamelists_action_scroll_speed)
@@ -343,6 +365,8 @@ static void gamelists_update_enabled(void)
         gamelists_update_list(&_menu_game_lists_scrolling);
     if (_menu_game_lists_previews._created)
         gamelists_update_list(&_menu_game_lists_previews);
+    if (_menu_game_info_text._created)
+        gamelists_update_list(&_menu_game_info_text);
 }
 
 // Called when leaving the menu with B and when Tweaks exits (MENU closes it
@@ -360,7 +384,7 @@ void menu_gameListsLayout(void *_)
 {
     (void)_;
     if (!_menu_game_lists_layout._created) {
-        _menu_game_lists_layout = list_createWithTitle(5, LIST_SMALL, "Game lists: layout");
+        _menu_game_lists_layout = list_createWithTitle(5, LIST_SMALL, "Layout");
         list_addItemWithInfoNote(
             &_menu_game_lists_layout,
             (ListItem){
@@ -427,7 +451,7 @@ void menu_gameListsScrolling(void *_)
 {
     (void)_;
     if (!_menu_game_lists_scrolling._created) {
-        _menu_game_lists_scrolling = list_createWithTitle(3, LIST_SMALL, "Game lists: scrolling");
+        _menu_game_lists_scrolling = list_createWithTitle(3, LIST_SMALL, "Scrolling");
         list_addItemWithInfoNote(
             &_menu_game_lists_scrolling,
             (ListItem){
@@ -468,11 +492,241 @@ void menu_gameListsScrolling(void *_)
     header_changed = true;
 }
 
+/* ---- Previews > Cover look: preview.json (preview_look.h) ---- */
+
+// reset.h and info_dialog.h (tweaks.c)
+bool _confirmReset(const char *title_str, const char *message_str);
+void _notifyResetDone(const char *title_str);
+void __showInfoDialogButton(const char *title, const char *message);
+
+#define COVERLOOK_TITLE "Cover look"
+
+// What the page shows, what the file holds (written when the page is left),
+// and the choices of each row, its value an index into them.
+static int coverlook_values[PREVIEWLOOK_COUNT];
+static int coverlook_saved[PREVIEWLOOK_COUNT];
+static int coverlook_choices[PREVIEWLOOK_COUNT][PREVIEWLOOK_CHOICES_MAX];
+
+static void coverlook_set_item(ListItem *item)
+{
+    int option = item->action_id;
+    int count = previewlook_choices(option, coverlook_values[option], coverlook_choices[option]);
+    item->value_min = 0;
+    item->value_max = count - 1;
+    item->value = previewlook_index_of(coverlook_choices[option], count, coverlook_values[option]);
+}
+
+static void coverlook_action(void *pt);
+
+// The rounded style's own rows (radius, padding, colour, opacity) greyed
+// out with the Classic style: they change nothing there (Rob).
+static bool coverlook_rounded_only(int option)
+{
+    return option == PREVIEWLOOK_RADIUS || option == PREVIEWLOOK_PADDING ||
+           option == PREVIEWLOOK_COLOUR || option == PREVIEWLOOK_OPACITY;
+}
+
+static void coverlook_update_enabled(void)
+{
+    if (!_menu_cover_look._created)
+        return;
+    bool classic = coverlook_values[PREVIEWLOOK_STYLE] != PREVIEWLOOK_ROUNDED;
+    for (int i = 0; i < _menu_cover_look.item_count; i++) {
+        ListItem *item = &_menu_cover_look.items[i];
+        if (item->action == coverlook_action)
+            item->disabled = classic && coverlook_rounded_only(item->action_id);
+    }
+    // the cursor off a row just greyed out (a save that failed put the
+    // page back to Classic with the cursor on Corner radius)
+    if (_menu_cover_look.item_count > 0 && _menu_cover_look.items[_menu_cover_look.active_pos].disabled)
+        list_ensureVisible(&_menu_cover_look, 1);
+}
+
+// The values from the file, on every row.
+static void coverlook_reload(void)
+{
+    previewlook_load(coverlook_values);
+    memcpy(coverlook_saved, coverlook_values, sizeof(coverlook_saved));
+    if (!_menu_cover_look._created)
+        return;
+    for (int i = 0; i < _menu_cover_look.item_count; i++) {
+        if (_menu_cover_look.items[i].item_type == MULTIVALUE)
+            coverlook_set_item(&_menu_cover_look.items[i]);
+        else if (_menu_cover_look.items[i].item_type == TOGGLE)
+            _menu_cover_look.items[i].value = coverlook_values[_menu_cover_look.items[i].action_id];
+    }
+    coverlook_update_enabled();
+}
+
+static void coverlook_formatter(void *pt, char *out_label)
+{
+    ListItem *item = (ListItem *)pt;
+    previewlook_label(item->action_id, coverlook_choices[item->action_id][item->value], out_label, STR_MAX);
+}
+
+// Kept until the page is left: holding Left or Right writes nothing.
+static void coverlook_action(void *pt)
+{
+    ListItem *item = (ListItem *)pt;
+    coverlook_values[item->action_id] = coverlook_choices[item->action_id][item->value];
+    if (item->action_id == PREVIEWLOOK_STYLE)
+        coverlook_update_enabled();
+}
+
+// Selected row on top: a toggle, kept until the page is left as the others.
+static void coverlook_action_toggle(void *pt)
+{
+    ListItem *item = (ListItem *)pt;
+    coverlook_values[item->action_id] = item->value ? 1 : 0;
+}
+
+static void coverlook_show_error(int result)
+{
+    __showInfoDialogButton(COVERLOOK_TITLE, result == PREVIEWLOOK_DAMAGED
+                                                ? "Not saved: preview.json in\n.tmp_update/config is not valid\nJSON. Fix or remove it."
+                                                : "Could not save the change:\nthe SD card could not be written.");
+}
+
+// Called when leaving the page with B and when Tweaks exits: the changes
+// written once. Not saved: an error shown and the page back to the file.
+static void coverlook_on_menu_exit(bool show_error)
+{
+    if (!_menu_cover_look._created)
+        return;
+    int result = previewlook_save(coverlook_values, coverlook_saved);
+    if (result == PREVIEWLOOK_SAVED) {
+        memcpy(coverlook_saved, coverlook_values, sizeof(coverlook_saved));
+        return;
+    }
+    if (show_error)
+        coverlook_show_error(result);
+    coverlook_reload();
+}
+
+static void coverlook_action_restore(void *pt)
+{
+    (void)pt;
+    if (!_confirmReset(COVERLOOK_TITLE, "Back to the default\ncover look?"))
+        return;
+    int result = previewlook_restore();
+    // _confirmReset() turned the keys off: "Done", and the keys on again
+    _notifyResetDone(COVERLOOK_TITLE);
+    if (result != PREVIEWLOOK_SAVED)
+        coverlook_show_error(result);
+    coverlook_reload();
+}
+
+static void coverlook_add(int option, const char *label, const char *note)
+{
+    ListItem item = {.label = "",
+                     .item_type = MULTIVALUE,
+                     .action_id = option,
+                     .value_formatter = coverlook_formatter,
+                     .action = coverlook_action};
+    strncpy(item.label, label, STR_MAX - 1);
+    coverlook_set_item(&item);
+    list_addItemWithInfoNote(&_menu_cover_look, item, note);
+}
+
+void menu_coverLook(void *_)
+{
+    (void)_;
+    coverlook_reload();
+    if (!_menu_cover_look._created) {
+        _menu_cover_look = list_createWithTitle(11, LIST_SMALL, "Cover look");
+        coverlook_add(PREVIEWLOOK_STYLE, "Preview style",
+                      "Classic: covers as always. Rounded:\n"
+                      "rounded corners and a see-through\n"
+                      "panel behind the cover or video.");
+        coverlook_add(PREVIEWLOOK_WIDTH, "Preview width",
+                      "The width kept for the cover, also\n"
+                      "in Classic style: wider covers or\n"
+                      "more room for names. Default: as\n"
+                      "the theme lays it out.");
+        coverlook_add(PREVIEWLOOK_VALIGN, "Vertical alignment",
+                      "Where the cover or video sits in\n"
+                      "its pane: top, center or bottom.\n"
+                      "Open MainUI 1.2.1 or later.\n"
+                      "Default: Center.");
+        list_addItemWithInfoNote(&_menu_cover_look,
+                                 (ListItem){.label = "Selected row on top",
+                                            .item_type = TOGGLE,
+                                            .action_id = PREVIEWLOOK_ONTOP,
+                                            .value = coverlook_values[PREVIEWLOOK_ONTOP],
+                                            .action = coverlook_action_toggle},
+                                 "The selected game's row is drawn\n"
+                                 "over its cover or video, across the\n"
+                                 "whole screen: a long name shows\n"
+                                 "without scrolling. Classic and\n"
+                                 "Rounded style. Default: Off.");
+        coverlook_add(PREVIEWLOOK_CLIP, "Selection background",
+                      "Default: the theme's selection, the\n"
+                      "preview may cover part of it.\n"
+                      "Clipped: it stops at the preview.\n"
+                      "Open MainUI 1.2.1 or later.");
+        coverlook_add(PREVIEWLOOK_RADIUS, "Corner radius",
+                      "How round the corners are.\n"
+                      "Rounded style only. Default: 8 px.");
+        coverlook_add(PREVIEWLOOK_PADDING, "Padding",
+                      "How far the panel reaches past\n"
+                      "the cover. Rounded style only.\n"
+                      "Default: 6 px.");
+        coverlook_add(PREVIEWLOOK_COLOUR, "Background color",
+                      "The panel's colour. Rounded style\n"
+                      "only. Default: black.");
+        coverlook_add(PREVIEWLOOK_OPACITY, "Background opacity",
+                      "How solid the panel is, 0% is none.\n"
+                      "Rounded style only. Default: 25%.");
+        list_addItemWithInfoNote(&_menu_cover_look,
+                                 (ListItem){.label = "Restore defaults",
+                                            .action = coverlook_action_restore},
+                                 "Classic, default width, 8 px\n"
+                                 "corners, 6 px padding, black at\n"
+                                 "25%, row beside the cover, the\n"
+                                 "theme's selection, centred. Other\n"
+                                 "settings in preview.json stay.");
+        coverlook_update_enabled();
+    }
+    menu_stack[++menu_level] = &_menu_cover_look;
+    header_changed = true;
+}
+
+// Preview pane, first row of Previews (Rob): it hides only the pane, so
+// Off greys out only Cover look...; with Video preview size Full screen the
+// video still plays. Written at once, as the other rows of the page.
+static void gamelists_action_preview_pane(void *pt)
+{
+    ListItem *item = (ListItem *)pt;
+    int values[PREVIEWLOOK_COUNT], saved[PREVIEWLOOK_COUNT];
+    previewlook_load(values);
+    memcpy(saved, values, sizeof(saved));
+    values[PREVIEWLOOK_ENABLED] = item->value ? 1 : 0;
+    int result = previewlook_save(values, saved);
+    if (result != PREVIEWLOOK_SAVED) {
+        coverlook_show_error(result);
+        previewlook_load(values);
+        item->value = values[PREVIEWLOOK_ENABLED];
+    }
+    gamelists_update_enabled();
+}
+
 void menu_gameListsPreviews(void *_)
 {
     (void)_;
     if (!_menu_game_lists_previews._created) {
-        _menu_game_lists_previews = list_createWithTitle(5, LIST_SMALL, "Game lists: previews");
+        int look[PREVIEWLOOK_COUNT];
+        previewlook_load(look);
+        _menu_game_lists_previews = list_createWithTitle(5, LIST_SMALL, "Previews");
+        list_addItemWithInfoNote(&_menu_game_lists_previews,
+                                 (ListItem){.label = "Preview pane",
+                                            .item_type = TOGGLE,
+                                            .value = look[PREVIEWLOOK_ENABLED],
+                                            .action = gamelists_action_preview_pane},
+                                 "Off: no covers beside the game lists,\n"
+                                 "the names get the whole width. Videos\n"
+                                 "play only with size Full screen. Game\n"
+                                 "Info still shows covers. Open MainUI\n"
+                                 "1.2.1 or later.");
         list_addItemWithInfoNote(
             &_menu_game_lists_previews,
             (ListItem){
@@ -498,28 +752,6 @@ void menu_gameListsPreviews(void *_)
         list_addItemWithInfoNote(
             &_menu_game_lists_previews,
             (ListItem){
-                .label = "Game Info text: auto scroll",
-                .item_type = MULTIVALUE,
-                .value_max = GAMELISTS_ARRAY_COUNT(gamelists_info_scroll_delays) - 1,
-                .value = gamelists_value_info_scroll_delay(),
-                .value_formatter = gamelists_formatter_info_scroll_delay,
-                .action = gamelists_action_info_scroll_delay},
-            "Scroll a long description in Game Info\n"
-            "by itself, after this wait. L2/R2 pause it.");
-        list_addItemWithInfoNote(
-            &_menu_game_lists_previews,
-            (ListItem){
-                .label = "Game Info text: speed",
-                .item_type = MULTIVALUE,
-                .value_max = GAMELISTS_ARRAY_COUNT(gamelists_info_scroll_speeds) - 1,
-                .value = gamelists_value_info_scroll_speed(),
-                .value_formatter = gamelists_formatter_info_scroll_speed,
-                .action = gamelists_action_info_scroll_speed},
-            "How fast the Game Info description\n"
-            "scrolls, in pixels per second.");
-        list_addItemWithInfoNote(
-            &_menu_game_lists_previews,
-            (ListItem){
                 .label = "Screenshot as missing cover",
                 .item_type = MULTIVALUE,
                 .value_max = GAMELISTS_COVER_UPDATED,
@@ -530,9 +762,60 @@ void menu_gameListsPreviews(void *_)
             "the GameSwitcher keeps when you leave it.\n"
             "Keep updated: covers made this way follow\n"
             "the latest one. Others are never replaced.");
+        list_addItemWithInfoNote(
+            &_menu_game_lists_previews,
+            (ListItem){.label = "Cover look...", .action = menu_coverLook},
+            "Classic or rounded covers in the\n"
+            "lists, with a panel behind them.");
         gamelists_update_list(&_menu_game_lists_previews);
     }
     menu_stack[++menu_level] = &_menu_game_lists_previews;
+    header_changed = true;
+}
+
+// Tweaks > Game lists > Game Info text: the description's scrolling and the
+// text's size, apart from the previews (Rob).
+void menu_gameInfoText(void *_)
+{
+    (void)_;
+    if (!_menu_game_info_text._created) {
+        _menu_game_info_text = list_createWithTitle(3, LIST_SMALL, "Game Info text");
+        list_addItemWithInfoNote(
+            &_menu_game_info_text,
+            (ListItem){
+                .label = "Game Info text: auto scroll",
+                .item_type = MULTIVALUE,
+                .value_max = GAMELISTS_ARRAY_COUNT(gamelists_info_scroll_delays) - 1,
+                .value = gamelists_value_info_scroll_delay(),
+                .value_formatter = gamelists_formatter_info_scroll_delay,
+                .action = gamelists_action_info_scroll_delay},
+            "Scroll a long description in Game Info\n"
+            "by itself, after this wait. L2/R2 pause it.");
+        list_addItemWithInfoNote(
+            &_menu_game_info_text,
+            (ListItem){
+                .label = "Game Info text: speed",
+                .item_type = MULTIVALUE,
+                .value_max = GAMELISTS_ARRAY_COUNT(gamelists_info_scroll_speeds) - 1,
+                .value = gamelists_value_info_scroll_speed(),
+                .value_formatter = gamelists_formatter_info_scroll_speed,
+                .action = gamelists_action_info_scroll_speed},
+            "How fast the Game Info description\n"
+            "scrolls, in pixels per second.");
+        list_addItemWithInfoNote(
+            &_menu_game_info_text,
+            (ListItem){
+                .label = "Game Info text: size",
+                .item_type = MULTIVALUE,
+                .value_max = GAMELISTS_INFO_FONT_MAX - GAMELISTS_INFO_FONT_MIN + 1,
+                .value = gamelists_value_info_font(),
+                .value_formatter = gamelists_formatter_info_font,
+                .action = gamelists_action_info_font},
+            "Text size of the game details in Game\n"
+            "Info. Default: 3/4 of the game list's.");
+        gamelists_update_list(&_menu_game_info_text);
+    }
+    menu_stack[++menu_level] = &_menu_game_info_text;
     header_changed = true;
 }
 

@@ -18,6 +18,7 @@
 #include "shmvar/shmvar.h"
 #endif
 
+#include "./accent_shade.h"
 #include "./appstate.h"
 #include "./osd_follow.h"
 #include "./diags.h"
@@ -102,7 +103,7 @@ static int tweaks_brightnessNow(void)
     return settings.brightness;
 }
 
-// System > Volume's row (volume_item.h), once the System menu is made
+// Advanced > Volume's row (volume_item.h), once the Advanced menu is made
 static ListItem *_tweaks_volume_item = NULL;
 
 // Once a frame (osd_follow.h): a volume or brightness key stops Tweaks'
@@ -362,11 +363,12 @@ static bool accent_paletteColour(int index, SDL_Color *out, char *out_name)
 // are all loaded again once the colour is applied (resources_reloadImages).
 static void accent_previewButtons(const char *theme_path, const char *colour)
 {
-    static const struct {
+    // not static: which picture goes to which hint depends on the swap
+    const struct {
         ThemeImages request;
         const char *rel;
-    } buttons[] = {{BUTTON_A, "skin/icon-A-54.png"},
-                   {BUTTON_B, "skin/icon-B-54.png"},
+    } buttons[] = {{swapab_on() ? BUTTON_B : BUTTON_A, "skin/icon-A-54.png"},
+                   {swapab_on() ? BUTTON_A : BUTTON_B, "skin/icon-B-54.png"},
                    {BUTTON_X, "skin/extra/icon-X-54.png"}};
     for (size_t i = 0; i < sizeof(buttons) / sizeof(buttons[0]); i++) {
         char path[STR_MAX * 2];
@@ -400,6 +402,51 @@ static bool accent_themeIsSilky(void)
         name--;
     return (size_t)(path + len - name) == strlen("Silky RedOnion") &&
            strncmp(name, "Silky RedOnion", path + len - name) == 0;
+}
+
+// A palette line's three shades (accent, light, dark), read once.
+#define ACCENT_PALETTE_MAX 32
+static bool accent_paletteShades(int index, SDL_Color out[3])
+{
+    static SDL_Color shades[ACCENT_PALETTE_MAX][3];
+    static int count = -1;
+    if (count < 0) {
+        count = 0;
+        FILE *fp = fopen(ACCENT_PALETTE, "r");
+        if (fp != NULL) {
+            char line[128], name[32];
+            unsigned int rgb[3];
+            while (count < ACCENT_PALETTE_MAX && fgets(line, sizeof(line), fp)) {
+                if (line[0] == '#' || line[0] == '\n' || line[0] == '\r')
+                    continue;
+                if (sscanf(line, "%31s %6x %6x %6x", name, &rgb[0], &rgb[1], &rgb[2]) != 4)
+                    break; // the lines after it would be numbered wrong
+                for (int i = 0; i < 3; i++)
+                    shades[count][i] = (SDL_Color){(rgb[i] >> 16) & 0xFF, (rgb[i] >> 8) & 0xFF, rgb[i] & 0xFF};
+                count++;
+            }
+            fclose(fp);
+        }
+    }
+    if (index < 0 || index >= count)
+        return false;
+    for (int i = 0; i < 3; i++)
+        out[i] = shades[index][i];
+    return true;
+}
+
+// Accent color's value in its colour with another theme than Silky
+// RedOnion, where nothing else shows it (accent_shade.h); Silky RedOnion
+// shows it on the whole page (accent_preview).
+static bool accent_valueColour(void *self, SDL_Color usual, SDL_Color *out)
+{
+    int pos = ((ListItem *)self)->value;
+    SDL_Color shades[3];
+    if (pos < 0 || pos >= ACCENT_COUNT || accent_themeIsSilky() ||
+        !accent_paletteShades(ACCENT_ORDER[pos], shades))
+        return false;
+    *out = accentShade_readable(shades, usual);
+    return true;
 }
 
 // The colour shows at once on what Tweaks draws in the accent (the
@@ -744,6 +791,13 @@ void action_setAltBrightness(void *pt)
     config_flag_set(".altBrightness", ((ListItem *)pt)->value);
 }
 
+// .swapab, read by Open MainUI 1.2.1 and swap_ab.h; Tweaks keeps its own
+// buttons until it is opened again (no swap under a held A).
+void action_setSwapAB(void *pt)
+{
+    config_flag_set(".swapab", ((ListItem *)pt)->value);
+}
+
 void action_toggleScreenRecIndicator(void *pt)
 {
     config_flag_set(".recIndicator", ((ListItem *)pt)->value);
@@ -832,7 +886,7 @@ void action_deleteAllRecordings(void *pt)
         else {
             system("/mnt/SDCARD/.tmp_update/script/screen_recorder.sh hardkill &");
             // A status (shown in the note box too): written directly it
-            // was not, after a recording started with MENU+A (Fable review)
+            // was not, after a recording started with MENU+A (review)
             list_updateStickyNote(&_menu_screen_recorder.items[0], "Status: Idle.");
         }
     }

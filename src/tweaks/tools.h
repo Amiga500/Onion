@@ -147,16 +147,6 @@ void tool_generateMiyoogamelists(void *pt)
     _runCommandPopup(tools_names[4], "/mnt/SDCARD/.tmp_update/script/miyoogamelist_gen.sh");
 }
 
-void tool_sortAppsAZ(void *pt)
-{
-    _runCommandPopup(tools_names[5], "/mnt/SDCARD/.tmp_update/script/app_sorter.sh");
-}
-
-void tool_sortAppsZA(void *pt)
-{
-    _runCommandPopup(tools_names[6], "/mnt/SDCARD/.tmp_update/script/app_sorter.sh desc");
-}
-
 void tool_screenRecorder(void *pt)
 {
     ListItem *item = (ListItem *)pt;
@@ -198,8 +188,6 @@ static void (*tools_pt[NUM_TOOLS])(void *) = {
     tool_generateM3uFiles_sd,
     tool_generateM3uFiles_md,
     tool_buildShortRomGameList,
-    tool_generateMiyoogamelists,
-    tool_sortAppsAZ,
-    tool_sortAppsZA};
+    tool_generateMiyoogamelists};
 
 #endif // TWEAKS_TOOLS_H__

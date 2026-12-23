@@ -1,5 +1,5 @@
 # RedAmp
-Version 1.4.4
+Version 1.4.8
 
 RedAmp is a music player for Miyoo handhelds, designed for RedOnion and compatible OnionOS setups.
 
@@ -31,6 +31,12 @@ The active queue is always a separate screen, independent of the selected appear
 | MENU (release) | Exit; recognized screenshot chords do not exit |
 | SELECT + START | Exit |
 
+RedAmp follows the shared RedOnion A/B menu preference. When
+`/mnt/SDCARD/.tmp_update/config/.swapab` exists and can be opened, A and B exchange actions
+throughout RedAmp, including playback controls, dialogs and the keyboard. Button hints follow
+the mapping. The flag may be empty; removing it restores the default controls. RedAmp checks
+it at startup and when resuming from standby. The control descriptions below use the default mapping.
+
 Hold Up/Down in lists for accelerated scrolling. Dialogs use A/B for confirmation/cancel; the shared
 keyboard retains A Type, X Erase, Y Save/Search and L/R Page. In EQ, X opens presets, A toggles
 EQ, and B goes back. Open EQ and the full-screen visualizer from Now Playing's SELECT Options menu.
@@ -46,7 +52,9 @@ Open SELECT > Controls help from any main view, or Settings > Controls help. The
 8-bit RGB or RGBA PNG, non-interlaced, maximum 2 MiB. The image is shown full-screen at native
 size. B or SELECT closes it; MENU (release) or SELECT + START exits RedAmp. Playback continues
 while help is open. If the file is absent or invalid, an error screen explains the expected
-file and format. The bundled guide includes the Y shortcut to return to Library home.
+file and format. The bundled guide includes the Y shortcut to return to Library home. With
+A/B swapping enabled, RedAmp uses `help/controls-swapped.png` (which can also be customized).
+If that image is unavailable, the normal guide displays a notice with the swapped actions.
 
 ## System battery indicator
 
@@ -57,7 +65,8 @@ critical shutdown mechanisms remain active; the marker only changes the warning 
 
 ## Music library and Search
 
-Library home has Artists, Albums, Songs, Folders, Playlists, Favorites, Search and Internet Radio.
+Library home has Artists, Albums, Songs, Folders, Playlists, Favorites, Ambient Radio,
+Internet Radio and Search.
 Use the directional pad to navigate its grid. RedAmp indexes up to 8192 tracks in `Media/Music`
 and `Music` and caches tags in `data/library-cache-v7.bin`. It does not follow symlink directories.
 Folders can browse elsewhere and open M3U/M3U8/PLS files. B goes back one level; L2/R2 change
@@ -69,6 +78,9 @@ directories at startup for added, removed, renamed and modified tracks. Unchange
 cached metadata, and the index is not rewritten if nothing changed. Turn this setting off to
 use the cached library until a manual rescan. A missing cache is built once. Upgrading from
 the v5 or v6 cache requires a one-time metadata refresh for disc numbers and file stamps.
+If interrupted or a directory is unreadable, a private checkpoint retains validated metadata
+for the next startup without publishing a partial library. Turning automatic updates off still
+requires a manual rescan to acquire new metadata.
 Albums are ordered by disc and track number; unnumbered tracks follow numbered ones.
 
 Search uses the existing index to match title, artist, album artist, album and filename, with
@@ -79,8 +91,9 @@ Shift, Space, and UTF-8-aware Backspace. Names and queries support up to 40 Unic
 ## Play queue, saved playlists and favorites
 
 Imported playlists ignore unreadable or unsupported local files; a playlist with no usable
-entries leaves the existing queue intact. Relative local paths are normalized, and UTF-8 BOMs
-are accepted. Play all starts at the beginning of the selected collection.
+entries leaves the existing queue intact. External playlist validation runs in a background
+worker; a structural queue change during validation cancels the import. Relative local paths
+are normalized, and UTF-8 BOMs are accepted. Play all starts at the beginning of the selected collection.
 
 A on an individual track plays an existing queue entry or appends it and plays it. It never
 replaces the queue. X toggles a favorite. SELECT opens the Options menu: Play next, Add to queue,
@@ -101,7 +114,7 @@ Neither operation affects saved collections or music files.
 
 Library > Playlists allows creating, opening, renaming and deleting named collections. Use
 SELECT Options to add tracks to playlists or remove a selected saved track. Deleting a playlist
-requires confirmation. Favorites may contain music and radio stations. Press X on a track to
+requires confirmation. Favorites and saved playlists may contain music, radio stations and Ambient Radio presets. Press X on a track to
 toggle its status; a smooth heart marks favorites. Playlists and Favorites are independent of
 the active queue. Names must be FAT-safe and unique ignoring case. Saved playlists are stored
 in `data/playlists/*.m3u`, Favorites in `data/favorites.m3u`, and the queue in `data/playlist.m3u`.
@@ -119,6 +132,25 @@ During a delay, Play/Pause cues the next track in a paused state; resuming plays
 Changing the queue cancels a pending delay. The UI remains responsive, and the countdown shows
 the remaining time. Actual audible silence depends on audio-device buffering. Existing saved
 whole-second settings are migrated automatically.
+
+## Offline Last.fm scrobbling
+
+Enable Settings > Audio & Equalizer > **Scrobble logging** (default Off). Starting with the next
+local track, RedAmp records qualifying listens in `data/.scrobbler.log` in the Rockbox-compatible
+Audioscrobbler 1.1 format. It counts delivered audio, excluding seek jumps and paused time, with
+an allowance for estimated device buffering. Tracks must be longer than 30 seconds; listening
+for at least half the track or four minutes, whichever is shorter, qualifies. Each qualifying
+play is logged once, including repeats. Screen-off playback is supported. Radio, Music in Games
+and tracks with unknown duration are not logged. Disabling the setting stops new logging without
+deleting the existing history.
+
+The log is local and nothing is sent to Last.fm automatically. Copy the hidden file to your
+computer and import it with a Rockbox-compatible tool such as
+[rb-scrobbler](https://github.com/Jeselnik/rb-scrobbler). Keep a backup and clear or archive
+submitted entries while RedAmp is closed to avoid submitting the same plays twice. Timestamps
+are UTC Unix seconds; an invalid system clock is recorded as zero (the Rockbox convention),
+not an invented listening date. Correct or assign dates in your importer before submitting
+those entries. No API credentials, network connection or Last.fm subscription are used by RedAmp.
 
 ## Display and list text size
 
@@ -162,7 +194,10 @@ RedAmp additionally writes `redamp-<hash>.jpg` beside the representative track. 
 image is used only when the directory is not known to contain conflicting albums. Embedded
 track artwork takes priority over downloaded art. Tracks without a matching image remain blank.
 Existing user folder images are not overwritten. Artwork is refreshed after download completion
-without sharing renderer surfaces between threads.
+without sharing renderer surfaces between threads. The cover worker caches successful image
+validations in `data/art-validation-v1.bin` using file sizes and timestamps to avoid decoding
+unchanged artwork on later runs. Failed validations are not cached; the private cache may be
+deleted to force revalidation.
 
 Modern Now Playing displays artwork at 236x236 when enabled; Winamp mode uses a smaller
 cover below the classic skin. A two-slot image cache keeps browsing artwork independent
@@ -220,6 +255,31 @@ Use the v1.1.10 private FFmpeg libraries to support both HTTPS modes. Radio meta
 when supplied by the station. The bundled
 `stations.m3u` contains 86 station entries. Individual live availability, regional access and codec
 negotiation have not been verified on-device.
+
+### Ambient Radio
+
+Open Ambient Radio from Library home to choose one of ten offline presets:
+
+- **Deep Drone**: slowly shifting open fifths with rare high tones.
+- **Forest Stream**: a babbling brook of many small bubbles, with occasional birdsong.
+- **Glass Lake**: high glassy tones in G lydian with a long reverb.
+- **Night Rain**: steady rain with drops and puddle plinks behind soft piano.
+- **Ocean Tides**: waves of varying size that build, break and wash back.
+- **Quiet Space**: very sparse tones, wide pads and faint shimmering air.
+- **Slow Keys**: unhurried piano phrases with a quiet pad.
+- **Soft Bells**: bell tones in E major pentatonic over airy pads.
+- **Tape Echo**: electric piano through a wobbling ping-pong tape delay.
+- **Warm Pads**: lush, slowly changing seventh chords.
+
+Each playback session uses a fresh random seed for timing and phrase variation.
+
+Presets are level-matched and voiced for the built-in speaker; headphones add low-end depth.
+Press A to play a preset or X to toggle it in Favorites. Use SELECT to add it to the queue. Ambient Radio generates continuous music
+on the device and requires no audio files or network connection.
+
+Volume, EQ, pause/resume and screen-off playback work as usual. The sleep timer fades ambient
+audio over its final ten seconds. Ambient sessions have no fixed duration and cannot seek.
+They are excluded from scrobble logging and music in games.
 
 ### Allow insecure HTTPS (optional)
 
@@ -376,9 +436,10 @@ The source and build scripts are in `src/`; the runtime assets are in `App/RedAm
 App directory required there. The default FFmpeg source path is `/root/workspace/ffmpeg-4.4.8`. See
 `src/docs/BUILDING.md` and `src/docs/FFMPEG_AUDIO.md`. To install, combine the assets with matching
 ARM `redamp`, `libpadsp_wrap.so`, `lib/*.so*` and `cacert.pem` from the build output. Don't
-distribute host x86 binaries to the Miyoo. For v1.4.4, run `make player` and `make ffbridge`,
-then copy `redamp` and `lib/libredamp_ffaudio.so` to the app. The updated bridge supplies disc
-numbers for AAC/M4A/ALAC; older bridges still play audio but do not expose this field. The
+distribute host x86 binaries to the Miyoo. For v1.4.5, run `make player` and `make ffbridge`,
+then copy `redamp` and `lib/libredamp_ffaudio.so` to the app. The updated bridge discards
+unselected audio variants during HLS playback to avoid unnecessary network and TLS work. It also
+supplies disc numbers for AAC/M4A/ALAC. Older bridges still play audio but lack newer fixes. The
 private FFmpeg libraries, other dependencies and game-wrapper builds can remain.
 When upgrading from an earlier release, run `make ffmpeg-audio` as well for the v1.1.10 HTTPS
 policy patch and bridge. Older corrected bridges work in verified mode, but explicitly insecure

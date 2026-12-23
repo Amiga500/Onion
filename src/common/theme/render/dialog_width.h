@@ -23,6 +23,15 @@ static inline int dialog_boxWidth(int title_w, int text_w, int pad, int min_w,
     return w;
 }
 
+// The width of the canvas apps' "working" notice (canvas_ui.h
+// cui_noticeBox: Themes' "Loading themes...", "Installing the theme..."),
+// by the same rule: as wide as its title or its text plus its 24 px
+// margins, from 240 to 500 px. It was always 500 px, one short line in it.
+static inline int dialog_noticeWidth(int title_w, int text_w)
+{
+    return dialog_boxWidth(title_w, text_w, 24, 240, 500, false);
+}
+
 // The left edge of A's button, bw wide: on the right, next to B's, or in
 // the middle of the box when it is alone (a note closed with A: on the
 // right it left an empty half; Rob, as in Open MainUI).

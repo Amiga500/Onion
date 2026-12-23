@@ -5,6 +5,7 @@
 #include "theme/resources.h"
 
 #include "header.h"
+#include "round_aa.h"
 #include "textbox_fit.h"
 
 typedef enum { ALIGN_LEFT,
@@ -290,7 +291,9 @@ SDL_Surface *theme_textboxSurfaceWrap(const char *message, SDL_Color fg,
  *
  * @param text The text to be rendered.
  * @param fg The foreground color (text color).
- * @param bg The background color.
+ * @param bg The background color (a panel with rounded corners).
+ * @param bgAlpha The panel's opacity, 0 to 1 (ROUND_PANEL_ALPHA / 255.0 for
+ *        the new look's see-through panel).
  * @param padding The padding around the text relative to background.
  * @return The created surface containing the rendered text with margin.
  *         Returns NULL if the text rendering fails.
@@ -315,10 +318,34 @@ SDL_Surface *theme_createTextOverlay(const char *text, SDL_Color fg, SDL_Color b
     int overlayH = text_surface->h + 2 * padding;
 
     SDL_Surface *overlay_surface = SDL_CreateRGBSurface(SDL_SWSURFACE, overlayW, overlayH, 32, 0x00FF0000, 0x0000FF00, 0x000000FF, 0xFF000000);
-    SDL_FillRect(overlay_surface, NULL, SDL_MapRGBA(overlay_surface->format, bg.r, bg.g, bg.b, (Uint8)(bgAlpha * 255.0)));
-
-    SDL_Rect dest = {padding, padding};
-    SDL_BlitSurface(text_surface, NULL, overlay_surface, &dest);
+    if (overlay_surface == NULL) {
+        SDL_FreeSurface(text_surface);
+        return NULL;
+    }
+    // The new look's window: the panel (bg at bgAlpha) with rounded
+    // corners, the text on it, premultiplied: overlay_surface() lays it
+    // over what the screen shows (round_aa.h).
+    SDL_FillRect(overlay_surface, NULL, 0);
+    SDL_LockSurface(overlay_surface);
+    SDL_LockSurface(text_surface);
+    uint32_t *px = (uint32_t *)overlay_surface->pixels;
+    int pitch = overlay_surface->pitch / 4;
+    uint32_t panel = 0xFF000000u | ((uint32_t)bg.r << 16) | ((uint32_t)bg.g << 8) | bg.b;
+    roundAA_fillPanel(px, pitch, overlayW, overlayH, (int)(ROUND_PANEL_RADIUS * g_scale), panel,
+                      (int)(bgAlpha * 255.0), 0, 0, overlayW, overlayH);
+    uint32_t ink = ((uint32_t)fg.r << 16) | ((uint32_t)fg.g << 8) | fg.b;
+    for (int y = 0; y < text_surface->h; y++)
+        for (int x = 0; x < text_surface->w; x++) {
+            // TTF_RenderUTF8_Blended: 32-bit, the text's colour, its alpha the ink
+            Uint32 tp = ((Uint32 *)text_surface->pixels)[y * (text_surface->pitch / 4) + x];
+            int a = (tp & text_surface->format->Amask) >> text_surface->format->Ashift;
+            if (a == 0)
+                continue;
+            uint32_t *p = &px[(y + padding) * pitch + x + padding];
+            *p = roundAA_textPixel(*p, ink, a);
+        }
+    SDL_UnlockSurface(text_surface);
+    SDL_UnlockSurface(overlay_surface);
 
     SDL_FreeSurface(text_surface);
     return overlay_surface;

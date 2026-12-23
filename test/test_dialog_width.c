@@ -74,10 +74,21 @@ TEST(a_button_alone_is_centred)
     ASSERT_EQ(x, 70 + (MAX_W - bw) / 2);
 }
 
+// Themes' "Loading themes..." (canvas_ui.h cui_noticeBox) was a 500 px
+// box with one short line: it follows its text now, 240 to 500 px
+TEST(a_canvas_notice_follows_its_text)
+{
+    ASSERT_EQ(dialog_noticeWidth(90, 150), 240);       // "THEMES", "Loading themes..."
+    ASSERT_EQ(dialog_noticeWidth(90, 260), 260 + 48);  // "Installing the theme..."-ish
+    ASSERT_EQ(dialog_noticeWidth(90, 700), 500);       // a long line: the old width
+    ASSERT_EQ(dialog_noticeWidth(300, 100), 300 + 48); // a long title
+}
+
 int main(void)
 {
     printf("\n=== Dialog box width ===\n\n");
     RUN_TEST(a_short_notice_gets_the_minimum);
+    RUN_TEST(a_canvas_notice_follows_its_text);
     RUN_TEST(a_button_alone_is_centred);
     RUN_TEST(the_box_follows_the_widest_of_title_and_text);
     RUN_TEST(long_text_keeps_the_old_width);

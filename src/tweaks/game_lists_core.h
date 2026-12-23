@@ -41,6 +41,11 @@
 #endif
 #define GAMELISTS_ROWS_PATH GAMELISTS_CONFIG_DIR "/.romListRows"
 #define GAMELISTS_FONT_PATH GAMELISTS_CONFIG_DIR "/.romListFontSize"
+// Open MainUI 1.2.1: Game Info's text at this size, 15..36 (Rob's plan);
+// without the file it is 75 % of the ROM list's, worked out by MainUI
+#define GAMELISTS_INFO_FONT_PATH GAMELISTS_CONFIG_DIR "/.gameInfoFontSize"
+#define GAMELISTS_INFO_FONT_MIN 15
+#define GAMELISTS_INFO_FONT_MAX 36
 #define GAMELISTS_SCROLL_PATH GAMELISTS_CONFIG_DIR "/.romListTitleScroll"
 #define GAMELISTS_REPEAT_PATH GAMELISTS_CONFIG_DIR "/.mainUIKeyRepeat"
 #define GAMELISTS_SORT_PATH GAMELISTS_CONFIG_DIR "/.romListCaseSensitiveSort"
@@ -515,6 +520,16 @@ static int gamelists_value_font(void)
     return gamelists_clamp(size, GAMELISTS_FONT_MIN, GAMELISTS_FONT_MAX) - GAMELISTS_FONT_MIN + 1;
 }
 
+// 0 = Default (MainUI's own size), otherwise 15..36 px.
+static int gamelists_value_info_font(void)
+{
+    int size = 0;
+    if (!gamelists_read_int(GAMELISTS_INFO_FONT_PATH, &size) || size < GAMELISTS_INFO_FONT_MIN ||
+        size > GAMELISTS_INFO_FONT_MAX)
+        return 0; // MainUI ignores a size out of the range too
+    return size - GAMELISTS_INFO_FONT_MIN + 1;
+}
+
 static int gamelists_value_scroll_delay(void)
 {
     int delay, speed;
@@ -595,6 +610,14 @@ static void gamelists_label_font(int value, char *out, size_t size)
         snprintf(out, size, "Theme default");
     else
         snprintf(out, size, "%d px", value + GAMELISTS_FONT_MIN - 1);
+}
+
+static void gamelists_label_info_font(int value, char *out, size_t size)
+{
+    if (value <= 0)
+        snprintf(out, size, "Default");
+    else
+        snprintf(out, size, "%d px", value + GAMELISTS_INFO_FONT_MIN - 1);
 }
 
 static void gamelists_label_scroll_delay(int value, char *out, size_t size)

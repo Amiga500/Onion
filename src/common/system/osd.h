@@ -12,6 +12,7 @@
 #include "utils/timer.h"
 
 #include "../theme/accent.h"
+#include "../theme/render/round_aa.h"
 #include "./clock.h"
 #include "./display.h"
 #include "./osd_panel.h"
@@ -133,6 +134,31 @@ static void *_overlay_draw_thread(void *arg)
 
     display_readBuffers(&data->display, originalPixels, rect, data->rotate, data->useMask);
     END_TIMER(framebuffer_backup);
+
+    // A rounded window (premultiplied, theme_createTextOverlay): only its
+    // pixels are written, row by row, so the screen outside its corners
+    // stays the game's, live. Its edge pixels are laid once over what the
+    // screen showed there. A square one is written whole, as it was.
+    uint32_t *px = (uint32_t *)data->surface->pixels;
+    int pitch = data->surface->pitch / 4;
+    int *span = malloc(2 * data->surface->h * sizeof(int));
+    if (!span) {
+        for (int b = 0; b < numBuffers; b++)
+            free(originalPixels[b]);
+        free(originalPixels);
+        return NULL;
+    }
+    {
+        // what the screen shows: the buffer on display
+        int shown = data->display.vinfo.yres > 0 ? data->display.vinfo.yoffset / data->display.vinfo.yres : 0;
+        if (shown < 0 || shown >= numBuffers)
+            shown = 0;
+        for (int y = 0; y < data->surface->h; y++) {
+            roundAA_rowSpan(&px[y * pitch], data->surface->w, &span[2 * y], &span[2 * y + 1]);
+            for (int x = span[2 * y]; x < span[2 * y + 1]; x++)
+                px[y * pitch + x] = roundAA_over(px[y * pitch + x], originalPixels[shown][y * data->surface->w + x]);
+        }
+    }
     printf_debug("Backup buffer total size: %d KiB\n",
                  (numBuffers * data->surface->w * data->surface->h * sizeof(unsigned int)) / 1024);
 
@@ -165,7 +191,11 @@ static void *_overlay_draw_thread(void *arg)
             : 1;
         for (int b = 0; b < numBuffers; b++) {
             draw_count++;
-            display_writeBuffer(b, &data->display, data->surface->pixels, rect, data->rotate, false);
+            for (int y = 0; y < data->surface->h; y++) {
+                rect_t row = {rect.x + span[2 * y], rect.y + y, span[2 * y + 1] - span[2 * y], 1};
+                if (row.w > 0)
+                    display_writeBuffer(b, &data->display, &px[y * pitch + span[2 * y]], row, data->rotate, false);
+            }
         }
 
         // Throttle the draw loop to avoid a full-throttle busy-wait
@@ -180,7 +210,15 @@ static void *_overlay_draw_thread(void *arg)
     // TODO: Theoretically the backup/restore is only needed if the position of the overlay is outside the game screen because that part of the screen is not updated by the game.
 
     START_TIMER(framebuffer_restore);
-    display_writeBuffers(&data->display, originalPixels, rect, data->rotate, data->useMask);
+    // the same pixels as were written
+    for (int b = 0; b < numBuffers; b++)
+        for (int y = 0; y < data->surface->h; y++) {
+            rect_t row = {rect.x + span[2 * y], rect.y + y, span[2 * y + 1] - span[2 * y], 1};
+            if (row.w > 0)
+                display_writeBuffer(b, &data->display, &originalPixels[b][y * data->surface->w + span[2 * y]], row,
+                                    data->rotate, data->useMask);
+        }
+    free(span);
 
     // Free buffer backups
     numBuffers = data->display.vinfo.yres > 0

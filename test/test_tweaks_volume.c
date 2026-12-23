@@ -2,7 +2,7 @@
  * @file test_tweaks_volume.c
  * @brief Tests for src/tweaks/volume_item.h
  *
- * Tweaks > System > Volume, for a device whose volume buttons broke.
+ * Tweaks > Advanced > Volume, for a device whose volume buttons broke.
  *
  * Build and run: cc -o /tmp/t test_tweaks_volume.c && /tmp/t
  * (test_scripts.sh: tweaks_volume_without_buttons)

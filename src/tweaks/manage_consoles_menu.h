@@ -20,16 +20,30 @@
 // consoles.h). All games is one of the rows: shown the first time, its list
 // is made (all_games.sh); Refresh "All games" collection makes it again. Moving and
 // renaming consoles come with Open MainUI's "order".
+// Tweaks > Home screen > Manage apps (robcodedev, Open MainUI 1.2.1): the
+// same pages for the apps of App, which Open MainUI 1.2.1 sorts as Games.
 
 #define MC_EMU "/mnt/SDCARD/Emu"
 #define MC_RAPP "/mnt/SDCARD/RApp"
+#define MC_APP "/mnt/SDCARD/App"
 #define MC_ALL_GAMES_DIR MC_EMU "/AllGames"
 #define MC_ALL_GAMES_TEMPLATE "/mnt/SDCARD/.tmp_update/res/all_games"
 #define MC_ICON_SIZE 34
 
 static ManagedConsole _mc_items[MC_MAX];
 static int _mc_count = 0;
-static bool _mc_expert = false;
+static int _mc_kind = MC_GAMES;
+
+static const char *_mc_root(int kind)
+{
+    return kind == MC_APPS ? MC_APP : kind == MC_EXPERT ? MC_RAPP : MC_EMU;
+}
+
+// The title of its messages
+static const char *_mc_title(void)
+{
+    return _mc_kind == MC_APPS ? "Manage apps" : "Manage consoles";
+}
 
 static bool _mc_isAllGames(const ManagedConsole *mc)
 {
@@ -60,11 +74,16 @@ static void _mc_action_toggle(void *pt)
     if (i < 0 || i >= _mc_count)
         return;
     bool hidden = item->value == 0;
+    if (hidden && !mc_mayHide(&_mc_items[i], _mc_kind)) {
+        item->value = 1;
+        __showInfoDialogButton(_mc_title(), "Tweaks stays in Apps:\nit is a way back to these settings.");
+        return;
+    }
     if (mc_setHidden(_mc_items[i].config, hidden))
         _mc_items[i].hidden = hidden;
     else {
         item->value = _mc_items[i].hidden ? 0 : 1;
-        __showInfoDialogButton("Manage consoles", "Could not save the change:\nthe SD card could not be written.");
+        __showInfoDialogButton(_mc_title(), "Could not save the change:\nthe SD card could not be written.");
     }
     all_changed = true;
 }
@@ -79,7 +98,7 @@ static void _mc_action_allGames(void *pt)
         _mc_items[i].hidden = item->value == 0;
 }
 
-static void _mc_build(bool expert);
+static void _mc_build(int kind);
 static bool _mc_rebuild_pending = false;
 
 // After an action that changed the page: it made again, the cursor kept.
@@ -90,7 +109,7 @@ static bool mc_rebuildIfPending(void)
         return false;
     _mc_rebuild_pending = false;
     int active = _menu_manage_list.active_pos;
-    _mc_build(_mc_expert);
+    _mc_build(_mc_kind);
     _menu_manage_list.active_pos = active < _menu_manage_list.item_count ? active : 0;
     list_scroll(&_menu_manage_list);
     return true;
@@ -100,7 +119,8 @@ static bool mc_rebuildIfPending(void)
 static void _mc_action_showAll(void *pt)
 {
     (void)pt;
-    if (!_confirmReset("Manage consoles", "Show every console\nof this page again?"))
+    if (!_confirmReset(_mc_title(), _mc_kind == MC_APPS ? "Show every app again?"
+                                                         : "Show every console\nof this page again?"))
         return;
     bool failed = false;
     for (int i = 0; i < _mc_count; i++) {
@@ -112,23 +132,25 @@ static void _mc_action_showAll(void *pt)
             failed = true;
     }
     // _confirmReset() turned the keys off: "Done", and the keys on again
-    _notifyResetDone("Manage consoles");
+    _notifyResetDone(_mc_title());
     // The page is made again once list_activateItem() is done with this
     // row (mc_rebuildIfPending, tweaks.c): made here, it freed the row
     // list_activateItem() still read, and Tweaks crashed (error 139).
     _mc_rebuild_pending = true;
     if (failed)
-        __showInfoDialogButton("Manage consoles", "Some consoles could not be saved:\nthe SD card could not be written.");
+        __showInfoDialogButton(_mc_title(), _mc_kind == MC_APPS
+                                                ? "Some apps could not be saved:\nthe SD card could not be written."
+                                                : "Some consoles could not be saved:\nthe SD card could not be written.");
     all_changed = true;
 }
 
-static void _mc_build(bool expert)
+static void _mc_build(int kind)
 {
-    _mc_expert = expert;
-    _mc_count = mc_scan(expert ? MC_RAPP : MC_EMU, expert, _mc_items, MC_MAX);
+    _mc_kind = kind;
+    _mc_count = mc_scan(_mc_root(kind), kind, _mc_items, MC_MAX);
     // All games before it was ever shown: no Emu/AllGames yet, its row from
     // the template (all_games.sh makes the folder when it is turned on)
-    if (!expert && _mc_count < MC_MAX) {
+    if (kind == MC_GAMES && _mc_count < MC_MAX) {
         bool found = false;
         for (int i = 0; i < _mc_count; i++)
             found = found || _mc_isAllGames(&_mc_items[i]);
@@ -147,20 +169,30 @@ static void _mc_build(bool expert)
     }
 
     list_free(&_menu_manage_list);
-    _menu_manage_list = list_createWithTitle(_mc_count + 2, LIST_SMALL, expert ? "Expert" : "Games");
+    ui_tintedForget(); // its rows' icons went with it (a copy kept by address)
+    _menu_manage_list = list_createWithTitle(_mc_count + 2, LIST_SMALL,
+                                             kind == MC_APPS     ? "Apps"
+                                             : kind == MC_EXPERT ? "Expert"
+                                                                 : "Games");
     // first the two rows for the whole page, then the consoles (Amiga500)
-    if (!expert)
+    if (kind == MC_GAMES)
         list_addItemWithInfoNote(&_menu_manage_list,
                                  (ListItem){.label = "Refresh \"All games\" collection",
                                             .action = action_rebuildAllGames},
                                  "Make the All games list again, after\n"
                                  "adding games, showing or hiding a\n"
                                  "console, or opening one the first time.");
-    list_addItemWithInfoNote(&_menu_manage_list,
-                             (ListItem){.label = "Show all consoles",
-                                        .action = _mc_action_showAll},
-                             "Every console of this page shown again\n"
-                             "(All games aside: it needs its list).");
+    if (kind == MC_APPS)
+        list_addItemWithInfoNote(&_menu_manage_list,
+                                 (ListItem){.label = "Show all apps",
+                                            .action = _mc_action_showAll},
+                                 "Every app shown again.");
+    else
+        list_addItemWithInfoNote(&_menu_manage_list,
+                                 (ListItem){.label = "Show all consoles",
+                                            .action = _mc_action_showAll},
+                                 "Every console of this page shown again\n"
+                                 "(All games aside: it needs its list).");
     for (int i = 0; i < _mc_count; i++) {
         ManagedConsole *mc = &_mc_items[i];
         ListItem item = {.item_type = TOGGLE,
@@ -176,6 +208,19 @@ static void _mc_build(bool expert)
                                      "and opened at least once. Shown the\n"
                                      "first time, its list is made.");
         }
+        else if (!mc_mayHide(mc, kind)) {
+            item.action = _mc_action_toggle;
+            list_addItemWithInfoNote(&_menu_manage_list, item,
+                                     "Tweaks stays in Apps: it is a way\n"
+                                     "back to these settings.");
+        }
+        else if (kind == MC_APPS) {
+            item.action = _mc_action_toggle;
+            list_addItemWithInfoNote(&_menu_manage_list, item,
+                                     "Shown or hidden in Apps. Nothing is\n"
+                                     "removed: the app and its settings\n"
+                                     "stay. Seen when Tweaks closes.");
+        }
         else {
             item.action = _mc_action_toggle;
             list_addItemWithInfoNote(&_menu_manage_list, item,
@@ -190,9 +235,10 @@ static void _mc_build(bool expert)
 // up and down one place (Settings order's way), written at once as "order"
 // in the config.json of the consoles whose place changed (manage_
 // consoles.h). All games before it is made has no file yet: left out.
-// Default order is the first row, the consoles after it (Andy, 6/12):
+// Default order is the first row, then Sort A to Z and Sort Z to A
+// (robcodedev, Open MainUI 1.2.1), the consoles after them (Andy, 6/12):
 // console i is row MC_ORDER_TOP + i, the cursor on a console.
-#define MC_ORDER_TOP 1
+#define MC_ORDER_TOP 3
 
 static void _mc_order_show(int active)
 {
@@ -208,7 +254,8 @@ static void _mc_order_show(int active)
 }
 
 // Pick up (robcodedev, 6/12): A on a console picks it up, Up and Down
-// carry it, A puts it down and saves, B puts it back where it was.
+// carry it, L1 and R1 to the top and the bottom (Open MainUI 1.2.1), A puts
+// it down and saves, B puts it back where it was.
 static int _mc_pick = -1;    // the place it was picked up from, -1 none
 static int _mc_pick_at = -1; // where it is now
 static void *_mc_pick_icons[MC_MAX];
@@ -222,23 +269,24 @@ static void _mc_order_value(void *pt, char *out_label)
         snprintf(out_label, STR_MAX, "%d", row->value + 1);
 }
 
-static void _mc_order_scan(bool expert)
+static void _mc_order_scan(int kind)
 {
-    _mc_expert = expert;
-    _mc_count = mc_scan(expert ? MC_RAPP : MC_EMU, expert, _mc_items, MC_MAX);
+    _mc_kind = kind;
+    _mc_count = mc_scan(_mc_root(kind), kind, _mc_items, MC_MAX);
 }
 
 // The consoles read again, each row with its own name and icon (after a
 // failed write, or Default order).
 static void _mc_order_reload(int active)
 {
-    _mc_order_scan(_mc_expert);
+    _mc_order_scan(_mc_kind);
     for (int i = 0; i < _mc_count && MC_ORDER_TOP + i < _menu_manage_order.item_count; i++) {
         ListItem *row = &_menu_manage_order.items[MC_ORDER_TOP + i];
         if (row->icon_ptr != NULL)
             SDL_FreeSurface((SDL_Surface *)row->icon_ptr);
         row->icon_ptr = _mc_icon(_mc_items[i].icon);
     }
+    ui_tintedForget(); // the old icons were freed (a copy kept by address)
     _mc_order_show(active);
 }
 
@@ -329,7 +377,15 @@ static bool mc_orderKeys(KeyState *ks, SDLKey key, bool *changed)
         *changed = true;
         return true;
     }
-    if (ks[SW_BTN_UP] >= PRESSED) {
+    if (ks[SW_BTN_L1] == PRESSED || ks[SW_BTN_R1] == PRESSED) {
+        int at = ks[SW_BTN_L1] == PRESSED ? 0 : _mc_count - 1;
+        if (_mc_pick_at != at) {
+            _mc_pick_at = at;
+            _mc_pick_preview();
+            *changed = true;
+        }
+    }
+    else if (ks[SW_BTN_UP] >= PRESSED) {
         if (_mc_pick_at > 0) {
             _mc_pick_at--;
             _mc_pick_preview();
@@ -367,7 +423,8 @@ static bool mc_orderKeys(KeyState *ks, SDLKey key, bool *changed)
 static void _mc_action_defaultOrder(void *pt)
 {
     (void)pt;
-    if (!_confirmReset("Order", "Consoles back in order\nby name?"))
+    if (!_confirmReset("Order", _mc_kind == MC_APPS ? "Apps back in order\nby name?"
+                                                    : "Consoles back in order\nby name?"))
         return;
     bool failed = false;
     for (int i = 0; i < _mc_count; i++) {
@@ -379,20 +436,71 @@ static void _mc_action_defaultOrder(void *pt)
     _notifyResetDone("Order");
     _mc_order_reload(0);
     if (failed)
-        __showInfoDialogButton("Order", "Some consoles could not be saved:\nthe SD card could not be written.");
+        __showInfoDialogButton("Order", _mc_kind == MC_APPS
+                                            ? "Some apps could not be saved:\nthe SD card could not be written."
+                                            : "Some consoles could not be saved:\nthe SD card could not be written.");
 }
 
-static void _mc_order_open(bool expert)
+// Sort A to Z or Z to A: every one, hidden ones too, numbered by name
+static void _mc_sortByName(bool descending)
 {
-    _mc_order_scan(expert);
+    const char *ask = _mc_kind == MC_APPS ? (descending ? "Apps in order\nfrom Z to A?" : "Apps in order\nfrom A to Z?")
+                                          : (descending ? "Consoles in order\nfrom Z to A?" : "Consoles in order\nfrom A to Z?");
+    if (!_confirmReset("Order", ask))
+        return;
+    mc_numberByName(_mc_items, _mc_count, descending);
+    bool failed = false;
+    for (int i = 0; i < _mc_count; i++)
+        if (!mc_setOrder(_mc_items[i].config, _mc_items[i].order))
+            failed = true;
+    _notifyResetDone("Order");
+    _mc_order_reload(0);
+    if (failed)
+        __showInfoDialogButton("Order", _mc_kind == MC_APPS
+                                            ? "Some apps could not be saved:\nthe SD card could not be written."
+                                            : "Some consoles could not be saved:\nthe SD card could not be written.");
+    all_changed = true;
+}
+
+static void _mc_action_sortAZ(void *pt)
+{
+    (void)pt;
+    _mc_sortByName(false);
+}
+
+static void _mc_action_sortZA(void *pt)
+{
+    (void)pt;
+    _mc_sortByName(true);
+}
+
+static void _mc_order_open(int kind)
+{
+    _mc_order_scan(kind);
     _mc_pick = _mc_pick_at = -1;
     list_free(&_menu_manage_order);
-    _menu_manage_order = list_createWithTitle(MC_ORDER_TOP + _mc_count, LIST_SMALL, expert ? "Expert order" : "Games order");
+    ui_tintedForget(); // its rows' icons went with it (a copy kept by address)
+    _menu_manage_order = list_createWithTitle(MC_ORDER_TOP + _mc_count, LIST_SMALL,
+                                              kind == MC_APPS     ? "Apps order"
+                                              : kind == MC_EXPERT ? "Expert order"
+                                                                  : "Games order");
     list_addItemWithInfoNote(&_menu_manage_order,
                              (ListItem){.label = "Default order",
                                         .action = _mc_action_defaultOrder},
-                             "The consoles in order by name again,\n"
-                             "All games first.");
+                             kind == MC_APPS ? "The apps in order by name again."
+                                             : "The consoles in order by name again,\n"
+                                               "All games first.");
+    list_addItemWithInfoNote(&_menu_manage_order,
+                             (ListItem){.label = "Sort A to Z",
+                                        .action = _mc_action_sortAZ},
+                             "Every one in order by name, hidden\n"
+                             "ones too. Those added later come after.");
+    list_addItemWithInfoNote(&_menu_manage_order,
+                             (ListItem){.label = "Sort Z to A",
+                                        .action = _mc_action_sortZA},
+                             "Every one in reverse order by name,\n"
+                             "hidden ones too. Those added later\n"
+                             "come after.");
     for (int i = 0; i < _mc_count; i++) {
         ListItem item = {.item_type = MULTIVALUE,
                          .value = i,
@@ -404,6 +512,7 @@ static void _mc_order_open(bool expert)
         snprintf(item.label, sizeof(item.label), "%s", _mc_items[i].shown);
         list_addItemWithInfoNote(&_menu_manage_order, item,
                                  "A picks it up, up and down carry it,\n"
+                                 "L1 and R1 to the top and the bottom,\n"
                                  "A puts it down and saves, B puts it\n"
                                  "back. Left and right move it one place.");
     }
@@ -415,18 +524,89 @@ static void _mc_order_open(bool expert)
 static void menu_orderGames(void *_)
 {
     (void)_;
-    _mc_order_open(false);
+    _mc_order_open(MC_GAMES);
 }
 
 static void menu_orderExpert(void *_)
 {
     (void)_;
-    _mc_order_open(true);
+    _mc_order_open(MC_EXPERT);
 }
 
-static void _mc_open(bool expert)
+// ROM lists (robcodedev, Open MainUI 1.2.1): each console with a ROM list
+// a row, Folders or Flat, written at once as "flatlist" in its config.json
+// (manage_consoles.h). Flat shows the games of its subfolders in one list,
+// for games kept in their own folder (SNES MSU-1); nothing is moved.
+static int _mc_flat_rows[MC_MAX]; // row -> console
+static int _mc_flat_count = 0;
+
+static void _mc_action_flat(void *pt)
 {
-    _mc_build(expert);
+    ListItem *item = (ListItem *)pt;
+    int i = item->action_id;
+    if (i < 0 || i >= _mc_count)
+        return;
+    bool flat = item->value == 1;
+    if (mc_setFlat(_mc_items[i].config, flat))
+        _mc_items[i].flat = flat;
+    else {
+        item->value = _mc_items[i].flat ? 1 : 0;
+        __showInfoDialogButton(_mc_title(), "Could not save the change:\nthe SD card could not be written.");
+    }
+    all_changed = true;
+}
+
+static void _mc_flat_open(int kind)
+{
+    _mc_kind = kind;
+    _mc_count = mc_scan(_mc_root(kind), kind, _mc_items, MC_MAX);
+    _mc_flat_count = 0;
+    for (int i = 0; i < _mc_count; i++)
+        if (mc_mayFlatten(&_mc_items[i]))
+            _mc_flat_rows[_mc_flat_count++] = i;
+    list_free(&_menu_manage_flat);
+    ui_tintedForget(); // its rows' icons went with it (a copy kept by address)
+    _menu_manage_flat = list_createWithTitle(_mc_flat_count > 0 ? _mc_flat_count : 1, LIST_SMALL,
+                                             kind == MC_EXPERT ? "Expert ROM lists" : "Games ROM lists");
+    for (int r = 0; r < _mc_flat_count; r++) {
+        ManagedConsole *mc = &_mc_items[_mc_flat_rows[r]];
+        ListItem item = {.item_type = MULTIVALUE,
+                         .value = mc->flat ? 1 : 0,
+                         .value_max = 1,
+                         .value_labels = {"Folders", "Flat"},
+                         .action_id = _mc_flat_rows[r],
+                         .action = _mc_action_flat,
+                         .icon_ptr = _mc_icon(mc->icon)};
+        snprintf(item.label, sizeof(item.label), "%s", mc->shown);
+        list_addItemWithInfoNote(&_menu_manage_flat, item,
+                                 "Folders: its subfolders as folders.\n"
+                                 "Flat: the games of every subfolder in\n"
+                                 "one list. Nothing is moved. Seen when\n"
+                                 "Tweaks closes.");
+    }
+    if (_mc_flat_count == 0)
+        list_addItemWithInfoNote(&_menu_manage_flat,
+                                 (ListItem){.label = "No ROM lists here"},
+                                 "No console of this page has a ROM\nlist of its own.");
+    menu_stack[++menu_level] = &_menu_manage_flat;
+    header_changed = true;
+}
+
+static void menu_flatGames(void *_)
+{
+    (void)_;
+    _mc_flat_open(MC_GAMES);
+}
+
+static void menu_flatExpert(void *_)
+{
+    (void)_;
+    _mc_flat_open(MC_EXPERT);
+}
+
+static void _mc_open(int kind)
+{
+    _mc_build(kind);
     menu_stack[++menu_level] = &_menu_manage_list;
     header_changed = true;
 }
@@ -434,40 +614,90 @@ static void _mc_open(bool expert)
 static void menu_manageGames(void *_)
 {
     (void)_;
-    _mc_open(false);
+    _mc_open(MC_GAMES);
 }
 
 static void menu_manageExpert(void *_)
 {
     (void)_;
-    _mc_open(true);
+    _mc_open(MC_EXPERT);
 }
 
 void menu_manageConsoles(void *_)
 {
     (void)_;
     if (!_menu_manage_consoles._created) {
-        _menu_manage_consoles = list_createWithTitle(4, LIST_SMALL, "Manage consoles");
+        _menu_manage_consoles = list_createWithTitle(6, LIST_SMALL, "Manage consoles");
         list_addItemWithInfoNote(&_menu_manage_consoles,
-                                 (ListItem){.label = "Games...", .action = menu_manageGames},
+                                 (ListItem){.label = "Games consoles...", .action = menu_manageGames},
                                  "Show or hide the consoles of Games,\n"
                                  "Search and All games included.");
         list_addItemWithInfoNote(&_menu_manage_consoles,
                                  (ListItem){.label = "Games order...", .action = menu_orderGames},
                                  "The order of the consoles in Games:\n"
                                  "move each one up or down.");
+        list_addItemWithInfoNote(&_menu_manage_consoles,
+                                 (ListItem){.label = "Games ROM lists...", .action = menu_flatGames},
+                                 "Each console's games in folders, or\n"
+                                 "every game in one flat list.");
         // Expert only with a system in it (no RApp folder on most cards)
         if (mc_scan(MC_RAPP, true, _mc_items, MC_MAX) > 0) {
             list_addItemWithInfoNote(&_menu_manage_consoles,
-                                     (ListItem){.label = "Expert...", .action = menu_manageExpert},
+                                     (ListItem){.label = "Expert consoles...", .action = menu_manageExpert},
                                      "Show or hide the systems of Expert.");
             list_addItemWithInfoNote(&_menu_manage_consoles,
                                      (ListItem){.label = "Expert order...", .action = menu_orderExpert},
                                      "The order of the systems in Expert:\n"
                                      "move each one up or down.");
+            list_addItemWithInfoNote(&_menu_manage_consoles,
+                                     (ListItem){.label = "Expert ROM lists...", .action = menu_flatExpert},
+                                     "Each system's games in folders, or\n"
+                                     "every game in one flat list.");
         }
     }
     menu_stack[++menu_level] = &_menu_manage_consoles;
+    header_changed = true;
+}
+
+static void menu_manageAppsList(void *_)
+{
+    (void)_;
+    _mc_open(MC_APPS);
+}
+
+static void menu_orderApps(void *_)
+{
+    (void)_;
+    _mc_order_open(MC_APPS);
+}
+
+void menu_manageApps(void *_)
+{
+    (void)_;
+    if (!_menu_manage_apps._created) {
+        _menu_manage_apps = list_createWithTitle(3, LIST_SMALL, "Manage apps");
+        list_addItemWithInfoNote(&_menu_manage_apps,
+                                 (ListItem){.label = "Apps...", .action = menu_manageAppsList},
+                                 "Show or hide the apps of Apps.");
+        list_addItemWithInfoNote(&_menu_manage_apps,
+                                 (ListItem){.label = "Apps order...", .action = menu_orderApps},
+                                 "The order of the apps in Apps:\n"
+                                 "move each one up or down.");
+        list_addItemWithInfoNote(&_menu_manage_apps,
+                                 (ListItem){
+                                     .label = "Apps view",
+                                     .item_type = MULTIVALUE,
+                                     .value_max = 1,
+                                     .value_labels = {"List", "Grid"},
+                                     .value = consoleview_apps_view(),
+                                     .action = consoleview_action_apps_view},
+                                 "How Apps shows the apps: a list, or a\n"
+                                 "grid of eight a page with each name\n"
+                                 "under its icon. Wrap around and Grid\n"
+                                 "navigation (Console page) apply to\n"
+                                 "the grid too.");
+    }
+    menu_stack[++menu_level] = &_menu_manage_apps;
     header_changed = true;
 }
 

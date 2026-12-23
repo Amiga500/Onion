@@ -45,6 +45,7 @@ static struct network_s {
     bool keep_alive;
     bool vncserv;
     bool syncthing;
+    bool wifi_power_save_off;
     bool loaded;
     bool force_wifi_on_startup;
     int vncfps;
@@ -74,6 +75,7 @@ void network_loadState(void)
     network_state.keep_alive = config_flag_get(".keepServicesAlive");
     network_state.vncserv = config_flag_get(".vncServer");
     network_state.syncthing = config_flag_get(".syncthingState");
+    network_state.wifi_power_save_off = config_flag_get(".wifiPowerSaveOff");
     config_get(".vncfps", CONFIG_INT, &network_state.vncfps);
     network_state.loaded = true;
 }
@@ -329,6 +331,15 @@ void network_setCheckUpdates(void *pt)
 void network_keepServicesAlive(void *pt)
 {
     network_setState(&network_state.keep_alive, ".keepServicesAlive", !((ListItem *)pt)->value);
+}
+
+// On by default (no flag). Applied at once: wifi_power_save.sh auto reads
+// the flag, and is quick (iw on each Wi-Fi interface present).
+void network_setWifiPowerSave(void *pt)
+{
+    network_setState(&network_state.wifi_power_save_off, ".wifiPowerSaveOff", !((ListItem *)pt)->value);
+    sync();
+    system(NET_SCRIPT_PATH "/wifi_power_save.sh auto > /dev/null 2>&1 &");
 }
 
 void network_setFtpAuthState(void *pt)
@@ -656,7 +667,7 @@ void menu_wifi(void *_)
 void menu_network(void *_)
 {
     if (!_menu_network._created) {
-        _menu_network = list_create(10, LIST_SMALL);
+        _menu_network = list_create(11, LIST_SMALL);
         strcpy(_menu_network.title, "Network");
 
         network_loadState();
@@ -773,6 +784,19 @@ void menu_network(void *_)
                                  " \n"
                                  "This saves battery and keeps games\n"
                                  "running at full speed.");
+        list_addItemWithInfoNote(&_menu_network,
+                                 (ListItem){
+                                     .label = "Wi-Fi power save",
+                                     .item_type = TOGGLE,
+                                     .value = !network_state.wifi_power_save_off,
+                                     .action = network_setWifiPowerSave},
+                                 "Lets the Wi-Fi rest between packets,\n"
+                                 "to save battery.\n"
+                                 " \n"
+                                 "Turn it off if Wi-Fi is slow or drops\n"
+                                 "(netplay, some routers, a weak signal).\n"
+                                 "It is off anyway while FTP, SSH, HTTP,\n"
+                                 "Samba or Telnet is on.");
     }
     strcpy(_menu_network.items[0].label, ip_address_label);
     menu_stack[++menu_level] = &_menu_network;

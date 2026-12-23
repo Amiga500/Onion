@@ -11,7 +11,7 @@ def wav(p):
         f.setnchannels(1);f.setsampwidth(2);f.setframerate(8000);f.writeframes(b'\0\0'*8000*12)
 
 def find_song(root,query):
-    k=Keys().wait(1000).down(3).tap(A)
+    k=Keys().wait(1000).down(4).tap(A)
     Keyboard(k).type(query);k.tap(Y).tap(A).exit()
     return run(root,k)
 
@@ -31,7 +31,7 @@ def main():
         # Reset destination only; leave persisted setting off.
         ini.write_text(ini.read_text().replace('destination=3','destination=0'))
         # Do not press A on the empty results (would open keyboard). Verify no queue change.
-        k=Keys().wait(1000).down(3).tap(A);Keyboard(k).type('delta');k.tap(Y).exit()
+        k=Keys().wait(1000).down(4).tap(A);Keyboard(k).type('delta');k.tap(Y).exit()
         log=run(root,k);assert '[library] validation:' not in log,log
         assert paths(q)==[str(c)]
         # Manual rescan is still available when auto is off.

@@ -223,6 +223,50 @@ TEST(a_colour_lost_on_the_background_keeps_them_white)
     si_free(&k2);
 }
 
+TEST(black_outlines_on_a_darker_background_keep_them_white)
+{
+    /* pixel art with black outlines, the most common colour of each icon,
+     * and a different fill (Super Onion Entertainment System Remix, its
+     * background at luma 79, black 32 to 46 % of each icon): white; on a
+     * light background (System 9) the black still shows and is taken; icons
+     * filled with black keep it */
+    static const uint8_t fill[3][3] = {{128, 128, 200}, {255, 181, 0}, {72, 160, 104}};
+    SiImage o[3];
+    for (int k = 0; k < 3; k++) {
+        o[k] = square(48, 48, 0, 0, 40, 0, 0, 0);
+        /* black 576 of 1600 pixels (36 %); the fill, half its colour and
+         * half white, 512 each */
+        for (int y = 4; y < 36; y++)
+            for (int x = 4; x < 36; x++) {
+                uint8_t *p = si_at(&o[k], x, y);
+                p[0] = y < 20 ? fill[k][0] : 255;
+                p[1] = y < 20 ? fill[k][1] : 255;
+                p[2] = y < 20 ? fill[k][2] : 255;
+            }
+    }
+    const SiImage *own[] = {&o[0], &o[1], &o[2]};
+    SiImage darker = square(64, 64, 0, 0, 64, 79, 79, 79);
+    SiImage light = square(64, 64, 0, 0, 64, 249, 249, 249);
+    uint8_t col[3];
+    ASSERT_FALSE(si_colourFor(own, 3, &darker, col));
+    ASSERT_TRUE(si_colourFor(own, 3, &light, col));
+    ASSERT_EQ(col[0], 0);
+    ASSERT_EQ(col[1], 0);
+    ASSERT_EQ(col[2], 0);
+    /* icons filled with black (999-in-1) keep it on the same background */
+    SiImage f1 = square(48, 48, 0, 0, 40, 0, 0, 0);
+    SiImage f2 = square(48, 48, 0, 0, 40, 4, 4, 4);
+    const SiImage *filled[] = {&f1, &f2};
+    ASSERT_TRUE(si_colourFor(filled, 2, &darker, col));
+    ASSERT_EQ(col[0], 2);
+    si_free(&f1);
+    si_free(&f2);
+    for (int k = 0; k < 3; k++)
+        si_free(&o[k]);
+    si_free(&darker);
+    si_free(&light);
+}
+
 TEST(tint_keeps_shading_and_transparency)
 {
     SiImage im = si_new(2, 1);
@@ -426,6 +470,7 @@ int main(void)
     RUN_TEST(white_icons_with_outlines_on_a_light_background_take_the_outline);
     RUN_TEST(icons_of_every_colour_keep_the_borrowed_ones_white);
     RUN_TEST(a_colour_lost_on_the_background_keeps_them_white);
+    RUN_TEST(black_outlines_on_a_darker_background_keep_them_white);
     RUN_TEST(tint_keeps_shading_and_transparency);
     RUN_TEST(fit_takes_the_theme_icons_size_and_place);
     RUN_TEST(fit_never_makes_an_icon_larger);

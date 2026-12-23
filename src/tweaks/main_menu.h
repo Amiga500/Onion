@@ -1065,6 +1065,58 @@ static bool consoleview_store_layout(int screen, int layout)
     return ok;
 }
 
+/* Apps as a list or a grid (Open MainUI 1.2.1): "apps": "grid" in
+ * console-view.json, only that exact string; anything else is the list.
+ * RedOnion's default is the grid (migration 00044, which writes the key
+ * when it is missing), so the list is written too: "apps": "list".
+ * The grid's Wrap around and Grid navigation ("grid" section) apply to it. */
+#define CONSOLEVIEW_APPS_LIST 0
+#define CONSOLEVIEW_APPS_GRID 1
+
+static int consoleview_apps_view_of(cJSON *root)
+{
+    cJSON *value = cJSON_GetObjectItemCaseSensitive(root, "apps");
+    return cJSON_IsString(value) && strcmp(value->valuestring, "grid") == 0
+               ? CONSOLEVIEW_APPS_GRID
+               : CONSOLEVIEW_APPS_LIST;
+}
+
+static int consoleview_apps_view(void)
+{
+    bool exists = false;
+    bool valid = false;
+    cJSON *root = mainmenu_load_root_file(CONSOLEVIEW_CONFIG_PATH, &exists, &valid);
+    int view = valid && root != NULL ? consoleview_apps_view_of(root) : CONSOLEVIEW_APPS_LIST;
+    cJSON_Delete(root);
+    return view;
+}
+
+static bool consoleview_store_apps_view(int view)
+{
+    if (view != CONSOLEVIEW_APPS_LIST && view != CONSOLEVIEW_APPS_GRID)
+        return false;
+    bool exists = false;
+    bool valid = false;
+    cJSON *root = mainmenu_load_root_file(CONSOLEVIEW_CONFIG_PATH, &exists, &valid);
+    if (!valid || root == NULL) {
+        cJSON_Delete(root);
+        return false;
+    }
+    cJSON *value = cJSON_CreateString(view == CONSOLEVIEW_APPS_GRID ? "grid" : "list");
+    bool ok = value != NULL;
+    if (ok) {
+        ok = cJSON_GetObjectItemCaseSensitive(root, "apps") != NULL
+                 ? cJSON_ReplaceItemInObjectCaseSensitive(root, "apps", value)
+                 : cJSON_AddItemToObject(root, "apps", value);
+        if (!ok)
+            cJSON_Delete(value);
+    }
+    if (ok)
+        ok = consoleview_save(root);
+    cJSON_Delete(root);
+    return ok;
+}
+
 /* Look options of console-view.json (Open MainUI 1.1.0 rc8). Each one is a
  * key at the root or in "carousel" (and "grid" for wrap), with the values
  * Tweaks offers: the first has no text, which removes the key so Open MainUI
@@ -1343,10 +1395,12 @@ static int consoleview_option_views(int option)
     return views != 0 ? views : CONSOLEVIEW_FOR_ALL;
 }
 
+// The Apps grid uses the grid's options too (Wrap around, Grid navigation)
 static int consoleview_used_views(void)
 {
     return (1 << consoleview_layout(CONSOLEVIEW_GAMES)) |
-           (1 << consoleview_layout(CONSOLEVIEW_EXPERT));
+           (1 << consoleview_layout(CONSOLEVIEW_EXPERT)) |
+           (consoleview_apps_view() == CONSOLEVIEW_APPS_GRID ? 1 << CONSOLEVIEW_GRID : 0);
 }
 
 // An On/Off option shown as a switch: the option's first value, the
@@ -1408,25 +1462,39 @@ static void consoleview_action_layout(void *pt)
     consoleview_update_enabled();
 }
 
+static void consoleview_action_apps_view(void *pt)
+{
+    ListItem *item = (ListItem *)pt;
+    if (!consoleview_store_apps_view(item->value))
+        item->value = consoleview_apps_view();
+    consoleview_update_enabled();
+}
+
+// Also on the simple page's Home tile (menus.h): one definition.
+static ListItem *item_gamesTabView(List *l)
+{
+    return list_addItemWithInfoNote(
+        l,
+        (ListItem){
+            .label = "Games tab view",
+            .item_type = MULTIVALUE,
+            .value_max = CONSOLEVIEW_LAYOUT_COUNT - 1,
+            .value_labels = {"Grid", "Carousel", "List"},
+            .value = consoleview_layout(CONSOLEVIEW_GAMES),
+            .action_id = CONSOLEVIEW_GAMES,
+            .action = consoleview_action_layout},
+        "How Games shows the consoles: the grid,\n"
+        "a carousel or a list. Options of a view\n"
+        "that neither Games nor Expert uses are\n"
+        "greyed out.");
+}
+
 void menu_consolePage(void *_)
 {
     (void)_;
     if (!_menu_console_view._created) {
         _menu_console_view = list_createWithTitle(12, LIST_SMALL, "Console page");
-        list_addItemWithInfoNote(
-            &_menu_console_view,
-            (ListItem){
-                .label = "Games tab view",
-                .item_type = MULTIVALUE,
-                .value_max = CONSOLEVIEW_LAYOUT_COUNT - 1,
-                .value_labels = {"Grid", "Carousel", "List"},
-                .value = consoleview_layout(CONSOLEVIEW_GAMES),
-                .action_id = CONSOLEVIEW_GAMES,
-                .action = consoleview_action_layout},
-            "How Games shows the consoles: the grid,\n"
-            "a carousel or a list. Options of a view\n"
-            "that neither Games nor Expert uses are\n"
-            "greyed out.");
+        item_gamesTabView(&_menu_console_view);
         list_addItemWithInfoNote(
             &_menu_console_view,
             (ListItem){
@@ -1535,7 +1603,7 @@ void menu_consolePage(void *_)
                 .label = "Vertical position",
                 .item_type = MULTIVALUE,
                 .value_max = 4,
-                .value_labels = {"Up 40 px", "Up 20 px", "Centred", "Down 20 px", "Down 40 px"},
+                .value_labels = {"Up 40 px", "Up 20 px", "Centered", "Down 20 px", "Down 40 px"},
                 .value = consoleview_option(CONSOLEVIEW_OFFSET),
                 .action_id = CONSOLEVIEW_OFFSET,
                 .action = consoleview_action_option},
@@ -2925,13 +2993,14 @@ void menu_settingsOrder(void *_)
 }
 
 void menu_manageConsoles(void *_); // manage_consoles_menu.h
+void menu_manageApps(void *_);     // manage_consoles_menu.h
 
 // Tweaks > Home screen: what MainUI shows before a game list.
 void menu_homeScreen(void *_)
 {
     (void)_;
     if (!_menu_home_screen._created) {
-        _menu_home_screen = list_createWithTitle(5, LIST_SMALL, "Home screen");
+        _menu_home_screen = list_createWithTitle(6, LIST_SMALL, "Home screen");
         list_addItemWithInfoNote(
             &_menu_home_screen,
             (ListItem){.label = "Tabs...", .action = menu_mainMenuItems},
@@ -2943,6 +3012,12 @@ void menu_homeScreen(void *_)
             (ListItem){.label = "Manage consoles...", .action = menu_manageConsoles},
             "Show or hide the consoles of Games\n"
             "and Expert, All games included.\n"
+            "Nothing is removed.");
+        list_addItemWithInfoNote(
+            &_menu_home_screen,
+            (ListItem){.label = "Manage apps...", .action = menu_manageApps},
+            "Show or hide the apps of Apps, their\n"
+            "order, and Apps as a list or a grid.\n"
             "Nothing is removed.");
         list_addItemWithInfoNote(
             &_menu_home_screen,

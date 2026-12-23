@@ -1,9 +1,13 @@
 # Open MainUI, prebuilt
 
-`MainUI` here is robcodedev's binary of **Open MainUI 1.2.0**, from the
-v1.2.0 release on GitHub (robcodedev/onionos-mainui-opensource, commit
-5c40a049, sha256 1df01754...; the same binary as rc14). The source in
-`third-party/open-mainui` is still 1.1.1. Earlier binaries here were
+`MainUI` here is robcodedev's binary of **Open MainUI 1.2.1**, the
+v1.2.1 release on GitHub (22/12/2026), byte for byte the rc8 of 19/12
+(md5 0aa8f84d..., sha256 729fc41a...), first given without
+its source. 1.2.0 was the v1.2.0 release on GitHub
+(robcodedev/onionos-mainui-opensource, commit 5c40a049, sha256
+1df01754...; the same binary as rc14). The source in
+`third-party/open-mainui` is still 1.1.1, and `src/openMainUI/config.sha256`
+(checked only when building from that source) still matches it. Earlier binaries here were
 release candidates given before their source was on GitHub (robcodedev,
 1/12/2026: "if it works on your device you may use it in public
 test/beta").
@@ -84,5 +88,80 @@ rc13 and rc14 (12/12/2026): fixes from a static analysis (a missing
 confirmation text falls back to English per entry, list position restore
 retried over an unreadable cache page, Wi-Fi switch repeats filtered).
 rc14 (md5 5c0ab34b...) was released unchanged as 1.2.0.
+
+1.2.1 rc1 (13/12/2026, md5 fe453f5c...), from robcodedev's notes:
+
+- Apps grid: `"apps": "grid"` in `console-view.json` (Tweaks > Home
+  screen > Manage apps > Apps view), eight apps a page; an app's
+  `"labelshort"` is the name under its icon. Apps are always sorted:
+  `"order"` first, then by name (`.appsort` is no longer read).
+- Preview width: `"width"` in `preview.json` (160 to 480), and
+  `"selectedontop": true` draws the selected row over the preview
+  (Tweaks > Game lists > Previews > Cover look).
+- A and B swapped in its menus with `.tmp_update/config/.swapab`
+  (Tweaks > Buttons > Swap A/B in menus).
+- Info for apps (their description) in an app's SELECT menu; rounded
+  previews; `list.settingsicons` "compact" (Silky RedOnion);
+  `iconleftmargin` and `searchcolor` spellings (the old ones still work).
+- Messages with one button show only that button; fixes to scrolling
+  titles and to re-reading a collection.
+
+Known in rc1 (sent to robcodedev 14/12): holding A on an app's Info
+closes it and then launches the app (key repeat not latched there).
+
+1.2.1 rc2 (14/12/2026, md5 5fbd1c03...), from robcodedev's notes:
+
+- Flat ROM lists: `"flatlist": 1` in an Emu or RApp config.json lists
+  every game of that console with no folders (Tweaks > Home screen >
+  Manage consoles > Games ROM lists). With no readable cache the list
+  keeps its folders.
+- The game counter on folders counts the games in subfolders too.
+- `MainUI --rebuild-cache (--system Emu/<name> ... | --all)` rebuilds
+  ROM list caches without the screen.
+- No more accidental launches when A or B is held (the rc1 issue above);
+  better moves into a grid's last, incomplete row; fixes to scrolling,
+  stale app Info text, the Favorite icon's position and the empty Apps
+  counter; .swapab with a desktop keyboard.
+
+1.2.1 rc3 (15/12/2026, md5 c03f9ac8...), from robcodedev's notes:
+
+- Game Info text size: `.tmp_update/config/.gameInfoFontSize`, a number
+  from 15 to 36 (Tweaks > Game lists > Game Info text > Game Info text:
+  size); without it, or out of range, 3/4 of the game list's size.
+- Rounded Saved Games thumbnails with a dark background in framed mode.
+
+Same libraries and glibc 2.28 as rc2.
+
+1.2.1 rc4 (15/12/2026, md5 51594bc5...). Compared with rc3, its strings
+lose the "A: close", "B: close", "CLOSE" and "Connecting..." texts, and
+gain a "folder-count-prepares" timing counter and a longer text cache
+key. Same libraries and glibc 2.28 as rc3.
+
+1.2.1 rc6 (17/12/2026, md5 129f94aa...), from robcodedev's notes (rc5,
+md5 2cb1f26f..., was tried only on the Mini Plus):
+
+- Full-width selection bars are no longer cut with a fixed-width preview.
+- preview.json "enabled": false hides the preview pane (Tweaks > Cover
+  look > Preview pane).
+- preview.json "clipselection": true stops the selection bar at the
+  preview pane (Selection background).
+- preview.json "valign": "top" or "bottom" places covers and inline videos
+  (Vertical alignment).
+
+1.2.1 rc7 (18/12/2026, md5 7da50b26...), from robcodedev's notes: full
+screen video previews still play with the preview pane off (Tweaks >
+Previews > Preview pane). With the pane off and Video preview size Cover
+there is no video. Same libraries and glibc as rc6.
+
+1.2.1 rc8 (19/12/2026, md5 0aa8f84d...), from robcodedev's notes: the
+programs Open MainUI starts for Wi-Fi (wpa_supplicant, udhcpc, the control
+and power commands and the sh that starts the DHCP client) no longer get
+LD_PRELOAD, so update_networking.sh's libpadsp blocker no longer restarts
+them (a short "Disconnected", udhcpc without -T 1 -t 10 -A 3); every other
+variable is passed on. A theme's `list.selectedcolor` (#RRGGBB) is the text
+colour of the selected row in the lists drawn with the selection bar
+(game lists, Settings and its pages with the value, Apps as a list, the
+context menu, Change language); without it the selected row keeps
+`list.color`. Both checked on the Mini Plus (Amiga500, 19/12/2026).
 
 Remove this folder to build Open MainUI from source again.

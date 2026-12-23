@@ -85,6 +85,7 @@ static int test_kill(pid_t pid, int sig)
     }
     return 0;
 }
+#include "../src/keymon/batmon_watch.h" /* suspend() asks it */
 #define kill test_kill
 
 #define OPEN_MAINUI_DIR TEST_DIR "/mainui-test"

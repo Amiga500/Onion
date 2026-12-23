@@ -65,6 +65,22 @@ static const ListItem *_label_scroll_item = NULL;
 static uint32_t _label_scroll_hash = 0;
 static uint32_t _label_scroll_start = 0;
 static int _label_scroll_drawn = 0;
+// How much wider than its place the value and the label scrolling in the
+// last render were (0: not scrolling), for theme_listScrollMoves.
+static int _value_scroll_overflow = 0;
+static int _label_scroll_overflow = 0;
+
+// After a render that scrolled (theme_listValueScrolling): whether a
+// redraw now would move the value or the label. Not in the rests at each
+// end (list_valueScrollMoves).
+static bool theme_listScrollMoves(void)
+{
+    uint32_t now = SDL_GetTicks();
+    return list_valueScrollMoves(_value_scroll_drawn, now - _value_scroll_start,
+                                 _value_scroll_overflow) ||
+           list_valueScrollMoves(_label_scroll_drawn, now - _label_scroll_start,
+                                 _label_scroll_overflow);
+}
 
 // theme_renderListActiveRow: only the selected row is drawn (the row that
 // scrolls), over its own part of the background; _list_row_rect is where.
@@ -120,6 +136,7 @@ static void _theme_renderListLabelCached(SDL_Surface *screen, ListItem *item,
             _label_scroll_drawn,
             list_valueScrollOffset(now - _label_scroll_start, item_label->w - label_crop.w));
         label_crop.x = _label_scroll_drawn;
+        _label_scroll_overflow = item_label->w - label_crop.w;
         theme_listValueScrolling = true;
     }
 
@@ -280,6 +297,15 @@ static void theme_renderListNote(SDL_Surface *screen, const char *note, SDL_Rect
         _list_noteLine(screen, line[i], x, y + i * line_h);
 }
 
+// The preview picture of a row (Load in GameSwitcher's menu, the themes
+// and pictures in the lists), in 640 x 480 pixels.
+// As Open MainUI's game previews with Rob's preview.json defaults
+// ("rounded"): a see-through frame black at 25 %, 6 px wide, its corners
+// radius 8, the picture inside following the same curve (8 - 6)
+#define LIST_PREVIEW_FRAME 6
+#define LIST_PREVIEW_FRAME_RADIUS 8
+#define LIST_PREVIEW_RADIUS (LIST_PREVIEW_FRAME_RADIUS - LIST_PREVIEW_FRAME)
+
 typedef struct {
     SDL_Surface *background;
     SDL_Rect dim;
@@ -309,6 +335,8 @@ void theme_renderListCustom(SDL_Surface *screen, List *list, ListRenderParams_s 
         return;
 
     theme_listValueScrolling = false;
+    _value_scroll_overflow = 0;
+    _label_scroll_overflow = 0;
 
     if (params.background && !_list_only_active)
         SDL_BlitSurface(params.background, &params.dim, screen, &params.pos);
@@ -498,9 +526,11 @@ void theme_renderListCustom(SDL_Surface *screen, List *list, ListRenderParams_s 
                 SDL_BlitSurface(arrow_right, NULL, screen, &arrow_right_pos);
             }
             label_end = arrow_left_pos.x;
-            const SDL_Color value_color = i == list->active_pos
-                                              ? list_color
-                                              : ui_secondary();
+            SDL_Color value_color = i == list->active_pos
+                                        ? list_color
+                                        : ui_secondary();
+            if (item->value_colour != NULL)
+                item->value_colour(item, value_color, &value_color);
 
             // Cache MULTIVALUE label — only re-render when value or color changes
             /* Miyoo SDL_Color is RGB-only (no unused/.a field). */
@@ -539,6 +569,7 @@ void theme_renderListCustom(SDL_Surface *screen, List *list, ListRenderParams_s 
                     _value_scroll_drawn,
                     list_valueScrollOffset(now - _value_scroll_start, value_label->w - scaled_226));
                 value_size.x = _value_scroll_drawn;
+                _value_scroll_overflow = value_label->w - scaled_226;
                 theme_listValueScrolling = true;
             }
             SDL_Rect value_pos = {
@@ -612,26 +643,35 @@ void theme_renderListCustom(SDL_Surface *screen, List *list, ListRenderParams_s 
         }
 
         SDL_Surface *preview = (SDL_Surface *)active_preview->preview_ptr;
+        // the picture's room: the preview's width less the frame round it
+        int pad = (int)(LIST_PREVIEW_FRAME * g_scale);
+        int fit_width = preview_width - 2 * pad;
         if (preview) {
-            if (preview->w > preview_width || (params.preview_stretch && preview->w < preview_width)) {
+            if (preview->w > fit_width || (params.preview_stretch && preview->w < fit_width)) {
                 // Use cached scaled preview if available and width matches
-                if (list_item_hasScaledPreview(active_preview, preview_width)) {
+                if (list_item_hasScaledPreview(active_preview, fit_width)) {
                     preview = (SDL_Surface *)active_preview->_scaled_preview;
                 }
                 else {
                     // Free old cache if width changed
                     if (active_preview->_scaled_preview != NULL)
                         SDL_FreeSurface((SDL_Surface *)active_preview->_scaled_preview);
-                    double scale = (double)preview_width / (double)preview->w;
+                    double scale = (double)fit_width / (double)preview->w;
                     preview = zoomSurface(preview, scale, scale, params.preview_smoothing ? SMOOTHING_ON : SMOOTHING_OFF);
                     active_preview->_scaled_preview = (void *)preview;
-                    active_preview->_scaled_preview_w = preview_width;
+                    active_preview->_scaled_preview_w = fit_width;
                 }
             }
 
             SDL_Rect preview_rect = {preview_x + (preview_width - preview->w) / 2,
                                      240 * g_scale - preview->h / 2};
-            SDL_BlitSurface(preview, NULL, screen, &preview_rect);
+            // A thin see-through rounded frame round it (as Open MainUI's
+            // preview panel, Rob's preview.json), then the picture with its
+            // corners rounded, as the rest of the new look
+            SDL_Rect frame = {preview_rect.x - pad, preview_rect.y - pad, preview->w + 2 * pad,
+                              preview->h + 2 * pad};
+            ui_fillPanel(screen, frame, (int)(LIST_PREVIEW_FRAME_RADIUS * g_scale));
+            ui_blitRounded(preview, screen, preview_rect, (int)(LIST_PREVIEW_RADIUS * g_scale));
         }
     }
 }

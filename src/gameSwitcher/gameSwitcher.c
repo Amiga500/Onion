@@ -144,6 +144,19 @@ int main(int argc, char *argv[])
             if (frame == GS_FRAME_SKIP)
                 continue;
 
+            // A scrolling name resting at either end: the same part of it
+            // would be drawn again. Only its scroll goes on.
+            if (frame == GS_FRAME_NAME_ONLY &&
+                appState.game_name_size.x == gs_nameOffset(appState.gameNameScrollX,
+                                                           appState.surfaceGameName->w,
+                                                           appState.game_name_size.w)) {
+                appState.gameNameScrollX = gs_nameScrollNext(
+                    appState.gameNameScrollX, appState.gameNameScrollSpeed,
+                    appState.surfaceGameName->w, appState.game_name_size.w,
+                    appState.gameNameScrollStart, appState.gameNameScrollEnd);
+                continue;
+            }
+
             Game_s *game = &game_list[appState.current_game];
             processItem(game);
 

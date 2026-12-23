@@ -97,6 +97,7 @@ boot_trace_start() { # logs folder
     case "$_bt_n" in
         '' | *[!0-9]*) _bt_n=0 ;;
     esac
+    _bt_n=${_bt_n#"${_bt_n%%[!0]*}"}; _bt_n=${_bt_n:-0} # 08 is octal in $(( )): see update_time
     _bt_n=$((_bt_n + 1))
     echo "$_bt_n" > "$1/boot_count"
     boot_trace_file="$1/boot_trace.txt"
@@ -236,6 +237,7 @@ main() {
     bootScreen "Boot"
     boot_trace "boot screen shown"
     boot_trace_file=""
+    clear_ra_cache "$RA_CACHE_DIR"
 
     # The first process to call SDL_Init(SDL_INIT_VIDEO) after a cold boot
     # pays a one-time MI setup cost of about 2 s. Pay it here in the
@@ -386,6 +388,25 @@ ensure_keymon() {
     keymon_pid=$1
 }
 
+# RetroArch extracts a zipped game into its cache folder (cache_directory in
+# retroarch.cfg) and deletes it when the game is closed in order. After a
+# crash, a forced stop or a power cut the copy stayed: before, next to the
+# zip, as a second copy of the game in its list; now in this folder, emptied
+# at each boot, before any game can start. Only a folder named "cache".
+RA_CACHE_DIR=/mnt/SDCARD/RetroArch/.retroarch/cache
+
+clear_ra_cache() { # folder
+    case "$1" in
+        /*/cache) ;;
+        *) return 1 ;;
+    esac
+    if [ -d "$1" ]; then
+        rm -rf "${1:?}"/* "${1:?}"/.[!.]* "${1:?}"/..?* 2> /dev/null
+    else
+        mkdir -p "$1"
+    fi
+}
+
 set_prev_state() {
     echo "$1" > /tmp/prev_state
 }
@@ -396,6 +417,9 @@ clear_logs() {
     cd $sysdir/logs
     # Keep the previous session's timings for comparison
     [ -f ./timing.log ] && mv -f ./timing.log ./timing.prev.log
+    # and its network log: a service missing after a reboot (SSH, 12/2026)
+    # is only noticed after the next one
+    [ -f ./update_networking.log ] && mv -f ./update_networking.log ./update_networking.prev.log
     rm -f \
         ./MainUI.log \
         ./gameSwitcher.log \
@@ -548,6 +572,7 @@ kids_mode_check_crash_loop() { # how long the loop ran, in 1/100 s
 
     read_file_to _kc_n "$KIDS_CRASH_COUNT"
     case "$_kc_n" in '' | *[!0-9]*) _kc_n=0 ;; esac
+    _kc_n=${_kc_n#"${_kc_n%%[!0]*}"}; _kc_n=${_kc_n:-0} # 08 is octal in $(( )): see update_time
     _kc_n=$((_kc_n + 1))
     if [ $_kc_n -lt "$KIDS_CRASH_LIMIT" ]; then
         echo "$_kc_n" > "$KIDS_CRASH_COUNT"
@@ -1215,6 +1240,7 @@ low_battery_shutdown_due() {
     case $_lb_pct in '' | *[!0-9]*) return 0 ;; esac
     _lb_at=$(cat "$sysdir/config/battery/exitAt" 2> /dev/null)
     case $_lb_at in '' | *[!0-9]*) _lb_at=4 ;; esac
+    _lb_at=${_lb_at#"${_lb_at%%[!0]*}"}; _lb_at=${_lb_at:-0} # 08 is octal in $(( )): see update_time
     [ "$_lb_pct" -le $((_lb_at + 2)) ]
 }
 
@@ -1596,19 +1622,26 @@ check_hide_recents() {
     if [ ! -f $sysdir/config/.showRecents ]; then
         # Hide recents by removing the json file
         if [ -f $recentlist ]; then
-            cat $recentlist $recentlist_hidden 2>/dev/null | head -n 200 > $recentlist_temp
-            sync
-            mv -f $recentlist_temp $recentlist_hidden
-            rm -f $recentlist
+            # The list it came from goes only once the merged one is written
+            # and renamed: a full or read-only card (head's write or the mv
+            # failed) lost the recent games.
+            if cat $recentlist $recentlist_hidden 2>/dev/null | head -n 200 > $recentlist_temp &&
+                sync && mv -f $recentlist_temp $recentlist_hidden; then
+                rm -f $recentlist
+            else
+                rm -f $recentlist_temp
+            fi
             sync
         fi
     else
         # Restore recentlist
         if [ -f $recentlist_hidden ]; then
-            cat $recentlist $recentlist_hidden 2>/dev/null | head -n 200 > $recentlist_temp
-            sync
-            mv -f $recentlist_temp $recentlist
-            rm -f $recentlist_hidden
+            if cat $recentlist $recentlist_hidden 2>/dev/null | head -n 200 > $recentlist_temp &&
+                sync && mv -f $recentlist_temp $recentlist; then
+                rm -f $recentlist_hidden
+            else
+                rm -f $recentlist_temp
+            fi
             sync
         fi
     fi
@@ -1646,6 +1679,7 @@ restore_display_colours() {
         eval "_x=\$_$_v"
         case "$_x" in
             '' | *[!0-9]*) _x=-1 ;;
+            *) _x=${_x#"${_x%%[!0]*}"}; _x=${_x:-0} ;; # 08 is octal in $(( )): see update_time
         esac
         if [ "$_x" -lt 0 ] || [ "$_x" -gt 20 ]; then
             _x=10
@@ -1690,6 +1724,7 @@ mainui_check_crash_loop() { # how long MainUI ran, in 1/100 s
 
     read_file_to _mc_n "$MAINUI_CRASH_COUNT"
     case "$_mc_n" in '' | *[!0-9]*) _mc_n=0 ;; esac
+    _mc_n=${_mc_n#"${_mc_n%%[!0]*}"}; _mc_n=${_mc_n:-0} # 08 is octal in $(( )): see update_time
     _mc_n=$((_mc_n + 1))
     if [ $_mc_n -lt "$MAINUI_CRASH_LIMIT" ]; then
         echo "$_mc_n" > "$MAINUI_CRASH_COUNT"
@@ -2216,6 +2251,10 @@ update_time() {
     case "$currentTime" in
         '' | *[!0-9]*) currentTime=0 ;;
     esac
+    # Nor a leading 0: $(( )) reads 010 as 8 (octal), and 08 or 09 is a
+    # syntax error there too. Only a file edited by hand has one: RedOnion
+    # writes the time without.
+    currentTime=${currentTime#"${currentTime%%[!0]*}"}; currentTime=${currentTime:-0}
     date +%s -s @$currentTime
 
     # Ensure that all play activities are closed
@@ -2229,6 +2268,9 @@ update_time() {
     case "$hours" in
         '' | - | *[!0-9-]* | ?*-*) hours=4 ;;
     esac
+    _uh_sign=
+    case "$hours" in -*) _uh_sign=- hours=${hours#-} ;; esac
+    hours=${hours#"${hours%%[!0]*}"}; hours=$_uh_sign${hours:-0}
     addTime=$(($hours * 3600))
     if [ ! -f $sysdir/config/.ntpState ]; then
         currentTime=$(($currentTime + $addTime))

@@ -20,6 +20,7 @@
 
 #include "audio.h"
 #include "decode.h"
+#include "ambient.h"
 #include "radio.h"
 #include "bgm_shm.h"
 
@@ -91,6 +92,16 @@ static char st_title[160];
 static long long st_len_ms;
 static int finished_flag, error_flag;
 static int st_seeking, seeking_ms;
+static audio_scrobble_cb scrobble_cb;
+static char scrobble_path[2048];
+static unsigned long long scrobble_frames;
+static time_t scrobble_started;
+static int scrobble_sent;
+void audio_set_scrobble(audio_scrobble_cb cb){
+    pthread_mutex_lock(&mtx);
+    scrobble_cb=cb;scrobble_path[0]=0;scrobble_frames=0;scrobble_sent=0;
+    pthread_mutex_unlock(&mtx);
+}
 static char st_error[192];
 
 // position: base_ms + frames written since base
@@ -98,6 +109,8 @@ static volatile long long base_ms;
 static volatile long long out_frames;
 
 // settings (read by the audio thread)
+static float ambient_fade=1.f;
+static int ambient_active;
 static float gain_l = 0.5f, gain_r = 0.5f;
 static int vol_v = 50, bal_v;
 static pthread_mutex_t eq_mtx = PTHREAD_MUTEX_INITIALIZER;
@@ -357,7 +370,7 @@ static void deliver(const float *f,int n,unsigned gen)
     if(gen!=generation||!running||cmd_open||cmd_stop){
         q_busy=0;pthread_cond_broadcast(&cv);pthread_mutex_unlock(&mtx);return;
     }
-    float gl=gain_l,gr=gain_r;
+    float gl=gain_l*(ambient_active?ambient_fade:1.f),gr=gain_r*(ambient_active?ambient_fade:1.f);
     pthread_mutex_unlock(&mtx);
     for(int i=0;i<n;i++){
         pcm[2*i]=sample16(f[2*i]*gl,&clip);
@@ -389,6 +402,18 @@ static void deliver(const float *f,int n,unsigned gen)
             clipped+=clip;
             if(st_loading){st_loading=0;notify_ui();}
             if(queued>=0)out_latency=queued/4<WAVE_N/2?queued/4:WAVE_N/2;
+            /* Count submitted PCM, not playback position: seeks and paused
+             * time cannot inflate the total. Deduct estimated device tail. */
+            if(scrobble_cb&&scrobble_path[0]&&!scrobble_sent&&st_len_ms>30000){
+                if(!scrobble_frames)scrobble_started=time(NULL);
+                scrobble_frames+=(unsigned)n;
+                unsigned long long need=(unsigned long long)st_len_ms*OUT_RATE/2000;
+                if(need>240ULL*OUT_RATE)need=240ULL*OUT_RATE;
+                if(scrobble_frames>=need+(unsigned)(out_latency>0?out_latency:0)){
+                    scrobble_sent=1;
+                    scrobble_cb(scrobble_path,(int)((st_len_ms+999)/1000),scrobble_started);
+                }
+            }
         }else{
             write_errors++;
             snprintf(st_error,sizeof st_error,"Audio output write failed");
@@ -818,6 +843,11 @@ static void play_file(const char *path, int start_ms, int paused,int transition)
     queue_clear_locked();
     free(cmd_path);
     cmd_path = strdup(path);
+    ambient_active=ambient_id(path)>=0;
+    if(ambient_active)start_ms=0;
+    scrobble_path[0]=0;scrobble_frames=0;scrobble_started=0;scrobble_sent=0;
+    if(scrobble_cb&&ambient_id(path)<0&&!radio_is_url(path)&&strlen(path)<sizeof scrobble_path)
+        strcpy(scrobble_path,path);
     cmd_open = 1;
     cmd_start_ms = start_ms;
     cmd_transition = transition;
@@ -962,6 +992,9 @@ static void update_gains(void)
     gain_l = l; gain_r = r;
 }
 
+void audio_set_ambient_fade(float gain) {
+    pthread_mutex_lock(&mtx);ambient_fade=gain<0?0:gain>1?1:gain;pthread_mutex_unlock(&mtx);
+}
 void audio_set_volume(int v) { pthread_mutex_lock(&mtx);vol_v = v < 0 ? 0 : v > 100 ? 100 : v; update_gains();pthread_mutex_unlock(&mtx); }
 void audio_set_balance(int b) { pthread_mutex_lock(&mtx);bal_v = b < -100 ? -100 : b > 100 ? 100 : b; update_gains();pthread_mutex_unlock(&mtx); }
 

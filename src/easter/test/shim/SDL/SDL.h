@@ -9,8 +9,8 @@ typedef struct { Uint8 BitsPerPixel, BytesPerPixel; Uint32 Rmask, Gmask, Bmask, 
 typedef struct { Sint16 x, y; Uint16 w, h; } SDL_Rect;
 typedef struct { Uint8 r, g, b, unused; } SDL_Color;
 typedef struct SDL_Surface { Uint32 flags; SDL_PixelFormat *format; int w, h; Uint16 pitch; void *pixels; SDL_PixelFormat fmt; } SDL_Surface;
-typedef enum { SDLK_ESCAPE = 27, SDLK_SPACE = 32, SDLK_UP = 273, SDLK_DOWN, SDLK_RIGHT, SDLK_LEFT,
-               SDLK_LSHIFT = 304, SDLK_LCTRL = 306, SDLK_LAST = 323 } SDLKey;
+typedef enum { SDLK_ESCAPE = 27, SDLK_SPACE = 32, SDLK_e = 101, SDLK_t = 116, SDLK_UP = 273, SDLK_DOWN, SDLK_RIGHT, SDLK_LEFT,
+               SDLK_RETURN = 13, SDLK_LSHIFT = 304, SDLK_RCTRL = 305, SDLK_LCTRL = 306, SDLK_LAST = 323 } SDLKey;
 typedef struct { SDLKey sym; } SDL_keysym;
 typedef struct { Uint8 type; SDL_keysym keysym; } SDL_KeyboardEvent;
 typedef union { Uint8 type; SDL_KeyboardEvent key; } SDL_Event;
@@ -25,6 +25,7 @@ typedef struct { int freq; Uint16 format; Uint8 channels, silence; Uint16 sample
 #define SDL_INIT_AUDIO 0x10u
 #define SDL_INIT_VIDEO 0x20u
 #define SDL_KEYDOWN 2
+#define SDL_KEYUP 3
 #define SDL_QUIT 12
 #define SDL_DISABLE 0
 #define AUDIO_S16SYS 0x8010

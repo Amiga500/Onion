@@ -377,12 +377,82 @@ static void mark_missing(const job *j)
     FILE *f=fopen(m,"a");if(!f)return;
     fprintf(f,"%s %llu\n",e.hash,(unsigned long long)e.when);fclose(f);
 }
+/* Positive validations only. Failed reads/decodes can be transient. The
+ * private fixed-size cache is disposable; no user artwork is ever changed.
+ * Two path hashes plus stat fields distinguish entries across restarts. */
+#define ART_SLOTS 16384u
+#define ART_MAGIC "RA-ART01"
+typedef struct {uint64_t key,check,size,mtime,ctime;uint32_t mns,cns;} art_stamp;
+static art_stamp *art_cache;
+static int art_dirty;
+static unsigned art_hits,art_reads;
+static char art_cache_path[1200];
+static void art_load(void){
+    art_dirty=art_hits=art_reads=0;
+    art_cache=calloc(ART_SLOTS,sizeof *art_cache);if(!art_cache)return;
+    if(snprintf(art_cache_path,sizeof art_cache_path,"%s/art-validation-v1.bin",data_path)>=(int)sizeof art_cache_path){free(art_cache);art_cache=NULL;return;}
+    FILE *f=fopen(art_cache_path,"rb");if(!f)return;
+    char magic[8];
+    int ok=fread(magic,1,8,f)==8&&!memcmp(magic,ART_MAGIC,8);
+    art_stamp k;unsigned n=0;size_t got=0;
+    if(ok)while((got=fread(&k,1,sizeof k,f))==sizeof k){
+        if(++n>ART_SLOTS||!k.key){ok=0;break;}
+        art_cache[k.key%ART_SLOTS]=k;
+    }
+    if(!ok||got||ferror(f))memset(art_cache,0,ART_SLOTS*sizeof *art_cache);
+    fclose(f);
+}
+static void art_save(void){
+    if(art_cache&&art_dirty){
+        char tmp[1240];snprintf(tmp,sizeof tmp,"%s.tmp.XXXXXX",art_cache_path);
+        int fd=mkstemp(tmp);
+        if(fd>=0){FILE *f=fdopen(fd,"wb");int ok=0;
+            if(f){ok=fwrite(ART_MAGIC,1,8,f)==8;
+                for(unsigned i=0;ok&&i<ART_SLOTS;i++)if(art_cache[i].key)
+                    ok=fwrite(&art_cache[i],sizeof art_cache[i],1,f)==1;
+                if(fflush(f)||fsync(fd))ok=0;
+                if(fclose(f))ok=0;
+            }else close(fd);
+            if(!ok||rename(tmp,art_cache_path))unlink(tmp);
+        }
+    }
+    fprintf(stderr,"[covers] artwork validation: %u cached, %u reads\n",art_hits,art_reads);
+    free(art_cache);art_cache=NULL;
+}
+static art_stamp art_key(const char *path,const struct stat *st,int kind){
+    uint64_t a=14695981039346656037ULL^(unsigned)kind,b=5381u+(unsigned)kind;
+    for(const unsigned char *p=(const unsigned char*)path;*p;p++){
+        a=(a^*p)*1099511628211ULL;b=(b*33u)^*p;
+    }
+    art_stamp k={a?a:1,b,(uint64_t)st->st_size,(uint64_t)st->st_mtime,(uint64_t)st->st_ctime,
+        (uint32_t)st->st_mtim.tv_nsec,(uint32_t)st->st_ctim.tv_nsec};return k;
+}
+static int art_equal(const art_stamp *a,const art_stamp *b){
+    return a->key==b->key&&a->check==b->check&&a->size==b->size&&a->mtime==b->mtime&&
+        a->ctime==b->ctime&&a->mns==b->mns&&a->cns==b->cns;
+}
+static int art_cached(const art_stamp *k){
+    if(art_cache&&art_equal(k,&art_cache[k->key%ART_SLOTS])){art_hits++;return 1;}return 0;
+}
+static void art_remember(const char *path,const art_stamp *k,int kind){
+    struct stat after;if(!art_cache||stat(path,&after)||!S_ISREG(after.st_mode))return;
+    art_stamp now=art_key(path,&after,kind);
+    if(art_equal(k,&now)){art_cache[k->key%ART_SLOTS]=*k;art_dirty=1;}
+}
 static int usable_image_file(const char *path){
     struct stat st;if(stat(path,&st)||!S_ISREG(st.st_mode)||st.st_size<16||st.st_size>MAX_DOWNLOAD)return 0;
+    art_stamp k=art_key(path,&st,1);if(art_cached(&k))return 1;
     FILE *f=fopen(path,"rb");if(!f)return 0;
-    size_t n=(size_t)st.st_size;unsigned char *data=malloc(n);
+    size_t n=(size_t)st.st_size;unsigned char *data=malloc(n);art_reads++;
     int ok=data&&fread(data,1,n,f)==n&&image_ok(data,n);
-    free(data);fclose(f);return ok;
+    free(data);fclose(f);if(ok)art_remember(path,&k,1);return ok;
+}
+static int usable_embedded(const char *path){
+    struct stat st;if(stat(path,&st)||!S_ISREG(st.st_mode))return 0;
+    art_stamp k=art_key(path,&st,2);if(art_cached(&k))return 1;
+    art_reads++;int ok=album_art_embedded_exists(path);
+    if(ok)art_remember(path,&k,2);
+    return ok;
 }
 static int exists(const job *j)
 {
@@ -393,7 +463,7 @@ static int exists(const job *j)
            usable_image_file(full))return 1;
     if(cover_cache_path(j->artist,j->album,data_path,full,sizeof full)&&usable_image_file(full))return 1;
     if(cover_album_folder_image(j->path,j->artist,j->album,full,sizeof full)&&usable_image_file(full))return 1;
-    return album_art_embedded_exists(j->path);
+    return usable_embedded(j->path);
 }
 static void clean_queue(void)
 {
@@ -440,6 +510,7 @@ static void *worker(void *unused)
     errno=0;
     if(nice(5)==-1&&errno)fprintf(stderr,"[covers] could not lower worker priority: %s\n",strerror(errno));
 #endif
+    art_load();
     cover_result res={.total=n_jobs};
     int prepared=0;
     if(curl_global_init(CURL_GLOBAL_DEFAULT)!=CURLE_OK){res.status=COVER_NETWORK;goto done;}
@@ -537,6 +608,7 @@ next:
         pthread_mutex_lock(&mx);completed++;pthread_mutex_unlock(&mx);
     }
 done:
+    art_save();
     free(missing);missing=NULL;missing_n=missing_cap=0;
     if(is_cancelled())res.status=COVER_CANCELLED;
     fprintf(stderr,"[covers] finished: checked=%d/%d saved=%d existing=%d missing=%d skipped=%d failed=%d status=%d\n",

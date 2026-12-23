@@ -2,6 +2,7 @@
 #include "./warn_reload.h"
 #include "./warn_show.h"
 #include "./adc_filter.h"
+#include "./single.h"
 #include "system/device_model.h"
 #include "utils/process.h"
 #include <stdio.h>
@@ -14,6 +15,10 @@ int best_session_time = 0;
 int main(int argc, char *argv[])
 {
     log_setName("batmon");
+    // Before atexit(cleanup): a second batmon leaves at once, and must not
+    // remove the first one's /tmp/percBat on its way out.
+    if (!batmon_takeOnlyLock())
+        return 0;
     getDeviceModel();
     getDeviceSerial();
     best_session_time = get_best_session_time();

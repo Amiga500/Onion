@@ -25,6 +25,8 @@
 #include "./appstate.h"
 #include "./info_dialog.h"
 #include "./menus.h"
+#include "./tiles_render.h"
+#include "./look_preview.h"
 
 // The key of an order page's pick-up (main_menu.h), in mc_orderKeys' order
 static int order_key(KeyState *ks, SDLKey changed)
@@ -44,6 +46,28 @@ static int order_key(KeyState *ks, SDLKey changed)
     if (changed == SW_BTN_MENU)
         return ORDER_KEY_MENU;
     return ORDER_KEY_OTHER;
+}
+
+// UP, DOWN, LEFT and RIGHT on the tiles (simple_mode.h): false for
+// another key.
+static bool tiles_key(KeyState *ks, bool *changed)
+{
+    int dir;
+    if (ks[SW_BTN_UP] >= PRESSED)
+        dir = TILES_UP;
+    else if (ks[SW_BTN_DOWN] >= PRESSED)
+        dir = TILES_DOWN;
+    else if (ks[SW_BTN_LEFT] >= PRESSED)
+        dir = TILES_LEFT;
+    else if (ks[SW_BTN_RIGHT] >= PRESSED)
+        dir = TILES_RIGHT;
+    else
+        return false;
+    List *list = menu_stack[menu_level];
+    int to = tiles_move(list->active_pos, list->item_count, dir);
+    *changed = to != list->active_pos;
+    list->active_pos = to;
+    return true;
 }
 
 #define FRAMES_PER_SECOND 60
@@ -160,7 +184,7 @@ static void tweaks_putRow(SDL_Rect *row)
         return;
     }
     // A few tries: decided once for all on the first frame, a copy still
-    // on its way left the whole picture for the session (Fable review,
+    // on its way left the whole picture for the session (review,
     // 4.5.1). Each frame without an answer puts out the whole picture.
     if (putrow_mode == PUTROW_UNKNOWN) {
         putrow_mode = tweaks_putRowMode(&r);
@@ -207,12 +231,15 @@ int main(int argc, char *argv[])
 
     char apply_tool[STR_MAX] = "";
     bool use_display = true;
+    const char *search_answer = NULL; // Search settings: the keyboard's answer (launch.sh)
 
     for (int i = 1; i < argc; i++) {
         if (strcmp(argv[i], "--apply_tool") == 0)
             strncpy(apply_tool, argv[++i], STR_MAX - 1);
         else if (strcmp(argv[i], "--no_display") == 0)
             use_display = false;
+        else if (strcmp(argv[i], "--search") == 0 && i + 1 < argc)
+            search_answer = argv[++i];
     }
 
     signal(SIGINT, sigHandler);
@@ -239,9 +266,13 @@ int main(int argc, char *argv[])
 
     int battery_percentage = battery_getPercentage();
     int footer_info_shown = -1; // the SELECT hint as last drawn (-1: never)
+    int footer_root_shown = -1; // the X hint as last drawn: 0 none, 1 ALL, 2 SIMPLE
     bool footer_preview_shown = false; // the preview-bg under the footer, as last drawn
 
-    menu_main();
+    if (search_answer != NULL)
+        tweaksRoot_searchReturn(&tweaks_root);
+    menu_root();
+    search_resume(search_answer);
     gamelists_busy = tweaks_rescaleBusy;
 
     uint32_t acc_ticks = 0, last_ticks = SDL_GetTicks(),
@@ -252,6 +283,9 @@ int main(int argc, char *argv[])
     SDLKey changed_key = SDLK_UNKNOWN;
 
     bool show_help_tooltip = !config_flag_get(".tweaksHelpCompleted");
+    bool show_tiles_intro = tiles_introDue(!show_help_tooltip, config_flag_get(TWEAKS_TILES_INTRO_FLAG));
+    if (!config_flag_get(TWEAKS_TILES_INTRO_FLAG))
+        config_flag_set(TWEAKS_TILES_INTRO_FLAG, true);
     theme_listCanScroll = true; // redrawn below while a row scrolls
     // Look and feel > Notes under the list
     theme_listSetNoteBox(!config_flag_get(".tweaksNoteBoxOff"));
@@ -277,6 +311,9 @@ int main(int argc, char *argv[])
             // Settings order: the same with a setting (main_menu.h)
             else if (setorder_pickKey(order_key(keystate, changed_key), &key_changed)) {
             }
+            // The simple page's tiles (simple_mode.h)
+            else if (tweaks_onTiles() && tiles_key(keystate, &key_changed)) {
+            }
             else if (keystate[SW_BTN_UP] >= PRESSED) {
                 key_changed = list_keyUp(menu_stack[menu_level], keystate[SW_BTN_UP] == REPEATING);
             }
@@ -291,6 +328,12 @@ int main(int argc, char *argv[])
             }
             else if (keystate[SW_BTN_Y] == PRESSED) {
                 key_changed = list_resetCurrentItem(menu_stack[menu_level]);
+            }
+            // X on the first page: the tiles or every option (simple_mode.h),
+            // on its own press only (another key while X is down did it again)
+            else if (keystate[SW_BTN_X] == PRESSED && changed_key == SW_BTN_X && menu_level == 0) {
+                root_switch_pending = true;
+                key_changed = true;
             }
             else if (keystate[SW_BTN_SELECT] == PRESSED) {
                 // Always, even when the note box under the list shows the
@@ -331,6 +374,8 @@ int main(int argc, char *argv[])
                 else {
                     if (menu_stack[menu_level] == &_menu_game_lists_layout)
                         gamelists_on_menu_exit();
+                    if (menu_stack[menu_level] == &_menu_cover_look)
+                        coverlook_on_menu_exit(true);
                     menu_stack[menu_level] = NULL;
                     menu_level--;
                     header_changed = true;
@@ -354,6 +399,13 @@ int main(int argc, char *argv[])
         // it asks for was dropped (robcodedev, 4.5.1 beta 6).
         accent_applyPending(false);
 
+        if (root_switch_pending)
+            menu_switchRoot();
+
+        // A search result chosen: its page, on its row (menus.h)
+        if (search_open_pending >= 0)
+            menu_searchOpen();
+
         if (reset_menus)
             menu_resetAll();
 
@@ -367,17 +419,26 @@ int main(int argc, char *argv[])
         if (quit)
             break;
 
+        if (show_tiles_intro) {
+            show_tiles_intro = false;
+            // the button under it, A or B as the keys are set (not in the text)
+            __showInfoDialogButton("Tweaks is simpler now",
+                                   "The options most people change\n"
+                                   "are in the tiles.\n"
+                                   " \n"
+                                   "Every option is still there:\n"
+                                   "press X, or open All settings.");
+        }
+
         if (show_help_tooltip) {
             show_help_tooltip = false;
             config_flag_set(".tweaksHelpCompleted", true);
-            __showInfoDialog("Welcome to Tweaks!",
-                             ":: TOOLTIPS ::\n"
-                             " \n"
-                             "The selected option is described\n"
-                             "at the bottom. Press SELECT to\n"
-                             "read it in larger text.\n"
-                             " \n"
-                             "Press A to close");
+            __showInfoDialogButton("Welcome to Tweaks!",
+                                   ":: TOOLTIPS ::\n"
+                                   " \n"
+                                   "The selected option is described\n"
+                                   "at the bottom. Press SELECT to\n"
+                                   "read it in larger text.");
         }
 
         if (battery_hasChanged(ticks, &battery_percentage))
@@ -399,7 +460,8 @@ int main(int argc, char *argv[])
             // When nothing else changed, only that row is drawn and only its
             // lines are put on the screen (below): the whole list at every
             // frame was too much work for 60 a second (robcodedev).
-            bool scroll_frame = theme_listValueScrolling;
+            // In the rests at each end the text does not move: no redraw.
+            bool scroll_frame = theme_listValueScrolling && theme_listScrollMoves();
             if (isMenu(&_menu_date_time) || isMenu(&_menu_user_blue_light)) {
                 if (isMenu(&_menu_date_time)) {
                     if (_writeDateString(_menu_date_time.items[0].label)) {
@@ -464,8 +526,20 @@ int main(int argc, char *argv[])
                 theme_renderHeaderPath(screen, path, levels);
             }
 
-            if (list_changed)
-                theme_renderList(screen, menu_stack[menu_level]);
+            if (list_changed) {
+                if (tweaks_onTiles())
+                    theme_renderTiles(screen, menu_stack[menu_level]);
+                else
+                    theme_renderList(screen, menu_stack[menu_level]);
+                // Look (the simple page): the home screen in small, with
+                // the colour and the style selected (look_preview.h)
+                if (isMenu(&_menu_simple_look) && _menu_simple_look.item_count >= 2) {
+                    int pos = _menu_simple_look.items[0].value;
+                    int style = _menu_simple_look.items[1].value;
+                    if (pos >= 0 && pos < ACCENT_COUNT && style >= 0 && style <= 6)
+                        look_renderPreview(screen, ACCENT_ORDER[pos], style);
+                }
+            }
 
             // SELECT opens the selected item's info box (the first-run
             // tooltip says so once): its hint is in the footer whenever the
@@ -487,16 +561,28 @@ int main(int argc, char *argv[])
             if (footer_preview_bg != footer_preview_shown)
                 footer_changed = true;
 
+            // The first page: X to the other one (simple_mode.h)
+            int root_now = menu_level != 0 ? 0 : tweaks_onTiles() ? 1 : 2;
+            if (root_now != footer_root_shown)
+                footer_changed = true;
+
             if (footer_changed) {
                 footer_info_shown = info_now;
+                footer_root_shown = root_now;
                 footer_preview_shown = footer_preview_bg;
                 theme_renderFooter(screen);
-                theme_renderStandardHintSelect(screen, lang_get(LANG_SELECT, LANG_FALLBACK_SELECT),
-                                               lang_get(LANG_BACK, LANG_FALLBACK_BACK),
-                                               info_now ? "INFO" : NULL);
+                if (root_now != 0)
+                    theme_renderStandardHintX(screen, lang_get(LANG_SELECT, LANG_FALLBACK_SELECT),
+                                              lang_get(LANG_BACK, LANG_FALLBACK_BACK),
+                                              root_now == 1 ? "ALL" : "SIMPLE");
+                else
+                    theme_renderStandardHintSelect(screen, lang_get(LANG_SELECT, LANG_FALLBACK_SELECT),
+                                                   lang_get(LANG_BACK, LANG_FALLBACK_BACK),
+                                                   info_now ? "INFO" : NULL);
             }
 
-            if (footer_changed || list_changed)
+            // The tiles have no page number
+            if ((footer_changed || list_changed) && !tweaks_onTiles())
                 theme_renderFooterStatus(screen, menu_stack[menu_level]->active_pos + 1, menu_stack[menu_level]->item_count);
 
             if (header_changed || battery_changed)
@@ -528,6 +614,10 @@ int main(int argc, char *argv[])
 
     // A colour chosen just before leaving (actions.h)
     accent_applyPending(true);
+
+    // Cover look changes, Tweaks closed with MENU from its page: written
+    // now, with the error shown while the screen is still there.
+    coverlook_on_menu_exit(true);
 
     // Clear the screen when exiting
     SDL_FillRect(video, NULL, 0);

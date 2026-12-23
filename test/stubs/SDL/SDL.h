@@ -44,6 +44,22 @@ typedef struct SDL_Surface {
 typedef int SDLKey;
 #define SDLK_UNKNOWN 0
 #define SDLK_SPACE 32
+/* The rest of system/keymap_sw.h's keys, SDL 1.2's values */
+#define SDLK_FIRST 0
+#define SDLK_BACKSPACE 8
+#define SDLK_TAB 9
+#define SDLK_RETURN 13
+#define SDLK_ESCAPE 27
+#define SDLK_e 101
+#define SDLK_t 116
+#define SDLK_UP 273
+#define SDLK_DOWN 274
+#define SDLK_RIGHT 275
+#define SDLK_LEFT 276
+#define SDLK_RCTRL 305
+#define SDLK_LCTRL 306
+#define SDLK_LSHIFT 304
+#define SDLK_LALT 308
 enum { SDL_KEYDOWN = 2, SDL_KEYUP = 3, SDL_QUIT = 12 };
 typedef struct SDL_keysym {
     SDLKey sym;

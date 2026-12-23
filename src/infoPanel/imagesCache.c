@@ -6,6 +6,7 @@
 #include <SDL/SDL_image.h>
 #include <SDL/SDL_rotozoom.h>
 
+#include "theme/render/round_aa.h"
 #include "utils/log.h"
 
 static SDL_Surface *g_image_cache_prev = NULL;
@@ -118,6 +119,37 @@ static uint32_t image_checksum(SDL_Surface *image)
     return hash;
 }
 
+// A picture smaller than the screen, wholly on it, gets rounded corners as
+// the new look's windows; one that fills the screen (a help page, a theme's
+// picture) is drawn as it is.
+#define VIEWER_RADIUS_MAX 20 // 14 on 640 x 480, at the v4's 752 x 560 too
+static void blitImage(SDL_Surface *image, SDL_Surface *screen, SDL_Rect pos)
+{
+    int w = image->w, h = image->h, r = 14 * screen->w / 640;
+    if (r > VIEWER_RADIUS_MAX)
+        r = VIEWER_RADIUS_MAX;
+    bool round = screen->format->BytesPerPixel == 4 && w < screen->w && h < screen->h &&
+                 pos.x >= 0 && pos.y >= 0 && pos.x + w <= screen->w && pos.y + h <= screen->h &&
+                 w >= 2 * r && h >= 2 * r;
+    uint32_t corners[4 * VIEWER_RADIUS_MAX * VIEWER_RADIUS_MAX];
+    bool saved = false;
+    if (round && (!SDL_MUSTLOCK(screen) || SDL_LockSurface(screen) == 0)) {
+        uint32_t *at = (uint32_t *)screen->pixels + pos.y * (screen->pitch / 4) + pos.x;
+        roundAA_saveCorners(at, screen->pitch / 4, w, h, r, corners);
+        saved = true;
+        if (SDL_MUSTLOCK(screen))
+            SDL_UnlockSurface(screen);
+    }
+    SDL_BlitSurface(image, NULL, screen, &pos);
+    if (saved && (!SDL_MUSTLOCK(screen) || SDL_LockSurface(screen) == 0)) {
+        // the pixels may have moved while the screen was unlocked
+        uint32_t *at = (uint32_t *)screen->pixels + pos.y * (screen->pitch / 4) + pos.x;
+        roundAA_putCornersBack(at, screen->pitch / 4, w, h, r, corners);
+        if (SDL_MUSTLOCK(screen))
+            SDL_UnlockSurface(screen);
+    }
+}
+
 void drawImage(SDL_Surface *image, SDL_Surface *screen, const SDL_Rect *frame)
 {
     if (!image)
@@ -159,13 +191,11 @@ void drawImage(SDL_Surface *image, SDL_Surface *screen, const SDL_Rect *frame)
     }
 
     if (scaledImage) {
-        SDL_Rect image_pos = getCenterPos(scaledImage, target);
-        SDL_BlitSurface(scaledImage, NULL, screen, &image_pos);
+        blitImage(scaledImage, screen, getCenterPos(scaledImage, target));
         return;
     }
 
-    SDL_Rect image_pos = getCenterPos(image, target);
-    SDL_BlitSurface(image, NULL, screen, &image_pos);
+    blitImage(image, screen, getCenterPos(image, target));
 }
 
 char *drawImageByIndex(const int new_image_index, const int image_index,

@@ -20,6 +20,12 @@
 
 #define MC_MAX 128
 
+// The page: Games (Emu), Expert (RApp) or Apps (App, Manage apps). false
+// and true still name Games and Expert.
+#define MC_GAMES 0
+#define MC_EXPERT 1
+#define MC_APPS 2
+
 typedef struct {
     char dir[STR_MAX];    // the console's folder (Emu/GBA), never its label
     char config[STR_MAX]; // its config.json
@@ -28,10 +34,12 @@ typedef struct {
     char icon[STR_MAX];   // full path, or empty
     char icon_rel[STR_MAX]; // as written in config.json
     bool hidden;
-    bool external; // "externalcache": a list made elsewhere (All games, Search)
+    bool external; // a list made elsewhere: "externalcache" (All games), or Search's results
     bool has_order; // "order": a number; those with one come first
     int order;
     bool missing; // no config.json yet (All games before it is made)
+    bool has_rompath; // a ROM list (Expert also lists launchers without one)
+    bool flat;        // "flatlist": its games in one list, folders left out
 } ManagedConsole;
 
 static char *_mc_readText(const char *path)
@@ -107,8 +115,8 @@ void mc_join(char *out, size_t size, const char *dir, const char *rel)
 
 // One console from its config.json. False when Open MainUI would not list it
 // even shown: not a JSON object, no rompath (Games), no rompath and no launch
-// (Expert: standalone launchers too).
-bool mc_load(ManagedConsole *mc, const char *dir, bool expert)
+// (Expert: standalone launchers too), no launch (Apps).
+bool mc_load(ManagedConsole *mc, const char *dir, int kind)
 {
     memset(mc, 0, sizeof(*mc));
     snprintf(mc->dir, sizeof(mc->dir), "%s", dir);
@@ -121,7 +129,8 @@ bool mc_load(ManagedConsole *mc, const char *dir, bool expert)
         return false;
     }
     const char *rompath = _mc_string(json, "rompath");
-    if (!*rompath && !(expert && *_mc_string(json, "launch"))) {
+    const char *launch = _mc_string(json, "launch");
+    if (kind == MC_APPS ? !*launch : !*rompath && !(kind == MC_EXPERT && *launch)) {
         cJSON_Delete(json);
         return false;
     }
@@ -143,9 +152,19 @@ bool mc_load(ManagedConsole *mc, const char *dir, bool expert)
     mc->hidden = _mc_isHidden(json);
     const cJSON *external = cJSON_GetObjectItemCaseSensitive(json, "externalcache");
     mc->external = cJSON_IsTrue(external) || (cJSON_IsNumber(external) && external->valueint != 0);
+    // Search's results: its config.json has no "externalcache" (as
+    // all_games.sh, which leaves them out by the same rompath)
+    static const char search_data[] = "App/Search/data";
+    size_t rp_len = strlen(rompath);
+    if (rp_len >= sizeof(search_data) - 1 &&
+        strcmp(rompath + rp_len - (sizeof(search_data) - 1), search_data) == 0)
+        mc->external = true;
     const cJSON *order = cJSON_GetObjectItemCaseSensitive(json, "order");
     mc->has_order = cJSON_IsNumber(order);
     mc->order = mc->has_order ? order->valueint : 0;
+    mc->has_rompath = *rompath != '\0';
+    const cJSON *flat = cJSON_GetObjectItemCaseSensitive(json, "flatlist");
+    mc->flat = cJSON_IsTrue(flat) || (cJSON_IsNumber(flat) && flat->valueint != 0);
     cJSON_Delete(json);
     return true;
 }
@@ -170,8 +189,8 @@ void mc_sort(ManagedConsole *list, int count)
         qsort(list, (size_t)count, sizeof(*list), _mc_compare);
 }
 
-// Every console under root (Emu or RApp), sorted. Returns how many.
-int mc_scan(const char *root, bool expert, ManagedConsole *out, int max)
+// Every console under root (Emu, RApp or App), sorted. Returns how many.
+int mc_scan(const char *root, int kind, ManagedConsole *out, int max)
 {
     DIR *d = opendir(root);
     if (d == NULL)
@@ -184,12 +203,21 @@ int mc_scan(const char *root, bool expert, ManagedConsole *out, int max)
         char dir[STR_MAX];
         if (snprintf(dir, sizeof(dir), "%s/%s", root, e->d_name) >= (int)sizeof(dir))
             continue;
-        if (mc_load(&out[count], dir, expert))
+        if (mc_load(&out[count], dir, kind))
             count++;
     }
     closedir(d);
     mc_sort(out, count);
     return count;
+}
+
+// Apps: Tweaks is never hidden. The Apps tab is one of the ways back to it
+// that Tweaks keeps (main_menu.h, mainmenu_would_lock_out), and hidden there
+// it was not one any more.
+static inline bool mc_mayHide(const ManagedConsole *mc, int kind)
+{
+    const char *name = strrchr(mc->dir, '/');
+    return kind != MC_APPS || strcmp(name ? name + 1 : mc->dir, "Tweaks") != 0;
 }
 
 // "hide" set in the console's config.json, the other keys as they were. A
@@ -258,6 +286,50 @@ bool mc_setOrder(const char *config_path, int order)
     return ok;
 }
 
+// Flat ROM list (robcodedev, Open MainUI 1.2.1): offered for a console
+// with a ROM list of its own, hidden or not; not for Search or All games
+// (externalcache) nor for an Expert launcher without a rompath.
+static inline bool mc_mayFlatten(const ManagedConsole *mc)
+{
+    return mc->has_rompath && !mc->external && !mc->missing;
+}
+
+// "flatlist": 1 in the console's config.json for one list of all its
+// games, removed for its folders (the default), the other keys as they
+// were, written as mc_setHidden() does. Nothing written when it is already
+// so. Open MainUI reads it when Tweaks closes; ROMs, lists and caches are
+// not touched.
+bool mc_setFlat(const char *config_path, bool flat)
+{
+    char *text = _mc_readText(config_path);
+    cJSON *json = text ? cJSON_Parse(text) : NULL;
+    free(text);
+    if (!cJSON_IsObject(json)) {
+        cJSON_Delete(json);
+        return false;
+    }
+    const cJSON *old = cJSON_GetObjectItemCaseSensitive(json, "flatlist");
+    if (flat ? cJSON_IsNumber(old) && old->valueint == 1 : old == NULL) {
+        cJSON_Delete(json);
+        return true;
+    }
+    bool ok = true;
+    if (!flat)
+        cJSON_DeleteItemFromObjectCaseSensitive(json, "flatlist");
+    else {
+        cJSON *value = cJSON_CreateNumber(1);
+        ok = value != NULL && (old ? cJSON_ReplaceItemInObjectCaseSensitive(json, "flatlist", value)
+                                   : cJSON_AddItemToObject(json, "flatlist", value));
+        if (!ok)
+            cJSON_Delete(value);
+    }
+    char *out = ok ? cJSON_Print(json) : NULL;
+    cJSON_Delete(json);
+    ok = out != NULL && file_atomic_write(config_path, out, strlen(out));
+    free(out);
+    return ok;
+}
+
 // The "order" of the console at position i once the list is numbered.
 static inline int mc_orderAt(int i) { return (i + 1) * 10; }
 
@@ -284,6 +356,29 @@ int mc_move(ManagedConsole *list, int count, int from, int to)
         list[i].order = mc_orderAt(i);
     }
     return last;
+}
+
+// Sort A to Z or Z to A (robcodedev, Open MainUI 1.2.1): every console,
+// hidden ones too, by name (as mc_sort compares them), then numbered in
+// tens, so each one keeps its place when others come later.
+static int _mc_compareNames(const void *a, const void *b)
+{
+    const ManagedConsole *x = (const ManagedConsole *)a, *y = (const ManagedConsole *)b;
+    int n = strcasecmp(x->label, y->label);
+    return n ? n : strcmp(x->dir, y->dir);
+}
+
+static int _mc_compareNamesDown(const void *a, const void *b) { return _mc_compareNames(b, a); }
+
+void mc_numberByName(ManagedConsole *list, int count, bool descending)
+{
+    if (list == NULL || count <= 0)
+        return;
+    qsort(list, (size_t)count, sizeof(*list), descending ? _mc_compareNamesDown : _mc_compareNames);
+    for (int i = 0; i < count; i++) {
+        list[i].has_order = true;
+        list[i].order = mc_orderAt(i);
+    }
 }
 
 // While a console is carried (Games order, A then Up and Down), the row

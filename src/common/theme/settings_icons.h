@@ -80,6 +80,11 @@ static inline bool si_nearWhite(const uint8_t c[3])
     return c[0] >= 200 && c[1] >= 200 && c[2] >= 200;
 }
 
+static inline bool si_nearBlack(const uint8_t c[3])
+{
+    return c[0] <= 55 && c[1] <= 55 && c[2] <= 55;
+}
+
 // An icon's main colour: the most common one among its solid pixels (alpha
 // 128 and more; 16 levels per channel), as the average of the pixels that
 // have it. skip_white leaves near-white pixels out.
@@ -119,6 +124,29 @@ static inline bool si_mainColour(const SiImage *icon, bool skip_white, uint8_t o
 static inline bool si_close(const uint8_t a[3], const uint8_t b[3])
 {
     return abs(a[0] - b[0]) <= 48 && abs(a[1] - b[1]) <= 48 && abs(a[2] - b[2]) <= 48;
+}
+
+// How many of the icons are filled with c: at least half of their solid
+// pixels (alpha 128 and more) close to it, not only an outline.
+static inline int si_filledWith(const SiImage *const *own, int n, const uint8_t c[3])
+{
+    int filled = 0;
+    for (int i = 0; i < n; i++) {
+        if (!si_valid(own[i]))
+            continue;
+        unsigned solid = 0, close = 0;
+        for (int y = 0; y < own[i]->h; y++) {
+            for (int x = 0; x < own[i]->w; x++) {
+                const uint8_t *p = si_at(own[i], x, y);
+                if (p[3] < 128)
+                    continue;
+                solid++;
+                close += si_close(p, c);
+            }
+        }
+        filled += solid > 0 && close * 2 >= solid;
+    }
+    return filled;
 }
 
 // The colour the theme's own icons share: each icon's main colour is a vote,
@@ -222,11 +250,18 @@ static inline bool si_standsOut(const uint8_t c[3], const SiImage *background)
 // theme's own icons are white too, unless the background is light (icons drawn
 // white with dark outlines, as on BMO: then their other colour); and when no
 // colour is shared by most of them or it would not show on the background.
+// Black outlines are not a colour to copy unless the background is light:
+// on pixel-art icons they are the most common colour of each, and a black
+// icon was lost on a darker background (Super Onion Entertainment System
+// Remix, kicksoda, 4.6.0). Icons filled with black (999-in-1) keep it.
 static inline bool si_colourFor(const SiImage *const *own, int n, const SiImage *background,
                                 uint8_t out[3])
 {
     int votes, icons;
     if (!si_vote2(own, n, false, out, &votes, &icons))
+        return false;
+    if (si_nearBlack(out) && !si_lightBackground(background) &&
+        !si_shared(si_filledWith(own, n, out), votes))
         return false;
     if (!si_nearWhite(out))
         return si_shared(votes, icons) && si_standsOut(out, background);

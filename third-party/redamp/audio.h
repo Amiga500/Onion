@@ -1,5 +1,9 @@
 #ifndef AUDIO_H
 #define AUDIO_H
+#include <time.h>
+/* Callback must only enqueue work; invoked under audio lock. NULL disables. */
+typedef void (*audio_scrobble_cb)(const char *, int, time_t);
+void audio_set_scrobble(audio_scrobble_cb cb);
 
 enum { A_STOPPED, A_PLAYING, A_PAUSED };
 
@@ -40,6 +44,7 @@ unsigned long long audio_pressure_count(void);
 unsigned long long audio_watch_pressure(int on);
 void audio_set_diagnostics(int on);
 void audio_log_diagnostics(int force);
+void audio_set_ambient_fade(float gain); /* temporary sleep fade, live synthesis only */
 void audio_set_volume(int v);         // 0..100
 void audio_set_balance(int b);        // -100..100
 void audio_set_eq(int on, float preamp_db, const float bands_db[EQ_BANDS]);

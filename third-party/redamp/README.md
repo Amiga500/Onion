@@ -1,5 +1,25 @@
 # RedAmp source
-Version 1.4.4
+Version 1.4.8
+
+Ambient Radio generates continuous offline sound in ten presets. Open Ambient Radio from Library home. Press A to play a
+preset and X to toggle it in Favorites. Use SELECT to add it to the queue. Playback uses the normal volume, EQ, pause and
+screen-off controls. The sleep timer fades ambient audio over its last ten seconds.
+`ambient.c` is a small synthesizer: 20 additive voices (bell, glass, electric piano, piano, pad,
+drone and soft timbres), a per-preset chord progression and scale-walking melody, a 4-line
+feedback-delay reverb and a modulated tape echo. Forest Stream combines band-passed flow noise
+with dense, rising bubble chirps and three bird motifs. Ocean Tides overlaps randomized waves whose
+level and filter cutoff swell, break and recede, with foam fizz and a quiet surf bed. Night Rain
+adds hiss, surface patter and raindrop grains. Presets are matched to about -24 dBFS in the
+300 Hz-6 kHz speaker band and soft-limited above 0.6. Each playback session uses a fresh random seed. Presets are listed alphabetically. Ambient sessions have no fixed duration and cannot seek. They are excluded from scrobbling
+and game music. No network connection or audio files are needed.
+
+Offline scrobble logging is opt-in. The audio output counts submitted PCM frames minus the
+estimated DSP tail, independently of seeks; the asynchronous logger reads tags and appends
+Audioscrobbler 1.1 rows to data/.scrobbler.log. Invalid clocks produce timestamp zero.
+External playlist imports validate off the UI thread and commit only against the captured
+queue revision. Interrupted incremental legacy migrations save a separate metadata checkpoint,
+never a partially published library. Successful artwork validations are cached by file stamps.
+HLS bridge selects only the chosen stream after probing; rebuild the private bridge.
 
 Prefetch the next eligible encoded track near the end of playback; use completed RAM data
 or stream immediately when unavailable. Repeat One reuses the current encoded cache.

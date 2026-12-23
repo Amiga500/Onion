@@ -4,6 +4,7 @@
 #include <SDL/SDL.h>
 
 #include "./msleep.h"
+#include "./swap_ab.h"
 
 typedef enum { RELEASED,
                PRESSED,
@@ -29,7 +30,9 @@ bool updateKeystate(KeyState keystate[320], bool *quit_flag, bool enabled,
     keystate_last_call = keystate_now;
 
     while (SDL_PollEvent(&keystate_event)) {
-        SDLKey key = keystate_event.key.keysym.sym;
+        // A and B exchanged here, press and release alike, when the
+        // menus' swap is on (swap_ab.h)
+        SDLKey key = swapab_key(keystate_event.key.keysym.sym);
 
         if (!enabled)
             continue;
@@ -81,7 +84,8 @@ bool updateKeystate(KeyState keystate[320], bool *quit_flag, bool enabled,
 static inline KeyState keystate_resync(SDLKey key)
 {
     Uint8 *keys = SDL_GetKeyState(NULL);
-    return keys != NULL && keys[key] ? PRESSED : RELEASED;
+    // SDL's array is the physical keys: the menu's A is B with the swap
+    return keys != NULL && keys[swapab_key(key)] ? PRESSED : RELEASED;
 }
 
 #endif

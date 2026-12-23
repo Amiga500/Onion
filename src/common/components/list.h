@@ -35,6 +35,9 @@ typedef struct ListItem {
     int value_max;
     char value_labels[MAX_NUM_VALUES][STR_MAX];
     void (*value_formatter)(void *self, char *out_label);
+    // The value written in another colour than usual (the row's own text
+    // colour): true with it in out (Tweaks' Accent color, accent_shade.h)
+    bool (*value_colour)(void *self, SDL_Color usual, SDL_Color *out);
     void (*action)(void *self);
     void (*arrow_action)(void *self);
     int action_id;
@@ -585,6 +588,17 @@ int list_valueScrollStep(int drawn, int target)
     if (d < -LIST_VALUE_SCROLL_MAX_STEP)
         d = -LIST_VALUE_SCROLL_MAX_STEP;
     return drawn + d;
+}
+
+// True when a redraw now would move the text: list_valueScrollStep from the
+// offset drawn last toward the one for the time. False in the rests at each
+// end once the text is there: nothing on screen would change. Tweaks
+// redrew the same row 60 times a second through them, 3 s of every cycle,
+// for as long as the cursor stayed on the row.
+bool list_valueScrollMoves(int drawn, uint32_t elapsed_ms, int overflow)
+{
+    return overflow > 0 &&
+           list_valueScrollStep(drawn, list_valueScrollOffset(elapsed_ms, overflow)) != drawn;
 }
 
 // FNV-1a over a rendered label: cache key for the MULTIVALUE value surface.

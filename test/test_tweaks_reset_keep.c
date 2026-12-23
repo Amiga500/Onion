@@ -11,8 +11,9 @@
  *  - every "*_default.sh" migration that exists is run again, and each one
  *    listed exists;
  *  - the command, run by sh on the real migration scripts, writes the
- *    defaults back: .appsort, console-view.json, game-menu.json and
- *    .gameInfoAutoScroll (Game Info auto scroll stayed off after a reset).
+ *    defaults back: console-view.json, game-menu.json and
+ *    .gameInfoAutoScroll (Game Info auto scroll stayed off after a reset),
+ *    and no .appsort (Open MainUI 1.2.1 sorts Apps by name itself).
  *
  * Build and run: make -f Makefile.unit test_tweaks_reset_keep
  */
@@ -72,7 +73,8 @@ TEST(settings_go_the_rest_stays)
         "config/hotspot_wpa_supplicant.conf", "config/syncthing/config.xml",
         "config/ota_channel", "config/.otaTesters", "config/system/0123456789ab.json",
         "config/active_theme", "config/active_icon_pack", "config/theme-applied-0123456789ab",
-        "config/.systemSkin", "config/system_cores/FC", "config/audiotune.ini", NULL};
+        "config/.systemSkin", "config/system_cores/FC", "config/audiotune.ini",
+        "config/easterLevel", "config/easterMusicOff", "config/easterLook", NULL};
     static const char *const gone[] = {
         "config/.logging", "config/smb.conf", "config/display", "config/battery/levels",
         "config/.gameInfoAutoScroll", "config/game-menu.json", "config/console-view.json",
@@ -166,7 +168,7 @@ TEST(command_writes_the_defaults_back)
     put("run/config/configs.pak", "pak");
 
     ASSERT_EQ(system(cmd), 0);
-    ASSERT_TRUE(there("run/config/.appsort"));
+    ASSERT_FALSE(there("run/config/.appsort"));
     ASSERT_TRUE(there("run/config/console-view.json"));
     ASSERT_TRUE(there("run/config/game-menu.json"));
     ASSERT_TRUE(there("run/config/.gameInfoAutoScroll"));

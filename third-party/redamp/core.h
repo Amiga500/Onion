@@ -6,6 +6,7 @@ typedef struct {
     int eq_on;
     float eq_pre, eq[EQ_BANDS];
     char eq_preset[40];
+    int scrobble_logging;          /* opt-in offline foreground listening log */
     int track_pause_ms;             /* milliseconds of silence after natural completion */
     int shuffle, repeat;          // repeat: 0 off, 1 all, 2 one
     int vis_mode;                 // main window: 1 spectrum, 2 scope, 0 off

@@ -216,6 +216,9 @@ TEST(look_and_feel_menu_has_room_for_every_item)
     int added = 0;
     for (char *p = start; (p = strstr(p, "list_addItem")) != NULL; p++)
         added++;
+    /* rows shared with the simple page: item_*(&_menu_user_interface) */
+    for (char *p = start; (p = strstr(p, "(&_menu_user_interface);")) != NULL; p++)
+        added++;
     ASSERT_EQ(added, capacity);
 }
 

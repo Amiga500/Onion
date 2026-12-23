@@ -85,6 +85,8 @@ static List _menu_game_lists;
 static List _menu_game_lists_layout;
 static List _menu_game_lists_scrolling;
 static List _menu_game_lists_previews;
+static List _menu_game_info_text;
+static List _menu_cover_look;
 static List _menu_home_screen;
 static List _menu_main_menu_items;
 static List _menu_console_view;
@@ -98,8 +100,10 @@ static List _menu_saved_games;
 static List _menu_main_context_items;
 static List _menu_settings_order;
 static List _menu_manage_consoles;
+static List _menu_manage_apps;
 static List _menu_manage_list;
 static List _menu_manage_order;
+static List _menu_manage_flat;
 static List _menu_theme_overrides;
 static List _menu_battery_percentage;
 static List _menu_advanced;
@@ -109,9 +113,25 @@ static List _menu_tools_m3uGenerator;
 static List _menu_diagnostics;
 static List _menu_screen_recorder;
 static List _menu_user_blue_light;
+// The simple page (simple_mode.h): the tiles and their short lists
+static List _menu_tiles;
+static List _menu_simple_look;
+static List _menu_simple_home;
+static List _menu_simple_play;
+static List _menu_simple_screen;
+static List _menu_simple_system;
+// All settings > Search settings...: the rows found
+static List _menu_search;
 
 void menu_free_all(void)
 {
+    list_free(&_menu_tiles);
+    list_free(&_menu_simple_look);
+    list_free(&_menu_simple_home);
+    list_free(&_menu_simple_play);
+    list_free(&_menu_simple_screen);
+    list_free(&_menu_simple_system);
+    list_free(&_menu_search);
     list_free(&_menu_main);
     list_free(&_menu_system);
     list_free(&_menu_date_time);
@@ -125,12 +145,16 @@ void menu_free_all(void)
     list_free(&_menu_game_lists_layout);
     list_free(&_menu_game_lists_scrolling);
     list_free(&_menu_game_lists_previews);
+    list_free(&_menu_game_info_text);
+    list_free(&_menu_cover_look);
     list_free(&_menu_home_screen);
     list_free(&_menu_main_menu_items);
     list_free(&_menu_settings_order);
     list_free(&_menu_manage_consoles);
+    list_free(&_menu_manage_apps);
     list_free(&_menu_manage_list);
     list_free(&_menu_manage_order);
+    list_free(&_menu_manage_flat);
     list_free(&_menu_console_view);
     list_free(&_menu_carousel_look);
     list_free(&_menu_carousel_movement);

@@ -121,7 +121,7 @@ installer_settings_files() {
 # (0-10), as installer_brightness reads it, else the first there. The
 # colours were taken from the first file there: a card system.json left
 # empty by a crash gave the brightness of the saved settings and the
-# model's default colours (Fable review, 4.5.1).
+# model's default colours (review, 4.5.1).
 installer_settings_file() {
     _sfirst=""
     for _sf in $(installer_settings_files); do
@@ -556,6 +556,7 @@ run_installation() {
     fi
 
     echo "Finishing up - Get ready!" >> /tmp/.update_msg
+    installer_mark "Finishing up"
 
     if [ $reset_configs -eq 1 ]; then
         refresh_roms
@@ -591,11 +592,13 @@ run_installation() {
         system_theme="$(/customer/app/jsonval theme)"
         active_theme="$(cat ./config/active_theme)"
 
+        installer_mark "Theme: start"
         if [ -d "$(cat ./config/active_icon_pack)" ] && [ "$system_theme" == "$active_theme" ] && [ -d "$system_theme" ]; then
             themeSwitcher --update
         else
             themeSwitcher --update --reapply_icons
         fi
+        installer_mark "Theme: end ($?)"
 
         touch $sysdir/.installed
         sync
@@ -608,12 +611,18 @@ run_installation() {
 
         # Launch package manager
         cd /mnt/SDCARD/App/PackageManager/
+        installer_mark "Package Manager: start"
+        touch /tmp/.installer_watch
+        installer_watch packageManager /tmp/.installer_watch &
         if [ $reset_configs -eq 1 ]; then
             packageManager --confirm
         else
             packageManager --confirm --auto_update
         fi
+        installer_mark "Package Manager: end ($?)"
+        rm -f /tmp/.installer_watch
         free_mma
+        installer_mark "Memory freed ($?)"
 
         cd $sysdir
         # ./config/boot_mod.sh # disabled because of possible incompatibility with new firmware
@@ -631,6 +640,7 @@ run_installation() {
     # (installer_reboot). A Mini-only "Press A to turn off" countdown and End
     # screen were here, behind a test written "-eq MODEL_MM" (no "$") that was
     # never true: the Minis have always taken this way too.
+    installer_mark "$verb2 complete"
     echo "$verb2 complete - Rebooting..." >> /tmp/.update_msg
 
     installUI &
@@ -640,6 +650,62 @@ run_installation() {
 
     rm -f $sysdir/config/currentSlide $sysdir/config/slideSeed 2> /dev/null
     sync
+}
+
+# Manage apps (Tweaks): an app hidden or moved keeps it over an update.
+# The core zip holds the config.json of the apps it brings (Tweaks,
+# Themes, Activity Tracker, Quick Guide...), which had no "hide" or
+# "order": the app came back, or lost its place (review). Their
+# numbers (or true/false) are kept aside before the zip and put back after
+# it, as the package manager does for the apps it installs. They are kept
+# on the card, not in /tmp: an update cut short (power lost, 7z failed)
+# finds them at the next attempt, and a failed one puts them back too.
+APPS_DIR=${APPS_DIR:-/mnt/SDCARD/App}
+APPS_CHOICES=${APPS_CHOICES:-/mnt/SDCARD/.tmp_update/config/.apps_choices}
+
+app_json_number() { # key < config.json
+    sed -nr "s/.*\"$1\"[[:space:]]*:[[:space:]]*(-?[0-9]+|true|false).*/\1/p" | head -n 1
+}
+
+app_json_set() { # key value config.json
+    if grep -q "\"$1\"[[:space:]]*:" "$3"; then
+        sed -i -r "s/\"$1\"[[:space:]]*:[[:space:]]*(-?[0-9]+|true|false)/\"$1\": $2/" "$3"
+    else
+        awk -v k="$1" -v v="$2" '!done && /\{/ { sub(/\{/, "{\"" k "\": " v ","); done = 1 } { print }' \
+            "$3" > "$3.tmp" && [ -s "$3.tmp" ] && mv -f "$3.tmp" "$3"
+        rm -f "$3.tmp"
+    fi
+}
+
+apps_choices_save() {
+    # Left by an update cut short: its choices, from before that zip, are
+    # the ones to keep (the config.json files may be the zip's by now)
+    [ -f "$APPS_CHOICES" ] && return 0
+    mkdir -p "$(dirname "$APPS_CHOICES")"
+    rm -f "$APPS_CHOICES.tmp"
+    for config in "$APPS_DIR"/*/config.json; do
+        [ -f "$config" ] || continue
+        hide=$(app_json_number hide < "$config")
+        order=$(app_json_number order < "$config")
+        [ -n "$hide$order" ] || continue
+        # "-" for none: read collapses two tabs in a row
+        printf '%s\t%s\t%s\n' "${hide:--}" "${order:--}" "$config" >> "$APPS_CHOICES.tmp"
+    done
+    [ -f "$APPS_CHOICES.tmp" ] || return 0
+    sync
+    mv -f "$APPS_CHOICES.tmp" "$APPS_CHOICES"
+    sync
+}
+
+apps_choices_restore() {
+    [ -f "$APPS_CHOICES" ] || return 0
+    tab=$(printf '\t')
+    while IFS="$tab" read -r hide order config; do
+        [ -f "$config" ] || continue
+        [ "$hide" = - ] || app_json_set hide "$hide" "$config"
+        [ "$order" = - ] || app_json_set order "$order" "$config"
+    done < "$APPS_CHOICES"
+    rm -f "$APPS_CHOICES"
 }
 
 install_core() {
@@ -663,7 +729,9 @@ install_core() {
 
     # Onion core installation / update.
     cd /
+    apps_choices_save
     unzip_progress "$CORE_PACKAGE_FILE" "$msg" /mnt/SDCARD
+    apps_choices_restore
 
     # Cleanup
     rm -f $CORE_PACKAGE_FILE
@@ -1009,6 +1077,8 @@ unzip_progress() {
     if [ "$extraction_status" -ne 0 ]; then
         touch $sysdir/.installFailed
         echo ":: Installation failed! (7z status: $extraction_status)"
+        # the apps hidden or moved, on what the zip left
+        apps_choices_restore
         # installUI shows "Installation failed" for 5 s: let it be read
         sleep 6
         installer_reboot
@@ -1024,6 +1094,41 @@ unzip_progress() {
 
 free_mma() {
     /mnt/SDCARD/.tmp_update/bin/freemma
+}
+
+# A line of the last step in install.log, with the seconds since power-on
+# (the clock can be wrong during an update), and the card synced at once: an
+# update that hangs there and is ended by pulling the battery still tells
+# which program it was waiting for (POGMAN, 4.6.0, stopped on "Finishing up"
+# twice and the log could not say whether in themeSwitcher or Package
+# Manager).
+installer_mark() { # text
+    echo "[$(cut -d ' ' -f 1 /proc/uptime 2> /dev/null)] :: $1"
+    sync
+}
+
+# While FLAG is there (Package Manager in the last step): after 2 minutes,
+# and then every 30 s, what the program is doing, in install.log: the
+# system call it is in (/proc/PID/syscall: number, then its arguments; 54
+# is ioctl), the files it has open, and every process with its command
+# line (a package's install.sh, say). It only looks: nothing is stopped.
+# One-second steps, so it ends at most a second after FLAG is removed.
+installer_watch() { # program flag
+    _w_t=0
+    while [ -e "$2" ]; do
+        sleep 1
+        _w_t=$((_w_t + 1))
+        [ $_w_t -ge 120 ] && [ $((_w_t % 30)) -eq 0 ] || continue
+        _w_pids=$(pidof "$1" 2> /dev/null)
+        installer_mark "$1 still running after $_w_t s (${_w_pids:-no process})"
+        for _w_p in $_w_pids; do
+            echo "   $_w_p syscall: $(cat /proc/$_w_p/syscall 2> /dev/null)"
+            echo "   $_w_p files: $(ls -l /proc/$_w_p/fd 2> /dev/null | sed -n 's/.* -> //p' | tr '\n' ' ')"
+        done
+        ps 2> /dev/null
+        free 2> /dev/null
+        sync
+    done
 }
 
 # The installer's MainUI, before anything else (installer_display)

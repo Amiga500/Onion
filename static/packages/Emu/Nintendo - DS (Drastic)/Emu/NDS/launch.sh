@@ -1,5 +1,12 @@
 #!/bin/sh
 mydir=$(dirname "$0")
+
+# dsfast (Package Manager, optional) keeps its launcher and libraries in
+# dsfast/: with it installed, the game is started by its launcher.
+if [ -f "$mydir/dsfast/launch.sh" ]; then
+    exec sh "$mydir/dsfast/launch.sh" "$@"
+fi
+
 cd $mydir
 
 export HOME=$mydir

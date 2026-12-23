@@ -31,6 +31,9 @@ sorted=$(mktemp "$cache_dir/.core_extensions_sorted.XXXXXX") || {
 trap 'rm -f "$raw" "$sorted"' 0
 trap 'exit 1' 1 2 3 15
 
+# [ \t], not a POSIX character class: the build makes this list in its
+# container, whose mawk 1.3.3 knows none; every line came out without name
+# and extensions (";gpsp_libretro;") and Game core offered no core at all.
 awk '
         function quoted_value(line, split_equals, split_quotes) {
             split(line, split_equals, "=")
@@ -48,10 +51,10 @@ awk '
             corename = ""
             extensions = ""
         }
-        /corename([[:space:]]|=|$)/ {
+        /corename([ \t]|=|$)/ {
             corename = corename quoted_value($0)
         }
-        /supported_extensions([[:space:]]|=|$)/ {
+        /supported_extensions([ \t]|=|$)/ {
             extensions = extensions quoted_value($0)
         }
         END { if (NR > 0) emit() }

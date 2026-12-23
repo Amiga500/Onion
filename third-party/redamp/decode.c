@@ -21,11 +21,12 @@
 #undef R
 
 #include "decode.h"
+#include "ambient.h"
 #include "opus_ogg.h"
 #include "radio.h"
 #include "ffaudio.h"
 
-enum { F_MP3, F_FLAC, F_WAV, F_OGG, F_OPUS, F_RADIO, F_FFMPEG };
+enum { F_MP3, F_FLAC, F_WAV, F_OGG, F_OPUS, F_RADIO, F_FFMPEG, F_AMBIENT };
 
 struct decoder {
     int fmt;
@@ -43,6 +44,7 @@ struct decoder {
     opus_local *opus;
     radio_stream *radio;
     ffaudio *ff;
+    ambient_synth *ambient;
     int radio_kind; /* 0 MP3, 1 Vorbis, 2 Opus */
     unsigned char *push;
     int push_n, push_cap;
@@ -63,6 +65,8 @@ static const char *ext_of(const char *path)
 
 static int format_of(const char *path)
 {
+    if (!path) return -1;
+    if (ambient_id(path)>=0) return F_AMBIENT;
     if (radio_is_url(path)) {
         /* Explicit AAC and HLS URLs bypass the MP3/Ogg curl path entirely. */
         const char *end=strpbrk(path,"?#");
@@ -257,7 +261,7 @@ static int same_file(const struct stat *a,const struct stat *b){
 }
 static int cacheable(const char *path){
     int fmt=path?format_of(path):-1;
-    return fmt>=0&&fmt!=F_RADIO&&fmt!=F_FFMPEG;
+    return fmt>=0&&fmt!=F_RADIO&&fmt!=F_FFMPEG&&fmt!=F_AMBIENT;
 }
 static int blob_load(cache_blob *b,const char *path,unsigned *epoch,unsigned expected,int (*guard)(void)){
     int fd=-1;struct stat st,after;size_t done=0;
@@ -390,8 +394,12 @@ static decoder *open_track(const char *path, dec_info *info,int try_cache)
     d->fmt = fmt;
     memset(info, 0, sizeof *info);
     int ok = 0;
-    if(try_cache)cache_track(d,path,try_cache==2);
+    if(try_cache && fmt!=F_AMBIENT)cache_track(d,path,try_cache==2);
     switch (fmt) {
+    case F_AMBIENT:
+        d->ambient=ambient_open(ambient_id(path));
+        if(d->ambient){ok=1;d->src_ch=2;info->samplerate=48000;}
+        break;
     case F_MP3:
         if (d->cached ? drmp3_init_memory(&d->mp3,d->cached,d->cached_size,NULL) : drmp3_init_file(&d->mp3, path, NULL)) {
             ok = 1;
@@ -523,6 +531,7 @@ int dec_has_cache(const decoder *d){return d&&d->cached!=NULL;}
 static int read_raw(decoder *d, float *out, int frames)
 {
     switch (d->fmt) {
+    case F_AMBIENT: return ambient_read(d->ambient,out,frames);
     case F_MP3: return (int)drmp3_read_pcm_frames_f32(&d->mp3, frames, out);
     case F_FLAC: return (int)drflac_read_pcm_frames_f32(d->flac, frames, out);
     case F_WAV: return (int)drwav_read_pcm_frames_f32(&d->wav, frames, out);
@@ -590,6 +599,7 @@ int64_t dec_seek(decoder *d, int64_t frame)
     case F_OGG:
         return stb_vorbis_seek(d->ogg, (unsigned)frame) ? frame : -1;
     case F_OPUS: return opus_local_seek(d->opus,frame);
+    case F_AMBIENT: return -1;
     case F_RADIO: return -1;
     case F_FFMPEG: return ffaudio_seek(d->ff,frame);
     }
@@ -600,6 +610,7 @@ static void close_decoder(decoder *d,int retain)
 {
     if (!d) return;
     switch (d->fmt) {
+    case F_AMBIENT: ambient_close(d->ambient); break;
     case F_MP3: if (d->mp3.onRead) drmp3_uninit(&d->mp3); break;
     case F_FLAC: if (d->flac) drflac_close(d->flac); break;
     case F_WAV: if (d->wav.onRead) drwav_uninit(&d->wav); break;

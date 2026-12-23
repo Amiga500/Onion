@@ -38,6 +38,7 @@
 #include "utils/process.h"
 #include "utils/str.h"
 
+#include "./batmon_watch.h"
 #include "./crash_restart.h"
 #include "./flip_suspend.h"
 #include "./input_fd.h"
@@ -47,6 +48,7 @@
 #include "./rec_hotkey.h"
 #include "./state_scan.h"
 #include "./suspend_timer.h"
+#include "./wifi_menu_watch.h"
 #include "net_activity.h"
 
 #define FAVORITES_PATH "/mnt/SDCARD/Roms/favourite.json"
@@ -173,6 +175,7 @@ int read_lid_state(void);
 
 #define BLUE_LIGHT_SCRIPT "/mnt/SDCARD/.tmp_update/script/blue_light.sh"
 #define SCREEN_RECORDER_SCRIPT "/mnt/SDCARD/.tmp_update/script/screen_recorder.sh"
+#define NETWORK_SCRIPT "/mnt/SDCARD/.tmp_update/script/network/update_networking.sh"
 #define SETTINGS_SAVE_DELAY_MS 500 // coalesce bursts of volume/brightness steps
 
 // Config flags read on hot paths, cached in memory instead of a stat() on
@@ -195,6 +198,28 @@ static void run_script_detached(const char *script, const char *arg)
 {
     char *const argv[] = {"sh", (char *)script, (char *)arg, NULL};
     process_spawn_detached(argv);
+}
+
+// Wi-Fi turned on from the main menu (wifi_menu_watch.h): start the network
+// services. system.json is read again only when its mtime changes.
+static void wifi_menu_check(void)
+{
+    static WifiWatch watch = {WIFI_WATCH_UNKNOWN};
+    static WifiFile file = {.wifi = -1};
+
+    int wifi = wifiWatch_read(&file, "/mnt/SDCARD/system.json");
+    if (wifiWatch_due(&watch, wifi, system_state == MODE_MAIN_UI,
+                      access("/sys/class/net/wlan0", F_OK) == 0)) {
+        // runtime.sh (on leaving Tweaks) or Tweaks may run it already: try
+        // again on the next tick, once it has ended
+        if (wifiWatch_scriptRunning("/proc", "update_networking.sh")) {
+            print_debug("Wi-Fi turned on in the menu: network script running, next tick");
+            watch.wifi = 0;
+            return;
+        }
+        print_debug("Wi-Fi turned on in the menu: starting the network check");
+        run_script_detached(NETWORK_SCRIPT, "check");
+    }
 }
 
 //
@@ -410,7 +435,7 @@ int suspend(uint32_t mode)
                            &state, &ppid, &flags) != 3)
                     continue;
 
-                if ((ppid > 2) &&
+                if (batmonWatch_stopInStandby(ppid, comm) &&
                     ((state == 'R') || (state == 'S') || (state == 'D')) &&
                     (strcmp(comm, "(sh)")) && (!(flags & PF_KTHREAD))) {
                     if (mode) {
@@ -1117,6 +1142,11 @@ int main(int argc, char *argv[])
 
     time_t fav_last_modified = time(NULL);
 
+    // First reading of the Wi-Fi value now, not on the first 15 s tick: Wi-Fi
+    // turned on in the menu before that tick was taken as already on.
+    if (IS_MIYOO_PLUS_OR_FLIP())
+        wifi_menu_check();
+
     while (1) {
         // Debounced settings save. Runs whether or not a key arrives, so the
         // last change of a burst is written SETTINGS_SAVE_DELAY_MS after it
@@ -1751,6 +1781,9 @@ int main(int argc, char *argv[])
         // Safety net for flags changed without a settings_changed notice
         refresh_cached_flags();
 
+        if (IS_MIYOO_PLUS_OR_FLIP())
+            wifi_menu_check();
+
         // Check bluelight filter (in-process; the script only runs on a
         // transition, in background)
         if (settings.blue_light_schedule) {
@@ -1772,6 +1805,12 @@ int main(int argc, char *argv[])
                 terminate_retroarch();
                 terminate_drastic();
             }
+        }
+
+        // batmon gone (batmon_watch.h): start it again
+        if (batmonWatch_shouldStart(process_isRunning("batmon"), shutdown_in_progress())) {
+            char *const batmon_argv[] = {"batmon", NULL};
+            process_spawn_detached(batmon_argv);
         }
 
         elapsed_sec = 0;

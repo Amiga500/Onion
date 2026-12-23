@@ -417,6 +417,22 @@ ftp_authed() {
     fi
 }
 
+# dropbear's errors at its start, for ssh_check_started
+dropbear_errfile=/tmp/dropbear.err
+
+# SSH was found off after a reboot with its toggle on, cause not known yet
+# (17/12/2026): a second after the start, whether dropbear still runs, and
+# its error if it stopped. clear_logs keeps the log as
+# update_networking.prev.log for the next boot.
+ssh_check_started() {
+    sleep 1
+    if is_running dropbear; then
+        log "SSH: dropbear running (pid $(pidof dropbear))"
+    else
+        log "SSH: dropbear not running 1 s after its start: $(tr '\n' ' ' < "$dropbear_errfile" 2> /dev/null | cut -c1-300)"
+    fi
+}
+
 # Starts dropbear if the toggle is set to on
 check_sshstate() {
     if flag_enabled sshState; then
@@ -424,6 +440,8 @@ check_sshstate() {
             if wifi_disabled; then
                 log "SSH: Wifi is turned off, stopping dropbear (toggle kept)"
                 killall -9 dropbear
+            else
+                log "SSH: dropbear already running (pid $(pidof dropbear))"
             fi
         else
             if wifi_enabled; then
@@ -437,8 +455,11 @@ check_sshstate() {
                     ssh_authed
                 else
                     log "SSH: Starting dropbear without auth"
-                    dropbear -R -B
+                    dropbear -R -B 2> "$dropbear_errfile"
                 fi
+                ssh_check_started
+            else
+                log "SSH: Wi-Fi is off, dropbear not started"
             fi
         fi
     else
@@ -455,11 +476,11 @@ ssh_authed() {
         if is_running_exact "dropbear -R -B" || flag_enabled authsshState; then
             killall -9 dropbear
             log "SSH: Starting dropbear with auth"
-            dropbear -R
+            dropbear -R 2> "$dropbear_errfile"
         else
             log "SSH: Starting dropbear without auth"
             killall -9 dropbear
-            dropbear -R -B
+            dropbear -R -B 2> "$dropbear_errfile"
         fi
     fi
 }

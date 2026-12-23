@@ -305,10 +305,13 @@ bool getPackageMainPath(char *out_path, const char *data_path,
     return false;
 }
 
-void callPackageInstaller(const char *data_path, const char *package_name,
-                          bool install)
+// system()'s status of the package's install.sh or uninstall.sh; 0 when
+// it has none.
+int callPackageInstaller(const char *data_path, const char *package_name,
+                         bool install)
 {
     char main_path[STR_MAX], cmd[STR_MAX];
+    int status = 0;
 
     if (getPackageMainPath(main_path, data_path, package_name)) {
         char config_path[STR_MAX + 32];
@@ -326,9 +329,10 @@ void callPackageInstaller(const char *data_path, const char *package_name,
                         ? "cd \"%s\"; chmod a+x ./install.sh; ./install.sh"
                         : "cd \"%s\"; chmod a+x ./uninstall.sh; ./uninstall.sh",
                     main_path);
-            system(cmd);
+            status = system(cmd);
         }
     }
+    return status;
 }
 
 void appUninstall(char *basePath, int strlenBase)

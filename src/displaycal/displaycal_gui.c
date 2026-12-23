@@ -50,6 +50,18 @@ static long xopen(const char *p,int fl,int mode){return sc3(SYS_open,(long)p,fl,
 static long xread(int fd,void *p,u32 n){return sc3(SYS_read,fd,(long)p,n);} 
 static long xwrite(int fd,const void *p,u32 n){return sc3(SYS_write,fd,(long)p,n);} 
 static long xclose(int fd){return sc1(SYS_close,fd);} 
+/* Swap A/B in menus: the flag common/utils/swap_ab.h reads, read here with
+ * this app's own syscalls (no libc), once. A's job on the physical B
+ * (KEY_LEFTCTRL) and B's on A (KEY_SPACE); MENU stays a cancel. */
+static int swapab_on(void){
+    static int on=-1;
+    if(on<0){
+        long fd=xopen("/mnt/SDCARD/.tmp_update/config/.swapab",0,0);
+        on=fd>=0;
+        if(fd>=0)xclose((int)fd);
+    }
+    return on;
+}
 static long xmkdir(const char *p,int mode){return sc2(SYS_mkdir,(long)p,mode);} 
 static long xioctl(int fd,u32 req,void *p){return sc3(SYS_ioctl,fd,req,(long)p);} 
 static void *xmmap(void *addr,u32 len,int prot,int flags,int fd,u32 off_pages){return (void*)sc6(SYS_mmap2,(long)addr,len,prot,flags,fd,off_pages);} 
@@ -848,7 +860,7 @@ static void draw(void){
             x+=tw+4;
         }
         disk(x+16,75,10,accent());
-        ui_text_center(x+6,20,64,"A",0,fg);
+        ui_text_center(x+6,20,64,swapab_on()?"B":"A",0,fg);
         /* as before: what A switches to */
         ui_text(x+32,64,page==0?"Display":"RGB",0,ui_grey());
     }
@@ -893,7 +905,7 @@ static void draw(void){
     /* Row 2: independent Select tap/hold hints plus save and cancel. */
     footer_item(12,452,"SELECT","NEXT");
     footer_item(171,452,"HOLD SELECT","FULL");
-    footer_item(396,452,"B","CANCEL");
+    footer_item(396,452,swapab_on()?"A":"B","CANCEL");
     footer_item(504,452,"START","SAVE");
     present();
 }
@@ -906,10 +918,10 @@ static int is_l(u16 c){return c==18;}      /* KEY_E: HW_BTN_L1 */
 static int is_r(u16 c){return c==20;}      /* KEY_T: HW_BTN_R1 */
 static int is_l2(u16 c){return c==15;} /* KEY_TAB, Onion HW_BTN_L2 */
 static int is_r2(u16 c){return c==14;} /* KEY_BACKSPACE, Onion HW_BTN_R2 */
-static int is_a(u16 c){return c==57;} /* KEY_SPACE, Onion HW_BTN_A */
+static int is_a(u16 c){return c==(swapab_on()?29:57);} /* KEY_SPACE, Onion HW_BTN_A */
 static int is_select(u16 c){return c==97;} /* KEY_RIGHTCTRL */
 static int is_start(u16 c){return c==28;}  /* KEY_ENTER */
-static int is_b(u16 c){return c==29 || c==1;} /* KEY_LEFTCTRL / MENU=ESC */
+static int is_b(u16 c){return c==(swapab_on()?57:29) || c==1;} /* KEY_LEFTCTRL / MENU=ESC */
 static int is_x(u16 c){return c==42;} /* KEY_LEFTSHIFT */
 static int is_y(u16 c){return c==56;} /* KEY_LEFTALT */
 static u32 clock_ms(void){
