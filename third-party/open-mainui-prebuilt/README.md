@@ -1,8 +1,9 @@
 # Open MainUI, prebuilt
 
-`MainUI` here is robcodedev's binary of **Open MainUI 1.2.1 rc8**
-(19/12/2026, md5 0aa8f84d..., sha256 729fc41a...), given without its
-source (robcodedev: "fine to send to internal testers"). 1.2.0 was the v1.2.0 release on GitHub
+`MainUI` here is robcodedev's binary of **Open MainUI 1.2.2 rc2**
+(23/12/2026, md5 32649aa2..., sha256 a16bbb1a...), given with its source,
+which is not on GitHub yet. 1.2.1, released there on 22/12/2026, is the
+same binary as 1.2.1 rc8. 1.2.0 was the v1.2.0 release on GitHub
 (robcodedev/onionos-mainui-opensource, commit 5c40a049, sha256
 1df01754...; the same binary as rc14). The source in
 `third-party/open-mainui` is still 1.1.1, and `src/openMainUI/config.sha256`
@@ -162,5 +163,19 @@ colour of the selected row in the lists drawn with the selection bar
 (game lists, Settings and its pages with the value, Apps as a list, the
 context menu, Change language); without it the selected row keeps
 `list.color`. Both checked on the Mini Plus (Amiga500, 19/12/2026).
+
+1.2.2 rc2 (23/12/2026, md5 32649aa2...), from robcodedev's notes:
+
+- Rename and Hide in the game lists' SELECT menu, Restore hidden items on
+  the consoles; kept in `.romoverrides.json` in the ROM folder, which is
+  user data: never delete it. The names and hidden games are applied to
+  `<folder>_cache6.db`, so what reads that list needs no change.
+- game-menu.json `"game_info": {"layout"}`: "info", "info_activity",
+  "cover_title"; without it, cover and info as before.
+- Strings 419 to 426; 78 is now also the text of the Hide question.
+- The mi_sys wait is skipped by MainUI too; pictures, fonts and icons load
+  while the display starts.
+- Wi-Fi names with special characters, passwords with " or \, 200 Recents
+  kept at a launch, `/tmp/stay_awake` removed when MainUI is killed.
 
 Remove this folder to build Open MainUI from source again.
