@@ -1139,7 +1139,10 @@ static bool consoleview_store_apps_view(int view)
  * written as a boolean ("true", "false"), a number, or else a string. A key
  * whose value Tweaks doesn't offer shows as the first one and is kept until
  * the option is changed; a section left empty is removed. */
-#define CONSOLEVIEW_OPTION_COUNT 19
+// The section of game menus (gamemenu_sections) kept in console-view.json.
+#define GAMEMENU_CONSOLES 5
+
+#define CONSOLEVIEW_OPTION_COUNT 18
 #define CONSOLEVIEW_COUNT 0
 #define CONSOLEVIEW_LABELS 1
 #define CONSOLEVIEW_SELECTION 2
@@ -1156,9 +1159,8 @@ static bool consoleview_store_apps_view(int view)
 #define CONSOLEVIEW_VSYNC 13
 #define CONSOLEVIEW_GRID_NAV 14
 #define CONSOLEVIEW_FOLDER_ICON 15
-#define CONSOLEVIEW_MENU 16
-#define CONSOLEVIEW_SIZE 17
-#define CONSOLEVIEW_ROW_ICON 18
+#define CONSOLEVIEW_SIZE 16
+#define CONSOLEVIEW_ROW_ICON 17
 
 typedef struct {
     const char *sections[2]; // NULL: the root
@@ -1185,7 +1187,6 @@ static const ConsoleViewOption consoleview_options[CONSOLEVIEW_OPTION_COUNT] = {
     {{"carousel"}, 1, "vsync", 2, {NULL, "false"}},
     {{"grid"}, 1, "navigation", 2, {NULL, "stock"}},
     {{"list"}, 1, "folder_icon", 2, {NULL, "false"}},
-    {{NULL}, 1, "menu", 4, {NULL, "[\"refresh_all\"]", "[\"refresh\"]", "[]"}},
     {{"carousel"}, 1, "scale", 4, {NULL, "0.85", "0.7", "0.5"}},
     {{"list"}, 1, "row_icon", 3, {"folder", "console", "none"}},
 };
@@ -1336,6 +1337,7 @@ static bool consoleview_store_option(int option, int value)
 }
 
 static void consoleview_update_enabled(void);
+static void menu_listSection(void *pt);
 
 static void consoleview_action_option(void *pt)
 {
@@ -1545,16 +1547,11 @@ void menu_consolePage(void *_)
         list_addItemWithInfoNote(
             &_menu_console_view,
             (ListItem){
-                .label = "Refresh entries",
-                .item_type = MULTIVALUE,
-                .value_max = 3,
-                .value_labels = {"Both", "Refresh all", "Refresh", "None"},
-                .value = consoleview_option(CONSOLEVIEW_MENU),
-                .action_id = CONSOLEVIEW_MENU,
-                .action = consoleview_action_option},
-            "The menu on the consoles of Games and\n"
-            "Expert: both refresh actions, only one,\n"
-            "or none.");
+                .label = "SELECT menu on consoles...",
+                .action_id = GAMEMENU_CONSOLES,
+                .action = menu_listSection},
+            "Which actions the SELECT menu on the\n"
+            "consoles of Games and Expert shows.");
         list_addItemWithInfoNote(
             &_menu_console_view,
             (ListItem){
@@ -1821,8 +1818,8 @@ void menu_carouselMovement(void *_)
  * an order set by hand is kept. A section back to the default is removed,
  * and the file with the last one. Unknown ids are kept. */
 #define GAMEMENU_CONFIG_PATH MAINMENU_CONFIG_DIR "/game-menu.json"
-#define GAMEMENU_SECTION_COUNT 5
-#define GAMEMENU_ITEM_COUNT 22
+#define GAMEMENU_SECTION_COUNT 6
+#define GAMEMENU_ITEM_COUNT 27
 #define GAMEMENU_DETAILS 4
 
 typedef struct {
@@ -1832,12 +1829,16 @@ typedef struct {
     bool fixed; // always in the menu (Game Info): kept, no toggle
 } GameMenuItem;
 
-static const char *const gamemenu_sections[GAMEMENU_SECTION_COUNT] = {"roms", "favorites", "recents", "search_results", "details"};
-static const char *const gamemenu_section_labels[GAMEMENU_SECTION_COUNT] = {"Games", "Favorites", "Recents", "Search", "Game Info"};
+static const char *const gamemenu_sections[GAMEMENU_SECTION_COUNT] = {"roms", "favorites", "recents", "search_results", "details", "menu"};
+static const char *const gamemenu_section_labels[GAMEMENU_SECTION_COUNT] = {"Games", "Favorites", "Recents", "Search", "Game Info", "Consoles"};
 
 static const GameMenuItem gamemenu_items[GAMEMENU_ITEM_COUNT] = {
     {0, "launch", "Launch", false},
     {0, "favorite", "Favorite", false},
+    // Open MainUI 1.2.2: another name in the list, or out of the list; the
+    // file stays as it is (.romoverrides.json in the ROM folder).
+    {0, "rename", "Rename", false},
+    {0, "hide", "Hide", false},
     {0, "delete", "Delete", false},
     {0, "search", "Search", false},
     {0, "refresh", "Refresh", false},
@@ -1859,7 +1860,17 @@ static const GameMenuItem gamemenu_items[GAMEMENU_ITEM_COUNT] = {
     {GAMEMENU_DETAILS, "maps", "Game Maps", false},
     {GAMEMENU_DETAILS, "walkthrough", "Walkthrough", false},
     {GAMEMENU_DETAILS, "manual", "Manual", false},
+    // The console page's menu: "menu" of console-view.json (1.2.2: Restore)
+    {GAMEMENU_CONSOLES, "refresh_all", "Refresh all roms", false},
+    {GAMEMENU_CONSOLES, "refresh", "Refresh roms", false},
+    {GAMEMENU_CONSOLES, "restore_hidden", "Restore hidden items", false},
 };
+
+// The file a section is in.
+static const char *gamemenu_path(int section)
+{
+    return section == GAMEMENU_CONSOLES ? CONSOLEVIEW_CONFIG_PATH : GAMEMENU_CONFIG_PATH;
+}
 
 // Position of an action among its section's defaults, or -1.
 static int gamemenu_default_index(int section, const char *id)
@@ -1905,7 +1916,7 @@ static bool gamemenu_shown(int item)
         return false;
     bool exists = false;
     bool valid = false;
-    cJSON *root = mainmenu_load_root_file(GAMEMENU_CONFIG_PATH, &exists, &valid);
+    cJSON *root = mainmenu_load_root_file(gamemenu_path(gamemenu_items[item].section), &exists, &valid);
     bool shown = true;
     if (valid && root != NULL) {
         const cJSON *array = cJSON_GetObjectItemCaseSensitive(root, gamemenu_sections[gamemenu_items[item].section]);
@@ -1922,7 +1933,7 @@ static bool gamemenu_store(int item, bool shown)
         return false;
     bool exists = false;
     bool valid = false;
-    cJSON *root = mainmenu_load_root_file(GAMEMENU_CONFIG_PATH, &exists, &valid);
+    cJSON *root = mainmenu_load_root_file(gamemenu_path(gamemenu_items[item].section), &exists, &valid);
     if (!valid || root == NULL) {
         cJSON_Delete(root);
         return false;
@@ -1971,8 +1982,8 @@ static bool gamemenu_store(int item, bool shown)
             cJSON_DeleteItemFromObjectCaseSensitive(root, key);
     }
     if (ok)
-        ok = root->child == NULL ? (remove(GAMEMENU_CONFIG_PATH) == 0 || errno == ENOENT)
-                                 : mainmenu_write_root_file(GAMEMENU_CONFIG_PATH, root);
+        ok = root->child == NULL ? (remove(gamemenu_path(section)) == 0 || errno == ENOENT)
+                                 : mainmenu_write_root_file(gamemenu_path(section), root);
     cJSON_Delete(root);
     return ok;
 }
@@ -2099,6 +2110,66 @@ static void gamemenu_action_layout(void *pt)
     ListItem *item = (ListItem *)pt;
     if (!gamemenu_store_layout(item->value))
         item->value = gamemenu_layout();
+}
+
+/* Game Info layout (Open MainUI 1.2.2): game-menu.json "game_info":
+ * {"layout": "info" | "info_activity" | "cover_title"}. Without the key, or
+ * with any other value, it is Cover and info: choosing that removes the key,
+ * and the object with its last one. */
+#define GAMEMENU_INFO_LAYOUT_COUNT 4
+static const char *const gamemenu_info_layouts[GAMEMENU_INFO_LAYOUT_COUNT] = {"cover_info", "info", "info_activity", "cover_title"};
+
+static int gamemenu_info_layout(void)
+{
+    bool exists = false;
+    bool valid = false;
+    cJSON *root = mainmenu_load_root_file(GAMEMENU_CONFIG_PATH, &exists, &valid);
+    int layout = 0;
+    if (valid && root != NULL) {
+        const cJSON *info = cJSON_GetObjectItemCaseSensitive(root, "game_info");
+        const cJSON *v = cJSON_IsObject(info) ? cJSON_GetObjectItemCaseSensitive(info, "layout") : NULL;
+        for (int i = 1; cJSON_IsString(v) && i < GAMEMENU_INFO_LAYOUT_COUNT; i++)
+            if (strcmp(v->valuestring, gamemenu_info_layouts[i]) == 0)
+                layout = i;
+    }
+    cJSON_Delete(root);
+    return layout;
+}
+
+static bool gamemenu_store_info_layout(int layout)
+{
+    if (layout < 0 || layout >= GAMEMENU_INFO_LAYOUT_COUNT)
+        return false;
+    bool exists = false;
+    bool valid = false;
+    cJSON *root = mainmenu_load_root_file(GAMEMENU_CONFIG_PATH, &exists, &valid);
+    if (!valid || root == NULL) {
+        cJSON_Delete(root);
+        return false;
+    }
+    cJSON *info = cJSON_GetObjectItemCaseSensitive(root, "game_info");
+    bool ok = info == NULL || cJSON_IsObject(info); // else not ours to replace
+    if (ok && info != NULL)
+        cJSON_DeleteItemFromObjectCaseSensitive(info, "layout");
+    if (ok && layout > 0) {
+        if (info == NULL)
+            info = cJSON_AddObjectToObject(root, "game_info");
+        ok = info != NULL && cJSON_AddStringToObject(info, "layout", gamemenu_info_layouts[layout]) != NULL;
+    }
+    else if (ok && info != NULL && info->child == NULL)
+        cJSON_DeleteItemFromObjectCaseSensitive(root, "game_info");
+    if (ok)
+        ok = root->child == NULL ? (remove(GAMEMENU_CONFIG_PATH) == 0 || errno == ENOENT)
+                                 : mainmenu_write_root_file(GAMEMENU_CONFIG_PATH, root);
+    cJSON_Delete(root);
+    return ok;
+}
+
+static void gamemenu_action_info_layout(void *pt)
+{
+    ListItem *item = (ListItem *)pt;
+    if (!gamemenu_store_info_layout(item->value))
+        item->value = gamemenu_info_layout();
 }
 
 /* Viewer switches (rc14): booleans in game-menu.json sections "saved_games"
@@ -2452,13 +2523,15 @@ static void glo_action_entry(void *pt)
 }
 
 // Menus > Games, Favorites, Recents, Search: one toggle per action of
-// that list's SELECT menu. The four share one list, rebuilt for the one
+// that list's SELECT menu, and the same for the consoles (Home > Console
+// view). They share one list, rebuilt for the one
 // opened (action_id: its section), so menu_resetAll() can open it again.
 static void menu_listSection(void *pt)
 {
     int section = ((ListItem *)pt)->action_id;
-    if (section < 0 || section >= GAMEMENU_DETAILS)
+    if (section < 0 || section >= GAMEMENU_SECTION_COUNT || section == GAMEMENU_DETAILS)
         return;
+    bool consoles = section == GAMEMENU_CONSOLES;
     char title[STR_MAX];
     snprintf(title, sizeof(title), "%s menu", gamemenu_section_labels[section]);
     list_free(&_menu_list_section);
@@ -2472,9 +2545,12 @@ static void menu_listSection(void *pt)
                          .action = gamemenu_action_item};
         snprintf(item.label, sizeof(item.label), "%s", gamemenu_items[i].label);
         list_addItemWithInfoNote(&_menu_list_section, item,
-                                 "Show this action in the SELECT menu.\n"
-                                 "Actions that don't apply to a game stay\n"
-                                 "hidden anyway.");
+                                 consoles ? "Show this action in the SELECT menu on\n"
+                                            "a console. Restore hidden items is\n"
+                                            "there only when it has hidden games."
+                                          : "Show this action in the SELECT menu.\n"
+                                            "Actions that don't apply to a game stay\n"
+                                            "hidden anyway.");
     }
     menu_stack[++menu_level] = &_menu_list_section;
     header_changed = true;
@@ -2579,7 +2655,7 @@ void menu_gameInfoMenu(void *_)
 {
     (void)_;
     if (!_menu_game_info_menu._created) {
-        _menu_game_info_menu = list_createWithTitle(GAMEMENU_ITEM_COUNT + 2, LIST_SMALL, "Game Info menu");
+        _menu_game_info_menu = list_createWithTitle(GAMEMENU_ITEM_COUNT + 3, LIST_SMALL, "Game Info menu");
         for (int i = 0; i < GAMEMENU_ITEM_COUNT; i++) {
             if (gamemenu_items[i].fixed || gamemenu_items[i].section != GAMEMENU_DETAILS)
                 continue;
@@ -2593,6 +2669,16 @@ void menu_gameInfoMenu(void *_)
                                      "in Game Info). With Saved Games off,\n"
                                      "LEFT no longer opens it either.");
         }
+        list_addItemWithInfoNote(&_menu_game_info_menu,
+                                 (ListItem){.label = "Game Info layout",
+                                            .item_type = MULTIVALUE,
+                                            .value_max = GAMEMENU_INFO_LAYOUT_COUNT - 1,
+                                            .value_labels = {"Cover and info", "Info only", "Info and activity", "Cover and title"},
+                                            .value = gamemenu_info_layout(),
+                                            .action = gamemenu_action_info_layout},
+                                 "What Game Info shows. Info only: text on\n"
+                                 "the whole screen. Activity: also time\n"
+                                 "played, sessions, first and last day.");
         for (int i = 0; i < GAMEMENU_SWITCH_COUNT; i++) {
             if (strcmp(gamemenu_switches[i].section, "gallery") == 0)
                 gamemenu_add_switch(&_menu_game_info_menu, i);

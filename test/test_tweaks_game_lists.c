@@ -1026,7 +1026,7 @@ TEST(console_view_motion_and_slide_time)
 }
 
 /* The rest of the rc8-rc10 keys: sizes, spacing, offset (negative too),
- * padding, VSync, grid navigation, list folder icons, console menu. */
+ * padding, VSync, grid navigation, list folder icons. */
 TEST(console_view_layout_keys)
 {
     reset_dir();
@@ -1037,7 +1037,6 @@ TEST(console_view_layout_keys)
     ASSERT_TRUE(consoleview_store_option(CONSOLEVIEW_VSYNC, 1));
     ASSERT_TRUE(consoleview_store_option(CONSOLEVIEW_GRID_NAV, 1));
     ASSERT_TRUE(consoleview_store_option(CONSOLEVIEW_FOLDER_ICON, 1));
-    ASSERT_TRUE(consoleview_store_option(CONSOLEVIEW_MENU, 1));
     ASSERT_TRUE(consoleview_store_option(CONSOLEVIEW_OPACITY, 2));
     char text[1024];
     read_file(CONSOLEVIEW_CONFIG_PATH, text, sizeof(text));
@@ -1048,7 +1047,6 @@ TEST(console_view_layout_keys)
     ASSERT_TRUE(strstr(text, "\"vsync\":\tfalse") != NULL);
     ASSERT_TRUE(strstr(text, "\"navigation\":\t\"stock\"") != NULL);
     ASSERT_TRUE(strstr(text, "\"folder_icon\":\tfalse") != NULL);
-    ASSERT_TRUE(strstr(text, "\"menu\":\t[\"refresh_all\"]") != NULL);
     ASSERT_TRUE(strstr(text, "\"opacity_unselected\":\t0.3") != NULL);
     ASSERT_EQ(consoleview_option(CONSOLEVIEW_SCALE), 3);
     ASSERT_EQ(consoleview_option(CONSOLEVIEW_GAP), 2);
@@ -1057,20 +1055,7 @@ TEST(console_view_layout_keys)
     ASSERT_EQ(consoleview_option(CONSOLEVIEW_VSYNC), 1);
     ASSERT_EQ(consoleview_option(CONSOLEVIEW_GRID_NAV), 1);
     ASSERT_EQ(consoleview_option(CONSOLEVIEW_FOLDER_ICON), 1);
-    ASSERT_EQ(consoleview_option(CONSOLEVIEW_MENU), 1);
     ASSERT_EQ(consoleview_option(CONSOLEVIEW_OPACITY), 2);
-    ASSERT_TRUE(consoleview_store_option(CONSOLEVIEW_MENU, 3));
-    ASSERT_EQ(consoleview_option(CONSOLEVIEW_MENU), 3);
-    read_file(CONSOLEVIEW_CONFIG_PATH, text, sizeof(text));
-    ASSERT_TRUE(strstr(text, "\"menu\":\t[]") != NULL);
-    /* Another list reads as Both (Open MainUI's own) and is kept until
-     * changed. */
-    gamelists_write_text(CONSOLEVIEW_CONFIG_PATH, "{\"menu\": [\"refresh\", \"refresh_all\"]}");
-    ASSERT_EQ(consoleview_option(CONSOLEVIEW_MENU), 0);
-    gamelists_write_text(CONSOLEVIEW_CONFIG_PATH, "{\"menu\": [\"refresh\"]}");
-    ASSERT_EQ(consoleview_option(CONSOLEVIEW_MENU), 2);
-    ASSERT_TRUE(consoleview_store_option(CONSOLEVIEW_MENU, 0));
-    ASSERT_TRUE(access(CONSOLEVIEW_CONFIG_PATH, F_OK) != 0);
 }
 
 static ListItem *menu_item(List *list, const char *label)
@@ -1101,7 +1086,7 @@ static bool home_screen_greyed(const char *label)
 
 static const char *const console_view_checked_labels[] = {
     "Expert tab view", "Remember last console", "Game count",
-    "Refresh entries", "Wrap around", "Grid navigation", "Console pictures",
+    "SELECT menu on consoles...", "Wrap around", "Grid navigation", "Console pictures",
     "List: row icons", "Vertical position", "Carousel look...", "Carousel movement..."};
 static const char *const home_screen_checked_labels[] = {
     "Games tab view", "Console view...", "Manage consoles...", "Manage apps...",
@@ -1139,7 +1124,6 @@ TEST(console_view_option_views)
         int expected;
         switch (option) {
         case CONSOLEVIEW_COUNT:
-        case CONSOLEVIEW_MENU:
             expected = CONSOLEVIEW_FOR_ALL;
             break;
         case CONSOLEVIEW_WRAP:
@@ -1249,7 +1233,7 @@ TEST(console_view_greys_out_unused_options)
     ASSERT_FALSE(console_view_greyed("Wrap around"));
     ASSERT_FALSE(console_view_greyed("Grid navigation"));
     ASSERT_FALSE(console_view_greyed("Game count"));
-    ASSERT_FALSE(console_view_greyed("Refresh entries"));
+    ASSERT_FALSE(console_view_greyed("SELECT menu on consoles..."));
     ASSERT_FALSE(console_view_greyed("Remember last console"));
     ASSERT_FALSE(console_view_greyed("Expert tab view"));
 
@@ -1687,7 +1671,7 @@ TEST(game_info_and_saved_games_menus)
 
     /* Each list's submenu has its own actions, short labels. */
     const char *titles[] = {"Games menu", "Favorites menu", "Recents menu", "Search menu"};
-    const int counts[] = {5, 6, 3, 2};
+    const int counts[] = {7, 6, 3, 2};
     for (int i = 0; i < 4; i++) {
         menu_level = 0;
         _menu_game_menus.items[i].action(&_menu_game_menus.items[i]);
@@ -1711,14 +1695,21 @@ TEST(game_info_and_saved_games_menus)
     _menu_game_menus.items[3].action(&_menu_game_menus.items[3]);
     ASSERT_TRUE(menu_item(&_menu_list_section, "Favorite") != NULL);
     ASSERT_TRUE(menu_item(&_menu_list_section, "Gallery") == NULL);
+    /* The same page for the consoles, opened from Home > Console view. */
+    menu_level = 0;
+    ListItem consoles = {.action_id = GAMEMENU_CONSOLES};
+    menu_listSection(&consoles);
+    ASSERT_STREQ(_menu_list_section.title, "Consoles menu");
+    ASSERT_EQ(_menu_list_section.item_count, 3);
+    ASSERT_TRUE(menu_item(&_menu_list_section, "Restore hidden items") != NULL);
     menu_level = 0;
     list_free(&_menu_list_section);
 
     const char *info[] = {"Gallery", "Saved Games", "Game Maps", "Walkthrough",
-                          "Manual", "RIGHT opens the gallery", "RIGHT in a list: gallery",
+                          "Manual", "Game Info layout", "RIGHT opens the gallery", "RIGHT in a list: gallery",
                           "Enlarge small images", "Lighter manuals (PDF)"};
-    ASSERT_EQ(_menu_game_info_menu.item_count, 9);
-    for (int i = 0; i < 9; i++)
+    ASSERT_EQ(_menu_game_info_menu.item_count, 10);
+    for (int i = 0; i < 10; i++)
         ASSERT_STREQ(_menu_game_info_menu.items[i].label, info[i]);
 
     const char *saved[] = {"LEFT opens Saved Games", "Show the Auto Save", "Enlarge small pictures",
@@ -1863,41 +1854,134 @@ TEST(game_menus_default_without_file)
         ASSERT_TRUE(gamemenu_shown(i));
 }
 
+// An action by its section and id: its index moves when one is added.
+static int gm_item(int section, const char *id)
+{
+    for (int i = 0; i < GAMEMENU_ITEM_COUNT; i++)
+        if (gamemenu_items[i].section == section && strcmp(gamemenu_items[i].id, id) == 0)
+            return i;
+    return -1;
+}
+
 TEST(game_menus_hide_and_show_again)
 {
     reset_dir();
-    /* Games: Delete (2) off. */
-    ASSERT_TRUE(gamemenu_store(2, false));
+    int del = gm_item(0, "delete");
+    ASSERT_TRUE(gamemenu_store(del, false));
     char text[1024];
     read_file(GM_PATH, text, sizeof(text));
-    ASSERT_TRUE(strstr(text, "\"roms\":\t[\"launch\", \"favorite\", \"search\", \"refresh\"]") != NULL);
+    ASSERT_TRUE(strstr(text, "\"roms\":\t[\"launch\", \"favorite\", \"rename\", \"hide\", \"search\", \"refresh\"]") != NULL);
     ASSERT_TRUE(strstr(text, "favorites") == NULL);
-    ASSERT_FALSE(gamemenu_shown(2));
-    ASSERT_TRUE(gamemenu_shown(3));
+    ASSERT_FALSE(gamemenu_shown(del));
+    ASSERT_TRUE(gamemenu_shown(gm_item(0, "search")));
     /* Back on: in its place, the section is default again, file gone. */
-    ASSERT_TRUE(gamemenu_store(2, true));
+    ASSERT_TRUE(gamemenu_store(del, true));
     ASSERT_TRUE(access(GM_PATH, F_OK) != 0);
     /* Search: both off makes an empty menu (hidden), not a missing one. */
-    ASSERT_TRUE(gamemenu_store(14, false));
-    ASSERT_TRUE(gamemenu_store(15, false));
+    ASSERT_TRUE(gamemenu_store(gm_item(3, "launch"), false));
+    ASSERT_TRUE(gamemenu_store(gm_item(3, "favorite"), false));
     read_file(GM_PATH, text, sizeof(text));
     ASSERT_TRUE(strstr(text, "\"search_results\":\t[]") != NULL);
-    ASSERT_FALSE(gamemenu_shown(14));
-    ASSERT_FALSE(gamemenu_shown(15));
+    ASSERT_FALSE(gamemenu_shown(gm_item(3, "launch")));
+    ASSERT_FALSE(gamemenu_shown(gm_item(3, "favorite")));
     ASSERT_TRUE(gamemenu_shown(0));
+}
+
+/* Open MainUI 1.2.2: a list written before Rename and Hide is kept as it is,
+ * the two rows show as off and go to their place when turned on. */
+TEST(game_menus_rename_and_hide_in_an_older_list)
+{
+    reset_dir();
+    gamelists_write_text(GM_PATH, "{\"roms\": [\"launch\", \"favorite\", \"search\", \"refresh\"]}");
+    ASSERT_FALSE(gamemenu_shown(gm_item(0, "rename")));
+    ASSERT_FALSE(gamemenu_shown(gm_item(0, "hide")));
+    ASSERT_TRUE(gamemenu_store(gm_item(0, "hide"), true));
+    ASSERT_TRUE(gamemenu_store(gm_item(0, "rename"), true));
+    char text[512];
+    read_file(GM_PATH, text, sizeof(text));
+    ASSERT_TRUE(strstr(text, "[\"launch\", \"favorite\", \"rename\", \"hide\", \"search\", \"refresh\"]") != NULL);
+}
+
+/* The consoles' menu is "menu" in console-view.json, beside its other keys. */
+TEST(game_menus_console_menu)
+{
+    reset_dir();
+    int all = gm_item(GAMEMENU_CONSOLES, "refresh_all");
+    int one = gm_item(GAMEMENU_CONSOLES, "refresh");
+    int restore = gm_item(GAMEMENU_CONSOLES, "restore_hidden");
+    ASSERT_TRUE(gamemenu_shown(all) && gamemenu_shown(one) && gamemenu_shown(restore));
+    ASSERT_TRUE(consoleview_store_option(CONSOLEVIEW_VSYNC, 1));
+    ASSERT_TRUE(gamemenu_store(one, false));
+    char text[512];
+    read_file(CONSOLEVIEW_CONFIG_PATH, text, sizeof(text));
+    ASSERT_TRUE(strstr(text, "\"menu\":\t[\"refresh_all\", \"restore_hidden\"]") != NULL);
+    ASSERT_TRUE(strstr(text, "\"vsync\":\tfalse") != NULL);
+    ASSERT_TRUE(access(GM_PATH, F_OK) != 0);
+    /* Back to the default: only its key goes. */
+    ASSERT_TRUE(gamemenu_store(one, true));
+    read_file(CONSOLEVIEW_CONFIG_PATH, text, sizeof(text));
+    ASSERT_TRUE(strstr(text, "\"menu\"") == NULL);
+    ASSERT_TRUE(strstr(text, "\"vsync\":\tfalse") != NULL);
+    /* All off is an empty menu. A list from an older Tweaks is kept. */
+    ASSERT_TRUE(gamemenu_store(all, false) && gamemenu_store(one, false) && gamemenu_store(restore, false));
+    read_file(CONSOLEVIEW_CONFIG_PATH, text, sizeof(text));
+    ASSERT_TRUE(strstr(text, "\"menu\":\t[]") != NULL);
+    gamelists_write_text(CONSOLEVIEW_CONFIG_PATH, "{\"menu\": [\"refresh\"]}");
+    ASSERT_FALSE(gamemenu_shown(all));
+    ASSERT_TRUE(gamemenu_shown(one));
+    ASSERT_FALSE(gamemenu_shown(restore));
+    ASSERT_TRUE(gamemenu_store(restore, true));
+    read_file(CONSOLEVIEW_CONFIG_PATH, text, sizeof(text));
+    ASSERT_TRUE(strstr(text, "[\"refresh\", \"restore_hidden\"]") != NULL);
+}
+
+/* Open MainUI 1.2.2: "game_info": {"layout"}. */
+TEST(game_info_layout)
+{
+    reset_dir();
+    ASSERT_EQ(gamemenu_info_layout(), 0);
+    ASSERT_TRUE(gamemenu_store_info_layout(2));
+    char text[512];
+    read_file(GM_PATH, text, sizeof(text));
+    ASSERT_TRUE(strstr(text, "\"layout\":\t\"info_activity\"") != NULL);
+    ASSERT_EQ(gamemenu_info_layout(), 2);
+    ASSERT_TRUE(gamemenu_store_info_layout(0));
+    ASSERT_TRUE(access(GM_PATH, F_OK) != 0);
+    /* The other keys stay, in the object and beside it. */
+    gamelists_write_text(GM_PATH, "{\"saved_games\": {\"layout\": \"overlay\"}, \"game_info\": {\"layout\": \"info\", \"other\": 1}}");
+    ASSERT_EQ(gamemenu_info_layout(), 1);
+    ASSERT_TRUE(gamemenu_store_info_layout(3));
+    ASSERT_EQ(gamemenu_info_layout(), 3);
+    ASSERT_TRUE(gamemenu_store_info_layout(0));
+    read_file(GM_PATH, text, sizeof(text));
+    ASSERT_TRUE(strstr(text, "\"other\":\t1") != NULL);
+    ASSERT_TRUE(strstr(text, "cover_title") == NULL);
+    ASSERT_TRUE(strstr(text, "\"layout\":\t\"overlay\"") != NULL);
+    ASSERT_EQ(gamemenu_layout(), 1);
+    /* Case-sensitive, and an unknown value is the default. */
+    gamelists_write_text(GM_PATH, "{\"game_info\": {\"layout\": \"Info\"}}");
+    ASSERT_EQ(gamemenu_info_layout(), 0);
+    /* Not ours to replace, and a broken file is left alone. */
+    gamelists_write_text(GM_PATH, "{\"game_info\": 5}");
+    ASSERT_FALSE(gamemenu_store_info_layout(1));
+    gamelists_write_text(GM_PATH, "{\"game_info\": ");
+    ASSERT_FALSE(gamemenu_store_info_layout(1));
+    read_file(GM_PATH, text, sizeof(text));
+    ASSERT_STREQ(text, "{\"game_info\": ");
 }
 
 TEST(game_menus_keep_a_hand_made_order)
 {
     reset_dir();
+    int removed = gm_item(2, "remove_recent");
     gamelists_write_text(GM_PATH, "{\"recents\": [\"clear_recents\", \"launch\", \"other\"]}");
-    ASSERT_FALSE(gamemenu_shown(12)); /* remove_recent */
-    ASSERT_TRUE(gamemenu_store(12, true));
+    ASSERT_FALSE(gamemenu_shown(removed));
+    ASSERT_TRUE(gamemenu_store(removed, true));
     char text[512];
     read_file(GM_PATH, text, sizeof(text));
     /* After launch (before it by default), the unknown id kept. */
     ASSERT_TRUE(strstr(text, "[\"clear_recents\", \"launch\", \"remove_recent\", \"other\"]") != NULL);
-    ASSERT_TRUE(gamemenu_store(13, false));
+    ASSERT_TRUE(gamemenu_store(gm_item(2, "clear_recents"), false));
     read_file(GM_PATH, text, sizeof(text));
     ASSERT_TRUE(strstr(text, "[\"launch\", \"remove_recent\", \"other\"]") != NULL);
 }
@@ -1906,17 +1990,19 @@ TEST(game_menus_keep_a_hand_made_order)
 TEST(game_menus_game_info_menu)
 {
     reset_dir();
-    ASSERT_TRUE(gamemenu_items[16].fixed);
-    ASSERT_TRUE(gamemenu_store(18, false)); /* Saved Games off */
+    int first = gm_item(GAMEMENU_DETAILS, "gallery"), last = gm_item(GAMEMENU_DETAILS, "manual");
+    int saves = gm_item(GAMEMENU_DETAILS, "saved_games");
+    ASSERT_TRUE(gamemenu_items[gm_item(GAMEMENU_DETAILS, "game_info")].fixed);
+    ASSERT_TRUE(gamemenu_store(saves, false));
     char text[1024];
     read_file(GM_PATH, text, sizeof(text));
     ASSERT_TRUE(strstr(text, "\"details\":\t[\"game_info\", \"gallery\", \"maps\", \"walkthrough\", \"manual\"]") != NULL);
-    ASSERT_FALSE(gamemenu_shown(18));
-    for (int i = 17; i < GAMEMENU_ITEM_COUNT; i++)
+    ASSERT_FALSE(gamemenu_shown(saves));
+    for (int i = first; i <= last; i++)
         ASSERT_TRUE(gamemenu_store(i, false));
     read_file(GM_PATH, text, sizeof(text));
     ASSERT_TRUE(strstr(text, "\"details\":\t[\"game_info\"]") != NULL);
-    for (int i = 17; i < GAMEMENU_ITEM_COUNT; i++)
+    for (int i = first; i <= last; i++)
         ASSERT_TRUE(gamemenu_store(i, true));
     ASSERT_TRUE(access(GM_PATH, F_OK) != 0);
 }
@@ -1934,7 +2020,7 @@ TEST(game_menus_resume_mode)
     ASSERT_EQ(gamemenu_resume_mode(), 1);
     /* Kept beside a menu section; Backup is written too, since RedOnion's
      * default (migration 00028) is Overwrite. */
-    ASSERT_TRUE(gamemenu_store(2, false));
+    ASSERT_TRUE(gamemenu_store(gm_item(0, "delete"), false));
     ASSERT_TRUE(gamemenu_store_resume_mode(0));
     read_file(GM_PATH, text, sizeof(text));
     ASSERT_TRUE(strstr(text, "\"resume_mode\":\t\"backup\"") != NULL);
@@ -2575,6 +2661,9 @@ int main(void)
     RUN_TEST(console_view_selection_colours);
     RUN_TEST(game_menus_default_without_file);
     RUN_TEST(game_menus_hide_and_show_again);
+    RUN_TEST(game_menus_rename_and_hide_in_an_older_list);
+    RUN_TEST(game_menus_console_menu);
+    RUN_TEST(game_info_layout);
     RUN_TEST(game_menus_keep_a_hand_made_order);
     RUN_TEST(game_menus_game_info_menu);
     RUN_TEST(game_menus_resume_mode);
