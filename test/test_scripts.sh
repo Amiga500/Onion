@@ -14211,6 +14211,38 @@ check "no package on the card: nothing done, no error" sh -c "test ! -e '$SD48/E
 unset -f m48
 end
 
+# Migration 00049: the fixed picture in a PAC-MIYOO already installed. The
+# old one is known by its md5: md5sum is a stand-in that gives it for "old".
+begin migration_00049_pac_miyoo_tile
+MIGDIR="$ROOT/static/build/.tmp_update/script/migration"
+MIG="$MIGDIR/00049_pac_miyoo_tile.sh"
+NEW49="$MIGDIR/data/00049_pac_miyoo_tile.png"
+FIX49="$ROOT/.github/theme-fixes/PAC-MIYOO"
+T49="$TMP/sd49/Themes/PAC-MIYOO by A/skin"
+mkdir -p "$TMP/stub49" "$T49" "$TMP/sd49/Themes/Other by B/skin"
+printf '#!/bin/sh\nread -r line\n[ "$line" = old ] && echo "%s  -" || echo "0123  -"\n' "$(cut -d' ' -f1 "$FIX49/replaces.md5")" > "$TMP/stub49/md5sum"
+chmod +x "$TMP/stub49/md5sum"
+m49() { PATH="$TMP/stub49:$PATH" SDCARD_ROOT="$TMP/sd49" sh "$MIG"; }
+check "the migration exists, executable" test -x "$MIG"
+check "only one migration 00049" test "$(ls "$MIGDIR/" | grep -c '^00049_')" -eq 1
+check "the same picture as in the theme's zip" cmp -s "$NEW49" "$FIX49/skin/bg-game-item-f.png"
+echo old > "$T49/bg-game-item-f.png"; echo old > "$T49/bg-game-item-n.png"
+echo old > "$TMP/sd49/Themes/Other by B/skin/bg-game-item-f.png"
+m49; rc=$?
+check "exits 0" test "$rc" -eq 0
+check "the installed theme gets the fixed picture" cmp -s "$T49/bg-game-item-f.png" "$NEW49"
+check "no temporary file left" test ! -e "$T49/bg-game-item-f.png.tmp"
+check "its other pictures as they were" test "$(cat "$T49/bg-game-item-n.png")" = old
+check "another theme is not touched" test "$(cat "$TMP/sd49/Themes/Other by B/skin/bg-game-item-f.png")" = old
+echo mine > "$T49/bg-game-item-f.png"
+m49
+check "a picture changed by hand is left alone" test "$(cat "$T49/bg-game-item-f.png")" = mine
+rm -rf "$TMP/sd49/Themes"
+check "no such theme on the card: nothing done, no error" sh -c "SDCARD_ROOT='$TMP/sd49' sh '$MIG' && test ! -e '$TMP/sd49/Themes'"
+unset -f m49
+unset NEW49 FIX49 T49 MIGDIR
+end
+
 # Silky RedOnion's copies made before the resize kept a record
 # (robcodedev, 4.6.0 beta 5): the old folder icon came back from its .bak
 # at every update, and the old bg-list-s_10.png stayed.
