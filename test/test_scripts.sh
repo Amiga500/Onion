@@ -12501,7 +12501,20 @@ check "142: Bluetooth not ready" grep -q '^	"142": "Bluetooth not ready",$' "$EN
 check "154: no capital in the middle of the sentence" grep -q '^	"154": "Could not connect.\\nCheck the password\\nor restart the router.",$' "$EN"
 # Open MainUI 1.2.0 spells them so in its built-in English (robcodedev)
 check "417: Previous session" grep -q '^	"417": "Previous session",$' "$EN"
-check "418: Auto save" grep -q '^	"418": "Auto save"$' "$EN"
+check "418: Auto save" grep -q '^	"418": "Auto save",$' "$EN"
+end
+
+# Open MainUI 1.2.2: its new texts in every language, and 78 a plain note,
+# since it is also under the question of Hide.
+begin lang_open_mainui_122_texts
+for LANG_FILE in "$ROOT"/static/build/miyoo/app/lang/*.lang; do
+    LANG_NAME=${LANG_FILE##*/}
+    for TEXT_ID in 419 420 421 422 424 425 426; do
+        check "$LANG_NAME: $TEXT_ID" grep -q "^[[:space:]]*\"$TEXT_ID\": \"[^\"\\\\]*[^ \"\\\\]\",*\$" "$LANG_FILE"
+    done
+    check "$LANG_NAME: 423 on two lines" grep -q '^[[:space:]]*"423": "[^"\\]*[^"\\]\\n[^"\\]*[^"\\]",$' "$LANG_FILE"
+    check "$LANG_NAME: 78 does not speak of clearing a list" sh -c '[ "$(grep -c "^[[:space:]]*\"78\": .*\(aus dieser\|Limpiar rec\|Limpar rec\|Effacer la liste\|da questa lista\|清除最近\|Ачысціць\)" "$1")" -eq 0 ]' _ "$LANG_FILE"
+done
 end
 
 # Settings icons a theme lacks: made by themeSettingsIcons when a theme is
