@@ -162,4 +162,23 @@ static inline void lookscene_turn(uint8_t *rgba)
         }
 }
 
+// The first row of the screen behind a cover in a list (Open MainUI draws
+// preview-bg.png there, against the right edge)
+#define LOOKSCENE_PANE_Y 60
+
+// The pane behind a list's cover (px, w x h, RGBA) in the colors of the
+// background it stands on (RGB, as stored: upside down); how see-through it
+// is stays the theme's, so it still covers the selected row's end.
+static inline void lookscene_pane(uint8_t *px, int w, int h, const uint8_t *background)
+{
+    for (int y = 0; y < h; y++) {
+        const int row = y + LOOKSCENE_PANE_Y < LOOKSCENE_H ? y + LOOKSCENE_PANE_Y : LOOKSCENE_H - 1;
+        for (int x = 0; x < w; x++, px += 4) {
+            const size_t at = (size_t)row * LOOKSCENE_W + LOOKSCENE_W - w + x;
+            const uint8_t *from = background + ((size_t)LOOKSCENE_W * LOOKSCENE_H - 1 - at) * 3;
+            px[0] = from[0], px[1] = from[1], px[2] = from[2];
+        }
+    }
+}
+
 #endif // THEME_LOOK_SCENE_H__

@@ -8,6 +8,7 @@
 //   accentgen --cards KIND DIGITS SHEET RRGGBB OUT_DIR
 //   accentgen --scene N RRGGBB DST
 //   accentgen --picture DARK SRC DST
+//   accentgen --pane BACKGROUND SRC DST
 //
 // --look makes a bar or a selected row of the Look editor (theme/
 // look_gen.h: PLACE top, bottom or row, SPEC its four digits, EXTRA the
@@ -24,6 +25,10 @@
 // --scene makes a background (theme/look_scene.h), --picture one from the
 // user's PNG or JPG, both 640x480 and upside down as a theme's is stored.
 // DST ending in .raw: as it is seen, its RGBA bytes alone, for Tweaks.
+//
+// --pane makes the picture behind a list's cover (preview-bg.png): as large
+// and as see-through as the theme's SRC, with BACKGROUND's colors, the part
+// of it that the cover's pane stands on.
 //
 // --palette prints the colour's three shades, "accent light dark" as in
 // res/accent/palette.txt (theme/accent_gen.h), for accent_color.sh.
@@ -261,6 +266,24 @@ static int make_picture(char **arg)
     return ok ? 0 : 1;
 }
 
+static int make_pane(char **arg)
+{
+    int w = 0, h = 0, n = 0, bw = 0, bh = 0;
+    uint8_t *px = stbi_load(arg[1], &w, &h, &n, 4);
+    uint8_t *bg = px ? stbi_load(arg[0], &bw, &bh, &n, 3) : NULL;
+    int ok = 0;
+    if (bg != NULL && bw == LOOKSCENE_W && bh == LOOKSCENE_H && w <= LOOKSCENE_W) {
+        lookscene_pane(px, w, h, bg);
+        png_zlib_setup();
+        ok = write_png(arg[2], px, w, h);
+    }
+    else
+        fprintf(stderr, "accentgen: %s or %s not usable\n", arg[0], arg[1]);
+    stbi_image_free(bg);
+    stbi_image_free(px);
+    return ok ? 0 : 1;
+}
+
 static int make_icons(char **arg)
 {
     const char *digits = arg[0];
@@ -324,6 +347,8 @@ int main(int argc, char **argv)
         return make_scene(argv + 2);
     if (argc == 5 && strcmp(argv[1], "--picture") == 0)
         return make_picture(argv + 2);
+    if (argc == 5 && strcmp(argv[1], "--pane") == 0)
+        return make_pane(argv + 2);
     if (argc == 7 && strcmp(argv[1], "--icons") == 0)
         return make_icons(argv + 2);
     if (argc != 7 || strlen(argv[1]) != 6 || sscanf(argv[1], "%6x%c", &accent, &extra) != 1) {
@@ -333,7 +358,8 @@ int main(int argc, char **argv)
                         "       accentgen --icons DIGITS SHEET GAMES_N GAMES_F OUT_DIR\n"
                         "       accentgen --cards KIND DIGITS SHEET RRGGBB OUT_DIR\n"
                         "       accentgen --scene N RRGGBB DST\n"
-                        "       accentgen --picture DARK SRC DST\n");
+                        "       accentgen --picture DARK SRC DST\n"
+                        "       accentgen --pane BACKGROUND SRC DST\n");
         return 2;
     }
     dirs[0] = argv[3], dirs[1] = argv[4], dirs[2] = argv[5];

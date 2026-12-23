@@ -3338,10 +3338,10 @@ RES="$ROOT/static/build/.tmp_update/res/accent"
 SK="$ROOT/static/build/Themes/Silky RedOnion/skin"
 rm -rf "$TMP/lk"
 mkdir -p "$TMP/lk/sd/Themes/Silky RedOnion/skin" "$TMP/lk/sys/config/display" "$TMP/lk/ov"
-cp "$SK/bg-list-s.png" "$SK/bg-list-l.png" "$SK/tips-bar-bg.png" "$SK/bg-title.png" "$TMP/lk/sd/Themes/Silky RedOnion/skin/"
+cp "$SK/bg-list-s.png" "$SK/bg-list-l.png" "$SK/tips-bar-bg.png" "$SK/bg-title.png" "$SK/preview-bg.png" "$TMP/lk/sd/Themes/Silky RedOnion/skin/"
 printf '{\n\t"theme":\t"%s/lk/sd/Themes/Silky RedOnion/"\n}\n' "$TMP" > "$TMP/lk/system.json"
 # a stand-in accentgen: writes what it was asked for
-printf '#!/bin/sh\n[ "$1" = --look ] || exit 1\necho "$2 $3 $4 $5 ${6##*/lk/}" > "$7.tmp" && mv "$7.tmp" "$7"\n' > "$TMP/lk/gen"
+printf '#!/bin/sh\n[ "$1" = --pane ] && { echo "pane ${2##*/lk/} ${3##*/lk/}" > "$4"; exit; }\n[ "$1" = --look ] || exit 1\necho "$2 $3 $4 $5 ${6##*/lk/}" > "$7.tmp" && mv "$7.tmp" "$7"\n' > "$TMP/lk/gen"
 chmod +x "$TMP/lk/gen"
 OV="$TMP/lk/ov"
 lk() { SDROOT="$TMP/lk/sd" SYSDIR="$TMP/lk/sys" ACCENT_RES="$RES" OVERRIDES="$OV" SYSTEM_JSON="$TMP/lk/system.json" ACCENTGEN="$TMP/lk/gen" PNGRESIZE=/none PNGSCALE=/none sh "$AC"; }
@@ -3350,12 +3350,15 @@ echo 1 > "$D/accentColor"
 echo 3 > "$D/themeStyle"
 echo "0 0 0000 0000 0000 000000 0" > "$D/lookParts"
 lk
+check "the pane behind the covers, over the style's background" test "$(cat "$OV/skin/preview-bg.png")" = "pane ov/skin/background.png sd/Themes/Silky RedOnion/skin/preview-bg.png"
+check "listed, to be removed" grep -q '^skin/preview-bg.png$' "$OV/.accent_files"
 check "no part changed: the style as before" cmp -s "$OV/skin/ic-game-f.png" "$RES/blue/minimal/skin/ic-game-f.png"
-check "and its state as before" sh -c "head -n 1 '$OV/.accent_files' | grep -q '|minimal||[0-9a-f]*$'"
+check "and its state as before" sh -c "head -n 1 '$OV/.accent_files' | grep -q '|minimal||[0-9a-f]*|pane$'"
 # background of Gradient, cards of Dark, a line, a dark pill, a rounded row
 # shaded in another accent (teal, the palette's fourth)
 echo "6 5 2100 5100 2b10 000000 0" > "$D/lookParts"
 lk
+check "a part changed: the pane too" grep -q '^pane ov/skin/background.png ' "$OV/skin/preview-bg.png"
 check "the background of one style" cmp -s "$OV/skin/background.png" "$RES/blue/gradient/skin/background.png"
 check "its popups" cmp -s "$OV/skin/bg-pop-menu-3.png" "$RES/blue/gradient/skin/bg-pop-menu-3.png"
 check "the cards of another" cmp -s "$OV/skin/ic-game-f.png" "$RES/blue/dark/skin/ic-game-f.png"
@@ -3372,6 +3375,7 @@ echo 0 > "$D/accentColor"
 echo 0 > "$D/themeStyle"
 echo "0 0 3000 4000 2000 000000 0" > "$D/lookParts"
 lk
+check "red and Classic: the theme's own pane" test ! -e "$OV/skin/preview-bg.png"
 check "red and Classic: only what is made is there" test ! -e "$OV/skin/background.png" -a ! -e "$OV/skin/ic-game-f.png"
 check "made from the theme's" test "$(cat "$OV/skin/bg-list-s.png")" = "row 1000 9E2C45 - sd/Themes/Silky RedOnion/skin/bg-list-s.png"
 check "the bars too" test "$(cat "$OV/skin/tips-bar-bg.png")" = "bottom 3000 9E2C45 - sd/Themes/Silky RedOnion/skin/tips-bar-bg.png"
@@ -3431,8 +3435,9 @@ for bad in "0 0 0000 0000 0000 01200 0" "0 0 0000 0000 0000 0120039 0" "0 0 0000
     check "\"$bad\": the theme's icons, the state as before" sh -c "test ! -e '$OV/skin/icons.txt' && head -n 1 '$OV/.accent_files' | grep -q '|classic||[0-9a-f]*$'"
 done
 # what is made here: the backgrounds and the cards from style 7 on, the
-# user's picture; the stand-in notes each call and fails when told to
-printf '#!/bin/sh\necho "$*" >> "%s/lk/calls"\n[ ! -e "%s/lk/fail" ] || exit 1\nfor to; do :; done\n[ "$1" = --cards ] && to=$to/ic-game-f.png\necho "made $1" > "$to"\n' "$TMP" "$TMP" > "$TMP/lk/gen"
+# user's picture; the stand-in notes each call (but the pane's, tried
+# above) and fails when told to
+printf '#!/bin/sh\n[ "$1" = --pane ] || echo "$*" >> "%s/lk/calls"\n[ ! -e "%s/lk/fail" ] || exit 1\nfor to; do :; done\n[ "$1" = --cards ] && to=$to/ic-game-f.png\necho "made $1" > "$to"\n' "$TMP" "$TMP" > "$TMP/lk/gen"
 calls() { cut -d' ' -f1-3 "$TMP/lk/calls" 2> /dev/null | tr '\n' ';'; rm -f "$TMP/lk/calls"; }
 echo 1 > "$D/accentColor"
 echo 7 > "$D/themeStyle"

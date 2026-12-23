@@ -429,6 +429,9 @@ done
 _state_colour=$colour
 [ "$colour" = custom ] && _state_colour=custom:$custom_hex
 state="$theme_name|$_state_colour|$style|$resized|$files_id"
+# "pane": the picture behind the covers follows the background (4.6.2); a
+# background put there before it is done again once
+[ "$style" = classic ] && [ -z "$parts" ] || state="$state|pane"
 [ -z "$parts" ] || state="$state|$parts"
 
 # Silky by DiMo (Onion's theme) lacks what Open MainUI 1.2.0 draws in
@@ -730,6 +733,17 @@ make_background() { # accentgen's arguments
     "$ACCENTGEN" "$@" "$OVERRIDES/skin/background.png" > /dev/null 2>&1
 }
 
+# The picture behind a list's cover, in the colors of the background put
+# there by this run: the theme's is the grey of its own background, a strip
+# beside the cover on any other (Guigacmt, 4.6.2-dev4). Failing: the
+# theme's stays.
+make_pane() {
+    case "$listed" in *"|skin/background.png|"*) ;; *) return 0 ;; esac
+    is_ours skin/preview-bg.png && [ -f "$theme_path/skin/preview-bg.png" ] || return 0
+    echo skin/preview-bg.png >> "$LIST"
+    "$ACCENTGEN" --pane "$OVERRIDES/skin/background.png" "$theme_path/skin/preview-bg.png" "$OVERRIDES/skin/preview-bg.png" > /dev/null 2>&1
+}
+
 # The home cards with another icon, made from Games' of the same style and
 # colour, or all of them drawn when the style's are made here. A tab whose
 # card is the user's own keeps it. Failing: the cards stay as copied.
@@ -825,6 +839,8 @@ elif [ "$style" != classic ]; then
         done < "$SFILES"
     fi
 fi
+read_listed
+make_pane
 # the pictures on the card before the mark that says they are there
 sync
 rm -f "$LIST.busy"

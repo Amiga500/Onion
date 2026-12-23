@@ -419,6 +419,29 @@ static uint8_t scene[2][LOOKSCENE_W * LOOKSCENE_H * 4];
 
 // Every background made here different, dark enough for the white text, and
 // turned over for the theme
+TEST(pane_takes_the_background_it_stands_on)
+{
+    /* a background seen as r = x / 4, g = y / 4, stored upside down */
+    static uint8_t bg[LOOKSCENE_W * LOOKSCENE_H * 3], px[256 * 430 * 4];
+    for (int y = 0; y < LOOKSCENE_H; y++)
+        for (int x = 0; x < LOOKSCENE_W; x++) {
+            uint8_t *p = bg + ((size_t)(LOOKSCENE_H - 1 - y) * LOOKSCENE_W + LOOKSCENE_W - 1 - x) * 3;
+            p[0] = x / 4, p[1] = y / 4, p[2] = 7;
+        }
+    for (int i = 0; i < 256 * 430; i++)
+        px[i * 4] = 39, px[i * 4 + 3] = i % 256;
+    lookscene_pane(px, 256, 430, bg);
+    const uint8_t *first = px, *last = px + (419 * 256 + 255) * 4, *below = px + (429 * 256 + 255) * 4;
+    ASSERT_EQ(first[0], 384 / 4);
+    ASSERT_EQ(first[1], 60 / 4);
+    ASSERT_EQ(first[2], 7);
+    ASSERT_EQ(first[3], 0); /* as see-through as it was */
+    ASSERT_EQ(last[0], 639 / 4);
+    ASSERT_EQ(last[1], 479 / 4);
+    ASSERT_EQ(last[3], 255);
+    ASSERT_EQ(below[1], 479 / 4); /* one taller than the screen */
+}
+
 TEST(scenes)
 {
     ASSERT_EQ(LOOKSCENE_COUNT, LOOK_BACKGROUNDS - 7);
@@ -657,6 +680,7 @@ int main(void)
     RUN_TEST(my_looks);
     RUN_TEST(theme_style_keeps_the_icons);
     RUN_TEST(one_icon_at_a_time_and_the_mix_is_not_lost);
+    RUN_TEST(pane_takes_the_background_it_stands_on);
     RUN_TEST(scenes);
     RUN_TEST(a_picture_of_any_size);
     RUN_TEST(cards_made_here);
