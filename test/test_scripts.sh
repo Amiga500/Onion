@@ -6853,7 +6853,27 @@ for fn in launch_game launch_kids_mode launch_main_ui sd_card_notice; do
     check "$fn gives the clock back" grep -q "^    fast_boot_end" "$F/fn"
 done
 check "turned off while booting: no mark" sh -c "awk '/killall -9 runtime.sh/ { k = NR } /fastBootTry/ { t = NR } /umount -r/ { u = NR } END { exit !(k && k < t && t < u) }' '$ROOT/static/build/.tmp_update/bin/shutdown'"
-unset -f fast clock
+cat > "$F/bin/fbmode" << EOF
+#!/bin/sh
+[ "\$1" = --probe ] && { cat "$F/probe"; exit 0; }
+echo "fbmode \$*" >> "$F/mode"
+EOF
+chmod +x "$F/bin/fbmode"
+{
+    echo "sysdir='$F' MODEL_MM=283; log() { :; }; notify_resolution_change() { :; }"
+    echo "fbset() { echo \"fbset \$*\" >> '$F/mode'; }"
+    for fn in fb_probe_fields fast_boot_set_mode; do extract_fn "$RUNTIME" $fn | sed "s#/tmp/#$F/tmp/#g"; done
+} > "$F/mode.sh"
+set_mode() { # model, what the screen says
+    rm -f "$F/mode"
+    touch "$F/tmp/new_res_available" "$F/mode"
+    echo "$2" > "$F/probe"
+    sh -c '. "$1"; DEVICE_ID=$2; fast_boot_set_mode' _ "$F/mode.sh" "$1"
+    tr '\n' ';' < "$F/mode"
+}
+check "Flip at 752x560: MainUI's mode, without a wait after it" test "$(set_mode 285 "752x560 virtual 752x1680 bpp 32 line_length 3008 pages 3")" = "fbmode 640x480 --pages 3 --preclear --no-clear --timeout 500;"
+check "Mini v4 already at 640x480: the mode is set again" test "$(set_mode 283 "640x480 virtual 640x1440 bpp 32 line_length 2560 pages 3")" = "fbset -g 640 480 640 960 32;fbset -g 640 480 640 1440 32;"
+unset -f fast clock set_mode
 end
 
 begin preload_retroarch

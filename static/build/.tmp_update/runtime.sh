@@ -2344,8 +2344,10 @@ fast_boot_set_mode() {
     # What is on the screen stays when only the number of pages changes.
     _fb_clear=--preclear
     [ "$fb_f1" = "640x480" ] && [ "$fb_f5" = "32" ] && _fb_clear=
+    # No --linger: the next program starts only after fbmode has ended. 0.15 s
+    # less on a Mini Flip, with a clean picture (robcodedev).
     if ! $sysdir/bin/fbmode 640x480 --pages 3 $_fb_clear --no-clear \
-        --linger 150 --timeout 500; then
+        --timeout 500; then
         log "fbmode failed, falling back to fbset"
         _fb_mode="$_fb_mode, fbmode failed"
         fbset -g 640 480 640 1440 32
