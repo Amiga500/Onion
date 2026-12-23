@@ -15857,6 +15857,55 @@ check "the words" grep -q '#define ACCENT_CUSTOM_BUSY "Making the color..."' "$A
 check "Custom from the list: its first colour saved (red was applied, the notice shown for nothing)" sh -c "grep -A20 '^void action_setAccentColor' '$AC' | grep -A6 'if (ACCENT_ORDER\[pos\] == ACCENT_CUSTOM_INDEX) {' | grep -q 'config_setString(\"display/accentCustom\", buf);'"
 end
 
+# ---- .github/get_themes.sh: a bundled theme's picture put right in its zip ----
+# (PAC-MIYOO's "READY!" was cut in the theme's own grid tile, seen in Apps
+# since they are a grid)
+
+begin bundled_theme_picture_fixed_in_its_zip
+if command -v 7z > /dev/null; then
+    eval "$(extract_fn "$ROOT/.github/get_themes.sh" fix_theme)"
+    FX="$TMP/fixes"
+    mkdir -p "$TMP/src/Maze by A B/skin" "$FX/Maze/skin"
+    printf 'cut' > "$TMP/src/Maze by A B/skin/tile.png"
+    printf 'other' > "$TMP/src/Maze by A B/skin/other.png"
+    printf '{}' > "$TMP/src/Maze by A B/config.json"
+    printf 'whole' > "$FX/Maze/skin/tile.png"
+    (cd "$TMP/src" && 7z a -tzip "$TMP/first.zip" . > /dev/null)
+    echo "$(printf 'cut' | md5sum | cut -d' ' -f1) skin/tile.png" > "$FX/Maze/replaces.md5"
+    in_zip() { 7z x -so "$1" "Maze by A B/$2" 2> /dev/null; }
+    cp "$TMP/first.zip" "$TMP/one.zip"
+    fix_theme "$TMP/one.zip" "Maze by A B" "$FX" > /dev/null
+    check "the picture is the fixed one" test "$(in_zip "$TMP/one.zip" skin/tile.png)" = whole
+    check "the others as they were" test "$(in_zip "$TMP/one.zip" skin/other.png)$(in_zip "$TMP/one.zip" config.json)" = "other{}"
+    check "nothing added or lost" test "$(7z l -slt "$TMP/one.zip" | grep -c '^Path = Maze')" = "$(7z l -slt "$TMP/first.zip" | grep -c '^Path = Maze')"
+    # another release, another checkout: other times, mode and time zone
+    cp "$TMP/first.zip" "$TMP/two.zip"
+    touch -d "2020-01-02 03:04:05" "$FX/Maze/skin/tile.png"
+    chmod 600 "$FX/Maze/skin/tile.png"
+    (export TZ=Asia/Tokyo; umask 077; fix_theme "$TMP/two.zip" "Maze by A B" "$FX" > /dev/null)
+    check "the same zip at every release (Themes compares its md5)" cmp -s "$TMP/one.zip" "$TMP/two.zip"
+    # the theme's author has changed the picture since
+    printf 'redrawn' > "$TMP/src/Maze by A B/skin/tile.png"
+    (cd "$TMP/src" && 7z a -tzip "$TMP/new.zip" . > /dev/null)
+    cp "$TMP/new.zip" "$TMP/three.zip"
+    fix_theme "$TMP/three.zip" "Maze by A B" "$FX" > /dev/null
+    check "a picture the theme has changed is left alone" cmp -s "$TMP/new.zip" "$TMP/three.zip"
+    cp "$TMP/first.zip" "$TMP/four.zip"
+    fix_theme "$TMP/four.zip" "Other by C" "$FX" > /dev/null
+    check "a theme with nothing to fix is left alone" cmp -s "$TMP/first.zip" "$TMP/four.zip"
+    unset FX
+else
+    skip "bundled theme fixes (no 7z)"
+fi
+check "called on the copy in dist, not on the cached download" sh -c "grep -A1 '^        cp \"\$zipfile\" ../dist/Themes\$' '$ROOT/.github/get_themes.sh' | grep -q '^        fix_theme \"\$(cd ../dist/Themes && pwd)/\$zipfile\" \"\$element\" \"\$fixes_dir\"\$'"
+for list in "$ROOT"/.github/theme-fixes/*/replaces.md5; do
+    while read -r sum file; do
+        check "$file: a fixed picture for it" test -s "$(dirname "$list")/$file"
+        check "$file: not the one it replaces" test "$(md5sum < "$(dirname "$list")/$file" | cut -d' ' -f1)" != "$sum"
+    done < "$list"
+done
+end
+
 echo "========================================"
 echo "  Tests: $tests | Assertions: $asserts | Failures: $fails | Skipped blocks: $skipped"
 # A skipped block is not a pass: with TESTS_NO_SKIP=1 (CI, where every tool
