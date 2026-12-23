@@ -179,5 +179,13 @@
 	"415": "Manual (PDF)",
 	"416": "Jogos guardados",
 	"417": "Sessão anterior",
-	"418": "Gravação automática"
+	"418": "Gravação automática",
+	"419": "A ligar...",
+	"420": "Ligação em curso. Aguarde...",
+	"421": "Wi-Fi ocupado. Tente daqui a pouco.",
+	"422": "Atualizar o ecrã?",
+	"423": "Não foi possível aplicar as cores.\nAtualizar e voltar aqui?",
+	"424": "Mudar o nome",
+	"425": "Ocultar",
+	"426": "Restaurar itens ocultos"
 }

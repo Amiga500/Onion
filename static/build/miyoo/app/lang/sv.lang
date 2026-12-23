@@ -179,5 +179,13 @@
 	"415": "Manual (PDF)",
 	"416": "Sparade spel",
 	"417": "Föregående session",
-	"418": "Autospara"
+	"418": "Autospara",
+	"419": "Ansluter...",
+	"420": "Anslutning pågår. Vänta...",
+	"421": "Wi-Fi är upptaget. Försök igen strax.",
+	"422": "Uppdatera skärmen?",
+	"423": "Färgerna kunde inte användas.\nUppdatera och gå tillbaka hit?",
+	"424": "Byt namn",
+	"425": "Dölj",
+	"426": "Återställ dolda"
 }

@@ -179,5 +179,13 @@
 	"415": "Manual (PDF)",
 	"416": "Partides desades",
 	"417": "Sessió anterior",
-	"418": "Desament automàtic"
+	"418": "Desament automàtic",
+	"419": "Connectant...",
+	"420": "Connexió en curs. Espereu...",
+	"421": "Wi-Fi ocupat. Torneu-ho a provar.",
+	"422": "Actualitzar la pantalla?",
+	"423": "No s'han pogut aplicar els colors.\nActualitzar i tornar aquí?",
+	"424": "Canviar el nom",
+	"425": "Amagar",
+	"426": "Restaurar els amagats"
 }

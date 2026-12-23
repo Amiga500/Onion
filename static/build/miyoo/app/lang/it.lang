@@ -78,7 +78,7 @@
 	"75": "CARICAMENTO",
 	"76": "Caricamento",
 	"77": "Cancella lista",
-	"78": "Cancella tutti i giochi da questa lista,\nil contenuto della scheda SD\nnon sarà cancellato",
+	"78": "Nota: il contenuto della scheda SD\nnon sarà cancellato.",
 	"79": "Cancella i preferiti",
 	"80": "Cancella tutti i giochi da questa\nlista, il contenuto della scheda SD\nnon sarà cancellato",
 	"81": "Rimuovi dai preferiti",
@@ -179,5 +179,13 @@
 	"415": "Manuale (PDF)",
 	"416": "Salvataggi",
 	"417": "Sessione precedente",
-	"418": "Salvataggio automatico"
+	"418": "Salvataggio automatico",
+	"419": "Connessione...",
+	"420": "Connessione in corso. Attendi...",
+	"421": "Wi-Fi occupato. Riprova tra poco.",
+	"422": "Aggiornare lo schermo?",
+	"423": "Impossibile applicare i colori.\nAggiornare e tornare qui?",
+	"424": "Rinomina",
+	"425": "Nascondi",
+	"426": "Ripristina nascosti"
 }

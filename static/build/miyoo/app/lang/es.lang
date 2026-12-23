@@ -78,7 +78,7 @@
 	"75": "CARGANDO",
 	"76": "Cargando",
 	"77": "Limpiar lista",
-	"78": "Limpiar recientes\nEl contenido SD\nno se eliminará",
+	"78": "Nota: el contenido de la tarjeta SD\nno se eliminará.",
 	"79": "Limpiar favoritos",
 	"80": "Limpiar juegos de esta lista\nEl contenido SD\nno se eliminará",
 	"81": "Eliminar de favoritos",
@@ -179,5 +179,13 @@
 	"415": "Manual (PDF)",
 	"416": "Partidas guardadas",
 	"417": "Sesión anterior",
-	"418": "Guardado automático"
+	"418": "Guardado automático",
+	"419": "Conectando...",
+	"420": "Conexión en curso. Espera...",
+	"421": "Wi-Fi ocupado. Prueba en un momento.",
+	"422": "¿Actualizar la pantalla?",
+	"423": "No se pudieron aplicar los colores.\n¿Actualizar y volver aquí?",
+	"424": "Renombrar",
+	"425": "Ocultar",
+	"426": "Restaurar ocultos"
 }

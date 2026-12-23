@@ -78,7 +78,7 @@
 	"75": "LÄDT",
 	"76": "Lädt",
 	"77": "Liste leeren",
-	"78": "Alle Einträge aus dieser\nListe entfernen. Spiele\nwerden nicht gelöscht.",
+	"78": "Hinweis: Der Inhalt der SD-Karte\nwird nicht gelöscht.",
 	"79": "Favoriten leeren",
 	"80": "Alle Einträge aus dieser\nListe entfernen. Spiele\nwerden nicht gelöscht.",
 	"81": "Aus Favoriten entfernen",
@@ -179,5 +179,13 @@
 	"415": "Handbuch (PDF)",
 	"416": "Spielstände",
 	"417": "Vorherige Sitzung",
-	"418": "Autospeichern"
+	"418": "Autospeichern",
+	"419": "Verbinden...",
+	"420": "Verbindung läuft. Bitte warten...",
+	"421": "WLAN beschäftigt. Gleich nochmal versuchen.",
+	"422": "Anzeige aktualisieren?",
+	"423": "Farben nicht übernommen.\nAktualisieren und hierher zurück?",
+	"424": "Umbenennen",
+	"425": "Ausblenden",
+	"426": "Ausgeblendete anzeigen"
 }

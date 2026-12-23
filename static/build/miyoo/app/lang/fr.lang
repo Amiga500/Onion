@@ -78,7 +78,7 @@
 	"75": "CHARGEMENT",
 	"76": "Chargement",
 	"77": "Effacer Liste",
-	"78": "Effacer la liste des jeux récents,\nle contenu de la carte SD\nne sera pas effacé",
+	"78": "Remarque : le contenu de la carte SD\nne sera pas effacé.",
 	"79": "Effacer la liste des favoris",
 	"80": "Effacer tous les jeux de cette\nliste, le contenu de la carte SD\nne sera pas effacé",
 	"81": "Supprimer ce favori",
@@ -179,5 +179,13 @@
 	"415": "Manuel (PDF)",
 	"416": "Sauvegardes",
 	"417": "Session précédente",
-	"418": "Sauvegarde auto"
+	"418": "Sauvegarde auto",
+	"419": "Connexion...",
+	"420": "Connexion en cours. Patientez...",
+	"421": "Wi-Fi occupé. Réessayez dans un instant.",
+	"422": "Actualiser l'affichage ?",
+	"423": "Couleurs non appliquées.\nActualiser et revenir ici ?",
+	"424": "Renommer",
+	"425": "Masquer",
+	"426": "Restaurer les jeux masqués"
 }

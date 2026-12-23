@@ -179,5 +179,13 @@
     "415": "Manual (PDF)",
     "416": "Jogos salvos",
     "417": "Sessão anterior",
-    "418": "Salvamento automático"
+    "418": "Salvamento automático",
+    "419": "Conectando...",
+    "420": "Conexão em andamento. Aguarde...",
+    "421": "Wi-Fi ocupado. Tente em instantes.",
+    "422": "Atualizar a tela?",
+    "423": "Não foi possível aplicar as cores.\nAtualizar e voltar aqui?",
+    "424": "Renomear",
+    "425": "Ocultar",
+    "426": "Restaurar itens ocultos"
 }

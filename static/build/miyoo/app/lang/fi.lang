@@ -179,5 +179,13 @@
   "415": "Käyttöohje (PDF)",
   "416": "Tallennetut pelit",
   "417": "Edellinen istunto",
-  "418": "Automaattitallennus"
+  "418": "Automaattitallennus",
+  "419": "Yhdistetään...",
+  "420": "Yhdistetään. Odota...",
+  "421": "Wi-Fi on varattu. Yritä hetken päästä.",
+  "422": "Päivitetäänkö näyttö?",
+  "423": "Värejä ei voitu ottaa käyttöön.\nPäivitetäänkö ja palataan tähän?",
+  "424": "Nimeä uudelleen",
+  "425": "Piilota",
+  "426": "Palauta piilotetut"
 }

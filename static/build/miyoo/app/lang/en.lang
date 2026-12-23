@@ -179,5 +179,13 @@
 	"415": "Manual (PDF)",
 	"416": "Saved Games",
 	"417": "Previous session",
-	"418": "Auto save"
+	"418": "Auto save",
+	"419": "Connecting...",
+	"420": "Connection in progress. Please wait...",
+	"421": "Wi-Fi is busy. Try again in a moment.",
+	"422": "Refresh display?",
+	"423": "Colors couldn't be applied.\nRefresh and return here?",
+	"424": "Rename",
+	"425": "Hide",
+	"426": "Restore hidden items"
 }

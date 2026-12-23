@@ -78,7 +78,7 @@
 	"75": "CARGANDO",
 	"76": "Cargando",
 	"77": "Limpar lista",
-	"78": "Limpar recentes\nO contido SD\nnon se eliminará",
+	"78": "Nota: o contido da tarxeta SD\nnon se eliminará.",
 	"79": "Limpar favoritos",
 	"80": "Limpar xogos desta lista\nO contido SD\nnon se eliminará",
 	"81": "Eliminar de favoritos",
@@ -179,5 +179,13 @@
 	"415": "Manual (PDF)",
 	"416": "Partidas gardadas",
 	"417": "Sesión anterior",
-	"418": "Gardado automático"
+	"418": "Gardado automático",
+	"419": "Conectando...",
+	"420": "Conexión en curso. Agarda...",
+	"421": "Wi-Fi ocupado. Téntao nun momento.",
+	"422": "Actualizar a pantalla?",
+	"423": "Non se puideron aplicar as cores.\nActualizar e volver aquí?",
+	"424": "Renomear",
+	"425": "Agochar",
+	"426": "Restaurar agochados"
 }
