@@ -30,6 +30,13 @@ static inline void selectionRows(const unsigned char *row_alpha, int rows, int *
         }
     *first = top < 0 ? 0 : top;
     *count = top < 0 ? 0 : bottom - top + 1;
+    // Less than half the picture: a line, not a bar (the Look editor's
+    // Underline). Centred, it went through the row's text (Guigacmt): the
+    // picture is taken whole, the line where it is in it, as MainUI's.
+    if (*count > 0 && *count * 2 < rows) {
+        *first = 0;
+        *count = rows;
+    }
 }
 
 static inline int selectionFit(int first, int count, int row_h, double *zy)

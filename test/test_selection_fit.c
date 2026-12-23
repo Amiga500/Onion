@@ -99,6 +99,31 @@ TEST(silky_shadow_does_not_count)
     ASSERT_TRUE(zy == 1.0);
 }
 
+TEST(a_line_stays_where_it_is_in_the_picture)
+{
+    // The Look editor's Underline: a glow under half opaque, then a line on
+    // the last 3 rows. It was centred, through the text of the row
+    unsigned char a[60];
+    for (int y = 0; y < 60; y++)
+        a[y] = y < 57 ? 77 : 255;
+    int first, count;
+    selectionRows(a, 60, &first, &count);
+    ASSERT_EQ(first, 0);
+    ASSERT_EQ(count, 60);
+    const int heights[] = {48, 50, 56, 60};
+    for (int i = 0; i < 4; i++) {
+        double zy;
+        const int crop_y = selectionFit(first, count, heights[i], &zy);
+        ASSERT_EQ((int)(60 * zy + 0.5) - crop_y, heights[i]); // its end: the row's
+    }
+    // half the picture is a bar still, and centred
+    for (int y = 0; y < 60; y++)
+        a[y] = y < 30 ? 255 : 0;
+    selectionRows(a, 60, &first, &count);
+    ASSERT_EQ(first, 0);
+    ASSERT_EQ(count, 30);
+}
+
 TEST(nothing_half_opaque_shows_nothing)
 {
     unsigned char a[4] = {0, 10, 127, 0};
@@ -111,6 +136,7 @@ int main(void)
 {
     RUN_TEST(the_bar_is_no_taller_than_its_row);
     RUN_TEST(silky_shadow_does_not_count);
+    RUN_TEST(a_line_stays_where_it_is_in_the_picture);
     RUN_TEST(nothing_half_opaque_shows_nothing);
     RUN_TEST(silky_bar_keeps_its_50_px_in_a_56_px_row);
     RUN_TEST(silky_bar_fills_a_50_px_row);
