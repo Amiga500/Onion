@@ -6796,6 +6796,12 @@ kids=$(line_of "$boot_fn" launch_kids_mode)
 game=$(line_of "$boot_fn" 'state_change check_game')
 menu=$(line_of "$boot_fn" 'state_change check_main_ui')
 check "in the background before the charging screen; waited for before Kids Mode, a game and MainUI ($init $early $charge $screen $start $launch $kids $game $menu)" in_order "$init" "$early" "$charge" "$screen" "$start" "$launch" "$kids" "$game" "$menu"
+clock=$(line_of "$init_fn" update_time)
+res=$(line_of "$init_fn" get_screen_resolution)
+settings=$(line_of "$init_fn" load_settings)
+places=$(line_of "$init_fn" restore_romwinidx)
+check "positions and time while the screen gets ready ($settings $places $clock $res)" in_order "$settings" "$places" "$clock" "$res"
+check "the time set once" test "$(grep -c '^ *update_time$' "$RUNTIME")" -eq 1
 check "twice only" test "$(grep -c '^ *skip_mi_wait [el]' "$RUNTIME")" -eq 2
 check "the charging screen uses the state read early" sh -c 'printf "%s\n" "$1" | grep -q "if \[ \"\$is_charging\" = 1 \]; then" && ! printf "%s\n" "$1" | grep -q "axp 0"' _ "$boot_fn"
 check "warmup is gone" sh -c '! grep -q "bin/warmup" "$1"' _ "$RUNTIME"

@@ -144,11 +144,6 @@ main() {
     perf_begin boot_init
     init_system
     perf_end boot_init
-    restore_romwinidx
-    restore_console_position
-    boot_trace "positions restored"
-    update_time
-    boot_trace "time set"
 
     # Remount passwd/group to add our own users
     mount -o bind $sysdir/config/passwd /etc/passwd
@@ -2119,6 +2114,14 @@ init_system() {
     # gpio59, read on the Mini, is exported by load_settings.
     read_charging_state
     boot_trace "charging checked ($is_charging)"
+
+    # Files and the clock only, done while the LCD driver gets ready:
+    # get_screen_resolution waits for it (robcodedev).
+    restore_romwinidx
+    restore_console_position
+    boot_trace "positions restored"
+    update_time
+    boot_trace "time set"
 
     perf_begin boot_display
     get_screen_resolution
