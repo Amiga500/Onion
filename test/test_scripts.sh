@@ -11981,6 +11981,17 @@ end
 # Onion Boy, Analogue, Analogue Blanche (prompt_colour.h).
 # prompt's choices from the command line: one of 256 characters or more
 # (a long ROM name) was copied without its end (prompt_args.h).
+begin prompt_switches_in_a_list
+if cc -std=c99 -w -fsanitize=address -o "$TMP/test_prompt_checks" "$ROOT/test/test_prompt_checks.c" 2> /dev/null ||
+    cc -std=c99 -w -o "$TMP/test_prompt_checks" "$ROOT/test/test_prompt_checks.c" 2> /dev/null; then
+    check "test_prompt_checks passes" sh -c '"$1" > /dev/null' _ "$TMP/test_prompt_checks"
+else
+    check "test_prompt_checks builds (prompt_checks.h)" false
+fi
+check "A on a switch does not answer the prompt" sh -c "grep -A3 'keystate\[SW_BTN_A\] == RELEASED &&\$' '$ROOT/src/prompt/prompt.c' | grep -q 'list_activateItem(&list)'"
+check "written only when a button is chosen, not on B or MENU" grep -q 'if (checks_file\[0\] && return_code >= 0 && !menu_exit)' "$ROOT/src/prompt/prompt.c"
+end
+
 begin prompt_command_line_args
 # with AddressSanitizer where the compiler has it: a choice left without
 # its end is read past its buffer, which only shows there
@@ -11991,7 +12002,7 @@ else
     check "test_prompt_args builds (prompt_args.h)" false
 fi
 check "the choices copied with prompt_argCopy" grep -q 'pargs\[pargc\] = prompt_argCopy(argv\[i\], STR_MAX);' "$ROOT/src/prompt/prompt.c"
-check "every option's value read with prompt_optionValue" sh -c "! grep -q 'argv\[++i\]' '$ROOT/src/prompt/prompt.c' && test \$(grep -c 'prompt_optionValue(argc, argv, &i)' '$ROOT/src/prompt/prompt.c') -eq 5"
+check "every option's value read with prompt_optionValue" sh -c "! grep -q 'argv\[++i\]' '$ROOT/src/prompt/prompt.c' && test \$(grep -c 'prompt_optionValue(argc, argv, &i)' '$ROOT/src/prompt/prompt.c') -eq 7"
 # no choices: OK and Cancel were the language's strings (freed by
 # lang_free) or constants, and freed with the others at the end: a crash
 check "OK and Cancel by default are copies, as every freed choice" sh -c "! grep -q '= (char \*)lang_get(LANG_OK' '$ROOT/src/prompt/prompt.c' && grep -q 'prompt_argCopy(lang_get(LANG_OK, LANG_FALLBACK_OK), STR_MAX)' '$ROOT/src/prompt/prompt.c' && grep -q 'prompt_argCopy(lang_get(LANG_CANCEL, LANG_FALLBACK_CANCEL), STR_MAX)' '$ROOT/src/prompt/prompt.c'"

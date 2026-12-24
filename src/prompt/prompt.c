@@ -28,6 +28,7 @@
 #include "prompt_dialog.h"
 #include "prompt_colour.h"
 #include "prompt_args.h"
+#include "prompt_checks.h"
 
 #define FRAMES_PER_SECOND 60
 #define SHUTDOWN_TIMEOUT 500
@@ -88,6 +89,8 @@ int main(int argc, char *argv[])
      * bytes); STR_MAX cut them mid-word. */
     char message_str[2048] = "";
     char index_file[STR_MAX] = "";
+    char checks[33] = ""; // the switches of --checks (prompt_checks.h)
+    char checks_file[STR_MAX] = "";
     bool required = false;
     /* The message on the left, as the choices under it (centred lines of
      * different lengths made a ragged paragraph). --center for a window
@@ -121,6 +124,18 @@ int main(int argc, char *argv[])
                 const char *value = prompt_optionValue(argc, argv, &i);
                 if (value != NULL)
                     strncpy(index_file, value, STR_MAX - 1);
+                continue;
+            }
+            if (strcmp(argv[i], "--checks") == 0) {
+                const char *value = prompt_optionValue(argc, argv, &i);
+                if (value != NULL)
+                    strncpy(checks, value, sizeof(checks) - 1);
+                continue;
+            }
+            if (strcmp(argv[i], "--checks-file") == 0) {
+                const char *value = prompt_optionValue(argc, argv, &i);
+                if (value != NULL)
+                    strncpy(checks_file, value, STR_MAX - 1);
                 continue;
             }
             if (strcmp(argv[i], "-p") == 0 || strcmp(argv[i], "--parent") == 0) {
@@ -209,6 +224,10 @@ int main(int argc, char *argv[])
             ListItem item = {.action_id = i, .action = NULL};
             strncpy(item.label, pargs[i], STR_MAX - 1);
             strncpy(item.info_note, pargs[i + (pargc >> 1)], STR_MAX - 1);
+            if (prompt_isCheck(checks, i)) {
+                item.item_type = TOGGLE;
+                item.value = prompt_checkOn(checks, i);
+            }
             printf_debug("Adding list item: %s %s (%d)\n", item.label, item.info_note, item.action_id);
             list_addItemWithInfoNote(&list, item, item.info_note);
         }
@@ -217,6 +236,10 @@ int main(int argc, char *argv[])
         for (i = 0; i < pargc; i++) {
             ListItem item = {.action_id = i, .action = NULL};
             strncpy(item.label, pargs[i], STR_MAX - 1);
+            if (prompt_isCheck(checks, i)) {
+                item.item_type = TOGGLE;
+                item.value = prompt_checkOn(checks, i);
+            }
             printf_debug("Adding list item: %s (%d)\n", item.label, item.action_id);
             list_addItem(&list, item);
         }
@@ -343,8 +366,21 @@ int main(int argc, char *argv[])
                     list_keyUp(&list, keystate[SW_BTN_UP] == REPEATING);
                 list_changed = true;
             }
+            else if (checks[0] && keystate[SW_BTN_LEFT] >= PRESSED) {
+                key_changed = list_keyLeft(&list, keystate[SW_BTN_LEFT] == REPEATING);
+                list_changed = true;
+            }
+            else if (checks[0] && keystate[SW_BTN_RIGHT] >= PRESSED) {
+                key_changed = list_keyRight(&list, keystate[SW_BTN_RIGHT] == REPEATING);
+                list_changed = true;
+            }
 
-            if (changed_key == SW_BTN_A && keystate[SW_BTN_A] == RELEASED) {
+            if (!dialog && changed_key == SW_BTN_A && keystate[SW_BTN_A] == RELEASED &&
+                prompt_isCheck(checks, list_currentItem(&list)->action_id)) {
+                key_changed = list_activateItem(&list);
+                list_changed = true;
+            }
+            else if (changed_key == SW_BTN_A && keystate[SW_BTN_A] == RELEASED) {
                 return_code = dialog ? prompt_dialogCode(true) : list_currentItem(&list)->action_id;
                 quit = true;
             }
@@ -496,6 +532,13 @@ int main(int argc, char *argv[])
 #ifdef PLATFORM_MIYOOMINI
     close(input_fd);
 #endif
+
+    // A button was chosen (not B nor MENU): the switches as they are now
+    if (checks_file[0] && return_code >= 0 && !menu_exit) {
+        for (i = 0; checks[i] != '\0' && i < list.item_count; i++)
+            checks[i] = list.items[i].value ? '1' : '0';
+        prompt_writeChecks(checks_file, checks);
+    }
 
     print_debug("Freeing list...");
     list_free(&list);
