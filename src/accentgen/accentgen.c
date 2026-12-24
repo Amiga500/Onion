@@ -167,8 +167,9 @@ static int make_look(char **arg)
     bar.extra = extra;
     int w, h, n;
     uint8_t *px = stbi_load(arg[4], &w, &h, &n, 4);
-    if (px == NULL) {
+    if (px == NULL || w < 48 || h < 12) { // too low for a line and its light: a theme's own may be 1 high
         fprintf(stderr, "accentgen: %s not read\n", arg[4]);
+        stbi_image_free(px);
         return 1;
     }
     lookgen_draw(px, w, h, place, &bar, accent, px + ((size_t)(h / 2) * w + w / 2) * 4);

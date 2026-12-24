@@ -3860,7 +3860,7 @@ for n in $(echo "$order" | tr ',' ' '); do
 done
 check "every row saves the colour it names (red, orange, gold...)" test ! -e "$TMP/accent_map" -a "$i" -eq 25
 check "a saved number the list does not have is red" grep -q "return at >= 0 ? at : 0;" "$ROOT/src/tweaks/actions.h"
-check "the colours with pictures are those with a folder" test "$(sed -n 's/^#define ACCENT_WITH_PICTURES //p' "$ROOT/src/tweaks/accent_order.h")" -eq "$(sed '/^# made/,$d' "$RES/palette.txt" | grep -vc '^#')"
+check "as many colours with pictures in Tweaks as in palette.txt" test "$(sed -n 's/^#define ACCENT_WITH_PICTURES //p' "$ROOT/src/tweaks/accent_order.h")" -eq "$(sed '/^# made/,$d' "$RES/palette.txt" | grep -vc '^#')"
 for c in $(sed '1,/^# made/d' "$RES/palette.txt" | cut -d' ' -f1); do
     check "$c: made on the console, no folder" test ! -e "$RES/$c"
 done
