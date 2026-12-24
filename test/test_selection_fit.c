@@ -124,6 +124,18 @@ TEST(a_line_stays_where_it_is_in_the_picture)
     ASSERT_EQ(count, 30);
 }
 
+TEST(a_thin_marker_keeps_its_place)
+{
+    // RetroRama: 5 opaque rows, 31-35, on a see-through 640 x 60 picture
+    unsigned char a[60] = {0};
+    for (int y = 31; y < 36; y++)
+        a[y] = 255;
+    int first, count;
+    selectionRows(a, 60, &first, &count);
+    ASSERT_EQ(first, 0);
+    ASSERT_EQ(count, 60);
+}
+
 TEST(nothing_half_opaque_shows_nothing)
 {
     unsigned char a[4] = {0, 10, 127, 0};
@@ -137,6 +149,7 @@ int main(void)
     RUN_TEST(the_bar_is_no_taller_than_its_row);
     RUN_TEST(silky_shadow_does_not_count);
     RUN_TEST(a_line_stays_where_it_is_in_the_picture);
+    RUN_TEST(a_thin_marker_keeps_its_place);
     RUN_TEST(nothing_half_opaque_shows_nothing);
     RUN_TEST(silky_bar_keeps_its_50_px_in_a_56_px_row);
     RUN_TEST(silky_bar_fills_a_50_px_row);
