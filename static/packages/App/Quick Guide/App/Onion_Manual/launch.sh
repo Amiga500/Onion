@@ -4,17 +4,18 @@
 # the Mini Plus page, for a model it does not know. With Silky RedOnion
 # and an accent colour other than red, the pages of that colour, in
 # accent/<colour>/ (made by tools/artwork/quick_guide_accent.py); for a
-# Custom colour (accentColor 99, Tweaks > Custom color...), made here.
+# Custom colour (accentColor 99, Tweaks > Custom color...) and those of
+# palette.txt without a folder in res/accent, made here.
 dir=/mnt/SDCARD/App/Onion_Manual
 sysdir=/mnt/SDCARD/.tmp_update
 
 # The pages in the Custom colour, made from the red ones in dir by accentgen
 # the first time the guide is opened after a boot or a change of colour, and
 # kept in /tmp. Prints their folder; nothing when they cannot be made (the
-# red pages are then shown). dir, sysdir.
+# red pages are then shown). dir, sysdir, the colour when not Custom's.
 guide_custom() {
-    _hex=
-    [ -f "$2/config/display/accentCustom" ] && read -r _hex < "$2/config/display/accentCustom"
+    _hex=$3
+    [ -z "$3" ] && [ -f "$2/config/display/accentCustom" ] && read -r _hex < "$2/config/display/accentCustom"
     _hex=${_hex#\#}
     case "$_hex" in [0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f]) ;; *) return 0 ;; esac
     _out="${TMPDIR:-/tmp}/quick_guide_$_hex"
@@ -46,10 +47,15 @@ guide_json() {
             [ -n "$_c" ] && _d=$_c
         fi
         _n=0
-        while read -r _name _rest; do
+        while read -r _name _accent _rest; do
             case "$_name" in '' | \#*) continue ;; esac
             if [ "$_n" -eq "$_i" ]; then
-                [ -d "$_d/accent/$_name" ] && _d=$_d/accent/$_name
+                if [ -d "$_d/accent/$_name" ]; then
+                    _d=$_d/accent/$_name
+                elif [ "$_n" -gt 0 ] && [ ! -d "$3/res/accent/$_name" ]; then
+                    _c=$(guide_custom "$_d" "$3" "$_accent")
+                    [ -n "$_c" ] && _d=$_c
+                fi
                 break
             fi
             _n=$((_n + 1))

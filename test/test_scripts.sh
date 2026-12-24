@@ -3471,7 +3471,7 @@ echo "0 0 0000 3000 0000 000000 0" > "$D/lookParts"
 lk
 check "accentgen failing: the style's bar stays" cmp -s "$OV/skin/tips-bar-bg.png" "$RES/red/dark/skin/tips-bar-bg.png"
 # the last two: the line of the editor's first days, and one cut short
-for bad in "9 9 bad; rm 1 1 1" "16 1 0000 0000 0000 000000 0" "2 11 0000 0000 0000 000000 0" "2 3 9000 0000 0000 000000 0" "2 3 0000 0000 8000 000000 0" "2 3 1 2 0 1 222222" "2 3 0000 00"; do
+for bad in "9 9 bad; rm 1 1 1" "31 1 0000 0000 0000 000000 0" "2 21 0000 0000 0000 000000 0" "2 3 h000 0000 0000 000000 0" "2 3 0000 0000 d000 000000 0" "2 3 1 2 0 1 222222" "2 3 0000 00"; do
     echo "$bad" > "$D/lookParts"
     lk
     check "\"$bad\", damaged: the style alone" cmp -s "$OV/skin/background.png" "$RES/red/dark/skin/background.png"
@@ -3489,14 +3489,14 @@ check "their cards listed" sh -c "for f in favorite game setting; do grep -q \"^
 rm -f "$OV/skin/icons.txt"
 lk
 check "nothing changed: not made again" test ! -e "$OV/skin/icons.txt"
-echo "0 0 0000 0000 0000 012003 0" > "$D/lookParts"
+echo "0 0 0000 0000 0000 0j200a 0" > "$D/lookParts"
 echo 0 > "$D/themeStyle"
 lk
-check "icons alone, Classic: from the colour's cards" test "$(cat "$OV/skin/icons.txt")" = "012003 blue/skin/ic-game-n.png blue/skin/ic-game-f.png"
+check "icons alone, past the ninth too, Classic: from the colour's cards" test "$(cat "$OV/skin/icons.txt")" = "0j200a blue/skin/ic-game-n.png blue/skin/ic-game-f.png"
 echo 0 > "$D/accentColor"
 rm -f "$OV/skin/icons.txt"
 lk
-check "red: from the theme's" grep -q '^012003 .*Silky RedOnion/skin/ic-game-n.png' "$OV/skin/icons.txt"
+check "red: from the theme's" grep -q '^0j200a .*Silky RedOnion/skin/ic-game-n.png' "$OV/skin/icons.txt"
 echo mine > "$OV/skin/ic-favorite-n.png"
 echo "0 0 0000 0000 0000 022003 0" > "$D/lookParts"
 sed -i '/ic-favorite/d' "$OV/.accent_files"
@@ -3504,7 +3504,7 @@ lk
 check "the user's own card stays" grep -q mine "$OV/skin/ic-favorite-n.png"
 check "and its icon is not made" grep -q '^002003 ' "$OV/skin/icons.txt"
 rm -f "$OV/skin/ic-favorite-n.png" "$OV/skin/icons.txt"
-for bad in "0 0 0000 0000 0000 01200 0" "0 0 0000 0000 0000 0120039 0" "0 0 0000 0000 0000 01x003 0" "0 0 0000 0000 0000 000000 0" "0 0 0 0 0 0"; do
+for bad in "0 0 0000 0000 0000 01200 0" "0 0 0000 0000 0000 0120039 0" "0 0 0000 0000 0000 01k003 0" "0 0 0000 0000 0000 000000 0" "0 0 0 0 0 0"; do
     echo "$bad" > "$D/lookParts"
     lk
     check "\"$bad\": the theme's icons, the state as before" sh -c "test ! -e '$OV/skin/icons.txt' && head -n 1 '$OV/.accent_files' | grep -q '|classic||[0-9a-f]*$'"
@@ -3546,10 +3546,38 @@ for bg in 14 15; do
     check "background $bg: scene $((bg - 8)) with the small icons, as strong as chosen" \
         grep -q "^--scene $((bg - 8)) 1F6AD6 $((bg - 13)) $RES/scene-icons.png $OV/skin/background.png\$" "$TMP/lk/calls"
 done
-echo "16 5 0000 0000 0000 000000 0" > "$D/lookParts"
+# the twenty after them, 4.6.2: the first and the last, their level kept
+rm -f "$TMP/lk/calls"
+for bg in 16 30; do
+    echo "$bg 20 0000 g000 c000 0a0j00 2" > "$D/lookParts"
+    lk
+    check "background $bg: scene $((bg - 8)), and the last cards" test "$(calls)" = "--scene $((bg - 8)) 1F6AD6;--cards 12 0a0j00;--look bottom f000;--look row b000;--look row b000;"
+done
+# a style that is only parts: its line, and without one the same parts
+echo 13 > "$D/themeStyle"
+echo "18 14 0000 8000 2000 000000 0" > "$D/lookParts"
+lk
+glass=$(calls)
+check "Glass (Theme style): its background, cards, bar and row" test "$glass" = "--scene 10 1F6AD6;--cards 6 000000;--look bottom 7000;--look row 1000;--look row 1000;"
+cp "$OV/.accent_files" "$TMP/lk/glass"
+for bad in "" "18 14 00" "0 0 0000 8000 2000 000000 0"; do
+    echo 0 > "$D/themeStyle"
+    rm -f "$D/lookParts"
+    lk
+    rm -f "$TMP/lk/calls"
+    echo 13 > "$D/themeStyle"
+    [ -z "$bad" ] || echo "$bad" > "$D/lookParts"
+    lk
+    check "Glass with the line '$bad': the same" test "$(calls)" = "$glass"
+    check "and the same state" cmp -s "$OV/.accent_files" "$TMP/lk/glass"
+done
+check "the styles' parts are Tweaks'" test "$(sed -n 's/^        1[0-9]) p_own="\(.*\)" ;;$/\1/p' "$AC")" = "$(sed -n '/LOOK_STYLE_PARTS\[LOOK_STYLES/,/};/s/^    "\([^"]*\)".*/\1/p' "$ROOT/src/tweaks/look_parts.h")"
+check "ten of them" test "$(grep -c '^        1[0-9]) p_own=' "$AC")" -eq 10
+echo 6 > "$D/themeStyle"
+echo "31 5 0000 0000 0000 000000 0" > "$D/lookParts"
 rm -f "$TMP/lk/calls"
 lk
-check "there is no background 16: the style alone" sh -c "! grep -q scene '$TMP/lk/calls' 2> /dev/null"
+check "there is no background 31: the style alone" sh -c "! grep -q scene '$TMP/lk/calls' 2> /dev/null"
 mkdir -p "$TMP/lk/sd/Backgrounds"
 echo photo > "$TMP/lk/sd/Backgrounds/My dog's \$(x) & me.jpg"
 printf '%s\n' "99 6 0000 0000 0000 000000 2 My dog's \$(x) & me.jpg" > "$D/lookParts"
@@ -3809,11 +3837,11 @@ ac
 check "then red: none left" test -z "$(find "$TMP/ov" -name '*.png')"
 unset -f ac silky_json
 # the colours and the pictures
-check "palette: the saved numbers' order, new colours at the end" test "$(grep -v '^#' "$RES/palette.txt" | cut -d' ' -f1 | tr '\n' ' ')" = "red blue purple teal pink orange green gold graphite coral brown olive cyan navy fuchsia "
-check "Tweaks: the colours in rainbow order" grep -q '.value_labels = {"Red", "Coral", "Orange", "Brown", "Gold", "Olive", "Green", "Teal", "Cyan", "Blue", "Navy", "Purple", "Fuchsia", "Pink", "Graphite", "Custom"}' "$ROOT/src/tweaks/menus.h"
+check "palette: the saved numbers' order, new colours at the end" test "$(grep -v '^#' "$RES/palette.txt" | cut -d' ' -f1 | tr '\n' ' ')" = "red blue purple teal pink orange green gold graphite coral brown olive cyan navy fuchsia scarlet forest petrol indigo violet orchid plum rose "
+check "Tweaks: the colours in rainbow order" grep -q '.value_labels = {"Red", "Scarlet", "Coral", "Orange", "Brown", "Gold", "Olive", "Forest", "Green", "Teal", "Cyan", "Petrol", "Blue", "Navy", "Indigo", "Purple", "Violet", "Orchid", "Plum", "Fuchsia", "Pink", "Rose", "Graphite", "Custom"}' "$ROOT/src/tweaks/menus.h"
 # Each row of Tweaks saves the number of the colour it names
-order=$(sed -n 's/^static const int ACCENT_ORDER\[\] = {\(.*\)};$/\1/p' "$ROOT/src/tweaks/actions.h" | tr -d ' ')
-labels=$(sed -n 's/.*\.value_labels = {\("Red", "Coral".*\)},$/\1/p' "$ROOT/src/tweaks/menus.h" | tr -d '" ' | tr 'A-Z' 'a-z')
+order=$(sed -n 's/^static const int ACCENT_ORDER\[\] = {\(.*\)};$/\1/p' "$ROOT/src/tweaks/accent_order.h" | tr -d ' ')
+labels=$(sed -n 's/.*\.value_labels = {\("Red", "Scarlet".*\)},$/\1/p' "$ROOT/src/tweaks/menus.h" | tr -d '" ' | tr 'A-Z' 'a-z')
 palette=$(grep -v '^#' "$RES/palette.txt" | cut -d' ' -f1 | tr '\n' ' ')
 i=1
 # Custom (4.6.2) last: the line after palette.txt's, its colour made in
@@ -3821,7 +3849,7 @@ i=1
 for n in $(echo "$order" | tr ',' ' '); do
     label=$(echo "$labels" | cut -d, -f$i)
     if [ "$n" = ACCENT_CUSTOM_INDEX ]; then
-        [ "$label" = custom ] && grep -q '^#define ACCENT_CUSTOM_INDEX 99$' "$ROOT/src/tweaks/accent_custom.h" && grep -q '^ACCENT_CUSTOM_INDEX=99$' "$ROOT/static/build/.tmp_update/script/accent_color.sh" ||
+        [ "$label" = custom ] && grep -q '^#define ACCENT_CUSTOM_INDEX 99$' "$ROOT/src/tweaks/accent_order.h" && grep -q '^ACCENT_CUSTOM_INDEX=99$' "$ROOT/static/build/.tmp_update/script/accent_color.sh" ||
             echo "row $i: $label saves the custom colour" >> "$TMP/accent_map"
         i=$((i + 1))
         continue
@@ -3830,8 +3858,12 @@ for n in $(echo "$order" | tr ',' ' '); do
     [ "$label" = "$name" ] || echo "row $i: $label saves $name" >> "$TMP/accent_map"
     i=$((i + 1))
 done
-check "every row saves the colour it names (red, orange, gold...)" test ! -e "$TMP/accent_map" -a "$i" -eq 17
-check "a saved number the list does not have is red" grep -q "return 0;" "$ROOT/src/tweaks/actions.h"
+check "every row saves the colour it names (red, orange, gold...)" test ! -e "$TMP/accent_map" -a "$i" -eq 25
+check "a saved number the list does not have is red" grep -q "return at >= 0 ? at : 0;" "$ROOT/src/tweaks/actions.h"
+check "the colours with pictures are those with a folder" test "$(sed -n 's/^#define ACCENT_WITH_PICTURES //p' "$ROOT/src/tweaks/accent_order.h")" -eq "$(sed '/^# made/,$d' "$RES/palette.txt" | grep -vc '^#')"
+for c in $(sed '1,/^# made/d' "$RES/palette.txt" | cut -d' ' -f1); do
+    check "$c: made on the console, no folder" test ! -e "$RES/$c"
+done
 # Stepping through the colours applied each one (eight in a row from Red to
 # Graphite), then each one that stayed 500 ms: the list stuck while
 # choosing (beta 6). Saved at once, applied on leaving its page or Tweaks.
@@ -3850,7 +3882,7 @@ check "only with Silky RedOnion" sh -c "sed -n '/^static void accent_preview/,/^
 check "the colour can be chosen with every theme" sh -c "! sed -n '/^static ListItem \*item_accentColor/,/^}/p' '$ROOT/src/tweaks/menus.h' | sed -n '/\"Accent color\"/,/action_setAccentColor/p' | grep -q '.disabled'"
 check "the note says other themes change only the apps" grep -q '"(Search, Activity...) take it.' "$ROOT/src/tweaks/menus.h"
 check "Theme style still Silky RedOnion only" sh -c "sed -n '/^static ListItem \*item_themeStyle/,/^}/p' '$ROOT/src/tweaks/menus.h' | sed -n '/\"Theme style\"/,/action_setThemeStyle/p' | grep -q '.disabled = !accent_themeIsSilky()'"
-for c in $(grep -v '^#' "$RES/palette.txt" | cut -d' ' -f1); do
+for c in $(sed '/^# made/,$d; /^#/d' "$RES/palette.txt" | cut -d' ' -f1); do
     pal=$(grep "^$c " "$RES/palette.txt" | cut -d' ' -f2)
     if [ "$c" = red ]; then f="$ROOT/static/build/Themes/Silky RedOnion/skin/bg-list-s.png"; else f="$RES/$c/skin/bg-list-s.png"; fi
     mid=$(python3 -c "from PIL import Image; i=Image.open('$f').convert('RGB'); print('%02X%02X%02X' % i.getpixel((i.width//2, i.height//2)))" 2> /dev/null)
@@ -4827,6 +4859,30 @@ rm -rf "$CD"
 n=$(calls)
 ac
 check "the folder missing: made again" test "$(calls)" -gt "$n" -a -f "$CD/.made"
+# a colour of palette.txt without its folder (Scarlet): made the same way
+echo 15 > "$TMP/sys/config/display/accentColor"
+scarlet=$(grep '^scarlet ' "$RES/palette.txt" | cut -d' ' -f2-)
+n=$(calls)
+ac
+check "Scarlet: its pictures made" test "$(cat "$CD/.made")" = "${scarlet%% *} $set_id"
+check "with palette.txt's shades, none worked out" test "$(cat "$TMP/sys/config/display/accentRGB")" = "$scarlet" -a -z "$(sed -n "$((n + 1)),\$p" "$TMP/gen_calls" | grep -- --palette)"
+check "Custom's own shades kept" grep -q '^ABCDEF ' "$TMP/sys/config/display/accentCustomPalette"
+check "the RetroArch title in its light shade" test "$(title)" = "0xFF$(echo "$scarlet" | cut -d' ' -f2)"
+n=$(calls)
+ac
+check "every boot: not made again" test "$(calls)" -eq "$n"
+: > "$TMP/gen_fail"
+echo 16 > "$TMP/sys/config/display/accentColor"
+ac
+check "Forest, accentgen failing: red" test "$(cat "$TMP/sys/config/display/accentRGB")" = "9E2C45 D65670 782036"
+rm -f "$TMP/gen_fail" "$CUSTOM_FAILED"
+silky_json Other
+n=$(calls)
+ac
+check "Forest with another theme: the programs' colour, nothing made" test "$(cat "$TMP/sys/config/display/accentRGB")" = "$(grep '^forest ' "$RES/palette.txt" | cut -d' ' -f2-)" -a "$(calls)" -eq "$n"
+echo 99 > "$TMP/sys/config/display/accentColor"
+silky_json "Silky RedOnion"
+ac
 silky_json Other
 n=$(calls)
 ac
@@ -9890,7 +9946,7 @@ end
 begin header_badge_follows_the_accent
 RES="$ROOT/static/build/.tmp_update/res/accent"
 check "the badge is in the accent set" grep -q '^skin/header-badge.png$' "$RES/files.txt"
-for c in $(grep -v '^#' "$RES/palette.txt" | cut -d' ' -f1); do
+for c in $(sed '/^# made/,$d; /^#/d' "$RES/palette.txt" | cut -d' ' -f1); do
     [ "$c" = red ] && continue
     check "the badge in $c" test -f "$RES/$c/skin/header-badge.png"
 done
@@ -10236,7 +10292,7 @@ for n in range(1, 7):
 import sys, os
 from PIL import Image
 res = sys.argv[1]
-names = [l.split()[0] for l in open(res + "/palette.txt") if l.strip() and not l.startswith("#")]
+names = [l.split()[0] for l in open(res + "/palette.txt").read().split("# made")[0].splitlines() if l.strip() and not l.startswith("#")]
 for style in ("tinted", "focus"):
     listed = open(res + "/files-%s.txt" % style).read().split()
     for n in range(1, 7):
@@ -10277,9 +10333,12 @@ def contrast(h):
     r, g, b = rgb(h)
     return 1.05 / (0.2126 * r + 0.7152 * g + 0.0722 * b + 0.05)
 acc = [l.split()[1] for l in open(sys.argv[1]) if l.strip() and not l.startswith("#")]
-if len(acc) != 15 or min(contrast(a) for a in acc) < 4.5:
+if len(acc) != 23 or min(contrast(a) for a in acc) < 4.5:
     sys.exit(1)
 if min(math.dist(oklab(a), oklab(b)) for a, b in itertools.combinations(acc, 2)) < 0.055:
+    sys.exit(1)
+# the eight of 4.6.2 farther than that from all the others
+if min(math.dist(oklab(a), oklab(b)) for a in acc[15:] for b in acc if a != b) < 0.08:
     sys.exit(1)
 ' "$ROOT/static/build/.tmp_update/res/accent/palette.txt"
 else
@@ -10296,7 +10355,7 @@ if command -v python3 > /dev/null 2>&1 && python3 -c 'import PIL' 2> /dev/null; 
 import sys
 from PIL import Image
 res, theme = sys.argv[1], sys.argv[2]
-names = [l.split()[0] for l in open(res + "/palette.txt") if l.strip() and not l.startswith("#")]
+names = [l.split()[0] for l in open(res + "/palette.txt").read().split("# made")[0].splitlines() if l.strip() and not l.startswith("#")]
 # red is the theme itself: no folder of its own
 paths = [theme + "/skin/bg-list-l.png"] + ["%s/%s/skin/bg-list-l.png" % (res, n) for n in names if n != "red"]
 for p in paths:
@@ -10429,7 +10488,7 @@ def lean(px, base, acc):
 for style in ("tinted", "focus"):
     if not os.path.isfile(res + "/files-%s.txt" % style):
         bad.append("files-%s.txt missing" % style)
-for line in open(res + "/palette.txt"):
+for line in open(res + "/palette.txt").read().split("# made")[0].splitlines():
     if not line.strip() or line.startswith("#"):
         continue
     name, acc = line.split()[:2]
@@ -10486,7 +10545,7 @@ if command -v python3 > /dev/null 2>&1 && python3 -c 'import PIL' 2> /dev/null; 
 import sys
 from PIL import Image
 res = sys.argv[1]
-for line in open(res + "/palette.txt"):
+for line in open(res + "/palette.txt").read().split("# made")[0].splitlines():
     if not line.strip() or line.startswith("#"):
         continue
     name, acc = line.split()[:2]
@@ -10531,7 +10590,7 @@ AC="$ROOT/static/build/.tmp_update/script/accent_color.sh"
 for st in dark gradient soft; do
     check "$st listed for accent_color.sh" test -f "$RES/files-$st.txt"
     missing=""
-    for c in $(grep -v '^#' "$RES/palette.txt" | cut -d' ' -f1); do
+    for c in $(sed '/^# made/,$d; /^#/d' "$RES/palette.txt" | cut -d' ' -f1); do
         while read -r f; do
             case "$f" in '' | \#*) continue ;; esac
             [ -f "$RES/$c/$st/$f" ] || missing="$missing $c/$st/$f"
@@ -10540,8 +10599,11 @@ for st in dark gradient soft; do
     check "$st: every picture for every colour:$missing" test -z "$missing"
 done
 check "accent_color.sh: 4 Dark, 5 Gradient, 6 Soft" sh -c "grep -q '4) _style=dark ;;' '$AC' && grep -q '5) _style=gradient ;;' '$AC' && grep -q '6) _style=soft ;;' '$AC'"
-check "Tweaks: ten values" grep -q '{"Classic", "Tinted", "Focus", "Minimal", "Dark", "Gradient", "Soft", "Outline", "Horizon", "Retro"}' "$ROOT/src/tweaks/menus.h"
-check "Tweaks keeps 9" sh -c "sed -n '/^void action_setThemeStyle/,/^}/p' '$ROOT/src/tweaks/actions.h' | grep -q 'value > 9'"
+labels=$(sed -n 's/.*value_labels = {\("Classic", "Tinted".*\)},$/\1/p' "$ROOT/src/tweaks/menus.h")
+own=$(sed -n 's/^#define LOOK_OWN_NAMES //p' "$ROOT/src/tweaks/look_parts.h")
+names=$(sed -n '/LOOK_STYLE_NAMES\[LOOK_STYLES\]/,/};/s/^    LOOK_OWN_NAMES, \(.*\)};$/\1/p' "$ROOT/src/tweaks/look_parts.h")
+check "Tweaks: the editor's names, in its order" test -n "$names" -a "$labels" = "$own, $names"
+check "Tweaks keeps all of them" sh -c "sed -n '/^void action_setThemeStyle/,/^}/p' '$ROOT/src/tweaks/actions.h' | grep -q 'value >= LOOK_STYLES'"
 check "the generator makes them" grep -q 'STYLES = ("tinted", "focus", "minimal", "dark", "gradient", "soft")' "$ROOT/tools/accent/gen_accent.py"
 # the note fits its buffer (STR_MAX, 256): a longer one was cut
 check "the Theme style note fits in 255 bytes" sh -c "sed -n '/\.label = \"Theme style\"/,/Silky RedOnion.\");/p' '$ROOT/src/tweaks/menus.h' | sed -n '/^ *\"/p' | sed 's/^ *\"//; s/\");\$//; s/\"\$//; s/\\\\n\$/ /' | tr -d '\n' | awk '{ exit !(length(\$0) <= 255) }'"
@@ -10550,7 +10612,7 @@ if command -v python3 > /dev/null 2>&1 && python3 -c 'import PIL' 2> /dev/null; 
 import sys
 from PIL import Image
 res = sys.argv[1]
-for line in open(res + "/palette.txt"):
+for line in open(res + "/palette.txt").read().split("# made")[0].splitlines():
     if not line.strip() or line.startswith("#"):
         continue
     name, acc = line.split()[:2]
@@ -10574,7 +10636,7 @@ import sys
 from PIL import Image
 res = sys.argv[1]
 styles = ("tinted", "focus", "minimal", "dark", "gradient", "soft")
-for line in open(res + "/palette.txt"):
+for line in open(res + "/palette.txt").read().split("# made")[0].splitlines():
     if not line.strip() or line.startswith("#"):
         continue
     name = line.split()[0]
@@ -10626,7 +10688,7 @@ check "the user's not listed" sh -c "! grep -q '^skin/background.png$' '$TMP/ov/
 rm -f "$TMP/ov/skin/background.png"
 ac "$TMP/sd/Themes/Other/"
 check "another theme: Classic, the copies removed" test ! -e "$TMP/ov/skin/ic-app-n.png"
-echo 10 > "$TMP/sys/config/display/themeStyle"
+echo 20 > "$TMP/sys/config/display/themeStyle"
 ac
 check "an unknown style: Classic" test ! -e "$TMP/ov/skin/ic-app-n.png"
 # A full card: cp leaves a cut file and fails. Never left there: it was
@@ -15146,6 +15208,13 @@ check "another colour: made, the old one's gone" sh -c "[ '$(qg_custom)' = '$TMP
 echo 123456 > "$TMP/sys/config/display/accentCustom"
 : > "$TMP/qg_fail"
 check "accentgen failing: the red pages" test "$(qg_custom)" = "$TMP/app/images_354.json"
+rm -f "$TMP/qg_fail"
+echo "scarlet BD0000 F43B3B 8E1A1A" >> "$TMP/sys/res/accent/palette.txt"
+echo 3 > "$TMP/sys/config/display/accentColor"
+check "a colour without pictures in the package: made as Custom's" test "$(qg_custom)" = "$TMP/t/quick_guide_BD0000/images_354.json"
+rm -rf "$TMP/t"/*
+: > "$TMP/qg_fail"
+check "and failing: the red pages" test "$(qg_custom)" = "$TMP/app/images_354.json"
 check "and nothing left" test -z "$(ls "$TMP/t")"
 unset -f qg_custom guide_custom
 rm -f "$TMP/sys/res/accent/palette.txt"
@@ -16196,7 +16265,7 @@ end
 begin custom_accent_notice_before_making
 AC="$ROOT/src/tweaks/actions.h"
 check "the notice before accent_color.sh" sh -c "grep -A3 '^    accent_pending = false;\$' '$AC' | grep -A1 '^    accent_customNotice();\$' | grep -q 'system(\"sh /mnt/SDCARD/.tmp_update/script/accent_color.sh\");'"
-check "drawn and shown on the screen" sh -c "grep -A14 '^static void accent_customNotice(void)' '$AC' | grep -q 'theme_renderDialogBusy(screen, \"Custom color\", ACCENT_CUSTOM_BUSY);' && grep -A16 '^static void accent_customNotice(void)' '$AC' | grep -q 'SDL_Flip(video);'"
+check "drawn and shown on the screen" sh -c "grep -A18 '^static void accent_customNotice(void)' '$AC' | grep -q 'theme_renderDialogBusy(screen, index == ACCENT_CUSTOM_INDEX ? \"Custom color\" : \"Accent color\", ACCENT_CUSTOM_BUSY);' && grep -A20 '^static void accent_customNotice(void)' '$AC' | grep -q 'SDL_Flip(video);'"
 check "the words" grep -q '#define ACCENT_CUSTOM_BUSY "Making the color..."' "$AC"
 check "Custom from the list: its first colour saved (red was applied, the notice shown for nothing)" sh -c "grep -A20 '^void action_setAccentColor' '$AC' | grep -A6 'if (ACCENT_ORDER\[pos\] == ACCENT_CUSTOM_INDEX) {' | grep -q 'config_setString(\"display/accentCustom\", buf);'"
 end

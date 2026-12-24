@@ -64,13 +64,12 @@ static inline bool look_isPictureName(const char *name)
 #include "theme/look_scene.h"
 #include "utils/rotate180.h"
 
-// The Custom accent's pictures: those accent_color.sh made, when they are
-// of the colour in use; else (another look's colour, in the Look editor)
-// the few drawn here, made in /tmp for the style asked, once a colour.
+// The pictures of Custom, and of a colour made as it (accent_isMade): those
+// accent_color.sh made, when they are of this colour; else the few drawn
+// here, made in /tmp for the style asked, once a colour.
 #define LOOK_CUSTOM_TMP "/tmp/look_custom"
-static const char *look_customBase(const char *theme_path, int style, char *name, size_t size)
+static const char *look_customBase(uint32_t rgb, const char *theme_path, int style, char *name, size_t size)
 {
-    const uint32_t rgb = accent_customColour()->rgb;
     if (!accentCustom_needsMaking(ACCENT_CUSTOM_MADE, rgb)) {
         snprintf(name, size, "accent-custom");
         return "/mnt/SDCARD/.tmp_update/config";
@@ -161,9 +160,9 @@ static SDL_Surface *look_load(const char *theme_path, const char *colour, int st
     char custom[32];
     const char *res = ACCENT_RES;
     uint32_t rgb = 0;
-    if (strcmp(colour, "custom") == 0) {
-        rgb = accent_customColour()->rgb;
-        res = look_customBase(theme_path, style, custom, sizeof(custom));
+    if (colour[0] == '#') {
+        rgb = (uint32_t)strtoul(colour + 1, NULL, 16);
+        res = look_customBase(rgb, theme_path, style, custom, sizeof(custom));
         colour = custom;
     }
     int n = look_previewCandidates(paths, theme_path, res, colour, style, rel);
@@ -202,11 +201,14 @@ static void look_put(SDL_Surface *dst, SDL_Surface *s, int x, int y)
     SDL_FreeSurface(s);
 }
 
-// The colour of a palette index and the theme's folder
+// The colour of a palette index, the name of its pictures (#RRGGBB when they
+// are made here) and the theme's folder
 static bool look_sources(int palette_index, SDL_Color *accent, char *colour, char *theme_path, size_t size)
 {
     if (!accent_paletteColour(palette_index, accent, colour))
         return false;
+    if (accent_isMade(palette_index))
+        sprintf(colour, "#%06X", (unsigned int)accent_toRgb(*accent));
     const char *path = theme()->path;
     size_t len = strlen(path);
     while (len > 0 && path[len - 1] == '/')
@@ -320,7 +322,7 @@ static SDL_Surface *look_makeBackground(const LookEdit *e, SDL_Color accent)
             remove(LOOK_PICTURE_TMP);
         }
         else
-            lookscene_draw(kept, background - 7, rgb, e->value[LOOK_INTENSITY], background - 7 >= LOOKSCENE_APPS ? look_sceneSheet() : NULL);
+            lookscene_draw(kept, background - 7, rgb, e->value[LOOK_INTENSITY], lookscene_hasSheet(background - 7) ? look_sceneSheet() : NULL);
         strcpy(kept_as, as);
     }
     look_picture_failed = kept_failed;
@@ -366,8 +368,7 @@ static char look_kept_background_as[STR_MAX + 64];
 static SDL_Surface *look_themeBackground(const char *theme_path, const char *colour, int style)
 {
     char as[sizeof(look_kept_background_as)];
-    snprintf(as, sizeof(as), "%s %06X %d %s", colour,
-             strcmp(colour, "custom") == 0 ? (unsigned int)accent_customColour()->rgb : 0, style, theme_path);
+    snprintf(as, sizeof(as), "%s %d %s", colour, style, theme_path);
     if (look_kept_background == NULL || strcmp(as, look_kept_background_as) != 0) {
         if (look_kept_background != NULL)
             SDL_FreeSurface(look_kept_background);

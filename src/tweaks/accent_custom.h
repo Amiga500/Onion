@@ -20,9 +20,9 @@
 #include <string.h>
 #include <strings.h>
 
+#include "./accent_order.h"
 #include "theme/accent_balance.h"
 
-#define ACCENT_CUSTOM_INDEX 99
 #define ACCENT_HUE_STEPS 72 // 5 degrees
 #define ACCENT_SV_STEPS 20  // 5%
 

@@ -301,22 +301,12 @@ void action_setBatterySaver(void *pt)
 // images in the colour into the theme overrides, then Tweaks loads them
 // again and is drawn in it. MainUI and the other programs read them when
 // they start.
-// Tweaks lists the accent colours in rainbow order; the number saved is the
-// colour's line in res/accent/palette.txt (red, blue, purple, teal, pink,
-// orange, green, gold, graphite, coral, brown, olive, cyan, navy, fuchsia),
-// where new colours are added at the end so a saved choice keeps its colour.
-// Custom (4.6.2) last, after them: its colour is chosen in Custom color...
-// (accent_custom.h), number 99, past palette.txt's lines.
-static const int ACCENT_ORDER[] = {0, 9, 5, 10, 7, 11, 6, 3, 12, 1, 13, 2, 14, 4, 8, ACCENT_CUSTOM_INDEX};
-#define ACCENT_COUNT ((int)(sizeof(ACCENT_ORDER) / sizeof(ACCENT_ORDER[0])))
-
+// The colours and their order: accent_order.h.
 // The row of Tweaks' list for a saved colour (red for an unknown one)
 static int accent_listPosition(int palette_index)
 {
-    for (int i = 0; i < ACCENT_COUNT; i++)
-        if (ACCENT_ORDER[i] == palette_index)
-            return i;
-    return 0;
+    const int at = accent_findPosition(palette_index);
+    return at >= 0 ? at : 0;
 }
 
 // Applying a colour (its pictures copied, Tweaks' own reloaded) takes about
@@ -333,21 +323,29 @@ static bool accent_pending = false;
 static List *accent_pending_page = NULL;
 
 // "Making the color..." over the page while accent_color.sh makes the
-// Custom pictures, about 10 s on a Mini+: before, Tweaks seemed frozen.
+// pictures of Custom, or of a colour made as it (accent_isMade), about
+// 10 s on a Mini+: before, Tweaks seemed frozen.
 // Only with Silky RedOnion and pictures not made for this colour.
 #define ACCENT_CUSTOM_MADE "/mnt/SDCARD/.tmp_update/config/accent-custom/.made"
 #define ACCENT_CUSTOM_BUSY "Making the color..."
+static uint32_t accent_toRgb(SDL_Color c)
+{
+    return (uint32_t)c.r << 16 | (uint32_t)c.g << 8 | c.b;
+}
 static AccentCustom *accent_customColour(void);
+static bool accent_paletteColour(int index, SDL_Color *out, char *out_name);
 static void accent_customNotice(void)
 {
     int index = 0;
+    SDL_Color c;
+    char name[32];
     config_get("display/accentColor", CONFIG_INT, &index);
-    if (index != ACCENT_CUSTOM_INDEX || video == NULL || screen == NULL ||
+    if (!accent_isMade(index) || !accent_paletteColour(index, &c, name) || video == NULL || screen == NULL ||
         !accentCustom_themeIs(settings.theme, "Silky RedOnion") ||
-        !accentCustom_needsMaking(ACCENT_CUSTOM_MADE, accent_customColour()->rgb))
+        !accentCustom_needsMaking(ACCENT_CUSTOM_MADE, accent_toRgb(c)))
         return;
     theme_clearDialogProgress();
-    theme_renderDialogBusy(screen, "Custom color", ACCENT_CUSTOM_BUSY);
+    theme_renderDialogBusy(screen, index == ACCENT_CUSTOM_INDEX ? "Custom color" : "Accent color", ACCENT_CUSTOM_BUSY);
     SDL_BlitSurface(screen, NULL, video, NULL);
     SDL_Flip(video);
 }
@@ -384,7 +382,6 @@ void accent_applyPending(bool leaving)
 // skipped). False when it is not there.
 #define ACCENT_RES "/mnt/SDCARD/.tmp_update/res/accent"
 #define ACCENT_PALETTE ACCENT_RES "/palette.txt"
-static bool accent_paletteColour(int index, SDL_Color *out, char *out_name);
 
 // The Custom accent's colour (config/display/accentCustom, RRGGBB), read
 // once. None saved yet: the colour in use, to start from (red with Custom
@@ -443,7 +440,8 @@ static bool accent_paletteColour(int index, SDL_Color *out, char *out_name)
 
 // The A, B and X buttons of the footer in the colour chosen: its own
 // small pictures (res/accent/<colour>/skin, the theme's for red), loaded
-// in place of the ones in use (a few ms; nothing copied). Tweaks' images
+// in place of the ones in use (a few ms; nothing copied). made: a colour
+// without pictures (accent_isMade), rgb. Tweaks' images
 // are all loaded again once the colour is applied (resources_reloadImages).
 // A picture's red moved to the Custom colour, as accentgen makes the
 // pictures (theme/accent_gen.h): for the preview of the buttons.
@@ -469,7 +467,7 @@ static void accent_recolourCustom(SDL_Surface *s, uint32_t rgb)
         SDL_UnlockSurface(s);
 }
 
-static void accent_previewButtons(const char *theme_path, const char *colour)
+static void accent_previewButtons(const char *theme_path, const char *colour, bool made, uint32_t rgb)
 {
     // not static: which picture goes to which hint depends on the swap
     const struct {
@@ -480,9 +478,9 @@ static void accent_previewButtons(const char *theme_path, const char *colour)
                    {BUTTON_X, "skin/extra/icon-X-54.png"}};
     for (size_t i = 0; i < sizeof(buttons) / sizeof(buttons[0]); i++) {
         char path[STR_MAX * 2];
-        // Custom: the theme's, recoloured here (its pictures are made
+        // Made: the theme's, recoloured here (its pictures are made
         // when the colour is applied)
-        if (strcmp(colour, "red") == 0 || strcmp(colour, "custom") == 0)
+        if (strcmp(colour, "red") == 0 || made)
             snprintf(path, sizeof(path), "%s/%s", theme_path, buttons[i].rel);
         else
             snprintf(path, sizeof(path), ACCENT_RES "/%s/%s", colour, buttons[i].rel);
@@ -491,8 +489,8 @@ static void accent_previewButtons(const char *theme_path, const char *colour)
         SDL_Surface *s = theme_loadImageFile(path);
         if (s == NULL)
             continue;
-        if (strcmp(colour, "custom") == 0)
-            accent_recolourCustom(s, accent_customColour()->rgb);
+        if (made)
+            accent_recolourCustom(s, rgb);
         if (resources.surfaces[buttons[i].request] != NULL)
             SDL_FreeSurface(resources.surfaces[buttons[i].request]);
         resources.surfaces[buttons[i].request] = s;
@@ -586,7 +584,7 @@ static void accent_preview(int palette_index)
         ui_previewAccent(c);
         char theme_path[STR_MAX];
         snprintf(theme_path, sizeof(theme_path), "%.*s", (int)len, path);
-        accent_previewButtons(theme_path, colour);
+        accent_previewButtons(theme_path, colour, accent_isMade(palette_index), accent_toRgb(c));
         all_changed = true;
     }
 }
@@ -614,20 +612,20 @@ void action_setAccentColor(void *pt)
 }
 
 // Tweaks > Look > Theme style (Silky RedOnion): 0 Classic (the
-// theme's own pictures), 1 Tinted... 9 Retro (look_parts.h). Saved at once, applied with the
+// theme's own pictures), 1 Tinted... 19 Tiles (look_parts.h). Saved at once, applied with the
 // colour (accent_applyPending): script/accent_color.sh copies the style's
 // background, bars and main menu cards (Amiga500).
 void action_setThemeStyle(void *pt)
 {
     int value = ((ListItem *)pt)->value;
-    if (value < 0 || value > 9)
+    if (value < 0 || value >= LOOK_STYLES)
         value = 0;
     config_setNumber("display/themeStyle", value);
     // the whole style again, without the Look editor's parts; the home
     // icons are not the style's: they stay
     char parts[LOOK_LINE_MAX], style_parts[LOOK_LINE_MAX];
     if (config_getString(LOOK_PARTS_CONFIG, parts, sizeof(parts))) {
-        look_styleParts(parts, style_parts, sizeof(style_parts));
+        look_styleParts(value, parts, style_parts, sizeof(style_parts));
         config_setString(LOOK_PARTS_CONFIG, style_parts);
     }
     accent_pending = true;

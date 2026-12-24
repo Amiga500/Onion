@@ -29,7 +29,8 @@
 #
 # The style (Tweaks > Look and feel > Theme style, config/display/
 # themeStyle: 0 Classic, 1 Tinted, 2 Focus, 3 Minimal, 4 Dark, 5 Gradient,
-# 6 Soft, and 7 Outline, 8 Horizon, 9 Retro, made on the console: below):
+# 6 Soft, and 7 Outline, 8 Horizon, 9 Retro, made on the console, as the ten
+# after them, 10 Raised to 19 Tiles: below):
 # Classic is the theme's own pictures; the others' (background, bars, main menu cards, made for every
 # colour, red too: res/accent/<colour>/<style>/, listed in
 # res/accent/files-<style>.txt) are copied over the colour's, the same way
@@ -40,15 +41,18 @@
 # are in tweaks/look_parts.h). The background and the cards may come from
 # two styles; the bars and the selected row are then made by accentgen
 # --look in place of the copies, and listed as them; the home screen's
-# icons by --icons. The backgrounds and cards from style 7 on are in no
+# icons by --icons. The backgrounds and cards from number 7 on are in no
 # folder: accentgen --scene and --cards make them, on the pictures of Soft
-# or Gradient. Background 99 is the user's own picture, from the card's
-# Backgrounds folder (accentgen --picture): not there, the style's.
+# or Gradient. The styles from 10 on are only parts put together: Tweaks
+# writes them all in the line. Background 99 is the user's own picture,
+# from the card's Backgrounds folder (accentgen --picture): not there, the
+# style's.
 #
 # Custom (Tweaks > Look and feel > Custom color..., 4.6.2): accentColor
 # 99, a number past palette.txt's lines (left for new colours), the colour
 # in config/display/accentCustom (RRGGBB). Its pictures are made on the
-# console by accentgen (res/accent/editor/recipe.txt) in
+# console by accentgen (res/accent/editor/recipe.txt), as those of
+# palette.txt's colours that have no folder here (from Scarlet on), in
 # config/accent-custom, which an update keeps, and made again only when the
 # colour or the set of pictures (files.txt) changes; its shades, from
 # accentgen --palette, are kept in config/display/accentCustomPalette. No
@@ -145,15 +149,20 @@ files_id=
 [ -f "$FILES" ] && IFS= read -r files_id < "$FILES"
 case "$files_id" in "# set "*) files_id=${files_id#\# set } ;; *) files_id= ;; esac
 
+# A colour of palette.txt without its pictures: made as Custom's
+custom_hex=
+if [ "$colour" != red ] && [ ! -d "$ACCENT_RES/$colour" ] && [ -f "$ACCENT_RES/editor/recipe.txt" ]; then
+    custom_hex=${rgb%% *}
+    colour=custom
+fi
 # Custom: the colour saved and its shades (accentgen --palette, run only
 # when the colour changes).
-custom_hex=
 if [ "$index" -eq "$ACCENT_CUSTOM_INDEX" ] && [ -f "$ACCENT_CUSTOM" ]; then
     read -r custom_hex < "$ACCENT_CUSTOM"
     custom_hex=${custom_hex#\#}
     case "$custom_hex" in [0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f]) ;; *) custom_hex= ;; esac
 fi
-if [ -n "$custom_hex" ]; then
+if [ -n "$custom_hex" ] && [ "$colour" != custom ]; then
     _pal=
     [ -f "$ACCENT_CUSTOM_PALETTE" ] && read -r _pal < "$ACCENT_CUSTOM_PALETTE"
     set -- $_pal
@@ -257,7 +266,7 @@ fi
 
 # The style: Classic with another theme, for an unknown number, or when its
 # pictures are missing.
-style_name() { # number, 0..14: _style the pictures to copy, _made what to make on them
+style_name() { # number, 0..29: _style the pictures to copy, _made what to make on them
     _made=
     case "$1" in
         1) _style=tinted ;;
@@ -267,7 +276,7 @@ style_name() { # number, 0..14: _style the pictures to copy, _made what to make 
         5) _style=gradient ;;
         6) _style=soft ;;
         7) _style=soft _made=0 ;;
-        8 | 9 | 1[0-4]) _style=gradient _made=$(($1 - 7)) ;;
+        8 | 9 | [12][0-9]) _style=gradient _made=$(($1 - 7)) ;;
         *) _style=classic ;;
     esac
     if [ "$theme_name" != "$ACCENT_THEME" ] || [ ! -d "$cdir/$_style" ] ||
@@ -278,27 +287,46 @@ style_name() { # number, 0..14: _style the pictures to copy, _made what to make 
 }
 style_index=0
 [ -f "$STYLE_CONFIG" ] && read -r style_index < "$STYLE_CONFIG"
-case "$style_index" in [0-9]) ;; *) style_index=0 ;; esac
+case "$style_index" in [0-9] | 1[0-9]) ;; *) style_index=0 ;; esac
 style_name "$style_index"
 style=$_style
 
 # The Look editor's parts (none: "")
 parts=
 if [ "$theme_name" = "$ACCENT_THEME" ]; then
-    p_bg=0 p_cards=0 p_top=0000 p_bottom=0000 p_row=0000 p_icons=000000 p_dark=0 p_picture=
+    # the styles that are only parts, for a line missing or damaged:
+    # LOOK_STYLE_PARTS in tweaks/look_parts.h
+    p_own="0 0 0000 0000 0000"
+    case "$style_index" in
+        10) p_own="16 11 0000 9000 7000" ;;
+        11) p_own="27 12 0000 a000 8000" ;;
+        12) p_own="21 13 b000 b000 9000" ;;
+        13) p_own="18 14 0000 8000 2000" ;;
+        14) p_own="22 15 0000 4390 2090" ;;
+        15) p_own="19 16 0000 5000 3000" ;;
+        16) p_own="17 17 g000 g000 c000" ;;
+        17) p_own="25 18 0000 f560 a060" ;;
+        18) p_own="20 19 0000 6000 5000" ;;
+        19) p_own="26 20 0000 3500 0000" ;;
+    esac
+    p_bg= p_cards= p_top= p_bottom= p_row= p_icons=000000 p_dark=0 p_picture=
     [ -f "$LOOK_PARTS" ] && read -r p_bg p_cards p_top p_bottom p_row p_icons p_dark p_picture < "$LOOK_PARTS"
     # damaged: the style alone
     case "$p_bg $p_cards $p_top $p_bottom $p_row $p_icons $p_dark" in
         *[!0-9a-n\ ]*) p_top= ;;
-        [0-9]\ * | 1[0-5]\ * | 99\ *) ;;
+        [0-9]\ * | [12][0-9]\ * | 30\ * | 99\ *) ;;
         *) p_top= ;;
     esac
-    case "$p_cards $p_top $p_bottom $p_row $p_dark" in
-        [0-9]\ [0-8]???\ [0-8]???\ [0-6]???\ [0-2] | 10\ [0-8]???\ [0-8]???\ [0-6]???\ [0-2]) ;;
-        *) p_bg=0 p_cards=0 p_top=0000 p_bottom=0000 p_row=0000 p_icons=000000 p_dark=0 p_picture= ;;
+    case "$p_cards" in [0-9] | 1[0-9] | 20) ;; *) p_top= ;; esac
+    case "$p_top $p_bottom $p_row $p_dark" in
+        [0-9a-g]???\ [0-9a-g]???\ [0-9a-c]???\ [0-2]) ;;
+        *)
+            set -- $p_own
+            p_bg=$1 p_cards=$2 p_top=$3 p_bottom=$4 p_row=$5 p_icons=000000 p_dark=0 p_picture=
+            ;;
     esac
     case "$p_icons" in
-        *[!0-9]*) p_icons=000000 ;;
+        *[!0-9a-j]*) p_icons=000000 ;;
         ??????) ;;
         *) p_icons=000000 ;;
     esac
@@ -307,6 +335,12 @@ if [ "$theme_name" = "$ACCENT_THEME" ]; then
         99\ *) [ -f "$PICTURES/$p_picture" ] || p_bg=0 p_picture= ;;
         *) p_picture= ;;
     esac
+    # a style that is only parts has no pictures of its own number
+    if [ "$style_index" -ge 10 ]; then
+        set -- $p_own
+        [ "$p_bg" -ne 0 ] || p_bg=$1
+        [ "$p_cards" -ne 0 ] || p_cards=$2
+    fi
     parts="$p_bg $p_cards $p_top $p_bottom $p_row $p_icons $p_dark${p_picture:+ $p_picture}" # no space at the end: read back without it
     # nothing changed in a style that is copied: as before the editor
     [ "$parts" != "0 0 0000 0000 0000 000000 0" ] || [ -n "$_made" ] || parts=
@@ -730,7 +764,9 @@ make_look() { # place digits skin/file [skin/file whose colour and size it takes
     _src=$OVERRIDES/${4:-$3}
     [ -f "$_src" ] || _src=$theme_path/${4:-$3}
     [ -f "$_src" ] || return 0
-    _shape=$((${2%???} - 1))
+    _shape=0123456789abcdefg # the one before the digit
+    _shape=${_shape%%"${2%???}"*}
+    _shape=${_shape#"${_shape%?}"}
     _spec=${2#?}
     palette_hex "${_spec%??}"
     echo "$3" >> "$LIST"

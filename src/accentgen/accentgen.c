@@ -16,11 +16,11 @@
 // replaces, through DST.tmp (SRC may be DST).
 //
 // --icons makes the home cards (ic-<tab>-n.png and -f.png) of the tabs whose
-// digit, in LOOKGEN_TABS' order, is 1..9: SHEET's icon in place of Games' on
+// digit, in LOOKGEN_TABS' order, is not 0 (9, then a, b...): SHEET's icon in place of Games' on
 // its two cards (theme/look_gen.h). Each through a .tmp.
 //
 // --cards makes the cards of a style drawn on the console (LOOKGEN_CARDS_)
-// with SHEET's icons, 0..9; a tab whose digit is x is left out.
+// with SHEET's icons, 0..9, a, b...; a tab whose digit is x is left out.
 //
 // --scene makes a background (theme/look_scene.h; SHEET the small icons of
 // two of them, res/accent/scene-icons.png), --picture one from the
@@ -120,6 +120,28 @@ static int parse_rgb(const char *text, unsigned int *out)
     return strlen(text) == 6 && strspn(text, "0123456789abcdefABCDEF") == 6 && sscanf(text, "%6x%c", out, &extra) == 1;
 }
 
+// A number from 0 to below limit, nothing else; -1
+static int parse_number(const char *text, int limit)
+{
+    const size_t len = strlen(text);
+    if (len < 1 || len > 2 || strspn(text, "0123456789") != len || atoi(text) >= limit)
+        return -1;
+    return atoi(text);
+}
+
+// One digit a tab, each an icon of the sheet or, when it may, x
+static int parse_icons(const char *digits, int may_skip)
+{
+    if (strlen(digits) != LOOKGEN_TABS)
+        return 0;
+    for (int i = 0; i < LOOKGEN_TABS; i++) {
+        const int icon = lookgen_value(digits[i]);
+        if (!(may_skip && digits[i] == 'x') && (icon < 0 || icon >= LOOKGEN_ICONS))
+            return 0;
+    }
+    return 1;
+}
+
 // Written beside its name, then put there: SRC may be the same file
 static int write_png(const char *dst, const uint8_t *px, int w, int h)
 {
@@ -169,10 +191,9 @@ static uint8_t *load_sheet(const char *path, int want_w, int want_h)
 static int make_cards(char **arg)
 {
     unsigned int accent;
-    const int kind = arg[0][0] - '0';
+    const int kind = parse_number(arg[0], LOOKGEN_CARDS);
     const char *digits = arg[1];
-    if (strlen(arg[0]) != 1 || kind < 0 || kind >= LOOKGEN_CARDS || strlen(digits) != LOOKGEN_TABS ||
-        strspn(digits, "0123456789x") != LOOKGEN_TABS || !parse_rgb(arg[3], &accent)) {
+    if (kind < 0 || !parse_icons(digits, 1) || !parse_rgb(arg[3], &accent)) {
         fprintf(stderr, "usage: accentgen --cards KIND DIGITS SHEET RRGGBB OUT_DIR\n");
         return 2;
     }
@@ -186,7 +207,7 @@ static int make_cards(char **arg)
             continue;
         char dst[1100];
         snprintf(dst, sizeof(dst), "%s/ic-%s-%c.png", arg[4], LOOKGEN_TAB_NAMES[i / 2], "nf"[i % 2]);
-        lookgen_card(card, sheet, kind, i / 2, digits[i / 2] - '0', i % 2, accent);
+        lookgen_card(card, sheet, kind, i / 2, lookgen_value(digits[i / 2]), i % 2, accent);
         ok &= write_png(dst, card, LOOKGEN_CARD_W, LOOKGEN_CARD_H);
     }
     stbi_image_free(sheet);
@@ -214,16 +235,15 @@ static int write_scene(uint8_t *px, const char *dst)
 static int make_scene(char **arg)
 {
     unsigned int accent;
-    const int scene = arg[0][0] - '0', level = arg[2][0] - '0';
-    if (strlen(arg[0]) != 1 || scene < 0 || scene >= LOOKSCENE_COUNT || !parse_rgb(arg[1], &accent) ||
-        strlen(arg[2]) != 1 || level < 0 || level > 2) {
+    const int scene = parse_number(arg[0], LOOKSCENE_COUNT), level = parse_number(arg[2], 3);
+    if (scene < 0 || level < 0 || !parse_rgb(arg[1], &accent)) {
         fprintf(stderr, "usage: accentgen --scene N RRGGBB LEVEL SHEET DST\n");
         return 2;
     }
     uint8_t *px = malloc((size_t)LOOKSCENE_W * LOOKSCENE_H * 4);
     if (px == NULL)
         return 1;
-    uint8_t *sheet = scene >= LOOKSCENE_APPS ? load_sheet(arg[3], LOOKSCENE_W, LOOKSCENE_SHEET_H) : NULL;
+    uint8_t *sheet = lookscene_hasSheet(scene) ? load_sheet(arg[3], LOOKSCENE_W, LOOKSCENE_SHEET_H) : NULL;
     lookscene_draw(px, scene, accent, level, sheet);
     stbi_image_free(sheet);
     int ok = write_scene(px, arg[4]);
@@ -291,7 +311,7 @@ static int make_pane(char **arg)
 static int make_icons(char **arg)
 {
     const char *digits = arg[0];
-    if (strlen(digits) != LOOKGEN_TABS || strspn(digits, "0123456789") != LOOKGEN_TABS) {
+    if (!parse_icons(digits, 0)) {
         fprintf(stderr, "usage: accentgen --icons DIGITS SHEET GAMES_N GAMES_F OUT_DIR\n");
         return 2;
     }
@@ -306,7 +326,7 @@ static int make_icons(char **arg)
     }
     png_zlib_setup();
     for (int i = 0; ok && i < LOOKGEN_TABS * 2; i++) {
-        const int tab = i / 2, icon = digits[tab] - '0';
+        const int tab = i / 2, icon = lookgen_value(digits[tab]);
         if (icon == 0)
             continue;
         char dst[1100], tmp[1110];

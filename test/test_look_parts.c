@@ -12,6 +12,8 @@
 #include "../src/common/theme/look_scene.h"
 #include "../src/tweaks/look_looks.h"
 
+#define CUSTOM (ACCENT_COUNT - 1)
+
 static bool same(const LookEdit *a, const LookEdit *b)
 {
     return memcmp(a, b, sizeof(*a)) == 0;
@@ -20,7 +22,7 @@ static bool same(const LookEdit *a, const LookEdit *b)
 TEST(a_style_alone_is_all_zeros)
 {
     char line[LOOK_LINE_MAX];
-    for (int s = 0; s < LOOK_STYLES; s++) {
+    for (int s = 0; s < LOOK_OWN_PICTURES; s++) {
         LookEdit e = {.value = {0}};
         look_load_parts(&e, s, NULL);
         ASSERT_EQ(e.value[LOOK_BACKGROUND], s);
@@ -28,6 +30,63 @@ TEST(a_style_alone_is_all_zeros)
         look_formatParts(&e, line, sizeof(line));
         ASSERT_STREQ(line, "0 0 0000 0000 0000 000000 0"); // as accent_color.sh compares it
     }
+}
+
+// The styles from Raised on: a line with every part, and the same without it
+TEST(a_style_of_parts_has_its_line)
+{
+    char line[LOOK_LINE_MAX], want[LOOK_LINE_MAX];
+    for (int s = LOOK_OWN_PICTURES; s < LOOK_STYLES; s++) {
+        LookEdit e = {.value = {0}}, back = {.value = {0}}, other = {.value = {0}};
+        look_setStyle(&e, s);
+        ASSERT_TRUE(e.value[LOOK_BACKGROUND] >= 15 && e.value[LOOK_CARDS] >= 10); // the new ones
+        look_formatParts(&e, line, sizeof(line));
+        snprintf(want, sizeof(want), "%s 000000 0", LOOK_STYLE_PARTS[s - LOOK_OWN_PICTURES]);
+        ASSERT_STREQ(line, want);
+        look_load_parts(&back, s, line);
+        ASSERT_TRUE(same(&e, &back));
+        look_load_parts(&back, s, NULL);
+        ASSERT_TRUE(same(&e, &back));
+        for (int o = LOOK_OWN_PICTURES; o < s; o++) {
+            look_setStyle(&other, o);
+            other.value[LOOK_STYLE] = s;
+            ASSERT_FALSE(same(&e, &other));
+        }
+        // its bars taken off: not back with the next start
+        e.value[LOOK_BOTTOM] = look_ownBottom(e.value[LOOK_BACKGROUND]);
+        e.value[LOOK_ROW] = 0;
+        for (int p = LOOK_TOP_COLOUR; p < LOOK_VALUES; p++)
+            e.value[p] = 0;
+        look_formatParts(&e, line, sizeof(line));
+        look_load_parts(&back, s, line);
+        ASSERT_TRUE(same(&e, &back));
+    }
+}
+
+// Lines of 4.6.2-tester1: every number means what it did
+TEST(the_lines_already_on_a_card)
+{
+    LookEdit e = {.value = {0}};
+    static const char *const background[] = {"Classic", "Tinted", "Focus", "Minimal", "Dark", "Gradient", "Soft", "Outline",
+                                             "Horizon", "Retro", "Stripes", "Waves", "Stars", "App icons", "Line icons"};
+    char line[LOOK_LINE_MAX];
+    for (int bg = 1; bg <= 15; bg++) {
+        snprintf(line, sizeof(line), "%d %d 8744 5324 6040 987654 1", bg, bg > 10 ? 10 : bg);
+        look_load_parts(&e, 0, line);
+        ASSERT_STREQ(look_valueName(LOOK_BACKGROUND, e.value[LOOK_BACKGROUND]), background[bg - 1]);
+        ASSERT_STREQ(look_valueName(LOOK_CARDS, e.value[LOOK_CARDS]), background[bg > 10 ? 9 : bg - 1]);
+        ASSERT_STREQ(look_valueName(LOOK_TOP, e.value[LOOK_TOP]), "Glass");
+        ASSERT_STREQ(look_valueName(LOOK_TOP_FILL, e.value[LOOK_TOP_FILL]), "Fade out");
+        ASSERT_STREQ(look_valueName(LOOK_BOTTOM, e.value[LOOK_BOTTOM]), "Pill");
+        ASSERT_STREQ(look_valueName(LOOK_ROW, e.value[LOOK_ROW]), "Underline");
+        ASSERT_STREQ(LOOK_ICON_NAMES[0][e.icon[0]], "Calendar");
+        ASSERT_STREQ(LOOK_ICON_NAMES[5][e.icon[5]], "Switches");
+    }
+    look_load_parts(&e, 0, "0 0 0000 0000 0000 a0j00f 0"); // the icons past the ninth
+    ASSERT_STREQ(LOOK_ICON_NAMES[0][e.icon[0]], "Cassette");
+    ASSERT_STREQ(LOOK_ICON_NAMES[2][e.icon[2]], "Bomb");
+    look_load_parts(&e, 0, "0 0 0000 0000 0000 00k000 0");
+    ASSERT_EQ(look_iconSet(e.icon), 0);
 }
 
 // Any look R makes, from any style: written, read back the same
@@ -42,10 +101,10 @@ TEST(what_is_saved_is_read_back)
     for (int n = 0; n < 20000; n++) {
         LookEdit e = {.value = {0}}, back = {.value = {0}};
         look_setStyle(&e, n % LOOK_STYLES);
-        look_surprise(&e, LOOK_LOOKS, 16, &seed);
+        look_surprise(&e, LOOK_LOOKS, ACCENT_COUNT, &seed);
         for (int p = LOOK_BACKGROUND; p < LOOK_VALUES; p++)
             if (p != LOOK_LABELS && p != LOOK_LOOKS && look_random(&seed, 3) == 0)
-                look_surprise(&e, p, 16, &seed);
+                look_surprise(&e, p, ACCENT_COUNT, &seed);
         if (e.value[LOOK_TOP] == LOOKGEN_NONE) // not drawn, not kept
             e.value[LOOK_TOP_COLOUR] = e.value[LOOK_TOP_FILL] = e.value[LOOK_TOP_OPACITY] = 0;
         if (!look_isPicture(&e))
@@ -68,12 +127,12 @@ TEST(a_bad_line_is_the_style)
     LookEdit e = {.value = {0}}, style = {.value = {0}};
     look_setStyle(&style, 4);
     // the last: the line of the editor's first days, never released
-    const char *bad[] = {"", "1 2", "x", "16 11 9zzz 0100 z000 01200x 9", "7 1 2 0 0 1 222222"};
+    const char *bad[] = {"", "1 2", "x", "31 21 9zzz 0100 z000 01200x 9", "7 1 2 0 0 1 222222"};
     for (int i = 0; i < 5; i++) {
         look_load_parts(&e, 4, bad[i]);
         ASSERT_TRUE(same(&e, &style));
     }
-    look_load_parts(&e, 12, NULL);
+    look_load_parts(&e, LOOK_STYLES, NULL);
     ASSERT_EQ(e.value[LOOK_STYLE], 0);
 }
 
@@ -85,7 +144,7 @@ TEST(the_users_pictures)
     look_pictures.count = 2;
     LookEdit e = {.value = {0}}, back = {.value = {0}};
     look_setStyle(&e, 0);
-    look_step(&e, LOOK_BACKGROUND, -1, 16); // the last
+    look_step(&e, LOOK_BACKGROUND, -1, ACCENT_COUNT); // the last
     ASSERT_STREQ(look_valueName(LOOK_BACKGROUND, e.value[LOOK_BACKGROUND]), "a b.jpg");
     ASSERT_EQ(e.value[LOOK_DARKEN], 1); // the text on it is white
     ASSERT_TRUE(look_isOwn(&e, LOOK_BOTTOM));
@@ -98,7 +157,7 @@ TEST(the_users_pictures)
     look_load_parts(&back, 0, line);
     ASSERT_EQ(back.value[LOOK_BACKGROUND], 0);
     ASSERT_EQ(back.value[LOOK_DARKEN], 0);
-    look_step(&e, LOOK_BACKGROUND, 1, 16);
+    look_step(&e, LOOK_BACKGROUND, 1, ACCENT_COUNT);
     look_setBackground(&e, 3);
     ASSERT_EQ(e.value[LOOK_DARKEN], 0);
     look_pictures.count = 0;
@@ -117,7 +176,7 @@ TEST(the_users_pictures)
 TEST(no_top_bar_is_none_with_every_style)
 {
     char line[LOOK_LINE_MAX];
-    for (int s = 0; s < LOOK_STYLES; s++) {
+    for (int s = 0; s < LOOK_OWN_PICTURES; s++) {
         const bool drawn = s == 2 || s == 4; // Focus, Dark
         LookEdit e = {.value = {0}}, back = {.value = {0}};
         look_setStyle(&e, s);
@@ -149,22 +208,22 @@ TEST(steps)
     LookEdit e = {.value = {0}};
     look_setStyle(&e, 0);
     ASSERT_EQ(e.value[LOOK_BOTTOM], LOOKGEN_FULL);
-    look_step(&e, LOOK_BACKGROUND, 1, 16);
+    look_step(&e, LOOK_BACKGROUND, 1, ACCENT_COUNT);
     ASSERT_EQ(e.value[LOOK_BACKGROUND], 1);
     ASSERT_EQ(e.value[LOOK_BOTTOM], LOOKGEN_ROUNDED); // follows
-    look_step(&e, LOOK_BOTTOM, 1, 16);
-    look_step(&e, LOOK_BACKGROUND, -1, 16);
+    look_step(&e, LOOK_BOTTOM, 1, ACCENT_COUNT);
+    look_step(&e, LOOK_BACKGROUND, -1, ACCENT_COUNT);
     ASSERT_EQ(e.value[LOOK_BOTTOM], LOOKGEN_PILL); // chosen: stays
-    look_step(&e, LOOK_BACKGROUND, -1, 16);
+    look_step(&e, LOOK_BACKGROUND, -1, ACCENT_COUNT);
     ASSERT_EQ(e.value[LOOK_BACKGROUND], LOOK_BACKGROUNDS - 1);
-    look_step(&e, LOOK_TOP_OPACITY, 1, 16);
-    look_step(&e, LOOK_STYLE, 1, 16);
+    look_step(&e, LOOK_TOP_OPACITY, 1, ACCENT_COUNT);
+    look_step(&e, LOOK_STYLE, 1, ACCENT_COUNT);
     ASSERT_EQ(e.value[LOOK_BACKGROUND], 1);
     ASSERT_EQ(e.value[LOOK_TOP_OPACITY], 0);
     // a row's own color is the accent: not offered twice
     for (int dir = -1; dir <= 1; dir += 2)
         for (int i = 0, seen = 0; i < LOOKGEN_COLOURS; i++) {
-            look_step(&e, LOOK_ROW_COLOUR, dir, 16);
+            look_step(&e, LOOK_ROW_COLOUR, dir, ACCENT_COUNT);
             ASSERT_TRUE(e.value[LOOK_ROW_COLOUR] != LOOKGEN_ACCENT);
             seen += e.value[LOOK_ROW_COLOUR] == LOOKGEN_STYLE;
             ASSERT_TRUE(seen <= 1 || i == LOOKGEN_COLOURS - 1);
@@ -183,7 +242,7 @@ TEST(every_value_has_its_name)
     for (int p = LOOK_BACKGROUND; p < LOOK_VALUES; p++) {
         if (p == LOOK_ICONS)
             continue;
-        const int count = look_partCount(p, 16);
+        const int count = look_partCount(p, ACCENT_COUNT);
         ASSERT_TRUE(count > 1);
         ASSERT_TRUE(strlen(LOOK_PART_NAMES[p]) > 0);
         const bool colour = p == LOOK_TOP_COLOUR || p == LOOK_BOTTOM_COLOUR || p == LOOK_ROW_COLOUR;
@@ -208,14 +267,14 @@ TEST(surprises_stay_in_range_and_change_something)
     for (int n = 0; n < 20000; n++) {
         const int part = n % 2 ? LOOK_LOOKS : (int)look_random(&seed, LOOK_VALUES);
         const LookEdit before = e;
-        look_surprise(&e, part, 16, &seed);
+        look_surprise(&e, part, ACCENT_COUNT, &seed);
         for (int p = LOOK_STYLE; p < LOOK_VALUES; p++)
             if (p != LOOK_ICONS)
-                ASSERT_TRUE(e.value[p] >= 0 && e.value[p] < look_partCount(p, 16));
+                ASSERT_TRUE(e.value[p] >= 0 && e.value[p] < look_partCount(p, ACCENT_COUNT));
         for (int i = 0; i < LOOK_TABS; i++)
             ASSERT_TRUE(e.icon[i] >= 0 && e.icon[i] <= LOOK_ICON_SETS);
         same_as_before += same(&before, &e) && part != LOOK_ICONS;
-        custom += part == LOOK_LOOKS && e.value[LOOK_ACCENT] == 15;
+        custom += part == LOOK_LOOKS && e.value[LOOK_ACCENT] == ACCENT_COUNT - 1;
     }
     ASSERT_TRUE(same_as_before < 3); // a whole look may come twice
     ASSERT_EQ(custom, 0);
@@ -232,7 +291,7 @@ static void draw(LookgenPlace place, int h, const char *spec)
 {
     LookgenBar b;
     memset(px, 7, sizeof(px));
-    ASSERT_TRUE(lookgen_parse(spec, 9, &b));
+    ASSERT_TRUE(lookgen_parse(spec, LOOKGEN_BAR_SHAPES, &b));
     lookgen_draw(px, 640, h, place, &b, 0x4E4E93, bar_mid);
 }
 
@@ -279,12 +338,12 @@ TEST(rows_of_any_height)
     char spec[5] = "0000";
     for (int shape = 0; shape < LOOKGEN_ROW_SHAPES; shape++)
         for (int h = 1; h <= 90; h++) {
-            spec[0] = '0' + shape;
+            spec[0] = lookgen_digit(shape);
             draw(LOOKGEN_ROW, h, spec);
             int seen = 0;
             for (int i = 0; i < 640 * h; i++)
                 seen += px[i * 4 + 3] > 0;
-            ASSERT_TRUE(h < 4 || seen > 640);
+            ASSERT_TRUE(h < 4 || seen > (shape == LOOKGEN_ROW_CORNERS ? 150 : 640));
             for (int i = 640 * h * 4; i < (int)sizeof(px); i++)
                 if (px[i] != 7)
                     ASSERT_EQ(px[i], 7);
@@ -446,7 +505,7 @@ TEST(specs)
     ASSERT_TRUE(lookgen_parse("7m44", LOOKGEN_BAR_SHAPES, &b));
     ASSERT_EQ(b.colour, LOOKGEN_COLOURS - 1);
     ASSERT_EQ(lookgen_digit(b.colour), 'm');
-    const char *bad[] = {"", "000", "00000", "8000", "0n00", "0050", "0005", "0A00", "-100", NULL};
+    const char *bad[] = {"", "000", "00000", "g000", "0n00", "00a0", "0005", "0A00", "-100", NULL};
     for (int i = 0; i < 10; i++)
         ASSERT_FALSE(lookgen_parse(bad[i], LOOKGEN_BAR_SHAPES, &b));
     ASSERT_EQ(lookgen_find(LOOKGEN_PLACE_NAMES, LOOKGEN_PLACES, "row"), LOOKGEN_ROW);
@@ -461,12 +520,12 @@ TEST(ready_looks)
         look_ready(i, &a);
         // every field understood, none dropped as damaged
         look_formatParts(&a.edit, line, sizeof(line));
-        snprintf(start, sizeof(start), "%s %d", LOOK_READY_VALUES[i].parts, LOOK_READY_VALUES[i].icons);
+        snprintf(start, sizeof(start), "%s %c", LOOK_READY_VALUES[i].parts, lookgen_digit(LOOK_READY_VALUES[i].icons));
         ASSERT_EQ(strncmp(line, start, strlen(start)), 0);
-        ASSERT_TRUE(a.edit.value[LOOK_ACCENT] < 15);
+        ASSERT_TRUE(a.edit.value[LOOK_ACCENT] >= 0 && a.edit.value[LOOK_ACCENT] < CUSTOM);
         for (int j = 0; j < i; j++) {
             look_ready(j, &b);
-            ASSERT_FALSE(look_same(&a, &b, 15));
+            ASSERT_FALSE(look_same(&a, &b, CUSTOM));
         }
     }
     look_ready(0, &a);
@@ -479,31 +538,41 @@ TEST(my_looks)
     Look a, back;
     for (int i = 0; i < LOOK_READY; i++) {
         look_ready(i, &a);
-        a.edit.value[LOOK_ACCENT] = 15;
+        a.edit.value[LOOK_ACCENT] = CUSTOM;
         a.rgb = 0x0823FE;
         look_formatMine(&a, line, sizeof(line));
-        ASSERT_TRUE(look_parseMine(line, 16, &back));
-        ASSERT_TRUE(look_same(&a, &back, 15));
+        ASSERT_TRUE(look_parseMine(line, &back));
+        ASSERT_TRUE(look_same(&a, &back, CUSTOM));
         ASSERT_EQ(back.edit.value[LOOK_STYLE], a.edit.value[LOOK_STYLE]);
         back.rgb++;
-        ASSERT_FALSE(look_same(&a, &back, 15));
+        ASSERT_FALSE(look_same(&a, &back, CUSTOM));
         back.rgb--;
         back.edit.value[LOOK_ROW_OPACITY] ^= 1; // the details count
-        ASSERT_FALSE(look_same(&a, &back, 15));
+        ASSERT_FALSE(look_same(&a, &back, CUSTOM));
     }
-    ASSERT_FALSE(look_parseMine("", 16, &back));
-    ASSERT_FALSE(look_parseMine("3 99 000000 0 0 0000 0000 0000 000000 0", 16, &back));
-    ASSERT_FALSE(look_parseMine(NULL, 16, &back));
+    ASSERT_FALSE(look_parseMine("", &back));
+    ASSERT_FALSE(look_parseMine("3 99 000000 0 0 0000 0000 0000 000000 0", &back));
+    ASSERT_FALSE(look_parseMine(NULL, &back));
+    ASSERT_FALSE(look_parseMine("3 16 000000 0 0 0000 0000 0000 000000 0", &back)); // 0..15 before
+    ASSERT_FALSE(look_parseMine("3 123 000000 0 0 0000 0000 0000 000000 0", &back));
+    // the accents of looks kept with 4.6.2-tester1, and the same written now
+    static const int before[][2] = {{0, 0}, {1, 9}, {2, 5}, {8, 12}, {12, 14}, {14, 8}, {15, ACCENT_CUSTOM_INDEX}};
+    for (int i = 0; i < 7; i++)
+        for (int now = 0; now < 2; now++) {
+            snprintf(line, sizeof(line), "3 %d 0823FE 0 0 0000 0000 0000 000000 0", now ? before[i][1] + 100 : before[i][0]);
+            ASSERT_TRUE(look_parseMine(line, &back));
+            ASSERT_EQ(ACCENT_ORDER[back.edit.value[LOOK_ACCENT]], before[i][1]);
+        }
     LookList l = {.count = 0};
     for (int i = 0; i < LOOK_READY; i++) {
         look_ready(i, &a);
         look_listAdd(&l, &a, -1);
     }
     a.rgb = 1;
-    a.edit.value[LOOK_ACCENT] = 15;
-    ASSERT_EQ(look_listFind(&l, &a, 15), -1);
+    a.edit.value[LOOK_ACCENT] = CUSTOM;
+    ASSERT_EQ(look_listFind(&l, &a, CUSTOM), -1);
     look_listAdd(&l, &a, 1);
-    ASSERT_EQ(look_listFind(&l, &a, 15), LOOK_READY);
+    ASSERT_EQ(look_listFind(&l, &a, CUSTOM), LOOK_READY);
     look_name(&l, LOOK_READY, line, sizeof(line));
     ASSERT_STREQ(line, "My look 2");
     look_name(&l, 3, line, sizeof(line));
@@ -515,8 +584,12 @@ TEST(my_looks)
 TEST(theme_style_keeps_the_icons)
 {
     char line[LOOK_LINE_MAX];
-    look_styleParts("2 3 1200 2000 2010 409125 0", line, sizeof(line));
+    look_styleParts(4, "2 3 1200 2000 2010 409125 0", line, sizeof(line));
     ASSERT_STREQ(line, "0 0 0000 0000 0000 409125 0");
+    look_styleParts(10, "2 3 1200 2000 2010 409j25 0", line, sizeof(line)); // Raised
+    ASSERT_STREQ(line, "16 11 0000 9000 7000 409j25 0");
+    look_styleParts(0, line, line, sizeof(line));
+    ASSERT_STREQ(line, "0 0 0000 0000 0000 409j25 0");
 }
 
 TEST(one_icon_at_a_time_and_the_mix_is_not_lost)
@@ -574,7 +647,7 @@ static uint8_t sheet[LOOKSCENE_W * LOOKSCENE_SHEET_H];
 TEST(scenes)
 {
     ASSERT_EQ(LOOKSCENE_COUNT, LOOK_BACKGROUNDS - 7);
-    ASSERT_EQ(LOOKGEN_CARDS, LOOK_STYLES - 7);
+    ASSERT_EQ(LOOKGEN_CARDS, LOOK_CARDS_KINDS - 7);
     const uint32_t accents[] = {0x4E4E93, 0xB5541C, 0xFFFFFF};
     memset(sheet, 255, sizeof(sheet)); // the lightest the icons can be
     for (int a = 0; a < 3; a++)
@@ -625,7 +698,7 @@ static long drawn(int which, int level)
     long sum = 0;
     lookscene_draw(scene[0], which, 0xB5541C, level, sheet);
     lookscene_draw(scene[1], which, 0xB5541C, 99, NULL); // no such level: strong
-    if (which >= LOOKSCENE_APPS) { // without the sheet, the page alone
+    if (lookscene_hasSheet(which)) { // without the sheet, the page alone
         for (size_t i = 0; i < sizeof(scene[0]); i++)
             sum += abs(scene[0][i] - scene[1][i]);
         return sum;
@@ -641,6 +714,18 @@ TEST(intensity)
     for (size_t i = 0; i < screen; i++)
         sheet[i] = i % 3 ? 255 : 1, sheet[screen + i] = i % 2 ? 255 : 0;
     for (int i = 0; i < LOOKSCENE_COUNT; i++) {
+        if (i > LOOKSCENE_LINES) { // some are drawn darker than the page: how far from Light
+            static uint8_t light_one[sizeof(scene[0])];
+            long far[2] = {0, 0};
+            lookscene_draw(light_one, i, 0xB5541C, 2, NULL);
+            for (int level = 0; level < 2; level++) {
+                lookscene_draw(scene[0], i, 0xB5541C, level, NULL);
+                for (size_t p = 0; p < sizeof(light_one); p++)
+                    far[level] += abs(scene[0][p] - light_one[p]);
+            }
+            ASSERT_TRUE(far[0] > far[1] && far[1] > 0);
+            continue;
+        }
         const long strong = drawn(i, 0), medium = drawn(i, 1), light = drawn(i, 2);
         if (i < LOOKSCENE_STRIPES)
             ASSERT_TRUE(strong == medium && medium == light);
@@ -656,12 +741,12 @@ TEST(intensity)
     ASSERT_EQ(look_details(&e, LOOK_BACKGROUND, &count), LOOK_INTENSITY);
     ASSERT_EQ(look_detailRows(&e, LOOK_BACKGROUND, rows), 2);
     ASSERT_STREQ(LOOK_PART_NAMES[rows[1]], "Intensity");
-    look_step(&e, LOOK_INTENSITY, -1, 16);
+    look_step(&e, LOOK_INTENSITY, -1, ACCENT_COUNT);
     look_formatParts(&e, line, sizeof(line));
     ASSERT_STREQ(line, "14 4 0000 4130 4000 557556 2");
     look_load_parts(&back, 5, line);
     ASSERT_TRUE(same(&e, &back));
-    look_step(&e, LOOK_BACKGROUND, 1, 16); // Line icons: as light
+    look_step(&e, LOOK_BACKGROUND, 1, ACCENT_COUNT); // Line icons: as light
     ASSERT_EQ(e.value[LOOK_INTENSITY], 2);
     look_setBackground(&e, 9); // Retro has none
     ASSERT_EQ(e.value[LOOK_INTENSITY], 0);
@@ -716,6 +801,25 @@ TEST(a_picture_of_any_size)
     ASSERT_TRUE(scene[0][0] < 140);
     lookscene_darken(scene[0], 0);
     ASSERT_TRUE(scene[0][0] > 120);
+}
+
+// The grey label on a card that is not selected (Duotone's was at 2.1:1 over
+// a light page)
+TEST(the_label_is_read_on_a_plain_card)
+{
+    static uint8_t sheet[LOOKGEN_CELL * LOOKGEN_ICONS * LOOKGEN_CELL * LOOKGEN_TABS], card[LOOKGEN_CARD_W * LOOKGEN_CARD_H * 4];
+    static const uint32_t accents[] = {0x39853C, 0xDE1C6A, 0x8A3BE8, 0x006280, 0xBF2699, 0x917016};
+    for (int kind = 0; kind < LOOKGEN_CARDS; kind++)
+        for (int a = 0; a < 6; a++) {
+            lookgen_card(card, sheet, kind, 0, 0, 0, accents[a]);
+            for (int x = 40; x <= 110; x += 10) {
+                const uint8_t *p = card + (225 * LOOKGEN_CARD_W + x) * 4;
+                uint8_t c[3];
+                for (int k = 0; k < 3; k++) // the page there: a dark accent
+                    c[k] = (uint8_t)((p[k] * p[3] + (accents[a] >> (16 - 8 * k) & 255) * 50 / 100 * (255 - p[3])) / 255);
+                ASSERT_TRUE(lookgen_light(c) < 850);
+            }
+        }
 }
 
 // The cards drawn here: a selected one is not a plain one, with any style

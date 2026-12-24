@@ -74,7 +74,7 @@ static bool look_readMine(int i, Look *out)
     char key[32], line[LOOK_LINE_MAX + 32];
     if (look_mine_there[i] == 0) {
         look_mineKey(i, key, sizeof(key));
-        look_mine_there[i] = config_getString(key, line, sizeof(line)) && look_parseMine(line, ACCENT_COUNT, &look_mine[i]) ? 1 : -1;
+        look_mine_there[i] = config_getString(key, line, sizeof(line)) && look_parseMine(line, &look_mine[i]) ? 1 : -1;
     }
     *out = look_mine[i];
     return look_mine_there[i] > 0;

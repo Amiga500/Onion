@@ -128,9 +128,9 @@ static ListItem *item_themeStyle(List *l)
                                  .label = "Theme style",
                                  .item_type = MULTIVALUE,
                                  .disabled = !accent_themeIsSilky(),
-                                 .value_max = 9,
-                                 .value_labels = {"Classic", "Tinted", "Focus", "Minimal", "Dark", "Gradient", "Soft", "Outline", "Horizon", "Retro"},
-                                 .value = theme_style >= 0 && theme_style <= 9 ? theme_style : 0,
+                                 .value_max = LOOK_STYLES - 1,
+                                 .value_labels = {"Classic", "Tinted", "Focus", "Minimal", "Dark", "Gradient", "Soft", "Outline", "Horizon", "Retro", "Raised", "Inset", "Neon", "Glass", "Duotone", "Round", "Corners", "Racing", "Peaks", "Tiles"},
+                                 .value = theme_style >= 0 && theme_style < LOOK_STYLES ? theme_style : 0,
                                  .action = action_setThemeStyle},
                              "Background, bars and home cards.\n"
                              "Classic: the theme's. Focus: only\n"
@@ -166,7 +166,7 @@ static ListItem *item_accentColor(List *l)
                                  // apps take it (zazzagone)
                                  .value_max = ACCENT_COUNT - 1,
                                  .value_colour = accent_valueColour,
-                                 .value_labels = {"Red", "Coral", "Orange", "Brown", "Gold", "Olive", "Green", "Teal", "Cyan", "Blue", "Navy", "Purple", "Fuchsia", "Pink", "Graphite", "Custom"},
+                                 .value_labels = {"Red", "Scarlet", "Coral", "Orange", "Brown", "Gold", "Olive", "Forest", "Green", "Teal", "Cyan", "Petrol", "Blue", "Navy", "Indigo", "Purple", "Violet", "Orchid", "Plum", "Fuchsia", "Pink", "Rose", "Graphite", "Custom"},
                                  .value = accent_listPosition(accent_color),
                                  .action = action_setAccentColor},
                              "The color of the selection, buttons\n"

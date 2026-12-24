@@ -2,8 +2,8 @@
 #define THEME_LOOK_GEN_H__
 
 // What the Look editor (Tweaks > Look, 4.6.2) draws itself, as RGBA
-// pictures: the bars, the selected row, the home screen's cards of the
-// styles Outline, Horizon and Retro, and its icons. Made by accentgen
+// pictures: the bars, the selected row, the home screen's cards from
+// Outline on, and its icons. Made by accentgen
 // --look, --cards and --icons for the theme (script/accent_color.sh) and by
 // Tweaks in the editor, so that what is shown is what is applied. The
 // backgrounds are in look_scene.h.
@@ -94,6 +94,12 @@ static inline char lookgen_digit(int n)
     return (char)(n < 10 ? '0' + n : 'a' + n - 10);
 }
 
+// The number a digit stands for, or -1
+static inline int lookgen_value(char c)
+{
+    return c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'z' ? c - 'a' + 10 : -1;
+}
+
 static inline int lookgen_parse(const char *spec, int shapes, LookgenBar *out)
 {
     const int max[4] = {shapes, LOOKGEN_COLOURS, LOOKGEN_FILLS, LOOKGEN_OPACITIES};
@@ -101,9 +107,8 @@ static inline int lookgen_parse(const char *spec, int shapes, LookgenBar *out)
     if (spec == NULL || strlen(spec) != 4)
         return 0;
     for (int i = 0; i < 4; i++) {
-        const char c = spec[i];
-        n[i] = c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'z' ? c - 'a' + 10 : 99;
-        if (n[i] >= max[i])
+        n[i] = lookgen_value(spec[i]);
+        if (n[i] < 0 || n[i] >= max[i])
             return 0;
     }
     out->shape = n[0], out->colour = n[1], out->fill = n[2], out->opacity = n[3];
@@ -807,9 +812,9 @@ static inline void lookgen_card2(uint8_t *card, const uint8_t *sheet, int kind, 
         for (int y = 0; y < BH; y++)
             for (int x = 0; x < BW; x++) {
                 const float k = shade_clamp((x * 0.6f + y) / 320.0f);
-                uint8_t at[4] = {0, 0, 0, (uint8_t)(selected ? 255 : 95)};
-                for (int i = 0; i < 3; i++)
-                    at[i] = (uint8_t)(acc[i] + (next[i] - acc[i]) * k);
+                uint8_t at[4] = {0, 0, 0, (uint8_t)(selected ? 255 : 130)};
+                for (int i = 0; i < 3; i++) // darker for the grey label on it
+                    at[i] = (uint8_t)((acc[i] + (next[i] - acc[i]) * k) * (selected ? 1 : 0.5f));
                 lookgen_over(card + ((size_t)(Y + y) * W + X + x) * 4, at, roundAA_coverage(BW, BH, 22, x, y));
             }
         break;

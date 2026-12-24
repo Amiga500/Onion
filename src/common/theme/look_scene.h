@@ -16,7 +16,7 @@
 #define LOOKSCENE_W 640
 #define LOOKSCENE_H 480
 
-// The icons of the last two (res/accent/scene-icons.png, made by
+// The icons of App icons and Line icons (res/accent/scene-icons.png, made by
 // tools/accent/gen_scene_icons.py): grey, a screen of app icons with 128 for
 // the page, then one of line icons with 0 for the page
 #define LOOKSCENE_SHEET_H (LOOKSCENE_H * 2)
@@ -45,6 +45,12 @@ typedef enum { LOOKSCENE_OUTLINE, // almost black
                LOOKSCENE_RAIN,
                LOOKSCENE_SPOTLIGHT,
                LOOKSCENE_COUNT } LookScene;
+
+// Drawn from the small icons
+static inline int lookscene_hasSheet(int scene)
+{
+    return scene == LOOKSCENE_APPS || scene == LOOKSCENE_LINES;
+}
 
 static inline void lookscene_mix(uint8_t *p, const uint8_t c[3], float k)
 {

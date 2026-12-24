@@ -70,9 +70,17 @@ COLOURS = {
 # and the order stay, so a saved choice keeps its colour's name.
 # palette.txt's order: the number saved by Tweaks (config/display/accentColor)
 # is a line of it, so new colours go at the end and a saved choice keeps its
-# colour. Tweaks shows them in rainbow order (ACCENT_ORDER in actions.h).
+# colour. Tweaks shows them in rainbow order (ACCENT_ORDER in accent_order.h).
 ORDER = ["red", "blue", "purple", "teal", "pink", "orange", "green", "gold", "graphite",
          "coral", "brown", "olive", "cyan", "navy", "fuchsia"]
+
+# 4.6.2: eight more, for which no picture is made here: the console makes them
+# (src/accentgen), as Custom's, and the package does not grow by 1.5 MB of
+# small files a colour. Each 0.08 or more in OKLab from every other (the two
+# closest above are at 0.06), white text at 4.5:1 and the light shade at 4.4:1.
+# At the end of palette.txt, after a line starting with "# made".
+MADE = [("scarlet", "BD0000"), ("forest", "007000"), ("petrol", "006280"), ("indigo", "5540D2"),
+        ("violet", "8A3BE8"), ("orchid", "AE4AC4"), ("plum", "85538F"), ("rose", "DE1C6A")]
 
 # Theme images left red: the charging animation (24 full screens, too big
 # to copy in every colour) and the empty battery, red as a warning
@@ -429,10 +437,21 @@ def theme_images():
 def palette():
     """name -> (accent, light, dark), hex"""
     pal = {"red": RED}
-    for name, base in COLOURS.items():
+    for name, base in list(COLOURS.items()) + MADE:
         t = hsv(base)
         pal[name] = (base, recolour_hex(RED[1], t), recolour_hex(RED[2], t))
     return pal
+
+
+def write_palette():
+    with open(os.path.join(OUT, "palette.txt"), "w") as f:
+        f.write("# name accent light dark (RRGGBB), in the Tweaks order. Made by tools/accent/gen_accent.py\n")
+        pal = palette()
+        for name in ORDER:
+            f.write("%s %s %s %s\n" % ((name,) + pal[name]))
+        f.write("# made on the console: no pictures here\n")
+        for name, _ in MADE:
+            f.write("%s %s %s %s\n" % ((name,) + pal[name]))
 
 
 def main():
@@ -481,11 +500,7 @@ def main():
             f.write("# %s style: copied over the colour's pictures\n" % style)
             for rel in STYLE_FILES:
                 f.write(rel + "\n")
-    with open(os.path.join(OUT, "palette.txt"), "w") as f:
-        f.write("# name accent light dark (RRGGBB), in the Tweaks order. Made by tools/accent/gen_accent.py\n")
-        pal = palette()
-        for name in ORDER:
-            f.write("%s %s %s %s\n" % ((name,) + pal[name]))
+    write_palette()
     print("%d images x %d colours, %d styles" % (len(images), len(COLOURS), len(STYLES)))
     for name in ORDER:
         print(name, *palette()[name])
