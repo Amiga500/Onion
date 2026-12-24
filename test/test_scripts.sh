@@ -653,6 +653,36 @@ PATH=$gi_oldpath
 unset URL_FILE gi_oldpath
 end
 
+# ScreenScraper sends a whole green picture for a box it has no scan of
+begin scraper_single_colour_box_not_kept
+gi_env
+mkdir -p "$TMP/bin"
+printf '#!/bin/sh\nwhile [ $# -gt 0 ]; do [ "$1" = -O ] && out=$2; shift; done\nprintf "\\211PNG\\r\\n\\032\\nDATA" > "$out"\n[ -z "$BIG" ] || head -c 130000 /dev/zero >> "$out"\n' > "$TMP/bin/wget"
+printf '#!/bin/sh\n[ "$SMALL" = 0 ] || head -c "$SMALL" /dev/zero > "$2"\n' > "$TMP/bin/jpg2png_stb"
+chmod +x "$TMP/bin/"*
+gi_oldpath=$PATH
+PATH="$TMP/bin:$PATH"
+GameInfoMedia=box2dback
+gi_back="$gi_root/media/box2dback/$gi_name.png"
+export SMALL=91 BIG=
+gi_download box2dback > "$TMP/out"
+check "a single colour: not kept" test ! -e "$gi_back"
+check "said as not found" grep -q 'Game Info box2dback: .*not found' "$TMP/out"
+check "written down, not asked again" test -z "$(gi_missing)"
+rm -f "$gi_root/media/.gameinfo_none"
+for SMALL in 284 0 12; do
+    rm -f "$gi_back"
+    gi_download box2dback > /dev/null
+    check "a real box, or not known (thumbnail of $SMALL bytes): kept" test -s "$gi_back"
+done
+SMALL=91 BIG=y
+rm -f "$gi_back"
+gi_download box2dback > /dev/null
+check "a large file is not looked at" test -s "$gi_back"
+PATH=$gi_oldpath
+unset SMALL BIG gi_oldpath gi_back
+end
+
 begin scraper_game_info_cut_download_not_kept
 gi_env
 wget() { # writes a PNG's first bytes, then fails like a cut transfer

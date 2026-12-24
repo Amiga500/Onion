@@ -463,6 +463,23 @@ gi_fetch() {
     mv -f "$gi_part" "$2"
 }
 
+# A picture of a single colour: for boxes it has no scan of (mostly the
+# back), ScreenScraper can send a whole green picture, a good PNG. Made 16 x 16
+# such a picture is under 100 bytes, a real box from about 280 up (94 pictures
+# measured on a Mini Plus). Only the small files are looked at, as it takes
+# about half a second: a green one of 752 x 560 is under 120 KB. Under 60
+# bytes it is no PNG: not known, kept.
+gi_plain() { # picture
+    [ "$(wc -c < "$1")" -lt 122880 ] || return 1
+    gi_small=/tmp/gi_small.png
+    rm -f "$gi_small"
+    jpg2png_stb "$1" "$gi_small" 16 16 > /dev/null 2>&1
+    gi_size=0
+    [ -f "$gi_small" ] && gi_size=$(wc -c < "$gi_small")
+    rm -f "$gi_small"
+    [ "$gi_size" -ge 60 ] && [ "$gi_size" -lt 150 ]
+}
+
 # The <game> entry of gamelist.xml for this ROM, from the game's
 # ScreenScraper record ($gi_game, .response.jeu): name, description, genre
 # and the rest in English when there is, XML-escaped. Rating: ScreenScraper's
@@ -604,6 +621,11 @@ gi_download() {
                 gi_url=$(gi_media_url "$gi_type")
                 [ -n "$gi_url" ] && gi_fetch "$gi_url&$GI_PICTURE_SIZE&outputformat=png" \
                     "$gi_root/media/$gi_item/$gi_name.png" png && gi_done=0
+                if [ $gi_done -eq 0 ] && gi_plain "$gi_root/media/$gi_item/$gi_name.png"; then
+                    rm -f "$gi_root/media/$gi_item/$gi_name.png"
+                    gi_done=1
+                    gi_url= # there is none: not asked again
+                fi
                 [ -n "$gi_url" ] || gi_none "$gi_item" ;;
             screenshot)
                 gi_url=$(gi_media_url ss)
