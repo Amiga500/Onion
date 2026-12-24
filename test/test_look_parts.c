@@ -415,6 +415,31 @@ TEST(the_buttons_stand_out_on_a_bar)
                 }
 }
 
+// A style's own bar may be a pane of white at 6 to 10%: Fade, or an opacity
+// chosen, made it a white bar under the white text
+TEST(a_light_pane_does_not_become_a_white_bar)
+{
+    static const uint8_t panes[][4] = {{255, 255, 255, 16}, {255, 255, 255, 26}, {18, 18, 18, 255}};
+    for (int i = 0; i < 3; i++)
+        for (int place = LOOKGEN_TOP; place <= LOOKGEN_BOTTOM; place++)
+            for (int shape = LOOKGEN_FULL; shape < LOOKGEN_BAR_SHAPES; shape++)
+                for (int colour = LOOKGEN_STYLE; colour <= LOOKGEN_LIGHT; colour++)
+                    for (int opacity = 0; opacity < 3; opacity++) {
+                        LookgenBar b = {shape, colour, LOOKGEN_SOLID, opacity, 0};
+                        memset(px, 0, sizeof(px));
+                        lookgen_draw(px, 640, 60, place, &b, 0x85538F, panes[i]);
+                        int white = 0;
+                        for (int x = 40; x < 600; x += 8) {
+                            const uint8_t *q = &px[(30 * 640 + x) * 4];
+                            uint8_t c[3];
+                            for (int k = 0; k < 3; k++) // on a dark page
+                                c[k] = (uint8_t)((q[k] * q[3] + 24 * (255 - q[3])) / 255);
+                            white += lookgen_light(c) + 500 > 4000;
+                        }
+                        ASSERT_EQ(white, 0);
+                    }
+}
+
 TEST(specs)
 {
     LookgenBar b;
@@ -909,6 +934,7 @@ int main(void)
     RUN_TEST(a_line_is_seen_on_any_page);
     RUN_TEST(the_underline_row_is_not_a_border);
     RUN_TEST(the_buttons_stand_out_on_a_bar);
+    RUN_TEST(a_light_pane_does_not_become_a_white_bar);
     RUN_TEST(specs);
     RUN_TEST(ready_looks);
     RUN_TEST(my_looks);

@@ -171,7 +171,7 @@ static inline void lookgen_colour(const LookgenBar *b, LookgenPlace place, int s
     }
     if (b->opacity > 0)
         out[3] = (uint8_t)(255 * (5 - b->opacity) / 4);
-    if (!stroke && (colour == LOOKGEN_ACCENT_LIGHT || (colour == LOOKGEN_LIGHT && b->opacity > 0)))
+    if (!stroke && (colour == LOOKGEN_ACCENT_LIGHT || ((colour == LOOKGEN_LIGHT || colour == LOOKGEN_STYLE) && b->opacity > 0)))
         lookgen_readable(out);
 }
 
@@ -370,8 +370,11 @@ static inline void lookgen_draw(uint8_t *rgba, int w, int h, LookgenPlace place,
         lookgen_box(rgba, w, h, 8, 7, w - 16, h - 14, b->shape == LOOKGEN_PILL ? (h - 14) / 2 : 12, 0, c, fill);
         break;
     case LOOKGEN_FADE: // from the edge of the screen
-        if (b->opacity == 0 && c[3] < 230)
+        if (b->opacity == 0 && c[3] < 230) {
             c[3] = 230;
+            lookgen_readable(c); // white at 8% is a style's light pane, at 90% a white bar
+            lookgen_apart(c, fill, accent, w, h);
+        }
         lookgen_ramp(rgba, w, h, c, fill, place == LOOKGEN_TOP);
         break;
     case LOOKGEN_OUTLINE:
