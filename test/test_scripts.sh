@@ -8193,12 +8193,71 @@ check "newest first, only finished backups" test "$(list_backups | tr '\n' ' ')"
     "RedOnion_backup_2026-11-10_09-30-15.zip RedOnion_backup_2026-01-02_10-00-00.zip RedOnion_backup_2025-12-31_23-59-59.zip "
 end
 
+begin backup_saves_of_the_ports
+backup_load "$TMP/sd"
+G=Roms/PORTS/Games
+for p in "Doom (PrBoom)/prbmsav0.dsg" "Doom (PrBoom)/.prboom/prboom.cfg" "Duke/save0001.esv" "Mario64/sm64_save_file.bin" \
+    "Cave Story/profile.dat" "Cave Story/profile2.dat" "Vvvvvv/.local/share/VVVVVV/saves/qsave.vvv" "Quake/id1/s0.sav" \
+    "Quake/id1/config.cfg" "Sonic Mania/SaveData.bin" "Sonic Mania/Settings.ini" "OpenTyrian/tyrian.sav" "Diablo/single_0.sv" \
+    "OutRun/hiscores.xml"; do
+    check "saved: $p" is_port_save "$G/$p"
+    check "and written back" allowed_path "$G/$p"
+done
+for p in "Doom (PrBoom)/doom1.wad" "Doom (PrBoom)/prboom" "Quake/id1/pak0.pak" "x/autosave.sh" "x/lib/libsave.so" "x/libsave.so.1" \
+    "x/save.py" "x/.hidden/run.sh" "x/._save.dat" "x/.DS_Store" "x/music.ogg" "save.txt"; do
+    check "left out: $p" sh -c '! . "$0"; is_port_save "$1" && exit 1; allowed_path "$1" && exit 1; exit 0' "$BACKUP_APP" "$G/$p"
+done
+check "no way out of the folder" not_allowed "$G/x/../../../../.tmp_update/save"
+end
+
+begin backup_groups_of_the_items
+backup_load "$TMP/sd"
+group_is() { test "$(path_group "$1")" = "$2"; }
+while read -r g p; do
+    check "$p: $g" group_is "$p" "$g"
+    check "$p may go back" allowed_path "$p"
+done << 'EOF'
+g Saves/CurrentProfile/saves/gpSP/a.srm
+s Saves/CurrentProfile/states/a.state0
+l Saves/CurrentProfile/lists/content_history.lpl
+l Saves/CurrentProfile/play_activity/play_activity_db.sqlite
+c Saves/CurrentProfile/config/remaps/x.rmp
+c Saves/CurrentProfile/theme/currentTheme
+p Saves/GuestProfile/saves/a.srm
+p Saves/KidsMode/timer_state.txt
+g Emu/NDS/backup/Mario.dsv
+s Emu/NDS/savestates/Mario_0.dss
+c Emu/NDS/config/drastic.cfg
+l Saves/Common/battery_logs/battery_logs.sqlite
+l Roms/favourite.json
+l Roms/SFC/.romoverrides.json
+l Roms/PORTS/Shortcuts/.romoverrides.json
+g Roms/PORTS/Games/Quake/id1/s0.sav
+g RApp/PCSX-ReARMed/.pcsx/memcards/card1.mcd
+s RApp/PCSX-ReARMed/.pcsx/sstates/x.000
+c RApp/PCSX-ReARMed/.pcsx/pcsx.cfg
+g RApp/PICO/cdata/x.p8d.txt
+g Roms/PICO/cdata/x.p8d.txt
+s Saves/CurrentProfile/States/a.state0
+c App/RedAmp/data/settings.ini
+c App/MiniCinema/resume/index.tsv
+c system.json
+c .tmp_update/config/.logging
+EOF
+for p in 'Saves/*' 'Saves/CurrentProfile/saves/a?.srm' Saves/currentprofile/states/x saves/CurrentProfile/x \
+    Roms/PICO/x.p8 Roms/SFC/sub/.romoverrides.json App/RedAmp/launch.sh App/RedAmp/data/x.sh RApp/PCSX-ReARMed/pcsx \
+    RApp/PCSX-ReARMed/.pcsx/x RApp/PICO/launch.sh App/MiniCinema/minicinema; do
+    check "still refused: $p" not_allowed "$p"
+done
+unset -f group_is
+end
+
 begin backup_items_only_what_exists
 mkdir -p "$TMP/sd/Saves/CurrentProfile/saves" "$TMP/sd/.tmp_update/config" "$TMP/sd/Roms/GBA"
 : > "$TMP/sd/Roms/favourite.json"
 : > "$TMP/sd/Roms/GBA/list.json"
 backup_load "$TMP/sd"
-check "existing items, top Roms json only" test "$(backup_items | tr '\n' ' ')" = "Saves .tmp_update/config Roms/favourite.json "
+check "existing items, top Roms json only" test "$(backup_items | tr '\n' ' ')" = "Saves/CurrentProfile/saves .tmp_update/config Roms/favourite.json "
 mkdir -p "$TMP/sd/Saves/CurrentProfile/romScreens"
 head -c 300000 /dev/urandom > "$TMP/sd/Saves/CurrentProfile/romScreens/big.png"
 head -c 20000 /dev/urandom > "$TMP/sd/Saves/CurrentProfile/saves/a.srm"
@@ -8221,6 +8280,13 @@ backup_ui_stubs() { # answers...
         return "${a:-255}"
     }
     ui_info() { printf 'INFO %s\n' "$1" >> "$TMP/ui"; }
+    # the switches wanted, or B
+    ui_checks() {
+        printf 'CHECKS %s | %s | %s\n' "$1" "$2" "$(shift 2; echo "$*" | tr '\n' ' ')" >> "$TMP/ui"
+        CHECKS=$(head -n 1 "$TMP/answers")
+        sed -i 1d "$TMP/answers"
+        [ -n "$CHECKS" ] && [ "$CHECKS" != B ]
+    }
     ui_busy() { printf 'BUSY %s\n' "$1" >> "$TMP/ui"; }
     ui_busy_end() { :; }
 }
@@ -8352,6 +8418,146 @@ else
     check "Restart now: clean reboot" test "$(cat "$TMP/shutdown_args" 2> /dev/null)" = "-r"
     end
 
+    # What was never in a backup before, and a profile that is not the current
+    backup_more_sd() { # folder, after backup_fake_sd
+        mkdir -p "$1/Roms/PORTS/Games/Quake/id1" "$1/Roms/SFC" "$1/RApp/PCSX-ReARMed/.pcsx/memcards" "$1/App/RedAmp/data" \
+            "$1/Saves/GuestProfile/saves" "$1/Saves/GuestProfile/states" "$1/Saves/CurrentProfile/lists" "$1/Saves/KidsProfile/Main/states"
+        echo "quake save" > "$1/Roms/PORTS/Games/Quake/id1/s0.sav"
+        echo "pak" > "$1/Roms/PORTS/Games/Quake/id1/pak0.pak"
+        echo '{"n": 1}' > "$1/Roms/SFC/.romoverrides.json"
+        echo "card" > "$1/RApp/PCSX-ReARMed/.pcsx/memcards/card1.mcd"
+        echo "vol=1" > "$1/App/RedAmp/data/settings.ini"
+        echo "guest save" > "$1/Saves/GuestProfile/saves/g.srm"
+        echo "guest state" > "$1/Saves/GuestProfile/states/g.state0"
+        echo "kid state" > "$1/Saves/KidsProfile/Main/states/k.state0"
+        echo "history" > "$1/Saves/CurrentProfile/lists/h.lpl"
+    }
+    in_zip() { # zip, path
+        archive_paths "$1" | { while IFS= read -r l; do [ "$l" = "$2" ] && exit 0; done; exit 1; }
+    }
+    not_in_zip() { ! in_zip "$1" "$2"; }
+    has_line_text() { test "$(cat "$1" 2> /dev/null)" = "$2"; }
+
+    begin backup_everything_has_the_ports_and_the_apps
+    SD=$TMP/sd
+    backup_fake_sd "$SD"
+    backup_more_sd "$SD"
+    backup_load "$SD"
+    make_backup ""
+    check "made" test $? -eq 0
+    for p in Roms/PORTS/Games/Quake/id1/s0.sav Roms/SFC/.romoverrides.json RApp/PCSX-ReARMed/.pcsx/memcards/card1.mcd \
+        App/RedAmp/data/settings.ini Saves/GuestProfile/saves/g.srm Saves/GuestProfile/states/g.state0 \
+        Saves/KidsProfile/Main/states/k.state0 Saves/CurrentProfile/lists/h.lpl; do
+        check "has $p" in_zip "$BACKUP_FILE" "$p"
+    done
+    check "not the port's data" not_in_zip "$BACKUP_FILE" Roms/PORTS/Games/Quake/id1/pak0.pak
+    check "every path may go back" check_archive "$BACKUP_FILE"
+    check "no note left on the card" test ! -e "$SD/Saves/.backup_info"
+    check "all the groups in it" test "$(archive_groups "$BACKUP_FILE")" = gsclp
+    rm -rf "$SD/App/RedAmp" "$SD/Roms/PORTS/Games/Quake/id1/s0.sav" "$SD/Roms/SFC/.romoverrides.json"
+    restore_backup "$BACKUP_FILE"
+    check "restored" test $? -eq 0
+    check "the port's save back" has_line_text "$SD/Roms/PORTS/Games/Quake/id1/s0.sav" "quake save"
+    check "the names of the games back" test -s "$SD/Roms/SFC/.romoverrides.json"
+    check "no half RedAmp where it is not installed" test ! -e "$SD/App/RedAmp"
+    check "the note not written back" test ! -e "$SD/Saves/.backup_info"
+    end
+
+    begin backup_of_some_groups_only
+    SD=$TMP/sd
+    backup_fake_sd "$SD"
+    backup_more_sd "$SD"
+    backup_load "$SD"
+    backup_ui_stubs 10000
+    screen_choose_backup
+    zip=$SD/Backups/$(list_backups)
+    check "the five groups offered, all on" grep -q "^CHECKS CHOOSE WHAT TO BACK UP | 11111 | Game saves Save states Settings Favorites and play time Guest and Kids Mode Back up now " "$TMP/ui"
+    check "game saves only, said in its name" sh -c 'case "$1" in *_only-saves.zip) ;; *) exit 1 ;; esac' _ "$zip"
+    check "and in the list" sh -c 'case "$1" in *" (saves only)") ;; *) exit 1 ;; esac' _ "$(backup_label "${zip##*/}")"
+    for p in "Saves/CurrentProfile/saves/gpSP/Pokemon Emerald (USA).srm" Emu/NDS/backup/Mario.dsv \
+        Roms/PORTS/Games/Quake/id1/s0.sav RApp/PCSX-ReARMed/.pcsx/memcards/card1.mcd; do
+        check "has $p" in_zip "$zip" "$p"
+    done
+    for p in Saves/CurrentProfile/states/game.state0 system.json .tmp_update/config/.logging Roms/favourite.json \
+        Saves/GuestProfile/saves/g.srm Saves/CurrentProfile/config/remaps/x.rmp; do
+        check "not $p" not_in_zip "$zip" "$p"
+    done
+    check "one group in it" test "$(archive_groups "$zip")" = g
+    check "the next backup is of everything again" test "$BACKUP_GROUPS" = gsclp
+    rm -f "$zip"
+    backup_ui_stubs 00000 B
+    screen_choose_backup
+    check "nothing on: said, and asked again with them off" sh -c 'grep -q "^INFO CHOOSE WHAT TO BACK UP$" "$1" && grep -q "^CHECKS CHOOSE WHAT TO BACK UP | 00000 " "$1"' _ "$TMP/ui"
+    check "B: nothing made" test -z "$(list_backups)"
+    backup_ui_stubs 10111
+    screen_choose_backup
+    zip=$SD/Backups/$(list_backups)
+    check "without the save states: named partial" sh -c 'case "$1" in *_partial.zip) ;; *) exit 1 ;; esac' _ "$zip"
+    check "Guest's saves in it" in_zip "$zip" Saves/GuestProfile/saves/g.srm
+    check "not Guest's save states" not_in_zip "$zip" Saves/GuestProfile/states/g.state0
+    check "nor the kids'" not_in_zip "$zip" Saves/KidsProfile/Main/states/k.state0
+    end
+
+    begin restore_of_some_groups_only
+    SD=$TMP/sd
+    backup_fake_sd "$SD"
+    backup_more_sd "$SD"
+    backup_load "$SD"
+    read_uuid() { echo DEVICE1; }
+    make_backup ""
+    srm="$SD/Saves/CurrentProfile/saves/gpSP/Pokemon Emerald (USA).srm"
+    echo "save 2" > "$srm"
+    echo "state 2" > "$SD/Saves/CurrentProfile/states/game.state0"
+    echo '{"vol": 3}' > "$SD/system.json"
+    rm -f "$SD/.tmp_update/config/.logging"
+    : > "$SD/.tmp_update/config/.logging_"
+    : > "$SD/.tmp_update/config/theme-applied-ABC"
+    echo "guest save 2" > "$SD/Saves/GuestProfile/saves/g.srm"
+    echo "quake save 2" > "$SD/Roms/PORTS/Games/Quake/id1/s0.sav"
+    backup_ui_stubs 0 2 10000 1
+    screen_restore
+    check "offers what the backup holds" grep -q "^CHECKS CHOOSE WHAT TO RESTORE | 11111 | Game saves " "$TMP/ui"
+    check "no restart asked for saves" sh -c 'grep -q "^INFO RESTORE DONE$" "$1" && ! grep -q "Restart now" "$1"' _ "$TMP/ui"
+    check "the save back" has_line_text "$srm" "save 1"
+    check "the port's too" has_line_text "$SD/Roms/PORTS/Games/Quake/id1/s0.sav" "quake save"
+    check "the save state as it was" has_line_text "$SD/Saves/CurrentProfile/states/game.state0" "state 2"
+    check "the settings as they were" has_line_text "$SD/system.json" '{"vol": 3}'
+    check "the switches as they were" test -e "$SD/.tmp_update/config/.logging_" -a ! -e "$SD/.tmp_update/config/.logging"
+    check "no device settings written" test ! -e "$SD/.tmp_update/config/system/DEVICE1.json"
+    check "the theme's icons left" test -e "$SD/.tmp_update/config/theme-applied-ABC"
+    check "Guest's save as it was" has_line_text "$SD/Saves/GuestProfile/saves/g.srm" "guest save 2"
+    before=$SD/Backups/$(list_backups | grep _before-restore)
+    check "what was written over is in the copy" in_zip "$before" "Saves/CurrentProfile/saves/gpSP/Pokemon Emerald (USA).srm"
+    check "and only that" not_in_zip "$before" system.json
+    # a card with none of it: nothing to copy first, restored all the same
+    first=$SD/Backups/$(list_backups | grep -v _before)
+    rm -rf "$SD/Roms/favourite.json" "$SD/Roms/SFC/.romoverrides.json" "$SD/Saves/CurrentProfile/lists" "$before"
+    RESTORE_GROUPS=l
+    restore_backup "$first"
+    check "nothing written over: restored" test $? -eq 0 -a -s "$SD/Roms/favourite.json" -a -s "$SD/Saves/CurrentProfile/lists/h.lpl"
+    check "no empty copy made" test -z "$(list_backups | grep _before)"
+    end
+
+    begin backup_without_the_other_profiles_knows_guest_mode
+    SD=$TMP/sd
+    backup_fake_sd "$SD"
+    mkdir -p "$SD/Saves/MainProfile/saves"
+    echo main > "$SD/Saves/MainProfile/saves/m.srm"
+    backup_load "$SD"
+    BACKUP_GROUPS=g
+    make_backup _only-saves
+    BACKUP_GROUPS=gsclp
+    guest=$BACKUP_FILE
+    check "the main profile left out" not_in_zip "$guest" Saves/MainProfile/saves/m.srm
+    # Guest Mode off: the guest's saves must not go over the main ones
+    rm -rf "$SD/Saves/CurrentProfile"
+    mv "$SD/Saves/MainProfile" "$SD/Saves/CurrentProfile"
+    restore_backup "$guest"
+    check "refused" test $? -eq 1
+    check "says why" sh -c 'printf "%s" "$1" | grep -q "made in Guest Mode"' _ "$RESTORE_ERROR"
+    check "main profile untouched" test ! -e "$SD/Saves/CurrentProfile/saves/gpSP"
+    end
+
     begin backup_read_back_before_it_is_kept
     SD=$TMP/sd
     backup_fake_sd "$SD"
@@ -8363,6 +8569,141 @@ else
     check "it does not read back: not made" test $? -eq 2
     check "says so" sh -c 'printf "%s" "$1" | grep -q "did not read back"' _ "$BACKUP_ERROR"
     check "nothing kept" test -z "$(ls -A "$SD/Backups")"
+    end
+
+    begin backup_read_back_from_the_card_itself
+    SD=$TMP/sd
+    backup_fake_sd "$SD"
+    backup_load "$SD"
+    DROP_CACHES=$TMP/drop
+    printf '#!/bin/sh\n[ "$1" = t ] && cp "%s" "%s"\nexec "%s" "$@"\n' "$TMP/drop" "$TMP/drop_at_test" "$BACKUP_TEST_7Z" > "$TMP/seen7z"
+    chmod +x "$TMP/seen7z"
+    Z7=$TMP/seen7z
+    make_backup ""
+    check "made" test $? -eq 0
+    check "the copy in memory dropped before the test" has_line_text "$TMP/drop_at_test" 3
+    end
+
+    begin backup_of_a_port_with_thousands_of_files
+    SD=$TMP/sd
+    backup_fake_sd "$SD"
+    backup_load "$SD"
+    G=$SD/Roms/PORTS/Games/Big
+    mkdir -p "$G/.data"
+    n=0
+    while [ $n -lt 6000 ]; do
+        : > "$G/.data/a file $n"
+        n=$((n + 1))
+    done
+    dd if=/dev/zero of="$G/big.sav" bs=1024 count=4200 2> /dev/null
+    dd if=/dev/zero of="$G/small.sav" bs=1024 count=4000 2> /dev/null
+    free_kb() { echo 999999; }
+    BACKUP_GROUPS=g
+    from=$(date +%s)
+    make_backup _only-saves
+    rc=$?
+    took=$(($(date +%s) - from))
+    BACKUP_GROUPS=gsclp
+    check "made" test $rc -eq 0
+    check "without waiting for each file ($took s)" test $took -lt 12
+    check "all of them in it" test "$(archive_paths "$BACKUP_FILE" | grep -c '/\.data/a file ')" -eq 6000
+    check "a save of 4000 KB too" in_zip "$BACKUP_FILE" Roms/PORTS/Games/Big/small.sav
+    check "over 4 MB: the game's data" not_in_zip "$BACKUP_FILE" Roms/PORTS/Games/Big/big.sav
+    end
+
+    begin restore_says_what_is_not_installed
+    SD=$TMP/sd
+    backup_fake_sd "$SD"
+    backup_more_sd "$SD"
+    backup_load "$SD"
+    make_backup ""
+    all=$BACKUP_FILE
+    (cd "$SD" && "$BACKUP_TEST_7Z" a -tzip "Backups/${PREFIX}2020-01-01_10-00-00.zip" RApp/PCSX-ReARMed/.pcsx/memcards) > /dev/null 2>&1
+    rm -rf "$SD/RApp" "$SD/App/RedAmp"
+    restore_backup "$all"
+    check "the rest restored" test $? -eq 0
+    check "what was left out is told" test "$RESTORE_SKIPPED" = "RedAmp, PCSX"
+    kept=$(list_backups)
+    restore_backup "$SD/Backups/${PREFIX}2020-01-01_10-00-00.zip"
+    check "nothing but the missing program's: not done" test $? -eq 1
+    check "says why" sh -c 'printf "%s" "$1" | grep -q "not installed" && printf "%s" "$1" | grep -q PCSX' _ "$RESTORE_ERROR"
+    check "no copy made for nothing" test "$(list_backups)" = "$kept"
+    ui_info() { printf 'INFO %s\n' "$1" >> "$TMP/ui"; }
+    rm -f "$all" "$SD/Backups/"*_before-restore.zip
+    backup_ui_stubs 0 1
+    screen_restore
+    check "nothing written: no DONE" sh -c 'grep -q "^INFO RESTORE FAILED$" "$1" && ! grep -q "RESTORE DONE" "$1"' _ "$TMP/ui"
+    end
+
+    begin restore_choice_of_a_damaged_backup
+    SD=$TMP/sd
+    backup_fake_sd "$SD"
+    backup_load "$SD"
+    mkdir -p "$SD/Backups"
+    : > "$SD/Backups/${PREFIX}2020-01-01_10-00-00.zip"
+    backup_ui_stubs 0 2
+    screen_restore
+    check "no page of switches with none" sh -c '! grep -q "^CHECKS" "$1"' _ "$TMP/ui"
+    check "says it" grep -q "^INFO RESTORE FAILED$" "$TMP/ui"
+    end
+
+    begin restore_leaves_the_other_save_states
+    SD=$TMP/sd
+    backup_fake_sd "$SD"
+    backup_more_sd "$SD"
+    mkdir -p "$SD/Saves/GuestProfile-unused-20261201-100000/states" "$SD/Saves/KidsMode/profile-parked-states"
+    echo old > "$SD/Saves/GuestProfile-unused-20261201-100000/states/u.state0"
+    echo old > "$SD/Saves/KidsMode/profile-parked-states/p.state0"
+    dd if=/dev/zero of="$SD/Saves/GuestProfile/states/big.state0" bs=1024 count=2000 2> /dev/null
+    backup_load "$SD"
+    make_backup ""
+    echo "guest state 2" > "$SD/Saves/GuestProfile/states/g.state0"
+    echo "guest save 2" > "$SD/Saves/GuestProfile/saves/g.srm"
+    RESTORE_GROUPS=p
+    restore_backup "$BACKUP_FILE"
+    check "the other profiles restored" test $? -eq 0
+    check "Guest's save back" has_line_text "$SD/Saves/GuestProfile/saves/g.srm" "guest save"
+    check "Guest's save state, not in the copy, as it was" has_line_text "$SD/Saves/GuestProfile/states/g.state0" "guest state 2"
+    before=$SD/Backups/$(list_backups | grep _before-restore)
+    check "the copy says what it has" sh -c 'case "$1" in *" (before restore) (profiles only)") ;; *) exit 1 ;; esac' _ "$(backup_label "${before##*/}")"
+    check "nor the ones put aside" not_in_zip "$before" Saves/GuestProfile-unused-20261201-100000/states/u.state0
+    check "by Kids Mode either" not_in_zip "$before" Saves/KidsMode/profile-parked-states/p.state0
+    BACKUP_GROUPS=p
+    check "their size not asked for" test "$(items_kb Saves/GuestProfile)" -lt 1000
+    BACKUP_GROUPS=gsclp
+    check "and with them it is" test "$(items_kb Saves/GuestProfile)" -ge 2000
+    end
+
+    begin backup_warns_about_the_passwords
+    SD=$TMP/sd
+    backup_fake_sd "$SD"
+    backup_load "$SD"
+    ui_checks() { CHECKS=$NEXT; }
+    ui_busy() { :; }
+    ui_busy_end() { :; }
+    ui_info() { printf '%s\n' "$2" > "$TMP/info"; }
+    NEXT=00100
+    mkdir -p "$SD/RetroArch/.retroarch"
+    echo '{ "screenscraper_username": "me", "screenscraper_password": "" }' > "$SD/.tmp_update/config/scraper.json"
+    printf 'cheevos_password = ""\ncheevos_token = ""\n' > "$SD/RetroArch/.retroarch/retroarch.cfg"
+    echo onion > "$SD/.tmp_update/config/.password.txt"
+    screen_choose_backup
+    check "no password set: not said" sh -c '! grep -q "do not share it" "$1"' _ "$TMP/info"
+    echo '{ "screenscraper_password": "abc" }' > "$SD/.tmp_update/config/scraper.json"
+    screen_choose_backup
+    check "ScreenScraper's in it: said" grep -q "do not share it" "$TMP/info"
+    check "and not shown" sh -c '! grep -q abc "$1"' _ "$TMP/info"
+    rm -f "$SD/.tmp_update/config/scraper.json"
+    printf 'cheevos_token = "abc"\n' > "$SD/RetroArch/.retroarch/retroarch.cfg"
+    screen_choose_backup
+    check "RetroAchievements' too" grep -q "do not share it" "$TMP/info"
+    rm -f "$SD/RetroArch/.retroarch/retroarch.cfg"
+    echo mine > "$SD/.tmp_update/config/.password.txt"
+    screen_choose_backup
+    check "the network's too" grep -q "do not share it" "$TMP/info"
+    NEXT=10000
+    screen_choose_backup
+    check "with game saves only: not said" sh -c '! grep -q "do not share it" "$1"' _ "$TMP/info"
     end
 
     begin backup_restore_keeps_the_clock

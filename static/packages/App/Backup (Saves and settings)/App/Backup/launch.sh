@@ -3,13 +3,16 @@
 # and back from one of those zips.
 #
 # A backup holds the save folders of every profile (Saves, without the
-# GameSwitcher screenshots and the saved clock), RedOnion's settings (.tmp_update/config and
-# system.json), RetroArch's main settings, DraStic's saves and settings, and
-# the Favorites and Recents lists. Games, BIOS files, themes and apps are not
-# in it. A restore writes those files back over the current ones; files that
-# are not in the backup are left as they are, except the other half of a
-# Tweaks option (.name / .name_). It first backs up the current ones, so a
-# restore can be undone.
+# GameSwitcher screenshots and the saved clock), RedOnion's settings
+# (.tmp_update/config and system.json), RetroArch's main settings, DraStic's
+# saves and settings, the Favorites and Recents lists, the saves the ports,
+# PCSX and Fake-08 keep in their own folders, the names given to games in
+# MainUI and the settings of a few apps. Games, BIOS files, themes and apps
+# are not in it. All of it or only some groups (GROUPS_ALL), in the backup
+# and in the restore. A restore writes those files back over the current
+# ones; files that are not in the backup are left as they are, except the
+# other half of a Tweaks option (.name / .name_). It first backs up the
+# current ones, so a restore can be undone.
 #
 # BACKUP_SD and BACKUP_7Z are for the host tests (test/test_scripts.sh).
 
@@ -32,19 +35,105 @@ EXCLUDE_CLOCK='-xr!currentTime.txt'
 # running Syncthing. The folders it syncs are backed up as usual.
 EXCLUDE_SYNCTHING='-x!.tmp_update/config/syncthing'
 MAX_LISTED=30
+DROP_CACHES=${BACKUP_DROP_CACHES:-/proc/sys/vm/drop_caches}
 
-# What a backup holds, relative to the SD card, one per line. Missing ones
-# are left out.
-backup_items() {
+# What a backup can hold, in groups, one letter each:
+#   g  game saves       s  save states        c  settings
+#   l  favorites, recents, game names, play time and battery history
+#   p  the other profiles: Guest Mode's (or, with it on, the main one) and
+#      Kids Mode's; their save states only together with "s"
+GROUPS_ALL=gsclp
+BACKUP_GROUPS=$GROUPS_ALL
+RESTORE_GROUPS=$GROUPS_ALL
+# In every backup: whether Guest Mode was on (the profile that would tell it
+# can be left out) and the groups. Never written back.
+INFO=Saves/.backup_info
+EXCLUDE_INFO="-x!$INFO"
+
+has_group() { # letter, groups
+    case "$2" in *"$1"*) return 0 ;; esac
+    return 1
+}
+
+# Is it a file a port saves, and not its game's data or program? Each port
+# writes in its own folder (launch_standalone.sh: HOME is there), under names
+# of its own: hidden folders, "save" in the name, the usual endings.
+is_port_save() { # path from the SD card
+    case "$1" in
+        Roms/PORTS/Games/*/*) ;;
+        *) return 1 ;;
+    esac
+    _ps=${1#Roms/PORTS/Games/}
+    _ps=${_ps#*/}
+    case "/$_ps" in
+        */._* | */.DS_Store | */.Trash* | *.[sS][hH] | *.[sS][oO] | *.[sS][oO].* | *.[pP][yY] | \
+            *.[pP][yY][cCoO] | *.[lL][uU][aA] | *.[eE][xX][eE] | *.[pP][oO][rR][tT]) return 1 ;;
+        */.* | *[sS][aA][vV][eE]*) return 0 ;;
+        *.[sS][aA][vV] | *.[sS][vV] | *.[sS][vV][eE] | *.[dD][sS][gG] | *.[eE][sS][vV] | *.[eE][cC][sS] | \
+            *.[vV][vV][vV] | *.[eE][eE][pP] | *.[mM][cC][rR] | *.[hH][iI] | *.[sS][rR][mM]) return 0 ;;
+        *.[cC][fF][gG] | *.[iI][nN][iI] | */[pP]rofile*.dat | */hiscores*.xml | */config.xml) return 0 ;;
+    esac
+    return 1
+}
+
+# The group of a path: an item of a backup, or a file in one.
+path_group() {
+    case "$1" in
+        Saves/CurrentProfile/[sS][aA][vV][eE][sS] | Saves/CurrentProfile/[sS][aA][vV][eE][sS]/*) echo g ;;
+        Saves/CurrentProfile/[sS][tT][aA][tT][eE][sS] | Saves/CurrentProfile/[sS][tT][aA][tT][eE][sS]/*) echo s ;;
+        Saves/CurrentProfile/[lL][iI][sS][tT][sS] | Saves/CurrentProfile/[lL][iI][sS][tT][sS]/*) echo l ;;
+        Saves/CurrentProfile/play_activity | Saves/CurrentProfile/play_activity/*) echo l ;;
+        Saves/CurrentProfile/*) echo c ;;
+        # Battery Monitor's history
+        Saves/Common | Saves/Common/*) echo l ;;
+        Saves/*) echo p ;;
+        Emu/NDS/backup | Emu/NDS/backup/*) echo g ;;
+        Emu/NDS/savestates | Emu/NDS/savestates/*) echo s ;;
+        Roms/PORTS/Games | Roms/PORTS/Games/*) echo g ;;
+        Roms/PICO/cdata | Roms/PICO/cdata/*) echo g ;;
+        Roms/*) echo l ;;
+        RApp/PCSX-ReARMed/.pcsx/memcards | RApp/PCSX-ReARMed/.pcsx/memcards/*) echo g ;;
+        RApp/PCSX-ReARMed/.pcsx/sstates | RApp/PCSX-ReARMed/.pcsx/sstates/*) echo s ;;
+        RApp/PICO/cdata | RApp/PICO/cdata/*) echo g ;;
+        *) echo c ;;
+    esac
+}
+
+# What a backup holds, relative to the SD card, one per line, for the groups
+# asked (all of them without). Missing ones are left out.
+backup_items() { # groups
+    _bi=${1:-$GROUPS_ALL}
     (
         cd "$SD" || exit 1
-        for item in Saves .tmp_update/config system.json RetroArch/.retroarch/retroarch.cfg \
+        for item in Saves/CurrentProfile/* Saves/CurrentProfile/.[!.]* Saves/* Saves/.[!.]* \
+            .tmp_update/config system.json RetroArch/.retroarch/retroarch.cfg \
             Emu/NDS/backup Emu/NDS/savestates Emu/NDS/config/drastic.cfg \
-            Emu/NDS/resources/settings.json Roms/*.json; do
-            [ -e "$item" ] && echo "$item"
+            Emu/NDS/resources/settings.json Roms/*.json \
+            Roms/*/.romoverrides.json Roms/PORTS/Shortcuts/.romoverrides.json \
+            RApp/PCSX-ReARMed/.pcsx/memcards RApp/PCSX-ReARMed/.pcsx/sstates \
+            RApp/PCSX-ReARMed/.pcsx/cfg RApp/PCSX-ReARMed/.pcsx/pcsx.cfg Roms/PICO/cdata RApp/PICO/cdata \
+            App/RedAmp/data/settings.ini App/RedAmp/data/playlist.m3u App/RedAmp/data/playlists \
+            App/MiniCinema/data/player-settings.conf App/MiniCinema/data/playlist.txt \
+            App/MiniCinema/resume App/Gmu/.config/gmu/gmu.conf; do
+            [ -e "$item" ] || continue
+            case "$item" in
+                Saves/CurrentProfile | "$INFO" | */romScreens) continue ;;
+            esac
+            has_group "$(path_group "$item")" "$_bi" && echo "$item"
         done
+        # A port's saves are small: over 4 MB it is the game's data
+        if has_group g "$_bi" && [ -d Roms/PORTS/Games ]; then
+            find Roms/PORTS/Games -type f -size -8193 2> /dev/null | while IFS= read -r item; do
+                is_port_save "$item" && echo "$item"
+            done
+        fi
     )
 }
+
+# The save states of the other profiles, left out without "s"; also those
+# Guest Mode and Kids Mode have put aside. With wildcards: 7z's in the
+# excludes (the shell must not expand them there), the shell's in items_kb.
+OTHER_STATES="Saves/GuestProfile/states Saves/MainProfile/states Saves/GuestProfile-unused-*/states Saves/KidsProfile/*/states* Saves/KidsMode/profile-parked-states"
 
 # Can a path stored in a backup be written back? Only what backup_items
 # puts in a backup (and the folders above it), never ".." or an absolute path.
@@ -54,8 +143,31 @@ allowed_path() {
     esac
     case "/$1/" in
         */../* | */./*) return 1 ;;
+        # 7z would take these for any name, and FAT has none with them
+        *[*?]*) return 1 ;;
+        # FAT does not tell Saves/currentprofile from the real folder, the
+        # groups do
+        /Saves/CurrentProfile/*) ;;
+        /[sS][aA][vV][eE][sS]/[cC][uU][rR][rR][eE][nN][tT][pP][rR][oO][fF][iI][lL][eE]/*) return 1 ;;
     esac
+    is_port_save "$1" && return 0
     case "$1" in
+        Roms/*/.romoverrides.json)
+            case "${1#Roms/}" in
+                PORTS/Shortcuts/.romoverrides.json) return 0 ;;
+                */*/*) return 1 ;;
+            esac
+            return 0
+            ;;
+        RApp/PCSX-ReARMed/.pcsx/memcards | RApp/PCSX-ReARMed/.pcsx/memcards/* | \
+            RApp/PCSX-ReARMed/.pcsx/sstates | RApp/PCSX-ReARMed/.pcsx/sstates/* | \
+            RApp/PCSX-ReARMed/.pcsx/cfg | RApp/PCSX-ReARMed/.pcsx/cfg/* | \
+            RApp/PCSX-ReARMed/.pcsx/pcsx.cfg | Roms/PICO/cdata | Roms/PICO/cdata/* | \
+            RApp/PICO/cdata | RApp/PICO/cdata/*) return 0 ;;
+        App/RedAmp/data/settings.ini | App/RedAmp/data/playlist.m3u | \
+            App/RedAmp/data/playlists | App/RedAmp/data/playlists/* | \
+            App/MiniCinema/data/player-settings.conf | App/MiniCinema/data/playlist.txt | \
+            App/MiniCinema/resume | App/MiniCinema/resume/* | App/Gmu/.config/gmu/gmu.conf) return 0 ;;
         Roms/*/*) return 1 ;;
         Saves | Saves/* | .tmp_update | .tmp_update/config | .tmp_update/config/*) return 0 ;;
         system.json | RetroArch | RetroArch/.retroarch | RetroArch/.retroarch/retroarch.cfg) return 0 ;;
@@ -101,8 +213,79 @@ guest_mode_on() {
     [ -d "$SD/Saves/MainProfile" ]
 }
 
+archive_info() { # archive
+    "$Z7" x -so "$1" "$INFO" 2> /dev/null
+}
+
 archive_guest_mode_on() {
+    case "$(archive_info "$1")" in
+        *guest=1*) return 0 ;;
+        *guest=0*) return 1 ;;
+    esac
+    # Made before 4.6.2, always with every profile
     archive_paths "$1" | grep -q -e "^Saves/MainProfile$" -e "^Saves/MainProfile/"
+}
+
+# The groups a backup holds something of, in the order of GROUPS_ALL.
+archive_groups() { # archive
+    _ag=""
+    while IFS= read -r p; do
+        case "$p" in
+            "" | "$INFO" | Saves | Saves/CurrentProfile | .tmp_update | RetroArch | RetroArch/.retroarch | \
+                Emu | Emu/NDS | Emu/NDS/config | Emu/NDS/resources | Roms) continue ;;
+        esac
+        _g=$(path_group "$p")
+        has_group "$_g" "$_ag" || _ag="$_ag$_g"
+        [ ${#_ag} -eq ${#GROUPS_ALL} ] && break
+    done << EOF
+$(archive_top "$1")
+EOF
+    for _g in g s c l p; do
+        has_group "$_g" "$_ag" && printf '%s' "$_g"
+    done
+}
+
+# The items of a backup (as backup_items gives them), once each: a file deep
+# in Saves/CurrentProfile/saves counts as that folder.
+archive_top() { # archive
+    archive_paths "$1" | awk -F/ '
+        $1 == "Saves" && $2 == "CurrentProfile" && NF > 3 { $0 = $1 "/" $2 "/" $3 }
+        $1 == "Saves" && $2 != "CurrentProfile" && NF > 2 { $0 = $1 "/" $2 }
+        $1 == ".tmp_update" && NF > 2 { $0 = $1 "/" $2 }
+        $1 == "Emu" && ($3 == "backup" || $3 == "savestates") { $0 = $1 "/" $2 "/" $3 }
+        $1 == "Roms" && $2 == "PORTS" && $3 == "Games" { $0 = "Roms/PORTS/Games" }
+        $1 == "RApp" && $3 == ".pcsx" && NF > 4 { $0 = $1 "/" $2 "/" $3 "/" $4 }
+        ($1 == "RApp" || $1 == "Roms") && $2 == "PICO" && $3 == "cdata" { $0 = $1 "/" $2 "/" $3 }
+        $1 == "App" && $3 == "resume" { $0 = $1 "/" $2 "/" $3 }
+        $1 == "App" && $4 == "playlists" { $0 = $1 "/" $2 "/" $3 "/" $4 }
+        !seen[$0]++'
+}
+
+# What a restore of some groups takes from a backup, one per line.
+restore_items() { # archive, groups
+    archive_top "$1" | while IFS= read -r p; do
+        case "$p" in
+            "$INFO" | Saves | Saves/CurrentProfile | .tmp_update | RetroArch | RetroArch/.retroarch | \
+                Emu | Emu/NDS | Emu/NDS/config | Emu/NDS/resources | Roms) continue ;;
+        esac
+        has_group "$(path_group "$p")" "$2" && echo "$p"
+    done
+}
+
+# The data of a program not on this card: not written back, or half an app
+# would be left there (Package Manager takes its folder as installed).
+missing_programs() {
+    for _mp in App/RedAmp App/MiniCinema App/Gmu RApp/PCSX-ReARMed RApp/PICO; do
+        [ -d "$SD/$_mp" ] || echo "$_mp"
+    done
+}
+
+program_name() { # folder
+    case "$1" in
+        RApp/PCSX-ReARMed) echo "PCSX" ;;
+        RApp/PICO) echo "Fake-08" ;;
+        *) echo "${1#*/}" ;;
+    esac
 }
 
 # Free space on the SD card and size of what is backed up, in KiB.
@@ -110,12 +293,20 @@ free_kb() {
     df -k "$SD" 2> /dev/null | tail -n 1 | awk '{print $(NF-2)}'
 }
 
-items_kb() { # the GameSwitcher screenshots are left out of a backup
+items_kb() { # items; without what is left out of a backup
     (
         cd "$SD" || exit
         du -sk "$@" 2> /dev/null | awk '{s += $1} END {print s + 0}'
-        for d in Saves/*/romScreens; do
-            [ -d "$d" ] && du -sk "$d" 2> /dev/null
+        _left_out="Saves/*/romScreens Saves/KidsProfile/*/romScreens"
+        has_group s "$BACKUP_GROUPS" || _left_out="$_left_out $OTHER_STATES"
+        for d in $_left_out; do
+            [ -d "$d" ] || continue
+            # only when what holds it was counted
+            _in=0
+            for _it in "$@"; do
+                case "$d/" in "$_it"/*) _in=1; break ;; esac
+            done
+            [ $_in = 1 ] && du -sk "$d" 2> /dev/null
         done | awk '{s += $1} END {print -s}'
     ) | awk '{s += $1} END {print (s > 0 ? s : 0)}'
 }
@@ -123,8 +314,8 @@ items_kb() { # the GameSwitcher screenshots are left out of a backup
 # What a restore adds to the card, in KiB: the files in the backup that are
 # not on the card, each taking at least a 32 KiB cluster. Files written over
 # stay about the size they were (saves, states, settings).
-restore_new_kb() { # archive
-    "$Z7" l -slt -ba "$1" 2> /dev/null | awk '
+restore_new_kb() { # archive, then what to take from it (all without)
+    "$Z7" l -slt -ba "$@" 2> /dev/null | awk '
         function out() { if (p != "" && !d) print s "\t" p; p = "" }
         /^Path = / { out(); p = substr($0, 8); s = 0; d = 0; next }
         /^Folder = \+/ { d = 1; next }
@@ -154,10 +345,25 @@ list_backups() {
 backup_label() {
     echo "$1" | sed -e "s/^$PREFIX//" -e 's/\.zip$//' \
         -e 's/^\([0-9-]*\)_\([0-9][0-9]\)-\([0-9][0-9]\)-\([0-9][0-9]\)/\1 \2:\3:\4/' \
-        -e 's/_before-restore/ (before restore)/' -e 's/_\([0-9][0-9]*\)$/ (\1)/'
+        -e 's/_before-restore/ (before restore)/' -e 's/_partial/ (partial)/' \
+        -e 's/_only-\([a-z-]*\)/ (\1 only)/' -e 's/save-states/save states/' -e 's/_\([0-9][0-9]*\)$/ (\1)/'
 }
 
-# A new backup. $1: what to add to the name ("" or "_before-restore").
+# What the name of a backup of some groups says: "" for all of them.
+groups_suffix() { # groups
+    case "$1" in
+        "$GROUPS_ALL") ;;
+        g) echo "_only-saves" ;;
+        s) echo "_only-save-states" ;;
+        c) echo "_only-settings" ;;
+        l) echo "_only-favorites" ;;
+        p) echo "_only-profiles" ;;
+        *) echo "_partial" ;;
+    esac
+}
+
+# A new backup of BACKUP_GROUPS. $1: what to add to the name ("" or
+# "_before-restore"). It is read back whole before it is kept.
 # Sets BACKUP_FILE and BACKUP_ERROR; returns 0 when made, 1 when made but
 # some files could not be read, 2 when not made.
 # 7z on the progress screen (progressUI) when the app's screens ask for it
@@ -215,17 +421,22 @@ make_backup() {
     suffix=$1
     BACKUP_FILE=""
     BACKUP_ERROR=""
-    items=$(backup_items)
+    BACKUP_NOTHING=0
+    items=$(backup_items "$BACKUP_GROUPS")
     if [ -z "$items" ]; then
         BACKUP_ERROR="There is nothing to back up."
+        BACKUP_NOTHING=1
         return 2
     fi
-    set --
-    while IFS= read -r item; do
-        set -- "$@" "$item"
-    done << EOF
-$items
-EOF
+    # All at once: one by one, 1000 files took 4 s on a Mini Plus, and
+    # each one more than the last (a port can have thousands).
+    _ifs=$IFS
+    IFS='
+'
+    set -f
+    set -- $items
+    set +f
+    IFS=$_ifs
 
     if ! mkdir -p "$BACKUP_DIR" 2> /dev/null; then
         BACKUP_ERROR="The Backups folder cannot be made."
@@ -253,11 +464,28 @@ EOF
     part="$BACKUP_DIR/.$name.part"
     rm -f "$part"
 
+    guest=0
+    guest_mode_on && guest=1
+    if ! { mkdir -p "$SD/Saves" && printf 'guest=%s\ngroups=%s\n' "$guest" "$BACKUP_GROUPS" > "$SD/$INFO"; } 2> /dev/null; then
+        rm -f "$SD/$INFO"
+        BACKUP_ERROR="The SD card cannot be written to."
+        return 2
+    fi
+    set -- "$INFO" "$@"
+    if ! has_group s "$BACKUP_GROUPS"; then
+        set -f
+        for d in $OTHER_STATES; do
+            set -- "$@" "-x!$d"
+        done
+        set +f
+    fi
+
     # the busy message goes before the progress screen takes the display
     [ -n "$BACKUP_PROGRESS" ] && [ -n "$busy_pid" ] && ui_busy_end
     (cd "$SD" && z7_run "${BACKUP_TITLE:-Backing up your saves and settings}" \
         a -tzip -mx1 -y "$part" "$@" "$EXCLUDE_ROMSCREENS" "$EXCLUDE_CLOCK" "$EXCLUDE_SYNCTHING")
     rc=$?
+    rm -f "$SD/$INFO"
     if [ $rc -gt 1 ] || [ ! -s "$part" ]; then
         rm -f "$part"
         sync
@@ -265,8 +493,10 @@ EOF
         return 2
     fi
     # On the card, then read back: a bad card is found now, and not on the
-    # day the backup is needed.
+    # day the backup is needed. Without the copy in memory, which would be
+    # read in place of the card.
     sync
+    { echo 3 > "$DROP_CACHES"; } 2> /dev/null
     if ! z7_run "Checking the backup" t "$part"; then
         rm -f "$part"
         sync
@@ -319,6 +549,7 @@ FLAGS
 restore_backup() {
     RESTORE_ERROR=""
     RESTORE_UNREAD=""
+    RESTORE_SKIPPED=""
     archive=$1
     allow_partial=${2:-0}
     if ! RESTORE_ERROR=$(check_archive "$archive"); then
@@ -335,6 +566,50 @@ restore_backup() {
         return 1
     fi
 
+    # What to take from the backup: everything, or the items of the groups.
+    # Without the data of what is not installed: said at the end, and an
+    # error when nothing else is left.
+    set --
+    _missing=$(missing_programs)
+    _left=0
+    while IFS= read -r p; do
+        [ -n "$p" ] || continue
+        _skip=0
+        for d in $_missing; do
+            case "$p" in
+                "$d"/*)
+                    _skip=1
+                    d=$(program_name "$d")
+                    case ", $RESTORE_SKIPPED, " in
+                        *", $d, "*) ;;
+                        *) RESTORE_SKIPPED="${RESTORE_SKIPPED:+$RESTORE_SKIPPED, }$d" ;;
+                    esac
+                    ;;
+            esac
+        done
+        [ $_skip = 1 ] && continue
+        _left=1
+        [ "$RESTORE_GROUPS" = "$GROUPS_ALL" ] || set -- "$@" "$p"
+    done << EOF
+$(restore_items "$archive" "$RESTORE_GROUPS")
+EOF
+    if [ $_left = 0 ] && { [ "$RESTORE_GROUPS" != "$GROUPS_ALL" ] || [ -n "$RESTORE_SKIPPED" ]; }; then
+        RESTORE_ERROR="The backup holds nothing of what was chosen."
+        [ -n "$RESTORE_SKIPPED" ] &&
+            RESTORE_ERROR="Nothing was restored: what was chosen is\nfor programs that are not installed\n($RESTORE_SKIPPED)."
+        return 1
+    fi
+    if ! has_group s "$RESTORE_GROUPS"; then
+        set -f
+        for d in $OTHER_STATES; do
+            set -- "$@" "-x!$d"
+        done
+        set +f
+    fi
+    for d in $_missing; do
+        set -- "$@" "-x!$d"
+    done
+
     # The current saves and settings first, so that this can be undone.
     # A file 7z could not read (rc 1) is not in the copy and would be
     # written over: asked first (a damaged save is a reason to restore).
@@ -343,8 +618,16 @@ restore_backup() {
         backup_rc=1
     else
         log_from=$(($({ wc -l < "$LOG"; } 2> /dev/null || echo 0) + 1))
-        make_backup _before-restore
+        # What the restore writes over: the same groups.
+        BACKUP_GROUPS=$RESTORE_GROUPS
+        make_backup "_before-restore$(groups_suffix "$RESTORE_GROUPS")"
         backup_rc=$?
+        BACKUP_GROUPS=$GROUPS_ALL
+        # None of it on this card yet: nothing is written over
+        if [ $backup_rc -eq 2 ] && [ "$BACKUP_NOTHING" = 1 ]; then
+            backup_rc=0
+            BACKUP_FILE=""
+        fi
     fi
     RESTORE_PARTIAL=""
     case $backup_rc in
@@ -366,41 +649,45 @@ restore_backup() {
 
     # Room for what the restore adds, with some left on the card. Without
     # it nothing is written over, so the copy just made is not needed.
-    need=$(($(restore_new_kb "$archive") + 5120))
+    need=$(($(restore_new_kb "$archive" "$@") + 5120))
     free=$(free_kb)
     case "$free" in '' | *[!0-9]*) free=0 ;; esac
     if [ "$free" -lt "$need" ]; then
-        rm -f "$BACKUP_FILE"
+        [ -n "$BACKUP_FILE" ] && rm -f "$BACKUP_FILE"
         sync
         RESTORE_ERROR="Not enough space on the SD card:\n$(size_label "$need") needed, $(size_label "$free") free.\nNothing was restored."
         return 1
     fi
 
     [ -n "$BACKUP_PROGRESS" ] && [ -n "$busy_pid" ] && ui_busy_end
-    z7_run "Restoring your saves and settings" x -y -aoa "-o$SD" "$archive" "$EXCLUDE_CLOCK" "$EXCLUDE_SYNCTHING"
+    z7_run "Restoring your saves and settings" x -y -aoa "-o$SD" "$archive" "$@" "$EXCLUDE_CLOCK" "$EXCLUDE_SYNCTHING" "$EXCLUDE_INFO"
     rc=$?
     if [ $rc -ne 0 ]; then
         sync
-        RESTORE_ERROR="Restoring stopped (7z error $rc).\nYour files from before are in\n$(basename "$BACKUP_FILE")"
+        RESTORE_ERROR="Restoring stopped (7z error $rc)."
+        [ -n "$BACKUP_FILE" ] &&
+            RESTORE_ERROR="$RESTORE_ERROR\nYour files from before are in\n$(basename "$BACKUP_FILE")"
         return 1
     fi
 
-    restore_flag_pairs "$archive"
+    if has_group c "$RESTORE_GROUPS"; then
+        restore_flag_pairs "$archive"
 
-    # MainUI's settings: at boot RedOnion reads them from this device's copy
-    # in .tmp_update/config/system (made at each shutdown), so the restored
-    # ones go there too.
-    # Not grep -x: in BusyBox 1.20.2 it never matches
-    if archive_paths "$archive" | grep -q '^system\.json$'; then
-        uuid=$(read_uuid 2> /dev/null)
-        if [ -n "$uuid" ]; then
-            mkdir -p "$sysdir/config/system"
-            cp -f "$SD/system.json" "$sysdir/config/system/$uuid.json"
+        # MainUI's settings: at boot RedOnion reads them from this device's copy
+        # in .tmp_update/config/system (made at each shutdown), so the restored
+        # ones go there too.
+        # Not grep -x: in BusyBox 1.20.2 it never matches
+        if archive_paths "$archive" | grep -q '^system\.json$'; then
+            uuid=$(read_uuid 2> /dev/null)
+            if [ -n "$uuid" ]; then
+                mkdir -p "$sysdir/config/system"
+                cp -f "$SD/system.json" "$sysdir/config/system/$uuid.json"
+            fi
         fi
+        # The theme in the restored settings gets its icons at the next boot
+        # (RedOnion applies them again when this file does not name it).
+        rm -f "$sysdir/config/theme-applied-"*
     fi
-    # The theme in the restored settings gets its icons at the next boot
-    # (RedOnion applies them again when this file does not name it).
-    rm -f "$sysdir/config/theme-applied-"*
     # keymon keeps the settings in memory and writes them to system.json at
     # the next volume or brightness change, over the restored ones. It reads
     # them again (Tweaks' flags too) at its next key press instead.
@@ -427,6 +714,22 @@ ui_choose() { # title, message, choices... -> index, 255 for B
     else
         LD_PRELOAD=/mnt/SDCARD/miyoo/lib/libpadsp.so prompt -t "$title" "$@"
     fi
+}
+
+# Switches and a button. Sets CHECKS to the switches (a digit each) and
+# returns 0 when the button is chosen, 1 for B.
+ui_checks() { # title, switches, labels..., button, notes...
+    title=$1
+    rm -f /tmp/backup_checks
+    CHECKS=$2
+    shift 2
+    LD_PRELOAD=/mnt/SDCARD/miyoo/lib/libpadsp.so prompt -t "$title" -i \
+        --checks "$CHECKS" --checks-file /tmp/backup_checks "$@"
+    CHECKS=""
+    [ -f /tmp/backup_checks ] || return 1
+    read -r CHECKS < /tmp/backup_checks
+    rm -f /tmp/backup_checks
+    [ -n "$CHECKS" ]
 }
 
 ui_info() { # title, message: waits for A or B
@@ -469,16 +772,99 @@ EOF
     [ -n "$PICKED" ]
 }
 
+# Is a password in the settings a backup takes? They are there as typed.
+# Only whether there is one: it is never shown nor written anywhere.
+passwords_set() {
+    grep -q '"screenscraper_password": *"[^"]' "$sysdir/config/scraper.json" 2> /dev/null && return 0
+    grep -Eq '^(cheevos_password|cheevos_token|netplay_password) *= *"[^"]' "$SD/RetroArch/.retroarch/retroarch.cfg" 2> /dev/null && return 0
+    # the network services', not the one they start with
+    _pw=$(cat "$sysdir/config/.password.txt" 2> /dev/null)
+    [ -n "$_pw" ] && [ "$_pw" != onion ]
+}
+
+group_label() { # letter
+    case "$1" in
+        g) echo "Game saves" ;;
+        s) echo "Save states" ;;
+        c) echo "Settings" ;;
+        l) echo "Favorites and play time" ;;
+        p) echo "Guest and Kids Mode" ;;
+    esac
+}
+
+group_note() { # letter
+    case "$1" in
+        g) echo "The saves made inside the games, also
+those of DraStic, the ports, PCSX
+and Fake-08." ;;
+        s) echo "The save states. They usually take
+most of the space." ;;
+        c) echo "RedOnion, RetroArch, DraStic and
+theme settings, and those of RedAmp,
+MiniCinema and Gmu." ;;
+        l) echo "Favorites, Recents, renamed and
+hidden games, play time and battery
+history." ;;
+        p) echo "The saves and settings of the other
+profile (Guest or Main) and of Kids
+Mode. Their save states only with
+Save states on." ;;
+    esac
+}
+
+# The groups to back up or restore, chosen on one page. Sets CHOSEN; returns
+# 1 on B. Nothing on: says so, and asks again.
+choose_groups() { # title, groups offered, button, its note
+    _cg_title=$1
+    _cg_offered=$2
+    _cg_button=$3
+    _cg_note=$4
+    _cg_on=$(echo "$_cg_offered" | sed 's/./1/g')
+    while true; do
+        set --
+        for g in g s c l p; do
+            has_group $g "$_cg_offered" && set -- "$@" "$(group_label $g)"
+        done
+        set -- "$@" "$_cg_button"
+        for g in g s c l p; do
+            has_group $g "$_cg_offered" && set -- "$@" "$(group_note $g)"
+        done
+        ui_checks "$_cg_title" "$_cg_on" "$@" "$_cg_note" || return 1
+        _cg_on=$CHECKS
+        CHOSEN=""
+        for g in g s c l p; do
+            has_group $g "$_cg_offered" || continue
+            case "$CHECKS" in 1*) CHOSEN="$CHOSEN$g" ;; esac
+            CHECKS=${CHECKS#?}
+        done
+        [ -n "$CHOSEN" ] && return 0
+        ui_info "$_cg_title" "Nothing is chosen.\nTurn on at least one."
+    done
+}
+
+screen_choose_backup() {
+    choose_groups "CHOOSE WHAT TO BACK UP" "$GROUPS_ALL" "Back up now" \
+        "Makes a backup of what is on in
+the list above." || return
+    BACKUP_GROUPS=$CHOSEN
+    screen_backup
+    BACKUP_GROUPS=$GROUPS_ALL
+}
+
 screen_backup() {
     ui_busy "Backup" "Backing up your saves and settings...\n \nThis can take a few minutes."
     BACKUP_PROGRESS=1 BACKUP_TITLE="Backing up your saves and settings"
-    make_backup ""
+    make_backup "$(groups_suffix "$BACKUP_GROUPS")"
     rc=$?
     BACKUP_PROGRESS=
     ui_busy_end
+    secret=""
+    if has_group c "$BACKUP_GROUPS" && passwords_set; then
+        secret="\n \nYour passwords are in it (ScreenScraper,\nRetroAchievements or network): do not share it."
+    fi
     case $rc in
-        0) ui_info "BACKUP DONE" "Saved in the Backups folder:\n$(basename "$BACKUP_FILE")\n($(size_label "$(du -k "$BACKUP_FILE" | awk '{print $1}')"))" ;;
-        1) ui_info "BACKUP DONE" "Saved in the Backups folder:\n$(basename "$BACKUP_FILE")\n \nSome files could not be read and are not in it." ;;
+        0) ui_info "BACKUP DONE" "Saved in the Backups folder:\n$(basename "$BACKUP_FILE")\n($(size_label "$(du -k "$BACKUP_FILE" | awk '{print $1}')"))$secret" ;;
+        1) ui_info "BACKUP DONE" "Saved in the Backups folder:\n$(basename "$BACKUP_FILE")\n \nSome files could not be read and are not in it.$secret" ;;
         *) ui_info "BACKUP FAILED" "$BACKUP_ERROR" ;;
     esac
 }
@@ -487,8 +873,23 @@ screen_restore() {
     pick_backup "RESTORE" || return
     label=$(backup_label "$PICKED")
     ui_choose "RESTORE" "Put back the saves and settings\nfrom $label?\nYour current ones are backed up first." \
-        "Cancel" "Restore"
-    [ $? -eq 1 ] || return
+        "Cancel" "Restore" "Choose what to restore..."
+    case $? in
+        1) RESTORE_GROUPS=$GROUPS_ALL ;;
+        2)
+            RESTORE_GROUPS=$GROUPS_ALL
+            groups=$(archive_groups "$BACKUP_DIR/$PICKED")
+            # None: a damaged file. The restore says what is wrong with it.
+            if [ -n "$groups" ]; then
+                choose_groups "CHOOSE WHAT TO RESTORE" "$groups" "Restore" \
+                    "Puts back what is on in the list
+above. The current files are backed
+up first." || return
+                RESTORE_GROUPS=$CHOSEN
+            fi
+            ;;
+        *) return ;;
+    esac
 
     ui_busy "Restore" "Restoring your saves and settings...\n \nThis can take a few minutes."
     BACKUP_PROGRESS=1 BACKUP_TITLE="Backing up the current saves first"
@@ -518,7 +919,17 @@ screen_restore() {
         ui_info "RESTORE FAILED" "$RESTORE_ERROR"
         return
     fi
-    ui_choose "RESTORE DONE" "Restart now so that every setting\nis used." \
+    left_out=""
+    [ -n "$RESTORE_SKIPPED" ] && left_out="\n \nLeft out, not installed:\n$RESTORE_SKIPPED"
+    # Game saves, save states and lists are read when they are opened
+    case "$RESTORE_GROUPS" in
+        *c* | *p*) ;;
+        *)
+            ui_info "RESTORE DONE" "What you chose has been put back.$left_out"
+            return
+            ;;
+    esac
+    ui_choose "RESTORE DONE" "Restart now so that every setting\nis used.$left_out" \
         "Restart now" "Later"
     if [ $? -eq 0 ]; then
         finish
@@ -538,10 +949,14 @@ screen_delete() {
 
 # The notes shown with Select in the menu (prompt does not turn "\n" into
 # line breaks there, so they are written on several lines).
-NOTE_BACKUP="Saves (also Guest Mode's), RedOnion and
-RetroArch settings, DraStic saves,
-Favorites and Recents go in one zip
-in the Backups folder of the SD card."
+NOTE_BACKUP="Saves, save states, settings, Favorites,
+Recents and play time of every profile
+go in one zip in the Backups folder of
+the SD card."
+NOTE_CHOOSE="A backup of some of them only: for
+example the game saves without the
+save states, which take most of the
+space."
 NOTE_RESTORE="Puts back the saves and settings
 of a backup. Your current ones are
 backed up first, so it can be undone."
@@ -554,13 +969,15 @@ main() {
     selected=0
     while true; do
         LD_PRELOAD=/mnt/SDCARD/miyoo/lib/libpadsp.so prompt -t "Backup" -i -s "$selected" \
-            "Back up now" "Restore a backup..." "Delete a backup..." \
-            "$NOTE_BACKUP" "$NOTE_RESTORE" "$NOTE_DELETE"
+            "Back up everything" "Choose what to back up..." \
+            "Restore a backup..." "Delete a backup..." \
+            "$NOTE_BACKUP" "$NOTE_CHOOSE" "$NOTE_RESTORE" "$NOTE_DELETE"
         selected=$?
         case $selected in
             0) screen_backup ;;
-            1) screen_restore ;;
-            2) screen_delete ;;
+            1) screen_choose_backup ;;
+            2) screen_restore ;;
+            3) screen_delete ;;
             *) break ;;
         esac
     done
