@@ -1,7 +1,7 @@
 # Open MainUI, prebuilt
 
-`MainUI` here is robcodedev's binary of **Open MainUI 1.2.2 rc2**
-(23/12/2026, md5 32649aa2..., sha256 a16bbb1a...), given with its source,
+`MainUI` here is robcodedev's binary of **Open MainUI 1.2.2 rc3**
+(23/12/2026, md5 6af0b162..., sha256 ed17426a...), given with its source,
 which is not on GitHub yet. 1.2.1, released there on 22/12/2026, is the
 same binary as 1.2.1 rc8. 1.2.0 was the v1.2.0 release on GitHub
 (robcodedev/onionos-mainui-opensource, commit 5c40a049, sha256
@@ -177,5 +177,16 @@ context menu, Change language); without it the selected row keeps
   while the display starts.
 - Wi-Fi names with special characters, passwords with " or \, 200 Recents
   kept at a launch, `/tmp/stay_awake` removed when MainUI is killed.
+
+1.2.2 rc3 (23/12/2026, md5 6af0b162...), from robcodedev's notes; "ok for
+test version":
+
+- The first PDF manual after MainUI starts opens 1 to 2 seconds sooner.
+- Carousel pictures are scaled faster.
+- The Apps grid shows a theme's tiles whole: 2 px were cut at the right and
+  bottom.
+- preview.json "style": "rounded": the border is also drawn on the left, as
+  far as there is room for the same on the right.
+- Same strings, libraries and config reader (src/core/config.c) as rc2.
 
 Remove this folder to build Open MainUI from source again.
