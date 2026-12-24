@@ -37,7 +37,7 @@ How they were counted: all 1,432 commits in that range (merges excluded) were re
 - [`1d7170b6`](https://github.com/Amiga500/Onion/commit/1d7170b6) ota: a killed wpa\_supplicant does not mean Wi-Fi is on
 - [`e3af5f2e`](https://github.com/Amiga500/Onion/commit/e3af5f2e) theme: shrink message text to fit instead of cutting it off
 - [`60f113fb`](https://github.com/Amiga500/Onion/commit/60f113fb) Move the crimson app icons into the Silky RedOnion theme
-- [`c7204c21`](https://github.com/Amiga500/Onion/commit/c7204c21) DraStic: drop the fbset on exit that garbled the screen on v4/Flip
+- [`c7204c21`](https://github.com/Amiga500/Onion/commit/c7204c21) DraStic: drop the fbset on exit that garbled the screen on v4/Mini Flip
 - [`923d50fc`](https://github.com/Amiga500/Onion/commit/923d50fc) shellect: MENU and START quit their own terminal cleanly, no pkill -9 st
 - [`604b8b34`](https://github.com/Amiga500/Onion/commit/604b8b34) shellect: MENU also leaves after moving with the D-pad
 - [`b7d519f5`](https://github.com/Amiga500/Onion/commit/b7d519f5) Package Manager: the "applying changes" screen follows the theme
@@ -65,7 +65,7 @@ How they were counted: all 1,432 commits in that range (merges excluded) were re
 - [`ba57ff9a`](https://github.com/Amiga500/Onion/commit/ba57ff9a) GLO: Favorites and Recents maintenance no longer start the game
 - [`ffb3c355`](https://github.com/Amiga500/Onion/commit/ffb3c355) Ports, ScummVM: Import games and Change names go back to the list
 - [`b268238b`](https://github.com/Amiga500/Onion/commit/b268238b) SearchFilter: our fork, favfix keeps apps in Favorites
-- [`de7d72ce`](https://github.com/Amiga500/Onion/commit/de7d72ce) DraStic: start only once the screen is 752x560 on the Mini v4 and Flip
+- [`de7d72ce`](https://github.com/Amiga500/Onion/commit/de7d72ce) DraStic: start only once the screen is 752x560 on the Mini v4 and Mini Flip
 - [`73186b04`](https://github.com/Amiga500/Onion/commit/73186b04) m3u\_gen: list only disc files, and titles with \[ \] (#310)
 - [`cf92d285`](https://github.com/Amiga500/Onion/commit/cf92d285) m3u\_gen: "(Disc 1 of 2)" playlists without a space at the end of the name
 - [`7d11c5cf`](https://github.com/Amiga500/Onion/commit/7d11c5cf) Search: each ROM folder once, Expert systems at the end
@@ -145,7 +145,7 @@ How they were counted: all 1,432 commits in that range (merges excluded) were re
 - [`0d4fefa5`](https://github.com/Amiga500/Onion/commit/0d4fefa5) Shutdown: survive the terminal it was started from
 - [`349cd9f2`](https://github.com/Amiga500/Onion/commit/349cd9f2) Guest Mode: an update made with it on no longer swaps the wrong way
 - [`c425927f`](https://github.com/Amiga500/Onion/commit/c425927f) Installer: read the extraction's status once 7z has ended
-- [`14a58e41`](https://github.com/Amiga500/Onion/commit/14a58e41) Runtime: switch to 752x560 again for launch.sh emulators (v4, Flip)
+- [`14a58e41`](https://github.com/Amiga500/Onion/commit/14a58e41) Runtime: switch to 752x560 again for launch.sh emulators (v4, Mini Flip)
 - [`e47c1aa8`](https://github.com/Amiga500/Onion/commit/e47c1aa8) Scripts: no grep -x, which the console's BusyBox does not honour
 - [`a0c0f1da`](https://github.com/Amiga500/Onion/commit/a0c0f1da) CUE files: sed -r, which the console's sed knows (not -E)
 - [`42cd07a0`](https://github.com/Amiga500/Onion/commit/42cd07a0) Installer: compare the device with $MODEL\_MM, not the word MODEL\_MM
@@ -153,14 +153,14 @@ How they were counted: all 1,432 commits in that range (merges excluded) were re
 - [`c85b3384`](https://github.com/Amiga500/Onion/commit/c85b3384) Boot: a time or PWM file that is not a number no longer stops it
 - [`66bea5a7`](https://github.com/Amiga500/Onion/commit/66bea5a7) keymon: a MENU press of 300-700 ms no longer blocks it
 - [`9d7c9615`](https://github.com/Amiga500/Onion/commit/9d7c9615) Screenshots: a write that fails no longer kills keymon
-- [`8f8b69ac`](https://github.com/Amiga500/Onion/commit/8f8b69ac) keymon: the Flip's standby power-off is run once, not every 500 ms
+- [`8f8b69ac`](https://github.com/Amiga500/Onion/commit/8f8b69ac) keymon: the Mini Flip's standby power-off is run once, not every 500 ms
 - [`85dc6842`](https://github.com/Amiga500/Onion/commit/85dc6842) keymon: DraStic gets its exit keys also when closed from standby
 - [`a2574753`](https://github.com/Amiga500/Onion/commit/a2574753) keymon: a game without auto save state stays stopped in standby
 - [`e0d8e9b7`](https://github.com/Amiga500/Onion/commit/e0d8e9b7) Scraper: standby and the CPU governor come back however the menu ended
 - [`918ad151`](https://github.com/Amiga500/Onion/commit/918ad151) Themes: no crash at 70 % battery with a theme without its full icon
 - [`d9e6a3e6`](https://github.com/Amiga500/Onion/commit/d9e6a3e6) Tweaks and lists: an empty menu no longer crashes
 - [`14286014`](https://github.com/Amiga500/Onion/commit/14286014) Installer: an update keeps the X and Y choices of MainUI
-- [`41ff5d94`](https://github.com/Amiga500/Onion/commit/41ff5d94) keymon: a Flip woken with its lid closed goes back to standby
+- [`41ff5d94`](https://github.com/Amiga500/Onion/commit/41ff5d94) keymon: a Mini Flip woken with its lid closed goes back to standby
 - [`a426528d`](https://github.com/Amiga500/Onion/commit/a426528d) keymon: a volume key released during MENU+VOL no longer mutes later
 - [`0645012c`](https://github.com/Amiga500/Onion/commit/0645012c) PMIC: a failed read is no longer written back as 0xFF
 - [`77c12f57`](https://github.com/Amiga500/Onion/commit/77c12f57) Tweaks > Icons: the icon table is emptied with the lists
@@ -200,14 +200,14 @@ How they were counted: all 1,432 commits in that range (merges excluded) were re
 - [`3bfb7cd6`](https://github.com/Amiga500/Onion/commit/3bfb7cd6) Installer: an update no longer resets the console's settings
 - [`65c0bc3d`](https://github.com/Amiga500/Onion/commit/65c0bc3d) Runtime: a read-only SD card no longer reopens the same app forever
 - [`32eb71f3`](https://github.com/Amiga500/Onion/commit/32eb71f3) Keymon: the easter egg starts on the first try
-- [`c3732558`](https://github.com/Amiga500/Onion/commit/c3732558) Flip boot colours: lumination missing falls back to 10, not 7
+- [`c3732558`](https://github.com/Amiga500/Onion/commit/c3732558) Mini Flip boot colours: lumination missing falls back to 10, not 7
 - [`5285a9ff`](https://github.com/Amiga500/Onion/commit/5285a9ff) Terminal: built from RedOnion's fork, F7 on the keyboard sends F7
 - [`8e35bfa5`](https://github.com/Amiga500/Onion/commit/8e35bfa5) File Explorer: built from RedOnion's fork of DinguxCommander
 - [`cb431a36`](https://github.com/Amiga500/Onion/commit/cb431a36) Lumination default by model in settings.h and disp\_csc\_reset.sh
 - [`df394f7a`](https://github.com/Amiga500/Onion/commit/df394f7a) OTA: the Update channel menu starts on the saved channel
 - [`17e7245f`](https://github.com/Amiga500/Onion/commit/17e7245f) Tweaks: "Reset system tweaks" keeps the update channel, cores, theme
-- [`1d96ae94`](https://github.com/Amiga500/Onion/commit/1d96ae94) Video Player: POWER and the Flip lid pause the video again (#350)
-- [`79f9d13a`](https://github.com/Amiga500/Onion/commit/79f9d13a) MAME 2003-Plus tutorial video: POWER and the Flip lid pause it (#350)
+- [`1d96ae94`](https://github.com/Amiga500/Onion/commit/1d96ae94) Video Player: POWER and the Mini Flip lid pause the video again (#350)
+- [`79f9d13a`](https://github.com/Amiga500/Onion/commit/79f9d13a) MAME 2003-Plus tutorial video: POWER and the Mini Flip lid pause it (#350)
 - [`ee477a8c`](https://github.com/Amiga500/Onion/commit/ee477a8c) Kids Mode: no hint labels over the footer art of themes that hide them
 - [`02317a46`](https://github.com/Amiga500/Onion/commit/02317a46) New UI: fixes from an independent review of the branch
 - [`ccf6e737`](https://github.com/Amiga500/Onion/commit/ccf6e737) Themes: every preview shown, sharper; Silky RedOnion's preview updated

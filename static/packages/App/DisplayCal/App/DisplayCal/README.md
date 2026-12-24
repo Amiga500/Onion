@@ -98,14 +98,14 @@ The Display page exposes five settings shared with MainUI:
 | Setting | Range | Default | Live hardware method |
 | --- | --- | --- | --- |
 | Brightness | 0–10 | 7 | PWM backlight |
-| Lumination | 0–20 | 7 (Mini 283), 10 (Mini+ 354 / Flip 285) | SigmaStar DISP SDK |
+| Lumination | 0–20 | 7 (Mini 283), 10 (Mini+ 354 / Mini Flip 285) | SigmaStar DISP SDK |
 | Hue | 0–20 | 10 | SigmaStar DISP SDK |
 | Saturation | 0–20 | 10 | SigmaStar DISP SDK |
 | Contrast | 0–20 | 10 | SigmaStar DISP SDK |
 
 The Lumination factory default is selected using `/tmp/deviceModel` when the GUI starts.
 Model **283** (Mini / Mini v4) resets to **7**, and models **354** (Mini+) and **285**
-(Flip) reset to **10**. If the model cannot be identified, the existing fallback
+(Mini Flip) reset to **10**. If the model cannot be identified, the existing fallback
 of 10 is retained. A valid Lumination saved in `system.json` always takes precedence;
 X and Y use the device-specific factory default, while Cancel restores the loaded value.
 
