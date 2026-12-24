@@ -926,7 +926,7 @@ for file in $(rom_files | progress_total); do
 
 
 			# this jq query will search all the images of type "MediaType" and will display it by order defined in RegionOrder
-			MediaURL=$(echo "$api_result" | jq --arg MediaType "$MediaType" \
+			MediaURL=$(echo "$api_result" | jq -r --arg MediaType "$MediaType" \
 									--arg Region1 "$Region1" \
 									--arg Region2 "$Region2" \
 									--arg Region3 "$Region3" \
@@ -966,17 +966,10 @@ for file in $(rom_files | progress_total); do
         
         # echo -e "Downloading Images for $romNameNoExtension \nScreenscraper ID : $gameIDSS \n url :$MediaURL\n\n"        # for debugging
 
-        MediaURL=$(echo "$MediaURL" | sed 's/"$/\&maxwidth=250\&maxheight=360"/')
-        urlcmd=$(echo "wget -q --no-check-certificate "$MediaURL" -P \"/mnt/SDCARD/Roms/$CurrentSystem/Imgs\" -O \"$romNameNoExtension.png\"")
-        
-        # directl download trigger an error
-        #wget --no-check-certificate "$MediaURL" -P "/mnt/SDCARD/Roms/$CurrentSystem/Imgs" -O "$romNameNoExtension.png"
-        #wget $urlcmd
-
-        echo $urlcmd>/tmp/rundl.sh
-        sh /tmp/rundl.sh
-
-		if [ -f "/mnt/SDCARD/Roms/$CurrentSystem/Imgs/$romNameNoExtension.png" ]; then
+        # Not through a script written with the URL and the ROM's name in it:
+        # the shell read them again, so a $ in the name lost the cover, and
+        # what the server answers could have been run as a command.
+		if gi_fetch "$MediaURL&maxwidth=250&maxheight=360" "/mnt/SDCARD/Roms/$CurrentSystem/Imgs/$romNameNoExtension.png" png; then
 			echo -e "${GREEN}Scraped!${NONE}"
 			let Scrap_Success++;
 		else

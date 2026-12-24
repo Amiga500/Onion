@@ -610,6 +610,49 @@ unset -f jq
 rm -f "$gi_root/gamelist.xml"
 end
 
+# The cover went through a script with the URL and the ROM's name in it: a $
+# in the name lost it, and the server's answer could run a command
+begin scraper_cover_name_and_url_not_run_by_the_shell
+gi_env
+sed -n -e '/^[^#]*MediaURL=$(echo "$api_result" | jq /,/head -n 1)/p' \
+    -e '/# echo -e "Downloading Images for/,/# Game Info media (description/p' "$SCRAPER_SS" |
+    awk '{ l[NR] = $0 } END { n = NR; while (n > 0 && l[n] !~ /^ *fi$/) n--; for (i = 1; i < n; i++) print l[i] }' |
+    sed "s#/mnt/SDCARD/Roms#$TMP/Roms#g" > "$TMP/cover.sh"
+check "the part is found" sh -c 'grep -q "jq " "$1" && grep -q "Scraped!" "$1"' _ "$TMP/cover.sh"
+mkdir -p "$TMP/bin" "$TMP/Roms/SFC/Imgs"
+cat > "$TMP/bin/wget" << 'MOCK'
+#!/bin/sh
+dir=
+while [ $# -gt 0 ]; do
+    case "$1" in
+        -O) out=$2; shift ;;
+        -P) dir=$2/; shift ;;
+        http*) echo "$1" > "$URL_FILE" ;;
+    esac
+    shift
+done
+printf '\211PNG\r\n\032\nDATA' > "$dir$out"
+MOCK
+chmod +x "$TMP/bin/wget"
+export URL_FILE="$TMP/url"
+gi_oldpath=$PATH
+PATH="$TMP/bin:$PATH"
+CurrentSystem=SFC
+MediaType=box-2D
+Scrap_Success=0
+Scrap_Fail=0
+RED=
+romNameNoExtension='Ca$h `id` & Co'
+api_result='[{"type":"box-2D","region":"us","url":"http://x/$(touch '"$TMP"'/run)?a=1&b=2"}]'
+. "$TMP/cover.sh" > "$TMP/out"
+check "a name with \$ and backquotes: its cover saved" test -s "$TMP/Roms/SFC/Imgs/Ca\$h \`id\` & Co.png"
+check "nothing in the address is run" test ! -e "$TMP/run"
+check "asked whole, at the cover's size" grep -qF '?a=1&b=2&maxwidth=250&maxheight=360' "$URL_FILE"
+check "counted as got" test "$Scrap_Success $Scrap_Fail" = "1 0"
+PATH=$gi_oldpath
+unset URL_FILE gi_oldpath
+end
+
 begin scraper_game_info_cut_download_not_kept
 gi_env
 wget() { # writes a PNG's first bytes, then fails like a cut transfer
