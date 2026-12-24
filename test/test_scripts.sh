@@ -10806,10 +10806,13 @@ end
 # footer buttons and the shared footer's: it was grey (Amiga500). The word
 # is PAGE everywhere (Themes said BROWSE: Amiga500, one word for all).
 begin footer_arrows_accent
-for f in themeSwitcher/themeSwitcher.c playActivityUI/playActivityUI.c; do
+# Activity Tracker has them on a game's page, where they go to the next game.
+for f in "themeSwitcher/themeSwitcher.c PAGE" "playActivityUI/playActivityUI.c GAME"; do
+    word=${f#* }
+    f=${f% *}
     check "$f: no grey arrows pill" sh -c "! grep -q 'cui_rrect(&c, hx, 442, 36, 24, 6, CUI_TRACK)' '$ROOT/src/$f'"
     check "$f: accent pill" grep -q 'cui_rrect(&c, hx, 441, 40, 26, 13, CUI_ACCENT)' "$ROOT/src/$f"
-    check "$f: < > PAGE" grep -q 'cui_text(&c, hx + 47, 454, "PAGE", 20, CUI_WHITE, CUI_LEFT);' "$ROOT/src/$f"
+    check "$f: < > $word" grep -q 'cui_text(&c, hx + 47, 454, "'$word'", 20, CUI_WHITE, CUI_LEFT);' "$ROOT/src/$f"
 done
 check "no BROWSE left" sh -c "! grep -rq '\"BROWSE\"' '$ROOT/src'"
 end
@@ -14115,7 +14118,8 @@ check "ThemeSwitcher: THEME and the details at the shared sizes" sh -c "grep -q 
 check "ThemeSwitcher footer: A, B, then the arrows" sh -c "sed -n '/A and B first, then the arrows/,/\"PAGE\"/p' '$ROOT/src/themeSwitcher/themeSwitcher.c' | awk '/\"B\", \"EXIT\"/{b=NR} /\"PAGE\"/{r=NR} END{exit !(b && r && b < r)}'"
 check "Clock footer: START, B, then the arrows" sh -c "sed -n '/the buttons first, then the arrows/,/CHANGE/p' '$ROOT/src/clock/main.c' | awk '/\"B\", \"CANCEL\"/{b=NR} /MOVE/{m=NR} END{exit !(b && m && b < m)}'"
 check "Play Activity: the details at the detail size" grep -q 'cui_text(&c, 164, cy + 17, details, CUI_DETAIL_SIZE, CUI_GREY, CUI_LEFT);' "$ROOT/src/playActivityUI/playActivityUI.c"
-check "Play Activity footer: Y, B, then the arrows" sh -c "sed -n '/the buttons first, then the arrows/,/PAGE/p' '$ROOT/src/playActivityUI/playActivityUI.c' | awk '/\"B\", \"EXIT\"/{b=NR} /PAGE/{p=NR} END{exit !(b && p && b < p)}'"
+check "Play Activity footer: A, SELECT, L R, B" sh -c "sed -n '/the order and the consoles;/,/pages\[24\]/p' '$ROOT/src/playActivityUI/playActivityUI.c' | awk '/\"A\", \"OPEN\"/{a=NR} /\"SELECT\"/{s=NR} /\"L R\"/{l=NR} /\"B\", \"EXIT\"/{b=NR} END{exit !(a && a < s && s < l && l < b)}'"
+check "Play Activity, a game's page: X, B, then the arrows" sh -c "sed -n '/^static void renderGamePage/,/^}/p' '$ROOT/src/playActivityUI/playActivityUI.c' | awk '/\"X\", \"REMOVE\"/{x=NR} /\"B\", \"BACK\"/{b=NR} /\"GAME\"/{p=NR} END{exit !(x && x < b && b < p)}'"
 check "Clock: the labels over the digits at the label size" grep -q 'cui_text(c, cx, top - 22, labels\[i\], CUI_LABEL_SIZE, CUI_GREY, CUI_CENTER);' "$ROOT/src/clock/main.c"
 end
 

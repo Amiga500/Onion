@@ -23,6 +23,7 @@
 #include "system/system.h"
 #include "utils/config.h"
 #include "utils/file.h"
+#include "utils/json.h"
 #include "utils/keystate.h"
 #include "utils/log.h"
 #include "utils/str.h"
