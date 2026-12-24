@@ -3105,11 +3105,13 @@ void menu_manageApps(void *_);     // manage_consoles_menu.h
 
 // Tweaks > Home screen: what MainUI shows before a game list.
 // Home > Tabs and menus
+void item_tweaksFirstPage(List *list); // menus.h
+
 void menu_tabsAndMenus(void *_)
 {
     (void)_;
     if (!_menu_tabs_menus._created) {
-        _menu_tabs_menus = list_createWithTitle(3, LIST_SMALL, "Tabs and menus");
+        _menu_tabs_menus = list_createWithTitle(4, LIST_SMALL, "Tabs and menus");
         list_addItemWithInfoNote(&_menu_tabs_menus,
                                  (ListItem){
                                      .label = "Tabs...",
@@ -3134,6 +3136,7 @@ void menu_tabsAndMenus(void *_)
                                      .action = menu_settingsOrder},
                                  "The order of the rows in the Settings\n"
                                  "page. Restart MainUI after changes.");
+        item_tweaksFirstPage(&_menu_tabs_menus);
     }
     menu_stack[++menu_level] = &_menu_tabs_menus;
     header_changed = true;

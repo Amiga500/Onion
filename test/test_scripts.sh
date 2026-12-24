@@ -13640,6 +13640,17 @@ check "the switch turns it on and off" sh -c 'sed -n "/^void action_setFastBoot/
 check "in Home > Startup, as it is now" sh -c 'f=$(sed -n "/^void menu_systemStartup/,/^}/p" "$1"); echo "$f" | grep -qF ".value = config_flag_get(FAST_BOOT_FLAG)," && echo "$f" | grep -qF ".action = action_setFastBoot}," && echo "$f" | grep -qF "list_createWithTitle(3,"' _ "$TW/menus.h"
 end
 
+# 4.6.1 had a list of every page, gone with the six tiles (Machiavallian,
+# 4.6.2-tester1): the six pages as a list, if it is chosen
+begin tweaks_first_page_as_a_list
+TW="$ROOT/src/tweaks"
+check "the choice is written, the menus made again" sh -c 'f=$(sed -n "/^void action_setTweaksFirstPage/,/^}/p" "$1"); echo "$f" | grep -qF "config_flag_set(TWEAKS_FIRST_LIST_FLAG, ((ListItem *)pt)->value == 1);" && echo "$f" | grep -q "reset_menus = true;"' _ "$TW/actions.h"
+check "read when the first page is made" sh -c 'sed -n "/^void menu_root/,/^}/p" "$1" | grep -A1 "if (!_menu_tiles._created) {" | grep -qF "_root_is_list = config_flag_get(TWEAKS_FIRST_LIST_FLAG);"' _ "$TW/menus.h"
+check "no tiles then" grep -qF 'return tweaks_onFirstPage() && !_root_is_list;' "$TW/menus.h"
+check "X searches from both, and the footer says so" sh -c 'grep -q "changed_key == SW_BTN_X && menu_level == 0) {" "$1" && grep -q "tweaks_onFirstPage() ? 1 : 0;" "$1"' _ "$TW/tweaks.c"
+check "Tabs and menus has room for all its items" sh -c 'f=$(sed -n "/^void menu_tabsAndMenus/,/^}/p" "$1"); n=$(echo "$f" | grep -c "list_addItem\|item_tweaksFirstPage"); echo "$f" | grep -q "list_createWithTitle($n,"' _ "$TW/main_menu.h"
+end
+
 # The edge bar (the one seen in a game) keeps Onion's green volume, mute
 # red; only the panel takes the accent (osd_volume_in_accent, tested in
 # test_osd_panel.c). The look is the one on screen, or the one about to be.

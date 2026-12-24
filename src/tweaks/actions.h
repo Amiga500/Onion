@@ -27,6 +27,7 @@
 #include "./osd_follow.h"
 #include "./diags.h"
 #include "./reset.h"
+#include "./simple_mode.h"
 #include "./values.h"
 #include "./volume_item.h"
 
@@ -644,6 +645,14 @@ void action_setLaunchScreen(void *pt)
 void action_setFastBoot(void *pt)
 {
     config_flag_set(FAST_BOOT_FLAG, ((ListItem *)pt)->value == 1);
+}
+
+// Home > Tabs and menus > Tweaks first page: Tiles or List. The menus are
+// made again (menu_resetAll), the first page too, this one staying open.
+void action_setTweaksFirstPage(void *pt)
+{
+    config_flag_set(TWEAKS_FIRST_LIST_FLAG, ((ListItem *)pt)->value == 1);
+    reset_menus = true;
 }
 
 // Written at once, not only when Tweaks closes: the footer of Tweaks and of

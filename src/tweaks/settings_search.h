@@ -117,6 +117,7 @@ static const SearchRow search_rows[] = {
     {"Home screen tab", "Home > Startup", {SEARCH_PAGE_HOME, SEARCH_PAGE_STARTUP}, SEARCH_NEEDS_NOTHING},
     {"Fast boot", "Home > Startup", {SEARCH_PAGE_HOME, SEARCH_PAGE_STARTUP}, SEARCH_NEEDS_NOTHING},
     {"Tabs and menus...", "Home", {SEARCH_PAGE_HOME}, SEARCH_NEEDS_NOTHING},
+    {"Tweaks first page", "Home > Tabs and menus", {SEARCH_PAGE_HOME, SEARCH_PAGE_TABS_MENUS}, SEARCH_NEEDS_NOTHING, "All settings"},
     {"List layout...", "Games", {SEARCH_PAGE_GAME_LISTS}, SEARCH_NEEDS_NOTHING, "Layout"},
     {"Previews...", "Games", {SEARCH_PAGE_GAME_LISTS}, SEARCH_NEEDS_NOTHING},
     {"Game Info menu...", "Games > Menus", {SEARCH_PAGE_GAME_LISTS, SEARCH_PAGE_LIST_MENUS}, SEARCH_NEEDS_NOTHING},

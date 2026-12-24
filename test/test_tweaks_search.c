@@ -79,6 +79,7 @@ TEST(the_old_names_still_find_their_row)
     ASSERT_TRUE(found_label("x in mainui", "X in menus"));
     ASSERT_TRUE(found_label("select start", "CPU speed keys"));
     ASSERT_TRUE(found_label("theme tweaks", "Hints and notes..."));
+    ASSERT_TRUE(found_label("all settings", "Tweaks first page"));
     ASSERT_TRUE(found_label("clean up", "Clean up game names"));
     int res[200];
     ASSERT_TRUE(find("indicator", res, 200) >= 2);

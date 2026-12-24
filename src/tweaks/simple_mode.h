@@ -9,6 +9,10 @@
 // every option is under one of them, and X searches for it by name.
 #define TILES_COLS 3
 
+// Home > Tabs and menus > Tweaks first page: List, the same six pages as the
+// rows of a list
+#define TWEAKS_FIRST_LIST_FLAG ".tweaksFirstPageList"
+
 enum {
     TILES_UP,
     TILES_DOWN,

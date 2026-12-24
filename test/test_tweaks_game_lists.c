@@ -59,6 +59,7 @@ static bool test_glo_network = true;
 #include "../src/tweaks/main_menu.h"
 /* Home screen > Manage consoles: its page is manage_consoles_menu.h (SDL) */
 void menu_manageConsoles(void *_) { (void)_; }
+void item_tweaksFirstPage(List *list) { (void)list; }
 void menu_manageApps(void *_) { (void)_; }
 void menu_systemStartup(void *_) { (void)_; }
 /* Settings order's Default order asks with reset.h's dialogs (SDL) */

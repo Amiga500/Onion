@@ -619,7 +619,7 @@ int main(int argc, char *argv[])
                 footer_changed = true;
 
             // X's hint: search on the first page, or the Custom accent's keys
-            int x_now = accentPalette_shown() ? 2 : accentFineTune_shown() ? 3 : tweaks_onTiles() ? 1 : 0;
+            int x_now = accentPalette_shown() ? 2 : accentFineTune_shown() ? 3 : tweaks_onFirstPage() ? 1 : 0;
             if (x_now != footer_x_shown && !editor)
                 footer_changed = true;
 

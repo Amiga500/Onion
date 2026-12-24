@@ -1629,17 +1629,43 @@ void menu_gameListsMenu(void *_)
     header_changed = true;
 }
 
+// Home > Tabs and menus: how the first page is shown
+void item_tweaksFirstPage(List *list)
+{
+    list_addItemWithInfoNote(list,
+                             (ListItem){
+                                 .label = "Tweaks first page",
+                                 .item_type = MULTIVALUE,
+                                 .value_max = 1,
+                                 .value_labels = {"Tiles", "List"},
+                                 .value = config_flag_get(TWEAKS_FIRST_LIST_FLAG),
+                                 .action = action_setTweaksFirstPage},
+                             "How Tweaks opens: six tiles, or the same\n"
+                             "six pages as a list. X searches in both.");
+}
+
+// The first page as it was made: a list, or the tiles
+static bool _root_is_list = false;
+
 static void *_get_tile_icon(const char *name)
 {
     char path[STR_MAX];
     snprintf(path, STR_MAX - 1, "res/tile/%s.png", name);
-    return is_file(path) ? (void *)IMG_Load(path) : NULL;
+    SDL_Surface *icon = is_file(path) ? IMG_Load(path) : NULL;
+    if (icon != NULL && _root_is_list) { // a row's: half a tile's
+        SDL_Surface *small = zoomSurface(icon, 0.5, 0.5, SMOOTHING_ON);
+        SDL_FreeSurface(icon);
+        icon = small;
+    }
+    return (void *)icon;
 }
 
-// The first page: every option is under one of its six tiles
+// The first page: every option is under one of its six tiles, or rows
+// (simple_mode.h)
 void menu_root(void)
 {
     if (!_menu_tiles._created) {
+        _root_is_list = config_flag_get(TWEAKS_FIRST_LIST_FLAG);
         _menu_tiles = list_createWithTitle(6, LIST_SMALL, "Tweaks");
         list_addItem(&_menu_tiles, (ListItem){.label = "Look", .description = "Colors, style, icons", .action = menu_look, .icon_ptr = _get_tile_icon("look")});
         list_addItem(&_menu_tiles, (ListItem){.label = "Home", .description = "Consoles, apps", .action = menu_homeScreen, .icon_ptr = _get_tile_icon("home")});
@@ -1866,9 +1892,14 @@ void menu_searchOpen(void)
     all_changed = true;
 }
 
-bool tweaks_onTiles(void)
+bool tweaks_onFirstPage(void)
 {
     return menu_stack[menu_level] == &_menu_tiles;
+}
+
+bool tweaks_onTiles(void)
+{
+    return tweaks_onFirstPage() && !_root_is_list;
 }
 
 void menu_resetAll(void)
