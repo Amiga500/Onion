@@ -66,7 +66,9 @@ static inline bool look_isPictureName(const char *name)
 
 // The pictures of Custom, and of a colour made as it (accent_isMade): those
 // accent_color.sh made, when they are of this colour; else the few drawn
-// here, made in /tmp for the style asked, once a colour.
+// here, made in /tmp for the style asked, once a colour. The colours seen
+// before stay, up to 3 MB (one is 0.2 to 0.4 a style): the next in the list
+// took their place, and going back to them made them again.
 #define LOOK_CUSTOM_TMP "/tmp/look_custom"
 static const char *look_customBase(uint32_t rgb, const char *theme_path, int style, char *name, size_t size)
 {
@@ -80,7 +82,7 @@ static const char *look_customBase(uint32_t rgb, const char *theme_path, int sty
     snprintf(mark, sizeof(mark), LOOK_CUSTOM_TMP "/%s/.%s", name, dir);
     if (!exists(mark)) {
         snprintf(cmd, sizeof(cmd),
-                 "cd /mnt/SDCARD/.tmp_update; d=" LOOK_CUSTOM_TMP "; [ -d $d/%s ] || rm -rf $d; mkdir -p $d/%s; "
+                 "cd /mnt/SDCARD/.tmp_update; d=" LOOK_CUSTOM_TMP "; [ -d $d/%s ] || [ $(du -sk $d 2> /dev/null | cut -f1)0 -lt 30000 ] || rm -rf " LOOK_CUSTOM_TMP "; mkdir -p $d/%s; "
                  "grep -E ' (%s/)?skin/(background|bg-title|tips-bar-bg|bg-list-s|miyoo-topbar|ic-(recent|favorite|game|retroarch|app|setting)-[nf])[.]png( |$)' "
                  "res/accent/editor/recipe.txt > $d/recipe; "
                  "bin/accentgen %s $d/recipe '%s' res/accent/red res/accent/editor $d/%s > /dev/null 2>&1; : > %s",
@@ -136,6 +138,8 @@ static void look_forgetFiles(void)
         if (look_files[i].image != NULL)
             SDL_FreeSurface(look_files[i].image);
     memset(look_files, 0, sizeof(look_files));
+    if (exists(LOOK_CUSTOM_TMP)) // /tmp is memory: not kept with the editor closed
+        system("rm -rf " LOOK_CUSTOM_TMP);
 }
 
 // Set while a choice is drawn before it is asked for: a key pressed
