@@ -228,6 +228,8 @@ TEST(rows_not_always_there_are_marked)
         const SearchRow *r = &search_rows[i];
         if (strcmp(r->label, "Reset settings...") == 0)
             ASSERT_EQ(r->needs, SEARCH_NEEDS_RESET);
+        if (strstr(r->path, "Guest profile") != NULL || strcmp(r->label, "Guest profile...") == 0)
+            ASSERT_EQ(r->needs, SEARCH_NEEDS_GUEST);
         if (strcmp(r->label, "Lid close") == 0)
             ASSERT_EQ(r->needs, SEARCH_NEEDS_285);
         if (strcmp(r->label, "LCD undervolt") == 0)

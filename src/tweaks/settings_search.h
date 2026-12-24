@@ -48,6 +48,7 @@ enum {
     SEARCH_PAGE_NETWORK,
     SEARCH_PAGE_TOOLS,
     SEARCH_PAGE_SCREEN_RECORDER,
+    SEARCH_PAGE_GUEST,
     SEARCH_PAGE_ADVANCED,
     SEARCH_PAGE_DIAGNOSTICS,
     SEARCH_PAGE_COUNT
@@ -60,6 +61,7 @@ enum {
     SEARCH_NEEDS_285,  // Flip
     SEARCH_NEEDS_354,  // Mini Plus
     SEARCH_NEEDS_RESET, // the reset pak (System > Reset settings...)
+    SEARCH_NEEDS_GUEST, // a Guest profile on the card
     SEARCH_NEEDS_REC_ICON // a 640x480 panel, not the Flip (the recorder's icon)
 };
 
@@ -240,6 +242,9 @@ static const SearchRow search_rows[] = {
     {"Indicator icon", "System > Tools > Screen recorder", {SEARCH_PAGE_SYSTEM, SEARCH_PAGE_TOOLS, SEARCH_PAGE_SCREEN_RECORDER}, SEARCH_NEEDS_REC_ICON},
     {"Reset screen recorder", "System > Tools > Screen recorder", {SEARCH_PAGE_SYSTEM, SEARCH_PAGE_TOOLS, SEARCH_PAGE_SCREEN_RECORDER}, SEARCH_NEEDS_NOTHING},
     {"Delete all recordings", "System > Tools > Screen recorder", {SEARCH_PAGE_SYSTEM, SEARCH_PAGE_TOOLS, SEARCH_PAGE_SCREEN_RECORDER}, SEARCH_NEEDS_NOTHING},
+    {"Guest profile...", "System", {SEARCH_PAGE_SYSTEM}, SEARCH_NEEDS_GUEST},
+    {"Copy main settings to Guest", "System > Guest profile", {SEARCH_PAGE_SYSTEM, SEARCH_PAGE_GUEST}, SEARCH_NEEDS_GUEST},
+    {"Guest follows main settings", "System > Guest profile", {SEARCH_PAGE_SYSTEM, SEARCH_PAGE_GUEST}, SEARCH_NEEDS_GUEST},
     {"Fast forward speed", "System > Advanced", {SEARCH_PAGE_SYSTEM, SEARCH_PAGE_ADVANCED}, SEARCH_NEEDS_NOTHING},
     {"CPU speed keys", "System > Advanced", {SEARCH_PAGE_SYSTEM, SEARCH_PAGE_ADVANCED}, SEARCH_NEEDS_NOTHING, "CPU speed keys (SELECT+START+L/R)"},
     {"Volume", "System > Advanced", {SEARCH_PAGE_SYSTEM, SEARCH_PAGE_ADVANCED}, SEARCH_NEEDS_NOTHING},

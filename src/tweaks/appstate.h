@@ -108,6 +108,7 @@ static List _menu_manage_order;
 static List _menu_manage_flat;
 static List _menu_battery_percentage;
 static List _menu_advanced;
+static List _menu_guest_profile;
 static List _menu_reset_settings;
 static List _menu_tools;
 static List _menu_tools_m3uGenerator;
@@ -167,6 +168,7 @@ void menu_free_all(void)
     list_free(&_menu_main_context_items);
     list_free(&_menu_battery_percentage);
     list_free(&_menu_advanced);
+    list_free(&_menu_guest_profile);
     list_free(&_menu_reset_settings);
     list_free(&_menu_tools);
     list_free(&_menu_tools_m3uGenerator);

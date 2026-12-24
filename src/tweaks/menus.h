@@ -22,6 +22,7 @@
 #include "./diags.h"
 #include "./formatters.h"
 #include "./game_lists.h"
+#include "./guest_profile.h"
 #include "./icons.h"
 #include "./main_menu.h"
 #include "./network.h"
@@ -1526,11 +1527,37 @@ void menu_tools(void *_)
 }
 
 // System: Network on the models with Wi-Fi, Reset settings with its pak.
+void menu_guestProfile(void *_)
+{
+    (void)_;
+    if (!_menu_guest_profile._created) {
+        _menu_guest_profile = list_createWithTitle(2, LIST_SMALL, "Guest profile");
+        list_addItemWithInfoNote(&_menu_guest_profile,
+                                 (ListItem){
+                                     .label = "Copy main settings to Guest",
+                                     .action = action_copySettingsToGuest},
+                                 "RetroArch overrides, core options, remaps\n"
+                                 "and CPU speed. Saves, states, lists and\n"
+                                 "theme stay apart.");
+        list_addItemWithInfoNote(&_menu_guest_profile,
+                                 (ListItem){
+                                     .label = "Guest follows main settings",
+                                     .item_type = TOGGLE,
+                                     .value = config_flag_get(GUEST_FOLLOWS_FLAG),
+                                     .action = action_setGuestFollowsMain},
+                                 "Copy them each time the Guest Mode app\n"
+                                 "switches to the Guest. Settings changed\n"
+                                 "only in the Guest are replaced.");
+    }
+    menu_stack[++menu_level] = &_menu_guest_profile;
+    header_changed = true;
+}
+
 void menu_system(void *_)
 {
     (void)_;
     if (!_menu_system._created) {
-        _menu_system = list_createWithTitle(6, LIST_SMALL, "System");
+        _menu_system = list_createWithTitle(7, LIST_SMALL, "System");
         if (IS_MIYOO_PLUS_OR_FLIP()) {
             list_addItemWithInfoNote(&_menu_system,
                                      (ListItem){
@@ -1555,6 +1582,16 @@ void menu_system(void *_)
                                      .action = menu_tools},
                                  "Make CUE and M3U files, record the\n"
                                  "screen, restore removed games.");
+        if (guest_exists()) {
+            list_addItemWithInfoNote(&_menu_system,
+                                     (ListItem){
+                                         .label = "Guest profile...",
+                                         .description = "Settings from the main one",
+                                         .action = menu_guestProfile},
+                                     "Give the Guest profile the main one's\n"
+                                     "emulator settings, once or at each\n"
+                                     "switch.");
+        }
         list_addItemWithInfoNote(&_menu_system,
                                  (ListItem){
                                      .label = "Advanced...",
@@ -1716,6 +1753,7 @@ static void (*const search_page_open[SEARCH_PAGE_COUNT])(void *) = {
     [SEARCH_PAGE_NETWORK] = menu_network,
     [SEARCH_PAGE_TOOLS] = menu_tools,
     [SEARCH_PAGE_SCREEN_RECORDER] = menu_screen_recorder,
+    [SEARCH_PAGE_GUEST] = menu_guestProfile,
     [SEARCH_PAGE_ADVANCED] = menu_advanced,
     [SEARCH_PAGE_DIAGNOSTICS] = menu_diagnostics,
 };
@@ -1733,6 +1771,8 @@ static bool search_deviceHas(int needs)
         return DEVICE_ID == MIYOO354;
     case SEARCH_NEEDS_RESET: // as menu_system
         return exists(RESET_CONFIGS_PAK);
+    case SEARCH_NEEDS_GUEST: // as menu_system
+        return guest_exists();
     case SEARCH_NEEDS_REC_ICON: // as menu_screen_recorder
         return DISPLAY_WIDTH == 640 && DEVICE_ID != MIYOO285;
     default:

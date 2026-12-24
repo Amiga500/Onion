@@ -18,7 +18,8 @@
 
 #define RESET_CONFIGS_PAK "/mnt/SDCARD/.tmp_update/config/configs.pak"
 
-bool _confirmReset(const char *title_str, const char *message_str)
+// A question (A: yes, B: no); after yes, busy_str until _notifyResetDone()
+bool _confirmAction(const char *title_str, const char *message_str, const char *busy_str)
 {
     bool retval = false;
     bool confirm_quit = false;
@@ -54,7 +55,7 @@ bool _confirmReset(const char *title_str, const char *message_str)
         // and "Done" were drawn over it, its box and buttons showing under
         // them (with the boxes fitted to their text since the new dialog).
         SDL_BlitSurface(background_cache, NULL, screen, NULL);
-        theme_renderDialog(screen, title_str, "Resetting...", false);
+        theme_renderDialog(screen, title_str, busy_str, false);
         SDL_BlitSurface(screen, NULL, video, NULL);
         SDL_Flip(video);
     }
@@ -69,13 +70,21 @@ bool _confirmReset(const char *title_str, const char *message_str)
     return retval;
 }
 
+bool _confirmReset(const char *title_str, const char *message_str)
+{
+    return _confirmAction(title_str, message_str, "Resetting...");
+}
+
+// title_str NULL: not done, only back to the page
 void _notifyResetDone(const char *title_str)
 {
     SDL_BlitSurface(background_cache, NULL, screen, NULL);
-    theme_renderDialog(screen, title_str, "Done", false);
+    if (title_str != NULL)
+        theme_renderDialog(screen, title_str, "Done", false);
     SDL_BlitSurface(screen, NULL, video, NULL);
     SDL_Flip(video);
-    msleep(300);
+    if (title_str != NULL)
+        msleep(300);
 
     SDL_FreeSurface(background_cache);
     background_cache = NULL;

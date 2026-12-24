@@ -45,6 +45,12 @@ if [ -d /mnt/SDCARD/Saves/MainProfile ] ; then
 
 elif [ -d /mnt/SDCARD/Saves/GuestProfile ] ; then
 	# The main profile is the current one
+	# Tweaks > System > Guest profile > "Guest follows main settings": the
+	# Guest gets the main profile's emulator settings before it starts. A
+	# copy that fails leaves the Guest's as they were.
+	if [ -f /mnt/SDCARD/.tmp_update/config/.guestFollowsMain ]; then
+		sh /mnt/SDCARD/.tmp_update/script/guest_copy_settings.sh
+	fi
 	cp ./data/configON.json ./config.json
 	mv /mnt/SDCARD/Saves/CurrentProfile /mnt/SDCARD/Saves/MainProfile
 	mv /mnt/SDCARD/Saves/GuestProfile /mnt/SDCARD/Saves/CurrentProfile

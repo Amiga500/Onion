@@ -4416,6 +4416,68 @@ check "a fresh install gets Search and GLO (default keymap.json)" \
     grep -q '"mainui_button_x": "app:Search"' "$ROOT/static/configs/.tmp_update/config/keymap.json"
 end
 
+# ---- Guest profile: the main profile's emulator settings (Veuks) ----
+
+begin guest_copy_settings
+GCS="$ROOT/static/build/.tmp_update/script/guest_copy_settings.sh"
+S=$TMP/Saves
+gcs_tree() { # main and guest folder names
+    rm -rf "$S"
+    mkdir -p "$S/$1/config/Gambatte" "$S/$1/config/remaps/Gambatte" "$S/$1/saves" "$S/$2/config/Old" "$S/$2/saves"
+    echo main > "$S/$1/config/Gambatte/Gambatte.opt"
+    echo remap > "$S/$1/config/remaps/Gambatte/Gambatte.rmp"
+    echo mainsave > "$S/$1/saves/game.srm"
+    echo guestsave > "$S/$2/saves/game.srm"
+    echo old > "$S/$2/config/Old/Old.cfg"
+}
+gcs() { PATH="${1:+$1:}$PATH" SAVES_DIR=$S sh "$GCS" > /dev/null 2>&1; rc=$?; }
+gcs_tree CurrentProfile GuestProfile
+gcs
+check "main profile on: copied (0)" test $rc -eq 0
+check "core options and remaps in the Guest" test "$(cat "$S/GuestProfile/config/Gambatte/Gambatte.opt")" = main -a -f "$S/GuestProfile/config/remaps/Gambatte/Gambatte.rmp"
+check "the Guest's old settings replaced" test ! -e "$S/GuestProfile/config/Old"
+check "the saves stay apart" test "$(cat "$S/GuestProfile/saves/game.srm")" = guestsave -a "$(cat "$S/CurrentProfile/saves/game.srm")" = mainsave
+check "no temporary folder left" test ! -e "$S/GuestProfile/config.new" -a ! -e "$S/GuestProfile/config.old"
+gcs_tree MainProfile CurrentProfile
+gcs
+check "Guest on: copied into the current profile" test $rc -eq 0 -a "$(cat "$S/CurrentProfile/config/Gambatte/Gambatte.opt")" = main
+check "Guest on: the main profile untouched" test "$(cat "$S/MainProfile/config/Gambatte/Gambatte.opt")" = main
+# An update made with the Guest on leaves an empty GuestProfile
+gcs_tree MainProfile CurrentProfile
+mkdir -p "$S/GuestProfile/config/Default"
+gcs
+check "a leftover GuestProfile beside MainProfile: the main one's settings, not the Guest's to it" \
+    test $rc -eq 0 -a "$(cat "$S/CurrentProfile/config/Gambatte/Gambatte.opt")" = main -a -d "$S/GuestProfile/config/Default" -a ! -e "$S/GuestProfile/config/Gambatte"
+rm -rf "$S"; mkdir -p "$S/CurrentProfile/config"
+gcs
+check "no Guest profile: 1, nothing made" test $rc -eq 1 -a ! -e "$S/GuestProfile"
+rm -rf "$S"; mkdir -p "$S/CurrentProfile" "$S/GuestProfile/config/Old"
+gcs
+check "a main profile without settings: 3, the Guest's as they were" test $rc -eq 3 -a -d "$S/GuestProfile/config/Old"
+# A full card: cp fails half way
+mkdir -p "$TMP/full" "$TMP/cut"
+printf '#!/bin/sh\nmkdir -p "$3/half"\nexit 1\n' > "$TMP/full/cp"
+chmod +x "$TMP/full/cp"
+gcs_tree CurrentProfile GuestProfile
+gcs "$TMP/full"
+check "a copy that fails: 2, the Guest's as they were, nothing left" \
+    test $rc -eq 2 -a "$(cat "$S/GuestProfile/config/Old/Old.cfg")" = old -a ! -e "$S/GuestProfile/config.new"
+# The second rename does not happen: put back
+printf '#!/bin/sh\ncase "$1" in *config.new) exit 1 ;; esac\nexec %s "$@"\n' "$(command -v mv)" > "$TMP/cut/mv"
+chmod +x "$TMP/cut/mv"
+gcs_tree CurrentProfile GuestProfile
+gcs "$TMP/cut"
+check "the new settings not put in place: the old ones back" \
+    test $rc -eq 2 -a "$(cat "$S/GuestProfile/config/Old/Old.cfg")" = old -a ! -e "$S/GuestProfile/config.old"
+# Turned off between the two renames, then run again with nothing to copy
+gcs_tree CurrentProfile GuestProfile
+mv "$S/GuestProfile/config" "$S/GuestProfile/config.old"
+mv "$S/CurrentProfile/config" "$TMP/away"
+gcs
+check "cut off between the renames: the Guest's settings back at the next run" test "$(cat "$S/GuestProfile/config/Old/Old.cfg")" = old
+unset -f gcs_tree gcs
+end
+
 begin guest_mode_switch_decides_by_the_parked_main_profile
 GUEST_APP="$ROOT/static/packages/App/Guest Mode/App/Guest_Mode"
 mkdir -p "$TMP/stub"
@@ -4452,6 +4514,19 @@ guest_switch() { # the profiles before (folder=who, ...) -> after, and the statu
 }
 check "main on: the guest's profile becomes current" \
     test "$(guest_switch CurrentProfile=main GuestProfile=guest)" = "CurrentProfile=guest,MainProfile=main,rc=0"
+# "Guest follows main settings" (Tweaks): the copy, only with it on and only
+# towards the Guest. The script is a stand-in: it says who is where
+guest_follow() { mkdir -p "$TMP/sd/.tmp_update/config" "$TMP/sd/.tmp_update/script"; echo "echo \"copy to \$(cat '$TMP/sd/Saves/GuestProfile/who' 2> /dev/null)\" >> '$TMP/log'" > "$TMP/sd/.tmp_update/script/guest_copy_settings.sh"; }
+guest_follow_on() { guest_follow; : > "$TMP/sd/.tmp_update/config/.guestFollowsMain"; }
+guest_before=guest_follow_on
+guest_switch CurrentProfile=main GuestProfile=guest > /dev/null
+check "Guest follows main: the settings copied before the switch" test "$(cat "$TMP/log" 2> /dev/null)" = "copy to guest"
+guest_switch CurrentProfile=guest MainProfile=main > /dev/null
+check "going back to the main profile: no copy" test ! -e "$TMP/log"
+guest_before=guest_follow
+guest_switch CurrentProfile=main GuestProfile=guest > /dev/null
+check "Guest follows main off: no copy" test ! -e "$TMP/log"
+guest_before=:
 check "guest on: the owner's profile comes back" \
     test "$(guest_switch CurrentProfile=guest MainProfile=main)" = "CurrentProfile=main,GuestProfile=guest,rc=0"
 check "guest on, an empty GuestProfile left by an update: kept aside, nothing nested" \
@@ -11566,9 +11641,9 @@ end
 # background). The saved background is now put back first.
 begin tweaks_reset_messages_over_the_screen_before
 RS="$ROOT/src/tweaks/reset.h"
-cr_body=$(sed -n '/^bool _confirmReset(/,/^}/p' "$RS")
+cr_body=$(sed -n '/^bool _confirmAction(/,/^}/p' "$RS")
 check "the saved background is taken once, before the question" sh -c 'test "$(printf "%s\n" "$1" | grep -c "SDL_BlitSurface(screen, NULL, background_cache, NULL);")" = 1' _ "$cr_body"
-check "after A it is put back before Resetting..." sh -c 'printf "%s\n" "$1" | grep -B1 "theme_renderDialog(screen, title_str, \"Resetting...\", false);" | grep -q "SDL_BlitSurface(background_cache, NULL, screen, NULL);"' _ "$cr_body"
+check "after A it is put back before what is being done is said" sh -c 'printf "%s\n" "$1" | grep -B1 "theme_renderDialog(screen, title_str, busy_str, false);" | grep -q "SDL_BlitSurface(background_cache, NULL, screen, NULL);"' _ "$cr_body"
 unset cr_body
 end
 
