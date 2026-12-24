@@ -200,6 +200,8 @@ static void run_script_detached(const char *script, const char *arg)
     process_spawn_detached(argv);
 }
 
+static WifiSoon wifi_soon = {0}; // the next look at the Wi-Fi setting
+
 // Wi-Fi turned on from the main menu (wifi_menu_watch.h): start the network
 // services. system.json is read again only when its mtime changes.
 static void wifi_menu_check(void)
@@ -208,18 +210,23 @@ static void wifi_menu_check(void)
     static WifiFile file = {.wifi = -1};
 
     int wifi = wifiWatch_read(&file, "/mnt/SDCARD/system.json");
-    if (wifiWatch_due(&watch, wifi, system_state == MODE_MAIN_UI,
-                      access("/sys/class/net/wlan0", F_OK) == 0)) {
+    // The cached state can still be the app's or game's just left: taken as
+    // a change made outside the menu, the services stayed off.
+    if (wifiWatch_pending(&watch, wifi))
+        system_state_update();
+    if (wifiWatch_due(&watch, wifi, system_state == MODE_MAIN_UI, wifiWatch_hasAddress("wlan0"))) {
         // runtime.sh (on leaving Tweaks) or Tweaks may run it already: try
-        // again on the next tick, once it has ended
+        // again once it has ended
         if (wifiWatch_scriptRunning("/proc", "update_networking.sh")) {
-            print_debug("Wi-Fi turned on in the menu: network script running, next tick");
+            print_debug("Wi-Fi turned on in the menu: network script running, trying again");
             watch.wifi = 0;
-            return;
         }
-        print_debug("Wi-Fi turned on in the menu: starting the network check");
-        run_script_detached(NETWORK_SCRIPT, "check");
+        else {
+            print_debug("Wi-Fi turned on in the menu: starting the network check");
+            run_script_detached(NETWORK_SCRIPT, "check");
+        }
     }
+    wifiSoon_looked(&wifi_soon, wifiWatch_pending(&watch, wifi), (uint32_t)getMilliseconds());
 }
 
 //
@@ -1162,6 +1169,10 @@ int main(int argc, char *argv[])
             needWriteSettings = false;
         }
 
+        // Wi-Fi turned on in the menu: seen before the 15 s tick
+        if (wifiSoon_waitMs(&wifi_soon, (uint32_t)getMilliseconds()) == 0)
+            wifi_menu_check();
+
         int poll_timeout_ms = (DEVICE_ID == MIYOO285) ? 500 : ((CHECK_SEC - elapsed_sec) * 1000);
         if (poll_timeout_ms < 0)
             poll_timeout_ms = 0;
@@ -1176,6 +1187,9 @@ int main(int argc, char *argv[])
         int rec_wait = recHotkey_wait_ms(&rec_hotkey, (uint32_t)getMilliseconds());
         if (rec_wait >= 0 && rec_wait < poll_timeout_ms)
             poll_timeout_ms = rec_wait;
+        int wifi_wait = wifiSoon_waitMs(&wifi_soon, (uint32_t)getMilliseconds());
+        if (wifi_wait >= 0 && wifi_wait < poll_timeout_ms)
+            poll_timeout_ms = wifi_wait;
         int poll_result = poll(fds, 1, poll_timeout_ms);
 
         // MENU+A held 2 s, in either order (rec_hotkey.h): start or stop
@@ -1194,6 +1208,8 @@ int main(int argc, char *argv[])
             if (!keyinput_isValid())
                 continue;
             val = ev.value;
+            if (IS_MIYOO_PLUS_OR_FLIP())
+                wifiSoon_key(&wifi_soon, (uint32_t)getMilliseconds());
 
             printf_debug("Keymon input: code=%d, value=%d\n", ev.code,
                          ev.value);

@@ -2,18 +2,25 @@
 #define KEYMON_WIFI_MENU_WATCH_H__
 
 #include <dirent.h>
+#include <net/if.h>
+#include <netinet/in.h>
 #include <stdbool.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/ioctl.h>
+#include <sys/socket.h>
 #include <sys/stat.h>
+#include <unistd.h>
 
 // Open MainUI turns Wi-Fi on and off itself, without leaving the menu.
 // runtime.sh only notices a Wi-Fi change when MainUI exits, so after a boot
 // with Wi-Fi off, Wi-Fi turned on from the menu worked but SSH, HTTP, FTP
 // and the other network services stayed off until a game or app was opened.
-// keymon reads the Wi-Fi setting on its 15 s tick and starts the network
-// check (update_networking.sh check) when it goes from off to on in the menu.
+// keymon reads the Wi-Fi setting just after a key and on its 15 s tick
+// (WifiSoon below), and starts the network check (update_networking.sh
+// check) when it goes from off to on in the menu.
 
 #define WIFI_WATCH_UNKNOWN -1
 
@@ -41,9 +48,10 @@ static int wifiWatch_parse(const char *json)
 }
 
 // True when the network check must run now: Wi-Fi went from off to on while
-// the main menu is shown. It waits for wlan0 (iface_up), so the check finds
-// the interface Open MainUI brought up and only starts the services, instead
-// of starting a second wpa_supplicant next to the menu's own. A change made
+// the main menu is shown. It waits for wlan0's address (iface_up), so the
+// check finds the interface Open MainUI brought up and only starts the
+// services, instead of starting a second wpa_supplicant next to the menu's
+// own, and its time sync and update check have a network. A change made
 // outside the menu is only recorded: runtime.sh handles those.
 static bool wifiWatch_due(WifiWatch *w, int wifi_now, bool in_main_ui, bool iface_up)
 {
@@ -56,9 +64,78 @@ static bool wifiWatch_due(WifiWatch *w, int wifi_now, bool in_main_ui, bool ifac
     if (w->wifi == 1)
         return false; // already on
     if (!iface_up)
-        return false; // off -> on, wlan0 not there yet: try on the next tick
+        return false; // off -> on, no address yet: try again
     w->wifi = 1;
     return true;
+}
+
+// Off -> on seen, the network check not started yet.
+static bool wifiWatch_pending(const WifiWatch *w, int wifi_now)
+{
+    return w->wifi == 0 && wifi_now == 1;
+}
+
+// When to look again before the next 15 s tick: a second after the last key
+// (the key that turned Wi-Fi on, once Open MainUI has saved it), then every
+// second while the network is coming up, for a minute at most. On the tick
+// alone the services came up to 15 s after the network, and turning Wi-Fi on
+// looked as if it did not start them.
+#define WIFI_SOON_MS 1000
+#define WIFI_SOON_MAX_MS 60000
+
+typedef struct {
+    bool set;       // look again at `at`
+    bool waiting;   // pending since `since`
+    uint32_t at;
+    uint32_t since;
+} WifiSoon;
+
+static void wifiSoon_key(WifiSoon *s, uint32_t now)
+{
+    s->set = true;
+    s->at = now + WIFI_SOON_MS;
+}
+
+// Milliseconds to the next look, 0 when it is due, -1 with none set.
+static int wifiSoon_waitMs(const WifiSoon *s, uint32_t now)
+{
+    if (!s->set)
+        return -1;
+    int32_t left = (int32_t)(s->at - now);
+    return left > 0 ? left : 0;
+}
+
+// After a look; pending: wifiWatch_pending().
+static void wifiSoon_looked(WifiSoon *s, bool pending, uint32_t now)
+{
+    if (s->set && wifiSoon_waitMs(s, now) == 0)
+        s->set = false;
+    if (!pending) {
+        s->waiting = false;
+        return;
+    }
+    if (!s->waiting) {
+        s->waiting = true;
+        s->since = now;
+    }
+    if (!s->set && now - s->since < WIFI_SOON_MAX_MS)
+        wifiSoon_key(s, now);
+}
+
+// True when the interface is up and has an IPv4 address.
+static bool wifiWatch_hasAddress(const char *iface)
+{
+    int fd = socket(AF_INET, SOCK_DGRAM, 0);
+    if (fd < 0)
+        return false;
+    struct ifreq ifr;
+    memset(&ifr, 0, sizeof(ifr));
+    snprintf(ifr.ifr_name, sizeof(ifr.ifr_name), "%s", iface);
+    bool up = ioctl(fd, SIOCGIFFLAGS, &ifr) == 0 && (ifr.ifr_flags & IFF_UP);
+    ifr.ifr_addr.sa_family = AF_INET;
+    up = up && ioctl(fd, SIOCGIFADDR, &ifr) == 0;
+    close(fd);
+    return up;
 }
 
 // system.json's Wi-Fi value, read again only when the file changes. FAT

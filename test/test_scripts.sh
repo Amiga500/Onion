@@ -15921,8 +15921,11 @@ begin wifi_menu_watch_in_keymon
 KM="$ROOT/src/keymon/keymon.c"
 check "first reading before the main loop (Wi-Fi on before the first tick was missed)" sh -c "awk '/^    if \\(IS_MIYOO_PLUS_OR_FLIP\\(\\)\\)\$/{p=NR} /^        wifi_menu_check\\(\\);\$/{if (p == NR-1) c=NR} /^    while \\(1\\) \\{\$/{if (c && !w) w=NR} END{exit !(c && w && c < w)}' '$KM'"
 check "no second update_networking.sh" sh -c "grep -B12 'run_script_detached(NETWORK_SCRIPT, \"check\");' '$KM' | grep -q 'wifiWatch_scriptRunning(\"/proc\", \"update_networking.sh\")'"
-check "a running one is waited for, the check tried on the next tick" sh -c "grep -A4 'wifiWatch_scriptRunning(\"/proc\", \"update_networking.sh\")' '$KM' | grep -q 'watch.wifi = 0;'"
+check "a running one is waited for, the check tried again" sh -c "grep -A4 'wifiWatch_scriptRunning(\"/proc\", \"update_networking.sh\")' '$KM' | grep -q 'watch.wifi = 0;'"
 check "system.json read through wifiWatch_read (mtime and size)" grep -q 'wifiWatch_read(&file, "/mnt/SDCARD/system.json")' "$KM"
+check "the state read again before deciding (still the app's just left: the services stayed off)" sh -c "grep -A1 '^    if (wifiWatch_pending(&watch, wifi))\$' '$KM' | grep -q '^        system_state_update();\$'"
+check "looked at after a key, not only on the 15 s tick" sh -c "grep -A1 'if (wifiSoon_waitMs(&wifi_soon, (uint32_t)getMilliseconds()) == 0)' '$KM' | grep -q 'wifi_menu_check();' && grep -q 'wifiSoon_key(&wifi_soon, (uint32_t)getMilliseconds());' '$KM' && grep -q 'poll_timeout_ms = wifi_wait;' '$KM'"
+check "started once wlan0 has an address (time sync, update check)" grep -q 'wifiWatch_hasAddress("wlan0")' "$KM"
 # The badges and switches of the RedOnion programs took the color from the
 # selected row's picture: see-through in the Look editor's Outline, Side
 # line and Underline, they stayed red with any accent
