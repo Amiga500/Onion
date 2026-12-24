@@ -481,24 +481,35 @@ theme_extras
 # red put back from those. .accent beside them, "<colour> <set>", says what
 # they are: removed before they are written and made after, so a run cut
 # short is done again, and brought back red by an update with the icons.
-# Another theme: left as they are.
+# With another theme they are Silky RedOnion's still, in the colour chosen:
+# the apps keep them when a theme is installed without its icons, and they
+# stayed in the last colour (zazzagone, 4.6.2-tester1). That theme's own
+# icons, and the Default pack's: left as they are.
 theme_icons() {
-    _dir="$theme_path/icons/app"
+    _home=$theme_path
+    _colour=$colour
+    _rgb=$rgb
+    if [ "$theme_name" != "$ACCENT_THEME" ]; then
+        _home="$SDROOT/Themes/$ACCENT_THEME"
+        _colour=$chosen
+        _rgb=$chosen_rgb
+    fi
+    _dir="$_home/icons/app"
     _recipe="$ACCENT_RES/icons.txt"
-    [ "$theme_name" = "$ACCENT_THEME" ] && [ -d "$_dir" ] && [ -f "$_recipe" ] || return 0
+    [ -d "$_dir" ] && [ -f "$_recipe" ] || return 0
     _set=
     IFS= read -r _set < "$_recipe"
     _set=${_set#\# set }
-    _want="${rgb%% *} $_set"
+    _want="${_rgb%% *} $_set"
     _have=
     [ -f "$_dir/.accent" ] && IFS= read -r _have < "$_dir/.accent"
     [ "$_have" = "$_want" ] && return 0
     _new=
     _from="$ACCENT_RES/red/icons/app"
-    if [ "$colour" != red ]; then
+    if [ "$_colour" != red ]; then
         _new="${TMPDIR:-/tmp}/accent_icons.$$"
         rm -rf "$_new"
-        "$ACCENTGEN" "${rgb%% *}" "$_recipe" "$theme_path" "$ACCENT_RES/red" "$ACCENT_RES/editor" "$_new" > /dev/null 2>&1 || {
+        "$ACCENTGEN" "${_rgb%% *}" "$_recipe" "$_home" "$ACCENT_RES/red" "$ACCENT_RES/editor" "$_new" > /dev/null 2>&1 || {
             rm -rf "$_new"
             return 0
         }

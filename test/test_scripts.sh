@@ -4619,6 +4619,8 @@ IC="$TH/icons/app"
 mkdir -p "$TH/skin" "$TMP/sd/Themes/Other/skin" "$TMP/sys/config/display" "$TMP/ov" "$TMP/bin" "$TMP/t"
 cp -r "$ROOT/static/build/Themes/Silky RedOnion/icons" "$TH/"
 echo mine > "$IC/my own.png"
+mkdir -p "$TMP/sd/Themes/Other/icons/app"
+echo author > "$TMP/sd/Themes/Other/icons/app/tweaks.png"
 {
     echo '#!/bin/sh'
     echo "echo \"\$*\" >> '$TMP/gen_calls'"
@@ -4642,10 +4644,22 @@ check "nothing left in /tmp" test -z "$(ls "$TMP/t")"
 ic "Silky RedOnion" 1
 check "every boot: not made again" test "$(calls)" -eq 1
 ic Other 2
-check "another theme: left as they are" test "$(cat "$IC/tweaks.png")" = 1F6AD6
+check "another theme: these follow the colour chosen too" test "$(cat "$IC/tweaks.png")" = "$(sed -n '/^#/d;/./p' "$RES/palette.txt" | sed -n 3p | cut -d' ' -f2)"
+check "that theme's own icons as its author made them" test "$(cat "$TMP/sd/Themes/Other/icons/app/tweaks.png")" = author
+n=$(calls)
+ic Other 2
+check "another theme, every boot: not made again" test "$(calls)" -eq "$n"
+ic "Silky by DiMo" 0
+check "a theme with a colour of its own, red chosen: red, not that one" cmp -s "$ROOT/static/build/Themes/Silky RedOnion/icons/app/tweaks.png" "$IC/tweaks.png"
+mv "$TH" "$TMP/away"
+ic Other 1
+check "Silky RedOnion not on the card: no folder made for it" test ! -e "$TH"
+mv "$TMP/away" "$TH"
+ic "Silky RedOnion" 1
+n=$(calls)
 rm -f "$IC/.accent"
 ic "Silky RedOnion" 1
-check "cut short (no mark): made again" test "$(calls)" -eq 2
+check "cut short (no mark): made again" test "$(calls)" -eq $((n + 1))
 cp "$ROOT/static/build/Themes/Silky RedOnion/icons/app/"*.png "$ROOT/static/build/Themes/Silky RedOnion/icons/app/.accent" "$IC/"
 ic "Silky RedOnion" 1
 check "red again after an update: made again" test "$(cat "$IC/tweaks.png")" = 1F6AD6
