@@ -2,6 +2,7 @@
 #define TWEAKS_TILES_RENDER_H__
 
 #include "components/list.h"
+#include "theme/render/theme_panel.h"
 #include "theme/theme.h"
 
 #include "./simple_mode.h"
@@ -10,7 +11,8 @@
 // background, each with its big line icon (res/tile, 56 px), its name and
 // a line on what it holds. The selected tile is filled with the accent, as
 // the selected row of a list; the others are a little lighter than the
-// background (darker on a light theme).
+// background (darker on a light theme). A theme may have its own pictures
+// for both (theme_panel.h): the text on them is in the list's colour.
 #define TILE_W 196
 #define TILE_H 160
 #define TILE_GAP 12
@@ -23,6 +25,28 @@ static SDL_Color tiles_panelColour(void)
         return (SDL_Color){m.r + (255 - m.r) * 8 / 100, m.g + (255 - m.g) * 8 / 100,
                            m.b + (255 - m.b) * 8 / 100};
     return (SDL_Color){m.r * 92 / 100, m.g * 92 / 100, m.b * 92 / 100};
+}
+
+// The theme's picture of a tile, NULL to draw it: only with both of them,
+// at a tile's size.
+static SDL_Surface *tiles_picture(bool selected, int w, int h)
+{
+    static bool loaded = false;
+    static SDL_Surface *pics[2] = {NULL, NULL};
+    if (!loaded) {
+        loaded = true;
+        pics[0] = themePanel_load("extra/tweaks-tile-n");
+        pics[1] = themePanel_load("extra/tweaks-tile-f");
+        for (int i = 0; i < 2; i++) {
+            if (pics[i] != NULL && abs(pics[i]->w - w) <= 1 && abs(pics[i]->h - h) <= 1)
+                continue;
+            SDL_FreeSurface(pics[0]);
+            SDL_FreeSurface(pics[1]);
+            pics[0] = pics[1] = NULL;
+            break;
+        }
+    }
+    return pics[selected ? 1 : 0];
 }
 
 static int tiles_textWidth(const char *text, void *font)
@@ -72,7 +96,16 @@ void theme_renderTiles(SDL_Surface *screen, List *list)
         ListItem *item = &list->items[i];
         bool selected = i == list->active_pos;
         SDL_Rect r = {x0 + (i % TILES_COLS) * (tw + gap), y0 + (i / TILES_COLS) * (th + gap), tw, th};
-        ui_fillRoundRect(screen, r, 14 * g_scale, selected ? accent : panel);
+        SDL_Surface *pic = tiles_picture(selected, tw, th);
+        if (pic != NULL) {
+            SDL_Rect at = r;
+            SDL_BlitSurface(pic, NULL, screen, &at);
+        }
+        else
+            ui_fillRoundRect(screen, r, 14 * g_scale, selected ? accent : panel);
+        // on the accent the colour that stands out on it, on a picture the
+        // list's
+        const bool on_accent = selected && pic == NULL;
 
         if (item->icon_ptr != NULL) {
             // On the selected tile the colour of its text: the tile is
@@ -80,14 +113,14 @@ void theme_renderTiles(SDL_Surface *screen, List *list)
             // selection picture is see-through (ui_onSelection gives the
             // list's colour there, review)
             SDL_Surface *icon = ui_tinted((SDL_Surface *)item->icon_ptr,
-                                          selected ? ui_onAccent() : ui_iconColour(false));
+                                          on_accent ? ui_onAccent() : ui_iconColour(false));
             if (icon != NULL && icon->w > 1) {
                 SDL_Rect ir = {r.x + (tw - icon->w) / 2, r.y + 22 * g_scale, 0, 0};
                 SDL_BlitSurface(icon, NULL, screen, &ir);
             }
         }
-        SDL_Color fg = selected ? ui_onAccent() : ui_listText();
-        SDL_Color fg2 = selected ? ui_onAccent() : ui_secondary();
+        SDL_Color fg = on_accent ? ui_onAccent() : ui_listText();
+        SDL_Color fg2 = on_accent ? ui_onAccent() : (pic != NULL ? ui_listText() : ui_secondary());
         tiles_text(screen, name_font, item->label, fg, r.x + tw / 2, r.y + 104 * g_scale, tw - 12 * g_scale);
         tiles_text(screen, desc_font, item->description, fg2, r.x + tw / 2, r.y + 134 * g_scale, tw - 12 * g_scale);
     }

@@ -88,6 +88,8 @@ TESTS += test_osd_stop
 # Kids Mode: video duration probes, one at a time
 TESTS += test_kids_duration
 TESTS += test_dialog_width
+# A theme's own pictures for the dialogs, the pop menus and Tweaks' tiles
+TESTS += test_theme_panel
 # Kids Mode: carousel pictures prepared while idle
 TESTS += test_kids_prefetch
 # Kids Mode: the parent menu's timer pill readable with any theme
@@ -1193,6 +1195,14 @@ test_kids_duration: $(BUILD_DIR)/test_kids_duration
 $(BUILD_DIR)/test_kids_duration: test_kids_duration.c onion_test.h ../src/kidsMode/duration_probe.h
 	@mkdir -p $(BUILD_DIR)
 	$(CC) $(CFLAGS) -o $@ test_kids_duration.c $(LDFLAGS)
+
+test_theme_panel: $(BUILD_DIR)/test_theme_panel
+	@echo "=== Running test_theme_panel ==="
+	@$(BUILD_DIR)/test_theme_panel
+
+$(BUILD_DIR)/test_theme_panel: test_theme_panel.c onion_test.h ../src/common/theme/render/panel_slices.h
+	@mkdir -p $(BUILD_DIR)
+	$(CC) $(CFLAGS) -o $@ test_theme_panel.c $(LDFLAGS)
 
 test_dialog_width: $(BUILD_DIR)/test_dialog_width
 	@echo ""

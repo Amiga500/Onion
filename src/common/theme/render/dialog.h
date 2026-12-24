@@ -8,6 +8,7 @@
 #include "./dialog_width.h"
 #include "./icon_box.h"
 #include "./textbox.h"
+#include "./theme_panel.h"
 #include "./unified.h"
 
 #define DIALOG_WIDTH 450
@@ -98,7 +99,7 @@ static void _dialog_button(SDL_Surface *screen, SDL_Rect r, SDL_Surface *button,
     (void)safe;
     int rad = 10.0 * g_scale, line = 2.0 * g_scale;
     Uint32 edge = SDL_MapRGB(screen->format, 255, 255, 255);
-    Uint32 fill = SDL_MapRGB(screen->format, 46, 46, 49);
+    Uint32 fill = themePanel_colour(screen);
     ui_fillRoundRect(screen, r, rad, edge);
     SDL_Rect in = {r.x + line, r.y + line, r.w - 2 * line, r.h - 2 * line};
     ui_fillRoundRect(screen, in, rad - line, fill);
@@ -246,7 +247,7 @@ void theme_renderDialog(SDL_Surface *screen, const char *title_str, const char *
     int box_h = pad + (title ? title->h + title_gap : 0) + (textbox ? textbox->h : 0) +
                 (buttons ? 22.0 * g_scale + btn_h : 0) + pad;
     SDL_Rect box = {(g_display.width - box_w) / 2, (g_display.height - box_h) / 2, box_w, box_h};
-    ui_fillRoundRect(screen, box, (int)(16.0 * g_scale), SDL_MapRGB(screen->format, 46, 46, 49));
+    themePanel_draw(screen, box, (int)(16.0 * g_scale));
 
     int y = box.y + pad;
     if (title) {
