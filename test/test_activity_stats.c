@@ -128,6 +128,23 @@ TEST(one_console_in_both_cases_of_its_name)
     ASSERT_EQ(0, activityView_build(keys, 5, ACTIVITY_MOST_PLAYED, "PS", out));
 }
 
+/* Thirteen tries under a minute read "1 play, 2m 14s on average" (seen on
+ * the Plus) */
+TEST(a_game_only_tried_says_so)
+{
+    char out[128];
+    activityView_details(out, sizeof(out), ACTIVITY_MOST_PLAYED, 0, "2m 14s", "");
+    ASSERT_STREQ(out, "No play over a minute");
+    activityView_details(out, sizeof(out), ACTIVITY_LAST_PLAYED, 0, "2m 14s", "");
+    ASSERT_STREQ(out, "No play over a minute");
+    activityView_details(out, sizeof(out), ACTIVITY_MOST_PLAYED, 1, "1m 3s", "1m 3s");
+    ASSERT_STREQ(out, "1 play \xc2\xb7 1m 3s on average");
+    activityView_details(out, sizeof(out), ACTIVITY_MOST_PLAYED, 35, "2m 58s", "2m 54s");
+    ASSERT_STREQ(out, "35 plays \xc2\xb7 2m 58s on average");
+    activityView_details(out, sizeof(out), ACTIVITY_LAST_PLAYED, 35, "2m 58s", "2m 54s");
+    ASSERT_STREQ(out, "Last play 2m 54s");
+}
+
 int main(void)
 {
     RUN_TEST(resumed_rows_belong_to_the_play_before);
@@ -141,6 +158,7 @@ int main(void)
     RUN_TEST(most_played_keeps_the_order_given);
     RUN_TEST(last_played_goes_by_the_newest_row);
     RUN_TEST(one_console_in_both_cases_of_its_name);
+    RUN_TEST(a_game_only_tried_says_so);
     TEST_REPORT();
     return test_failures;
 }

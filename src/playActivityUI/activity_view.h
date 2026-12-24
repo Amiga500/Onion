@@ -80,4 +80,17 @@ static int activityView_build(const ActivityKey *keys, int count, ActivityOrder 
     return shown;
 }
 
+// The line under a game's name. plays: those of a minute or more; a game
+// tried for less each time has none, and its time is in the total only.
+static void activityView_details(char *out, size_t size, ActivityOrder order, int plays,
+                                 const char *average, const char *last)
+{
+    if (plays <= 0)
+        snprintf(out, size, "No play over a minute");
+    else if (order == ACTIVITY_LAST_PLAYED && last[0] != '\0')
+        snprintf(out, size, "Last play %s", last);
+    else
+        snprintf(out, size, "%d %s \xc2\xb7 %s on average", plays, plays == 1 ? "play" : "plays", average);
+}
+
 #endif // ACTIVITY_VIEW_H__

@@ -358,9 +358,13 @@ static void renderGamePage(void)
     else
         snprintf(value, sizeof(value), "%.0f%%", share);
     renderNumber(&c, 1, 0, "OF ALL PLAY TIME", value);
-    snprintf(value, sizeof(value), "%d", entry->play_count);
+    if (stats->plays > 0)
+        snprintf(value, sizeof(value), "%d", stats->plays);
+    else
+        strcpy(value, "-");
     renderNumber(&c, 0, 1, "PLAYS", value);
-    str_serializeTime(value, entry->play_time_average);
+    if (stats->plays > 0)
+        str_serializeTime(value, entry->play_time_average);
     renderNumber(&c, 1, 1, "AVERAGE PLAY", value);
     if (stats->longest > 0)
         str_serializeTime(value, stats->longest);
@@ -470,17 +474,12 @@ static void renderScreen(void)
         char rom_name[STR_MAX];
         cleanRomName(rom_name, rom);
 
-        char total[25], average[25], details[STR_MAX];
+        char total[25], average[25], last[25] = "", details[STR_MAX];
         str_serializeTime(total, entry->play_time_total);
         str_serializeTime(average, entry->play_time_average);
-        if (order == ACTIVITY_LAST_PLAYED && entry->stats.last > 0) {
-            char last[STR_MAX];
+        if (entry->stats.last > 0)
             str_serializeTime(last, entry->stats.last);
-            snprintf(details, sizeof(details), "Last play %s", last);
-        }
-        else
-            snprintf(details, sizeof(details), "%d %s \xc2\xb7 %s on average", entry->play_count,
-                     entry->play_count == 1 ? "play" : "plays", average);
+        activityView_details(details, sizeof(details), order, entry->stats.plays, average, last);
 
         int time_w = cui_text_width(total, 22);
         int name_max = 610 - 18 - time_w - 164;
