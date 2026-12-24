@@ -166,15 +166,10 @@ TEST(resumes_add_time_not_plays)
         sqlite3_exec(db, "UPDATE play_activity SET play_time = 900 WHERE play_time IS NULL;", NULL, NULL, NULL);
     }
 
-    ASSERT_EQ(query_int("SELECT " PLAY_ACTIVITY_PLAYS_SQL " FROM play_activity WHERE rom_id = 7;"), 2);
+    /* counted as plays by activity_stats.h (test_activity_stats.c) */
+    ASSERT_EQ(query_int("SELECT COUNT(*) FROM play_activity WHERE rom_id = 7 AND IFNULL(resumed, 0) = 0;"), 2);
+    ASSERT_EQ(query_int("SELECT COUNT(*) FROM play_activity WHERE rom_id = 7 AND resumed = 1;"), 3);
     ASSERT_EQ(query_int("SELECT SUM(play_time) FROM play_activity WHERE rom_id = 7;"), 4200);
-    ASSERT_EQ(query_int("SELECT SUM(play_activity.play_time)/" PLAY_ACTIVITY_PLAYS_SQL
-                        " FROM play_activity WHERE rom_id = 7;"),
-              2100);
-
-    /* only resumed rows left (the start dropped for a clock jump): 1 play */
-    sqlite3_exec(db, "DELETE FROM play_activity WHERE IFNULL(resumed, 0) = 0;", NULL, NULL, NULL);
-    ASSERT_EQ(query_int("SELECT " PLAY_ACTIVITY_PLAYS_SQL " FROM play_activity WHERE rom_id = 7;"), 1);
     sqlite3_close(db);
 }
 

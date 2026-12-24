@@ -14,6 +14,7 @@
 #include "utils/log.h"
 #include "utils/str.h"
 
+#include "./activity_stats.h"
 #include "./cacheDB.h"
 #include "./playActivitySql.h"
 
@@ -48,6 +49,8 @@ struct PlayActivity {
     int play_time_average;
     char *first_played_at;
     char *last_played_at;
+    ActivityStats stats; // its plays one by one (activity_stats.h)
+    long long last_row;  // the newest row: the order the games were played in
 };
 struct PlayActivities {
     PlayActivity **play_activity;
@@ -214,15 +217,61 @@ int play_activity_get_total_play_time(void)
     return total_play_time;
 }
 
+// The plays of the listed games, counted row by row (activity_stats.h).
+// Without its rows an entry keeps one play with all its time.
+static void _play_activity_read_stats(PlayActivities *pas)
+{
+    for (int i = 0; i < pas->count; i++) {
+        PlayActivity *entry = pas->play_activity[i];
+        memset(&entry->stats, 0, sizeof(entry->stats));
+        entry->last_row = 0;
+        entry->play_count = 1;
+        entry->play_time_average = entry->play_time_total;
+    }
+
+    sqlite3_stmt *stmt = play_activity_db_prepare(
+        "SELECT play_activity.rom_id, play_activity.play_time, IFNULL(play_activity.resumed, 0), "
+        "       IFNULL(play_activity.created_at, 1) = 0, play_activity.ROWID "
+        "FROM play_activity LEFT JOIN play_activity_hidden ON play_activity_hidden.rom_id = play_activity.rom_id "
+        "WHERE play_activity.play_time IS NOT NULL "
+        "      AND play_activity.ROWID > IFNULL(play_activity_hidden.before_rowid, 0) "
+        "ORDER BY play_activity.rom_id, play_activity.ROWID;");
+    PlayActivity *entry = NULL;
+    int rom_id = ROM_NOT_FOUND;
+    while (stmt != NULL && sqlite3_step(stmt) == SQLITE_ROW) {
+        int id = sqlite3_column_int(stmt, 0);
+        if (id != rom_id) {
+            rom_id = id;
+            entry = NULL;
+            for (int i = 0; i < pas->count && entry == NULL; i++)
+                if (pas->play_activity[i]->rom->id == id)
+                    entry = pas->play_activity[i];
+        }
+        if (entry == NULL)
+            continue; // not listed: a minute in all, or less
+        activityStats_add(&entry->stats, sqlite3_column_int(stmt, 1),
+                          sqlite3_column_int(stmt, 2) != 0, sqlite3_column_int(stmt, 3) != 0);
+        entry->last_row = sqlite3_column_int64(stmt, 4);
+    }
+    sqlite3_finalize(stmt);
+
+    for (int i = 0; i < pas->count; i++) {
+        entry = pas->play_activity[i];
+        activityStats_end(&entry->stats);
+        if (entry->stats.plays > 0) {
+            entry->play_count = entry->stats.plays;
+            entry->play_time_average = entry->stats.plays_time / entry->stats.plays;
+        }
+    }
+}
+
 PlayActivities *play_activity_find_all(void)
 {
     PlayActivities *play_activities = NULL;
     char *sql =
         "SELECT * FROM ("
         "    SELECT rom.id, rom.type, rom.name, rom.file_path, "
-        "           " PLAY_ACTIVITY_PLAYS_SQL " AS play_count_total, "
         "           SUM(play_activity.play_time) AS play_time_total, "
-        "           SUM(play_activity.play_time)/" PLAY_ACTIVITY_PLAYS_SQL " AS play_time_average, "
         "           datetime(MIN(play_activity.created_at), 'unixepoch') AS first_played_at, "
         "           datetime(MAX(play_activity.created_at), 'unixepoch') AS last_played_at "
         "    FROM rom LEFT JOIN play_activity_hidden ON play_activity_hidden.rom_id = rom.id "
@@ -304,14 +353,12 @@ PlayActivities *play_activity_find_all(void)
             }
         }
 
-        entry->play_count = sqlite3_column_int(stmt, 4);
-        entry->play_time_total = sqlite3_column_int(stmt, 5);
-        entry->play_time_average = sqlite3_column_int(stmt, 6);
-        const char *col_first_played = (const char *)sqlite3_column_text(stmt, 7);
+        entry->play_time_total = sqlite3_column_int(stmt, 4);
+        const char *col_first_played = (const char *)sqlite3_column_text(stmt, 5);
         if (col_first_played != NULL) {
             entry->first_played_at = strdup(col_first_played);
         }
-        const char *col_last_played = (const char *)sqlite3_column_text(stmt, 8);
+        const char *col_last_played = (const char *)sqlite3_column_text(stmt, 6);
         if (col_last_played != NULL) {
             entry->last_played_at = strdup(col_last_played);
         }
@@ -321,6 +368,7 @@ PlayActivities *play_activity_find_all(void)
     }
 
     sqlite3_finalize(stmt);
+    _play_activity_read_stats(play_activities);
     play_activity_db_close();
 
     return play_activities;

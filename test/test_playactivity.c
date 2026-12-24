@@ -208,6 +208,31 @@ TEST(removed_game_comes_back_with_its_new_plays_only) {
     free_play_activities(pa);
 }
 
+/* The plays of the list: with the pauses of #340, without a game opened for
+ * a few seconds, whose time still counts. */
+TEST(the_list_counts_real_plays) {
+    PlayActivities *pa;
+    two_games();
+    sql("INSERT INTO play_activity(rom_id, play_time) VALUES(1, 5);"
+        "INSERT INTO play_activity(rom_id, play_time) VALUES(1, 40);"
+        "INSERT INTO play_activity(rom_id, play_time, resumed) VALUES(1, 500, 1);"
+        "INSERT INTO play_activity(rom_id, play_time) VALUES(1, 7);");
+    pa = play_activity_find_all();
+    ASSERT_EQ(pa->count, 2);
+    for (int i = 0; i < pa->count; i++) {
+        PlayActivity *entry = pa->play_activity[i];
+        if (strcmp(entry->rom->name, "Tetris") != 0)
+            continue;
+        ASSERT_EQ(entry->play_count, 3);
+        ASSERT_EQ(entry->play_time_total, 1452);
+        ASSERT_EQ(entry->play_time_average, 480);
+        ASSERT_EQ(entry->stats.longest, 600);
+        ASSERT_EQ(entry->stats.last, 540);
+        ASSERT_EQ((int)entry->last_row, 7);
+    }
+    free_play_activities(pa);
+}
+
 TEST(restore_brings_every_removed_game_back_whole) {
     PlayActivities *pa;
     two_games();
@@ -259,6 +284,7 @@ int main(void)
     RUN_TEST(drop_open_keeps_closed_sessions);
     RUN_TEST(removed_game_leaves_the_list_and_the_total);
     RUN_TEST(removed_game_comes_back_with_its_new_plays_only);
+    RUN_TEST(the_list_counts_real_plays);
     RUN_TEST(restore_brings_every_removed_game_back_whole);
     RUN_TEST(older_database_gets_the_table);
 
