@@ -8661,6 +8661,46 @@ check "back from a game: the launcher on it, not resuming a video" sh -c "sed -n
 unset -f run_game_cmd finish_game_handoff strip_reset_appendconfig wait_for_game_environment allow_onion_battery_warning_for_game log
 end
 
+# Turned off during a game, Kids Mode started the last video, then the game
+# with no carousel in between (Veuks): cmd_run's part that resumes, run with
+# each state a power off leaves
+begin kids_mode_resumes_what_was_on_screen
+sysdir=$TMP
+videosdir=$TMP/v
+last_game_file=$TMP/last_game
+last_artwork_file=$TMP/none
+mkdir -p "$TMP/v" "$TMP/Roms"
+: > "$TMP/v/film.mp4"; : > "$TMP/Roms/a.gb"; : > "$TMP/launch.sh"
+printf '%s\n' "$TMP/launch.sh" "$TMP/Roms/a.gb" > "$last_game_file"
+{
+    echo 'kids_resume() {'
+    awk '/^    # Resume only what was genuinely running/ { on = 1 } on && /^    while \[ -f "\$flagfile" \]; do/ { exit } on' "$KIDS_LOOP"
+    echo '}'
+} > "$TMP/resume.sh"
+check "the part is found" sh -c 'grep -q play_video "$1" && grep -q run_game_cmd "$1"' _ "$TMP/resume.sh"
+. "$TMP/resume.sh"
+timer_remaining() { echo "$_left"; }
+log() { :; }
+state_save() { :; }
+build_game_cmd() { :; }
+is_game_cmd() { :; }
+play_video() { printf 'video '; }
+run_game_cmd() { printf game; exit 0; } # the script ends: runtime.sh runs it
+resumed() { # floor, mode, cmd_to_run.sh left (y)
+    rm -f "$TMP/cmd_to_run.sh"
+    [ "$3" != y ] || echo game > "$TMP/cmd_to_run.sh"
+    (active_floor=$1 initial_mode=$2 last_video=$TMP/v/film.mp4 active_folder=; kids_resume; printf carousel)
+}
+_left=30
+check "off during a game: the game" test "$(resumed games running y)" = game
+check "the same with cmd_to_run.sh gone already" test "$(resumed games running)" = game
+check "off during a video: the video, then the carousel" test "$(resumed videos running)" = "video carousel"
+check "off in the carousel: the carousel" test "$(resumed games carousel)$(resumed videos carousel)" = carouselcarousel
+_left=0
+check "no play time left: the carousel" test "$(resumed games running y)$(resumed videos running)" = carouselcarousel
+unset -f kids_resume timer_remaining log state_save build_game_cmd is_game_cmd play_video run_game_cmd resumed
+end
+
 begin kids_mode_loop_writes_games_as_mainui
 sysdir=$TMP
 miyoodir=/mnt/SDCARD/miyoo

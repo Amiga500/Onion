@@ -3106,9 +3106,10 @@ cmd_run() {
 
     # Resume only what was genuinely running when power was cut. Returning
     # to the carousel before shutdown records carousel and does not relaunch.
-    if [ "$initial_mode" = running ] && [ -f "$last_video" ] &&
-        [ "$(timer_remaining)" != 0 ]; then
-        active_floor=videos
+    # The last video is remembered while a game runs too: it started first,
+    # then the game with no carousel in between (Veuks).
+    if [ "$initial_mode" = running ] && [ "$active_floor" = videos ] &&
+        [ -f "$last_video" ] && [ "$(timer_remaining)" != 0 ]; then
         resume_artwork="$(sed -n 1p "$last_artwork_file" 2> /dev/null)"
         play_video "$last_video" no "$resume_artwork"
     fi
