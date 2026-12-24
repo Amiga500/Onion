@@ -136,21 +136,45 @@ TEST(a_thin_marker_keeps_its_place)
     ASSERT_EQ(count, 60);
 }
 
-TEST(nothing_half_opaque_shows_nothing)
+TEST(a_picture_too_faint_to_see_shows_nothing)
 {
-    unsigned char a[4] = {0, 10, 127, 0};
+    unsigned char a[4] = {0, 10, 31, 0};
     int first, count;
     selectionRows(a, 4, &first, &count);
     ASSERT_EQ(count, 0);
+}
+
+TEST(a_see_through_row_is_measured_as_a_solid_one)
+{
+    // The Look editor's row at 75%, 50% and 25%: at 50% and 25% no row was
+    // half opaque, and Tweaks and the GameSwitcher drew a solid pill
+    const int highest[] = {255, 191, 127, 63};
+    for (int i = 0; i < 4; i++) {
+        // a bar on rows 5-54 with a faint shadow around it
+        unsigned char a[60];
+        for (int y = 0; y < 60; y++)
+            a[y] = (y < 5 || y > 54 ? 17 : 255) * highest[i] / 255;
+        int first, count;
+        selectionRows(a, 60, &first, &count);
+        ASSERT_EQ(first, 5);
+        ASSERT_EQ(count, 50);
+        // Underline: a glow, then the line on the last 3 rows
+        for (int y = 0; y < 60; y++)
+            a[y] = (y < 57 ? 77 : 255) * highest[i] / 255;
+        selectionRows(a, 60, &first, &count);
+        ASSERT_EQ(first, 0);
+        ASSERT_EQ(count, 60);
+    }
 }
 
 int main(void)
 {
     RUN_TEST(the_bar_is_no_taller_than_its_row);
     RUN_TEST(silky_shadow_does_not_count);
+    RUN_TEST(a_see_through_row_is_measured_as_a_solid_one);
     RUN_TEST(a_line_stays_where_it_is_in_the_picture);
     RUN_TEST(a_thin_marker_keeps_its_place);
-    RUN_TEST(nothing_half_opaque_shows_nothing);
+    RUN_TEST(a_picture_too_faint_to_see_shows_nothing);
     RUN_TEST(silky_bar_keeps_its_50_px_in_a_56_px_row);
     RUN_TEST(silky_bar_fills_a_50_px_row);
     RUN_TEST(silky_full_bar_fits_every_row);

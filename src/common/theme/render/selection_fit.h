@@ -16,14 +16,23 @@
  * half opaque. A faint shadow around a bar (Silky RedOnion's before 4.6.0
  * beta 6: alpha 1 to 17 on the 3 rows above and below its 50 px bar) does
  * not count: counted, it made the bar 56 px and shrank it to 44 in a 50 px
- * row. */
+ * row. A picture that is see-through as a whole (the Look editor's row at
+ * 50% or 25%: alpha 127 and 63 at most) is measured by its own highest
+ * alpha: none of its rows counted, and a solid pill in the accent colour was
+ * drawn in its place. Under SELECTION_FAINT_ALPHA there is nothing to see. */
 #define SELECTION_SHOWN_ALPHA 128
+#define SELECTION_FAINT_ALPHA 32
 
 static inline void selectionRows(const unsigned char *row_alpha, int rows, int *first, int *count)
 {
-    int top = -1, bottom = -1;
+    int top = -1, bottom = -1, highest = 0, shown = SELECTION_SHOWN_ALPHA;
     for (int y = 0; y < rows; y++)
-        if (row_alpha[y] >= SELECTION_SHOWN_ALPHA) {
+        if (row_alpha[y] > highest)
+            highest = row_alpha[y];
+    if (highest < SELECTION_SHOWN_ALPHA && highest >= SELECTION_FAINT_ALPHA)
+        shown = (highest + 1) / 2;
+    for (int y = 0; y < rows; y++)
+        if (row_alpha[y] >= shown) {
             if (top < 0)
                 top = y;
             bottom = y;
