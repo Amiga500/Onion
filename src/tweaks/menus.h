@@ -344,7 +344,7 @@ static ListItem *item_osdStyle(List *l)
 void menu_systemStartup(void *_)
 {
     if (!_menu_system_startup._created) {
-        _menu_system_startup = list_createWithTitle(2, LIST_SMALL, "Startup");
+        _menu_system_startup = list_createWithTitle(3, LIST_SMALL, "Startup");
         list_addItemWithInfoNote(&_menu_system_startup,
                                  (ListItem){
                                      .label = "Open at startup",
@@ -357,6 +357,15 @@ void menu_systemStartup(void *_)
                                  "MainUI, the GameSwitcher, RetroArch or\n"
                                  "AdvanceMENU.");
         item_homeScreenTab(&_menu_system_startup);
+        list_addItemWithInfoNote(&_menu_system_startup,
+                                 (ListItem){
+                                     .label = "Fast boot",
+                                     .item_type = TOGGLE,
+                                     .value = config_flag_get(FAST_BOOT_FLAG),
+                                     .action = action_setFastBoot},
+                                 "The menu comes sooner: no RedOnion logo,\n"
+                                 "and the CPU at 1200 MHz while starting\n"
+                                 "(no overclock).");
     }
     menu_stack[++menu_level] = &_menu_system_startup;
     header_changed = true;

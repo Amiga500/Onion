@@ -48,6 +48,7 @@ TEST(words_in_any_case)
     ASSERT_TRUE(found_label("text scrolling", "Text and scrolling..."));
     ASSERT_TRUE(found_label("battery saver", "Battery saver"));
     ASSERT_TRUE(found_label("bios", "BIOS check..."));
+    ASSERT_TRUE(found_label("fast boot", "Fast boot"));
 }
 
 /* "wifi" is how many type it, and "-" is on the keyboard's symbols page */

@@ -638,6 +638,14 @@ void action_setLaunchScreen(void *pt)
     settings.launch_screen = ((ListItem *)pt)->value;
 }
 
+// Home > Startup > Fast boot: runtime.sh reads the file at the next start. A
+// clock written in it by hand (1200 to 1800) goes when it is turned off.
+#define FAST_BOOT_FLAG ".fastBoot"
+void action_setFastBoot(void *pt)
+{
+    config_flag_set(FAST_BOOT_FLAG, ((ListItem *)pt)->value == 1);
+}
+
 // Written at once, not only when Tweaks closes: the footer of Tweaks and of
 // the other RedOnion programs follows the same flag as Open MainUI.
 void action_setFooterLayout(void *pt)

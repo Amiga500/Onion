@@ -13630,6 +13630,16 @@ check "Tweaks: the value read back" sh -c 'sed -n "/^int value_osdStyle/,/^}/p" 
 check "Tweaks: the width shown on the edge bar" sh -c 'sed -n "/^void action_meterWidth/,/^}/p" "$1" | tr -d "\n " | grep -q "osd_hideBar();osd_setState(MODE_GAME);osd_showBrightnessBar(settings.brightness);osd_setState(MODE_UNKNOWN);"' _ "$TW/actions.h"
 end
 
+# Fast boot had no switch, only a file to make by hand (Machiavallian,
+# 4.6.2-tester1): Tweaks' one is the file runtime.sh looks for
+begin tweaks_fast_boot
+TW="$ROOT/src/tweaks"
+flag=$(sed -n 's/^#define FAST_BOOT_FLAG "\(.*\)"$/\1/p' "$TW/actions.h")
+check "Tweaks and runtime.sh: the same file" grep -q "^fast_boot_flag=\"\$sysdir/config/${flag:-none}\"\$" "$RUNTIME"
+check "the switch turns it on and off" sh -c 'sed -n "/^void action_setFastBoot/,/^}/p" "$1" | grep -qF "config_flag_set(FAST_BOOT_FLAG, ((ListItem *)pt)->value == 1);"' _ "$TW/actions.h"
+check "in Home > Startup, as it is now" sh -c 'f=$(sed -n "/^void menu_systemStartup/,/^}/p" "$1"); echo "$f" | grep -qF ".value = config_flag_get(FAST_BOOT_FLAG)," && echo "$f" | grep -qF ".action = action_setFastBoot}," && echo "$f" | grep -qF "list_createWithTitle(3,"' _ "$TW/menus.h"
+end
+
 # The edge bar (the one seen in a game) keeps Onion's green volume, mute
 # red; only the panel takes the accent (osd_volume_in_accent, tested in
 # test_osd_panel.c). The look is the one on screen, or the one about to be.
