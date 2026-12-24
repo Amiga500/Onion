@@ -112,6 +112,38 @@ TEST(the_users_pictures)
     memset(&look_pictures, 0, sizeof(look_pictures));
 }
 
+/* Top bar "None" is no bar with every style: it was the style's own, and
+ * Dark's has a grey line under the title (Machiavallian, 4.6.2-tester1) */
+TEST(no_top_bar_is_none_with_every_style)
+{
+    char line[LOOK_LINE_MAX];
+    for (int s = 0; s < LOOK_STYLES; s++) {
+        const bool drawn = s == 2 || s == 4; // Focus, Dark
+        LookEdit e = {.value = {0}}, back = {.value = {0}};
+        look_setStyle(&e, s);
+        ASSERT_TRUE(look_isOwn(&e, LOOK_TOP));
+        ASSERT_EQ(e.value[LOOK_TOP] != LOOKGEN_NONE, drawn);
+        look_formatParts(&e, line, sizeof(line));
+        ASSERT_STREQ(line, "0 0 0000 0000 0000 000000 0"); // the style as it was
+        e.value[LOOK_TOP] = LOOKGEN_NONE;
+        ASSERT_EQ(look_isOwn(&e, LOOK_TOP), !drawn);
+        look_formatParts(&e, line, sizeof(line));
+        ASSERT_STREQ(line, drawn ? "0 0 1000 0000 0000 000000 0" : "0 0 0000 0000 0000 000000 0");
+        look_load_parts(&back, s, line);
+        ASSERT_EQ(back.value[LOOK_TOP], LOOKGEN_NONE);
+    }
+    // another background: the bar it comes with, unless one was chosen
+    LookEdit e = {.value = {0}};
+    look_setStyle(&e, 0);
+    look_setBackground(&e, 4);
+    ASSERT_EQ(e.value[LOOK_TOP], LOOKGEN_LINE);
+    look_setBackground(&e, 12);
+    ASSERT_EQ(e.value[LOOK_TOP], LOOKGEN_NONE);
+    e.value[LOOK_TOP] = LOOKGEN_GLASS;
+    look_setBackground(&e, 4);
+    ASSERT_EQ(e.value[LOOK_TOP], LOOKGEN_GLASS);
+}
+
 TEST(steps)
 {
     LookEdit e = {.value = {0}};
@@ -865,6 +897,7 @@ int main(void)
     RUN_TEST(what_is_saved_is_read_back);
     RUN_TEST(a_bad_line_is_the_style);
     RUN_TEST(the_users_pictures);
+    RUN_TEST(no_top_bar_is_none_with_every_style);
     RUN_TEST(steps);
     RUN_TEST(every_value_has_its_name);
     RUN_TEST(surprises_stay_in_range_and_change_something);

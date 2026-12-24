@@ -315,6 +315,13 @@ static inline int look_ownBottom(int background)
     return background == 0 ? LOOKGEN_FULL : LOOKGEN_ROUNDED;
 }
 
+// The top bar it comes with: Dark's has a grey line under it, Focus's is a
+// shade darker than the page. The others' can't be told from the page.
+static inline int look_ownTop(int background)
+{
+    return background == 4 ? LOOKGEN_LINE : background == 2 ? LOOKGEN_FULL : LOOKGEN_NONE;
+}
+
 static inline LookgenBar look_bar(const LookEdit *e, LookPart part)
 {
     const int first = part == LOOK_TOP ? LOOK_TOP_COLOUR : part == LOOK_BOTTOM ? LOOK_BOTTOM_COLOUR : LOOK_ROW_COLOUR;
@@ -325,16 +332,18 @@ static inline LookgenBar look_bar(const LookEdit *e, LookPart part)
 static inline bool look_isOwn(const LookEdit *e, LookPart part)
 {
     const LookgenBar b = look_bar(e, part);
-    if (part == LOOK_TOP && b.shape == LOOKGEN_NONE)
-        return true;
-    const int own = part == LOOK_BOTTOM ? look_ownBottom(e->value[LOOK_BACKGROUND]) : 0;
+    const int background = e->value[LOOK_BACKGROUND];
+    const int own = part == LOOK_TOP ? look_ownTop(background) : part == LOOK_BOTTOM ? look_ownBottom(background) : 0;
+    if (part == LOOK_TOP && b.shape == LOOKGEN_NONE) // whatever its details
+        return own == LOOKGEN_NONE;
     return b.shape == own && b.colour == 0 && b.fill == 0 && b.opacity == 0;
 }
 
 static inline void look_setStyle(LookEdit *e, int style)
 {
     e->value[LOOK_STYLE] = e->value[LOOK_BACKGROUND] = e->value[LOOK_CARDS] = style;
-    e->value[LOOK_TOP] = e->value[LOOK_ROW] = 0;
+    e->value[LOOK_ROW] = 0;
+    e->value[LOOK_TOP] = look_ownTop(style);
     e->value[LOOK_BOTTOM] = look_ownBottom(style);
     for (int i = LOOK_PARTS; i < LOOK_VALUES; i++)
         e->value[i] = 0;
@@ -380,6 +389,7 @@ static inline void look_load_parts(LookEdit *e, int style, const char *line)
         e->value[LOOK_INTENSITY] = darken >= 0 && darken <= 2 ? darken : 0;
     if (cards > 0 && cards <= LOOK_STYLES)
         e->value[LOOK_CARDS] = cards - 1;
+    e->value[LOOK_TOP] = look_ownTop(e->value[LOOK_BACKGROUND]);
     e->value[LOOK_BOTTOM] = look_ownBottom(e->value[LOOK_BACKGROUND]);
     look_loadBar(e, LOOK_TOP, top);
     look_loadBar(e, LOOK_BOTTOM, bottom);
@@ -423,12 +433,14 @@ static inline void look_styleParts(const char *line, char *out, size_t size)
     look_formatParts(&e, out, size);
 }
 
-// A background chosen: the bottom bar follows it while it is the one it
-// comes with
+// A background chosen: each bar follows it while it is the one it comes
+// with
 static inline void look_setBackground(LookEdit *e, int background)
 {
-    const bool own = look_isOwn(e, LOOK_BOTTOM), was = look_isPicture(e);
+    const bool own_top = look_isOwn(e, LOOK_TOP), own = look_isOwn(e, LOOK_BOTTOM), was = look_isPicture(e);
     e->value[LOOK_BACKGROUND] = background;
+    if (own_top)
+        e->value[LOOK_TOP] = look_ownTop(background);
     if (own)
         e->value[LOOK_BOTTOM] = look_ownBottom(background);
     if (look_isPicture(e) != was) // a photo is often light, the text is white
