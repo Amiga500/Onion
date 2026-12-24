@@ -10,6 +10,13 @@
  */
 
 #include "../src/tweaks/simple_mode.h"
+
+#define STB_IMAGE_IMPLEMENTATION
+#define STBI_ONLY_PNG
+#define STBI_NO_HDR
+#define STBI_NO_LINEAR
+#include "../src/pngresize/stb_image.h"
+
 #include "onion_test.h"
 
 TEST(left_and_right_go_along_the_rows)
@@ -95,6 +102,28 @@ TEST(a_text_too_wide_is_shortened)
     ASSERT_STREQ(v, "Anything");
 }
 
+/* The pictures are white and ui_tinted() gives them the theme's colour. The
+ * see-through pixels are white too: the list draws the icons at half the
+ * size, and black ones there turned the edges of Buttons' grey, so it was
+ * taken for a coloured icon and stayed white on a light theme. */
+TEST(the_icons_are_white_where_see_through_too)
+{
+    static const char *const names[] = {"look", "home", "play", "buttons", "screen", "system"};
+    for (int i = 0; i < 6; i++) {
+        char path[64];
+        int w = 0, h = 0, n = 0, other = 0;
+        snprintf(path, sizeof(path), "../src/tweaks/res/tile/%s.png", names[i]);
+        unsigned char *px = stbi_load(path, &w, &h, &n, 4);
+        ASSERT_TRUE(px != NULL);
+        for (int p = 0; p < w * h * 4; p += 4)
+            other += px[p] != 255 || px[p + 1] != 255 || px[p + 2] != 255;
+        stbi_image_free(px);
+        if (other > 0)
+            printf("  %s.png: %d pixels not white\n", names[i], other);
+        ASSERT_EQ(other, 0);
+    }
+}
+
 int main(void)
 {
     printf("\n=== simple_mode.h Unit Tests ===\n\n");
@@ -105,6 +134,7 @@ int main(void)
     RUN_TEST(a_position_out_of_range);
     RUN_TEST(the_intro_once_for_those_who_used_tweaks);
     RUN_TEST(a_text_too_wide_is_shortened);
+    RUN_TEST(the_icons_are_white_where_see_through_too);
     TEST_REPORT();
     return test_failures;
 }
