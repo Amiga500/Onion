@@ -11,6 +11,7 @@
 #include <stdint.h>
 #include <string.h>
 
+#include "./look_shade.h"
 #include "./render/round_aa.h"
 
 // Where the picture goes
@@ -29,6 +30,14 @@ enum { LOOKGEN_NONE,
        LOOKGEN_FADE,
        LOOKGEN_OUTLINE,
        LOOKGEN_GLASS,
+       LOOKGEN_RAISED,
+       LOOKGEN_INSET,
+       LOOKGEN_NEON,
+       LOOKGEN_DOUBLE,
+       LOOKGEN_DOTTED,
+       LOOKGEN_WAVE,
+       LOOKGEN_SLANT,
+       LOOKGEN_CORNERS,
        LOOKGEN_BAR_SHAPES };
 enum { LOOKGEN_ROW_FULL,
        LOOKGEN_ROW_ROUNDED,
@@ -36,6 +45,12 @@ enum { LOOKGEN_ROW_FULL,
        LOOKGEN_ROW_OUTLINE,
        LOOKGEN_ROW_SIDE,
        LOOKGEN_ROW_UNDERLINE,
+       LOOKGEN_ROW_RAISED,
+       LOOKGEN_ROW_INSET,
+       LOOKGEN_ROW_NEON,
+       LOOKGEN_ROW_SLANT,
+       LOOKGEN_ROW_ARROW,
+       LOOKGEN_ROW_CORNERS,
        LOOKGEN_ROW_SHAPES };
 // Its color: the style's own (the middle of the picture it replaces), one of
 // these, or from LOOKGEN_PALETTE on one of the accents (palette.txt's lines)
@@ -55,6 +70,11 @@ enum { LOOKGEN_SOLID,
        LOOKGEN_SIDEWAYS,
        LOOKGEN_GLOW,
        LOOKGEN_FADE_OUT,
+       LOOKGEN_GLOSSY,
+       LOOKGEN_STRIPES,
+       LOOKGEN_DOTS,
+       LOOKGEN_METAL,
+       LOOKGEN_TWO,
        LOOKGEN_FILLS };
 // How much of what is under shows: the color's own, 100, 75, 50, 25%
 #define LOOKGEN_OPACITIES 5
@@ -186,6 +206,35 @@ static inline void lookgen_fillAt(const uint8_t c[4], int fill, int x, int y, in
         out[3] = (uint8_t)(c[3] * (256 - along) / 256);
         return;
     }
+    if (fill == LOOKGEN_TWO) { // to the color next to it
+        uint8_t next[3];
+        shade_hue(c, -42, next);
+        lookgen_readable(next);
+        for (int k = 0; k < 3; k++)
+            out[k] = (uint8_t)(c[k] + (next[k] - c[k]) * along / 256);
+        return;
+    }
+    if (fill >= LOOKGEN_GLOSSY && fill <= LOOKGEN_METAL) {
+        uint8_t lit[3];
+        lookgen_lighten(c, fill == LOOKGEN_DOTS ? 24 : 18, lit);
+        lookgen_readable(lit);
+        float k = 0; // 1 lit, 0 the color, below 0 darker
+        if (fill == LOOKGEN_GLOSSY)
+            k = down < 118 ? 1.0f - down / 400.0f : -0.28f + 0.28f * (down - 118) / 138.0f;
+        else if (fill == LOOKGEN_STRIPES) {
+            const int at = (x + y) % 28; // soft edges, 1 px
+            k = at < 13 ? 0.8f : at == 13 || at == 27 ? 0.3f : -0.2f;
+        }
+        else if (fill == LOOKGEN_DOTS) {
+            const float dx = (x + (y / 9 % 2) * 6) % 12 - 5.5f, dy = y % 9 - 4;
+            k = shade_clamp(2.6f - sqrtf(dx * dx + dy * dy)) - 0.12f;
+        }
+        else // brushed: light and dark one after the other
+            k = 0.6f * sinf(along * 0.0736f) + 0.25f * sinf(along * 0.031f + 1) + 0.12f * (shade_noise(y, 7) - 0.5f);
+        for (int i = 0; i < 3; i++)
+            out[i] = (uint8_t)(k >= 0 ? c[i] + (lit[i] - c[i]) * fminf(k, 1) : c[i] * (1 + 0.55f * k));
+        return;
+    }
     int t = fill == LOOKGEN_SHADED ? down : fill == LOOKGEN_SIDEWAYS_BAR ? 256 - along : fill == LOOKGEN_SIDEWAYS ? along : (along < 128 ? 128 - along : along - 128) * 2;
     if (t > 256)
         t = 256;
@@ -279,6 +328,105 @@ static inline void lookgen_line(uint8_t *rgba, int w, int y0, const LookgenBar *
         }
 }
 
+// A soft edge round a box, reach wide, over the picture: a shadow or a glow.
+// inside: on the box's side of its edge too
+static inline void lookgen_halo(uint8_t *rgba, int w, int h, int x0, int y0, int bw, int bh, int r, int reach,
+                                const uint8_t c[4], int inside)
+{
+    for (int y = y0 - reach < 0 ? 0 : y0 - reach; y < h && y < y0 + bh + reach; y++)
+        for (int x = x0 - reach < 0 ? 0 : x0 - reach; x < w && x < x0 + bw + reach; x++) {
+            const float d = shade_distance(x, y, x0, y0, bw, bh, r);
+            if (d >= reach || (inside ? d <= -reach : d < -1))
+                continue;
+            const float k = 1 - fabsf(d) / reach;
+            const uint8_t at[4] = {c[0], c[1], c[2], (uint8_t)(c[3] * k * k)};
+            lookgen_over(rgba + ((size_t)y * w + x) * 4, at, ROUND_AA_SAMPLES);
+        }
+}
+
+// The light on the edge of a box: from above on one that stands out, from
+// below (pressed) on one cut in the page
+static inline void lookgen_bevel(uint8_t *rgba, int w, int h, int x0, int y0, int bw, int bh, int r, int border,
+                                 int strength, int pressed)
+{
+    for (int y = 0; y < bh; y++) {
+        float k = 1 - 2.0f * y / (bh - 1);
+        if (pressed)
+            k = -k;
+        const uint8_t v = k > 0 ? 255 : 0, at[4] = {v, v, v, (uint8_t)(strength * fabsf(k))};
+        for (int x = 0; x < bw; x++) {
+            if (x0 + x < 0 || y0 + y < 0 || x0 + x >= w || y0 + y >= h)
+                continue;
+            const int cov = roundAA_coverage(bw, bh, r, x, y) -
+                            roundAA_coverage(bw - 2 * border, bh - 2 * border, r > border ? r - border : 0, x - border, y - border);
+            if (cov > 0)
+                lookgen_over(rgba + ((size_t)(y0 + y) * w + x0 + x) * 4, at, cov);
+        }
+    }
+}
+
+// A box that stands out of the page: its shadow, itself lit from above, no
+// border
+static inline void lookgen_raised(uint8_t *rgba, int w, int h, int x0, int y0, int bw, int bh, int r, int lift,
+                                  const uint8_t c[4], int fill)
+{
+    const uint8_t shadow[4] = {0, 0, 0, 190};
+    lookgen_halo(rgba, w, h, x0, y0 + lift / 2, bw, bh, r, lift * 2, shadow, 0);
+    lookgen_box(rgba, w, h, x0, y0, bw, bh, r, 0, c, fill);
+    for (int y = 0; y < bh && fill == LOOKGEN_SOLID; y++) {
+        const float k = 1 - 2.0f * y / (bh - 1);
+        const uint8_t v = k > 0 ? 255 : 0, at[4] = {v, v, v, (uint8_t)(k > 0 ? 30 * k : -90 * k)};
+        for (int x = 0; x < bw; x++)
+            if (x0 + x >= 0 && y0 + y >= 0 && x0 + x < w && y0 + y < h)
+                lookgen_over(rgba + ((size_t)(y0 + y) * w + x0 + x) * 4, at, roundAA_coverage(bw, bh, r, x, y));
+    }
+    lookgen_bevel(rgba, w, h, x0, y0, bw, bh, r, 1, 120, 0);
+}
+
+// One cut in the page: the shadow of its upper edge falls inside
+static inline void lookgen_inset(uint8_t *rgba, int w, int h, int x0, int y0, int bw, int bh, int r, int deep,
+                                 const uint8_t c[4], int fill)
+{
+    lookgen_box(rgba, w, h, x0, y0, bw, bh, r, 0, c, fill);
+    for (int y = 0; y < bh; y++)
+        for (int x = 0; x < bw; x++) {
+            if (x0 + x < 0 || y0 + y < 0 || x0 + x >= w || y0 + y >= h)
+                continue;
+            const int cov = roundAA_coverage(bw, bh, r, x, y);
+            const float d = shade_distance(x, y, 0, deep / 2, bw, bh + deep, r), k = shade_clamp(1 + d / deep);
+            const uint8_t at[4] = {0, 0, 0, (uint8_t)(170 * k * k)};
+            if (cov > 0)
+                lookgen_over(rgba + ((size_t)(y0 + y) * w + x0 + x) * 4, at, cov);
+        }
+    lookgen_bevel(rgba, w, h, x0, y0, bw, bh, r, 1, 70, 1);
+}
+
+// A box with its two ends cut slanting
+static inline void lookgen_slant(uint8_t *rgba, int w, int x0, int y0, int bw, int bh, const uint8_t c[4], int fill)
+{
+    for (int y = 0; y < bh; y++) {
+        const float left = (bh - 1 - y) * 0.5f, right = bw - y * 0.5f;
+        for (int x = 0; x < bw; x++) {
+            uint8_t at[4];
+            lookgen_fillAt(c, fill, x, y, bw, bh, at);
+            lookgen_over(rgba + ((size_t)(y0 + y) * w + x0 + x) * 4, at,
+                         (int)(ROUND_AA_SAMPLES * shade_clamp(x + 1 - left) * shade_clamp(right - x)));
+        }
+    }
+}
+
+// Only the corners of a frame, 2 thick, on a faint pane
+static inline void lookgen_corners(uint8_t *rgba, int w, int h, int x0, int y0, int bw, int bh, int across, int down,
+                                   const uint8_t pane[4], const uint8_t line[4], int fill)
+{
+    lookgen_box(rgba, w, h, x0, y0, bw, bh, 0, 0, pane, fill);
+    for (int i = 0; i < 4; i++) {
+        const int x = i & 1 ? x0 + bw - across : x0, y = i & 2 ? y0 + bh - 3 : y0;
+        lookgen_box(rgba, w, h, x, y, across, 3, 0, 0, line, LOOKGEN_SOLID);
+        lookgen_box(rgba, w, h, i & 1 ? x0 + bw - 3 : x0, i & 2 ? y0 + bh - down : y0 + 3, 3, down - 3, 0, 0, line, LOOKGEN_SOLID);
+    }
+}
+
 static inline int lookgen_light(const uint8_t c[3])
 {
     return 2126 * c[0] * c[0] / 65025 + 7152 * c[1] * c[1] / 65025 + 722 * c[2] * c[2] / 65025;
@@ -349,6 +497,41 @@ static inline void lookgen_draw(uint8_t *rgba, int w, int h, LookgenPlace place,
                     *a = (uint8_t)(end < 8 ? 0 : end < 88 ? *a * (end - 8) / 80 : *a);
                 }
             break;
+        case LOOKGEN_ROW_RAISED:
+            lookgen_raised(rgba, w, h, 10, y0 + 2, w - 20, rh - 7, 12, 4, c, b->fill);
+            break;
+        case LOOKGEN_ROW_INSET:
+            for (int k = 0; k < 3 && b->colour == LOOKGEN_STYLE; k++)
+                c[k] = (uint8_t)(c[k] * 70 / 100);
+            lookgen_inset(rgba, w, h, 8, y0, w - 16, rh, 12, 9, c, b->fill);
+            break;
+        case LOOKGEN_ROW_NEON: {
+            uint8_t core[4], glow[4];
+            memcpy(glow, line, 4), glow[3] = 170;
+            lookgen_lighten(line, 45, core), core[3] = 255;
+            c[3] = (uint8_t)(c[3] * 16 / 100);
+            lookgen_box(rgba, w, h, 10, y0 + 6, w - 20, rh - 12, 12, 0, c, b->fill);
+            lookgen_halo(rgba, w, h, 10, y0 + 6, w - 20, rh - 12, 12, 8, glow, 1);
+            lookgen_box(rgba, w, h, 10, y0 + 6, w - 20, rh - 12, 12, 2, core, LOOKGEN_SOLID);
+            break;
+        }
+        case LOOKGEN_ROW_SLANT:
+            lookgen_slant(rgba, w, 0, y0, w - 8, rh, c, b->fill);
+            lookgen_box(rgba, w, h, 0, y0, rh, rh, 0, 0, c, b->fill == LOOKGEN_FADE_OUT ? LOOKGEN_SOLID : b->fill);
+            break;
+        case LOOKGEN_ROW_ARROW:
+            for (int y = 0; y < rh; y++)
+                for (int x = 0; x < w - 8; x++) {
+                    uint8_t at[4];
+                    lookgen_fillAt(c, b->fill, x, y, w - 8, rh, at);
+                    lookgen_over(rgba + ((size_t)(y0 + y) * w + x) * 4, at,
+                                 (int)(ROUND_AA_SAMPLES * shade_clamp(w - 8 - fabsf(y + 0.5f - rh / 2.0f) * 0.7f - x)));
+                }
+            break;
+        case LOOKGEN_ROW_CORNERS:
+            c[3] = (uint8_t)(c[3] * 26 / 100);
+            lookgen_corners(rgba, w, h, 8, y0 + 1, w - 16, rh - 2, 20, rh / 3, c, line, b->fill);
+            break;
         default:
             lookgen_box(rgba, w, h, 0, 0, w, h, 0, 0, c, b->fill);
         }
@@ -397,6 +580,59 @@ static inline void lookgen_draw(uint8_t *rgba, int w, int h, LookgenPlace place,
         lookgen_box(rgba, w, h, 8, 7, w - 16, h - 14, 14, 1, edge, fill);
         break;
     }
+    case LOOKGEN_RAISED:
+        if (b->colour == LOOKGEN_STYLE && b->opacity == 0 && own[3] < 255) // a light pane: dark would not stand out
+            c[0] = c[1] = c[2] = 255, c[3] = 40;
+        lookgen_raised(rgba, w, h, 10, 6, w - 20, h - 17, 12, 5, c, fill);
+        break;
+    case LOOKGEN_INSET:
+        if (b->colour == LOOKGEN_STYLE && b->opacity == 0 && own[3] < 60)
+            c[0] = c[1] = c[2] = 0, c[3] = 90;
+        lookgen_inset(rgba, w, h, 8, 7, w - 16, h - 14, 12, 9, c, fill);
+        break;
+    case LOOKGEN_NEON: { // a tube of light
+        const int y0 = place == LOOKGEN_TOP ? h - 11 : 8;
+        uint8_t core[4], glow[4];
+        memcpy(glow, line, 4), glow[3] = 200;
+        lookgen_lighten(line, 55, core), core[3] = 255;
+        lookgen_halo(rgba, w, h, 24, y0, w - 48, 3, 1, 10, glow, 0);
+        lookgen_box(rgba, w, h, 24, y0, w - 48, 3, 1, 0, core, LOOKGEN_SOLID);
+        break;
+    }
+    case LOOKGEN_DOUBLE: {
+        uint8_t thin[4];
+        memcpy(thin, line, 4), thin[3] = (uint8_t)(line[3] * 60 / 100);
+        lookgen_line(rgba, w, place == LOOKGEN_TOP ? h - 3 : 1, b, line);
+        lookgen_box(rgba, w, h, 20, place == LOOKGEN_TOP ? h - 8 : 7, w - 40, 1, 0, 0, thin, b->fill);
+        break;
+    }
+    case LOOKGEN_DOTTED:
+        for (int x = 20; x + 5 <= w - 20; x += 13) {
+            uint8_t at[4];
+            lookgen_fillAt(line, b->fill, x, 1, w, 3, at);
+            lookgen_box(rgba, w, h, x, place == LOOKGEN_TOP ? h - 8 : 3, 5, 5, 2, 0, at, LOOKGEN_SOLID);
+        }
+        break;
+    case LOOKGEN_WAVE:
+        for (int x = 0; x < w; x++) {
+            const float edge = h - 7 + 5 * sinf(x * 6.28318f / 80);
+            for (int y = 0; y < h; y++) {
+                uint8_t at[4];
+                lookgen_fillAt(c, fill, x, y, w, h, at);
+                uint8_t *p = rgba + ((size_t)(place == LOOKGEN_TOP ? y : h - 1 - y) * w + x) * 4;
+                lookgen_over(p, at, (int)(ROUND_AA_SAMPLES * shade_clamp(edge - y)));
+                const uint8_t crest[4] = {line[0], line[1], line[2], 150};
+                lookgen_over(p, crest, (int)(ROUND_AA_SAMPLES * shade_clamp(1.5f - fabsf(y + 0.5f - edge))));
+            }
+        }
+        break;
+    case LOOKGEN_SLANT:
+        lookgen_slant(rgba, w, 4, 7, w - 8, h - 14, c, fill);
+        break;
+    case LOOKGEN_CORNERS:
+        c[3] = (uint8_t)(c[3] * 40 / 100);
+        lookgen_corners(rgba, w, h, 8, 7, w - 16, h - 14, 20, 15, c, line, fill);
+        break;
     default:
         break;
     }
@@ -406,7 +642,7 @@ static inline void lookgen_draw(uint8_t *rgba, int w, int h, LookgenPlace place,
 // res/accent/home-icons.png (tools/accent/gen_home_icons.py), one row for
 // each tab; 0 is the theme's own
 #define LOOKGEN_TABS 6
-#define LOOKGEN_ICONS 10
+#define LOOKGEN_ICONS 20
 #define LOOKGEN_CELL 128
 #define LOOKGEN_CARD_W 156
 #define LOOKGEN_CARD_H 328
@@ -433,7 +669,7 @@ static inline void lookgen_glyph(uint8_t *card, const uint8_t *sheet, int tab, i
 }
 
 // Games' card (its own icon on it, in any style and colour, RGBA) made the
-// card of a tab with one of the other icons (1..9). The cards of a style
+// card of a tab with one of the other icons (1..19). The cards of a style
 // differ only by the icon, and Games' leaves a margin on both sides: the
 // empty card is each row from one margin to the other. The color is the
 // icon's own, and the shadow is there when it has one. sheet: grey,
@@ -497,7 +733,124 @@ static inline void lookgen_icon(uint8_t *card, const uint8_t *sheet, int tab, in
 enum { LOOKGEN_CARDS_OUTLINE,
        LOOKGEN_CARDS_HORIZON,
        LOOKGEN_CARDS_RETRO,
+       LOOKGEN_CARDS_RAISED,
+       LOOKGEN_CARDS_INSET,
+       LOOKGEN_CARDS_NEON,
+       LOOKGEN_CARDS_GLASS,
+       LOOKGEN_CARDS_TWO,
+       LOOKGEN_CARDS_ROUND,
+       LOOKGEN_CARDS_CORNERS,
+       LOOKGEN_CARDS_STRIPES,
+       LOOKGEN_CARDS_BASE,
+       LOOKGEN_CARDS_TILES,
        LOOKGEN_CARDS };
+
+// The other ten. The shape is where the theme's cards are in their pictures.
+static inline void lookgen_card2(uint8_t *card, const uint8_t *sheet, int kind, int tab, int icon, int selected,
+                                 const uint8_t acc[3], const uint8_t light[3])
+{
+    enum { W = LOOKGEN_CARD_W,
+           H = LOOKGEN_CARD_H,
+           X = 10,
+           Y = 24,
+           BW = 137,
+           BH = 249 };
+    uint8_t c[4] = {0, 0, 0, 255}, line[4] = {light[0], light[1], light[2], 255}, glyph[4] = {255, 255, 255, 255};
+    int glyph_shadow = 0;
+    memset(card, 0, W * H * 4);
+    if (!selected)
+        for (int k = 0; k < 3; k++)
+            glyph[k] = (uint8_t)(light[k] + (255 - light[k]) * 45 / 100);
+    switch (kind) {
+    case LOOKGEN_CARDS_RAISED: // no border: a shadow, and light from above
+        for (int k = 0; k < 3; k++)
+            c[k] = (uint8_t)(selected ? acc[k] : 34 + (acc[k] - 34) * 26 / 100);
+        if (selected)
+            lookgen_raised(card, W, H, X, Y - 5, BW, BH, 18, 9, c, LOOKGEN_SOLID);
+        else
+            lookgen_raised(card, W, H, X + 3, Y + 4, BW - 6, BH - 8, 16, 5, c, LOOKGEN_SOLID);
+        glyph_shadow = 1;
+        break;
+    case LOOKGEN_CARDS_INSET:
+        for (int k = 0; k < 3; k++)
+            c[k] = (uint8_t)(selected ? acc[k] * 80 / 100 : acc[k] * 16 / 100);
+        c[3] = selected ? 255 : 150;
+        lookgen_inset(card, W, H, X, Y, BW, BH, 16, 14, c, LOOKGEN_SOLID);
+        break;
+    case LOOKGEN_CARDS_NEON:
+        c[3] = 140;
+        lookgen_box(card, W, H, X, Y, BW, BH, 16, 0, c, LOOKGEN_SOLID);
+        if (selected) {
+            const uint8_t glow[4] = {light[0], light[1], light[2], 210};
+            lookgen_halo(card, W, H, X, Y, BW, BH, 16, 10, glow, 1);
+            lookgen_lighten(light, 45, line);
+        }
+        else {
+            line[3] = 110;
+            memcpy(glyph, light, 3);
+        }
+        lookgen_box(card, W, H, X, Y, BW, BH, 16, 2, line, LOOKGEN_SOLID);
+        break;
+    case LOOKGEN_CARDS_GLASS: // lighter above, a thin bright edge
+        for (int y = 0; y < BH; y++)
+            for (int x = 0; x < BW; x++) {
+                const float k = shade_clamp(1 - (y + x * 0.5f) / 260.0f);
+                const uint8_t at[4] = {255, 255, 255, (uint8_t)((selected ? 34 : 12) + (selected ? 100 : 46) * k)};
+                lookgen_over(card + ((size_t)(Y + y) * W + X + x) * 4, at, roundAA_coverage(BW, BH, 20, x, y));
+            }
+        line[0] = line[1] = line[2] = 255, line[3] = selected ? 200 : 60;
+        lookgen_box(card, W, H, X, Y, BW, BH, 20, selected ? 2 : 1, line, LOOKGEN_SOLID);
+        break;
+    case LOOKGEN_CARDS_TWO: { // from the accent to the color next to it
+        uint8_t next[3];
+        shade_hue(acc, -42, next);
+        for (int y = 0; y < BH; y++)
+            for (int x = 0; x < BW; x++) {
+                const float k = shade_clamp((x * 0.6f + y) / 320.0f);
+                uint8_t at[4] = {0, 0, 0, (uint8_t)(selected ? 255 : 95)};
+                for (int i = 0; i < 3; i++)
+                    at[i] = (uint8_t)(acc[i] + (next[i] - acc[i]) * k);
+                lookgen_over(card + ((size_t)(Y + y) * W + X + x) * 4, at, roundAA_coverage(BW, BH, 22, x, y));
+            }
+        break;
+    }
+    case LOOKGEN_CARDS_ROUND: // a disc behind the icon, no card
+        memcpy(c, acc, 3), c[3] = selected ? 255 : 60;
+        lookgen_box(card, W, H, 2, 39, 152, 152, 76, 0, c, LOOKGEN_SOLID);
+        if (selected)
+            lookgen_box(card, W, H, 2, 39, 152, 152, 76, 2, line, LOOKGEN_SOLID);
+        break;
+    case LOOKGEN_CARDS_CORNERS: {
+        const uint8_t pane[4] = {light[0], light[1], light[2], (uint8_t)(selected ? 46 : 0)};
+        if (!selected)
+            line[3] = 110;
+        lookgen_corners(card, W, H, X, Y, BW, BH, selected ? 34 : 22, selected ? 34 : 22, pane, line, LOOKGEN_SOLID);
+        break;
+    }
+    case LOOKGEN_CARDS_STRIPES:
+        for (int k = 0; k < 3; k++)
+            c[k] = (uint8_t)(acc[k] * (selected ? 88 : 34) / 100);
+        lookgen_box(card, W, H, X, Y, BW, BH, 10, 0, c, LOOKGEN_STRIPES);
+        break;
+    case LOOKGEN_CARDS_BASE: // a dark card on an accent foot
+        c[3] = selected ? 150 : 80;
+        lookgen_box(card, W, H, X, Y, BW, BH, 6, 0, c, LOOKGEN_SOLID);
+        lookgen_box(card, W, H, X, Y + BH - (selected ? 14 : 5), BW, selected ? 14 : 5, 0, 0, line, LOOKGEN_SOLID);
+        break;
+    default: // flat, square
+        for (int k = 0; k < 3; k++)
+            c[k] = (uint8_t)(acc[k] * (selected ? 100 : 45) / 100);
+        lookgen_box(card, W, H, selected ? X - 6 : X, selected ? Y - 6 : Y, selected ? BW + 12 : BW, selected ? BH + 12 : BH, 0, 0, c, LOOKGEN_SOLID);
+        break;
+    }
+    if (tab < 0 || tab >= LOOKGEN_TABS || icon < 0 || icon >= LOOKGEN_ICONS)
+        return;
+    if (glyph_shadow) { // 3 lower
+        const uint8_t dark[4] = {0, 0, 0, 120};
+        lookgen_glyph(card + 3 * W * 4, sheet, tab, icon, dark);
+    }
+    lookgen_glyph(card, sheet, tab, icon, glyph);
+}
 
 static inline void lookgen_card(uint8_t *card, const uint8_t *sheet, int kind, int tab, int icon, int selected, uint32_t accent)
 {
@@ -505,6 +858,10 @@ static inline void lookgen_card(uint8_t *card, const uint8_t *sheet, int kind, i
     uint8_t fill[4] = {0, 0, 0, 0}, edge[4] = {255, 255, 255, 0}, glyph[4] = {255, 255, 255, 255}, light[3];
     int border = 2;
     lookgen_lighten(acc, 38, light);
+    if (kind >= LOOKGEN_CARDS_RAISED) {
+        lookgen_card2(card, sheet, kind, tab, icon, selected, acc, light);
+        return;
+    }
     if (kind == LOOKGEN_CARDS_OUTLINE) {
         if (selected) {
             memcpy(fill, acc, 3), fill[3] = 255;
