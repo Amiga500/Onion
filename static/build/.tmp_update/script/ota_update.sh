@@ -928,7 +928,12 @@ download_update() {
 		_vd_result=$?
 		[ -n "$Release_sha256" ] && [ -z "$OTA_NATIVE" ] && printf '\r\033[K'
 		case $_vd_result in
-			0) echo -e "${GREEN}Download done, file checked (SHA-256).${NC}" ;;
+			0)
+				echo -e "${GREEN}Download done, file checked (SHA-256).${NC}"
+				# The new UI's next page is a menu, which does not show
+				# what was printed: the panel does, for the 3 s below.
+				ui_busy "Download done.\nFile checked (SHA-256)."
+				;;
 			1)
 				echo -e "${RED}Error: the downloaded file is damaged${NC}"
 				echo -e "(not the SHA-256 of the release). Try again.\n"
@@ -945,7 +950,10 @@ download_update() {
 				press_a "Press A to exit"
 				exit 5
 				;;
-			*) echo -e "${GREEN}Download done, file size OK.${NC}" ;;
+			*)
+				echo -e "${GREEN}Download done, file size OK.${NC}"
+				ui_busy "Download done.\nFile size OK."
+				;;
 		esac
 		sleep 3
 	elif [ "${_dl_result:-0}" -ne 0 ]; then

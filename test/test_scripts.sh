@@ -6003,9 +6003,11 @@ if command -v sha256sum > /dev/null 2>&1; then
     check "said checked" grep -q 'file checked (SHA-256)' "$TMP/out"
     check "the package is kept" test -s "$_zip"
     check "the new UI says what it is doing meanwhile" grep -q 'Checking the downloaded file' "$TMP/busy"
+    check "then that the file is checked" sh -c "tail -n 1 '$TMP/busy' | grep -q 'File checked (SHA-256)'"
 
     check "the same size, one byte off: the updater ends (5)" test "$(ota_download "$_sum" 'the packagf' 1)" -eq 5
     check "nothing installed" sh -c "! grep -q returned '$TMP/out'"
+    check "nor called checked" sh -c "! grep -q 'File checked' '$TMP/busy'"
     check "said damaged" grep -q 'downloaded file is damaged' "$TMP/out"
     check "the package is removed" test ! -e "$_zip"
     check "after A" grep -q 'Press A to exit' "$TMP/pressed"
@@ -6029,7 +6031,8 @@ if command -v sha256sum > /dev/null 2>&1; then
 
     check "a release without a SHA-256: the size, as before" test "$(ota_download '' 'the packagf' 1)" -eq 0
     check "said so" grep -q 'file size OK' "$TMP/out"
-    check "nothing checked" test ! -e "$TMP/busy"
+    check "nothing checked" sh -c "! grep -q -i 'check' '$TMP/busy'"
+    check "the new UI says the size too" grep -q 'File size OK' "$TMP/busy"
 
     check "the wrong size: as before (5)" test "$(ota_download "$_sum" 'short' 1)" -eq 5
     check "its own error" grep -q 'wrong download size' "$TMP/out"
