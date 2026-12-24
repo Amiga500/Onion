@@ -837,7 +837,7 @@ test_accent_gen: $(BUILD_DIR)/test_accent_gen
 	@$(BUILD_DIR)/test_accent_gen
 
 # -ffp-contract=off: the same rounding as Python's floats (accent_gen.h)
-$(BUILD_DIR)/test_accent_gen: test_accent_gen.c onion_test.h ../src/common/theme/accent_gen.h
+$(BUILD_DIR)/test_accent_gen: test_accent_gen.c onion_test.h ../src/common/theme/accent_gen.h ../src/tweaks/accent_order.h
 	@mkdir -p $(BUILD_DIR)
 	$(CC) $(CFLAGS) -ffp-contract=off -Wno-unused-function -o $@ test_accent_gen.c $(LDFLAGS) -lm
 

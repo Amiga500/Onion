@@ -15,14 +15,19 @@
 #include <stdbool.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 #define STB_IMAGE_IMPLEMENTATION
 #define STBI_ONLY_PNG
 #include "../src/pngresize/stb_image.h"
 
+#include "../src/tweaks/accent_order.h"
 #include "theme/accent_gen.h"
 
 #define RES "../static/build/.tmp_update/res/accent"
+// the colours with pictures come first in palette.txt, red the first (the
+// theme's own); the others are made on the console
+#define WITH_PICTURES ACCENT_WITH_PICTURES
 #define THEME "../static/build/Themes/Silky RedOnion"
 
 static uint8_t *load(const char *spec, int *w, int *h)
@@ -67,7 +72,7 @@ TEST(the_palette_shades_as_the_generator)
 {
     Colour c[32];
     int n = palette(c, 32);
-    ASSERT_EQ(n, 15);
+    ASSERT_EQ(n, ACCENT_COUNT - 1); // and Custom, not in the file
     for (int i = 1; i < n; i++) {
         uint32_t got[3];
         agen_palette(c[i].rgb[0], got);
@@ -82,6 +87,8 @@ TEST(every_picture_as_the_generator)
 {
     Colour c[32];
     int n = palette(c, 32);
+    ASSERT_TRUE(n > WITH_PICTURES);
+    n = WITH_PICTURES;
     FILE *f = fopen(RES "/editor/recipe.txt", "r");
     ASSERT_TRUE(f != NULL);
     if (f == NULL)
@@ -240,6 +247,8 @@ TEST(quick_guide_pages_in_the_palette_colours)
                       "Onion_Manual/home.png";
     Colour c[32];
     int n = palette(c, 32);
+    ASSERT_TRUE(n > WITH_PICTURES);
+    n = WITH_PICTURES;
     for (int i = 1; i < n; i++) {
         char path[512];
         snprintf(path, sizeof(path), "../static/packages/App/Quick Guide/App/Onion_Manual/accent/%s/home.png", c[i].name);
@@ -260,6 +269,19 @@ TEST(quick_guide_pages_in_the_palette_colours)
     }
 }
 
+// The other way round: a folder of pictures left for a colour made on the
+// console would be 188 files that nothing reads
+TEST(no_pictures_for_the_colours_made_here)
+{
+    Colour c[32];
+    int n = palette(c, 32);
+    for (int i = WITH_PICTURES; i < n; i++) {
+        char path[512];
+        snprintf(path, sizeof(path), RES "/%s", c[i].name);
+        ASSERT_TRUE(access(path, F_OK) != 0);
+    }
+}
+
 int main(void)
 {
     RUN_TEST(quick_guide_pages_in_the_palette_colours);
@@ -269,6 +291,7 @@ int main(void)
     RUN_TEST(the_palette_shades_as_the_generator);
     RUN_TEST(every_picture_as_the_generator);
     RUN_TEST(recolour_kept_results_same_as_each_pixel);
+    RUN_TEST(no_pictures_for_the_colours_made_here);
     TEST_REPORT();
     return test_failures;
 }
