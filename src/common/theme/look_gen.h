@@ -445,11 +445,14 @@ static inline void lookgen_apart(uint8_t c[4], int fill, uint32_t accent, int w,
     static const int places[] = {28, 60, 190}; // A and the page's badge, the logo, B
     const uint8_t acc[3] = {(uint8_t)(accent >> 16), (uint8_t)(accent >> 8), (uint8_t)accent};
     const int own = lookgen_light(acc) + 500, lighter = own < 800;
+    // Glossy is lit above the middle: a button has half of itself there
+    const int spots = fill == LOOKGEN_GLOSSY ? 6 : 3;
     for (int i = 0; i < 40; i++) {
         int near = 0;
-        for (int p = 0; p < 3; p++) {
+        for (int s = 0; s < spots; s++) {
+            const int p = s % 3;
             uint8_t at[4];
-            lookgen_fillAt(c, fill, places[p] * w / 640, h / 2, w, h, at);
+            lookgen_fillAt(c, fill, places[p] * w / 640, s < 3 ? h / 2 : h * 3 / 10, w, h, at);
             const int bar = lookgen_light(at) + 500;
             const int least = p < 2 ? 15 : 13; // B, less so: it is never alone
             near |= bar * 10 < own * least && own * 10 < bar * least;

@@ -499,6 +499,26 @@ TEST(a_light_pane_does_not_become_a_white_bar)
                     }
 }
 
+// Glossy is lit above the middle, where the upper half of the buttons is
+TEST(the_buttons_stand_out_on_a_glossy_bar)
+{
+    static const uint32_t accents[] = {0x9E2C45, 0x3C509E, 0x007000, 0xDE1C6A, 0x917016, 0x5C6370, 0x101014};
+    static const int at[] = {28, 60, 190};
+    for (int colour = 0; colour <= LOOKGEN_BLACK; colour++)
+        for (int a = 0; a < 7; a++) {
+            const uint8_t acc[3] = {(uint8_t)(accents[a] >> 16), (uint8_t)(accents[a] >> 8), (uint8_t)accents[a]};
+            LookgenBar b = {LOOKGEN_FULL, colour, LOOKGEN_GLOSSY, 0, 0};
+            memset(px, 0, sizeof(px));
+            lookgen_draw(px, 640, 60, LOOKGEN_BOTTOM, &b, accents[a], bar_mid);
+            for (int y = 18; y <= 42; y += 6)
+                for (int p = 0; p < 3; p++) {
+                    const uint8_t *q = &px[(y * 640 + at[p]) * 4];
+                    const int own = lookgen_light(acc) + 500, bar = lookgen_light(q) + 500, least = p < 2 ? 14 : 12;
+                    ASSERT_TRUE(q[3] < 255 || bar * least <= own * 10 || own * least <= bar * 10);
+                }
+        }
+}
+
 TEST(specs)
 {
     LookgenBar b;
@@ -1039,6 +1059,7 @@ int main(void)
     RUN_TEST(the_underline_row_is_not_a_border);
     RUN_TEST(the_buttons_stand_out_on_a_bar);
     RUN_TEST(a_light_pane_does_not_become_a_white_bar);
+    RUN_TEST(the_buttons_stand_out_on_a_glossy_bar);
     RUN_TEST(specs);
     RUN_TEST(ready_looks);
     RUN_TEST(my_looks);
