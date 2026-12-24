@@ -56,6 +56,9 @@ int main(int argc, char *argv[])
         else if (strcmp(argv[i], "drop_open") == 0) {
             play_activity_drop_open();
         }
+        else if (strcmp(argv[i], "checkpoint") == 0) {
+            play_activity_checkpoint();
+        }
         else if (strcmp(argv[i], "migrate") == 0) {
             migrateDB();
         }

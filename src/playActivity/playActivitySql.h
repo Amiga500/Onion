@@ -26,8 +26,20 @@
 
 // At boot, before anything is started: a session still open was cut by an
 // unclean power-off. Its length is unknown (no RTC: the clock is set back
-// before its start; RTC: the time off would be counted), so it is dropped.
-#define PLAY_ACTIVITY_DROP_OPEN_SQL "DELETE FROM play_activity WHERE play_time IS NULL;"
+// before its start; RTC: the time off would be counted), so it is dropped,
+// but for the time batmon had noted (PLAY_ACTIVITY_CHECKPOINT_SQL): the play
+// is kept up to there.
+#define PLAY_ACTIVITY_DROP_OPEN_SQL                                                          \
+    "BEGIN;"                                                                                 \
+    "UPDATE play_activity SET play_time = updated_at - created_at "                          \
+    "WHERE play_time IS NULL AND updated_at - created_at > 0 AND updated_at - created_at <= " \
+    _PA_STR(PLAY_ACTIVITY_MAX_SESSION_S) ";"                                                 \
+    "DELETE FROM play_activity WHERE play_time IS NULL;"                                     \
+    "COMMIT;"
+
+// While a game runs: the time until now noted in its open session.
+#define PLAY_ACTIVITY_CHECKPOINT_SQL \
+    "UPDATE play_activity SET updated_at = " _PA_NOW " WHERE play_time IS NULL;"
 
 // One game's open session: a sqlite3_mprintf() format taking the rom id three
 // times ('%' is doubled because it is a format string).

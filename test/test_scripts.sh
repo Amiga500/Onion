@@ -10805,6 +10805,16 @@ end
 # The "< >" of Themes and Activity Tracker in an accent pill as the other
 # footer buttons and the shared footer's: it was grey (Amiga500). The word
 # is PAGE everywhere (Themes said BROWSE: Amiga500, one word for all).
+# batmon notes the play time every few minutes of a game, so a power loss
+# costs the last minutes only (the SQL is in test_playactivity_close.c)
+begin play_time_noted_during_a_game
+BM="$ROOT/src/batmon/batmon.c"
+check "every 5 minutes" grep -q '^#define PLAY_CHECKPOINT_S 300$' "$ROOT/src/batmon/batmon.h"
+check "only with a game on, not in standby" grep -qF 'if (is_suspended || access(GAME_RUNNING_FILE, F_OK) != 0)' "$BM"
+check "in the background" grep -qF 'playActivity checkpoint > /dev/null 2>&1 &' "$BM"
+check "playActivity knows it" grep -q 'strcmp(argv\[i\], "checkpoint")' "$ROOT/src/playActivity/playActivity.c"
+end
+
 begin footer_arrows_accent
 # Activity Tracker has them on a game's page, where they go to the next game.
 for f in "themeSwitcher/themeSwitcher.c PAGE" "playActivityUI/playActivityUI.c GAME"; do

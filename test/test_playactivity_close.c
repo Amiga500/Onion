@@ -186,6 +186,26 @@ TEST(drop_open_at_boot_keeps_closed_rows) {
     sqlite3_close(db);
 }
 
+/* The time noted while playing is kept after a power loss; one from a clock
+ * that jumped is not. */
+TEST(drop_open_keeps_the_time_noted) {
+    setup();
+    sqlite3_exec(db,
+                 "DELETE FROM play_activity;"
+                 "INSERT INTO play_activity(rom_id, created_at) VALUES(7, strftime('%s', 'now') - 1200);",
+                 NULL, NULL, NULL);
+    ASSERT_EQ(sqlite3_exec(db, PLAY_ACTIVITY_CHECKPOINT_SQL, NULL, NULL, NULL), SQLITE_OK);
+    ASSERT_EQ(count("play_time IS NULL"), 1); /* still open */
+    sqlite3_exec(db,
+                 "INSERT INTO play_activity(rom_id, created_at, updated_at) VALUES(8, 1000, 1700000000);"
+                 "INSERT INTO play_activity(rom_id, created_at, updated_at) VALUES(9, 5000, 1000);",
+                 NULL, NULL, NULL);
+    sqlite3_exec(db, PLAY_ACTIVITY_DROP_OPEN_SQL, NULL, NULL, NULL);
+    ASSERT_TRUE(play_time(7) >= 1200 && play_time(7) <= 1210);
+    ASSERT_EQ(count("1"), 1);
+    sqlite3_close(db);
+}
+
 /* The longest session kept is a day: 3 hours stay, 25 hours go. */
 TEST(close_all_keeps_3_hours_drops_25) {
     setup();
@@ -210,6 +230,7 @@ int main(void)
     RUN_TEST(close_rom_only_touches_that_game);
     RUN_TEST(resumes_add_time_not_plays);
     RUN_TEST(drop_open_at_boot_keeps_closed_rows);
+    RUN_TEST(drop_open_keeps_the_time_noted);
     RUN_TEST(close_all_keeps_3_hours_drops_25);
 
     TEST_REPORT();

@@ -37,6 +37,7 @@ int main(int argc, char *argv[])
     display_keepPage = true;
     display_init(true);
     int ticks = CHECK_BATTERY_TIMEOUT_S;
+    int play_ticks = 0;
 
     bool is_charging = false;
 
@@ -177,6 +178,15 @@ int main(int argc, char *argv[])
 #endif
         if (battery_current_state_duration > MAX_DURATION_BEFORE_UPDATE)
             update_current_duration();
+
+        // cmd_to_run.sh is there while a game runs. In the background: the
+        // battery is still read while the card is slow.
+        if (is_suspended || access(GAME_RUNNING_FILE, F_OK) != 0)
+            play_ticks = 0;
+        else if (++play_ticks >= PLAY_CHECKPOINT_S) {
+            play_ticks = 0;
+            system("/mnt/SDCARD/.tmp_update/bin/playActivity checkpoint > /dev/null 2>&1 &");
+        }
 
         sleep(1);
         battery_current_state_duration++;

@@ -33,6 +33,9 @@
 // Battery logs
 #define FILO_MIN_SIZE 1000
 #define MAX_DURATION_BEFORE_UPDATE 600
+// s of a game - its play time is noted, for a power loss (playActivity checkpoint)
+#define PLAY_CHECKPOINT_S 300
+#define GAME_RUNNING_FILE "/mnt/SDCARD/.tmp_update/cmd_to_run.sh"
 
 // for reading battery
 #define SARADC_IOC_MAGIC 'a'

@@ -774,6 +774,16 @@ void play_activity_stop_all(void)
     play_activity_db_close();
 }
 
+// Run by batmon every few minutes of a game: a power loss then costs the
+// last minutes, not the whole play. The session stays open.
+void play_activity_checkpoint(void)
+{
+    print_debug("\n:: play_activity_checkpoint()");
+    play_activity_db_open();
+    sqlite3_exec(play_activity_db, PLAY_ACTIVITY_CHECKPOINT_SQL, NULL, NULL, NULL);
+    play_activity_db_close();
+}
+
 void play_activity_drop_open(void)
 {
     print_debug("\n:: play_activity_drop_open()");
