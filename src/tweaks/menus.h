@@ -363,9 +363,9 @@ void menu_systemStartup(void *_)
                                      .item_type = TOGGLE,
                                      .value = config_flag_get(FAST_BOOT_FLAG),
                                      .action = action_setFastBoot},
-                                 "The menu comes sooner: no RedOnion logo,\n"
-                                 "and the CPU at 1200 MHz while starting\n"
-                                 "(no overclock).");
+                                 "A sooner menu: no RedOnion logo, CPU at\n"
+                                 "1200 MHz (no overclock). The menu may\n"
+                                 "jump for a moment when it appears.");
     }
     menu_stack[++menu_level] = &_menu_system_startup;
     header_changed = true;
