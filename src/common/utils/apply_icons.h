@@ -12,19 +12,26 @@
 #include "utils/log.h"
 #include "utils/str.h"
 
-#define ICON_PACK_DEFAULT "/mnt/SDCARD/Icons/Default"
+#ifndef ICONS_SDCARD // the tests have theirs
+#define ICONS_SDCARD "/mnt/SDCARD"
+#endif
 
-#define CONFIG_EMU_PATH "/mnt/SDCARD/Emu"
-#define CONFIG_APP_PATH "/mnt/SDCARD/App"
-#define CONFIG_RAPP_PATH "/mnt/SDCARD/RApp"
-#define ACTIVE_ICON_PACK "/mnt/SDCARD/.tmp_update/config/active_icon_pack"
-#define SEARCH_CONFIG_SRC "/mnt/SDCARD/.tmp_update/res/search_config.json"
-#define SEARCH_CONFIG "/mnt/SDCARD/Emu/SEARCH/config.json"
+#define ICON_PACK_DEFAULT ICONS_SDCARD "/Icons/Default"
 
-#define GUEST_DIR "/mnt/SDCARD/Saves/GuestProfile"
-#define GUEST_CONFIG "/mnt/SDCARD/App/Guest_Mode/config.json"
-#define GUEST_ON_CONFIG "/mnt/SDCARD/App/Guest_Mode/data/configON.json"
-#define GUEST_OFF_CONFIG "/mnt/SDCARD/App/Guest_Mode/data/configOFF.json"
+#define CONFIG_EMU_PATH ICONS_SDCARD "/Emu"
+#define CONFIG_APP_PATH ICONS_SDCARD "/App"
+#define CONFIG_RAPP_PATH ICONS_SDCARD "/RApp"
+#define ACTIVE_ICON_PACK ICONS_SDCARD "/.tmp_update/config/active_icon_pack"
+// The pack of the apps, only while it is not the active one: see
+// apply_defaultIcons()
+#define ACTIVE_APP_ICON_PACK ICONS_SDCARD "/.tmp_update/config/active_app_icon_pack"
+#define SEARCH_CONFIG_SRC ICONS_SDCARD "/.tmp_update/res/search_config.json"
+#define SEARCH_CONFIG ICONS_SDCARD "/Emu/SEARCH/config.json"
+
+#define GUEST_DIR ICONS_SDCARD "/Saves/GuestProfile"
+#define GUEST_CONFIG ICONS_SDCARD "/App/Guest_Mode/config.json"
+#define GUEST_ON_CONFIG ICONS_SDCARD "/App/Guest_Mode/data/configON.json"
+#define GUEST_OFF_CONFIG ICONS_SDCARD "/App/Guest_Mode/data/configOFF.json"
 
 typedef enum IconMode {
     ICON_MODE_EMU,
@@ -235,6 +242,13 @@ bool _apply_singleIconFromPack(const char *config_path,
     return true;
 }
 
+// The pack the apps have for themselves, if any and still on the card
+static bool _apply_getAppPack(char *out, size_t size)
+{
+    return is_file(ACTIVE_APP_ICON_PACK) &&
+           file_read_line(ACTIVE_APP_ICON_PACK, out, size) && is_dir(out);
+}
+
 bool apply_singleIcon(const char *config_path)
 {
     char icon_pack_path[STR_MAX];
@@ -245,6 +259,12 @@ bool apply_singleIcon(const char *config_path)
     else {
         strcpy(icon_pack_path, "/mnt/SDCARD/Icons/Default");
     }
+
+    // An app installed or updated later gets the icon the others have
+    char app_pack_path[STR_MAX];
+    if (icons_getIconMode(config_path) == ICON_MODE_APP &&
+        _apply_getAppPack(app_pack_path, sizeof(app_pack_path)))
+        strcpy(icon_pack_path, app_pack_path);
 
     if (!is_dir(icon_pack_path))
         return false;
@@ -296,16 +316,22 @@ int _apply_iconPackOnConfigs(const char *path, const char *icon_pack_path,
     return count;
 }
 
-int apply_iconPack(const char *icon_pack_path, bool reset_default)
+static int _apply_iconPacks(const char *icon_pack_path,
+                            const char *app_pack_path, bool reset_default)
 {
     FILE *fp;
     file_put_sync(fp, ACTIVE_ICON_PACK, "%s", icon_pack_path);
+    if (strcmp(icon_pack_path, app_pack_path) != 0) {
+        file_put_sync(fp, ACTIVE_APP_ICON_PACK, "%s", app_pack_path);
+    }
+    else
+        remove(ACTIVE_APP_ICON_PACK);
 
     int count = 0;
 
     count += _apply_iconPackOnConfigs(CONFIG_EMU_PATH, icon_pack_path,
                                       reset_default);
-    count += _apply_iconPackOnConfigs(CONFIG_APP_PATH, icon_pack_path,
+    count += _apply_iconPackOnConfigs(CONFIG_APP_PATH, app_pack_path,
                                       reset_default);
     count += _apply_iconPackOnConfigs(CONFIG_RAPP_PATH, icon_pack_path,
                                       reset_default);
@@ -313,14 +339,32 @@ int apply_iconPack(const char *icon_pack_path, bool reset_default)
     if (_apply_singleIconFromPack(SEARCH_CONFIG_SRC, icon_pack_path,
                                   reset_default))
         count++;
-    if (_apply_singleIconFromPack(GUEST_ON_CONFIG, icon_pack_path,
+    if (_apply_singleIconFromPack(GUEST_ON_CONFIG, app_pack_path,
                                   reset_default))
         count++;
-    if (_apply_singleIconFromPack(GUEST_OFF_CONFIG, icon_pack_path,
+    if (_apply_singleIconFromPack(GUEST_OFF_CONFIG, app_pack_path,
                                   reset_default))
         count++;
 
     return count;
+}
+
+int apply_iconPack(const char *icon_pack_path, bool reset_default)
+{
+    return _apply_iconPacks(icon_pack_path, icon_pack_path, reset_default);
+}
+
+// The icons for a theme that has none: Onion's Default ones, but for the
+// apps those of app_pack_path (Silky RedOnion's), which follow the accent
+// colour; Default's are light blue whatever the colour (zazzagone,
+// 4.6.2-tester1). All Default when that pack is not on the card.
+int apply_defaultIcons(const char *app_pack_path)
+{
+    char app_dir[STR_MAX];
+    snprintf(app_dir, sizeof(app_dir), "%s/app", app_pack_path);
+    return _apply_iconPacks(ICON_PACK_DEFAULT,
+                            is_dir(app_dir) ? app_pack_path : ICON_PACK_DEFAULT,
+                            true);
 }
 
 #endif // UTILS_APPLY_ICONS_H__

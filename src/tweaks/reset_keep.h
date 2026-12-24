@@ -29,6 +29,7 @@ static const char *const reset_config_keep[] = {
     "system",                      // MainUI settings saved per device ("Reset MainUI settings")
     "active_theme",                // the theme and icons applied on the card:
     "active_icon_pack",            // the reset doesn't change them
+    "active_app_icon_pack",
     "theme-applied-*",
     ".systemSkin",
     "system_cores",  // cores chosen per console in the game list menu
