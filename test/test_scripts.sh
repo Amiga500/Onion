@@ -6002,7 +6002,7 @@ if command -v sha256sum > /dev/null 2>&1; then
     check "to the installation" grep -q returned "$TMP/out"
     check "said checked" grep -q 'file checked (SHA-256)' "$TMP/out"
     check "the package is kept" test -s "$_zip"
-    check "the new UI says what it is doing meanwhile" grep -q 'Checking the downloaded file' "$TMP/busy"
+    check "the new UI says what it is doing meanwhile, and with what" grep -q 'Checking the file (SHA-256)' "$TMP/busy"
     check "then that the file is checked" sh -c "tail -n 1 '$TMP/busy' | grep -q 'File checked (SHA-256)'"
 
     check "the same size, one byte off: the updater ends (5)" test "$(ota_download "$_sum" 'the packagf' 1)" -eq 5

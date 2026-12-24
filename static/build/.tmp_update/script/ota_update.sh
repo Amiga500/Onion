@@ -921,7 +921,7 @@ download_update() {
 		# Reading the whole package back takes a while: the new UI says so
 		# on a panel, the terminal on a row that the result then replaces.
 		if [ -n "$Release_sha256" ]; then
-			ui_busy "Checking the downloaded file..."
+			ui_busy "Download done.\nChecking the file (SHA-256)..."
 			[ -z "$OTA_NATIVE" ] && printf 'Checking the downloaded file...'
 		fi
 		verify_download "$sysdir/download/$Release_Version.zip" "$Release_sha256"
