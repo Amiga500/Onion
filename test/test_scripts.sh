@@ -6876,6 +6876,36 @@ check "Mini v4 already at 640x480: the mode is set again" test "$(set_mode 283 "
 unset -f fast clock set_mode
 end
 
+begin screen_driver_wait
+W="$TMP/fbwait"
+rm -rf "$W"
+mkdir -p "$W"
+{
+    # the driver gets ready only once skip_mi_wait has run, or after 20 tries
+    echo "sysdir='$W/none'; screen_resolution=; log() { :; }; touch() { :; }"
+    echo "sleep() { echo s >> '$W/sleeps'; [ \$(wc -l < '$W/sleeps') -lt 20 ] || ready; }"
+    echo "ready() { echo 'Current TimingWidth=640,TimingWidth=480,x' > '$W/mi_fb0'; }"
+    echo "skip_mi_wait() { echo \"\$1\" >> '$W/skips'; [ \"\$STUCK\" = 1 ] || ready; }"
+    echo "read_dmesg_resolution() { :; }; fast_boot_save_resolution() { :; }"
+    for fn in free_fb_driver wait_for_fb_driver read_mi_fb_resolution get_screen_resolution; do
+        extract_fn "$RUNTIME" $fn | sed "s#/tmp/#$W/#g; s#/proc/mi_modules/fb/mi_fb0#$W/mi_fb0#"
+    done
+} > "$W/env.sh"
+fbwait() { # driver ready at once: 1, command
+    rm -f "$W/mi_fb0" "$W/sleeps" "$W/skips"
+    : > "$W/sleeps"
+    : > "$W/skips"
+    sh -c '. "$1"; [ "$2" = 0 ] || ready; '"$2"' > /dev/null 2>&1; echo "rc $?"' _ "$W/env.sh" "$1"
+    echo "$(($(wc -l < "$W/sleeps"))) sleeps, $(($(wc -l < "$W/skips"))) skips"
+}
+for fn in wait_for_fb_driver get_screen_resolution; do
+    check "$fn: a ready driver, nothing to do" test "$(fbwait 1 $fn | tail -1)" = "0 sleeps, 0 skips"
+    check "$fn: a held driver is freed at the second try" test "$(fbwait 0 $fn | tail -1)" = "2 sleeps, 1 skips"
+    check "$fn: still not ready, tried again" test "$(STUCK=1 fbwait 0 $fn | tail -1)" = "20 sleeps, 4 skips"
+done
+unset -f fbwait
+end
+
 begin preload_retroarch
 P="$TMP/preload"
 rm -rf "$P"

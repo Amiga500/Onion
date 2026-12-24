@@ -1890,6 +1890,14 @@ mount_main_ui() {
     fi
 }
 
+# Called at each try of the two waits for the screen driver below. While
+# audioserver is in its 2 s wait on /dev/mi_sys (see skip_mi_wait), mi_fb0 is
+# not ready either: a Mini v4 lost 2 s here at every normal boot (robcodedev).
+free_fb_driver() { # tries so far
+    [ $(($1 % 5)) -eq 2 ] && skip_mi_wait display
+    return 0
+}
+
 #
 #   attempts to retrieve the physical screen resolution from mi_fb module
 #   resolution is stored in /tmp/screen_resolution
@@ -1909,6 +1917,7 @@ wait_for_fb_driver() {
             return 0
         fi
         fb_wait_attempt=$((fb_wait_attempt + 1))
+        free_fb_driver "$fb_wait_attempt"
         sleep 0.1
     done
     log "wait_for_fb_driver: timed out waiting for mi_fb0"
@@ -2001,6 +2010,7 @@ get_screen_resolution() {
                 break
             fi
             attempt=$((attempt + 1))
+            free_fb_driver "$attempt"
             sleep 0.1
         done
         if [ -z "$screen_resolution" ] && [ "$dmesg_hint" = "640x480" ]; then
