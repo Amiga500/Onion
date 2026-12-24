@@ -621,6 +621,10 @@ void deepsleep(void)
         screenshot_system();
         retroarch_pause();
         showBootScreen("End_Save");
+        // Kids Mode: black since POWER went down. The other programs' screen
+        // is lit by runtime.sh once it is drawn (kids_mode_light_off_screen).
+        if (kidsmode_active())
+            display_setBrightness(settings.brightness);
         terminate_retroarch();
     }
     else if (system_state == MODE_ADVMENU) {

@@ -8735,6 +8735,39 @@ check "it no longer shuts down by itself" sh -c "! sed -n '/^check_off_order() {
 unset -f check_off_order stop_ticker log
 end
 
+# The shutdown screen was drawn in the dark: keymon turns the backlight off
+# when POWER goes down in Kids Mode, nobody turned it on again (Veuks)
+begin kids_mode_shutdown_screen_is_lit
+sysdir=$TMP
+kids_mode_loop=$TMP/loop.sh
+: > "$kids_mode_loop"
+eval "$(extract_fn "$RUNTIME" kids_mode_armed | sed "s#/mnt/SDCARD/.kidmode#$TMP/.kidmode#")"
+eval "$(extract_fn "$RUNTIME" kids_mode_light_off_screen | sed "s#/sys/class/pwm/pwmchip0/pwm0/duty_cycle#$TMP/light#")"
+eval "$(extract_fn "$RUNTIME" check_off_order | sed "s#/tmp/#$TMP/#g")"
+save_console_position() { :; }
+save_settings() { :; }
+save_romwinidx() { :; }
+run_scripts_in() { :; }
+sysjson_get() { echo "$_level"; }
+bootScreen() { command sleep 0.3; cat "$TMP/light" > "$TMP/while_drawn"; echo "$1" > "$TMP/screen"; }
+sleep() { :; }
+shutdown() { cat "$TMP/light" > "$TMP/at_shutdown"; }
+: > "$TMP/.offOrder"
+: > "$TMP/.kidmode"
+_level=10
+echo 0 > "$TMP/light"; check_off_order End
+check "Kids Mode: dark while it is drawn, then lit as set" test "$(cat "$TMP/screen" "$TMP/while_drawn" "$TMP/at_shutdown" | tr '\n' ' ')" = "End 0 100 "
+_level=
+echo 0 > "$TMP/light"; check_off_order End
+check "the level can't be read: lit all the same" test "$(cat "$TMP/at_shutdown")" = 35
+rm -f "$TMP/.kidmode"
+echo 42 > "$TMP/light"; check_off_order End
+wait
+check "not Kids Mode: the backlight is left alone" test "$(cat "$TMP/at_shutdown")" = 42
+check "during a game keymon draws it, and lights it" sh -c 'sed -n "/^void deepsleep(void)/,/^}/p" "$1" | grep -A5 "showBootScreen(\"End_Save\");" | grep -A1 "if (kidsmode_active())" | grep -q "display_setBrightness(settings.brightness);"' _ "$KEYMON_C"
+unset -f kids_mode_armed kids_mode_light_off_screen check_off_order save_console_position save_settings save_romwinidx run_scripts_in sysjson_get bootScreen sleep shutdown
+end
+
 begin kids_mode_loop_redonion_hooks
 sysdir=$TMP
 checkoff_src="$KIDS_APP/kidmode_checkoff.sh"
