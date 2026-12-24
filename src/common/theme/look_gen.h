@@ -257,7 +257,7 @@ static inline void lookgen_fillAt(const uint8_t c[4], int fill, int x, int y, in
 // c over the pixel, by cov of ROUND_AA_SAMPLES
 static inline void lookgen_over(uint8_t *p, const uint8_t c[4], int cov)
 {
-    const int a = c[3] * cov * 255 / ROUND_AA_SAMPLES, b = p[3] * (255 - a / 255), sum = a + b;
+    const int a = c[3] * cov * 255 / ROUND_AA_SAMPLES, b = p[3] * (255 * 255 - a) / 255, sum = a + b;
     if (a <= 0 || sum <= 0)
         return;
     for (int k = 0; k < 3; k++)

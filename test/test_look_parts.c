@@ -1040,6 +1040,20 @@ TEST(one_by_one_starts_on_a_tab_that_is_shown)
     ASSERT_EQ(look_firstTab(no_games, 3), 1);
 }
 
+/* A line laid over a full bar left dots without color along the Wave's
+ * crest: the sum went to 256, and 256 in a byte is 0 (seen on the Plus) */
+TEST(laid_over_a_full_pixel_it_stays_full)
+{
+    for (int alpha = 1; alpha <= 255; alpha++)
+        for (int cov = 0; cov <= ROUND_AA_SAMPLES; cov++) {
+            uint8_t p[4] = {90, 60, 100, 255};
+            const uint8_t c[4] = {170, 100, 180, (uint8_t)alpha};
+            lookgen_over(p, c, cov);
+            ASSERT_EQ(p[3], 255);
+            ASSERT_TRUE(p[0] >= 90 && p[0] <= 170);
+        }
+}
+
 int main(void)
 {
     RUN_TEST(a_style_alone_is_all_zeros);
@@ -1080,6 +1094,7 @@ int main(void)
     RUN_TEST(the_small_pictures_show_the_part);
     RUN_TEST(the_picture_in_use_is_in_the_list);
     RUN_TEST(one_by_one_starts_on_a_tab_that_is_shown);
+    RUN_TEST(laid_over_a_full_pixel_it_stays_full);
     TEST_REPORT();
     return test_failures;
 }
