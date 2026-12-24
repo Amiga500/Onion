@@ -192,8 +192,10 @@ z7_run() { # title, then 7z's arguments
             if [ "$_size" -gt "$_shown" ]; then
                 # 7z redraws its line with backspaces: "  42% 17 + Saves/x.srm"
                 tail -c +$((_shown + 1)) "$_zlog" | head -c $((_size - _shown)) | tr '\010\r' '\n\n' |
-                    awk '{ if (match($0, /[0-9]+%/)) { p = substr($0, RSTART, RLENGTH - 1) + 0 }
+                    awk '/^T / { name = substr($0, 3); next } # testing: the name on a line of its own
+                         { if (match($0, /[0-9]+%/)) { p = substr($0, RSTART, RLENGTH - 1) + 0 }
                            n = $0; sub(/^.*[+-] /, "", n)
+                           if (n == $0 && name != "" && $0 ~ /%/) n = name
                            if (p != last && n != $0 && n != "") { print "@@item " (p + 1) " " n; last = p } }'
                 _shown=$_size
             fi
@@ -260,6 +262,15 @@ EOF
         rm -f "$part"
         sync
         BACKUP_ERROR="The backup could not be made (7z error $rc)."
+        return 2
+    fi
+    # On the card, then read back: a bad card is found now, and not on the
+    # day the backup is needed.
+    sync
+    if ! z7_run "Checking the backup" t "$part"; then
+        rm -f "$part"
+        sync
+        BACKUP_ERROR="The backup did not read back correctly,\nso it was not kept. Try again. If it happens\nagain, check the SD card."
         return 2
     fi
     mv -f "$part" "$BACKUP_DIR/$name"

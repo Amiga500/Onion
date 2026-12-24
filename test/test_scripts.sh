@@ -8352,6 +8352,19 @@ else
     check "Restart now: clean reboot" test "$(cat "$TMP/shutdown_args" 2> /dev/null)" = "-r"
     end
 
+    begin backup_read_back_before_it_is_kept
+    SD=$TMP/sd
+    backup_fake_sd "$SD"
+    backup_load "$SD"
+    printf '#!/bin/sh\n[ "$1" = t ] && exit 2\nexec "%s" "$@"\n' "$BACKUP_TEST_7Z" > "$TMP/bad7z"
+    chmod +x "$TMP/bad7z"
+    Z7=$TMP/bad7z
+    make_backup ""
+    check "it does not read back: not made" test $? -eq 2
+    check "says so" sh -c 'printf "%s" "$1" | grep -q "did not read back"' _ "$BACKUP_ERROR"
+    check "nothing kept" test -z "$(ls -A "$SD/Backups")"
+    end
+
     begin backup_restore_keeps_the_clock
     SD=$TMP/sd
     backup_fake_sd "$SD"
@@ -12837,7 +12850,7 @@ esac
 for a; do case $a in *.part) echo zip > "$a" ;; esac; done
 exit "${FAKE7Z_RC:-0}"
 EOF
-printf '#!/bin/sh\ncat > "%s/screen"\n' "$TMP" > "$TMP/bin/progressUI"
+printf '#!/bin/sh\ncat >> "%s/screen"\n' "$TMP" > "$TMP/bin/progressUI"
 chmod +x "$TMP/bin/fake7z" "$TMP/bin/progressUI"
 (
     BACKUP_SD="$TMP/sd" BACKUP_NO_MAIN=1 BACKUP_7Z="$TMP/bin/fake7z"
@@ -12859,7 +12872,8 @@ check "the next one too" grep -q "^@@item 91 system.json$" "$TMP/screen"
 check "done: the bar full" grep -q "^@@item 101 Done$" "$TMP/screen"
 check "cannot be cut, closes by itself" sh -c 'grep -q "^@@nostop$" "$1" && grep -q "^@@autoclose$" "$1"' _ "$TMP/screen"
 check "7z's output still in the log" grep -q "system.json" "$TMP/log"
-check "without the screen: as before (-bd, no progress)" sh -c 'sed -n 2p "$1" | grep -q -- " -bd$"' _ "$TMP/args"
+check "without the screen: as before (-bd, no progress)" sh -c 'sed -n 3p "$1" | grep -q -- " -bd$"' _ "$TMP/args"
+check "read back on the progress screen too" grep -q "^@@title Checking the backup$" "$TMP/screen"
 check "and the second backup made too" grep -q "^rc=0$" "$TMP/result"
 check "no temporary files left" sh -c '! ls /tmp/backup_7z.log /tmp/backup_7z_rc > /dev/null 2>&1'
 end
