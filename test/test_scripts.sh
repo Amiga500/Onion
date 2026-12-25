@@ -17513,6 +17513,32 @@ for list in "$ROOT"/.github/theme-fixes/*/replaces.md5; do
 done
 end
 
+# ---- .github/get_themes.sh: a theme of RedOnion-themes in the package ----
+
+begin redonion_theme_in_the_package
+eval "$(extract_fn "$ROOT/.github/get_themes.sh" redonion_theme)"
+mkdir -p "$TMP/cache" "$TMP/themes"
+printf 'the theme' > "$TMP/online"
+SUM=$(sha256sum < "$TMP/online" | cut -d' ' -f1)
+wget() { echo get >> "$TMP/downloads"; cp "$TMP/online" "$2"; }
+(cd "$TMP/cache" && redonion_theme "$SUM" "Glass by A B.zip" "$TMP/themes") > /dev/null
+check "in the package" cmp -s "$TMP/online" "$TMP/themes/Glass by A B.zip"
+(cd "$TMP/cache" && redonion_theme "$SUM" "Glass by A B.zip" "$TMP/themes") > /dev/null
+check "downloaded once" test "$(grep -c get "$TMP/downloads")" = 1
+rm -f "$TMP/themes/"*
+printf 'cut' > "$TMP/cache/Glass by A B.zip"
+(cd "$TMP/cache" && redonion_theme "$SUM" "Glass by A B.zip" "$TMP/themes") > /dev/null
+check "a damaged download is made again" cmp -s "$TMP/online" "$TMP/themes/Glass by A B.zip"
+rm -f "$TMP/themes/"* "$TMP/cache/"*
+printf 'another theme' > "$TMP/online"
+(cd "$TMP/cache" && redonion_theme "$SUM" "Glass by A B.zip" "$TMP/themes") > /dev/null
+check "another zip is said" test $? -ne 0
+check "and stays out" test ! -e "$TMP/themes/Glass by A B.zip"
+check "nor is it kept" test ! -e "$TMP/cache/Glass by A B.zip"
+unset -f wget
+check "the list: a sum and a zip on every line" sh -c "! grep -qvE '^[0-9a-f]{64}  [^/]+ by [^/]+\.zip\$' '$ROOT/.github/redonion-themes.sha256' && test -s '$ROOT/.github/redonion-themes.sha256'"
+end
+
 echo "========================================"
 echo "  Tests: $tests | Assertions: $asserts | Failures: $fails | Skipped blocks: $skipped"
 # A skipped block is not a pass: with TESTS_NO_SKIP=1 (CI, where every tool

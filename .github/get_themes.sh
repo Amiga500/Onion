@@ -29,6 +29,24 @@ fix_theme() { # zip, the theme's name, theme-fixes
     rm -rf "$work"
 }
 
+# A theme from Amiga500/RedOnion-themes: only the very zip that was looked at
+# (redonion-themes.sha256), so a newer one goes in when its sum is changed
+# there. Run in the cache folder.
+redonion_theme() { # sha256, zip, destination
+    if ! echo "$1  $2" | sha256sum -c --status 2> /dev/null; then
+        echo "-- downloading theme: ${2%.zip}"
+        wget -O "$2" "https://github.com/Amiga500/RedOnion-themes/raw/main/themes/${2// /%20}" -q
+    fi
+    if echo "$1  $2" | sha256sum -c --status 2> /dev/null; then
+        echo "-- copying theme: ${2%.zip}"
+        cp "$2" "$3"
+    else
+        echo "-- NOT included, not the zip expected: $2"
+        rm -f "$2"
+        return 1
+    fi
+}
+
 mkdir -p cache
 cd cache
 
@@ -65,3 +83,7 @@ do
         fix_theme "$(cd ../dist/Themes && pwd)/$zipfile" "$element" "$fixes_dir"
     fi
 done
+
+while read -r sum zipfile; do
+    redonion_theme "$sum" "$zipfile" ../dist/Themes
+done < "$fixes_dir/../redonion-themes.sha256"
