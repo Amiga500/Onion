@@ -2013,6 +2013,15 @@ TEST(value_width_takes_free_room)
     ASSERT_EQ(list_valueWidth(243, 226, -20), 226);
 }
 
+/* a mark that would be cut is left out (Onion Boy, TechDweeb) */
+TEST(list_defaultMarkFits_only_whole)
+{
+    ASSERT_TRUE(list_defaultMarkFits(200, 226, 0));
+    ASSERT_TRUE(list_defaultMarkFits(286, 226, 60));
+    ASSERT_FALSE(list_defaultMarkFits(287, 226, 60));
+    ASSERT_FALSE(list_defaultMarkFits(243, 226, -20));
+}
+
 /* Tweaks: "(default)" shows for a moment when a row is selected or its value
  * changes (Amiga500), then the value alone. */
 TEST(default_mark_shows_for_a_moment)
@@ -2490,6 +2499,7 @@ int main(void)
     RUN_TEST(count_visible_single_enabled);
     RUN_TEST(count_visible_single_disabled);
     RUN_TEST(value_width_takes_free_room);
+    RUN_TEST(list_defaultMarkFits_only_whole);
     RUN_TEST(default_mark_shows_for_a_moment);
     RUN_TEST(default_mark_is_cut_from_the_end_only);
     RUN_TEST(arrows_on_every_row_with_a_choice);

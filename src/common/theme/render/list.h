@@ -336,6 +336,17 @@ typedef struct {
     bool preview_smoothing;
 } ListRenderParams_s;
 
+// What the row's name leaves, of room, to a value wider than its usual
+// place; the name is measured for such a value only.
+static int _theme_valueFree(const ListItem *item, TTF_Font *font, bool wide, int room)
+{
+    int name_w = 0;
+    if (!wide || item->description[0] != '\0' ||
+        TTF_SizeUTF8(font, item->label, &name_w, NULL) != 0)
+        return 0;
+    return room - name_w - (int)(12.0 * g_scale);
+}
+
 void theme_renderListCustom(SDL_Surface *screen, List *list, ListRenderParams_s params)
 {
     // Coming back to a row starts its scroll over, not from where it was.
@@ -556,6 +567,8 @@ void theme_renderListCustom(SDL_Surface *screen, List *list, ListRenderParams_s 
                                             (uint32_t)value_color.b;
             char value_str[STR_MAX];
             list_getItemValueLabel(item, value_str);
+            // where the value's usual place starts, its left arrow included
+            const int value_x = scaled_640 - scaled_20 - arrow_right->w - scaled_226 - arrow_left->w;
             // the selected row keeps the place of the value with its mark, so
             // that the arrows stay still when the mark goes
             int marked_w = 0;
@@ -567,6 +580,12 @@ void theme_renderListCustom(SDL_Surface *screen, List *list, ListRenderParams_s 
                 if (list_cutDefaultMark(bare)) {
                     if (i == list->active_pos)
                         TTF_SizeUTF8(list_font, value_str, &marked_w, NULL);
+                    if (!list_defaultMarkFits(marked_w, scaled_226,
+                                              _theme_valueFree(item, list_font, marked_w > scaled_226,
+                                                               value_x - offset_x))) {
+                        marked_w = 0;
+                        shown = false;
+                    }
                     if (shown)
                         _default_mark_drawn = true;
                     else
@@ -585,14 +604,12 @@ void theme_renderListCustom(SDL_Surface *screen, List *list, ListRenderParams_s 
             SDL_Surface *value_label = (SDL_Surface *)item->_value_cache;
             // a value a little too wide takes what the name leaves free
             int value_w = scaled_226;
-            int name_w = 0;
             if (value_label != NULL && marked_w < value_label->w)
                 marked_w = value_label->w;
-            if (value_label != NULL && marked_w > value_w && item->description[0] == '\0' &&
-                TTF_SizeUTF8(list_font, item->label, &name_w, NULL) == 0)
+            if (value_label != NULL)
                 value_w = list_valueWidth(marked_w, scaled_226,
-                                          scaled_640 - scaled_20 - arrow_right->w - scaled_226 - arrow_left->w -
-                                              (offset_x + name_w + (int)(12.0 * g_scale)));
+                                          _theme_valueFree(item, list_font, marked_w > scaled_226,
+                                                           value_x - offset_x));
             SDL_Rect arrow_left_pos = {
                 scaled_640 - scaled_20 - arrow_right->w - value_w - arrow_left->w,
                 item_center_y - arrow_left->h / 2};

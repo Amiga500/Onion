@@ -606,6 +606,14 @@ int list_valueWidth(int text, int usual, int free)
     return text > usual && text - usual <= free ? text : usual;
 }
 
+// Whether a value with its mark shows whole: with the wide fonts of some
+// themes "Unlimited (default)" does not, and the mark was cut (Onion Boy,
+// TechDweeb); the value goes without it there.
+bool list_defaultMarkFits(int text, int usual, int free)
+{
+    return text <= list_valueWidth(text, usual, free);
+}
+
 // Scroll of a MULTIVALUE value too wide for its place (Tweaks: long app
 // names such as "RedOnion OTA update"): how many pixels of its start are
 // hidden, elapsed_ms after it was first shown. It rests at the start, slides
