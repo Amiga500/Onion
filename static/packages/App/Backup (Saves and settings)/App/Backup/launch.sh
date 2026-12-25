@@ -245,6 +245,18 @@ EOF
     done
 }
 
+# The groups a backup was made of, and any other it holds something of. All
+# of them when it does not say (made before 4.6.2, or by hand): save states
+# can be in the saves' folders too, which archive_groups does not tell.
+archive_made_of() { # archive
+    _am=$(archive_info "$1" | sed -n 's/^groups=//p' | head -n 1)
+    [ -n "$_am" ] || _am=$GROUPS_ALL
+    _am=$_am$(archive_groups "$1")
+    for _g in g s c l p; do
+        has_group "$_g" "$_am" && printf '%s' "$_g"
+    done
+}
+
 # The items of a backup (as backup_items gives them), once each: a file deep
 # in Saves/CurrentProfile/saves counts as that folder.
 archive_top() { # archive
@@ -618,9 +630,13 @@ EOF
         backup_rc=1
     else
         log_from=$(($({ wc -l < "$LOG"; } 2> /dev/null || echo 0) + 1))
-        # What the restore writes over: the same groups.
+        # What the restore writes over: the same groups, or those the backup
+        # was made of. (With all of them, a few MB of saves put back copied
+        # every save state first, and did not start on a card without room
+        # for them.)
         BACKUP_GROUPS=$RESTORE_GROUPS
-        make_backup "_before-restore$(groups_suffix "$RESTORE_GROUPS")"
+        [ "$RESTORE_GROUPS" != "$GROUPS_ALL" ] || BACKUP_GROUPS=$(archive_made_of "$archive")
+        make_backup "_before-restore$(groups_suffix "$BACKUP_GROUPS")"
         backup_rc=$?
         BACKUP_GROUPS=$GROUPS_ALL
         # None of it on this card yet: nothing is written over

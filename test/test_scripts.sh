@@ -8755,6 +8755,7 @@ SETTINGS_CHANGED=$TMP/settings_changed
 mkdir -p "$TMP/sd/Saves/CurrentProfile/saves" "$TMP/sd/Backups"
 echo old > "$TMP/sd/Saves/CurrentProfile/saves/there.srm"
 check_archive() { :; }
+archive_info() { :; }
 archive_guest_mode_on() { return 1; }
 guest_mode_on() { return 1; }
 make_backup() { BACKUP_FILE=$TMP/sd/Backups/before.zip; : > "$BACKUP_FILE"; return 0; }
@@ -8776,7 +8777,7 @@ check "the copy made before is not kept" test ! -e "$TMP/sd/Backups/before.zip"
 free_kb() { echo 30000; }
 restore_backup "$TMP/old.zip"
 check "room enough (the file written over not counted): restored" test $? -eq 0 -a -e "$TMP/x"
-unset -f check_archive archive_guest_mode_on guest_mode_on make_backup restore_flag_pairs archive_paths fake7z free_kb
+unset -f check_archive archive_info archive_guest_mode_on guest_mode_on make_backup restore_flag_pairs archive_paths fake7z free_kb
 end
 
 begin backup_allowed_paths
@@ -9250,6 +9251,36 @@ else
     backup_ui_stubs 0 1
     screen_restore
     check "nothing written: no DONE" sh -c 'grep -q "^INFO RESTORE FAILED$" "$1" && ! grep -q "RESTORE DONE" "$1"' _ "$TMP/ui"
+    end
+
+    begin restore_of_some_groups_copies_only_those_first
+    SD=$TMP/sd
+    backup_fake_sd "$SD"
+    backup_more_sd "$SD"
+    backup_load "$SD"
+    srm="$SD/Saves/CurrentProfile/saves/gpSP/Pokemon Emerald (USA).srm"
+    BACKUP_GROUPS=g
+    make_backup _only-saves
+    BACKUP_GROUPS=gsclp
+    saves=$BACKUP_FILE
+    echo "save 2" > "$srm"
+    # "Restore", without choosing
+    restore_backup "$saves"
+    check "restored" test $? -eq 0
+    check "the save back" has_line_text "$srm" "save 1"
+    before=$SD/Backups/$(list_backups | grep _before-restore)
+    check "the copy made first has the save written over" in_zip "$before" "Saves/CurrentProfile/saves/gpSP/Pokemon Emerald (USA).srm"
+    check "not the save states" not_in_zip "$before" Saves/CurrentProfile/states/game.state0
+    check "nor the settings" not_in_zip "$before" system.json
+    check "and its name says it" sh -c 'case "$1" in *_before-restore_only-saves*.zip) ;; *) exit 1 ;; esac' _ "$before"
+    check "the next backup is whole again" test "$BACKUP_GROUPS" = gsclp
+    rm -f "$before"
+    # one that does not say what it was made of: everything, as before
+    (cd "$SD" && "$BACKUP_TEST_7Z" a -tzip "Backups/${PREFIX}2020-01-01_10-00-00.zip" Saves/CurrentProfile/saves) > /dev/null 2>&1
+    restore_backup "$SD/Backups/${PREFIX}2020-01-01_10-00-00.zip"
+    check "an older backup: restored" test $? -eq 0
+    before=$SD/Backups/$(list_backups | grep _before-restore)
+    check "after a copy of everything" in_zip "$before" Saves/CurrentProfile/states/game.state0
     end
 
     begin restore_choice_of_a_damaged_backup
