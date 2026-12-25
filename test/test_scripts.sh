@@ -7651,7 +7651,7 @@ mkdir -p "$D/delta" "$TMP/sd/.tmp_update/onionVersion" "$TMP/sd/.tmp_update/bin"
 echo v1.0-20260101 > "$TMP/sd/.tmp_update/onionVersion/version.txt"
 echo 1.22 > "$TMP/sd/RetroArch/onion_ra_version.txt"
 echo ra > "$TMP/sd/RetroArch/retroarch"; echo ra > "$TMP/sd/RetroArch/retroarch_miyoo354"
-echo prog > "$TMP/sd/.tmp_update/bin/a b"; echo lib > "$TMP/sd/.tmp_update/lib/x.so"; echo l2 > "$TMP/sd/.tmp_update/lib/y.so"
+echo ui-old > "$TMP/sd/.tmp_update/bin/installUI"; echo prog > "$TMP/sd/.tmp_update/bin/a b"; echo lib > "$TMP/sd/.tmp_update/lib/x.so"; echo l2 > "$TMP/sd/.tmp_update/lib/y.so"
 (cd "$TMP/sd" && md5sum ".tmp_update/bin/a b") > "$D/delta/md5.txt"
 printf '4 .tmp_update/lib/x.so\n3 .tmp_update/lib/y.so\n' > "$D/delta/sizes.txt"
 echo sys > "$D/delta/updater.system"; echo pak > "$D/delta/onion.pak"; echo inst > "$D/install.sh"
@@ -7660,7 +7660,8 @@ info() { # the package's list and info, as make_delta.py writes them
     rm -f "$D/delta/info" "$D/delta/installer.md5"
     (cd "$D" && find . -type f -exec md5sum {} +) > "$TMP/installer.md5"
     mv "$TMP/installer.md5" "$D/delta/installer.md5"
-    printf 'from=1.0-20260101\nto=1.1-20260202\nra=1.22\nneed_kb=%s\ninstaller=%s\n' "${1-1}" \
+    printf 'from=1.0-20260101\nto=1.1-20260202\nra=1.22\nbuild=%s %s\nneed_kb=%s\ninstaller=%s\n' \
+        "$(echo ui-old | md5sum | cut -d ' ' -f 1)" "$(echo ui-new | md5sum | cut -d ' ' -f 1)" "${1-1}" \
         "$(md5sum < "$D/delta/installer.md5" | cut -d ' ' -f 1)" > "$D/delta/info"
 }
 info
@@ -7683,6 +7684,14 @@ check "already installed" test "$(dv)" = "1 RedOnion 1.1-20260202"
 rm -f "$TMP/sd/.tmp_update/onionVersion/version.txt"
 check "no version at all" test "$(dv)" = "1 This small update is only for"
 echo v1.0-20260101 > "$TMP/sd/.tmp_update/onionVersion/version.txt"
+echo ui-other > "$TMP/sd/.tmp_update/bin/installUI"
+check "another build of the same version and day" test "$(dv)" = "1 This card has another build of"
+rm "$TMP/sd/.tmp_update/bin/installUI"
+check "an unknown build" test "$(dv)" = "1 This card has another build of"
+echo ui-new > "$TMP/sd/.tmp_update/bin/installUI"
+case "$(dv)" in "0 "*) r=0 ;; *) r=1 ;; esac
+check "the new one's, after a power cut: accepted" test $r = 0
+echo ui-old > "$TMP/sd/.tmp_update/bin/installUI"
 DIFFERENT="1 Some RedOnion files are missing or"
 echo gorp > "$TMP/sd/.tmp_update/bin/a b"
 check "a program of the same size, different" test "$(dv)" = "$DIFFERENT"
@@ -8031,7 +8040,7 @@ if command -v 7z > /dev/null 2>&1 && command -v python3 > /dev/null 2>&1; then
         echo red > "$_p/core/Themes/T/icons/.accent"; echo i > "$_p/core/Themes/T/icons/same.png"
         echo "$3" > "$_p/ra/RetroArch/onion_ra_version.txt"
         echo "$1" > "$_p/ra/RetroArch/retroarch"; echo "$1" > "$_p/ra/RetroArch/.retroarch/retroarch.cfg"
-        cp "$INSTALLER" "$_i/install.sh"; echo inst > "$_i/updater"; echo inst7z > "$_i/bin/7z"
+        cp "$INSTALLER" "$_i/install.sh"; echo inst > "$_i/updater"; echo inst7z > "$_i/bin/7z"; echo "ui $1" > "$_i/bin/installUI"
         echo trigger > "$_p/zip/miyoo/app/MainUI"; echo stub > "$_p/zip/.tmp_update/updater"; echo "stub $1" > "$_p/zip/.tmp_update/runtime.sh"
         echo t > "$_p/zip/Themes/same.zip"
     }
@@ -8061,7 +8070,8 @@ if command -v 7z > /dev/null 2>&1 && command -v python3 > /dev/null 2>&1; then
     check "checked on the card: the programs not in it" test "$(cut -c35- "$I/delta/md5.txt" | tr '\n' ' ')" = ".tmp_update/bin/same "
     check "and the libraries" test "$(cat "$I/delta/sizes.txt")" = "9 .tmp_update/lib/l.so"
     check "every file of the installer in its list" test "$(cut -c35- "$I/delta/installer.md5" | tr '\n' ' ')" = \
-        "bin/7z delta/md5.txt delta/onion.pak delta/removed.txt delta/sizes.txt delta/updater.system install.sh updater "
+        "bin/7z bin/installUI delta/md5.txt delta/onion.pak delta/removed.txt delta/sizes.txt delta/updater.system install.sh updater "
+    check "the two builds" test "$(sed -n 's/^build=//p' "$I/delta/info")" = "$(echo ui a | md5sum | cut -d ' ' -f 1) $(echo ui b | md5sum | cut -d ' ' -f 1)"
     check "which is right" sh -c "cd '$I' && md5sum -c delta/installer.md5 > /dev/null 2>&1"
     check "and is known by info" test "$(sed -n 's/^installer=//p' "$I/delta/info")" = "$(md5sum < "$I/delta/installer.md5" | cut -d ' ' -f 1)"
     check "never where the full package's is" test ! -e "$I/onion.pak"

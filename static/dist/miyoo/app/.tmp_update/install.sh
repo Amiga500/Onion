@@ -1171,6 +1171,8 @@ installer_watch() { # program flag
 #   onion.pak    the changed files
 #   updater.system  the system's updater, put in its place at the end
 #   info         from=, to= (the versions), ra= (RetroArch's version before),
+#                build= (the MD5 of installUI, which has the commit in it, in
+#                the two versions: version.txt has only the date),
 #                need_kb= (free space), installer= (installer.md5's MD5)
 #   installer.md5  every other file of the package's installer, this folder
 #                too: what is copied by hand can be cut short
@@ -1220,6 +1222,18 @@ delta_verify() {
         delta_reason="This small update is only for\nRedOnion $_dfrom.\nPlease use the full package."
         return 1
     fi
+
+    # Two builds of the same day have the same version.txt. The new one's
+    # installUI: a power cut after some of the installer's files were copied.
+    _dbuild=$(md5sum < "$DELTA_ROOT/.tmp_update/bin/installUI" 2> /dev/null | cut -d ' ' -f 1)
+    case " $(delta_value build) " in
+        *" ${_dbuild:-none} "*) ;;
+        *)
+            echo "installUI ${_dbuild:-none}: another build"
+            delta_reason="This card has another build of\nRedOnion $_dfrom.\nPlease use the full package."
+            return 1
+            ;;
+    esac
 
     delta_reason="Some RedOnion files are missing or\ndifferent on this card.\nPlease use the full package."
     _dra=$(cat "$DELTA_ROOT/RetroArch/onion_ra_version.txt" 2> /dev/null)

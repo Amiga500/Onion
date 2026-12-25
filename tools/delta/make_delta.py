@@ -42,6 +42,8 @@ FULL_ONLY = (SYSTEM + "updater", SYSTEM + "runtime.sh", CORE_PAK, RA_PAK,
 # Kept by the full package when it removes the old system or RetroArch
 KEPT = tuple(SYSTEM + d for d in ("config/", "onionVersion/", "etc/")) + tuple(
     "RetroArch/.retroarch/" + d for d in ("cheats/", "overlay/", "filters/", "thumbnails/"))
+# Its MD5 tells two builds of the same version and day (the commit is in it)
+BUILD = INSTALLER + "bin/installUI"
 RA_USER_FILES = ("RetroArch/.retroarch/retroarch.cfg",)
 CLUSTER = 32768
 MARGIN_KB = 20480
@@ -97,10 +99,11 @@ class Release:
         self.zip = os.path.abspath(archive)
         self.folder = folder
         self.loose = listing(self.zip)
-        for need in (CORE_PAK, RA_PAK, TRIGGERS[0], INSTALLER + "install.sh"):
+        for need in (CORE_PAK, RA_PAK, TRIGGERS[0], INSTALLER + "install.sh", BUILD):
             if need not in self.loose:
                 raise DeltaError("%s is not a full RedOnion package (no %s)" % (archive, need))
-        extract(self.zip, [CORE_PAK, RA_PAK], folder)
+        extract(self.zip, [CORE_PAK, RA_PAK, BUILD], folder)
+        self.build = md5(os.path.join(folder, BUILD))
         self.core_pak = os.path.join(folder, CORE_PAK)
         self.ra_pak = os.path.join(folder, RA_PAK)
         self.core = listing(self.core_pak)
@@ -196,6 +199,7 @@ def make(old_zip, new_zip, out_dir):
             os.path.relpath(os.path.join(d, f), folder).replace(os.sep, "/")
             for d, _, fs in os.walk(folder) for f in fs)))
         write("info", ["from=" + old.version, "to=" + new.version, "ra=" + old.ra_version,
+                       "build=%s %s" % (old.build, new.build),
                        "need_kb=%d" % (size_kb + MARGIN_KB),
                        "installer=" + md5(os.path.join(delta, "installer.md5"))])
 
