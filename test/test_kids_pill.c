@@ -79,6 +79,22 @@ TEST(footer_hints_stay_on_the_screen)
     ASSERT_EQ(kids_hints_that_fit(huge, 0, 600, 12, &gap), 0);
 }
 
+/* The accent of Controls & tips and "Wrong PIN" on the mean of the themes'
+ * backgrounds */
+TEST(accent_told_from_the_background)
+{
+    ASSERT_TRUE(kids_colorShows(0x9e, 0x2e, 0x46, 0x1c, 0x1c, 0x1e));  /* Silky RedOnion */
+    ASSERT_TRUE(kids_colorShows(0x73, 0x48, 0xc2, 0x24, 0x26, 0x30));  /* Silky */
+    ASSERT_TRUE(kids_colorShows(0xc1, 0x22, 0x06, 0x21, 0x21, 0x21));  /* Hippo Stock */
+    ASSERT_FALSE(kids_colorShows(0xdb, 0xa2, 0x33, 0xdd, 0xc4, 0x97)); /* RetroRama */
+    ASSERT_FALSE(kids_colorShows(0xc4, 0x3b, 0x59, 0x4f, 0x4b, 0x4e)); /* RPO */
+    ASSERT_FALSE(kids_colorShows(0x30, 0x68, 0x50, 0x0f, 0x28, 0x2a)); /* Onionboy HD */
+    ASSERT_FALSE(kids_colorShows(0x69, 0x56, 0x30, 0x2e, 0x1a, 0x04)); /* TechDweeb */
+    ASSERT_TRUE(kids_colorShows(0xc4, 0x3b, 0x59, 0x0f, 0x28, 0x2a));  /* the fallback */
+    ASSERT_TRUE(kids_colorShows(0xc4, 0x3b, 0x59, 0x2e, 0x1a, 0x04));
+    ASSERT_TRUE(kids_colorShows(0xc4, 0x3b, 0x59, 0xdd, 0xc4, 0x97));
+}
+
 int main(void)
 {
     RUN_TEST(text_readable_on_the_fill);
@@ -86,6 +102,7 @@ int main(void)
     RUN_TEST(a_frame_is_not_a_battery);
     RUN_TEST(long_title_only_where_it_fits);
     RUN_TEST(footer_hints_stay_on_the_screen);
+    RUN_TEST(accent_told_from_the_background);
     TEST_REPORT();
     return test_failures;
 }

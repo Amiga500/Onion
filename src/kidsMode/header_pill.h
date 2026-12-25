@@ -55,4 +55,23 @@ static inline int kids_hints_that_fit(const int *widths, int count, int room,
     return count > 0 ? 1 : 0;
 }
 
+// Whether words in one colour can be told from the background (Controls &
+// tips, "Wrong PIN"): the WCAG contrast, with the square in place of the
+// exact curve, of at least 2.2, or 3 for a dull colour (Onionboy HD's
+// green, TechDweeb's brown). Silky RedOnion's red (9E2E46 on 1C1C1E) shows,
+// as designed.
+static inline double kids_colorLight(int r, int g, int b)
+{
+    return (0.2126 * r * r + 0.7152 * g * g + 0.0722 * b * b) / (255.0 * 255.0);
+}
+
+static inline bool kids_colorShows(int r, int g, int b, int bg_r, int bg_g, int bg_b)
+{
+    double a = kids_colorLight(r, g, b) + 0.05, c = kids_colorLight(bg_r, bg_g, bg_b) + 0.05;
+    int high = r > g ? r : g, low = r < g ? r : g;
+    high = b > high ? b : high;
+    low = b < low ? b : low;
+    return (a > c ? a / c : c / a) >= (high - low < 70 ? 3.0 : 2.2);
+}
+
 #endif // KIDS_HEADER_PILL_H__

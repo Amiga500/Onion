@@ -3788,10 +3788,18 @@ static SDL_Color helpAccent(void)
     int accent = colorLuma(c);
     if (colorLuma(helpTextColor()) >= 128) {
         if (accent < 70 || (c.r > 200 && c.g > 200 && c.b > 200))
-            return fallback;
+            c = fallback;
     }
     else if (accent > 170)
-        return fallback;
+        c = fallback;
+    // Little of either shows on some backgrounds (yellow on RetroRama's
+    // paper, dark green on Onionboy HD's): the list's own colour there.
+    SDL_Color bg = ui_listBackgroundMean();
+    if (!kids_colorShows(c.r, c.g, c.b, bg.r, bg.g, bg.b)) {
+        c = fallback;
+        if (!kids_colorShows(c.r, c.g, c.b, bg.r, bg.g, bg.b))
+            c = helpTextColor();
+    }
     return c;
 }
 
