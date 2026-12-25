@@ -6189,7 +6189,7 @@ if command -v sha256sum > /dev/null 2>&1; then
         rm -rf "$TMP/sys" "$TMP/pressed" "$TMP/busy"
         mkdir -p "$TMP/sys"
         (
-            for f in choose_download download_update verify_download; do eval "$(extract_fn "$OTA_SCRIPT" $f)"; done
+            for f in choose_download download_update download_failed offer_full_package verify_download; do eval "$(extract_fn "$OTA_SCRIPT" $f)"; done
             sysdir=$TMP/sys
             OTA_NATIVE=$3
             RED= GREEN= YELLOW= NC=
@@ -6198,7 +6198,13 @@ if command -v sha256sum > /dev/null 2>&1; then
             Release_sha256=$1
             DL_CONTENT=$2
             wait_key() { return 0; }
+            Small_url= Small_chosen=
             ota_menu() { menu_choice=Yes; }
+            # the small one first: its bytes are never the release's here
+            [ -z "$SMALL" ] || {
+                Small_url=https://x/small.zip Small_size=5 Small_size_MB=0MB Small_sha256=$1
+                ota_menu() { case $1 in *Small*) menu_choice="Small update" ;; *) menu_choice=$SMALL; echo "$2" >> "$TMP/asked" ;; esac; }
+            }
             clear() { :; }
             sync() { :; }
             sleep() { :; }
@@ -6206,16 +6212,22 @@ if command -v sha256sum > /dev/null 2>&1; then
             keys_red() { :; }
             ui_busy() { echo "$1" >> "$TMP/busy"; }
             press_a() { echo "$1" >> "$TMP/pressed"; }
-            download_file() { printf '%s' "$DL_CONTENT" > "$2"; }
+            download_file() {
+                echo "$1" >> "$TMP/got"
+                case $1 in
+                    *small*) printf '%s' "$SMALL_CONTENT" > "$2"; return "$SMALL_RC" ;;
+                esac
+                printf '%s' "$DL_CONTENT" > "$2"
+            }
             [ -z "$SUM_RC" ] || sha256sum() { return "$SUM_RC"; }
             choose_download
-            download_update
+            download_update || download_update
             echo returned
         ) > "$TMP/out" 2> /dev/null
         echo $?
     }
     _zip=$TMP/sys/download/4.6.0.zip
-    SUM_RC=
+    SUM_RC= SMALL=
 
     check "the package as released: goes on" test "$(ota_download "$_sum" 'the package' 1)" -eq 0
     check "to the installation" grep -q returned "$TMP/out"
@@ -6256,6 +6268,25 @@ if command -v sha256sum > /dev/null 2>&1; then
     check "the wrong size: as before (5)" test "$(ota_download "$_sum" 'short' 1)" -eq 5
     check "its own error" grep -q 'wrong download size' "$TMP/out"
     check "not read to check it" test ! -e "$TMP/busy"
+
+    # The small update that cannot be downloaded: the full package follows
+    for _case in "damaged:small:0" "wrong download size:sm:0" "download failed:s:22"; do
+        SMALL="Full package"
+        SMALL_CONTENT=${_case#*:} SMALL_CONTENT=${SMALL_CONTENT%:*} SMALL_RC=${_case##*:}
+        rm -f "$TMP/got" "$TMP/asked"
+        check "small update, ${_case%%:*}: goes on with the full one" test "$(ota_download "$_sum" 'the package' 1)" -eq 0
+        check "said" grep -q "${_case%%:*}" "$TMP/out"
+        check "asked once" test "$(cat "$TMP/asked")" = "Download the full package?"
+        check "both downloaded, in turn" test "$(tr '\n' ' ' < "$TMP/got")" = "https://x/small.zip https://x/u.zip "
+        check "the full one is there, checked" sh -c "[ \"\$(cat '$_zip')\" = 'the package' ] && grep -q 'file checked' '$TMP/out'"
+        SMALL=No
+        rm -f "$TMP/got"
+        check "or for none" test "$(ota_download "$_sum" 'the package' 1)" -eq 4
+        check "then nothing is left" test ! -e "$_zip" -a "$(wc -l < "$TMP/got")" -eq 1
+    done
+    SMALL="Full package"
+    check "the full one damaged too: the updater ends (5)" test "$(ota_download "$_sum" 'the packagf' 1)" -eq 5
+    SMALL=
     unset -f ota_download
 else
     skip "$current: no sha256sum"
@@ -7779,6 +7810,11 @@ if command -v jq > /dev/null 2>&1; then
     check "one to another version: no" test -z "$Small_url"
     fs v1.3-20260113
     check "larger than the full package: no" test -z "$Small_url"
+    _info=$Release_assets_info
+    Release_assets_info=$(printf '%s' "$_info" | sed 's/"browser_download_url"/"other"/g')
+    fs v1.0-20260101
+    check "without its address: none" test "$?|$Small_url" = "1|"
+    Release_assets_info=$_info
     rm "$TMP/onionVersion/version.txt"
     find_small_update > /dev/null 2>&1
     check "no version on the card: no" test "$?|$Small_url" = "1|"
@@ -7799,7 +7835,7 @@ flow() { # small update there (1/), the menus' answers (one a line), what the ch
     CHECK_RC=$3 CHECK_WHY=$4
     export CHECK_RC CHECK_WHY
     (
-        for f in choose_download check_small_update; do eval "$(extract_fn "$OTA_SCRIPT" $f)"; done
+        for f in choose_download check_small_update offer_full_package; do eval "$(extract_fn "$OTA_SCRIPT" $f)"; done
         sysdir=$TMP/sys YELLOW= NC= RED= GREEN= OTA_NATIVE=1
         Release_Version=2.0 Release_url=full Release_size=500 Release_size_MB=500MB Release_sha256=sumfull
         Small_url= Small_chosen=
@@ -7879,7 +7915,7 @@ check "an installer without the test is never started" test "$(steps)" = "get sm
 flow 1 "Small update (20MB)" 0
 check "leaving before the choice" test "$(steps)" = "rc 0|"
 rm "$TMP/leave"
-check "main: found, chosen, downloaded, checked, installed" sh -c "sed -n '/^main() {/,/^}/p' '$OTA_SCRIPT' | grep -v '#' | tr -d '\t' | tr '\n' '|' | grep -qF 'find_small_update|choose_download|download_update|check_small_update || download_update|apply_update|'"
+check "main: found, chosen, downloaded, checked, installed" sh -c "sed -n '/^main() {/,/^}/p' '$OTA_SCRIPT' | grep -v '#' | tr -d '\t' | tr '\n' '|' | grep -qF 'find_small_update|choose_download|download_update || download_update|check_small_update || download_update|apply_update|'"
 unset -f flow steps
 unset CHECK_RC CHECK_WHY
 end

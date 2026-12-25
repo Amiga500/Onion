@@ -97,7 +97,8 @@ main() {
 
 	find_small_update
 	choose_download
-	download_update
+	# The small one could not be downloaded: the full package can follow.
+	download_update || download_update
 	# Not for this card: it says why, and the full package can follow.
 	check_small_update || download_update
 	apply_update
@@ -892,7 +893,8 @@ find_small_update() {
 	[ "$Small_size" -lt "$Release_size" ] 2> /dev/null || return 1
 	Small_size_MB=$((Small_size / 1024 / 1024))MB
 	Small_sha256=$(asset_sha256 "$_su_asset")
-	Small_url=$(printf '%s\n' "$_su_asset" | jq -r '.browser_download_url')
+	Small_url=$(printf '%s\n' "$_su_asset" | jq -r '.browser_download_url // empty')
+	[ -n "$Small_url" ] || return 1
 	echo -e "Small update: $Small_size_MB (changed files only)\n"
 }
 
@@ -950,19 +952,40 @@ check_small_update() {
 	[ $_cs_rc -eq 0 ] && return 0
 
 	rm -f "$sysdir/download/$Release_Version.zip"
-	Small_chosen=
-	Release_url=$Full_url Release_size=$Full_size
-	Release_size_MB=$Full_size_MB Release_sha256=$Full_sha256
 	echo -e "${YELLOW}The small update cannot be used here.${NC}\n"
 	printf '%s\n\n' "${_cs_why:-The package could not be read.}"
 	echo -e "Nothing was changed.\n"
+	offer_full_package
+	return 1
+}
+
+# The small update cannot be used, and the screen says why: the full package
+# instead, if it is chosen ($Mychoice, as choose_download).
+offer_full_package() {
+	Small_chosen=
+	Release_url=$Full_url Release_size=$Full_size
+	Release_size_MB=$Full_size_MB Release_sha256=$Full_sha256
 	wait_key "Press A to continue, MENU to exit" || exit 0
 	ota_menu "No\nFull package ($Release_size_MB)" "Download the full package?"
 	case $menu_choice in Full*) Mychoice=Yes ;; *) Mychoice=No ;; esac
 	clear
-	return 1
 }
 
+# The error is on the screen: the updater ends, or, for the small update,
+# returns with the choice of the full package made.
+download_failed() {
+	rm -f "$sysdir/download/$Release_Version.zip"
+	if [ -n "$Small_chosen" ]; then
+		offer_full_package
+		return
+	fi
+	echo -ne "${YELLOW}"
+	press_a "Press A to exit"
+	exit 5
+}
+
+# Returns 1 when the small update could not be downloaded: to be called
+# again, for the full package or for none.
 download_update() {
 	if [ "$Mychoice" = "Yes" ]; then
 
@@ -1031,18 +1054,14 @@ download_update() {
 			1)
 				echo -e "${RED}Error: the downloaded file is damaged${NC}"
 				echo -e "(not the SHA-256 of the release). Try again.\n"
-				rm -f "$sysdir/download/$Release_Version.zip"
-				echo -ne "${YELLOW}"
-				press_a "Press A to exit"
-				exit 5
+				download_failed
+				return 1
 				;;
 			3)
 				echo -e "${RED}Error: the downloaded file could not be checked${NC}"
 				echo -e "(reading it from the SD card failed). Try again.\n"
-				rm -f "$sysdir/download/$Release_Version.zip"
-				echo -ne "${YELLOW}"
-				press_a "Press A to exit"
-				exit 5
+				download_failed
+				return 1
 				;;
 			*)
 				echo -e "${GREEN}Download done, file size OK.${NC}"
@@ -1054,17 +1073,13 @@ download_update() {
 		# curl runs quietly (-s), so its error is told here.
 		echo -e "${RED}Error: download failed (curl error $_dl_result).${NC}"
 		echo -e "Check the Wi-Fi connection and try again.\n"
-		rm -f "$sysdir/download/$Release_Version.zip"
-		echo -ne "${YELLOW}"
-		press_a "Press A to exit"
-		exit 5
+		download_failed
+		return 1
 	else
 		echo -e "${RED}Error: wrong download size${NC}"
 		echo -e "($Downloaded_size instead of $Release_size bytes)\n"
-		rm -f "$sysdir/download/$Release_Version.zip"
-		echo -ne "${YELLOW}"
-		press_a "Press A to exit"
-		exit 5
+		download_failed
+		return 1
 	fi
 }
 
