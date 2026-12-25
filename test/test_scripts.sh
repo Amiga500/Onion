@@ -6395,6 +6395,42 @@ check "synced while console-view.json waits beside it" grep -q before "$TMP/sync
 check "then in place, no temporary file left" sh -c '[ -s "$1" ] && [ ! -e "$1.tmp" ]' _ "$TMP/console-view.json"
 end
 
+# A power cut while the pictures were copied left one empty (seen in the
+# trials of the small update), and "already there" kept it empty for good.
+begin console_pictures_empty_ones_are_made_again
+CP="$ROOT/static/build/.tmp_update/script/console_pictures.sh"
+RES="$ROOT/static/build/.tmp_update/res/consoles"
+SD="$TMP/sd"; mkdir -p "$SD/Emu/GBA mGBA" "$TMP/bin"
+printf '{"rompath":"../../Roms/GBA"}\n' > "$SD/Emu/GBA mGBA/config.json"
+run() { CONSOLE_PICTURES_SRC="$RES" CONSOLE_PICTURES_DEST="$TMP/consoles" CONSOLE_PICTURES_SD="$SD" sh "$CP" "$@"; }
+run
+for f in psx.png small-src/psx.png small/psx.png "gba mgba.png"; do : > "$TMP/consoles/$f"; done
+run
+check "the picture" cmp -s "$RES/ps.png" "$TMP/consoles/psx.png"
+check "its small one's master" cmp -s "$RES/small-src/ps.png" "$TMP/consoles/small-src/psx.png"
+check "its small one" cmp -s "$RES/small/ps.png" "$TMP/consoles/small/psx.png"
+check "a renamed folder's" cmp -s "$RES/gba.png" "$TMP/consoles/gba mgba.png"
+: > "$TMP/consoles/gba mgba.png"
+run renamed
+check "and at boot" cmp -s "$RES/gba.png" "$TMP/consoles/gba mgba.png"
+# the power goes in the middle of a copy: half a file, and nothing after it
+real_cp=$(command -v cp)
+cat > "$TMP/bin/cp" << EOF
+#!/bin/sh
+for dst; do src=\$prev; prev=\$dst; done
+case \$src in */ps.png) head -c 100 "\$src" > "\$dst"; kill -9 \$PPID; exit 1 ;; esac
+exec "$real_cp" "\$@"
+EOF
+chmod +x "$TMP/bin/cp"
+rm -rf "$TMP/consoles"
+(PATH="$TMP/bin:$PATH"; run) > /dev/null 2>&1
+check "cut in the middle: no half picture under its name" test ! -e "$TMP/consoles/psx.png"
+run
+check "the next run copies it" cmp -s "$RES/ps.png" "$TMP/consoles/psx.png"
+check "and leaves nothing behind" test ! -e "$TMP/consoles/.new.png"
+unset -f run
+end
+
 # ---- console_pictures.sh: folders renamed or copied by hand ----
 
 begin console_pictures_for_renamed_folders

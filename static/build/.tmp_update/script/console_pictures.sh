@@ -50,6 +50,15 @@ png_width() {
     [ "$#" -eq 4 ] && echo $(($1 * 16777216 + $2 * 65536 + $3 * 256 + $4))
 }
 
+# A picture copied beside the folder's others, then renamed: a power cut
+# during a plain cp left it empty, and as "already there" it stayed empty.
+# An empty one is made again ([ -s ] in the checks below).
+put() { # source, destination
+    cp -f "$1" "$dest/.new.png" && mv -f "$dest/.new.png" "$2" && return 0
+    rm -f "$dest/.new.png"
+    return 1
+}
+
 # The small icons for a picture: the master, and the icon at the size of the
 # set already there (a console added by an update matches the others).
 copy_small() { # shipped name, name
@@ -57,19 +66,20 @@ copy_small() { # shipped name, name
     mkdir -p "$dest/small-src" "$dest/small"
     if [ -n "$small_newer" ]; then
         # newer masters shipped: replaced, and their icons made again
-        cp -f "$src/small-src/$1.png" "$dest/small-src/$2.png"
+        put "$src/small-src/$1.png" "$dest/small-src/$2.png"
     else
-        [ -e "$dest/small-src/$2.png" ] || cp "$src/small-src/$1.png" "$dest/small-src/$2.png"
-        [ -e "$dest/small/$2.png" ] && return 0
+        [ -s "$dest/small-src/$2.png" ] || put "$src/small-src/$1.png" "$dest/small-src/$2.png"
+        [ -s "$dest/small/$2.png" ] && return 0
     fi
     size=$(png_width "$dest/small/_default.png")
     shipped=$(png_width "$src/small/$1.png")
     if [ -n "$size" ] && [ "$size" != "$shipped" ] && [ -x "$PNGRESIZE" ]; then
         "$PNGRESIZE" --quiet --overwrite --stretch "$src/small-src/$1.png" \
-            "$dest/small/$2.png" "$size" "$size" > /dev/null 2>&1 && return 0
-        rm -f "$dest/small/$2.png"
+            "$dest/.new.png" "$size" "$size" > /dev/null 2>&1 &&
+            mv -f "$dest/.new.png" "$dest/small/$2.png" && return 0
+        rm -f "$dest/.new.png"
     fi
-    cp "$src/small/$1.png" "$dest/small/$2.png"
+    put "$src/small/$1.png" "$dest/small/$2.png"
 }
 
 [ -f "$src/map.txt" ] || exit 0
@@ -119,7 +129,7 @@ copy_renamed() {
         folder=${config%/config.json}
         lower "${folder##*/}"
         name=$lower_result
-        [ -e "$dest/$name.png" ] && continue
+        [ -s "$dest/$name.png" ] && continue
         [ -n "$(map_icon "$name")" ] && continue
         # ROM folder after Roms/ (gba, ports/shortcuts), icon file name
         rom=$(config_value rompath "$config")
@@ -134,7 +144,7 @@ copy_renamed() {
             "$(map_icon "$icon")" "$icon"; do
             [ -n "$picture" ] || continue
             if [ -f "$src/$picture.png" ]; then
-                cp "$src/$picture.png" "$dest/$name.png"
+                put "$src/$picture.png" "$dest/$name.png"
                 copy_small "$picture" "$name"
                 break
             fi
@@ -166,7 +176,7 @@ small_newer=
 [ "$(small_version "$src/small-src/.version")" -gt "$(small_version "$dest/small-src/.version")" ] && small_newer=1
 
 copy_new() { # source, destination
-    [ -e "$2" ] || cp "$1" "$2"
+    [ -s "$2" ] || put "$1" "$2"
 }
 
 [ -f "$src/_default.png" ] && copy_new "$src/_default.png" "$dest/_default.png"
