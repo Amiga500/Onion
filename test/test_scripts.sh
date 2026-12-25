@@ -7642,13 +7642,15 @@ for c in reboot sleep; do
     printf '#!/bin/sh\necho "%s $*" >> "%s/log"\n' "$c" "$TMP" > "$TMP/stub/$c"
     chmod +x "$TMP/stub/$c"
 done
-trigger_run() { # clean|plain|missing: the trigger run on a stand-in card
+trigger_run() { # clean|plain|missing|empty: the trigger run on a stand-in card
     rm -rf "$TMP/sd" "$TMP/_shutdown" "$TMP/log"
     mkdir -p "$TMP/sd/miyoo/app/.tmp_update" "$TMP/sd/.tmp_update/bin" "$TMP/sd/.tmp_update/config"
     sed -e "s#/mnt/SDCARD#$TMP/sd#g" -e "s#/tmp/_shutdown#$TMP/_shutdown#g" "$mainui" > "$TMP/sd/miyoo/app/MainUI"
     if [ "$1" != missing ]; then
-        touch "$TMP/sd/miyoo/app/.tmp_update/install.sh" "$TMP/sd/miyoo/app/.tmp_update/onion.pak"
+        echo : > "$TMP/sd/miyoo/app/.tmp_update/install.sh"
+        touch "$TMP/sd/miyoo/app/.tmp_update/onion.pak"
     fi
+    [ "$1" != empty ] || : > "$TMP/sd/miyoo/app/.tmp_update/install.sh"
     # The installer's updater: with the clean shutdown, bin/shutdown has
     # copied itself to /tmp/_shutdown and killed updater
     if [ "$1" = clean ]; then
@@ -7668,6 +7670,8 @@ check "installer files missing: reboot and stop" \
     test "$(trigger_run missing)" = "reboot ,sleep 10,"
 check "installer files missing: the installed system is left alone" \
     test -d "$TMP/sd/.tmp_update/bin"
+check "an empty install.sh (a copy cut short): the same" \
+    test "$(trigger_run empty)" = "reboot ,sleep 10," -a -d "$TMP/sd/.tmp_update/bin"
 unset -f trigger_run
 end
 
