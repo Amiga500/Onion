@@ -280,7 +280,7 @@ static bool _header_titlebarHasArt(void)
     // more than 4 in 100 sharp steps: lines, letters, a picture; or more
     // than 5 in 100 at the left end alone: a small logo where the badge
     // goes (OOSFC, AmalgaM, MiNook Mini, PICO-DEV, of the 248 themes)
-    _header_classic = (pairs > 0 && sharp * 25 > pairs) || (lpairs > 0 && lsharp * 20 > lpairs);
+    _header_classic = header_barIsArt(accent_themeActive_now(), sharp, pairs, lsharp, lpairs);
     if (_header_classic) {
         // where the art ends: from the bar's own picture when it has a
         // block on the left, else from the bar as drawn

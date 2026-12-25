@@ -23,4 +23,15 @@ static inline int header_titleRightLimit(int right, int limit)
     return limit > 0 && limit < right ? limit : right;
 }
 
+// A title bar with a picture of its own (letters, a logo), told by its sharp
+// steps: more than 4 in 100 of those looked at, or more than 5 in 100 at the
+// left end alone. Never Silky RedOnion's (ours): what is sharp there is the
+// background of the Look editor under it, Contours or a picture of the user's.
+static inline int header_barIsArt(int ours, int sharp, int pairs, int left_sharp, int left_pairs)
+{
+    if (ours)
+        return 0;
+    return (pairs > 0 && sharp * 25 > pairs) || (left_pairs > 0 && left_sharp * 20 > left_pairs);
+}
+
 #endif // RENDER_TITLE_EDGE_H__

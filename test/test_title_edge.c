@@ -38,12 +38,23 @@ TEST(something_drawn_before_the_battery)
     ASSERT_EQ(540, header_titleRightLimit(540, 0));
 }
 
+TEST(only_another_themes_bar_has_art)
+{
+    ASSERT_FALSE(header_barIsArt(0, 40, 1720, 0, 560));
+    ASSERT_TRUE(header_barIsArt(0, 157, 1720, 0, 560)); /* 9.1 in 100 */
+    ASSERT_TRUE(header_barIsArt(0, 40, 1720, 40, 560)); /* a small logo */
+    ASSERT_FALSE(header_barIsArt(0, 0, 0, 0, 0));
+    /* Silky RedOnion with the Contours background: as sharp, not art */
+    ASSERT_FALSE(header_barIsArt(1, 157, 1720, 40, 560));
+}
+
 int main(void)
 {
     RUN_TEST(a_small_battery_keeps_540);
     RUN_TEST(a_wide_battery_moves_the_edge_left);
     RUN_TEST(a_frame_is_not_a_battery);
     RUN_TEST(something_drawn_before_the_battery);
+    RUN_TEST(only_another_themes_bar_has_art);
     TEST_REPORT();
     return test_failures;
 }

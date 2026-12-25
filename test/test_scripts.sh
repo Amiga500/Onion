@@ -13093,6 +13093,7 @@ if cc -std=c99 -w -o "$TMP/test_title_edge" "$ROOT/test/test_title_edge.c" 2> /d
 else
     check "test_title_edge builds (title_edge.h)" false
 fi
+check "art in the bar: never with Silky RedOnion" grep -q '_header_classic = header_barIsArt(accent_themeActive_now(), ' "$HEADER_H"
 check "the edge from header_titleRight" grep -q '_header_edge = header_titleRight(' "$HEADER_H"
 check "540 only as the fallback" sh -c '[ "$(grep -c "540.0 \\* g_scale" "$1")" = 1 ]' _ "$HEADER_H"
 end
