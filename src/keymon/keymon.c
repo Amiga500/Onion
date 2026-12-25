@@ -1081,12 +1081,15 @@ static void battery_saver_check(bool transfer)
         temp_flag_get("kidsmode_media_dimmed"))
         return;
 
+    static bool charger_seen = false;
     bool has_wifi = IS_MIYOO_PLUS_OR_FLIP();
+    bool charging = battery_isCharging();
     int level = battery_chargingLevel();
     int spent_at = batterySaver_spentAt();
+    charger_seen = batterySaverAuto_chargerSeen(charger_seen, charging, spent_at);
     SaverAuto action = batterySaverAuto_decide(
         batterySaver_level(settings.battery_saver_at, settings.low_battery_autosave_at), level,
-        battery_isCharging(), batterySaver_isOn(), batterySaver_isOnByItself(), spent_at);
+        charging, batterySaver_isOn(), batterySaver_isOnByItself(), spent_at, charger_seen);
     bool wifi_waiting = has_wifi && batterySaver_wifiWaiting();
     if (action == SAVER_AUTO_NOTHING && !wifi_waiting)
         return;

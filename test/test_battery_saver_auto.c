@@ -28,61 +28,150 @@
 
 TEST(turns_on_at_the_level)
 {
-    ASSERT_EQ(batterySaverAuto_decide(15, 16, false, false, false, NONE), SAVER_AUTO_NOTHING);
-    ASSERT_EQ(batterySaverAuto_decide(15, 15, false, false, false, NONE), SAVER_AUTO_TURN_ON);
-    ASSERT_EQ(batterySaverAuto_decide(15, 3, false, false, false, NONE), SAVER_AUTO_TURN_ON);
-    ASSERT_EQ(batterySaverAuto_decide(15, 0, false, false, false, NONE), SAVER_AUTO_TURN_ON);
+    ASSERT_EQ(batterySaverAuto_decide(15, 16, false, false, false, NONE, false), SAVER_AUTO_NOTHING);
+    ASSERT_EQ(batterySaverAuto_decide(15, 15, false, false, false, NONE, false), SAVER_AUTO_TURN_ON);
+    ASSERT_EQ(batterySaverAuto_decide(15, 3, false, false, false, NONE, false), SAVER_AUTO_TURN_ON);
+    ASSERT_EQ(batterySaverAuto_decide(15, 0, false, false, false, NONE, false), SAVER_AUTO_TURN_ON);
 }
 
 TEST(off_by_default_and_without_a_level)
 {
-    ASSERT_EQ(batterySaverAuto_decide(0, 1, false, false, false, NONE), SAVER_AUTO_NOTHING);
-    ASSERT_EQ(batterySaverAuto_decide(15, -1, false, false, false, NONE), SAVER_AUTO_NOTHING);
+    ASSERT_EQ(batterySaverAuto_decide(0, 1, false, false, false, NONE, false), SAVER_AUTO_NOTHING);
+    ASSERT_EQ(batterySaverAuto_decide(15, -1, false, false, false, NONE, false), SAVER_AUTO_NOTHING);
 }
 
 TEST(never_on_the_charger)
 {
-    ASSERT_EQ(batterySaverAuto_decide(15, 5, true, false, false, NONE), SAVER_AUTO_NOTHING);
-    ASSERT_EQ(batterySaverAuto_decide(15, -1, true, false, false, NONE), SAVER_AUTO_NOTHING);
+    ASSERT_EQ(batterySaverAuto_decide(15, 5, true, false, false, NONE, false), SAVER_AUTO_NOTHING);
+    ASSERT_EQ(batterySaverAuto_decide(15, -1, true, false, false, NONE, false), SAVER_AUTO_NOTHING);
 }
 
 /* Turned off by hand, it stays off until the battery is charged. */
 TEST(once_per_discharge)
 {
-    ASSERT_EQ(batterySaverAuto_decide(15, 14, false, true, true, 15), SAVER_AUTO_NOTHING);
-    ASSERT_EQ(batterySaverAuto_decide(15, 12, false, false, false, 15), SAVER_AUTO_NOTHING);
-    ASSERT_EQ(batterySaverAuto_decide(30, 12, false, false, false, 15), SAVER_AUTO_NOTHING);
-    ASSERT_EQ(batterySaverAuto_decide(15, 12, true, false, false, 15), SAVER_AUTO_REARM);
-    ASSERT_EQ(batterySaverAuto_decide(15, 12, false, false, false, NONE), SAVER_AUTO_TURN_ON);
+    ASSERT_EQ(batterySaverAuto_decide(15, 14, false, true, true, 15, false), SAVER_AUTO_NOTHING);
+    ASSERT_EQ(batterySaverAuto_decide(15, 12, false, false, false, 15, false), SAVER_AUTO_NOTHING);
+    ASSERT_EQ(batterySaverAuto_decide(30, 12, false, false, false, 15, false), SAVER_AUTO_NOTHING);
+    ASSERT_EQ(batterySaverAuto_decide(15, 12, false, false, false, NONE, false), SAVER_AUTO_TURN_ON);
 }
 
 /* On by hand when the level is reached: left as it is, and it stays on. */
 TEST(on_by_hand_is_left_alone)
 {
-    ASSERT_EQ(batterySaverAuto_decide(15, 15, false, true, false, NONE), SAVER_AUTO_SPEND);
-    ASSERT_EQ(batterySaverAuto_decide(15, 14, false, true, false, 15), SAVER_AUTO_NOTHING);
-    ASSERT_EQ(batterySaverAuto_decide(15, 14, true, true, false, 15), SAVER_AUTO_REARM);
-    ASSERT_EQ(batterySaverAuto_decide(15, 14, true, true, false, NONE), SAVER_AUTO_NOTHING);
+    ASSERT_EQ(batterySaverAuto_decide(15, 15, false, true, false, NONE, false), SAVER_AUTO_SPEND);
+    ASSERT_EQ(batterySaverAuto_decide(15, 14, false, true, false, 15, false), SAVER_AUTO_NOTHING);
+    ASSERT_EQ(batterySaverAuto_decide(15, 14, true, true, false, 15, true), SAVER_AUTO_NOTHING);
+    ASSERT_EQ(batterySaverAuto_decide(15, 14, true, true, false, NONE, false), SAVER_AUTO_NOTHING);
 }
 
 TEST(the_charger_gives_everything_back)
 {
-    ASSERT_EQ(batterySaverAuto_decide(15, 14, true, true, true, 15), SAVER_AUTO_TURN_OFF);
+    ASSERT_EQ(batterySaverAuto_decide(15, 14, true, true, true, 15, false), SAVER_AUTO_TURN_OFF);
     /* the Mini has no level while it charges */
-    ASSERT_EQ(batterySaverAuto_decide(15, -1, true, true, true, 15), SAVER_AUTO_TURN_OFF);
+    ASSERT_EQ(batterySaverAuto_decide(15, -1, true, true, true, 15, false), SAVER_AUTO_TURN_OFF);
     /* the option turned off meanwhile */
-    ASSERT_EQ(batterySaverAuto_decide(0, 14, true, true, true, 15), SAVER_AUTO_TURN_OFF);
+    ASSERT_EQ(batterySaverAuto_decide(0, 14, true, true, true, 15, false), SAVER_AUTO_TURN_OFF);
     /* what was spent was lost: it is still given back */
-    ASSERT_EQ(batterySaverAuto_decide(15, 14, true, true, true, NONE), SAVER_AUTO_TURN_OFF);
+    ASSERT_EQ(batterySaverAuto_decide(15, 14, true, true, true, NONE, false), SAVER_AUTO_TURN_OFF);
+}
+
+/* A new discharge: the charger was seen, and the level read once unplugged is
+ * a few points above the one chosen. */
+TEST(a_short_charge_is_not_a_new_discharge)
+{
+    /* on the charger nothing is decided, whatever the level (none on the Mini) */
+    ASSERT_EQ(batterySaverAuto_decide(15, 12, true, false, false, 15, true), SAVER_AUTO_NOTHING);
+    ASSERT_EQ(batterySaverAuto_decide(15, 90, true, false, false, 15, true), SAVER_AUTO_NOTHING);
+    ASSERT_EQ(batterySaverAuto_decide(15, -1, true, false, false, 15, true), SAVER_AUTO_NOTHING);
+    /* unplugged, the level not read yet */
+    ASSERT_EQ(batterySaverAuto_decide(15, -1, false, false, false, 15, true), SAVER_AUTO_NOTHING);
+    ASSERT_EQ(batterySaverAuto_decide(15, 13, false, false, false, 15, true), SAVER_AUTO_NOTHING);
+    ASSERT_EQ(batterySaverAuto_decide(15, 19, false, false, false, 15, true), SAVER_AUTO_NOTHING);
+    ASSERT_EQ(batterySaverAuto_decide(15, 20, false, false, false, 15, true), SAVER_AUTO_REARM);
+    ASSERT_EQ(batterySaverAuto_decide(15, 20, false, true, false, 15, true), SAVER_AUTO_REARM);
+    /* the same level without a charger: the Mini's voltage only */
+    ASSERT_EQ(batterySaverAuto_decide(15, 20, false, false, false, 15, false), SAVER_AUTO_NOTHING);
+    /* the level chosen now counts, not the one it acted at */
+    ASSERT_EQ(batterySaverAuto_decide(30, 34, false, false, false, 5, true), SAVER_AUTO_NOTHING);
+    ASSERT_EQ(batterySaverAuto_decide(30, 34, false, false, false, 5, false), SAVER_AUTO_NOTHING);
+    ASSERT_EQ(batterySaverAuto_decide(30, 35, false, false, false, 5, true), SAVER_AUTO_REARM);
+    /* unplugged before it could be turned off: still given back */
+    ASSERT_EQ(batterySaverAuto_decide(15, 20, false, true, true, 15, true), SAVER_AUTO_TURN_OFF);
+    ASSERT_EQ(batterySaverAuto_decide(15, 14, false, true, true, 15, true), SAVER_AUTO_NOTHING);
+}
+
+/* keymon's checks one after the other, as battery_saver_check() does them */
+typedef struct {
+    bool on, by_itself, charger_seen;
+    int spent_at;
+} Saver;
+
+static bool check_at(Saver *s, int level, bool charging)
+{
+    s->charger_seen = batterySaverAuto_chargerSeen(s->charger_seen, charging, s->spent_at);
+    switch (batterySaverAuto_decide(15, level, charging, s->on, s->by_itself, s->spent_at, s->charger_seen)) {
+    case SAVER_AUTO_TURN_ON:
+        s->on = s->by_itself = true;
+        s->spent_at = level;
+        break;
+    case SAVER_AUTO_SPEND:
+        s->spent_at = level;
+        break;
+    case SAVER_AUTO_TURN_OFF:
+        s->on = s->by_itself = false;
+        s->spent_at = NONE;
+        break;
+    case SAVER_AUTO_REARM:
+        s->spent_at = NONE;
+        break;
+    default:
+        break;
+    }
+    return s->on;
+}
+
+TEST(off_by_hand_then_a_short_charge)
+{
+    Saver s = {false, false, false, NONE};
+    ASSERT_TRUE(check_at(&s, 15, false));
+    s.on = s.by_itself = false; /* by hand */
+    ASSERT_FALSE(check_at(&s, 14, false));
+    ASSERT_FALSE(check_at(&s, -1, true));
+    ASSERT_FALSE(check_at(&s, -1, false));
+    ASSERT_FALSE(check_at(&s, 16, false));
+    ASSERT_FALSE(check_at(&s, 15, false));
+    ASSERT_FALSE(check_at(&s, 10, false));
+    /* charged for real, the level read a little after it was unplugged */
+    ASSERT_FALSE(check_at(&s, -1, true));
+    ASSERT_FALSE(check_at(&s, -1, false));
+    ASSERT_FALSE(check_at(&s, 25, false));
+    ASSERT_FALSE(check_at(&s, 16, false));
+    ASSERT_TRUE(check_at(&s, 15, false));
+    /* that charge is not remembered in the new discharge */
+    s.on = s.by_itself = false;
+    ASSERT_FALSE(check_at(&s, 14, false));
+    ASSERT_FALSE(s.charger_seen);
+}
+
+/* Nobody turned it off by hand: unplugged still at the level, on again. */
+TEST(off_by_the_charger_then_unplugged)
+{
+    Saver s = {false, false, false, NONE};
+    ASSERT_TRUE(check_at(&s, 14, false));
+    ASSERT_FALSE(check_at(&s, 14, true));
+    ASSERT_FALSE(check_at(&s, 15, true));
+    ASSERT_TRUE(check_at(&s, 15, false));
 }
 
 /* Charged with the console off: the level says so, a small step does not. */
 TEST(charged_while_it_was_off)
 {
-    ASSERT_EQ(batterySaverAuto_decide(15, 34, false, true, true, 15), SAVER_AUTO_NOTHING);
-    ASSERT_EQ(batterySaverAuto_decide(15, 35, false, true, true, 15), SAVER_AUTO_TURN_OFF);
-    ASSERT_EQ(batterySaverAuto_decide(15, 90, false, false, false, 15), SAVER_AUTO_REARM);
-    ASSERT_EQ(batterySaverAuto_decide(15, -1, false, true, true, 15), SAVER_AUTO_NOTHING);
+    ASSERT_EQ(batterySaverAuto_decide(15, 34, false, true, true, 15, false), SAVER_AUTO_NOTHING);
+    ASSERT_EQ(batterySaverAuto_decide(15, 35, false, true, true, 15, false), SAVER_AUTO_TURN_OFF);
+    ASSERT_EQ(batterySaverAuto_decide(15, 90, false, false, false, 15, false), SAVER_AUTO_REARM);
+    ASSERT_EQ(batterySaverAuto_decide(15, -1, false, true, true, 15, false), SAVER_AUTO_NOTHING);
+    /* charged, but not above the level: it stays on, not off and on again */
+    ASSERT_EQ(batterySaverAuto_decide(30, 25, false, true, true, 5, false), SAVER_AUTO_NOTHING);
 }
 
 /* ---- Wi-Fi ---- */
@@ -206,6 +295,9 @@ int main(void)
     RUN_TEST(once_per_discharge);
     RUN_TEST(on_by_hand_is_left_alone);
     RUN_TEST(the_charger_gives_everything_back);
+    RUN_TEST(a_short_charge_is_not_a_new_discharge);
+    RUN_TEST(off_by_hand_then_a_short_charge);
+    RUN_TEST(off_by_the_charger_then_unplugged);
     RUN_TEST(charged_while_it_was_off);
     RUN_TEST(wifi_in_the_menu_waits_for_transfers);
     RUN_TEST(wifi_in_a_game);

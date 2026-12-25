@@ -25,27 +25,43 @@ typedef enum {
     SAVER_AUTO_TURN_ON,
     SAVER_AUTO_SPEND,    // on by hand already: only remember this discharge
     SAVER_AUTO_TURN_OFF, // it had turned itself on: give everything back
-    SAVER_AUTO_REARM     // charged: the next discharge counts again
+    SAVER_AUTO_REARM     // charged, unplugged: the next discharge counts again
 } SaverAuto;
+
+// A new discharge needs the level this much above the one chosen, read once
+// unplugged: on the charger the Mini has none. A short time on it is not one.
+#define SAVER_AUTO_CHARGED_ABOVE 5
 
 // Charged while the console was off, keymon never saw the charger. Only a
 // charge brings the level back up by this much (the Mini reads its level
 // from the voltage, which goes up a little when a game is closed).
 #define SAVER_AUTO_CHARGED_BY 20
 
+// The charger was there since it acted (spent_at, below): kept from one check
+// to the next, until a new discharge.
+static inline bool batterySaverAuto_chargerSeen(bool seen, bool charging, int spent_at)
+{
+    return spent_at >= 0 && (seen || charging);
+}
+
 // at: the level chosen (0: off). level: -1 when it isn't known. spent_at: the
 // level it acted at in this discharge, negative when it did not.
 static inline SaverAuto batterySaverAuto_decide(int at, int level, bool charging,
-                                                bool on, bool on_by_itself, int spent_at)
+                                                bool on, bool on_by_itself, int spent_at,
+                                                bool charger_seen)
 {
-    bool charged = charging || (spent_at >= 0 && level >= spent_at + SAVER_AUTO_CHARGED_BY);
-    if (charged) {
-        if (on && on_by_itself)
-            return SAVER_AUTO_TURN_OFF;
-        return spent_at >= 0 ? SAVER_AUTO_REARM : SAVER_AUTO_NOTHING;
-    }
+    bool charged = !charging && spent_at >= 0 &&
+                   (charger_seen || level >= spent_at + SAVER_AUTO_CHARGED_BY) &&
+                   level >= at + SAVER_AUTO_CHARGED_ABOVE;
+
+    // Its own doing: given back at once. Unplugged still at the level it
+    // turns on again, as nobody turned it off.
+    if (on && on_by_itself && (charging || charged))
+        return SAVER_AUTO_TURN_OFF;
+    if (charged)
+        return SAVER_AUTO_REARM;
     // Once per discharge: turned off by hand, it stays off until charged
-    if (at <= 0 || level < 0 || level > at || spent_at >= 0)
+    if (charging || at <= 0 || level < 0 || level > at || spent_at >= 0)
         return SAVER_AUTO_NOTHING;
     return on ? SAVER_AUTO_SPEND : SAVER_AUTO_TURN_ON;
 }
