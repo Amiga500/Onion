@@ -30,11 +30,20 @@ TEST(a_frame_is_not_a_battery)
     ASSERT_EQ(540, header_titleRight(596, 982, 8, 200, 540));
 }
 
+TEST(something_drawn_before_the_battery)
+{
+    /* Kids Mode's time left, from 387 on */
+    ASSERT_EQ(379, header_titleRightLimit(540, 379));
+    ASSERT_EQ(518, header_titleRightLimit(518, 530));
+    ASSERT_EQ(540, header_titleRightLimit(540, 0));
+}
+
 int main(void)
 {
     RUN_TEST(a_small_battery_keeps_540);
     RUN_TEST(a_wide_battery_moves_the_edge_left);
     RUN_TEST(a_frame_is_not_a_battery);
+    RUN_TEST(something_drawn_before_the_battery);
     TEST_REPORT();
     return test_failures;
 }

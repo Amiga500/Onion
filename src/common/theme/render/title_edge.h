@@ -16,4 +16,11 @@ static inline int header_titleRight(int battery_center_x, int battery_w, int gap
     return edge < fixed_right ? edge : fixed_right;
 }
 
+// The same edge with something else drawn before the battery, from limit on
+// (0: nothing).
+static inline int header_titleRightLimit(int right, int limit)
+{
+    return limit > 0 && limit < right ? limit : right;
+}
+
 #endif // RENDER_TITLE_EDGE_H__

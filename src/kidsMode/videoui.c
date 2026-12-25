@@ -3580,9 +3580,6 @@ static void onCartoonsToggle(void *self)
 static void renderMenu(List *list, int remaining)
 {
     renderBase();
-    theme_renderHeader(screen, "Kids Mode - Parent Menu", false);
-    theme_renderHeaderBattery(screen, batteryPercentage());
-    theme_renderList(screen, list);
 
     // The time left, and, on the add-time row, what it becomes, in the
     // header's pill below (forms from the longest to the shortest).
@@ -3617,6 +3614,51 @@ static void renderMenu(List *list, int remaining)
         snprintf(forms[nforms++], 64, "No timer");
     }
 
+    // The timer in the header, a status pill left of the battery, as
+    // Activity Tracker's total and SD Card Doctor's MOUNTED RW: in the
+    // footer it ran into SELECT INFO (Amiga500). The longest form that fits
+    // between the title and the battery; none fits: the shortest.
+    static TTF_Font *chip_font = NULL;
+    if (chip_font == NULL)
+        chip_font = theme_loadFont(theme()->path, theme()->hint.font, 18);
+    SDL_Rect pill = {0};
+    int pad = (int)(12.0 * g_scale), h = (int)(28.0 * g_scale), cy = (int)(30.0 * g_scale);
+    int pick = nforms - 1;
+    const char *title = "Kids Mode - Parent Menu";
+    if (chip_font != NULL) {
+        int right = (int)(540.0 * g_scale);
+        SDL_Surface *battery = theme_batterySurface(batteryPercentage());
+        if (battery != NULL) {
+            right = kids_pill_right((int)(596.0 * g_scale), battery->w,
+                                    (int)(8.0 * g_scale), (int)(200.0 * g_scale), right);
+            SDL_FreeSurface(battery);
+        }
+        int room = (int)(170.0 * g_scale) - 2 * pad;
+        int tw = 0, th = 0;
+        for (int i = 0; i < nforms; i++) {
+            if (TTF_SizeUTF8(chip_font, forms[i], &tw, &th) == 0 && tw <= room) {
+                pick = i;
+                break;
+            }
+        }
+        TTF_SizeUTF8(chip_font, forms[pick], &tw, &th);
+        pill = (SDL_Rect){right - tw - 2 * pad, cy - h / 2, tw + 2 * pad, h};
+
+        int title_w = 0;
+        TTF_SizeUTF8(resource_getFont(TITLE), title, &title_w, NULL);
+        // the title moves or ends before the pill, also when it is centered
+        // on a bar with art (header.h)
+        _header_right_limit = pill.x - (int)(8.0 * g_scale);
+        int title_x = _header_titlebarHasArt() ? _header_classicX(title_w)
+                                               : (int)(60.0 * g_scale);
+        if (kids_title_under_pill(title_x, title_w, pill.x, (int)(8.0 * g_scale)))
+            title = "Parent Menu";
+    }
+
+    theme_renderHeader(screen, title, false);
+    _header_right_limit = 0;
+    theme_renderHeaderBattery(screen, batteryPercentage());
+    theme_renderList(screen, list);
     theme_renderFooter(screen);
     // SELECT INFO as in Tweaks: with the notes box off (Tweaks > Look and
     // feel) nothing said that SELECT shows the row's note (Amiga500)
@@ -3626,34 +3668,8 @@ static void renderMenu(List *list, int remaining)
                           {NULL, "INFO", true}};
     renderFooterHints(hints, footerShowsInfo(list) ? 4 : 3);
 
-    // The timer in the header, a status pill left of the battery, as
-    // Activity Tracker's total and SD Card Doctor's MOUNTED RW: in the
-    // footer it ran into SELECT INFO (Amiga500). The longest form that fits
-    // between the title and the battery; none fits: the shortest.
-    static TTF_Font *chip_font = NULL;
-    if (chip_font == NULL)
-        chip_font = theme_loadFont(theme()->path, theme()->hint.font, 18);
     if (chip_font == NULL)
         return;
-    int pad = (int)(12.0 * g_scale);
-    int right = (int)(540.0 * g_scale);
-    SDL_Surface *battery = theme_batterySurface(batteryPercentage());
-    if (battery != NULL) {
-        right = kids_pill_right((int)(596.0 * g_scale), battery->w,
-                                (int)(8.0 * g_scale), (int)(200.0 * g_scale), right);
-        SDL_FreeSurface(battery);
-    }
-    int room = (int)(170.0 * g_scale) - 2 * pad;
-    int pick = nforms - 1, tw = 0, th = 0;
-    for (int i = 0; i < nforms; i++) {
-        if (TTF_SizeUTF8(chip_font, forms[i], &tw, &th) == 0 && tw <= room) {
-            pick = i;
-            break;
-        }
-    }
-    TTF_SizeUTF8(chip_font, forms[pick], &tw, &th);
-    int h = (int)(28.0 * g_scale), cy = (int)(30.0 * g_scale);
-    SDL_Rect pill = {right - tw - 2 * pad, cy - h / 2, tw + 2 * pad, h};
     ui_fillRoundRect(screen, pill, h / 2,
                      SDL_MapRGB(screen->format, KIDS_PILL_FILL_R, KIDS_PILL_FILL_G,
                                 KIDS_PILL_FILL_B));

@@ -89,7 +89,11 @@ void theme_renderHeader_cleanup(void)
 static SDL_Surface *_header_edge_icon = NULL;
 static int _header_edge = 0;
 
-static int _header_titleRight(void)
+// Something drawn left of the battery (Kids Mode's time left): the title
+// ends before it. 0: nothing there.
+static int _header_right_limit = 0;
+
+static int _header_batteryLeft(void)
 {
     SDL_Surface *icon = resource_getSurface(BATTERY_100);
     if (_header_edge > 0 && icon == _header_edge_icon)
@@ -104,6 +108,11 @@ static int _header_titleRight(void)
         SDL_FreeSurface(battery);
     }
     return _header_edge;
+}
+
+static int _header_titleRight(void)
+{
+    return header_titleRightLimit(_header_batteryLeft(), _header_right_limit);
 }
 
 /* A theme whose title bar carries art on its left (TechDweeb Orange's logo)
@@ -392,6 +401,8 @@ static const char *_header_iconName(const char *title)
         {" pin", "kid"}, {"game options", "pad"},
         // Kids Mode's other lists showed V, C and O (Amiga500)
         {"media folders", "film"}, {"carousel", "kid"}, {"other options", "kid"},
+        // its parent menu, with the short title
+        {"parent menu", "kid"},
     };
     char low[STR_MAX];
     int n = 0;

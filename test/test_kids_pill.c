@@ -52,11 +52,21 @@ TEST(a_frame_is_not_a_battery)
     ASSERT_EQ(kids_pill_right(596, 200, 8, 200, 540), 596 - 100 - 8); /* RetroRama */
 }
 
+/* Silky RedOnion's title and pill at 640x480, and Hippo Stock's */
+TEST(long_title_only_where_it_fits)
+{
+    ASSERT_FALSE(kids_title_under_pill(60, 296, 379, 8));
+    ASSERT_FALSE(kids_title_under_pill(60, 296, 364, 8));
+    ASSERT_TRUE(kids_title_under_pill(60, 296, 363, 8));
+    ASSERT_TRUE(kids_title_under_pill(60, 420, 397, 8));
+}
+
 int main(void)
 {
     RUN_TEST(text_readable_on_the_fill);
     RUN_TEST(right_edge_left_of_the_battery);
     RUN_TEST(a_frame_is_not_a_battery);
+    RUN_TEST(long_title_only_where_it_fits);
     TEST_REPORT();
     return test_failures;
 }
