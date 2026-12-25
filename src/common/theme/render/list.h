@@ -54,6 +54,9 @@ static void _blit_cached_label(SDL_Surface *src, SDL_Rect *srcrect,
 // the selected row's value or label, when too wide, scrolls back and forth.
 // Elsewhere (the GameSwitcher menus, prompt) they show their start, cut.
 static bool theme_listCanScroll = false;
+// A program that sets it (Tweaks) shows the arrows of every row with a choice
+// of values, faint where the row is not selected (list_arrows).
+static bool theme_listArrowsAlways = false;
 // True after a render that drew a scrolling value or label (see
 // list_valueScrollOffset): the program redraws the list to move it.
 static bool theme_listValueScrolling = false;
@@ -558,9 +561,17 @@ void theme_renderListCustom(SDL_Surface *screen, List *list, ListRenderParams_s 
             SDL_Rect arrow_right_pos = {
                 scaled_640 - scaled_20 - arrow_right->w,
                 item_center_y - arrow_right->h / 2};
-            // Unified look: the arrows only on the selected row, the value
-            // in grey on the others.
-            if (i == list->active_pos) {
+            // Unified look: the arrows on the selected row, the value in grey
+            // on the others, where Tweaks shows them too, faint.
+            ListArrows arrows = list_arrows(i == list->active_pos,
+                                            i == list->active_pos ? show_disabled : item->disabled,
+                                            theme_listArrowsAlways);
+            if (arrows == LIST_ARROWS_FAINT) {
+                theme_loadFaintArrows();
+                SDL_BlitSurface(g_hidden_items.arrow_left_faint, NULL, screen, &arrow_left_pos);
+                SDL_BlitSurface(g_hidden_items.arrow_right_faint, NULL, screen, &arrow_right_pos);
+            }
+            else if (arrows != LIST_ARROWS_NONE) {
                 SDL_BlitSurface(arrow_left, NULL, screen, &arrow_left_pos);
                 SDL_BlitSurface(arrow_right, NULL, screen, &arrow_right_pos);
             }

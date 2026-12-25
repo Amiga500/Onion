@@ -546,6 +546,24 @@ bool list_item_wantsPreviewLoad(const ListItem *item)
            item->preview_path[0] != '\0' && !item->_preview_missing;
 }
 
+// How the arrows of a row with a choice of values are drawn. always: the
+// program shows them on every row (Tweaks), faint where the row is not the
+// selected one, so that a value to change is told from a page to open.
+// Never on a row switched off, which has nothing to choose.
+typedef enum {
+    LIST_ARROWS_NONE,
+    LIST_ARROWS_FULL,
+    LIST_ARROWS_FAINT,
+    LIST_ARROWS_HIDDEN // the selected row, switched off: very faint
+} ListArrows;
+
+ListArrows list_arrows(bool selected, bool disabled, bool always)
+{
+    if (selected)
+        return disabled ? LIST_ARROWS_HIDDEN : LIST_ARROWS_FULL;
+    return always && !disabled ? LIST_ARROWS_FAINT : LIST_ARROWS_NONE;
+}
+
 // The width given to a row's value: the usual one, or up to what the row's
 // name leaves (free, beyond the usual) for one a little too wide, which then
 // shows whole and does not scroll ("Unlimited (default)", 4.6.2).

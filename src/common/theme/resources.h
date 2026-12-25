@@ -47,6 +47,8 @@ typedef struct {
     SDL_Surface *toggle_on;
     SDL_Surface *arrow_left;
     SDL_Surface *arrow_right;
+    SDL_Surface *arrow_left_faint;
+    SDL_Surface *arrow_right_faint;
 } HiddenItems_s;
 
 static HiddenItems_s g_hidden_items;
@@ -361,12 +363,18 @@ SDL_Surface *resource_getSurfaceCopy(ThemeImages request)
     return _loadImage(request);
 }
 
-static void _loadHiddenItem(SDL_Surface **surface, ThemeImages request)
+static void _loadFadedItem(SDL_Surface **surface, ThemeImages request, Uint8 alpha)
 {
     if (!*surface) {
         *surface = resource_getSurfaceCopy(request);
-        surfaceSetAlpha(*surface, HIDDEN_ITEM_ALPHA);
+        if (*surface)
+            surfaceSetAlpha(*surface, alpha);
     }
+}
+
+static void _loadHiddenItem(SDL_Surface **surface, ThemeImages request)
+{
+    _loadFadedItem(surface, request, HIDDEN_ITEM_ALPHA);
 }
 
 void theme_loadHiddenItems()
@@ -375,6 +383,13 @@ void theme_loadHiddenItems()
     _loadHiddenItem(&g_hidden_items.toggle_on, TOGGLE_ON);
     _loadHiddenItem(&g_hidden_items.arrow_left, LEFT_ARROW);
     _loadHiddenItem(&g_hidden_items.arrow_right, RIGHT_ARROW);
+}
+
+// The arrows of a row that is not the selected one (list_arrows).
+void theme_loadFaintArrows()
+{
+    _loadFadedItem(&g_hidden_items.arrow_left_faint, LEFT_ARROW, FAINT_ARROW_ALPHA);
+    _loadFadedItem(&g_hidden_items.arrow_right_faint, RIGHT_ARROW, FAINT_ARROW_ALPHA);
 }
 
 static void _freeHiddenItems(HiddenItems_s *hidden)
@@ -387,6 +402,10 @@ static void _freeHiddenItems(HiddenItems_s *hidden)
         SDL_FreeSurface(hidden->arrow_left);
     if (hidden->arrow_right)
         SDL_FreeSurface(hidden->arrow_right);
+    if (hidden->arrow_left_faint)
+        SDL_FreeSurface(hidden->arrow_left_faint);
+    if (hidden->arrow_right_faint)
+        SDL_FreeSurface(hidden->arrow_right_faint);
 }
 
 TTF_Font *resource_getFont(ThemeFonts request)

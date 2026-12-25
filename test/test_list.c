@@ -2013,6 +2013,20 @@ TEST(value_width_takes_free_room)
     ASSERT_EQ(list_valueWidth(243, 226, -20), 226);
 }
 
+TEST(arrows_on_every_row_with_a_choice)
+{
+    /* the selected row: as always; very faint when switched off */
+    ASSERT_EQ(list_arrows(true, false, false), LIST_ARROWS_FULL);
+    ASSERT_EQ(list_arrows(true, false, true), LIST_ARROWS_FULL);
+    ASSERT_EQ(list_arrows(true, true, true), LIST_ARROWS_HIDDEN);
+    /* the others: only where the program asks (Tweaks), faint */
+    ASSERT_EQ(list_arrows(false, false, false), LIST_ARROWS_NONE);
+    ASSERT_EQ(list_arrows(false, false, true), LIST_ARROWS_FAINT);
+    /* switched off: nothing to choose, no arrows */
+    ASSERT_EQ(list_arrows(false, true, true), LIST_ARROWS_NONE);
+    ASSERT_EQ(list_arrows(false, true, false), LIST_ARROWS_NONE);
+}
+
 TEST(value_scroll_offset)
 {
     ASSERT_EQ(list_valueScrollOffset(5000, 0), 0);
@@ -2441,6 +2455,7 @@ int main(void)
     RUN_TEST(count_visible_single_enabled);
     RUN_TEST(count_visible_single_disabled);
     RUN_TEST(value_width_takes_free_room);
+    RUN_TEST(arrows_on_every_row_with_a_choice);
     RUN_TEST(value_scroll_offset);
     RUN_TEST(value_scroll_step);
     RUN_TEST(value_scroll_rests_need_no_redraw);

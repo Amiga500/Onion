@@ -6,6 +6,7 @@
 // theme/resources.h includes it.
 
 #define HIDDEN_ITEM_ALPHA 60
+#define FAINT_ARROW_ALPHA 120 // a choice's arrows, row not selected
 #define RES_MAX_REQUESTS 200
 
 typedef enum theme_images {

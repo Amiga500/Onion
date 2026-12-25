@@ -330,6 +330,7 @@ int main(int argc, char *argv[])
     if (!config_flag_get(TWEAKS_TILES_INTRO_FLAG))
         config_flag_set(TWEAKS_TILES_INTRO_FLAG, true);
     theme_listCanScroll = true; // redrawn below while a row scrolls
+    theme_listArrowsAlways = true;
     // Look > Hints and notes > Notes under the list
     theme_listSetNoteBox(!config_flag_get(".tweaksNoteBoxOff"));
 
