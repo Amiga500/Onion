@@ -33,7 +33,7 @@
 #define LOOK_PARTS_CONFIG "display/lookParts"
 #define LOOK_STYLES 20
 #define LOOK_OWN_PICTURES 10 // the first ten styles have a background and cards of their own, numbered as they are
-#define LOOK_BACKGROUNDS 30  // the ten styles', then twenty more
+#define LOOK_BACKGROUNDS 29  // the ten styles', then nineteen more
 #define LOOK_CARDS_KINDS 20  // the ten styles', then ten more
 #define LOOK_TABS LOOKGEN_TABS
 #define LOOK_ICON_SETS (LOOKGEN_ICONS - 1)
@@ -117,7 +117,7 @@ static const char *const LOOK_STYLE_NAMES[LOOK_STYLES] = {
 static const char *const LOOK_BACKGROUND_NAMES[LOOK_BACKGROUNDS] = {
     LOOK_OWN_NAMES, "Stripes", "Waves", "Stars", "App icons", "Line icons",
     "Satin", "Hexagons", "Bokeh", "Rays", "Mountains", "City", "Aurora", "Contours", "Checks", "Carbon",
-    "Pixels", "Diamonds", "Circuit", "Rain", "Spotlight"};
+    "Pixels", "Diamonds", "Circuit", "Rain"};
 static const char *const LOOK_CARDS_NAMES[LOOK_CARDS_KINDS] = {
     LOOK_OWN_NAMES, "Raised", "Inset", "Neon", "Glass", "Duotone", "Round", "Corners", "Stripes", "Base", "Tiles"};
 

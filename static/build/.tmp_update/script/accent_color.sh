@@ -314,7 +314,7 @@ if [ "$theme_name" = "$ACCENT_THEME" ]; then
     # damaged: the style alone
     case "$p_bg $p_cards $p_top $p_bottom $p_row $p_icons $p_dark" in
         *[!0-9a-n\ ]*) p_top= ;;
-        [0-9]\ * | [12][0-9]\ * | 30\ * | 99\ *) ;;
+        [0-9]\ * | [12][0-9]\ * | 99\ *) ;;
         *) p_top= ;;
     esac
     case "$p_cards" in [0-9] | 1[0-9] | 20) ;; *) p_top= ;; esac

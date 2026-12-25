@@ -43,7 +43,6 @@ typedef enum { LOOKSCENE_OUTLINE, // almost black
                LOOKSCENE_DIAMONDS,
                LOOKSCENE_CIRCUIT,
                LOOKSCENE_RAIN,
-               LOOKSCENE_SPOTLIGHT,
                LOOKSCENE_COUNT } LookScene;
 
 // Drawn from the small icons
@@ -208,15 +207,6 @@ static inline void lookscene_draw2(uint8_t *rgba, LookScene scene, const uint8_t
                 lookscene_mix(p, acc, (0.04f + 0.20f * (1 - a) * seam * 2) * strength);
                 if (seam < 0.05f)
                     lookscene_mix(p, black, 0.5f * strength);
-                break;
-            }
-            case LOOKSCENE_SPOTLIGHT: {
-                float k = 0;
-                for (int i = 0; i < 2; i++) { // two, crossed
-                    const float from = i ? 560 : 80, to = i ? 200 : 440, at = from + (to - from) * down, wide = 18 + 120 * down;
-                    k += lookscene_clamp(1 - fabsf(x - at) / wide) * (1 - 0.55f * down);
-                }
-                lookscene_mix(p, acc, 0.46f * fminf(k, 1) * strength);
                 break;
             }
             default:

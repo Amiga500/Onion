@@ -48,7 +48,7 @@ static const struct {
     {14, 3, 18, "22 15 0000 e390 2090"},  // Aurora with Duotone's cards, Teal
     {17, 0, 19, "25 18 0000 f560 a060"},  // Carbon with Stripes' cards, Red
     {11, 8, 16, "29 12 0000 a000 8000"},  // Rain with Inset's cards, Graphite
-    {15, 4, 10, "30 16 0000 5000 3000"},  // Spotlight with Round's cards, Pink
+    {15, 4, 10, "18 16 0000 5000 3000"},  // Bokeh with Round's cards, Pink
     {10, 13, 17, "16 11 0000 9000 7000"}}; // Satin with Raised's cards, Navy
 
 static inline void look_ready(int i, Look *out)
