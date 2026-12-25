@@ -61,6 +61,29 @@ TEST(an_option_at_the_end_has_no_value)
     ASSERT_EQ(2, i);
 }
 
+/* "Name<tab>detail": the detail at the right of the row (the scraper's media
+ * types). A choice without a tab stays as it was. */
+TEST(a_detail_after_a_tab_is_split_off)
+{
+    char label[32] = "Box Art\tSS, LB, RA", detail[32] = "";
+    ASSERT_TRUE(prompt_splitDetail(label, detail, sizeof(detail)));
+    ASSERT_STREQ(label, "Box Art");
+    ASSERT_STREQ(detail, "SS, LB, RA");
+
+    char plain[32] = "Back", none[32] = "";
+    ASSERT_FALSE(prompt_splitDetail(plain, none, sizeof(none)));
+    ASSERT_STREQ(plain, "Back");
+    ASSERT_STREQ(none, "");
+
+    char empty[32] = "Back\t";
+    ASSERT_FALSE(prompt_splitDetail(empty, none, sizeof(none)));
+    ASSERT_STREQ(empty, "Back");
+
+    char longer[32] = "A\t123456789", small[5] = "xxxx";
+    ASSERT_TRUE(prompt_splitDetail(longer, small, sizeof(small)));
+    ASSERT_STREQ(small, "1234");
+}
+
 int main(void)
 {
     RUN_TEST(a_short_choice_is_copied_whole);
@@ -68,6 +91,7 @@ int main(void)
     RUN_TEST(a_choice_of_exactly_max_characters_is_ended);
     RUN_TEST(an_option_takes_the_next_argument);
     RUN_TEST(an_option_at_the_end_has_no_value);
+    RUN_TEST(a_detail_after_a_tab_is_split_off);
     TEST_REPORT();
     return test_failures;
 }

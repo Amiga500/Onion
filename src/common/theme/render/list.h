@@ -513,7 +513,7 @@ void theme_renderListCustom(SDL_Surface *screen, List *list, ListRenderParams_s 
             label_end = scaled_620 - w;
         }
         else if (item->item_type == ACTION &&
-                 (ui_opensPage(item->label) || (list_small && item->description[0] != '\0'))) {
+                 (ui_opensPage(item->label) || (list_small && item->description[0] != '\0' && !item->plain_description))) {
             SDL_Color c = i == list->active_pos ? ui_onSelection()
                           : ui_lightList()      ? ui_secondary()
                                                 : (SDL_Color){122, 122, 128};
@@ -608,7 +608,7 @@ void theme_renderListCustom(SDL_Surface *screen, List *list, ListRenderParams_s 
 
         if (list_small && item->description[0] != '\0') {
             int desc_x = _theme_renderListDescRight(screen, item->description,
-                                                    label_end - 12.0 * g_scale,
+                                                    item->plain_description ? scaled_620 : label_end - 12.0 * g_scale,
                                                     item_center_y, i == list->active_pos,
                                                     show_disabled);
             label_end = desc_x - 4.0 * g_scale;

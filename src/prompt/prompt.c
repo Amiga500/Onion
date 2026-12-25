@@ -223,6 +223,7 @@ int main(int argc, char *argv[])
         for (i = 0; i < (pargc >> 1); i++) {
             ListItem item = {.action_id = i, .action = NULL};
             strncpy(item.label, pargs[i], STR_MAX - 1);
+            item.plain_description = prompt_splitDetail(item.label, item.description, STR_MAX);
             strncpy(item.info_note, pargs[i + (pargc >> 1)], STR_MAX - 1);
             if (prompt_isCheck(checks, i)) {
                 item.item_type = TOGGLE;
@@ -236,6 +237,7 @@ int main(int argc, char *argv[])
         for (i = 0; i < pargc; i++) {
             ListItem item = {.action_id = i, .action = NULL};
             strncpy(item.label, pargs[i], STR_MAX - 1);
+            item.plain_description = prompt_splitDetail(item.label, item.description, STR_MAX);
             if (prompt_isCheck(checks, i)) {
                 item.item_type = TOGGLE;
                 item.value = prompt_checkOn(checks, i);

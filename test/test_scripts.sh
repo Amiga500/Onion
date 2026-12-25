@@ -15058,6 +15058,67 @@ unset -f Favorites_Loop scraper_tips
 unset sdir list count Screenscraper_enabled Launchbox_enabled Retroarch_enabled ScrapeInBackground
 end
 
+# Media type: the sources were lined up with spaces, which a proportional
+# font does not line up, and the longest rows were cut at "SS,LB,R". Now the
+# name and, after a tab, the sources (prompt draws them at the right). The
+# real menu and the real shellect.sh, with a stand-in prompt.
+begin scraper_media_type_rows_are_not_cut
+SCRAPER_MENU="$ROOT/static/build/.tmp_update/script/scraper/menu.sh"
+if command -v jq > /dev/null 2>&1; then
+mkdir -p "$TMP/bin"
+sed "s#/mnt/SDCARD/.tmp_update/bin/prompt#$TMP/bin/prompt#" "$ROOT/static/build/.tmp_update/script/shellect.sh" > "$TMP/shellect.sh"
+# chooses the row in $TMP/pick (0 = first), and keeps what it was given
+cat > "$TMP/bin/prompt" << 'EOF'
+#!/bin/sh
+here=${0%/bin/prompt}
+: > "$here/rows"
+while [ $# -gt 0 ]; do
+    case $1 in
+        -t) echo "$2" > "$here/title"; shift ;;
+        -s) echo "$2" > "$here/start"; shift ;;
+        -p) shift ;;
+        --index-file) f=$2; shift ;;
+        --menu-code) ;;
+        *) printf '%s\n' "$1" >> "$here/rows" ;;
+    esac
+    shift
+done
+cat "$here/pick" > "$f"
+EOF
+chmod +x "$TMP/bin/prompt" "$TMP/shellect.sh"
+media_type() { # type set now, row picked
+    printf '{"ScreenscraperMediaType": "%s", "LaunchboxMediaType": "x", "RetroarchMediaType": "y", "other": 1}\n' "$1" > "$TMP/scraper.json"
+    echo "$2" > "$TMP/pick"
+    (
+        eval "$(sed -n "/^Menu_Config_MediaType()/,/^}/p" "$SCRAPER_MENU" | sed "s#/mnt/SDCARD/.tmp_update/script/shellect.sh#sh $TMP/shellect.sh#")"
+        clear() { :; }
+        press_a() { :; }
+        sync() { :; }
+        Menu_Config() { :; }
+        ScraperConfigFile=$TMP/scraper.json FootValidate=x SCRAPER_NATIVE=1 SHELLECT_NATIVE=1
+        export SHELLECT_NATIVE
+        Menu_Config_MediaType
+    ) > /dev/null 2>&1
+    jq -r '.ScreenscraperMediaType + "|" + .LaunchboxMediaType + "|" + .RetroarchMediaType + "|" + (.other | tostring)' "$TMP/scraper.json"
+}
+tab=$(printf '\t')
+check "the second row chosen is Title Screen" test "$(media_type box-2D 1)" = "sstitle|Screenshot - Game Title|Named_Titles|1"
+check "nine rows" test "$(wc -l < "$TMP/rows")" -eq 9
+check "the name, a tab, the sources" test "$(sed -n 2p "$TMP/rows")" = "Screenshot - Title Screen${tab}SS, LB, RA"
+check "no spaces to line them up" sh -c '! grep -q "  " "$1"' _ "$TMP/rows"
+check "the title names the type set now" test "$(cat "$TMP/title")" = "Media type: Box Art"
+check "the cursor is on it" test "$(cat "$TMP/start")" = 0
+check "the last type" test "$(media_type mixrbv1 7)" = "mixrbv2|||1"
+check "and its title" test "$(cat "$TMP/title") $(cat "$TMP/start")" = "Media type: Screenscraper Mix V1 6"
+check "Back changes nothing" test "$(media_type ss 8)" = "ss|x|y|1"
+check "a type the menu does not have: shown as written" sh -c 'test "$1" = "Media type: fanart 0"' _ "$(media_type fanart 8 > /dev/null; cat "$TMP/title") $(cat "$TMP/start")"
+unset -f media_type
+unset tab
+else
+    skip "the media type menu (no jq)"
+fi
+end
+
 # The scrapers waited 2 s at their end to let the terminal show the summary:
 # in the new UI its screen shows it, and Scrape favorites runs a scraper for
 # every game (46 s of waiting for 23 games, machiavallian).

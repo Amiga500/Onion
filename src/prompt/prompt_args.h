@@ -1,6 +1,7 @@
 #ifndef PROMPT_ARGS_H__
 #define PROMPT_ARGS_H__
 
+#include <stdbool.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -16,6 +17,20 @@ static char *prompt_argCopy(const char *arg, size_t max)
     strncpy(copy, arg, max);
     copy[max] = '\0';
     return copy;
+}
+
+// A choice "Name<tab>detail": the detail goes at the right of the row, small
+// and grey. label keeps the name; true when there is a detail (at most size - 1
+// bytes of it in detail). The answer is still the choice's index.
+static bool prompt_splitDetail(char *label, char *detail, size_t size)
+{
+    char *tab = strchr(label, '\t');
+    if (tab == NULL)
+        return false;
+    strncpy(detail, tab + 1, size - 1);
+    detail[size - 1] = '\0';
+    *tab = '\0';
+    return detail[0] != '\0';
 }
 
 // The value of the option at argv[*i] (-t, -m, -p, -s, --index-file):

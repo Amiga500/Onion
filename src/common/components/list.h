@@ -47,6 +47,7 @@ typedef struct ListItem {
     char preview_path[4096];
     char sticky_note[STR_MAX];
     bool sticky_status; // sticky_note written while the page is open
+    bool plain_description; // description at the right, without the chevron of a page
     char info_note[STR_MAX];
     void *_label_cache;          // Cached TTF surface for label (internal)
     uint32_t _label_hash;        // Hash of label text for cache invalidation

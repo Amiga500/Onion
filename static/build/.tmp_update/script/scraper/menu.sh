@@ -719,17 +719,43 @@ Menu_Config_MediaType()
     clear
 
     # Screenscreaper.fr
-    Option01="Box Art                    (available on SS,LB,RA)"
-    Option02="Screenshot - Title Screen  (available on SS,LB,RA)"
-    Option03="Screenshot - In Game       (available on SS,LB,RA)"
-    Option04="Box Art - 3D               (available on SS,LB)"
-    Option05="Wheel                      (available on SS,LB)"
-    Option06="Marquee                    (available on SS,LB)"
-    Option07="Screenscraper Mix V1       (available on SS)"
-    Option08="Screenscraper Mix V2       (available on SS)"
+    # The sources beside each type: at the right of the row in the new UI
+    # (prompt: after a tab), in brackets in the terminal. Spaces to line them
+    # up did not, and the longest rows were cut.
+    if [ -n "$SCRAPER_NATIVE" ]; then
+        on=$(printf '\t') end=
+    else
+        on=" (" end=")"
+    fi
+    Option01="Box Art${on}SS, LB, RA${end}"
+    Option02="Screenshot - Title Screen${on}SS, LB, RA${end}"
+    Option03="Screenshot - In Game${on}SS, LB, RA${end}"
+    Option04="Box Art - 3D${on}SS, LB${end}"
+    Option05="Wheel${on}SS, LB${end}"
+    Option06="Marquee${on}SS, LB${end}"
+    Option07="Screenscraper Mix V1${on}SS${end}"
+    Option08="Screenscraper Mix V2${on}SS${end}"
 	Option09="Back"
 
-    Mychoice=$( echo -e "$Option01\n$Option02\n$Option03\n$Option04\n$Option05\n$Option06\n$Option07\n$Option08\n$Option09\n" | /mnt/SDCARD/.tmp_update/script/shellect.sh -t "--== MEDIA TYPE: $(echo "$ScreenscraperMediaType" | tr a-z A-Z) ==--" -b "$FootValidate")
+    # The type set now: its name in the title, the cursor on it
+    current=$ScreenscraperMediaType
+    case $ScreenscraperMediaType in
+        box-2D) number=1 ;;
+        sstitle) number=2 ;;
+        ss) number=3 ;;
+        box-3D) number=4 ;;
+        wheel) number=5 ;;
+        screenmarqueesmall) number=6 ;;
+        mixrbv1) number=7 ;;
+        mixrbv2) number=8 ;;
+        *) number= ;;
+    esac
+    if [ -n "$number" ]; then
+        eval "current=\$Option0$number"
+        current=${current%%"$on"*}
+    fi
+
+    Mychoice=$( echo -e "$Option01\n$Option02\n$Option03\n$Option04\n$Option05\n$Option06\n$Option07\n$Option08\n$Option09\n" | /mnt/SDCARD/.tmp_update/script/shellect.sh -s "${number:-1}" -t "--== Media type: $current ==--" -b "$FootValidate")
     
     [ "$Mychoice" = "$Option01" ]  && SSmediaType="box-2D"                 && LBmediaType="Box - Front"                      && RAmediaType="Named_Boxarts"  
     [ "$Mychoice" = "$Option02" ]  && SSmediaType="sstitle"                && LBmediaType="Screenshot - Game Title"          && RAmediaType="Named_Titles"  
