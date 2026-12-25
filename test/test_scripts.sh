@@ -7954,6 +7954,14 @@ dt 1
 check "refused: the installer does not run" test ! -e "$TMP/sd/installer_ran"
 check "refused: the system is as it was" test "$(cat "$S/bin/tweaks" "$S/bin/prompt" "$S/updater" | tr '\n' ' ')" = "old old old "
 check "refused: the installer is gone" test ! -e "$A" -a ! -e "$TMP/sd/miyoo/app/MainUI" -a ! -e "$TMP/sd/miyoo354/app/MainUI"
+check "no copy left" test ! -e "$S/update.new"
+dt 42 'mkdir -p "$S/delta" "$S/update.new"; echo 2 > "$S/delta/tries"; : > "$S/update.new/half"'
+check "nothing of an attempt before" test -f "$TMP/sd/installer_ran" -a ! -e "$S/delta/tries" -a ! -e "$S/half" -a ! -e "$S/update.new"
+printf '#!/bin/sh\n/bin/cp "$@"\nexit 1\n' > "$TMP/stub/cp"; chmod +x "$TMP/stub/cp"
+dt 42
+check "a copy that fails: the system as it was" test "$(cat "$S/bin/tweaks" "$S/bin/prompt" "$S/updater" | tr '\n' ' ')" = "old old old "
+check "and the installer gone" test ! -e "$TMP/sd/installer_ran" -a ! -e "$A" -a ! -e "$S/delta" -a ! -e "$S/update.new" -a ! -e "$S/install.sh"
+rm "$TMP/stub/cp"
 dt 0
 check "0 is not a yes: an install.sh cut short says nothing" test ! -e "$TMP/sd/installer_ran" -a -f "$S/res/pic" -a ! -e "$A"
 dt 42 ': > "$A/install.sh"'
@@ -8021,7 +8029,9 @@ check "Open MainUI tried again, as after the full package" test ! -e "$D/mainui-
 # updater is the installer's until the end
 echo installer > "$D/updater"; echo system > "$D/delta/updater.system"
 sysdir_was=$sysdir; sysdir=$D
+mkdir -p "$TMP/sd/miyoo/app/.tmp_update/bin" "$D/update.new"
 delta_finish
+check "nothing left by a power cut" test ! -e "$TMP/sd/miyoo/app/.tmp_update" -a ! -e "$D/update.new"
 check "the system's updater at the end" test "$(cat "$D/updater")" = system -a ! -e "$D/delta"
 delta_finish; delta_remove
 check "the full package: neither does anything" test "$(cat "$D/updater")" = system

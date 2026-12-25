@@ -1391,6 +1391,8 @@ delta_finish() {
     sync
     [ -s "$DELTA_DIR/updater.system" ] && mv -f "$DELTA_DIR/updater.system" "$sysdir/updater"
     sync
+    # Left there by a power cut while miyoo/app/MainUI removed or moved them
+    rm -rf "$DELTA_ROOT/miyoo/app/.tmp_update" "$sysdir/update.new"
     rm -rf "$DELTA_DIR"
 }
 

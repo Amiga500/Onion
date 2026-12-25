@@ -49,16 +49,27 @@ if [ $delta != 0 ]; then
         sed 's/^v//' $sysdir/onionVersion/version.txt > $sysdir/onionVersion/previous_version.txt
         # The installer's files over the system's, updater last: until then
         # a power cut leaves the installed system starting, and this again.
-        for f in "$appdir"/.tmp_update/*; do
-            [ "${f##*/}" = updater ] || cp -rf "$f" $sysdir/ || delta=failed
-        done
-        sync
-        [ $delta = 1 ] && cp -f "$appdir/.tmp_update/updater" $sysdir/updater.new && sync &&
-            mv -f $sysdir/updater.new $sysdir/updater || delta=failed
-        sync
+        # Copied whole into a folder of their own first: a copy that fails
+        # there leaves the system as it was. (delta: of an update before,
+        # its count of attempts too.)
+        new=$sysdir/update.new
+        rm -rf $sysdir/delta $new
+        cp -rf "$appdir/.tmp_update" $new && sync || delta=failed
+        if [ $delta = 1 ]; then
+            (
+                cd $new || exit 1
+                find . -type f | while IFS= read -r f; do
+                    [ "$f" != ./updater ] || continue
+                    mkdir -p "$sysdir/${f%/*}"
+                    mv -f "$f" "$sysdir/$f" || exit 1
+                done
+            ) && sync && mv -f $new/updater $sysdir/updater || delta=failed
+            sync
+        fi
+        rm -rf $new
     fi
     if [ $delta != 1 ]; then
-        rm -rf $sysdir/delta $sysdir/install.sh $sysdir/updater.new
+        rm -rf $sysdir/delta $sysdir/install.sh
         rm -f /mnt/SDCARD/miyoo354/app/MainUI
         rm -rf "$appdir/.tmp_update"
         rm -f "$appdir/MainUI"
