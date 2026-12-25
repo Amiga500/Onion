@@ -683,6 +683,10 @@ int main(int argc, char *argv[])
             SDL_Delay(time_step - acc_ticks);
     }
 
+    // Tweaks closed with MENU from the Look editor: its second process, and a
+    // picture it was having read, end before MainUI starts
+    lookEditor_forget();
+
     // A colour chosen just before leaving (actions.h)
     accent_applyPending(true);
 

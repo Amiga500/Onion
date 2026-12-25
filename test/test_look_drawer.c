@@ -118,6 +118,48 @@ TEST(leaving_does_not_wait_for_a_drawing)
     ASSERT_EQ(look_drawer.pid, 0);
 }
 
+// accentgen, reading a picture of the user's
+static pid_t *reader;
+static void draw_with_another(const LookJob *job, LookSheet *sheet)
+{
+    (void)job;
+    const pid_t pid = fork();
+    if (pid == 0) {
+        execlp("sleep", "sleep", "20", (char *)NULL);
+        _exit(127);
+    }
+    *reader = pid;
+    waitpid(pid, NULL, 0);
+    sheet->w = 0;
+}
+
+TEST(leaving_ends_what_it_had_started)
+{
+    reader = mmap(NULL, sizeof(*reader), PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS, -1, 0);
+    ASSERT_TRUE(lookDrawer_start(draw_with_another));
+    const LookJob job = job_of(1, 1, false);
+    lookDrawer_send(&job);
+    for (int i = 0; i < 500 && *reader == 0; i++)
+        usleep(2000);
+    ASSERT_TRUE(*reader > 0);
+    lookDrawer_end(0);
+    // killed; whoever adopts it may take a moment to collect it
+    char path[32], state = 'Z';
+    for (int i = 0; i < 100; i++) {
+        snprintf(path, sizeof(path), "/proc/%d/stat", (int)*reader);
+        FILE *fp = fopen(path, "r");
+        if (fp == NULL || fscanf(fp, "%*d %*s %c", &state) != 1)
+            state = 'Z';
+        if (fp != NULL)
+            fclose(fp);
+        if (state == 'Z')
+            break;
+        usleep(2000);
+    }
+    ASSERT_EQ(state, 'Z');
+    munmap(reader, sizeof(*reader));
+}
+
 int main(void)
 {
     printf("\n=== look_drawer.h Unit Tests ===\n\n");
@@ -125,6 +167,7 @@ int main(void)
     RUN_TEST(one_drawn_ahead_is_left_for_another);
     RUN_TEST(it_stops_and_tweaks_goes_on);
     RUN_TEST(leaving_does_not_wait_for_a_drawing);
+    RUN_TEST(leaving_ends_what_it_had_started);
     TEST_REPORT();
     return test_failures;
 }

@@ -36,7 +36,9 @@ static int look_edit_tab = -1;                // the tab whose icon is chosen (X
 static int look_edit_icons_before[LOOK_TABS]; // B there goes back to these
 static int look_edit_detail = -1;             // the row chosen on a part's page (X on a bar...)
 static uint32_t look_edit_key_at = 0;         // when a key was last pressed
+static int look_edit_row_dir = 1;             // the row DOWN goes to is drawn first, or UP's
 static bool look_edit_prepared = false;        // the choices round it are drawn (lookEditor_prepare)
+static bool look_edit_failed = false;          // one could not be drawn: no more asked for until a key is pressed
 static int look_edit_dir = 1;                 // the last way gone: that choice is drawn first
 static LookEdit look_edit_detail_before;      // B there goes back to this
 static uint32_t look_edit_seed;               // R's
@@ -325,8 +327,11 @@ static bool lookEditor_key(KeyState *ks, SDLKey changed_key, bool *changed)
         return true;
     *changed = true;
     look_edit_key_at = SDL_GetTicks();
+    look_edit_failed = false;
     if (left || right)
         look_edit_dir = right ? 1 : -1;
+    if (up || down)
+        look_edit_row_dir = down ? 1 : -1;
     if (look_edit_hidden) { // any key brings the page back
         look_edit_hidden = false;
         return true;
@@ -893,6 +898,8 @@ static void look_freePreview(LookPreview *p)
 static void lookEditor_forget(void)
 {
     lookDrawer_end(0); // before its files go
+    remove(LOOK_PICTURE_TMP);
+    look_edit_failed = false;
     for (int i = 0; i < LOOK_KEPT; i++)
         look_freePreview(&look_kept[i]);
     memset(look_mine_there, 0, sizeof(look_mine_there));
@@ -941,6 +948,8 @@ static void lookEditor_take(SDL_PixelFormat *f)
         LookPreview *p = lookEditor_keepPreview(&job->key, s, look_drawer.sheet->failed);
         if (p != NULL && !job->ahead) // asked for, though the keys may have gone on
             look_shown = p;
+        if (s == NULL && look_drawer.sheet->stop == 0)
+            look_edit_failed = true;
     }
     else if (s != NULL)
         SDL_FreeSurface(s);
@@ -1040,6 +1049,10 @@ static bool lookEditor_prepare(SDL_Surface *screen)
         const int row = was.edit.value[LOOK_BACKGROUND] / LOOK_GRID_COLUMNS;
         return was.key.kind == LOOK_JOB_SMALL && row >= look_edit_grid_top && row < look_edit_grid_top + LOOK_GRID_ROWS;
     }
+    if (look_edit_failed && !look_drawer.busy) {
+        look_edit_prepared = true;
+        return was.key.kind == LOOK_JOB_BIG && !was.ahead;
+    }
     bool needed = false; // the one it is at is still for the screen
     for (int n = 0; lookEditor_ahead(n, &job, &seen, &slow); n++) {
         if (was.key.kind == LOOK_JOB_BIG && seen && memcmp(&was.key, &job.key, sizeof(job.key)) == 0)
@@ -1059,8 +1072,8 @@ static bool lookEditor_prepare(SDL_Surface *screen)
             wait = wait || seen;
             continue;
         }
-        lookDrawer_send(&job);
-        return fresh || (was.key.kind == LOOK_JOB_BIG && !was.ahead);
+        lookDrawer_send(&job); // gone meanwhile: the page as it is drawn without it
+        return !look_drawer.busy || fresh || (was.key.kind == LOOK_JOB_BIG && !was.ahead);
     }
     if (look_drawer.busy) {
         if (wait && !needed)
