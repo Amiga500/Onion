@@ -18,7 +18,8 @@
 // Games and Expert, each console a row with its icon and a switch, hidden
 // ones too. A shows or hides it ("hide" in its config.json, manage_
 // consoles.h). All games is one of the rows: shown the first time, its list
-// is made (all_games.sh); Refresh "All games" collection makes it again. Moving and
+// is made (all_games.sh); Refresh "All games" collection makes it again. So
+// is Collections, the games by genre (collections.sh). Moving and
 // renaming consoles come with Open MainUI's "order".
 // Tweaks > Home > Manage apps (robcodedev, Open MainUI 1.2.1): the
 // same pages for the apps of App, which Open MainUI 1.2.1 sorts as Games.
@@ -28,6 +29,8 @@
 #define MC_APP "/mnt/SDCARD/App"
 #define MC_ALL_GAMES_DIR MC_EMU "/AllGames"
 #define MC_ALL_GAMES_TEMPLATE "/mnt/SDCARD/.tmp_update/res/all_games"
+#define MC_COLLECTIONS_DIR MC_EMU "/Collections"
+#define MC_COLLECTIONS_TEMPLATE "/mnt/SDCARD/.tmp_update/res/collections"
 #define MC_ICON_SIZE 34
 
 static ManagedConsole _mc_items[MC_MAX];
@@ -48,6 +51,17 @@ static const char *_mc_title(void)
 static bool _mc_isAllGames(const ManagedConsole *mc)
 {
     return strcmp(mc->dir, MC_ALL_GAMES_DIR) == 0;
+}
+
+static bool _mc_isCollections(const ManagedConsole *mc)
+{
+    return strcmp(mc->dir, MC_COLLECTIONS_DIR) == 0;
+}
+
+// Shown only with a list, which its script makes
+static bool _mc_isMadeList(const ManagedConsole *mc)
+{
+    return _mc_isAllGames(mc) || _mc_isCollections(mc);
 }
 
 // The console's icon, as high as a row's line icon allows.
@@ -88,14 +102,19 @@ static void _mc_action_toggle(void *pt)
     all_changed = true;
 }
 
-// All games: made the first time it is shown (all_games_menu.h).
-static void _mc_action_allGames(void *pt)
+// All games and Collections: made the first time they are shown
+// (all_games_menu.h).
+static void _mc_action_madeList(void *pt)
 {
     ListItem *item = (ListItem *)pt;
-    action_setAllGames(pt);
     int i = item->action_id;
-    if (i >= 0 && i < _mc_count)
-        _mc_items[i].hidden = item->value == 0;
+    if (i < 0 || i >= _mc_count)
+        return;
+    if (_mc_isCollections(&_mc_items[i]))
+        action_setCollections(pt);
+    else
+        action_setAllGames(pt);
+    _mc_items[i].hidden = item->value == 0;
 }
 
 static void _mc_build(int kind);
@@ -115,7 +134,8 @@ static bool mc_rebuildIfPending(void)
     return true;
 }
 
-// Every console of the page shown, All games aside (it needs its list).
+// Every console of the page shown, All games and Collections aside (they
+// need their list).
 static void _mc_action_showAll(void *pt)
 {
     (void)pt;
@@ -124,7 +144,7 @@ static void _mc_action_showAll(void *pt)
         return;
     bool failed = false;
     for (int i = 0; i < _mc_count; i++) {
-        if (!_mc_items[i].hidden || _mc_isAllGames(&_mc_items[i]))
+        if (!_mc_items[i].hidden || _mc_isMadeList(&_mc_items[i]))
             continue;
         if (mc_setHidden(_mc_items[i].config, false))
             _mc_items[i].hidden = false;
@@ -144,44 +164,60 @@ static void _mc_action_showAll(void *pt)
     all_changed = true;
 }
 
+// All games or Collections before it was ever shown: no folder in Emu yet,
+// its row from the template (its script makes the folder when it is turned on)
+static void _mc_addTemplate(const char *dir, const char *template_dir)
+{
+    if (_mc_count >= MC_MAX)
+        return;
+    for (int i = 0; i < _mc_count; i++)
+        if (strcmp(_mc_items[i].dir, dir) == 0)
+            return;
+    ManagedConsole *mc = &_mc_items[_mc_count];
+    if (!mc_load(mc, template_dir, false))
+        return;
+    // its icon from where the entry will be
+    if (mc->icon_rel[0])
+        mc_join(mc->icon, sizeof(mc->icon), dir, mc->icon_rel);
+    snprintf(mc->dir, sizeof(mc->dir), "%s", dir);
+    snprintf(mc->config, sizeof(mc->config), "%s/config.json", dir);
+    mc->hidden = true;
+    mc->missing = true;
+    _mc_count++;
+    mc_sort(_mc_items, _mc_count);
+}
+
 static void _mc_build(int kind)
 {
     _mc_kind = kind;
     _mc_count = mc_scan(_mc_root(kind), kind, _mc_items, MC_MAX);
-    // All games before it was ever shown: no Emu/AllGames yet, its row from
-    // the template (all_games.sh makes the folder when it is turned on)
-    if (kind == MC_GAMES && _mc_count < MC_MAX) {
-        bool found = false;
-        for (int i = 0; i < _mc_count; i++)
-            found = found || _mc_isAllGames(&_mc_items[i]);
-        ManagedConsole *mc = &_mc_items[_mc_count];
-        if (!found && mc_load(mc, MC_ALL_GAMES_TEMPLATE, false)) {
-            // its icon from where the entry will be
-            if (mc->icon_rel[0])
-                mc_join(mc->icon, sizeof(mc->icon), MC_ALL_GAMES_DIR, mc->icon_rel);
-            snprintf(mc->dir, sizeof(mc->dir), "%s", MC_ALL_GAMES_DIR);
-            snprintf(mc->config, sizeof(mc->config), "%s/config.json", MC_ALL_GAMES_DIR);
-            mc->hidden = true;
-            mc->missing = true;
-            _mc_count++;
-            mc_sort(_mc_items, _mc_count);
-        }
+    if (kind == MC_GAMES) {
+        _mc_addTemplate(MC_ALL_GAMES_DIR, MC_ALL_GAMES_TEMPLATE);
+        _mc_addTemplate(MC_COLLECTIONS_DIR, MC_COLLECTIONS_TEMPLATE);
     }
 
     list_free(&_menu_manage_list);
     ui_tintedForget(); // its rows' icons went with it (a copy kept by address)
-    _menu_manage_list = list_createWithTitle(_mc_count + 2, LIST_SMALL,
+    _menu_manage_list = list_createWithTitle(_mc_count + 3, LIST_SMALL,
                                              kind == MC_APPS     ? "Apps"
                                              : kind == MC_EXPERT ? "Expert"
                                                                  : "Games");
-    // first the two rows for the whole page, then the consoles (Amiga500)
-    if (kind == MC_GAMES)
+    // first the rows for the whole page, then the consoles (Amiga500)
+    if (kind == MC_GAMES) {
         list_addItemWithInfoNote(&_menu_manage_list,
                                  (ListItem){.label = "Refresh \"All games\" collection",
                                             .action = action_rebuildAllGames},
                                  "Make the All games list again, after\n"
                                  "adding games, showing or hiding a\n"
                                  "console, or opening one the first time.");
+        list_addItemWithInfoNote(&_menu_manage_list,
+                                 (ListItem){.label = "Refresh \"Collections\"",
+                                            .action = action_rebuildCollections},
+                                 "Make the Collections again, after\n"
+                                 "adding games, downloading their info,\n"
+                                 "showing or hiding a console, or\n"
+                                 "opening one the first time.");
+    }
     if (kind == MC_APPS)
         list_addItemWithInfoNote(&_menu_manage_list,
                                  (ListItem){.label = "Show all apps",
@@ -192,7 +228,8 @@ static void _mc_build(int kind)
                                  (ListItem){.label = "Show all consoles",
                                             .action = _mc_action_showAll},
                                  "Every console of this page shown again\n"
-                                 "(All games aside: it needs its list).");
+                                 "(All games and Collections aside:\n"
+                                 "they need their list).");
     for (int i = 0; i < _mc_count; i++) {
         ManagedConsole *mc = &_mc_items[i];
         ListItem item = {.item_type = TOGGLE,
@@ -201,12 +238,20 @@ static void _mc_build(int kind)
                          .icon_ptr = _mc_icon(mc->icon)};
         snprintf(item.label, sizeof(item.label), "%s", mc->shown);
         if (_mc_isAllGames(mc)) {
-            item.action = _mc_action_allGames;
+            item.action = _mc_action_madeList;
             list_addItemWithInfoNote(&_menu_manage_list, item,
                                      "The games of every console in one\n"
                                      "list, made from the consoles shown\n"
                                      "and opened at least once. Shown the\n"
                                      "first time, its list is made.");
+        }
+        else if (_mc_isCollections(mc)) {
+            item.action = _mc_action_madeList;
+            list_addItemWithInfoNote(&_menu_manage_list, item,
+                                     "The games of every console in folders:\n"
+                                     "by genre, for 2 players and never\n"
+                                     "played. From the consoles shown and\n"
+                                     "opened at least once.");
         }
         else if (!mc_mayHide(mc, kind)) {
             item.action = _mc_action_toggle;

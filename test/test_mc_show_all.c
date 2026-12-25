@@ -31,7 +31,7 @@ void SDL_FreeSurface(SDL_Surface *surface) { (void)surface; }
 typedef struct {
     char config[64];
     bool hidden;
-    bool all_games;
+    bool made_list;
 } ManagedConsole;
 static ManagedConsole _mc_items[MC_MAX];
 static int _mc_count = 0;
@@ -55,7 +55,7 @@ static void __showInfoDialogButton(const char *t, const char *m)
     (void)t;
     (void)m;
 }
-static bool _mc_isAllGames(ManagedConsole *mc) { return mc->all_games; }
+static bool _mc_isMadeList(ManagedConsole *mc) { return mc->made_list; }
 static bool mc_setHidden(const char *config, bool hidden)
 {
     (void)config;
@@ -87,7 +87,7 @@ static void setup(void)
     for (int i = 0; i < _mc_count; i++) {
         snprintf(_mc_items[i].config, sizeof(_mc_items[i].config), "c%d", i);
         _mc_items[i].hidden = true;
-        _mc_items[i].all_games = i == 2;
+        _mc_items[i].made_list = i == 2;
     }
     builds = saved = 0;
     _menu_manage_list = (List){0};
@@ -97,7 +97,7 @@ static void setup(void)
 }
 
 /* A on Show all consoles: no crash, the hidden consoles saved as shown
- * (All games aside), and the page made again afterwards with the cursor
+ * (the ones with a list to make aside), and the page made again afterwards with the cursor
  * where it was. */
 TEST(show_all_consoles_does_not_free_the_row_in_use)
 {

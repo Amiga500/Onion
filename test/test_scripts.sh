@@ -5335,7 +5335,7 @@ begin all_games_notes_have_the_a_button
 # games on first.") said "Press A to close" in their text; the other
 # dialogs draw their buttons (Rob). A's button is drawn under them now.
 AGM="$ROOT/src/tweaks/all_games_menu.h"
-check "both notes use the dialog with A's button" test "$(grep -c '__showInfoDialogButton("All games"' "$AGM")" -eq 2
+check "both notes use the dialog with A's button" test "$(grep -c '__showInfoDialogButton(list->title, message);' "$AGM")" -eq 2
 check "no note of All games writes the button in its text" sh -c "! grep -qF '\\nPress A' '$AGM' '$ROOT/src/tweaks/all_games.h'"
 check "the note dialog draws A's button alone" grep -q 'if (!_dialog_a_only)' "$ROOT/src/common/theme/render/dialog.h"
 end
@@ -5392,7 +5392,7 @@ check "Tweaks' tools use it" grep -q 'theme_renderDialogBusy(screen, title_str, 
 check "the GameSwitcher's Saving too, the title alone" grep -q 'theme_renderDialogBusy(screen, "Saving", "");' "$ROOT/src/gameSwitcher/gs_popMenu.h"
 check "no text: no empty line" grep -q 'bool no_text = _dialog_busy && (message_str == NULL || !\*message_str);' "$DH"
 check "no empty lines under Applying tool" grep -q 'msg_apply\[\] = "Applying tool...";' "$ROOT/src/tweaks/tools.h"
-check "the first frame as tall as the others" sh -c "grep -q '_toolDialog(tool_name, msg_apply, true); // its box' '$ROOT/src/tweaks/tools.h' && grep -q '_toolDialog(\"All games\", busy, true); // its box' '$ROOT/src/tweaks/all_games_menu.h'"
+check "the first frame as tall as the others" sh -c "grep -q '_toolDialog(tool_name, msg_apply, true); // its box' '$ROOT/src/tweaks/tools.h' && grep -q '_toolDialog(list->title, busy, true); // its box' '$ROOT/src/tweaks/all_games_menu.h'"
 end
 
 # Hidden labels blanked the strings of every .lang file (Expert, Games,
@@ -5476,7 +5476,9 @@ check "Expert only with a system in it" grep -q 'if (mc_scan(MC_RAPP, true, _mc_
 check "Games and Expert" sh -c "grep -q '.label = \"Games consoles...\", .action = menu_manageGames' '$MC' && grep -q '.label = \"Expert consoles...\", .action = menu_manageExpert' '$MC'"
 check "a console's switch writes hide" sh -c "sed -n '/^static void _mc_action_toggle/,/^}/p' '$MC' | grep -q 'mc_setHidden(_mc_items\[i\].config, hidden)'"
 check "a failed write puts the switch back" sh -c "sed -n '/^static void _mc_action_toggle/,/^}/p' '$MC' | grep -q 'item->value = _mc_items\[i\].hidden ? 0 : 1;'"
-check "All games' row makes its list (all_games.sh)" sh -c "sed -n '/^static void _mc_action_allGames/,/^}/p' '$MC' | grep -q 'action_setAllGames(pt);'"
+check "All games' row makes its list (all_games.sh)" sh -c "sed -n '/^static void _mc_action_madeList/,/^}/p' '$MC' | grep -q 'action_setAllGames(pt);'"
+check "Collections' row makes its own (collections.sh)" sh -c "sed -n '/^static void _mc_action_madeList/,/^}/p' '$MC' | grep -q 'action_setCollections(pt);'"
+check "Refresh \"Collections\" on the Games page" grep -q '.label = "Refresh \\"Collections\\"",' "$MC"
 # named as the collection it makes (robcodedev, 6/12)
 check "Refresh \"All games\" collection on the Games page" grep -q '.label = "Refresh \\"All games\\" collection",' "$MC"
 check "Refresh and Show all consoles above the consoles" sh -c "sed -n '/^static void _mc_build/,/^}/p' '$MC' | awk '/Show all consoles/{s=NR} /ListItem item = \{.item_type = TOGGLE/{if(!f)f=NR} END{exit !(s && f && s < f)}'"
@@ -6087,6 +6089,7 @@ check "RApp snes9x2005 gets the SNES picture" cmp -s "$RES/sfc.png" "$TMP/consol
 check "the licence goes with them" grep -q "CC BY 4.0" "$TMP/consoles/LICENSE-console-icons.txt"
 check "Search (Emu/SEARCH, made by the Search app) has its own picture" cmp -s "$RES/search.png" "$TMP/consoles/search.png"
 check "All games (Emu/AllGames, Tweaks > Look and feel) has its own picture" cmp -s "$RES/allgames.png" "$TMP/consoles/allgames.png"
+check "Collections (Emu/Collections) has its own picture" cmp -s "$RES/collections.png" "$TMP/consoles/collections.png"
 check "and it is a 500x370 PNG like the others" python3 -c "
 import struct,sys
 d=open(sys.argv[1],'rb').read(24); assert d[:8]==b'\\x89PNG\\r\\n\\x1a\\n' and struct.unpack('>II',d[16:24])==(500,370)
@@ -14204,6 +14207,27 @@ cl_is "sqlite failing: exit 1, the old list kept" "$status $(cl_in Other)" "1 A|
 check "sqlite failing: no .tmp left" test ! -e "$LIST.tmp"
 end
 
+# runtime.sh tells it, once playActivity has closed the session and only when
+# the entry was ever made: nothing more runs after a game without it.
+begin collections_told_when_a_game_closes
+mkdir -p "$TMP/sd/.tmp_update/script"
+printf '#!/bin/sh\nprintf "%%s|" collections "$@" >> "%s"\n' "$TMP/calls" > "$TMP/sd/.tmp_update/script/collections.sh"
+chmod +x "$TMP/sd/.tmp_update/script/collections.sh"
+{
+    printf 'playActivity() { printf "%%s|" playActivity "$@" >> "%s"; }\n' "$TMP/calls"
+    printf 'sysdir="%s/sd/.tmp_update"\nrompath="$1"\n' "$TMP"
+    sed -n '/^launch_game_postprocess() {/,/^}/p' "$RUNTIME" |
+        sed -n '/playActivity stop/,/# Remove appended configs/p' | sed "s#/mnt/SDCARD#$TMP/sd#g"
+} > "$TMP/closed.sh"
+sh "$TMP/closed.sh" "/x/Roms/GBA/A \$1.gba"
+cl_is "never turned on: not called" "$(cat "$TMP/calls")" 'playActivity|stop|/x/Roms/GBA/A $1.gba|'
+mkdir -p "$TMP/sd/Emu/Collections"
+touch "$TMP/sd/Emu/Collections/config.json"
+rm -f "$TMP/calls"
+sh "$TMP/closed.sh" "/x/Roms/GBA/A \$1.gba"
+cl_is "made: called with the game, after the session is closed" "$(cat "$TMP/calls")" 'playActivity|stop|/x/Roms/GBA/A $1.gba|collections|played|/x/Roms/GBA/A $1.gba|'
+end
+
 # The real table, as it ships: made by a tool, so its shape is checked here.
 begin collections_genre_table
 cl_is "every line: console, key, a genre with a folder, 1 or 2 players" "$(awk -F "$(printf '\t')" 'NF != 4 || $1 !~ /^[A-Z0-9]+$/ || $2 !~ /^[a-z0-9]+$/ || $3 !~ /^(action|adventure|beat-em-up|board-card|fighting|other|pinball|platform|puzzle|racing|rpg|shooter|simulation|sports|strategy)$/ || $4 !~ /^[12]$/' "$CL_RES/genres.tsv" 2>&1 | wc -l | tr -d ' ')" 0
@@ -14212,6 +14236,8 @@ cl_is "no title twice" "$(cut -f 1,2 "$CL_RES/genres.tsv" | sort | uniq -d | wc 
 check "its credit and licence next to it" grep -q 'https://creativecommons.org/licenses/by-sa/4.0/' "$CL_RES/genres-LICENSE.txt"
 check "the entry not in the update package" test ! -e "$ROOT/static/build/Emu/Collections"
 check "off until turned on, next to All games" sh -c "jq -e '.hide == 1 and .order == 21' '$CL_RES/config.json' > /dev/null"
+check "its icon is there, and in the default theme" test -f "$ROOT/static/build/Icons/Default/collections.png" -a -f "$ROOT/static/build/Themes/Silky RedOnion/icons/collections.png"
+check "the entry uses it" test "$(jq -r .icon "$CL_RES/config.json")" = ../../Icons/Default/collections.png
 end
 unset -f cl_card cl_game cl_genre cl_played cl_run cl_folders cl_in cl_is
 fi
@@ -14237,7 +14263,7 @@ end
 # All games' notes in Tweaks named no button (Amiga500): A's button is drawn
 # under them (Rob, see all_games_notes_have_the_a_button).
 begin all_games_notes_name_their_button
-check "Show All games first shows A's button" grep -q '__showInfoDialogButton("All games", "Show All games first.")' "$ROOT/src/tweaks/all_games_menu.h"
+check "Show All games first shows A's button" sh -c "sed -n '/^static void _allGames_rebuild/,/^}/p' '$ROOT/src/tweaks/all_games_menu.h' | grep -A1 '\"Show %s first.\", list->title' | grep -q '__showInfoDialogButton(list->title, message);'"
 end
 
 # Open MainUI 1.2.0 rc4 draws its confirmations (Shutdown...) as RedOnion's

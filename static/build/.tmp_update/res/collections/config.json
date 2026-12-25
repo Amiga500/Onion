@@ -1,7 +1,7 @@
 {
 	"label":	"Collections",
-	"icon":	"../../Icons/Default/allgames.png",
-	"iconsel":	"../../Icons/Default/allgames.png",
+	"icon":	"../../Icons/Default/collections.png",
+	"iconsel":	"../../Icons/Default/collections.png",
 	"launch":	"launch.sh",
 	"rompath":	"../../App/Collections/data",
 	"externalcache":	1,

@@ -3161,7 +3161,8 @@ void menu_homeScreen(void *_)
                                      .description = "Show, hide, order",
                                      .action = menu_manageConsoles},
                                  "Show or hide the consoles of Games\n"
-                                 "and Expert, All games included.\n"
+                                 "and Expert, All games and Collections\n"
+                                 "included. "
                                  "Nothing is removed.");
         list_addItemWithInfoNote(&_menu_home_screen,
                                  (ListItem){

@@ -42,6 +42,7 @@ saturn saturn
 scummvm scummvm
 search search
 allgames allgames
+collections collections
 segacd segacd
 segasgone sg1000
 seventyeighthundred atari7800
