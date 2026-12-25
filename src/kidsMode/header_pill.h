@@ -35,4 +35,24 @@ static inline bool kids_title_under_pill(int title_x, int title_w, int pill_x, i
     return title_x + title_w + gap > pill_x;
 }
 
+// The footer's hints from left to right: how many fit in room, and the gap
+// between them, made smaller before a hint is left out (INFO was cut at the
+// screen's edge with the big hint fonts). The first is always shown.
+static inline int kids_hints_that_fit(const int *widths, int count, int room,
+                                      int min_gap, int *gap)
+{
+    for (int n = count; n > 1; n--) {
+        int total = 0;
+        for (int i = 0; i < n; i++)
+            total += widths[i];
+        int most = (room - total) / (n - 1);
+        if (total <= room && most >= min_gap) {
+            if (most < *gap)
+                *gap = most;
+            return n;
+        }
+    }
+    return count > 0 ? 1 : 0;
+}
+
 #endif // KIDS_HEADER_PILL_H__

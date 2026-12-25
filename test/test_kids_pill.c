@@ -61,12 +61,31 @@ TEST(long_title_only_where_it_fits)
     ASSERT_TRUE(kids_title_under_pill(60, 420, 397, 8));
 }
 
+TEST(footer_hints_stay_on_the_screen)
+{
+    int gap = 30;
+    int fit[] = {70, 100, 100, 130};
+    ASSERT_EQ(kids_hints_that_fit(fit, 4, 600, 12, &gap), 4);
+    ASSERT_EQ(gap, 30); /* room enough: the usual gap */
+    int tight[] = {90, 135, 132, 175}; /* 532: 68 left for three gaps */
+    ASSERT_EQ(kids_hints_that_fit(tight, 4, 600, 12, &gap), 4);
+    ASSERT_EQ(gap, 22);
+    gap = 30;
+    int wide[] = {120, 160, 160, 190}; /* the last one goes */
+    ASSERT_EQ(kids_hints_that_fit(wide, 4, 600, 12, &gap), 3);
+    ASSERT_EQ(gap, 30);
+    int huge[] = {700};
+    ASSERT_EQ(kids_hints_that_fit(huge, 1, 600, 12, &gap), 1);
+    ASSERT_EQ(kids_hints_that_fit(huge, 0, 600, 12, &gap), 0);
+}
+
 int main(void)
 {
     RUN_TEST(text_readable_on_the_fill);
     RUN_TEST(right_edge_left_of_the_battery);
     RUN_TEST(a_frame_is_not_a_battery);
     RUN_TEST(long_title_only_where_it_fits);
+    RUN_TEST(footer_hints_stay_on_the_screen);
     TEST_REPORT();
     return test_failures;
 }

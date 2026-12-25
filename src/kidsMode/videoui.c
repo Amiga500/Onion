@@ -3156,6 +3156,7 @@ static int renderFooterHints(const FooterHint *hints, int count)
                                   : (h.icon ? h.icon->w + 5 : 0) + w;
         shown[n++] = h;
     }
+    n = kids_hints_that_fit(widths, n, (int)(600.0 * g_scale), (int)(12.0 * g_scale), &gap);
     bool alt = theme_footerAltLayout();
     int x = alt ? (int)(620.0 * g_scale) : (int)(20.0 * g_scale);
     int edge = x;
