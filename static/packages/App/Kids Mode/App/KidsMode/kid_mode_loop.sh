@@ -2106,6 +2106,9 @@ undo_interrupted_profile_switch() {
 
 parent_menu() {
     touch "$parent_menu_active_file"
+    # Where the menu opens: on "Exit Kids Mode", then on the row just used
+    # (one more A there must not leave Kids Mode).
+    menu_row=exit
     while :; do
         rm -f "$uiresult" "$lockfloor_result" "$categories_result" "$savestates_result"
         lock_val=0
@@ -2125,7 +2128,7 @@ parent_menu() {
             [ -d /mnt/SDCARD/Saves/MainProfile ]; then
             switch_profile_arg=Main
         fi
-        run_kidui --parent-menu \
+        run_kidui --parent-menu --menu-row "$menu_row" \
             --remaining "$(timer_remaining)" \
             --floor "$menu_floor" \
             --lock-floor "$lock_val" \
@@ -2235,9 +2238,11 @@ parent_menu() {
                 start_ticker
                 rm -f "$timesup_resume_file" "$timesup_resume_file.tmp"
                 log "Play timer turned off from the parent menu."
+                menu_row=time
                 continue
                 ;;
             ADDTIME)
+                menu_row=time
                 case "$menu_arg" in
                     '' | *[!0-9]*)
                         # Older kidui without the inline selector: fall back
@@ -2265,6 +2270,7 @@ parent_menu() {
                 esac
                 ;;
             SWITCHPROFILE)
+                menu_row=profile
                 case "$menu_arg" in
                     Main | Guest)
                         rm -f "$parent_menu_active_file"

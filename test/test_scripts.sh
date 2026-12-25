@@ -10610,6 +10610,39 @@ check "an invalid record: left as it is" test "$(cat "$favfile")" = '{"label":"b
 unset -f place_on_card repair_onion_favorites_if_needed favorites_signature repair_favourites log tools fav_order fav_list
 end
 
+begin kids_mode_parent_menu_opens_again_on_the_row_used
+# One A more after "Add play time" or a profile switch must not be on "Exit
+# Kids Mode", the first row.
+eval "$(extract_fn "$KIDS_LOOP" parent_menu)"
+parent_menu_active_file=$TMP/active; uiresult=$TMP/result; uilog=$TMP/uilog
+lockfloor_result=$TMP/lf; categories_result=$TMP/ca; savestates_result=$TMP/st
+timesup_resume_file=$TMP/tu; source_profile=Main; active_floor=games
+cfg_lock_current_floor=false; cfg_allow_save_states=false
+for f in refresh_category_values timer_remaining stop_ticker set_timer_minutes state_write \
+    update_remaining_now start_ticker log add_bonus switch_kids_profile; do
+    eval "$f() { :; }"
+done
+printf '%s\n' 'ADDTIME 15' 'NOTIMER' 'SWITCHPROFILE Guest' 'UNLOCK' > "$TMP/actions"
+run_kidui() { # as kidui: line 1 MENU, 2 the action, 3 its value
+    while [ $# -gt 0 ]; do
+        [ "$1" = --menu-row ] && echo "$2" >> "$TMP/rows"
+        shift
+    done
+    [ -s "$TMP/actions" ] || return 1
+    { echo MENU; head -n 1 "$TMP/actions" | tr ' ' '\n'; } > "$uiresult"
+    sed -i 1d "$TMP/actions"
+    return 5
+}
+parent_menu
+check "Exit Kids Mode leaves" test $? -eq 0
+check "the rows it opened on" test "$(tr '\n' ' ' < "$TMP/rows")" = "exit time time profile "
+rm -f "$TMP/rows"
+parent_menu
+check "opened anew: on Exit again" test "$(cat "$TMP/rows")" = exit
+unset -f parent_menu run_kidui refresh_category_values timer_remaining stop_ticker set_timer_minutes \
+    state_write update_remaining_now start_ticker log add_bonus switch_kids_profile
+end
+
 begin kids_mode_unlock_keeps_retroarch_changes_made_meanwhile
 racfg=$TMP/retroarch.cfg
 backupdir=$TMP/Saves/KidsMode

@@ -80,6 +80,7 @@
 #include "components/list.h"
 #include "system/battery.h"
 #include "header_pill.h"
+#include "parent_menu.h"
 #include "system/display.h"
 #include "system/keymap_sw.h"
 #include "theme/background.h"
@@ -127,13 +128,6 @@ typedef enum { SCREEN_CAROUSEL,
                SCREEN_CONFIRM_START,
                SCREEN_INFO } Screen;
 
-// The parent menu, down to five rows (Veuks); the switches set once and left
-// alone are in Other options.
-#define MENU_SWITCHPROFILE 0
-#define MENU_ADDTIME 1
-#define MENU_CAROUSEL_SETTINGS 2
-#define MENU_OTHER_OPTIONS 3
-#define MENU_UNLOCK 4
 #define CAROUSEL_FLOORS 0
 #define CAROUSEL_CATEGORIES 1
 #define CATEGORY_MOVIES 0
@@ -4226,6 +4220,7 @@ int main(int argc, char *argv[])
     bool pick_profile_mode = false;
     bool picker_no_off = false;
     bool start_on_pin = false;
+    ParentMenuRow menu_row = MENU_UNLOCK;
     int menu_timer_minutes = 0;
     int menu_remaining = -1;
     int menu_lock_floor = 0;
@@ -4242,6 +4237,8 @@ int main(int argc, char *argv[])
             set_pin_mode = true;
         else if (strcmp(argv[i], "--parent-menu") == 0)
             menu_mode = true;
+        else if (strcmp(argv[i], "--menu-row") == 0 && i + 1 < argc)
+            menu_row = parentMenu_rowFromName(argv[++i]);
         else if (strcmp(argv[i], "--pick-timer") == 0)
             pick_timer_mode = true;
         else if (strcmp(argv[i], "--pick-profile") == 0)
@@ -4332,8 +4329,14 @@ int main(int argc, char *argv[])
     int remaining = -1;
 
     // Parent menu list (native Onion list component)
-    List menu_list = list_create(5, LIST_SMALL);
+    // The rows in ParentMenuRow's order (parent_menu.h)
+    List menu_list = list_create(MENU_ROWS, LIST_SMALL);
     // SELECT on an item: its note (as in Tweaks), SELECT, A or B hides it
+    list_addItemWithInfoNote(&menu_list,
+                             (ListItem){.label = "Exit Kids Mode",
+                                        .item_type = ACTION},
+                             "Restore RedOnion and go back to\n"
+                             "its normal interface.");
     if (strcmp(menu_switch_profile, "Main") == 0)
         list_addItemWithInfoNote(&menu_list,
                                  (ListItem){.label = "Switch to Main profile",
@@ -4376,11 +4379,9 @@ int main(int argc, char *argv[])
                              "Save/load states, video overlay\n"
                              "and the reminder before Kids Mode\n"
                              "starts.");
-    list_addItemWithInfoNote(&menu_list,
-                             (ListItem){.label = "Exit Kids Mode",
-                                        .item_type = ACTION},
-                             "Restore RedOnion and go back to\n"
-                             "its normal interface.");
+
+    if (!menu_list.items[menu_row].disabled)
+        menu_list.active_pos = menu_row;
 
     List other_options_list = list_create(3, LIST_SMALL);
     list_addItemWithInfoNote(&other_options_list,
@@ -4569,6 +4570,7 @@ int main(int argc, char *argv[])
 
     int exit_code = 1;
     dirty = true;
+    uint32_t menu_shown_at = 0; // parent_menu.h
     uint32_t hold_started = 0;
     uint32_t last_hold_ms = 0;
     uint32_t pin_last_input = SDL_GetTicks();
@@ -4893,6 +4895,8 @@ int main(int argc, char *argv[])
                     break;
                 case SW_BTN_A:
                 case SW_BTN_START:
+                    if (parentMenu_tooSoon(ticks, menu_shown_at))
+                        break;
                     if (menu_list.active_pos == MENU_UNLOCK) {
                         writeResult("MENU", "UNLOCK", NULL);
                         exit_code = 5;
@@ -5319,6 +5323,8 @@ int main(int argc, char *argv[])
                 renderHoldBar(ticks - hold_started);
             flip();
             dirty = false;
+            if (active_screen == SCREEN_MENU && menu_shown_at == 0)
+                menu_shown_at = SDL_GetTicks();
         }
         // Held LEFT/RIGHT has stopped: draw again with the picture
         if (artwork_scroll_fast &&

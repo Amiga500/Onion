@@ -274,6 +274,7 @@ cover.
 Hold SELECT + START for about three seconds, enter the four-digit PIN, then
 choose:
 
+- **Exit Kids Mode** — restore RedOnion and return to its normal interface.
 - **Switch to Main / Guest profile** — play with the other profile's games
   and saves.
 - **Add play time** — add 5 to 120 minutes to the current session, or none
@@ -290,7 +291,6 @@ choose:
     `App/KidsMode/overlays` (copies of MiniCinema's).
   - **Reminder** — the message on how to leave Kids Mode, shown before it
     starts: ON (default) or OFF.
-- **Exit Kids Mode** — restore RedOnion and return to its normal interface.
 
 SELECT on an item shows a short note about it, as in Tweaks; SELECT, A or B
 hides it again.

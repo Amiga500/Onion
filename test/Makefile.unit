@@ -87,11 +87,13 @@ TESTS += test_hash_equiv
 TESTS += test_osd_stop
 # Kids Mode: video duration probes, one at a time
 TESTS += test_kids_duration
+# Kids Mode: the parent menu's rows, the note on how to leave
 TESTS += test_dialog_width
 # Kids Mode: carousel pictures prepared while idle
 TESTS += test_kids_prefetch
 # Kids Mode: the parent menu's timer pill readable with any theme
 TESTS += test_kids_pill
+TESTS += test_kids_parent_menu
 # Kids Mode: covers too large to open whole, and how they are read
 TESTS += test_kids_cover_size
 TESTS += test_kids_large_cover
@@ -1153,6 +1155,14 @@ test_low_battery: $(BUILD_DIR)/test_low_battery
 $(BUILD_DIR)/test_low_battery: test_low_battery.c onion_test.h ../src/keymon/low_battery.h ../src/common/system/state_decide.h
 	@mkdir -p $(BUILD_DIR)
 	$(CC) $(CFLAGS) -o $@ test_low_battery.c $(LDFLAGS)
+
+test_kids_parent_menu: $(BUILD_DIR)/test_kids_parent_menu
+	@echo ""
+	@$(BUILD_DIR)/test_kids_parent_menu
+
+$(BUILD_DIR)/test_kids_parent_menu: test_kids_parent_menu.c onion_test.h ../src/kidsMode/parent_menu.h
+	@mkdir -p $(BUILD_DIR)
+	$(CC) $(CFLAGS) -o $@ test_kids_parent_menu.c $(LDFLAGS)
 
 test_kids_pill: $(BUILD_DIR)/test_kids_pill
 	@echo ""
