@@ -16,23 +16,27 @@ News, help and discussion: [r/RedOnionOfficial](https://www.reddit.com/r/RedOnio
 
 ## Screenshots
 
-<p align="center">
-  <img src="docs/screenshots/main-menu-blue.png" alt="Main menu with the blue accent" width="32%">
-  <img src="docs/screenshots/main-menu-dark.png" alt="Main menu in the Dark style" width="32%">
-  <img src="docs/screenshots/games-carousel-gold.png" alt="Console carousel with the gold accent" width="32%">
-</p>
-<p align="center">
-  <img src="docs/screenshots/games-grid-purple-ms-dos.png" alt="Console grid with the purple accent" width="32%">
-  <img src="docs/screenshots/games-list-fuchsia.png" alt="Console list with console pictures and the fuchsia accent" width="32%">
-  <img src="docs/screenshots/search-red.png" alt="Search keyboard with the red accent" width="32%">
-</p>
-<p align="center">
-  <img src="docs/screenshots/main-menu-gradient.png" alt="Main menu in the Gradient style" width="32%">
-  <img src="docs/screenshots/look-and-feel-red.png" alt="Accent color and theme style settings with the red accent" width="32%">
-  <img src="docs/screenshots/apps-blue.png" alt="Apps list with the blue accent" width="32%">
-</p>
+<p align="center">Most of these screenshots show <b>4.6.2</b>, the next version, now in development. Details can still change before the release.</p>
 
-<p align="center">15 accent colours and 7 theme styles, all changed from Tweaks.</p>
+<table align="center">
+  <tr>
+    <td align="center" width="33%"><img src="docs/screenshots/4.6.2/look-editor-fine-tune.png" alt="Look editor, a colour of your own"><br><sub>Look editor, a colour of your own</sub></td>
+    <td align="center" width="33%"><img src="docs/screenshots/4.6.2/ota-update.png" alt="OTA Update"><br><sub>OTA Update</sub></td>
+    <td align="center" width="33%"><img src="docs/screenshots/4.6.2/main-menu-fuchsia.png" alt="Main menu, fuchsia accent"><br><sub>Main menu, fuchsia accent</sub></td>
+  </tr>
+  <tr>
+    <td align="center" width="33%"><img src="docs/screenshots/4.6.2/main-menu-purple.png" alt="Main menu, purple accent"><br><sub>Main menu, purple accent</sub></td>
+    <td align="center" width="33%"><img src="docs/screenshots/4.6.2/consoles-carousel-brown.png" alt="Console carousel, brown accent"><br><sub>Console carousel, brown accent</sub></td>
+    <td align="center" width="33%"><img src="docs/screenshots/4.6.2/apps-grid-blue.png" alt="Apps grid, blue accent"><br><sub>Apps grid, blue accent</sub></td>
+  </tr>
+  <tr>
+    <td align="center" width="33%"><img src="docs/screenshots/4.6.2/consoles-grid-green.png" alt="Console grid, green accent"><br><sub>Console grid, green accent</sub></td>
+    <td align="center" width="33%"><img src="docs/screenshots/4.6.2/gameswitcher-orange.png" alt="GameSwitcher, orange accent"><br><sub>GameSwitcher, orange accent</sub></td>
+    <td align="center" width="33%"><img src="docs/screenshots/4.6.2/apps-list-cyan.png" alt="Apps list, cyan accent"><br><sub>Apps list, cyan accent</sub></td>
+  </tr>
+</table>
+
+<p align="center">The current version, 4.6.1, has 15 accent colours and 7 theme styles, all changed from Tweaks.<br>More than 350 screenshots, and videos, are in the <a href="https://amiga500.github.io/RedOnion-site/gallery.html">Gallery</a> on the website.</p>
 
 ## About the project
 
