@@ -69,10 +69,13 @@ if [ $delta != 0 ]; then
         rm -rf $new
     fi
     if [ $delta != 1 ]; then
+        [ $delta != failed ] || sh "$appdir/.tmp_update/install.sh" --delta-failed
+        # This script first: a power cut after it leaves only files that
+        # nothing starts
+        rm -f "$appdir/MainUI" /mnt/SDCARD/miyoo354/app/MainUI
+        sync
         rm -rf $sysdir/delta $sysdir/install.sh
-        rm -f /mnt/SDCARD/miyoo354/app/MainUI
         rm -rf "$appdir/.tmp_update"
-        rm -f "$appdir/MainUI"
         sync
         reboot
         sleep 10

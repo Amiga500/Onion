@@ -1436,6 +1436,15 @@ if [ "${1:-}" = "--delta-check" ]; then
     exit $?
 fi
 
+# Its files could not be copied over the system's (miyoo/app/MainUI)
+if [ "${1:-}" = "--delta-failed" ]; then
+    installer_screen
+    check_device_model
+    installer_display main
+    infoPanel -t "UPDATE" -m "The update was not installed: its\nfiles could not be copied. The SD card\nmay be full or damaged.\n \nPlease use the full package." --ok > /dev/null 2>&1
+    exit 0
+fi
+
 # The same check for the OTA updater, before it extracts the package over
 # the system: no screen, the reason on stdout, the details in the log.
 if [ "${1:-}" = "--delta-test" ]; then

@@ -8001,7 +8001,7 @@ dt() { # the check's status, what else to do to the card before the start
     echo old > "$S/bin/tweaks"; echo old > "$S/bin/prompt"; echo old > "$S/res/pic"; echo old > "$S/updater"
     echo v1.0 > "$S/onionVersion/version.txt"; : > "$TMP/sd/miyoo354/app/MainUI"
     echo from=1.0 > "$A/delta/info"; echo pak > "$A/delta/onion.pak"; echo new > "$A/bin/prompt"
-    printf '#!/bin/sh\n[ "$1" != --delta-check ] || exit %s\n' "$1" > "$A/install.sh"
+    printf '#!/bin/sh\necho "$1" >> "%s/modes"\n[ "$1" != --delta-check ] || exit %s\n' "$TMP/sd" "$1" > "$A/install.sh"
     printf '#!/bin/sh\n: > "%s/sd/installer_ran"\n' "$TMP" > "$A/updater"; chmod +x "$A/updater"
     eval "$2"
     PATH="$TMP/stub:$PATH" sh "$TMP/sd/miyoo/app/MainUI" > /dev/null 2>&1
@@ -8017,6 +8017,7 @@ check "nothing left to start it twice" test ! -e "$A"
 dt 1
 check "refused: the installer does not run" test ! -e "$TMP/sd/installer_ran"
 check "refused: the system is as it was" test "$(cat "$S/bin/tweaks" "$S/bin/prompt" "$S/updater" | tr '\n' ' ')" = "old old old "
+check "refused: it has said why already" sh -c '! grep -q delta-failed "$1"' _ "$TMP/sd/modes"
 check "refused: the installer is gone" test ! -e "$A" -a ! -e "$TMP/sd/miyoo/app/MainUI" -a ! -e "$TMP/sd/miyoo354/app/MainUI"
 check "no copy left" test ! -e "$S/update.new"
 dt 42 'mkdir -p "$S/delta" "$S/update.new"; echo 2 > "$S/delta/tries"; : > "$S/update.new/half"'
@@ -8025,7 +8026,17 @@ printf '#!/bin/sh\n/bin/cp "$@"\nexit 1\n' > "$TMP/stub/cp"; chmod +x "$TMP/stub
 dt 42
 check "a copy that fails: the system as it was" test "$(cat "$S/bin/tweaks" "$S/bin/prompt" "$S/updater" | tr '\n' ' ')" = "old old old "
 check "and the installer gone" test ! -e "$TMP/sd/installer_ran" -a ! -e "$A" -a ! -e "$S/delta" -a ! -e "$S/update.new" -a ! -e "$S/install.sh"
+check "and it is said" grep -q -- --delta-failed "$TMP/sd/modes"
 rm "$TMP/stub/cp"
+printf '#!/bin/sh\ncase "$*" in *bin/prompt) exit 1 ;; esac\n/bin/mv "$@"\n' > "$TMP/stub/mv"; chmod +x "$TMP/stub/mv"
+dt 42
+check "a file that cannot be put in place: the system starts, and it is said" test "$(cat "$S/bin/tweaks" "$S/updater" | tr '\n' ' ')" = "old old " -a ! -e "$A" -a ! -e "$S/update.new"
+check "said too" grep -q -- --delta-failed "$TMP/sd/modes"
+rm "$TMP/stub/mv"
+printf '#!/bin/sh\ncase "$*" in *miyoo/app/.tmp_update) [ ! -e "%s/miyoo/app/MainUI" ] || : > "%s/late" ;; esac\n/bin/rm "$@"\n' "$TMP/sd" "$TMP" > "$TMP/stub/rm"; chmod +x "$TMP/stub/rm"
+dt 1
+check "refused: the trigger goes before the installer" test ! -e "$TMP/late" -a ! -e "$A"
+/bin/rm "$TMP/stub/rm"
 dt 0
 check "0 is not a yes: an install.sh cut short says nothing" test ! -e "$TMP/sd/installer_ran" -a -f "$S/res/pic" -a ! -e "$A"
 dt 42 ': > "$A/install.sh"'
