@@ -308,6 +308,38 @@ static inline int look_gridTop(int top, int at)
     return row < top ? row : row >= top + LOOK_GRID_ROWS ? row - LOOK_GRID_ROWS + 1 : top;
 }
 
+// The small backgrounds are drawn lighter than they are: made to stay behind
+// white text, at that size they were lost in the dark page. What is darkest
+// gets LOOK_THUMB_LIFT tenths of its light, the drawing over it as much as it
+// takes to be seen, LOOK_THUMB_MOST at most; a colour keeps its hue.
+#define LOOK_THUMB_LIFT 16
+#define LOOK_THUMB_MOST 45
+#define LOOK_THUMB_TOP 170
+static inline void look_thumbLight(uint32_t *pixels, int count) // 32 bits, the high ones not a colour
+{
+    int many[256] = {0}, to[256], low = 0, high = 255;
+#define LOOK_MOST(p) (((p) & 255) > ((p) >> 8 & 255) ? ((p) & 255) > ((p) >> 16 & 255) ? (p) & 255 : (p) >> 16 & 255 : ((p) >> 8 & 255) > ((p) >> 16 & 255) ? (p) >> 8 & 255 : (p) >> 16 & 255)
+    for (int i = 0; i < count; i++)
+        many[LOOK_MOST(pixels[i])]++;
+    for (int sum = many[0]; low < 255 && sum * 20 < count;)
+        sum += many[++low];
+    for (int sum = many[255]; high > low && sum * 100 < count;)
+        sum += many[--high];
+    const int base = low * LOOK_THUMB_LIFT;
+    int gain = high > low ? (LOOK_THUMB_TOP * 10 - base) / (high - low) : LOOK_THUMB_LIFT;
+    gain = gain < LOOK_THUMB_LIFT ? LOOK_THUMB_LIFT : gain > LOOK_THUMB_MOST ? LOOK_THUMB_MOST : gain;
+    for (int v = 0; v < 256; v++) {
+        const int light = (v <= low ? v * LOOK_THUMB_LIFT : base + (v - low) * gain) / 10;
+        to[v] = light > 255 ? 255 : light;
+    }
+    for (int i = 0; i < count; i++) {
+        const uint32_t p = pixels[i], v = LOOK_MOST(p), t = to[v];
+        if (v > 0)
+            pixels[i] = (p & 0xff000000) | ((p >> 16 & 255) * t / v) << 16 | ((p >> 8 & 255) * t / v) << 8 | (p & 255) * t / v;
+    }
+#undef LOOK_MOST
+}
+
 // A palette's color has no name here (""): Tweaks reads it
 static inline const char *look_valueName(LookPart part, int value)
 {

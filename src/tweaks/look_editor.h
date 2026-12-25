@@ -725,6 +725,8 @@ static void lookGrid_make(SDL_PixelFormat *f, int i)
         SDL_BlitSurface(from, NULL, full, NULL);
         t->image = lookEditor_resize(full, (SDL_Rect){0, 0, 640, 480}, LOOK_THUMB_W * g_scale, LOOK_THUMB_H * g_scale);
         SDL_FreeSurface(full);
+        if (t->image != NULL && !look_isPicture(&e)) // the user's are shown as they are
+            look_thumbLight(t->image->pixels, t->image->pitch / 4 * t->image->h);
     }
     if (made != NULL)
         SDL_FreeSurface(made);

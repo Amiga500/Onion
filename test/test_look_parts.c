@@ -690,6 +690,28 @@ TEST(scenes)
 }
 
 // X on Background: the arrows round the small ones, and the rows shown
+// Drawn small on a dark page: the drawing is seen, black stays black
+TEST(small_backgrounds_are_lighter)
+{
+    uint32_t p[1000];
+    for (int i = 0; i < 1000; i++) // Contours in graphite: 13 and 27 of 255
+        p[i] = i % 5 == 0 ? 0x001b1b1b : 0x000d0d0d;
+    look_thumbLight(p, 1000);
+    ASSERT_TRUE((p[0] & 255) >= 75);
+    ASSERT_TRUE((p[1] & 255) <= 25);
+    for (int i = 0; i < 1000; i++)
+        p[i] = 0;
+    look_thumbLight(p, 1000);
+    ASSERT_EQ(p[7], 0);
+    for (int i = 0; i < 1000; i++) // a colour keeps its hue, and is never past the top
+        p[i] = i < 900 ? 0xff100408 : i < 995 ? 0xff401020 : 0xffff4080;
+    look_thumbLight(p, 1000);
+    ASSERT_EQ(p[950] >> 24, 255);
+    ASSERT_TRUE((p[950] >> 16 & 255) >= 150);
+    ASSERT_TRUE(abs((int)(p[950] >> 16 & 255) - 4 * (int)(p[950] >> 8 & 255)) <= 4);
+    ASSERT_EQ(p[999], 0xffff4080);
+}
+
 TEST(all_the_backgrounds_with_the_arrows)
 {
     for (int count = 1; count <= 40; count++)
@@ -1135,6 +1157,7 @@ int main(void)
     RUN_TEST(scenes);
     RUN_TEST(bokeh_is_soft);
     RUN_TEST(all_the_backgrounds_with_the_arrows);
+    RUN_TEST(small_backgrounds_are_lighter);
     RUN_TEST(scenes_of_small_icons);
     RUN_TEST(intensity);
     RUN_TEST(the_sheet_of_small_icons_is_as_read);
