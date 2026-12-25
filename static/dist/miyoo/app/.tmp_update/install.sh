@@ -1334,6 +1334,12 @@ delta_full_there() {
 # lost, 7z failed), the next boot starts this update again. Not for ever:
 # from the third time it asks.
 delta_start() {
+    # RetroArch's changes are in this update's own pak. A retroarch.pak is of
+    # a full package copied and not whole: it would have removed RetroArch
+    # to extract it.
+    install_ra=0
+    rm -f "$RA_PACKAGE_FILE" "$RA_PACKAGE_VERSION_FILE"
+
     _dtries=$(cat "$DELTA_DIR/tries" 2> /dev/null)
     case "$_dtries" in '' | *[!0-9]*) _dtries=0 ;; esac
     _dtries=$((_dtries + 1))

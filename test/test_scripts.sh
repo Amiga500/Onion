@@ -8108,6 +8108,10 @@ check "no MENU choice: before detectKey" sh -c "sed -n '/^main() {/,/^}/p' '$INS
 mkdir -p "$D/delta"; : > "$D/delta/info"
 eval "$(extract_fn "$INSTALLER" delta_start)"
 asked=0; prompt() { asked=$((asked + 1)); return 0; }
+RA_PACKAGE_FILE=$TMP/sd/retroarch.pak RA_PACKAGE_VERSION_FILE=$TMP/sd/ra_package_version.txt install_ra=1
+echo cut > "$RA_PACKAGE_FILE"; echo 9.9 > "$RA_PACKAGE_VERSION_FILE"
+delta_start > /dev/null; rm "$D/delta/tries"
+check "a retroarch.pak left by a full package never replaces RetroArch" test "$install_ra" = 0 -a ! -e "$RA_PACKAGE_FILE" -a ! -e "$RA_PACKAGE_VERSION_FILE"
 delta_start > /dev/null; delta_start > /dev/null; check "twice without asking" test $asked = 0
 delta_start > /dev/null; check "the third asks" test $asked = 1
 # What is offered. The answer is always the first, "Try again": the other one
@@ -8120,7 +8124,7 @@ DEVICE_ID=283; delta_start > /dev/null
 check "the Mini cannot: not offered" test "$(cat "$TMP/ask")" = "Try again"
 unset MODEL_MM DEVICE_ID
 unset -f run_installation delta_remove delta_finish delta_value delta_update delta_start prompt
-unset DELTA_DIR DELTA_ROOT
+unset DELTA_DIR DELTA_ROOT RA_PACKAGE_FILE RA_PACKAGE_VERSION_FILE install_ra
 end
 
 begin installer_files_are_on_the_card_before_the_package_goes
