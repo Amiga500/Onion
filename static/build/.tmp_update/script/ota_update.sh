@@ -909,6 +909,38 @@ find_small_update() {
 	echo -e "Small update: $Small_size_MB (changed files only)\n"
 }
 
+# New UI: the small update and the full package as two large cards, with their
+# sizes, and "Not now" below (prompt --cards). The answer in $menu_choice, as
+# ota_menu's. 1 when they were not shown (a prompt without them, or it
+# failed): the menu is for that.
+ota_cards() {
+	grep -q -e --cards "$sysdir/bin/prompt" > /dev/null 2>&1 || return 1
+	ui_unbusy
+	_oc_file=/tmp/ota_cards.$$
+	_oc_tab=$(printf '\t')
+	while :; do
+		rm -f "$_oc_file"
+		"$sysdir/bin/prompt" > /dev/null --menu-code -p Update -t "Download $Release_Version?" --cards --index-file "$_oc_file" \
+			"Small update$_oc_tab${Small_size_MB%MB} MB${_oc_tab}Only the changed files. Quicker." \
+			"Full package$_oc_tab${Release_size_MB%MB} MB${_oc_tab}All the files. Repairs missing ones too." \
+			"Not now"
+		_oc_index=
+		[ -f "$_oc_file" ] && read -r _oc_index < "$_oc_file"
+		rm -f "$_oc_file"
+		case $_oc_index in
+			0) menu_choice="Small update" ;;
+			1) menu_choice="Full package" ;;
+			2 | -1) menu_choice=No ;;
+			menu)
+				ask_leave "Exit the updater?" && exit 0
+				continue
+				;;
+			*) return 1 ;;
+		esac
+		return 0
+	done
+}
+
 # What to download, in $Mychoice (Yes or not) and, for the small update,
 # $Small_chosen.
 choose_download() {
@@ -919,7 +951,9 @@ choose_download() {
 	if [ -n "$Small_url" ]; then
 		_cd_full="\nFull package ($Release_size_MB)"
 		[ -z "$No_room_full" ] || _cd_full=
-		ota_menu "No\nSmall update ($Small_size_MB)$_cd_full" "Download $Release_Version?"
+		if [ -z "$OTA_NATIVE" ] || [ -n "$No_room_full" ] || ! ota_cards; then
+			ota_menu "No\nSmall update ($Small_size_MB)$_cd_full" "Download $Release_Version?"
+		fi
 		case $menu_choice in
 			Small*)
 				Mychoice=Yes

@@ -7876,7 +7876,7 @@ flow() { # small update there (1/), the menus' answers (one a line), what the ch
     export CHECK_RC CHECK_WHY
     (
         for f in check_available_space choose_download check_small_update offer_full_package; do eval "$(extract_fn "$OTA_SCRIPT" $f)"; done
-        sysdir=$TMP/sys YELLOW= NC= RED= GREEN= OTA_NATIVE=1
+        sysdir=$TMP/sys YELLOW= NC= RED= GREEN= OTA_NATIVE=${CARDS:+1}
         Release_Version=2.0 Release_url=full Release_size=500 Release_size_MB=500MB Release_sha256=sumfull
         Small_url= Small_chosen=
         [ -z "$1" ] || { Small_url=small Small_size=20971520 Small_size_MB=20MB Small_sha256=sumsmall; }
@@ -7893,6 +7893,10 @@ flow() { # small update there (1/), the menus' answers (one a line), what the ch
             echo "menu [$1] $2" >> "$TMP/log"
             menu_choice=$(head -n 1 "$TMP/answers")
             sed -i 1d "$TMP/answers"
+        }
+        ota_cards() {
+            [ "$CARDS" = 1 ] || return 1
+            ota_menu cards
         }
         download_update() {
             [ "$Mychoice" = Yes ] || exit 4
@@ -7974,6 +7978,69 @@ check "not even for the small one, opened and installed: it ends before the down
 FREE=1000
 flow 1 "Full package (500MB)" 0
 check "room for both: both" test "$(steps)" = "get full 500 sumfull|apply full|rc 0|"
+# The new UI: the cards, when both can be chosen
+CARDS=1
+flow 1 "Small update" 0
+check "cards: the small one" test "$(steps)" = "$SMALL_STEPS"
+check "and no menu" test "$(grep '^menu' "$TMP/log")" = "menu [cards] "
+flow 1 "Full package" 0
+check "cards: the full one" test "$(steps)" = "get full 500 sumfull|apply full|rc 0|"
+flow 1 No 0
+check "cards: not now" test "$(steps)" = "rc 4|"
+FREE=220
+flow 1 "Small update (20MB)" 0
+check "one choice alone: the menu" grep -qF 'menu [No\nSmall update (20MB)] Download 2.0?' "$TMP/log"
+FREE=1000 CARDS=0
+flow 1 "Small update (20MB)" 0
+check "no cards on this console: the menu" grep -qF 'menu [No\nSmall update (20MB)\nFull package (500MB)] Download 2.0?' "$TMP/log"
+unset CARDS
+# The cards themselves: what prompt is given, and its answers
+cards() { # what prompt answers, one a line ("" writes nothing)
+    rm -rf "$TMP/sys" "$TMP/log" "$TMP/asked"
+    mkdir -p "$TMP/sys/bin"
+    printf '%s\n' "$1" > "$TMP/answers"
+    cat > "$TMP/sys/bin/prompt" << 'STUB'
+#!/bin/sh
+while [ $# -gt 0 ]; do
+    case $1 in --index-file) file=$2; shift ;; esac
+    printf '%s|' "$1" >> "$TMP/log"
+    shift
+done
+answer=$(head -n 1 "$TMP/answers")
+sed -i 1d "$TMP/answers"
+[ -z "$answer" ] || echo "$answer" > "$file"
+STUB
+    [ -z "$2" ] || sed -i "$2" "$TMP/sys/bin/prompt"
+    chmod +x "$TMP/sys/bin/prompt"
+    (
+        export TMP
+        eval "$(extract_fn "$OTA_SCRIPT" ota_cards)"
+        sysdir=$TMP/sys Release_Version=2.0 Small_size_MB=20MB Release_size_MB=500MB menu_choice=
+        ui_unbusy() { :; }
+        ask_leave() { echo "leave?" >> "$TMP/asked"; [ -n "$LEAVE" ]; }
+        ota_cards
+        echo "$? $menu_choice"
+    )
+}
+# (its --cards is in the stub only as a comment)
+KNOWS='1a # --cards'
+_tab=$(printf '\t')
+check "0: the small one" test "$(cards 0 "$KNOWS")" = "0 Small update"
+check "asked with the names, the sizes and what they are" grep -qF -- "|Download 2.0?|--cards|" "$TMP/log"
+check "the small card" grep -qF "|Small update${_tab}20 MB${_tab}Only the changed files. Quicker.|" "$TMP/log"
+check "the full card" grep -qF "|Full package${_tab}500 MB${_tab}All the files. Repairs missing ones too.|Not now|" "$TMP/log"
+check "1: the full one" test "$(cards 1 "$KNOWS")" = "0 Full package"
+check "2: not now" test "$(cards 2 "$KNOWS")" = "0 No"
+check "B: not now" test "$(cards -1 "$KNOWS")" = "0 No"
+check "MENU, and staying: asked again" test "$(cards "menu
+1" "$KNOWS")" = "0 Full package"
+check "MENU, and leaving" test -z "$(LEAVE=1; cards menu "$KNOWS")"
+check "asked before" test -s "$TMP/asked"
+check "no answer: the menu" test "$(cards "" "$KNOWS")" = "1 "
+check "a prompt without them is not started" test "$(cards 0)" = "1 "
+check "so nothing was asked" test ! -e "$TMP/log"
+unset -f cards
+unset KNOWS _tab
 unset FREE SMALL_STEPS
 : > "$TMP/leave"
 flow 1 "Small update (20MB)" 0
@@ -13111,6 +13178,15 @@ else
 fi
 check "A on a switch does not answer the prompt" sh -c "grep -A3 'keystate\[SW_BTN_A\] == RELEASED &&\$' '$ROOT/src/prompt/prompt.c' | grep -q 'list_activateItem(&list)'"
 check "written only when a button is chosen, not on B or MENU" grep -q 'if (checks_file\[0\] && return_code >= 0 && !menu_exit)' "$ROOT/src/prompt/prompt.c"
+end
+
+begin prompt_two_cards
+if cc -std=c99 -w -fsanitize=address -o "$TMP/test_prompt_cards" "$ROOT/test/test_prompt_cards.c" 2> /dev/null ||
+    cc -std=c99 -w -o "$TMP/test_prompt_cards" "$ROOT/test/test_prompt_cards.c" 2> /dev/null; then
+    check "test_prompt_cards passes" sh -c '"$1" > /dev/null' _ "$TMP/test_prompt_cards"
+else
+    check "test_prompt_cards builds (prompt_cards.h)" false
+fi
 end
 
 begin prompt_command_line_args
