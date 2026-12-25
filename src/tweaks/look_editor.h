@@ -11,7 +11,8 @@
 // saves, B leaves without saving, R is a surprise: another value for the
 // part, on Looks a whole look. X has more on the part: on the bars, the row
 // and a picture their details (color, fill, opacity; how dark, how strong), a page as
-// this one; on Icons a page with the tabs one by one; on Accent color the
+// this one; on Icons a page with the tabs one by one; on Background all of
+// them, small, and X there for its details; on Accent color the
 // Custom color palette; on Looks (look_looks.h) it keeps the look as one of
 // the user's, or removes it.
 // The parts are in look_parts.h, the drawing of the home
@@ -39,6 +40,8 @@ static bool look_edit_going = false;          // by LEFT or RIGHT
 static int look_edit_dir = 1;                 // the last way gone: that choice is drawn first
 static LookEdit look_edit_detail_before;      // B there goes back to this
 static uint32_t look_edit_seed;               // R's
+static int look_edit_grid = -1;               // all the backgrounds shown (X on Background): the one B goes back to
+static int look_edit_grid_top = 0;            // and the first row on the screen
 
 #define LOOK_CUSTOM_ACCENT (ACCENT_COUNT - 1)
 
@@ -188,7 +191,7 @@ void menu_lookEditor(void *_)
     look_edit_saved_rgb = accent_customColour()->rgb;
     look_edit_part = LOOK_LOOKS;
     look_edit_list = look_edit_hidden = look_edit_before = look_edit_has_own = false;
-    look_edit_tab = look_edit_detail = -1;
+    look_edit_tab = look_edit_detail = look_edit_grid = -1;
     look_edit_seed = SDL_GetTicks() | 1;
     memset(look_edit_mix, 0, sizeof(look_edit_mix));
     menu_stack[++menu_level] = &_menu_look_editor;
@@ -286,6 +289,13 @@ static bool lookEditor_hasDetails(void)
     return look_details(&look_edit, look_edit_part, &count) >= 0;
 }
 
+static void lookEditor_openDetails(void)
+{
+    int count;
+    look_edit_detail_before = look_edit;
+    look_edit_detail = look_details(&look_edit, look_edit_part, &count);
+}
+
 // Every key but MENU is the editor's; with MENU down they do nothing (B left
 // the page with the Custom color of the look it was on)
 static bool lookEditor_key(KeyState *ks, SDLKey changed_key, bool *changed)
@@ -294,7 +304,7 @@ static bool lookEditor_key(KeyState *ks, SDLKey changed_key, bool *changed)
         return false;
     if (ks[SW_BTN_MENU] >= PRESSED)
         return true;
-    bool before = ks[SW_BTN_L1] >= PRESSED;
+    bool before = ks[SW_BTN_L1] >= PRESSED && look_edit_grid < 0;
     if (before != look_edit_before) {
         look_edit_before = before;
         *changed = lookEditor_changed();
@@ -320,6 +330,25 @@ static bool lookEditor_key(KeyState *ks, SDLKey changed_key, bool *changed)
         look_edit_dir = right ? 1 : -1;
     if (look_edit_hidden) { // any key brings the page back
         look_edit_hidden = false;
+        return true;
+    }
+    if (look_edit_grid >= 0) {
+        int *at = &look_edit.value[LOOK_BACKGROUND];
+        if (up || down || left || right) {
+            *at = look_gridMove(*at, look_partCount(LOOK_BACKGROUND, 0), right - left, down - up);
+            look_edit_grid_top = look_gridTop(look_edit_grid_top, *at);
+        }
+        else if (select)
+            look_edit_hidden = true;
+        else if (a || b || (x && lookEditor_hasDetails())) {
+            if (b)
+                *at = look_edit_grid;
+            look_edit_grid = -1;
+            if (x)
+                lookEditor_openDetails();
+        }
+        else
+            *changed = false;
         return true;
     }
     if (look_edit_tab >= 0) {
@@ -390,11 +419,12 @@ static bool lookEditor_key(KeyState *ks, SDLKey changed_key, bool *changed)
         look_edit_list = !look_edit_list;
     else if (select)
         look_edit_hidden = true;
-    else if (x && lookEditor_hasDetails()) {
-        int count;
-        look_edit_detail_before = look_edit;
-        look_edit_detail = look_details(&look_edit, look_edit_part, &count);
+    else if (x && look_edit_part == LOOK_BACKGROUND) {
+        look_edit_grid = look_edit.value[LOOK_BACKGROUND];
+        look_edit_grid_top = look_gridTop(0, look_edit_grid);
     }
+    else if (x && lookEditor_hasDetails())
+        lookEditor_openDetails();
     else if (x && look_edit_part == LOOK_ACCENT)
         menu_accentCustom(NULL);
     else if (x && look_edit_part == LOOK_LOOKS)
@@ -645,6 +675,88 @@ static SDL_Surface *lookEditor_resize(SDL_Surface *src, SDL_Rect from, int w, in
     return out;
 }
 
+// All the backgrounds, small: the page alone, without cards and rows. Each is
+// drawn once for a color and a strength, and kept until the editor is left.
+#define LOOK_THUMB_W 132
+#define LOOK_THUMB_H 99
+typedef struct {
+    SDL_Surface *image;
+    uint32_t rgb;
+    int strength;
+    int failed; // look_picture_failed, or -1 for one that is not there
+} LookThumb;
+static LookThumb look_thumbs[LOOK_BACKGROUNDS + LOOK_PICTURES_MAX];
+
+static void lookGrid_forget(void)
+{
+    for (int i = 0; i < LOOK_BACKGROUNDS + LOOK_PICTURES_MAX; i++)
+        if (look_thumbs[i].image != NULL)
+            SDL_FreeSurface(look_thumbs[i].image);
+    memset(look_thumbs, 0, sizeof(look_thumbs));
+}
+
+static bool lookGrid_isMade(int i, SDL_Color accent)
+{
+    LookEdit e = look_edit;
+    e.value[LOOK_BACKGROUND] = i;
+    const LookThumb *t = &look_thumbs[i];
+    const bool picture = look_isPicture(&e);
+    return (t->image != NULL || t->failed != 0) && (picture || t->rgb == accent_toRgb(accent)) &&
+           t->strength == (picture ? e.value[LOOK_DARKEN] : look_isScene(&e) ? e.value[LOOK_INTENSITY] : 0);
+}
+
+static void lookGrid_make(SDL_PixelFormat *f, int i)
+{
+    LookEdit e = look_edit;
+    e.value[LOOK_BACKGROUND] = i;
+    SDL_Color accent;
+    char colour[32], theme_path[STR_MAX];
+    if (!look_sources(ACCENT_ORDER[e.value[LOOK_ACCENT]], &accent, colour, theme_path, sizeof(theme_path)))
+        return;
+    LookThumb *t = &look_thumbs[i];
+    if (t->image != NULL)
+        SDL_FreeSurface(t->image);
+    *t = (LookThumb){.rgb = accent_toRgb(accent), .strength = look_isPicture(&e) ? e.value[LOOK_DARKEN] : look_isScene(&e) ? e.value[LOOK_INTENSITY] : 0};
+    look_picture_failed = 0;
+    SDL_Surface *made = i > 6 ? look_makeBackground(&e, accent) : NULL;
+    SDL_Surface *from = i > 6 ? made : look_themeBackground(theme_path, colour, look_baseStyle(i));
+    SDL_Surface *full = from != NULL ? SDL_CreateRGBSurface(SDL_SWSURFACE, 640, 480, 32, f->Rmask, f->Gmask, f->Bmask, 0) : NULL;
+    if (full != NULL) {
+        SDL_BlitSurface(from, NULL, full, NULL);
+        t->image = lookEditor_resize(full, (SDL_Rect){0, 0, 640, 480}, LOOK_THUMB_W * g_scale, LOOK_THUMB_H * g_scale);
+        SDL_FreeSurface(full);
+    }
+    if (made != NULL)
+        SDL_FreeSurface(made);
+    if (t->image == NULL)
+        t->failed = look_picture_failed != 0 ? look_picture_failed : -1;
+}
+
+// The next small one still to be drawn, those on the screen first, once the
+// keys rest: true when it is one of them. The user's pictures, slow to read,
+// only on the screen. *done: there is none left.
+static bool lookGrid_prepare(SDL_PixelFormat *f, bool *done)
+{
+    const int count = look_partCount(LOOK_BACKGROUND, 0), first = look_edit_grid_top * LOOK_GRID_COLUMNS;
+    const uint32_t rest = SDL_GetTicks() - look_edit_key_at;
+    SDL_Color accent = {0, 0, 0};
+    char name[32];
+    accent_paletteColour(ACCENT_ORDER[look_edit.value[LOOK_ACCENT]], &accent, name);
+    *done = false;
+    for (int n = 0; n < count; n++) {
+        const int i = (first + n) % count;
+        const bool shown = i >= first && i < first + LOOK_GRID_COLUMNS * LOOK_GRID_ROWS, picture = i >= LOOK_BACKGROUNDS;
+        if (lookGrid_isMade(i, accent) || (picture && !shown))
+            continue;
+        if (rest < (picture || !shown ? 500 : 120))
+            return false;
+        lookGrid_make(f, i);
+        return shown;
+    }
+    *done = true;
+    return false;
+}
+
 // The previews made, kept: the choice LEFT or RIGHT goes to is drawn before
 // the key is pressed, so that it is there at once. The small ones are taken
 // from them, so another part of the same look needs nothing drawn again.
@@ -680,6 +792,7 @@ static void lookEditor_forget(void)
         look_freePreview(&look_kept[i]);
     memset(look_mine_there, 0, sizeof(look_mine_there));
     memset(look_kept, 0, sizeof(look_kept));
+    lookGrid_forget();
     look_forgetBackground();
     look_forgetFiles();
 }
@@ -753,6 +866,8 @@ static bool lookEditor_prepare(SDL_Surface *screen)
     static LookList looks;
     if (look_edit_prepared || look_edit_hidden || look_edit_before)
         return false;
+    if (look_edit_grid >= 0)
+        return lookGrid_prepare(screen->format, &look_edit_prepared);
     const int part = lookEditor_shownPart();
     // colors are shown as squares: only those the keys go to
     const bool squares = part == LOOK_ACCENT || look_isColour(part);
@@ -789,6 +904,12 @@ static bool lookEditor_prepare(SDL_Surface *screen)
         }
         if (made)
             return !squares && i < 2;
+    }
+    if (part == LOOK_BACKGROUND && look_edit_detail < 0 && !later) {
+        // then the page X opens, its first screen
+        look_edit_grid_top = look_gridTop(0, look_edit.value[LOOK_BACKGROUND]);
+        lookGrid_prepare(screen->format, &look_edit_prepared);
+        return false;
     }
     look_edit_prepared = !later;
     return false;
@@ -844,6 +965,56 @@ static void lookEditor_drawColours(SDL_Surface *screen, int part, SDL_Color acce
     }
 }
 
+// All the backgrounds, X on Background
+static void lookGrid_draw(SDL_Surface *screen, int battery, TTF_Font *hint, TTF_Font *small, SDL_Color accent)
+{
+    const SDL_Color white = {255, 255, 255}, grey = {165, 165, 174}, warm = {255, 170, 90};
+    const int count = look_partCount(LOOK_BACKGROUND, 0), at = look_edit.value[LOOK_BACKGROUND];
+    const int rows = (count + LOOK_GRID_COLUMNS - 1) / LOOK_GRID_COLUMNS;
+    accentPal_text(screen, resource_getFont(TITLE), "Background", white, 20 * g_scale, 28 * g_scale, 400 * g_scale, false);
+    theme_renderHeaderBattery(screen, battery);
+    SDL_Color ring = accent;
+    for (int k = 0; k < 3; k++)
+        ((uint8_t *)&ring)[k] += (255 - ((uint8_t *)&ring)[k]) * 38 / 100;
+    for (int n = 0; n < LOOK_GRID_COLUMNS * LOOK_GRID_ROWS; n++) {
+        const int i = look_edit_grid_top * LOOK_GRID_COLUMNS + n;
+        if (i >= count)
+            break;
+        const SDL_Rect box = {(20 + n % LOOK_GRID_COLUMNS * 153) * g_scale, (56 + n / LOOK_GRID_COLUMNS * 125) * g_scale,
+                              LOOK_THUMB_W * g_scale, LOOK_THUMB_H * g_scale};
+        const int middle = box.x + box.w / 2, b = 3 * g_scale;
+        if (i == at)
+            ui_fillRoundRect(screen, (SDL_Rect){box.x - b, box.y - b, box.w + 2 * b, box.h + 2 * b}, 11 * g_scale, ui_map(screen, ring));
+        const bool made = lookGrid_isMade(i, accent);
+        if (made && look_thumbs[i].image != NULL)
+            ui_blitRounded(look_thumbs[i].image, screen, box, 8 * g_scale);
+        else
+            ui_fillRoundRect(screen, box, 8 * g_scale, SDL_MapRGB(screen->format, 38, 38, 44));
+        if (made && look_thumbs[i].image == NULL)
+            lookEditor_textIn(screen, small, look_thumbs[i].failed == 3 ? "Too large" : "Cannot be read", warm, middle,
+                              box.y + box.h / 2, box.w - 2 * b, 0);
+        char name[LOOK_PICTURE_NAME];
+        snprintf(name, sizeof(name), "%s", look_valueName(LOOK_BACKGROUND, i));
+        if (i >= LOOK_BACKGROUNDS && strrchr(name, '.') != NULL)
+            *strrchr(name, '.') = '\0';
+        lookEditor_textIn(screen, small, name, i == at ? white : grey, middle, box.y + box.h + 11 * g_scale, 148 * g_scale, 0);
+    }
+    if (rows > LOOK_GRID_ROWS) { // where the rows shown are
+        const int y = 56 * g_scale, h = 349 * g_scale, bar = h * LOOK_GRID_ROWS / rows;
+        ui_fillRoundRect(screen, (SDL_Rect){630 * g_scale, y, 4 * g_scale, h}, 2 * g_scale, SDL_MapRGB(screen->format, 44, 44, 50));
+        ui_fillRoundRect(screen, (SDL_Rect){630 * g_scale, y + (h - bar) * look_edit_grid_top / (rows - LOOK_GRID_ROWS), 4 * g_scale, bar},
+                         2 * g_scale, ui_map(screen, ring));
+    }
+    int x = lookEditor_hint(screen, hint, swapab_letter(SW_BTN_A), "CHOOSE", accent, 20 * g_scale);
+    x = lookEditor_hint(screen, hint, swapab_letter(SW_BTN_B), "CANCEL", accent, x);
+    if (lookEditor_hasDetails())
+        x = lookEditor_hint(screen, hint, "X", "MORE", accent, x);
+    lookEditor_hint(screen, hint, "SELECT", "FULL", accent, x);
+    char place[24];
+    snprintf(place, sizeof(place), "%d/%d", at + 1, count);
+    lookEditor_textIn(screen, hint, place, white, 622 * g_scale, 458 * g_scale, 100 * g_scale, 1);
+}
+
 static void lookEditor_draw(SDL_Surface *screen, int battery)
 {
     const SDL_Color white = {255, 255, 255}, soft = {215, 215, 220}, grey = {165, 165, 174}, warm = {255, 170, 90};
@@ -881,6 +1052,10 @@ static void lookEditor_draw(SDL_Surface *screen, int battery)
     }
 
     SDL_FillRect(screen, NULL, SDL_MapRGB(screen->format, 17, 17, 20));
+    if (look_edit_grid >= 0) {
+        lookGrid_draw(screen, battery, hint, small, accent);
+        return;
+    }
     accentPal_text(screen, resource_getFont(TITLE),
                    look_edit_tab >= 0 ? "Icons" : look_edit_detail >= 0 ? LOOK_PART_NAMES[look_edit_part] : "Look editor",
                    white, 20 * g_scale, 28 * g_scale, 400 * g_scale, false);
@@ -1001,6 +1176,8 @@ static void lookEditor_draw(SDL_Surface *screen, int battery)
         const int look = lookEditor_list(&looks);
         more = look < LOOK_READY ? NULL : looks.mine[look] >= 0 ? "REMOVE" : "KEEP";
     }
+    else if (part == LOOK_BACKGROUND)
+        more = "SHOW ALL";
     else if (lookEditor_hasDetails())
         more = "MORE";
     if (more != NULL)

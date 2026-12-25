@@ -284,6 +284,30 @@ static inline void look_partArea(int part, int area[4])
     memcpy(area, is, 4 * sizeof(int));
 }
 
+// The page with all the backgrounds, X on Background: rows of four small
+// ones, three rows on the screen. The arrows go round: LEFT and RIGHT one by
+// one, UP and DOWN by a row, to the last one where a row is shorter.
+#define LOOK_GRID_COLUMNS 4
+#define LOOK_GRID_ROWS 3
+static inline int look_gridMove(int at, int count, int right, int down)
+{
+    const int last_row = (count - 1) / LOOK_GRID_COLUMNS * LOOK_GRID_COLUMNS, column = at % LOOK_GRID_COLUMNS;
+    if (right != 0)
+        return (at + (right > 0 ? 1 : count - 1)) % count;
+    if (down > 0)
+        at = at >= last_row ? column : at + LOOK_GRID_COLUMNS;
+    else if (down < 0)
+        at = at < LOOK_GRID_COLUMNS ? last_row + column : at - LOOK_GRID_COLUMNS;
+    return at < count ? at : count - 1;
+}
+
+// The first row shown, moved only as much as it takes to show the one at
+static inline int look_gridTop(int top, int at)
+{
+    const int row = at / LOOK_GRID_COLUMNS;
+    return row < top ? row : row >= top + LOOK_GRID_ROWS ? row - LOOK_GRID_ROWS + 1 : top;
+}
+
 // A palette's color has no name here (""): Tweaks reads it
 static inline const char *look_valueName(LookPart part, int value)
 {

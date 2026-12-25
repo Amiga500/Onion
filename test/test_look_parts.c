@@ -689,6 +689,35 @@ TEST(scenes)
     ASSERT_EQ(memcmp(scene[0], scene[1], sizeof(scene[0])), 0);
 }
 
+// X on Background: the arrows round the small ones, and the rows shown
+TEST(all_the_backgrounds_with_the_arrows)
+{
+    for (int count = 1; count <= 40; count++)
+        for (int at = 0; at < count; at++) {
+            ASSERT_EQ(look_gridMove(look_gridMove(at, count, 1, 0), count, -1, 0), at);
+            for (int down = -1; down <= 1; down += 2) {
+                int to = at, seen = 0;
+                do {
+                    to = look_gridMove(to, count, 0, down);
+                    ASSERT_TRUE(to >= 0 && to < count);
+                    seen++;
+                } while (to % LOOK_GRID_COLUMNS == at % LOOK_GRID_COLUMNS && to != at && seen < 40);
+                ASSERT_TRUE(seen <= (count + LOOK_GRID_COLUMNS - 1) / LOOK_GRID_COLUMNS);
+            }
+            for (int top = 0; top < 10; top++) {
+                const int now = look_gridTop(top, at), row = at / LOOK_GRID_COLUMNS;
+                ASSERT_TRUE(now >= 0 && row >= now && row < now + LOOK_GRID_ROWS);
+                ASSERT_TRUE(now == top || row == now || row == now + LOOK_GRID_ROWS - 1); // no more than it takes
+            }
+        }
+    ASSERT_EQ(look_gridMove(0, 29, -1, 0), 28);
+    ASSERT_EQ(look_gridMove(28, 29, 1, 0), 0);
+    ASSERT_EQ(look_gridMove(5, 29, 0, 1), 9);
+    ASSERT_EQ(look_gridMove(26, 29, 0, 1), 28); // a shorter row: its last one
+    ASSERT_EQ(look_gridMove(28, 29, 0, 1), 0);
+    ASSERT_EQ(look_gridMove(2, 29, 0, -1), 28);
+}
+
 // Bokeh, the 18th: lights out of focus, no line or point between the rows
 TEST(bokeh_is_soft)
 {
@@ -1105,6 +1134,7 @@ int main(void)
     RUN_TEST(pane_takes_the_background_it_stands_on);
     RUN_TEST(scenes);
     RUN_TEST(bokeh_is_soft);
+    RUN_TEST(all_the_backgrounds_with_the_arrows);
     RUN_TEST(scenes_of_small_icons);
     RUN_TEST(intensity);
     RUN_TEST(the_sheet_of_small_icons_is_as_read);
