@@ -50,7 +50,10 @@ static void tiles_text(SDL_Surface *screen, TTF_Font *font, const char *text,
     SDL_FreeSurface(s);
 }
 
-void theme_renderTiles(SDL_Surface *screen, List *list)
+// moved_from: only the selection moved since the last time, from this tile;
+// -1 draws the whole page (tiles_redrawn). Every tile at every move was
+// slow with see-through pictures.
+void theme_renderTiles(SDL_Surface *screen, List *list, int moved_from)
 {
     // No row of a list scrolls here: the main loop would draw one
     // over the tiles (tweaks.c, theme_renderListActiveRow)
@@ -58,11 +61,21 @@ void theme_renderTiles(SDL_Surface *screen, List *list)
 
     SDL_Rect area = {0, 60 * g_scale, 640 * g_scale, 360 * g_scale};
     SDL_Rect pos = area;
-    SDL_BlitSurface(theme_background(), &area, screen, &pos);
+    if (moved_from < 0)
+        SDL_BlitSurface(theme_background(), &area, screen, &pos);
 
     const int tw = TILE_W * g_scale, th = TILE_H * g_scale, gap = TILE_GAP * g_scale;
     const int x0 = (640 * g_scale - TILES_COLS * tw - (TILES_COLS - 1) * gap) / 2;
     const int y0 = TILE_TOP * g_scale;
+    for (int i = 0; moved_from >= 0 && i < list->item_count; i++) {
+        if (!tiles_redrawn(i, list->active_pos, moved_from))
+            continue;
+        // half the gap around it, for a picture a pixel larger
+        SDL_Rect under = {x0 + (i % TILES_COLS) * (tw + gap) - gap / 2,
+                          y0 + (i / TILES_COLS) * (th + gap) - gap / 2, tw + gap, th + gap};
+        SDL_Rect at = under;
+        SDL_BlitSurface(theme_background(), &under, screen, &at);
+    }
     const Uint32 panel = ui_map(screen, tiles_panelColour());
     const Uint32 accent = ui_map(screen, ui_accent());
     TTF_Font *name_font = resource_getFont(LIST);
@@ -70,6 +83,8 @@ void theme_renderTiles(SDL_Surface *screen, List *list)
 
     for (int i = 0; i < list->item_count; i++) {
         ListItem *item = &list->items[i];
+        if (!tiles_redrawn(i, list->active_pos, moved_from))
+            continue;
         bool selected = i == list->active_pos;
         SDL_Rect r = {x0 + (i % TILES_COLS) * (tw + gap), y0 + (i / TILES_COLS) * (th + gap), tw, th};
         ui_fillRoundRect(screen, r, 14 * g_scale, selected ? accent : panel);

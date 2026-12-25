@@ -50,6 +50,14 @@ static inline int tiles_move(int pos, int count, int dir)
     }
 }
 
+// The tiles to draw after a move from one to another: those two, the others
+// did not change. moved_from -1: all of them (the page just opened, or
+// something else changed on the screen).
+static inline bool tiles_redrawn(int tile, int pos, int moved_from)
+{
+    return moved_from < 0 || tile == pos || tile == moved_from;
+}
+
 // A tile's text wider than max_w: characters taken off the end (whole
 // UTF-8 characters, then spaces and commas) until it fits with "...".
 // width(text, ctx): its width in pixels, negative when it can't be said

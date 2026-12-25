@@ -124,6 +124,19 @@ TEST(the_icons_are_white_where_see_through_too)
     }
 }
 
+/* A move draws the tile left and the one reached; the page, all of them */
+TEST(a_move_draws_two_tiles)
+{
+    int drawn = 0;
+    for (int i = 0; i < 6; i++)
+        drawn += tiles_redrawn(i, 4, 1);
+    ASSERT_EQ(drawn, 2);
+    ASSERT_TRUE(tiles_redrawn(1, 4, 1));
+    ASSERT_TRUE(tiles_redrawn(4, 4, 1));
+    for (int i = 0; i < 6; i++)
+        ASSERT_TRUE(tiles_redrawn(i, 4, -1));
+}
+
 int main(void)
 {
     printf("\n=== simple_mode.h Unit Tests ===\n\n");
@@ -135,6 +148,7 @@ int main(void)
     RUN_TEST(the_intro_once_for_those_who_used_tweaks);
     RUN_TEST(a_text_too_wide_is_shortened);
     RUN_TEST(the_icons_are_white_where_see_through_too);
+    RUN_TEST(a_move_draws_two_tiles);
     TEST_REPORT();
     return test_failures;
 }

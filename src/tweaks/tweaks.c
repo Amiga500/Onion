@@ -51,6 +51,9 @@ static int order_key(KeyState *ks, SDLKey changed)
     return ORDER_KEY_OTHER;
 }
 
+// The tile the selection left since the page was last drawn, -1 for none
+static int tiles_moved_from = -1;
+
 // UP, DOWN, LEFT and RIGHT on the tiles (simple_mode.h): false for
 // another key.
 static bool tiles_key(KeyState *ks, bool *changed)
@@ -69,6 +72,8 @@ static bool tiles_key(KeyState *ks, bool *changed)
     List *list = menu_stack[menu_level];
     int to = tiles_move(list->active_pos, list->item_count, dir);
     *changed = to != list->active_pos;
+    if (*changed && tiles_moved_from < 0)
+        tiles_moved_from = list->active_pos;
     list->active_pos = to;
     return true;
 }
@@ -594,7 +599,8 @@ int main(int argc, char *argv[])
 
             if (list_changed) {
                 if (tweaks_onTiles())
-                    theme_renderTiles(screen, menu_stack[menu_level]);
+                    theme_renderTiles(screen, menu_stack[menu_level],
+                                      all_changed || header_changed || footer_changed ? -1 : tiles_moved_from);
                 else if (accentPalette_shown())
                     theme_renderAccentPalette(screen, &accent_palette);
                 else if (accentFineTune_shown())
@@ -667,6 +673,7 @@ int main(int argc, char *argv[])
             list_changed = false;
             battery_changed = false;
             all_changed = false;
+            tiles_moved_from = -1;
 
             acc_ticks -= time_step;
         }
