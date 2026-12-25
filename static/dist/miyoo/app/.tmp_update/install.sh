@@ -1171,7 +1171,9 @@ installer_watch() { # program flag
 #   onion.pak    the changed files
 #   updater.system  the system's updater, put in its place at the end
 #   info         from=, to= (the versions), ra= (RetroArch's version before),
-#                need_kb= (free space)
+#                need_kb= (free space), installer= (installer.md5's MD5)
+#   installer.md5  every other file of the package's installer, this folder
+#                too: what is copied by hand can be cut short
 #   md5.txt      programs and scripts that are not in it and must be there
 #   sizes.txt    the libraries, the same (size and path)
 #   removed.txt  files of the old version that the new one does not have
@@ -1195,8 +1197,17 @@ delta_verify() {
     _dneed=$(delta_value need_kb)
     delta_reason="This update package is damaged.\nPlease copy it again."
     case "$_dneed" in '' | *[!0-9]*) return 1 ;; esac
-    [ -n "$_dfrom" ] && [ -n "$_dto" ] && [ -f "$DELTA_DIR/md5.txt" ] &&
-        [ -f "$DELTA_DIR/sizes.txt" ] && [ -s "$DELTA_DIR/updater.system" ] || return 1
+    [ -n "$_dfrom" ] && [ -n "$_dto" ] || return 1
+    # The package itself, whole: an empty md5.txt would find nothing wrong
+    # on any card, and an install.sh cut short would never finish.
+    if [ "$(md5sum < "$DELTA_DIR/installer.md5" 2> /dev/null | cut -d ' ' -f 1)" != "$(delta_value installer)" ] ||
+        ! (cd "$sysdir" && md5sum -c "$DELTA_DIR/installer.md5" 2> /dev/null) > /tmp/delta_md5; then
+        echo "the package is not whole"
+        grep -v ': OK$' /tmp/delta_md5
+        rm -f /tmp/delta_md5
+        return 1
+    fi
+    rm -f /tmp/delta_md5
 
     _dhave=$(cat "$DELTA_ROOT/.tmp_update/onionVersion/version.txt" 2> /dev/null)
     _dhave=${_dhave#v}
@@ -1241,12 +1252,6 @@ delta_verify() {
         delta_reason="Not enough free space on the SD card.\n$((_dneed / 1024 + 1)) MB are needed."
         return 1
     fi
-
-    delta_reason="This update package is damaged.\nPlease copy it again."
-    7z t "$CORE_PACKAGE_FILE" > /dev/null 2>&1 || {
-        echo "onion.pak does not pass its test"
-        return 1
-    }
     return 0
 }
 

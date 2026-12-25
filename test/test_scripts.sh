@@ -7654,15 +7654,21 @@ echo ra > "$TMP/sd/RetroArch/retroarch"; echo ra > "$TMP/sd/RetroArch/retroarch_
 echo prog > "$TMP/sd/.tmp_update/bin/a b"; echo lib > "$TMP/sd/.tmp_update/lib/x.so"; echo l2 > "$TMP/sd/.tmp_update/lib/y.so"
 (cd "$TMP/sd" && md5sum ".tmp_update/bin/a b") > "$D/delta/md5.txt"
 printf '4 .tmp_update/lib/x.so\n3 .tmp_update/lib/y.so\n' > "$D/delta/sizes.txt"
-echo sys > "$D/delta/updater.system"
-info() { printf 'from=1.0-20260101\nto=1.1-20260202\nra=1.22\nneed_kb=%s\n' "${1-1}" > "$D/delta/info"; }
+echo sys > "$D/delta/updater.system"; echo pak > "$D/delta/onion.pak"; echo inst > "$D/install.sh"
+: > "$D/delta/removed.txt"
+info() { # the package's list and info, as make_delta.py writes them
+    rm -f "$D/delta/info" "$D/delta/installer.md5"
+    (cd "$D" && find . -type f -exec md5sum {} +) > "$TMP/installer.md5"
+    mv "$TMP/installer.md5" "$D/delta/installer.md5"
+    printf 'from=1.0-20260101\nto=1.1-20260202\nra=1.22\nneed_kb=%s\ninstaller=%s\n' "${1-1}" \
+        "$(md5sum < "$D/delta/installer.md5" | cut -d ' ' -f 1)" > "$D/delta/info"
+}
 info
 dv() { # prints the status and the first line of the reason
     (
         sysdir=$D DELTA_DIR=$D/delta DELTA_ROOT=$TMP/sd CORE_PACKAGE_FILE=$D/onion.pak
         eval "$(extract_fn "$INSTALLER" delta_value)"
         eval "$(extract_fn "$INSTALLER" delta_verify)"
-        7z() { [ ! -f "$TMP/badpak" ]; }
         delta_verify > "$TMP/dv.log" 2>&1
         _r=$?
         echo "$_r ${delta_reason%%\\n*}"
@@ -7695,9 +7701,27 @@ info 99999999999
 check "no room" test "$(dv)" = "1 Not enough free space on the SD card."
 info ""
 check "no size: damaged" test "$(dv)" = "1 This update package is damaged."
+DAMAGED="1 This update package is damaged."
+for f in delta/onion.pak delta/md5.txt delta/sizes.txt delta/removed.txt delta/updater.system install.sh; do
+    info
+    cp "$D/$f" "$TMP/was"
+    if [ -s "$D/$f" ]; then : > "$D/$f"; else echo x > "$D/$f"; fi
+    check "$f empty or different: damaged" test "$(dv)" = "$DAMAGED"
+    rm "$D/$f"
+    check "$f missing: damaged" test "$(dv)" = "$DAMAGED"
+    mv "$TMP/was" "$D/$f"
+done
 info
-: > "$TMP/badpak"
-check "onion.pak damaged" test "$(dv)" = "1 This update package is damaged."
+head -n 2 "$D/delta/installer.md5" > "$TMP/was"; mv "$TMP/was" "$D/delta/installer.md5"
+check "its list cut short: damaged" test "$(dv)" = "$DAMAGED"
+rm "$D/delta/installer.md5"
+check "its list missing: damaged" test "$(dv)" = "$DAMAGED"
+info
+grep -v installer "$D/delta/info" > "$TMP/was"; mv "$TMP/was" "$D/delta/info"
+check "info cut short: damaged" test "$(dv)" = "$DAMAGED"
+info
+case "$(dv)" in "0 "*) r=0 ;; *) r=1 ;; esac
+check "whole again: accepted" test $r = 0
 unset -f info dv
 end
 
@@ -8036,6 +8060,10 @@ if command -v 7z > /dev/null 2>&1 && command -v python3 > /dev/null 2>&1; then
     check "removed: not the settings, nor a name that changed case" test "$(LC_ALL=C sort "$I/delta/removed.txt" | tr '\n' ' ')" = ".tmp_update/bin/Removed App/PackageManager/data/App/P/gone "
     check "checked on the card: the programs not in it" test "$(cut -c35- "$I/delta/md5.txt" | tr '\n' ' ')" = ".tmp_update/bin/same "
     check "and the libraries" test "$(cat "$I/delta/sizes.txt")" = "9 .tmp_update/lib/l.so"
+    check "every file of the installer in its list" test "$(cut -c35- "$I/delta/installer.md5" | tr '\n' ' ')" = \
+        "bin/7z delta/md5.txt delta/onion.pak delta/removed.txt delta/sizes.txt delta/updater.system install.sh updater "
+    check "which is right" sh -c "cd '$I' && md5sum -c delta/installer.md5 > /dev/null 2>&1"
+    check "and is known by info" test "$(sed -n 's/^installer=//p' "$I/delta/info")" = "$(md5sum < "$I/delta/installer.md5" | cut -d ' ' -f 1)"
     check "never where the full package's is" test ! -e "$I/onion.pak"
     made b c
     check "RetroArch when its version changes, never its settings" test "$(cd "$TMP/dc/RetroArch" && find . -type f | LC_ALL=C sort | tr '\n' ' ')" = "./onion_ra_version.txt ./retroarch "

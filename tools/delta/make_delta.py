@@ -73,6 +73,11 @@ def listing(archive):
     return files
 
 
+def md5(path):
+    with open(path, "rb") as f:
+        return hashlib.md5(f.read()).hexdigest()
+
+
 def extract(archive, paths, dest):
     if not paths:
         return
@@ -182,12 +187,17 @@ def make(old_zip, new_zip, out_dir):
             with open(os.path.join(delta, name), "w", encoding="utf-8", newline="\n") as f:
                 f.write("".join(l + "\n" for l in lines))
 
-        write("md5.txt", ("%s  %s" % (hashlib.md5(open(os.path.join(base, p), "rb").read()).hexdigest(), p)
-                          for p in hashed))
+        write("md5.txt", ("%s  %s" % (md5(os.path.join(base, p)), p) for p in hashed))
         write("sizes.txt", ("%d %s" % (new.core[p][1], p) for p in sized))
         write("removed.txt", removed)
+        # Last: every file of the installer, to know a copy cut short
+        folder = os.path.join(stage, INSTALLER)
+        write("installer.md5", ("%s  %s" % (md5(os.path.join(folder, p)), p) for p in sorted(
+            os.path.relpath(os.path.join(d, f), folder).replace(os.sep, "/")
+            for d, _, fs in os.walk(folder) for f in fs)))
         write("info", ["from=" + old.version, "to=" + new.version, "ra=" + old.ra_version,
-                       "need_kb=%d" % (size_kb + MARGIN_KB)])
+                       "need_kb=%d" % (size_kb + MARGIN_KB),
+                       "installer=" + md5(os.path.join(delta, "installer.md5"))])
 
         name = "RedOnion-update-%s-to-%s.zip" % (old.version, new.version)
         out = os.path.join(out_dir, name)
