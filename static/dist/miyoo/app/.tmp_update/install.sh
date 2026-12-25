@@ -296,7 +296,11 @@ main() {
     # An update with the changed files only: no MENU choice, as a reinstall
     # or the system alone needs the files it does not have.
     if delta_update; then
-        delta_start
+        if ! delta_start; then
+            rm -f $sysdir/.updateAvailable
+            cleanup
+            return
+        fi
         cd $sysdir
         batmon 2>&1 > /dev/null &
         run_installation 0 0
@@ -1332,7 +1336,9 @@ delta_full_there() {
 
 # Until the end, updater is the installer's: stopped at any point (power
 # lost, 7z failed), the next boot starts this update again. Not for ever:
-# from the third time it asks.
+# from the third time it asks. Returns 1 to start RedOnion as it is, offered
+# once every file is installed: a last step that stops each time (a theme, a
+# package) would otherwise never let the console start.
 delta_start() {
     # RetroArch's changes are in this update's own pak. A retroarch.pak is of
     # a full package copied and not whole: it would have removed RetroArch
@@ -1348,16 +1354,20 @@ delta_start() {
     echo ":: Changed files only: $(delta_value from) to $(delta_value to), attempt $_dtries"
     [ $_dtries -ge 3 ] || return 0
     _dask="The update was not completed.\nIf it stops again, copy the full\npackage to the SD card."
+    _doff=1
+    set -- "Try again"
+    if [ ! -f "$CORE_PACKAGE_FILE" ]; then
+        _dask="The files are installed, but the\nlast step was not completed."
+        _doff=2
+        set -- "Try again" "Start RedOnion"
+    fi
     # The Miyoo Mini has no command to turn off (bin/shutdown): by hand,
     # while this waits
-    if [ "$DEVICE_ID" = "$MODEL_MM" ]; then
-        prompt -r -m "$_dask" "Try again"
-        return 0
-    fi
-    prompt -r -m "$_dask" \
-        "Try again" \
-        "Turn off"
-    [ $? -eq 1 ] || return 0
+    [ "$DEVICE_ID" = "$MODEL_MM" ] || set -- "$@" "Turn off"
+    prompt -r -m "$_dask" "$@"
+    _dchoice=$?
+    [ $_doff = 2 ] && [ $_dchoice -eq 1 ] && return 1
+    [ $_dchoice -eq $_doff ] && [ "$DEVICE_ID" != "$MODEL_MM" ] || return 0
     sync
     poweroff
     sleep 10

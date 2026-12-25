@@ -8107,7 +8107,9 @@ check "no MENU choice: before detectKey" sh -c "sed -n '/^main() {/,/^}/p' '$INS
 # Asked from the third time
 mkdir -p "$D/delta"; : > "$D/delta/info"
 eval "$(extract_fn "$INSTALLER" delta_start)"
+poweroff() { : > "$TMP/off"; } # never the PC's
 asked=0; prompt() { asked=$((asked + 1)); return 0; }
+CORE_PACKAGE_FILE=$D/delta/onion.pak; : > "$CORE_PACKAGE_FILE"
 RA_PACKAGE_FILE=$TMP/sd/retroarch.pak RA_PACKAGE_VERSION_FILE=$TMP/sd/ra_package_version.txt install_ra=1
 echo cut > "$RA_PACKAGE_FILE"; echo 9.9 > "$RA_PACKAGE_VERSION_FILE"
 delta_start > /dev/null; rm "$D/delta/tries"
@@ -8122,7 +8124,24 @@ DEVICE_ID=354; delta_start > /dev/null
 check "to turn off too, where it can" test "$(cat "$TMP/ask")" = "Try again Turn off"
 DEVICE_ID=283; delta_start > /dev/null
 check "the Mini cannot: not offered" test "$(cat "$TMP/ask")" = "Try again"
-unset MODEL_MM DEVICE_ID
+# Every file installed (the pak goes then): RedOnion can start without the
+# step that stops. Answered on the Mini, that has no "Turn off".
+rm "$CORE_PACKAGE_FILE"
+delta_start > /dev/null
+check "all installed: RedOnion can start" test $? = 0 -a "$(cat "$TMP/ask")" = "Try again Start RedOnion"
+prompt() { return 1; }
+delta_start > /dev/null
+check "chosen: the installation is not run again" test $? = 1
+prompt() { return 255; }
+delta_start > /dev/null
+check "no answer: tried again" test $? = 0
+prompt() { shift 3; echo "$*" > "$TMP/ask"; return 0; }
+DEVICE_ID=354; delta_start > /dev/null
+check "and to turn off, where it can" test "$(cat "$TMP/ask")" = "Try again Start RedOnion Turn off"
+check "then the installer goes and the system's updater is back" sh -c "sed -n '/^main() {/,/^}/p' '$INSTALLER' | tr -d ' \n' | grep -qF 'if!delta_start;thenrm-f\$sysdir/.updateAvailablecleanupreturnfi'"
+check "never turned off without being asked to" test ! -e "$TMP/off"
+unset MODEL_MM DEVICE_ID CORE_PACKAGE_FILE
+unset -f poweroff
 unset -f run_installation delta_remove delta_finish delta_value delta_update delta_start prompt
 unset DELTA_DIR DELTA_ROOT RA_PACKAGE_FILE RA_PACKAGE_VERSION_FILE install_ra
 end
