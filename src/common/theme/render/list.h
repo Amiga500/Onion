@@ -57,6 +57,21 @@ static bool theme_listCanScroll = false;
 // A program that sets it (Tweaks) shows the arrows of every row with a choice
 // of values, faint where the row is not selected (list_arrows).
 static bool theme_listArrowsAlways = false;
+// A program that sets it (Tweaks) shows "(default)" after the selected row's
+// value for a moment (list_defaultMarkShown), not on every row all the time,
+// and draws the list again when theme_listDefaultMarkEnds says so.
+static bool theme_listDefaultBriefly = false;
+static ListDefaultMark _default_mark = {NULL, 0, 0};
+static bool _default_mark_drawn = false;
+
+// The mark drawn has had its time. True once.
+static bool theme_listDefaultMarkEnds(void)
+{
+    if (!_default_mark_drawn || SDL_GetTicks() - _default_mark.start < LIST_DEFAULT_SHOWN_MS)
+        return false;
+    _default_mark_drawn = false;
+    return true;
+}
 // True after a render that drew a scrolling value or label (see
 // list_valueScrollOffset): the program redraws the list to move it.
 static bool theme_listValueScrolling = false;
@@ -338,6 +353,10 @@ void theme_renderListCustom(SDL_Surface *screen, List *list, ListRenderParams_s 
         return;
 
     theme_listValueScrolling = false;
+    _default_mark_drawn = false;
+    // a row without a value: back on the one before, its mark shows again
+    if (list->active_pos < list->item_count && list->items[list->active_pos].item_type != MULTIVALUE)
+        _default_mark.item = NULL;
     _value_scroll_overflow = 0;
     _label_scroll_overflow = 0;
 
@@ -537,6 +556,23 @@ void theme_renderListCustom(SDL_Surface *screen, List *list, ListRenderParams_s 
                                             (uint32_t)value_color.b;
             char value_str[STR_MAX];
             list_getItemValueLabel(item, value_str);
+            // the selected row keeps the place of the value with its mark, so
+            // that the arrows stay still when the mark goes
+            int marked_w = 0;
+            if (theme_listDefaultBriefly) {
+                bool shown = i == list->active_pos &&
+                             list_defaultMarkShown(&_default_mark, item, list_labelHash(value_str), SDL_GetTicks());
+                char bare[STR_MAX];
+                strcpy(bare, value_str);
+                if (list_cutDefaultMark(bare)) {
+                    if (i == list->active_pos)
+                        TTF_SizeUTF8(list_font, value_str, &marked_w, NULL);
+                    if (shown)
+                        _default_mark_drawn = true;
+                    else
+                        strcpy(value_str, bare);
+                }
+            }
             const uint32_t value_hash = list_labelHash(value_str);
             if (item->_value_cache == NULL || item->_cached_value_hash != value_hash ||
                 item->_cached_color != list_color_key) {
@@ -550,9 +586,11 @@ void theme_renderListCustom(SDL_Surface *screen, List *list, ListRenderParams_s 
             // a value a little too wide takes what the name leaves free
             int value_w = scaled_226;
             int name_w = 0;
-            if (value_label != NULL && value_label->w > value_w && item->description[0] == '\0' &&
+            if (value_label != NULL && marked_w < value_label->w)
+                marked_w = value_label->w;
+            if (value_label != NULL && marked_w > value_w && item->description[0] == '\0' &&
                 TTF_SizeUTF8(list_font, item->label, &name_w, NULL) == 0)
-                value_w = list_valueWidth(value_label->w, scaled_226,
+                value_w = list_valueWidth(marked_w, scaled_226,
                                           scaled_640 - scaled_20 - arrow_right->w - scaled_226 - arrow_left->w -
                                               (offset_x + name_w + (int)(12.0 * g_scale)));
             SDL_Rect arrow_left_pos = {

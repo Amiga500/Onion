@@ -2013,6 +2013,41 @@ TEST(value_width_takes_free_room)
     ASSERT_EQ(list_valueWidth(243, 226, -20), 226);
 }
 
+/* Tweaks: "(default)" shows for a moment when a row is selected or its value
+ * changes (Amiga500), then the value alone. */
+TEST(default_mark_shows_for_a_moment)
+{
+    ListItem a = {0}, b = {0};
+    ListDefaultMark mark = {NULL, 0, 0};
+    ASSERT_TRUE(list_defaultMarkShown(&mark, &a, 1, 5000));
+    ASSERT_TRUE(list_defaultMarkShown(&mark, &a, 1, 5000 + LIST_DEFAULT_SHOWN_MS - 1));
+    ASSERT_FALSE(list_defaultMarkShown(&mark, &a, 1, 5000 + LIST_DEFAULT_SHOWN_MS));
+    ASSERT_FALSE(list_defaultMarkShown(&mark, &a, 1, 60000)); /* not again by itself */
+    ASSERT_TRUE(list_defaultMarkShown(&mark, &a, 2, 60000));  /* another value */
+    ASSERT_FALSE(list_defaultMarkShown(&mark, &a, 2, 70000));
+    ASSERT_TRUE(list_defaultMarkShown(&mark, &b, 2, 70000)); /* another row */
+    ASSERT_TRUE(list_defaultMarkShown(&mark, &a, 2, 70010)); /* and back */
+    /* the milliseconds go round after 49 days */
+    ASSERT_TRUE(list_defaultMarkShown(&mark, &b, 1, 0xFFFFFF00u));
+    ASSERT_TRUE(list_defaultMarkShown(&mark, &b, 1, 10));
+    ASSERT_FALSE(list_defaultMarkShown(&mark, &b, 1, LIST_DEFAULT_SHOWN_MS));
+}
+
+TEST(default_mark_is_cut_from_the_end_only)
+{
+    char value[STR_MAX] = "Edge bar (default)";
+    ASSERT_TRUE(list_cutDefaultMark(value));
+    ASSERT_STREQ(value, "Edge bar");
+    ASSERT_FALSE(list_cutDefaultMark(value));
+    ASSERT_STREQ(value, "Edge bar");
+    char theme[STR_MAX] = "Theme default";
+    ASSERT_FALSE(list_cutDefaultMark(theme));
+    char alone[STR_MAX] = " (default)";
+    ASSERT_FALSE(list_cutDefaultMark(alone)); /* nothing would be left */
+    char inside[STR_MAX] = "Stella 2014 (default) x";
+    ASSERT_FALSE(list_cutDefaultMark(inside));
+}
+
 TEST(arrows_on_every_row_with_a_choice)
 {
     /* the selected row: as always; very faint when switched off */
@@ -2455,6 +2490,8 @@ int main(void)
     RUN_TEST(count_visible_single_enabled);
     RUN_TEST(count_visible_single_disabled);
     RUN_TEST(value_width_takes_free_room);
+    RUN_TEST(default_mark_shows_for_a_moment);
+    RUN_TEST(default_mark_is_cut_from_the_end_only);
     RUN_TEST(arrows_on_every_row_with_a_choice);
     RUN_TEST(value_scroll_offset);
     RUN_TEST(value_scroll_step);

@@ -331,6 +331,7 @@ int main(int argc, char *argv[])
         config_flag_set(TWEAKS_TILES_INTRO_FLAG, true);
     theme_listCanScroll = true; // redrawn below while a row scrolls
     theme_listArrowsAlways = true;
+    theme_listDefaultBriefly = true;
     // Look > Hints and notes > Notes under the list
     theme_listSetNoteBox(!config_flag_get(".tweaksNoteBoxOff"));
 
@@ -513,6 +514,9 @@ int main(int argc, char *argv[])
             // frame was too much work for 60 a second (robcodedev).
             // In the rests at each end the text does not move: no redraw.
             bool scroll_frame = theme_listValueScrolling && theme_listScrollMoves();
+            // "(default)" on the selected row goes after a moment
+            if (theme_listDefaultMarkEnds())
+                list_changed = true;
             if (isMenu(&_menu_date_time) || isMenu(&_menu_user_blue_light)) {
                 if (isMenu(&_menu_date_time)) {
                     if (_writeDateString(_menu_date_time.items[0].label)) {

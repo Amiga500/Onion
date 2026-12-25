@@ -565,6 +565,39 @@ ListArrows list_arrows(bool selected, bool disabled, bool always)
     return always && !disabled ? LIST_ARROWS_FAINT : LIST_ARROWS_NONE;
 }
 
+// "(default)" after a value, shown for a moment only (Tweaks): when its row is
+// selected or its value changes, then the value alone.
+#define LIST_DEFAULT_MARK " (default)"
+#define LIST_DEFAULT_SHOWN_MS 3000
+
+typedef struct {
+    const ListItem *item;
+    uint32_t hash; // of the value
+    uint32_t start;
+} ListDefaultMark;
+
+// Whether the mark of the selected row shows now. Another row or another value
+// than at the last call starts its time over.
+bool list_defaultMarkShown(ListDefaultMark *mark, const ListItem *item, uint32_t value_hash, uint32_t now)
+{
+    if (mark->item != item || mark->hash != value_hash) {
+        mark->item = item;
+        mark->hash = value_hash;
+        mark->start = now;
+    }
+    return now - mark->start < LIST_DEFAULT_SHOWN_MS;
+}
+
+// Takes the mark off the end of a value; false when it has none.
+bool list_cutDefaultMark(char *value)
+{
+    size_t length = strlen(value), mark = strlen(LIST_DEFAULT_MARK);
+    if (length <= mark || strcmp(value + length - mark, LIST_DEFAULT_MARK) != 0)
+        return false;
+    value[length - mark] = '\0';
+    return true;
+}
+
 // The width given to a row's value: the usual one, or up to what the row's
 // name leaves (free, beyond the usual) for one a little too wide, which then
 // shows whole and does not scroll ("Unlimited (default)", 4.6.2).
