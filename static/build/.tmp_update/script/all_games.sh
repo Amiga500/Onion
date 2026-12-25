@@ -32,6 +32,7 @@ RESULT=${ALL_GAMES_RESULT:-/tmp/all_games_result}
 TEMPLATE=${ALL_GAMES_TEMPLATE:-$SD/.tmp_update/res/all_games}
 CONFIG=$SD/Emu/AllGames/config.json
 DB=$SD/App/AllGames/data/data_cache6.db
+COUNT_SQL="SELECT count(*) FROM data_roms;"
 
 # A string value of config.json ("key": "value"), or nothing.
 config_value() { # key, file
@@ -102,7 +103,7 @@ build_list() {
         rm -f "$tmp" "$left_out"
         return 1
     }
-    count=$("$SQL" "$tmp" "SELECT count(*) FROM data_roms;") || {
+    count=$("$SQL" "$tmp" "$COUNT_SQL") || {
         rm -f "$tmp" "$left_out"
         return 1
     }
@@ -134,7 +135,7 @@ is_shown() {
 list_count() {
     # sqlite3 would make an empty file where there is none
     [ -s "$DB" ] || return 1
-    count=$("$SQL" "$DB" "SELECT count(*) FROM data_roms;" 2> /dev/null) &&
+    count=$("$SQL" "$DB" "$COUNT_SQL" 2> /dev/null) &&
         [ -n "$count" ] && [ "$count" -gt 0 ] || return 1
     left_out=$RESULT.left
     : > "$left_out"
@@ -173,4 +174,5 @@ all_games_main() {
     esac
 }
 
-all_games_main "$@"
+# collections.sh takes the functions, and sets its own files
+[ -n "$ALL_GAMES_LIB" ] || all_games_main "$@"

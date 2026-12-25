@@ -1296,6 +1296,11 @@ launch_game_postprocess() {
         cd $sysdir
         playActivity stop "$rompath"
 
+        # Collections shown (Tweaks > Manage consoles): the game leaves its
+        # "Never played" folder, before the menu reads the list again
+        [ -f /mnt/SDCARD/Emu/Collections/config.json ] &&
+            $sysdir/script/collections.sh played "$rompath"
+
         # Remove appended configs
         cleanup_appendconfig "$launch_path"
 

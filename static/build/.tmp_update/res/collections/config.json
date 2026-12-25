@@ -1,0 +1,10 @@
+{
+	"label":	"Collections",
+	"icon":	"../../Icons/Default/collections.png",
+	"iconsel":	"../../Icons/Default/collections.png",
+	"launch":	"launch.sh",
+	"rompath":	"../../App/Collections/data",
+	"externalcache":	1,
+	"hide":	1,
+	"order":	21
+}

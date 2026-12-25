@@ -14,6 +14,11 @@
 #define ALL_GAMES_CONFIG "/mnt/SDCARD/Emu/AllGames/config.json"
 #define ALL_GAMES_SCRIPT "/mnt/SDCARD/.tmp_update/script/all_games.sh"
 #define ALL_GAMES_RESULT "/tmp/all_games_result"
+// Collections: the same for Emu/Collections, the games in a folder for each
+// genre. script/collections.sh is built on all_games.sh and leaves the same.
+#define COLLECTIONS_CONFIG "/mnt/SDCARD/Emu/Collections/config.json"
+#define COLLECTIONS_SCRIPT "/mnt/SDCARD/.tmp_update/script/collections.sh"
+#define COLLECTIONS_RESULT "/tmp/collections_result"
 // The text over the dots while the list is made, which go under it in the
 // dialog (theme_renderDialogBusy): no empty lines for them.
 #define ALL_GAMES_BUSY "Making the list..."
