@@ -1350,7 +1350,8 @@ delta_remove() {
     delta_update && [ -f "$DELTA_DIR/removed.txt" ] || return 0
     while IFS= read -r _dfile; do
         case "$_dfile" in
-            '' | /* | *..*) continue ;;
+            # (".." as a folder: some names have dots in them)
+            '' | /* | ../* | */../* | */..) continue ;;
             .tmp_update/config/* | .tmp_update/onionVersion/* | .tmp_update/etc/*) continue ;;
             .tmp_update/* | App/PackageManager/* | RetroArch/*) ;;
             *) continue ;;

@@ -8005,7 +8005,10 @@ eval "$(extract_fn "$INSTALLER" delta_finish)"
 eval "$(extract_fn "$INSTALLER" delta_value)"
 delta_update() { [ -f "$DELTA_DIR/info" ]; }
 DELTA_DIR=$D/delta DELTA_ROOT=$TMP/sd
+echo x > "$D/Enter search term....png"; echo ".tmp_update/Enter search term....png" >> "$D/delta/removed.txt"
+printf '%s\n' ".tmp_update/x/.." "../outside" >> "$D/delta/removed.txt"
 delta_remove
+check "a name with dots in it" test ! -e "$D/Enter search term....png"
 check "removed, with its empty folders" test ! -e "$D/gone" -a ! -e "$TMP/sd/App/PackageManager/data/App/Old one" -a -d "$TMP/sd/App/PackageManager/data"
 check "a package with only empty folders goes" test ! -e "$TMP/sd/App/PackageManager/data/Emu/Gone" -a -d "$TMP/sd/App/PackageManager/data/Emu/Kept/Roms/SYS"
 check "a folder with something in it stays, and those outside the system" test -f "$TMP/sd/App/PackageManager/data/Emu/Mine/Roms/added" -a -d "$TMP/sd/Roms/SYS"
