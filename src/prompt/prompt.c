@@ -29,6 +29,7 @@
 #include "prompt_colour.h"
 #include "prompt_args.h"
 #include "prompt_checks.h"
+#include "prompt_cards_render.h"
 
 #define FRAMES_PER_SECOND 60
 #define SHUTDOWN_TIMEOUT 500
@@ -99,6 +100,7 @@ int main(int argc, char *argv[])
     int selected = 0;
     bool has_info = false;
     bool dialog_asked = false;
+    bool cards_asked = false;
 
     pargs = malloc(MAX_ELEMENTS * sizeof(char *));
 
@@ -177,6 +179,11 @@ int main(int argc, char *argv[])
                 dialog_asked = true;
                 continue;
             }
+            /* Two large choices side by side and one below (prompt_cards.h) */
+            if (strcmp(argv[i], "--cards") == 0) {
+                cards_asked = true;
+                continue;
+            }
             if (strcmp(argv[i], "-s") == 0 ||
                 strcmp(argv[i], "--selected") == 0) {
                 const char *value = prompt_optionValue(argc, argv, &i);
@@ -248,6 +255,11 @@ int main(int argc, char *argv[])
     }
 
     list_scrollTo(&list, selected);
+
+    PromptCard card[PROMPT_CARDS];
+    int last_card = 0;
+    const bool cards = !has_info && !checks[0] && !message_str[0] &&
+                       prompt_useCards(cards_asked, pargc, pargs, card);
 
     bool has_title = strlen(title_str) > 0;
 
@@ -358,6 +370,18 @@ int main(int argc, char *argv[])
             if (dialog) {
                 // A and B only: no list to move in
             }
+            else if (cards) {
+                const int dir = keystate[SW_BTN_DOWN] >= PRESSED    ? CARDS_DOWN
+                                : keystate[SW_BTN_UP] >= PRESSED    ? CARDS_UP
+                                : keystate[SW_BTN_LEFT] >= PRESSED  ? CARDS_LEFT
+                                : keystate[SW_BTN_RIGHT] >= PRESSED ? CARDS_RIGHT
+                                                                    : -1;
+                const int to = dir < 0 ? list.active_pos : prompt_cardsMove(list.active_pos, dir, &last_card);
+                if (to != list.active_pos) {
+                    list.active_pos = to;
+                    key_changed = list_changed = true;
+                }
+            }
             else if (keystate[SW_BTN_DOWN] >= PRESSED) {
                 key_changed =
                     list_keyDown(&list, keystate[SW_BTN_DOWN] == REPEATING);
@@ -459,7 +483,10 @@ int main(int argc, char *argv[])
                                        !has_title);
             }
             if (list_changed || info_showned) {
-                theme_renderList(screen, &list);
+                if (cards)
+                    prompt_renderCards(screen, card, pargs[PROMPT_CARDS], list.active_pos);
+                else
+                    theme_renderList(screen, &list);
 
                 if (has_message)
                     SDL_BlitSurface(message, NULL, screen, &message_rect);
