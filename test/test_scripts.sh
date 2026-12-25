@@ -7925,16 +7925,16 @@ FREE=999
 flow "" Yes 0
 check "no room, no small update: it ends" test "$(steps)" = "end|rc 1|"
 check "as before" grep -q 'Available space is insufficient' "$TMP/screen"
-FREE=160
+FREE=220
 flow 1 "Small update (20MB)" 0
 check "room for the small one" test "$(steps)" = "$SMALL_STEPS"
 check "the full one is not offered" grep -qF 'menu [No\nSmall update (20MB)] Download 2.0?' "$TMP/log"
 flow 1 "Small update (20MB)" 1 "Some files are different."
 check "refused: no full package to go on with" test "$(steps)" = "get small 20971520 sumsmall|test|end|rc 1|"
 check "both told" sh -c "grep -q 'Some files are different' '$TMP/screen' && grep -q 'needs 1000 MB' '$TMP/screen'"
-FREE=159
+FREE=219
 flow 1 "Small update (20MB)" 0
-check "not even for the small one: it ends" test "$(steps)" = "end|rc 1|"
+check "not even for the small one, opened and installed: it ends before the download" test "$(steps)" = "end|rc 1|"
 FREE=1000
 flow 1 "Full package (500MB)" 0
 check "room for both: both" test "$(steps)" = "get full 500 sumfull|apply full|rc 0|"

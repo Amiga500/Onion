@@ -105,8 +105,10 @@ main() {
 }
 
 # 1000 MB for the full package. For the small update what downloading and
-# opening it takes: its own check says how much the installation needs
-# (need_kb). With room for that one only, No_room_full is set.
+# opening it takes, and the installation: 6 times its size (the zip, its
+# copy opened, the files in it, about twice as large), and 100 MB. Less let it
+# be downloaded, and then refused by its own check (need_kb). With room for
+# that one only, No_room_full is set.
 check_available_space() {
 	No_room_full=
 	# Available space in MB
@@ -115,7 +117,7 @@ check_available_space() {
 
 	# Check available space
 	if [ "$available_space" -lt "1000" ]; then
-		if [ -n "$Small_url" ] && [ "$available_space" -ge $((Small_size / 1024 / 1024 * 3 + 100)) ]; then
+		if [ -n "$Small_url" ] && [ "$available_space" -ge $((Small_size / 1024 / 1024 * 6 + 100)) ]; then
 			No_room_full=1
 			echo -e "There is no room for the full package\n(1000 MB): only for the small update.\n"
 			return 0
