@@ -7654,8 +7654,8 @@ echo ra > "$TMP/sd/RetroArch/retroarch"; echo ra > "$TMP/sd/RetroArch/retroarch_
 echo prog > "$TMP/sd/.tmp_update/bin/a b"; echo lib > "$TMP/sd/.tmp_update/lib/x.so"; echo l2 > "$TMP/sd/.tmp_update/lib/y.so"
 (cd "$TMP/sd" && md5sum ".tmp_update/bin/a b") > "$D/delta/md5.txt"
 printf '4 .tmp_update/lib/x.so\n3 .tmp_update/lib/y.so\n' > "$D/delta/sizes.txt"
-echo sys > "$D/updater.system"
-info() { printf 'from=1.0-20260101\nto=1.1-20260202\nra=1.22\nneed_kb=%s\npak=1\n' "${1-1}" > "$D/delta/info"; }
+echo sys > "$D/delta/updater.system"
+info() { printf 'from=1.0-20260101\nto=1.1-20260202\nra=1.22\nneed_kb=%s\n' "${1-1}" > "$D/delta/info"; }
 info
 dv() { # prints the status and the first line of the reason
     (
@@ -7851,38 +7851,88 @@ unset -f flow steps
 unset CHECK_RC CHECK_WHY
 end
 
+begin delta_check_answers_the_trigger
+# delta_check and delta_full_there, with the screen and the check stood in
+mkdir -p "$TMP/new" "$TMP/sd/.tmp_update/logs"
+dc() { # what delta_verify returns: prints the status, then what was shown
+    (
+        sysdir=$TMP/new DELTA_ROOT=$TMP/sd
+        for f in delta_no_system delta_check; do eval "$(extract_fn "$INSTALLER" $f | sed "s#/tmp/dismiss_info_panel#$TMP/dismiss#g")"; done
+        infoPanel() { case "$*" in *--ok*) echo "$4" > "$TMP/shown" ;; esac; }
+        eval "delta_verify() { delta_reason=Why.; return $1; }"
+        rm -f "$TMP/shown"
+        delta_check
+        echo "$? $(cat "$TMP/shown" 2> /dev/null)"
+    )
+}
+awk 'BEGIN { for (i = 0; i < 100; i++) print "# the installed system" }' > "$TMP/sd/.tmp_update/runtime.sh"
+check "accepted: 42" test "$(dc 0)" = "42 "
+check "refused: 1, why, and what became of the system" test "$(dc 1)" = '1 Why.\n \nThe installed system was not changed.'
+printf '#!/bin/sh\ncd /mnt/SDCARD/miyoo/app\n./MainUI\n' > "$TMP/sd/.tmp_update/runtime.sh"
+check "accepted over the full package's boot script" test "$(dc 0)" = "42 "
+case "$(dc 1)" in 44*"full package"*"copy the full package again."*) r=0 ;; *) r=1 ;; esac
+check "refused over it: 44, and what to do" test $r = 0
+rm "$TMP/sd/.tmp_update/runtime.sh"
+case "$(dc 1)" in 44*) r=0 ;; *) r=1 ;; esac
+check "no boot script at all: the same" test $r = 0
+if command -v 7z > /dev/null 2>&1; then
+    eval "$(extract_fn "$INSTALLER" delta_full_there)"
+    sysdir_was=$sysdir; sysdir=$TMP/new
+    delta_full_there; check "no full package" test $? != 0
+    awk 'BEGIN { for (i = 0; i < 20000; i++) print i * 7919 }' > "$TMP/f"
+    7z a "$TMP/new/onion.pak" "$TMP/f" > /dev/null
+    delta_full_there; check "a full package, whole" test $? = 0
+    head -c 9000 "$TMP/new/onion.pak" > "$TMP/cut"; mv "$TMP/cut" "$TMP/new/onion.pak"
+    delta_full_there; check "one cut short" test $? != 0
+    sysdir=$sysdir_was
+    unset -f delta_full_there
+else
+    skip "$current: 7z not installed"
+fi
+unset -f dc
+end
+
 begin delta_trigger_keeps_the_installed_system
 mainui="$ROOT/static/dist/miyoo/app/MainUI"
 mkdir -p "$TMP/stub"
 for c in reboot sleep sync; do printf '#!/bin/sh\nexit 0\n' > "$TMP/stub/$c"; chmod +x "$TMP/stub/$c"; done
-dt() { # the check's status, the pak's size in delta/info
+dt() { # the check's status, what else to do to the card before the start
     rm -rf "$TMP/sd"
     A="$TMP/sd/miyoo/app/.tmp_update"; S="$TMP/sd/.tmp_update"
     mkdir -p "$A/delta" "$A/bin" "$S/bin" "$S/res" "$S/onionVersion" "$TMP/sd/miyoo354/app"
     sed "s#/mnt/SDCARD#$TMP/sd#g" "$mainui" > "$TMP/sd/miyoo/app/MainUI"
     echo old > "$S/bin/tweaks"; echo old > "$S/bin/prompt"; echo old > "$S/res/pic"; echo old > "$S/updater"
     echo v1.0 > "$S/onionVersion/version.txt"; : > "$TMP/sd/miyoo354/app/MainUI"
-    printf 'pak=%s\n' "$2" > "$A/delta/info"; printf 12345 > "$A/onion.pak"; echo new > "$A/bin/prompt"
+    echo from=1.0 > "$A/delta/info"; echo pak > "$A/delta/onion.pak"; echo new > "$A/bin/prompt"
     printf '#!/bin/sh\n[ "$1" != --delta-check ] || exit %s\n' "$1" > "$A/install.sh"
     printf '#!/bin/sh\n: > "%s/sd/installer_ran"\n' "$TMP" > "$A/updater"; chmod +x "$A/updater"
+    eval "$2"
     PATH="$TMP/stub:$PATH" sh "$TMP/sd/miyoo/app/MainUI" > /dev/null 2>&1
 }
-dt 0 5
+dt 42
 check "accepted: the installer runs" test -f "$TMP/sd/installer_ran"
 check "the system's files stay" test "$(cat "$S/bin/tweaks" "$S/res/pic" | tr '\n' ' ')" = "old old "
 check "the installer's files over them" test "$(cat "$S/bin/prompt")" = new
 check "the installer's updater in place" grep -q installer_ran "$S/updater"
-check "the package in place" test -f "$S/onion.pak" -a -f "$S/install.sh" -a -f "$S/delta/info"
+check "the package in place" test -f "$S/delta/onion.pak" -a -f "$S/install.sh" -a -f "$S/delta/info"
 check "the version before, for the migrations" test "$(cat "$S/onionVersion/previous_version.txt")" = 1.0
 check "nothing left to start it twice" test ! -e "$A"
-dt 1 5
+dt 1
 check "refused: the installer does not run" test ! -e "$TMP/sd/installer_ran"
 check "refused: the system is as it was" test "$(cat "$S/bin/tweaks" "$S/bin/prompt" "$S/updater" | tr '\n' ' ')" = "old old old "
 check "refused: the installer is gone" test ! -e "$A" -a ! -e "$TMP/sd/miyoo/app/MainUI" -a ! -e "$TMP/sd/miyoo354/app/MainUI"
-dt 0 9
-check "a pak cut short is still not the full package" test -f "$S/res/pic"
-dt 1 4
-check "the full package copied over it: the full installation" test -f "$TMP/sd/installer_ran" -a ! -e "$S/res/pic" -a ! -e "$S/delta"
+dt 0
+check "0 is not a yes: an install.sh cut short says nothing" test ! -e "$TMP/sd/installer_ran" -a -f "$S/res/pic" -a ! -e "$A"
+dt 42 ': > "$A/install.sh"'
+check "an empty install.sh: nothing is done" test ! -e "$TMP/sd/installer_ran" -a -f "$S/res/pic" -a ! -e "$TMP/sd/miyoo/app/MainUI"
+dt 42 'rm "$A/delta/info"'
+check "without delta/info: never the full installation" test ! -e "$TMP/sd/installer_ran" -a -f "$S/res/pic" -a -f "$S/bin/tweaks" -a ! -e "$TMP/sd/miyoo/app/MainUI"
+dt 43 'echo full > "$A/onion.pak"'
+check "the full package there too: the full installation" test -f "$TMP/sd/installer_ran" -a ! -e "$S/res/pic" -a ! -e "$S/delta" -a -f "$S/onion.pak"
+dt 42 'echo cut > "$A/onion.pak"'
+check "a full pak that is not whole goes" test -f "$TMP/sd/installer_ran" -a -f "$S/res/pic" -a ! -e "$S/onion.pak"
+dt 44
+check "no system to go back to: it says so again at the next start" test ! -e "$TMP/sd/installer_ran" -a -f "$A/delta/info" -a -f "$TMP/sd/miyoo/app/MainUI"
 unset -f dt
 end
 
@@ -7923,10 +7973,10 @@ check "nothing else" test -f "$D/config/mine" -a -f "$TMP/sd/Roms/game" -a -f "$
 check "Open MainUI tried again, as after the full package" test ! -e "$D/mainui-test/DISABLED"
 
 # updater is the installer's until the end
-echo installer > "$D/updater"; echo system > "$D/updater.system"
+echo installer > "$D/updater"; echo system > "$D/delta/updater.system"
 sysdir_was=$sysdir; sysdir=$D
 delta_finish
-check "the system's updater at the end" test "$(cat "$D/updater")" = system -a ! -e "$D/updater.system" -a ! -e "$D/delta"
+check "the system's updater at the end" test "$(cat "$D/updater")" = system -a ! -e "$D/delta"
 delta_finish; delta_remove
 check "the full package: neither does anything" test "$(cat "$D/updater")" = system
 sysdir=$sysdir_was
@@ -7969,7 +8019,7 @@ if command -v 7z > /dev/null 2>&1 && command -v python3 > /dev/null 2>&1; then
     made() { # old new: the package made, extracted in $TMP/d (its onion.pak in $TMP/dc)
         rm -rf "$TMP/out" "$TMP/d" "$TMP/dc"
         python3 -I "$MD" "$TMP/$1.zip" "$TMP/$2.zip" "$TMP/out" > "$TMP/made.log" 2>&1 || return 1
-        7z x -o"$TMP/d" "$TMP"/out/*.zip > /dev/null && 7z x -o"$TMP/dc" "$TMP/d/miyoo/app/.tmp_update/onion.pak" > /dev/null
+        7z x -o"$TMP/d" "$TMP"/out/*.zip > /dev/null && 7z x -o"$TMP/dc" "$TMP/d/miyoo/app/.tmp_update/delta/onion.pak" > /dev/null
     }
     rel a 1.0-20260101 1.22; rel b 1.1-20260202 1.22; rel c 1.2-20260303 1.23
     echo x > "$TMP/a/core/.tmp_update/bin/Removed"; echo x > "$TMP/a/core/.tmp_update/bin/Case"; echo x > "$TMP/b/core/.tmp_update/bin/case"
@@ -7981,12 +8031,12 @@ if command -v 7z > /dev/null 2>&1 && command -v python3 > /dev/null 2>&1; then
     check "the changed system files, and those the installer replaces" test "$(cd "$TMP/dc" && find . -type f | LC_ALL=C sort | tr '\n' ' ')" = \
         "./.tmp_update/bin/7z ./.tmp_update/bin/case ./.tmp_update/bin/diff ./.tmp_update/onionVersion/version.txt ./.tmp_update/runtime.sh ./Themes/T/icons/.accent ./Themes/T/icons/new.png "
     I="$TMP/d/miyoo/app/.tmp_update"
-    check "the system's updater apart" test "$(cat "$I/updater" "$I/updater.system" | tr '\n' ' ')" = "inst updater "
+    check "the system's updater apart" test "$(cat "$I/updater" "$I/delta/updater.system" | tr '\n' ' ')" = "inst updater "
     check "only the new loose files, no boot stubs" test "$(ls -A "$TMP/d" "$TMP/d/Themes" | tr '\n' ' ')" = "$TMP/d: Themes miyoo  $TMP/d/Themes: new.zip "
     check "removed: not the settings, nor a name that changed case" test "$(LC_ALL=C sort "$I/delta/removed.txt" | tr '\n' ' ')" = ".tmp_update/bin/Removed App/PackageManager/data/App/P/gone "
     check "checked on the card: the programs not in it" test "$(cut -c35- "$I/delta/md5.txt" | tr '\n' ' ')" = ".tmp_update/bin/same "
     check "and the libraries" test "$(cat "$I/delta/sizes.txt")" = "9 .tmp_update/lib/l.so"
-    check "the pak's size" test "$(sed -n 's/^pak=//p' "$I/delta/info")" = "$(wc -c < "$I/onion.pak" | tr -d ' ')"
+    check "never where the full package's is" test ! -e "$I/onion.pak"
     made b c
     check "RetroArch when its version changes, never its settings" test "$(cd "$TMP/dc/RetroArch" && find . -type f | LC_ALL=C sort | tr '\n' ' ')" = "./onion_ra_version.txt ./retroarch "
     check "the version before in info" test "$(sed -n 's/^ra=//p' "$I/delta/info")" = 1.22

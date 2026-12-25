@@ -1166,10 +1166,12 @@ installer_watch() { # program flag
 # ---- An update with the changed files only (tools/delta/make_delta.py) ----
 #
 # The same installer and the same steps, with an onion.pak that holds only
-# the files changed since one version, and $sysdir/delta, which the full
+# the files changed since one version, in $sysdir/delta, which the full
 # package does not have:
+#   onion.pak    the changed files
+#   updater.system  the system's updater, put in its place at the end
 #   info         from=, to= (the versions), ra= (RetroArch's version before),
-#                need_kb= (free space), pak= (onion.pak's size)
+#                need_kb= (free space)
 #   md5.txt      programs and scripts that are not in it and must be there
 #   sizes.txt    the libraries, the same (size and path)
 #   removed.txt  files of the old version that the new one does not have
@@ -1179,6 +1181,7 @@ DELTA_DIR=${DELTA_DIR:-$sysdir/delta}
 DELTA_ROOT=${DELTA_ROOT:-/mnt/SDCARD}
 
 delta_update() { [ -f "$DELTA_DIR/info" ]; }
+delta_update && CORE_PACKAGE_FILE=$DELTA_DIR/onion.pak
 
 delta_value() { # key
     sed -n "s/^$1=//p" "$DELTA_DIR/info" 2> /dev/null | head -n 1
@@ -1193,7 +1196,7 @@ delta_verify() {
     delta_reason="This update package is damaged.\nPlease copy it again."
     case "$_dneed" in '' | *[!0-9]*) return 1 ;; esac
     [ -n "$_dfrom" ] && [ -n "$_dto" ] && [ -f "$DELTA_DIR/md5.txt" ] &&
-        [ -f "$DELTA_DIR/sizes.txt" ] && [ -s "$sysdir/updater.system" ] || return 1
+        [ -f "$DELTA_DIR/sizes.txt" ] && [ -s "$DELTA_DIR/updater.system" ] || return 1
 
     _dhave=$(cat "$DELTA_ROOT/.tmp_update/onionVersion/version.txt" 2> /dev/null)
     _dhave=${_dhave#v}
@@ -1254,7 +1257,9 @@ delta_test() {
     return 1
 }
 
-# miyoo/app/MainUI, before it changes anything
+# miyoo/app/MainUI, before it changes anything. Returns 42 to go on (not 0,
+# which an install.sh cut short returns too), 44 when it is refused and there
+# is no system to go back to, 1 when it is refused.
 delta_check() {
     rm -f /tmp/dismiss_info_panel
     infoPanel -t "UPDATE" -m "Checking the installed system..." --persistent > /dev/null 2>&1 &
@@ -1273,9 +1278,28 @@ delta_check() {
     done
     kill -9 $_dpanel 2> /dev/null
     rm -f /tmp/dismiss_info_panel
-    [ $_drc -eq 0 ] ||
-        infoPanel -t "UPDATE" -m "$delta_reason\n \nNothing was changed." --ok > /dev/null 2>&1
+    [ $_drc -eq 0 ] && return 42
+    _drc=1
+    delta_after="The installed system was not changed."
+    if delta_no_system; then
+        _drc=44
+        delta_reason="The full package on this card is not\ncomplete, and RedOnion cannot start."
+        delta_after="Please copy the full package again."
+    fi
+    infoPanel -t "UPDATE" -m "$delta_reason\n \n$delta_after" --ok > /dev/null 2>&1
     return $_drc
+}
+
+# The full package's boot script (three lines, it starts the installer) in
+# the place of the system's
+delta_no_system() {
+    [ "$(cat "$DELTA_ROOT/.tmp_update/runtime.sh" 2> /dev/null | wc -c)" -lt 200 ]
+}
+
+# The full package copied to the card too, before or after this one, and not
+# cut short (the list of a 7z archive is at its end)
+delta_full_there() {
+    [ -s "$sysdir/onion.pak" ] && 7z l "$sysdir/onion.pak" > /dev/null 2>&1
 }
 
 # Until the end, updater is the installer's: stopped at any point (power
@@ -1330,7 +1354,7 @@ delta_remove() {
 delta_finish() {
     delta_update || return 0
     sync
-    [ -s "$sysdir/updater.system" ] && mv -f "$sysdir/updater.system" "$sysdir/updater"
+    [ -s "$DELTA_DIR/updater.system" ] && mv -f "$DELTA_DIR/updater.system" "$sysdir/updater"
     sync
     rm -rf "$DELTA_DIR"
 }
@@ -1344,6 +1368,7 @@ fi
 
 # The same, for an update with the changed files only
 if [ "${1:-}" = "--delta-check" ]; then
+    delta_full_there && exit 43
     installer_screen
     check_device_model
     installer_display main

@@ -3,7 +3,11 @@ echo $0 $*
 appdir=`cd -- "$(dirname "$0")" >/dev/null 2>&1; pwd -P`
 sysdir=/mnt/SDCARD/.tmp_update
 
-if [ ! -d "$appdir/.tmp_update" ] || [ ! -f "$appdir/.tmp_update/install.sh" ] || [ ! -f "$appdir/.tmp_update/onion.pak" ]; then
+# (onion.pak: the full package; delta/info: only the changed files, whose pak
+# has another place, so that without delta/info it is never taken for the
+# full one, which removes the installed system)
+if [ ! -d "$appdir/.tmp_update" ] || [ ! -s "$appdir/.tmp_update/install.sh" ] ||
+    { [ ! -f "$appdir/.tmp_update/onion.pak" ] && [ ! -f "$appdir/.tmp_update/delta/info" ]; }; then
     # Cancel installation if files are missing
     rm -- "$0"
     reboot
@@ -21,16 +25,27 @@ sh "$appdir/.tmp_update/install.sh" --display
 # installed system stays, and must be the right one. Refused (it said why),
 # this installer goes and the installed system starts.
 delta=0
-# The full package copied after it, before a start: its onion.pak is the
-# larger one. The full installation then, as without the folder. (A smaller
-# one is a copy cut short: refused by the check.)
-if [ -f "$appdir/.tmp_update/delta/info" ] &&
-    [ "$(stat -c %s "$appdir/.tmp_update/onion.pak")" -gt "$(sed -n 's/^pak=//p' "$appdir/.tmp_update/delta/info")" ]; then
-    rm -rf "$appdir/.tmp_update/delta"
-fi
 if [ -f "$appdir/.tmp_update/delta/info" ]; then
-    delta=1
-    if sh "$appdir/.tmp_update/install.sh" --delta-check; then
+    sh "$appdir/.tmp_update/install.sh" --delta-check
+    case $? in
+        42) delta=1 ;;
+        # The full package is on the card too, and whole: that one
+        43) rm -rf "$appdir/.tmp_update/delta" ;;
+        # Refused, and the installed system cannot start (a full package
+        # copied and not whole): said again at each start, until it is
+        # copied again
+        44)
+            reboot
+            sleep 10
+            exit 1
+            ;;
+        # Any other, 0 too: an install.sh cut short says nothing
+        *) delta=refused ;;
+    esac
+fi
+if [ $delta != 0 ]; then
+    if [ $delta = 1 ]; then
+        rm -f "$appdir/.tmp_update/onion.pak" # one that is not whole
         sed 's/^v//' $sysdir/onionVersion/version.txt > $sysdir/onionVersion/previous_version.txt
         # The installer's files over the system's, updater last: until then
         # a power cut leaves the installed system starting, and this again.
@@ -41,11 +56,9 @@ if [ -f "$appdir/.tmp_update/delta/info" ]; then
         [ $delta = 1 ] && cp -f "$appdir/.tmp_update/updater" $sysdir/updater.new && sync &&
             mv -f $sysdir/updater.new $sysdir/updater || delta=failed
         sync
-    else
-        delta=refused
     fi
     if [ $delta != 1 ]; then
-        rm -rf $sysdir/delta $sysdir/install.sh $sysdir/onion.pak $sysdir/updater.system $sysdir/updater.new
+        rm -rf $sysdir/delta $sysdir/install.sh $sysdir/updater.new
         rm -f /mnt/SDCARD/miyoo354/app/MainUI
         rm -rf "$appdir/.tmp_update"
         rm -f "$appdir/MainUI"

@@ -8,8 +8,8 @@ of a console with exactly the OLD version, as the full package. The name does
 not start with "RedOnion-v": the OTA updaters already installed take the
 first package named so for the full one.
 
-It holds the new release's installer, an onion.pak with the changed files
-and a "delta" folder (see "An update with the changed files only" in
+It holds the new release's installer and a "delta" folder with an onion.pak
+of the changed files (see "An update with the changed files only" in
 static/dist/miyoo/app/.tmp_update/install.sh). RetroArch's files are in it
 only when its version changed: the full package does not update it otherwise.
 
@@ -27,6 +27,10 @@ import tempfile
 SYSTEM = ".tmp_update/"
 INSTALLER = "miyoo/app/.tmp_update/"
 CORE_PAK = INSTALLER + "onion.pak"
+DELTA = INSTALLER + "delta/"
+# Not the full package's place: a card with this one and without delta/info
+# (a copy cut short) had its whole system removed for it.
+DELTA_PAK = DELTA + "onion.pak"
 RA_PAK = "RetroArch/retroarch.pak"
 VERSION = SYSTEM + "onionVersion/version.txt"
 RA_VERSION = "RetroArch/onion_ra_version.txt"
@@ -156,11 +160,12 @@ def make(old_zip, new_zip, out_dir):
         pak = os.path.join(work, "pak")
         extract(new.core_pak, sorted(core), pak)
         extract(new.ra_pak, sorted(ra), pak)
-        run(["a", "-mtm=off", os.path.join(stage, CORE_PAK), "."], cwd=pak)
+        os.makedirs(os.path.join(stage, DELTA))
+        run(["a", "-mtm=off", os.path.join(stage, DELTA_PAK), "."], cwd=pak)
         extract(new.zip, sorted(loose), stage)
         extract(new.core_pak, [SYSTEM + "updater"], os.path.join(work, "updater"))
         shutil.copyfile(os.path.join(work, "updater", SYSTEM, "updater"),
-                        os.path.join(stage, INSTALLER, "updater.system"))
+                        os.path.join(stage, DELTA, "updater.system"))
 
         # What must be on the card already: not what the installer replaces
         same = {p for p in new.core if p not in core and p not in replaced}
@@ -168,11 +173,10 @@ def make(old_zip, new_zip, out_dir):
         sized = sorted(p for p in same if p.startswith(SYSTEM + "lib/") and not re.search(r"[\s'\"\\]", p))
         base = os.path.join(work, "base")
         extract(new.core_pak, hashed, base)
-        delta = os.path.join(stage, INSTALLER, "delta")
-        os.makedirs(delta)
+        delta = os.path.join(stage, DELTA)
         size_kb = sum((s + CLUSTER - 1) // CLUSTER * CLUSTER // 1024 for s in
                       [new.core[p][1] for p in core] + [new.ra[p][1] for p in ra] +
-                      [new.loose[p][1] for p in installer] + [os.path.getsize(os.path.join(stage, CORE_PAK))])
+                      [new.loose[p][1] for p in installer] + [os.path.getsize(os.path.join(stage, DELTA_PAK))])
 
         def write(name, lines):
             with open(os.path.join(delta, name), "w", encoding="utf-8", newline="\n") as f:
@@ -183,8 +187,7 @@ def make(old_zip, new_zip, out_dir):
         write("sizes.txt", ("%d %s" % (new.core[p][1], p) for p in sized))
         write("removed.txt", removed)
         write("info", ["from=" + old.version, "to=" + new.version, "ra=" + old.ra_version,
-                       "need_kb=%d" % (size_kb + MARGIN_KB),
-                       "pak=%d" % os.path.getsize(os.path.join(stage, CORE_PAK))])
+                       "need_kb=%d" % (size_kb + MARGIN_KB)])
 
         name = "RedOnion-update-%s-to-%s.zip" % (old.version, new.version)
         out = os.path.join(out_dir, name)
