@@ -50,7 +50,7 @@ RedOnion is an independent fork of Onion and supports the Miyoo Mini, Mini+, Min
 - Final fixes for confirmation texts, the list position restored over an unreadable cache page, and the Wi-Fi switch.
 - Improved application descriptions and ROM filtering.
 
-Developed by [robcodedev](https://github.com/robcodedev).
+Developed by @robcodedev.
 
 ## Tweaks
 
@@ -213,7 +213,7 @@ Kids Mode by Veuks is now built into RedOnion as an optional app, with:
 
 We extend our gratitude to the original Onion team and its contributors for creating the foundation on which RedOnion is built.
 
-Special thanks to robcodedev, Veuks, ksielick, thomasklemenc, DiMo, KyleBing, SundownerSport, Clyde Shaffer, tenlevels, QuackWalks, bomberman30, AdrianChungie, aloven, ddrsoul, ToastedLion, AP, Machiavellian, zazzagone, Guilhermecmt, lucas_mb, Kolfae and ProfessionalTheme193 for their development work, contributions, testing and bug reports.
+Special thanks to @robcodedev, Veuks, ksielick, thomasklemenc, DiMo, KyleBing, SundownerSport, Clyde Shaffer, tenlevels, QuackWalks, bomberman30, AdrianChungie, aloven, ddrsoul, ToastedLion, AP, Machiavellian, zazzagone, @Guilhermecmt, lucas_mb, Kolfae and ProfessionalTheme193 for their development work, contributions, testing and bug reports.
 
 We also thank the wider community for its continued feedback and support.
 
