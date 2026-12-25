@@ -8046,6 +8046,15 @@ eval "$(extract_fn "$INSTALLER" delta_start)"
 asked=0; prompt() { asked=$((asked + 1)); return 0; }
 delta_start > /dev/null; delta_start > /dev/null; check "twice without asking" test $asked = 0
 delta_start > /dev/null; check "the third asks" test $asked = 1
+# What is offered. The answer is always the first, "Try again": the other one
+# would turn off the PC the tests run on.
+prompt() { shift 3; echo "$*" > "$TMP/ask"; return 0; }
+MODEL_MM=283
+DEVICE_ID=354; delta_start > /dev/null
+check "to turn off too, where it can" test "$(cat "$TMP/ask")" = "Try again Turn off"
+DEVICE_ID=283; delta_start > /dev/null
+check "the Mini cannot: not offered" test "$(cat "$TMP/ask")" = "Try again"
+unset MODEL_MM DEVICE_ID
 unset -f run_installation delta_remove delta_finish delta_value delta_update delta_start prompt
 unset DELTA_DIR DELTA_ROOT
 end

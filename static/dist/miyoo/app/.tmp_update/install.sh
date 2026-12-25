@@ -1341,7 +1341,14 @@ delta_start() {
     sync
     echo ":: Changed files only: $(delta_value from) to $(delta_value to), attempt $_dtries"
     [ $_dtries -ge 3 ] || return 0
-    prompt -r -m "The update was not completed.\nIf it stops again, copy the full\npackage to the SD card." \
+    _dask="The update was not completed.\nIf it stops again, copy the full\npackage to the SD card."
+    # The Miyoo Mini has no command to turn off (bin/shutdown): by hand,
+    # while this waits
+    if [ "$DEVICE_ID" = "$MODEL_MM" ]; then
+        prompt -r -m "$_dask" "Try again"
+        return 0
+    fi
+    prompt -r -m "$_dask" \
         "Try again" \
         "Turn off"
     [ $? -eq 1 ] || return 0
