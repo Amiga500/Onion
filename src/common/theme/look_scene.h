@@ -31,7 +31,7 @@ typedef enum { LOOKSCENE_OUTLINE, // almost black
                LOOKSCENE_LINES, // the home screen's line icons
                LOOKSCENE_SATIN, // folds of light, for cards that stand out
                LOOKSCENE_HEXAGONS,
-               LOOKSCENE_BUBBLES,
+               LOOKSCENE_BOKEH, // lights out of focus
                LOOKSCENE_RAYS,
                LOOKSCENE_MOUNTAINS,
                LOOKSCENE_CITY,
@@ -79,6 +79,18 @@ static inline void lookscene_disc(uint8_t *rgba, float cx, float cy, float radiu
         }
 }
 
+// A light out of focus: soft at the edge, a little stronger just inside it
+static inline void lookscene_light(uint8_t *rgba, float cx, float cy, float radius, const uint8_t c[3], float k)
+{
+    for (int y = (int)(cy - radius); y <= cy + radius; y++)
+        for (int x = (int)(cx - radius); x <= cx + radius; x++) {
+            if (x < 0 || y < 0 || x >= LOOKSCENE_W || y >= LOOKSCENE_H)
+                continue;
+            const float d = sqrtf((x - cx) * (x - cx) + (y - cy) * (y - cy)), rim = lookscene_clamp((d / radius - 0.6f) / 0.4f);
+            lookscene_mix(rgba + ((size_t)y * LOOKSCENE_W + x) * 4, c, k * lookscene_clamp((radius - d) / 4) * (0.55f + 0.45f * rim));
+        }
+}
+
 static inline void lookscene_rect(uint8_t *rgba, int x0, int y0, int w, int h, const uint8_t c[3], float k)
 {
     for (int y = y0 < 0 ? 0 : y0; y < y0 + h && y < LOOKSCENE_H; y++)
@@ -94,7 +106,7 @@ static inline float lookscene_height(float x, float y) // the ground Contours is
 // The backgrounds from Satin on: dark enough everywhere for white text
 static inline void lookscene_draw2(uint8_t *rgba, LookScene scene, const uint8_t acc[3], float strength)
 {
-    static const uint8_t white[3] = {255, 255, 255}, black[3] = {0, 0, 0}, night[3] = {8, 8, 10};
+    static const uint8_t black[3] = {0, 0, 0}, night[3] = {8, 8, 10};
     uint8_t next[3], light[3];
     float edge[3][LOOKSCENE_W + 1];
     uint32_t seed = 462;
@@ -212,13 +224,10 @@ static inline void lookscene_draw2(uint8_t *rgba, LookScene scene, const uint8_t
             }
         }
     }
-    if (scene == LOOKSCENE_BUBBLES)
-        for (int n = 0; n < 34; n++) {
-            const float x = shade_next(&seed, 640), y = shade_next(&seed, 480), radius = 8 + shade_next(&seed, 100) * shade_next(&seed, 100) / 150.0f;
-            const uint8_t *c = n % 3 ? acc : next;
-            lookscene_disc(rgba, x, y, radius, 0, c, 0.10f * strength);
-            lookscene_disc(rgba, x, y, radius, 1.6f, c, 0.22f * strength);
-            lookscene_disc(rgba, x - radius * 0.35f, y - radius * 0.35f, radius * 0.18f, 0, white, 0.13f * strength);
+    if (scene == LOOKSCENE_BOKEH)
+        for (int n = 0; n < 34; n++) { // more of them towards the foot
+            const float x = shade_next(&seed, 640), y = 72 + 408 * sqrtf(shade_next(&seed, 1000) / 1000.0f), radius = 20 + shade_next(&seed, 41);
+            lookscene_light(rgba, x, y, radius, n % 4 ? acc : next, (0.08f + 0.0018f * shade_next(&seed, 100)) * strength);
         }
     else if (scene == LOOKSCENE_CITY)
         for (int i = 0; i < 2; i++)

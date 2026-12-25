@@ -116,7 +116,7 @@ static const char *const LOOK_STYLE_NAMES[LOOK_STYLES] = {
     LOOK_OWN_NAMES, "Raised", "Inset", "Neon", "Glass", "Duotone", "Round", "Corners", "Racing", "Peaks", "Tiles"};
 static const char *const LOOK_BACKGROUND_NAMES[LOOK_BACKGROUNDS] = {
     LOOK_OWN_NAMES, "Stripes", "Waves", "Stars", "App icons", "Line icons",
-    "Satin", "Hexagons", "Bubbles", "Rays", "Mountains", "City", "Aurora", "Contours", "Checks", "Carbon",
+    "Satin", "Hexagons", "Bokeh", "Rays", "Mountains", "City", "Aurora", "Contours", "Checks", "Carbon",
     "Pixels", "Diamonds", "Circuit", "Rain", "Spotlight"};
 static const char *const LOOK_CARDS_NAMES[LOOK_CARDS_KINDS] = {
     LOOK_OWN_NAMES, "Raised", "Inset", "Neon", "Glass", "Duotone", "Round", "Corners", "Stripes", "Base", "Tiles"};

@@ -689,6 +689,27 @@ TEST(scenes)
     ASSERT_EQ(memcmp(scene[0], scene[1], sizeof(scene[0])), 0);
 }
 
+// Bokeh, the 18th: lights out of focus, no line or point between the rows
+TEST(bokeh_is_soft)
+{
+    ASSERT_STREQ(LOOK_BACKGROUND_NAMES[LOOKSCENE_BOKEH + 7], "Bokeh");
+    ASSERT_EQ(LOOKSCENE_BOKEH + 8, 18); // as kept in lookParts
+    const uint32_t accents[] = {0x4E4E93, 0xB5541C, 0x168191};
+    for (int a = 0; a < 3; a++) {
+        int step = 0, brightest = 0;
+        lookscene_draw(scene[0], LOOKSCENE_BOKEH, accents[a], 0, NULL);
+        for (int y = 0; y < LOOKSCENE_H; y++)
+            for (int x = 1; x < LOOKSCENE_W; x++)
+                for (int c = 0; c < 3; c++) {
+                    const uint8_t *p = scene[0] + (y * LOOKSCENE_W + x) * 4 + c;
+                    step = abs(p[0] - p[-4]) > step ? abs(p[0] - p[-4]) : step;
+                    brightest = p[0] > brightest ? p[0] : brightest;
+                }
+        ASSERT_TRUE(step <= 25); // the bubbles that were here: 49 and more
+        ASSERT_TRUE(brightest < 150);
+    }
+}
+
 // App icons and Line icons: the first screen of the sheet in relief around
 // 128, the second as lines on 0
 TEST(scenes_of_small_icons)
@@ -1083,6 +1104,7 @@ int main(void)
     RUN_TEST(one_icon_at_a_time_and_the_mix_is_not_lost);
     RUN_TEST(pane_takes_the_background_it_stands_on);
     RUN_TEST(scenes);
+    RUN_TEST(bokeh_is_soft);
     RUN_TEST(scenes_of_small_icons);
     RUN_TEST(intensity);
     RUN_TEST(the_sheet_of_small_icons_is_as_read);
