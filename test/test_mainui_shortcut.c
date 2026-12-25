@@ -72,7 +72,7 @@ TEST(both_buttons_offer_glo_and_toggle_favorite)
     char label[STR_MAX];
     for (int button = 0; button < 2; button++) {
         choose(button, max_value() - 2, label);
-        ASSERT_STREQ(label, "GLO");
+        ASSERT_STREQ(label, button == 1 ? "GLO (default)" : "GLO");
         ASSERT_STREQ(saved(button), "glo");
         choose(button, max_value() - 1, label);
         ASSERT_STREQ(label, "Toggle favorite");
@@ -133,7 +133,30 @@ TEST(old_y_glo_still_reads_as_glo)
     strcpy(settings.mainui_button_y, "glo");
     ListItem item = {.value = value_appShortcut(1), .action_id = 1};
     formatter_appShortcut(&item, label);
-    ASSERT_STREQ(label, "GLO");
+    ASSERT_STREQ(label, "GLO (default)");
+}
+
+static bool file_contains(const char *path, const char *needle);
+
+/* "(default)": what the shipped keymap.json gives X and Y, on that button
+ * only. */
+TEST(shipped_choices_are_marked)
+{
+    const char *keymap = "../static/configs/.tmp_update/config/keymap.json";
+    ASSERT_TRUE(file_contains(keymap, "\"mainui_button_x\": \"app:Search\""));
+    ASSERT_TRUE(file_contains(keymap, "\"mainui_button_y\": \"glo\""));
+    ASSERT_STREQ(mainui_shortcut_defaults[0], "app:Search");
+    ASSERT_STREQ(mainui_shortcut_defaults[1], "glo");
+
+    char label[STR_MAX];
+    InstalledApp was = fake_apps[0];
+    strcpy(fake_apps[0].dirName, "Search");
+    strcpy(fake_apps[0].label, "Cerca");
+    choose(0, 1, label);
+    ASSERT_STREQ(label, "Cerca (default)");
+    choose(1, 1, label);
+    ASSERT_STREQ(label, "Cerca");
+    fake_apps[0] = was;
 }
 
 TEST(header_values)
@@ -196,6 +219,7 @@ int main(void)
     RUN_TEST(default_is_the_plain_button);
     RUN_TEST(apps_and_tools_keep_their_places);
     RUN_TEST(old_y_glo_still_reads_as_glo);
+    RUN_TEST(shipped_choices_are_marked);
     RUN_TEST(header_values);
     RUN_TEST(keymon_and_menu_sources);
 

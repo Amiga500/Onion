@@ -184,7 +184,7 @@ TEST(tweaks_sources_match)
                               "theme_footerSetAltLayout(settings.mainui_footer_alt);\n"
                               "    footer_changed = true;"));
     ASSERT_TRUE(file_contains("../src/tweaks/menus.h",
-                              ".value_labels = {\"Classic\", \"B A, page left\"},"));
+                              ".value_labels = {\"Classic (default)\", \"B A, page left\"},"));
     ASSERT_TRUE(file_contains("../src/tweaks/menus.h",
                               ".value_labels = {\"Shorten with ...\", \"Cut\"},"));
     ASSERT_TRUE(file_contains("../src/tweaks/menus.h", ".value = settings.mainui_footer_alt,"));

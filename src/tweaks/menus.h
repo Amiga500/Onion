@@ -129,7 +129,7 @@ static ListItem *item_themeStyle(List *l)
                                  .item_type = MULTIVALUE,
                                  .disabled = !accent_themeIsSilky(),
                                  .value_max = LOOK_STYLES - 1,
-                                 .value_labels = {"Classic", "Tinted", "Focus", "Minimal", "Dark", "Gradient", "Soft", "Outline", "Horizon", "Retro", "Raised", "Inset", "Neon", "Glass", "Duotone", "Round", "Corners", "Racing", "Peaks", "Tiles"},
+                                 .value_labels = {"Classic (default)", "Tinted", "Focus", "Minimal", "Dark", "Gradient", "Soft", "Outline", "Horizon", "Retro", "Raised", "Inset", "Neon", "Glass", "Duotone", "Round", "Corners", "Racing", "Peaks", "Tiles"},
                                  .value = theme_style >= 0 && theme_style < LOOK_STYLES ? theme_style : 0,
                                  .action = action_setThemeStyle},
                              "Background, bars and home cards.\n"
@@ -166,7 +166,7 @@ static ListItem *item_accentColor(List *l)
                                  // apps take it (zazzagone)
                                  .value_max = ACCENT_COUNT - 1,
                                  .value_colour = accent_valueColour,
-                                 .value_labels = {"Red", "Scarlet", "Coral", "Orange", "Brown", "Gold", "Olive", "Forest", "Green", "Teal", "Cyan", "Petrol", "Blue", "Navy", "Indigo", "Purple", "Violet", "Orchid", "Plum", "Fuchsia", "Pink", "Rose", "Graphite", "Custom"},
+                                 .value_labels = {"Red (default)", "Scarlet", "Coral", "Orange", "Brown", "Gold", "Olive", "Forest", "Green", "Teal", "Cyan", "Petrol", "Blue", "Navy", "Indigo", "Purple", "Violet", "Orchid", "Plum", "Fuchsia", "Pink", "Rose", "Graphite", "Custom"},
                                  .value = accent_listPosition(accent_color),
                                  .action = action_setAccentColor},
                              "The color of the selection, buttons\n"
@@ -331,7 +331,7 @@ static ListItem *item_osdStyle(List *l)
                                  .label = "On-screen bar",
                                  .item_type = MULTIVALUE,
                                  .value_max = 2,
-                                 .value_labels = {"Bottom", "Top", "Edge bar"},
+                                 .value_labels = {"Bottom", "Top", "Edge bar (default)"},
                                  .value = value_osdStyle(),
                                  .action = action_setOsdStyle},
                              "Shown while you change the brightness,\n"
@@ -351,7 +351,7 @@ void menu_systemStartup(void *_)
                                      .label = "Open at startup",
                                      .item_type = MULTIVALUE,
                                      .value_max = 3,
-                                     .value_labels = {"MainUI", "GameSwitcher", "RetroArch", "AdvanceMENU"},
+                                     .value_labels = {"MainUI (default)", "GameSwitcher", "RetroArch", "AdvanceMENU"},
                                      .value = settings.startup_application,
                                      .action = action_setStartupApplication},
                                  "What opens when the device starts:\n"
@@ -403,7 +403,7 @@ void menu_systemDisplay(void *_)
                                      // Silky RedOnion only, as the accent
                                      .disabled = !accent_themeIsSilky(),
                                      .value_max = 1,
-                                     .value_labels = {"Onion", "Accent"},
+                                     .value_labels = {"Onion", "Accent (default)"},
                                      .value = config_flag_get(OSD_VOLUME_ONION_FLAG) ? 0 : 1,
                                      .action = action_setVolumeBarColor},
                                  "The volume on the indicator, panel\n"
@@ -422,14 +422,15 @@ void menu_systemDisplay(void *_)
                                  "the game screenshot with the message,\n"
                                  "the screenshot alone, black, the\n"
                                  "message on the theme's full screen,\n"
-                                 "or None: the screen stays as it was.");
+                                 "or None: the screen stays as it was.\n"
+                                 "Default: Picture + text.");
         if (DEVICE_ID == MIYOO283) {
             list_addItemWithInfoNote(&_menu_system_display,
                                      (ListItem){
                                          .label = "Brightness keys",
                                          .item_type = MULTIVALUE,
                                          .value_max = 1,
-                                         .value_labels = {"SELECT+R2/L2",
+                                         .value_labels = {"SELECT+R2/L2 (default)",
                                                           "MENU+UP/DOWN"},
                                          .value = config_flag_get(".altBrightness"),
                                          .action = action_setAltBrightness},
@@ -595,7 +596,7 @@ void menu_batteryPower(void *_)
                                          .label = "Lid close",
                                          .item_type = MULTIVALUE,
                                          .value_max = 2,
-                                         .value_labels = {"Suspend", "Shutdown", "Nothing"},
+                                         .value_labels = {"Suspend (default)", "Shutdown", "Nothing"},
                                          .value = settings.lid_close_action,
                                          .action = action_setLidCloseAction},
                                      "What happens when you close the lid.");
@@ -615,7 +616,7 @@ void menu_buttonActionMainUIMenu(void *_)
                                      .label = "Short press",
                                      .item_type = MULTIVALUE,
                                      .value_max = 2,
-                                     .value_labels = BUTTON_MAINUI_LABELS,
+                                     .value_formatter = formatter_menuButton,
                                      .value = settings.mainui_single_press,
                                      .action_id = 0,
                                      .action = action_setMenuButtonKeymap},
@@ -626,7 +627,7 @@ void menu_buttonActionMainUIMenu(void *_)
                                      .label = "Long press",
                                      .item_type = MULTIVALUE,
                                      .value_max = 2,
-                                     .value_labels = BUTTON_MAINUI_LABELS,
+                                     .value_formatter = formatter_menuButton,
                                      .value = settings.mainui_long_press,
                                      .action_id = 1,
                                      .action = action_setMenuButtonKeymap},
@@ -637,7 +638,7 @@ void menu_buttonActionMainUIMenu(void *_)
                                      .label = "Double press",
                                      .item_type = MULTIVALUE,
                                      .value_max = 2,
-                                     .value_labels = BUTTON_MAINUI_LABELS,
+                                     .value_formatter = formatter_menuButton,
                                      .value = settings.mainui_double_press,
                                      .action_id = 2,
                                      .action = action_setMenuButtonKeymap},
@@ -657,7 +658,7 @@ void menu_buttonActionInGameMenu(void *_)
                                      .label = "Short press",
                                      .item_type = MULTIVALUE,
                                      .value_max = 4,
-                                     .value_labels = BUTTON_INGAME_LABELS,
+                                     .value_formatter = formatter_menuButton,
                                      .value = settings.ingame_single_press,
                                      .action_id = 3,
                                      .action = action_setMenuButtonKeymap},
@@ -668,7 +669,7 @@ void menu_buttonActionInGameMenu(void *_)
                                      .label = "Long press",
                                      .item_type = MULTIVALUE,
                                      .value_max = 4,
-                                     .value_labels = BUTTON_INGAME_LABELS,
+                                     .value_formatter = formatter_menuButton,
                                      .value = settings.ingame_long_press,
                                      .action_id = 4,
                                      .action = action_setMenuButtonKeymap},
@@ -679,7 +680,7 @@ void menu_buttonActionInGameMenu(void *_)
                                      .label = "Double press",
                                      .item_type = MULTIVALUE,
                                      .value_max = 4,
-                                     .value_labels = BUTTON_INGAME_LABELS,
+                                     .value_formatter = formatter_menuButton,
                                      .value = settings.ingame_double_press,
                                      .action_id = 5,
                                      .action = action_setMenuButtonKeymap},
@@ -800,7 +801,7 @@ void menu_buttonAction(void *_)
                                      .label = "POWER (short press)",
                                      .item_type = MULTIVALUE,
                                      .value_max = 1,
-                                     .value_labels = {"Standby", "Shutdown"},
+                                     .value_labels = {"Standby (default)", "Shutdown"},
                                      .value = (int)settings.disable_standby,
                                      .action = action_setDisableStandby},
                                  "A short press of POWER: Standby (sleep)\n"
@@ -1022,7 +1023,7 @@ void menu_hintsNotes(void *_)
                                      .label = "Bottom bar layout",
                                      .item_type = MULTIVALUE,
                                      .value_max = 1,
-                                     .value_labels = {"Classic", "B A, page left"},
+                                     .value_labels = {"Classic (default)", "B A, page left"},
                                      .value = settings.mainui_footer_alt,
                                      .action = action_setFooterLayout},
                                  "Bottom bar of the menus, lists and\n"
@@ -1070,7 +1071,8 @@ void menu_hintsNotes(void *_)
                                      .action = action_setLongMenuLabels},
                                  "SELECT menu labels too long for the\n"
                                  "theme: shortened with ... or cut at\n"
-                                 "the edge. Silky RedOnion fits them all.");
+                                 "the edge. Silky RedOnion fits them all.\n"
+                                 "Default: Shorten with ...");
         list_addItemWithInfoNote(&_menu_hints_notes,
                                  (ListItem){
                                      .label = "Mute background music",
@@ -1351,7 +1353,7 @@ void menu_screen_recorder(void *pt)
                                      .sticky_note = "Quality or smoothness",
                                      .item_type = MULTIVALUE,
                                      .value_max = 3,
-                                     .value_labels = {"High quality", "Native fast", "Balanced", "Performance"},
+                                     .value_labels = {"High quality", "Native fast (default)", "Balanced", "Performance"},
                                      .value = value_recProfile(),
                                      .action = action_setRecProfile},
                                  "High quality: full size, sharpest,\n"
@@ -1366,7 +1368,7 @@ void menu_screen_recorder(void *pt)
                                      .sticky_note = "Frames recorded each second",
                                      .item_type = MULTIVALUE,
                                      .value_max = 5,
-                                     .value_labels = {"Auto", "10 fps", "15 fps", "20 fps", "25 fps", "30 fps"},
+                                     .value_labels = {"Auto (default)", "10 fps", "15 fps", "20 fps", "25 fps", "30 fps"},
                                      .value = value_recFps(),
                                      .action = action_setRecFps},
                                  "Frames recorded each second. Auto:\n"
@@ -1674,7 +1676,7 @@ void item_tweaksFirstPage(List *list)
                                  .label = "Tweaks first page",
                                  .item_type = MULTIVALUE,
                                  .value_max = 1,
-                                 .value_labels = {"Tiles", "List"},
+                                 .value_labels = {"Tiles (default)", "List"},
                                  .value = config_flag_get(TWEAKS_FIRST_LIST_FLAG),
                                  .action = action_setTweaksFirstPage},
                              "How Tweaks opens: six tiles, or the same\n"

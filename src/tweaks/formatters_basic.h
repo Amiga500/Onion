@@ -32,6 +32,34 @@ static void formatter_markDefault(char *out_label, bool is_default)
         strcat(out_label, " (default)");
 }
 
+#define BUTTON_MAINUI_LABELS                         \
+    {                                                \
+        "SELECT menu", "GameSwitcher", "Resume game" \
+    }
+#define BUTTON_INGAME_LABELS                                                \
+    {                                                                       \
+        "Off", "GameSwitcher", "Exit to menu", "Quick switch", "Quick menu" \
+    }
+
+// What MENU does, by action_id (action_setMenuButtonKeymap): short, long and
+// double press in the menus, then in game. The defaults are the shipped
+// config/keymap.json's.
+void formatter_menuButton(void *pt, char *out_label)
+{
+    static const char *const in_menus[] = BUTTON_MAINUI_LABELS;
+    static const char *const in_game[] = BUTTON_INGAME_LABELS;
+    static const int defaults[] = {1, 0, 2, 1, 2, 3};
+    ListItem *item = (ListItem *)pt;
+    int press = item->action_id;
+    int value = item->value;
+
+    out_label[0] = '\0';
+    if (press < 0 || press > 5 || value < 0 || value > (press < 3 ? 2 : 4))
+        return;
+    strcpy(out_label, press < 3 ? in_menus[value] : in_game[value]);
+    formatter_markDefault(out_label, value == defaults[press]);
+}
+
 // Advanced > Volume (volume_item.h): the volume buttons' step, 0-20
 void formatter_volume(void *pt, char *out_label)
 {

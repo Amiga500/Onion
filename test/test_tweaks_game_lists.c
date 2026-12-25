@@ -1199,7 +1199,7 @@ TEST(console_view_apps_grid)
                            "                                     .label = \"Apps view\",\n"
                            "                                     .item_type = MULTIVALUE,\n"
                            "                                     .value_max = 1,\n"
-                           "                                     .value_labels = {\"List\", \"Grid\"},\n"
+                           "                                     .value_labels = {\"List\", \"Grid (default)\"},\n"
                            "                                     .value = consoleview_apps_view(),\n"
                            "                                     .action = consoleview_action_apps_view},"));
     ListItem row = {.item_type = MULTIVALUE, .value = CONSOLEVIEW_APPS_GRID,
@@ -2388,7 +2388,7 @@ TEST(cover_look_written_once_when_the_page_is_left)
     list_keyRight(&_menu_cover_look, false); // 6
     list_keyRight(&_menu_cover_look, true);  // 8
     radius->value_formatter(radius, label);
-    ASSERT_STREQ(label, "8 px");
+    ASSERT_STREQ(label, "8 px (default)");
     ASSERT_STREQ(coverlook_file(), "{\"radius\": 5, \"future\": 1}"); // not yet
 
     coverlook_on_menu_exit(true);
@@ -2543,7 +2543,7 @@ TEST(cover_look_not_saved_shows_why_and_the_file)
     ASSERT_STREQ(coverlook_file(), "{ radius: 5");
     char label[STR_MAX];
     _menu_cover_look.items[style].value_formatter(&_menu_cover_look.items[style], label);
-    ASSERT_STREQ(label, "Classic"); // what the file says
+    ASSERT_STREQ(label, "Classic (default)"); // what the file says
 }
 
 TEST(cover_look_restore_defaults)
@@ -2558,7 +2558,7 @@ TEST(cover_look_restore_defaults)
     char label[STR_MAX];
     ListItem *opacity = gamelists_item(&_menu_cover_look, "Background opacity");
     opacity->value_formatter(opacity, label);
-    ASSERT_STREQ(label, "25%");
+    ASSERT_STREQ(label, "25% (default)");
     coverlook_on_menu_exit(true); // nothing more to write
     ASSERT_STREQ(coverlook_file(), "{\n\t\"future\":\t1\n}\n");
 }
@@ -2604,6 +2604,67 @@ TEST(cover_look_width_under_the_style)
     list_keyLeft(&_menu_cover_look, false);
     width->value_formatter(width, label);
     ASSERT_STREQ(label, "480 px");
+}
+
+/* "(default)" in the pages below is what a new install really starts with:
+ * the real migrations that write its files are run on an empty config, and
+ * then every row with a choice shows a marked value. A default changed in a
+ * migration, or a new row without the mark, fails here. */
+TEST(a_new_install_shows_only_default_values)
+{
+    reset_dir();
+    (void)!system("mkdir -p " TEST_DIR "/app/consoles && : > " TEST_DIR "/app/consoles/_default.png");
+    const char *env = "CONSOLE_VIEW_CONFIG=" CONSOLEVIEW_CONFIG_PATH " CONSOLE_PICTURES_DEST=" TEST_DIR "/app/consoles JQ=jq "
+                      "GAME_MENU_CONFIG=" GAMEMENU_CONFIG_PATH;
+    static const char *const migrations[] = {"00026_console_pictures_default", "00028_saved_games_overwrite_default",
+                                             "00036_row_icons_console_default", "00044_apps_grid_default"};
+    for (int i = 0; i < 4; i++) {
+        char cmd[1024];
+        snprintf(cmd, sizeof(cmd), "%s sh ../static/build/.tmp_update/script/migration/%s.sh", env, migrations[i]);
+        ASSERT_EQ(system(cmd), 0);
+    }
+    ASSERT_EQ(consoleview_apps_view(), CONSOLEVIEW_APPS_GRID);
+    ASSERT_TRUE(source_has("../src/tweaks/manage_consoles_menu.h", "{\"List\", \"Grid (default)\"}"));
+
+    List *pages[] = {&_menu_home_screen, &_menu_console_view, &_menu_carousel_look, &_menu_carousel_movement,
+                     &_menu_game_info_menu, &_menu_saved_games, &_menu_game_lists_layout, &_menu_game_lists_previews,
+                     &_menu_cover_look};
+    void (*open[])(void *) = {menu_homeScreen, menu_consolePage, menu_carouselLook, menu_carouselMovement,
+                              menu_gameInfoMenu, menu_savedGames, menu_gameListsLayout, menu_gameListsPreviews,
+                              menu_coverLook};
+    gamelists_video_size_pending = GAMELISTS_VIDEO_COVER; /* as Tweaks starts */
+    int choices = 0;
+    for (int p = 0; p < 9; p++) {
+        list_free(pages[p]);
+        pages[p]->_created = false;
+        menu_level = 0;
+        open[p](NULL);
+        for (int i = 0; i < pages[p]->item_count; i++) {
+            ListItem *item = &pages[p]->items[i];
+            if (item->item_type != MULTIVALUE)
+                continue;
+            char label[STR_MAX] = "";
+            list_getItemValueLabel(item, label);
+            bool marked = strstr(label, "(default)") != NULL || strcmp(label, "Default") == 0 ||
+                          strcmp(label, "Theme default") == 0;
+            if (!marked)
+                printf("    %s: %s\n", item->label, label);
+            ASSERT_TRUE(marked);
+            /* and no other value of the row is marked */
+            int was = item->value, count = 0;
+            for (item->value = item->value_min; item->value <= item->value_max; item->value++) {
+                list_getItemValueLabel(item, label);
+                count += strstr(label, "(default)") != NULL;
+            }
+            item->value = was;
+            ASSERT_TRUE(count <= 1);
+            choices++;
+        }
+        list_free(pages[p]);
+        pages[p]->_created = false;
+    }
+    menu_level = 0;
+    ASSERT_TRUE(choices >= 25);
 }
 
 int main(void)
@@ -2704,6 +2765,7 @@ int main(void)
     RUN_TEST(preview_pane_first_on_the_previews_page);
     RUN_TEST(game_info_font_size);
     RUN_TEST(text_and_scrolling_has_both);
+    RUN_TEST(a_new_install_shows_only_default_values);
 
     (void)!system("rm -rf " TEST_DIR);
     TEST_REPORT();

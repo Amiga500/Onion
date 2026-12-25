@@ -11,15 +11,6 @@
 #include "./formatters_basic.h"
 #include "./tools.h"
 
-#define BUTTON_MAINUI_LABELS                         \
-    {                                                \
-        "SELECT menu", "GameSwitcher", "Resume game" \
-    }
-#define BUTTON_INGAME_LABELS                                                \
-    {                                                                       \
-        "Off", "GameSwitcher", "Exit to menu", "Quick switch", "Quick menu" \
-    }
-
 #define THEME_TOGGLE_LABELS  \
     {                        \
         "Theme", "Off", "On" \
@@ -52,6 +43,9 @@ void formatter_appShortcut(void *pt, char *out_label)
     if (value < installed_apps_count) {
         InstalledApp *app = &apps[value];
         strcpy(out_label, app->is_duplicate ? app->dirName : app->label);
+        if (strncmp(mainui_shortcut_defaults[item->action_id], "app:", 4) == 0 &&
+            strcmp(mainui_shortcut_defaults[item->action_id] + 4, app->dirName) == 0)
+            strcat(out_label, " (default)");
         return;
     }
 
@@ -65,6 +59,8 @@ void formatter_appShortcut(void *pt, char *out_label)
     // GLO, Toggle favorite, Disabled
     value -= NUM_TOOLS;
     strcpy(out_label, mainui_shortcut_extra_labels[value]);
+    if (strcmp(mainui_shortcut_defaults[item->action_id], mainui_shortcut_extra_values[value]) == 0)
+        strcat(out_label, " (default)");
 }
 
 void formatter_startupTab(void *pt, char *out_label)
@@ -72,7 +68,7 @@ void formatter_startupTab(void *pt, char *out_label)
     ListItem *item = (ListItem *)pt;
     switch (item->value) {
     case 0:
-        strcpy(out_label, "Main menu");
+        strcpy(out_label, "Main menu (default)");
         break;
     case 1:
         strncpy(out_label,

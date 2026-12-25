@@ -539,6 +539,73 @@ TEST(defaults_match_settings_and_configs) {
     ASSERT_TRUE(text_has("../src/tweaks/menus.h", "{\"Off (default)\", \"-0.1V\""));
 }
 
+/* MENU: short, long and double press, in the menus and in game. The marked
+ * ones are the shipped keymap.json's. */
+TEST(menu_button_defaults_are_the_shipped_keymap)
+{
+    static const char *const keys[] = {"mainui_single_press", "mainui_long_press", "mainui_double_press",
+                                       "ingame_single_press", "ingame_long_press", "ingame_double_press"};
+    static const char *const marked[] = {"GameSwitcher (default)", "SELECT menu (default)", "Resume game (default)",
+                                         "GameSwitcher (default)", "Exit to menu (default)", "Quick switch (default)"};
+    for (int press = 0; press < 6; press++) {
+        for (int value = 0; value < (press < 3 ? 3 : 5); value++) {
+            TestListItem item = make_item(value);
+            item.action_id = press;
+            char out[STR_MAX], line[64];
+            formatter_menuButton(&item, out);
+            snprintf(line, sizeof(line), "\"%s\": %d,", keys[press], value);
+            bool shipped = text_has("../static/configs/.tmp_update/config/keymap.json", line);
+            ASSERT_EQ(strstr(out, " (default)") != NULL, shipped);
+            if (shipped)
+                ASSERT_STREQ(out, marked[press]);
+        }
+    }
+    TestListItem item = make_item(3); /* a value menus do not have */
+    char out[STR_MAX] = "x";
+    formatter_menuButton(&item, out);
+    ASSERT_STREQ(out, "");
+}
+
+/* The rows whose labels are written in menus.h: the marked label is the one
+ * a new install starts with (settings.h, or no file in config). */
+TEST(menus_mark_what_a_new_install_starts_with)
+{
+    const char *menus = "../src/tweaks/menus.h";
+    const char *settings = "../src/common/system/settings.h";
+    ASSERT_TRUE(text_has(settings, ".startup_application = 0,"));
+    ASSERT_TRUE(text_has(menus, "{\"MainUI (default)\", \"GameSwitcher\","));
+    ASSERT_TRUE(text_has(settings, ".startup_tab = 0,"));
+    ASSERT_TRUE(text_has("../src/tweaks/formatters.h", "\"Main menu (default)\""));
+    ASSERT_TRUE(text_has(settings, ".disable_standby = false,"));
+    ASSERT_TRUE(text_has(menus, "{\"Standby (default)\", \"Shutdown\"}"));
+    ASSERT_TRUE(text_has(settings, ".lid_close_action = 0,"));
+    ASSERT_TRUE(text_has(menus, "{\"Suspend (default)\", \"Shutdown\", \"Nothing\"}"));
+    ASSERT_TRUE(text_has(settings, ".mainui_footer_alt = false,"));
+    ASSERT_TRUE(text_has(menus, "{\"Classic (default)\", \"B A, page left\"}"));
+    /* .osdEdgeBar is made by migration 00033 */
+    ASSERT_TRUE(text_has(menus, "{\"Bottom\", \"Top\", \"Edge bar (default)\"}"));
+    ASSERT_TRUE(text_has("../static/build/.tmp_update/script/migration/00033_edge_bar_default.sh", "config/.osdEdgeBar}"));
+    /* flags and files that are not shipped */
+    ASSERT_TRUE(text_has(menus, "{\"Onion\", \"Accent (default)\"}"));
+    ASSERT_TRUE(text_has(menus, "{\"SELECT+R2/L2 (default)\","));
+    ASSERT_TRUE(text_has(menus, "{\"Tiles (default)\", \"List\"}"));
+    ASSERT_TRUE(text_has(menus, "{\"High quality\", \"Native fast (default)\","));
+    ASSERT_TRUE(text_has(menus, "{\"Auto (default)\", \"10 fps\","));
+    static const char *const none[] = {".osdVolumeOnion", ".altBrightness", ".tweaksFirstPageList", ".mainuiFooterAltLayout",
+                                       "recProfile", "recFps", "display/themeStyle", "display/accentColor", ".romscreenCover"};
+    for (int i = 0; i < (int)(sizeof(none) / sizeof(none[0])); i++) {
+        char path[256];
+        snprintf(path, sizeof(path), "../static/configs/.tmp_update/config/%s", none[i]);
+        FILE *fp = fopen(path, "r");
+        ASSERT_TRUE(fp == NULL);
+    }
+    /* Too wide beside the name with Silky RedOnion: in the note. */
+    ASSERT_TRUE(text_has(settings, ".launch_screen = 0,"));
+    ASSERT_TRUE(text_has(menus, "\"Default: Picture + text.\""));
+    ASSERT_TRUE(text_has(settings, ".mainui_menu_no_ellipsis = false,"));
+    ASSERT_TRUE(text_has(menus, "\"Default: Shorten with ...\""));
+}
+
 int main(void)
 {
     printf("\n=== tweaks/formatters.h Unit Tests ===\n\n");
@@ -609,6 +676,8 @@ int main(void)
     RUN_TEST(time_skip_12h);
     RUN_TEST(default_values_are_marked);
     RUN_TEST(defaults_match_settings_and_configs);
+    RUN_TEST(menu_button_defaults_are_the_shipped_keymap);
+    RUN_TEST(menus_mark_what_a_new_install_starts_with);
 
     TEST_REPORT();
     return test_failures;

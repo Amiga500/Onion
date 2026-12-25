@@ -318,7 +318,7 @@ static void gamelists_formatter_romscreen_cover(void *pt, char *out_label)
 {
     int v = ((ListItem *)pt)->value;
     strncpy(out_label, v == GAMELISTS_COVER_UPDATED ? "Keep updated" : v == GAMELISTS_COVER_MISSING ? "Missing only"
-                                                                                                    : "Off",
+                                                                                                    : "Off (default)",
             STR_MAX - 1);
     out_label[STR_MAX - 1] = '\0';
 }
@@ -435,7 +435,7 @@ void menu_gameListsLayout(void *_)
                 .label = "Sorting",
                 .item_type = MULTIVALUE,
                 .value_max = 1,
-                .value_labels = {"Case-insensitive", "Case-sensitive"},
+                .value_labels = {"Case-insensitive (default)", "Case-sensitive"},
                 .value = gamelists_value_sort(),
                 .action = gamelists_action_sort},
             "Case-sensitive puts names that start\n"
@@ -593,7 +593,19 @@ static void coverlook_reload(void)
 static void coverlook_formatter(void *pt, char *out_label)
 {
     ListItem *item = (ListItem *)pt;
-    previewlook_label(item->action_id, coverlook_choices[item->action_id][item->value], out_label, STR_MAX);
+    int value = coverlook_choices[item->action_id][item->value];
+    static int defaults[PREVIEWLOOK_COUNT];
+    static bool defaults_read = false;
+    if (!defaults_read) {
+        cJSON *none = cJSON_CreateObject();
+        previewlook_read(none, defaults);
+        cJSON_Delete(none);
+        defaults_read = true;
+    }
+    previewlook_label(item->action_id, value, out_label, STR_MAX);
+    // width and selection background already say "Default"
+    if (value == defaults[item->action_id] && strcmp(out_label, "Default") != 0)
+        strcat(out_label, " (default)");
 }
 
 // Kept until the page is left: holding Left or Right writes nothing.
@@ -776,7 +788,7 @@ void menu_gameListsPreviews(void *_)
                 .label = "Video preview size",
                 .item_type = MULTIVALUE,
                 .value_max = 1,
-                .value_labels = {"Cover", "Full screen"},
+                .value_labels = {"Cover (default)", "Full screen"},
                 .value = gamelists_video_size() == GAMELISTS_VIDEO_FULLSCREEN,
                 .action = gamelists_action_video_size},
             "Cover: the video plays where the cover\n"

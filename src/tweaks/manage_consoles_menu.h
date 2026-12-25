@@ -688,7 +688,7 @@ void menu_manageApps(void *_)
                                      .label = "Apps view",
                                      .item_type = MULTIVALUE,
                                      .value_max = 1,
-                                     .value_labels = {"List", "Grid"},
+                                     .value_labels = {"List", "Grid (default)"},
                                      .value = consoleview_apps_view(),
                                      .action = consoleview_action_apps_view},
                                  "How Apps shows the apps: a list, or a\n"

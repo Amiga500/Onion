@@ -21,6 +21,9 @@
 static const char *const mainui_shortcut_extra_values[MAINUI_SHORTCUT_EXTRA_COUNT] = {"glo", "fav", "disable"};
 static const char *const mainui_shortcut_extra_labels[MAINUI_SHORTCUT_EXTRA_COUNT] = {"GLO", "Toggle favorite", "Disabled"};
 
+// X and Y as shipped (config/keymap.json)
+static const char *const mainui_shortcut_defaults[2] = {"app:Search", "glo"};
+
 // Index of a saved value among the extras, or -1.
 static inline int mainui_shortcut_extraIndex(const char *value)
 {
