@@ -10565,7 +10565,7 @@ check "screen recorder: started when neither runs" test -e "$TMP/started"
 unset -f check_disp_init pgrep killall sleep
 end
 
-begin kids_mode_favorites_sorted_with_an_app_among_them
+begin kids_mode_favorites_keep_their_order
 favfile=$TMP/favourite.json
 backupdir=$TMP/Saves/KidsMode
 favorites_signature_file=$backupdir/favorites_repaired.cksum
@@ -10574,15 +10574,40 @@ eval "$(extract_fn "$KIDS_LOOP" repair_onion_favorites_if_needed)"
 eval "$(extract_fn "$KIDS_LOOP" favorites_signature)"
 repair_favourites() { :; }
 log() { echo "$*" >> "$TMP/log"; }
-tools() { :; } # Onion's favfix: nothing to repair here
-printf '%s\n' '{"label":"Zelda","rompath":"/mnt/SDCARD/Roms/GBA/z.gba"}' \
-    '{"label":"Kids App","launch":"/mnt/SDCARD/App/KidsMode/launch.sh"}' \
-    '{"label":"alpha","rompath":"/mnt/SDCARD/Roms/GB/a.gb"}' > "$favfile"
+fav_order() { jq -r .label "$favfile" | tr '\n' ,; }
+fav_list() {
+    printf '%s\n' '{"label":"Zelda","launch":"/mnt/SDCARD/Emu/GBA/launch.sh","type":5,"rompath":"/mnt/SDCARD/Roms/GBA/z.gba"}' \
+        '{"label":"Kids App","launch":"/mnt/SDCARD/App/KidsMode/launch.sh","type":5}' \
+        '{"label":"Gone","launch":"/mnt/SDCARD/Emu/XYZ/launch.sh","type":5,"rompath":"/mnt/SDCARD/Roms/XYZ/g.gb"}' \
+        '{"label":"The \"Best\" $&","launch":"/mnt/SDCARD/Emu/GB/launch.sh","type":5,"rompath":"/mnt/SDCARD/Roms/GB/b.gb"}' \
+        '{"label":"Clock","launch":"/mnt/SDCARD/App/Clock/launch.sh","type":3,"rompath":"/mnt/SDCARD/App/Clock/launch.sh"}' \
+        '{"label":"alpha","launch":"/mnt/SDCARD/Emu/GB/launch.sh","type":5,"rompath":"/mnt/SDCARD/Roms/GB/a.gb"}' \
+        '{"label":"Zelda","launch":"/mnt/SDCARD/Emu/GBA/launch.sh","type":5,"rompath":"/mnt/SDCARD/Roms/GBA/z.gba"}' > "$favfile"
+}
+# As FavFix: the apps other than type 3, the unknown emulator and the second
+# Zelda go, and a game gets its picture.
+tools() {
+    grep -v 'KidsMode\|XYZ' "$favfile" | sed '$d' |
+        sed 's|"rompath":"/mnt/SDCARD/Roms/GB/a.gb"|"imgpath":"a.png",&|' > "$TMP/fixed"
+    cat "$TMP/fixed" > "$favfile"
+}
+fav_list
 repair_onion_favorites_if_needed
-check "with an app among them, all favorites sorted A-Z" test "$(jq -r .label "$favfile" | tr '\n' ,)" = "alpha,Kids App,Zelda,"
-check "the app kept" grep -q KidsMode "$favfile"
-check "the log says sorted" grep -q "sorted A-Z" "$TMP/log"
-unset -f place_on_card repair_onion_favorites_if_needed favorites_signature repair_favourites log tools
+check "the player's order kept, the apps in their places" test "$(fav_order)" = 'Zelda,Kids App,The "Best" $&,Clock,alpha,'
+check "a game as FavFix left it" grep -q '"label":"alpha".*"imgpath":"a.png"' "$favfile"
+check "one record a line" test "$(wc -l < "$favfile")" -eq 5
+check "nothing left in /tmp" test ! -e "/tmp/kidsmode_favorites_before.$$" -a ! -e "/tmp/kidsmode_favorites_repaired.$$"
+tools() { echo again >> "$TMP/ran"; }
+repair_onion_favorites_if_needed
+check "not repaired again without a change" test ! -e "$TMP/ran"
+tools() { :; } # an Onion without FavFix, or nothing to repair
+fav_list
+repair_onion_favorites_if_needed
+check "FavFix did nothing: the apps once each, no game twice" test "$(fav_order)" = 'Zelda,Kids App,Gone,The "Best" $&,Clock,alpha,'
+printf '%s\n' '{"label":"broken' > "$favfile"
+repair_onion_favorites_if_needed
+check "an invalid record: left as it is" test "$(cat "$favfile")" = '{"label":"broken'
+unset -f place_on_card repair_onion_favorites_if_needed favorites_signature repair_favourites log tools fav_order fav_list
 end
 
 begin kids_mode_unlock_keeps_retroarch_changes_made_meanwhile

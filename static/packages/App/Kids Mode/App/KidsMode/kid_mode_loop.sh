@@ -1620,33 +1620,39 @@ repair_onion_favorites_if_needed() {
 
         # Onion's FavFix treats App entries as invalid game favorites. Save
         # them first, then restore them after its game-artwork repair.
-        saved_apps=/tmp/kidsmode_app_favorites.$$
-        if ! jq -c 'select(((.launch // "") | contains("/App/")) or
-                         ((.rompath // "") | contains("/App/")))' \
-            "$favfile" > "$saved_apps" 2> /dev/null; then
-            rm -f "$saved_apps"
+        # The whole list is kept, for the apps and for the order.
+        favorites_before=/tmp/kidsmode_favorites_before.$$
+        if ! jq -c . "$favfile" > "$favorites_before" 2> /dev/null; then
+            rm -f "$favorites_before"
             log "Skipped favorites repair because favourite.json has an invalid record."
             return 0
         fi
         if command -v tools > /dev/null 2>&1; then
             tools favfix > /dev/null 2>&1
         fi
-        sorted_favorites=/tmp/kidsmode_favorites_sorted.$$
-        # $apps is the list of every saved app favorite ($apps[0] was only
-        # the first one, an object: jq failed and nothing was sorted).
-        if jq -sc --slurpfile apps "$saved_apps" '
-            map(select(((((.launch // "") | contains("/App/")) or
-                         ((.rompath // "") | contains("/App/"))) | not))) +
-            $apps |
-            sort_by((.label // "") | ascii_downcase)[]' \
-            "$favfile" > "$sorted_favorites" 2> /dev/null; then
-            place_on_card "$sorted_favorites" "$favfile"
-            log "Onion game favorites repaired and all favorites sorted A-Z after a change."
+        # The order is the player's own: only the carousel is A-Z, and it
+        # sorts its copy (videoui.c). Each app goes back where it was; a
+        # game is taken as FavFix left it, or not at all if it dropped it.
+        # (The console's jq is 1.6: a reduce needs its brackets there.)
+        repaired_favorites=/tmp/kidsmode_favorites_repaired.$$
+        if jq -nc --slurpfile before "$favorites_before" --slurpfile after "$favfile" '
+            def app: ((.launch // "") | contains("/App/")) or
+                     ((.rompath // "") | contains("/App/"));
+            (reduce ($after[] | select(app | not)) as $e
+                ({}; .[$e.rompath // ""] //= $e)) as $games |
+            reduce $before[] as $e ({seen: {}, out: []};
+                if $e | app then .out += [$e]
+                else ($e.rompath // "") as $path |
+                    if .seen[$path] or ($games[$path] | not) then .
+                    else .out += [$games[$path]] | .seen[$path] = true end
+                end) | .out[]' > "$repaired_favorites" 2> /dev/null; then
+            place_on_card "$repaired_favorites" "$favfile"
+            log "Onion game favorites repaired after a change; their order kept."
         else
-            rm -f "$sorted_favorites"
-            log "Onion game favorites repaired; sorting them failed, left as they were."
+            rm -f "$repaired_favorites"
+            log "Onion game favorites repaired; putting the apps back failed, left as they were."
         fi
-        rm -f "$saved_apps"
+        rm -f "$favorites_before"
         mkdir -p "$backupdir"
         favorites_signature > "$favorites_signature_file.tmp" &&
             mv -f "$favorites_signature_file.tmp" "$favorites_signature_file"
