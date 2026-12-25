@@ -7990,11 +7990,16 @@ check "asked to reset or for the system only: an update" test "$(tr '\n' ',' < "
 check "apps kept" test -d "$TMP/sd/App/Mine" -a ! -e "$TMP/configs_removed"
 check "packages kept" test -d "$TMP/sd/App/PackageManager/data"
 
-# The files the new version does not have
+# The files the new version does not have, and the folders
+mkdir -p "$TMP/sd/App/PackageManager/data/Emu/Gone/Roms/SYS" "$TMP/sd/App/PackageManager/data/Emu/Kept/Roms/SYS" \
+    "$TMP/sd/App/PackageManager/data/Emu/Mine/Roms" "$TMP/sd/Roms/SYS"
+: > "$TMP/sd/App/PackageManager/data/Emu/Mine/Roms/added"
 : > "$TMP/sd/App/PackageManager/data/App/Old one/App/f"; : > "$D/gone"; : > "$D/config/mine"
 : > "$TMP/sd/Roms/game"; : > "$TMP/outside"; : > "$D/mainui-test/DISABLED"
 printf '%s\n' "App/PackageManager/data/App/Old one/App/f" .tmp_update/gone .tmp_update/config/mine Roms/game \
-    ".tmp_update/../../outside" "$TMP/outside" "" > "$D/delta/removed.txt"
+    ".tmp_update/../../outside" "$TMP/outside" "" App/PackageManager/data/Emu/Gone/Roms/SYS/ App/PackageManager/data/Emu/Gone/Roms/ \
+    App/PackageManager/data/Emu/Mine/Roms/ App/PackageManager/data/Emu/Gone/ App/PackageManager/data/Emu/Mine/ Roms/SYS/ \
+    > "$D/delta/removed.txt"
 eval "$(extract_fn "$INSTALLER" delta_remove)"
 eval "$(extract_fn "$INSTALLER" delta_finish)"
 eval "$(extract_fn "$INSTALLER" delta_value)"
@@ -8002,6 +8007,8 @@ delta_update() { [ -f "$DELTA_DIR/info" ]; }
 DELTA_DIR=$D/delta DELTA_ROOT=$TMP/sd
 delta_remove
 check "removed, with its empty folders" test ! -e "$D/gone" -a ! -e "$TMP/sd/App/PackageManager/data/App/Old one" -a -d "$TMP/sd/App/PackageManager/data"
+check "a package with only empty folders goes" test ! -e "$TMP/sd/App/PackageManager/data/Emu/Gone" -a -d "$TMP/sd/App/PackageManager/data/Emu/Kept/Roms/SYS"
+check "a folder with something in it stays, and those outside the system" test -f "$TMP/sd/App/PackageManager/data/Emu/Mine/Roms/added" -a -d "$TMP/sd/Roms/SYS"
 check "nothing else" test -f "$D/config/mine" -a -f "$TMP/sd/Roms/game" -a -f "$TMP/outside"
 check "Open MainUI tried again, as after the full package" test ! -e "$D/mainui-test/DISABLED"
 
@@ -8058,6 +8065,8 @@ if command -v 7z > /dev/null 2>&1 && command -v python3 > /dev/null 2>&1; then
     echo x > "$TMP/a/core/.tmp_update/bin/Removed"; echo x > "$TMP/a/core/.tmp_update/bin/Case"; echo x > "$TMP/b/core/.tmp_update/bin/case"
     echo x > "$TMP/a/core/App/PackageManager/data/App/P/gone"; echo x > "$TMP/a/core/.tmp_update/config/gone"
     echo n > "$TMP/b/core/Themes/T/icons/new.png"; echo n > "$TMP/b/zip/Themes/new.zip"
+    mkdir -p "$TMP/a/core/App/PackageManager/data/Emu/Gone/Roms/S" "$TMP/a/core/App/PackageManager/data/Emu/Kept/Roms/S" "$TMP/a/core/.tmp_update/config/dir" \
+        "$TMP/a/core/Mine/Dir" "$TMP/b/core/App/PackageManager/data/Emu/kept/Roms/S" "$TMP/b/core/App/PackageManager/data/Emu/New/Roms/N" "$TMP/b/zip/Roms/NEW" "$TMP/c/ra/RetroArch/empty"
     for _r in a b c; do pack $_r; done
     made a b; check "made" test $? = 0
     check "its name is not taken by the old updaters" test -f "$TMP/out/RedOnion-update-1.0-20260101-to-1.1-20260202.zip"
@@ -8065,8 +8074,11 @@ if command -v 7z > /dev/null 2>&1 && command -v python3 > /dev/null 2>&1; then
         "./.tmp_update/bin/7z ./.tmp_update/bin/case ./.tmp_update/bin/diff ./.tmp_update/onionVersion/version.txt ./.tmp_update/runtime.sh ./Themes/T/icons/.accent ./Themes/T/icons/new.png "
     I="$TMP/d/miyoo/app/.tmp_update"
     check "the system's updater apart" test "$(cat "$I/updater" "$I/delta/updater.system" | tr '\n' ' ')" = "inst updater "
-    check "only the new loose files, no boot stubs" test "$(ls -A "$TMP/d" "$TMP/d/Themes" | tr '\n' ' ')" = "$TMP/d: Themes miyoo  $TMP/d/Themes: new.zip "
-    check "removed: not the settings, nor a name that changed case" test "$(LC_ALL=C sort "$I/delta/removed.txt" | tr '\n' ' ')" = ".tmp_update/bin/Removed App/PackageManager/data/App/P/gone "
+    check "only the new loose files, no boot stubs" test "$(ls -A "$TMP/d" "$TMP/d/Themes" | tr '\n' ' ')" = "$TMP/d: Roms Themes miyoo  $TMP/d/Themes: new.zip "
+    check "a new empty folder, of the system and loose" test -d "$TMP/dc/App/PackageManager/data/Emu/New/Roms/N" -a -d "$TMP/d/Roms/NEW"
+    check "removed: not the settings, nor a name that changed case" test "$(grep -v '/$' "$I/delta/removed.txt" | tr '\n' ' ')" = ".tmp_update/bin/Removed App/PackageManager/data/App/P/gone "
+    P=App/PackageManager/data/Emu/Gone
+    check "then the folders, the inner first" test "$(grep '/$' "$I/delta/removed.txt" | tr '\n' ' ')" = "$P/Roms/S/ $P/Roms/ $P/ "
     check "checked on the card: the programs not in it" test "$(cut -c35- "$I/delta/md5.txt" | tr '\n' ' ')" = ".tmp_update/bin/same "
     check "and the libraries" test "$(cat "$I/delta/sizes.txt")" = "9 .tmp_update/lib/l.so"
     check "every file of the installer in its list" test "$(cut -c35- "$I/delta/installer.md5" | tr '\n' ' ')" = \
@@ -8077,6 +8089,7 @@ if command -v 7z > /dev/null 2>&1 && command -v python3 > /dev/null 2>&1; then
     check "never where the full package's is" test ! -e "$I/onion.pak"
     made b c
     check "RetroArch when its version changes, never its settings" test "$(cd "$TMP/dc/RetroArch" && find . -type f | LC_ALL=C sort | tr '\n' ' ')" = "./onion_ra_version.txt ./retroarch "
+    check "and its new empty folders" test -d "$TMP/dc/RetroArch/empty"
     check "the version before in info" test "$(sed -n 's/^ra=//p' "$I/delta/info")" = 1.22
     made a a; check "the same version twice: refused" test $? != 0
     echo old > "$TMP/c/zip/miyoo/app/.tmp_update/install.sh"; rm "$TMP/c.zip"; pack c

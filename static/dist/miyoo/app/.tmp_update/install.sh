@@ -1178,7 +1178,8 @@ installer_watch() { # program flag
 #                too: what is copied by hand can be cut short
 #   md5.txt      programs and scripts that are not in it and must be there
 #   sizes.txt    the libraries, the same (size and path)
-#   removed.txt  files of the old version that the new one does not have
+#   removed.txt  files of the old version that the new one does not have,
+#                then its folders, with a "/" at the end
 # miyoo/app/MainUI does not remove the installed system for it, after
 # --delta-check has found it is the right one.
 DELTA_DIR=${DELTA_DIR:-$sysdir/delta}
@@ -1353,6 +1354,12 @@ delta_remove() {
             .tmp_update/config/* | .tmp_update/onionVersion/* | .tmp_update/etc/*) continue ;;
             .tmp_update/* | App/PackageManager/* | RetroArch/*) ;;
             *) continue ;;
+        esac
+        case "$_dfile" in
+            */)
+                rmdir "$DELTA_ROOT/${_dfile%/}" 2> /dev/null # only when empty
+                continue
+                ;;
         esac
         [ -f "$DELTA_ROOT/$_dfile" ] || continue
         rm -f "$DELTA_ROOT/$_dfile"

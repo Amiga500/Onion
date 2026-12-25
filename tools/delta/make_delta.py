@@ -61,18 +61,26 @@ def run(args, cwd=None):
 
 
 def listing(archive):
-    """path -> (CRC, size) of the files in an archive"""
+    """path -> (CRC, size) of the files in an archive, and its folders"""
     files = {}
+    folders = set()
     text = run(["l", "-slt", archive]).split("----------\n", 1)
     for block in (text[1] if len(text) > 1 else "").split("\n\n"):
         d = dict(l.split(" = ", 1) for l in block.split("\n") if " = " in l)
-        if "Path" not in d or d.get("Folder") == "+" or d.get("Attributes", "").startswith("D"):
+        if "Path" not in d:
             continue
         path = d["Path"].replace(os.sep, "/")
         if path.startswith("/") or ".." in path.split("/"):
             raise DeltaError("unexpected path in %s: %s" % (archive, path))
-        files[path] = (d.get("CRC", ""), int(d.get("Size") or 0))
-    return files
+        if d.get("Folder") == "+" or d.get("Attributes", "").startswith("D"):
+            folders.add(path)
+        else:
+            files[path] = (d.get("CRC", ""), int(d.get("Size") or 0))
+    for path in list(files) + list(folders):
+        while os.path.dirname(path):
+            path = os.path.dirname(path)
+            folders.add(path)
+    return files, folders - {"."}
 
 
 def md5(path):
@@ -98,7 +106,7 @@ class Release:
     def __init__(self, archive, folder):
         self.zip = os.path.abspath(archive)
         self.folder = folder
-        self.loose = listing(self.zip)
+        self.loose, self.loose_folders = listing(self.zip)
         for need in (CORE_PAK, RA_PAK, TRIGGERS[0], INSTALLER + "install.sh", BUILD):
             if need not in self.loose:
                 raise DeltaError("%s is not a full RedOnion package (no %s)" % (archive, need))
@@ -106,8 +114,8 @@ class Release:
         self.build = md5(os.path.join(folder, BUILD))
         self.core_pak = os.path.join(folder, CORE_PAK)
         self.ra_pak = os.path.join(folder, RA_PAK)
-        self.core = listing(self.core_pak)
-        self.ra = listing(self.ra_pak)
+        self.core, self.core_folders = listing(self.core_pak)
+        self.ra, self.ra_folders = listing(self.ra_pak)
         extract(self.core_pak, [VERSION], folder)
         extract(self.ra_pak, [RA_VERSION], folder)
         self.version = self.read(VERSION).strip()
@@ -164,13 +172,30 @@ def make(old_zip, new_zip, out_dir):
         if old.ra_version != new.ra_version:
             removed += [p for p in old.ra if p not in RA_USER_FILES]
         removed = sorted(p for p in removed if p.lower() not in still and not p.startswith(KEPT))
+        # Then the folders, the inner ones first, with a "/" at the end. The
+        # empty ones too (a package's Roms/<system>): no file says they are
+        # there, and Package Manager lists a package by its folder.
+        still = {p.lower() for p in new.core_folders | new.ra_folders}
+        folders = {p for p in old.core_folders if p.startswith((SYSTEM, "App/PackageManager/"))}
+        if old.ra_version != new.ra_version:
+            folders |= old.ra_folders
+        removed += sorted((p + "/" for p in folders if p.lower() not in still and not (p + "/").startswith(KEPT)),
+                          key=lambda p: (-p.count("/"), p))
 
         pak = os.path.join(work, "pak")
         extract(new.core_pak, sorted(core), pak)
         extract(new.ra_pak, sorted(ra), pak)
+        for p in new.core_folders - old.core_folders:
+            os.makedirs(os.path.join(pak, p), exist_ok=True)
+        if old.ra_version != new.ra_version:
+            for p in new.ra_folders - old.ra_folders:
+                os.makedirs(os.path.join(pak, p), exist_ok=True)
         os.makedirs(os.path.join(stage, DELTA))
         run(["a", "-mtm=off", os.path.join(stage, DELTA_PAK), "."], cwd=pak)
         extract(new.zip, sorted(loose), stage)
+        for p in new.loose_folders - old.loose_folders:
+            if not (p + "/").startswith(INSTALLER):
+                os.makedirs(os.path.join(stage, p), exist_ok=True)
         extract(new.core_pak, [SYSTEM + "updater"], os.path.join(work, "updater"))
         shutil.copyfile(os.path.join(work, "updater", SYSTEM, "updater"),
                         os.path.join(stage, DELTA, "updater.system"))
