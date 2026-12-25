@@ -14207,6 +14207,24 @@ cl_is "sqlite failing: exit 1, the old list kept" "$status $(cl_in Other)" "1 A|
 check "sqlite failing: no .tmp left" test ! -e "$LIST.tmp"
 end
 
+# Power lost while "played" writes: its journal stays on the card. SQLite must
+# not apply it to the list a refresh then puts in its place.
+begin collections_journal_left_by_a_power_cut
+cl_card GBA
+i=0
+while [ $i -lt 80 ]; do cl_game GBA "Game $i.gba"; i=$((i + 1)); done
+cl_run on
+# killed inside a change, some of it already in the list
+sqlite3 "$LIST" "PRAGMA cache_size = 1;" "BEGIN;" "UPDATE data_roms SET pinyin = hex(randomblob(200));" ".shell kill -9 \$PPID" > /dev/null 2>&1
+check "(the cut left a journal)" test -s "$LIST-journal"
+i=0
+while [ $i -lt 80 ]; do cl_game GBA "New $i.gba"; i=$((i + 1)); done
+cl_run refresh; status=$?
+check "refresh: no old journal next to the new list" test ! -e "$LIST-journal"
+cl_is "the new list is whole" "$status $(sqlite3 "$LIST" "PRAGMA integrity_check;" 2>&1 | head -n 1)" "0 ok"
+cl_is "with every game" "$(sqlite3 "$LIST" "SELECT count(DISTINCT path) FROM data_roms WHERE type = 0;" 2>&1)" 160
+end
+
 # runtime.sh tells it, once playActivity has closed the session and only when
 # the entry was ever made: nothing more runs after a game without it.
 begin collections_told_when_a_game_closes

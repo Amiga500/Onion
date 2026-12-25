@@ -255,6 +255,11 @@ build_list() {
         rm -f "$tmp"
         return 2
     fi
+    # A journal left by a power cut in "played" is the old list's: SQLite would
+    # apply it to the new one. Reading the old list applies it there, so that
+    # list is whole if this is cut short too.
+    [ -f "$DB-journal" ] && "$SQL" "$DB" "$COUNT_SQL" > /dev/null 2>&1
+    rm -f "$DB-journal"
     mv -f "$tmp" "$DB" && sync
 }
 
