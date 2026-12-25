@@ -272,7 +272,8 @@ cover.
 ## Parent menu
 
 Hold SELECT + START for about three seconds, enter the four-digit PIN, then
-choose:
+choose (B in the carousel, where there is no folder to go back from, shows
+this for a moment):
 
 - **Exit Kids Mode** — restore RedOnion and return to its normal interface.
 - **Switch to Main / Guest profile** — play with the other profile's games

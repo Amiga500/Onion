@@ -3943,6 +3943,21 @@ static void renderPin(const char *title, bool show_intro)
     theme_renderStandardHintNav(screen, "OK", "BACK", "MOVE");
 }
 
+// B in the carousel: how a parent leaves, over the title for a moment. The
+// PIN is what keeps the child in, not this.
+static void renderExitNote(void)
+{
+    int w = (int)(540.0 * g_scale);
+    int h = (int)(84.0 * g_scale);
+    int cx = g_display.width / 2;
+    int cy = (int)(372.0 * g_scale);
+    fillRoundRect(cx - w / 2, cy - h / 2, w, h, PIN_BOX_COLOR);
+    drawText("Parents: hold SELECT + START", cx, cy - (int)(17.0 * g_scale),
+             getFontInfo(), COLOR_WHITE, w - (int)(24.0 * g_scale));
+    drawText("for 3 seconds to leave", cx, cy + (int)(17.0 * g_scale),
+             getFontInfo(), COLOR_WHITE, w - (int)(24.0 * g_scale));
+}
+
 static void renderHoldBar(uint32_t held_ms)
 {
     if (held_ms < UNLOCK_BAR_SHOW_MS)
@@ -4570,7 +4585,8 @@ int main(int argc, char *argv[])
 
     int exit_code = 1;
     dirty = true;
-    uint32_t menu_shown_at = 0; // parent_menu.h
+    uint32_t menu_shown_at = 0;   // parent_menu.h
+    uint32_t exit_note_until = 0; // parent_menu.h
     uint32_t hold_started = 0;
     uint32_t last_hold_ms = 0;
     uint32_t pin_last_input = SDL_GetTicks();
@@ -4652,6 +4668,10 @@ int main(int argc, char *argv[])
             pin_last_input = ticks;
             if (active_screen == SCREEN_CAROUSEL)
                 carousel_last_activity = ticks;
+            if (exit_note_until != 0) { // any key takes the note away
+                exit_note_until = 0;
+                dirty = true;
+            }
 
             if (active_screen == SCREEN_CAROUSEL && games_count > 0) {
                 switch (changed_key) {
@@ -4702,8 +4722,12 @@ int main(int argc, char *argv[])
                     }
                     break;
                 case SW_BTN_B:
-                    if (current_floor == FLOOR_VIDEOS && current_folder[0])
+                    if (current_floor == FLOOR_VIDEOS && canLeaveVideoFolder())
                         leaveCurrentVideoFolder();
+                    else {
+                        exit_note_until = exitNote_until(ticks);
+                        dirty = true;
+                    }
                     break;
                 case SW_BTN_MENU:
                     // Carousel: MENU is intentionally ignored. Parent exit
@@ -4716,8 +4740,12 @@ int main(int argc, char *argv[])
             }
             else if (active_screen == SCREEN_EMPTY) {
                 if (changed_key == SW_BTN_B && current_floor == FLOOR_VIDEOS &&
-                    current_folder[0]) {
+                    canLeaveVideoFolder()) {
                     leaveCurrentVideoFolder();
+                }
+                else if (changed_key == SW_BTN_B) {
+                    exit_note_until = exitNote_until(ticks);
+                    dirty = true;
                 }
                 else if (!floor_locked && changed_key == SW_BTN_UP &&
                     current_floor == FLOOR_GAMES)
@@ -5251,6 +5279,11 @@ int main(int argc, char *argv[])
 
         updateCarouselDimmer(ticks, active_screen == SCREEN_CAROUSEL);
 
+        if (exitNote_ended(ticks, exit_note_until)) {
+            exit_note_until = 0;
+            dirty = true;
+        }
+
         if (quit)
             break;
 
@@ -5319,6 +5352,9 @@ int main(int argc, char *argv[])
                 }
                 break;
             }
+            if (exit_note_until != 0 && (active_screen == SCREEN_CAROUSEL ||
+                                         active_screen == SCREEN_EMPTY))
+                renderExitNote();
             if (hold_started != 0)
                 renderHoldBar(ticks - hold_started);
             flip();

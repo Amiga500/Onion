@@ -2,7 +2,7 @@
  * @file test_kids_parent_menu.c
  * @brief Kids Mode's parent menu (src/kidsMode/parent_menu.h, the header
  * kidui uses): the order of its rows, where it opens again, the A of the PIN
- * pressed twice.
+ * pressed twice, and the note B shows in the carousel.
  *
  * Build and run: make -f Makefile.unit test_kids_parent_menu
  */
@@ -59,12 +59,26 @@ TEST(the_second_a_of_the_pin_does_nothing)
     ASSERT_FALSE(parentMenu_tooSoon(60000, 1000));
 }
 
+TEST(the_note_goes_after_a_moment)
+{
+    uint32_t until = exitNote_until(1000);
+    ASSERT_FALSE(exitNote_ended(1000, until));
+    ASSERT_FALSE(exitNote_ended(1000 + EXIT_NOTE_MS - 1, until));
+    ASSERT_TRUE(exitNote_ended(1000 + EXIT_NOTE_MS, until));
+    ASSERT_FALSE(exitNote_ended(1000, 0)); /* not shown */
+    until = exitNote_until((uint32_t)-EXIT_NOTE_MS); /* the clock wraps */
+    ASSERT_TRUE(until != 0);
+    ASSERT_FALSE(exitNote_ended((uint32_t)-1, until));
+    ASSERT_TRUE(exitNote_ended(1, until));
+}
+
 int main(void)
 {
     RUN_TEST(exit_is_the_first_row);
     RUN_TEST(rows_added_in_the_order_of_their_numbers);
     RUN_TEST(opens_again_on_the_row_used);
     RUN_TEST(the_second_a_of_the_pin_does_nothing);
+    RUN_TEST(the_note_goes_after_a_moment);
     TEST_REPORT();
     return test_failures;
 }
