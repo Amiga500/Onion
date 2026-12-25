@@ -7639,6 +7639,216 @@ check "installer files missing: the installed system is left alone" \
 unset -f trigger_run
 end
 
+# ---- an update with the changed files only (tools/delta/make_delta.py) ----
+
+INSTALLER="$ROOT/static/dist/miyoo/app/.tmp_update/install.sh"
+
+begin delta_check_accepts_only_the_right_system
+D="$TMP/new/miyoo/app/.tmp_update"
+mkdir -p "$D/delta" "$TMP/sd/.tmp_update/onionVersion" "$TMP/sd/.tmp_update/bin" "$TMP/sd/.tmp_update/lib" \
+    "$TMP/sd/RetroArch" "$TMP/sd/App/PackageManager/data"
+echo v1.0-20260101 > "$TMP/sd/.tmp_update/onionVersion/version.txt"
+echo 1.22 > "$TMP/sd/RetroArch/onion_ra_version.txt"
+echo ra > "$TMP/sd/RetroArch/retroarch"; echo ra > "$TMP/sd/RetroArch/retroarch_miyoo354"
+echo prog > "$TMP/sd/.tmp_update/bin/a b"; echo lib > "$TMP/sd/.tmp_update/lib/x.so"; echo l2 > "$TMP/sd/.tmp_update/lib/y.so"
+(cd "$TMP/sd" && md5sum ".tmp_update/bin/a b") > "$D/delta/md5.txt"
+printf '4 .tmp_update/lib/x.so\n3 .tmp_update/lib/y.so\n' > "$D/delta/sizes.txt"
+echo sys > "$D/updater.system"
+info() { printf 'from=1.0-20260101\nto=1.1-20260202\nra=1.22\nneed_kb=%s\npak=1\n' "${1-1}" > "$D/delta/info"; }
+info
+dv() { # prints the status and the first line of the reason
+    (
+        sysdir=$D DELTA_DIR=$D/delta DELTA_ROOT=$TMP/sd CORE_PACKAGE_FILE=$D/onion.pak
+        eval "$(extract_fn "$INSTALLER" delta_value)"
+        eval "$(extract_fn "$INSTALLER" delta_verify)"
+        7z() { [ ! -f "$TMP/badpak" ]; }
+        delta_verify > "$TMP/dv.log" 2>&1
+        _r=$?
+        echo "$_r ${delta_reason%%\\n*}"
+    )
+}
+case "$(dv)" in "0 "*) r=0 ;; *) r=1; cat "$TMP/dv.log" ;; esac
+check "the right system" test $r = 0
+echo v0.9-20251201 > "$TMP/sd/.tmp_update/onionVersion/version.txt"
+check "another version" test "$(dv)" = "1 This small update is only for"
+echo v1.1-20260202 > "$TMP/sd/.tmp_update/onionVersion/version.txt"
+check "already installed" test "$(dv)" = "1 RedOnion 1.1-20260202"
+rm -f "$TMP/sd/.tmp_update/onionVersion/version.txt"
+check "no version at all" test "$(dv)" = "1 This small update is only for"
+echo v1.0-20260101 > "$TMP/sd/.tmp_update/onionVersion/version.txt"
+DIFFERENT="1 Some RedOnion files are missing or"
+echo gorp > "$TMP/sd/.tmp_update/bin/a b"
+check "a program of the same size, different" test "$(dv)" = "$DIFFERENT"
+check "named in the log" grep -q 'bin/a b' "$TMP/dv.log"
+echo prog > "$TMP/sd/.tmp_update/bin/a b"
+rm "$TMP/sd/.tmp_update/lib/y.so"
+check "a library missing" test "$(dv)" = "$DIFFERENT"
+check "named in the log too" grep -q 'lib/y.so' "$TMP/dv.log"
+rm "$TMP/sd/.tmp_update/lib/x.so"
+check "all the libraries missing" test "$(dv)" = "$DIFFERENT"
+echo lib > "$TMP/sd/.tmp_update/lib/x.so"; echo l2 > "$TMP/sd/.tmp_update/lib/y.so"
+echo 1.21 > "$TMP/sd/RetroArch/onion_ra_version.txt"
+check "another RetroArch" test "$(dv)" = "$DIFFERENT"
+echo 1.22 > "$TMP/sd/RetroArch/onion_ra_version.txt"
+info 99999999999
+check "no room" test "$(dv)" = "1 Not enough free space on the SD card."
+info ""
+check "no size: damaged" test "$(dv)" = "1 This update package is damaged."
+info
+: > "$TMP/badpak"
+check "onion.pak damaged" test "$(dv)" = "1 This update package is damaged."
+unset -f info dv
+end
+
+begin delta_trigger_keeps_the_installed_system
+mainui="$ROOT/static/dist/miyoo/app/MainUI"
+mkdir -p "$TMP/stub"
+for c in reboot sleep sync; do printf '#!/bin/sh\nexit 0\n' > "$TMP/stub/$c"; chmod +x "$TMP/stub/$c"; done
+dt() { # the check's status, the pak's size in delta/info
+    rm -rf "$TMP/sd"
+    A="$TMP/sd/miyoo/app/.tmp_update"; S="$TMP/sd/.tmp_update"
+    mkdir -p "$A/delta" "$A/bin" "$S/bin" "$S/res" "$S/onionVersion" "$TMP/sd/miyoo354/app"
+    sed "s#/mnt/SDCARD#$TMP/sd#g" "$mainui" > "$TMP/sd/miyoo/app/MainUI"
+    echo old > "$S/bin/tweaks"; echo old > "$S/bin/prompt"; echo old > "$S/res/pic"; echo old > "$S/updater"
+    echo v1.0 > "$S/onionVersion/version.txt"; : > "$TMP/sd/miyoo354/app/MainUI"
+    printf 'pak=%s\n' "$2" > "$A/delta/info"; printf 12345 > "$A/onion.pak"; echo new > "$A/bin/prompt"
+    printf '#!/bin/sh\n[ "$1" != --delta-check ] || exit %s\n' "$1" > "$A/install.sh"
+    printf '#!/bin/sh\n: > "%s/sd/installer_ran"\n' "$TMP" > "$A/updater"; chmod +x "$A/updater"
+    PATH="$TMP/stub:$PATH" sh "$TMP/sd/miyoo/app/MainUI" > /dev/null 2>&1
+}
+dt 0 5
+check "accepted: the installer runs" test -f "$TMP/sd/installer_ran"
+check "the system's files stay" test "$(cat "$S/bin/tweaks" "$S/res/pic" | tr '\n' ' ')" = "old old "
+check "the installer's files over them" test "$(cat "$S/bin/prompt")" = new
+check "the installer's updater in place" grep -q installer_ran "$S/updater"
+check "the package in place" test -f "$S/onion.pak" -a -f "$S/install.sh" -a -f "$S/delta/info"
+check "the version before, for the migrations" test "$(cat "$S/onionVersion/previous_version.txt")" = 1.0
+check "nothing left to start it twice" test ! -e "$A"
+dt 1 5
+check "refused: the installer does not run" test ! -e "$TMP/sd/installer_ran"
+check "refused: the system is as it was" test "$(cat "$S/bin/tweaks" "$S/bin/prompt" "$S/updater" | tr '\n' ' ')" = "old old old "
+check "refused: the installer is gone" test ! -e "$A" -a ! -e "$TMP/sd/miyoo/app/MainUI" -a ! -e "$TMP/sd/miyoo354/app/MainUI"
+dt 0 9
+check "a pak cut short is still not the full package" test -f "$S/res/pic"
+dt 1 4
+check "the full package copied over it: the full installation" test -f "$TMP/sd/installer_ran" -a ! -e "$S/res/pic" -a ! -e "$S/delta"
+unset -f dt
+end
+
+begin delta_installation_never_resets
+D="$TMP/sd/.tmp_update"
+mkdir -p "$D/delta" "$D/config" "$TMP/sd/App/PackageManager/data/App/Old one/App" "$TMP/sd/App/Mine" "$TMP/sd/.tmp_update/mainui-test" "$TMP/sd/Roms"
+printf 'from=1.0\nto=1.1\n' > "$D/delta/info"
+# run_installation up to the first file extracted, on the stand-in card
+eval "$(extract_fn "$INSTALLER" run_installation | sed -e "s#/mnt/SDCARD#$TMP/sd#g" -e "s#/tmp/.update_msg#$TMP/msg#g" \
+    -e '/^    # Saves kept by a reinstall/,$d'; echo '}')"
+(
+    sysdir=$D DELTA_DIR=$D/delta RA_PACKAGE_FILE=$TMP/none
+    eval "$(extract_fn "$INSTALLER" delta_update | head -n 1)"
+    killall() { :; }; installUI() { :; }; sleep() { :; }; sync() { :; }
+    backup_system() { :; }; remove_configs() { : > "$TMP/configs_removed"; }; drastic_saves() { :; }; remove_old_search() { :; }
+    run_installation 1 0 > /dev/null 2>&1
+    echo "$reset_configs $system_only" > "$TMP/mode"
+    run_installation 0 1 > /dev/null 2>&1
+    echo "$reset_configs $system_only" >> "$TMP/mode"
+)
+check "asked to reset or for the system only: an update" test "$(tr '\n' ',' < "$TMP/mode")" = "0 0,0 0,"
+check "apps kept" test -d "$TMP/sd/App/Mine" -a ! -e "$TMP/configs_removed"
+check "packages kept" test -d "$TMP/sd/App/PackageManager/data"
+
+# The files the new version does not have
+: > "$TMP/sd/App/PackageManager/data/App/Old one/App/f"; : > "$D/gone"; : > "$D/config/mine"
+: > "$TMP/sd/Roms/game"; : > "$TMP/outside"; : > "$D/mainui-test/DISABLED"
+printf '%s\n' "App/PackageManager/data/App/Old one/App/f" .tmp_update/gone .tmp_update/config/mine Roms/game \
+    ".tmp_update/../../outside" "$TMP/outside" "" > "$D/delta/removed.txt"
+eval "$(extract_fn "$INSTALLER" delta_remove)"
+eval "$(extract_fn "$INSTALLER" delta_finish)"
+eval "$(extract_fn "$INSTALLER" delta_value)"
+delta_update() { [ -f "$DELTA_DIR/info" ]; }
+DELTA_DIR=$D/delta DELTA_ROOT=$TMP/sd
+delta_remove
+check "removed, with its empty folders" test ! -e "$D/gone" -a ! -e "$TMP/sd/App/PackageManager/data/App/Old one" -a -d "$TMP/sd/App/PackageManager/data"
+check "nothing else" test -f "$D/config/mine" -a -f "$TMP/sd/Roms/game" -a -f "$TMP/outside"
+check "Open MainUI tried again, as after the full package" test ! -e "$D/mainui-test/DISABLED"
+
+# updater is the installer's until the end
+echo installer > "$D/updater"; echo system > "$D/updater.system"
+sysdir_was=$sysdir; sysdir=$D
+delta_finish
+check "the system's updater at the end" test "$(cat "$D/updater")" = system -a ! -e "$D/updater.system" -a ! -e "$D/delta"
+delta_finish; delta_remove
+check "the full package: neither does anything" test "$(cat "$D/updater")" = system
+sysdir=$sysdir_was
+check "updater not in install_core's removal" sh -c "sed -n '/^install_core() {/,/^}/p' '$INSTALLER' | grep -A1 'delta_update || rm -f' | grep -q 'sysdir/updater'"
+check "put back before install.sh goes" sh -c "sed -n '/^cleanup() {/,/^}/p' '$INSTALLER' | awk '/delta_finish/ { a = NR } /install.sh/ { b = NR } END { exit !(a && b && a < b) }'"
+check "no MENU choice: before detectKey" sh -c "sed -n '/^main() {/,/^}/p' '$INSTALLER' | awk '/if delta_update/ { a = NR } /detectKey 1/ { b = NR } END { exit !(a && b && a < b) }'"
+
+# Asked from the third time
+mkdir -p "$D/delta"; : > "$D/delta/info"
+eval "$(extract_fn "$INSTALLER" delta_start)"
+asked=0; prompt() { asked=$((asked + 1)); return 0; }
+delta_start > /dev/null; delta_start > /dev/null; check "twice without asking" test $asked = 0
+delta_start > /dev/null; check "the third asks" test $asked = 1
+unset -f run_installation delta_remove delta_finish delta_value delta_update delta_start prompt
+unset DELTA_DIR DELTA_ROOT
+end
+
+begin make_delta_holds_only_the_changed_files
+if command -v 7z > /dev/null 2>&1 && command -v python3 > /dev/null 2>&1; then
+    MD="$ROOT/tools/delta/make_delta.py"
+    rel() { # folder version ra_version
+        _p="$TMP/$1"; _i="$_p/zip/miyoo/app/.tmp_update"
+        mkdir -p "$_p/core/.tmp_update/bin" "$_p/core/.tmp_update/lib" "$_p/core/.tmp_update/onionVersion" "$_p/core/.tmp_update/config" \
+            "$_p/core/App/PackageManager/data/App/P" "$_p/core/Themes/T/icons" "$_p/ra/RetroArch/.retroarch" "$_i/bin" "$_p/zip/RetroArch" "$_p/zip/.tmp_update" "$_p/zip/Themes"
+        echo "v$2" > "$_p/core/.tmp_update/onionVersion/version.txt"
+        for _f in updater runtime.sh bin/same bin/7z lib/l.so; do echo "$_f" > "$_p/core/.tmp_update/$_f"; done
+        echo "$1" > "$_p/core/.tmp_update/bin/diff"
+        echo red > "$_p/core/Themes/T/icons/.accent"; echo i > "$_p/core/Themes/T/icons/same.png"
+        echo "$3" > "$_p/ra/RetroArch/onion_ra_version.txt"
+        echo "$1" > "$_p/ra/RetroArch/retroarch"; echo "$1" > "$_p/ra/RetroArch/.retroarch/retroarch.cfg"
+        cp "$INSTALLER" "$_i/install.sh"; echo inst > "$_i/updater"; echo inst7z > "$_i/bin/7z"
+        echo trigger > "$_p/zip/miyoo/app/MainUI"; echo stub > "$_p/zip/.tmp_update/updater"; echo "stub $1" > "$_p/zip/.tmp_update/runtime.sh"
+        echo t > "$_p/zip/Themes/same.zip"
+    }
+    pack() { # folder
+        (cd "$TMP/$1/core" && 7z a "$TMP/$1/zip/miyoo/app/.tmp_update/onion.pak" . > /dev/null)
+        (cd "$TMP/$1/ra" && 7z a "$TMP/$1/zip/RetroArch/retroarch.pak" . > /dev/null)
+        (cd "$TMP/$1/zip" && 7z a -tzip "$TMP/$1.zip" . > /dev/null)
+    }
+    made() { # old new: the package made, extracted in $TMP/d (its onion.pak in $TMP/dc)
+        rm -rf "$TMP/out" "$TMP/d" "$TMP/dc"
+        python3 -I "$MD" "$TMP/$1.zip" "$TMP/$2.zip" "$TMP/out" > "$TMP/made.log" 2>&1 || return 1
+        7z x -o"$TMP/d" "$TMP"/out/*.zip > /dev/null && 7z x -o"$TMP/dc" "$TMP/d/miyoo/app/.tmp_update/onion.pak" > /dev/null
+    }
+    rel a 1.0-20260101 1.22; rel b 1.1-20260202 1.22; rel c 1.2-20260303 1.23
+    echo x > "$TMP/a/core/.tmp_update/bin/Removed"; echo x > "$TMP/a/core/.tmp_update/bin/Case"; echo x > "$TMP/b/core/.tmp_update/bin/case"
+    echo x > "$TMP/a/core/App/PackageManager/data/App/P/gone"; echo x > "$TMP/a/core/.tmp_update/config/gone"
+    echo n > "$TMP/b/core/Themes/T/icons/new.png"; echo n > "$TMP/b/zip/Themes/new.zip"
+    for _r in a b c; do pack $_r; done
+    made a b; check "made" test $? = 0
+    check "its name is not taken by the old updaters" test -f "$TMP/out/RedOnion-update-1.0-20260101-to-1.1-20260202.zip"
+    check "the changed system files, and those the installer replaces" test "$(cd "$TMP/dc" && find . -type f | LC_ALL=C sort | tr '\n' ' ')" = \
+        "./.tmp_update/bin/7z ./.tmp_update/bin/case ./.tmp_update/bin/diff ./.tmp_update/onionVersion/version.txt ./.tmp_update/runtime.sh ./Themes/T/icons/.accent ./Themes/T/icons/new.png "
+    I="$TMP/d/miyoo/app/.tmp_update"
+    check "the system's updater apart" test "$(cat "$I/updater" "$I/updater.system" | tr '\n' ' ')" = "inst updater "
+    check "only the new loose files, no boot stubs" test "$(ls -A "$TMP/d" "$TMP/d/Themes" | tr '\n' ' ')" = "$TMP/d: Themes miyoo  $TMP/d/Themes: new.zip "
+    check "removed: not the settings, nor a name that changed case" test "$(LC_ALL=C sort "$I/delta/removed.txt" | tr '\n' ' ')" = ".tmp_update/bin/Removed App/PackageManager/data/App/P/gone "
+    check "checked on the card: the programs not in it" test "$(cut -c35- "$I/delta/md5.txt" | tr '\n' ' ')" = ".tmp_update/bin/same "
+    check "and the libraries" test "$(cat "$I/delta/sizes.txt")" = "9 .tmp_update/lib/l.so"
+    check "the pak's size" test "$(sed -n 's/^pak=//p' "$I/delta/info")" = "$(wc -c < "$I/onion.pak" | tr -d ' ')"
+    made b c
+    check "RetroArch when its version changes, never its settings" test "$(cd "$TMP/dc/RetroArch" && find . -type f | LC_ALL=C sort | tr '\n' ' ')" = "./onion_ra_version.txt ./retroarch "
+    check "the version before in info" test "$(sed -n 's/^ra=//p' "$I/delta/info")" = 1.22
+    made a a; check "the same version twice: refused" test $? != 0
+    echo old > "$TMP/c/zip/miyoo/app/.tmp_update/install.sh"; rm "$TMP/c.zip"; pack c
+    made b c; check "a new release whose installer cannot: refused" test $? != 0
+    check "nothing left behind" test -z "$(ls -A "$TMP/out")"
+    unset -f rel pack made
+else
+    skip "the package with the changed files only (no 7z or python3)"
+fi
+end
+
 begin cores_have_systemid
 # The GameSwitcher sends RetroArch GET_STATUS, answered with the core's
 # systemid: a core whose .info had none crashed RetroArch with error 139 (#283).

@@ -17,7 +17,47 @@ fi
 # brightness (robcodedev, 4.5.1 beta 6). install.sh sets them again.
 sh "$appdir/.tmp_update/install.sh" --display
 
-if [ -d $sysdir ]; then
+# An update with the changed files only (install.sh, delta_update): the
+# installed system stays, and must be the right one. Refused (it said why),
+# this installer goes and the installed system starts.
+delta=0
+# The full package copied after it, before a start: its onion.pak is the
+# larger one. The full installation then, as without the folder. (A smaller
+# one is a copy cut short: refused by the check.)
+if [ -f "$appdir/.tmp_update/delta/info" ] &&
+    [ "$(stat -c %s "$appdir/.tmp_update/onion.pak")" -gt "$(sed -n 's/^pak=//p' "$appdir/.tmp_update/delta/info")" ]; then
+    rm -rf "$appdir/.tmp_update/delta"
+fi
+if [ -f "$appdir/.tmp_update/delta/info" ]; then
+    delta=1
+    if sh "$appdir/.tmp_update/install.sh" --delta-check; then
+        sed 's/^v//' $sysdir/onionVersion/version.txt > $sysdir/onionVersion/previous_version.txt
+        # The installer's files over the system's, updater last: until then
+        # a power cut leaves the installed system starting, and this again.
+        for f in "$appdir"/.tmp_update/*; do
+            [ "${f##*/}" = updater ] || cp -rf "$f" $sysdir/ || delta=failed
+        done
+        sync
+        [ $delta = 1 ] && cp -f "$appdir/.tmp_update/updater" $sysdir/updater.new && sync &&
+            mv -f $sysdir/updater.new $sysdir/updater || delta=failed
+        sync
+    else
+        delta=refused
+    fi
+    if [ $delta != 1 ]; then
+        rm -rf $sysdir/delta $sysdir/install.sh $sysdir/onion.pak $sysdir/updater.system $sysdir/updater.new
+        rm -f /mnt/SDCARD/miyoo354/app/MainUI
+        rm -rf "$appdir/.tmp_update"
+        rm -f "$appdir/MainUI"
+        sync
+        reboot
+        sleep 10
+        exit 1
+    fi
+    rm -rf "$appdir/.tmp_update"
+fi
+
+if [ $delta = 0 ] && [ -d $sysdir ]; then
     cd $sysdir
 
     # Move romScreens to new location
@@ -44,7 +84,7 @@ fi
 # Move installation files
 cd $appdir
 mkdir -p $sysdir
-mv .tmp_update/* $sysdir
+[ $delta = 1 ] || mv .tmp_update/* $sysdir
 
 cd $sysdir
 ./updater

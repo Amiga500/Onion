@@ -225,7 +225,8 @@ version() {
 total_core=0
 total_ra=0
 
-main() {
+# The screen ready for the installer's programs (main, --delta-check)
+installer_screen() {
     # init_lcd
     if [ "$(ps | grep dev/l | grep -v grep)" == "" ]; then
         cat /proc/ls
@@ -266,7 +267,10 @@ main() {
             fbset -g 640 480 640 960 32
         fi
     fi
+}
 
+main() {
+    installer_screen
     check_device_model
     check_install_ra
 
@@ -288,6 +292,17 @@ main() {
     killall keymon
 
     check_firmware
+
+    # An update with the changed files only: no MENU choice, as a reinstall
+    # or the system alone needs the files it does not have.
+    if delta_update; then
+        delta_start
+        cd $sysdir
+        batmon 2>&1 > /dev/null &
+        run_installation 0 0
+        cleanup
+        return
+    fi
 
     if [ ! -d /mnt/SDCARD/.tmp_update/onionVersion ]; then
         run_installation 1 0
@@ -355,6 +370,7 @@ prompt_update() {
 cleanup() {
     echo ":: Cleanup"
     cd $sysdir
+    delta_finish
     rm -f \
         /tmp/.update_msg \
         .installed \
@@ -470,6 +486,12 @@ verify_file() {
 run_installation() {
     reset_configs=$1
     system_only=$2
+    # Never a reinstall from the changed files only: App, Emu and RApp are
+    # removed below, and they are not all in it.
+    if delta_update; then
+        reset_configs=0
+        system_only=0
+    fi
 
     killall batmon
 
@@ -512,7 +534,8 @@ run_installation() {
         echo "Preparing update..." >> /tmp/.update_msg
 
         # Ensure packages are fresh !
-        rm -rf /mnt/SDCARD/App/PackageManager 2> /dev/null
+        # (an update with the changed files only does not have them all)
+        delta_update || rm -rf /mnt/SDCARD/App/PackageManager 2> /dev/null
 
         remove_old_search
     fi
@@ -721,17 +744,20 @@ install_core() {
         return
     fi
 
-    rm -f \
+    # (with the changed files only, updater is the installer's until the end:
+    # delta_finish)
+    delta_update || rm -f \
         $sysdir/updater \
         $sysdir/bin/batmon \
-        $sysdir/bin/prompt \
-        /mnt/SDCARD/miyoo/app/.isExpert
+        $sysdir/bin/prompt
+    rm -f /mnt/SDCARD/miyoo/app/.isExpert
 
     # lang_backup is kept: it holds the strings hidden labels used to blank
     # (before 4.6.0), which migration 00035 puts back. Its files are no
     # longer copied over lang/, so an old copy does no harm.
 
     # Onion core installation / update.
+    delta_remove
     cd /
     apps_choices_save
     unzip_progress "$CORE_PACKAGE_FILE" "$msg" /mnt/SDCARD
@@ -1137,11 +1163,185 @@ installer_watch() { # program flag
     done
 }
 
+# ---- An update with the changed files only (tools/delta/make_delta.py) ----
+#
+# The same installer and the same steps, with an onion.pak that holds only
+# the files changed since one version, and $sysdir/delta, which the full
+# package does not have:
+#   info         from=, to= (the versions), ra= (RetroArch's version before),
+#                need_kb= (free space), pak= (onion.pak's size)
+#   md5.txt      programs and scripts that are not in it and must be there
+#   sizes.txt    the libraries, the same (size and path)
+#   removed.txt  files of the old version that the new one does not have
+# miyoo/app/MainUI does not remove the installed system for it, after
+# --delta-check has found it is the right one.
+DELTA_DIR=${DELTA_DIR:-$sysdir/delta}
+DELTA_ROOT=${DELTA_ROOT:-/mnt/SDCARD}
+
+delta_update() { [ -f "$DELTA_DIR/info" ]; }
+
+delta_value() { # key
+    sed -n "s/^$1=//p" "$DELTA_DIR/info" 2> /dev/null | head -n 1
+}
+
+# Whether this update can go on the installed system: nothing is changed
+# here. The reason, when it cannot, is in delta_reason and in the log.
+delta_verify() {
+    _dfrom=$(delta_value from)
+    _dto=$(delta_value to)
+    _dneed=$(delta_value need_kb)
+    delta_reason="This update package is damaged.\nPlease copy it again."
+    case "$_dneed" in '' | *[!0-9]*) return 1 ;; esac
+    [ -n "$_dfrom" ] && [ -n "$_dto" ] && [ -f "$DELTA_DIR/md5.txt" ] &&
+        [ -f "$DELTA_DIR/sizes.txt" ] && [ -s "$sysdir/updater.system" ] || return 1
+
+    _dhave=$(cat "$DELTA_ROOT/.tmp_update/onionVersion/version.txt" 2> /dev/null)
+    _dhave=${_dhave#v}
+    echo "installed: ${_dhave:-none}, update: $_dfrom to $_dto"
+    if [ "$_dhave" = "$_dto" ]; then
+        delta_reason="RedOnion $_dto\nis already installed."
+        return 1
+    fi
+    if [ "$_dhave" != "$_dfrom" ]; then
+        delta_reason="This small update is only for\nRedOnion $_dfrom.\nPlease use the full package."
+        return 1
+    fi
+
+    delta_reason="Some RedOnion files are missing or\ndifferent on this card.\nPlease use the full package."
+    _dra=$(cat "$DELTA_ROOT/RetroArch/onion_ra_version.txt" 2> /dev/null)
+    if [ "$_dra" != "$(delta_value ra)" ] || [ ! -s "$DELTA_ROOT/RetroArch/retroarch" ] ||
+        [ ! -s "$DELTA_ROOT/RetroArch/retroarch_miyoo354" ] || [ ! -d "$DELTA_ROOT/App/PackageManager/data" ]; then
+        echo "RetroArch (${_dra:-none}) or the packages are not as expected"
+        return 1
+    fi
+    # One stat for many files: one each took a program per library. These
+    # paths have no spaces (make_delta.py).
+    if ! (cd "$DELTA_ROOT" && cut -d ' ' -f 2- "$DELTA_DIR/sizes.txt" | xargs stat -c '%s %n' 2> /dev/null) |
+        awk 'NR == FNR { want[$2] = $1; next }
+            { have[$2] = $1 }
+            END {
+                for (f in want) if (have[f] != want[f]) { print "missing or different: " f; bad = 1 }
+                exit bad
+            }' "$DELTA_DIR/sizes.txt" -; then
+        return 1
+    fi
+    if ! (cd "$DELTA_ROOT" && md5sum -c "$DELTA_DIR/md5.txt" 2> /dev/null) > /tmp/delta_md5; then
+        grep -v ': OK$' /tmp/delta_md5
+        rm -f /tmp/delta_md5
+        return 1
+    fi
+    rm -f /tmp/delta_md5
+
+    _dfree=$(df -k "$DELTA_ROOT" 2> /dev/null | tail -n 1 | awk '{ print $(NF - 2) }')
+    echo "free: ${_dfree:-?} KB, needed: $_dneed KB"
+    if [ "${_dfree:-0}" -lt "$_dneed" ] 2> /dev/null; then
+        delta_reason="Not enough free space on the SD card.\n$((_dneed / 1024 + 1)) MB are needed."
+        return 1
+    fi
+
+    delta_reason="This update package is damaged.\nPlease copy it again."
+    7z t "$CORE_PACKAGE_FILE" > /dev/null 2>&1 || {
+        echo "onion.pak does not pass its test"
+        return 1
+    }
+    return 0
+}
+
+# miyoo/app/MainUI, before it changes anything
+delta_check() {
+    rm -f /tmp/dismiss_info_panel
+    infoPanel -t "UPDATE" -m "Checking the installed system..." --persistent > /dev/null 2>&1 &
+    _dpanel=$!
+    mkdir -p "$DELTA_ROOT/.tmp_update/logs"
+    delta_verify > "$DELTA_ROOT/.tmp_update/logs/delta_check.log" 2>&1
+    _drc=$?
+    # The panel goes when it sees the flag (it does not listen to SIGTERM):
+    # up to 5 s, as a refusal can come before it is drawn. Never waited for
+    # longer.
+    touch /tmp/dismiss_info_panel
+    _dwait=0
+    while kill -0 $_dpanel 2> /dev/null && [ $_dwait -lt 50 ]; do
+        _dwait=$((_dwait + 1))
+        sleep 0.1
+    done
+    kill -9 $_dpanel 2> /dev/null
+    rm -f /tmp/dismiss_info_panel
+    [ $_drc -eq 0 ] ||
+        infoPanel -t "UPDATE" -m "$delta_reason\n \nNothing was changed." --ok > /dev/null 2>&1
+    return $_drc
+}
+
+# Until the end, updater is the installer's: stopped at any point (power
+# lost, 7z failed), the next boot starts this update again. Not for ever:
+# from the third time it asks.
+delta_start() {
+    _dtries=$(cat "$DELTA_DIR/tries" 2> /dev/null)
+    case "$_dtries" in '' | *[!0-9]*) _dtries=0 ;; esac
+    _dtries=$((_dtries + 1))
+    echo "$_dtries" > "$DELTA_DIR/tries"
+    sync
+    echo ":: Changed files only: $(delta_value from) to $(delta_value to), attempt $_dtries"
+    [ $_dtries -ge 3 ] || return 0
+    prompt -r -m "The update was not completed.\nIf it stops again, copy the full\npackage to the SD card." \
+        "Try again" \
+        "Turn off"
+    [ $? -eq 1 ] || return 0
+    sync
+    poweroff
+    sleep 10
+    exit 0
+}
+
+# The old version's files that are no longer there. The full package removes
+# .tmp_update (but for these three folders), App/PackageManager and, when it
+# is updated, RetroArch: only there.
+delta_remove() {
+    delta_update && [ -f "$DELTA_DIR/removed.txt" ] || return 0
+    while IFS= read -r _dfile; do
+        case "$_dfile" in
+            '' | /* | *..*) continue ;;
+            .tmp_update/config/* | .tmp_update/onionVersion/* | .tmp_update/etc/*) continue ;;
+            .tmp_update/* | App/PackageManager/* | RetroArch/*) ;;
+            *) continue ;;
+        esac
+        [ -f "$DELTA_ROOT/$_dfile" ] || continue
+        rm -f "$DELTA_ROOT/$_dfile"
+        # Its folders, when empty: Package Manager lists a package's folder
+        while :; do
+            _dfile=${_dfile%/*}
+            case "$_dfile" in App/PackageManager/data) break ;; */*) rmdir "$DELTA_ROOT/$_dfile" 2> /dev/null || break ;; *) break ;; esac
+        done
+    done < "$DELTA_DIR/removed.txt"
+    # States the full package removes with the folder: a stock MainUI chosen
+    # after three failed starts, a game to resume
+    rm -f "$DELTA_ROOT/.tmp_update/mainui-test/DISABLED" \
+        "$DELTA_ROOT/.tmp_update/cmd_to_run.sh" "$DELTA_ROOT/.tmp_update/.runGameSwitcher"
+    return 0
+}
+
+# All done: the system's own updater in its place
+delta_finish() {
+    delta_update || return 0
+    sync
+    [ -s "$sysdir/updater.system" ] && mv -f "$sysdir/updater.system" "$sysdir/updater"
+    sync
+    rm -rf "$DELTA_DIR"
+}
+
 # The installer's MainUI, before anything else (installer_display)
 if [ "${1:-}" = "--display" ]; then
     check_device_model
     installer_display pre
     exit 0
+fi
+
+# The same, for an update with the changed files only
+if [ "${1:-}" = "--delta-check" ]; then
+    installer_screen
+    check_device_model
+    installer_display main
+    delta_check
+    exit $?
 fi
 
 main
