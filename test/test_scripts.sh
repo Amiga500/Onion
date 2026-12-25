@@ -7835,11 +7835,14 @@ flow() { # small update there (1/), the menus' answers (one a line), what the ch
     CHECK_RC=$3 CHECK_WHY=$4
     export CHECK_RC CHECK_WHY
     (
-        for f in choose_download check_small_update offer_full_package; do eval "$(extract_fn "$OTA_SCRIPT" $f)"; done
+        for f in check_available_space choose_download check_small_update offer_full_package; do eval "$(extract_fn "$OTA_SCRIPT" $f)"; done
         sysdir=$TMP/sys YELLOW= NC= RED= GREEN= OTA_NATIVE=1
         Release_Version=2.0 Release_url=full Release_size=500 Release_size_MB=500MB Release_sha256=sumfull
         Small_url= Small_chosen=
-        [ -z "$1" ] || { Small_url=small Small_size=20 Small_size_MB=20MB Small_sha256=sumsmall; }
+        [ -z "$1" ] || { Small_url=small Small_size=20971520 Small_size_MB=20MB Small_sha256=sumsmall; }
+        mount() { echo "/dev/mmcblk0p1 on /mnt/SDCARD type vfat (rw)"; }
+        df() { printf 'Filesystem 1M-blocks Used Available Use%% Mounted on\n%s 9 9 %s 9%% /mnt/SDCARD\n' "$2" "${FREE:-5000}"; }
+        press_a() { cp "$TMP/out" "$TMP/screen"; echo "end" >> "$TMP/log"; }
         clear() { : > "$TMP/out"; }
         ui_busy() { :; }
         wait_key() { # what is on the screen then
@@ -7868,6 +7871,7 @@ flow() { # small update there (1/), the menus' answers (one a line), what the ch
                 echo "[ \"\$1\" = --delta-test ] && echo test >> '$TMP/log'; echo \"\$CHECK_WHY\"; exit \$CHECK_RC" > "$_d/install.sh"
             fi
         }
+        check_available_space
         choose_download
         download_update
         check_small_update || download_update
@@ -7883,7 +7887,7 @@ flow "" No 0
 check "No: nothing" test "$(steps)" = "rc 4|"
 flow 1 "Small update (20MB)" 0
 check "both offered, with their sizes" grep -qF 'menu [No\nSmall update (20MB)\nFull package (500MB)] Download 2.0?' "$TMP/log"
-check "the small one: its own size and SHA-256, checked, then installed" test "$(steps)" = "get small 20 sumsmall|test|apply small|rc 0|"
+check "the small one: its own size and SHA-256, checked, then installed" test "$(steps)" = "get small 20971520 sumsmall|test|apply small|rc 0|"
 check "looked at in a folder of its own" grep -q '^extract to download/check$' "$TMP/log"
 check "which goes" test ! -e "$TMP/sys/download/check"
 check "the package stays, to be installed" test -f "$TMP/sys/download/2.0.zip"
@@ -7895,27 +7899,47 @@ flow 1 "" 0
 check "nothing chosen (B)" test "$(steps)" = "rc 4|"
 flow 1 "Small update (20MB)
 Full package (500MB)" 1 "Some files are different."
-check "refused: the full package instead" test "$(steps)" = "get small 20 sumsmall|test|get full 500 sumfull|apply full|rc 0|"
+check "refused: the full package instead" test "$(steps)" = "get small 20971520 sumsmall|test|get full 500 sumfull|apply full|rc 0|"
 check "says why" grep -q 'Some files are different.' "$TMP/screen"
 check "and that nothing was changed" grep -q 'Nothing was changed' "$TMP/screen"
 check "and only that" test "$(grep -c 'Download done' "$TMP/screen")" = 0
 check "asked, with its size" grep -qF 'menu [No\nFull package (500MB)] Download the full package?' "$TMP/log"
 flow 1 "Small update (20MB)
 No" 1 Why.
-check "refused, and no to the full one: nothing installed" test "$(steps)" = "get small 20 sumsmall|test|rc 4|"
+check "refused, and no to the full one: nothing installed" test "$(steps)" = "get small 20971520 sumsmall|test|rc 4|"
 check "the refused package is not left" test ! -e "$TMP/sys/download/2.0.zip"
 flow 1 "Small update (20MB)
 No" broken
-check "one that cannot be opened: the same" test "$(steps)" = "get small 20 sumsmall|rc 4|"
+check "one that cannot be opened: the same" test "$(steps)" = "get small 20971520 sumsmall|rc 4|"
 check "with a reason" grep -q 'could not be read' "$TMP/screen"
 flow 1 "Small update (20MB)
 No" old
-check "an installer without the test is never started" test "$(steps)" = "get small 20 sumsmall|rc 4|"
+check "an installer without the test is never started" test "$(steps)" = "get small 20971520 sumsmall|rc 4|"
+# With little room on the card
+SMALL_STEPS="get small 20971520 sumsmall|test|apply small|rc 0|"
+FREE=999
+flow "" Yes 0
+check "no room, no small update: it ends" test "$(steps)" = "end|rc 1|"
+check "as before" grep -q 'Available space is insufficient' "$TMP/screen"
+FREE=160
+flow 1 "Small update (20MB)" 0
+check "room for the small one" test "$(steps)" = "$SMALL_STEPS"
+check "the full one is not offered" grep -qF 'menu [No\nSmall update (20MB)] Download 2.0?' "$TMP/log"
+flow 1 "Small update (20MB)" 1 "Some files are different."
+check "refused: no full package to go on with" test "$(steps)" = "get small 20971520 sumsmall|test|end|rc 1|"
+check "both told" sh -c "grep -q 'Some files are different' '$TMP/screen' && grep -q 'needs 1000 MB' '$TMP/screen'"
+FREE=159
+flow 1 "Small update (20MB)" 0
+check "not even for the small one: it ends" test "$(steps)" = "end|rc 1|"
+FREE=1000
+flow 1 "Full package (500MB)" 0
+check "room for both: both" test "$(steps)" = "get full 500 sumfull|apply full|rc 0|"
+unset FREE SMALL_STEPS
 : > "$TMP/leave"
 flow 1 "Small update (20MB)" 0
 check "leaving before the choice" test "$(steps)" = "rc 0|"
 rm "$TMP/leave"
-check "main: found, chosen, downloaded, checked, installed" sh -c "sed -n '/^main() {/,/^}/p' '$OTA_SCRIPT' | grep -v '#' | tr -d '\t' | tr '\n' '|' | grep -qF 'find_small_update|choose_download|download_update || download_update|check_small_update || download_update|apply_update|'"
+check "main: found, chosen, downloaded, checked, installed" sh -c "sed -n '/^main() {/,/^}/p' '$OTA_SCRIPT' | grep -v '#' | tr -d '\t' | tr '\n' '|' | grep -qF 'find_small_update|check_available_space|choose_download|download_update || download_update|check_small_update || download_update|apply_update|'"
 unset -f flow steps
 unset CHECK_RC CHECK_WHY
 end

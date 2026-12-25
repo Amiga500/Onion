@@ -66,7 +66,6 @@ main() {
 	quiet_keys
 
 	ui_busy "Checking the Wi-Fi and the connection..."
-	check_available_space
 	check_wifi_hardware
 	wait_boot_network
 	enable_wifi
@@ -96,6 +95,7 @@ main() {
 	esac
 
 	find_small_update
+	check_available_space
 	choose_download
 	# The small one could not be downloaded: the full package can follow.
 	download_update || download_update
@@ -104,13 +104,22 @@ main() {
 	apply_update
 }
 
+# 1000 MB for the full package. For the small update what downloading and
+# opening it takes: its own check says how much the installation needs
+# (need_kb). With room for that one only, No_room_full is set.
 check_available_space() {
+	No_room_full=
 	# Available space in MB
 	mount_point=$(mount | grep -m 1 '/mnt/SDCARD' | awk '{print $1}') # it could be /dev/mmcblk0p1 or /dev/mmcblk0
 	available_space=$(df -m $mount_point | awk 'NR==2{print $4}')
 
 	# Check available space
 	if [ "$available_space" -lt "1000" ]; then
+		if [ -n "$Small_url" ] && [ "$available_space" -ge $((Small_size / 1024 / 1024 * 3 + 100)) ]; then
+			No_room_full=1
+			echo -e "There is no room for the full package\n(1000 MB): only for the small update.\n"
+			return 0
+		fi
 		echo -e "${RED}Available space is insufficient on SD card${NC}\n"
 		echo -ne "${YELLOW}"
 		press_a "Press A to exit"
@@ -906,7 +915,9 @@ choose_download() {
 	echo -ne "${NC}"
 
 	if [ -n "$Small_url" ]; then
-		ota_menu "No\nSmall update ($Small_size_MB)\nFull package ($Release_size_MB)" "Download $Release_Version?"
+		_cd_full="\nFull package ($Release_size_MB)"
+		[ -z "$No_room_full" ] || _cd_full=
+		ota_menu "No\nSmall update ($Small_size_MB)$_cd_full" "Download $Release_Version?"
 		case $menu_choice in
 			Small*)
 				Mychoice=Yes
@@ -965,6 +976,12 @@ offer_full_package() {
 	Small_chosen=
 	Release_url=$Full_url Release_size=$Full_size
 	Release_size_MB=$Full_size_MB Release_sha256=$Full_sha256
+	if [ -n "$No_room_full" ]; then
+		echo -e "The full package needs 1000 MB free\non the SD card.\n"
+		echo -ne "${YELLOW}"
+		press_a "Press A to exit"
+		exit 1
+	fi
 	wait_key "Press A to continue, MENU to exit" || exit 0
 	ota_menu "No\nFull package ($Release_size_MB)" "Download the full package?"
 	case $menu_choice in Full*) Mychoice=Yes ;; *) Mychoice=No ;; esac
