@@ -142,20 +142,12 @@ static void look_forgetFiles(void)
         system("rm -rf " LOOK_CUSTOM_TMP);
 }
 
-// Set while a choice is drawn before it is asked for: a key pressed
-// meanwhile comes first, what was read is kept (look_files). Not the key
-// that asks for this very choice (look_ahead_key): begun again it would come
-// later
-static bool look_ahead = false, look_stopped = false;
-static SDLKey look_ahead_key = SDLK_UNKNOWN;
+// Raised by the editor to have a choice drawn ahead left, for another one
+// (look_drawer.h); what was read is kept (look_files). NULL: never left
+static volatile int *look_stop_at = NULL;
 static bool look_stop(void)
 {
-    if (!look_ahead)
-        return false;
-    SDL_Event e;
-    SDL_PumpEvents();
-    look_stopped = SDL_PeepEvents(&e, 1, SDL_PEEKEVENT, SDL_KEYDOWNMASK) > 0 && e.key.keysym.sym != look_ahead_key;
-    return look_stopped;
+    return look_stop_at != NULL && *look_stop_at != 0;
 }
 
 static SDL_Surface *look_load(const char *theme_path, const char *colour, int style, const char *rel)
@@ -172,7 +164,7 @@ static SDL_Surface *look_load(const char *theme_path, const char *colour, int st
     int n = look_previewCandidates(paths, theme_path, res, colour, style, rel);
     for (int i = 0; i < n; i++)
         if (exists(paths[i])) {
-            // the background has its own (look_themeBackground), turned
+            // the background is kept as it is drawn (look_page)
             const bool keep = strcmp(rel, "skin/background.png") != 0;
             SDL_Surface *kept = keep ? look_keptFile(paths[i], rgb) : NULL;
             if (kept != NULL)
@@ -247,10 +239,9 @@ static SDL_Surface *look_makeShape(SDL_Surface *src, LookgenPlace place, Lookgen
 }
 
 // The backgrounds made here and the user's pictures, as accentgen --scene
-// and --picture make them (theme/look_scene.h). The last one is kept: every
-// key draws the screen again. A picture is read by accentgen, which knows
-// how to read a JPG, once for each darkening; look_picture_failed says why
-// the last one asked for is not there (its exit status, 3 too large).
+// and --picture make them (theme/look_scene.h). A picture is read by
+// accentgen, which knows how to read a JPG; look_picture_failed says why the
+// last one asked for is not there (its exit status, 3 too large).
 #define LOOK_PICTURES_DIR "/mnt/SDCARD/Backgrounds"
 #define LOOK_PICTURE_TMP "/tmp/look_picture.raw"
 static int look_picture_failed = 0;
@@ -301,41 +292,32 @@ static const uint8_t *look_sceneSheet(void)
 
 static SDL_Surface *look_makeBackground(const LookEdit *e, SDL_Color accent)
 {
-    static uint8_t *kept = NULL;
-    static char kept_as[LOOK_PICTURE_NAME + 32];
-    static int kept_failed = 0;
     const size_t size = (size_t)LOOKSCENE_W * LOOKSCENE_H * 4;
     const uint32_t rgb = (uint32_t)accent.r << 16 | (uint32_t)accent.g << 8 | accent.b;
     const int background = e->value[LOOK_BACKGROUND];
-    char as[sizeof(kept_as)];
-    if (look_isPicture(e))
-        snprintf(as, sizeof(as), "%d/%s", e->value[LOOK_DARKEN], look_valueName(LOOK_BACKGROUND, background));
-    else
-        snprintf(as, sizeof(as), "%d %06X %d", background, (unsigned int)rgb, e->value[LOOK_INTENSITY]);
-    if (kept == NULL && (kept = malloc(size)) == NULL)
-        return NULL;
-    if (strcmp(as, kept_as) != 0) {
-        kept_failed = 0;
-        if (look_isPicture(e)) {
-            kept_failed = look_runPicture(look_valueName(LOOK_BACKGROUND, background), e->value[LOOK_DARKEN]);
-            FILE *fp = kept_failed == 0 ? fopen(LOOK_PICTURE_TMP, "rb") : NULL;
-            if (kept_failed == 0 && (fp == NULL || fread(kept, 1, size, fp) != size))
-                kept_failed = 1;
-            if (fp != NULL)
-                fclose(fp);
-            remove(LOOK_PICTURE_TMP);
-        }
-        else
-            lookscene_draw(kept, background - 7, rgb, e->value[LOOK_INTENSITY], lookscene_hasSheet(background - 7) ? look_sceneSheet() : NULL);
-        strcpy(kept_as, as);
-    }
-    look_picture_failed = kept_failed;
-    if (kept_failed != 0)
-        return NULL;
     SDL_Surface *made = SDL_CreateRGBSurface(SDL_SWSURFACE, LOOKSCENE_W, LOOKSCENE_H, 32, 0x000000ff, 0x0000ff00,
                                              0x00ff0000, 0);
-    for (int y = 0; made != NULL && y < LOOKSCENE_H; y++)
-        memcpy((uint8_t *)made->pixels + y * made->pitch, kept + (size_t)y * LOOKSCENE_W * 4, LOOKSCENE_W * 4);
+    if (made == NULL || made->pitch != LOOKSCENE_W * 4) {
+        look_picture_failed = 1;
+        if (made != NULL)
+            SDL_FreeSurface(made);
+        return NULL;
+    }
+    if (look_isPicture(e)) {
+        look_picture_failed = look_runPicture(look_valueName(LOOK_BACKGROUND, background), e->value[LOOK_DARKEN]);
+        FILE *fp = look_picture_failed == 0 ? fopen(LOOK_PICTURE_TMP, "rb") : NULL;
+        if (look_picture_failed == 0 && (fp == NULL || fread(made->pixels, 1, size, fp) != size))
+            look_picture_failed = 1;
+        if (fp != NULL)
+            fclose(fp);
+        remove(LOOK_PICTURE_TMP);
+    }
+    else
+        lookscene_draw((uint8_t *)made->pixels, background - 7, rgb, e->value[LOOK_INTENSITY], lookscene_hasSheet(background - 7) ? look_sceneSheet() : NULL);
+    if (look_picture_failed != 0) {
+        SDL_FreeSurface(made);
+        return NULL;
+    }
     return made;
 }
 
@@ -363,34 +345,64 @@ static void look_findPictures(void)
     qsort(look_pictures.name, look_pictures.count, LOOK_PICTURE_NAME, look_byName);
 }
 
-// The last background of a style, kept: most changes leave it as it is, and
-// it is the slowest picture to read. Stored upside down, as every theme's
-// (theme/background.h), and with nothing see-through: copied, not blended.
-static SDL_Surface *look_kept_background = NULL;
-static char look_kept_background_as[STR_MAX + 64];
+// A background as it goes on the screen, 640x480 in f's format; the last ones
+// are kept: most changes leave it as it is, and it is the slowest part. A
+// theme's is stored upside down (theme/background.h). Not to be freed
+#define LOOK_PAGES 4
+typedef struct {
+    char as[STR_MAX + LOOK_PICTURE_NAME + 64];
+    SDL_Surface *image; // black when there is none
+    int failed;         // look_picture_failed
+    unsigned int used;
+} LookPage;
+static LookPage look_pages[LOOK_PAGES];
 
-static SDL_Surface *look_themeBackground(const char *theme_path, const char *colour, int style)
+static SDL_Surface *look_page(SDL_PixelFormat *f, const LookEdit *e, const char *theme_path, const char *colour, SDL_Color accent)
 {
-    char as[sizeof(look_kept_background_as)];
-    snprintf(as, sizeof(as), "%s %d %s", colour, style, theme_path);
-    if (look_kept_background == NULL || strcmp(as, look_kept_background_as) != 0) {
-        if (look_kept_background != NULL)
-            SDL_FreeSurface(look_kept_background);
-        look_kept_background = look_load(theme_path, colour, style, "skin/background.png");
-        if (look_kept_background != NULL) {
-            look_kept_background = rotate180(look_kept_background);
-            SDL_SetAlpha(look_kept_background, 0, 255);
+    static unsigned int clock = 0;
+    const int background = e->value[LOOK_BACKGROUND], style = look_baseStyle(background);
+    char as[sizeof(look_pages[0].as)];
+    if (look_isPicture(e))
+        snprintf(as, sizeof(as), "p %d/%s", e->value[LOOK_DARKEN], look_valueName(LOOK_BACKGROUND, background));
+    else if (background > 6)
+        snprintf(as, sizeof(as), "s %d %06X %d", background, (unsigned int)accent_toRgb(accent), e->value[LOOK_INTENSITY]);
+    else
+        snprintf(as, sizeof(as), "t %s %d %s", colour, style, theme_path);
+    LookPage *to = &look_pages[0];
+    for (int i = 0; i < LOOK_PAGES; i++) {
+        LookPage *p = &look_pages[i];
+        if (p->image != NULL && strcmp(p->as, as) == 0) {
+            p->used = ++clock;
+            look_picture_failed = p->failed;
+            return p->image;
         }
-        strcpy(look_kept_background_as, as);
+        if (p->used < to->used)
+            to = p;
     }
-    return look_kept_background;
+    if (to->image == NULL && (to->image = SDL_CreateRGBSurface(SDL_SWSURFACE, 640, 480, 32, f->Rmask, f->Gmask, f->Bmask, 0)) == NULL)
+        return NULL;
+    look_picture_failed = 0;
+    SDL_Surface *from = background > 6 ? look_makeBackground(e, accent) : NULL;
+    if (from == NULL && (from = look_load(theme_path, colour, style, "skin/background.png")) != NULL)
+        from = rotate180(from);
+    SDL_FillRect(to->image, NULL, SDL_MapRGB(f, 0, 0, 0));
+    if (from != NULL) {
+        SDL_SetAlpha(from, 0, 255); // nothing see-through: copied, not blended
+        SDL_BlitSurface(from, NULL, to->image, NULL);
+        SDL_FreeSurface(from);
+    }
+    snprintf(to->as, sizeof(to->as), "%s", as);
+    to->failed = look_picture_failed;
+    to->used = ++clock;
+    return to->image;
 }
 
-static void look_forgetBackground(void)
+static void look_forgetPages(void)
 {
-    if (look_kept_background != NULL)
-        SDL_FreeSurface(look_kept_background);
-    look_kept_background = NULL;
+    for (int i = 0; i < LOOK_PAGES; i++)
+        if (look_pages[i].image != NULL)
+            SDL_FreeSurface(look_pages[i].image);
+    memset(look_pages, 0, sizeof(look_pages));
 }
 
 // A 640x480 surface for a screen drawn as Open MainUI lays it out, with the
@@ -402,15 +414,11 @@ static SDL_Surface *look_makeScreen(SDL_PixelFormat *f, const LookEdit *e, const
     if (full == NULL)
         return NULL;
     const int style = look_baseStyle(e->value[LOOK_BACKGROUND]);
-    SDL_FillRect(full, NULL, SDL_MapRGB(full->format, 0, 0, 0));
-    SDL_Surface *background = NULL;
-    look_picture_failed = 0;
-    if (e->value[LOOK_BACKGROUND] > 6)
-        background = look_makeBackground(e, accent);
-    if (background != NULL)
-        look_put(full, background, 0, 0);
-    else if ((background = look_themeBackground(theme_path, colour, style)) != NULL)
-        SDL_BlitSurface(background, NULL, full, NULL);
+    SDL_Surface *page = look_page(f, e, theme_path, colour, accent);
+    if (page != NULL && page->pitch == full->pitch)
+        memcpy(full->pixels, page->pixels, (size_t)full->pitch * full->h);
+    else
+        SDL_BlitSurface(page, NULL, full, NULL);
     if (look_isOwn(e, LOOK_TOP))
         look_put(full, look_load(theme_path, colour, style, "skin/bg-title.png"), 0, 0);
     else
@@ -470,6 +478,9 @@ static SDL_Surface *look_makeIcon(SDL_Surface *games, int tab, int icon)
     return made;
 }
 
+// Kept: always the same theme here (Silky RedOnion)
+static TTF_Font *look_home_font = NULL;
+
 // The home screen; tab: the one selected, among those shown, or -1 (Games
 // and the three around it, as most often)
 static SDL_Surface *look_makeHome(SDL_PixelFormat *f, int palette_index, const LookEdit *e, int tab)
@@ -496,10 +507,8 @@ static SDL_Surface *look_makeHome(SDL_PixelFormat *f, int palette_index, const L
     if (logo != NULL)
         look_put(full, logo, 20, (60 - logo->h) / 2);
 
-    // kept: always the same theme here (Silky RedOnion)
-    static TTF_Font *font = NULL;
-    if (font == NULL)
-        font = TTF_OpenFont(theme()->grid.font, theme()->grid.grid1x4 > 0 ? theme()->grid.grid1x4 : 25);
+    if (look_home_font == NULL)
+        look_home_font = TTF_OpenFont(theme()->grid.font, theme()->grid.grid1x4 > 0 ? theme()->grid.grid1x4 : 25);
     SDL_Surface *games[2] = {NULL, NULL}; // Games' card, the others' with another icon come from it
     bool stop = look_stop();
     for (int i = 0; i < cards && !stop; i++) {
@@ -521,9 +530,9 @@ static SDL_Surface *look_makeHome(SDL_PixelFormat *f, int palette_index, const L
         if (card != NULL)
             look_put(full, card, x + (155 - card->w) / 2, 60 + (360 - card->h) / 2 - 10);
         // Open MainUI draws no labels with the theme's "Hide icon labels"
-        if (font != NULL && e->value[LOOK_LABELS]) {
+        if (look_home_font != NULL && e->value[LOOK_LABELS]) {
             SDL_Surface *text = TTF_RenderUTF8_Blended(
-                font, LOOK_TAB_NAMES[t], selected ? theme()->grid.selectedcolor : theme()->grid.color);
+                look_home_font, LOOK_TAB_NAMES[t], selected ? theme()->grid.selectedcolor : theme()->grid.color);
             if (text != NULL)
                 look_put(full, text, x + (155 - text->w) / 2, 260 + (50 - text->h) / 2);
         }

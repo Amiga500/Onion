@@ -1017,11 +1017,28 @@ TEST(the_choices_drawn_ahead)
             for (int i = 0; i < count; i++)
                 ASSERT_EQ(drawn[i], i != 4);
         }
-    // going through them, the next two are not left for later
-    ASSERT_EQ(look_aheadRest(0, true), 0);
-    ASSERT_EQ(look_aheadRest(2, true), 0);
-    ASSERT_TRUE(look_aheadRest(1, true) > 0 && look_aheadRest(0, false) > 0 && look_aheadRest(2, false) > 0);
-    ASSERT_TRUE(look_aheadRest(3, true) > look_aheadRest(1, true));
+}
+
+// What is drawn before it is asked for: the screen's own first, the rows
+// above and below, then the other looks; nothing twice, and it all fits
+TEST(what_is_drawn_ahead_in_order)
+{
+    int row, step, n;
+    ASSERT_TRUE(look_aheadAt(0, 1, false, 0, true, &row, &step) && row == 0 && step == 0);
+    ASSERT_TRUE(look_aheadAt(1, -1, false, 0, true, &row, &step) && row == 0 && step == -1);
+    ASSERT_TRUE(look_aheadAt(2, -1, false, 0, true, &row, &step) && row == 0 && step == 1);
+    ASSERT_TRUE(look_aheadAt(4, 1, false, 0, true, &row, &step) && row == 1 && step == 0);
+    for (int looks = 0; looks <= LOOK_LIST_MAX; looks += LOOK_LIST_MAX)
+        for (int rows = 0; rows <= 1; rows++) {
+            bool seen[3][2 * LOOK_LIST_MAX + 1] = {{false}};
+            for (n = 0; look_aheadAt(n, 1, false, looks, rows, &row, &step); n++) {
+                ASSERT_TRUE(n < LOOK_AHEAD_MAX);
+                ASSERT_TRUE(rows || row == 0);
+                ASSERT_FALSE(seen[row + 1][step + LOOK_LIST_MAX]);
+                seen[row + 1][step + LOOK_LIST_MAX] = true;
+            }
+            ASSERT_EQ(n, (looks ? looks : 4) + (rows ? 6 : 0));
+        }
 }
 
 TEST(some_looks_on_or_back)
@@ -1166,6 +1183,7 @@ int main(void)
     RUN_TEST(an_icon_takes_the_place_of_games);
     RUN_TEST(the_shadow_of_an_icon);
     RUN_TEST(the_choices_drawn_ahead);
+    RUN_TEST(what_is_drawn_ahead_in_order);
     RUN_TEST(some_looks_on_or_back);
     RUN_TEST(the_rows_of_a_parts_page);
     RUN_TEST(the_small_pictures_show_the_part);

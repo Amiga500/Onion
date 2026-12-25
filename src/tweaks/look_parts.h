@@ -588,11 +588,27 @@ static inline int look_aheadStep(int i, int dir, bool squares, int looks)
     return i < looks - 1 ? i * dir : 0;
 }
 
-// How long the keys must have rested before it is drawn, ms: going through
-// the choices, the next two are the very ones asked for next
-static inline uint32_t look_aheadRest(int i, bool going)
+// Everything drawn before it is asked for, the n-th: how many rows from the
+// one shown, how many choices from the one it has. First what is on the
+// screen, then the rows above and below (rows: there are some), each with the
+// two beside its own, then the other looks. False: no more. At most
+// LOOK_AHEAD_MAX, all kept together.
+#define LOOK_AHEAD_MAX (LOOK_LIST_MAX + 9)
+static inline bool look_aheadAt(int n, int dir, bool squares, int looks, bool rows, int *row, int *step)
 {
-    return going && (i == 0 || i == 2) ? 0 : i < 3 ? 80 : 400;
+    *row = *step = 0;
+    if (n == 0)
+        return true;
+    if (n <= 3 && (*step = look_aheadStep(n - 1, dir, squares, looks)) != 0)
+        return true;
+    if (n <= 3)
+        return false;
+    if (rows && n < 10) {
+        *row = n < 7 ? 1 : -1;
+        *step = (n - 4) % 3 == 0 ? 0 : (n - 4) % 3 == 1 ? 1 : -1;
+        return true;
+    }
+    return (*step = look_aheadStep(n - (rows ? 7 : 1), dir, squares, looks)) != 0;
 }
 
 // R: a surprise, for the part shown or (Looks) for all of them. Any value

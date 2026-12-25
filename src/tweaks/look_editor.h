@@ -16,8 +16,9 @@
 // Custom color palette; on Looks (look_looks.h) it keeps the look as one of
 // the user's, or removes it.
 // The parts are in look_parts.h, the drawing of the home
-// screen in look_preview.h.
+// screen in look_preview.h, done by a second process (look_drawer.h).
 
+#include "./look_drawer.h"
 #include "./look_looks.h"
 #include "./look_parts.h"
 #include "./look_preview.h"
@@ -36,7 +37,6 @@ static int look_edit_icons_before[LOOK_TABS]; // B there goes back to these
 static int look_edit_detail = -1;             // the row chosen on a part's page (X on a bar...)
 static uint32_t look_edit_key_at = 0;         // when a key was last pressed
 static bool look_edit_prepared = false;        // the choices round it are drawn (lookEditor_prepare)
-static bool look_edit_going = false;          // by LEFT or RIGHT
 static int look_edit_dir = 1;                 // the last way gone: that choice is drawn first
 static LookEdit look_edit_detail_before;      // B there goes back to this
 static uint32_t look_edit_seed;               // R's
@@ -325,7 +325,6 @@ static bool lookEditor_key(KeyState *ks, SDLKey changed_key, bool *changed)
         return true;
     *changed = true;
     look_edit_key_at = SDL_GetTicks();
-    look_edit_going = left || right;
     if (left || right)
         look_edit_dir = right ? 1 : -1;
     if (look_edit_hidden) { // any key brings the page back
@@ -675,10 +674,128 @@ static SDL_Surface *lookEditor_resize(SDL_Surface *src, SDL_Rect from, int w, in
     return out;
 }
 
-// All the backgrounds, small: the page alone, without cards and rows. Each is
-// drawn once for a color and a strength, and kept until the editor is left.
+// A job's picture, by the second process or, without it, here: what is being
+// edited is put back
+#define LOOK_BIG_W 362
+#define LOOK_BIG_H 271
 #define LOOK_THUMB_W 132
 #define LOOK_THUMB_H 99
+static SDL_Surface *lookEditor_drawJob(SDL_PixelFormat *f, const LookJob *job)
+{
+    const LookKept kept = {look_edit, accent_customColour()->rgb};
+    const bool list = look_edit_list;
+    const int tab = look_edit_tab;
+    look_edit = job->edit;
+    accentCustom_set(accent_customColour(), job->rgb);
+    look_edit_list = job->key.page == -2;
+    look_edit_tab = job->key.page == -2 ? -1 : job->key.page;
+    look_picture_failed = 0;
+    SDL_Surface *full = NULL, *out = NULL;
+    if (job->key.kind != LOOK_JOB_SMALL)
+        full = lookEditor_compose(f);
+    else {
+        SDL_Color accent;
+        char colour[32], theme_path[STR_MAX];
+        SDL_Surface *page = NULL;
+        if (look_sources(ACCENT_ORDER[look_edit.value[LOOK_ACCENT]], &accent, colour, theme_path, sizeof(theme_path)))
+            page = look_page(f, &look_edit, theme_path, colour, accent);
+        if (page != NULL && look_picture_failed == 0)
+            out = lookEditor_resize(page, (SDL_Rect){0, 0, 640, 480}, LOOK_THUMB_W * g_scale, LOOK_THUMB_H * g_scale);
+        if (out != NULL && !look_isPicture(&look_edit)) // the user's are shown as they are
+            look_thumbLight(out->pixels, out->pitch / 4 * out->h);
+    }
+    if (job->key.kind == LOOK_JOB_FULL)
+        out = full;
+    else if (full != NULL) {
+        out = lookEditor_resize(full, (SDL_Rect){0, 0, full->w, full->h}, LOOK_BIG_W * g_scale, LOOK_BIG_H * g_scale);
+        SDL_FreeSurface(full);
+    }
+    lookEditor_swapBack(&kept);
+    look_edit_list = list;
+    look_edit_tab = tab;
+    return out;
+}
+
+// The second process: its own fonts (a file open in both has one position)
+static SDL_PixelFormat look_drawer_format;
+static void lookEditor_drawSheet(const LookJob *job, LookSheet *sheet)
+{
+    if (look_stop_at == NULL)
+        look_home_font = NULL;
+    look_stop_at = &sheet->stop;
+    SDL_Surface *s = lookEditor_drawJob(&look_drawer_format, job);
+    sheet->failed = look_picture_failed;
+    if (s != NULL && s->w * s->h <= LOOK_SHEET_PIXELS) {
+        for (int y = 0; y < s->h; y++)
+            memcpy(sheet->pixels + y * s->w, (const uint8_t *)s->pixels + y * s->pitch, s->w * 4);
+        sheet->w = s->w;
+        sheet->h = s->h;
+    }
+    if (s != NULL)
+        SDL_FreeSurface(s);
+}
+
+static bool lookEditor_hasDrawer(SDL_PixelFormat *f)
+{
+    if (look_drawer.pid == 0) {
+        look_drawer_format = *f;
+        look_drawer_format.palette = NULL;
+    }
+    return lookDrawer_start(lookEditor_drawSheet);
+}
+
+static SDL_Surface *lookEditor_fromSheet(SDL_PixelFormat *f)
+{
+    const LookSheet *sheet = look_drawer.sheet;
+    if (sheet->w <= 0)
+        return NULL;
+    SDL_Surface *s = SDL_CreateRGBSurface(SDL_SWSURFACE, sheet->w, sheet->h, 32, f->Rmask, f->Gmask, f->Bmask, 0);
+    for (int y = 0; s != NULL && y < s->h; y++)
+        memcpy((uint8_t *)s->pixels + y * s->pitch, sheet->pixels + y * s->w, s->w * 4);
+    return s;
+}
+
+// look_edit's job, as it is shown
+static LookJob lookEditor_job(LookJobKind kind)
+{
+    LookJob job;
+    memset(&job, 0, sizeof(job));
+    job.edit = job.key.edit = look_edit;
+    job.rgb = accent_customColour()->rgb;
+    // what does not change the picture
+    job.key.edit.value[LOOK_STYLE] = job.key.edit.value[LOOK_LOOKS] = 0;
+    if (look_edit.value[LOOK_ACCENT] == LOOK_CUSTOM_ACCENT)
+        job.key.rgb = job.rgb;
+    job.key.page = look_edit_list ? -2 : look_edit_tab;
+    job.key.kind = kind;
+    return job;
+}
+
+static void lookEditor_take(SDL_PixelFormat *f);
+
+// A picture needed now: waited for, or drawn here
+static SDL_Surface *lookEditor_now(SDL_PixelFormat *f, const LookJob *job, int *failed)
+{
+    SDL_Surface *s = NULL;
+    if (lookEditor_hasDrawer(f)) {
+        lookDrawer_stop();
+        while (look_drawer.busy)
+            if (lookDrawer_done(1000))
+                lookEditor_take(f);
+        lookDrawer_send(job);
+        while (look_drawer.busy)
+            if (lookDrawer_done(1000)) {
+                *failed = look_drawer.sheet->failed;
+                return lookEditor_fromSheet(f);
+            }
+    }
+    s = lookEditor_drawJob(f, job);
+    *failed = look_picture_failed;
+    return s;
+}
+
+// All the backgrounds, small: the page alone, without cards and rows. Each is
+// drawn once for a color and a strength, and kept until the editor is left.
 typedef struct {
     SDL_Surface *image;
     uint32_t rgb;
@@ -705,72 +822,54 @@ static bool lookGrid_isMade(int i, SDL_Color accent)
            t->strength == (picture ? e.value[LOOK_DARKEN] : look_isScene(&e) ? e.value[LOOK_INTENSITY] : 0);
 }
 
-static void lookGrid_make(SDL_PixelFormat *f, int i)
+// The one of a job done
+static void lookGrid_keep(const LookJob *job, SDL_Surface *image, int failed)
 {
-    LookEdit e = look_edit;
-    e.value[LOOK_BACKGROUND] = i;
-    SDL_Color accent;
-    char colour[32], theme_path[STR_MAX];
-    if (!look_sources(ACCENT_ORDER[e.value[LOOK_ACCENT]], &accent, colour, theme_path, sizeof(theme_path)))
-        return;
-    LookThumb *t = &look_thumbs[i];
+    SDL_Color accent = {0, 0, 0};
+    char name[32];
+    const LookEdit *e = &job->edit;
+    const uint32_t rgb = accent_customColour()->rgb;
+    accentCustom_set(accent_customColour(), job->rgb);
+    accent_paletteColour(ACCENT_ORDER[e->value[LOOK_ACCENT]], &accent, name);
+    accentCustom_set(accent_customColour(), rgb);
+    LookThumb *t = &look_thumbs[e->value[LOOK_BACKGROUND]];
     if (t->image != NULL)
         SDL_FreeSurface(t->image);
-    *t = (LookThumb){.rgb = accent_toRgb(accent), .strength = look_isPicture(&e) ? e.value[LOOK_DARKEN] : look_isScene(&e) ? e.value[LOOK_INTENSITY] : 0};
-    look_picture_failed = 0;
-    SDL_Surface *made = i > 6 ? look_makeBackground(&e, accent) : NULL;
-    SDL_Surface *from = i > 6 ? made : look_themeBackground(theme_path, colour, look_baseStyle(i));
-    SDL_Surface *full = from != NULL ? SDL_CreateRGBSurface(SDL_SWSURFACE, 640, 480, 32, f->Rmask, f->Gmask, f->Bmask, 0) : NULL;
-    if (full != NULL) {
-        SDL_BlitSurface(from, NULL, full, NULL);
-        t->image = lookEditor_resize(full, (SDL_Rect){0, 0, 640, 480}, LOOK_THUMB_W * g_scale, LOOK_THUMB_H * g_scale);
-        SDL_FreeSurface(full);
-        if (t->image != NULL && !look_isPicture(&e)) // the user's are shown as they are
-            look_thumbLight(t->image->pixels, t->image->pitch / 4 * t->image->h);
-    }
-    if (made != NULL)
-        SDL_FreeSurface(made);
-    if (t->image == NULL)
-        t->failed = look_picture_failed != 0 ? look_picture_failed : -1;
+    *t = (LookThumb){.image = image, .rgb = accent_toRgb(accent), .strength = look_isPicture(e) ? e->value[LOOK_DARKEN] : look_isScene(e) ? e->value[LOOK_INTENSITY] : 0};
+    if (image == NULL)
+        t->failed = failed != 0 ? failed : -1;
 }
 
-// The next small one still to be drawn, those on the screen first, once the
-// keys rest: true when it is one of them. The user's pictures, slow to read,
-// only on the screen. *done: there is none left.
-static bool lookGrid_prepare(SDL_PixelFormat *f, bool *done)
+// The next small one still to be drawn, those on the screen first; the
+// user's pictures, slow to read, only when on the screen. False: none left
+static bool lookGrid_next(LookJob *job)
 {
     const int count = look_partCount(LOOK_BACKGROUND, 0), first = look_edit_grid_top * LOOK_GRID_COLUMNS;
-    const uint32_t rest = SDL_GetTicks() - look_edit_key_at;
     SDL_Color accent = {0, 0, 0};
     char name[32];
     accent_paletteColour(ACCENT_ORDER[look_edit.value[LOOK_ACCENT]], &accent, name);
-    *done = false;
     for (int n = 0; n < count; n++) {
         const int i = (first + n) % count;
-        const bool shown = i >= first && i < first + LOOK_GRID_COLUMNS * LOOK_GRID_ROWS, picture = i >= LOOK_BACKGROUNDS;
-        if (lookGrid_isMade(i, accent) || (picture && !shown))
+        const bool shown = i >= first && i < first + LOOK_GRID_COLUMNS * LOOK_GRID_ROWS;
+        if (lookGrid_isMade(i, accent) || (i >= LOOK_BACKGROUNDS && !shown))
             continue;
-        if (rest < (picture || !shown ? 500 : 120))
-            return false;
-        lookGrid_make(f, i);
-        return shown;
+        const int was = look_edit.value[LOOK_BACKGROUND];
+        look_edit.value[LOOK_BACKGROUND] = i;
+        *job = lookEditor_job(LOOK_JOB_SMALL);
+        look_edit.value[LOOK_BACKGROUND] = was;
+        return true;
     }
-    *done = true;
     return false;
 }
 
 // The previews made, kept: the choice LEFT or RIGHT goes to is drawn before
 // the key is pressed, so that it is there at once. The small ones are taken
 // from them, so another part of the same look needs nothing drawn again.
-#define LOOK_BIG_W 362
-#define LOOK_BIG_H 271
 #define LOOK_SMALL_W 96
 #define LOOK_SMALL_H 72
-#define LOOK_KEPT (LOOK_LIST_MAX + 2) // all the looks
+#define LOOK_KEPT (LOOK_AHEAD_MAX + 1) // and the one still shown
 typedef struct {
-    LookEdit edit;
-    uint32_t rgb;
-    int page;   // the list or a tab
+    LookKey key;
     int failed; // why its picture is not there (look_picture_failed)
     SDL_Surface *big;
     SDL_Surface *small[2]; // the last small ones taken from it: in the middle, beside it
@@ -778,6 +877,7 @@ typedef struct {
     uint32_t used;
 } LookPreview;
 static LookPreview look_kept[LOOK_KEPT];
+static LookPreview *look_shown = NULL; // the last on the screen, until the one asked for is drawn
 static uint32_t look_kept_clock = 0;
 
 static void look_freePreview(LookPreview *p)
@@ -790,46 +890,58 @@ static void look_freePreview(LookPreview *p)
 
 static void lookEditor_forget(void)
 {
+    lookDrawer_end(0); // before its files go
     for (int i = 0; i < LOOK_KEPT; i++)
         look_freePreview(&look_kept[i]);
     memset(look_mine_there, 0, sizeof(look_mine_there));
     memset(look_kept, 0, sizeof(look_kept));
+    look_shown = NULL;
     lookGrid_forget();
-    look_forgetBackground();
+    look_forgetPages();
     look_forgetFiles();
 }
 
-// look_edit's preview; NULL when it is not made yet and make is false
-static LookPreview *lookEditor_preview(SDL_PixelFormat *f, bool make)
+static LookPreview *lookEditor_find(const LookKey *key)
 {
-    LookPreview want = {.edit = look_edit, .rgb = accent_customColour()->rgb}, *to = &look_kept[0];
-    // what does not change the picture
-    want.edit.value[LOOK_STYLE] = want.edit.value[LOOK_LOOKS] = 0;
-    if (look_edit.value[LOOK_ACCENT] != LOOK_CUSTOM_ACCENT)
-        want.rgb = 0;
-    want.page = look_edit_list ? -2 : look_edit_tab;
-    for (int i = 0; i < LOOK_KEPT; i++) {
-        LookPreview *k = &look_kept[i];
-        if (k->big != NULL && k->rgb == want.rgb && k->page == want.page &&
-            memcmp(&k->edit, &want.edit, sizeof(want.edit)) == 0) {
-            k->used = ++look_kept_clock;
-            return k;
+    for (int i = 0; i < LOOK_KEPT; i++)
+        if (look_kept[i].big != NULL && memcmp(&look_kept[i].key, key, sizeof(*key)) == 0) {
+            look_kept[i].used = ++look_kept_clock;
+            return &look_kept[i];
         }
-        if (k->used < to->used)
-            to = k;
-    }
-    if (!make)
+    return NULL;
+}
+
+static LookPreview *lookEditor_keepPreview(const LookKey *key, SDL_Surface *big, int failed)
+{
+    if (big == NULL)
         return NULL;
-    SDL_Surface *full = lookEditor_compose(f);
-    if (full == NULL)
-        return NULL;
+    LookPreview *to = NULL;
+    for (int i = 0; i < LOOK_KEPT; i++)
+        if (&look_kept[i] != look_shown && (to == NULL || look_kept[i].used < to->used))
+            to = &look_kept[i];
     look_freePreview(to);
-    *to = want;
-    to->failed = look_picture_failed;
-    to->big = lookEditor_resize(full, (SDL_Rect){0, 0, full->w, full->h}, LOOK_BIG_W * g_scale, LOOK_BIG_H * g_scale);
+    memset(to, 0, sizeof(*to));
+    to->key = *key;
+    to->big = big;
+    to->failed = failed;
     to->used = ++look_kept_clock;
-    SDL_FreeSurface(full);
-    return to->big != NULL ? to : NULL;
+    return to;
+}
+
+// What the second process has just drawn; left in the middle, nothing
+static void lookEditor_take(SDL_PixelFormat *f)
+{
+    const LookJob *job = &look_drawer.job;
+    SDL_Surface *s = lookEditor_fromSheet(f);
+    if (job->key.kind == LOOK_JOB_SMALL)
+        lookGrid_keep(job, s, look_drawer.sheet->failed);
+    else if (job->key.kind == LOOK_JOB_BIG) {
+        LookPreview *p = lookEditor_keepPreview(&job->key, s, look_drawer.sheet->failed);
+        if (p != NULL && !job->ahead) // asked for, though the keys may have gone on
+            look_shown = p;
+    }
+    else if (s != NULL)
+        SDL_FreeSurface(s);
 }
 
 // The small picture of a preview, w x h: the part changed (look_partArea),
@@ -859,62 +971,111 @@ static SDL_Surface *lookEditor_small(LookPreview *p, bool middle)
     return *s;
 }
 
-// The choices round the one shown that are still to be drawn, one at each
-// call, in look_aheadStep's order. Going through the choices the next two
-// at once, the others when the keys rest (a key held would wait for each),
-// and left for a key. True when there is something new to show.
-static bool lookEditor_prepare(SDL_Surface *screen)
+// The n-th picture of look_aheadAt; false: no more
+static bool lookEditor_ahead(int n, LookJob *job, bool *seen, bool *slow)
 {
     static LookList looks;
-    if (look_edit_prepared || look_edit_hidden || look_edit_before)
-        return false;
-    if (look_edit_grid >= 0)
-        return lookGrid_prepare(screen->format, &look_edit_prepared);
-    const int part = lookEditor_shownPart();
+    const int part = lookEditor_shownPart(), was = look_edit_part;
     // colors are shown as squares: only those the keys go to
-    const bool squares = part == LOOK_ACCENT || look_isColour(part);
-    if (part == LOOK_LOOKS && look_edit_tab < 0)
-        lookEditor_list(&looks);
-    else
+    const bool squares = part == LOOK_ACCENT || look_isColour(part), list = look_edit_list, rows = look_edit_tab < 0 && look_edit_detail < 0;
+    if (part != LOOK_LOOKS || look_edit_tab >= 0)
         looks.count = 0;
-    bool later = false;
-    for (int i = 0, step; (step = look_aheadStep(i, look_edit_dir, squares, looks.count)) != 0; i++) {
-        const LookKept kept = lookEditor_swap(step);
-        const bool there = lookEditor_preview(screen->format, false) != NULL;
-        const uint32_t rest = SDL_GetTicks() - look_edit_key_at;
-        // a picture of the user's may take long to read: those beside only,
-        // and once the keys have been left alone
-        const bool slow = !there && look_isPicture(&look_edit) && (part == LOOK_BACKGROUND || i > 2);
-        if (there || (slow && (i >= 2 || rest < 600))) {
-            lookEditor_swapBack(&kept);
-            later = later || (slow && i < 2);
+    else if (n == 0)
+        lookEditor_list(&looks);
+    int row, step;
+    if (!look_aheadAt(n, look_edit_dir, squares, looks.count, rows, &row, &step))
+        return false;
+    if (row != 0) {
+        look_edit_part = (look_edit_part + row + LOOK_PARTS) % LOOK_PARTS;
+        lookEditor_showPart();
+    }
+    const int background = look_edit.value[LOOK_BACKGROUND];
+    const LookKept kept = lookEditor_swap(step);
+    *job = lookEditor_job(LOOK_JOB_BIG);
+    job->ahead = n > 0;
+    *seen = n == 0 || (!squares && row == 0 && (step == 1 || step == -1));
+    *slow = n > 0 && look_isPicture(&look_edit) && look_edit.value[LOOK_BACKGROUND] != background;
+    lookEditor_swapBack(&kept);
+    look_edit_part = was;
+    look_edit_list = list;
+    return true;
+}
+
+// With no key to answer: what the second process has drawn is taken, and the
+// next picture given to it. True when there is something new to show.
+static bool lookEditor_prepare(SDL_Surface *screen)
+{
+    if ((look_edit_prepared && !look_drawer.busy) || look_edit_before)
+        return false;
+    bool fresh = false, seen, slow, wait = false;
+    LookJob job, was;
+    if (!lookEditor_hasDrawer(screen->format)) { // the page with all of them, one at a time
+        look_edit_prepared = look_edit_grid < 0 || look_edit_hidden || !lookGrid_next(&job);
+        if (look_edit_prepared)
+            return false;
+        SDL_Surface *small = lookEditor_drawJob(screen->format, &job);
+        lookGrid_keep(&job, small, look_picture_failed);
+        return true;
+    }
+    was.key.kind = -1;
+    if (look_drawer.busy) {
+        if (lookDrawer_done(0)) {
+            was = look_drawer.job;
+            lookEditor_take(screen->format);
+        }
+        else if (!look_drawer.busy)
+            return true; // gone: the page as it is drawn without it
+    }
+    if (look_edit_hidden)
+        return false;
+    if (look_edit_grid >= 0) {
+        if (look_drawer.busy)
+            lookDrawer_stop();
+        else if (lookGrid_next(&job))
+            lookDrawer_send(&job);
+        else
+            look_edit_prepared = true;
+        const int row = was.edit.value[LOOK_BACKGROUND] / LOOK_GRID_COLUMNS;
+        return was.key.kind == LOOK_JOB_SMALL && row >= look_edit_grid_top && row < look_edit_grid_top + LOOK_GRID_ROWS;
+    }
+    bool needed = false; // the one it is at is still for the screen
+    for (int n = 0; lookEditor_ahead(n, &job, &seen, &slow); n++) {
+        if (was.key.kind == LOOK_JOB_BIG && seen && memcmp(&was.key, &job.key, sizeof(job.key)) == 0)
+            fresh = true;
+        if (look_drawer.busy) { // left for one the screen waits for
+            if (!seen)
+                break;
+            needed = needed || lookDrawer_is(&job.key);
+            wait = wait || lookEditor_find(&job.key) == NULL;
             continue;
         }
-        if (rest < look_aheadRest(i, look_edit_going)) {
-            lookEditor_swapBack(&kept);
-            return false;
+        if (lookEditor_find(&job.key) != NULL)
+            continue;
+        // a picture of the user's may take long to read: those beside only,
+        // and once the keys have been left alone
+        if (slow && (!seen || SDL_GetTicks() - look_edit_key_at < 600)) {
+            wait = wait || seen;
+            continue;
         }
-        const bool asked = look_edit_going && (i == 0 || i == 2);
-        look_ahead = !(asked && i == 0);
-        look_ahead_key = asked && !look_isPicture(&look_edit) ? (look_edit_dir > 0 ? SW_BTN_RIGHT : SW_BTN_LEFT) : SDLK_UNKNOWN;
-        const bool made = lookEditor_preview(screen->format, true) != NULL;
-        look_ahead = false;
-        lookEditor_swapBack(&kept);
-        if (!made && look_stopped) {
-            look_stopped = false;
-            return false; // a key first
-        }
-        if (made)
-            return !squares && i < 2;
+        lookDrawer_send(&job);
+        return fresh || (was.key.kind == LOOK_JOB_BIG && !was.ahead);
     }
-    if (part == LOOK_BACKGROUND && look_edit_detail < 0 && !later) {
-        // then the page X opens, its first screen
-        look_edit_grid_top = look_gridTop(0, look_edit.value[LOOK_BACKGROUND]);
-        lookGrid_prepare(screen->format, &look_edit_prepared);
+    if (look_drawer.busy) {
+        if (wait && !needed)
+            lookDrawer_stop();
         return false;
     }
-    look_edit_prepared = !later;
-    return false;
+    fresh = fresh || (was.key.kind == LOOK_JOB_BIG && !was.ahead);
+    if (lookEditor_shownPart() == LOOK_BACKGROUND && look_edit_detail < 0 && !wait) {
+        // then the page X opens
+        look_edit_grid_top = look_gridTop(0, look_edit.value[LOOK_BACKGROUND]);
+        if (lookGrid_next(&job)) {
+            lookDrawer_send(&job);
+            return fresh;
+        }
+    }
+    look_edit_prepared = !wait;
+    return fresh;
 }
 
 static void lookEditor_arrow(SDL_Surface *screen, int button, int cx, int cy)
@@ -1036,8 +1197,10 @@ static void lookEditor_draw(SDL_Surface *screen, int battery)
     if (small == NULL)
         small = value_font;
 
+    int failed = 0;
     if (look_edit_hidden) { // the look alone
-        SDL_Surface *full = lookEditor_compose(screen->format);
+        const LookJob job = lookEditor_job(LOOK_JOB_FULL);
+        SDL_Surface *full = lookEditor_now(screen->format, &job, &failed);
         if (full == NULL)
             return;
         if (full->w != screen->w) {
@@ -1105,8 +1268,17 @@ static void lookEditor_draw(SDL_Surface *screen, int battery)
 
     // the preview
     const SDL_Rect frame = {262 * g_scale, 54 * g_scale, 366 * g_scale, 275 * g_scale};
-    LookPreview *shown = lookEditor_preview(screen->format, true);
-    const int failed = shown != NULL ? shown->failed : 0;
+    const LookJob job = lookEditor_job(LOOK_JOB_BIG);
+    LookPreview *shown = lookEditor_find(&job.key);
+    if (shown == NULL && (look_edit_before || !lookEditor_hasDrawer(screen->format))) {
+        SDL_Surface *big = lookEditor_now(screen->format, &job, &failed);
+        shown = lookEditor_keepPreview(&job.key, big, failed);
+    }
+    failed = shown != NULL ? shown->failed : 0;
+    if (shown != NULL)
+        look_shown = shown;
+    else // the one before, until this is drawn (lookEditor_prepare)
+        shown = look_shown;
     ui_fillRoundRect(screen, frame, 12 * g_scale, SDL_MapRGB(screen->format, 60, 60, 66));
     if (shown != NULL)
         ui_blitRounded(shown->big, screen, (SDL_Rect){frame.x + 2 * g_scale, frame.y + 2 * g_scale, 0, 0}, 10 * g_scale);
@@ -1136,7 +1308,13 @@ static void lookEditor_draw(SDL_Surface *screen, int battery)
             const int w = (i == 0 ? LOOK_SMALL_W : 80) * g_scale, h = (i == 0 ? LOOK_SMALL_H : 60) * g_scale;
             const int cx = (446 + i * 114) * g_scale, cy = 371 * g_scale;
             const LookKept kept = lookEditor_swap(i);
-            LookPreview *p = i == 0 ? shown : lookEditor_preview(screen->format, false);
+            const LookJob beside = lookEditor_job(LOOK_JOB_BIG);
+            LookPreview *p = i == 0 ? shown : lookEditor_find(&beside.key);
+            if (p == NULL && !lookEditor_hasDrawer(screen->format)) {
+                int why = 0;
+                SDL_Surface *big = lookEditor_now(screen->format, &beside, &why);
+                p = lookEditor_keepPreview(&beside.key, big, why);
+            }
             lookEditor_valueText(part, text, sizeof(text), &c, &has);
             lookEditor_swapBack(&kept);
             const SDL_Rect at = {cx - w / 2, cy - h / 2, w, h};
