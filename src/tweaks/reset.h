@@ -13,7 +13,7 @@
 #include "utils/file.h"
 
 #include "./appstate.h"
-#include "./battery_saver.h"
+#include "system/battery_saver.h"
 #include "./reset_keep.h"
 
 #define RESET_CONFIGS_PAK "/mnt/SDCARD/.tmp_update/config/configs.pak"

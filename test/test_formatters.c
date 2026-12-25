@@ -268,6 +268,37 @@ TEST(batt_exit_levels_up_to_20_percent) {
     ASSERT_EQ(battery_exitLevelPercent(99), 20);
 }
 
+/* "Battery saver at": Off, 10 to 30 %, never at or under "Save and quit at". */
+TEST(battery_saver_levels)
+{
+    const int percents[] = {0, 10, 15, 20, 25, 30};
+    ASSERT_EQ(BATTERY_SAVER_LEVEL_COUNT, 6);
+    for (int i = 0; i < BATTERY_SAVER_LEVEL_COUNT; i++) {
+        ASSERT_EQ(battery_saverLevelPercent(i), percents[i]);
+        ASSERT_EQ(battery_saverLevelIndex(percents[i]), i);
+    }
+    ASSERT_EQ(battery_saverLevelPercent(-1), 0);
+    ASSERT_EQ(battery_saverLevelPercent(6), 0);
+    ASSERT_EQ(battery_saverLevelIndex(5), 1); // hand-edited: not Off
+    ASSERT_EQ(battery_saverLevelIndex(99), 5);
+
+    ASSERT_EQ(battery_saverLevelStep(0, 1, 4), 1);  // Off > 10 %
+    ASSERT_EQ(battery_saverLevelStep(0, 1, 10), 2); // Off > 15 %
+    ASSERT_EQ(battery_saverLevelStep(0, 1, 20), 4); // Off > 25 %
+    ASSERT_EQ(battery_saverLevelStep(4, 3, 20), 0); // 25 % > Off
+    ASSERT_EQ(battery_saverLevelStep(3, 2, 10), 2); // 20 % > 15 %
+    ASSERT_EQ(battery_saverLevelStep(0, 5, 20), 5); // Off < 30 %
+    ASSERT_EQ(battery_saverLevelStep(5, 0, 20), 0); // 30 % > Off
+
+    char label[STR_MAX];
+    ListItem item = {.value = 0};
+    formatter_battSaverAt(&item, label);
+    ASSERT_TRUE(strstr(label, "Off") != NULL);
+    item.value = 3;
+    formatter_battSaverAt(&item, label);
+    ASSERT_STREQ(label, "< 20%");
+}
+
 /* ==== Tests: formatter_fontFamily ==== */
 
 TEST(font_family_default) {
@@ -579,6 +610,7 @@ int main(void)
     RUN_TEST(batt_exit_1_percent);
     RUN_TEST(batt_exit_10_percent);
     RUN_TEST(batt_exit_levels_up_to_20_percent);
+    RUN_TEST(battery_saver_levels);
 
     /* Font family/size */
     RUN_TEST(font_family_default);

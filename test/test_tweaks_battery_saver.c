@@ -1,9 +1,9 @@
 /**
  * @file test_tweaks_battery_saver.c
  * @brief Tweaks > System > Battery saver: what it changes, keeps and gives back
- *        (src/tweaks/battery_saver.h).
+ *        (src/common/system/battery_saver.h).
  *
- * Turned on, it lowers the brightness to 4 and turns Wi-Fi off. Turned off,
+ * Turned on, it halves the brightness and turns Wi-Fi off. Turned off,
  * it gives back what it changed, but only what is still as it left it: a
  * brightness or a Wi-Fi state set by hand meanwhile stays.
  *
@@ -29,7 +29,7 @@
 #include <time.h>
 #include <unistd.h>
 
-#include "../src/tweaks/battery_saver.h"
+#include "../src/common/system/battery_saver.h"
 
 #define THEME "/mnt/SDCARD/Themes/Silky RedOnion/"
 #define SERIAL "0a1b2c3d4e5f"
@@ -45,23 +45,24 @@ TEST(lower_from_brightness_7_with_wifi)
 {
     BatterySaverNow now = {7, 1};
     BatterySaverKept kept = batterySaver_lower(&now, true);
-    ASSERT_EQ(now.brightness, 4);
+    ASSERT_EQ(now.brightness, 3);
     ASSERT_EQ(now.wifi_on, 0);
     ASSERT_EQ(kept.brightness, 7);
     ASSERT_TRUE(kept.wifi);
 }
 
-TEST(lower_never_raises_the_brightness)
+/* Half, between 1 and 4; 1 and 0 stay. */
+TEST(lower_halves_the_brightness)
 {
-    BatterySaverNow dim = {3, 1};
-    BatterySaverKept kept = batterySaver_lower(&dim, true);
-    ASSERT_EQ(dim.brightness, 3);
-    ASSERT_EQ(kept.brightness, BATTERY_SAVER_NOT_KEPT);
-
-    BatterySaverNow same = {BATTERY_SAVER_BRIGHTNESS, 1};
-    kept = batterySaver_lower(&same, true);
-    ASSERT_EQ(same.brightness, 4);
-    ASSERT_EQ(kept.brightness, BATTERY_SAVER_NOT_KEPT);
+    const int expected[] = {0, 1, 1, 1, 2, 2, 3, 3, 4, 4, 4};
+    for (int brightness = 0; brightness <= MAX_BRIGHTNESS; brightness++) {
+        BatterySaverNow now = {brightness, 0};
+        BatterySaverKept kept = batterySaver_lower(&now, true);
+        ASSERT_EQ(now.brightness, expected[brightness]);
+        ASSERT_EQ(kept.brightness, brightness > 1 ? brightness : BATTERY_SAVER_NOT_KEPT);
+        batterySaver_restore(&now, kept);
+        ASSERT_EQ(now.brightness, brightness);
+    }
 }
 
 TEST(lower_leaves_wifi_alone_when_already_off)
@@ -77,14 +78,14 @@ TEST(lower_leaves_wifi_alone_without_wifi)
 {
     BatterySaverNow now = {7, 1};
     BatterySaverKept kept = batterySaver_lower(&now, false);
-    ASSERT_EQ(now.brightness, 4);
+    ASSERT_EQ(now.brightness, 3);
     ASSERT_EQ(now.wifi_on, 1);
     ASSERT_FALSE(kept.wifi);
 }
 
 TEST(restore_gives_both_back)
 {
-    BatterySaverNow now = {4, 0};
+    BatterySaverNow now = {3, 0};
     batterySaver_restore(&now, (BatterySaverKept){7, true});
     ASSERT_EQ(now.brightness, 7);
     ASSERT_EQ(now.wifi_on, 1);
@@ -105,7 +106,7 @@ TEST(restore_keeps_a_brightness_set_by_hand)
 
 TEST(restore_keeps_wifi_turned_on_by_hand)
 {
-    BatterySaverNow now = {4, 1};
+    BatterySaverNow now = {3, 1};
     batterySaver_restore(&now, (BatterySaverKept){7, true});
     ASSERT_EQ(now.brightness, 7);
     ASSERT_EQ(now.wifi_on, 1);
@@ -119,7 +120,7 @@ TEST(restore_touches_nothing_it_did_not_change)
     ASSERT_EQ(now.wifi_on, 0);
 }
 
-/* A brightness it kept is one it lowered: above 4, and 10 at most. */
+/* A brightness it kept is one it lowered: above 1, and 10 at most. */
 TEST(restore_ignores_a_damaged_kept_brightness)
 {
     const int damaged[] = {99, -5, 4, 0, 11};
@@ -201,9 +202,9 @@ TEST(turning_on_writes_brightness_and_wifi)
 
     ASSERT_TRUE(changed.brightness);
     ASSERT_TRUE(changed.wifi);
-    ASSERT_EQ(saved_int("brightness"), 4);
+    ASSERT_EQ(saved_int("brightness"), 3);
     ASSERT_EQ(saved_int("wifi"), 0);
-    ASSERT_EQ(settings.brightness, 4);
+    ASSERT_EQ(settings.brightness, 3);
     ASSERT_EQ(settings.wifi_on, 0);
     ASSERT_TRUE(batterySaver_isOn());
     int kept_brightness = 0, kept_wifi = 0;
@@ -211,7 +212,7 @@ TEST(turning_on_writes_brightness_and_wifi)
     ASSERT_TRUE(config_get("batterySaver/wifi-" SERIAL, CONFIG_INT, &kept_wifi));
     ASSERT_EQ(kept_brightness, 7);
     ASSERT_EQ(kept_wifi, 1);
-    /* keymon reloads when it sees this: its brightness keys go on from 4 */
+    /* keymon reloads when it sees this: its brightness keys go on from 3 */
     ASSERT_TRUE(exists("/tmp/settings_changed"));
 }
 
@@ -226,25 +227,25 @@ TEST(turning_on_keeps_what_another_program_saved)
     char language[64];
     saved_string("language", language, sizeof(language));
     ASSERT_STREQ(language, "ar.lang");
-    ASSERT_EQ(saved_int("brightness"), 4);
+    ASSERT_EQ(saved_int("brightness"), 3);
     ASSERT_EQ(saved_int("wifi"), 0);
 }
 
-/* The brightness keys took it to 3 with Tweaks open: 3 is not raised to 4,
+/* The brightness keys took it to 1 with Tweaks open: 1 is not raised to 3,
  * and not "given back" as the 7 Tweaks had loaded. */
 TEST(turning_on_uses_the_brightness_saved_meanwhile)
 {
     tweaks_starts(7, 1);
-    write_system_json("en.lang", 3, 1);
+    write_system_json("en.lang", 1, 1);
 
     BatterySaverChange changed = batterySaver_set(true, true);
     ASSERT_FALSE(changed.brightness);
     ASSERT_TRUE(changed.wifi);
-    ASSERT_EQ(saved_int("brightness"), 3);
+    ASSERT_EQ(saved_int("brightness"), 1);
 
     changed = batterySaver_set(false, true);
     ASSERT_FALSE(changed.brightness);
-    ASSERT_EQ(saved_int("brightness"), 3);
+    ASSERT_EQ(saved_int("brightness"), 1);
     ASSERT_EQ(saved_int("wifi"), 1);
 }
 
@@ -283,7 +284,7 @@ TEST(turning_off_keeps_wifi_turned_on_by_hand)
 {
     tweaks_starts(7, 1);
     batterySaver_set(true, true);
-    write_system_json("en.lang", 4, 1);
+    write_system_json("en.lang", 3, 1);
 
     BatterySaverChange changed = batterySaver_set(false, true);
 
@@ -302,7 +303,7 @@ TEST(state_survives_loading_the_settings_again)
 
     settings_load();
     ASSERT_TRUE(batterySaver_isOn());
-    ASSERT_EQ(settings.brightness, 4);
+    ASSERT_EQ(settings.brightness, 3);
 
     batterySaver_set(false, true);
     ASSERT_EQ(saved_int("brightness"), 7);
@@ -370,7 +371,7 @@ TEST(turning_off_with_a_damaged_kept_file)
         BatterySaverChange changed = batterySaver_set(false, true);
 
         ASSERT_FALSE(changed.brightness);
-        ASSERT_EQ(saved_int("brightness"), 4);
+        ASSERT_EQ(saved_int("brightness"), 3);
         ASSERT_EQ(saved_int("wifi"), 1);
         ASSERT_FALSE(batterySaver_isOn());
     }
@@ -384,7 +385,7 @@ TEST(missing_system_json_is_written)
     batterySaver_set(true, true);
 
     ASSERT_TRUE(exists(MAIN_UI_SETTINGS));
-    ASSERT_EQ(saved_int("brightness"), 4);
+    ASSERT_EQ(saved_int("brightness"), 3);
     ASSERT_EQ(saved_int("wifi"), 0);
     ASSERT_TRUE(batterySaver_isOn());
 }
@@ -394,9 +395,9 @@ TEST(missing_system_json_is_written)
  * the mute stays. */
 TEST(turning_on_keeps_a_mute_set_with_the_keys)
 {
-    tweaks_starts(3, 0);
+    tweaks_starts(1, 0);
     write_text(CONFIG_PATH ".muteVolume", "");
-    write_system_json_with("en.lang", 3, 0, 1, 20);
+    write_system_json_with("en.lang", 1, 0, 1, 20);
 
     batterySaver_set(true, true);
 
@@ -412,7 +413,7 @@ TEST(without_wifi_only_the_brightness)
     BatterySaverChange changed = batterySaver_set(true, false);
     ASSERT_TRUE(changed.brightness);
     ASSERT_FALSE(changed.wifi);
-    ASSERT_EQ(saved_int("brightness"), 4);
+    ASSERT_EQ(saved_int("brightness"), 3);
     ASSERT_EQ(saved_int("wifi"), 1);
 
     changed = batterySaver_set(false, false);
@@ -444,8 +445,8 @@ TEST(turning_off_gives_nothing_up_when_system_json_is_not_written)
  * never written. Turning off still turns it off. */
 TEST(turning_off_with_no_wifi_in_system_json)
 {
-    tweaks_starts(3, 0);
-    write_text(MAIN_UI_SETTINGS, "{\n\t\"vol\":\t20,\n\t\"brightness\":\t3\n}");
+    tweaks_starts(1, 0);
+    write_text(MAIN_UI_SETTINGS, "{\n\t\"vol\":\t20,\n\t\"brightness\":\t1\n}");
     settings_load();
 
     batterySaver_set(true, false);
@@ -578,7 +579,7 @@ TEST(power_cut_after_turning_on)
     power_cut();
 
     ASSERT_TRUE(batterySaver_isOn());
-    ASSERT_EQ(saved_int("brightness"), 4);
+    ASSERT_EQ(saved_int("brightness"), 3);
     ASSERT_EQ(saved_int("wifi"), 0);
     batterySaver_set(false, true);
     ASSERT_EQ(saved_int("brightness"), 7);
@@ -609,14 +610,14 @@ TEST(no_copy_is_made_where_there_was_none)
     power_cut();
 
     ASSERT_TRUE(batterySaver_isOn());
-    ASSERT_EQ(saved_int("brightness"), 4);
+    ASSERT_EQ(saved_int("brightness"), 3);
     batterySaver_set(false, true);
     ASSERT_FALSE(batterySaver_isOn());
     ASSERT_EQ(saved_int("brightness"), 7);
 }
 
 /* The copy cannot be written (here a link into /proc): after a power cut it
- * would bring 4 back, so turning off gives nothing up. */
+ * would bring 3 back, so turning off gives nothing up. */
 TEST(turning_off_gives_nothing_up_when_the_copy_is_not_written)
 {
     tweaks_starts(7, 1);
@@ -680,7 +681,7 @@ TEST(each_device_gets_its_own_back)
     ASSERT_EQ(saved_int("brightness"), 9);
     ASSERT_EQ(saved_int("wifi"), 0);
 
-    moved_to(SERIAL, 4, 0);
+    moved_to(SERIAL, 3, 0);
     ASSERT_TRUE(batterySaver_isOn());
     batterySaver_set(false, true);
     ASSERT_FALSE(batterySaver_isOn());
@@ -709,7 +710,7 @@ TEST(without_a_serial)
     remove(BATTERY_SAVER_SERIAL_PATH);
     batterySaver_set(true, true);
     ASSERT_TRUE(batterySaver_isOn());
-    ASSERT_EQ(saved_int("brightness"), 4);
+    ASSERT_EQ(saved_int("brightness"), 3);
     batterySaver_set(false, true);
     ASSERT_FALSE(batterySaver_isOn());
     ASSERT_EQ(saved_int("brightness"), 7);
@@ -737,7 +738,7 @@ static pid_t keymon_saves_later(int brightness, int wifi, int volume)
     return pid;
 }
 
-/* Battery saver on (4), then the brightness keys to 6, and turned off before
+/* Battery saver on (3), then the brightness keys to 6, and turned off before
  * keymon's save (500 ms after the last key): it waits for the save, and the
  * 6 set by hand stays. */
 TEST(turning_off_waits_for_a_brightness_keymon_has_not_saved)
@@ -755,21 +756,21 @@ TEST(turning_off_waits_for_a_brightness_keymon_has_not_saved)
     ASSERT_EQ(saved_int("wifi"), 1);
 }
 
-/* The brightness keys from 7 to 3, then turned on before keymon's save: the
- * 3 is not raised to 4, and turning it off later gives nothing back. */
+/* The brightness keys from 7 to 1, then turned on before keymon's save: the
+ * 1 is not raised to 3, and turning it off later gives nothing back. */
 TEST(turning_on_waits_for_a_brightness_keymon_has_not_saved)
 {
     tweaks_starts(7, 1);
-    pid_t keymon = keymon_saves_later(3, 1, 20);
+    pid_t keymon = keymon_saves_later(1, 1, 20);
 
-    ASSERT_TRUE(batterySaver_waitForKeymon(3, 20));
+    ASSERT_TRUE(batterySaver_waitForKeymon(1, 20));
     BatterySaverChange changed = batterySaver_set(true, true);
     waitpid(keymon, NULL, 0);
 
     ASSERT_FALSE(changed.brightness);
-    ASSERT_EQ(saved_int("brightness"), 3);
+    ASSERT_EQ(saved_int("brightness"), 1);
     batterySaver_set(false, true);
-    ASSERT_EQ(saved_int("brightness"), 3);
+    ASSERT_EQ(saved_int("brightness"), 1);
 }
 
 /* A volume key just before: keymon's save, when it comes, writes its own
@@ -813,11 +814,156 @@ TEST(no_wait_when_nothing_is_waiting)
     ASSERT_TRUE(now_ms() - start < 200);
 }
 
+/* ---- turned on by itself (keymon) ---- */
+
+static int kept_wifi(void)
+{
+    int value = -1;
+    config_get("batterySaver/wifi-" SERIAL, CONFIG_INT, &value);
+    return value;
+}
+
+/* The brightness at once, Wi-Fi only once keymon says it can go. */
+TEST(by_itself_wifi_waits)
+{
+    tweaks_starts(7, 1);
+
+    BatterySaverChange changed = batterySaver_turnOnByItself(true);
+
+    ASSERT_TRUE(changed.brightness);
+    ASSERT_FALSE(changed.wifi);
+    ASSERT_EQ(saved_int("brightness"), 3);
+    ASSERT_EQ(saved_int("wifi"), 1);
+    ASSERT_TRUE(batterySaver_isOnByItself());
+    ASSERT_TRUE(batterySaver_wifiWaiting());
+
+    ASSERT_TRUE(batterySaver_turnWifiOff());
+    ASSERT_EQ(saved_int("wifi"), 0);
+    ASSERT_EQ(saved_int("brightness"), 3);
+    ASSERT_FALSE(batterySaver_wifiWaiting());
+    ASSERT_FALSE(batterySaver_turnWifiOff());
+
+    changed = batterySaver_set(false, true);
+    ASSERT_TRUE(changed.wifi);
+    ASSERT_EQ(saved_int("brightness"), 7);
+    ASSERT_EQ(saved_int("wifi"), 1);
+    ASSERT_FALSE(batterySaver_isOnByItself());
+    ASSERT_FALSE(exists(CONFIG_PATH "batterySaver/auto-" SERIAL));
+}
+
+/* Charged before Wi-Fi could go: it was never turned off. */
+TEST(by_itself_off_with_wifi_still_waiting)
+{
+    tweaks_starts(7, 1);
+    batterySaver_turnOnByItself(true);
+
+    BatterySaverChange changed = batterySaver_set(false, true);
+
+    ASSERT_TRUE(changed.brightness);
+    ASSERT_FALSE(changed.wifi);
+    ASSERT_EQ(saved_int("wifi"), 1);
+    ASSERT_FALSE(batterySaver_wifiWaiting());
+}
+
+/* Turned off by hand while it waited: not the saver's to give back. */
+TEST(by_itself_wifi_turned_off_by_hand_meanwhile)
+{
+    tweaks_starts(7, 1);
+    batterySaver_turnOnByItself(true);
+    write_system_json("en.lang", 3, 0);
+
+    ASSERT_FALSE(batterySaver_turnWifiOff());
+    ASSERT_EQ(kept_wifi(), BATTERY_SAVER_WIFI_LEFT);
+
+    BatterySaverChange changed = batterySaver_set(false, true);
+    ASSERT_FALSE(changed.wifi);
+    ASSERT_EQ(saved_int("wifi"), 0);
+}
+
+/* Wi-Fi already off, or a model without it: nothing to wait for. */
+TEST(by_itself_without_wifi)
+{
+    tweaks_starts(7, 0);
+    batterySaver_turnOnByItself(true);
+    ASSERT_FALSE(batterySaver_wifiWaiting());
+
+    tweaks_starts(7, 1);
+    batterySaver_turnOnByItself(false);
+    ASSERT_FALSE(batterySaver_wifiWaiting());
+    ASSERT_EQ(saved_int("wifi"), 1);
+}
+
+/* system.json cannot be written: Wi-Fi goes on waiting. */
+TEST(by_itself_wifi_not_saved_waits)
+{
+    tweaks_starts(7, 1);
+    batterySaver_turnOnByItself(true);
+    remove(MAIN_UI_SETTINGS);
+    mkdir(MAIN_UI_SETTINGS, 0700);
+
+    ASSERT_FALSE(batterySaver_turnWifiOff());
+    ASSERT_TRUE(batterySaver_wifiWaiting());
+}
+
+TEST(turned_on_by_hand_is_not_by_itself)
+{
+    tweaks_starts(7, 1);
+    batterySaver_set(true, true);
+    ASSERT_TRUE(batterySaver_isOn());
+    ASSERT_FALSE(batterySaver_isOnByItself());
+    ASSERT_FALSE(batterySaver_wifiWaiting());
+}
+
+/* A power cut after Wi-Fi went off: the boot puts back the same settings. */
+TEST(power_cut_after_wifi_went_off_by_itself)
+{
+    tweaks_starts(7, 1);
+    file_copy(MAIN_UI_SETTINGS, DEVICE_COPY);
+    batterySaver_turnOnByItself(true);
+    batterySaver_turnWifiOff();
+
+    power_cut();
+
+    ASSERT_EQ(saved_int("brightness"), 3);
+    ASSERT_EQ(saved_int("wifi"), 0);
+    batterySaver_set(false, true);
+    ASSERT_EQ(saved_int("brightness"), 7);
+    ASSERT_EQ(saved_int("wifi"), 1);
+}
+
+/* Once per discharge, kept over a restart and per device. */
+TEST(the_discharge_is_remembered)
+{
+    tweaks_starts(7, 1);
+    ASSERT_TRUE(batterySaver_spentAt() < 0);
+    batterySaver_setSpentAt(15);
+    ASSERT_EQ(batterySaver_spentAt(), 15);
+    moved_to(OTHER_SERIAL, 9, 1);
+    ASSERT_TRUE(batterySaver_spentAt() < 0);
+    moved_to(SERIAL, 7, 1);
+    ASSERT_EQ(batterySaver_spentAt(), 15);
+    batterySaver_setSpentAt(BATTERY_SAVER_NOT_KEPT);
+    ASSERT_TRUE(batterySaver_spentAt() < 0);
+}
+
+/* Always above "Save and quit at" (0 to 20 %). */
+TEST(the_level_stays_above_save_and_quit)
+{
+    ASSERT_EQ(batterySaver_level(0, 20), 0);
+    ASSERT_EQ(batterySaver_level(15, 4), 15);
+    ASSERT_EQ(batterySaver_level(10, 5), 10);
+    ASSERT_EQ(batterySaver_level(10, 10), 15);
+    ASSERT_EQ(batterySaver_level(10, 15), 20);
+    ASSERT_EQ(batterySaver_level(15, 20), 25);
+    ASSERT_EQ(batterySaver_level(20, 20), 25);
+    ASSERT_EQ(batterySaver_level(30, 20), 30);
+}
+
 int main(void)
 {
     printf("\n=== Tweaks battery saver Unit Tests ===\n\n");
     RUN_TEST(lower_from_brightness_7_with_wifi);
-    RUN_TEST(lower_never_raises_the_brightness);
+    RUN_TEST(lower_halves_the_brightness);
     RUN_TEST(lower_leaves_wifi_alone_when_already_off);
     RUN_TEST(lower_leaves_wifi_alone_without_wifi);
     RUN_TEST(restore_gives_both_back);
@@ -860,6 +1006,15 @@ int main(void)
     RUN_TEST(waits_for_a_volume_keymon_has_not_saved);
     RUN_TEST(waits_a_second_at_most);
     RUN_TEST(no_wait_when_nothing_is_waiting);
+    RUN_TEST(by_itself_wifi_waits);
+    RUN_TEST(by_itself_off_with_wifi_still_waiting);
+    RUN_TEST(by_itself_wifi_turned_off_by_hand_meanwhile);
+    RUN_TEST(by_itself_without_wifi);
+    RUN_TEST(by_itself_wifi_not_saved_waits);
+    RUN_TEST(turned_on_by_hand_is_not_by_itself);
+    RUN_TEST(power_cut_after_wifi_went_off_by_itself);
+    RUN_TEST(the_discharge_is_remembered);
+    RUN_TEST(the_level_stays_above_save_and_quit);
     file_remove_recursive(TEST_DIR);
     remove("/tmp/settings_changed");
     TEST_REPORT();

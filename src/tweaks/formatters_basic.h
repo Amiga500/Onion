@@ -139,6 +139,51 @@ void formatter_battExit(void *pt, char *out_label)
     formatter_markDefault(out_label, percent == DEFAULT_LOW_BATTERY_EXIT);
 }
 
+// "Battery saver at" (battery/saverAt, a percentage; 0 is Off)
+static const int battery_saver_levels[] = {0, 10, 15, 20, 25, 30};
+#define BATTERY_SAVER_LEVEL_COUNT ((int)(sizeof(battery_saver_levels) / sizeof(battery_saver_levels[0])))
+
+static int battery_saverLevelPercent(int index)
+{
+    return index > 0 && index < BATTERY_SAVER_LEVEL_COUNT ? battery_saver_levels[index] : 0;
+}
+
+// The list index of a stored percentage: its own, else the highest level
+// under it, but never Off for a level that is set (a hand-edited 5).
+static int battery_saverLevelIndex(int percent)
+{
+    int index = percent > 0 ? 1 : 0;
+    for (int i = 1; i < BATTERY_SAVER_LEVEL_COUNT; i++)
+        if (battery_saver_levels[i] <= percent)
+            index = i;
+    return index;
+}
+
+// Where a step from one index to another lands: a level at or under "Save
+// and quit at" is no use, so going up from Off starts at the first one above
+// it, and going down from there is Off.
+static int battery_saverLevelStep(int from, int to, int exit_at)
+{
+    if (to <= 0 || battery_saverLevelPercent(to) > exit_at)
+        return to;
+    if (from > to)
+        return 0;
+    while (to < BATTERY_SAVER_LEVEL_COUNT - 1 && battery_saverLevelPercent(to) <= exit_at)
+        to++;
+    return to;
+}
+
+void formatter_battSaverAt(void *pt, char *out_label)
+{
+    ListItem *item = (ListItem *)pt;
+    int percent = battery_saverLevelPercent(item->value);
+    if (percent == 0)
+        strcpy(out_label, "Off");
+    else
+        sprintf(out_label, "< %d%%", percent);
+    formatter_markDefault(out_label, percent == 0);
+}
+
 static const int num_font_families = 5;
 static const char font_families[][STR_MAX] = {
     "BPreplayBold.otf", "Exo-2-Bold-Italic_Universal.ttf",

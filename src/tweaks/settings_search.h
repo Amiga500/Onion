@@ -206,6 +206,7 @@ static const SearchRow search_rows[] = {
     {"Low battery warning", "System > Battery and power", {SEARCH_PAGE_SYSTEM, SEARCH_PAGE_BATTERY}, SEARCH_NEEDS_NOTHING},
     {"Save and quit at", "System > Battery and power", {SEARCH_PAGE_SYSTEM, SEARCH_PAGE_BATTERY}, SEARCH_NEEDS_NOTHING, "Low battery: save and quit"},
     {"Battery saver", "System > Battery and power", {SEARCH_PAGE_SYSTEM, SEARCH_PAGE_BATTERY}, SEARCH_NEEDS_NOTHING},
+    {"Battery saver at", "System > Battery and power", {SEARCH_PAGE_SYSTEM, SEARCH_PAGE_BATTERY}, SEARCH_NEEDS_NOTHING, "Battery saver: turn on at"},
     {"Lid close", "System > Battery and power", {SEARCH_PAGE_SYSTEM, SEARCH_PAGE_BATTERY}, SEARCH_NEEDS_285},
     {"Set automatically via internet", "System > Date and time", {SEARCH_PAGE_SYSTEM, SEARCH_PAGE_DATE_TIME}, SEARCH_NEEDS_WIFI},
     {"Wait for sync on startup", "System > Date and time", {SEARCH_PAGE_SYSTEM, SEARCH_PAGE_DATE_TIME}, SEARCH_NEEDS_WIFI},

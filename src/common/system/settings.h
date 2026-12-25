@@ -51,6 +51,7 @@ typedef struct settings_s {
     bool menu_button_haptics;
     int low_battery_autosave_at;
     int low_battery_warn_at;
+    int battery_saver_at;
     int time_skip;
     int vibration;
     int startup_tab;
@@ -117,6 +118,7 @@ static settings_s __default_settings = (settings_s){
     .menu_button_haptics = false,
     .low_battery_autosave_at = 4,
     .low_battery_warn_at = 10,
+    .battery_saver_at = 0,
     .time_skip = 4,
     .vibration = 2,
     .startup_tab = 0,
@@ -282,6 +284,7 @@ void settings_load(void)
 
     config_get("battery/warnAt", CONFIG_INT, &settings.low_battery_warn_at);
     config_get("battery/exitAt", CONFIG_INT, &settings.low_battery_autosave_at);
+    config_get("battery/saverAt", CONFIG_INT, &settings.battery_saver_at);
     config_get("startup/app", CONFIG_INT, &settings.startup_application);
     config_get("startup/addHours", CONFIG_INT, &settings.time_skip);
     config_get("vibration", CONFIG_INT, &settings.vibration);
@@ -644,6 +647,7 @@ void _settings_save_impl(bool notify)
     _settings_save_flag(".noContextMenuEllipsis", settings.mainui_menu_no_ellipsis, old->mainui_menu_no_ellipsis, force);
     _settings_save_number("battery/warnAt", settings.low_battery_warn_at, old->low_battery_warn_at, force);
     _settings_save_number("battery/exitAt", settings.low_battery_autosave_at, old->low_battery_autosave_at, force);
+    _settings_save_number("battery/saverAt", settings.battery_saver_at, old->battery_saver_at, force);
     _settings_save_number("startup/app", settings.startup_application, old->startup_application, force);
     _settings_save_number("startup/addHours", settings.time_skip, old->time_skip, force);
     _settings_save_number("vibration", settings.vibration, old->vibration, force);
