@@ -342,6 +342,8 @@ static bool lookEditor_key(KeyState *ks, SDLKey changed_key, bool *changed)
         else if (a || b || (x && lookEditor_hasDetails())) {
             if (b)
                 *at = look_edit_grid;
+            else
+                look_chooseBackground(&look_edit, look_edit_grid);
             look_edit_grid = -1;
             if (x)
                 lookEditor_openDetails();
@@ -1199,7 +1201,11 @@ static void lookEditor_draw(SDL_Surface *screen, int battery)
 
     int failed = 0;
     if (look_edit_hidden) { // the look alone
+        const LookEdit was = look_edit;
+        if (look_edit_grid >= 0) // as A would leave it
+            look_chooseBackground(&look_edit, look_edit_grid);
         const LookJob job = lookEditor_job(LOOK_JOB_FULL);
+        look_edit = was;
         SDL_Surface *full = lookEditor_now(screen->format, &job, &failed);
         if (full == NULL)
             return;

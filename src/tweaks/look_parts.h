@@ -558,6 +558,16 @@ static inline void look_setBackground(LookEdit *e, int background)
         e->value[LOOK_INTENSITY] = 0;
 }
 
+// The one gone to on the page with all of them, from the one before it: no
+// other than if LEFT or RIGHT had gone there
+static inline void look_chooseBackground(LookEdit *e, int before)
+{
+    const int to = e->value[LOOK_BACKGROUND];
+    e->value[LOOK_BACKGROUND] = before;
+    if (to != before)
+        look_setBackground(e, to);
+}
+
 // LEFT and RIGHT: round the values. A style puts every part back to its
 // own.
 static inline void look_step(LookEdit *e, LookPart part, int dir, int accents)

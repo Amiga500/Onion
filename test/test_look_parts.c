@@ -740,6 +740,29 @@ TEST(all_the_backgrounds_with_the_arrows)
     ASSERT_EQ(look_gridMove(2, 29, 0, -1), 28);
 }
 
+// One chosen on the page with all of them: the look is the one LEFT and RIGHT
+// make, the bars that follow the background and a picture's shade with it
+TEST(a_background_chosen_on_the_page_brings_its_own)
+{
+    look_pictures.count = 1;
+    snprintf(look_pictures.name[0], sizeof(look_pictures.name[0]), "%s", "Beach.png");
+    const int count = look_partCount(LOOK_BACKGROUND, 0);
+    for (int from = 0; from < count; from++)
+        for (int to = 0; to < count; to++) {
+            LookEdit keys, page;
+            memset(&keys, 0, sizeof(keys));
+            look_setStyle(&keys, 0);
+            look_setBackground(&keys, from);
+            page = keys;
+            if (to != from)
+                look_setBackground(&keys, to);
+            page.value[LOOK_BACKGROUND] = to;
+            look_chooseBackground(&page, from);
+            ASSERT_EQ(memcmp(&page, &keys, sizeof(page)), 0);
+        }
+    look_pictures.count = 0;
+}
+
 // Bokeh, the 18th: lights out of focus, no line or point between the rows
 TEST(bokeh_is_soft)
 {
@@ -1172,6 +1195,7 @@ int main(void)
     RUN_TEST(one_icon_at_a_time_and_the_mix_is_not_lost);
     RUN_TEST(pane_takes_the_background_it_stands_on);
     RUN_TEST(scenes);
+    RUN_TEST(a_background_chosen_on_the_page_brings_its_own);
     RUN_TEST(bokeh_is_soft);
     RUN_TEST(all_the_backgrounds_with_the_arrows);
     RUN_TEST(small_backgrounds_are_lighter);
