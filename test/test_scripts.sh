@@ -7981,12 +7981,15 @@ eval "$(extract_fn "$INSTALLER" run_installation | sed -e "s#/mnt/SDCARD#$TMP/sd
     eval "$(extract_fn "$INSTALLER" delta_update | head -n 1)"
     killall() { :; }; installUI() { :; }; sleep() { :; }; sync() { :; }
     backup_system() { :; }; remove_configs() { : > "$TMP/configs_removed"; }; drastic_saves() { :; }; remove_old_search() { :; }
+    installUI() { [ ! -e "$D/.installFailed" ] || : > "$TMP/shown_failed"; }
+    : > "$D/.installFailed"
     run_installation 1 0 > /dev/null 2>&1
     echo "$reset_configs $system_only" > "$TMP/mode"
     run_installation 0 1 > /dev/null 2>&1
     echo "$reset_configs $system_only" >> "$TMP/mode"
 )
 check "asked to reset or for the system only: an update" test "$(tr '\n' ',' < "$TMP/mode")" = "0 0,0 0,"
+check "a failure before is not shown again" test ! -e "$TMP/shown_failed" -a ! -e "$D/.installFailed"
 check "apps kept" test -d "$TMP/sd/App/Mine" -a ! -e "$TMP/configs_removed"
 check "packages kept" test -d "$TMP/sd/App/PackageManager/data"
 

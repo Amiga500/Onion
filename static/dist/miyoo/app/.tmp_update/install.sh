@@ -501,6 +501,10 @@ run_installation() {
     # a new random order of the tips (installUI keeps it for its last screen)
     rm -f $sysdir/config/currentSlide $sysdir/config/slideSeed 2> /dev/null
 
+    # a failure of the attempt before: installUI showed it again at the end
+    # of this one
+    rm -f $sysdir/.installFailed
+
     # Show installation progress
     cd $sysdir
     installUI &
