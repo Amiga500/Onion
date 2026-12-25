@@ -47,6 +47,8 @@ BUILD = INSTALLER + "bin/installUI"
 RA_USER_FILES = ("RetroArch/.retroarch/retroarch.cfg",)
 CLUSTER = 32768
 MARGIN_KB = 20480
+# Written while the console is used: bftpd's record of the FTP logins
+WRITTEN = (SYSTEM + "bin/bftpdutmp",)
 
 
 class DeltaError(Exception):
@@ -202,7 +204,7 @@ def make(old_zip, new_zip, out_dir):
 
         # What must be on the card already: not what the installer replaces
         same = {p for p in new.core if p not in core and p not in replaced}
-        hashed = sorted(p for p in same if p.startswith((SYSTEM + "bin/", SYSTEM + "script/")))
+        hashed = sorted(p for p in same if p.startswith((SYSTEM + "bin/", SYSTEM + "script/")) and p not in WRITTEN)
         sized = sorted(p for p in same if p.startswith(SYSTEM + "lib/") and not re.search(r"[\s'\"\\]", p))
         base = os.path.join(work, "base")
         extract(new.core_pak, hashed, base)

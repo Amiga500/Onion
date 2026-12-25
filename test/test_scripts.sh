@@ -8153,7 +8153,7 @@ if command -v 7z > /dev/null 2>&1 && command -v python3 > /dev/null 2>&1; then
         mkdir -p "$_p/core/.tmp_update/bin" "$_p/core/.tmp_update/lib" "$_p/core/.tmp_update/onionVersion" "$_p/core/.tmp_update/config" \
             "$_p/core/App/PackageManager/data/App/P" "$_p/core/Themes/T/icons" "$_p/ra/RetroArch/.retroarch" "$_i/bin" "$_p/zip/RetroArch" "$_p/zip/.tmp_update" "$_p/zip/Themes"
         echo "v$2" > "$_p/core/.tmp_update/onionVersion/version.txt"
-        for _f in updater runtime.sh bin/same bin/7z lib/l.so; do echo "$_f" > "$_p/core/.tmp_update/$_f"; done
+        for _f in updater runtime.sh bin/same bin/bftpdutmp bin/7z lib/l.so; do echo "$_f" > "$_p/core/.tmp_update/$_f"; done
         echo "$1" > "$_p/core/.tmp_update/bin/diff"
         echo red > "$_p/core/Themes/T/icons/.accent"; echo i > "$_p/core/Themes/T/icons/same.png"
         echo "$3" > "$_p/ra/RetroArch/onion_ra_version.txt"
@@ -8190,7 +8190,7 @@ if command -v 7z > /dev/null 2>&1 && command -v python3 > /dev/null 2>&1; then
     check "removed: not the settings, nor a name that changed case" test "$(grep -v '/$' "$I/delta/removed.txt" | tr '\n' ' ')" = ".tmp_update/bin/Removed App/PackageManager/data/App/P/gone "
     P=App/PackageManager/data/Emu/Gone
     check "then the folders, the inner first" test "$(grep '/$' "$I/delta/removed.txt" | tr '\n' ' ')" = "$P/Roms/S/ $P/Roms/ $P/ "
-    check "checked on the card: the programs not in it" test "$(cut -c35- "$I/delta/md5.txt" | tr '\n' ' ')" = ".tmp_update/bin/same "
+    check "checked on the card: the programs not in it, but the record of the FTP logins" test "$(cut -c35- "$I/delta/md5.txt" | tr '\n' ' ')" = ".tmp_update/bin/same "
     check "and the libraries" test "$(cat "$I/delta/sizes.txt")" = "9 .tmp_update/lib/l.so"
     check "every file of the installer in its list" test "$(cut -c35- "$I/delta/installer.md5" | tr '\n' ' ')" = \
         "bin/7z bin/installUI delta/md5.txt delta/onion.pak delta/removed.txt delta/sizes.txt delta/updater.system install.sh updater "
