@@ -10,6 +10,7 @@
 #include "footer.h"
 #include "list.h"
 #include "pop_menu_size.h"
+#include "theme_panel.h"
 #include "unified.h"
 
 // x_hint: label of an X hint in the footer, or NULL for none.
@@ -40,8 +41,8 @@ void theme_renderPopMenuX(SDL_Surface *screen, int y_pos, List *list, SDL_Surfac
         int h = bg ? bg->h : (int)((double)size * 60.0 * g_scale);
         int w = bg ? bg->w : (int)(320.0 * g_scale);
         SDL_Rect panel = {-(int)(16.0 * g_scale), y_pos, (Uint16)(w + 16.0 * g_scale), (Uint16)h};
-        // opaque (Amiga500: not see-through), rounded
-        ui_fillRoundRect(screen, panel, (int)(ROUND_PANEL_RADIUS * g_scale), SDL_MapRGB(screen->format, 46, 46, 49));
+        // opaque (Amiga500: not see-through), rounded, or the theme's
+        themePanel_draw(screen, panel, (int)(ROUND_PANEL_RADIUS * g_scale));
     }
 
     ListRenderParams_s params = {

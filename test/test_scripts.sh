@@ -15086,7 +15086,8 @@ DLG="$ROOT/src/common/theme/render/dialog.h"
 dlg_body=$(sed -n '/^static void _dialog_button(/,/^}/p' "$DLG")
 check "_dialog_button found" test -n "$dlg_body"
 check "one outline width for both" sh -c 'printf "%s\n" "$1" | grep -q "int rad = 10.0 \* g_scale, line = 2.0 \* g_scale;"' _ "$dlg_body"
-check "a white outline and one fill for both" sh -c 'printf "%s\n" "$1" | grep -q "Uint32 edge = SDL_MapRGB(screen->format, 255, 255, 255);" && printf "%s\n" "$1" | grep -q "Uint32 fill = SDL_MapRGB(screen->format, 46, 46, 49);"' _ "$dlg_body"
+check "a white outline and one fill for both" sh -c 'printf "%s\n" "$1" | grep -q "Uint32 edge = SDL_MapRGB(screen->format, 255, 255, 255);" && printf "%s\n" "$1" | grep -q "Uint32 fill = themePanel_colour(screen);"' _ "$dlg_body"
+check "the fill is the box's own: 46, 46, 49 without the theme's picture" grep -q "Uint8 r = 46, g = 46, b = 49;" "$ROOT/src/common/theme/render/theme_panel.h"
 check "no pink outline left" sh -c '! printf "%s\n" "$1" | grep -q "255, 143, 143"' _ "$dlg_body"
 check "the OK word white, as Cancel's" sh -c '! grep -q "255, 143, 143" "$1" && grep -q "_dialog_label_ok = _dialog_label(lang_get(LANG_OK, LANG_FALLBACK_OK), (SDL_Color){244, 244, 245});" "$1"' _ "$DLG"
 unset dlg_body
