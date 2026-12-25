@@ -8242,6 +8242,20 @@ else
 fi
 end
 
+begin every_c_test_is_run
+# A TEST without its RUN_TEST is never run, and nothing says so: the suites
+# are built with -Wno-unused-function.
+never=""
+for f in "$ROOT"/test/test_*.c; do
+    never="$never$(awk '
+        /^TEST\(/ { t = $0; sub(/^TEST\( */, "", t); sub(/ *\).*/, "", t); there[t] = 1 }
+        /RUN_TEST\(/ { t = $0; sub(/.*RUN_TEST\( */, "", t); sub(/ *\).*/, "", t); run[t] = 1 }
+        END { for (t in there) if (!(t in run)) printf "%s ", t }' "$f")"
+done
+[ -z "$never" ] || echo "    never run: $never"
+check "every TEST has its RUN_TEST" test -z "$never"
+end
+
 begin cores_have_systemid
 # The GameSwitcher sends RetroArch GET_STATUS, answered with the core's
 # systemid: a core whose .info had none crashed RetroArch with error 139 (#283).

@@ -1057,6 +1057,8 @@ TEST(laid_over_a_full_pixel_it_stays_full)
 int main(void)
 {
     RUN_TEST(a_style_alone_is_all_zeros);
+    RUN_TEST(a_style_of_parts_has_its_line);
+    RUN_TEST(the_lines_already_on_a_card);
     RUN_TEST(what_is_saved_is_read_back);
     RUN_TEST(a_bad_line_is_the_style);
     RUN_TEST(the_users_pictures);
@@ -1095,6 +1097,7 @@ int main(void)
     RUN_TEST(the_picture_in_use_is_in_the_list);
     RUN_TEST(one_by_one_starts_on_a_tab_that_is_shown);
     RUN_TEST(laid_over_a_full_pixel_it_stays_full);
+    RUN_TEST(the_label_is_read_on_a_plain_card);
     TEST_REPORT();
     return test_failures;
 }
