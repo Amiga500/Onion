@@ -361,6 +361,47 @@ backup_label() {
         -e 's/_only-\([a-z-]*\)/ (\1 only)/' -e 's/save-states/save states/' -e 's/_\([0-9][0-9]*\)$/ (\1)/'
 }
 
+# The rows of the list of backups: names on stdin, a row each. The date and
+# time, then a tab and what the backup is, which prompt draws small at the
+# right: with backup_label's words a row was cut at "(before restore) (saves
+# on". The seconds only for backups of the same minute.
+backup_rows() {
+    awk -v prefix="$PREFIX" '
+        BEGIN {
+            kind["_only-saves"] = "saves"; kind["_only-save-states"] = "states"
+            kind["_only-settings"] = "settings"; kind["_only-favorites"] = "favorites"
+            kind["_only-profiles"] = "profiles"; kind["_partial"] = "partial"
+        }
+        {
+            name = $0
+            if (index(name, prefix) == 1) name = substr(name, length(prefix) + 1)
+            sub(/\.zip$/, "", name)
+            first[NR] = name # renamed by hand: as it is
+            if (name !~ /^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]_[0-9][0-9]-[0-9][0-9]-[0-9][0-9]/) next
+            time = substr(name, 12, 8)
+            gsub(/-/, ":", time)
+            first[NR] = substr(name, 1, 10) " " substr(time, 1, 5)
+            seconds[NR] = substr(time, 6)
+            same[first[NR]]++
+            what = substr(name, 20)
+            if (match(what, /_[0-9]+$/)) {
+                number[NR] = " (" substr(what, RSTART + 1) ")"
+                what = substr(what, 1, RSTART - 1)
+            }
+            before = sub(/_before-restore/, "", what)
+            if (what in kind) what = kind[what]
+            sub(/^_/, "", what)
+            if (before) what = what (what == "" ? "" : ", ") "pre-restore"
+            detail[NR] = what
+        }
+        END {
+            for (i = 1; i <= NR; i++) {
+                row = first[i] (same[first[i]] > 1 ? seconds[i] : "") number[i]
+                print row (detail[i] == "" ? "" : "\t" detail[i])
+            }
+        }'
+}
+
 # What the name of a backup of some groups says: "" for all of them.
 groups_suffix() { # groups
     case "$1" in
@@ -776,10 +817,10 @@ pick_backup() { # title
         return 1
     fi
     set --
-    while IFS= read -r f; do
-        set -- "$@" "$(backup_label "$f")"
+    while IFS= read -r row; do
+        set -- "$@" "$row"
     done << EOF
-$files
+$(echo "$files" | backup_rows)
 EOF
     ui_choose "$pick_title" "" "$@"
     i=$?

@@ -8837,6 +8837,17 @@ backup_load "$TMP/sd"
 check "plain" test "$(backup_label RedOnion_backup_2026-11-10_09-30-15.zip)" = "2026-11-10 09:30:15"
 check "before restore" test "$(backup_label RedOnion_backup_2026-11-10_09-30-15_before-restore.zip)" = "2026-11-10 09:30:15 (before restore)"
 check "same second" test "$(backup_label RedOnion_backup_2026-11-10_09-30-15_2.zip)" = "2026-11-10 09:30:15 (2)"
+# In the list: what the backup is after a tab (small, at the right), the
+# seconds only for two of the same minute
+rows() { printf 'RedOnion_backup_%s.zip\n' "$@" | backup_rows | tr '\t\n' '|/'; }
+check "rows: one of each kind" test "$(rows 2026-12-25_23-22-51_before-restore_only-saves 2026-12-25_22-00-00_only-save-states \
+    2026-12-25_21-00-00_only-settings 2026-12-25_20-00-00_only-favorites 2026-12-25_19-00-00_only-profiles \
+    2026-12-25_18-00-00_partial 2026-12-25_17-00-00_before-restore 2026-12-25_16-00-00)" = \
+    "2026-12-25 23:22|saves, pre-restore/2026-12-25 22:00|states/2026-12-25 21:00|settings/2026-12-25 20:00|favorites/2026-12-25 19:00|profiles/2026-12-25 18:00|partial/2026-12-25 17:00|pre-restore/2026-12-25 16:00/"
+check "rows: the same minute, the same second" test "$(rows 2026-12-25_23-22-51_2 2026-12-25_23-22-51 2026-12-25_23-22-07 2026-12-24_23-22-07)" = \
+    "2026-12-25 23:22:51 (2)/2026-12-25 23:22:51/2026-12-25 23:22:07/2026-12-24 23:22/"
+check "rows: renamed by hand" test "$(rows my-copy "2026-12-25_23-22-51_before Zelda")" = "my-copy/2026-12-25 23:22|before Zelda/"
+unset -f rows
 mkdir -p "$TMP/sd/Backups"
 for f in RedOnion_backup_2026-01-02_10-00-00.zip RedOnion_backup_2026-11-10_09-30-15.zip \
     RedOnion_backup_2025-12-31_23-59-59.zip .RedOnion_backup_2026-12-01_00-00-00.zip.part \
@@ -8953,7 +8964,7 @@ mkdir -p "$SD/Backups"
 backup_load "$SD"
 backup_ui_stubs 1 0
 screen_delete
-check "list titled" grep -q "^CHOOSE DELETE A BACKUP | 2026-02-01 10:00:00 2026-01-01 10:00:00$" "$TMP/ui"
+check "list titled" grep -q "^CHOOSE DELETE A BACKUP | 2026-02-01 10:00 2026-01-01 10:00$" "$TMP/ui"
 check "cancel keeps it" test -f "$SD/Backups/RedOnion_backup_2026-01-01_10-00-00.zip"
 backup_ui_stubs 1 1
 screen_delete
