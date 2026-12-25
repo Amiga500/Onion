@@ -3838,10 +3838,10 @@ check "then red: none left" test -z "$(find "$TMP/ov" -name '*.png')"
 unset -f ac silky_json
 # the colours and the pictures
 check "palette: the saved numbers' order, new colours at the end" test "$(grep -v '^#' "$RES/palette.txt" | cut -d' ' -f1 | tr '\n' ' ')" = "red blue purple teal pink orange green gold graphite coral brown olive cyan navy fuchsia scarlet forest petrol indigo violet orchid plum rose "
-check "Tweaks: the colours in rainbow order" grep -q '.value_labels = {"Red", "Scarlet", "Coral", "Orange", "Brown", "Gold", "Olive", "Forest", "Green", "Teal", "Cyan", "Petrol", "Blue", "Navy", "Indigo", "Purple", "Violet", "Orchid", "Plum", "Fuchsia", "Pink", "Rose", "Graphite", "Custom"}' "$ROOT/src/tweaks/menus.h"
+check "Tweaks: the colours in rainbow order" grep -q '.value_labels = {"Red (default)", "Scarlet", "Coral", "Orange", "Brown", "Gold", "Olive", "Forest", "Green", "Teal", "Cyan", "Petrol", "Blue", "Navy", "Indigo", "Purple", "Violet", "Orchid", "Plum", "Fuchsia", "Pink", "Rose", "Graphite", "Custom"}' "$ROOT/src/tweaks/menus.h"
 # Each row of Tweaks saves the number of the colour it names
 order=$(sed -n 's/^static const int ACCENT_ORDER\[\] = {\(.*\)};$/\1/p' "$ROOT/src/tweaks/accent_order.h" | tr -d ' ')
-labels=$(sed -n 's/.*\.value_labels = {\("Red", "Scarlet".*\)},$/\1/p' "$ROOT/src/tweaks/menus.h" | tr -d '" ' | tr 'A-Z' 'a-z')
+labels=$(sed -n 's/.*\.value_labels = {\("Red (default)", "Scarlet".*\)},$/\1/p' "$ROOT/src/tweaks/menus.h" | sed 's/ (default)//' | tr -d '" ' | tr 'A-Z' 'a-z')
 palette=$(grep -v '^#' "$RES/palette.txt" | cut -d' ' -f1 | tr '\n' ' ')
 i=1
 # Custom (4.6.2) last: the line after palette.txt's, its colour made in
@@ -11591,7 +11591,7 @@ else
     skip "theme_style_minimal: no python3 with PIL"
 fi
 check "accent_color.sh: 3 is Minimal" grep -q '3) _style=minimal ;;' "$ROOT/static/build/.tmp_update/script/accent_color.sh"
-check "Tweaks: Minimal the fourth value" grep -q '{"Classic", "Tinted", "Focus", "Minimal",' "$ROOT/src/tweaks/menus.h"
+check "Tweaks: Minimal the fourth value" grep -q '{"Classic (default)", "Tinted", "Focus", "Minimal",' "$ROOT/src/tweaks/menus.h"
 end
 
 # Three more styles (Amiga500, 4.6.0-b3, picked from ten previews): Dark
@@ -11614,7 +11614,7 @@ for st in dark gradient soft; do
     check "$st: every picture for every colour:$missing" test -z "$missing"
 done
 check "accent_color.sh: 4 Dark, 5 Gradient, 6 Soft" sh -c "grep -q '4) _style=dark ;;' '$AC' && grep -q '5) _style=gradient ;;' '$AC' && grep -q '6) _style=soft ;;' '$AC'"
-labels=$(sed -n 's/.*value_labels = {\("Classic", "Tinted".*\)},$/\1/p' "$ROOT/src/tweaks/menus.h")
+labels=$(sed -n 's/.*value_labels = {\("Classic (default)", "Tinted".*\)},$/\1/p' "$ROOT/src/tweaks/menus.h" | sed 's/ (default)//')
 own=$(sed -n 's/^#define LOOK_OWN_NAMES //p' "$ROOT/src/tweaks/look_parts.h")
 names=$(sed -n '/LOOK_STYLE_NAMES\[LOOK_STYLES\]/,/};/s/^    LOOK_OWN_NAMES, \(.*\)};$/\1/p' "$ROOT/src/tweaks/look_parts.h")
 check "Tweaks: the editor's names, in its order" test -n "$names" -a "$labels" = "$own, $names"
@@ -11773,7 +11773,7 @@ M="$ROOT/src/tweaks/menus.h"
 A="$ROOT/src/tweaks/actions.h"
 # Custom color... (4.6.2) between them, next to the colour it makes
 check "the option, after Accent color" sh -c "sed -n '/^void menu_look(/,/^}/p' '$M' | grep -A2 'item_accentColor(' | grep -q 'item_themeStyle('"
-check "its values" grep -q '{"Classic", "Tinted", "Focus"' "$M"
+check "its values" grep -q '{"Classic (default)", "Tinted", "Focus"' "$M"
 check "greyed out with another theme" sh -c "grep -A6 '\.label = \"Theme style\"' '$M' | grep -q 'disabled = !accent_themeIsSilky()'"
 check "saved where accent_color.sh reads it" sh -c "sed -n '/^void action_setThemeStyle/,/^}/p' '$A' | grep -q 'config_setNumber(\"display/themeStyle\"' && grep -q 'config/display/themeStyle' '$ROOT/static/build/.tmp_update/script/accent_color.sh'"
 check "applied with the colour, not at every step" sh -c "sed -n '/^void action_setThemeStyle/,/^}/p' '$A' | grep -q 'accent_pending = true' && ! sed -n '/^void action_setThemeStyle/,/^}/p' '$A' | grep -q 'accent_color.sh'"
@@ -14502,9 +14502,9 @@ end
 
 begin recorder_tweaks_options
 TW="$ROOT/src/tweaks"
-check "Profile: the four, Native fast by default" sh -c 'grep -q "\.value_labels = {\"High quality\", \"Native fast\", \"Balanced\", \"Performance\"}," "$1/menus.h" && sed -n "/^int value_recProfile/,/^}/p" "$1/actions.h" | grep -q "return 1;"' _ "$TW"
+check "Profile: the four, Native fast by default" sh -c 'grep -q "\.value_labels = {\"High quality\", \"Native fast (default)\", \"Balanced\", \"Performance\"}," "$1/menus.h" && sed -n "/^int value_recProfile/,/^}/p" "$1/actions.h" | grep -q "return 1;"' _ "$TW"
 check "Profile saved in recProfile" sh -c 'sed -n "/^void action_setRecProfile/,/^}/p" "$1" | grep -q "config_setNumber(\"recProfile\""' _ "$TW/actions.h"
-check "Frame rate: Auto and the five" sh -c 'grep -q "\.value_labels = {\"Auto\", \"10 fps\", \"15 fps\", \"20 fps\", \"25 fps\", \"30 fps\"}," "$1/menus.h" && grep -q "rec_fps_values\[\] = {0, 10, 15, 20, 25, 30};" "$1/actions.h"' _ "$TW"
+check "Frame rate: Auto and the five" sh -c 'grep -q "\.value_labels = {\"Auto (default)\", \"10 fps\", \"15 fps\", \"20 fps\", \"25 fps\", \"30 fps\"}," "$1/menus.h" && grep -q "rec_fps_values\[\] = {0, 10, 15, 20, 25, 30};" "$1/actions.h"' _ "$TW"
 check "Frame rate saved in recFps" sh -c 'sed -n "/^void action_setRecFps/,/^}/p" "$1" | grep -q "config_setNumber(\"recFps\", rec_fps_values\[i\]);"' _ "$TW/actions.h"
 check "CPU boost: on unless .recCpuBoostOff" sh -c 'grep -q "\.value = !config_flag_get(\".recCpuBoostOff\")," "$1/menus.h" && grep -q "config_flag_set(\".recCpuBoostOff\", ((ListItem \*)pt)->value == 0);" "$1/actions.h"' _ "$TW"
 check "room for the three new items" grep -q 'list_createWithSticky(10, "Screen recorder");' "$TW/menus.h"
@@ -14946,7 +14946,7 @@ begin osd_panel_outside_games_edge_bar_in_games
 TW="$ROOT/src/tweaks"
 check "the old flag no longer decides" sh -c '! grep -q "config_flag_get(OSD_PANEL_FLAG)" "$1"' _ "$ROOT/src/common/system/osd.h"
 check "the edge bar's own flag" grep -q '#define OSD_EDGE_BAR_FLAG ".osdEdgeBar"' "$ROOT/src/common/system/osd.h"
-check "Tweaks: Bottom, Top and Edge bar" sh -c 'grep -B2 "\.value_labels = {\"Bottom\", \"Top\", \"Edge bar\"}," "$1" | grep -q "\.value_max = 2,"' _ "$TW/menus.h"
+check "Tweaks: Bottom, Top and Edge bar" sh -c 'grep -B2 "\.value_labels = {\"Bottom\", \"Top\", \"Edge bar (default)\"}," "$1" | grep -q "\.value_max = 2,"' _ "$TW/menus.h"
 check "Tweaks: each choice its flag" sh -c 'f=$(sed -n "/^void action_setOsdStyle/,/^}/p" "$1"); echo "$f" | grep -q "config_flag_set(OSD_PANEL_TOP_FLAG, value == 1);" && echo "$f" | grep -q "config_flag_set(OSD_EDGE_BAR_FLAG, value == 2);"' _ "$TW/actions.h"
 check "Tweaks: the style shown with the volume, in its colour (Amiga500)" sh -c 'f=$(sed -n "/^void action_setOsdStyle/,/^}/p" "$1"); echo "$f" | grep -q "osd_showVolumeBar(tweaks_volumeNow(), settings.mute);" && ! echo "$f" | grep -q "osd_showBrightnessBar"' _ "$TW/actions.h"
 check "Tweaks: the previews show the volume as it is now, keymon's" sh -c 'f=$(sed -n "/^static int tweaks_volumeNow/,/^}/p" "$1"); echo "$f" | grep -q "GetKeyShm(&shm, MONITOR_VOLUME)" && sed -n "/^void action_setVolumeBarColor/,/^}/p" "$1" | grep -q "osd_showVolumeBar(tweaks_volumeNow(), settings.mute);"' _ "$TW/actions.h"
@@ -14984,7 +14984,7 @@ OSD_H="$ROOT/src/common/system/osd.h"
 check "the colour follows the look and the choice" grep -q 'if (!osd_volume_in_accent(accent_themeActive_now(), !config_flag_get(OSD_VOLUME_ONION_FLAG)))' "$OSD_H"
 check "the choice's flag: Accent unless Onion is chosen (the default, Amiga500)" grep -q '#define OSD_VOLUME_ONION_FLAG ".osdVolumeOnion"' "$OSD_H"
 check "Tweaks: Accent shown when the flag is not there" sh -c 'grep -A8 "\.label = \"Volume color\"," "$1" | grep -q "\.value = config_flag_get(OSD_VOLUME_ONION_FLAG) ? 0 : 1,"' _ "$ROOT/src/tweaks/menus.h"
-check "Tweaks: Volume bar color, Onion or Accent" sh -c 'grep -A6 "\.label = \"Volume color\"," "$1" | grep -q "\.value_labels = {\"Onion\", \"Accent\"},"' _ "$ROOT/src/tweaks/menus.h"
+check "Tweaks: Volume bar color, Onion or Accent" sh -c 'grep -A6 "\.label = \"Volume color\"," "$1" | grep -q "\.value_labels = {\"Onion\", \"Accent (default)\"},"' _ "$ROOT/src/tweaks/menus.h"
 check "Tweaks: greyed out with another theme" sh -c 'grep -A6 "\.label = \"Volume color\"," "$1" | grep -q "\.disabled = !accent_themeIsSilky(),"' _ "$ROOT/src/tweaks/menus.h"
 check "Tweaks: the flag set" sh -c 'sed -n "/^void action_setVolumeBarColor/,/^}/p" "$1" | grep -q "config_flag_set(OSD_VOLUME_ONION_FLAG, ((ListItem \*)pt)->value == 0);"' _ "$ROOT/src/tweaks/actions.h"
 check "Tweaks: the color shown on the indicator chosen, not always the edge bar (Amiga500)" sh -c '! sed -n "/^void action_setVolumeBarColor/,/^}/p" "$1" | grep -q "osd_setState(MODE_GAME);"' _ "$ROOT/src/tweaks/actions.h"
