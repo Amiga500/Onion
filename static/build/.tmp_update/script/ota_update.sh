@@ -95,7 +95,11 @@ main() {
 			;;
 	esac
 
+	find_small_update
+	choose_download
 	download_update
+	# Not for this card: it says why, and the full package can follow.
+	check_small_update || download_update
 	apply_update
 }
 
@@ -862,14 +866,104 @@ verify_download() { # file, the release's SHA-256
 	[ "$_vd_sum" = "$2" ]
 }
 
-download_update() {
+# ---- the small update: only the files changed since one version ----
+# A release can also have RedOnion-update-<old>-to-<new>.zip packages
+# (tools/delta/make_delta.py), each for one installed version. The full
+# package is always there too, and the choice is asked.
+
+# The release's small update for the installed version, if it has one:
+# Small_url (empty: none), Small_size, Small_size_MB, Small_sha256.
+# version.txt, as the package's own check, and not installUI's version,
+# which has the commit too; so does the name of the release.
+find_small_update() {
+	Small_url=
+	Small_chosen=
+	_su_from=$(cat "$sysdir/onionVersion/version.txt" 2> /dev/null)
+	_su_from=${_su_from#v}
+	[ -n "$_su_from" ] || return 1
+	_su_asset=$(printf '%s\n' "$Release_assets_info" |
+		jq --arg from "RedOnion-update-$_su_from-to-" --arg new "$Release_FullVersion" \
+			'[.assets[]? | select(.name | startswith($from) and endswith(".zip"))
+				| select((.name | ltrimstr($from) | rtrimstr(".zip")) as $to
+					| $new == $to or ($new | startswith($to + "-")))] | .[0] // empty' 2> /dev/null)
+	[ -n "$_su_asset" ] || return 1
+	Small_size=$(printf '%s\n' "$_su_asset" | jq -r '.size')
+	# Larger than the full package: no use for it
+	[ "$Small_size" -lt "$Release_size" ] 2> /dev/null || return 1
+	Small_size_MB=$((Small_size / 1024 / 1024))MB
+	Small_sha256=$(asset_sha256 "$_su_asset")
+	Small_url=$(printf '%s\n' "$_su_asset" | jq -r '.browser_download_url')
+	echo -e "Small update: $Small_size_MB (changed files only)\n"
+}
+
+# What to download, in $Mychoice (Yes or not) and, for the small update,
+# $Small_chosen.
+choose_download() {
 	echo -ne "${YELLOW}"
 	wait_key "Press A to continue, MENU to exit" || exit 0
 	echo -ne "${NC}"
 
-	ota_menu "No\nYes" "Download $Release_Version ($Release_size_MB)?"
-	Mychoice=$menu_choice
+	if [ -n "$Small_url" ]; then
+		ota_menu "No\nSmall update ($Small_size_MB)\nFull package ($Release_size_MB)" "Download $Release_Version?"
+		case $menu_choice in
+			Small*)
+				Mychoice=Yes
+				Small_chosen=1
+				Full_url=$Release_url Full_size=$Release_size
+				Full_size_MB=$Release_size_MB Full_sha256=$Release_sha256
+				Release_url=$Small_url Release_size=$Small_size
+				Release_size_MB=$Small_size_MB Release_sha256=$Small_sha256
+				;;
+			Full*) Mychoice=Yes ;;
+			*) Mychoice=No ;;
+		esac
+	else
+		ota_menu "No\nYes" "Download $Release_Version ($Release_size_MB)?"
+		Mychoice=$menu_choice
+	fi
 	clear
+}
+
+# The small update's own check of this card (install.sh --delta-test), run
+# from a folder of its own before anything is extracted over the system. The
+# installer does it again after the restart. Returns 0 when it can go on (or
+# for the full package); 1 when it cannot and the full package was chosen
+# instead. Otherwise leaves the updater.
+check_small_update() {
+	[ -n "$Small_chosen" ] || return 0
+	clear # "Download done" is not for the refusal below
+	ui_busy "Checking the installed system..."
+	[ -z "$OTA_NATIVE" ] && echo "Checking the installed system..."
+	_cs_dir=$sysdir/download/check
+	_cs_new=$_cs_dir/miyoo/app/.tmp_update
+	_cs_why=
+	_cs_rc=1
+	rm -rf "$_cs_dir"
+	mkdir -p "$_cs_dir"
+	# (an installer that does not know the option would install)
+	if 7z x -aoa -o"$_cs_dir" "$sysdir/download/$Release_Version.zip" "miyoo/app/.tmp_update/*" > /dev/null 2>&1 &&
+		grep -q -- '--delta-test' "$_cs_new/install.sh"; then
+		_cs_why=$(sh "$_cs_new/install.sh" --delta-test 2> /dev/null)
+		_cs_rc=$?
+	fi
+	rm -rf "$_cs_dir"
+	[ $_cs_rc -eq 0 ] && return 0
+
+	rm -f "$sysdir/download/$Release_Version.zip"
+	Small_chosen=
+	Release_url=$Full_url Release_size=$Full_size
+	Release_size_MB=$Full_size_MB Release_sha256=$Full_sha256
+	echo -e "${YELLOW}The small update cannot be used here.${NC}\n"
+	printf '%s\n\n' "${_cs_why:-The package could not be read.}"
+	echo -e "Nothing was changed.\n"
+	wait_key "Press A to continue, MENU to exit" || exit 0
+	ota_menu "No\nFull package ($Release_size_MB)" "Download the full package?"
+	case $menu_choice in Full*) Mychoice=Yes ;; *) Mychoice=No ;; esac
+	clear
+	return 1
+}
+
+download_update() {
 	if [ "$Mychoice" = "Yes" ]; then
 
 		# No file system repair here: fsck.fat -a on the mounted SD card (the
@@ -1162,7 +1256,11 @@ if [ -n "$OTA_NATIVE" ] && [ "$cmd" != "check" ]; then
 			echo "@@note Keep the console charging. Your games and saves are not touched."
 			echo "@@tip B stops the download: nothing is changed on the card."
 			echo "@@tip When it is done, you are asked before anything is installed."
-			echo "@@tip The update is $Release_size_MB: a few minutes on a good Wi-Fi."
+			if [ -n "$Small_chosen" ]; then
+				echo "@@tip The small update is $Release_size_MB: only the changed files."
+			else
+				echo "@@tip The update is $Release_size_MB: a few minutes on a good Wi-Fi."
+			fi
 			_t0=$(date +%s)
 			while kill -0 "$_dl_pid" 2> /dev/null; do
 				_d=$(stat -c %s "$2" 2> /dev/null || echo 0)

@@ -129,7 +129,7 @@ def make(old_zip, new_zip, out_dir):
         installer = {p for p in new.loose if p.startswith(INSTALLER) and p != CORE_PAK}
         extract(new.zip, sorted(installer) + [t for t in TRIGGERS if t in new.loose], stage)
         with open(os.path.join(stage, INSTALLER, "install.sh"), encoding="utf-8") as f:
-            if "--delta-check" not in f.read():
+            if "--delta-test" not in f.read():
                 raise DeltaError("the installer in %s cannot install an update of this kind" % new_zip)
 
         # The installer's own files go over the system's (bin/7z, bin/prompt,

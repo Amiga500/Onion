@@ -6189,7 +6189,7 @@ if command -v sha256sum > /dev/null 2>&1; then
         rm -rf "$TMP/sys" "$TMP/pressed" "$TMP/busy"
         mkdir -p "$TMP/sys"
         (
-            for f in download_update verify_download; do eval "$(extract_fn "$OTA_SCRIPT" $f)"; done
+            for f in choose_download download_update verify_download; do eval "$(extract_fn "$OTA_SCRIPT" $f)"; done
             sysdir=$TMP/sys
             OTA_NATIVE=$3
             RED= GREEN= YELLOW= NC=
@@ -6208,6 +6208,7 @@ if command -v sha256sum > /dev/null 2>&1; then
             press_a() { echo "$1" >> "$TMP/pressed"; }
             download_file() { printf '%s' "$DL_CONTENT" > "$2"; }
             [ -z "$SUM_RC" ] || sha256sum() { return "$SUM_RC"; }
+            choose_download
             download_update
             echo returned
         ) > "$TMP/out" 2> /dev/null
@@ -7698,6 +7699,156 @@ info
 : > "$TMP/badpak"
 check "onion.pak damaged" test "$(dv)" = "1 This update package is damaged."
 unset -f info dv
+end
+
+begin delta_test_says_why_and_never_installs
+mkdir -p "$TMP/sd"
+dt() { # the installer's own test mode, with a verdict: prints the output, then the status
+    (
+        DELTA_ROOT=$TMP/sd
+        eval "$(extract_fn "$INSTALLER" delta_test)"
+        eval "delta_verify() { delta_reason='One.\\nTwo.'; echo detail; return $1; }"
+        delta_test
+        echo "rc $?"
+    )
+}
+check "accepted: nothing to say" test "$(dt 0)" = "rc 0"
+check "refused: why, on its lines" test "$(dt 1 | tr '\n' '|')" = "One.|Two.|rc 1|"
+check "the details in the log" grep -q detail "$TMP/sd/.tmp_update/logs/delta_check.log"
+check "before main, and it leaves" sh -c "sed -n '/= \"--delta-test\" \]/,/^main\$/p' '$INSTALLER' | tr -d ' ' | tr '\n' '|' | grep -q 'delta_test|exit\$?|fi|'"
+unset -f dt
+end
+
+# ---- ota_update.sh: the small update (changed files only) ----
+
+begin ota_finds_the_small_update_for_the_installed_version
+if command -v jq > /dev/null 2>&1; then
+    for f in find_small_update asset_sha256; do eval "$(extract_fn "$OTA_SCRIPT" $f)"; done
+    sysdir=$TMP
+    mkdir -p "$TMP/onionVersion"
+    _s1=$(printf '%064d' 1) _s2=$(printf '%064d' 2)
+    small_asset() { printf '{"name":"%s","size":%s,"digest":"sha256:%s","browser_download_url":"https://x/%s"}' "$1" "$2" "$3" "$1"; }
+    Release_assets_info="{\"body\":\"two\\nlines\",\"assets\":[$(small_asset RedOnion-v2.0-b1-20260202-abcdef01.zip 500000000 "$_s1"),$(small_asset RedOnion-update-1.0-20260101-to-2.0-b1-20260202.zip 23000000 "$_s2"),$(small_asset RedOnion-update-1.1-20260110-to-2.0-b1-20260202.zip 9000000 "$_s1"),$(small_asset RedOnion-update-1.2-20260112-to-1.9-20260120.zip 9000000 "$_s1"),$(small_asset RedOnion-update-1.3-20260113-to-2.0-b1-20260202.zip 900000000 "$_s1")]}"
+    Release_FullVersion=2.0-b1-20260202-abcdef01 Release_size=500000000
+    fs() { printf '%s' "$1" > "$TMP/onionVersion/version.txt"; find_small_update > "$TMP/out" 2>&1; }
+    fs v1.0-20260101
+    check "found" test "$?|$Small_url" = "0|https://x/RedOnion-update-1.0-20260101-to-2.0-b1-20260202.zip"
+    check "its size" test "$Small_size $Small_size_MB" = "23000000 21MB"
+    check "its own SHA-256" test "$Small_sha256" = "$_s2"
+    check "told" grep -q 'Small update: 21MB' "$TMP/out"
+    fs v1.1-20260110
+    check "each version its own" test "$Small_size" = 9000000
+    fs v1.0-20260102
+    check "none for this version" test "$?|$Small_url" = "1|"
+    fs v1.0
+    check "not by the start of a version" test -z "$Small_url"
+    fs v1.2-20260112
+    check "one to another version: no" test -z "$Small_url"
+    fs v1.3-20260113
+    check "larger than the full package: no" test -z "$Small_url"
+    rm "$TMP/onionVersion/version.txt"
+    find_small_update > /dev/null 2>&1
+    check "no version on the card: no" test "$?|$Small_url" = "1|"
+    unset -f find_small_update asset_sha256 small_asset fs
+    unset Release_assets_info Release_FullVersion Release_size Small_url Small_size Small_size_MB Small_sha256 Small_chosen
+else
+    skip "$current: jq not installed"
+fi
+end
+
+begin ota_small_or_full_is_a_choice
+# main's steps from the choice to the installation, with the real functions
+# but the download, 7z and the screen: prints what was done
+flow() { # small update there (1/), the menus' answers (one a line), what the check returns, its reason
+    rm -rf "$TMP/sys" "$TMP/log" "$TMP/out"
+    mkdir -p "$TMP/sys/download"
+    printf '%s\n' "$2" > "$TMP/answers"
+    CHECK_RC=$3 CHECK_WHY=$4
+    export CHECK_RC CHECK_WHY
+    (
+        for f in choose_download check_small_update; do eval "$(extract_fn "$OTA_SCRIPT" $f)"; done
+        sysdir=$TMP/sys YELLOW= NC= RED= GREEN= OTA_NATIVE=1
+        Release_Version=2.0 Release_url=full Release_size=500 Release_size_MB=500MB Release_sha256=sumfull
+        Small_url= Small_chosen=
+        [ -z "$1" ] || { Small_url=small Small_size=20 Small_size_MB=20MB Small_sha256=sumsmall; }
+        clear() { : > "$TMP/out"; }
+        ui_busy() { :; }
+        wait_key() { # what is on the screen then
+            cp "$TMP/out" "$TMP/screen"
+            [ ! -f "$TMP/leave" ]
+        }
+        ota_menu() {
+            echo "menu [$1] $2" >> "$TMP/log"
+            menu_choice=$(head -n 1 "$TMP/answers")
+            sed -i 1d "$TMP/answers"
+        }
+        download_update() {
+            [ "$Mychoice" = Yes ] || exit 4
+            echo "get $Release_url $Release_size $Release_sha256" >> "$TMP/log"
+            echo "Download done"
+            : > "$sysdir/download/$Release_Version.zip"
+        }
+        7z() { # x -aoa -o<dir> zip files
+            [ "$CHECK_RC" != broken ] || return 2
+            _d=${3#-o}/miyoo/app/.tmp_update
+            mkdir -p "$_d"
+            echo "extract to ${3#-o"$TMP/sys/"}" >> "$TMP/log"
+            if [ "$CHECK_RC" = old ]; then
+                echo "echo INSTALLED >> '$TMP/log'" > "$_d/install.sh"
+            else
+                echo "[ \"\$1\" = --delta-test ] && echo test >> '$TMP/log'; echo \"\$CHECK_WHY\"; exit \$CHECK_RC" > "$_d/install.sh"
+            fi
+        }
+        choose_download
+        download_update
+        check_small_update || download_update
+        echo "apply $Release_url" >> "$TMP/log"
+    ) >> "$TMP/out" 2>&1
+    echo "rc $?" >> "$TMP/log"
+}
+steps() { grep -v '^menu\|^extract' "$TMP/log" | tr '\n' '|'; }
+flow "" Yes 0
+check "no small update: the question as before" grep -qF 'menu [No\nYes] Download 2.0 (500MB)?' "$TMP/log"
+check "and the full package, not checked" test "$(steps)" = "get full 500 sumfull|apply full|rc 0|"
+flow "" No 0
+check "No: nothing" test "$(steps)" = "rc 4|"
+flow 1 "Small update (20MB)" 0
+check "both offered, with their sizes" grep -qF 'menu [No\nSmall update (20MB)\nFull package (500MB)] Download 2.0?' "$TMP/log"
+check "the small one: its own size and SHA-256, checked, then installed" test "$(steps)" = "get small 20 sumsmall|test|apply small|rc 0|"
+check "looked at in a folder of its own" grep -q '^extract to download/check$' "$TMP/log"
+check "which goes" test ! -e "$TMP/sys/download/check"
+check "the package stays, to be installed" test -f "$TMP/sys/download/2.0.zip"
+flow 1 "Full package (500MB)" 0
+check "the full one: no check" test "$(steps)" = "get full 500 sumfull|apply full|rc 0|"
+flow 1 No 0
+check "neither" test "$(steps)" = "rc 4|"
+flow 1 "" 0
+check "nothing chosen (B)" test "$(steps)" = "rc 4|"
+flow 1 "Small update (20MB)
+Full package (500MB)" 1 "Some files are different."
+check "refused: the full package instead" test "$(steps)" = "get small 20 sumsmall|test|get full 500 sumfull|apply full|rc 0|"
+check "says why" grep -q 'Some files are different.' "$TMP/screen"
+check "and that nothing was changed" grep -q 'Nothing was changed' "$TMP/screen"
+check "and only that" test "$(grep -c 'Download done' "$TMP/screen")" = 0
+check "asked, with its size" grep -qF 'menu [No\nFull package (500MB)] Download the full package?' "$TMP/log"
+flow 1 "Small update (20MB)
+No" 1 Why.
+check "refused, and no to the full one: nothing installed" test "$(steps)" = "get small 20 sumsmall|test|rc 4|"
+check "the refused package is not left" test ! -e "$TMP/sys/download/2.0.zip"
+flow 1 "Small update (20MB)
+No" broken
+check "one that cannot be opened: the same" test "$(steps)" = "get small 20 sumsmall|rc 4|"
+check "with a reason" grep -q 'could not be read' "$TMP/screen"
+flow 1 "Small update (20MB)
+No" old
+check "an installer without the test is never started" test "$(steps)" = "get small 20 sumsmall|rc 4|"
+: > "$TMP/leave"
+flow 1 "Small update (20MB)" 0
+check "leaving before the choice" test "$(steps)" = "rc 0|"
+rm "$TMP/leave"
+check "main: found, chosen, downloaded, checked, installed" sh -c "sed -n '/^main() {/,/^}/p' '$OTA_SCRIPT' | grep -v '#' | tr -d '\t' | tr '\n' '|' | grep -qF 'find_small_update|choose_download|download_update|check_small_update || download_update|apply_update|'"
+unset -f flow steps
+unset CHECK_RC CHECK_WHY
 end
 
 begin delta_trigger_keeps_the_installed_system

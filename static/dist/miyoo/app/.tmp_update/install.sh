@@ -1247,6 +1247,13 @@ delta_verify() {
     return 0
 }
 
+delta_test() {
+    mkdir -p "$DELTA_ROOT/.tmp_update/logs"
+    delta_verify > "$DELTA_ROOT/.tmp_update/logs/delta_check.log" 2>&1 && return 0
+    printf '%b\n' "$delta_reason"
+    return 1
+}
+
 # miyoo/app/MainUI, before it changes anything
 delta_check() {
     rm -f /tmp/dismiss_info_panel
@@ -1341,6 +1348,13 @@ if [ "${1:-}" = "--delta-check" ]; then
     check_device_model
     installer_display main
     delta_check
+    exit $?
+fi
+
+# The same check for the OTA updater, before it extracts the package over
+# the system: no screen, the reason on stdout, the details in the log.
+if [ "${1:-}" = "--delta-test" ]; then
+    delta_test
     exit $?
 fi
 
