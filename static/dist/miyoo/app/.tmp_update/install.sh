@@ -767,7 +767,10 @@ install_core() {
     unzip_progress "$CORE_PACKAGE_FILE" "$msg" /mnt/SDCARD
     apps_choices_restore
 
-    # Cleanup
+    # Cleanup, with what was extracted on the card first: a power cut could
+    # keep the removal and lose the files, and the next attempt, without the
+    # package, ended as good.
+    sync
     rm -f $CORE_PACKAGE_FILE
 }
 
@@ -795,7 +798,8 @@ install_retroarch() {
     cd /
     unzip_progress "$RA_PACKAGE_FILE" "$msg" /mnt/SDCARD
 
-    # Cleanup
+    # Cleanup (the files on the card first, as in install_core)
+    sync
     rm -f $RA_PACKAGE_FILE
     rm -f $RA_PACKAGE_VERSION_FILE
 }

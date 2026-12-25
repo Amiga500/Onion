@@ -8040,6 +8040,24 @@ unset -f run_installation delta_remove delta_finish delta_value delta_update del
 unset DELTA_DIR DELTA_ROOT
 end
 
+begin installer_files_are_on_the_card_before_the_package_goes
+mkdir -p "$TMP/sd/RetroArch"
+for f in install_core:CORE_PACKAGE_FILE install_retroarch:RA_PACKAGE_FILE; do
+    (
+        eval "$(extract_fn "$INSTALLER" ${f%:*} | sed "s#/mnt/SDCARD#$TMP/sd#g")"
+        sysdir=$TMP/sd CORE_PACKAGE_FILE=$TMP/sd/core RA_PACKAGE_FILE=$TMP/sd/ra RA_PACKAGE_VERSION_FILE=$TMP/sd/rav
+        : > "$CORE_PACKAGE_FILE"; : > "$RA_PACKAGE_FILE"
+        delta_update() { return 1; }
+        delta_remove() { :; }; apps_choices_save() { :; }; apps_choices_restore() { :; }; maybe_remove_retroarch() { :; }
+        unzip_progress() { echo extracted >> "$TMP/${f%:*}"; }
+        sync() { echo sync >> "$TMP/${f%:*}"; }
+        rm() { case "$*" in *"$TMP/sd/core"* | *"$TMP/sd/ra") echo gone >> "$TMP/${f%:*}" ;; esac; }
+        ${f%:*} msg > /dev/null
+    )
+    check "${f%:*}" test "$(tr '\n' ' ' < "$TMP/${f%:*}")" = "extracted sync gone "
+done
+end
+
 begin make_delta_holds_only_the_changed_files
 if command -v 7z > /dev/null 2>&1 && command -v python3 > /dev/null 2>&1; then
     MD="$ROOT/tools/delta/make_delta.py"
