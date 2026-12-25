@@ -705,7 +705,7 @@ static SDL_Surface *lookEditor_drawJob(SDL_PixelFormat *f, const LookJob *job)
         char colour[32], theme_path[STR_MAX];
         SDL_Surface *page = NULL;
         if (look_sources(ACCENT_ORDER[look_edit.value[LOOK_ACCENT]], &accent, colour, theme_path, sizeof(theme_path)))
-            page = look_page(f, &look_edit, theme_path, colour, accent);
+            page = look_page(f, &look_edit, theme_path, colour, accent, true);
         if (page != NULL && look_picture_failed == 0)
             out = lookEditor_resize(page, (SDL_Rect){0, 0, 640, 480}, LOOK_THUMB_W * g_scale, LOOK_THUMB_H * g_scale);
         if (out != NULL && !look_isPicture(&look_edit)) // the user's are shown as they are
@@ -874,7 +874,7 @@ static bool lookGrid_next(LookJob *job)
 // from them, so another part of the same look needs nothing drawn again.
 #define LOOK_SMALL_W 96
 #define LOOK_SMALL_H 72
-#define LOOK_KEPT (LOOK_AHEAD_MAX + 1) // and the one still shown
+#define LOOK_KEPT (LOOK_AHEAD_MAX + LOOK_AHEAD_OTHERS + 1) // and the one still shown
 typedef struct {
     LookKey key;
     int failed; // why its picture is not there (look_picture_failed)
@@ -982,7 +982,32 @@ static SDL_Surface *lookEditor_small(LookPreview *p, bool middle)
     return *s;
 }
 
-// The n-th picture of look_aheadAt; false: no more
+// What other keys lead to: the number of them, and the k-th
+static int lookEditor_others(void)
+{
+    return look_edit_tab >= 0 || look_edit_detail < 0 ? 2 : 1;
+}
+
+static LookJob lookEditor_other(int k)
+{
+    const LookEdit was = look_edit;
+    const int tab = look_edit_tab;
+    const bool list = look_edit_list;
+    uint32_t seed = look_edit_seed; // R's stays where it is
+    if (look_edit_tab >= 0)
+        lookEditor_stepTab(k == 0 ? look_edit_row_dir : -look_edit_row_dir);
+    else if (k == 0)
+        look_surprise(&look_edit, look_edit_detail >= 0 ? look_edit_detail : look_edit_part, ACCENT_COUNT, &seed);
+    else
+        look_edit_list = !look_edit_list;
+    const LookJob job = lookEditor_job(LOOK_JOB_BIG);
+    look_edit = was;
+    look_edit_tab = tab;
+    look_edit_list = list;
+    return job;
+}
+
+// The n-th picture of look_aheadAt and look_aheadOther; false: no more
 static bool lookEditor_ahead(int n, LookJob *job, bool *seen, bool *slow)
 {
     static LookList looks;
@@ -994,13 +1019,20 @@ static bool lookEditor_ahead(int n, LookJob *job, bool *seen, bool *slow)
     else if (n == 0)
         lookEditor_list(&looks);
     int row, step;
+    const int background = look_edit.value[LOOK_BACKGROUND], other = look_aheadOther(&n, rows, lookEditor_others());
+    if (other >= 0) {
+        *job = lookEditor_other(other);
+        job->ahead = true;
+        *seen = false;
+        *slow = look_isPicture(&job->edit) && job->edit.value[LOOK_BACKGROUND] != background;
+        return true;
+    }
     if (!look_aheadAt(n, look_edit_dir, squares, looks.count, rows, &row, &step))
         return false;
     if (row != 0) {
-        look_edit_part = (look_edit_part + row + LOOK_PARTS) % LOOK_PARTS;
+        look_edit_part = (look_edit_part + row * look_edit_row_dir + LOOK_PARTS) % LOOK_PARTS;
         lookEditor_showPart();
     }
-    const int background = look_edit.value[LOOK_BACKGROUND];
     const LookKept kept = lookEditor_swap(step);
     *job = lookEditor_job(LOOK_JOB_BIG);
     job->ahead = n > 0;
@@ -1091,6 +1123,17 @@ static bool lookEditor_prepare(SDL_Surface *screen)
     }
     look_edit_prepared = !wait;
     return fresh;
+}
+
+// Before the page is drawn. changed: it is drawn in any case, so what it
+// needs is given to the second process first; without one, nothing is done.
+static bool lookEditor_next(SDL_Surface *screen, bool changed)
+{
+    if (changed && look_drawer.pid < 0)
+        return false;
+    if (changed)
+        look_edit_prepared = false;
+    return lookEditor_prepare(screen);
 }
 
 static void lookEditor_arrow(SDL_Surface *screen, int button, int cx, int cy)

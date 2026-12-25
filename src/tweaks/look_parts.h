@@ -621,6 +621,20 @@ static inline bool look_aheadAt(int n, int dir, bool squares, int looks, bool ro
     return (*step = look_aheadStep(n - (rows ? 7 : 1), dir, squares, looks)) != 0;
 }
 
+// What other keys lead to (R, Y; one by one the tabs above and below) is
+// drawn ahead too, after the rows and before the other looks: the number of
+// it at the n-th place, or -1 with in *n the one of look_aheadAt.
+#define LOOK_AHEAD_OTHERS 2
+static inline int look_aheadOther(int *n, bool rows, int others)
+{
+    const int first = rows ? 10 : 4;
+    if (*n >= first && *n < first + others)
+        return *n - first;
+    if (*n >= first + others)
+        *n -= others;
+    return -1;
+}
+
 // R: a surprise, for the part shown or (Looks) for all of them. Any value
 // for one part; together, only what goes well: a whole look is drawn with
 // quiet colors, and both bars and the cards suit the background.

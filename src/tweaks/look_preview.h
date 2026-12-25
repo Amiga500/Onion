@@ -355,9 +355,9 @@ typedef struct {
     int failed;         // look_picture_failed
     unsigned int used;
 } LookPage;
-static LookPage look_pages[LOOK_PAGES];
+static LookPage look_pages[LOOK_PAGES + 1]; // the last one for those of the page with all of them
 
-static SDL_Surface *look_page(SDL_PixelFormat *f, const LookEdit *e, const char *theme_path, const char *colour, SDL_Color accent)
+static SDL_Surface *look_page(SDL_PixelFormat *f, const LookEdit *e, const char *theme_path, const char *colour, SDL_Color accent, bool small)
 {
     static unsigned int clock = 0;
     const int background = e->value[LOOK_BACKGROUND], style = look_baseStyle(background);
@@ -368,15 +368,16 @@ static SDL_Surface *look_page(SDL_PixelFormat *f, const LookEdit *e, const char 
         snprintf(as, sizeof(as), "s %d %06X %d", background, (unsigned int)accent_toRgb(accent), e->value[LOOK_INTENSITY]);
     else
         snprintf(as, sizeof(as), "t %s %d %s", colour, style, theme_path);
-    LookPage *to = &look_pages[0];
-    for (int i = 0; i < LOOK_PAGES; i++) {
+    // drawn to be made small: not in the place of those kept
+    LookPage *to = &look_pages[small ? LOOK_PAGES : 0];
+    for (int i = 0; i <= LOOK_PAGES; i++) {
         LookPage *p = &look_pages[i];
         if (p->image != NULL && strcmp(p->as, as) == 0) {
             p->used = ++clock;
             look_picture_failed = p->failed;
             return p->image;
         }
-        if (p->used < to->used)
+        if (!small && i < LOOK_PAGES && p->used < to->used)
             to = p;
     }
     if (to->image == NULL && (to->image = SDL_CreateRGBSurface(SDL_SWSURFACE, 640, 480, 32, f->Rmask, f->Gmask, f->Bmask, 0)) == NULL)
@@ -399,7 +400,7 @@ static SDL_Surface *look_page(SDL_PixelFormat *f, const LookEdit *e, const char 
 
 static void look_forgetPages(void)
 {
-    for (int i = 0; i < LOOK_PAGES; i++)
+    for (int i = 0; i <= LOOK_PAGES; i++)
         if (look_pages[i].image != NULL)
             SDL_FreeSurface(look_pages[i].image);
     memset(look_pages, 0, sizeof(look_pages));
@@ -414,7 +415,7 @@ static SDL_Surface *look_makeScreen(SDL_PixelFormat *f, const LookEdit *e, const
     if (full == NULL)
         return NULL;
     const int style = look_baseStyle(e->value[LOOK_BACKGROUND]);
-    SDL_Surface *page = look_page(f, e, theme_path, colour, accent);
+    SDL_Surface *page = look_page(f, e, theme_path, colour, accent, false);
     if (page != NULL && page->pitch == full->pitch)
         memcpy(full->pixels, page->pixels, (size_t)full->pitch * full->h);
     else

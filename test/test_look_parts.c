@@ -1064,6 +1064,26 @@ TEST(what_is_drawn_ahead_in_order)
         }
 }
 
+// What R, Y and the tabs lead to: after the rows, none of the others lost
+TEST(what_other_keys_lead_to_is_drawn_ahead_too)
+{
+    for (int rows = 0; rows <= 1; rows++)
+        for (int others = 0; others <= LOOK_AHEAD_OTHERS; others++) {
+            int next = 0, other = 0;
+            for (int n = 0; n < 40; n++) {
+                int at = n;
+                const int k = look_aheadOther(&at, rows, others);
+                if (k >= 0) {
+                    ASSERT_EQ(k, other++);
+                    ASSERT_EQ(next, rows ? 10 : 4); // the screen's own and the rows are before
+                }
+                else
+                    ASSERT_EQ(at, next++);
+            }
+            ASSERT_EQ(other, others);
+        }
+}
+
 TEST(some_looks_on_or_back)
 {
     LookList l = {.count = 11};
@@ -1208,6 +1228,7 @@ int main(void)
     RUN_TEST(the_shadow_of_an_icon);
     RUN_TEST(the_choices_drawn_ahead);
     RUN_TEST(what_is_drawn_ahead_in_order);
+    RUN_TEST(what_other_keys_lead_to_is_drawn_ahead_too);
     RUN_TEST(some_looks_on_or_back);
     RUN_TEST(the_rows_of_a_parts_page);
     RUN_TEST(the_small_pictures_show_the_part);
