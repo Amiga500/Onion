@@ -568,7 +568,7 @@ ListArrows list_arrows(bool selected, bool disabled, bool always)
 // "(default)" after a value, shown for a moment only (Tweaks): when its row is
 // selected or its value changes, then the value alone.
 #define LIST_DEFAULT_MARK " (default)"
-#define LIST_DEFAULT_SHOWN_MS 3000
+#define LIST_DEFAULT_SHOWN_MS 2000
 
 typedef struct {
     const ListItem *item;

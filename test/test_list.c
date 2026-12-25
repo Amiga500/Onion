@@ -2031,6 +2031,7 @@ TEST(default_mark_shows_for_a_moment)
     ASSERT_TRUE(list_defaultMarkShown(&mark, &a, 1, 5000));
     ASSERT_TRUE(list_defaultMarkShown(&mark, &a, 1, 5000 + LIST_DEFAULT_SHOWN_MS - 1));
     ASSERT_FALSE(list_defaultMarkShown(&mark, &a, 1, 5000 + LIST_DEFAULT_SHOWN_MS));
+    ASSERT_FALSE(list_defaultMarkShown(&mark, &a, 1, 5000 + 2000)); /* two seconds, not longer */
     ASSERT_FALSE(list_defaultMarkShown(&mark, &a, 1, 60000)); /* not again by itself */
     ASSERT_TRUE(list_defaultMarkShown(&mark, &a, 2, 60000));  /* another value */
     ASSERT_FALSE(list_defaultMarkShown(&mark, &a, 2, 70000));
