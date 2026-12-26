@@ -23,6 +23,10 @@
 
 static bool quit = false;
 
+// Y: App/ThemeSwitcher/launch.sh opens Tweaks on the Look editor, then
+// Themes again
+#define THEMES_EXIT_LOOK_EDITOR 10
+
 #define PREVIEW_CACHE_SIZE 5
 
 typedef struct {
@@ -284,7 +288,7 @@ static SDL_Surface *scaledPreview(SDL_Surface *preview, int page)
  * (A installs, X switches the icons). */
 static void drawThemes(SDL_Surface *screen, SDL_Surface *preview, int page, int count,
                        const Theme_s *theme, bool installed, bool is_preview, bool has_icons,
-                       bool details, bool apply_icons)
+                       bool details, bool apply_icons, bool look_editor)
 {
     CuiCanvas c = {(uint32_t *)screen->pixels, screen->pitch / 4};
     cui_rect(&c, 0, 0, CUI_W, CUI_H, CUI_BG);
@@ -361,6 +365,9 @@ static void drawThemes(SDL_Surface *screen, SDL_Surface *preview, int page, int 
         /* "PAGE", as every other footer's "< >" (Amiga500): one theme a
            page, its number on the card */
         cui_text(&c, hx + 47, 454, "PAGE", 20, CUI_WHITE, CUI_LEFT);
+        hx += 47 + cui_text_width("PAGE", 20) + 20;
+        if (look_editor)
+            cui_hint(&c, hx, 454, "Y", "LOOK EDITOR", 20);
     }
 }
 
@@ -418,6 +425,9 @@ int main(int argc, char *argv[])
         SDL_CreateRGBSurface(SDL_HWSURFACE, 640, 480, 32, 0, 0, 0, 0);
 
     int levelPage = 0;
+    // The Look editor changes Silky RedOnion only
+    const bool look_editor = strcmp(installed_theme, "Silky RedOnion") == 0;
+    int exit_status = EXIT_SUCCESS;
 
     drawThemesMessage(video, screen, "Loading themes...", false);
 
@@ -497,6 +507,12 @@ int main(int argc, char *argv[])
             render_dirty = true;
         }
 
+        // The Look editor (Tweaks), then this page again: launch.sh does both
+        if (levelPage == 0 && look_editor && keystate[SW_BTN_Y]) {
+            exit_status = THEMES_EXIT_LOOK_EDITOR;
+            quit = true;
+        }
+
         if (levelPage == 1 && keystate[SW_BTN_X]) {
             apply_icons = !apply_icons;
             render_dirty = true;
@@ -547,7 +563,7 @@ int main(int argc, char *argv[])
 
         drawThemes(screen, previewCacheGet(preview_cache, themes, current_page), current_page,
                    themes_count, &theme, current_page == installed_page && !is_preview, is_preview,
-                   has_icons, levelPage == 1, apply_icons);
+                   has_icons, levelPage == 1, apply_icons, look_editor);
 
         SDL_BlitSurface(screen, NULL, video, NULL);
         SDL_Flip(video);
@@ -564,5 +580,5 @@ int main(int argc, char *argv[])
 
     SDL_Quit();
 
-    return EXIT_SUCCESS;
+    return exit_status;
 }

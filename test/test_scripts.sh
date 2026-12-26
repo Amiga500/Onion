@@ -16071,6 +16071,29 @@ check "Reset system tweaks runs it again" grep -q '"00050_look_editor_entry_defa
 unset -f m50
 end
 
+# Y in Themes: the Look editor, then Themes again.
+begin themes_opens_the_look_editor
+TH="$ROOT/static/packages/App/ThemeSwitcher/App/ThemeSwitcher/launch.sh"
+W="$TMP/themes_look"; rm -rf "$W"; mkdir -p "$W/bin" "$W/tmp"
+sed "s|/tmp/|$W/tmp/|g; s|/mnt/SDCARD/.tmp_update|$W|" "$TH" > "$W/launch.sh"
+printf '#!/bin/sh\necho themes >> log\nread -r n < answers; sed -i 1d answers\nexit "$n"\n' > "$W/bin/themeSwitcher"
+printf '#!/bin/sh\necho "tweaks $*" >> log\n[ ! -f off ] || : > tmp/.offOrder\n' > "$W/bin/tweaks"
+chmod +x "$W"/bin/*
+for shell in sh "busybox sh"; do
+    rm -f "$W/log" "$W/off" "$W/tmp/.offOrder"; printf '10\n10\n0\n' > "$W/answers"
+    $shell "$W/launch.sh" > /dev/null
+    check "$shell: the Look editor, then Themes, each time" test "$(tr '\n' ',' < "$W/log")" = \
+        "themes,tweaks --page look-editor,themes,tweaks --page look-editor,themes,"
+    rm -f "$W/log"; printf '0\n' > "$W/answers"
+    $shell "$W/launch.sh" > /dev/null
+    check "$shell: left as before" test "$(cat "$W/log")" = themes
+    rm -f "$W/log"; : > "$W/off"; printf '10\n0\n' > "$W/answers"
+    $shell "$W/launch.sh" > /dev/null
+    check "$shell: turned off from the Look editor, not Themes again" test "$(tail -n 1 "$W/log")" = "tweaks --page look-editor"
+done
+check "the same number in themeSwitcher.c" grep -q '^#define THEMES_EXIT_LOOK_EDITOR 10$' "$ROOT/src/themeSwitcher/themeSwitcher.c"
+end
+
 begin install_keeps_hidden_and_ordered_apps
 INST="$ROOT/static/dist/miyoo/app/.tmp_update/install.sh"
 W="$TMP/apps_keep"; rm -rf "$W"; mkdir -p "$W/App/Quick Guide" "$W/App/Tweaks" "$W/App/Gallery"
