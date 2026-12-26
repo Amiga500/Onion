@@ -279,6 +279,14 @@ static void gamelists_action_sort(void *pt)
         gamelists_remove_file(GAMELISTS_SORT_PATH);
 }
 
+static void gamelists_action_jump_letter(void *pt)
+{
+    if (((ListItem *)pt)->value != 0)
+        gamelists_write_text(GAMELISTS_JUMP_LETTER_PATH, "");
+    else
+        gamelists_remove_file(GAMELISTS_JUMP_LETTER_PATH);
+}
+
 static void gamelists_action_fixed_favorite_position(void *pt)
 {
     if (((ListItem *)pt)->value != 0)
@@ -382,7 +390,7 @@ void menu_gameListsLayout(void *_)
 {
     (void)_;
     if (!_menu_game_lists_layout._created) {
-        _menu_game_lists_layout = list_createWithTitle(5, LIST_SMALL, "List layout");
+        _menu_game_lists_layout = list_createWithTitle(6, LIST_SMALL, "List layout");
         list_addItemWithInfoNote(
             &_menu_game_lists_layout,
             (ListItem){
@@ -440,6 +448,16 @@ void menu_gameListsLayout(void *_)
                 .action = gamelists_action_sort},
             "Case-sensitive puts names that start\n"
             "with a capital letter first.");
+
+        list_addItemWithInfoNote(
+            &_menu_game_lists_layout,
+            (ListItem){
+                .label = "Show letter on jump",
+                .item_type = TOGGLE,
+                .value = gamelists_value_jump_letter(),
+                .action = gamelists_action_jump_letter},
+            "Show the letter when jumping from one\n"
+            "letter to the next in a game list.");
     }
     menu_stack[++menu_level] = &_menu_game_lists_layout;
     header_changed = true;

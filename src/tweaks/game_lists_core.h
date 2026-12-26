@@ -51,6 +51,7 @@
 #define GAMELISTS_REPEAT_PATH GAMELISTS_CONFIG_DIR "/.mainUIKeyRepeat"
 #define GAMELISTS_SORT_PATH GAMELISTS_CONFIG_DIR "/.romListCaseSensitiveSort"
 #define GAMELISTS_DYNAMIC_FAV_PATH GAMELISTS_CONFIG_DIR "/.romListDynamicFavPos"
+#define GAMELISTS_JUMP_LETTER_PATH GAMELISTS_CONFIG_DIR "/.romListJumpLetter"
 #define GAMELISTS_VIDEO_PREVIEW_PATH GAMELISTS_CONFIG_DIR "/.romListVideoPreview"
 #define GAMELISTS_INFO_SCROLL_PATH GAMELISTS_CONFIG_DIR "/.gameInfoAutoScroll"
 
@@ -588,6 +589,10 @@ static int gamelists_value_repeat_interval(void)
 }
 
 static int gamelists_value_sort(void) { return access(GAMELISTS_SORT_PATH, F_OK) == 0; }
+
+// The letter shown while jumping from letter to letter (Open MainUI
+// after 1.2.2 rc3): with the file, and without it as before
+static int gamelists_value_jump_letter(void) { return access(GAMELISTS_JUMP_LETTER_PATH, F_OK) == 0; }
 
 static int gamelists_value_fixed_favorite_position(void)
 {

@@ -326,6 +326,20 @@ TEST(video_preview_size_read)
     ASSERT_EQ(size, GAMELISTS_VIDEO_COVER);
 }
 
+/* After Open MainUI 1.2.2 rc3: .romListJumpLetter, a flag. */
+TEST(jump_letter)
+{
+    reset_dir();
+    ASSERT_EQ(gamelists_value_jump_letter(), 0);
+    ListItem item = {.value = 1};
+    gamelists_action_jump_letter(&item);
+    ASSERT_EQ(access(GAMELISTS_CONFIG_DIR "/.romListJumpLetter", F_OK), 0);
+    ASSERT_EQ(gamelists_value_jump_letter(), 1);
+    item.value = 0;
+    gamelists_action_jump_letter(&item);
+    ASSERT_EQ(gamelists_value_jump_letter(), 0);
+}
+
 /* After Open MainUI 1.2.2 rc3: "manual", with or without the size. */
 TEST(video_preview_manual)
 {
@@ -2725,6 +2739,7 @@ int main(void)
     RUN_TEST(video_preview_written_and_read);
     RUN_TEST(video_preview_empty_file_is_1000ms);
     RUN_TEST(video_preview_size_read);
+    RUN_TEST(jump_letter);
     RUN_TEST(video_preview_manual);
     RUN_TEST(video_preview_size_and_delay_keep_each_other);
     RUN_TEST(video_preview_size_waits_while_off);
