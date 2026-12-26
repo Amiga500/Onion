@@ -11,6 +11,7 @@
  */
 
 #include "../src/keymon/batmon_watch.h"
+#include "../src/keymon/volume_recheck.h"
 #include "onion_test.h"
 
 #include <stdio.h>
@@ -84,6 +85,45 @@ TEST(suspend_asks_it)
     ASSERT_TRUE(ask != NULL && stop != NULL && ask < stop);
 }
 
+/* The volume set at keymon's start is set again 1, 2 and 4 s later */
+TEST(volume_set_again_after_the_start)
+{
+    VolumeRecheck check = {5000, 0};
+    ASSERT_EQ(volumeRecheck_waitMs(&check, 5000), 1000);
+    ASSERT_EQ(volumeRecheck_waitMs(&check, 5999), 1);
+    ASSERT_EQ(volumeRecheck_waitMs(&check, 6000), 0);
+    check.done++;
+    ASSERT_EQ(volumeRecheck_waitMs(&check, 6000), 1000);
+    /* late (a game's launch): made at once, one after the other */
+    ASSERT_EQ(volumeRecheck_waitMs(&check, 9500), 0);
+    check.done++;
+    ASSERT_EQ(volumeRecheck_waitMs(&check, 9500), 0);
+    check.done++;
+    ASSERT_EQ(volumeRecheck_waitMs(&check, 9500), -1);
+    ASSERT_EQ(volumeRecheck_waitMs(&check, 5000), -1);
+    /* the clock's 32 bits run over */
+    VolumeRecheck wrap = {0xFFFFFF00u, 0};
+    ASSERT_EQ(volumeRecheck_waitMs(&wrap, 0x00000100u), 1000 - 512);
+}
+
+/* keymon.c: made in the main loop, with the mute, and the wait shortened */
+TEST(keymon_sets_the_volume_again)
+{
+    static char src[200000];
+    FILE *fp = fopen("../src/keymon/keymon.c", "r");
+    ASSERT_TRUE(fp != NULL);
+    size_t n = fread(src, 1, sizeof(src) - 1, fp);
+    fclose(fp);
+    src[n] = '\0';
+    const char *due = strstr(src, "if (volumeRecheck_waitMs(&volume_recheck, (uint32_t)getMilliseconds()) == 0) {");
+    ASSERT_TRUE(due != NULL);
+    const char *set = strstr(due, "setVolume(settings.mute ? 0 : settings.volume);");
+    const char *wait = strstr(due, "poll_timeout_ms = volume_wait;");
+    const char *sleep = strstr(due, "poll(fds, 1, poll_timeout_ms)");
+    ASSERT_TRUE(set != NULL && wait != NULL && sleep != NULL);
+    ASSERT_TRUE(set < wait && wait < sleep);
+}
+
 int main(void)
 {
     printf("\n=== keymon starts batmon again ===\n\n");
@@ -94,6 +134,8 @@ int main(void)
     RUN_TEST(standby_stops_a_detached_batmon);
     RUN_TEST(standby_keeps_the_rule_for_the_others);
     RUN_TEST(suspend_asks_it);
+    RUN_TEST(volume_set_again_after_the_start);
+    RUN_TEST(keymon_sets_the_volume_again);
     TEST_REPORT();
     return test_failures;
 }

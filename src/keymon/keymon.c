@@ -53,6 +53,7 @@
 #include "./wifi_menu_watch.h"
 #include "net_activity.h"
 #include "speaker_off.h"
+#include "volume_recheck.h"
 
 #define FAVORITES_PATH "/mnt/SDCARD/Roms/favourite.json"
 
@@ -1214,6 +1215,7 @@ int main(int argc, char *argv[])
 
     // Set Initial Volume / Brightness
     setVolume(settings.mute ? 0 : settings.volume);
+    VolumeRecheck volume_recheck = {(uint32_t)getMilliseconds(), 0};
     display_setBrightness(settings.brightness);
     printf_debug("Settings loaded. Brightness set to: %d\n",
                  settings.brightness);
@@ -1305,6 +1307,12 @@ int main(int argc, char *argv[])
         if (wifiSoon_waitMs(&wifi_soon, (uint32_t)getMilliseconds()) == 0)
             wifi_menu_check();
 
+        // The volume set at the start, again: audioserver may have set its own
+        if (volumeRecheck_waitMs(&volume_recheck, (uint32_t)getMilliseconds()) == 0) {
+            volume_recheck.done++;
+            setVolume(settings.mute ? 0 : settings.volume);
+        }
+
         int poll_timeout_ms = (DEVICE_ID == MIYOO285) ? 500 : ((CHECK_SEC - elapsed_sec) * 1000);
         if (poll_timeout_ms < 0)
             poll_timeout_ms = 0;
@@ -1322,6 +1330,9 @@ int main(int argc, char *argv[])
         int wifi_wait = wifiSoon_waitMs(&wifi_soon, (uint32_t)getMilliseconds());
         if (wifi_wait >= 0 && wifi_wait < poll_timeout_ms)
             poll_timeout_ms = wifi_wait;
+        int volume_wait = volumeRecheck_waitMs(&volume_recheck, (uint32_t)getMilliseconds());
+        if (volume_wait >= 0 && volume_wait < poll_timeout_ms)
+            poll_timeout_ms = volume_wait;
         int poll_result = poll(fds, 1, poll_timeout_ms);
 
         // MENU+A held 2 s, in either order (rec_hotkey.h): start or stop
