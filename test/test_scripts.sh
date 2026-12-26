@@ -7255,9 +7255,32 @@ check "the LCD starts before the serial and the settings, once" in_order "$(line
 check "the boot trace says when" sh -c 'printf "%s\n" "$1" | grep -A1 "^ *cat /proc/ls" | grep -q "boot_trace \"screen driver started\""' _ "$boot_fn"
 check "with no wait of its own, nor again in init_system" sh -c '! printf "%s\n" "$1" | grep -q "^ *cat /proc/ls\|^ *sleep"' _ "$init_fn"
 audio=$(line_of "$init_fn" start_audioserver)
-check "audioserver starts in init_system ($audio), which has no call: too early, its open clears the flag again" sh -c 'test "$2" -gt 0 && ! printf "%s\n" "$1" | grep -q "^ *skip_mi_wait"' _ "$init_fn" "$audio"
+early=$(line_of "$init_fn" 'skip_mi_wait early$')
+job=$(line_of "$init_fn" 'audio_job=\$!')
+check "one background job after the settings: audioserver, then skip_mi_wait (before it, its open clears the flag again) ($audio $early $job)" in_order "$(line_of "$init_fn" load_settings)" "$audio" "$early" "$(line_of "$init_fn" ') &')" "$job"
+# Waited for before the first program that uses the screen or the volume: one
+# started before it finds two audioservers, waits 2 s or has its volume undone
+used_after_ready() { # in main: the program
+    printf '%s\n' "$boot_fn" | awk -v p="$1" '/audio_ready$/ { a = NR } $1 == p && !u { u = NR } END { exit !(a && u) }' &&
+        printf '%s\n' "$boot_fn" | awk -v p="$1" '/audio_ready$/ { a = 1 } $1 == p { exit !a }'
+}
+for prog in themeSwitcher chargingState bootScreen keymon; do
+    check "the job waited for before $prog" used_after_ready "$prog"
+done
+check "with fast boot, right before keymon" sh -c 'printf "%s\n" "$1" | grep -A1 "^    audio_ready$" | grep -q "^    keymon &$"' _ "$boot_fn"
+(
+    eval "$(extract_fn "$RUNTIME" audio_ready)"
+    audio_job=
+    audio_ready && echo none
+    (sleep 0.3; echo done > "$TMP/job") &
+    audio_job=$!
+    audio_ready
+    cat "$TMP/job"
+    audio_ready && echo "again$audio_job"
+) > "$TMP/ready" 2>&1
+check "audio_ready: waits for the job, once" test "$(tr '\n' ' ' < "$TMP/ready")" = "none done again "
+unset -f used_after_ready
 init=$(line_of "$boot_fn" init_system)
-early=$(line_of "$boot_fn" 'skip_mi_wait early &')
 charge=$(line_of "$boot_fn" chargingState)
 screen=$(line_of "$boot_fn" 'bootScreen "Boot"')
 start=$(line_of "$boot_fn" 'run_scripts_in "\$sysdir/startup"')
@@ -7265,7 +7288,7 @@ launch=$(line_of "$boot_fn" 'skip_mi_wait launch$')
 kids=$(line_of "$boot_fn" launch_kids_mode)
 game=$(line_of "$boot_fn" 'state_change check_game')
 menu=$(line_of "$boot_fn" 'state_change check_main_ui')
-check "in the background before the charging screen; waited for before Kids Mode, a game and MainUI ($init $early $charge $screen $start $launch $kids $game $menu)" in_order "$init" "$early" "$charge" "$screen" "$start" "$launch" "$kids" "$game" "$menu"
+check "waited for before Kids Mode, a game and MainUI ($init $charge $screen $start $launch $kids $game $menu)" in_order "$init" "$charge" "$screen" "$start" "$launch" "$kids" "$game" "$menu"
 clock=$(line_of "$init_fn" update_time)
 res=$(line_of "$init_fn" "fast_boot_resolution || get_screen_resolution")
 settings=$(line_of "$init_fn" load_settings)

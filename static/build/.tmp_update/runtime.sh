@@ -172,6 +172,7 @@ main() {
         [ "$system_theme" != "$active_theme" ] ||
         [ ! -d "$system_theme" ] ||
         [ "$applied_theme" != "$system_theme" ]; then
+        audio_ready
         themeSwitcher --reapply_icons
 
         # Re-read: themeSwitcher writes the resolved theme back to settings,
@@ -181,13 +182,10 @@ main() {
     fi
     boot_trace "theme checked"
 
-    # In the background, and well after audioserver has opened the device: the
-    # charging screen below is the first program that would wait 2 s.
-    skip_mi_wait early &
-
     # Show charging animation (charging state read in init_system)
     if [ "$is_charging" = 1 ]; then
         cd $sysdir
+        audio_ready
         fast_boot_screen_ready
         fast_boot_end # it can stay up for hours
         chargingState
@@ -197,6 +195,9 @@ main() {
 
     # Make sure MainUI doesn't show charging animation
     touch /tmp/no_charging_ui
+
+    # The boot screen, left out with fast boot, is the first to use the screen
+    [ -f "$fast_boot_flag" ] || audio_ready
 
     # Mini Flip: put the display colours saved in Settings > Display back
     # once at boot (robcodedev): the Flip starts with its default colours
@@ -262,7 +263,8 @@ main() {
     start_networking
     perf_end boot_network
 
-    # Start the key monitor
+    # Start the key monitor (it sets the volume: after audioserver)
+    audio_ready
     keymon &
     keymon_pid=$!
 
@@ -2139,6 +2141,13 @@ create_swap() {
     swapon "$swapfile" &
 }
 
+# Before the first program that uses the screen (SDL) or the volume (keymon)
+audio_ready() {
+    [ -n "$audio_job" ] || return 0
+    wait "$audio_job"
+    audio_job=""
+}
+
 init_system() {
     log "\n:: Init system"
 
@@ -2159,9 +2168,17 @@ init_system() {
 
     boot_trace "audio"
     perf_begin boot_audio
-    start_audioserver
-    perf_end boot_audio
-    boot_trace "audio started"
+    # In the background (robcodedev), while the backlight, the clock and the
+    # rest get ready. skip_mi_wait in the same job, after audioserver: before
+    # it, audioserver would clear the flag again. audio_ready waits for both.
+    (
+        start_audioserver
+        perf_end boot_audio
+        boot_trace "audio started"
+        skip_mi_wait early
+        boot_trace "audio job done"
+    ) &
+    audio_job=$!
 
     brightness=$(sysjson_get brightness)
     brightness_raw=$(awk "BEGIN { print int(3 * exp(0.350656 * $brightness) + 0.5) }")
