@@ -7854,6 +7854,16 @@ if command -v jq > /dev/null 2>&1 && command -v sha256sum > /dev/null 2>&1; then
         printf '[{"published_at":"2026-01-02","assets":[{"name":"RedOnion-v1.1-20260202-abcdef0.zip","size":16,"digest":"sha256:%s","created_at":"x","browser_download_url":"http://x/full"},{"name":"RedOnion-update-1.0-20260101-to-1.1-20260202.zip","size":5,"digest":"sha256:%s","browser_download_url":"http://x/small"}]}]' \
             "$1" "$(sha256sum < "$TMP/www/small" | cut -d ' ' -f 1)" > "$TMP/www/releases"
     }
+    mkdir -p "$TMP/stub"
+    cat > "$TMP/stub/7z" << 'EOF'
+#!/bin/sh
+case "$*" in *download/check*)
+    mkdir -p "$TMP/download/check/miyoo/app/.tmp_update"
+    printf '# --delta-test\n%s\n' "$CARD" > "$TMP/download/check/miyoo/app/.tmp_update/install.sh" ;;
+esac
+exit $Z_RC
+EOF
+    chmod +x "$TMP/stub/7z"
     otarun() { # what is chosen in the menus, in order; exit code in $rc
         rm -rf "$TMP/logs"
         printf '%s\n' "$@" > "$TMP/answers"
@@ -7872,15 +7882,10 @@ if command -v jq > /dev/null 2>&1 && command -v sha256sum > /dev/null 2>&1; then
             curl() { cat "$TMP/www/releases"; }
             download_file() { cp "$TMP/www/${1##*/}" "$2"; }
             ota_menu() { menu_choice=$(head -n 1 "$TMP/answers"); sed -i 1d "$TMP/answers"; }
-            7z() {
-                case "$*" in *download/check*)
-                    mkdir -p "$TMP/download/check/miyoo/app/.tmp_update"
-                    printf '# --delta-test\n%s\n' "$CARD" > "$TMP/download/check/miyoo/app/.tmp_update/install.sh" ;;
-                esac
-                return $Z_RC
-            }
             wifi_started_here=
             sysdir=$TMP cmd= channel=beta PACKAGE_PREFIXES="RedOnion-v" OTA_NATIVE= Z_RC=${Z_RC:-0}
+            export TMP CARD Z_RC
+            PATH=$TMP/stub:$PATH
             main
         ) > "$TMP/out" 2>&1
         rc=$?
@@ -7986,6 +7991,21 @@ end
 begin ota_small_or_full_is_a_choice
 # main's steps from the choice to the installation, with the real functions
 # but the download, 7z and the screen: prints what was done
+mkdir -p "$TMP/stub"
+cat > "$TMP/stub/7z" << 'EOF'
+#!/bin/sh
+# x -aoa -o<dir> zip files
+[ "$CHECK_RC" != broken ] || exit 2
+_d=${3#-o}/miyoo/app/.tmp_update
+mkdir -p "$_d"
+echo "extract to ${3#-o"$TMP/sys/"}" >> "$TMP/log"
+if [ "$CHECK_RC" = old ]; then
+    echo "echo INSTALLED >> '$TMP/log'" > "$_d/install.sh"
+else
+    echo "[ \"\$1\" = --delta-test ] && echo test >> '$TMP/log'; echo \"\$CHECK_WHY\"; exit \$CHECK_RC" > "$_d/install.sh"
+fi
+EOF
+chmod +x "$TMP/stub/7z"
 flow() { # small update there (1/), the menus' answers (one a line), what the check returns, its reason
     rm -rf "$TMP/sys" "$TMP/log" "$TMP/out"
     mkdir -p "$TMP/sys/download"
@@ -8022,17 +8042,8 @@ flow() { # small update there (1/), the menus' answers (one a line), what the ch
             echo "Download done"
             : > "$sysdir/download/$Release_Version.zip"
         }
-        7z() { # x -aoa -o<dir> zip files
-            [ "$CHECK_RC" != broken ] || return 2
-            _d=${3#-o}/miyoo/app/.tmp_update
-            mkdir -p "$_d"
-            echo "extract to ${3#-o"$TMP/sys/"}" >> "$TMP/log"
-            if [ "$CHECK_RC" = old ]; then
-                echo "echo INSTALLED >> '$TMP/log'" > "$_d/install.sh"
-            else
-                echo "[ \"\$1\" = --delta-test ] && echo test >> '$TMP/log'; echo \"\$CHECK_WHY\"; exit \$CHECK_RC" > "$_d/install.sh"
-            fi
-        }
+        export TMP
+        PATH=$TMP/stub:$PATH
         check_available_space
         choose_download
         download_update
@@ -8538,6 +8549,14 @@ for f in "$ROOT"/test/test_*.c; do
 done
 [ -z "$never" ] || echo "    never run: $never"
 check "every TEST has its RUN_TEST" test -z "$never"
+end
+
+begin no_function_name_starts_with_a_digit
+# dash, the sh of GitHub's Ubuntu, stops there with "Bad function name": the
+# blocks after it were never run. A program in $TMP/stub instead.
+named=$(grep -nE '^[[:space:]]*[0-9][A-Za-z0-9_]*\(\)' "$ROOT/test/test_scripts.sh")
+[ -z "$named" ] || echo "    $named"
+check "in these tests" test -z "$named"
 end
 
 begin cores_have_systemid
