@@ -3990,7 +3990,7 @@ marks_order() { # first second ...
 }
 check "Finishing up is marked" grep -q '^    installer_mark "Finishing up"$' "$INST"
 check "themeSwitcher between Theme: start and end" marks_order 'installer_mark "Theme: start"|themeSwitcher --update|installer_mark "Theme: end ($?)"'
-check "Package Manager between its start and end, then free_mma and its line" marks_order 'installer_mark "Package Manager: start"|packageManager --confirm --auto_update|installer_mark "Package Manager: end ($?)"|free_mma|installer_mark "Memory freed ($?)"'
+check "Package Manager between its start and end, then free_mma and its line" marks_order 'installer_mark "Package Manager: start"|packageManager --confirm --auto_update|pm_status=$?|installer_mark "Package Manager: end ($pm_status)"|free_mma|installer_mark "Memory freed ($?)"'
 check "the end of the update is marked" marks_order 'installer_mark "Memory freed|installer_mark "$verb2 complete"|complete - Rebooting'
 end
 
@@ -4031,7 +4031,7 @@ pidof() { return 1; }
 watch_for 121
 check "no process: said so" has_line "$TMP/out" "[200.00] :: packageManager still running after 120 s (no process)"
 unset -f pidof ps free sync
-check "the flag made before the watch and removed after Package Manager's end line" marks_order 'touch /tmp/.installer_watch|installer_watch packageManager /tmp/.installer_watch &|packageManager --confirm --auto_update|installer_mark "Package Manager: end ($?)"|rm -f /tmp/.installer_watch'
+check "the flag made before the watch and removed after Package Manager's end line" marks_order 'touch /tmp/.installer_watch|installer_watch packageManager /tmp/.installer_watch &|packageManager --confirm --auto_update|installer_mark "Package Manager: end ($pm_status)"|rm -f /tmp/.installer_watch'
 check "nothing in it stops a process" sh -c "! sed -n '/^installer_watch() {/,/^}/p' '$INST' | grep -q kill"
 end
 
@@ -14403,7 +14403,7 @@ QM_THEME="$ROOT/static/build/Themes/Silky RedOnion/skin/icon-START-54.png"
 QM_ACCENT="$ROOT/static/build/.tmp_update/res/accent"
 png_size() { od -An -j16 -N8 -tu1 "$1" | awk '{ print $3 * 256 + $4 "x" $7 * 256 + $8 }'; }
 check "START: 32 px high, wide enough for the word" test "$(png_size "$QM_THEME")" = 58x32
-check "in the pictures of the accent colours" grep -qx 'skin/icon-START-54.png' "$QM_ACCENT/files.txt"
+check "in the pictures of the accent colours" grep -q '^skin/icon-START-54.png$' "$QM_ACCENT/files.txt"
 check "and in the custom colour's" grep -q '^recolour skin/icon-START-54.png theme:' "$QM_ACCENT/editor/recipe.txt"
 check "hotkeys.png: the whole screen" test "$(png_size "$ROOT/static/build/.tmp_update/res/hotkeys.png")" = 640x480
 unset -f png_size

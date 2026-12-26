@@ -144,8 +144,8 @@ TEST(every_picture_as_the_generator)
         }
     }
     fclose(f);
-    ASSERT_EQ(lines, 188);
-    ASSERT_EQ(checked, 188 * 14);
+    ASSERT_EQ(lines, 189);
+    ASSERT_EQ(checked, 189 * 14);
     ASSERT_EQ(bad, 0);
 }
 
