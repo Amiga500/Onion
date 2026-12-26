@@ -7252,6 +7252,7 @@ line_of() { printf '%s\n' "$1" | grep -n "^ *$2" | sed -n "${3:-1}p" | cut -d: -
 init_fn=$(extract_fn "$RUNTIME" init_system)
 boot_fn=$(sed -n '/^main() {/,/^}/p' "$RUNTIME")
 check "the LCD starts before the serial and the settings, once" in_order "$(line_of "$boot_fn" 'cat /proc/ls')" "$(line_of "$boot_fn" 'SERIAL_NUMBER=')" "$(line_of "$boot_fn" init_system)"
+check "the boot trace says when" sh -c 'printf "%s\n" "$1" | grep -A1 "^ *cat /proc/ls" | grep -q "boot_trace \"screen driver started\""' _ "$boot_fn"
 check "with no wait of its own, nor again in init_system" sh -c '! printf "%s\n" "$1" | grep -q "^ *cat /proc/ls\|^ *sleep"' _ "$init_fn"
 audio=$(line_of "$init_fn" start_audioserver)
 check "audioserver starts in init_system ($audio), which has no call: too early, its open clears the flag again" sh -c 'test "$2" -gt 0 && ! printf "%s\n" "$1" | grep -q "^ *skip_mi_wait"' _ "$init_fn" "$audio"

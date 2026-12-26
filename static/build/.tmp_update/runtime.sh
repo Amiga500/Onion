@@ -129,6 +129,7 @@ main() {
     # right before audioserver with a wait of 0.25 s (robcodedev). What needs
     # the screen waits for the driver itself (wait_for_fb_driver).
     cat /proc/ls
+    boot_trace "screen driver started"
 
     SERIAL_NUMBER=$(read_uuid)
     echo -n "$SERIAL_NUMBER" > /tmp/deviceSN
