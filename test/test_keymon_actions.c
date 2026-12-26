@@ -85,6 +85,21 @@ static int test_kill(pid_t pid, int sig)
     }
     return 0;
 }
+/* battery_saver_show(): the screen's light and keymon's bar */
+typedef struct {
+    bool brightness;
+    bool wifi;
+} BatterySaverChange;
+static struct {
+    int brightness;
+} settings;
+static uint32_t screen_light = 0;
+static int screen_set = 0, bars_shown = 0, shm_written = 0;
+static void settings_shm_write(void) { shm_written++; }
+static uint32_t display_getBrightnessRaw(void) { return screen_light; }
+static void display_setBrightness(uint32_t value) { screen_set += (int)value; }
+static void osd_showBrightnessBar(int value) { bars_shown += value > 0; }
+
 #include "../src/keymon/batmon_watch.h" /* suspend() asks it */
 #define kill test_kill
 
@@ -147,6 +162,23 @@ TEST(standby_list_has_room_for_a_busy_session)
 /* favfix rewrites favourite.json without escaping and without Open MainUI's
  * lock: a game with " in its name was lost. Open MainUI keeps the list
  * itself; favfix is for the stock MainUI only. */
+/* RedAmp turned the screen off while it plays: the battery saver, turning
+ * itself on or off, does not light it. */
+TEST(battery_saver_leaves_a_screen_off)
+{
+    const BatterySaverChange changed = {true, false};
+    settings.brightness = 3;
+    screen_light = 0;
+    battery_saver_show(changed);
+    ASSERT_EQ(shm_written, 1);
+    ASSERT_EQ(screen_set, 0);
+    ASSERT_EQ(bars_shown, 0);
+    screen_light = 20;
+    battery_saver_show(changed);
+    ASSERT_EQ(screen_set, 3);
+    ASSERT_EQ(bars_shown, 1);
+}
+
 TEST(favfix_only_with_the_stock_mainui)
 {
     reset_dir();
@@ -165,6 +197,7 @@ int main(void)
     RUN_TEST(resume_game_with_a_game_ends_mainui);
     RUN_TEST(standby_lists_each_process_before_stopping_it);
     RUN_TEST(standby_list_has_room_for_a_busy_session);
+    RUN_TEST(battery_saver_leaves_a_screen_off);
     RUN_TEST(favfix_only_with_the_stock_mainui);
     if (system("rm -rf " TEST_DIR) != 0)
         fprintf(stderr, "rm failed\n");

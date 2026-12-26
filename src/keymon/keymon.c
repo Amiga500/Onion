@@ -1084,7 +1084,8 @@ static void battery_saver_show(BatterySaverChange changed)
 {
     // settings_load() read them again: MainUI's keys start from these
     settings_shm_write();
-    if (changed.brightness) {
+    // Turned off by an app (RedAmp while it plays), the screen stays off
+    if (changed.brightness && display_getBrightnessRaw() > 0) {
         display_setBrightness(settings.brightness);
         osd_showBrightnessBar(settings.brightness);
     }
