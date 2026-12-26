@@ -8326,7 +8326,7 @@ mkdir -p "$TMP/sd/App/PackageManager/data/Emu/Gone/Roms/SYS" "$TMP/sd/App/Packag
     "$TMP/sd/App/PackageManager/data/Emu/Mine/Roms" "$TMP/sd/Roms/SYS"
 : > "$TMP/sd/App/PackageManager/data/Emu/Mine/Roms/added"
 : > "$TMP/sd/App/PackageManager/data/App/Old one/App/f"; : > "$D/gone"; : > "$D/config/mine"
-: > "$TMP/sd/Roms/game"; : > "$TMP/outside"; : > "$D/mainui-test/DISABLED"
+: > "$TMP/sd/Roms/game"; : > "$TMP/outside"; : > "$D/mainui-test/DISABLED"; : > "$D/active_search"
 printf '%s\n' "App/PackageManager/data/App/Old one/App/f" .tmp_update/gone .tmp_update/config/mine Roms/game \
     ".tmp_update/../../outside" "$TMP/outside" "" App/PackageManager/data/Emu/Gone/Roms/SYS/ App/PackageManager/data/Emu/Gone/Roms/ \
     App/PackageManager/data/Emu/Mine/Roms/ App/PackageManager/data/Emu/Gone/ App/PackageManager/data/Emu/Mine/ Roms/SYS/ \
@@ -8345,6 +8345,7 @@ check "a package with only empty folders goes" test ! -e "$TMP/sd/App/PackageMan
 check "a folder with something in it stays, and those outside the system" test -f "$TMP/sd/App/PackageManager/data/Emu/Mine/Roms/added" -a -d "$TMP/sd/Roms/SYS"
 check "nothing else" test -f "$D/config/mine" -a -f "$TMP/sd/Roms/game" -a -f "$TMP/outside"
 check "Open MainUI tried again, as after the full package" test ! -e "$D/mainui-test/DISABLED"
+check "no search active any more: its list is gone" test ! -e "$D/active_search"
 
 # updater is the installer's until the end
 echo installer > "$D/updater"; echo system > "$D/delta/updater.system"

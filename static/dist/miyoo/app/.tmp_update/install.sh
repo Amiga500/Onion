@@ -1440,8 +1440,9 @@ delta_remove() {
         done
     done < "$DELTA_DIR/removed.txt"
     # States the full package removes with the folder: a stock MainUI chosen
-    # after three failed starts, a game to resume
-    rm -f "$DELTA_ROOT/.tmp_update/mainui-test/DISABLED" \
+    # after three failed starts, a game to resume, a search still active
+    # (its console is made again without the list of what was found)
+    rm -f "$DELTA_ROOT/.tmp_update/mainui-test/DISABLED" "$DELTA_ROOT/.tmp_update/active_search" \
         "$DELTA_ROOT/.tmp_update/cmd_to_run.sh" "$DELTA_ROOT/.tmp_update/.runGameSwitcher"
     return 0
 }
