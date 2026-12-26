@@ -2471,9 +2471,12 @@ replace_file_safely() {
 # config and its folders (battery/, startup/, display/... were not looked
 # at, and theirs stayed on the card for good).
 clean_temp_saves() { # SD card
-    rm -f "$1"/system.json.tmp.* 2> /dev/null
     # Globs, not find -maxdepth (an option BusyBox builds can leave out).
-    rm -f "$1"/.tmp_update/config/*.tmp.* "$1"/.tmp_update/config/*/*.tmp.* 2> /dev/null
+    # rm is only started when something matches (nearly never).
+    for _cts_file in "$1"/system.json.tmp.* "$1"/.tmp_update/config/*.tmp.* \
+        "$1"/.tmp_update/config/*/*.tmp.*; do
+        [ -e "$_cts_file" ] && rm -f "$_cts_file" 2> /dev/null
+    done
 }
 
 # system.json is one flat object: a "{" and, after it, a "}" last. A save cut
@@ -2495,41 +2498,44 @@ system_json_whole() {
     return 1
 }
 
+# Set a whole number in the settings text in $_ls_new. A key that is missing,
+# or whose value is not a number, is left alone.
+ls_set_number() { # key, value
+    case "$_ls_new" in
+        *"\"$1\":"*) ;;
+        *) return 0 ;;
+    esac
+    _lsn_rest=${_ls_new#*"\"$1\":"}
+    _lsn_rest=${_lsn_rest#"${_lsn_rest%%[!	 ]*}"}
+    _lsn_old=${_lsn_rest%%[!0-9]*}
+    [ -n "$_lsn_old" ] && [ "$_lsn_old" != "$2" ] || return 0
+    _ls_new="${_ls_new%%"\"$1\":"*}\"$1\":	$2${_lsn_rest#"$_lsn_old"}"
+}
+
 load_settings() {
     # Nothing else saves settings this early in the boot.
     clean_temp_saves /mnt/SDCARD
 
+    # The settings are put together in memory and saved once, at the end, and
+    # only when they differ from the file (robcodedev).
+    read_file_to _ls_old /mnt/SDCARD/system.json
+
     # Only a whole per-device copy: a broken one (saved by an older build)
     # would replace a good system.json.
-    read_file_to _ls_dev "$device_settings"
-    if system_json_whole "$_ls_dev"; then
-        cp -f "$device_settings" /mnt/SDCARD/system.json.tmp &&
-            replace_file_safely /mnt/SDCARD/system.json.tmp /mnt/SDCARD/system.json
-    fi
-
-    # make sure MainUI settings exist
-    if [ ! -f /mnt/SDCARD/system.json ]; then
-        if [ -f /appconfigs/system.json ]; then
-            cp -f /appconfigs/system.json /mnt/SDCARD/system.json
+    read_file_to _ls_new "$device_settings"
+    _ls_copy=1
+    if ! system_json_whole "$_ls_new"; then
+        _ls_copy=0
+        if [ -f /mnt/SDCARD/system.json ]; then
+            _ls_new=$_ls_old
         else
-            cp -f $sysdir/res/miyoo${DEVICE_ID}_system.json /mnt/SDCARD/system.json
+            read_file_to _ls_new /appconfigs/system.json
         fi
+        # Still broken: the model's defaults, as on a first start, in place
+        # of a file every program reads as defaults anyway.
+        system_json_whole "$_ls_new" ||
+            read_file_to _ls_new "$sysdir/res/miyoo${DEVICE_ID}_system.json"
     fi
-
-    # Still broken (no whole copy to put back): the model's defaults, as on a
-    # first start, in place of a file every program reads as defaults anyway.
-    read_file_to _ls_sys /mnt/SDCARD/system.json
-    if ! system_json_whole "$_ls_sys"; then
-        cp -f $sysdir/res/miyoo${DEVICE_ID}_system.json /mnt/SDCARD/system.json.tmp &&
-            replace_file_safely /mnt/SDCARD/system.json.tmp /mnt/SDCARD/system.json
-    fi
-
-    # link /appconfigs/system.json to SD card. Whatever is there goes first:
-    # a regular file (left by the stock firmware, or by a start without the
-    # card) made ln fail and stayed, so MainUI and RedOnion read two files.
-    # The card's copy was made from it above when the card had none.
-    rm -f /appconfigs/system.json
-    ln -s /mnt/SDCARD/system.json /appconfigs/system.json
 
     if [ $DEVICE_ID -eq $MODEL_MM ]; then
         # init charger detection
@@ -2538,23 +2544,46 @@ load_settings() {
             echo in > /sys/devices/gpiochip0/gpio/gpio59/direction
         fi
 
-        if [ $(/customer/app/jsonval vol) -ne 20 ] || [ $(/customer/app/jsonval mute) -ne 0 ]; then
-            # Force volume and mute settings
-            sed -e 's/^\s*"vol":\s*[0-9][0-9]*/\t"vol":\t20/g' \
-                -e 's/^\s*"mute":\s*[0-9][0-9]*/\t"mute":\t0/g' \
-                /mnt/SDCARD/system.json > /mnt/SDCARD/system.json.tmp &&
-                replace_file_safely /mnt/SDCARD/system.json.tmp /mnt/SDCARD/system.json
-        fi
+        # Force volume and mute settings
+        ls_set_number vol 20
+        ls_set_number mute 0
     fi
 
     default_volume="${sysdir}/config/.defaultVolume-${device_uuid}"
     if [ -f "$default_volume" ]; then
-        volume=$(printf '%d' "$(cat "$default_volume")")
-        if [ $? -eq 0 ]; then
-            sed 's/^\s*"vol":\s*[0-9][0-9]*/\t"vol":\t'$volume'/g' \
-                /mnt/SDCARD/system.json > /mnt/SDCARD/system.json.tmp &&
+        volume=""
+        read -r volume < "$default_volume"
+        case "$volume" in
+            '' | *[!0-9]*) ;;
+            *)
+                # no leading zeros: 08 is not valid JSON
+                volume=${volume#"${volume%%[!0]*}"}
+                ls_set_number vol "${volume:-0}"
+                ;;
+        esac
+    fi
+
+    if [ "$_ls_new" != "$_ls_old" ]; then
+        # The usual start: bin/shutdown moved system.json to the copy. With
+        # that copy there no sync is needed (it waits for the whole card): cut
+        # short by a power loss, the next start makes it from the copy again.
+        if printf '%s\n' "$_ls_new" > /mnt/SDCARD/system.json.tmp; then
+            if [ $_ls_copy -eq 1 ]; then
+                mv -f /mnt/SDCARD/system.json.tmp /mnt/SDCARD/system.json
+            else
                 replace_file_safely /mnt/SDCARD/system.json.tmp /mnt/SDCARD/system.json
+            fi
         fi
+    fi
+
+    # link /appconfigs/system.json to SD card. A regular file there (left by
+    # the stock firmware, or by a start without the card) goes first: it made
+    # ln fail and stayed, so MainUI and RedOnion read two files. A link that
+    # is right already stays: /appconfigs is in the internal flash.
+    if [ ! -L /appconfigs/system.json ] ||
+        [ ! /appconfigs/system.json -ef /mnt/SDCARD/system.json ]; then
+        rm -f /appconfigs/system.json
+        ln -s /mnt/SDCARD/system.json /appconfigs/system.json
     fi
 }
 

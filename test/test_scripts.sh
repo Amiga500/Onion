@@ -13813,12 +13813,15 @@ begin load_settings_repairs_a_broken_system_json
 eval "$(extract_fn "$RUNTIME" read_file_to)"
 eval "$(extract_fn "$RUNTIME" replace_file_safely)"
 eval "$(extract_fn "$RUNTIME" system_json_whole)"
+eval "$(extract_fn "$RUNTIME" ls_set_number)"
+sync() { echo sync >> "$TMP/syncs"; }
 mkdir -p "$TMP/sd/res" "$TMP/sd/config/system"
-sysdir="$TMP/sd"; DEVICE_ID=354
+sysdir="$TMP/sd"; DEVICE_ID=354 MODEL_MM=283 device_uuid=dev
 device_settings="$TMP/sd/config/system/dev.json"
 # load_settings up to the /appconfigs link, on the test card
 part=$(sed -n '/^load_settings() {/,/^}/p' "$RUNTIME" | sed -n '4,/# link \/appconfigs\/system.json/p' |
-    sed "s#/mnt/SDCARD/#$TMP/sd/#g; s#/appconfigs/#$TMP/appconfigs/#g")
+    sed "s#/mnt/SDCARD/#$TMP/sd/#g; s#/appconfigs/#$TMP/appconfigs/#g; s#/sys/#$TMP/sys/#g")
+mkdir -p "$TMP/sys/devices/gpiochip0/gpio/gpio59"; : > "$TMP/sys/devices/gpiochip0/gpio/gpio59/direction"
 defaults='{"vol":5,"theme":"default"}'
 echo "$defaults" > "$TMP/sd/res/miyoo354_system.json"
 mine='{"vol":8,"theme":"/mnt/SDCARD/Themes/Silky/"}'
@@ -13844,8 +13847,35 @@ printf '{"vol":8,"theme":"x"}\r\n' > "$TMP/sd/system.json"; win=$(cat "$TMP/sd/s
 eval "$part"
 check "line ends \\r\\n: system.json stays" test "$(cat "$TMP/sd/system.json")" = "$win"
 check "no temporary left" test ! -e "$TMP/sd/system.json.tmp"
-unset -f system_json_whole replace_file_safely
-unset sysdir DEVICE_ID device_settings part
+# The usual start: bin/shutdown moved system.json to the copy
+file=$(printf '{\n\t"vol":\t8,\n\t"mute":\t1,\n\t"bgmvol":\t3,\n\t"theme":\t"x",\n\t"wifi":\t1\n}')
+start() { # copy, system.json (each may be empty: no file); $defvol
+    rm -f "$TMP/syncs" "$TMP/sd/system.json" "$device_settings" "$TMP/sd/config/.defaultVolume-dev"
+    [ -z "$1" ] || printf '%s' "$1" > "$device_settings"
+    [ -z "$2" ] || printf '%s' "$2" > "$TMP/sd/system.json"
+    [ -z "$defvol" ] || printf '%s\n' "$defvol" > "$TMP/sd/config/.defaultVolume-dev"
+    eval "$part"
+    cat "$TMP/sd/system.json"
+}
+defvol=
+check "after a power off: made from the copy" test "$(start "$file" "")" = "$file"
+check "with no sync: the copy stays, for the next start" test ! -e "$TMP/syncs" -a "$(cat "$device_settings")" = "$file"
+start "$file" "$file" > /dev/null; touch -d '2001-01-01' "$TMP/sd/system.json"; eval "$part"
+check "already the same: not written again" test "$(date -r "$TMP/sd/system.json" +%Y)" = 2001
+start "" "$junk" > /dev/null
+check "no whole copy: the defaults, with the sync" test "$(cat "$TMP/sd/system.json")" = "$defaults" -a -s "$TMP/syncs"
+DEVICE_ID=283
+check "Mini: volume 20 and no mute, the rest as it was" test "$(start "$file" "")" = "$(printf '%s' "$file" | sed 's/"vol":\t8/"vol":\t20/; s/"mute":\t1/"mute":\t0/')"
+DEVICE_ID=354
+for pair in 5:5 05:5 0:0; do
+    defvol=${pair%:*}
+    check "default volume $defvol" test "$(start "$file" "")" = "$(printf '%s' "$file" | sed "s/\"vol\":\t8/\"vol\":\t${pair#*:}/")"
+done
+for defvol in x -3 '4;5'; do
+    check "default volume $defvol: left alone" test "$(start "$file" "")" = "$file"
+done
+unset -f system_json_whole replace_file_safely ls_set_number sync start
+unset sysdir DEVICE_ID MODEL_MM device_uuid device_settings part file defvol pair
 end
 
 # ---- bin/shutdown: a broken system.json is not moved over the per-device copy ----
@@ -13883,14 +13913,18 @@ end
 begin load_settings_links_system_json
 mkdir -p "$TMP/appconfigs" "$TMP/sd"
 echo '{"vol":5}' > "$TMP/sd/system.json"
-link_part=$(sed -n '/^load_settings() {/,/^}/p' "$RUNTIME" | sed -n '/# link \/appconfigs\/system.json/,/ln -s/p' |
+link_part=$(sed -n '/^load_settings() {/,/^}/p' "$RUNTIME" | sed -n '/# link \/appconfigs\/system.json/,/^    fi/p' |
     sed "s#/appconfigs/#$TMP/appconfigs/#g; s#/mnt/SDCARD/#$TMP/sd/#g")
 echo '{"vol":20}' > "$TMP/appconfigs/system.json"   # a regular file
 eval "$link_part"
 check "a regular file is replaced by the link" test -L "$TMP/appconfigs/system.json"
 check "the link points to the card" test "$(readlink "$TMP/appconfigs/system.json")" = "$TMP/sd/system.json"
+touch -h -d '2001-01-01' "$TMP/appconfigs/system.json"
 eval "$link_part"
-check "a link already there stays a link" test "$(readlink "$TMP/appconfigs/system.json")" = "$TMP/sd/system.json"
+check "the right link stays, not made again (internal flash)" test "$(readlink "$TMP/appconfigs/system.json") $(stat -c %y "$TMP/appconfigs/system.json" | cut -c1-4)" = "$TMP/sd/system.json 2001"
+echo x > "$TMP/other"; ln -sf "$TMP/other" "$TMP/appconfigs/system.json"
+eval "$link_part"
+check "a link to another file is made again" test "$(readlink "$TMP/appconfigs/system.json")" = "$TMP/sd/system.json"
 end
 
 # ---- installer: only the RetroArch configuration moved by this run is put back ----
