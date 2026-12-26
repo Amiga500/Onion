@@ -8164,6 +8164,14 @@ printf '#!/bin/sh\ncase "$*" in *miyoo/app/.tmp_update) [ ! -e "%s/miyoo/app/Mai
 dt 1
 check "refused: the trigger goes before the installer" test ! -e "$TMP/late" -a ! -e "$A"
 /bin/rm "$TMP/stub/rm"
+# An older full package copied over this one, and not whole: its install.sh
+# knows nothing of --delta-check
+old_installer() { printf '#!/bin/sh\n[ "$1" = --display ] || : > "%s/installer_ran"\n' "$TMP/sd" > "$A/install.sh"; }
+dt 42 'old_installer; seq 100 > "$S/runtime.sh"'
+check "an older install.sh: not started, the system stays" test ! -e "$TMP/sd/installer_ran" -a -f "$S/res/pic" -a ! -e "$TMP/sd/miyoo/app/MainUI"
+dt 42 'old_installer; echo stub > "$S/runtime.sh"'
+check "nor without a system: the trigger stays" test ! -e "$TMP/sd/installer_ran" -a -f "$TMP/sd/miyoo/app/MainUI"
+unset -f old_installer
 dt 0
 check "0 is not a yes: an install.sh cut short says nothing" test ! -e "$TMP/sd/installer_ran" -a -f "$S/res/pic" -a ! -e "$A"
 dt 42 ': > "$A/install.sh"'

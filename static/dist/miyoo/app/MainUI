@@ -31,8 +31,15 @@ sh "$appdir/.tmp_update/install.sh" --display
 # this installer goes and the installed system starts.
 delta=0
 if [ -f "$appdir/.tmp_update/delta/info" ]; then
-    sh "$appdir/.tmp_update/install.sh" --delta-check
-    case $? in
+    if grep -q -- --delta-check "$appdir/.tmp_update/install.sh"; then
+        sh "$appdir/.tmp_update/install.sh" --delta-check
+        check=$?
+    elif [ "$(cat $sysdir/runtime.sh 2> /dev/null | wc -c)" -lt 200 ]; then
+        check=44 # an older full package copied over this one, and not whole:
+    else
+        check=1 # its install.sh would start its own installation here
+    fi
+    case $check in
         42) delta=1 ;;
         # The full package is on the card too, and whole: that one
         43) rm -rf "$appdir/.tmp_update/delta" ;;
