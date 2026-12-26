@@ -506,8 +506,9 @@ run_installation() {
     rm -f $sysdir/config/currentSlide $sysdir/config/slideSeed 2> /dev/null
 
     # a failure of the attempt before: installUI showed it again at the end
-    # of this one
-    rm -f $sysdir/.installFailed
+    # of this one. And its end: with .installed there, installUI closes at
+    # once (a small update started again after a power cut in its last step)
+    rm -f $sysdir/.installFailed $sysdir/.installed
 
     # Show installation progress
     cd $sysdir
