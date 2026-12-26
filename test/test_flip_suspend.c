@@ -134,6 +134,39 @@ TEST(lid_ignored_once_shutdown_started)
     }
 }
 
+/* A standby caused by the lid starts from "closed", whatever the sensor
+ * reads by then: an open lid wakes it at the first look. */
+TEST(standby_by_the_lid_wakes_when_it_is_already_open)
+{
+    int saved = flipSuspend_startLid(true, 1);
+    ASSERT_TRUE(flipSuspend_step(1, &saved, false, charging_no) == FLIP_SUSPEND_WAKE);
+    /* really closed: asleep until it opens */
+    saved = flipSuspend_startLid(true, 0);
+    ASSERT_TRUE(flipSuspend_step(0, &saved, false, charging_no) == FLIP_SUSPEND_STAY);
+    ASSERT_TRUE(flipSuspend_step(1, &saved, false, charging_no) == FLIP_SUSPEND_WAKE);
+    /* POWER or the sleep timer with the lid open: no wake-up by itself */
+    saved = flipSuspend_startLid(false, 1);
+    ASSERT_TRUE(flipSuspend_step(1, &saved, false, charging_no) == FLIP_SUSPEND_STAY);
+    ASSERT_EQ(flipSuspend_startLid(false, -1), -1);
+}
+
+static int second_reading, waited_ms;
+static int read_second(void) { return second_reading; }
+static void count_wait(int ms) { waited_ms += ms; }
+
+/* One "closed" reading is not enough: the second one decides. */
+TEST(lid_closed_is_read_twice)
+{
+    waited_ms = 0;
+    second_reading = 0;
+    ASSERT_EQ(flipLid_confirmClosed(read_second, count_wait), 0);
+    ASSERT_EQ(waited_ms, FLIP_LID_CONFIRM_MS);
+    second_reading = 1;
+    ASSERT_EQ(flipLid_confirmClosed(read_second, count_wait), 1);
+    second_reading = -1;
+    ASSERT_EQ(flipLid_confirmClosed(read_second, count_wait), 1);
+}
+
 int main(void)
 {
     printf("\n=== flip_suspend.h Unit Tests ===\n\n");
@@ -150,6 +183,9 @@ int main(void)
     RUN_TEST(lid_action_matrix);
     RUN_TEST(lid_unknown_action_does_nothing);
     RUN_TEST(lid_ignored_once_shutdown_started);
+    RUN_TEST(standby_by_the_lid_wakes_when_it_is_already_open);
+    RUN_TEST(lid_closed_is_read_twice);
+
     TEST_REPORT();
     return test_failures;
 }

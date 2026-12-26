@@ -10457,7 +10457,7 @@ end
 
 begin kids_mode_keymon_behaviour_only_while_armed
 check "Kids Mode known by its /tmp flag" grep -q 'return temp_flag_get("kidsmode");' "$KEYMON_C"
-fn=$(sed -n '/^void suspend_exec(int timeout)/,/^}/p' "$KEYMON_C")
+fn=$(sed -n '/^void suspend_exec(int timeout, bool by_lid)/,/^}/p' "$KEYMON_C")
 check "suspend: the LCD controller kept on in Kids Mode only" sh -c 'printf "%s\n" "$1" | grep -q "if (!kids)" && printf "%s\n" "$1" | grep -c "if (!kids)" | grep -q 3' _ "$fn"
 check "POWER: a dimmed Kids Mode screen only wakes" grep -q 'else if (kids_dimmed_at_power_press)' "$KEYMON_C"
 check "VOL+ does not unmute in Kids Mode" grep -q 'if (settings.mute && kidsmode_active())' "$KEYMON_C"
@@ -13094,7 +13094,7 @@ end
 begin osd_bar_hidden_before_standby_and_shutdown
 KM="$ROOT/src/keymon/keymon.c"
 ds_body=$(sed -n '/^void deepsleep(void)/,/^}/p' "$KM")
-se_body=$(sed -n '/^void suspend_exec(int timeout)/,/^}/p' "$KM")
+se_body=$(sed -n '/^void suspend_exec(int timeout, bool by_lid)/,/^}/p' "$KM")
 check "power-off: the bar hidden before the pulse and the screenshot" sh -c 'printf "%s\n" "$1" | grep -A1 "^    osd_hideBar();$" | grep -q "^    short_pulse();$"' _ "$ds_body"
 check "standby: the bar hidden first" sh -c 'printf "%s\n" "$1" | grep -v "^ *//" | sed -n 3p | grep -q "^    osd_hideBar();$"' _ "$se_body"
 unset ds_body se_body
@@ -16862,11 +16862,21 @@ check "no retroarch.cfg made" test ! -e "$TMP/ra47-missing"
 rm -rf "$TMP/ra47"
 end
 
+# Mini Flip: the lid is read twice before the standby, and the standby knows
+# that the lid caused it (flip_suspend.h, test_flip_suspend). The code is in
+# keymon's main; the sleep timer and POWER say "not the lid".
+begin flip_standby_knows_the_lid_caused_it
+KM_LID=$(sed -n '/Check lid state for Miyoo Mini Flip - poll/,/checkHeadphoneJack();/p' "$ROOT/src/keymon/keymon.c")
+check "a closed lid is read again" sh -c 'printf "%s" "$1" | grep -q "flipLid_confirmClosed(read_lid_state"' _ "$KM_LID"
+check "the lid's standby says so" sh -c 'printf "%s" "$1" | grep -A8 "case FLIP_LID_SUSPEND:" | grep -q "turnOffScreen(true);"' _ "$KM_LID"
+check "the standby starts from it" grep -q 'suspend_lid_state = flipSuspend_startLid(by_lid, read_lid_state());' "$ROOT/src/keymon/keymon.c"
+end
+
 # The sleep timer counted from the time taken before its standby: after a
 # standby longer than the timer the device went back to standby at once on
 # waking (v5-alpha ba86c834, not ported). The code is in keymon's main.
 begin sleep_timer_restarts_after_wake
-check "the sleep timer restarts from the time after the standby" sh -c "grep -A3 'suspend_exec(SHUTDOWN_MIN \* 60000);' '$ROOT/src/keymon/keymon.c' | grep -q 'hibernate_start = getMilliseconds();'"
+check "the sleep timer restarts from the time after the standby" sh -c "grep -A3 'suspend_exec(SHUTDOWN_MIN \* 60000, false);' '$ROOT/src/keymon/keymon.c' | grep -q 'hibernate_start = getMilliseconds();'"
 end
 
 # A colour reset written {NONE} printed the braces and left the text red

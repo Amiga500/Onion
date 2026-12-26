@@ -41,6 +41,26 @@ static FlipSuspendStep flipSuspend_step(int current_lid, int *saved_lid,
     return FLIP_SUSPEND_STAY;
 }
 
+// The lid state a standby starts from: closed when the lid caused it, not
+// what it reads by then. A lid opened again before the loop above (or a
+// single wrong "closed" reading) was taken as open from the start, so no
+// opening was ever seen: the screen stayed black until the lid was closed
+// and opened, or POWER pressed (a tester's Mini Flip, 4.6.2-tester2).
+static int flipSuspend_startLid(bool by_lid, int current_lid)
+{
+    return by_lid ? 0 : current_lid;
+}
+
+// The lid read "closed" once: read it again after FLIP_LID_CONFIRM_MS. A
+// single reading put the Flip in standby, or turned it off. Returns the
+// state to go by; a second reading that fails (-1) tells nothing: open.
+#define FLIP_LID_CONFIRM_MS 200
+static int flipLid_confirmClosed(int (*read_lid)(void), void (*wait_ms)(int))
+{
+    wait_ms(FLIP_LID_CONFIRM_MS);
+    return read_lid() == 0 ? 0 : 1;
+}
+
 // Lid close action from Tweaks (flip/lidCloseAction).
 typedef enum {
     FLIP_LID_SUSPEND = 0,

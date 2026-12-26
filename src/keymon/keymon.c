@@ -718,7 +718,8 @@ static bool standby_game_without_autosave(void)
 //
 //    Suspend interface
 //
-void suspend_exec(int timeout)
+// by_lid: the lid closed (Mini Flip), see flipSuspend_startLid()
+void suspend_exec(int timeout, bool by_lid)
 {
     // Its thread draws on the framebuffer: not while the screen goes off
     // (v5-alpha ba86c834, stability review).
@@ -777,7 +778,7 @@ void suspend_exec(int timeout)
 
     uint32_t repeat_power = 0;
     uint32_t killexit = 0;
-    int suspend_lid_state = read_lid_state(); // Store initial lid state
+    int suspend_lid_state = flipSuspend_startLid(by_lid, read_lid_state()); // Store initial lid state
     long suspend_start = getMilliseconds();
     const long standby_begin = suspend_start;
     // Input events read in this standby (for the log): any of them used
@@ -785,8 +786,8 @@ void suspend_exec(int timeout)
     int standby_events = 0;
     int last_type = -1, last_code = -1, last_value = -1;
     bool charging_logged = false;
-    standby_log("standby: start, power-off after %d s (-1: none, stay awake)",
-                timeout < 0 ? -1 : timeout / 1000);
+    standby_log("standby: start%s, power-off after %d s (-1: none, stay awake)",
+                by_lid ? " (lid closed)" : "", timeout < 0 ? -1 : timeout / 1000);
 
     while (1) {
         // Flip: 500 ms polls for the lid. Mini and Mini Plus: the time left
@@ -943,7 +944,7 @@ void suspend_exec(int timeout)
     keyinput_enable();
 }
 
-void turnOffScreen(void)
+void turnOffScreen(bool by_lid)
 {
     // Never suspend once a shutdown has begun: suspend(0) would stop
     // runtime.sh mid-shutdown and leave the device in standby instead of
@@ -953,11 +954,11 @@ void turnOffScreen(void)
         return;
     }
     if (settings.sleep_timer == 0) {
-        suspend_exec(-1); // no sleep timeout
+        suspend_exec(-1, by_lid); // no sleep timeout
     }
     else {
         int timeout = (settings.sleep_timer + SHUTDOWN_MIN) * 60000;
-        suspend_exec(timeout);
+        suspend_exec(timeout, by_lid);
     }
 }
 
@@ -1065,6 +1066,11 @@ int read_lid_state(void)
     }
 
     return (buf[0] == '1') ? 1 : 0; // '1' = open, '0' = closed
+}
+
+static void lid_wait(int ms)
+{
+    usleep(ms * 1000);
 }
 
 //
@@ -1451,7 +1457,7 @@ int main(int argc, char *argv[])
                                 deepsleep();
                             }
                             else {
-                                turnOffScreen();
+                                turnOffScreen(false);
                             }
                         }
                     }
@@ -1808,6 +1814,12 @@ int main(int argc, char *argv[])
         if (DEVICE_ID == MIYOO285) {
             current_lid_state = read_lid_state();
 
+            if (current_lid_state == 0 && last_lid_state == 1) {
+                current_lid_state = flipLid_confirmClosed(read_lid_state, lid_wait);
+                if (current_lid_state != 0)
+                    standby_log("lid: one wrong \"closed\" reading, ignored");
+            }
+
             if (current_lid_state != -1 && last_lid_state != -1 &&
                 current_lid_state != last_lid_state) {
 
@@ -1821,7 +1833,7 @@ int main(int argc, char *argv[])
                     case FLIP_LID_SUSPEND:
                         /* Lid suspend must not inherit Power-button disable_standby
                          * (#228). That flag is Power-only. */
-                        turnOffScreen();
+                        turnOffScreen(true);
                         hibernate_start = getMilliseconds();
                         // Back from standby: stored below as the last state,
                         // "open" lets the next pass see a closed lid as a
@@ -1912,7 +1924,7 @@ int main(int argc, char *argv[])
         }
         else if (hibernate_time && !temp_flag_get("stay_awake")) {
             if (ticks - hibernate_start > hibernate_time * 60 * 1000) {
-                suspend_exec(SHUTDOWN_MIN * 60000);
+                suspend_exec(SHUTDOWN_MIN * 60000, false);
                 // Not `ticks`, taken before the standby: after a long one
                 // the device went back to standby at once on waking.
                 hibernate_start = getMilliseconds();
