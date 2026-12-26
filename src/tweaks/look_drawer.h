@@ -108,6 +108,10 @@ static bool lookDrawer_start(void (*draw)(const LookJob *job, LookSheet *sheet))
         setpgid(0, 0);
         signal(SIGINT, SIG_DFL);
         signal(SIGTERM, SIG_DFL);
+        // SDL's handlers would close the screen, which is Tweaks' too
+        const int faults[] = {SIGSEGV, SIGBUS, SIGFPE, SIGQUIT};
+        for (int i = 0; i < 4; i++)
+            signal(faults[i], SIG_DFL);
         close(to[1]);
         close(from[0]);
         LookJob job;

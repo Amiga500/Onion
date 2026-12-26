@@ -104,6 +104,39 @@ TEST(it_stops_and_tweaks_goes_on)
     lookDrawer_end(0);
 }
 
+// As SDL's, which closes the screen on its way out
+static volatile int *closed_screen;
+static void close_screen(int sig)
+{
+    (void)sig;
+    *closed_screen = 1;
+    _exit(1);
+}
+static void draw_with_a_fault(const LookJob *job, LookSheet *sheet)
+{
+    (void)sheet;
+    raise((int)job->rgb);
+}
+
+TEST(a_fault_leaves_the_screen_to_tweaks)
+{
+    const int faults[] = {SIGSEGV, SIGBUS, SIGFPE, SIGQUIT};
+    closed_screen = mmap(NULL, sizeof(*closed_screen), PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS, -1, 0);
+    for (int i = 0; i < 4; i++) {
+        void (*before)(int) = signal(faults[i], close_screen);
+        ASSERT_TRUE(lookDrawer_start(draw_with_a_fault));
+        const pid_t pid = look_drawer.pid;
+        const LookJob job = job_of((uint32_t)faults[i], 1, false);
+        lookDrawer_send(&job);
+        siginfo_t info;
+        ASSERT_EQ(waitid(P_PID, (id_t)pid, &info, WEXITED | WNOWAIT), 0);
+        lookDrawer_end(0);
+        signal(faults[i], before);
+        ASSERT_EQ(*closed_screen, 0);
+    }
+    munmap((void *)closed_screen, sizeof(*closed_screen));
+}
+
 TEST(leaving_does_not_wait_for_a_drawing)
 {
     ASSERT_TRUE(lookDrawer_start(draw));
@@ -166,6 +199,7 @@ int main(void)
     RUN_TEST(a_picture_comes_back_whole);
     RUN_TEST(one_drawn_ahead_is_left_for_another);
     RUN_TEST(it_stops_and_tweaks_goes_on);
+    RUN_TEST(a_fault_leaves_the_screen_to_tweaks);
     RUN_TEST(leaving_does_not_wait_for_a_drawing);
     RUN_TEST(leaving_ends_what_it_had_started);
     TEST_REPORT();
