@@ -530,6 +530,11 @@ TEST(specs)
         ASSERT_FALSE(lookgen_parse(bad[i], LOOKGEN_BAR_SHAPES, &b));
     ASSERT_EQ(lookgen_find(LOOKGEN_PLACE_NAMES, LOOKGEN_PLACES, "row"), LOOKGEN_ROW);
     ASSERT_EQ(lookgen_find(LOOKGEN_PLACE_NAMES, LOOKGEN_PLACES, "x"), -1);
+    ASSERT_TRUE(lookgen_fits(48, 12));
+    ASSERT_TRUE(lookgen_fits(640, 60));
+    ASSERT_FALSE(lookgen_fits(640, 2));
+    ASSERT_FALSE(lookgen_fits(640, 11));
+    ASSERT_FALSE(lookgen_fits(30, 60));
 }
 
 TEST(ready_looks)

@@ -464,6 +464,13 @@ static inline void lookgen_apart(uint8_t c[4], int fill, uint32_t accent, int w,
     }
 }
 
+// Too low for a line and its light, which would be drawn outside: a theme's
+// own may be 1 high
+static inline bool lookgen_fits(int w, int h)
+{
+    return w >= 48 && h >= 12;
+}
+
 // The bar or row b in a w x h picture (a bar is 640 x 60), cleared first
 static inline void lookgen_draw(uint8_t *rgba, int w, int h, LookgenPlace place, const LookgenBar *b,
                                 uint32_t accent, const uint8_t sampled[4])

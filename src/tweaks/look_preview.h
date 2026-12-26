@@ -217,7 +217,7 @@ static bool look_sources(int palette_index, SDL_Color *accent, char *colour, cha
 // replaces (freed): look_gen.h
 static SDL_Surface *look_makeShape(SDL_Surface *src, LookgenPlace place, LookgenBar bar, SDL_Color accent)
 {
-    if (src == NULL || src->w <= 1 || src->h <= 1)
+    if (src == NULL || !lookgen_fits(src->w, src->h))
         return src;
     SDL_Surface *made = SDL_CreateRGBSurface(SDL_SWSURFACE, src->w, src->h, 32, 0x000000ff, 0x0000ff00,
                                              0x00ff0000, 0xff000000);
