@@ -846,6 +846,10 @@ static inline void lookgen_card2(uint8_t *card, const uint8_t *sheet, int kind, 
         for (int k = 0; k < 3; k++)
             c[k] = (uint8_t)(acc[k] * (selected ? 88 : 34) / 100);
         lookgen_box(card, W, H, X, Y, BW, BH, 10, 0, c, LOOKGEN_STRIPES);
+        if (!selected) { // quieter: the icon and the name are grey, and on top of them
+            c[3] = 165;
+            lookgen_box(card, W, H, X, Y, BW, BH, 10, 0, c, LOOKGEN_SOLID);
+        }
         break;
     case LOOKGEN_CARDS_BASE: // a dark card on an accent foot
         c[3] = selected ? 150 : 80;
