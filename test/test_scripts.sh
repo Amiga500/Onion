@@ -6248,7 +6248,8 @@ if command -v sha256sum > /dev/null 2>&1; then
     check "said checked" grep -q 'file checked (SHA-256)' "$TMP/out"
     check "the package is kept" test -s "$_zip"
     check "the new UI says what it is doing meanwhile, and with what" grep -q 'Checking the file (SHA-256)' "$TMP/busy"
-    check "then that the file is checked" sh -c "tail -n 1 '$TMP/busy' | grep -q 'File checked (SHA-256)'"
+    check "then that the file is checked" sh -c "tail -n 1 '$TMP/busy' | grep -qF 'File checked (SHA-256): OK.'"
+    check "said again during the next check" grep -qF 'Download_said="Download done.\nFile checked (SHA-256): OK."' "$OTA_SCRIPT"
 
     check "the same size, one byte off: the updater ends (5)" test "$(ota_download "$_sum" 'the packagf' 1)" -eq 5
     check "nothing installed" sh -c "! grep -q returned '$TMP/out'"
@@ -8022,7 +8023,7 @@ flow() { # small update there (1/), the menus' answers (one a line), what the ch
         df() { printf 'Filesystem 1M-blocks Used Available Use%% Mounted on\n%s 9 9 %s 9%% /mnt/SDCARD\n' "$2" "${FREE:-5000}"; }
         press_a() { cp "$TMP/out" "$TMP/screen"; echo "end" >> "$TMP/log"; }
         clear() { : > "$TMP/out"; }
-        ui_busy() { :; }
+        ui_busy() { echo "$1" > "$TMP/busy"; }
         wait_key() { # what is on the screen then
             cp "$TMP/out" "$TMP/screen"
             [ ! -f "$TMP/leave" ]
@@ -8040,6 +8041,7 @@ flow() { # small update there (1/), the menus' answers (one a line), what the ch
             [ "$Mychoice" = Yes ] || exit 4
             echo "get $Release_url $Release_size $Release_sha256" >> "$TMP/log"
             echo "Download done"
+            Download_said=$SAID
             : > "$sysdir/download/$Release_Version.zip"
         }
         export TMP
@@ -8062,6 +8064,12 @@ flow 1 "Small update (20MB)" 0
 check "both offered, with their sizes" grep -qF 'menu [No\nSmall update (20MB)\nFull package (500MB)] Download 2.0?' "$TMP/log"
 check "the small one: its own size and SHA-256, checked, then installed" test "$(steps)" = "get small 20971520 sumsmall|test|apply small|rc 0|"
 check "looked at in a folder of its own" grep -q '^extract to download/check$' "$TMP/log"
+check "the panel of that check" test "$(cat "$TMP/busy")" = "Checking the installed system..."
+SAID='Download done.\nFile checked (SHA-256): OK.'
+flow 1 "Small update (20MB)" 0
+check "with the check of the download still on it" test "$(cat "$TMP/busy")" = "$(echo 'Download done.\nFile checked (SHA-256): OK.\nChecking the installed system...')"
+SAID=
+flow 1 "Small update (20MB)" 0
 check "which goes" test ! -e "$TMP/sys/download/check"
 check "the package stays, to be installed" test -f "$TMP/sys/download/2.0.zip"
 flow 1 "Full package (500MB)" 0

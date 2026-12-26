@@ -1031,7 +1031,9 @@ choose_download() {
 check_small_update() {
 	[ -n "$Small_chosen" ] || return 0
 	clear # "Download done" is not for the refusal below
-	ui_busy "Checking the installed system..."
+	# Under what was said of the download: its check, shown for 3 s only, was
+	# missed, and this one takes about 10 s.
+	ui_busy "${Download_said:+$Download_said\n}Checking the installed system..."
 	[ -z "$OTA_NATIVE" ] && echo "Checking the installed system..."
 	_cs_dir=$sysdir/download/check
 	_cs_new=$_cs_dir/miyoo/app/.tmp_update
@@ -1163,7 +1165,8 @@ download_update() {
 				echo -e "${GREEN}Download done, file checked (SHA-256).${NC}"
 				# The new UI's next page is a menu, which does not show
 				# what was printed: the panel does, for the 3 s below.
-				ui_busy "Download done.\nFile checked (SHA-256)."
+				Download_said="Download done.\nFile checked (SHA-256): OK."
+				ui_busy "$Download_said"
 				;;
 			1)
 				echo -e "${RED}Error: the downloaded file is damaged${NC}"
@@ -1179,7 +1182,8 @@ download_update() {
 				;;
 			*)
 				echo -e "${GREEN}Download done, file size OK.${NC}"
-				ui_busy "Download done.\nFile size OK."
+				Download_said="Download done.\nFile size OK."
+				ui_busy "$Download_said"
 				;;
 		esac
 		sleep 3
