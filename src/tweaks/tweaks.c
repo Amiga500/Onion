@@ -282,6 +282,7 @@ int main(int argc, char *argv[])
     char apply_tool[STR_MAX] = "";
     bool use_display = true;
     const char *search_answer = NULL; // Search settings: the keyboard's answer (launch.sh)
+    const char *start_page = NULL;    // --page look-editor: see tweaks_openPage
 
     for (int i = 1; i < argc; i++) {
         if (strcmp(argv[i], "--apply_tool") == 0)
@@ -290,6 +291,8 @@ int main(int argc, char *argv[])
             use_display = false;
         else if (strcmp(argv[i], "--search") == 0 && i + 1 < argc)
             search_answer = argv[++i];
+        else if (strcmp(argv[i], "--page") == 0 && i + 1 < argc)
+            start_page = argv[++i];
     }
 
     signal(SIGINT, sigHandler);
@@ -321,6 +324,7 @@ int main(int argc, char *argv[])
 
     menu_root();
     search_resume(search_answer);
+    const int start_level = tweaks_openPage(start_page); // 0: the first page, as usual
     gamelists_busy = tweaks_rescaleBusy;
 
     uint32_t acc_ticks = 0, last_ticks = SDL_GetTicks(),
@@ -330,9 +334,9 @@ int main(int argc, char *argv[])
     bool key_changed = false;
     SDLKey changed_key = SDLK_UNKNOWN;
 
-    bool show_help_tooltip = !config_flag_get(".tweaksHelpCompleted");
-    bool show_tiles_intro = tiles_introDue(!show_help_tooltip, config_flag_get(TWEAKS_TILES_INTRO_FLAG));
-    if (!config_flag_get(TWEAKS_TILES_INTRO_FLAG))
+    bool show_help_tooltip = start_level == 0 && !config_flag_get(".tweaksHelpCompleted");
+    bool show_tiles_intro = start_level == 0 && tiles_introDue(!show_help_tooltip, config_flag_get(TWEAKS_TILES_INTRO_FLAG));
+    if (start_level == 0 && !config_flag_get(TWEAKS_TILES_INTRO_FLAG))
         config_flag_set(TWEAKS_TILES_INTRO_FLAG, true);
     theme_listCanScroll = true; // redrawn below while a row scrolls
     theme_listArrowsAlways = true;
@@ -449,6 +453,11 @@ int main(int argc, char *argv[])
             list_changed = list_changed || key_changed;
             key_changed = false;
         }
+
+        // Opened on a page of its own (--page): left, Tweaks closes, and what
+        // was chosen there is applied below, as when MENU closes it
+        if (menu_level < start_level)
+            break;
 
         // The accent colour chosen, once its page is left (actions.h).
         // Before all_changed is read below: applied after it, the redraw

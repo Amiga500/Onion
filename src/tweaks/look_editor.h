@@ -203,6 +203,20 @@ void menu_lookEditor(void *_)
     all_changed = true;
 }
 
+// Tweaks started on a page (--page: script/look_editor.sh from the home
+// screen's SELECT menu, Y in Themes): the level it is on, where leaving it
+// closes Tweaks. 0: none, or a page not known. The Look editor is for Silky
+// RedOnion: with another theme the Look page.
+static int tweaks_openPage(const char *page)
+{
+    if (page == NULL || strcmp(page, "look-editor") != 0)
+        return 0;
+    menu_lookEditor(NULL);
+    if (menu_level == 0)
+        menu_look(NULL);
+    return menu_level;
+}
+
 static bool lookEditor_shown(void)
 {
     return isMenu(&_menu_look_editor);
