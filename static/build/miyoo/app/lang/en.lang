@@ -187,5 +187,9 @@
 	"423": "Colors couldn't be applied.\nRefresh and return here?",
 	"424": "Rename",
 	"425": "Hide",
-	"426": "Restore hidden items"
+	"426": "Restore hidden items",
+	"427": "Quick Menu",
+	"428": "Main menu",
+	"429": "Hotkey help",
+	"430": "More"
 }

@@ -51,6 +51,7 @@ recolour skin/ic-setting-n.png theme:skin/ic-setting-n.png
 recolour skin/icon-A-54.png theme:skin/icon-A-54.png
 recolour skin/icon-B-54.png theme:skin/icon-B-54.png
 recolour skin/icon-SELECT-54.png theme:skin/icon-SELECT-54.png
+recolour skin/icon-START-54.png theme:skin/icon-START-54.png
 recolour skin/list-num.png theme:skin/list-num.png
 recolour skin/mask-ABXY.png theme:skin/mask-ABXY.png
 recolour skin/mask-LR.png theme:skin/mask-LR.png
