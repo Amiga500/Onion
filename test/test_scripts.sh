@@ -1522,10 +1522,63 @@ check "later calls use /proc, not pgrep" test "$(pgrep_calls)" -eq 1
 check "never started a second server" test $started -eq 0
 kill $as_pid 2> /dev/null
 wait $as_pid 2> /dev/null
-start_audioserver 2> /dev/null # starting path: no jsonval on the host
+sysjson_get() { echo 8; }
+start_audioserver # starting path
 check "gone: pgrep again, then started" test "$(pgrep_calls)" -eq 2
 check "started once" test $started -eq 1
-unset -f pgrep pgrep_calls runifnecessary
+# The volume it starts with: read with the shell (jsonval loads 24 libraries
+# for one value, in the job the boot waits for), the same as the formulas
+runifnecessary() { echo "$3"; }
+pgrep() { :; }
+sysjson_get() { echo "$VOL"; }
+MODEL_MMF=285
+for DEVICE_ID in 283 354 285; do
+    got=; want=
+    for VOL in 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
+        got="$got $(audioserver_pid=; start_audioserver)"
+        if [ $DEVICE_ID = 285 ]; then
+            want="$want $(echo $VOL | awk '{ printf "%d", int(57 * $1 / 20) - 60 }')"
+        else
+            want="$want $(echo $VOL | awk '{ printf "%.0f", 48 * (log(1 + $1) / log(10)) - 60 }')"
+        fi
+    done
+    check "model $DEVICE_ID: the start volume of the 21 steps" test "$got" = "$want"
+done
+DEVICE_ID=354
+for pair in "35 3" "-1 -60" "x -60" " -60"; do
+    VOL=${pair%% *}
+    check "volume '$VOL'" test "$(audioserver_pid=; start_audioserver)" = "${pair#* }"
+done
+unset VOL MODEL_MMF DEVICE_ID got want pair
+unset -f pgrep pgrep_calls runifnecessary sysjson_get
+end
+
+# ---- runtime.sh: the theme applied again on a device new to the card ----
+
+begin theme_reapplied_only_when_needed
+theme_part=$(sed -n '/^    # Reapply theme when/,/^    fi$/p' "$RUNTIME")
+eval "$(extract_fn "$RUNTIME" read_file_to)"
+sysdir="$TMP/sys"; SERIAL_NUMBER=ABC
+theme="$TMP/Themes/It's a (test) è/"
+mkdir -p "$sysdir/config" "$theme"
+reapplied() { # system.json's theme, active_theme, theme-applied
+    rm -f "$sysdir/config/active_theme" "$sysdir/config/theme-applied-ABC"
+    [ -z "$2" ] || printf '%s\n' "$2" > "$sysdir/config/active_theme"
+    [ -z "$3" ] || printf '%s' "$3" > "$sysdir/config/theme-applied-ABC"
+    (
+        sysjson_get() { echo "$THEME"; }; THEME=$1
+        audio_ready() { printf 'audio '; }; themeSwitcher() { printf '%s' "$*"; }
+        eval "$theme_part"
+    )
+}
+check "all the same: nothing runs" test -z "$(reapplied "$theme" "$theme" "$theme")"
+check "a device new to the card" test "$(reapplied "$theme" "$theme" "")" = "audio --reapply_icons"
+check "another theme in system.json" test "$(reapplied "$theme" "$TMP/Themes/x/" "$theme")" = "audio --reapply_icons"
+check "its folder is gone" test "$(reapplied "$TMP/gone/" "$TMP/gone/" "$TMP/gone/")" = "audio --reapply_icons"
+check "the stock ./" test "$(cd "$TMP" && reapplied ./ ./ ./)" = "audio --reapply_icons"
+check "neither jsonval nor cat" sh -c '! printf "%s\n" "$1" | grep -v "^ *#" | grep -q "jsonval\|cat "' _ "$theme_part"
+unset -f read_file_to reapplied
+unset theme_part sysdir SERIAL_NUMBER theme
 end
 
 # ---- runtime.sh: read_file_to (vs $(cat)) ----

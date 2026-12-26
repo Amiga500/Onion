@@ -163,22 +163,18 @@ main() {
     boot_trace "batmon started"
 
     # Reapply theme when this SD is first used on a device.
-    system_theme="$(/customer/app/jsonval theme)"
-    active_theme="$(cat "$sysdir/config/active_theme" 2>/dev/null)"
-    theme_device_state="$sysdir/config/theme-applied-$SERIAL_NUMBER"
-    applied_theme="$(cat "$theme_device_state" 2>/dev/null)"
+    system_theme=$(sysjson_get theme)
+    read_file_to active_theme "$sysdir/config/active_theme"
+    read_file_to applied_theme "$sysdir/config/theme-applied-$SERIAL_NUMBER"
 
-    if [ "$system_theme" == "./" ] ||
+    if [ "$system_theme" = "./" ] ||
         [ "$system_theme" != "$active_theme" ] ||
-        [ ! -d "$system_theme" ] ||
-        [ "$applied_theme" != "$system_theme" ]; then
+        [ "$applied_theme" != "$system_theme" ] ||
+        [ ! -d "$system_theme" ]; then
         audio_ready
+        # Saves the theme it ends up with in system.json, active_theme and
+        # theme-applied-<serial>, also when it falls back to another one.
         themeSwitcher --reapply_icons
-
-        # Re-read: themeSwitcher writes the resolved theme back to settings,
-        # including when it falls back to a different one.
-        system_theme="$(/customer/app/jsonval theme)"
-        echo -n "$system_theme" > "$theme_device_state"
     fi
     boot_trace "theme checked"
 
@@ -2718,12 +2714,21 @@ start_audioserver() {
         return
     fi
     audioserver_pid=""
+    _as_vol=$(sysjson_get vol)
+    case "$_as_vol" in
+        '' | *[!0-9]*) _as_vol=0 ;;
+    esac
+    [ "$_as_vol" -le 20 ] || _as_vol=20
     if [ "$DEVICE_ID" = "$MODEL_MMF" ]; then
-        # the Mini Flip's stock curve, see volume_toRaw in common/system/volume.h
-        defvol=$(echo $(/customer/app/jsonval vol) | awk '{ printf "%d\n", int(57 * $1 / 20) - 60 }')
+        # the Mini Flip's stock curve, see volume_toRaw in
+        # common/system/volume.h: int(57 * vol / 20) - 60
+        set -- -60 -58 -55 -52 -49 -46 -43 -41 -38 -35 -32 -29 -26 -23 -21 -18 -15 -12 -9 -6 -3
     else
-        defvol=$(echo $(/customer/app/jsonval vol) | awk '{ printf "%.0f\n", 48 * (log(1 + $1) / log(10)) - 60 }')
+        # 48 * log10(1 + vol) - 60, rounded
+        set -- -60 -46 -37 -31 -26 -23 -19 -17 -14 -12 -10 -8 -7 -5 -4 -2 -1 0 1 2 3
     fi
+    shift "$_as_vol"
+    defvol=$1
     runifnecessary "audioserver" $miyoodir/app/audioserver $defvol
 }
 
