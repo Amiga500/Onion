@@ -17984,6 +17984,43 @@ unset -f wget
 check "the list: a sum and a zip on every line" sh -c "! grep -qvE '^[0-9a-f]{64}  [^/]+ by [^/]+\.zip\$' '$ROOT/.github/redonion-themes.sha256' && test -s '$ROOT/.github/redonion-themes.sha256'"
 end
 
+# Mini Flip: GPIO 45 reads 0 with the headphones in and 1 without, as MinUI
+# and Allium take it. The volume was set again when they were taken out
+# (robcodedev). The function itself, compiled with stand-ins.
+begin keymon_headphones_restore_the_volume
+{
+    cat << 'EOF'
+#include <stdbool.h>
+#include <stdio.h>
+#define HEADPHONE_DETECT_GPIO "45"
+#define AUDIO_SWITCH_GPIO "44"
+static struct { bool mute; int volume; } settings = {false, 12};
+static bool headphone_jack_available = true;
+static int last_jack_state = 1, jack, sw = -1, vol = -1;
+static int gpioReadInt(const char *p) { (void)p; return jack; }
+static void gpioWriteInt(const char *p, int v) { (void)p; sw = v; }
+static int setVolume(int v) { return vol = v; }
+EOF
+    sed -n '/^static void checkHeadphoneJack(void)/,/^}/p' "$ROOT/src/keymon/keymon.c"
+    cat << 'EOF'
+int main(void)
+{
+    jack = 0; checkHeadphoneJack(); printf("in %d %d\n", sw, vol);
+    vol = -1; checkHeadphoneJack(); printf("still in %d\n", vol);
+    jack = 1; checkHeadphoneJack(); printf("out %d %d\n", sw, vol);
+    settings.mute = true; jack = 0; checkHeadphoneJack(); printf("muted %d\n", vol);
+    return 0;
+}
+EOF
+} > "$TMP/jack.c"
+cc -Wall -Werror -o "$TMP/jack" "$TMP/jack.c"
+check "it compiles" test $? -eq 0
+check "volume set with the headphones in, not out" test "$("$TMP/jack")" = "in 0 12
+still in -1
+out 1 -1
+muted 0"
+end
+
 echo "========================================"
 echo "  Tests: $tests | Assertions: $asserts | Failures: $fails | Skipped blocks: $skipped"
 # A skipped block is not a pass: with TESTS_NO_SKIP=1 (CI, where every tool

@@ -154,11 +154,12 @@ static void checkHeadphoneJack(void)
 
     if (current_state != last_jack_state) {
         last_jack_state = current_state;
-        // Switch audio routing: 1 = headphones, 0 = speaker
+        // Switch audio routing: 0 = headphones, 1 = speaker (as in MinUI and
+        // Allium)
         gpioWriteInt(AUDIO_SWITCH_GPIO, current_state);
 
         // Restore volume when headphones connected
-        if (current_state == 1)
+        if (current_state == 0)
             setVolume(settings.mute ? 0 : settings.volume);
     }
 }
