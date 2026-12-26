@@ -15855,7 +15855,17 @@ cl_card() { # a card with the consoles named, each with an empty list
     LIST="$SD/App/Collections/data/data_cache6.db"
     PLAYS="$SD/Saves/CurrentProfile/play_activity/play_activity_db.sqlite"
     GENRES="$TMP/genres.tsv"
+    CRCS="$TMP/genres-crc.tsv"
     : > "$GENRES"
+    : > "$CRCS"
+    # as the card's xcrc: the CRC of one file, exit 0 even when it cannot be
+    # read; the files are named in $TMP/read
+    cat > "$TMP/xcrc" << 'EOF'
+#!/bin/sh
+case "$1" in */fd/*) f=$TMPDIR/piped; cat > "$f" ;; *) f=$1; echo "${1##*/}" >> "$TMPDIR/read" ;; esac
+gzip -c "$f" | tail -c 8 | od -An -tx1 | awk '{ print $4 $3 $2 $1 }'
+EOF
+    chmod +x "$TMP/xcrc"
     for c in "$@"; do
         mkdir -p "$SD/Emu/$c" "$SD/Roms/$c"
         printf '{"label": "%s", "launch": "launch.sh", "rompath": "../../Roms/%s"}\n' "$c" "$c" > "$SD/Emu/$c/config.json"
@@ -15865,6 +15875,19 @@ cl_card() { # a card with the consoles named, each with an empty list
 cl_game() { # console, file name: as Open MainUI writes it, "../.." and all
     _cl_f=$(printf %s "$2" | sed "s/'/''/g")
     sqlite3 "$SD/Roms/$1/$1_cache6.db" "INSERT INTO $1_roms (disp, path, imgpath, type, ppath, pinyin, cpinyin) VALUES ('${_cl_f%.*}', '/mnt/SDCARD/Emu/$1/../../Roms/$1/$_cl_f', '/pic/${_cl_f%.*}.png', 0, '.', '', '');"
+}
+cl_rom() { # console, file name, contents
+    printf %s "$3" > "$SD/Roms/$1/$2"
+    cl_game "$1" "$2"
+}
+cl_sum() { gzip -c "$1" | tail -c 8 | od -An -tx1 | awk '{ print $4 $3 $2 $1 }'; }
+cl_crc() { # console, contents, genre, players
+    printf %s "$2" > "$TMP/contents"
+    printf '%s\t%s\t%s\t%s\n' "$1" "$(cl_sum "$TMP/contents")" "$3" "$4" >> "$CRCS"
+}
+cl_read() { # the files read since the last time, by name
+    [ -f "$TMP/read" ] && sort "$TMP/read" | tr '\n' '|'
+    rm -f "$TMP/read"
 }
 cl_genre() { printf '%s\t%s\t%s\t%s\n' "$@" >> "$GENRES"; } # console, key, genre, players
 cl_played() { # file under Roms, play time (NULL: still open)
@@ -15876,7 +15899,8 @@ INSERT INTO play_activity VALUES (last_insert_rowid(), $2);"
 }
 cl_run() {
     ALL_GAMES_SD="$SD" ALL_GAMES_SQLITE=sqlite3 ALL_GAMES_JQ=jq COLLECTIONS_RESULT="$TMP/result" \
-        COLLECTIONS_TEMPLATE="$CL_RES" COLLECTIONS_GENRES="$GENRES" COLLECTIONS_TMP="$TMP" sh "$CL" "$@"
+        COLLECTIONS_TEMPLATE="$CL_RES" COLLECTIONS_GENRES="$GENRES" COLLECTIONS_TMP="$TMP" TMPDIR="$TMP" \
+        COLLECTIONS_GENRES_CRC="$CRCS" COLLECTIONS_XCRC="${XCRC:-$TMP/xcrc}" COLLECTIONS_7Z=7z COLLECTIONS_CRC_SECONDS="${CRC_TIME:-60}" sh "$CL" "$@"
 }
 cl_folders() { sqlite3 "$LIST" "SELECT disp FROM data_roms WHERE type = 1 ORDER BY disp COLLATE NOCASE;" | tr '\n' '|'; }
 cl_in() { # folder: its games, by name
@@ -15904,7 +15928,7 @@ cl_is "a game starts from its own console, with its picture" "$(sqlite3 "$LIST" 
 cl_is "result: each game counted once" "$(cat "$TMP/result")" 3
 check "the menu's index" test -n "$(sqlite3 "$LIST" "SELECT 1 FROM sqlite_master WHERE name = 'mainui_rom_browse';")"
 check "shown, a Search-style list" sh -c "jq -e '.hide == 0 and .externalcache == 1 and .rompath == \"../../App/Collections/data\"' '$SD/Emu/Collections/config.json' > /dev/null"
-check "nothing left behind" sh -c "! ls -A '${LIST%/*}' '$TMP' | grep -v -e '^data_cache6.db\$' -e '^sd\$' -e '^genres.tsv\$' -e '^result\$' | grep -q '[^:]\$'"
+check "nothing left behind" sh -c "! ls -A '${LIST%/*}' '$TMP' | grep -v -e '^data_cache6.db\$' -e '^sd\$' -e '^genres.tsv\$' -e '^genres-crc.tsv\$' -e '^xcrc\$' -e '^result\$' | grep -q '[^:]\$'"
 end
 
 # How a file is named varies more than the title does.
@@ -15945,6 +15969,123 @@ cl_is "a number in front of a short title" "$(cl_in Puzzle)" "03 Qix|"
 cl_is "a title that is a number" "$(cl_in Shooter)" "1942|"
 cl_is "a start shared by games of two genres says nothing" "$(cl_in Other)" "32-in-1|Shark Att|"
 cl_is "no genre, but for two players" "$(cl_in "2 players" | grep -c '32-in-1')" 1
+end
+
+# A game its name says nothing of is known by its contents: the CRC of the
+# file, looked up in genres-crc.tsv.
+begin collections_by_contents
+cl_card SFC SGB GBA
+cl_genre SFC knowngame action 1
+cl_rom SFC "Known Game.sfc" known
+cl_rom SFC "xq 1.sfc" first
+cl_rom SFC "It's \$2 & more.smc" second
+cl_rom SFC "xq 3.sfc" nobody
+cl_rom SFC "xq 4.sfc" scraped
+cl_rom SGB "xq 5.gb" sister
+cl_rom GBA "xq 6.gba" advance
+cl_game SFC "xq 7.sfc"
+cl_crc SFC known puzzle 1
+cl_crc GB first shooter 1
+cl_crc SFC first rpg 2
+cl_crc SFC second racing 1
+cl_crc SFC scraped puzzle 1
+cl_crc GB sister sports 1
+printf '<gameList><game><path>./xq 4.sfc</path><genre>Strategy</genre></game></gameList>\n' > "$SD/Roms/SFC/gamelist.xml"
+cl_run on; status=$?
+cl_is "on: done" "$status" 0
+cl_is "an unknown name: the genre of its contents, on its console" "$(cl_in RPG)" "xq 1|"
+cl_is "a name with ' and \$" "$(cl_in Racing)" "It's \$2 & more|"
+cl_is "for two players, from the same table" "$(cl_in "2 players")" "xq 1|"
+cl_is "a console with the games of another: its table" "$(cl_in Sports)" "xq 5|"
+cl_is "the name first, and the scraper" "$(cl_in Action)$(cl_in Strategy)" "Known Game|xq 4|"
+cl_is "contents not in the table, a console not in it, a file not there: Other" "$(cl_in Other)" "xq 3|xq 6|xq 7|"
+cl_is "only the files needed are read" "$(cl_read)" "It's \$2 & more.smc|xq 1.sfc|xq 3.sfc|xq 5.gb|"
+end
+
+# Some copies start with 512 bytes that are not the game's.
+begin collections_contents_after_a_copier_header
+cl_card SFC
+head -c 2048 /dev/zero | tr '\0' G > "$TMP/game"
+head -c 512 /dev/zero | tr '\0' H | cat - "$TMP/game" > "$SD/Roms/SFC/xq 1.smc"
+cp "$TMP/game" "$SD/Roms/SFC/xq 2.sfc"
+cl_game SFC "xq 1.smc"
+cl_game SFC "xq 2.sfc"
+printf 'SFC\t%s\tpuzzle\t1\n' "$(cl_sum "$TMP/game")" > "$CRCS"
+cl_run on
+cl_is "found with and without the header" "$(cl_in Puzzle)" "xq 1|xq 2|"
+end
+
+begin collections_contents_of_an_archive
+if ! command -v 7z > /dev/null 2>&1; then
+    skip "$current: no 7z"
+else
+cl_card SFC
+cl_crc SFC packed puzzle 1
+printf packed > "$TMP/A (U).sfc"
+printf 'about it' > "$TMP/readme.txt"
+(cd "$TMP" && 7z a -tzip "$SD/Roms/SFC/xq 1.zip" readme.txt "A (U).sfc" && 7z a "$SD/Roms/SFC/xq 2.7z" "A (U).sfc") > /dev/null
+printf 'not a zip' > "$SD/Roms/SFC/xq 3.ZIP"
+dd if=/dev/zero of="$TMP/big.sfc" bs=1024 count=0 seek=16385 2> /dev/null
+printf 'SFC\t%s\tpuzzle\t1\n' "$(cl_sum "$TMP/big.sfc")" >> "$CRCS"
+(cd "$TMP" && 7z a -tzip -mx0 "$SD/Roms/SFC/xq 4.zip" big.sfc) > /dev/null
+for g in "xq 1.zip" "xq 2.7z" "xq 3.ZIP" "xq 4.zip"; do cl_game SFC "$g"; done
+cl_run on
+cl_is "the CRC of what is inside, a text next to it or not, however large" "$(cl_in Puzzle)" "xq 1|xq 2|xq 4|"
+cl_is "a damaged one: Other" "$(cl_in Other)" "xq 3|"
+cl_is "not unpacked, not read whole" "$(cl_read)" ""
+fi
+end
+
+# These consoles take CD images too: hundreds of MB, and not in the table.
+begin collections_contents_not_of_a_cd_image
+cl_card MD
+dd if=/dev/zero of="$SD/Roms/MD/xq 1.bin" bs=1024 count=0 seek=16384 2> /dev/null
+dd if=/dev/zero of="$SD/Roms/MD/xq 2.chd" bs=1024 count=0 seek=16385 2> /dev/null
+for g in "xq 1.bin" "xq 2.chd"; do
+    cl_game MD "$g"
+    printf 'MD\t%s\tpuzzle\t1\n' "$(cl_sum "$SD/Roms/MD/$g")" >> "$CRCS"
+done
+cl_rom MD "xq 3.md" third
+cl_crc MD third racing 1
+cl_run on
+cl_is "read up to 16 MB, and what comes after a larger one" "$(cl_read)" "xq 1.bin|xq 3.md|"
+cl_is "a larger one: Other" "$(cl_in Puzzle)$(cl_in Racing)$(cl_in Other)" "xq 1|xq 3|xq 2|"
+end
+
+# Reading takes time: a file is read once, and for a minute at most each time.
+begin collections_contents_read_once
+cl_card SFC
+for g in 1 2 3; do cl_rom SFC "xq $g.sfc" "game $g"; cl_crc SFC "game $g" puzzle 1; done
+cl_run on
+cl_is "the first time: all are read" "$(cl_read)" "xq 1.sfc|xq 2.sfc|xq 3.sfc|"
+cl_rom SFC "xq 4.sfc" "game 4"
+printf 'another game' > "$SD/Roms/SFC/xq 2.sfc"
+cl_crc SFC "another game" racing 1
+cl_run refresh
+cl_is "refresh: only a new one and one of another size" "$(cl_read)" "xq 2.sfc|xq 4.sfc|"
+cl_is "refresh: what was known still is" "$(cl_in Puzzle)$(cl_in Racing)$(cl_in Other)" "xq 1|xq 3|xq 2|xq 4|"
+cl_run refresh
+cl_is "nothing new: nothing is read, not even what has no genre" "$(cl_read)" ""
+for g in 5 6; do cl_rom SFC "xq $g.sfc" "game $g"; cl_crc SFC "game $g" sports 1; done
+CRC_TIME=0
+cl_run refresh; status=$?
+unset CRC_TIME
+cl_is "no time left: the list is made all the same" "$status $(cl_read)$(cl_in Sports)$(cl_in Other)" "0 xq 4|xq 5|xq 6|"
+cl_is "and nothing known is lost" "$(cl_in Puzzle)" "xq 1|xq 3|"
+printf '#!/bin/sh\necho "File open error: disk-bad"\n' > "$TMP/xcrc-failing"
+chmod +x "$TMP/xcrc-failing"
+XCRC=$TMP/xcrc-failing
+cl_run refresh
+unset XCRC
+cl_is "a file that cannot be read: Other" "$(cl_in Other)" "xq 4|xq 5|xq 6|"
+cl_run refresh
+cl_is "both are read the next time" "$(cl_read)$(cl_in Sports)" "xq 5.sfc|xq 6.sfc|xq 5|xq 6|"
+cat "$CRCS" >> "$CRCS"2 && cat "$CRCS"2 >> "$CRCS"
+cl_run refresh 2> /dev/null; status=$?
+cl_is "a damaged table: the list is made all the same" "$status $(sqlite3 "$LIST" "SELECT count(DISTINCT path) FROM data_roms WHERE type = 0;")" "0 6"
+rm -f "$CRCS"
+cl_run refresh; status=$?
+cl_is "no table: nothing read, all in Other" "$status $(cl_read)$(cl_folders)" "0 Other|~ Never played|"
 end
 
 begin collections_scraper_first
@@ -16094,13 +16235,17 @@ begin collections_genre_table
 cl_is "every line: console, key, a genre with a folder, 1 or 2 players" "$(awk -F "$(printf '\t')" 'NF != 4 || $1 !~ /^[A-Z0-9]+$/ || $2 !~ /^[a-z0-9]+$/ || $3 !~ /^(action|adventure|beat-em-up|board-card|fighting|other|pinball|platform|puzzle|racing|rpg|shooter|simulation|sports|strategy)$/ || $4 !~ /^[12]$/' "$CL_RES/genres.tsv" 2>&1 | wc -l | tr -d ' ')" 0
 check "it has its lines" test -s "$CL_RES/genres.tsv"
 cl_is "no title twice" "$(cut -f 1,2 "$CL_RES/genres.tsv" | sort | uniq -d | wc -l | tr -d ' ')" 0
+cl_is "by CRC, every line: console, CRC, a genre with a folder, 1 or 2 players" "$(awk -F "$(printf '\t')" 'NF != 4 || $1 !~ /^[A-Z0-9]+$/ || length($2) != 8 || $2 !~ /^[0-9a-f]+$/ || $3 !~ /^(action|adventure|beat-em-up|board-card|fighting|pinball|platform|puzzle|racing|rpg|shooter|simulation|sports|strategy)$/ || $4 !~ /^[12]$/' "$CL_RES/genres-crc.tsv" 2>&1 | wc -l | tr -d ' ')" 0
+check "it has its lines too" test -s "$CL_RES/genres-crc.tsv"
+cl_is "no CRC twice in a console" "$(cut -f 1,2 "$CL_RES/genres-crc.tsv" | sort | uniq -d | wc -l | tr -d ' ')" 0
+check "the credit names both" grep -q 'genres-crc.tsv' "$CL_RES/genres-LICENSE.txt"
 check "its credit and licence next to it" grep -q 'https://creativecommons.org/licenses/by-sa/4.0/' "$CL_RES/genres-LICENSE.txt"
 check "the entry not in the update package" test ! -e "$ROOT/static/build/Emu/Collections"
 check "off until turned on, next to All games" sh -c "jq -e '.hide == 1 and .order == 21' '$CL_RES/config.json' > /dev/null"
 check "its icon is there, and in the default theme" test -f "$ROOT/static/build/Icons/Default/collections.png" -a -f "$ROOT/static/build/Themes/Silky RedOnion/icons/collections.png"
 check "the entry uses it" test "$(jq -r .icon "$CL_RES/config.json")" = ../../Icons/Default/collections.png
 end
-unset -f cl_card cl_game cl_genre cl_played cl_run cl_folders cl_in cl_is
+unset -f cl_card cl_game cl_rom cl_sum cl_crc cl_read cl_genre cl_played cl_run cl_folders cl_in cl_is
 fi
 
 # Tweaks' welcome note: the heading ":: TOOLTIPS ::" was centred over a text
