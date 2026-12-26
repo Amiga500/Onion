@@ -5807,6 +5807,8 @@ mkdir -p "$TMP/Emu/SEARCH"
 printf '{\n"label":"Find",\n"icon":"old.png",\n"hide":1,\n"order":40\n}\n' > "$TMP/Emu/SEARCH/config.json"
 SEARCH_DIR="$TMP/Emu/SEARCH" SEARCH_KEPT="$TMP/kept.json" remove_old_search > /dev/null
 check "update: Emu/SEARCH removed, its entry kept" sh -c 'test ! -e "$1" && test -f "$2"' _ "$TMP/Emu/SEARCH" "$TMP/kept.json"
+SEARCH_DIR="$TMP/Emu/SEARCH" SEARCH_KEPT="$TMP/kept.json" remove_old_search > /dev/null
+check "started again after a power cut: still kept" test -f "$TMP/kept.json"
 rm -rf "$TMP/Emu/SEARCH" # as the update leaves it
 mkdir -p "$TMP/Emu/SEARCH"
 JQ=jq install_search_config "$TMP/pkg.json" "$TMP/Emu/SEARCH/config.json" "$TMP/kept.json"

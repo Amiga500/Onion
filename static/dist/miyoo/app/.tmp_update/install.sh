@@ -971,7 +971,9 @@ remove_old_search() {
         sync
         mv -f "$search_kept.tmp" "$search_kept"
     else
-        rm -f "$search_kept.tmp" "$search_kept"
+        # Already kept, by an update that a power cut stopped after this
+        # step: it stays, or the name, hide and order were lost.
+        rm -f "$search_kept.tmp"
     fi
 
     rm -rf "$search_dir" 2> /dev/null
