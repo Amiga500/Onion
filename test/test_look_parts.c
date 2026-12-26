@@ -127,7 +127,7 @@ TEST(a_bad_line_is_the_style)
     LookEdit e = {.value = {0}}, style = {.value = {0}};
     look_setStyle(&style, 4);
     // the last: the line of the editor's first days, never released
-    const char *bad[] = {"", "1 2", "x", "31 21 9zzz 0100 z000 01200x 9", "7 1 2 0 0 1 222222"};
+    const char *bad[] = {"", "1 2", "x", "50 21 9zzz 0100 z000 01200x 9", "7 1 2 0 0 1 222222"};
     for (int i = 0; i < 5; i++) {
         look_load_parts(&e, 4, bad[i]);
         ASSERT_TRUE(same(&e, &style));
@@ -675,23 +675,62 @@ TEST(scenes)
     ASSERT_EQ(LOOKGEN_CARDS, LOOK_CARDS_KINDS - 7);
     const uint32_t accents[] = {0x4E4E93, 0xB5541C, 0xFFFFFF};
     memset(sheet, 255, sizeof(sheet)); // the lightest the icons can be
-    for (int a = 0; a < 3; a++)
+    for (int a = 0; a < 3; a++) {
+        uint64_t sums[LOOKSCENE_COUNT];
         for (int i = 0; i < LOOKSCENE_COUNT; i++) {
             lookscene_draw(scene[0], i, accents[a], 0, sheet);
             long top = 0;
             for (int p = 0; p < 640 * 330; p++) // where the lists' text starts from
                 top += scene[0][p * 4 + 1];
             ASSERT_TRUE(top / (640 * 330) < 90);
-            for (int j = 0; j < i; j++) {
-                lookscene_draw(scene[1], j, accents[a], 0, sheet);
-                ASSERT_TRUE(memcmp(scene[0], scene[1], sizeof(scene[0])) != 0);
-            }
+            sums[i] = 14695981039346656037u;
+            for (size_t p = 0; p < sizeof(scene[0]); p++)
+                sums[i] = (sums[i] ^ scene[0][p]) * 1099511628211u;
+            for (int j = 0; j < i; j++)
+                ASSERT_TRUE(sums[i] != sums[j]);
         }
+    }
     memcpy(scene[1], scene[0], sizeof(scene[0]));
     lookscene_turn(scene[1]);
     ASSERT_EQ(memcmp(scene[0], scene[1] + sizeof(scene[1]) - 4, 4), 0);
     lookscene_turn(scene[1]);
     ASSERT_EQ(memcmp(scene[0], scene[1], sizeof(scene[0])), 0);
+}
+
+// The twenty that came last: always the same drawing, whatever was in the
+// memory, nothing see-through, and white text can be read on them (WCAG 4.5)
+// in every place the size of a letter
+TEST(the_backgrounds_from_dunes_on)
+{
+    ASSERT_STREQ(LOOK_BACKGROUND_NAMES[LOOKSCENE_DUNES + 7], "Dunes");
+    ASSERT_STREQ(LOOK_BACKGROUND_NAMES[LOOKSCENE_LOWPOLY + 7], "Low poly");
+    ASSERT_STREQ(LOOK_BACKGROUND_NAMES[LOOKSCENE_LEAVES + 7], "Leaves");
+    ASSERT_EQ(LOOKSCENE_LEAVES + 8, 49); // as kept in lookParts
+    ASSERT_EQ(LOOKSCENE_LEAVES, LOOKSCENE_COUNT - 1);
+    const uint32_t accents[] = {0x39853C, 0x917016, 0x1F6AD6}; // the lightest of the palette, and Blue
+    for (int a = 0; a < 3; a++)
+        for (int i = LOOKSCENE_DUNES; i < LOOKSCENE_COUNT; i++) {
+            memset(scene[0], 0, sizeof(scene[0]));
+            memset(scene[1], 170, sizeof(scene[1]));
+            lookscene_draw(scene[0], i, accents[a], 0, NULL);
+            lookscene_draw(scene[1], i, accents[a], 0, NULL);
+            ASSERT_EQ(memcmp(scene[0], scene[1], sizeof(scene[0])), 0);
+            for (size_t p = 3; p < sizeof(scene[0]); p += 4)
+                if (scene[0][p] != 255)
+                    ASSERT_EQ(scene[0][p], 255);
+            for (int y = 60; y + 20 <= 420; y += 20)
+                for (int x = 0; x + 12 <= LOOKSCENE_W; x += 12) {
+                    double light = 0;
+                    for (int n = 0; n < 240; n++) {
+                        static const double part[3] = {0.2126, 0.7152, 0.0722};
+                        const uint8_t *p = scene[0] + ((y + n / 12) * LOOKSCENE_W + x + n % 12) * 4;
+                        for (int c = 0; c < 3; c++)
+                            light += part[c] * pow(p[c] / 255.0, 2.2) / 240;
+                    }
+                    if (1.05 / (light + 0.05) < 4.5)
+                        ASSERT_EQ(i, -1); // which one
+                }
+        }
 }
 
 // X on Background: the arrows round the small ones, and the rows shown

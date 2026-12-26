@@ -43,6 +43,26 @@ typedef enum { LOOKSCENE_OUTLINE, // almost black
                LOOKSCENE_DIAMONDS,
                LOOKSCENE_CIRCUIT,
                LOOKSCENE_RAIN,
+               LOOKSCENE_DUNES, // look_scene_more.h, to Leaves
+               LOOKSCENE_SUNSET,
+               LOOKSCENE_MOON,
+               LOOKSCENE_PLANET,
+               LOOKSCENE_GALAXY,
+               LOOKSCENE_LIGHTNING,
+               LOOKSCENE_TERRAIN,
+               LOOKSCENE_CONSTELLATIONS,
+               LOOKSCENE_LOWPOLY,
+               LOOKSCENE_EQUALIZER,
+               LOOKSCENE_BRICKS,
+               LOOKSCENE_MAZE,
+               LOOKSCENE_GAMEPADS,
+               LOOKSCENE_PINES,
+               LOOKSCENE_SNOW,
+               LOOKSCENE_TRIANGLES,
+               LOOKSCENE_SCALES,
+               LOOKSCENE_HALFTONE,
+               LOOKSCENE_TARTAN,
+               LOOKSCENE_LEAVES,
                LOOKSCENE_COUNT } LookScene;
 
 // Drawn from the small icons
@@ -257,6 +277,79 @@ static inline void lookscene_draw2(uint8_t *rgba, LookScene scene, const uint8_t
         }
 }
 
+#include "./look_scene_more.h"
+
+static inline void lookscene_draw3(uint8_t *rgba, LookScene scene, const uint8_t acc[3], float strength)
+{
+    uint8_t light[3];
+    for (int k = 0; k < 3; k++)
+        light[k] = (uint8_t)(acc[k] + (255 - acc[k]) * 45 / 100);
+    switch (scene) {
+    case LOOKSCENE_DUNES:
+        lookscene_dunes(rgba, acc, strength);
+        break;
+    case LOOKSCENE_SUNSET:
+        lookscene_sunset(rgba, acc, strength);
+        break;
+    case LOOKSCENE_MOON:
+        lookscene_moon(rgba, acc, light, strength);
+        break;
+    case LOOKSCENE_PLANET:
+        lookscene_planet(rgba, acc, light, strength);
+        break;
+    case LOOKSCENE_GALAXY:
+        lookscene_galaxy(rgba, acc, light, strength);
+        break;
+    case LOOKSCENE_LIGHTNING:
+        lookscene_lightning(rgba, acc, light, strength);
+        break;
+    case LOOKSCENE_TERRAIN:
+        lookscene_terrain(rgba, acc, strength);
+        break;
+    case LOOKSCENE_CONSTELLATIONS:
+        lookscene_constellations(rgba, acc, light, strength);
+        break;
+    case LOOKSCENE_LOWPOLY:
+        lookscene_lowpoly(rgba, acc, strength);
+        break;
+    case LOOKSCENE_EQUALIZER:
+        lookscene_equalizer(rgba, acc, strength);
+        break;
+    case LOOKSCENE_BRICKS:
+        lookscene_bricks(rgba, acc, strength);
+        break;
+    case LOOKSCENE_MAZE:
+        lookscene_maze(rgba, acc, strength);
+        break;
+    case LOOKSCENE_GAMEPADS:
+        lookscene_gamepads(rgba, acc, strength);
+        break;
+    case LOOKSCENE_PINES:
+        lookscene_pines(rgba, acc, strength);
+        break;
+    case LOOKSCENE_SNOW:
+        lookscene_snow(rgba, acc, light, strength);
+        break;
+    case LOOKSCENE_TRIANGLES:
+        lookscene_triangles(rgba, acc, strength);
+        break;
+    case LOOKSCENE_SCALES:
+        lookscene_scales(rgba, acc, strength);
+        break;
+    case LOOKSCENE_HALFTONE:
+        lookscene_halftone(rgba, acc, strength);
+        break;
+    case LOOKSCENE_TARTAN:
+        lookscene_tartan(rgba, acc, strength);
+        break;
+    case LOOKSCENE_LEAVES:
+        lookscene_leaves(rgba, acc, strength);
+        break;
+    default:
+        break;
+    }
+}
+
 // sheet: the icons, LOOKSCENE_W x LOOKSCENE_SHEET_H; NULL (not read) leaves
 // their page without them. level: how strong the drawing on the page is, 0
 // strong, 1 medium, 2 light; from Stripes on, the first three have one only
@@ -266,6 +359,10 @@ static inline void lookscene_draw(uint8_t *rgba, LookScene scene, uint32_t accen
     const float strength = levels[scene == LOOKSCENE_STARS][level < 0 || level > 2 ? 0 : level];
     static const uint8_t black[3] = {0, 0, 0};
     const uint8_t acc[3] = {(uint8_t)(accent >> 16), (uint8_t)(accent >> 8), (uint8_t)accent};
+    if (scene >= LOOKSCENE_DUNES) {
+        lookscene_draw3(rgba, scene, acc, strength);
+        return;
+    }
     if (scene >= LOOKSCENE_SATIN) {
         lookscene_draw2(rgba, scene, acc, strength);
         return;

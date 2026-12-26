@@ -7,7 +7,7 @@
 // Theme style stays the starting point (config/display/themeStyle); what
 // differs from it is in config/display/lookParts, one line read by
 // script/accent_color.sh, 0 being the style's own:
-//   background  1..10 style 0..9 (its background, bars and popups), 11..30
+//   background  1..10 style 0..9 (its background, bars and popups), 11..49
 //               one of the others (theme/look_scene.h), 99 the picture
 //   cards       1..10 style 0..9 (the home screen's), 11..20 one of the
 //               others (theme/look_gen.h)
@@ -17,7 +17,7 @@
 //   icons       six digits, one for each tab (LOOKGEN_TABS): 1..9, a..j
 //               its other icons (theme/look_gen.h)
 //   darken      the picture: 0 no, 1 a little, 2 a lot; the backgrounds
-//               11..30: how strong, 0 strong, 1 medium, 2 light
+//               11..49: how strong, 0 strong, 1 medium, 2 light
 //   picture     its name in the card's Backgrounds folder, to the end of
 //               the line
 // The numbers are on the card of who has the editor already: new values go
@@ -33,7 +33,7 @@
 #define LOOK_PARTS_CONFIG "display/lookParts"
 #define LOOK_STYLES 20
 #define LOOK_OWN_PICTURES 10 // the first ten styles have a background and cards of their own, numbered as they are
-#define LOOK_BACKGROUNDS 29  // the ten styles', then nineteen more
+#define LOOK_BACKGROUNDS 49  // the ten styles', then thirty-nine more
 #define LOOK_CARDS_KINDS 20  // the ten styles', then ten more
 #define LOOK_TABS LOOKGEN_TABS
 #define LOOK_ICON_SETS (LOOKGEN_ICONS - 1)
@@ -117,7 +117,9 @@ static const char *const LOOK_STYLE_NAMES[LOOK_STYLES] = {
 static const char *const LOOK_BACKGROUND_NAMES[LOOK_BACKGROUNDS] = {
     LOOK_OWN_NAMES, "Stripes", "Waves", "Stars", "App icons", "Line icons",
     "Satin", "Hexagons", "Bokeh", "Rays", "Mountains", "City", "Aurora", "Contours", "Checks", "Carbon",
-    "Pixels", "Diamonds", "Circuit", "Rain"};
+    "Pixels", "Diamonds", "Circuit", "Rain", "Dunes", "Sunset", "Moon", "Planet", "Galaxy", "Lightning",
+    "Terrain", "Constellations", "Low poly", "Equalizer", "Bricks", "Maze", "Gamepads", "Pines", "Snow", "Triangles",
+    "Scales", "Halftone", "Tartan", "Leaves"};
 static const char *const LOOK_CARDS_NAMES[LOOK_CARDS_KINDS] = {
     LOOK_OWN_NAMES, "Raised", "Inset", "Neon", "Glass", "Duotone", "Round", "Corners", "Stripes", "Base", "Tiles"};
 
