@@ -24,4 +24,18 @@ static inline int battery_chargingLevel(void)
     return level >= 0 && level <= 100 ? level : -1;
 }
 
+// Whether batmon has published a level (500, charging, too). Before it
+// starts (the installer's check of a small update, right after the boot)
+// battery_getPercentage() gives 0, drawn as a red, empty battery.
+static inline int battery_levelKnown(void)
+{
+    FILE *fp = fopen(BATTERY_PERCBAT_PATH, "r");
+    if (fp == NULL)
+        return 0;
+    int level = -1;
+    int read = fscanf(fp, "%d", &level);
+    fclose(fp);
+    return read == 1 && level >= 0;
+}
+
 #endif // SYSTEM_BATTERY_LEVEL_H__

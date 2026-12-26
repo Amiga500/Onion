@@ -535,7 +535,8 @@ int main(int argc, char *argv[])
                     if (footer_changed && !info_panel_mode && g_images_paths_count > 1)
                         theme_renderFooterStatus(screen, g_image_index + 1, g_images_paths_count);
 
-                    if ((header_changed || battery_changed) && !show_romscreen && !dialog_mode)
+                    if ((header_changed || battery_changed) && !show_romscreen && !dialog_mode &&
+                        battery_levelKnown())
                         theme_renderHeaderBattery(screen, battery_percentage);
 
                     if (header_changed || footer_changed || battery_changed) {

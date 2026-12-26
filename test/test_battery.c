@@ -63,6 +63,36 @@ TEST(charging_level_unknown) {
     ASSERT_EQ(level_of(NULL), -1);
 }
 
+/* No level published yet: known only once batmon has written one. */
+TEST(level_known_once_published) {
+    level_of(NULL);
+    ASSERT_FALSE(battery_levelKnown());
+    level_of("");
+    ASSERT_FALSE(battery_levelKnown());
+    level_of("abc");
+    ASSERT_FALSE(battery_levelKnown());
+    level_of("-1");
+    ASSERT_FALSE(battery_levelKnown());
+    level_of("0");
+    ASSERT_TRUE(battery_levelKnown());
+    level_of("41");
+    ASSERT_TRUE(battery_levelKnown());
+    level_of("500");
+    ASSERT_TRUE(battery_levelKnown());
+    remove(BATTERY_PERCBAT_PATH);
+}
+
+/* The info panel draws no battery without a level (it was red, 0%). */
+TEST(info_panel_waits_for_a_level) {
+    FILE *fp = fopen("../src/infoPanel/infoPanel.c", "r");
+    ASSERT_TRUE(fp != NULL);
+    static char src[1 << 16];
+    size_t n = fread(src, 1, sizeof(src) - 1, fp);
+    fclose(fp);
+    src[n] = '\0';
+    ASSERT_TRUE(strstr(src, "battery_levelKnown())\n                        theme_renderHeaderBattery(screen, battery_percentage);") != NULL);
+}
+
 /* The drawing keeps the charging icon and shows that level as its text. */
 TEST(charging_icon_shows_the_level) {
     FILE *fp = fopen("../src/common/theme/render/battery.h", "r");
@@ -267,6 +297,8 @@ int main(void)
     RUN_TEST(axp_percent_first_failure_is_unpublished);
     RUN_TEST(charging_level_from_the_gauge);
     RUN_TEST(charging_level_unknown);
+    RUN_TEST(level_known_once_published);
+    RUN_TEST(info_panel_waits_for_a_level);
     RUN_TEST(charging_icon_shows_the_level);
 
     TEST_REPORT();
