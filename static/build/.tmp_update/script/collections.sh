@@ -270,6 +270,7 @@ remove_played() { # [path under Roms]
     which=$(played_sql never_played.rom)
     [ -n "$1" ] && which="rom = '$(quoted "$1")' AND $which"
     {
+        echo ".timeout 2000" # the play history may be being written (keymon)
         attach_plays
         echo "BEGIN;
 DELETE FROM data_roms WHERE id IN (SELECT id FROM never_played WHERE $which);

@@ -15787,7 +15787,12 @@ cl_played "GBA/It's.gba" 5
 cl_run played "/mnt/SDCARD/Roms/GBA/Three.gba"
 cl_is "played: that game leaves, and only that one" "$(cl_in "~ Never played")" "It's|Two|"
 cl_is "played: one row less, still in its genre" "$(sqlite3 "$LIST" "SELECT count(*) FROM data_roms;") $(cl_in Other)" "$((before - 1)) It's|One|Three|Two|"
-cl_run played "/mnt/SDCARD/Emu/GBA/../../Roms/GBA/It's.gba"
+# the play history held for a moment, as keymon does
+sqlite3 "$PLAYS" "BEGIN EXCLUSIVE;" ".shell touch '$TMP/held'; sleep 1" "COMMIT;" &
+_cl_w=0
+while [ ! -e "$TMP/held" ] && [ $_cl_w -lt 50 ]; do sleep 0.1; _cl_w=$((_cl_w + 1)); done
+cl_run played "/mnt/SDCARD/Emu/GBA/../../Roms/GBA/It's.gba" 2> /dev/null
+wait $!
 cl_is "played: a path with ../.. and an apostrophe" "$(cl_in "~ Never played")" "Two|"
 cl_run off
 sqlite3 "$PLAYS" "UPDATE play_activity SET play_time = 9 WHERE play_time IS NULL;"
