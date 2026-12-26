@@ -88,6 +88,43 @@ static bool mainmenu_custom_defined(int index)
     return defined;
 }
 
+// "Look editor" in the SELECT menu: one of the three custom entries, given to
+// it by migration 00050 or by its switch here, never one the user defined.
+#define MAINMENU_CUSTOM_FIRST 11
+#define MAINMENU_LOOK_LABEL "Look editor"
+#define MAINMENU_LOOK_LAUNCH "/mnt/SDCARD/.tmp_update/script/look_editor.sh"
+
+// Its entry, else the first one free (*set: false), else -1
+static int mainmenu_look_slot(cJSON *root, bool *set)
+{
+    cJSON *custom = cJSON_GetObjectItemCaseSensitive(root, "custom");
+    int empty = -1;
+    *set = false;
+    for (int i = MAINMENU_CUSTOM_FIRST; i < MAINMENU_CONTEXT_COUNT; i++) {
+        cJSON *spec = cJSON_GetObjectItemCaseSensitive(custom, mainmenu_context_keys[i]);
+        cJSON *launch = cJSON_GetObjectItemCaseSensitive(spec, "launch");
+        if (cJSON_IsString(launch) && strcmp(launch->valuestring, MAINMENU_LOOK_LAUNCH) == 0) {
+            *set = true;
+            return i;
+        }
+        if (spec == NULL && empty < 0)
+            empty = i;
+    }
+    return custom == NULL || cJSON_IsObject(custom) ? empty : -1;
+}
+
+// The label of a custom entry, false without one
+static bool mainmenu_custom_label(cJSON *root, int index, char *out, size_t size)
+{
+    cJSON *custom = cJSON_GetObjectItemCaseSensitive(root, "custom");
+    cJSON *spec = cJSON_GetObjectItemCaseSensitive(custom, mainmenu_context_keys[index]);
+    cJSON *label = cJSON_GetObjectItemCaseSensitive(spec, "label");
+    if (!cJSON_IsString(label) || !label->valuestring[0])
+        return false;
+    snprintf(out, size, "%s", label->valuestring);
+    return true;
+}
+
 // Open MainUI leaves Search and Tweaks out of the context menu when their
 // app is missing (App/<name>/launch.sh), and a custom action without its
 // definition, whatever main-menu.json enables, so Tweaks shows them off
@@ -698,6 +735,21 @@ static bool mainmenu_store_context_item(int target_index, bool enabled)
         return false;
     }
 
+    // Look editor's switch, on an entry still free: defined with it
+    bool look_set = false;
+    if (enabled && target_index >= MAINMENU_CUSTOM_FIRST &&
+        mainmenu_look_slot(root, &look_set) == target_index && !look_set) {
+        cJSON *custom = cJSON_GetObjectItemCaseSensitive(root, "custom");
+        if (custom == NULL)
+            custom = cJSON_AddObjectToObject(root, "custom");
+        cJSON *spec = cJSON_AddObjectToObject(custom, mainmenu_context_keys[target_index]);
+        if (cJSON_AddStringToObject(spec, "label", MAINMENU_LOOK_LABEL) == NULL ||
+            cJSON_AddStringToObject(spec, "launch", MAINMENU_LOOK_LAUNCH) == NULL) {
+            cJSON_Delete(root);
+            return false;
+        }
+    }
+
     cJSON *context = cJSON_GetObjectItemCaseSensitive(root, "context");
     bool ok = false;
     if (cJSON_IsObject(context)) {
@@ -873,6 +925,9 @@ void menu_mainContextItems(void *_)
         bool menu_states[MAINMENU_MENU_COUNT];
         bool context_states[MAINMENU_CONTEXT_COUNT];
         mainmenu_load_shown_states(menu_states, context_states);
+        bool exists = false, valid = false, look_set = false;
+        cJSON *root = mainmenu_load_root(&exists, &valid);
+        const int look = valid ? mainmenu_look_slot(root, &look_set) : -1;
         _menu_main_context_items = list_createWithTitle(
             MAINMENU_CONTEXT_LIST_COUNT, LIST_SMALL, "SELECT menu");
         for (int i = 0; i < MAINMENU_CONTEXT_COUNT; i++) {
@@ -886,6 +941,11 @@ void menu_mainContextItems(void *_)
                                          "Search is not installed. Install it\n"
                                          "from the Package Manager (Apps) to\n"
                                          "show it in the SELECT menu.");
+            else if (i == look)
+                list_addItemWithInfoNote(&_menu_main_context_items, item,
+                                         "Show Look editor (Tweaks > Look) in the\n"
+                                         "SELECT menu of the home screen: colors\n"
+                                         "and style in one step. Default: on.");
             else if (i >= 11 && !mainmenu_context_available(i))
                 list_addItemWithInfoNote(&_menu_main_context_items, item,
                                          "Not defined: give it a label and a\n"
@@ -908,9 +968,14 @@ void menu_mainContextItems(void *_)
                              mainmenu_context_labels[i]);
                 list_addItemWithInfoNote(&_menu_main_context_items, item, note);
             }
-            strcpy(_menu_main_context_items.items[i].label,
-                   mainmenu_context_labels[i]);
+            // a custom entry by the name it has in the menu
+            char *label = _menu_main_context_items.items[i].label;
+            if (i == look)
+                strcpy(label, MAINMENU_LOOK_LABEL);
+            else if (i < MAINMENU_CUSTOM_FIRST || !mainmenu_custom_label(root, i, label, STR_MAX))
+                strcpy(label, mainmenu_context_labels[i]);
         }
+        cJSON_Delete(root);
         list_addItemWithInfoNote(
             &_menu_main_context_items,
             (ListItem){

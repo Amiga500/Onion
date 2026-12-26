@@ -52,6 +52,7 @@ static const char *const reset_default_migrations[] = {
     "00033_edge_bar_default.sh",
     "00036_row_icons_console_default.sh",
     "00044_apps_grid_default.sh",
+    "00050_look_editor_entry_default.sh",
     NULL};
 
 static bool reset_keepsConfigEntry(const char *name)

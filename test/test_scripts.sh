@@ -16033,6 +16033,44 @@ check "Reset system tweaks runs it again" grep -q '"00044_apps_grid_default.sh",
 unset -f m44
 end
 
+# "Look editor" in the home screen's SELECT menu (Open MainUI's "custom"
+# entries), once, and again by Reset system tweaks.
+begin migration_00050_look_editor_entry_default
+MIG="$ROOT/static/build/.tmp_update/script/migration/00050_look_editor_entry_default.sh"
+C="$TMP/mm50/main-menu.json"
+m50() { MAIN_MENU_CONFIG="$C" JQ="${JQ_50:-$(command -v jq)}" sh "$MIG"; }
+L50=/mnt/SDCARD/.tmp_update/script/look_editor.sh
+check "the migration exists, executable" test -x "$MIG"
+check "only one migration 00050" test "$(ls "$ROOT/static/build/.tmp_update/script/migration/" | grep -c '^00050_')" -eq 1
+check "its launcher is there" test -x "$ROOT/static/build/.tmp_update/script/look_editor.sh"
+check "and opens the Look editor" grep -q '^./bin/tweaks --page look-editor$' "$ROOT/static/build/.tmp_update/script/look_editor.sh"
+check "the same launcher in Tweaks" grep -q "MAINMENU_LOOK_LAUNCH \"$L50\"" "$ROOT/src/tweaks/main_menu.h"
+rm -rf "$TMP/mm50"
+m50
+check "no main-menu.json: the usual entries, then this one" jq -e --arg l "$L50" \
+    '(.context | keys_unsorted) == ["refresh", "search", "tweaks", "custom1"] and .custom.custom1 == {label: "Look editor", launch: $l} and .menu == null' "$C"
+cp "$C" "$TMP/mm50/first"
+m50
+check "run again: nothing changes" cmp -s "$C" "$TMP/mm50/first"
+jq '.context.custom1 = false' "$TMP/mm50/first" > "$C"
+m50
+check "turned off, it stays off" jq -e '.context.custom1 == false and (.custom | length) == 1' "$C"
+printf '{"hotkey": false, "menu": {"games": true}, "context": {"tweaks": false, "custom1": true}, "custom": {"custom1": {"label": "Mine", "launch": "/a.sh"}}}\n' > "$C"
+m50
+check "the user's entry and choices are kept" jq -e '.hotkey == false and .menu.games and .context == {tweaks: false, custom1: true, custom2: true} and .custom.custom1.launch == "/a.sh" and .custom.custom2.label == "Look editor"' "$C"
+printf '{"context": ["games", "search"]}\n' > "$C"
+m50
+check "a list of entries: added at its end" jq -e '.context == ["games", "search", "custom1"] and .custom.custom1.label == "Look editor"' "$C"
+for text in '{"custom": {"custom1": {"label": "A"}, "custom2": {"label": "B"}, "custom3": {"label": "C"}}}' '{ broken' '[1]' '{"custom": 5}'; do
+    printf '%s\n' "$text" > "$C"
+    m50
+    check "left alone: $text" test "$(cat "$C")" = "$text"
+done
+check "no temporary file left" test ! -e "$C.tmp"
+check "Reset system tweaks runs it again" grep -q '"00050_look_editor_entry_default.sh",' "$ROOT/src/tweaks/reset_keep.h"
+unset -f m50
+end
+
 begin install_keeps_hidden_and_ordered_apps
 INST="$ROOT/static/dist/miyoo/app/.tmp_update/install.sh"
 W="$TMP/apps_keep"; rm -rf "$W"; mkdir -p "$W/App/Quick Guide" "$W/App/Tweaks" "$W/App/Gallery"

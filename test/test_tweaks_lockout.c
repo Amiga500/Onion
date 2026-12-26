@@ -137,6 +137,74 @@ TEST(defaults_leave_three_ways_in)
     ASSERT_TRUE(mainmenu_would_lock_out(TAB_APPS, CTX_TWEAKS, true));
 }
 
+/* "Look editor" in the SELECT menu: a free custom entry, never the user's. */
+static bool file_has(const char *path, const char *text)
+{
+    static char all[8192];
+    FILE *f = fopen(path, "r");
+    if (f == NULL)
+        return false;
+    all[fread(all, 1, sizeof(all) - 1, f)] = '\0';
+    fclose(f);
+    return strstr(all, text) != NULL;
+}
+
+static void write_menu(const char *text)
+{
+    FILE *f = fopen(MAINMENU_CONFIG_PATH, "w");
+    if (f != NULL) {
+        fputs(text, f);
+        fclose(f);
+    }
+}
+
+static const char *context_row(int i)
+{
+    list_free(&_menu_main_context_items);
+    memset(&_menu_main_context_items, 0, sizeof(_menu_main_context_items));
+    menu_level = 0;
+    menu_mainContextItems(NULL);
+    return _menu_main_context_items.items[i].label;
+}
+
+TEST(look_editor_takes_a_free_custom_entry)
+{
+    fresh();
+    ASSERT_STREQ(context_row(11), "Look editor");
+    ASSERT_EQ(_menu_main_context_items.items[11].value, 0);
+    ASSERT_STREQ(context_row(12), "Custom 2");
+    ASSERT_EQ(set_context(11, 1), 1);
+    ASSERT_TRUE(context_shown(11));
+    ASSERT_TRUE(context_shown(CTX_SEARCH) && context_shown(CTX_TWEAKS)); /* as before */
+    ASSERT_TRUE(file_has(MAINMENU_CONFIG_PATH, MAINMENU_LOOK_LAUNCH));
+    /* off: the entry stays defined, only hidden */
+    ASSERT_EQ(set_context(11, 0), 0);
+    ASSERT_FALSE(context_shown(11));
+    ASSERT_STREQ(context_row(11), "Look editor");
+    ASSERT_EQ(set_context(11, 1), 1);
+    ASSERT_TRUE(context_shown(11));
+    /* an undefined entry still cannot be turned on */
+    ASSERT_EQ(set_context(12, 1), 0);
+}
+
+TEST(look_editor_leaves_the_users_entries)
+{
+    fresh();
+    write_menu("{\"context\": {\"custom1\": true}, \"custom\": {\"custom1\": {\"label\": \"Mine\", \"launch\": \"/a.sh\"}}}");
+    ASSERT_STREQ(context_row(11), "Mine");
+    ASSERT_STREQ(context_row(12), "Look editor");
+    ASSERT_EQ(set_context(12, 1), 1);
+    ASSERT_TRUE(context_shown(11) && context_shown(12));
+    ASSERT_TRUE(file_has(MAINMENU_CONFIG_PATH, "/a.sh"));
+    /* all three used: no entry for it */
+    write_menu("{\"custom\": {\"custom1\": {\"label\": \"A\", \"launch\": \"/a.sh\"},"
+               "\"custom2\": {\"label\": \"B\", \"launch\": \"/b.sh\"}, \"custom3\": {\"label\": \"C\", \"launch\": \"/c.sh\"}}}");
+    ASSERT_STREQ(context_row(11), "A");
+    ASSERT_STREQ(context_row(13), "C");
+    ASSERT_EQ(set_context(13, 1), 1);
+    ASSERT_FALSE(file_has(MAINMENU_CONFIG_PATH, MAINMENU_LOOK_LAUNCH));
+}
+
 TEST(apps_tab_is_kept_when_it_is_the_last_way)
 {
     fresh();
@@ -265,6 +333,8 @@ int main(void)
     (void)lang_list;
     printf("\n=== Tweaks: the last way back to Tweaks ===\n\n");
     RUN_TEST(defaults_leave_three_ways_in);
+    RUN_TEST(look_editor_takes_a_free_custom_entry);
+    RUN_TEST(look_editor_leaves_the_users_entries);
     RUN_TEST(apps_tab_is_kept_when_it_is_the_last_way);
     RUN_TEST(hotkey_is_kept_when_it_is_the_last_way);
     RUN_TEST(select_menu_entry_is_kept_when_it_is_the_last_way);
