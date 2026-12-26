@@ -140,7 +140,7 @@ static inline void lookscene_terrazzo(uint8_t *rgba, const uint8_t acc[3], float
     int count = 0;
     lookscene_page(rgba, acc, 0.12f, 0.17f);
     for (int n = 0; n < 1900 && count < MOST; n++) {
-        const float x = lookscene_between(&seed, 0, LOOKSCENE_W), y = lookscene_between(&seed, 0, LOOKSCENE_H), size = lookscene_between(&seed, 4, 16);
+        const float x = lookscene_between(&seed, 0, LOOKSCENE_W), y = lookscene_between(&seed, 0, LOOKSCENE_H), size = lookscene_between(&seed, 6.5f, 16);
         int free = 1;
         for (int i = 0; i < count && free; i++) {
             const float dx = x - at[i][0], dy = y - at[i][1], room = (size + at[i][2]) * 1.12f;
@@ -189,7 +189,11 @@ static inline void lookscene_camo(uint8_t *rgba, const uint8_t acc[3], float str
                 for (int n = 0; n < 3; n++) {
                     const float *a = rows[0][n] + i, *b = rows[1][n] + i;
                     const float v = (a[0] + (a[1] - a[0]) * fx) * (1 - fy) + (b[0] + (b[1] - b[0]) * fx) * fy;
-                    lookscene_mix(p, c[n + 1], lookscene_clamp((v - from[n]) * 90 + 0.5f));
+                    const float on = (v - from[n]) * 90 + 0.5f;
+                    if (on >= 1)
+                        memcpy(p, c[n + 1], 3);
+                    else if (on > 0)
+                        lookscene_mix(p, c[n + 1], on);
                 }
             }
     }
@@ -275,23 +279,27 @@ static inline void lookscene_papercut(uint8_t *rgba, const uint8_t acc[3], float
     uint8_t c[SHEETS + 1][3];
     for (int i = 0; i <= SHEETS; i++)
         lookscene_tone(c[i], acc, 0.20f + (0.35f - 0.052f * i - 0.20f) * strength);
+    float edge[SHEETS][LOOKSCENE_W];
     for (int x = 0; x < LOOKSCENE_W; x++) {
         const float u = x / 640.0f;
-        float edge[SHEETS];
         for (int i = 0; i < SHEETS; i++)
-            edge[i] = 470 - 72 * i + 48 * sinf(u * (3.2f + 0.7f * i) + i * 2) + 24 * sinf(u * (7 + i) + i);
-        for (int y = 0; y < LOOKSCENE_H; y++) {
+            edge[i][x] = (i == 0 ? 484 : 470 - 72 * i) + 48 * sinf(u * (3.2f + 0.7f * i) + i * 2) + 24 * sinf(u * (7 + i) + i);
+    }
+    for (int y = 0; y < LOOKSCENE_H; y++)
+        for (int x = 0; x < LOOKSCENE_W; x++) {
             uint8_t *p = rgba + ((size_t)y * LOOKSCENE_W + x) * 4;
-            memcpy(p, c[0], 3), p[3] = 255;
-            for (int i = 0; i < SHEETS; i++) { // a sheet above, and its shadow on what is below
-                const float under = y - edge[i];
+            int first = SHEETS; // from the last sheet that covers the whole pixel: what is under it is not seen
+            while (first > 0 && y - edge[first - 1][x] > -0.5f)
+                first--;
+            memcpy(p, c[first], 3), p[3] = 255;
+            for (int i = first; i < SHEETS; i++) {
+                const float under = y - edge[i][x];
                 if (under > 0 && under < 13)
                     lookscene_mix(p, black, (1 - under / 13) * 0.42f * strength);
                 if (under < 0.5f)
                     lookscene_mix(p, c[i + 1], lookscene_clamp(0.5f - under));
             }
         }
-    }
 }
 
 static inline void lookscene_origami(uint8_t *rgba, const uint8_t acc[3], float strength)
@@ -312,11 +320,12 @@ static inline void lookscene_origami(uint8_t *rgba, const uint8_t acc[3], float 
 
 static inline void lookscene_crt(uint8_t *rgba, const uint8_t acc[3], float strength)
 {
+    static const float rows[4] = {0, 0.40f, 0.72f, 0.40f}; // soft: a screen of another size shows no bands
     float across[LOOKSCENE_W];
     for (int x = 0; x < LOOKSCENE_W; x++)
         across[x] = 0.90f + 0.10f * ((x % 3) - 1);
     for (int y = 0; y < LOOKSCENE_H; y++) {
-        const float dy = (y - 239.5f) / 240, off = (y - 326) / 24.0f, line = 1 - (y % 4 > 1 ? 0.62f : 0) * strength, band = 0.11f * expf(-off * off) * strength;
+        const float dy = (y - 239.5f) / 240, off = (y - 326) / 24.0f, line = 1 - rows[y % 4] * strength, band = 0.11f * expf(-off * off) * strength;
         for (int x = 0; x < LOOKSCENE_W; x++) {
             const float dx = (x - 319.5f) / 320, glow = lookscene_clamp(1 - dx * dx * 0.42f - dy * dy * 0.50f);
             uint8_t *p = rgba + ((size_t)y * LOOKSCENE_W + x) * 4;
@@ -336,12 +345,15 @@ static inline void lookscene_code(uint8_t *rgba, const uint8_t acc[3], const uin
         {2, 4, 8, 16, 8, 4, 2}, {8, 4, 2, 1, 2, 4, 8}, {0, 4, 4, 31, 4, 4, 0}, {0, 0, 31, 0, 31, 0, 0}, {10, 10, 31, 10, 31, 10, 10}};
     uint32_t seed = 20;
     lookscene_page(rgba, acc, 0.05f, 0.07f);
-    for (int i = 0; i < 43; i++)
+    for (int i = 0; i < 43; i++) {
+        int above = -1000; // where the string over this one ends: never one on the other
         for (int part = 0; part < 2; part++) {
             const int count = 7 + (int)shade_next(&seed, 9), foot = part * 270 + (int)shade_next(&seed, 230);
-            for (int n = 0; n < count; n++) // the first one is lit, the others fade
+            for (int n = 0; n < count && foot - n * ROW >= above + ROW; n++) // the first one is lit, the others fade
                 lookscene_bits(rgba, i * 15 + 3, foot - n * ROW, sign[shade_next(&seed, SIGNS)], 5, 7, 2, n == 0 ? light : acc, (n == 0 ? 0.26f : 0.30f * (1 - n / (float)count)) * strength);
+            above = foot;
         }
+    }
 }
 
 static inline void lookscene_glass(uint8_t *rgba, const uint8_t acc[3], float strength)
@@ -358,18 +370,20 @@ static inline void lookscene_glass(uint8_t *rgba, const uint8_t acc[3], float st
     for (int y = 0; y < LOOKSCENE_H; y++)
         for (int x = 0; x < LOOKSCENE_W; x++) {
             const int ci = (x + CELL / 2) / CELL, cj = (y + CELL / 2) / CELL;
-            float near = 1e9f, next = 1e9f, tone = 0;
+            float near = 1e9f, next = 1e9f;
+            const float *a = at[0][0], *b = at[0][1]; // the two nearest
             for (int j = cj > 0 ? cj - 1 : 0; j <= cj + 1 && j < 9; j++)
                 for (int i = ci > 0 ? ci - 1 : 0; i <= ci + 1 && i < 11; i++) {
                     const float dx = x - at[j][i][0], dy = y - at[j][i][1], d = dx * dx + dy * dy;
                     if (d < near)
-                        next = near, near = d, tone = at[j][i][2];
+                        next = near, b = a, near = d, a = at[j][i];
                     else if (d < next)
-                        next = d;
+                        next = d, b = at[j][i];
                 }
             uint8_t *p = rgba + ((size_t)y * LOOKSCENE_W + x) * 4;
-            lookscene_tone(p, acc, (0.20f + (tone - 0.20f) * strength) * (0.8f + 0.4f * y / 479));
-            lookscene_mix(p, black, lookscene_clamp(3.2f - (sqrtf(next) - sqrtf(near))) * (0.35f + 0.65f * strength));
+            const float dx = a[0] - b[0], dy = a[1] - b[1], joint = (next - near) / (2 * sqrtf(dx * dx + dy * dy)); // how far it is
+            lookscene_tone(p, acc, (0.20f + (a[2] - 0.20f) * strength) * (0.8f + 0.4f * y / 479));
+            lookscene_mix(p, black, lookscene_clamp(2.1f - joint) * (0.35f + 0.65f * strength));
             p[3] = 255;
         }
 }
@@ -385,10 +399,10 @@ static inline void lookscene_puzzle(uint8_t *rgba, const uint8_t acc[3], float s
     tab[15][0] = 0.59f, tab[15][1] = 0.05f, tab[16][0] = 0.62f, tab[16][1] = 0, tab[17][0] = 1, tab[17][1] = 0;
     lookscene_page(rgba, acc, 0.13f, 0.22f);
     lookscene_unmark(rgba);
-    for (int j = 0; j < 8; j++)
-        for (int i = 0; i < 10; i++)
+    for (int j = 0; j < 9; j++)
+        for (int i = 0; i < 11; i++)
             for (int down = 0; down < 2; down++) {
-                const float side = shade_noise(i + 20 * down, j + 120) < 0.5f ? -PIECE : PIECE, x = i * PIECE, y = j * PIECE;
+                const float side = shade_noise(i + 20 * down, j + 120) < 0.5f ? -PIECE : PIECE, x = i * PIECE - PIECE / 2, y = j * PIECE - 48;
                 for (int n = 1; n < POINTS; n++) {
                     const float *a = tab[n - 1], *b = tab[n];
                     if (down)

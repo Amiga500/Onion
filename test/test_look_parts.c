@@ -702,11 +702,26 @@ TEST(scenes)
 // in every place the size of a letter
 TEST(the_backgrounds_from_dunes_on)
 {
-    ASSERT_STREQ(LOOK_BACKGROUND_NAMES[LOOKSCENE_DUNES + 7], "Dunes");
-    ASSERT_STREQ(LOOK_BACKGROUND_NAMES[LOOKSCENE_LOWPOLY + 7], "Low poly");
-    ASSERT_STREQ(LOOK_BACKGROUND_NAMES[LOOKSCENE_HALFTONE + 7], "Halftone");
-    ASSERT_STREQ(LOOK_BACKGROUND_NAMES[LOOKSCENE_CAMO + 7], "Camo");
-    ASSERT_STREQ(LOOK_BACKGROUND_NAMES[LOOKSCENE_PUZZLE + 7], "Puzzle");
+    static const struct {
+        LookScene scene;
+        const char *name;
+    } named[] = {
+        {LOOKSCENE_DUNES, "Dunes"}, {LOOKSCENE_SUNSET, "Sunset"}, {LOOKSCENE_LIGHTNING, "Lightning"},
+        {LOOKSCENE_TERRAIN, "Terrain"}, {LOOKSCENE_CONSTELLATIONS, "Star map"}, {LOOKSCENE_LOWPOLY, "Low poly"},
+        {LOOKSCENE_EQUALIZER, "Equalizer"}, {LOOKSCENE_BRICKS, "Bricks"}, {LOOKSCENE_MAZE, "Maze"},
+        {LOOKSCENE_GAMEPADS, "Gamepads"}, {LOOKSCENE_PINES, "Pines"}, {LOOKSCENE_SNOW, "Snow"},
+        {LOOKSCENE_TRIANGLES, "Triangles"}, {LOOKSCENE_HALFTONE, "Halftone"}, {LOOKSCENE_ALIENS, "Aliens"},
+        {LOOKSCENE_CARTRIDGES, "Cartridges"}, {LOOKSCENE_CASSETTES, "Cassettes"}, {LOOKSCENE_ARCADE, "Arcade"},
+        {LOOKSCENE_HEARTS, "Hearts"}, {LOOKSCENE_SOUND, "Sound"}, {LOOKSCENE_POLKA, "Polka dots"},
+        {LOOKSCENE_TERRAZZO, "Terrazzo"}, {LOOKSCENE_CAMO, "Camo"}, {LOOKSCENE_CRYSTALS, "Crystals"},
+        {LOOKSCENE_ROCKETS, "Rockets"}, {LOOKSCENE_COMETS, "Comets"}, {LOOKSCENE_PAPERCUT, "Papercut"},
+        {LOOKSCENE_ORIGAMI, "Origami"}, {LOOKSCENE_CRT, "CRT"}, {LOOKSCENE_CODE, "Code rain"},
+        {LOOKSCENE_GLASS, "Mosaic"}, {LOOKSCENE_PUZZLE, "Puzzle"}};
+    ASSERT_EQ(sizeof(named) / sizeof(named[0]), LOOKSCENE_COUNT - LOOKSCENE_DUNES);
+    for (int i = 0; i < LOOKSCENE_COUNT - LOOKSCENE_DUNES; i++) {
+        ASSERT_EQ((int)named[i].scene, LOOKSCENE_DUNES + i);
+        ASSERT_STREQ(LOOK_BACKGROUND_NAMES[named[i].scene + 7], named[i].name);
+    }
     ASSERT_EQ(LOOKSCENE_PUZZLE + 8, 61); // as kept in lookParts
     ASSERT_EQ(LOOKSCENE_PUZZLE, LOOKSCENE_COUNT - 1);
     const uint32_t accents[] = {0x39853C, 0x917016, 0x1F6AD6}; // the lightest of the palette, and Blue
@@ -720,7 +735,7 @@ TEST(the_backgrounds_from_dunes_on)
             for (size_t p = 3; p < sizeof(scene[0]); p += 4)
                 if (scene[0][p] != 255)
                     ASSERT_EQ(scene[0][p], 255);
-            for (int y = 60; y + 20 <= 420; y += 20)
+            for (int y = 0; y + 20 <= LOOKSCENE_H; y += 20)
                 for (int x = 0; x + 12 <= LOOKSCENE_W; x += 12) {
                     double light = 0;
                     for (int n = 0; n < 240; n++) {
@@ -1295,6 +1310,7 @@ int main(void)
     RUN_TEST(one_icon_at_a_time_and_the_mix_is_not_lost);
     RUN_TEST(pane_takes_the_background_it_stands_on);
     RUN_TEST(scenes);
+    RUN_TEST(the_backgrounds_from_dunes_on);
     RUN_TEST(outlines_page_is_not_offered_twice);
     RUN_TEST(a_background_chosen_on_the_page_brings_its_own);
     RUN_TEST(bokeh_is_soft);

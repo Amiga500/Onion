@@ -22,23 +22,40 @@ static inline void lookscene_page(uint8_t *rgba, const uint8_t acc[3], float top
     }
 }
 
-// Clouds, 0..1: noise at a few sizes, each turned from the one before, so
-// that its squares do not show
-static inline float lookscene_cloud(float x, float y, int octaves)
+// The noise at the corners of the squares a point is in: the same for the
+// points near it, so it is kept from one to the next
+typedef struct {
+    int x[3], y[3];
+    float at[3][4];
+} LookCorners;
+#define LOOKSCENE_NO_CORNERS {{-9999, -9999, -9999}, {0, 0, 0}, {{0}}}
+
+// Clouds, 0..1: noise at a few sizes, 3 at most, each turned from the one
+// before, so that its squares do not show
+static inline float lookscene_cloudNear(LookCorners *near, float x, float y, int octaves)
 {
     float sum = 0, all = 0, size = 1;
     for (int o = 0; o < octaves; o++, size *= 0.5f) {
         const float turned = x * 1.6f - y * 1.2f;
         y = x * 1.2f + y * 1.6f, x = turned;
         const int ix = (int)floorf(x), iy = (int)floorf(y);
-        float fx = x - ix, fy = y - iy;
+        float fx = x - ix, fy = y - iy, *at = near->at[o];
         fx *= fx * (3 - 2 * fx), fy *= fy * (3 - 2 * fy);
-        const float a = shade_noise(ix, iy + 97 * o), b = shade_noise(ix + 1, iy + 97 * o);
-        const float c = shade_noise(ix, iy + 1 + 97 * o), d = shade_noise(ix + 1, iy + 1 + 97 * o);
-        sum += size * (a + (b - a) * fx + (c - a + (a - b - c + d) * fx) * fy);
+        if (ix != near->x[o] || iy != near->y[o]) {
+            near->x[o] = ix, near->y[o] = iy;
+            at[0] = shade_noise(ix, iy + 97 * o), at[1] = shade_noise(ix + 1, iy + 97 * o);
+            at[2] = shade_noise(ix, iy + 1 + 97 * o), at[3] = shade_noise(ix + 1, iy + 1 + 97 * o);
+        }
+        sum += size * (at[0] + (at[1] - at[0]) * fx + (at[2] - at[0] + (at[0] - at[1] - at[2] + at[3]) * fx) * fy);
         all += size;
     }
     return sum / all;
+}
+
+static inline float lookscene_cloud(float x, float y, int octaves)
+{
+    LookCorners none = LOOKSCENE_NO_CORNERS;
+    return lookscene_cloudNear(&none, x, y, octaves);
 }
 
 static inline float lookscene_between(uint32_t *seed, float from, float to)
@@ -149,16 +166,27 @@ static inline void lookscene_dunes(uint8_t *rgba, const uint8_t acc[3], float st
     const float near = 0.45f + 0.55f * strength;
     static const float base[4] = {240, 298, 355, 422}, high[4] = {24, 34, 38, 34}, tone[4] = {0.30f, 0.24f, 0.17f, 0.10f};
     lookscene_page(rgba, acc, 0.10f, 0.22f);
+    float edge[4][LOOKSCENE_W];
     for (int i = 0; i < 4; i++)
         for (int x = 0; x < LOOKSCENE_W; x++) {
-            const float u = x / 640.0f, edge = base[i] + high[i] * (sinf(u * (6 + i * 1.6f) + i * 1.9f) + 0.35f * sinf(u * 9 + i));
-            for (int y = (int)edge; y < LOOKSCENE_H; y++) {
+            const float u = x / 640.0f;
+            edge[i][x] = base[i] + high[i] * (sinf(u * (6 + i * 1.6f) + i * 1.9f) + 0.35f * sinf(u * 9 + i));
+        }
+    for (int y = 0; y < LOOKSCENE_H; y++) {
+        const float page = 0.10f + 0.12f * y / 479; // a light drawing is nearer the page's tone, not see-through
+        for (int x = 0; x < LOOKSCENE_W; x++) {
+            int i = 3; // from the last dune that covers the whole pixel: what is under it is not seen
+            while (i >= 0 && y - edge[i][x] + 0.5f < 1)
+                i--;
+            for (i = i < 0 ? 0 : i; i < 4; i++) {
+                if (y < (int)edge[i][x])
+                    continue;
                 uint8_t sand[3];
-                const float page = 0.10f + 0.12f * y / 479; // a light drawing is nearer the page's tone, not see-through
-                lookscene_tone(sand, acc, tone[i] * (0.45f + lookscene_clamp(1 - (y - edge) / 106)) * near + page * (1 - near));
-                lookscene_mix(rgba + ((size_t)y * LOOKSCENE_W + x) * 4, sand, lookscene_clamp(y - edge + 0.5f));
+                lookscene_tone(sand, acc, tone[i] * (0.45f + lookscene_clamp(1 - (y - edge[i][x]) / 106)) * near + page * (1 - near));
+                lookscene_mix(rgba + ((size_t)y * LOOKSCENE_W + x) * 4, sand, lookscene_clamp(y - edge[i][x] + 0.5f));
             }
         }
+    }
 }
 
 static inline void lookscene_sunset(uint8_t *rgba, const uint8_t acc[3], float strength)
@@ -187,9 +215,10 @@ static inline void lookscene_sunset(uint8_t *rgba, const uint8_t acc[3], float s
 
 static inline void lookscene_lightning(uint8_t *rgba, const uint8_t acc[3], const uint8_t light[3], float strength)
 {
+    LookCorners near = LOOKSCENE_NO_CORNERS;
     for (int y = 0; y < LOOKSCENE_H; y++)
         for (int x = 0; x < LOOKSCENE_W; x++)
-            lookscene_tone(rgba + ((size_t)y * LOOKSCENE_W + x) * 4, acc, 0.07f + 0.20f * lookscene_cloud(x / 300.0f, y / 190.0f, 3) * (1.2f - y / 479.0f));
+            lookscene_tone(rgba + ((size_t)y * LOOKSCENE_W + x) * 4, acc, 0.07f + 0.20f * lookscene_cloudNear(&near, x / 300.0f, y / 190.0f, 3) * (1.2f - y / 479.0f));
     for (int glow = 1; glow >= 0; glow--) { // the light around them, then the bolts
         uint32_t seed = 4;
         lookscene_unmark(rgba);
