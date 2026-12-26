@@ -14370,6 +14370,8 @@ for LANG_FILE in "$ROOT"/static/build/miyoo/app/lang/*.lang; do
         check "$LANG_NAME: $TEXT_ID" grep -q "^[[:space:]]*\"$TEXT_ID\": \"[^\"\\\\]*[^ \"\\\\]\",*\$" "$LANG_FILE"
     done
     check "$LANG_NAME: 423 on two lines" grep -q '^[[:space:]]*"423": "[^"\\]*[^"\\]\\n[^"\\]*[^"\\]",$' "$LANG_FILE"
+    # Game Info's title is in normal case, as every other title
+    check "$LANG_NAME: 84 not in capitals" sh -c '! grep "^[[:space:]]*\"84\":" "$1" | sed "s/.*: *\"//" | grep -q "^[A-Z][A-Z]"' _ "$LANG_FILE"
     check "$LANG_NAME: 78 does not speak of clearing a list" sh -c '[ "$(grep -c "^[[:space:]]*\"78\": .*\(aus dieser\|Limpiar rec\|Limpar rec\|Effacer la liste\|da questa lista\|清除最近\|Ачысціць\)" "$1")" -eq 0 ]' _ "$LANG_FILE"
 done
 end
