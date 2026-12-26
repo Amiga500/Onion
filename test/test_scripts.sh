@@ -8359,6 +8359,7 @@ check "the full package: neither does anything" test "$(cat "$D/updater")" = sys
 sysdir=$sysdir_was
 check "updater not in install_core's removal" sh -c "sed -n '/^install_core() {/,/^}/p' '$INSTALLER' | grep -A1 'delta_update || rm -f' | grep -q 'sysdir/updater'"
 check "put back before install.sh goes" sh -c "sed -n '/^cleanup() {/,/^}/p' '$INSTALLER' | awk '/delta_finish/ { a = NR } /install.sh/ { b = NR } END { exit !(a && b && a < b) }'"
+check "the triggers go while a power cut still starts the installer again" sh -c "sed -n '/^cleanup() {/,/^}/p' '$INSTALLER' | awk '/rm -f .*app.MainUI/ { a = NR } /^    delta_finish/ { b = NR } END { exit !(a && b && a < b) }'"
 check "no MENU choice: before detectKey" sh -c "sed -n '/^main() {/,/^}/p' '$INSTALLER' | awk '/if delta_update/ { a = NR } /detectKey 1/ { b = NR } END { exit !(a && b && a < b) }'"
 
 # Asked from the third time

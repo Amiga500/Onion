@@ -374,6 +374,15 @@ prompt_update() {
 cleanup() {
     echo ":: Cleanup"
     cd $sysdir
+
+    # Remove update trigger script (before delta_finish: from there on the
+    # next boot starts RedOnion, and nothing would remove it any more)
+    rm -f /mnt/SDCARD/miyoo/app/MainUI
+
+    rm -f /mnt/SDCARD/miyoo354/app/MainUI
+    rmdir /mnt/SDCARD/miyoo354/app
+    rmdir /mnt/SDCARD/miyoo354
+
     delta_finish
     rm -f \
         /tmp/.update_msg \
@@ -389,13 +398,6 @@ cleanup() {
     rm -f $CORE_PACKAGE_FILE
     rm -f $RA_PACKAGE_FILE
     rm -f $RA_PACKAGE_VERSION_FILE
-
-    # Remove update trigger script
-    rm -f /mnt/SDCARD/miyoo/app/MainUI
-
-    rm -f /mnt/SDCARD/miyoo354/app/MainUI
-    rmdir /mnt/SDCARD/miyoo354/app
-    rmdir /mnt/SDCARD/miyoo354
 }
 
 DEVICE_ID=0
