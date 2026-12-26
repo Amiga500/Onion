@@ -35,66 +35,71 @@ static cJSON *file_now(void)
     return previewlook_load_file(QUICKMENU_PATH);
 }
 
-TEST(read_as_open_mainui)
+static int state_of(const char *text)
 {
-    start(NULL);
-    ASSERT_TRUE(quickmenu_enabled());
-    start("{\"enabled\": true}");
-    ASSERT_TRUE(quickmenu_enabled());
-    start("{\"enabled\": 0}");
-    ASSERT_TRUE(quickmenu_enabled());
-    start("{\"items\": [\"search\"]}");
-    ASSERT_TRUE(quickmenu_enabled());
-    start("damaged");
-    ASSERT_TRUE(quickmenu_enabled());
-    start("{\"enabled\": false}");
-    ASSERT_FALSE(quickmenu_enabled());
-    start("{\"items\": []}");
-    ASSERT_FALSE(quickmenu_enabled());
+    start(text);
+    return quickmenu_get();
 }
 
-TEST(off_and_on_without_a_file)
+TEST(read_as_open_mainui)
 {
-    start(NULL);
-    ASSERT_EQ(quickmenu_setEnabled(false), PREVIEWLOOK_SAVED);
-    ASSERT_FALSE(quickmenu_enabled());
-    ASSERT_EQ(quickmenu_setEnabled(true), PREVIEWLOOK_SAVED);
-    ASSERT_TRUE(quickmenu_enabled());
-    /* nothing left in it: no file, as before */
-    ASSERT_NE(access(QUICKMENU_PATH, F_OK), 0);
+    ASSERT_EQ(state_of(NULL), QUICKMENU_ON);
+    ASSERT_EQ(state_of("{\"enabled\": true, \"hint\": true}"), QUICKMENU_ON);
+    ASSERT_EQ(state_of("{\"enabled\": 0, \"hint\": 0}"), QUICKMENU_ON);
+    ASSERT_EQ(state_of("{\"items\": [\"search\"]}"), QUICKMENU_ON);
+    ASSERT_EQ(state_of("damaged"), QUICKMENU_ON);
+    ASSERT_EQ(state_of("{\"hint\": false}"), QUICKMENU_NO_HINT);
+    ASSERT_EQ(state_of("{\"enabled\": false}"), QUICKMENU_OFF);
+    ASSERT_EQ(state_of("{\"enabled\": false, \"hint\": false}"), QUICKMENU_OFF);
+    ASSERT_EQ(state_of("{\"items\": []}"), QUICKMENU_OFF);
+}
+
+TEST(every_choice_from_every_other)
+{
+    for (int from = QUICKMENU_ON; from <= QUICKMENU_OFF; from++) {
+        for (int to = QUICKMENU_ON; to <= QUICKMENU_OFF; to++) {
+            start(NULL);
+            ASSERT_EQ(quickmenu_set(from), PREVIEWLOOK_SAVED);
+            ASSERT_EQ(quickmenu_get(), from);
+            ASSERT_EQ(quickmenu_set(to), PREVIEWLOOK_SAVED);
+            ASSERT_EQ(quickmenu_get(), to);
+            /* nothing left in it: no file, as before */
+            if (to == QUICKMENU_ON)
+                ASSERT_NE(access(QUICKMENU_PATH, F_OK), 0);
+        }
+    }
 }
 
 TEST(keys_written_by_hand_stay)
 {
-    start("{\"items\": [\"search\", \"wifi\"], \"more\": false, \"custom\": {\"a\": 1}}");
-    ASSERT_EQ(quickmenu_setEnabled(false), PREVIEWLOOK_SAVED);
-    cJSON *root = file_now();
-    ASSERT_TRUE(cJSON_IsFalse(cJSON_GetObjectItem(root, "enabled")));
-    ASSERT_EQ(cJSON_GetArraySize(cJSON_GetObjectItem(root, "items")), 2);
-    ASSERT_TRUE(cJSON_IsFalse(cJSON_GetObjectItem(root, "more")));
-    ASSERT_NOT_NULL(cJSON_GetObjectItem(root, "custom"));
-    cJSON_Delete(root);
-    ASSERT_EQ(quickmenu_setEnabled(true), PREVIEWLOOK_SAVED);
-    root = file_now();
-    ASSERT_NULL(cJSON_GetObjectItem(root, "enabled"));
-    ASSERT_EQ(cJSON_GetArraySize(cJSON_GetObjectItem(root, "items")), 2);
-    cJSON_Delete(root);
+    for (int state = QUICKMENU_OFF; state >= QUICKMENU_ON; state--) {
+        start("{\"items\": [\"search\", \"wifi\"], \"more\": false, \"custom\": {\"a\": 1}}");
+        ASSERT_EQ(quickmenu_set(state), PREVIEWLOOK_SAVED);
+        ASSERT_EQ(quickmenu_get(), state);
+        cJSON *root = file_now();
+        ASSERT_EQ(cJSON_GetArraySize(cJSON_GetObjectItem(root, "items")), 2);
+        ASSERT_TRUE(cJSON_IsFalse(cJSON_GetObjectItem(root, "more")));
+        ASSERT_NOT_NULL(cJSON_GetObjectItem(root, "custom"));
+        cJSON_Delete(root);
+    }
 }
 
 TEST(on_with_an_empty_list_of_entries)
 {
-    start("{\"items\": [], \"more\": false}");
-    ASSERT_EQ(quickmenu_setEnabled(true), PREVIEWLOOK_SAVED);
-    ASSERT_TRUE(quickmenu_enabled());
-    cJSON *root = file_now();
-    ASSERT_TRUE(cJSON_IsFalse(cJSON_GetObjectItem(root, "more")));
-    cJSON_Delete(root);
+    for (int state = QUICKMENU_ON; state <= QUICKMENU_NO_HINT; state++) {
+        start("{\"items\": [], \"more\": false}");
+        ASSERT_EQ(quickmenu_set(state), PREVIEWLOOK_SAVED);
+        ASSERT_EQ(quickmenu_get(), state);
+        cJSON *root = file_now();
+        ASSERT_TRUE(cJSON_IsFalse(cJSON_GetObjectItem(root, "more")));
+        cJSON_Delete(root);
+    }
 }
 
 TEST(a_damaged_file_is_left_alone)
 {
     start("{ \"items\": [");
-    ASSERT_EQ(quickmenu_setEnabled(false), PREVIEWLOOK_DAMAGED);
+    ASSERT_EQ(quickmenu_set(QUICKMENU_OFF), PREVIEWLOOK_DAMAGED);
     char text[64] = "";
     FILE *fp = fopen(QUICKMENU_PATH, "r");
     ASSERT_TRUE(fp != NULL);
@@ -106,7 +111,7 @@ TEST(a_damaged_file_is_left_alone)
 int main(void)
 {
     RUN_TEST(read_as_open_mainui);
-    RUN_TEST(off_and_on_without_a_file);
+    RUN_TEST(every_choice_from_every_other);
     RUN_TEST(keys_written_by_hand_stay);
     RUN_TEST(on_with_an_empty_list_of_entries);
     RUN_TEST(a_damaged_file_is_left_alone);

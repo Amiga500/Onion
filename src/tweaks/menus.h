@@ -1687,14 +1687,14 @@ void menu_gameListsMenu(void *_)
 }
 
 // Home > Tabs and menus > Quick Menu: written at once (quick_menu.h). Not
-// written: said, and the switch goes back.
+// written: said, and the row goes back.
 static void action_setQuickMenu(void *pt)
 {
     ListItem *item = (ListItem *)pt;
-    int result = quickmenu_setEnabled(item->value == 1);
+    int result = quickmenu_set(item->value);
     if (result == PREVIEWLOOK_SAVED)
         return;
-    item->value = quickmenu_enabled();
+    item->value = quickmenu_get();
     __showInfoDialogButton("Quick Menu", result == PREVIEWLOOK_DAMAGED
                                              ? "Not saved: quick-menu.json in\n.tmp_update/config is not valid\nJSON. Fix or remove it."
                                              : "Could not save the change:\nthe SD card could not be written.");
@@ -1705,13 +1705,15 @@ void item_quickMenu(List *list)
     list_addItemWithInfoNote(list,
                              (ListItem){
                                  .label = "Quick Menu",
-                                 .item_type = TOGGLE,
-                                 .value = quickmenu_enabled(),
+                                 .item_type = MULTIVALUE,
+                                 .value_max = 2,
+                                 .value_labels = {"On (default)", "On, no hint", "Off"},
+                                 .value = quickmenu_get(),
                                  .action = action_setQuickMenu},
                              "START on the home screen opens a menu\n"
-                             "with Search, Favorites, Apps, Wi-Fi and\n"
-                             "more. Off: START does nothing there and\n"
-                             "is not in the bottom bar.");
+                             "with Search, Apps, Wi-Fi and more.\n"
+                             "On, no hint: START is not shown in the\n"
+                             "bottom bar. Off: it does nothing.");
 }
 
 // Home > Tabs and menus: how the first page is shown
