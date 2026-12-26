@@ -781,8 +781,8 @@ void menu_buttonAction(void *_)
                                      .action = action_setAppShortcut},
                                  "What X does in the menus and game lists:\n"
                                  "an app, a tool, GLO (the game's options),\n"
-                                 "Toggle favorite (add or remove the game\n"
-                                 "from Favorites) or Disabled (no action).");
+                                 "Toggle favorite, Play video (start or\n"
+                                 "stop the video preview) or Disabled.");
         list_addItemWithInfoNote(&_menu_button_action,
                                  (ListItem){
                                      .label = "Y in menus",
@@ -794,8 +794,8 @@ void menu_buttonAction(void *_)
                                      .action = action_setAppShortcut},
                                  "What Y does in the menus and game lists:\n"
                                  "an app, a tool, GLO (the game's options),\n"
-                                 "Toggle favorite (add or remove the game\n"
-                                 "from Favorites) or Disabled (no action).");
+                                 "Toggle favorite, Play video (start or\n"
+                                 "stop the video preview) or Disabled.");
         list_addItemWithInfoNote(&_menu_button_action,
                                  (ListItem){
                                      .label = "POWER (short press)",
