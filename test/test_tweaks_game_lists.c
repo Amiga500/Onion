@@ -1986,6 +1986,11 @@ TEST(game_info_layout)
     ASSERT_EQ(gamemenu_info_layout(), 1);
     ASSERT_TRUE(gamemenu_store_info_layout(3));
     ASSERT_EQ(gamemenu_info_layout(), 3);
+    ASSERT_TRUE(gamemenu_store_info_layout(4));
+    read_file(GM_PATH, text, sizeof(text));
+    ASSERT_TRUE(strstr(text, "\"layout\":\t\"cover_activity\"") != NULL);
+    ASSERT_EQ(gamemenu_info_layout(), 4);
+    ASSERT_FALSE(gamemenu_store_info_layout(5));
     ASSERT_TRUE(gamemenu_store_info_layout(0));
     read_file(GM_PATH, text, sizeof(text));
     ASSERT_TRUE(strstr(text, "\"other\":\t1") != NULL);
