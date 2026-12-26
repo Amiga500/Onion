@@ -13999,8 +13999,9 @@ for rtc in 1700000000 3; do
         date() { case "$1" in +%s) [ $# -eq 1 ] && echo "$rtc" ;; esac; [ "$2" = -s ] && echo "date -s" >> "$TMP/calls"; return 0; }
         sysdir=$TMP/sys
         update_time
+        wait "$drop_open_pid" && echo waited >> "$TMP/calls"
     ) > /dev/null 2>&1
-    check "clock $rtc: drop_open is the first call" test "$(head -n 1 "$TMP/calls")" = "playActivity drop_open"
+    check "clock $rtc: the only call, its pid kept" test "$(grep -v "^date" "$TMP/calls" | tr '\n' ' ')" = "playActivity drop_open waited "
     if [ $rtc -gt 15 ]; then
         check "RTC: the clock is left alone" sh -c '! grep -q "date -s" "$1"' _ "$TMP/calls"
     else
@@ -14009,6 +14010,8 @@ for rtc in 1700000000 3; do
     rm -f "$TMP/calls"
 done
 unset -f update_time
+boot_fn=$(sed -n '/^main() {/,/^}/p' "$RUNTIME")
+check "and waited for before Kids Mode, a game and MainUI" sh -c 'printf "%s\n" "$1" | awk "/init_system\$/ { i = NR } /^ *wait .*drop_open_pid/ { w = NR } /launch_kids_mode\$|state_change check_game\$/ { if (!g) g = NR } END { exit !(i && i < w && w < g) }"' _ "$boot_fn"
 end
 
 # ---- Fable's review of the new UI (wip/new-ui) ----

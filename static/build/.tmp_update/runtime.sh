@@ -312,6 +312,7 @@ main() {
     # Again, and waited for: right before the first MainUI, game or Kids Mode.
     # Usually ready already, which takes a few ms.
     skip_mi_wait launch
+    wait "$drop_open_pid"
 
     if kids_mode_armed; then
         # Kids Mode decides what runs, a game left from before included
@@ -2563,7 +2564,10 @@ update_time() {
     # A play session still open here was cut by an unclean power-off. Closing
     # it by the clock counted the time off (RTC) or dropped it anyway (no
     # RTC, the clock is set back below): drop it on every model, first.
-    playActivity drop_open
+    # In the background (robcodedev): it does not look at the clock. Waited
+    # for before a game can start: a game gone on with opens its session.
+    playActivity drop_open &
+    drop_open_pid=$!
 
     # Detect RTC, if available, do not restore time
     # Without one the clock starts from 0 with the console: it says the
@@ -2601,9 +2605,6 @@ update_time() {
     # writes the time without.
     currentTime=${currentTime#"${currentTime%%[!0]*}"}; currentTime=${currentTime:-0}
     date +%s -s @$currentTime
-
-    # Ensure that all play activities are closed
-    playActivity stop_all
 
     #Add 4 hours to the current time
     hours=4
