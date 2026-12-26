@@ -7280,6 +7280,23 @@ check "with fast boot, right before keymon" sh -c 'printf "%s\n" "$1" | grep -A1
 ) > "$TMP/ready" 2>&1
 check "audio_ready: waits for the job, once" test "$(tr '\n' ' ' < "$TMP/ready")" = "none done again "
 unset -f used_after_ready
+# Its process is there before it is ready (the pipe): waited for, not for good
+(
+    eval "$(extract_fn "$RUNTIME" audio_pipe_ready | sed "s#/tmp/audio_fifo_server#$TMP/pipe#; s/-lt 50/-lt 10/")"
+    : > "$TMP/pipe"; audio_pipe_ready; echo "there $_ap_try"
+    rm "$TMP/pipe"; (sleep 0.05; : > "$TMP/pipe") & audio_pipe_ready; [ -e "$TMP/pipe" ] && echo "later"
+    wait; rm "$TMP/pipe"; audio_pipe_ready; echo "never $_ap_try"
+) > "$TMP/pipes" 2>&1
+check "audioserver's pipe: waited for, a while only" test "$(tr '\n' ' ' < "$TMP/pipes")" = "there 0 later never 10 "
+check "before skip_mi_wait" in_order "$(line_of "$init_fn" audio_pipe_ready)" "$(line_of "$init_fn" 'skip_mi_wait early$')"
+# The network start's boot messages use the screen: after the job then
+net_part=$(printf '%s\n' "$boot_fn" | sed -n '/^    # Its boot messages/,/^    start_networking$/p')
+for flag in .updateAvailable config/.ntpWait config/.ntpForce ""; do
+    rm -rf "$TMP/net"; mkdir -p "$TMP/net/config"; [ -z "$flag" ] || : > "$TMP/net/$flag"
+    out=$(sysdir="$TMP/net"; audio_ready() { printf 'audio '; }; perf_begin() { :; }; start_networking() { echo network; }; eval "$net_part")
+    check "network start with ${flag:-nothing to show}" test "$out" = "${flag:+audio }network"
+done
+unset net_part flag out
 init=$(line_of "$boot_fn" init_system)
 charge=$(line_of "$boot_fn" chargingState)
 screen=$(line_of "$boot_fn" 'bootScreen "Boot"')

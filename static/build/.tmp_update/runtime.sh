@@ -259,6 +259,10 @@ main() {
     fi
 
     # Start networking (Checks networking, checks timezone)
+    # Its boot messages (an update found, waiting for the time) use the screen
+    if [ -f "$sysdir/.updateAvailable" ] || [ -f "$sysdir/config/.ntpWait" ] || [ -f "$sysdir/config/.ntpForce" ]; then
+        audio_ready
+    fi
     perf_begin boot_network
     start_networking
     perf_end boot_network
@@ -2141,6 +2145,17 @@ create_swap() {
     swapon "$swapfile" &
 }
 
+# audioserver's process is there before it is ready: it makes its pipe a
+# little later (Kids Mode's ensure_audio_server waits for it too). A second
+# at most, as it may never come.
+audio_pipe_ready() {
+    _ap_try=0
+    while [ ! -e /tmp/audio_fifo_server ] && [ $_ap_try -lt 50 ]; do
+        _ap_try=$((_ap_try + 1))
+        sleep 0.02
+    done
+}
+
 # Before the first program that uses the screen (SDL) or the volume (keymon)
 audio_ready() {
     [ -n "$audio_job" ] || return 0
@@ -2175,6 +2190,8 @@ init_system() {
         start_audioserver
         perf_end boot_audio
         boot_trace "audio started"
+        audio_pipe_ready
+        boot_trace "audio pipe"
         skip_mi_wait early
         boot_trace "audio job done"
     ) &
@@ -2501,15 +2518,20 @@ system_json_whole() {
 # Set a whole number in the settings text in $_ls_new. A key that is missing,
 # or whose value is not a number, is left alone.
 ls_set_number() { # key, value
+    # The key in a variable: BusyBox 1.20.2 (the firmware's) has taken quotes
+    # inside "${x%...}" as plain characters, and cut nothing.
+    _lsn_key="\"$1\":"
     case "$_ls_new" in
-        *"\"$1\":"*) ;;
+        *"$_lsn_key"*) ;;
         *) return 0 ;;
     esac
-    _lsn_rest=${_ls_new#*"\"$1\":"}
+    _lsn_head=${_ls_new%%"$_lsn_key"*}
+    _lsn_rest=${_ls_new#*"$_lsn_key"}
     _lsn_rest=${_lsn_rest#"${_lsn_rest%%[!	 ]*}"}
     _lsn_old=${_lsn_rest%%[!0-9]*}
     [ -n "$_lsn_old" ] && [ "$_lsn_old" != "$2" ] || return 0
-    _ls_new="${_ls_new%%"\"$1\":"*}\"$1\":	$2${_lsn_rest#"$_lsn_old"}"
+    _lsn_rest=${_lsn_rest#"$_lsn_old"}
+    _ls_new="$_lsn_head$_lsn_key	$2$_lsn_rest"
 }
 
 load_settings() {
