@@ -124,6 +124,12 @@ main() {
         HAS_AXP=1
     fi
 
+    # init_lcd: the panel's driver starts, on its own. Here, before the serial,
+    # the logs and the settings are read (over 0.3 s on a Mini v2), and not
+    # right before audioserver with a wait of 0.25 s (robcodedev). What needs
+    # the screen waits for the driver itself (wait_for_fb_driver).
+    cat /proc/ls
+
     SERIAL_NUMBER=$(read_uuid)
     echo -n "$SERIAL_NUMBER" > /tmp/deviceSN
     boot_trace "serial read"
@@ -2140,10 +2146,6 @@ init_system() {
     boot_trace "swap file checked"
     load_settings
     boot_trace "settings loaded"
-
-    # init_lcd
-    cat /proc/ls
-    sleep 0.25
 
     # setup loopback interface for RetroArch CMDs
     ip addr add 127.0.0.1/8 dev lo
