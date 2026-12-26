@@ -3480,7 +3480,7 @@ echo "0 0 0000 3000 0000 000000 0" > "$D/lookParts"
 lk
 check "accentgen failing: the style's bar stays" cmp -s "$OV/skin/tips-bar-bg.png" "$RES/red/dark/skin/tips-bar-bg.png"
 # the last two: the line of the editor's first days, and one cut short
-for bad in "9 9 bad; rm 1 1 1" "50 1 0000 0000 0000 000000 0" "2 21 0000 0000 0000 000000 0" "2 3 h000 0000 0000 000000 0" "2 3 0000 0000 d000 000000 0" "2 3 1 2 0 1 222222" "2 3 0000 00"; do
+for bad in "9 9 bad; rm 1 1 1" "62 1 0000 0000 0000 000000 0" "2 21 0000 0000 0000 000000 0" "2 3 h000 0000 0000 000000 0" "2 3 0000 0000 d000 000000 0" "2 3 1 2 0 1 222222" "2 3 0000 00"; do
     echo "$bad" > "$D/lookParts"
     lk
     check "\"$bad\", damaged: the style alone" cmp -s "$OV/skin/background.png" "$RES/red/dark/skin/background.png"
@@ -3558,7 +3558,7 @@ done
 # the others after them, 4.6.2: the first and the last of each lot, their
 # level kept
 rm -f "$TMP/lk/calls"
-for bg in 16 29 30 49; do
+for bg in 16 29 30 43 59 60 61; do
     echo "$bg 20 0000 g000 c000 0a0j00 2" > "$D/lookParts"
     lk
     check "background $bg: scene $((bg - 8)), and the last cards" test "$(calls)" = "--scene $((bg - 8)) 1F6AD6;--cards 12 0a0j00;--look bottom f000;--look row b000;--look row b000;"
@@ -3584,10 +3584,10 @@ done
 check "the styles' parts are Tweaks'" test "$(sed -n 's/^        1[0-9]) p_own="\(.*\)" ;;$/\1/p' "$AC")" = "$(sed -n '/LOOK_STYLE_PARTS\[LOOK_STYLES/,/};/s/^    "\([^"]*\)".*/\1/p' "$ROOT/src/tweaks/look_parts.h")"
 check "ten of them" test "$(grep -c '^        1[0-9]) p_own=' "$AC")" -eq 10
 echo 6 > "$D/themeStyle"
-echo "50 5 0000 0000 0000 000000 0" > "$D/lookParts"
+echo "62 5 0000 0000 0000 000000 0" > "$D/lookParts"
 rm -f "$TMP/lk/calls"
 lk
-check "there is no background 50: the style alone" sh -c "! grep -q scene '$TMP/lk/calls' 2> /dev/null"
+check "there is no background 62: the style alone" sh -c "! grep -q scene '$TMP/lk/calls' 2> /dev/null"
 mkdir -p "$TMP/lk/sd/Backgrounds"
 echo photo > "$TMP/lk/sd/Backgrounds/My dog's \$(x) & me.jpg"
 printf '%s\n' "99 6 0000 0000 0000 000000 2 My dog's \$(x) & me.jpg" > "$D/lookParts"

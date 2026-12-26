@@ -266,7 +266,7 @@ fi
 
 # The style: Classic with another theme, for an unknown number, or when its
 # pictures are missing.
-style_name() { # number, 0..48: _style the pictures to copy, _made what to make on them
+style_name() { # number, 0..60: _style the pictures to copy, _made what to make on them
     _made=
     case "$1" in
         1) _style=tinted ;;
@@ -276,7 +276,7 @@ style_name() { # number, 0..48: _style the pictures to copy, _made what to make 
         5) _style=gradient ;;
         6) _style=soft ;;
         7) _style=soft _made=0 ;;
-        8 | 9 | [1-4][0-9]) _style=gradient _made=$(($1 - 7)) ;;
+        8 | 9 | [1-5][0-9] | 60) _style=gradient _made=$(($1 - 7)) ;;
         *) _style=classic ;;
     esac
     if [ "$theme_name" != "$ACCENT_THEME" ] || [ ! -d "$cdir/$_style" ] ||
@@ -314,7 +314,7 @@ if [ "$theme_name" = "$ACCENT_THEME" ]; then
     # damaged: the style alone
     case "$p_bg $p_cards $p_top $p_bottom $p_row $p_icons $p_dark" in
         *[!0-9a-n\ ]*) p_top= ;;
-        [0-9]\ * | [1-4][0-9]\ * | 99\ *) ;;
+        [0-9]\ * | [1-5][0-9]\ * | 6[01]\ * | 99\ *) ;;
         *) p_top= ;;
     esac
     case "$p_cards" in [0-9] | 1[0-9] | 20) ;; *) p_top= ;; esac

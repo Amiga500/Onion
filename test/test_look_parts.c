@@ -127,7 +127,7 @@ TEST(a_bad_line_is_the_style)
     LookEdit e = {.value = {0}}, style = {.value = {0}};
     look_setStyle(&style, 4);
     // the last: the line of the editor's first days, never released
-    const char *bad[] = {"", "1 2", "x", "50 21 9zzz 0100 z000 01200x 9", "7 1 2 0 0 1 222222"};
+    const char *bad[] = {"", "1 2", "x", "62 21 9zzz 0100 z000 01200x 9", "7 1 2 0 0 1 222222"};
     for (int i = 0; i < 5; i++) {
         look_load_parts(&e, 4, bad[i]);
         ASSERT_TRUE(same(&e, &style));
@@ -697,16 +697,18 @@ TEST(scenes)
     ASSERT_EQ(memcmp(scene[0], scene[1], sizeof(scene[0])), 0);
 }
 
-// The twenty that came last: always the same drawing, whatever was in the
+// The thirty-two that came last: always the same drawing, whatever was in the
 // memory, nothing see-through, and white text can be read on them (WCAG 4.5)
 // in every place the size of a letter
 TEST(the_backgrounds_from_dunes_on)
 {
     ASSERT_STREQ(LOOK_BACKGROUND_NAMES[LOOKSCENE_DUNES + 7], "Dunes");
     ASSERT_STREQ(LOOK_BACKGROUND_NAMES[LOOKSCENE_LOWPOLY + 7], "Low poly");
-    ASSERT_STREQ(LOOK_BACKGROUND_NAMES[LOOKSCENE_LEAVES + 7], "Leaves");
-    ASSERT_EQ(LOOKSCENE_LEAVES + 8, 49); // as kept in lookParts
-    ASSERT_EQ(LOOKSCENE_LEAVES, LOOKSCENE_COUNT - 1);
+    ASSERT_STREQ(LOOK_BACKGROUND_NAMES[LOOKSCENE_HALFTONE + 7], "Halftone");
+    ASSERT_STREQ(LOOK_BACKGROUND_NAMES[LOOKSCENE_CAMO + 7], "Camo");
+    ASSERT_STREQ(LOOK_BACKGROUND_NAMES[LOOKSCENE_PUZZLE + 7], "Puzzle");
+    ASSERT_EQ(LOOKSCENE_PUZZLE + 8, 61); // as kept in lookParts
+    ASSERT_EQ(LOOKSCENE_PUZZLE, LOOKSCENE_COUNT - 1);
     const uint32_t accents[] = {0x39853C, 0x917016, 0x1F6AD6}; // the lightest of the palette, and Blue
     for (int a = 0; a < 3; a++)
         for (int i = LOOKSCENE_DUNES; i < LOOKSCENE_COUNT; i++) {

@@ -43,11 +43,8 @@ typedef enum { LOOKSCENE_OUTLINE, // almost black
                LOOKSCENE_DIAMONDS,
                LOOKSCENE_CIRCUIT,
                LOOKSCENE_RAIN,
-               LOOKSCENE_DUNES, // look_scene_more.h, to Leaves
+               LOOKSCENE_DUNES, // look_scene_more.h, to Halftone
                LOOKSCENE_SUNSET,
-               LOOKSCENE_MOON,
-               LOOKSCENE_PLANET,
-               LOOKSCENE_GALAXY,
                LOOKSCENE_LIGHTNING,
                LOOKSCENE_TERRAIN,
                LOOKSCENE_CONSTELLATIONS,
@@ -59,10 +56,25 @@ typedef enum { LOOKSCENE_OUTLINE, // almost black
                LOOKSCENE_PINES,
                LOOKSCENE_SNOW,
                LOOKSCENE_TRIANGLES,
-               LOOKSCENE_SCALES,
                LOOKSCENE_HALFTONE,
-               LOOKSCENE_TARTAN,
-               LOOKSCENE_LEAVES,
+               LOOKSCENE_ALIENS, // look_scene_extra.h, to Puzzle
+               LOOKSCENE_CARTRIDGES,
+               LOOKSCENE_CASSETTES,
+               LOOKSCENE_ARCADE,
+               LOOKSCENE_HEARTS,
+               LOOKSCENE_SOUND,
+               LOOKSCENE_POLKA,
+               LOOKSCENE_TERRAZZO,
+               LOOKSCENE_CAMO,
+               LOOKSCENE_CRYSTALS,
+               LOOKSCENE_ROCKETS,
+               LOOKSCENE_COMETS,
+               LOOKSCENE_PAPERCUT,
+               LOOKSCENE_ORIGAMI,
+               LOOKSCENE_CRT,
+               LOOKSCENE_CODE,
+               LOOKSCENE_GLASS,
+               LOOKSCENE_PUZZLE,
                LOOKSCENE_COUNT } LookScene;
 
 // Drawn from the small icons
@@ -278,6 +290,7 @@ static inline void lookscene_draw2(uint8_t *rgba, LookScene scene, const uint8_t
 }
 
 #include "./look_scene_more.h"
+#include "./look_scene_extra.h"
 
 static inline void lookscene_draw3(uint8_t *rgba, LookScene scene, const uint8_t acc[3], float strength)
 {
@@ -290,15 +303,6 @@ static inline void lookscene_draw3(uint8_t *rgba, LookScene scene, const uint8_t
         break;
     case LOOKSCENE_SUNSET:
         lookscene_sunset(rgba, acc, strength);
-        break;
-    case LOOKSCENE_MOON:
-        lookscene_moon(rgba, acc, light, strength);
-        break;
-    case LOOKSCENE_PLANET:
-        lookscene_planet(rgba, acc, light, strength);
-        break;
-    case LOOKSCENE_GALAXY:
-        lookscene_galaxy(rgba, acc, light, strength);
         break;
     case LOOKSCENE_LIGHTNING:
         lookscene_lightning(rgba, acc, light, strength);
@@ -333,17 +337,62 @@ static inline void lookscene_draw3(uint8_t *rgba, LookScene scene, const uint8_t
     case LOOKSCENE_TRIANGLES:
         lookscene_triangles(rgba, acc, strength);
         break;
-    case LOOKSCENE_SCALES:
-        lookscene_scales(rgba, acc, strength);
-        break;
     case LOOKSCENE_HALFTONE:
         lookscene_halftone(rgba, acc, strength);
         break;
-    case LOOKSCENE_TARTAN:
-        lookscene_tartan(rgba, acc, strength);
+    case LOOKSCENE_ALIENS:
+        lookscene_aliens(rgba, acc, strength);
         break;
-    case LOOKSCENE_LEAVES:
-        lookscene_leaves(rgba, acc, strength);
+    case LOOKSCENE_CARTRIDGES:
+        lookscene_cartridges(rgba, acc, strength);
+        break;
+    case LOOKSCENE_CASSETTES:
+        lookscene_cassettes(rgba, acc, strength);
+        break;
+    case LOOKSCENE_ARCADE:
+        lookscene_arcade(rgba, acc, strength);
+        break;
+    case LOOKSCENE_HEARTS:
+        lookscene_hearts(rgba, acc, strength);
+        break;
+    case LOOKSCENE_SOUND:
+        lookscene_sound(rgba, acc, strength);
+        break;
+    case LOOKSCENE_POLKA:
+        lookscene_polka(rgba, acc, strength);
+        break;
+    case LOOKSCENE_TERRAZZO:
+        lookscene_terrazzo(rgba, acc, strength);
+        break;
+    case LOOKSCENE_CAMO:
+        lookscene_camo(rgba, acc, strength);
+        break;
+    case LOOKSCENE_CRYSTALS:
+        lookscene_crystals(rgba, acc, strength);
+        break;
+    case LOOKSCENE_ROCKETS:
+        lookscene_rockets(rgba, acc, strength);
+        break;
+    case LOOKSCENE_COMETS:
+        lookscene_comets(rgba, acc, light, strength);
+        break;
+    case LOOKSCENE_PAPERCUT:
+        lookscene_papercut(rgba, acc, strength);
+        break;
+    case LOOKSCENE_ORIGAMI:
+        lookscene_origami(rgba, acc, strength);
+        break;
+    case LOOKSCENE_CRT:
+        lookscene_crt(rgba, acc, strength);
+        break;
+    case LOOKSCENE_CODE:
+        lookscene_code(rgba, acc, light, strength);
+        break;
+    case LOOKSCENE_GLASS:
+        lookscene_glass(rgba, acc, strength);
+        break;
+    case LOOKSCENE_PUZZLE:
+        lookscene_puzzle(rgba, acc, strength);
         break;
     default:
         break;

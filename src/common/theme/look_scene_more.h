@@ -1,7 +1,7 @@
 #ifndef THEME_LOOK_SCENE_MORE_H__
 #define THEME_LOOK_SCENE_MORE_H__
 
-// Twenty more backgrounds for look_scene.h, which includes this: from Dunes
+// Fourteen more backgrounds for look_scene.h, which includes this: from Dunes
 // on. Each starts from a page, the accent on black from top to foot, and
 // draws on it; strength is how far the drawing goes from the page.
 
@@ -20,12 +20,6 @@ static inline void lookscene_page(uint8_t *rgba, const uint8_t acc[3], float top
         for (int x = 0; x < LOOKSCENE_W; x++, rgba += 4)
             rgba[0] = row[0], rgba[1] = row[1], rgba[2] = row[2], rgba[3] = 255;
     }
-}
-
-static inline float lookscene_smooth(float from, float to, float v)
-{
-    const float t = lookscene_clamp((v - from) / (to - from));
-    return t * t * (3 - 2 * t);
 }
 
 // Clouds, 0..1: noise at a few sizes, each turned from the one before, so
@@ -142,21 +136,17 @@ static inline void lookscene_bolt(uint8_t *rgba, uint32_t *seed, float x, float 
         const float nx = x + lookscene_between(seed, -17, 17) + lean, ny = y + lookscene_between(seed, 10, 23);
         lookscene_line(rgba, x, y, nx, ny, fmaxf(wide, 1), soft, NULL, 0);
         x = nx, y = ny;
-        if (shade_next(seed, 100) < 17 && wide > 1.6f)
-            lookscene_bolt(rgba, seed, x, y, shade_next(seed, 2) ? 13 : -13, 4 + (int)shade_next(seed, 6), wide * 0.55f, soft);
-    }
-}
-
-static inline void lookscene_sky(uint8_t *rgba, uint32_t seed, int count, const uint8_t c[3], float k)
-{
-    for (int n = 0; n < count; n++) {
-        const float x = shade_next(&seed, LOOKSCENE_W), y = shade_next(&seed, LOOKSCENE_H), size = lookscene_between(&seed, 0.8f, 1.6f);
-        lookscene_dot(rgba, x, y, size, 1, c, k * lookscene_between(&seed, 0.3f, 1));
+        if (shade_next(seed, 100) < 17 && wide > 1.6f) {
+            const int more = 4 + (int)shade_next(seed, 6); // on its own line: C doesn't say which argument comes first
+            const float side = shade_next(seed, 2) ? 13 : -13;
+            lookscene_bolt(rgba, seed, x, y, side, more, wide * 0.55f, soft);
+        }
     }
 }
 
 static inline void lookscene_dunes(uint8_t *rgba, const uint8_t acc[3], float strength)
 {
+    const float near = 0.45f + 0.55f * strength;
     static const float base[4] = {240, 298, 355, 422}, high[4] = {24, 34, 38, 34}, tone[4] = {0.30f, 0.24f, 0.17f, 0.10f};
     lookscene_page(rgba, acc, 0.10f, 0.22f);
     for (int i = 0; i < 4; i++)
@@ -164,8 +154,9 @@ static inline void lookscene_dunes(uint8_t *rgba, const uint8_t acc[3], float st
             const float u = x / 640.0f, edge = base[i] + high[i] * (sinf(u * (6 + i * 1.6f) + i * 1.9f) + 0.35f * sinf(u * 9 + i));
             for (int y = (int)edge; y < LOOKSCENE_H; y++) {
                 uint8_t sand[3];
-                lookscene_tone(sand, acc, tone[i] * (0.45f + lookscene_clamp(1 - (y - edge) / 106)));
-                lookscene_mix(rgba + ((size_t)y * LOOKSCENE_W + x) * 4, sand, lookscene_clamp(y - edge + 0.5f) * strength);
+                const float page = 0.10f + 0.12f * y / 479; // a light drawing is nearer the page's tone, not see-through
+                lookscene_tone(sand, acc, tone[i] * (0.45f + lookscene_clamp(1 - (y - edge) / 106)) * near + page * (1 - near));
+                lookscene_mix(rgba + ((size_t)y * LOOKSCENE_W + x) * 4, sand, lookscene_clamp(y - edge + 0.5f));
             }
         }
 }
@@ -192,70 +183,6 @@ static inline void lookscene_sunset(uint8_t *rgba, const uint8_t acc[3], float s
             }
         }
     }
-}
-
-static inline void lookscene_moon(uint8_t *rgba, const uint8_t acc[3], const uint8_t light[3], float strength)
-{
-    lookscene_page(rgba, acc, 0.10f, 0.24f);
-    for (int y = 0; y < LOOKSCENE_H; y++)
-        for (int x = 0; x < LOOKSCENE_W; x++) {
-            uint8_t *p = rgba + ((size_t)y * LOOKSCENE_W + x) * 4, c[3];
-            const float d = sqrtf((x - 486.0f) * (x - 486.0f) + (y - 362.0f) * (y - 362.0f));
-            if (d < 330)
-                lookscene_mix(p, light, 0.24f * expf(-d * d / 18000) * strength);
-            if (d < 56) { // its seas
-                lookscene_tone(c, light, 0.52f - 0.14f * lookscene_smooth(0.45f, 0.60f, lookscene_cloud(x / 60.0f, y / 60.0f, 3)));
-                lookscene_mix(p, c, lookscene_clamp(55.5f - d) * strength);
-            }
-            const float cloud = lookscene_smooth(0.46f, 0.72f, lookscene_cloud(x / 300.0f, y / 110.0f, 4)) * lookscene_smooth(96, 432, y);
-            if (cloud > 0) {
-                lookscene_tone(c, acc, 0.20f);
-                lookscene_mix(p, c, 0.9f * cloud * strength);
-            }
-        }
-}
-
-static inline void lookscene_planet(uint8_t *rgba, const uint8_t acc[3], const uint8_t light[3], float strength)
-{
-    const float cx = 448, cy = 288, size = 144;
-    lookscene_page(rgba, acc, 0.05f, 0.10f);
-    lookscene_sky(rgba, 34, 150, light, 0.6f * strength);
-    for (int y = 0; y < LOOKSCENE_H; y++)
-        for (int x = 0; x < LOOKSCENE_W; x++) {
-            uint8_t *p = rgba + ((size_t)y * LOOKSCENE_W + x) * 4, c[3];
-            const float dx = x - cx, dy = y - cy, d = sqrtf(dx * dx + dy * dy);
-            const float a = dx * 0.93969f - dy * 0.34202f, b = dx * 0.34202f + dy * 0.93969f, q = sqrtf(a * a + b * b * 14.793f);
-            const float ring = lookscene_smooth(size * 1.30f, size * 1.34f, q) * lookscene_smooth(size * 1.95f, size * 1.88f, q) * (0.55f + 0.45f * sinf(q * 0.22f));
-            if (b < 0) // behind it
-                lookscene_mix(p, acc, 0.33f * ring * strength);
-            if (d < size + 1) {
-                const float lit = fmaxf(0.05f, fminf(1, 0.55f - (dx * 0.6f + dy * 0.75f) / size * 0.6f));
-                lookscene_tone(c, acc, 0.52f * lit * (0.85f + 0.15f * sinf(dy * 0.09f + dx * 0.024f)));
-                const float edge = lookscene_clamp(size - d + 0.5f);
-                uint8_t page[3];
-                lookscene_tone(page, acc, 0.075f); // what is behind does not show through
-                lookscene_mix(p, page, edge);
-                lookscene_mix(p, c, edge * strength);
-            }
-            if (b >= 0)
-                lookscene_mix(p, acc, 0.36f * ring * strength);
-        }
-}
-
-static inline void lookscene_galaxy(uint8_t *rgba, const uint8_t acc[3], const uint8_t light[3], float strength)
-{
-    lookscene_page(rgba, acc, 0.05f, 0.06f);
-    lookscene_sky(rgba, 35, 170, light, 0.6f * strength);
-    for (int y = 0; y < LOOKSCENE_H; y++)
-        for (int x = 0; x < LOOKSCENE_W; x++) {
-            const float dx = (x - 422) / 480.0f, dy = (y - 336) / 253.0f, r = sqrtf(dx * dx + dy * dy) + 0.0001f;
-            if (r > 1.6f)
-                continue;
-            float arm = 0.5f + 0.5f * cosf(2 * (atan2f(dy, dx) - logf(r) * 2.6f));
-            arm *= arm;
-            const float k = expf(-r * 3.1f) * arm * 1.7f * lookscene_cloud(x / 90.0f, y / 90.0f, 3) + 0.9f * expf(-49 * r * r);
-            lookscene_mix(rgba + ((size_t)y * LOOKSCENE_W + x) * 4, acc, 0.60f * lookscene_clamp(k) * strength);
-        }
 }
 
 static inline void lookscene_lightning(uint8_t *rgba, const uint8_t acc[3], const uint8_t light[3], float strength)
@@ -393,7 +320,7 @@ static inline void lookscene_equalizer(uint8_t *rgba, const uint8_t acc[3], floa
     for (int i = 0; i < 40; i++) {
         const float high = 0.16f + 0.42f * fabsf(sinf(i * 0.47f) * cosf(i * 0.21f + 0.8f)) + 0.10f * shade_noise(i, 54);
         for (int n = 0; n * 10 < high * 480; n++)
-            lookscene_rect(rgba, i * 16 + 3, 480 - 10 * (n + 1), 13, 7, acc, (0.12f + 0.30f * fminf(1, n / 29.0f)) * strength);
+            lookscene_rect(rgba, i * 16 + 1, 480 - 10 * (n + 1), 13, 7, acc, (0.12f + 0.30f * fminf(1, n / 29.0f)) * strength);
     }
 }
 
@@ -472,6 +399,7 @@ static inline void lookscene_gamepads(uint8_t *rgba, const uint8_t acc[3], float
 
 static inline void lookscene_pines(uint8_t *rgba, const uint8_t acc[3], float strength)
 {
+    const float near = 0.45f + 0.55f * strength;
     static const float foot[3] = {298, 384, 480}, high[3] = {96, 144, 202}, tone[3] = {0.19f, 0.12f, 0.05f};
     uint32_t seed = 36;
     lookscene_page(rgba, acc, 0.12f, 0.38f);
@@ -489,8 +417,8 @@ static inline void lookscene_pines(uint8_t *rgba, const uint8_t acc[3], float st
         }
         for (size_t p = (size_t)(foot[i] - 17) * LOOKSCENE_W; p < (size_t)LOOKSCENE_W * LOOKSCENE_H; p++)
             rgba[p * 4 + 3] = 255;
-        lookscene_tone(c, acc, tone[i]);
-        lookscene_marked(rgba, c, strength);
+        lookscene_tone(c, acc, tone[i] * near + 0.30f * (1 - near)); // light: nearer the page's tone, not see-through
+        lookscene_marked(rgba, c, 1);
     }
 }
 
@@ -524,26 +452,6 @@ static inline void lookscene_triangles(uint8_t *rgba, const uint8_t acc[3], floa
         }
 }
 
-static inline void lookscene_scales(uint8_t *rgba, const uint8_t acc[3], float strength)
-{
-    lookscene_page(rgba, acc, 0.10f, 0.14f);
-    for (int j = 34; j >= -2; j--) // each row over the one below
-        for (int i = -1; i < 12; i++) {
-            const float cx = i * 62 + (j & 1 ? 31 : 0), cy = j * 15.5f;
-            for (int y = cy < 31 ? 0 : (int)cy - 31; y <= cy + 32 && y < LOOKSCENE_H; y++)
-                for (int x = cx < 31 ? 0 : (int)cx - 31; x <= cx + 32 && x < LOOKSCENE_W; x++) {
-                    const float d = sqrtf((x - cx) * (x - cx) + (y - cy) * (y - cy));
-                    if (d >= 31.5f)
-                        continue;
-                    float tone = 0.12f + 0.05f * lookscene_clamp(d - 17.5f) - 0.04f * lookscene_clamp(d - 19.5f);
-                    tone += 0.15f * lookscene_clamp(d - 28);
-                    uint8_t c[3];
-                    lookscene_tone(c, acc, (0.13f + (tone - 0.13f) * strength) * (0.75f + 0.6f * y / 480));
-                    lookscene_mix(rgba + ((size_t)y * LOOKSCENE_W + x) * 4, c, lookscene_clamp(31.5f - d));
-                }
-        }
-}
-
 static inline void lookscene_halftone(uint8_t *rgba, const uint8_t acc[3], float strength)
 {
     lookscene_page(rgba, acc, 0.06f, 0.12f);
@@ -553,54 +461,6 @@ static inline void lookscene_halftone(uint8_t *rgba, const uint8_t acc[3], float
             const float size = 1 + 5.5f * lookscene_clamp(1.15f * y / 480 - 0.05f + 0.18f * sinf(x / 128.0f));
             lookscene_mix(rgba + ((size_t)y * LOOKSCENE_W + x) * 4, acc, 0.30f * lookscene_clamp(size - sqrtf(u * u + v * v) + 0.5f) * strength);
         }
-}
-
-static inline float lookscene_band(int at) // Tartan: a wide one, a line, a thin one
-{
-    at %= 120;
-    return at < 46 ? 0.5f : at >= 56 && at < 62 ? 0.9f : at >= 98 && at < 101 ? 1.3f : 0;
-}
-
-static inline void lookscene_tartan(uint8_t *rgba, const uint8_t acc[3], float strength)
-{
-    lookscene_page(rgba, acc, 0.07f, 0.07f);
-    for (int y = 0; y < LOOKSCENE_H; y++)
-        for (int x = 0; x < LOOKSCENE_W; x++) // the thread: two pixels lighter, two darker
-            lookscene_mix(rgba + ((size_t)y * LOOKSCENE_W + x) * 4, acc,
-                          (0.15f * (lookscene_band(x) + lookscene_band(y)) + 0.02f) * ((x + y) / 2 % 2 ? 1.1f : 0.85f) * strength);
-}
-
-static inline void lookscene_leaves(uint8_t *rgba, const uint8_t acc[3], float strength)
-{
-    float half[65]; // how wide a leaf is, from the stem to the tip
-    uint32_t seed = 56;
-    for (int i = 0; i <= 64; i++)
-        half[i] = 0.20f * sinf(3.14159f * powf(i / 64.0f, 0.8f));
-    lookscene_page(rgba, acc, 0.10f, 0.16f);
-    for (int n = 0; n < 75; n++) {
-        const float size = lookscene_between(&seed, 55, 115), turn = lookscene_between(&seed, 0, 6.2832f), dx = cosf(turn), dy = sinf(turn);
-        const float cx = lookscene_between(&seed, -10, 650), cy = lookscene_between(&seed, -10, 490), k = lookscene_between(&seed, 0.13f, 0.31f);
-        uint8_t leaf[3], vein[3];
-        lookscene_tone(leaf, acc, 0.13f + (k - 0.13f) * strength);
-        lookscene_tone(vein, acc, 0.13f - 0.04f * strength);
-        for (int y = (int)fmaxf(0, cy - size / 2); y < cy + size / 2 && y < LOOKSCENE_H; y++)
-            for (int x = (int)fmaxf(0, cx - size / 2); x < cx + size / 2 && x < LOOKSCENE_W; x++) {
-                const float along = ((x - cx) * dx + (y - cy) * dy) / size + 0.5f, off = fabsf((y - cy) * dx - (x - cx) * dy);
-                if (along <= 0 || along >= 1)
-                    continue;
-                const int at = (int)(along * 64);
-                const float in = (half[at] + (half[at + 1] - half[at]) * (along * 64 - at)) * size - off;
-                if (in <= -0.5f)
-                    continue;
-                float line = lookscene_clamp(1.25f - off);
-                for (int v = 0; v < 4; v++) // the side ones, towards the tip
-                    if (off < size * 0.13f)
-                        line = fmaxf(line, lookscene_clamp(1 - fabsf((along - 0.25f - 0.15f * v) * size - off * 0.923f) * 0.735f));
-                uint8_t *p = rgba + ((size_t)y * LOOKSCENE_W + x) * 4;
-                lookscene_mix(p, leaf, lookscene_clamp(in + 0.5f));
-                lookscene_mix(p, vein, 0.8f * line * lookscene_clamp(in + 0.5f));
-            }
-    }
 }
 
 #endif // THEME_LOOK_SCENE_MORE_H__
