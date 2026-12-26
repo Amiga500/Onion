@@ -10256,7 +10256,7 @@ sysdir=$TMP
 kids_mode_loop=$TMP/loop.sh
 : > "$kids_mode_loop"
 eval "$(extract_fn "$RUNTIME" kids_mode_armed | sed "s#/mnt/SDCARD/.kidmode#$TMP/.kidmode#")"
-eval "$(extract_fn "$RUNTIME" kids_mode_light_off_screen | sed "s#/sys/class/pwm/pwmchip0/pwm0/duty_cycle#$TMP/light#")"
+eval "$(extract_fn "$RUNTIME" kids_mode_light_off_screen | sed "s#/sys/class/pwm/pwmchip0/pwm0/duty_cycle#LIGHT#; s#/tmp/#$TMP/#g; s#LIGHT#$TMP/light#")"
 eval "$(extract_fn "$RUNTIME" check_off_order | sed "s#/tmp/#$TMP/#g")"
 save_console_position() { :; }
 save_settings() { :; }
@@ -10274,11 +10274,16 @@ check "Kids Mode: dark while it is drawn, then lit as set" test "$(cat "$TMP/scr
 _level=
 echo 0 > "$TMP/light"; check_off_order End
 check "the level can't be read: lit all the same" test "$(cat "$TMP/at_shutdown")" = 35
-rm -f "$TMP/.kidmode"
+: > "$TMP/dark_shutdown"
+echo 0 > "$TMP/light"; check_off_order End
+wait
+check "the standby ran out: dark to the end" test "$(cat "$TMP/at_shutdown")" = 0
+check "keymon says so, and lights nothing either" sh -c 'test "$(grep -c "^ *standby_power_off();" "$1")" = 2 && sed -n "/^static void standby_power_off(void)/,/^}/p" "$1" | grep -A1 "temp_flag_set(.dark_shutdown., true);" | grep -q "deepsleep();" && test "$(sed -n "/^void deepsleep(void)/,/^}/p" "$1" | grep -c "if (kidsmode_active() && !temp_flag_get(.dark_shutdown.))")" = 2' _ "$KEYMON_C"
+rm -f "$TMP/.kidmode" "$TMP/dark_shutdown"
 echo 42 > "$TMP/light"; check_off_order End
 wait
 check "not Kids Mode: the backlight is left alone" test "$(cat "$TMP/at_shutdown")" = 42
-check "during a game keymon draws it, and lights it" sh -c 'sed -n "/^void deepsleep(void)/,/^}/p" "$1" | grep -A5 "showBootScreen(\"End_Save\");" | grep -A1 "if (kidsmode_active())" | grep -q "display_setBrightness(settings.brightness);"' _ "$KEYMON_C"
+check "during a game keymon draws it, and lights it" sh -c 'sed -n "/^void deepsleep(void)/,/^}/p" "$1" | grep -A6 "showBootScreen(\"End_Save\");" | grep -A1 "if (kidsmode_active()" | grep -q "display_setBrightness(settings.brightness);"' _ "$KEYMON_C"
 unset -f kids_mode_armed kids_mode_light_off_screen check_off_order save_console_position save_settings save_romwinidx run_scripts_in sysjson_get bootScreen sleep shutdown
 end
 

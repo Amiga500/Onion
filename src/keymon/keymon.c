@@ -597,7 +597,7 @@ void deepsleep(void)
     if (system_state == MODE_GAME && !check_autosave()) {
         // Kids Mode blacked the backlight when POWER went down, and nothing
         // is shut down here: put it back, or the game goes on in the dark.
-        if (kidsmode_active())
+        if (kidsmode_active() && !temp_flag_get("dark_shutdown"))
             display_setBrightness(settings.brightness);
         return;
     }
@@ -624,7 +624,8 @@ void deepsleep(void)
         showBootScreen("End_Save");
         // Kids Mode: black since POWER went down. The other programs' screen
         // is lit by runtime.sh once it is drawn (kids_mode_light_off_screen).
-        if (kidsmode_active())
+        // Neither when the standby ran out: nobody is looking.
+        if (kidsmode_active() && !temp_flag_get("dark_shutdown"))
             display_setBrightness(settings.brightness);
         terminate_retroarch();
     }
@@ -658,6 +659,20 @@ void deepsleep(void)
     if (!temp_flag_get("shutting_down")) {
         force_shutdown();
     }
+}
+
+//
+//    The standby ran out: turn off with the screen dark all the way, as it
+//    has been. Kids Mode keeps the LCD controller on and only its backlight
+//    off, so the shutdown screen lit it for a moment (runtime.sh reads the
+//    flag too).
+//
+static void standby_power_off(void)
+{
+    temp_flag_set("dark_shutdown", true);
+    deepsleep();
+    if (!shutdown_in_progress())
+        temp_flag_set("dark_shutdown", false);
 }
 
 //
@@ -856,7 +871,7 @@ void suspend_exec(int timeout)
                     system_powersave_off();
                     resume();
                     usleep(150000);
-                    deepsleep();
+                    standby_power_off();
                     // Back here: the power-off has started, or a game with
                     // no auto save state was kept. Count a new timeout, as
                     // below: the old one stayed elapsed, and the power-off
@@ -886,7 +901,7 @@ void suspend_exec(int timeout)
             system_powersave_off();
             resume();
             usleep(150000);
-            deepsleep();
+            standby_power_off();
             // Back here when the power-off has started, or when deepsleep()
             // kept a game that has no auto save: wait another timeout, not
             // a poll(0) loop.

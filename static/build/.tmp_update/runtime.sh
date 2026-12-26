@@ -1631,9 +1631,10 @@ save_romwinidx() {
 # Kids Mode: keymon turns the backlight off as soon as POWER goes down, so
 # that nothing half drawn is seen when its programs are stopped, and nobody
 # turned it on again: the shutdown screen was drawn in the dark (Veuks). Lit
-# once it is on screen.
+# once it is on screen, but not when the standby ran out (keymon's flag).
 kids_mode_light_off_screen() { # bootScreen's pid
     kids_mode_armed || return 0
+    [ -f /tmp/dark_shutdown ] && return 0
     wait "$1" 2> /dev/null
     _kl_level=$(sysjson_get brightness)
     case "$_kl_level" in '' | *[!0-9]*) _kl_level=7 ;; esac
