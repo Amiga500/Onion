@@ -84,7 +84,7 @@
 	"81": "Rimuovi dai preferiti",
 	"82": "Rimuovi gioco dalla\nlista, il contenuto della scheda SD\nnon sarà cancellato ",
 	"83": "Scansione",
-	"84": "INFO GIOCO",
+	"84": "Info gioco",
 	"85": "Crea cache",
 	"86": "Spegni",
 	"87": "Spegnimento in %d secondi",
@@ -187,5 +187,9 @@
 	"423": "Impossibile applicare i colori.\nAggiornare e tornare qui?",
 	"424": "Rinomina",
 	"425": "Nascondi",
-	"426": "Ripristina nascosti"
+	"426": "Ripristina nascosti",
+	"427": "Menu rapido",
+	"428": "Menu principale",
+	"429": "Guida ai tasti",
+	"430": "Altro"
 }

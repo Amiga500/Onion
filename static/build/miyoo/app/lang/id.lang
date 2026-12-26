@@ -84,7 +84,7 @@
 	"81": "Hapus dari daftar favorit?",
 	"82": "Catatan: isi SD card \ntidak akan dihapus.",
 	"83": "Memindai...",
-	"84": "GAME INFO",
+	"84": "Info gim",
 	"85": "Membuat cache",
 	"86": "Mematikan",
 	"87": "Mematikan dalam  %d detik...",
@@ -187,5 +187,9 @@
 	"423": "Warna tidak dapat diterapkan.\nSegarkan dan kembali ke sini?",
 	"424": "Ganti nama",
 	"425": "Sembunyikan",
-	"426": "Pulihkan item tersembunyi"
+	"426": "Pulihkan item tersembunyi",
+	"427": "Menu cepat",
+	"428": "Menu utama",
+	"429": "Bantuan tombol",
+	"430": "Lainnya"
 }

@@ -1,7 +1,7 @@
 # Open MainUI, prebuilt
 
-`MainUI` here is robcodedev's binary of **Open MainUI 1.2.2 rc3**
-(23/12/2026, md5 6af0b162..., sha256 ed17426a...), given with its source,
+`MainUI` here is robcodedev's binary of **Open MainUI 1.2.2 rc4**
+(26/12/2026, md5 9763c344..., sha256 4fbe3ea1...), given without its source,
 which is not on GitHub yet. 1.2.1, released there on 22/12/2026, is the
 same binary as 1.2.1 rc8. 1.2.0 was the v1.2.0 release on GitHub
 (robcodedev/onionos-mainui-opensource, commit 5c40a049, sha256
@@ -188,5 +188,24 @@ test version":
 - preview.json "style": "rounded": the border is also drawn on the left, as
   far as there is room for the same on the right.
 - Same strings, libraries and config reader (src/core/config.c) as rc2.
+
+1.2.2 rc4 (26/12/2026, md5 9763c344...), from robcodedev's notes ("seems
+stable", not much tested yet):
+
+- Quick Menu on START, from any screen: `.tmp_update/config/quick-menu.json`
+  ("enabled", "more", "items", "custom"; without it, on with its own list).
+  It shows `skin/icon-START-54.png` in the main menu's footer and
+  `.tmp_update/res/hotkeys.png` under Hotkey help. Strings 427 to 430.
+- keymap.json: "video" for X and Y; `.romListVideoPreview` "manual" and
+  "manual,fullscreen": the video preview starts only with that key.
+- `.romListJumpLetter`: the letter is shown when L/R jump in a list.
+- Game Info layout "cover_activity".
+- Saved Games: Y deletes a save state, after a question.
+- TXT walkthroughs open where they were left
+  (`Saves/CurrentProfile/mainui/walkthroughs.json`).
+- Damaged Recents files are recovered; a game listed twice is deleted
+  properly; comments and trailing commas in preview.json; the rounded
+  border and the oversized Apps tiles of rc3 fixed; videos keep up better.
+- Same libraries and glibc as rc3.
 
 Remove this folder to build Open MainUI from source again.

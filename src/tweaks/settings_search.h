@@ -129,6 +129,7 @@ static const SearchRow search_rows[] = {
     {"Fixed favorite star", "Games > List layout", {SEARCH_PAGE_GAME_LISTS, SEARCH_PAGE_GL_LAYOUT}, SEARCH_NEEDS_NOTHING},
     {"Font size", "Games > List layout", {SEARCH_PAGE_GAME_LISTS, SEARCH_PAGE_GL_LAYOUT}, SEARCH_NEEDS_NOTHING},
     {"Sorting", "Games > List layout", {SEARCH_PAGE_GAME_LISTS, SEARCH_PAGE_GL_LAYOUT}, SEARCH_NEEDS_NOTHING},
+    {"Show letter on jump", "Games > List layout", {SEARCH_PAGE_GAME_LISTS, SEARCH_PAGE_GL_LAYOUT}, SEARCH_NEEDS_NOTHING},
     {"Long names: delay", "Games > Text and scrolling", {SEARCH_PAGE_GAME_LISTS, SEARCH_PAGE_GL_SCROLLING}, SEARCH_NEEDS_NOTHING, "Long names: start after"},
     {"Long names: style", "Games > Text and scrolling", {SEARCH_PAGE_GAME_LISTS, SEARCH_PAGE_GL_SCROLLING}, SEARCH_NEEDS_NOTHING},
     {"Long names: speed", "Games > Text and scrolling", {SEARCH_PAGE_GAME_LISTS, SEARCH_PAGE_GL_SCROLLING}, SEARCH_NEEDS_NOTHING},

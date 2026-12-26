@@ -84,7 +84,7 @@
 	"81": "Pašalinti iš mėgstamiausių sąrašo?",
 	"82": "Pastaba: SD kortelės turinys\nnebus ištrintas.",
 	"83": "Skenuojama...",
-	"84": "ŽAIDIMO INFO",
+	"84": "Žaidimo info",
 	"85": "Sukurti podėlį",
 	"86": "Išjungti",
 	"87": "Išjungimas po %d sekundžių...",
@@ -187,5 +187,9 @@
 	"423": "Nepavyko pritaikyti spalvų.\nAtnaujinti ir grįžti čia?",
 	"424": "Pervadinti",
 	"425": "Slėpti",
-	"426": "Atkurti paslėptus"
+	"426": "Atkurti paslėptus",
+	"427": "Greitasis meniu",
+	"428": "Pagrindinis meniu",
+	"429": "Mygtukų pagalba",
+	"430": "Daugiau"
 }

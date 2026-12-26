@@ -84,7 +84,7 @@
 	"81": "Scoate din lista de favorite?",
 	"82": "Notă: Conținutul cardului SD\nnu va fi șters.",
 	"83": "Scanare...",
-	"84": "INFORMAȚII DESPRE JOC",
+	"84": "Informații despre joc",
 	"85": "Creează cache",
 	"86": "Oprire",
 	"87": "Oprire în %d secunde...",
@@ -187,5 +187,9 @@
 	"423": "Culorile nu au putut fi aplicate.\nReîmprospătați și reveniți aici?",
 	"424": "Redenumire",
 	"425": "Ascunde",
-	"426": "Restaurare ascunse"
+	"426": "Restaurare ascunse",
+	"427": "Meniu rapid",
+	"428": "Meniu principal",
+	"429": "Ajutor butoane",
+	"430": "Mai multe"
 }

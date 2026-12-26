@@ -2178,11 +2178,12 @@ static void gamemenu_action_layout(void *pt)
 }
 
 /* Game Info layout (Open MainUI 1.2.2): game-menu.json "game_info":
- * {"layout": "info" | "info_activity" | "cover_title"}. Without the key, or
+ * {"layout": "info" | "info_activity" | "cover_title" |
+ * "cover_activity"} (the last after 1.2.2 rc3). Without the key, or
  * with any other value, it is Cover and info: choosing that removes the key,
  * and the object with its last one. */
-#define GAMEMENU_INFO_LAYOUT_COUNT 4
-static const char *const gamemenu_info_layouts[GAMEMENU_INFO_LAYOUT_COUNT] = {"cover_info", "info", "info_activity", "cover_title"};
+#define GAMEMENU_INFO_LAYOUT_COUNT 5
+static const char *const gamemenu_info_layouts[GAMEMENU_INFO_LAYOUT_COUNT] = {"cover_info", "info", "info_activity", "cover_title", "cover_activity"};
 
 static int gamemenu_info_layout(void)
 {
@@ -2738,7 +2739,7 @@ void menu_gameInfoMenu(void *_)
                                  (ListItem){.label = "Game Info layout",
                                             .item_type = MULTIVALUE,
                                             .value_max = GAMEMENU_INFO_LAYOUT_COUNT - 1,
-                                            .value_labels = {"Cover and info (default)", "Info only", "Info and activity", "Cover and title"},
+                                            .value_labels = {"Cover and info (default)", "Info only", "Info and activity", "Cover and title", "Cover and activity"},
                                             .value = gamemenu_info_layout(),
                                             .action = gamemenu_action_info_layout},
                                  "What Game Info shows. Info only: text on\n"

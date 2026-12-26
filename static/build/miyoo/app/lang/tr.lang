@@ -84,7 +84,7 @@
 	"81": "Favori listesinden temizle?",
 	"82": "Not: SD kart içeriği\nsilinmeyecektir.",
 	"83": "Taranıyor...",
-	"84": "OYUN BİLGİSİ",
+	"84": "Oyun bilgisi",
 	"85": "Önbellek oluştur",
 	"86": "Kapat",
 	"87": "%d saniye içinde kapatılacaktır...",
@@ -187,5 +187,9 @@
 	"423": "Renkler uygulanamadı.\nYenileyip buraya dönülsün mü?",
 	"424": "Yeniden adlandır",
 	"425": "Gizle",
-	"426": "Gizlenenleri geri getir"
+	"426": "Gizlenenleri geri getir",
+	"427": "Hızlı menü",
+	"428": "Ana menü",
+	"429": "Tuş yardımı",
+	"430": "Daha fazla"
 }

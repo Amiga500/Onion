@@ -84,7 +84,7 @@
   "81": "Poista suosikeista?",
   "82": "Huom: SD-kortin sisältöä\n ei poisteta.",
   "83": "Skannaa...",
-  "84": "TIEDOT PELISTÄ",
+  "84": "Tiedot pelistä",
   "85": "Luo välimuisti",
   "86": "Sammuta",
   "87": "Sammuu %d sekunnin kuluttua...",
@@ -187,5 +187,9 @@
   "423": "Värejä ei voitu ottaa käyttöön.\nPäivitetäänkö ja palataan tähän?",
   "424": "Nimeä uudelleen",
   "425": "Piilota",
-  "426": "Palauta piilotetut"
+  "426": "Palauta piilotetut",
+  "427": "Pikavalikko",
+  "428": "Päävalikko",
+  "429": "Näppäinohje",
+  "430": "Lisää"
 }

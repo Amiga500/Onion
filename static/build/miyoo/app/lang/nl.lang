@@ -84,7 +84,7 @@
 	"81": "Verwijderen uit favorieten lijst?",
 	"82": "Opmerking: SD-kaart inhoud\nwordt niet verwijderd.",
 	"83": "Scannen...",
-	"84": "GAME INFO",
+	"84": "Game-info",
 	"85": "Cache aanmaken",
 	"86": "Afsluiten",
 	"87": "Afsluiten over %d seconden...",
@@ -187,5 +187,9 @@
 	"423": "Kleuren niet toegepast.\nVernieuwen en hier terugkeren?",
 	"424": "Hernoemen",
 	"425": "Verbergen",
-	"426": "Verborgen items herstellen"
+	"426": "Verborgen items herstellen",
+	"427": "Snelmenu",
+	"428": "Hoofdmenu",
+	"429": "Hulp bij knoppen",
+	"430": "Meer"
 }

@@ -50,7 +50,7 @@ void applyExtraButtonShortcut(int button)
     char *action =
         button == 0 ? settings.mainui_button_x : settings.mainui_button_y;
 
-    // "fav" is Open MainUI's own (toggle favorite): nothing to do here.
+    // "fav" and "video" are Open MainUI's own: nothing to do here.
     if (mainui_shortcut_launchesGlo(action)) {
         temp_flag_set("launch_alt", true);
     }

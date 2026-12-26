@@ -84,7 +84,7 @@
 	"81": "Esborrar dels favorits?",
 	"82": "Nota: Els continguts de la targeta SD\nno s'esborraran.",
 	"83": "Escanejant...",
-	"84": "INFO DEL JOC",
+	"84": "Info del joc",
 	"85": "Crear cache",
 	"86": "Tancar",
 	"87": "Tancant en %d segons...",
@@ -187,5 +187,9 @@
 	"423": "No s'han pogut aplicar els colors.\nActualitzar i tornar aquí?",
 	"424": "Canviar el nom",
 	"425": "Amagar",
-	"426": "Restaurar els amagats"
+	"426": "Restaurar els amagats",
+	"427": "Menú ràpid",
+	"428": "Menú principal",
+	"429": "Ajuda dels botons",
+	"430": "Més"
 }

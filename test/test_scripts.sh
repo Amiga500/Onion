@@ -14386,12 +14386,27 @@ end
 begin lang_open_mainui_122_texts
 for LANG_FILE in "$ROOT"/static/build/miyoo/app/lang/*.lang; do
     LANG_NAME=${LANG_FILE##*/}
-    for TEXT_ID in 419 420 421 422 424 425 426; do
+    for TEXT_ID in 419 420 421 422 424 425 426 427 428 429 430; do
         check "$LANG_NAME: $TEXT_ID" grep -q "^[[:space:]]*\"$TEXT_ID\": \"[^\"\\\\]*[^ \"\\\\]\",*\$" "$LANG_FILE"
     done
     check "$LANG_NAME: 423 on two lines" grep -q '^[[:space:]]*"423": "[^"\\]*[^"\\]\\n[^"\\]*[^"\\]",$' "$LANG_FILE"
+    # Game Info's title is in normal case, as every other title
+    check "$LANG_NAME: 84 not in capitals" sh -c '! grep "^[[:space:]]*\"84\":" "$1" | sed "s/.*: *\"//" | grep -q "^[A-Z][A-Z]"' _ "$LANG_FILE"
     check "$LANG_NAME: 78 does not speak of clearing a list" sh -c '[ "$(grep -c "^[[:space:]]*\"78\": .*\(aus dieser\|Limpiar rec\|Limpar rec\|Effacer la liste\|da questa lista\|清除最近\|Ачысціць\)" "$1")" -eq 0 ]' _ "$LANG_FILE"
 done
+end
+
+# Open MainUI 1.2.2 rc4's Quick Menu: the START button of the main menu's
+# footer, in every accent colour, and the picture under "Hotkey help".
+begin quick_menu_pictures
+QM_THEME="$ROOT/static/build/Themes/Silky RedOnion/skin/icon-START-54.png"
+QM_ACCENT="$ROOT/static/build/.tmp_update/res/accent"
+png_size() { od -An -j16 -N8 -tu1 "$1" | awk '{ print $3 * 256 + $4 "x" $7 * 256 + $8 }'; }
+check "START: 32 px high, wide enough for the word" test "$(png_size "$QM_THEME")" = 58x32
+check "in the pictures of the accent colours" grep -qx 'skin/icon-START-54.png' "$QM_ACCENT/files.txt"
+check "and in the custom colour's" grep -q '^recolour skin/icon-START-54.png theme:' "$QM_ACCENT/editor/recipe.txt"
+check "hotkeys.png: the whole screen" test "$(png_size "$ROOT/static/build/.tmp_update/res/hotkeys.png")" = 640x480
+unset -f png_size
 end
 
 # Settings icons a theme lacks: made by themeSettingsIcons when a theme is

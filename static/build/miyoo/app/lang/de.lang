@@ -84,7 +84,7 @@
 	"81": "Aus Favoriten entfernen",
 	"82": "Spiel aus der Favoritenliste\nentfernen. Das Spiel\nwird nicht gelöscht.",
 	"83": "Spiele suchen",
-	"84": "DETAILS",
+	"84": "Details",
 	"85": "Cache erstellen",
 	"86": "Ausschalten",
 	"87": "In %d Sekunden ausschalten ",
@@ -187,5 +187,9 @@
 	"423": "Farben nicht übernommen.\nAktualisieren und hierher zurück?",
 	"424": "Umbenennen",
 	"425": "Ausblenden",
-	"426": "Ausgeblendete anzeigen"
+	"426": "Ausgeblendete anzeigen",
+	"427": "Schnellmenü",
+	"428": "Hauptmenü",
+	"429": "Tastenhilfe",
+	"430": "Mehr"
 }

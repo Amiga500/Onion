@@ -84,7 +84,7 @@
 	"81": "Ezt eltávolítod a kedvencek közül?",
 	"82": "Megjegyzés: Az SD-kártya tartalma\nnem kerül törlésre.",
 	"83": "Keresés...",
-	"84": "JÁTÉK INFÓ",
+	"84": "Játék infó",
 	"85": "Gyorsítótár készítése",
 	"86": "Kikapcsolás",
 	"87": "Kikapcsolás %d másodperc múlva...",
@@ -187,5 +187,9 @@
 	"423": "A színeket nem sikerült beállítani.\nFrissítés és visszatérés ide?",
 	"424": "Átnevezés",
 	"425": "Elrejtés",
-	"426": "Rejtettek visszaállítása"
+	"426": "Rejtettek visszaállítása",
+	"427": "Gyorsmenü",
+	"428": "Főmenü",
+	"429": "Gombok súgója",
+	"430": "Több"
 }
