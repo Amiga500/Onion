@@ -155,7 +155,7 @@ static const char *const LOOK_ICON_NAMES[LOOK_TABS][LOOK_ICON_SETS + 1] = {
     {"Original", "Blocks", "Rocket", "Puzzle", "Toolbox", "Cube", "Window", "Folder", "Bag", "Wand",
      "Music", "Camera", "Globe", "Planet", "Cloud", "Book", "Grid", "Shop", "Palette", "Plane"},
     {"Original", "Sliders", "Gear", "Wrench", "Switches", "Nut", "Gauge", "Knob", "Faders", "Tools",
-     "Equalizer", "Speaker", "Gears", "Power", "Roller", "Hammer", "Lever", "Pencil", "Driver", "Checklist"}};
+     "Equalizer", "Speaker", "Gears", "Satellite", "Roller", "Hammer", "Lever", "Pencil", "Driver", "Checklist"}};
 
 // The set all the icons are of, or -1 (mixed)
 static inline int look_iconSet(const int icon[LOOK_TABS])

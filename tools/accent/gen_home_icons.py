@@ -223,7 +223,24 @@ PLANE = ["M8 56L112 10L84 108L50 76Z", "M112 10L50 76V108L67 91"]
 EQUALIZER = [rect(8, 66, 19, 44, 4), rect(36, 34, 19, 76, 4), rect(65, 52, 19, 58, 4), rect(93, 10, 19, 100, 4)]
 SPEAKER = ["M8 44H30L60 18V102L30 76H8Z", "M76 42A24 24 0 0 1 76 78M90 25A46 46 0 0 1 90 95"]
 GEARS = [gear(44, 45, 40, 30, 8), circle(44, 45, 12), gear(90, 91, 25, 16, 6), circle(90, 91, 5)]
-POWER = ["M36 27A46 46 0 1 0 84 27", "M60 8V56"]
+
+
+def satellite(cx, cy, degrees):
+    """The body, a panel on each side and the waves it sends down."""
+    c, s = math.cos(math.radians(degrees)), math.sin(math.radians(degrees))
+
+    def at(*points):
+        return [(cx + u * c - v * s, cy + u * s + v * c) for u, v in points]
+
+    def bow(v, r, half):
+        return seg(*at(*[(r * math.sin(math.radians(a)), v + r * math.cos(math.radians(a))) for a in range(-half, half + 1, 4)]))
+    return [poly(at((-13, -18), (13, -18), (13, 18), (-13, 18))),
+            poly(at((-60, -13), (-27, -13), (-27, 13), (-60, 13))), poly(at((27, -13), (60, -13), (60, 13), (27, 13))),
+            seg(*at((-27, 0), (-13, 0))), seg(*at((13, 0), (27, 0))),
+            bow(16, 19, 42), bow(16, 36, 42)]
+
+
+SATELLITE = satellite(57, 57, -45)
 ROLLER = [rect(8, 12, 84, 32, 6), "M92 28H110V60H60V74", rect(50, 74, 20, 38, 5)]
 HAMMER = ["M18 16H74C92 16 104 26 109 42C98 36 88 36 80 40V48H18Z", rect(39, 48, 20, 64, 5)]
 LEVER = [rect(10, 86, 100, 25, 6), "M34 86A26 26 0 0 1 86 86M68 61L82 36", circle(87, 24, 14)]
@@ -246,7 +263,7 @@ TABS = [
     (BLOCKS, ROCKET, PUZZLE, TOOLBOX, CUBE, WINDOW, FOLDER, BAG, WAND,
      MUSIC, CAMERA, GLOBE, PLANET, CLOUD, BOOK, GRID, SHOP, PALETTE, PLANE),             # Apps
     (SLIDERS, GEAR, WRENCH, SWITCHES, NUT, GAUGE, KNOB, FADERS, DRIVERS,
-     EQUALIZER, SPEAKER, GEARS, POWER, ROLLER, HAMMER, LEVER, PENCIL, DRIVER, CHECKLIST),           # Settings
+     EQUALIZER, SPEAKER, GEARS, SATELLITE, ROLLER, HAMMER, LEVER, PENCIL, DRIVER, CHECKLIST),           # Settings
 ]
 
 
