@@ -56,7 +56,7 @@ void formatter_appShortcut(void *pt, char *out_label)
         return;
     }
 
-    // GLO, Toggle favorite, Disabled
+    // GLO, Toggle favorite, Play video, Disabled
     value -= NUM_TOOLS;
     strcpy(out_label, mainui_shortcut_extra_labels[value]);
     if (strcmp(mainui_shortcut_defaults[item->action_id], mainui_shortcut_extra_values[value]) == 0)
