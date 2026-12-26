@@ -296,6 +296,12 @@ static BatterySaverChange _batterySaver_set(bool on, bool has_wifi, bool by_itse
         // On a model without Wi-Fi, Wi-Fi stays
         kept.wifi = has_wifi && _batterySaver_number(BATTERY_SAVER_KEPT_WIFI, BATTERY_SAVER_WIFI_LEFT) == BATTERY_SAVER_WIFI_TURNED_OFF;
         batterySaver_restore(&now, kept);
+        // Turned on by 4.6.2-tester1, which put 4 whatever the brightness
+        // was, and did not write who turned it on
+        if (_batterySaver_number(BATTERY_SAVER_BY_ITSELF, BATTERY_SAVER_NOT_KEPT) == BATTERY_SAVER_NOT_KEPT &&
+            before.brightness == BATTERY_SAVER_BRIGHTNESS_MAX && kept.brightness > before.brightness &&
+            kept.brightness <= MAX_BRIGHTNESS)
+            now.brightness = kept.brightness;
     }
     // Turned on, what to give back is written before system.json: lost
     // power in between leaves it on with nothing lowered yet. On the card for

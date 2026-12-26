@@ -824,6 +824,28 @@ static int kept_wifi(void)
 }
 
 /* The brightness at once, Wi-Fi only once keymon says it can go. */
+/* Turned on by 4.6.2-tester1: 4 for any brightness above it */
+TEST(turned_on_by_tester1_gives_the_brightness_back)
+{
+    tweaks_starts(7, 1);
+    batterySaver_set(true, true);
+    remove(TEST_DIR "/config/batterySaver/auto-" SERIAL);
+    write_system_json("en.lang", 4, 0);
+    settings_load();
+    ASSERT_TRUE(batterySaver_isOn());
+    batterySaver_set(false, true);
+    ASSERT_EQ(saved_int("brightness"), 7);
+    ASSERT_EQ(saved_int("wifi"), 1);
+    ASSERT_FALSE(batterySaver_isOn());
+
+    /* turned on by this version, a 4 is one set by hand */
+    batterySaver_set(true, true);
+    write_system_json("en.lang", 4, 0);
+    settings_load();
+    batterySaver_set(false, true);
+    ASSERT_EQ(saved_int("brightness"), 4);
+}
+
 TEST(by_itself_wifi_waits)
 {
     tweaks_starts(7, 1);
@@ -1006,6 +1028,7 @@ int main(void)
     RUN_TEST(waits_for_a_volume_keymon_has_not_saved);
     RUN_TEST(waits_a_second_at_most);
     RUN_TEST(no_wait_when_nothing_is_waiting);
+    RUN_TEST(turned_on_by_tester1_gives_the_brightness_back);
     RUN_TEST(by_itself_wifi_waits);
     RUN_TEST(by_itself_off_with_wifi_still_waiting);
     RUN_TEST(by_itself_wifi_turned_off_by_hand_meanwhile);
