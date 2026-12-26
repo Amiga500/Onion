@@ -8422,9 +8422,11 @@ begin delta_copies_only_the_changed_packages
 # All 62 installed packages again took 43 s of a small update's 145 on a
 # Mini Plus, seven of them changed.
 D="$TMP/delta"; mkdir -p "$D"; : > "$D/info"
-eval "$(extract_fn "$INSTALLER" packages_only)"
+for f in packages_only packages_pending packages_pending_id delta_value; do eval "$(extract_fn "$INSTALLER" $f)"; done
 delta_update() { [ -f "$DELTA_DIR/info" ]; }
-DELTA_DIR=$D
+DELTA_DIR=$D PACKAGES_PENDING=$TMP/config/.packages_pending
+printf 'from=A\nto=B\n' > "$D/info"
+packages_pending
 packages_only > "$TMP/only"; check "a package made without the list: all of them" test $? != 0 -a ! -s "$TMP/only"
 printf 'App/Kids Mode\nEmu/Sega - 32X (PicoDrive)\n' > "$D/packages.txt"
 packages_only > "$TMP/only"; check "the list" test $? = 0 -a "$(head -n 2 "$TMP/only")" = "$(cat "$D/packages.txt")"
@@ -8433,11 +8435,20 @@ packages_only > "$TMP/only"; check "the list" test $? = 0 -a "$(head -n 2 "$TMP/
 check "and Search" test "$(sed -n 3p "$TMP/only")" = "App/Search (Find your games)" -a "$(grep -c . "$TMP/only")" = 3
 check "by its name" test -f "$ROOT/static/packages/App/Search (Find your games)/App/Search/install.sh"
 : > "$D/packages.txt"; packages_only > "$TMP/only"; check "no package changed: only Search" test $? = 0 -a "$(cat "$TMP/only")" = "App/Search (Find your games)"
+packages_pending; packages_only > "$TMP/only"; check "started again after a power cut: the same list" test $? = 0
+printf 'from=B\nto=C\n' > "$D/info"
+packages_pending; packages_only > "$TMP/only"; check "the update before did not copy its packages: all of them" test $? != 0 -a ! -s "$TMP/only"
+packages_pending; packages_only > "$TMP/only"; check "and after a power cut too" test $? != 0
+rm "$PACKAGES_PENDING"; mv "$D/info" "$TMP/info"; packages_pending; mv "$TMP/info" "$D/info"
+packages_pending; packages_only > "$TMP/only"; check "after Update OS/RetroArch only: all of them" test $? != 0
+rm "$PACKAGES_PENDING"; packages_only > "$TMP/only"; check "the note could not be written: all of them" test $? != 0
 rm "$D/info"; packages_only > "$TMP/only"; check "the full package: all of them" test $? != 0 -a ! -s "$TMP/only"
 RI="$(extract_fn "$INSTALLER" run_installation)"
 check "a new installation asks, as before" sh -c 'printf "%s\n" "$1" | grep -A1 "reset_configs -eq 1 \]; then" | grep -q "packageManager --confirm$"' _ "$RI"
 check "Package Manager gets it" sh -c 'printf "%s\n" "$1" | grep -A1 "elif packages_only > /tmp/packages_only; then" | grep -q -- "--auto_update --only /tmp/packages_only"' _ "$RI"
-unset -f packages_only delta_update; unset DELTA_DIR RI
+check "noted before the new files go on the card" sh -c 'printf "%s\n" "$1" | awk "/^    packages_pending\$/ { a = NR } /install_core / && !b { b = NR } END { exit !(a && b && a < b) }"' _ "$RI"
+check "gone only once Package Manager has ended well" sh -c 'printf "%s\n" "$1" | grep -A3 "packageManager --confirm --auto_update$" | grep -q "pm_status=.?" && printf "%s\n" "$1" | grep -qF "[ \$pm_status -eq 0 ] && rm -f \"\$PACKAGES_PENDING\""' _ "$RI"
+unset -f packages_only packages_pending packages_pending_id delta_value delta_update; unset DELTA_DIR PACKAGES_PENDING RI
 end
 
 begin make_delta_holds_only_the_changed_files

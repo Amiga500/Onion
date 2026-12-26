@@ -549,6 +549,8 @@ run_installation() {
         remove_old_search
     fi
 
+    packages_pending
+
     # Saves kept by a reinstall that a power cut stopped (none otherwise).
     drastic_saves restore
 
@@ -657,7 +659,9 @@ run_installation() {
         else
             packageManager --confirm --auto_update
         fi
-        installer_mark "Package Manager: end ($?)"
+        pm_status=$?
+        installer_mark "Package Manager: end ($pm_status)"
+        [ $pm_status -eq 0 ] && rm -f "$PACKAGES_PENDING"
         rm -f /tmp/.installer_watch /tmp/packages_only
         free_mma
         installer_mark "Memory freed ($?)"
@@ -1209,11 +1213,30 @@ delta_value() { # key
     sed -n "s/^$1=//p" "$DELTA_DIR/info" 2> /dev/null | head -n 1
 }
 
+# The new packages are on the card, but not yet copied to App and Emu: there
+# until Package Manager has ended well. After "Update OS/RetroArch only", or
+# a power cut before it, the installed packages are older than the system, and
+# an update with the changed files only would have left them so for ever.
+PACKAGES_PENDING=${PACKAGES_PENDING:-/mnt/SDCARD/.tmp_update/config/.packages_pending}
+
+packages_pending_id() { # this update
+    delta_update && echo "$(delta_value from) $(delta_value to)" || echo full
+}
+
+packages_pending() {
+    [ -f "$PACKAGES_PENDING" ] && return 0 # an earlier update's stays
+    mkdir -p "$(dirname "$PACKAGES_PENDING")"
+    packages_pending_id > "$PACKAGES_PENDING"
+    sync
+}
+
 # The packages to copy again after an update with the changed files only,
-# one a line; status 1: all of them. Search always: remove_old_search has
-# removed its console, which its install.sh makes again.
+# one a line; status 1: all of them, also when an earlier update did not copy
+# its own. Search always: remove_old_search has removed its console, which its
+# install.sh makes again.
 packages_only() {
     delta_update && [ -f "$DELTA_DIR/packages.txt" ] || return 1
+    [ "$(cat "$PACKAGES_PENDING" 2> /dev/null)" = "$(packages_pending_id)" ] || return 1
     cat "$DELTA_DIR/packages.txt" && echo "App/Search (Find your games)"
 }
 
