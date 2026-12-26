@@ -11,7 +11,8 @@
 # The genre and the players of a game come from the first that knows them:
 #   1. the console's gamelist.xml, written by the scraper;
 #   2. res/collections/genres.tsv, by the title in the file's name;
-#   3. nothing: "Other".
+#   3. res/collections/genres-crc.tsv, by the CRC of the file;
+#   4. nothing: "Other".
 #
 # Result file (COLLECTIONS_RESULT) and exit status: as all_games.sh.
 
@@ -21,9 +22,14 @@ ALL_GAMES_LIB=1
 RESULT=${COLLECTIONS_RESULT:-/tmp/collections_result}
 TEMPLATE=${COLLECTIONS_TEMPLATE:-$SD/.tmp_update/res/collections}
 GENRES=${COLLECTIONS_GENRES:-$TEMPLATE/genres.tsv}
+GENRES_CRC=${COLLECTIONS_GENRES_CRC:-$TEMPLATE/genres-crc.tsv}
+XCRC=${COLLECTIONS_XCRC:-$SD/.tmp_update/bin/xcrc}
+SEVENZIP=${COLLECTIONS_7Z:-$SD/.tmp_update/bin/7z}
+CRC_SECONDS=${COLLECTIONS_CRC_SECONDS:-60}
 WORK=${COLLECTIONS_TMP:-/tmp}/collections
 CONFIG=$SD/Emu/Collections/config.json
 DB=$SD/App/Collections/data/data_cache6.db
+CONTENTS=$SD/App/Collections/contents.tsv
 PLAYS=$SD/Saves/CurrentProfile/play_activity/play_activity_db.sqlite
 COUNT_SQL="SELECT count(DISTINCT path) FROM data_roms WHERE type = 0;"
 
@@ -213,6 +219,75 @@ COMMIT;"
     } | "$SQL" -bail "$WORK.db" > /dev/null
 }
 
+# What the names say nothing of, by contents: the CRC of the file, looked up
+# in genres-crc.tsv. Only the consoles in that table are read. A file is read
+# once: its CRC stays in $CONTENTS ("rom<TAB>size<TAB>crc", one line for each
+# file inside an archive). What does not fit in CRC_SECONDS goes to Other, and
+# is read the next time. Failing here only leaves games in Other.
+read_contents() {
+    [ -s "$GENRES_CRC" ] || return 0
+    tab=$(printf '\t')
+    echo "PRAGMA journal_mode = OFF;
+CREATE TABLE crcs (folder TEXT, crc TEXT, genre TEXT, players INTEGER, PRIMARY KEY (folder, crc)) WITHOUT ROWID;
+BEGIN;
+.mode tabs
+.import '$GENRES_CRC' crcs
+COMMIT;
+.mode list
+.output '$WORK.unknown'
+SELECT DISTINCT rom FROM games g JOIN tables t ON t.folder = g.folder
+    WHERE source IN (SELECT DISTINCT folder FROM crcs) AND id NOT IN (SELECT id FROM by_name) AND rom NOT IN (SELECT rom FROM scraped WHERE genre <> '');" |
+        "$SQL" -bail "$WORK.db" > /dev/null || return 1
+    [ -s "$WORK.unknown" ] || return 0
+
+    (cd "$SD/Roms" && tr '\n' '\0' < "$WORK.unknown" | xargs -0 stat -c "%s$tab%n" 2> /dev/null) > "$WORK.sizes"
+    touch "$CONTENTS"
+    awk -F "$tab" 'FILENAME == ARGV[1] { size[$2] = $1; next } ($1 in size) && size[$1] == $2' "$WORK.sizes" "$CONTENTS" > "$CONTENTS.tmp"
+    awk -F "$tab" 'FILENAME == ARGV[1] { known[$1] = 1; next } !($2 in known)' "$CONTENTS.tmp" "$WORK.sizes" > "$WORK.new"
+
+    read -r start _ < /proc/uptime
+    while IFS=$tab read -r size rom; do
+        read -r now _ < /proc/uptime
+        [ $((${now%.*} - ${start%.*})) -lt "$CRC_SECONDS" ] || break
+        file=$SD/Roms/$rom
+        case "$rom" in
+            *.[zZ][iI][pP] | *.7[zZ])
+                # kept in the archive: nothing is unpacked
+                crcs=$("$SEVENZIP" l -slt "$file" 2> /dev/null < /dev/null | sed -n 's/^CRC = //p' | tr A-F a-f)
+                ;;
+            *)
+                # 512 bytes too many: a copier's header, not the game's
+                if [ $((size % 1024)) -eq 512 ]; then
+                    crcs=$(tail -c +513 "$file" | "$XCRC" /proc/self/fd/0)
+                else
+                    crcs=$("$XCRC" "$file" < /dev/null)
+                fi
+                ;;
+        esac 2> /dev/null
+        # xcrc's exit status is 0 even when it could not read the file
+        for crc in $crcs; do
+            case "$crc" in
+                *[!0-9a-f]*) ;;
+                ????????) printf '%s\t%s\t%s\n' "$rom" "$size" "$crc" ;;
+            esac
+        done
+    done < "$WORK.new" >> "$CONTENTS.tmp"
+    mv -f "$CONTENTS.tmp" "$CONTENTS"
+
+    echo "PRAGMA journal_mode = OFF;
+CREATE TABLE contents (rom TEXT, size INTEGER, crc TEXT);
+CREATE INDEX games_rom ON games (rom);
+BEGIN;
+.mode tabs
+.import '$CONTENTS' contents
+CREATE TABLE by_contents AS SELECT g.id AS id, n.genre AS genre, n.players AS players, min(turn)
+    FROM contents c CROSS JOIN games g ON g.rom = c.rom CROSS JOIN tables t ON t.folder = g.folder CROSS JOIN crcs n ON n.folder = source AND n.crc = c.crc
+    GROUP BY g.id;
+INSERT OR IGNORE INTO by_name SELECT id, genre, 0 FROM by_contents;
+INSERT OR IGNORE INTO players SELECT id, players, 0 FROM by_contents;
+COMMIT;" | "$SQL" -bail "$WORK.db" > /dev/null
+}
+
 # The folders and their games, from $WORK.db to the new list
 write_list() { # new list
     {
@@ -241,7 +316,7 @@ build_list() {
     tmp=$DB.tmp
     : > "$left_out"
     mkdir -p "${DB%/*}" && rm -f "$tmp" "$WORK".* &&
-        gather_games "$left_out" && write_list "$tmp" &&
+        gather_games "$left_out" && { read_contents || true; } && write_list "$tmp" &&
         count=$("$SQL" "$tmp" "$COUNT_SQL") && [ -n "$count" ]
     status=$?
     rm -f "$WORK".*

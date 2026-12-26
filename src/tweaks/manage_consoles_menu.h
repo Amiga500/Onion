@@ -251,7 +251,8 @@ static void _mc_build(int kind)
                                      "The games of every console in folders:\n"
                                      "by genre, for 2 players and never\n"
                                      "played. From the consoles shown and\n"
-                                     "opened at least once.");
+                                     "opened at least once. The first time\n"
+                                     "can take a minute.");
         }
         else if (!mc_mayHide(mc, kind)) {
             item.action = _mc_action_toggle;
