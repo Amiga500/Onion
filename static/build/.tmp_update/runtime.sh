@@ -2722,8 +2722,9 @@ start_audioserver() {
         '' | *[!0-9]*) _as_vol=0 ;;
     esac
     [ "$_as_vol" -le 20 ] || _as_vol=20
-    # Muted: silent from its start, not only once keymon has set the volume
-    [ "$(sysjson_get mute)" != 1 ] || _as_vol=0
+    # Muted (keymon's flag, not "mute" in system.json, which is not read):
+    # silent from its start, not only once keymon has set the volume
+    [ ! -f "$sysdir/config/.muteVolume" ] || _as_vol=0
     if [ "$DEVICE_ID" = "$MODEL_MMF" ]; then
         # the Mini Flip's stock curve, see volume_toRaw in
         # common/system/volume.h: int(57 * vol / 20) - 60

@@ -1530,8 +1530,9 @@ check "started once" test $started -eq 1
 # for one value, in the job the boot waits for), the same as the formulas
 runifnecessary() { echo "$3"; }
 pgrep() { :; }
-sysjson_get() { case "$1" in vol) echo "$VOL" ;; mute) echo "$MUTE" ;; esac; }
-MODEL_MMF=285 MUTE=0
+sysjson_get() { [ "$1" = vol ] && echo "$VOL"; }
+MODEL_MMF=285 sysdir="$TMP/mute"
+mkdir -p "$sysdir/config"
 for DEVICE_ID in 283 354 285; do
     got=; want=
     for VOL in 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
@@ -1549,9 +1550,11 @@ for pair in "35 3" "-1 -60" "x -60" " -60"; do
     VOL=${pair%% *}
     check "volume '$VOL'" test "$(audioserver_pid=; start_audioserver)" = "${pair#* }"
 done
-VOL=8 MUTE=1
+VOL=8
+: > "$sysdir/config/.muteVolume"
 check "muted: silent from the start" test "$(audioserver_pid=; start_audioserver)" = -60
-unset VOL MUTE MODEL_MMF DEVICE_ID got want pair
+check "the flag is keymon's" grep -q 'settings.mute = config_flag_get(".muteVolume")' "$ROOT/src/common/system/settings.h"
+unset VOL sysdir MODEL_MMF DEVICE_ID got want pair
 unset -f pgrep pgrep_calls runifnecessary sysjson_get
 end
 
