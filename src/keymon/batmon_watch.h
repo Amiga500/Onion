@@ -20,11 +20,13 @@ static inline bool batmonWatch_shouldStart(bool batmon_running, bool shutting_do
 // Standby stops the processes the user's programs started: those whose
 // parent is above 2 (suspend). The batmon started again above is detached,
 // its parent is init: it stayed awake in standby, reading the battery
-// every 15 s, writing its log and counting standby as use. Stopped too.
+// every 15 s, writing its log and counting standby as use. Stopped too, and
+// so is audioserver, started by runtime.sh in the background (or by an app):
+// it takes 5% of a processor also with nothing to play.
 // comm as /proc/<pid>/stat gives it, "(name)".
 static inline bool batmonWatch_stopInStandby(int ppid, const char *comm)
 {
-    return ppid > 2 || strcmp(comm, "(batmon)") == 0;
+    return ppid > 2 || strcmp(comm, "(batmon)") == 0 || strcmp(comm, "(audioserver)") == 0;
 }
 
 #endif // KEYMON_BATMON_WATCH_H__

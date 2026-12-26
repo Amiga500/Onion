@@ -56,6 +56,8 @@ TEST(standby_stops_a_detached_batmon)
 {
     ASSERT_TRUE(batmonWatch_stopInStandby(1, "(batmon)"));
     ASSERT_TRUE(batmonWatch_stopInStandby(250, "(batmon)"));
+    ASSERT_TRUE(batmonWatch_stopInStandby(1, "(audioserver)"));
+    ASSERT_TRUE(batmonWatch_stopInStandby(250, "(audioserver)"));
 }
 
 TEST(standby_keeps_the_rule_for_the_others)

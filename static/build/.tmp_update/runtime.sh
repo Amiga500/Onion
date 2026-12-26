@@ -128,8 +128,9 @@ main() {
     # the logs and the settings are read (over 0.3 s on a Mini v2), and not
     # right before audioserver with a wait of 0.25 s (robcodedev). What needs
     # the screen waits for the driver itself (wait_for_fb_driver).
-    cat /proc/ls
-    boot_trace "screen driver started"
+    # With an installer on the card, only after check_installer: it starts the
+    # driver itself, and once more is seen on the screen.
+    [ -d $miyoodir/app/.tmp_update ] || start_screen_driver
 
     SERIAL_NUMBER=$(read_uuid)
     echo -n "$SERIAL_NUMBER" > /tmp/deviceSN
@@ -138,6 +139,7 @@ main() {
     touch /tmp/is_booting
     check_installer
     boot_trace "installer checked"
+    start_screen_driver
     fast_boot_begin
     # Early, while the kernel's mount message is surely still in dmesg.
     sd_card_boot_state
@@ -2152,6 +2154,13 @@ audio_pipe_ready() {
     done
 }
 
+start_screen_driver() { # once
+    [ "$screen_driver_started" != 1 ] || return 0
+    screen_driver_started=1
+    cat /proc/ls
+    boot_trace "screen driver started"
+}
+
 # Before the first program that uses the screen (SDL) or the volume (keymon)
 audio_ready() {
     [ -n "$audio_job" ] || return 0
@@ -2541,9 +2550,7 @@ load_settings() {
     # Only a whole per-device copy: a broken one (saved by an older build)
     # would replace a good system.json.
     read_file_to _ls_new "$device_settings"
-    _ls_copy=1
     if ! system_json_whole "$_ls_new"; then
-        _ls_copy=0
         if [ -f /mnt/SDCARD/system.json ]; then
             _ls_new=$_ls_old
         else
@@ -2582,16 +2589,12 @@ load_settings() {
     fi
 
     if [ "$_ls_new" != "$_ls_old" ]; then
-        # The usual start: bin/shutdown moved system.json to the copy. With
-        # that copy there no sync is needed (it waits for the whole card): cut
-        # short by a power loss, the next start makes it from the copy again.
-        if printf '%s\n' "$_ls_new" > /mnt/SDCARD/system.json.tmp; then
-            if [ $_ls_copy -eq 1 ]; then
-                mv -f /mnt/SDCARD/system.json.tmp /mnt/SDCARD/system.json
-            else
-                replace_file_safely /mnt/SDCARD/system.json.tmp /mnt/SDCARD/system.json
-            fi
-        fi
+        # The usual start: bin/shutdown moved system.json to the copy. Synced
+        # before the rename, also with that copy there: the card is mounted
+        # "dirsync", the new name is on it at once and would point to clusters
+        # still free in the FAT after a power cut.
+        printf '%s\n' "$_ls_new" > /mnt/SDCARD/system.json.tmp &&
+            replace_file_safely /mnt/SDCARD/system.json.tmp /mnt/SDCARD/system.json
     fi
 
     # link /appconfigs/system.json to SD card. A regular file there (left by
@@ -2719,6 +2722,8 @@ start_audioserver() {
         '' | *[!0-9]*) _as_vol=0 ;;
     esac
     [ "$_as_vol" -le 20 ] || _as_vol=20
+    # Muted: silent from its start, not only once keymon has set the volume
+    [ "$(sysjson_get mute)" != 1 ] || _as_vol=0
     if [ "$DEVICE_ID" = "$MODEL_MMF" ]; then
         # the Mini Flip's stock curve, see volume_toRaw in
         # common/system/volume.h: int(57 * vol / 20) - 60

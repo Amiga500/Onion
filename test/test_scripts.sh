@@ -1530,8 +1530,8 @@ check "started once" test $started -eq 1
 # for one value, in the job the boot waits for), the same as the formulas
 runifnecessary() { echo "$3"; }
 pgrep() { :; }
-sysjson_get() { echo "$VOL"; }
-MODEL_MMF=285
+sysjson_get() { case "$1" in vol) echo "$VOL" ;; mute) echo "$MUTE" ;; esac; }
+MODEL_MMF=285 MUTE=0
 for DEVICE_ID in 283 354 285; do
     got=; want=
     for VOL in 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
@@ -1549,7 +1549,9 @@ for pair in "35 3" "-1 -60" "x -60" " -60"; do
     VOL=${pair%% *}
     check "volume '$VOL'" test "$(audioserver_pid=; start_audioserver)" = "${pair#* }"
 done
-unset VOL MODEL_MMF DEVICE_ID got want pair
+VOL=8 MUTE=1
+check "muted: silent from the start" test "$(audioserver_pid=; start_audioserver)" = -60
+unset VOL MUTE MODEL_MMF DEVICE_ID got want pair
 unset -f pgrep pgrep_calls runifnecessary sysjson_get
 end
 
@@ -7304,8 +7306,18 @@ in_order() { # numbers, each present and higher than the one before
 line_of() { printf '%s\n' "$1" | grep -n "^ *$2" | sed -n "${3:-1}p" | cut -d: -f1 | grep . || echo 0; }
 init_fn=$(extract_fn "$RUNTIME" init_system)
 boot_fn=$(sed -n '/^main() {/,/^}/p' "$RUNTIME")
-check "the LCD starts before the serial and the settings, once" in_order "$(line_of "$boot_fn" 'cat /proc/ls')" "$(line_of "$boot_fn" 'SERIAL_NUMBER=')" "$(line_of "$boot_fn" init_system)"
-check "the boot trace says when" sh -c 'printf "%s\n" "$1" | grep -A1 "^ *cat /proc/ls" | grep -q "boot_trace \"screen driver started\""' _ "$boot_fn"
+lcd_part=$(printf '%s\n' "$boot_fn" | sed -n '/start_screen_driver/p; /^ *SERIAL_NUMBER=/s/=.*/=/p; /^ *check_installer$/p; /^ *init_system$/p' |
+    sed "s#\$miyoodir#$TMP/lcd#; s/SERIAL_NUMBER=/echo serial/; s/check_installer/echo installer/; s/init_system/echo init/")
+lcd() ( # the steps, with the driver's start
+    mkdir -p "$TMP/lcd/app"
+    boot_trace() { echo "$1"; }; cat() { echo "$1"; }
+    eval "$(extract_fn "$RUNTIME" start_screen_driver)"
+    eval "$lcd_part"
+)
+check "the LCD starts first of all, once, and the boot trace says when" test "$(lcd | tr '\n' ' ')" = "/proc/ls screen driver started serial installer init "
+mkdir -p "$TMP/lcd/app/.tmp_update"
+check "an installer on the card: only after it, as it starts it too" test "$(lcd | tr '\n' ' ')" = "serial installer /proc/ls screen driver started init "
+unset -f lcd; unset lcd_part
 check "with no wait of its own, nor again in init_system" sh -c '! printf "%s\n" "$1" | grep -q "^ *cat /proc/ls\|^ *sleep"' _ "$init_fn"
 audio=$(line_of "$init_fn" start_audioserver)
 early=$(line_of "$init_fn" 'skip_mi_wait early$')
@@ -13929,7 +13941,7 @@ start() { # copy, system.json (each may be empty: no file); $defvol
 }
 defvol=
 check "after a power off: made from the copy" test "$(start "$file" "")" = "$file"
-check "with no sync: the copy stays, for the next start" test ! -e "$TMP/syncs" -a "$(cat "$device_settings")" = "$file"
+check "synced before the rename (dirsync), and the copy stays" test "$(wc -l < "$TMP/syncs")" -eq 1 -a "$(cat "$device_settings")" = "$file"
 start "$file" "$file" > /dev/null; touch -d '2001-01-01' "$TMP/sd/system.json"; eval "$part"
 check "already the same: not written again" test "$(date -r "$TMP/sd/system.json" +%Y)" = 2001
 start "" "$junk" > /dev/null
