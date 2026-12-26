@@ -23,7 +23,7 @@
 #include "./look_parts.h"
 #include "./accent_palette.h"
 #include "./appstate.h"
-#include "./battery_saver.h"
+#include "system/battery_saver.h"
 #include "./osd_follow.h"
 #include "./diags.h"
 #include "./reset.h"
@@ -268,12 +268,28 @@ void action_setVibration(void *pt)
     short_pulse();
 }
 
+void action_setBatterySaverAt(void *pt);
+
+// "Battery saver at" stays above "Save and quit at": raised with it
 void action_setLowBatteryAutoSave(void *pt)
 {
     settings.low_battery_autosave_at = battery_exitLevelPercent(((ListItem *)pt)->value);
+    settings.battery_saver_at = batterySaver_level(settings.battery_saver_at, settings.low_battery_autosave_at);
+    for (int i = 0; i < _menu_battery_power.item_count; i++)
+        if (_menu_battery_power.items[i].action == action_setBatterySaverAt)
+            _menu_battery_power.items[i].value = battery_saverLevelIndex(settings.battery_saver_at);
 }
 
-// Tweaks > System > Battery saver (battery_saver.h). The brightness changes
+// A level at or under "Save and quit at" is stepped over
+void action_setBatterySaverAt(void *pt)
+{
+    ListItem *item = (ListItem *)pt;
+    item->value = battery_saverLevelStep(battery_saverLevelIndex(settings.battery_saver_at), item->value,
+                                         settings.low_battery_autosave_at);
+    settings.battery_saver_at = battery_saverLevelPercent(item->value);
+}
+
+// Tweaks > System > Battery saver (system/battery_saver.h). The brightness changes
 // on the screen at once. Wi-Fi goes off, or back on, when Tweaks is closed:
 // the network check that follows a change in the Network menu does it.
 void action_setBatterySaver(void *pt)

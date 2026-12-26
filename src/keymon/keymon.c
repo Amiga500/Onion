@@ -15,6 +15,7 @@
 
 #include "system/axp.h"
 #include "system/battery.h"
+#include "system/battery_saver.h"
 #include "system/device_model.h"
 #include "system/display.h"
 #include "system/keymap_hw.h"
@@ -39,6 +40,7 @@
 #include "utils/str.h"
 
 #include "./batmon_watch.h"
+#include "./battery_saver_auto.h"
 #include "./crash_restart.h"
 #include "./flip_suspend.h"
 #include "./input_fd.h"
@@ -1068,6 +1070,100 @@ int read_lid_state(void)
 //
 //    Main
 //
+// Settings or the network changed by the battery saver: the network check
+// now, or when what runs is closed (runtime.sh looks at the flag then).
+static void battery_saver_network(bool now)
+{
+    if (now)
+        run_script_detached(NETWORK_SCRIPT, "check");
+    else
+        temp_flag_set("network_changed", true);
+}
+
+static void battery_saver_show(BatterySaverChange changed)
+{
+    // settings_load() read them again: MainUI's keys start from these
+    settings_shm_write();
+    if (changed.brightness) {
+        display_setBrightness(settings.brightness);
+        osd_showBrightnessBar(settings.brightness);
+    }
+}
+
+// RetroArch in front may be using Wi-Fi: netplay, RetroAchievements
+static bool battery_saver_gameUsesWifi(void)
+{
+    return batterySaverAuto_netplayStarted("/proc", system_state_pid) ||
+           batterySaverAuto_hasTcp("/proc", system_state_pid) ||
+           process_isRunning("hostapd") ||
+           batterySaverAuto_cheevosOn(RETROARCH_CONFIG, "/mnt/SDCARD/Saves/CurrentProfile/config");
+}
+
+// The battery saver turning itself on and off (battery_saver_auto.h), every
+// 15 s. transfer: Wi-Fi moved data since the last check, or it isn't known.
+static void battery_saver_check(bool transfer)
+{
+    // Kids Mode has the screen dimmed: the brightness is not to be touched
+    if (shutdown_in_progress() || temp_flag_get("kidsmode_carousel_dimmed") ||
+        temp_flag_get("kidsmode_media_dimmed"))
+        return;
+
+    static bool charger_seen = false;
+    bool has_wifi = IS_MIYOO_PLUS_OR_FLIP();
+    bool charging = battery_isCharging();
+    int level = battery_chargingLevel();
+    int spent_at = batterySaver_spentAt();
+    charger_seen = batterySaverAuto_chargerSeen(charger_seen, charging, spent_at);
+    SaverAuto action = batterySaverAuto_decide(
+        batterySaver_level(settings.battery_saver_at, settings.low_battery_autosave_at), level,
+        charging, batterySaver_isOn(), batterySaver_isOnByItself(), spent_at, charger_seen);
+    bool wifi_waiting = has_wifi && batterySaver_wifiWaiting();
+    if (action == SAVER_AUTO_NOTHING && !wifi_waiting)
+        return;
+
+    // The network script at work (Wi-Fi coming up, a time sync): next check
+    if (has_wifi && wifiWatch_scriptRunning("/proc", "update_networking.sh"))
+        return;
+
+    system_state_update();
+
+    switch (action) {
+    case SAVER_AUTO_TURN_ON:
+        // Before it is on: lost power in between only skips this discharge
+        batterySaver_setSpentAt(level);
+        battery_saver_show(batterySaver_turnOnByItself(has_wifi));
+        wifi_waiting = has_wifi && batterySaver_wifiWaiting();
+        break;
+    case SAVER_AUTO_SPEND:
+        batterySaver_setSpentAt(level);
+        break;
+    case SAVER_AUTO_TURN_OFF: {
+        BatterySaverChange changed = batterySaver_set(false, has_wifi);
+        battery_saver_show(changed);
+        if (changed.wifi)
+            battery_saver_network(system_state == MODE_MAIN_UI);
+        if (!batterySaver_isOn())
+            batterySaver_setSpentAt(BATTERY_SAVER_NOT_KEPT);
+        return;
+    }
+    case SAVER_AUTO_REARM:
+        batterySaver_setSpentAt(BATTERY_SAVER_NOT_KEPT);
+        break;
+    default:
+        break;
+    }
+
+    if (!wifi_waiting)
+        return;
+    bool paused = temp_flag_get("services_paused_in_game");
+    bool in_use = paused && system_state == MODE_GAME && battery_saver_gameUsesWifi();
+    SaverWifi wifi = batterySaverAuto_wifi(system_state, paused, in_use, transfer);
+    if (wifi != SAVER_WIFI_WAIT && batterySaver_turnWifiOff()) {
+        settings_shm_write();
+        battery_saver_network(wifi == SAVER_WIFI_NOW);
+    }
+}
+
 int main(int argc, char *argv[])
 {
     (void)argc;
@@ -1787,6 +1883,7 @@ int main(int argc, char *argv[])
 
         // A transfer over Wi-Fi is not inactivity either (net_activity.h):
         // the sleep timer cut long FTP, HTTP, Samba or Syncthing transfers.
+        bool wifi_transfer;
         {
             static long long net_before = -1;
             long long net_now = -1;
@@ -1800,6 +1897,8 @@ int main(int argc, char *argv[])
             }
             if (netActivity_busy(net_before, net_now))
                 hibernate_start = ticks;
+            // For the battery saver: the first reading tells nothing yet
+            wifi_transfer = netActivity_busy(net_before, net_now) || (net_now >= 0 && net_before < 0);
             net_before = net_now;
         }
 
@@ -1848,6 +1947,10 @@ int main(int argc, char *argv[])
                 terminate_drastic();
             }
         }
+
+        // Battery saver at the level chosen, off again on the charger
+        if (!needWriteSettings)
+            battery_saver_check(wifi_transfer);
 
         // batmon gone (batmon_watch.h): start it again
         if (batmonWatch_shouldStart(process_isRunning("batmon"), shutdown_in_progress())) {

@@ -66,6 +66,8 @@ TESTS += test_all_games
 TESTS += test_sdcarddoctor_fat
 # Tweaks > System > Battery saver: what it changes, keeps and gives back
 TESTS += test_tweaks_battery_saver
+# keymon: the battery saver turning itself on at a level
+TESTS += test_battery_saver_auto
 # keymon: starts again by itself after a crash
 TESTS += test_keymon_crash_restart
 # themeSettingsIcons: Settings icons a theme lacks
@@ -1444,9 +1446,17 @@ test_tweaks_battery_saver: $(BUILD_DIR)/test_tweaks_battery_saver
 	@echo ""
 	@$(BUILD_DIR)/test_tweaks_battery_saver
 
-$(BUILD_DIR)/test_tweaks_battery_saver: test_tweaks_battery_saver.c onion_test.h ../src/tweaks/battery_saver.h ../src/common/system/settings.h $(COMMON_SRCS)
+$(BUILD_DIR)/test_tweaks_battery_saver: test_tweaks_battery_saver.c onion_test.h ../src/common/system/battery_saver.h ../src/common/system/settings.h $(COMMON_SRCS)
 	@mkdir -p $(BUILD_DIR)
 	$(CC) $(CFLAGS) -o $@ test_tweaks_battery_saver.c $(COMMON_SRCS) ../include/cjson/cJSON.c $(LDFLAGS) -lm
+
+test_battery_saver_auto: $(BUILD_DIR)/test_battery_saver_auto
+	@echo ""
+	@$(BUILD_DIR)/test_battery_saver_auto
+
+$(BUILD_DIR)/test_battery_saver_auto: test_battery_saver_auto.c onion_test.h ../src/keymon/battery_saver_auto.h ../src/common/system/state_decide.h
+	@mkdir -p $(BUILD_DIR)
+	$(CC) $(CFLAGS) -o $@ test_battery_saver_auto.c $(LDFLAGS)
 
 test_theme_settings_icons: $(BUILD_DIR)/test_theme_settings_icons $(BUILD_DIR)/themeSettingsIcons
 	@echo ""

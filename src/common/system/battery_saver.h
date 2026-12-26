@@ -1,12 +1,15 @@
-#ifndef TWEAKS_BATTERY_SAVER_H__
-#define TWEAKS_BATTERY_SAVER_H__
+#ifndef SYSTEM_BATTERY_SAVER_H__
+#define SYSTEM_BATTERY_SAVER_H__
 
-// Tweaks > System > Battery saver.
+// Tweaks > System > Battery and power > Battery saver.
 //
-// Turned on, it lowers the brightness to 4 (it never raises it) and, on the
-// models that have Wi-Fi, turns Wi-Fi off. Turned off, it gives both back as
-// they were, but only what is still as it left it: a brightness or a Wi-Fi
-// state set by hand in the meantime stays.
+// Turned on, it halves the brightness (4 at most, 1 at least; it never
+// raises it) and, on the models that have Wi-Fi, turns Wi-Fi off. Turned
+// off, it gives both back as they were, but only what is still as it left
+// it: a brightness or a Wi-Fi state set by hand in the meantime stays.
+//
+// It is turned on in Tweaks, or by keymon at a battery level chosen there
+// (keymon/battery_saver_auto.h says when).
 //
 // With the Wi-Fi hotspot running, Wi-Fi is still written off: the network
 // check leaves the radio to the hotspot (check_wifi in update_networking.sh
@@ -30,7 +33,8 @@
 #include "utils/file.h"
 #include "utils/msleep.h"
 
-#define BATTERY_SAVER_BRIGHTNESS 4
+#define BATTERY_SAVER_BRIGHTNESS_MAX 4
+#define BATTERY_SAVER_BRIGHTNESS_MIN 1
 #define BATTERY_SAVER_NOT_KEPT -1
 
 // This device's serial (runtime.sh writes it at boot)
@@ -43,6 +47,15 @@
 #define BATTERY_SAVER_FLAG ".batterySaver"
 #define BATTERY_SAVER_KEPT_BRIGHTNESS "batterySaver/brightness"
 #define BATTERY_SAVER_KEPT_WIFI "batterySaver/wifi"
+// Turned on by keymon, not by hand; and the level it did it at, until the
+// battery is charged (once per discharge)
+#define BATTERY_SAVER_BY_ITSELF "batterySaver/auto"
+#define BATTERY_SAVER_SPENT_AT "batterySaver/spentAt"
+
+// What batterySaver/wifi holds
+#define BATTERY_SAVER_WIFI_LEFT 0
+#define BATTERY_SAVER_WIFI_TURNED_OFF 1 // to give back
+#define BATTERY_SAVER_WIFI_WAITING 2    // on by itself: still to turn off
 
 // Brightness and Wi-Fi as system.json holds them
 typedef struct {
@@ -56,13 +69,26 @@ typedef struct {
     bool wifi;      // it turned Wi-Fi off
 } BatterySaverKept;
 
+// The brightness it puts instead of this one: half, between 1 and 4. The
+// same one when it is that low already.
+int batterySaver_lowered(int brightness)
+{
+    int half = brightness / 2;
+    if (half > BATTERY_SAVER_BRIGHTNESS_MAX)
+        half = BATTERY_SAVER_BRIGHTNESS_MAX;
+    if (half < BATTERY_SAVER_BRIGHTNESS_MIN)
+        half = BATTERY_SAVER_BRIGHTNESS_MIN;
+    return half < brightness ? half : brightness;
+}
+
 // Changes *now to what the battery saver wants, and returns what it changed
 BatterySaverKept batterySaver_lower(BatterySaverNow *now, bool has_wifi)
 {
     BatterySaverKept kept = {BATTERY_SAVER_NOT_KEPT, false};
-    if (now->brightness > BATTERY_SAVER_BRIGHTNESS) {
+    int lowered = batterySaver_lowered(now->brightness);
+    if (lowered != now->brightness) {
         kept.brightness = now->brightness;
-        now->brightness = BATTERY_SAVER_BRIGHTNESS;
+        now->brightness = lowered;
     }
     if (has_wifi && now->wifi_on) {
         kept.wifi = true;
@@ -75,8 +101,8 @@ BatterySaverKept batterySaver_lower(BatterySaverNow *now, bool has_wifi)
 void batterySaver_restore(BatterySaverNow *now, BatterySaverKept kept)
 {
     // A brightness it kept is one it lowered: any other number is a damaged file
-    bool lowered = kept.brightness > BATTERY_SAVER_BRIGHTNESS && kept.brightness <= MAX_BRIGHTNESS;
-    if (lowered && now->brightness == BATTERY_SAVER_BRIGHTNESS)
+    bool lowered = kept.brightness > BATTERY_SAVER_BRIGHTNESS_MIN && kept.brightness <= MAX_BRIGHTNESS;
+    if (lowered && now->brightness == batterySaver_lowered(kept.brightness))
         now->brightness = kept.brightness;
     // Turned on by hand meanwhile, it is on already
     if (kept.wifi)
@@ -118,6 +144,21 @@ static const char *_batterySaver_key(char *key, size_t size, const char *name)
     else
         snprintf(key, size, "%s", name);
     return key;
+}
+
+// A number kept for this device, or `missing`
+static int _batterySaver_number(const char *name, int missing)
+{
+    char key[64];
+    int value = missing;
+    config_get(_batterySaver_key(key, sizeof(key), name), CONFIG_INT, &value);
+    return value;
+}
+
+static void _batterySaver_setNumber(const char *name, int value)
+{
+    char key[64];
+    config_setNumber(_batterySaver_key(key, sizeof(key), name), value);
 }
 
 static void _batterySaver_forget(const char *name)
@@ -186,9 +227,44 @@ bool batterySaver_isOn(void)
     return config_flag_get(_batterySaver_key(key, sizeof(key), BATTERY_SAVER_FLAG));
 }
 
+// On, and turned on by keymon
+bool batterySaver_isOnByItself(void)
+{
+    return batterySaver_isOn() && _batterySaver_number(BATTERY_SAVER_BY_ITSELF, 0) == 1;
+}
+
+// The level it was turned on at by keymon in this discharge, or
+// BATTERY_SAVER_NOT_KEPT
+int batterySaver_spentAt(void)
+{
+    return _batterySaver_number(BATTERY_SAVER_SPENT_AT, BATTERY_SAVER_NOT_KEPT);
+}
+
+void batterySaver_setSpentAt(int level)
+{
+    if (level < 0)
+        _batterySaver_forget(BATTERY_SAVER_SPENT_AT);
+    else
+        _batterySaver_setNumber(BATTERY_SAVER_SPENT_AT, level);
+}
+
+// The level keymon turns it on at (0: never). Always above the one the game
+// is saved and closed at, or there would be nothing left to save.
+#define BATTERY_SAVER_LEVEL_STEP 5
+int batterySaver_level(int saver_at, int exit_at)
+{
+    if (saver_at <= 0)
+        return 0;
+    if (saver_at > exit_at)
+        return saver_at;
+    return (exit_at / BATTERY_SAVER_LEVEL_STEP + 1) * BATTERY_SAVER_LEVEL_STEP;
+}
+
 // Turns the battery saver on or off: settings.brightness and settings.wifi_on
 // changed and saved at once. It does not touch the screen or the network.
-BatterySaverChange batterySaver_set(bool on, bool has_wifi)
+// by_itself (keymon): Wi-Fi may be in use, so it is left for
+// batterySaver_turnWifiOff(), called when it can go.
+static BatterySaverChange _batterySaver_set(bool on, bool has_wifi, bool by_itself)
 {
     BatterySaverChange changed = {false, false};
     if (on == batterySaver_isOn())
@@ -205,16 +281,20 @@ BatterySaverChange batterySaver_set(bool on, bool has_wifi)
     BatterySaverNow now = before;
     if (on) {
         BatterySaverKept kept = batterySaver_lower(&now, has_wifi);
-        config_setNumber(_batterySaver_key(key, sizeof(key), BATTERY_SAVER_KEPT_BRIGHTNESS), kept.brightness);
-        config_setNumber(_batterySaver_key(key, sizeof(key), BATTERY_SAVER_KEPT_WIFI), kept.wifi ? 1 : 0);
+        int kept_wifi = kept.wifi ? BATTERY_SAVER_WIFI_TURNED_OFF : BATTERY_SAVER_WIFI_LEFT;
+        if (kept.wifi && by_itself) {
+            now.wifi_on = before.wifi_on;
+            kept_wifi = BATTERY_SAVER_WIFI_WAITING;
+        }
+        _batterySaver_setNumber(BATTERY_SAVER_KEPT_BRIGHTNESS, kept.brightness);
+        _batterySaver_setNumber(BATTERY_SAVER_KEPT_WIFI, kept_wifi);
+        _batterySaver_setNumber(BATTERY_SAVER_BY_ITSELF, by_itself ? 1 : 0);
     }
     else {
         BatterySaverKept kept = {BATTERY_SAVER_NOT_KEPT, false};
-        int kept_wifi = 0;
-        config_get(_batterySaver_key(key, sizeof(key), BATTERY_SAVER_KEPT_BRIGHTNESS), CONFIG_INT, &kept.brightness);
-        config_get(_batterySaver_key(key, sizeof(key), BATTERY_SAVER_KEPT_WIFI), CONFIG_INT, &kept_wifi);
+        kept.brightness = _batterySaver_number(BATTERY_SAVER_KEPT_BRIGHTNESS, BATTERY_SAVER_NOT_KEPT);
         // On a model without Wi-Fi, Wi-Fi stays
-        kept.wifi = has_wifi && kept_wifi == 1;
+        kept.wifi = has_wifi && _batterySaver_number(BATTERY_SAVER_KEPT_WIFI, BATTERY_SAVER_WIFI_LEFT) == BATTERY_SAVER_WIFI_TURNED_OFF;
         batterySaver_restore(&now, kept);
     }
     // Turned on, what to give back is written before system.json: lost
@@ -245,6 +325,7 @@ BatterySaverChange batterySaver_set(bool on, bool has_wifi)
             config_flag_set(_batterySaver_key(key, sizeof(key), BATTERY_SAVER_FLAG), false);
             _batterySaver_forget(BATTERY_SAVER_KEPT_BRIGHTNESS);
             _batterySaver_forget(BATTERY_SAVER_KEPT_WIFI);
+            _batterySaver_forget(BATTERY_SAVER_BY_ITSELF);
             file_sync_dir(CONFIG_PATH);
         }
     }
@@ -252,6 +333,51 @@ BatterySaverChange batterySaver_set(bool on, bool has_wifi)
     changed.brightness = now.brightness != before.brightness;
     changed.wifi = now.wifi_on != before.wifi_on;
     return changed;
+}
+
+BatterySaverChange batterySaver_set(bool on, bool has_wifi)
+{
+    return _batterySaver_set(on, has_wifi, false);
+}
+
+BatterySaverChange batterySaver_turnOnByItself(bool has_wifi)
+{
+    return _batterySaver_set(true, has_wifi, true);
+}
+
+// Turned on by itself, with Wi-Fi still to turn off
+bool batterySaver_wifiWaiting(void)
+{
+    return batterySaver_isOnByItself() &&
+           _batterySaver_number(BATTERY_SAVER_KEPT_WIFI, BATTERY_SAVER_WIFI_LEFT) == BATTERY_SAVER_WIFI_WAITING;
+}
+
+// Turns that Wi-Fi off in the settings. False when there was nothing to turn
+// off (turned off by hand meanwhile) or it could not be saved.
+bool batterySaver_turnWifiOff(void)
+{
+    if (!batterySaver_wifiWaiting())
+        return false;
+    settings_save();
+    settings_load();
+    if (!settings.wifi_on) {
+        // Really off, and not a system.json that could not be read
+        if (_batterySaver_savedState(settings.brightness, 0))
+            _batterySaver_setNumber(BATTERY_SAVER_KEPT_WIFI, BATTERY_SAVER_WIFI_LEFT);
+        return false;
+    }
+    // To give back, written first: lost power in between leaves Wi-Fi on,
+    // which is what turning the saver off gives anyway
+    _batterySaver_setNumber(BATTERY_SAVER_KEPT_WIFI, BATTERY_SAVER_WIFI_TURNED_OFF);
+    settings.wifi_on = 0;
+    settings_save();
+    if (!_batterySaver_savedState(settings.brightness, 0)) {
+        _batterySaver_setNumber(BATTERY_SAVER_KEPT_WIFI, BATTERY_SAVER_WIFI_WAITING);
+        settings_load();
+        return false;
+    }
+    _batterySaver_saveDeviceCopy();
+    return true;
 }
 
 // "Reset system tweaks" empties the config folder, where the saver keeps
@@ -270,6 +396,8 @@ void batterySaver_forget(void)
     _batterySaver_forget(BATTERY_SAVER_FLAG);
     _batterySaver_forget(BATTERY_SAVER_KEPT_BRIGHTNESS);
     _batterySaver_forget(BATTERY_SAVER_KEPT_WIFI);
+    _batterySaver_forget(BATTERY_SAVER_BY_ITSELF);
+    _batterySaver_forget(BATTERY_SAVER_SPENT_AT);
 }
 
-#endif // TWEAKS_BATTERY_SAVER_H__
+#endif // SYSTEM_BATTERY_SAVER_H__

@@ -550,7 +550,7 @@ void menu_batteryPower(void *_)
 {
     (void)_;
     if (!_menu_battery_power._created) {
-        _menu_battery_power = list_createWithTitle(5, LIST_SMALL, "Battery and power");
+        _menu_battery_power = list_createWithTitle(6, LIST_SMALL, "Battery and power");
         item_lowBatteryWarning(&_menu_battery_power);
         list_addItemWithInfoNote(&_menu_battery_power,
                                  (ListItem){
@@ -570,17 +570,34 @@ void menu_batteryPower(void *_)
                                      .item_type = TOGGLE,
                                      .value = (int)batterySaver_isOn(),
                                      .action = action_setBatterySaver},
-                                 HAS_WIFI() ? "Uses less battery: lowers the brightness\n"
-                                              "to 4 and turns Wi-Fi off (with the\n"
-                                              "hotspot on, once it is turned off).\n\n"
+                                 HAS_WIFI() ? "Uses less battery: halves the brightness\n"
+                                              "(4 at most) and turns Wi-Fi off (with\n"
+                                              "the hotspot on, once it is turned off).\n\n"
                                               "Turn it off to get both back as they\n"
                                               "were. What you changed yourself in the\n"
                                               "meantime is kept."
-                                            : "Uses less battery: lowers the brightness\n"
-                                              "to 4.\n\n"
+                                            : "Uses less battery: halves the brightness\n"
+                                              "(4 at most).\n\n"
                                               "Turn it off to get it back as it was. A\n"
                                               "brightness you set yourself in the\n"
                                               "meantime is kept.");
+        list_addItemWithInfoNote(&_menu_battery_power,
+                                 (ListItem){
+                                     .label = "Battery saver at",
+                                     .item_type = MULTIVALUE,
+                                     .value_max = BATTERY_SAVER_LEVEL_COUNT - 1,
+                                     .value_formatter = formatter_battSaverAt,
+                                     .value = battery_saverLevelIndex(settings.battery_saver_at),
+                                     .action = action_setBatterySaverAt},
+                                 HAS_WIFI() ? "Turns the battery saver on by itself at\n"
+                                              "this level, and off on the charger.\n\n"
+                                              "Wi-Fi goes off once nothing uses it.\n"
+                                              "Turned off by hand, it stays off until\n"
+                                              "the battery is charged."
+                                            : "Turns the battery saver on by itself at\n"
+                                              "this level, and off on the charger.\n\n"
+                                              "Turned off by hand, it stays off until\n"
+                                              "the battery is charged.");
         list_addItemWithInfoNote(&_menu_battery_power,
                                  (ListItem){
                                      .label = "Battery percentage...",
