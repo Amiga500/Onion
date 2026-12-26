@@ -86,6 +86,7 @@ Available through Package Manager. SD Card Doctor and Quick Guide are installed 
 ## PC Tools
 
 - **Favorites Editor**: Edit your favourites list from a computer, directly on the SD card. Runs offline in a desktop browser; saving directly to the SD card needs Chrome, Edge or Opera. Found in "PC Tools/Favorites Editor", with its guide.
+- **Theme Creator**: Make your own theme on a computer, by Guilhermecmt: start from a ready-made one, change backgrounds, colours, fonts and icons, and see every screen before saving. Runs offline in a desktop browser. Found in "PC Tools/Theme Creator".
 
 ## Screen recording
 

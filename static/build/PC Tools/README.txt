@@ -21,3 +21,17 @@ Favorites Editor (by robcodedev, version 1.2)
   Help: README.md in its folder.
   Source: https://github.com/robcodedev/onionos-favorites-editor
   License: GPL-3.0, see LICENSE in its folder.
+
+Theme Creator (by Guilhermecmt, version 0.2.0)
+  Folder: "Theme Creator"
+  Makes a theme for RedOnion: start from a ready-made one, change the
+  background, the colours, the font and the icons, and look at every
+  screen before saving.
+  1. Open "Theme Creator/index.html" in a browser. It works offline.
+  2. Make the theme, then "Save the theme": it downloads a .zip file.
+  3. Open the .zip and copy the folder inside it into the card's Themes
+     folder.
+  4. On the device, choose it in the Themes app.
+  Source: https://github.com/Guilhermecmt/redonion-theme-creator
+  License: GPL-3.0, see LICENSE in its folder. The fonts have their own
+  licenses, in "assets".

@@ -13283,6 +13283,22 @@ check "a README saying how to use it" grep -q 'Favorites Editor/onionos-favorite
 check "no network: connect-src 'none'" grep -q "connect-src 'none'" "$FE/onionos-favorites-editor.html"
 end
 
+# PC Tools: Theme Creator (Guilhermecmt), one page opened on a PC. Shipped
+# as given (version 0.2.0), with its license and those of its fonts; it must
+# load nothing from the internet.
+begin pc_tools_theme_creator
+PCT="$ROOT/static/build/PC Tools"
+TC="$PCT/Theme Creator"
+check "the page is there" test -s "$TC/index.html"
+check "its GPL-3.0 license next to it" grep -q 'GNU GENERAL PUBLIC LICENSE' "$TC/LICENSE"
+check "nothing else in its folder" test "$(LC_ALL=C ls "$TC" | tr '\n' ' ')" = "LICENSE assets index.html "
+fonts=$(LC_ALL=C ls "$TC/assets" | tr '\n' ' ')
+check "the license of every font" test "$fonts" = "OFL-Exo2.txt OFL-Jersey10.txt OFL-Nunito.txt OFL-Oswald.txt OFL-Rubik.txt "
+check "each one is the Open Font License" test "$(grep -l 'SIL OPEN FONT LICENSE Version 1.1' "$TC"/assets/*.txt | wc -l)" -eq 5
+check "nothing loaded from the internet" sh -c '! grep -qE "(src=|url\()[\"'"'"']?https?:|<link[^>]*https?:|@import|fetch\(|XMLHttpRequest|WebSocket" "$1"' _ "$TC/index.html"
+check "the README says how to use it" grep -q 'Theme Creator/index.html' "$PCT/README.txt"
+end
+
 # Migration 00038: an update adds the folder but leaves the two files of
 # the editor's old place; they go, only when the new folder is there.
 begin migration_00038_pc_tools_favorites_editor_folder
