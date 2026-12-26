@@ -287,6 +287,20 @@ static inline void look_partArea(int part, int area[4])
     memcpy(area, is, 4 * sizeof(int));
 }
 
+// Outline's page can't be told from Dark's, so of the two only Dark's is
+// offered: the places the backgrounds have, from 0, skip it. The style keeps
+// it, and a look that has it does too.
+#define LOOK_BACKGROUND_TWIN 7
+static inline int look_backgroundAt(int place)
+{
+    return place + (place >= LOOK_BACKGROUND_TWIN ? 1 : 0);
+}
+
+static inline int look_backgroundPlace(int background)
+{
+    return background == LOOK_BACKGROUND_TWIN ? 4 : background - (background > LOOK_BACKGROUND_TWIN ? 1 : 0);
+}
+
 // The page with all the backgrounds, X on Background: rows of four small
 // ones, three rows on the screen. The arrows go round: LEFT and RIGHT one by
 // one, UP and DOWN by a row, to the last one where a row is shorter.
@@ -582,6 +596,8 @@ static inline void look_step(LookEdit *e, LookPart part, int dir, int accents)
     // a row's own color is the accent: not twice
     if (part == LOOK_ROW_COLOUR && to == LOOKGEN_ACCENT)
         to += dir > 0 ? 1 : -1;
+    if (part == LOOK_BACKGROUND && to == LOOK_BACKGROUND_TWIN)
+        to += dir > 0 ? 1 : -1;
     if (part == LOOK_STYLE)
         look_setStyle(e, to);
     else if (part == LOOK_BACKGROUND)
@@ -659,8 +675,8 @@ static inline void look_surprise(LookEdit *e, LookPart part, int accents, uint32
         return;
     }
     if (part != LOOK_LOOKS) {
-        // the row's colors are one less (look_step): never back to the same
-        const int count = look_partCount(part, accents) - (part == LOOK_ROW_COLOUR ? 1 : 0);
+        // the row's colors and the backgrounds are one less (look_step): never back to the same
+        const int count = look_partCount(part, accents) - (part == LOOK_ROW_COLOUR || part == LOOK_BACKGROUND ? 1 : 0);
         for (int n = count > 1 ? 1 + (int)look_random(seed, (uint32_t)count - 1) : 0; n > 0; n--)
             look_step(e, part, 1, accents);
         return;
@@ -672,7 +688,7 @@ static inline void look_surprise(LookEdit *e, LookPart part, int accents, uint32
                                   LOOKGEN_INSET, LOOKGEN_NEON, LOOKGEN_DOUBLE, LOOKGEN_DOTTED, LOOKGEN_WAVE, LOOKGEN_SLANT, LOOKGEN_CORNERS};
     static const int colours[] = {LOOKGEN_STYLE, LOOKGEN_STYLE, LOOKGEN_DARK, LOOKGEN_ACCENT_DARK, LOOKGEN_ACCENT};
 #define LOOK_ONE_OF(list) list[look_random(seed, sizeof(list) / sizeof(list[0]))]
-    const int background = (int)look_random(seed, LOOK_BACKGROUNDS);
+    const int background = look_backgroundAt((int)look_random(seed, LOOK_BACKGROUNDS - 1));
     look_setStyle(e, background < LOOK_OWN_PICTURES ? background : 5);
     look_setBackground(e, background);
     if (look_isScene(e))

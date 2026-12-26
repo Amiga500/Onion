@@ -356,8 +356,9 @@ static bool lookEditor_key(KeyState *ks, SDLKey changed_key, bool *changed)
     if (look_edit_grid >= 0) {
         int *at = &look_edit.value[LOOK_BACKGROUND];
         if (up || down || left || right) {
-            *at = look_gridMove(*at, look_partCount(LOOK_BACKGROUND, 0), right - left, down - up);
-            look_edit_grid_top = look_gridTop(look_edit_grid_top, *at);
+            const int place = look_gridMove(look_backgroundPlace(*at), look_partCount(LOOK_BACKGROUND, 0) - 1, right - left, down - up);
+            *at = look_backgroundAt(place);
+            look_edit_grid_top = look_gridTop(look_edit_grid_top, place);
         }
         else if (select)
             look_edit_hidden = true;
@@ -444,7 +445,7 @@ static bool lookEditor_key(KeyState *ks, SDLKey changed_key, bool *changed)
         look_edit_hidden = true;
     else if (x && look_edit_part == LOOK_BACKGROUND) {
         look_edit_grid = look_edit.value[LOOK_BACKGROUND];
-        look_edit_grid_top = look_gridTop(0, look_edit_grid);
+        look_edit_grid_top = look_gridTop(0, look_backgroundPlace(look_edit_grid));
     }
     else if (x && lookEditor_hasDetails())
         lookEditor_openDetails();
@@ -868,13 +869,13 @@ static void lookGrid_keep(const LookJob *job, SDL_Surface *image, int failed)
 // user's pictures, slow to read, only when on the screen. False: none left
 static bool lookGrid_next(LookJob *job)
 {
-    const int count = look_partCount(LOOK_BACKGROUND, 0), first = look_edit_grid_top * LOOK_GRID_COLUMNS;
+    const int count = look_partCount(LOOK_BACKGROUND, 0) - 1, first = look_edit_grid_top * LOOK_GRID_COLUMNS;
     SDL_Color accent = {0, 0, 0};
     char name[32];
     accent_paletteColour(ACCENT_ORDER[look_edit.value[LOOK_ACCENT]], &accent, name);
     for (int n = 0; n < count; n++) {
-        const int i = (first + n) % count;
-        const bool shown = i >= first && i < first + LOOK_GRID_COLUMNS * LOOK_GRID_ROWS;
+        const int place = (first + n) % count, i = look_backgroundAt(place);
+        const bool shown = place >= first && place < first + LOOK_GRID_COLUMNS * LOOK_GRID_ROWS;
         if (lookGrid_isMade(i, accent) || (i >= LOOK_BACKGROUNDS && !shown))
             continue;
         const int was = look_edit.value[LOOK_BACKGROUND];
@@ -1095,7 +1096,7 @@ static bool lookEditor_prepare(SDL_Surface *screen)
             lookDrawer_send(&job);
         else
             look_edit_prepared = true;
-        const int row = was.edit.value[LOOK_BACKGROUND] / LOOK_GRID_COLUMNS;
+        const int row = look_backgroundPlace(was.edit.value[LOOK_BACKGROUND]) / LOOK_GRID_COLUMNS;
         return was.key.kind == LOOK_JOB_SMALL && row >= look_edit_grid_top && row < look_edit_grid_top + LOOK_GRID_ROWS;
     }
     if (look_edit_failed && !look_drawer.busy) {
@@ -1132,7 +1133,7 @@ static bool lookEditor_prepare(SDL_Surface *screen)
     fresh = fresh || (was.key.kind == LOOK_JOB_BIG && !was.ahead);
     if (lookEditor_shownPart() == LOOK_BACKGROUND && look_edit_detail < 0 && !wait) {
         // then the page X opens
-        look_edit_grid_top = look_gridTop(0, look_edit.value[LOOK_BACKGROUND]);
+        look_edit_grid_top = look_gridTop(0, look_backgroundPlace(look_edit.value[LOOK_BACKGROUND]));
         if (lookGrid_next(&job)) {
             lookDrawer_send(&job);
             return fresh;
@@ -1207,7 +1208,7 @@ static void lookEditor_drawColours(SDL_Surface *screen, int part, SDL_Color acce
 static void lookGrid_draw(SDL_Surface *screen, int battery, TTF_Font *hint, TTF_Font *small, SDL_Color accent)
 {
     const SDL_Color white = {255, 255, 255}, grey = {165, 165, 174}, warm = {255, 170, 90};
-    const int count = look_partCount(LOOK_BACKGROUND, 0), at = look_edit.value[LOOK_BACKGROUND];
+    const int count = look_partCount(LOOK_BACKGROUND, 0) - 1, at = look_backgroundPlace(look_edit.value[LOOK_BACKGROUND]);
     const int rows = (count + LOOK_GRID_COLUMNS - 1) / LOOK_GRID_COLUMNS;
     accentPal_text(screen, resource_getFont(TITLE), "Background", white, 20 * g_scale, 28 * g_scale, 400 * g_scale, false);
     theme_renderHeaderBattery(screen, battery);
@@ -1215,13 +1216,13 @@ static void lookGrid_draw(SDL_Surface *screen, int battery, TTF_Font *hint, TTF_
     for (int k = 0; k < 3; k++)
         ((uint8_t *)&ring)[k] += (255 - ((uint8_t *)&ring)[k]) * 38 / 100;
     for (int n = 0; n < LOOK_GRID_COLUMNS * LOOK_GRID_ROWS; n++) {
-        const int i = look_edit_grid_top * LOOK_GRID_COLUMNS + n;
-        if (i >= count)
+        const int place = look_edit_grid_top * LOOK_GRID_COLUMNS + n, i = look_backgroundAt(place);
+        if (place >= count)
             break;
         const SDL_Rect box = {(20 + n % LOOK_GRID_COLUMNS * 153) * g_scale, (56 + n / LOOK_GRID_COLUMNS * 125) * g_scale,
                               LOOK_THUMB_W * g_scale, LOOK_THUMB_H * g_scale};
         const int middle = box.x + box.w / 2, b = 3 * g_scale;
-        if (i == at)
+        if (place == at)
             ui_fillRoundRect(screen, (SDL_Rect){box.x - b, box.y - b, box.w + 2 * b, box.h + 2 * b}, 11 * g_scale, ui_map(screen, ring));
         const bool made = lookGrid_isMade(i, accent);
         if (made && look_thumbs[i].image != NULL)
@@ -1235,7 +1236,7 @@ static void lookGrid_draw(SDL_Surface *screen, int battery, TTF_Font *hint, TTF_
         snprintf(name, sizeof(name), "%s", look_valueName(LOOK_BACKGROUND, i));
         if (i >= LOOK_BACKGROUNDS && strrchr(name, '.') != NULL)
             *strrchr(name, '.') = '\0';
-        lookEditor_textIn(screen, small, name, i == at ? white : grey, middle, box.y + box.h + 11 * g_scale, 148 * g_scale, 0);
+        lookEditor_textIn(screen, small, name, place == at ? white : grey, middle, box.y + box.h + 11 * g_scale, 148 * g_scale, 0);
     }
     if (rows > LOOK_GRID_ROWS) { // where the rows shown are
         const int y = 56 * g_scale, h = 349 * g_scale, bar = h * LOOK_GRID_ROWS / rows;

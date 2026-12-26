@@ -786,6 +786,40 @@ TEST(all_the_backgrounds_with_the_arrows)
     ASSERT_EQ(look_gridMove(2, 29, 0, -1), 28);
 }
 
+// Dark's and Outline's pages can't be told from each other: Outline's is not
+// offered, by no key and by no surprise; the style and a look kept have it
+TEST(outlines_page_is_not_offered_twice)
+{
+    const int count = look_partCount(LOOK_BACKGROUND, 0);
+    ASSERT_STREQ(LOOK_BACKGROUND_NAMES[LOOK_BACKGROUND_TWIN], "Outline");
+    ASSERT_STREQ(LOOK_BACKGROUND_NAMES[look_backgroundAt(look_backgroundPlace(LOOK_BACKGROUND_TWIN))], "Dark");
+    for (int place = 0; place < count - 1; place++) {
+        ASSERT_TRUE(look_backgroundAt(place) != LOOK_BACKGROUND_TWIN && look_backgroundAt(place) < count);
+        ASSERT_EQ(look_backgroundPlace(look_backgroundAt(place)), place);
+    }
+    ASSERT_EQ(look_backgroundAt(count - 2), count - 1);
+    for (int dir = -1; dir <= 1; dir += 2) {
+        LookEdit e = {.value = {0}};
+        look_setStyle(&e, 0);
+        for (int n = 0; n < count - 1; n++) {
+            look_step(&e, LOOK_BACKGROUND, dir, ACCENT_COUNT);
+            ASSERT_TRUE(e.value[LOOK_BACKGROUND] != LOOK_BACKGROUND_TWIN);
+            ASSERT_EQ(e.value[LOOK_BACKGROUND] == 0, n == count - 2); // once round: all the others
+        }
+    }
+    uint32_t seed = 1;
+    LookEdit e = {.value = {0}};
+    look_setStyle(&e, 0);
+    for (int n = 0; n < 20000; n++) {
+        const int was = e.value[LOOK_BACKGROUND];
+        look_surprise(&e, n % 2 ? LOOK_LOOKS : LOOK_BACKGROUND, ACCENT_COUNT, &seed);
+        ASSERT_TRUE(e.value[LOOK_BACKGROUND] != LOOK_BACKGROUND_TWIN);
+        ASSERT_TRUE(n % 2 || e.value[LOOK_BACKGROUND] != was);
+    }
+    look_setStyle(&e, LOOK_BACKGROUND_TWIN);
+    ASSERT_EQ(e.value[LOOK_BACKGROUND], LOOK_BACKGROUND_TWIN);
+}
+
 // One chosen on the page with all of them: the look is the one LEFT and RIGHT
 // make, the bars that follow the background and a picture's shade with it
 TEST(a_background_chosen_on_the_page_brings_its_own)
@@ -1261,6 +1295,7 @@ int main(void)
     RUN_TEST(one_icon_at_a_time_and_the_mix_is_not_lost);
     RUN_TEST(pane_takes_the_background_it_stands_on);
     RUN_TEST(scenes);
+    RUN_TEST(outlines_page_is_not_offered_twice);
     RUN_TEST(a_background_chosen_on_the_page_brings_its_own);
     RUN_TEST(bokeh_is_soft);
     RUN_TEST(all_the_backgrounds_with_the_arrows);
