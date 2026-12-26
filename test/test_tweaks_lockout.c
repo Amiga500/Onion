@@ -44,6 +44,7 @@ void menu_manageConsoles(void *_) { (void)_; }
 void menu_manageApps(void *_) { (void)_; }
 void menu_systemStartup(void *_) { (void)_; }
 void item_tweaksFirstPage(List *list) { (void)list; }
+void item_quickMenu(List *list) { (void)list; }
 /* Settings order's Default order asks with reset.h's dialogs (SDL) */
 bool _confirmReset(const char *t, const char *m) { (void)t; (void)m; return true; }
 void _notifyResetDone(const char *t) { (void)t; }

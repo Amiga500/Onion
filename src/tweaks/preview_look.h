@@ -146,10 +146,10 @@ static void previewlook_read(const cJSON *root, int values[PREVIEWLOOK_COUNT])
 }
 
 // The file as an object: an empty one when there is no file, NULL when it
-// can't be read or is not a JSON object.
-static cJSON *previewlook_load_root(void)
+// can't be read or is not a JSON object. (quick_menu.h uses it too.)
+static cJSON *previewlook_load_file(const char *path)
 {
-    FILE *fp = fopen(PREVIEWLOOK_PATH, "rb");
+    FILE *fp = fopen(path, "rb");
     if (fp == NULL)
         return errno == ENOENT ? cJSON_CreateObject() : NULL;
     char *text = malloc(PREVIEWLOOK_MAX_SIZE + 1);
@@ -167,6 +167,11 @@ static cJSON *previewlook_load_root(void)
         return NULL;
     }
     return root;
+}
+
+static cJSON *previewlook_load_root(void)
+{
+    return previewlook_load_file(PREVIEWLOOK_PATH);
 }
 
 // The values in the file now; Open MainUI's defaults when it can't be read.
@@ -280,11 +285,11 @@ static bool previewlook_set(cJSON *root, const char *key, cJSON *value)
 }
 
 // Writes the object, or removes the file when nothing is left in it.
-static int previewlook_write_root(cJSON *root)
+static int previewlook_write_file(const char *path, cJSON *root)
 {
     if (root->child == NULL)
-        return gamelists_remove_file(PREVIEWLOOK_PATH) ? PREVIEWLOOK_SAVED
-                                                       : PREVIEWLOOK_WRITE_FAILED;
+        return gamelists_remove_file(path) ? PREVIEWLOOK_SAVED
+                                           : PREVIEWLOOK_WRITE_FAILED;
     char *text = cJSON_Print(root);
     if (text == NULL)
         return PREVIEWLOOK_WRITE_FAILED;
@@ -294,11 +299,16 @@ static int previewlook_write_root(cJSON *root)
     if (ok) {
         memcpy(line, text, length);
         memcpy(line + length, "\n", 2);
-        ok = gamelists_write_text(PREVIEWLOOK_PATH, line);
+        ok = gamelists_write_text(path, line);
     }
     free(line);
     cJSON_free(text);
     return ok ? PREVIEWLOOK_SAVED : PREVIEWLOOK_WRITE_FAILED;
+}
+
+static int previewlook_write_root(cJSON *root)
+{
+    return previewlook_write_file(PREVIEWLOOK_PATH, root);
 }
 
 // Writes the options that differ from saved (what the page was opened with

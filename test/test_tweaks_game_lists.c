@@ -60,6 +60,7 @@ static bool test_glo_network = true;
 /* Home screen > Manage consoles: its page is manage_consoles_menu.h (SDL) */
 void menu_manageConsoles(void *_) { (void)_; }
 void item_tweaksFirstPage(List *list) { (void)list; }
+void item_quickMenu(List *list) { (void)list; }
 void menu_manageApps(void *_) { (void)_; }
 void menu_systemStartup(void *_) { (void)_; }
 /* Settings order's Default order asks with reset.h's dialogs (SDL) */

@@ -49,6 +49,7 @@ TESTS += test_powersave_recover
 TESTS += test_tweaks_lockout
 # Tweaks > Game lists > Previews > Cover look: preview.json
 TESTS += test_tweaks_preview_look
+TESTS += test_tweaks_quick_menu
 TESTS += test_tweaks_settings_order
 # Tweaks: the simple page's tiles
 TESTS += test_tweaks_tiles
@@ -774,6 +775,14 @@ test_tweaks_preview_look: $(BUILD_DIR)/test_tweaks_preview_look
 $(BUILD_DIR)/test_tweaks_preview_look: test_tweaks_preview_look.c onion_test.h ../src/tweaks/preview_look.h ../src/tweaks/game_lists_core.h ../src/tweaks/game_lists.h
 	@mkdir -p $(BUILD_DIR)
 	$(CC) $(CFLAGS) -o $@ test_tweaks_preview_look.c ../include/cjson/cJSON.c $(LDFLAGS) -lm
+
+test_tweaks_quick_menu: $(BUILD_DIR)/test_tweaks_quick_menu
+	@echo ""
+	@$(BUILD_DIR)/test_tweaks_quick_menu
+
+$(BUILD_DIR)/test_tweaks_quick_menu: test_tweaks_quick_menu.c onion_test.h ../src/tweaks/quick_menu.h ../src/tweaks/preview_look.h ../src/tweaks/game_lists_core.h
+	@mkdir -p $(BUILD_DIR)
+	$(CC) $(CFLAGS) -o $@ test_tweaks_quick_menu.c ../include/cjson/cJSON.c $(LDFLAGS) -lm
 
 test_formatters: $(BUILD_DIR)/test_formatters
 	@echo ""

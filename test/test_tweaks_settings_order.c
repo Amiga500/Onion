@@ -45,6 +45,7 @@ void menu_manageConsoles(void *_) { (void)_; }
 void menu_manageApps(void *_) { (void)_; }
 void menu_systemStartup(void *_) { (void)_; }
 void item_tweaksFirstPage(List *list) { (void)list; }
+void item_quickMenu(List *list) { (void)list; }
 /* Default order's question and "Done" (reset.h, SDL): the answer set here */
 static bool confirm_answer = true;
 static int confirm_asked = 0, reset_notified = 0;
