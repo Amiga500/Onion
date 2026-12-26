@@ -256,6 +256,8 @@ SELECT DISTINCT rom FROM games g JOIN tables t ON t.folder = g.folder
                 crcs=$("$SEVENZIP" l -slt "$file" 2> /dev/null < /dev/null | sed -n 's/^CRC = //p' | tr A-F a-f)
                 ;;
             *)
+                # a CD image: not in the table, and long to read
+                [ "$size" -le 16777216 ] || continue
                 # 512 bytes too many: a copier's header, not the game's
                 if [ $((size % 1024)) -eq 512 ]; then
                     crcs=$(tail -c +513 "$file" | "$XCRC" /proc/self/fd/0)

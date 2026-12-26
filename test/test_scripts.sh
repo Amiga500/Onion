@@ -15989,12 +15989,31 @@ printf packed > "$TMP/A (U).sfc"
 printf 'about it' > "$TMP/readme.txt"
 (cd "$TMP" && 7z a -tzip "$SD/Roms/SFC/xq 1.zip" readme.txt "A (U).sfc" && 7z a "$SD/Roms/SFC/xq 2.7z" "A (U).sfc") > /dev/null
 printf 'not a zip' > "$SD/Roms/SFC/xq 3.ZIP"
-for g in "xq 1.zip" "xq 2.7z" "xq 3.ZIP"; do cl_game SFC "$g"; done
+dd if=/dev/zero of="$TMP/big.sfc" bs=1024 count=0 seek=16385 2> /dev/null
+printf 'SFC\t%s\tpuzzle\t1\n' "$(cl_sum "$TMP/big.sfc")" >> "$CRCS"
+(cd "$TMP" && 7z a -tzip -mx0 "$SD/Roms/SFC/xq 4.zip" big.sfc) > /dev/null
+for g in "xq 1.zip" "xq 2.7z" "xq 3.ZIP" "xq 4.zip"; do cl_game SFC "$g"; done
 cl_run on
-cl_is "the CRC of what is inside, a text next to it or not" "$(cl_in Puzzle)" "xq 1|xq 2|"
+cl_is "the CRC of what is inside, a text next to it or not, however large" "$(cl_in Puzzle)" "xq 1|xq 2|xq 4|"
 cl_is "a damaged one: Other" "$(cl_in Other)" "xq 3|"
 cl_is "not unpacked, not read whole" "$(cl_read)" ""
 fi
+end
+
+# These consoles take CD images too: hundreds of MB, and not in the table.
+begin collections_contents_not_of_a_cd_image
+cl_card MD
+dd if=/dev/zero of="$SD/Roms/MD/xq 1.bin" bs=1024 count=0 seek=16384 2> /dev/null
+dd if=/dev/zero of="$SD/Roms/MD/xq 2.chd" bs=1024 count=0 seek=16385 2> /dev/null
+for g in "xq 1.bin" "xq 2.chd"; do
+    cl_game MD "$g"
+    printf 'MD\t%s\tpuzzle\t1\n' "$(cl_sum "$SD/Roms/MD/$g")" >> "$CRCS"
+done
+cl_rom MD "xq 3.md" third
+cl_crc MD third racing 1
+cl_run on
+cl_is "read up to 16 MB, and what comes after a larger one" "$(cl_read)" "xq 1.bin|xq 3.md|"
+cl_is "a larger one: Other" "$(cl_in Puzzle)$(cl_in Racing)$(cl_in Other)" "xq 1|xq 3|xq 2|"
 end
 
 # Reading takes time: a file is read once, and for a minute at most each time.
