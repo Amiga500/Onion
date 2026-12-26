@@ -10685,6 +10685,18 @@ tools() { :; } # an Onion without FavFix, or nothing to repair
 fav_list
 repair_onion_favorites_if_needed
 check "FavFix did nothing: the apps once each, no game twice" test "$(fav_order)" = 'Zelda,Kids App,Gone,The "Best" $&,Clock,alpha,'
+# As Search saves them ("<launcher>:<rom>"): FavFix leaves the ROM only
+printf '%s\n' '{"label":"Found","launch":"/mnt/SDCARD/Emu/SEARCH/../../App/Search/launch.sh","type":5,"rompath":"/mnt/SDCARD/Emu/GBC/launch.sh:/mnt/SDCARD/Emu/GBC/../../Roms/GBC/f.gbc"}' \
+    '{"label":"Clock","launch":"/mnt/SDCARD/App/Clock/launch.sh","type":3}' \
+    '{"label":"Zelda","launch":"/mnt/SDCARD/Emu/GBC/launch.sh","type":5,"rompath":"/mnt/SDCARD/Emu/GBC/launch.sh:/mnt/SDCARD/Emu/GBC/../../Roms/GBC/z.gbc"}' > "$favfile"
+tools() {
+    grep -v Clock "$favfile" | sed 's|"launch":"[^"]*"|"launch":"/mnt/SDCARD/Emu/GBC/launch.sh"|; s|"rompath":"[^":]*:|"rompath":"|' > "$TMP/fixed"
+    cat "$TMP/fixed" > "$favfile"
+}
+repair_onion_favorites_if_needed
+check "games saved from Search stay" test "$(fav_order)" = "Found,Clock,Zelda,"
+check "and are as FavFix left them" test "$(grep -c '"rompath":"/mnt/SDCARD/Emu/GBC/../../Roms/GBC/[fz].gbc"' "$favfile")" -eq 2
+tools() { :; }
 printf '%s\n' '{"label":"broken' > "$favfile"
 repair_onion_favorites_if_needed
 check "an invalid record: left as it is" test "$(cat "$favfile")" = '{"label":"broken'

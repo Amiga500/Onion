@@ -1633,16 +1633,20 @@ repair_onion_favorites_if_needed() {
         # The order is the player's own: only the carousel is A-Z, and it
         # sorts its copy (videoui.c). Each app goes back where it was; a
         # game is taken as FavFix left it, or not at all if it dropped it.
+        # FavFix makes "<launcher>:<rom>" (a Search result) a plain ROM path:
+        # the two are compared by ROM, or that game was lost.
         # (The console's jq is 1.6: a reduce needs its brackets there.)
         repaired_favorites=/tmp/kidsmode_favorites_repaired.$$
         if jq -nc --slurpfile before "$favorites_before" --slurpfile after "$favfile" '
-            def app: ((.launch // "") | contains("/App/")) or
-                     ((.rompath // "") | contains("/App/"));
+            def found: (.rompath // "") | contains(":");
+            def rom: (.rompath // "") | if contains(":") then split(":")[1] else . end;
+            def app: (found | not) and (((.launch // "") | contains("/App/")) or
+                     ((.rompath // "") | contains("/App/")));
             (reduce ($after[] | select(app | not)) as $e
-                ({}; .[$e.rompath // ""] //= $e)) as $games |
+                ({}; .[$e | rom] //= $e)) as $games |
             reduce $before[] as $e ({seen: {}, out: []};
                 if $e | app then .out += [$e]
-                else ($e.rompath // "") as $path |
+                else ($e | rom) as $path |
                     if .seen[$path] or ($games[$path] | not) then .
                     else .out += [$games[$path]] | .seen[$path] = true end
                 end) | .out[]' > "$repaired_favorites" 2> /dev/null; then
