@@ -27,6 +27,10 @@ extract_fn() { # file name
     sed -n "/^$2() {/,/^}/p" "$1"
 }
 
+# The updater's log (ota_update.sh), called by most of its functions: only
+# ota_log_tells_what_happened runs the real one.
+ota_log() { :; }
+
 begin() {
     current=$1
     current_failed=0
@@ -2251,7 +2255,7 @@ wifi_started_here=0
 wifi_setting_on() { return 1; }
 restore_wifi
 check "already on before the updater: left on" test ! -e "$TMP/pkill"
-check "restored on every exit" grep -q "^	trap 'stop_download; restore_wifi; restore_keys' EXIT" "$OTA"
+check "restored on every exit" grep -q "^	trap 'ota_log_end \$?; stop_download; restore_wifi; restore_keys' EXIT" "$OTA"
 unset -f pkill wifi_setting_on
 end
 
@@ -3340,7 +3344,7 @@ end
 # there); the OTA now goes back to bin/shutdown -r, as the installer, now that
 # it ignores the terminal's SIGHUP: see ota_reboot_unmounts_the_card.
 begin ota_reboots_like_the_installer
-check "the OTA ends with the clean shutdown, then a plain reboot" sh -c "grep -A10 'Press A to reboot\"\$' '$OTA' | grep -q 'sleep 1' && grep -A10 'Press A to reboot\"\$' '$OTA' | grep -q 'bin/shutdown\" -r' && grep -q '^			reboot$' '$OTA'"
+check "the OTA ends with the clean shutdown, then a plain reboot" sh -c "grep -A13 'Press A to reboot\"\$' '$OTA' | grep -q 'sleep 1' && grep -A13 'Press A to reboot\"\$' '$OTA' | grep -q 'bin/shutdown\" -r' && grep -q '^			reboot$' '$OTA'"
 check "shutdown -r reboots" grep -q 'if \[ "\$1" = "-r" \]; then' "$ROOT/static/build/.tmp_update/bin/shutdown"
 end
 
@@ -6107,7 +6111,7 @@ unset CURL_RC
 
 check "the updater uses it" grep -q 'download_file "\$Release_url" "\$sysdir/download/\$Release_Version.zip"' "$OTA_SCRIPT"
 check "a stop leaves the updater" grep -q 'Download stopped.' "$OTA_SCRIPT"
-check "leaving the updater ends the download" grep -q "trap 'stop_download; restore_wifi; restore_keys' EXIT" "$OTA_SCRIPT"
+check "leaving the updater ends the download" grep -q "trap 'ota_log_end \$?; stop_download; restore_wifi; restore_keys' EXIT" "$OTA_SCRIPT"
 unset -f curl ask_leave download_file stop_download read_button onion_draw onion_status onion_percent
 unset YELLOW NC ANSWER
 end
@@ -7833,6 +7837,109 @@ end
 
 # ---- ota_update.sh: the small update (changed files only) ----
 
+begin ota_log_tells_what_happened
+# A failed update was only told on the screen, and "Enable logging" would
+# have to be on before. The real main() and its steps, with GitHub, the
+# buttons, 7z and the restart stood in for.
+if command -v jq > /dev/null 2>&1 && command -v sha256sum > /dev/null 2>&1; then
+    OL="$TMP/logs/ota.log"
+    mkdir -p "$TMP/bin" "$TMP/config" "$TMP/onionVersion" "$TMP/www"
+    echo v1.0-20260101 > "$TMP/onionVersion/version.txt"
+    printf '#!/bin/sh\n' > "$TMP/bin/shutdown"; chmod +x "$TMP/bin/shutdown"
+    printf 'the full package' > "$TMP/www/full"; printf 'small' > "$TMP/www/small"
+    relj() { # sha256 of the full package: the release, with a small update for 1.0
+        printf '[{"published_at":"2026-01-02","assets":[{"name":"RedOnion-v1.1-20260202-abcdef0.zip","size":16,"digest":"sha256:%s","created_at":"x","browser_download_url":"http://x/full"},{"name":"RedOnion-update-1.0-20260101-to-1.1-20260202.zip","size":5,"digest":"sha256:%s","browser_download_url":"http://x/small"}]}]' \
+            "$1" "$(sha256sum < "$TMP/www/small" | cut -d ' ' -f 1)" > "$TMP/www/releases"
+    }
+    otarun() { # what is chosen in the menus, in order; exit code in $rc
+        rm -rf "$TMP/logs"
+        printf '%s\n' "$@" > "$TMP/answers"
+        (
+            for f in ota_log ota_log_start ota_log_end main get_release_info release_info_error asset_sha256 find_small_update \
+                check_available_space choose_download download_update download_failed offer_full_package verify_download \
+                check_small_update apply_update; do eval "$(extract_fn "$OTA_SCRIPT" $f)"; done
+            eval "$(sed -n 's/^\(get_version() {.*\)/\1/p; s/^\(build_date() {.*\)/\1/p' "$OTA_SCRIPT")"
+            for f in check_wifi_hardware wait_boot_network check_connection run_bootstrap quiet_keys restore_wifi restore_keys \
+                stop_download ui_busy ui_unbusy clear sleep sync press_a wait_key onion_layout keys_red reboot poweroff umount; do eval "$f() { :; }"; done
+            enable_wifi() { IP=10.1.2.3; }
+            channel_choice() { channel=beta; }
+            installUI() { echo 1.0-20260101-1234567; }
+            mount() { echo "/dev/x on /mnt/SDCARD type vfat"; }
+            df() { printf 'Filesystem 1M-blocks Used Available Use%% Mounted on\n/dev/x 9000 1000 8000 12%% /mnt/SDCARD\n'; }
+            curl() { cat "$TMP/www/releases"; }
+            download_file() { cp "$TMP/www/${1##*/}" "$2"; }
+            ota_menu() { menu_choice=$(head -n 1 "$TMP/answers"); sed -i 1d "$TMP/answers"; }
+            7z() {
+                case "$*" in *download/check*)
+                    mkdir -p "$TMP/download/check/miyoo/app/.tmp_update"
+                    printf '# --delta-test\n%s\n' "$CARD" > "$TMP/download/check/miyoo/app/.tmp_update/install.sh" ;;
+                esac
+                return $Z_RC
+            }
+            wifi_started_here=
+            sysdir=$TMP cmd= channel=beta PACKAGE_PREFIXES="RedOnion-v" OTA_NATIVE= Z_RC=${Z_RC:-0}
+            main
+        ) > "$TMP/out" 2>&1
+        rc=$?
+    }
+    has() { grep -q -e "$1" "$OL"; }
+    relj "$(sha256sum < "$TMP/www/full" | cut -d ' ' -f 1)"
+
+    otarun "Full package" Yes
+    check "the start: versions, model, battery, room" sh -c 'grep -q "==== [0-9-]*, RedOnion 1.0-20260101-1234567 (v1.0-20260101), model" "$1" && grep -q "free space 8000 MB" "$1"' _ "$OL"
+    check "the Wi-Fi, never its address" sh -c 'grep -q "Wi-Fi: address yes" "$1" && ! grep -q 10.1.2.3 "$1"' _ "$OL"
+    check "what was found and chosen" sh -c 'grep -q "found 1.1-20260202-abcdef0, 16 bytes, SHA-256 yes" "$1" && grep -q "small update for this version: 5 bytes" "$1" && grep -q "chosen: Full package" "$1"' _ "$OL"
+    check "the download and its check" sh -c 'grep -q "download: 16 of 16 bytes in [0-9]* s (curl 0)" "$1" && grep -q "SHA-256: right" "$1"' _ "$OL"
+    check "the extraction, and the restart is the last line" sh -c 'grep -q "extracted (7z 0)" "$1" && tail -n 1 "$1" | grep -q "restarting for the installation"' _ "$OL"
+
+    Z_RC=2 otarun "Full package" Yes
+    check "an extraction that fails" test $rc = 6; check "is there" has 'extracted (7z 2)'; check "and why it ended" has 'end: the package could not be extracted (6)'
+
+    CARD='printf "Files are\\nmissing.\\n"; exit 1' otarun "Small update" No
+    check "a small update refused" has 'check of this card: refused, Files are missing. (1)'
+    check "the full package not wanted" sh -c 'grep -q "instead of the small update: No" "$1" && grep -q "end: download not chosen (4)" "$1"' _ "$OL"
+    CARD='exit 0' otarun "Small update" No
+    check "a small update accepted, not applied" sh -c 'grep -q "check of this card: passed (0)" "$1" && grep -q "end: not applied (7)" "$1"' _ "$OL"
+
+    relj 0000000000000000000000000000000000000000000000000000000000000000
+    otarun "Full package"
+    check "a damaged download" sh -c 'grep -q "SHA-256: wrong" "$1" && grep -q "end: download failed (5)" "$1"' _ "$OL"
+
+    echo '{"message":"API rate limit exceeded for 203.0.113.7. (2001:db8:0:1::7)"}' > "$TMP/www/releases"
+    otarun; check "GitHub's refusal" has 'release information: API rate limit exceeded for (address)'
+    check "without the user's address" sh -c '! grep -q "203\|2001" "$1"' _ "$OL"; check "and the end" has 'end: no answer from GitHub (8)'
+
+    # by itself
+    for f in ota_log ota_log_start ota_log_end; do eval "$(extract_fn "$OTA_SCRIPT" $f)"; done
+    ota_log_file=; rm -rf "$TMP/logs"; ota_log x; check "the check at start-up writes nothing" test ! -e "$TMP/logs"
+    check "which never starts it" sh -c 'sed -n "/^main() {/,/^}/p" "$1" | awk "/exit 1/ && !a { a = NR } /ota_log_start/ { b = NR } END { exit !(a && b > a) }"' _ "$OTA_SCRIPT"
+    installUI() { echo 1.0; }; sysdir=$TMP
+    ota_log_start; ota_log_end 0; ota_log_start
+    check "the run before stays" test "$(grep -c '====' "$OL")" = 2; check "times and dates are not addresses" sh -c '! grep -q "(address)" "$1"' _ "$OL"
+    head -c 70000 /dev/zero | tr '\0' a > "$OL"; ota_log_start
+    check "too large: put aside" test "$(stat -c %s "$TMP/logs/ota.prev.log")" = 70000 -a "$(grep -c '====' "$OL")" = 1
+    ota_log_file=$TMP/none/x; check "a card that cannot be written: silent" test -z "$(ota_log x 2>&1)"; ota_log x; check "and nothing fails" test $? = 0
+    ota_log_file=
+    unset -f relj otarun has installUI ota_log_start ota_log_end
+    ota_log() { :; }
+else
+    skip "the updater's log (no jq or sha256sum)"
+fi
+end
+
+begin updater_logs_survive_the_installation
+# The full package's trigger removed .tmp_update/logs, with the updater's log,
+# and each attempt of the installer the log of the one before.
+D="$TMP/sys"; mkdir -p "$D/logs" "$D/config" "$D/bin" "$D/etc" "$D/onionVersion"; echo ota > "$D/logs/ota.log"
+(cd "$D" && eval "$(grep '^    find \* -maxdepth 0 -not -name "onionVersion"' "$ROOT/static/dist/miyoo/app/MainUI")")
+check "the logs stay, the old system goes" test -f "$D/logs/ota.log" -a ! -e "$D/bin" -a -d "$D/config"
+printf '#!/bin/sh\necho "attempt $(cat ../n)"\n' > "$D/install.sh"; chmod +x "$D/install.sh"
+sed 's/^reboot$/:/' "$ROOT/static/dist/miyoo/app/.tmp_update/updater" > "$D/updater"
+check "(no restart of this PC)" sh -c '! grep -q "^reboot" "$1"' _ "$D/updater"
+echo 1 > "$TMP/n"; sh "$D/updater" > /dev/null; echo 2 > "$TMP/n"; sh "$D/updater" > /dev/null
+check "the installer's last two attempts" test "$(cat "$D/logs/install.prev.log" "$D/logs/install.log" | tr '\n' ' ')" = "attempt 1 attempt 2 "
+end
+
 begin ota_finds_the_small_update_for_the_installed_version
 if command -v jq > /dev/null 2>&1; then
     for f in find_small_update asset_sha256; do eval "$(extract_fn "$OTA_SCRIPT" $f)"; done
@@ -8054,7 +8161,7 @@ unset FREE SMALL_STEPS
 flow 1 "Small update (20MB)" 0
 check "leaving before the choice" test "$(steps)" = "rc 0|"
 rm "$TMP/leave"
-check "main: found, chosen, downloaded, checked, installed" sh -c "sed -n '/^main() {/,/^}/p' '$OTA_SCRIPT' | grep -v '#' | tr -d '\t' | tr '\n' '|' | grep -qF 'find_small_update|check_available_space|choose_download|download_update || download_update|check_small_update || download_update|apply_update|'"
+check "main: found, chosen, downloaded, checked, installed" sh -c "sed -n '/^main() {/,/^}/p' '$OTA_SCRIPT' | grep -v '#\|ota_log' | tr -d '\t' | tr '\n' '|' | grep -qF 'find_small_update|check_available_space|choose_download|download_update || download_update|check_small_update || download_update|apply_update|'"
 unset -f flow steps
 unset CHECK_RC CHECK_WHY
 end
@@ -15059,8 +15166,8 @@ end
 begin ota_reboot_unmounts_the_card
 OTA="$ROOT/static/build/.tmp_update/script/ota_update.sh"
 SD="$ROOT/static/build/.tmp_update/bin/shutdown"
-check "the update ends with the clean shutdown" sh -c "grep -A10 'press_a \"Press A to reboot\"' '$OTA' | grep -q '\"\$sysdir/bin/shutdown\" -r'"
-check "a plain reboot only after it (it doesn't come back)" sh -c "grep -A10 'press_a \"Press A to reboot\"' '$OTA' | awk '/bin\\/shutdown\" -r/{a=NR} /^[[:space:]]*reboot\$/{b=NR} END{exit !(a && b && a < b)}'"
+check "the update ends with the clean shutdown" sh -c "grep -A13 'press_a \"Press A to reboot\"' '$OTA' | grep -q '\"\$sysdir/bin/shutdown\" -r'"
+check "a plain reboot only after it (it doesn't come back)" sh -c "grep -A13 'press_a \"Press A to reboot\"' '$OTA' | awk '/bin\\/shutdown\" -r/{a=NR} /^[[:space:]]*reboot\$/{b=NR} END{exit !(a && b && a < b)}'"
 check "bin/shutdown ignores the terminal's SIGHUP" grep -q "trap '' HUP TERM" "$SD"
 check "and unmounts the card" grep -q 'umount -r /mnt/SDCARD' "$SD"
 end

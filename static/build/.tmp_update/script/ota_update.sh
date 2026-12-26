@@ -38,6 +38,47 @@ case $channel in
 	*) channel=stable ;;
 esac
 
+# What the updater does, in .tmp_update/logs/ota.log, for a report: always,
+# without "Enable logging", which is turned on when it is too late. Not in the
+# check at start-up (ota_log_file is not set). No network names or addresses:
+# GitHub's "rate limit exceeded for 1.2.3.4" has the user's.
+ota_log() { # text
+	[ -n "$ota_log_file" ] || return 0
+	_ol_text=$(printf '%s' "$*" | tr '\n\r\t' '   ' | cut -c 1-400 |
+		sed -e 's/[0-9]\{1,3\}\(\.[0-9]\{1,3\}\)\{3\}/(address)/g' \
+			-e 's/\([0-9a-fA-F]\{0,4\}:\)\{3,\}[0-9a-fA-F]*/(address)/g')
+	{ printf '%s %s\n' "$(date '+%H:%M:%S')" "$_ol_text" >> "$ota_log_file"; } 2> /dev/null
+	return 0
+}
+
+# A new part of the log for this run; the ones before stay, up to 64 kB (a
+# run is about 1 kB), then once more in ota.prev.log.
+ota_log_start() {
+	ota_log_file=$sysdir/logs/ota.log
+	mkdir -p "$sysdir/logs" 2> /dev/null
+	[ "$(stat -c %s "$ota_log_file" 2> /dev/null || echo 0)" -le 65536 ] ||
+		mv -f "$ota_log_file" "$sysdir/logs/ota.prev.log" 2> /dev/null
+	ota_log "==== $(date '+%Y-%m-%d'), RedOnion $(installUI --version 2> /dev/null) ($(cat "$sysdir/onionVersion/version.txt" 2> /dev/null)), model $(cat /tmp/deviceModel 2> /dev/null)"
+	ota_log "battery $(cat /tmp/percBat 2> /dev/null)%, free space $(df -m "$sysdir" 2> /dev/null | awk 'NF > 2 { free = $(NF - 2) } END { print free }') MB"
+}
+
+ota_log_end() { # exit code
+	case $1 in
+		0) _ol_why="left" ;;
+		1) _ol_why="not enough room" ;;
+		2) _ol_why="no connection" ;;
+		3) _ol_why="no update" ;;
+		4) _ol_why="download not chosen" ;;
+		5) _ol_why="download failed" ;;
+		6) _ol_why="the package could not be extracted" ;;
+		7) _ol_why="not applied" ;;
+		8) _ol_why="no answer from GitHub" ;;
+		9) _ol_why="no Wi-Fi on this model" ;;
+		*) _ol_why="interrupted" ;;
+	esac
+	ota_log "end: $_ol_why ($1)"
+}
+
 main() {
 	if [ "$cmd" = "check" ]; then
 		IP=$(ip route get 1 2> /dev/null | awk '{print $NF;exit}')
@@ -59,9 +100,10 @@ main() {
 	fi
 
 	rm $sysdir/cmd_to_run.sh 2> /dev/null
+	ota_log_start
 
 	# Wi-Fi turned on here goes off again however the updater ends.
-	trap 'stop_download; restore_wifi; restore_keys' EXIT
+	trap 'ota_log_end $?; stop_download; restore_wifi; restore_keys' EXIT
 	trap 'exit 130' INT TERM HUP
 	quiet_keys
 
@@ -69,19 +111,23 @@ main() {
 	check_wifi_hardware
 	wait_boot_network
 	enable_wifi
+	ota_log "Wi-Fi: ${wifi_started_here:+turned on here, }address $([ -n "$IP" ] && echo yes || echo no)"
 	check_connection
 	run_bootstrap
 
 	sleep 2
 	channel_choice
+	ota_log "channel $channel"
 
 	ui_busy "Looking for updates on the $channel channel..."
 	get_release_info
 	case $? in
 		0)
+			ota_log "found $Release_FullVersion, $Release_size bytes, SHA-256 $([ -n "$Release_sha256" ] && echo yes || echo no)"
 			touch "$sysdir/.updateAvailable"
 			;;
 		1)
+			ota_log "nothing newer (online: ${Release_FullVersion:-none})"
 			rm -f "$sysdir/.updateAvailable"
 			echo -ne "${YELLOW}"
 			press_a "Press A to exit"
@@ -95,6 +141,7 @@ main() {
 	esac
 
 	find_small_update
+	ota_log "small update for this version: $([ -n "$Small_url" ] && echo "$Small_size bytes" || echo none)"
 	check_available_space
 	choose_download
 	# The small one could not be downloaded: the full package can follow.
@@ -321,6 +368,7 @@ check_connection() {
 		echo -e "${GREEN}OK${NC}"
 	else
 		_why=$(echo "$_why" | grep -v '^[[:space:]]*$' | head -n 1 | cut -c 1-60)
+		ota_log "connection to github.com: failed, ${_why:-no reason} (curl $_rc)"
 		echo -e "${RED}FAIL${NC}\nError: https://github.com not reachable${_why:+ ($_why)}.\nTurn on Wi-Fi in Settings and check that it connects.\n"
 		echo -ne "${YELLOW}"
 		press_a "Press A to exit"
@@ -484,6 +532,7 @@ release_info_error() { # response or reason
 	_msg=$(echo "$1" | jq -r '.message? // empty' 2> /dev/null)
 	[ -n "$_msg" ] || _msg=$(echo "$1" | tr '\n' ' ' | head -c 80)
 	[ -n "$_msg" ] || _msg="no answer"
+	ota_log "release information: $_msg"
 	echo -e "${RED}FAIL${NC}\n\n" \
 		"Error: GitHub didn't answer ($_msg).\n" \
 		"Try again in a few minutes.\n"
@@ -971,6 +1020,7 @@ choose_download() {
 		Mychoice=$menu_choice
 	fi
 	clear
+	ota_log "chosen: $menu_choice"
 }
 
 # The small update's own check of this card (install.sh --delta-test), run
@@ -996,6 +1046,7 @@ check_small_update() {
 		_cs_rc=$?
 	fi
 	rm -rf "$_cs_dir"
+	ota_log "check of this card: $([ $_cs_rc -eq 0 ] && echo passed || echo "refused, ${_cs_why:-the package could not be read}") ($_cs_rc)"
 	[ $_cs_rc -eq 0 ] && return 0
 
 	rm -f "$sysdir/download/$Release_Version.zip"
@@ -1022,6 +1073,7 @@ offer_full_package() {
 	ota_menu "No\nFull package ($Release_size_MB)" "Download the full package?"
 	case $menu_choice in Full*) Mychoice=Yes ;; *) Mychoice=No ;; esac
 	clear
+	ota_log "instead of the small update: $menu_choice"
 }
 
 # The error is on the screen: the updater ends, or, for the small update,
@@ -1062,6 +1114,7 @@ download_update() {
 			keys_red "MENU: stop the download"
 		fi
 		ask_row=$onion_msg_row
+		_dl_start=$(date +%s)
 		# curl, which reaches GitHub where the bundled wget may not (see
 		# check_connection); wget only if curl itself cannot run.
 		download_file "$Release_url" "$sysdir/download/$Release_Version.zip" "$Release_size"
@@ -1075,6 +1128,7 @@ download_update() {
 				wget --no-check-certificate "$Release_url" -O "$sysdir/download/$Release_Version.zip"
 				;;
 			130)
+				ota_log "download stopped"
 				echo -e "${YELLOW}Download stopped.${NC}"
 				sleep 1
 				exit 0
@@ -1086,6 +1140,7 @@ download_update() {
 	fi
 
 	Downloaded_size=$(stat -c %s "$sysdir/download/$Release_Version.zip" 2> /dev/null || echo 0)
+	ota_log "download: $Downloaded_size of $Release_size bytes in $(($(date +%s) - _dl_start)) s (curl $_dl_result)"
 	# Up to 3 rows: they fit under the onion.
 	if [ "$Downloaded_size" -eq "$Release_size" ]; then
 		# Reading the whole package back takes a while: the new UI says so
@@ -1096,6 +1151,12 @@ download_update() {
 		fi
 		verify_download "$sysdir/download/$Release_Version.zip" "$Release_sha256"
 		_vd_result=$?
+		case $_vd_result in
+			0) ota_log "SHA-256: right" ;;
+			1) ota_log "SHA-256: wrong, the file is damaged" ;;
+			3) ota_log "SHA-256: the file cannot be read back" ;;
+			*) ota_log "SHA-256: not checked" ;;
+		esac
 		[ -n "$Release_sha256" ] && [ -z "$OTA_NATIVE" ] && printf '\r\033[K'
 		case $_vd_result in
 			0)
@@ -1141,6 +1202,7 @@ apply_update() {
 	Mychoice=$menu_choice
 	clear
 	if [ "$Mychoice" = "Yes" ]; then
+		ota_log "extracting"
 		echo "Applying update... "
 
 		umount /mnt/SDCARD/miyoo/app/MainUI 2> /dev/null
@@ -1160,7 +1222,9 @@ apply_update() {
 				-x!.tmp_update/updater -x!.tmp_update/runtime.sh
 		fi
 
-		if [ $? -eq 0 ]; then
+		_ap_rc=$?
+		ota_log "extracted (7z $_ap_rc)"
+		if [ $_ap_rc -eq 0 ]; then
 			echo -e "${GREEN}Decompression successful.${NC}"
 			# Extracted: the package (hundreds of MB) is no longer needed and
 			# used to stay on the card.
@@ -1172,6 +1236,9 @@ apply_update() {
 				"Rebooting to run installation...\n\n"
 			echo -ne "${YELLOW}"
 			press_a "Press A to reboot"
+			# The last line: nothing on the card while it is unmounted.
+			ota_log "restarting for the installation (its log: install.log)"
+			ota_log_file=
 			sleep 1
 			# The clean shutdown: the card is unmounted before the reboot.
 			# A plain reboot left its FAT "dirty", and the SD card check
@@ -1402,6 +1469,8 @@ if [ -n "$OTA_NATIVE" ] && [ "$cmd" != "check" ]; then
 		} 2> /dev/null | "$sysdir/bin/progressUI" -t Update -i down > /dev/null 2>&1
 		wait "$_zpid" 2> /dev/null
 		_rc=$(cat /tmp/ota_7z_rc 2> /dev/null)
+		[ "$_rc" = 0 ] || tr '\010\r' '\n\n' < /tmp/ota_7z.log | grep -E 'ERROR|WARNING|rrors:' | head -n 5 |
+			while read -r _line; do ota_log "7z: $_line"; done
 		rm -f /tmp/ota_7z_rc /tmp/ota_7z.log
 		return "${_rc:-1}"
 	}

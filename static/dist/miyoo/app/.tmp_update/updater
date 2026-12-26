@@ -7,6 +7,9 @@ sysdir=$(
 cd $sysdir
 mkdir -p logs
 
+# The log of the attempt before, cut short, stays too.
+[ ! -s ./logs/install.log ] || mv -f ./logs/install.log ./logs/install.prev.log
+
 # Its errors too: written "2>&1 > log", they went where this script's
 # output goes, not into the log.
 ./install.sh > ./logs/install.log 2>&1
