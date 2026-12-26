@@ -185,6 +185,9 @@ void menu_lookEditor(void *_)
     }
     int style = 0;
     config_get("display/themeStyle", CONFIG_INT, &style);
+    // left by a Tweaks killed with the editor open: /tmp is memory
+    remove(LOOK_PICTURE_TMP);
+    look_forgetFiles();
     look_findPictures();
     look_readParts(&look_edit, style);
     look_edit.value[LOOK_ACCENT] = look_savedAccent();
