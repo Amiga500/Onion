@@ -465,8 +465,9 @@ _state_colour=$colour
 state="$theme_name|$_state_colour|$style|$resized|$files_id"
 # "pane": the picture behind the covers follows the background (4.6.2); a
 # look put there before it is done again once (2: Classic's page too, and
-# the bars whose line or buttons could not be seen)
-[ "$style" = classic ] && [ -z "$parts" ] || state="$state|pane2"
+# the bars whose line or buttons could not be seen; 3: the white bar of a
+# light style, the corners of a card)
+[ "$style" = classic ] && [ -z "$parts" ] || state="$state|pane3"
 [ -z "$parts" ] || state="$state|$parts"
 
 # Silky by DiMo (Onion's theme) lacks what Open MainUI 1.2.0 draws in

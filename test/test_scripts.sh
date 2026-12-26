@@ -3425,7 +3425,12 @@ lk
 check "the pane behind the covers, over the style's background" test "$(cat "$OV/skin/preview-bg.png")" = "pane ov/skin/background.png sd/Themes/Silky RedOnion/skin/preview-bg.png"
 check "listed, to be removed" grep -q '^skin/preview-bg.png$' "$OV/.accent_files"
 check "no part changed: the style as before" cmp -s "$OV/skin/ic-game-f.png" "$RES/blue/minimal/skin/ic-game-f.png"
-check "and its state as before" sh -c "head -n 1 '$OV/.accent_files' | grep -q '|minimal||[0-9a-f]*|pane2$'"
+check "and its state as before" sh -c "head -n 1 '$OV/.accent_files' | grep -q '|minimal||[0-9a-f]*|pane3$'"
+# A look saved with 4.6.2-tester1, whose bars are drawn otherwise now
+echo old > "$OV/skin/ic-game-f.png"; lk
+check "nothing changed: not made again" test "$(cat "$OV/skin/ic-game-f.png")" = old
+sed -i '1s/|pane3$/|pane2/' "$OV/.accent_files"; lk
+check "a look of tester1: made again once" cmp -s "$OV/skin/ic-game-f.png" "$RES/blue/minimal/skin/ic-game-f.png"
 # background of Gradient, cards of Dark, a line, a dark pill, a rounded row
 # shaded in another accent (teal, the palette's fourth)
 echo "6 5 2100 5100 2b10 000000 0" > "$D/lookParts"
