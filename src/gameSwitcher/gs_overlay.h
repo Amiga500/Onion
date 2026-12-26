@@ -439,10 +439,11 @@ void overlay_exit(void)
         else if (_processPidExists(retroarch_pid)) {
             kill(retroarch_pid, SIGTERM);
 
-            // Preserve the five-second grace period; detect normal exit sooner.
-            for (int i = 0; i < 25 && _processPidExists(retroarch_pid); i++)
+            // At most five seconds, for the game's saves; over as soon as
+            // RetroArch has ended: every 20 ms in the first second.
+            for (int i = 0; i < 50 && _processPidExists(retroarch_pid); i++)
                 msleep(20);
-            for (int i = 0; i < 45 && _processPidExists(retroarch_pid); i++)
+            for (int i = 0; i < 40 && _processPidExists(retroarch_pid); i++)
                 msleep(100);
 
             if (_processPidExists(retroarch_pid)) {

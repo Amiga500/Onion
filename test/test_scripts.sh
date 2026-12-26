@@ -18021,6 +18021,53 @@ out 1 -1
 muted 0"
 end
 
+# GameSwitcher's exit over a game: in the first second it goes on at most
+# 20 ms after RetroArch ended (it was up to 100 after half a second), and
+# it still gives it five seconds for the saves before SIGKILL. overlay_exit() itself, compiled
+# with stand-ins and a clock that only msleep() moves.
+begin gameswitcher_exit_follows_retroarch_closely
+{
+    cat << 'EOF'
+#include <signal.h>
+#include <stdbool.h>
+#include <stdio.h>
+#include <sys/types.h>
+#define print_debug(s)
+#define printf_debug(...)
+static struct { bool is_overlay; } appState = {true};
+static pid_t overlay_retroarch_pid;
+static int now, ends, killed;
+static void msleep(int ms) { now += ms; }
+static bool _processPidExists(pid_t p) { (void)p; return !killed && now < ends; }
+static int fake_kill(pid_t p, int sig) { (void)p; if (sig == SIGKILL) killed = 1; return 0; }
+#define kill fake_kill
+static void _finishAutosave(bool b) { (void)b; }
+static void _finishRomScreen(void) {}
+static void temp_flag_set(const char *n, bool v) { (void)n; (void)v; }
+static void process_killall_signal(const char *n, int s) { (void)n; (void)s; }
+static bool process_isRunning(const char *n) { (void)n; return false; }
+static void process_killall(const char *n) { (void)n; }
+EOF
+    sed -n '/^void overlay_exit(void)/,/^}/p' "$ROOT/src/gameSwitcher/gs_overlay.h"
+    cat << 'EOF'
+static void run(int at)
+{
+    now = killed = 0; ends = at; overlay_retroarch_pid = 42;
+    overlay_exit();
+    printf("%d: %d %s\n", at, now, killed ? "killed" : "ended");
+}
+int main(void) { run(90); run(710); run(990); run(4890); run(9000); return 0; }
+EOF
+} > "$TMP/gs_exit.c"
+cc -Wall -Werror -o "$TMP/gs_exit" "$TMP/gs_exit.c"
+check "it compiles" test $? -eq 0
+check "20 ms at most in the first second, five seconds kept" test "$("$TMP/gs_exit")" = "90: 100 ended
+710: 720 ended
+990: 1000 ended
+4890: 4900 ended
+9000: 5000 killed"
+end
+
 echo "========================================"
 echo "  Tests: $tests | Assertions: $asserts | Failures: $fails | Skipped blocks: $skipped"
 # A skipped block is not a pass: with TESTS_NO_SKIP=1 (CI, where every tool
