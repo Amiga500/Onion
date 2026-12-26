@@ -781,7 +781,9 @@ void menu_gameListsPreviews(void *_)
                 .value_formatter = gamelists_formatter_video_preview,
                 .action = gamelists_action_video_preview},
             "Play the selected game's video in the\n"
-            "list (media/videos), after this wait.");
+            "list (media/videos), after this wait.\n"
+            "Manual: only with the button set to Play\n"
+            "video (Buttons > X or Y in menus).");
         list_addItemWithInfoNote(
             &_menu_game_lists_previews,
             (ListItem){

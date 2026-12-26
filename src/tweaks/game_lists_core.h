@@ -20,7 +20,8 @@
 //    .romListVideoPreview exists, after the delay it holds (1000 ms when
 //    empty). No file is no video. From rc4 a size can follow the delay:
 //    "<delay>,fullscreen" plays it over the whole screen; without it (or
-//    ",cover") it plays where the cover is.
+//    ",cover") it plays where the cover is. After 1.2.2 rc3 "manual" can take
+//    the place of the delay: only the button set to "video" starts it.
 //  - Open MainUI 1.1.0 scrolls the Game Info description by itself when
 //    .gameInfoAutoScroll exists: "<delay ms>,<speed px/s>", 2000,20 when
 //    empty (rc8; rc7 used 1500,40). No file is no scrolling.
@@ -80,9 +81,10 @@ static const int gamelists_scroll_speeds[] = {
 
 // Video preview: Off (no file), then the wait before the video starts.
 #define GAMELISTS_VIDEO_OFF (-1)
+#define GAMELISTS_VIDEO_MANUAL (-2) // only with X or Y ("video" in keymap.json)
 #define GAMELISTS_VIDEO_DEFAULT_DELAY 1000
 static const int gamelists_video_delays[] = {
-    GAMELISTS_VIDEO_OFF, 0, 250, 500, 750, 1000, 1500, 2000, 3000, 5000};
+    GAMELISTS_VIDEO_OFF, GAMELISTS_VIDEO_MANUAL, 0, 250, 500, 750, 1000, 1500, 2000, 3000, 5000};
 #define GAMELISTS_VIDEO_COVER 0
 #define GAMELISTS_VIDEO_FULLSCREEN 1
 // The size chosen while the preview is Off: there is no file to keep it
@@ -365,7 +367,7 @@ static bool gamelists_set_scroll_style(int style)
     return gamelists_store_scroll_style(delay, speed, style);
 }
 
-/* ---- Video preview: .romListVideoPreview = "<delay ms>[,fullscreen]" ---- */
+/* ---- Video preview: .romListVideoPreview = "<delay ms>|manual[,fullscreen]" ---- */
 
 // No file is Off; an empty or unreadable delay is Open MainUI's 1000 ms.
 static int gamelists_read_video_preview(int *size_out)
@@ -386,6 +388,9 @@ static int gamelists_read_video_preview(int *size_out)
         if (length == 10 && strncmp(size, "fullscreen", 10) == 0)
             *size_out = GAMELISTS_VIDEO_FULLSCREEN;
     }
+    char word[8];
+    if (sscanf(buffer, "%7s", word) == 1 && strcmp(word, "manual") == 0)
+        return GAMELISTS_VIDEO_MANUAL;
     int delay;
     if (!gamelists_parse_int(buffer, &delay) || delay < 0)
         return GAMELISTS_VIDEO_DEFAULT_DELAY;
@@ -409,14 +414,12 @@ static int gamelists_video_size(void)
 // The cover size is written as the delay alone, which every 1.1.0 rc reads.
 static bool gamelists_store_video_preview_size(int delay, int size)
 {
-    if (delay < 0)
+    if (delay == GAMELISTS_VIDEO_OFF)
         return gamelists_remove_file(GAMELISTS_VIDEO_PREVIEW_PATH);
-    char buffer[32];
-    delay = gamelists_clamp(delay, 0, 30000);
-    if (size == GAMELISTS_VIDEO_FULLSCREEN)
-        snprintf(buffer, sizeof(buffer), "%d,fullscreen\n", delay);
-    else
-        snprintf(buffer, sizeof(buffer), "%d\n", delay);
+    char start[16] = "manual", buffer[32];
+    if (delay != GAMELISTS_VIDEO_MANUAL)
+        snprintf(start, sizeof(start), "%d", gamelists_clamp(delay, 0, 30000));
+    snprintf(buffer, sizeof(buffer), "%s%s\n", start, size == GAMELISTS_VIDEO_FULLSCREEN ? ",fullscreen" : "");
     return gamelists_write_text(GAMELISTS_VIDEO_PREVIEW_PATH, buffer);
 }
 
@@ -424,7 +427,7 @@ static bool gamelists_store_video_preview_size(int delay, int size)
 static bool gamelists_store_video_preview(int delay)
 {
     int size = gamelists_video_size();
-    if (delay < 0)
+    if (delay == GAMELISTS_VIDEO_OFF)
         gamelists_video_size_pending = size;
     return gamelists_store_video_preview_size(delay, size);
 }
@@ -645,7 +648,9 @@ static void gamelists_label_scroll_speed(int value, char *out, size_t size)
 static void gamelists_label_video_preview(int value, char *out, size_t size)
 {
     int delay = gamelists_video_delays[gamelists_clamp(value, 0, GAMELISTS_ARRAY_COUNT(gamelists_video_delays) - 1)];
-    if (delay < 0)
+    if (delay == GAMELISTS_VIDEO_MANUAL)
+        snprintf(out, size, "Manual");
+    else if (delay < 0)
         snprintf(out, size, "Off (default)");
     else if (delay == 0)
         snprintf(out, size, "Immediate");

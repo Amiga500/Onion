@@ -188,6 +188,8 @@ TEST(default_values_are_marked)
     gamelists_label_repeat_interval(8, label, sizeof(label));
     ASSERT_STREQ(label, "120 ms");
     gamelists_label_video_preview(1, label, sizeof(label));
+    ASSERT_STREQ(label, "Manual");
+    gamelists_label_video_preview(2, label, sizeof(label));
     ASSERT_STREQ(label, "Immediate");
     gamelists_label_info_scroll_speed(3, label, sizeof(label));
     ASSERT_STREQ(label, "20 px/s (default)");
@@ -322,6 +324,37 @@ TEST(video_preview_size_read)
     gamelists_write_text(GAMELISTS_VIDEO_PREVIEW_PATH, "250\n");
     ASSERT_EQ(gamelists_read_video_preview(&size), 250);
     ASSERT_EQ(size, GAMELISTS_VIDEO_COVER);
+}
+
+/* After Open MainUI 1.2.2 rc3: "manual", with or without the size. */
+TEST(video_preview_manual)
+{
+    reset_dir();
+    char text[64];
+    int size;
+    gamelists_video_size_pending = GAMELISTS_VIDEO_COVER;
+    ASSERT_TRUE(gamelists_store_video_preview(GAMELISTS_VIDEO_MANUAL));
+    read_file(GAMELISTS_VIDEO_PREVIEW_PATH, text, sizeof(text));
+    ASSERT_STREQ(text, "manual\n");
+    ASSERT_EQ(gamelists_value_video_preview(), 1);
+    ASSERT_TRUE(gamelists_set_video_size(GAMELISTS_VIDEO_FULLSCREEN));
+    read_file(GAMELISTS_VIDEO_PREVIEW_PATH, text, sizeof(text));
+    ASSERT_STREQ(text, "manual,fullscreen\n");
+    ASSERT_EQ(gamelists_read_video_preview(&size), GAMELISTS_VIDEO_MANUAL);
+    ASSERT_EQ(size, GAMELISTS_VIDEO_FULLSCREEN);
+    /* the size stays, through a delay and Off */
+    ASSERT_TRUE(gamelists_store_video_preview(500));
+    ASSERT_TRUE(gamelists_store_video_preview(GAMELISTS_VIDEO_OFF));
+    ASSERT_EQ(access(GAMELISTS_VIDEO_PREVIEW_PATH, F_OK), -1);
+    ASSERT_TRUE(gamelists_store_video_preview(GAMELISTS_VIDEO_MANUAL));
+    read_file(GAMELISTS_VIDEO_PREVIEW_PATH, text, sizeof(text));
+    ASSERT_STREQ(text, "manual,fullscreen\n");
+    gamelists_write_text(GAMELISTS_VIDEO_PREVIEW_PATH, " manual , fullscreen\n");
+    ASSERT_EQ(gamelists_read_video_preview(&size), GAMELISTS_VIDEO_MANUAL);
+    ASSERT_EQ(size, GAMELISTS_VIDEO_FULLSCREEN);
+    gamelists_write_text(GAMELISTS_VIDEO_PREVIEW_PATH, "manually\n");
+    ASSERT_EQ(gamelists_read_video_preview(&size), 1000); /* only the word */
+    gamelists_video_size_pending = GAMELISTS_VIDEO_COVER;
 }
 
 TEST(video_preview_size_and_delay_keep_each_other)
@@ -2687,6 +2720,7 @@ int main(void)
     RUN_TEST(video_preview_written_and_read);
     RUN_TEST(video_preview_empty_file_is_1000ms);
     RUN_TEST(video_preview_size_read);
+    RUN_TEST(video_preview_manual);
     RUN_TEST(video_preview_size_and_delay_keep_each_other);
     RUN_TEST(video_preview_size_waits_while_off);
     RUN_TEST(info_scroll_off_without_file);
