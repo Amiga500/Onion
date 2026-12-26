@@ -2,6 +2,9 @@
 scriptdir=/mnt/SDCARD/.tmp_update/script
 
 touch /tmp/stay_awake
+# Mini Flip: no Wi-Fi noise from the speaker during the download (keymon's
+# speaker_off.h; other models ignore it). It ends by itself with this script.
+echo $$ > /tmp/speaker_off
 
 cd $scriptdir
 # New UI: the updater's questions, messages and download are drawn natively

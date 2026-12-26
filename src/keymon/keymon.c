@@ -52,6 +52,7 @@
 #include "./suspend_timer.h"
 #include "./wifi_menu_watch.h"
 #include "net_activity.h"
+#include "speaker_off.h"
 
 #define FAVORITES_PATH "/mnt/SDCARD/Roms/favourite.json"
 
@@ -77,6 +78,7 @@
 static pid_t pa_resume_pid = 0;
 static bool headphone_jack_available = false;
 static int last_jack_state = -1;
+static int last_speaker = -1; // written to GPIO 44
 
 static void gpioWriteInt(const char *path, int value)
 {
@@ -140,8 +142,10 @@ static void initHeadphoneJack(void)
     // Initialize audio routing based on current jack state
     if (headphone_jack_available) {
         last_jack_state = gpioReadInt(HEADPHONE_DETECT_GPIO);
-        if (last_jack_state != -1)
+        if (last_jack_state != -1) {
             gpioWriteInt(AUDIO_SWITCH_GPIO, last_jack_state);
+            last_speaker = last_jack_state;
+        }
     }
 }
 
@@ -154,11 +158,16 @@ static void checkHeadphoneJack(void)
     if (current_state == -1)
         return;
 
+    // Switch audio routing: 0 = headphones, 1 = speaker (as in MinUI and
+    // Allium). Off too while a program asks for it (speaker_off.h).
+    int speaker = speakerOff_route(current_state, speakerOff_wanted(SPEAKER_OFF_PATH));
+    if (speaker != last_speaker) {
+        last_speaker = speaker;
+        gpioWriteInt(AUDIO_SWITCH_GPIO, speaker);
+    }
+
     if (current_state != last_jack_state) {
         last_jack_state = current_state;
-        // Switch audio routing: 0 = headphones, 1 = speaker (as in MinUI and
-        // Allium)
-        gpioWriteInt(AUDIO_SWITCH_GPIO, current_state);
 
         // Restore volume when headphones connected
         if (current_state == 0)

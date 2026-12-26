@@ -329,10 +329,18 @@ stop_scraper() { # pid
     kill -0 "$1" 2> /dev/null && kill_tree KILL "$1"
 }
 
+# Mini Flip: no Wi-Fi noise from the speaker while it downloads (keymon's
+# speaker_off.h; other models ignore it). Not for background scraping, which
+# goes on behind the games. It ends by itself with this script.
+speaker_off() {
+    echo $$ > /tmp/speaker_off
+}
+
 # One scraper on one console (or one game): on the progress screen in the
 # new UI, in the terminal otherwise. SCRAPER_NEXT: the next source's name
 # (B on the last screen stops before it).
 run_scraper() { # script system [rom]
+    speaker_off
     if [ -n "$SCRAPER_NATIVE" ]; then
         # The scraper writes into a fifo read by progressUI, not a pipe, so
         # B can stop it at once: in a pipeline it went on until its next
@@ -1243,6 +1251,7 @@ Batch_Prepare ()
     Retroarch_enabled=$(echo "$config" | jq -r '.Retroarch_enabled')
     ScrapeInBackground=$(echo "$config" | jq -r '.ScrapeInBackground')
     sdir=/mnt/SDCARD/.tmp_update/script/scraper
+    [ "$ScrapeInBackground" = "true" ] || speaker_off
 }
 
 # Scrapes every favorite game, each in its own console, with the sources

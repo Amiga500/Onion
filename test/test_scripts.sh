@@ -18362,7 +18362,10 @@ begin keymon_headphones_restore_the_volume
 #define AUDIO_SWITCH_GPIO "44"
 static struct { bool mute; int volume; } settings = {false, 12};
 static bool headphone_jack_available = true;
-static int last_jack_state = 1, jack, sw = -1, vol = -1;
+static int last_jack_state = 1, last_speaker = 1, jack, sw = -1, vol = -1;
+#include "speaker_off.h"
+#undef SPEAKER_OFF_PATH
+#define SPEAKER_OFF_PATH "speaker_off.test"
 static int gpioReadInt(const char *p) { (void)p; return jack; }
 static void gpioWriteInt(const char *p, int v) { (void)p; sw = v; }
 static int setVolume(int v) { return vol = v; }
@@ -18375,16 +18378,48 @@ int main(void)
     vol = -1; checkHeadphoneJack(); printf("still in %d\n", vol);
     jack = 1; checkHeadphoneJack(); printf("out %d %d\n", sw, vol);
     settings.mute = true; jack = 0; checkHeadphoneJack(); printf("muted %d\n", vol);
+    /* a program asks for the speaker off, then ends without a word */
+    jack = 1; checkHeadphoneJack(); printf("on %d\n", sw);
+    FILE *f = fopen(SPEAKER_OFF_PATH, "w"); fprintf(f, "%d\n", getpid()); fclose(f);
+    checkHeadphoneJack(); printf("asked off %d\n", sw);
+    jack = 0; checkHeadphoneJack(); jack = 1; checkHeadphoneJack(); printf("still off %d\n", sw);
+    f = fopen(SPEAKER_OFF_PATH, "w"); fprintf(f, "99999999\n"); fclose(f);
+    checkHeadphoneJack(); printf("back on %d, file %d\n", sw, access(SPEAKER_OFF_PATH, F_OK) == 0);
     return 0;
 }
 EOF
 } > "$TMP/jack.c"
-cc -Wall -Werror -o "$TMP/jack" "$TMP/jack.c"
+cc -Wall -Werror -I"$ROOT/src/keymon" -o "$TMP/jack" "$TMP/jack.c"
 check "it compiles" test $? -eq 0
 check "volume set with the headphones in, not out" test "$("$TMP/jack")" = "in 0 12
 still in -1
 out 1 -1
-muted 0"
+muted 0
+on 1
+asked off 0
+still off 0
+back on 1, file 0"
+end
+
+# Who asks for the speaker off (keymon's speaker_off.h, Mini Flip): the
+# updater, and the scraper while it is on the screen; not in the background,
+# behind a game.
+begin wifi_downloads_ask_for_the_speaker_off
+check "the updater, before it starts" sh -c 'awk "/^echo .. > \/tmp\/speaker_off/ { s = NR } /ota_update.sh/ { u = u ? u : NR } END { exit !(s && s < u) }" "$1"' _ "$PKG/RedOnion OTA update/App/OtaUpdate/launch.sh"
+MENU="$ROOT/static/build/.tmp_update/script/scraper/menu.sh"
+check "Mixtape, before it starts" sh -c 'awk "/^echo .. > \/tmp\/speaker_off/ { s = NR } /appdir\/mixtape/ { u = u ? u : NR } END { exit !(s && s < u) }" "$1"' _ "$PKG/Mixtape/App/Mixtape/launch.sh"
+check "one console or game" sh -c 'grep -A1 "^run_scraper() {" "$1" | grep -q "^    speaker_off$"' _ "$MENU"
+(
+    ip() { echo route; }
+    jq() { cat > /dev/null; echo "$BG"; }
+    eval "$(sed -n '/^Batch_Prepare ()/,/^}/p' "$MENU")"
+    speaker_off() { echo off; }
+    ScraperConfigFile="$TMP/scraper.json"
+    echo '{}' > "$ScraperConfigFile"
+    for BG in false true; do echo "$BG $(Batch_Prepare 2> /dev/null)"; done > "$TMP/batch"
+)
+check "a batch, unless in the background" test "$(cat "$TMP/batch")" = "false off
+true "
 end
 
 # GameSwitcher's exit over a game: in the first second it goes on at most
