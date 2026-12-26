@@ -17,12 +17,15 @@ int main(int argc, char *argv[])
 
     bool show_confirm = false;
     bool auto_update = false;
+    char *only = NULL;
 
     for (int i = 1; i < argc; i++) {
         if (strcmp(argv[i], "--confirm") == 0)
             show_confirm = true;
         else if (strcmp(argv[i], "--auto_update") == 0)
             auto_update = true;
+        else if (strcmp(argv[i], "--only") == 0 && i + 1 < argc)
+            only = pm_onlyRead(argv[++i]);
         else {
             printf("unknown argument: %s\n", argv[i]);
             return EXIT_FAILURE;
@@ -82,13 +85,14 @@ int main(int argc, char *argv[])
     }
 
     if (apply_changes) {
-        applyAllChanges(auto_update);
+        applyAllChanges(auto_update, only);
     }
 
 #ifndef PLATFORM_MIYOOMINI
     msleep(200);
 #endif
 
+    free(only);
     freeResources();
 
     if (auto_update)

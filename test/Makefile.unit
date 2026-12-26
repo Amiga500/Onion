@@ -77,6 +77,7 @@ TESTS += test_keymon_actions
 TESTS += test_menu_double_press
 TESTS += test_gs_input
 TESTS += test_pm_installed
+TESTS += test_pm_only
 # keymon: MENU in a game while RetroArch does not answer yet
 TESTS += test_ra_gameswitcher
 # keymon: long MENU press in MainUI with no action
@@ -1561,6 +1562,18 @@ $(BUILD_DIR)/ra_gameswitcher_fns.c: ../src/keymon/menuButtonAction.h
 $(BUILD_DIR)/test_ra_gameswitcher: test_ra_gameswitcher.c onion_test.h $(BUILD_DIR)/ra_gameswitcher_fns.c
 	@mkdir -p $(BUILD_DIR)
 	$(CC) $(CFLAGS) -DRA_GS_FNS='"$(abspath $(BUILD_DIR))/ra_gameswitcher_fns.c"' -o $@ test_ra_gameswitcher.c $(LDFLAGS)
+
+test_pm_only: $(BUILD_DIR)/test_pm_only
+	@echo "--- Running: test_pm_only ---"
+	@$(BUILD_DIR)/test_pm_only
+
+$(BUILD_DIR)/pm_apply_fn.c: ../src/packageManager/apply.h
+	@mkdir -p $(BUILD_DIR)
+	sed -n '/^void applyAllChanges(/,/^}/p' ../src/packageManager/apply.h > $@
+
+$(BUILD_DIR)/test_pm_only: test_pm_only.c onion_test.h ../src/packageManager/pm_only.h ../src/packageManager/pacman_state.h $(BUILD_DIR)/pm_apply_fn.c
+	@mkdir -p $(BUILD_DIR)
+	$(CC) $(CFLAGS) -DPM_APPLY='"$(abspath $(BUILD_DIR))/pm_apply_fn.c"' -o $@ test_pm_only.c $(LDFLAGS)
 
 test_pm_installed: $(BUILD_DIR)/test_pm_installed
 	@echo ""

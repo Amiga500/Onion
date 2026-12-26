@@ -307,6 +307,26 @@ bool getPackageMainPath(char *out_path, const char *data_path,
     return false;
 }
 
+// Every file of the package on the card
+bool isPackageComplete(const char *data_path, const char *package_name)
+{
+    char path[1000];
+    snprintf(path, sizeof(path), "%s/%s", data_path, package_name);
+    return checkAppInstalled(path, strlen(path), 0, true);
+}
+
+// The icon of an installed package that is not copied again: the theme or
+// the icons of this version can have a new one for it.
+void applyPackageIcon(const char *data_path, const char *package_name)
+{
+    char main_path[STR_MAX], config_path[STR_MAX + 32];
+    if (!getPackageMainPath(main_path, data_path, package_name))
+        return;
+    snprintf(config_path, sizeof(config_path), "%s/config.json", main_path);
+    if (is_file(config_path))
+        apply_singleIcon(config_path);
+}
+
 // system()'s status of the package's install.sh or uninstall.sh; 0 when
 // it has none.
 int callPackageInstaller(const char *data_path, const char *package_name,

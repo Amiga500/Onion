@@ -8311,6 +8311,28 @@ for f in install_core:CORE_PACKAGE_FILE install_retroarch:RA_PACKAGE_FILE; do
 done
 end
 
+begin delta_copies_only_the_changed_packages
+# All 62 installed packages again took 43 s of a small update's 145 on a
+# Mini Plus, seven of them changed.
+D="$TMP/delta"; mkdir -p "$D"; : > "$D/info"
+eval "$(extract_fn "$INSTALLER" packages_only)"
+delta_update() { [ -f "$DELTA_DIR/info" ]; }
+DELTA_DIR=$D
+packages_only > "$TMP/only"; check "a package made without the list: all of them" test $? != 0 -a ! -s "$TMP/only"
+printf 'App/Kids Mode\nEmu/Sega - 32X (PicoDrive)\n' > "$D/packages.txt"
+packages_only > "$TMP/only"; check "the list" test $? = 0 -a "$(head -n 2 "$TMP/only")" = "$(cat "$D/packages.txt")"
+# remove_old_search takes Emu/SEARCH away before: Search is not in the list,
+# it has to be copied all the same
+check "and Search" test "$(sed -n 3p "$TMP/only")" = "App/Search (Find your games)" -a "$(grep -c . "$TMP/only")" = 3
+check "by its name" test -f "$ROOT/static/packages/App/Search (Find your games)/App/Search/install.sh"
+: > "$D/packages.txt"; packages_only > "$TMP/only"; check "no package changed: only Search" test $? = 0 -a "$(cat "$TMP/only")" = "App/Search (Find your games)"
+rm "$D/info"; packages_only > "$TMP/only"; check "the full package: all of them" test $? != 0 -a ! -s "$TMP/only"
+RI="$(extract_fn "$INSTALLER" run_installation)"
+check "a new installation asks, as before" sh -c 'printf "%s\n" "$1" | grep -A1 "reset_configs -eq 1 \]; then" | grep -q "packageManager --confirm$"' _ "$RI"
+check "Package Manager gets it" sh -c 'printf "%s\n" "$1" | grep -A1 "elif packages_only > /tmp/packages_only; then" | grep -q -- "--auto_update --only /tmp/packages_only"' _ "$RI"
+unset -f packages_only delta_update; unset DELTA_DIR RI
+end
+
 begin make_delta_holds_only_the_changed_files
 if command -v 7z > /dev/null 2>&1 && command -v python3 > /dev/null 2>&1; then
     MD="$ROOT/tools/delta/make_delta.py"
@@ -8344,11 +8366,13 @@ if command -v 7z > /dev/null 2>&1 && command -v python3 > /dev/null 2>&1; then
     echo n > "$TMP/b/core/Themes/T/icons/new.png"; echo n > "$TMP/b/zip/Themes/new.zip"
     mkdir -p "$TMP/a/core/App/PackageManager/data/Emu/Gone/Roms/S" "$TMP/a/core/App/PackageManager/data/Emu/Kept/Roms/S" "$TMP/a/core/.tmp_update/config/dir" \
         "$TMP/a/core/Mine/Dir" "$TMP/b/core/App/PackageManager/data/Emu/kept/Roms/S" "$TMP/b/core/App/PackageManager/data/Emu/New/Roms/N" "$TMP/b/zip/Roms/NEW" "$TMP/c/ra/RetroArch/empty"
+    for _r in a b c; do mkdir -p "$TMP/$_r/core/App/PackageManager/data/App/Two words/App/T" "$TMP/$_r/core/App/PackageManager/data/App/Same/App/S"; done
+    for _r in a b c; do echo $_r > "$TMP/$_r/core/App/PackageManager/data/App/Two words/App/T/launch.sh"; echo s > "$TMP/$_r/core/App/PackageManager/data/App/Same/App/S/launch.sh"; done
     for _r in a b c; do pack $_r; done
     made a b; check "made" test $? = 0
     check "its name is not taken by the old updaters" test -f "$TMP/out/RedOnion-update-1.0-20260101-to-1.1-20260202.zip"
     check "the changed system files, and those the installer replaces" test "$(cd "$TMP/dc" && find . -type f | LC_ALL=C sort | tr '\n' ' ')" = \
-        "./.tmp_update/bin/7z ./.tmp_update/bin/case ./.tmp_update/bin/diff ./.tmp_update/onionVersion/version.txt ./.tmp_update/runtime.sh ./Themes/T/icons/.accent ./Themes/T/icons/new.png "
+        "./.tmp_update/bin/7z ./.tmp_update/bin/case ./.tmp_update/bin/diff ./.tmp_update/onionVersion/version.txt ./.tmp_update/runtime.sh ./App/PackageManager/data/App/Two words/App/T/launch.sh ./Themes/T/icons/.accent ./Themes/T/icons/new.png "
     I="$TMP/d/miyoo/app/.tmp_update"
     check "the system's updater apart" test "$(cat "$I/updater" "$I/delta/updater.system" | tr '\n' ' ')" = "inst updater "
     check "only the new loose files, no boot stubs" test "$(ls -A "$TMP/d" "$TMP/d/Themes" | tr '\n' ' ')" = "$TMP/d: Roms Themes miyoo  $TMP/d/Themes: new.zip "
@@ -8359,7 +8383,8 @@ if command -v 7z > /dev/null 2>&1 && command -v python3 > /dev/null 2>&1; then
     check "checked on the card: the programs not in it, but the record of the FTP logins" test "$(cut -c35- "$I/delta/md5.txt" | tr '\n' ' ')" = ".tmp_update/bin/same "
     check "and the libraries" test "$(cat "$I/delta/sizes.txt")" = "9 .tmp_update/lib/l.so"
     check "every file of the installer in its list" test "$(cut -c35- "$I/delta/installer.md5" | tr '\n' ' ')" = \
-        "bin/7z bin/installUI delta/md5.txt delta/onion.pak delta/removed.txt delta/sizes.txt delta/updater.system install.sh updater "
+        "bin/7z bin/installUI delta/md5.txt delta/onion.pak delta/packages.txt delta/removed.txt delta/sizes.txt delta/updater.system install.sh updater "
+    check "the packages with something changed" test "$(tr '\n' ' ' < "$I/delta/packages.txt")" = "App/P App/Two words Emu/Gone Emu/New Emu/kept "
     check "the two builds" test "$(sed -n 's/^build=//p' "$I/delta/info")" = "$(echo ui a | md5sum | cut -d ' ' -f 1) $(echo ui b | md5sum | cut -d ' ' -f 1)"
     check "which is right" sh -c "cd '$I' && md5sum -c delta/installer.md5 > /dev/null 2>&1"
     check "and is known by info" test "$(sed -n 's/^installer=//p' "$I/delta/info")" = "$(md5sum < "$I/delta/installer.md5" | cut -d ' ' -f 1)"

@@ -31,6 +31,7 @@ DELTA = INSTALLER + "delta/"
 # Not the full package's place: a card with this one and without delta/info
 # (a copy cut short) had its whole system removed for it.
 DELTA_PAK = DELTA + "onion.pak"
+PACKAGES = "App/PackageManager/data/"
 RA_PAK = "RetroArch/retroarch.pak"
 VERSION = SYSTEM + "onionVersion/version.txt"
 RA_VERSION = "RetroArch/onion_ra_version.txt"
@@ -220,6 +221,11 @@ def make(old_zip, new_zip, out_dir):
         write("md5.txt", ("%s  %s" % (md5(os.path.join(base, p)), p) for p in hashed))
         write("sizes.txt", ("%d %s" % (new.core[p][1], p) for p in sized))
         write("removed.txt", removed)
+        # "App/Kids Mode": the packages the console copies again, if installed
+        write("packages.txt", sorted({"/".join(p[len(PACKAGES):].split("/")[:2])
+                                      for p in list(core) + removed + [
+                                          f + "/" for f in new.core_folders - old.core_folders]
+                                      if p.startswith(PACKAGES) and p[len(PACKAGES):].count("/") > 1}))
         # Last: every file of the installer, to know a copy cut short
         folder = os.path.join(stage, INSTALLER)
         write("installer.md5", ("%s  %s" % (md5(os.path.join(folder, p)), p) for p in sorted(

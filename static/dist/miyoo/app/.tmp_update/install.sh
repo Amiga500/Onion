@@ -652,11 +652,13 @@ run_installation() {
         installer_watch packageManager /tmp/.installer_watch &
         if [ $reset_configs -eq 1 ]; then
             packageManager --confirm
+        elif packages_only > /tmp/packages_only; then
+            packageManager --confirm --auto_update --only /tmp/packages_only
         else
             packageManager --confirm --auto_update
         fi
         installer_mark "Package Manager: end ($?)"
-        rm -f /tmp/.installer_watch
+        rm -f /tmp/.installer_watch /tmp/packages_only
         free_mma
         installer_mark "Memory freed ($?)"
 
@@ -1193,6 +1195,8 @@ installer_watch() { # program flag
 #   sizes.txt    the libraries, the same (size and path)
 #   removed.txt  files of the old version that the new one does not have,
 #                then its folders, with a "/" at the end
+#   packages.txt  Package Manager's packages with changed files: only these
+#                are copied again, if installed (packages_only)
 # miyoo/app/MainUI does not remove the installed system for it, after
 # --delta-check has found it is the right one.
 DELTA_DIR=${DELTA_DIR:-$sysdir/delta}
@@ -1203,6 +1207,14 @@ delta_update && CORE_PACKAGE_FILE=$DELTA_DIR/onion.pak
 
 delta_value() { # key
     sed -n "s/^$1=//p" "$DELTA_DIR/info" 2> /dev/null | head -n 1
+}
+
+# The packages to copy again after an update with the changed files only,
+# one a line; status 1: all of them. Search always: remove_old_search has
+# removed its console, which its install.sh makes again.
+packages_only() {
+    delta_update && [ -f "$DELTA_DIR/packages.txt" ] || return 1
+    cat "$DELTA_DIR/packages.txt" && echo "App/Search (Find your games)"
 }
 
 # Whether this update can go on the installed system: nothing is changed

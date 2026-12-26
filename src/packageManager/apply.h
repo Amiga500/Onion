@@ -10,8 +10,10 @@
 #include "./globals.h"
 #include "./pm_accent.h"
 #include "./pm_log.h"
+#include "./pm_only.h"
 
-void applyAllChanges(bool auto_update)
+// only: with auto_update, the packages to copy (pm_only.h); NULL: all
+void applyAllChanges(bool auto_update, const char *only)
 {
     // installation
     char cmd[STR_MAX * 2 + 100];
@@ -28,6 +30,7 @@ void applyAllChanges(bool auto_update)
 
     if (auto_update)
         pm_log("applying the changes");
+    int unchanged = 0;
 
     for (int nT = 0; nT < tab_count; nT++) {
         const char *data_path = layer_dirs[nT];
@@ -49,6 +52,14 @@ void applyAllChanges(bool auto_update)
 
             if (!should_apply)
                 continue;
+
+            if (auto_update && only && package->installed &&
+                !pm_onlyListed(only, basename((char *)data_path), package->name) &&
+                isPackageComplete(data_path, package->name)) {
+                applyPackageIcon(data_path, package->name);
+                unchanged++;
+                continue;
+            }
 
             if (should_install) {
                 printf_debug("Installing %s...\n", package->name);
@@ -86,6 +97,8 @@ void applyAllChanges(bool auto_update)
             }
         }
     }
+    if (auto_update)
+        pm_log("%d package(s) not changed, not copied again", unchanged);
     if (auto_update)
         pm_log("changes applied");
 }

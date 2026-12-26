@@ -130,7 +130,7 @@ TEST(apply_logs_each_package_on_update)
             prev--;
         ASSERT_TRUE(strncmp(strstr(prev, "if"), "if (auto_update)", 16) == 0);
     }
-    ASSERT_EQ(calls, 5);
+    ASSERT_EQ(calls, 6);
     free(src);
 
     src = read_all("../src/packageManager/packageManager.c");
