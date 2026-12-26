@@ -16,6 +16,11 @@ if [ ! -d "$appdir/.tmp_update" ] || [ ! -s "$appdir/.tmp_update/install.sh" ] |
     exit 1
 fi
 
+# The card's system.json is there only without a clean shutdown (an OTA
+# update restarts plainly): then it is the console's newest settings
+settings_live=0
+[ ! -f /mnt/SDCARD/system.json ] || settings_live=1
+
 # The console's brightness and display colours first: removing the old
 # system below takes seconds, shown at the firmware's own start-up
 # brightness (robcodedev, 4.5.1 beta 6). install.sh sets them again.
@@ -77,6 +82,18 @@ if [ $delta != 0 ]; then
         rm -rf $sysdir/delta $sysdir/install.sh
         rm -rf "$appdir/.tmp_update"
         sync
+        # The installed system is whole: restart through its clean shutdown,
+        # as installer_reboot in install.sh does (and for its reasons), or
+        # the next start says that the SD card was not shut down cleanly
+        if [ -f $sysdir/bin/shutdown ]; then
+            serial=$(cat /tmp/deviceSN 2> /dev/null)
+            if [ $settings_live = 0 ] && [ -n "$serial" ] && [ -f "$sysdir/config/system/$serial.json" ]; then
+                rm -f /mnt/SDCARD/system.json
+                sync
+            fi
+            PATH="$sysdir/bin:$PATH" LD_LIBRARY_PATH="/lib:/config/lib:/customer/lib:$sysdir/lib" sh $sysdir/bin/shutdown -r
+            [ -f /tmp/_shutdown ] && sleep 30
+        fi
         reboot
         sleep 10
         exit 1

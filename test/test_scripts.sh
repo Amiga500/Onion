@@ -8103,7 +8103,7 @@ dt() { # the check's status, what else to do to the card before the start
     rm -rf "$TMP/sd"
     A="$TMP/sd/miyoo/app/.tmp_update"; S="$TMP/sd/.tmp_update"
     mkdir -p "$A/delta" "$A/bin" "$S/bin" "$S/res" "$S/onionVersion" "$TMP/sd/miyoo354/app"
-    sed "s#/mnt/SDCARD#$TMP/sd#g" "$mainui" > "$TMP/sd/miyoo/app/MainUI"
+    sed -e "s#/mnt/SDCARD#$TMP/sd#g" -e "s#/tmp/deviceSN#$TMP/deviceSN#g" -e "s#/tmp/_shutdown#$TMP/_shutdown#g" "$mainui" > "$TMP/sd/miyoo/app/MainUI"
     echo old > "$S/bin/tweaks"; echo old > "$S/bin/prompt"; echo old > "$S/res/pic"; echo old > "$S/updater"
     echo v1.0 > "$S/onionVersion/version.txt"; : > "$TMP/sd/miyoo354/app/MainUI"
     echo from=1.0 > "$A/delta/info"; echo pak > "$A/delta/onion.pak"; echo new > "$A/bin/prompt"
@@ -8126,6 +8126,22 @@ check "refused: the system is as it was" test "$(cat "$S/bin/tweaks" "$S/bin/pro
 check "refused: it has said why already" sh -c '! grep -q delta-failed "$1"' _ "$TMP/sd/modes"
 check "refused: the installer is gone" test ! -e "$A" -a ! -e "$TMP/sd/miyoo/app/MainUI" -a ! -e "$TMP/sd/miyoo354/app/MainUI"
 check "no copy left" test ! -e "$S/update.new"
+# Refused: the clean shutdown, with the console's own settings
+printf '#!/bin/sh\necho reboot >> "%s/calls"\n' "$TMP" > "$TMP/stub/reboot"
+clean_card() { # what the check writes to the card's system.json, if anything
+    echo serial1 > "$TMP/deviceSN"; mkdir -p "$S/config/system"; echo mine > "$S/config/system/serial1.json"
+    printf '#!/bin/sh\necho shutdown $1 $(cat "%s/system.json" 2> /dev/null) $(ls "%s" 2> /dev/null) >> "%s/calls"\n' "$TMP/sd" "$A" "$TMP" > "$S/bin/shutdown"
+    [ -z "$1" ] || sed -i "2i [ \$1 != --delta-check ] || echo $1 > '$TMP/sd/system.json'" "$A/install.sh"
+}
+calls() { tr '\n' ' ' < "$TMP/calls"; rm -f "$TMP/calls"; }
+dt 1 'clean_card made'
+check "refused: the clean shutdown, without the settings made meanwhile" test "$(calls)" = "shutdown -r reboot "
+dt 1 'clean_card; echo live > "$TMP/sd/system.json"'
+check "after an OTA update: the settings on the card are the console's" test "$(calls)" = "shutdown -r live reboot "
+dt 44 clean_card
+check "no system: no shutdown of its own to use" test "$(calls)" = "reboot "
+unset -f clean_card calls
+rm -f "$TMP/deviceSN"; printf '#!/bin/sh\nexit 0\n' > "$TMP/stub/reboot"
 dt 42 'mkdir -p "$S/delta" "$S/update.new"; echo 2 > "$S/delta/tries"; : > "$S/update.new/half"'
 check "nothing of an attempt before" test -f "$TMP/sd/installer_ran" -a ! -e "$S/delta/tries" -a ! -e "$S/half" -a ! -e "$S/update.new"
 printf '#!/bin/sh\n/bin/cp "$@"\nexit 1\n' > "$TMP/stub/cp"; chmod +x "$TMP/stub/cp"
