@@ -696,6 +696,7 @@ run_installation() {
     echo "$verb2 complete - Rebooting..." >> /tmp/.update_msg
 
     installUI $news_page &
+    last_ui_pid=$!
     sleep 1
 
     touch $sysdir/.installed
@@ -705,12 +706,25 @@ run_installation() {
 }
 
 # "What's new" for 15 seconds before the restart (A: at once), the only time
-# a small update leaves to read it. After cleanup: the installation is over,
-# and a power cut here changes nothing. A program that hangs is stopped: the
-# console must restart by itself.
+# a small update leaves to read it. After cleanup: the installation is over
+# and written to the card, so a power cut here only leaves the card marked as
+# not closed properly. A program that hangs is stopped: the console must
+# restart by itself.
 installer_news() {
     [ -n "$news_page" ] || return 0
     cd $sysdir
+    sync
+    # The progress screen ends when it sees .installed, which cleanup deletes:
+    # one that missed it would draw over the page.
+    _news_t=0
+    while kill -0 "$last_ui_pid" 2> /dev/null; do
+        if [ $_news_t -ge 20 ]; then
+            kill -9 "$last_ui_pid" 2> /dev/null
+            break
+        fi
+        _news_t=$((_news_t + 1))
+        sleep 0.1
+    done
     installUI --whats-new end &
     _news_pid=$!
     _news_t=0

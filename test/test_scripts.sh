@@ -14700,13 +14700,19 @@ echo "$*" >> "$NEWS_LOG"
 [ -z "$NEWS_HANG" ] || exec sleep 60
 EOF
 chmod +x "$TMP/bin/installUI"
-news() { # hang
+news() { # hang, the progress screen still there
     (
         PATH="$TMP/bin:$PATH" sysdir=$TMP NEWS_HANG=$1 NEWS_LOG="$TMP/news.log"
         export PATH NEWS_HANG NEWS_LOG
         # a hundred times shorter, so that a hang takes a moment here
         sleep() { command sleep 0.001; }
+        sync() { echo sync >> "$NEWS_LOG"; }
+        if [ -n "$2" ]; then
+            command sleep 60 &
+            last_ui_pid=$!
+        fi
         installer_news 2> /dev/null
+        [ -z "$2" ] || { wait $last_ui_pid 2> /dev/null; echo "progress: $?"; }
         echo "restart"
         [ -z "$_news_pid" ] || { wait $_news_pid 2> /dev/null; echo "page: $?"; }
     )
@@ -14716,10 +14722,14 @@ check "no page without a list: the restart at once" test "$(news)" = restart -a 
 news_page="--whats-new first"
 check "the page, then the restart" test "$(news)" = "restart
 page: 0"
-check "held at the end" test "$(cat "$TMP/news.log")" = "--whats-new end"
+check "all written to the card, then held at the end" test "$(tr '\n' ' ' < "$TMP/news.log")" = "sync --whats-new end "
 check "a page that hangs is stopped, and the console restarts" test "$(news 1)" = "restart
 page: 137"
-check "after cleanup, when a power cut changes nothing" test "$(sed -n '/^main$/,$p' "$INS" | tr '\n' ' ')" = "main installer_news installer_reboot sleep 10 "
+check "a progress screen that missed its end is stopped first" test "$(news '' 1)" = "progress: 137
+restart
+page: 0"
+check "which one: the last installUI" sh -c 'grep -A1 "^    installUI .news_page &" "$1" | grep -q "^    last_ui_pid=\$!"' _ "$INS"
+check "after cleanup, when the installation is over" test "$(sed -n '/^main$/,$p' "$INS" | tr '\n' ' ')" = "main installer_news installer_reboot sleep 10 "
 # run_installation's choice of the page
 sed -n '/^    news_page=$/,/^    fi$/p' "$INS" > "$TMP/choice.sh"
 choice() { # reset_configs, has a list, small
