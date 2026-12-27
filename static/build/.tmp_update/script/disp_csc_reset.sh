@@ -34,6 +34,7 @@ if [ "$1" = "--repair" ]; then
   # Each step's time in the log (seconds since boot), to see what takes long.
   t0=$(cut -d" " -f1 /proc/uptime)
   killall -2 l 2> /dev/null
+  killall -CONT l 2> /dev/null # paused by the fast boot on a Mini Flip: it ends only once awake
   killall -9 disp_init 2> /dev/null
   i=0
   while killall -0 l 2> /dev/null && [ $i -lt 20 ]; do

@@ -2287,7 +2287,7 @@ fast_boot_try="$sysdir/config/.fastBootTry"
 fast_boot_active=/tmp/fast_boot_active # holds the governor to put back
 fast_boot_screen_done=/tmp/fast_boot_screen_done
 fast_boot_timer=""
-fast_boot_held="" # 1: the first menu had its mode watched
+fast_boot_held="" # 1: /dev/l is paused, or the first menu had its mode watched
 fast_boot_hold_pid=""
 cpufreq_dir=/sys/devices/system/cpu/cpu0/cpufreq
 
@@ -2401,6 +2401,7 @@ fast_boot_screen_ready() {
             ;;
         *) _fb_note="driver NOT ready" ;;
     esac
+    fast_boot_pause_firmware
     fast_boot_set_mode
     perf_end fast_boot_screen "($_fb_note$_fb_mode)"
     : > "$fast_boot_screen_done"
@@ -2450,10 +2451,27 @@ fast_boot_set_mode() {
 }
 
 # Mini Flip, firmware of December 2026: the console is ready 2 s after the
-# kernel (it was 7) but the firmware sets 752x560 with two pages 2 s after the
-# LCD driver is started. Without fast boot everything waits for that; with it
-# the menu is up already, and was garbled from then on (robcodedev). Only for
-# the first menu, and only while it runs: a game or GameSwitcher sets its own.
+# kernel (it was 7). /dev/l, the firmware's display program, starts the panel,
+# waits 2 s, then opens the screen and sets 752x560 with two pages. Without
+# fast boot everything waits for that; with it the menu is up already, and was
+# garbled from then on (robcodedev). So /dev/l is paused in its wait: the panel
+# goes on, and standby leaves it paused (keymon wakes only what it stopped).
+# Not before the panel runs, and not when it has the screen open already (the
+# older firmware). Who ends /dev/l has to send CONT too: disp_csc_reset.sh.
+fast_boot_pause_firmware() {
+    [ "$DEVICE_ID" = "$MODEL_MMF" ] && [ -f /tmp/new_res_available ] || return 0
+    _fb_l=$(pidof l) || return 0
+    _fb_l=${_fb_l%% *}
+    grep -i disp /proc/interrupts | awk '$2 + $3 > 0 { on = 1 } END { exit !on }' || return 0
+    ls -l "/proc/$_fb_l/fd" 2> /dev/null | grep -q '/dev/fb0' && return 0
+    kill -STOP "$_fb_l" 2> /dev/null || return 0
+    fast_boot_held=1
+    _fb_note="$_fb_note, /dev/l paused"
+}
+
+# Where /dev/l could not be paused: its change is undone, at once but seen.
+# Only for the first menu, and only while it runs: a game or GameSwitcher sets
+# its own mode.
 fast_boot_hold_mode() {
     [ "$DEVICE_ID" = "$MODEL_MMF" ] && [ -f "$fast_boot_flag" ] &&
         [ -z "$fast_boot_held" ] || return 0

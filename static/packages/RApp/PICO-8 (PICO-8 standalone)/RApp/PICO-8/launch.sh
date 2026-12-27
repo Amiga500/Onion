@@ -66,6 +66,7 @@ purge_devil() {
     if pgrep -f "/dev/l" >/dev/null; then
         echo "Process /dev/l is running. Killing it now..."
         killall -2 l
+        killall -CONT l # paused by RedOnion's fast boot on a Mini Flip: it ends only once awake
     else
         echo "Process /dev/l is not running."
     fi
