@@ -1,7 +1,7 @@
 # Open MainUI, prebuilt
 
-`MainUI` here is robcodedev's binary of **Open MainUI 1.2.2 rc5**
-(26/12/2026, md5 cee0265d..., sha256 af5e6703...), given without its source,
+`MainUI` here is robcodedev's binary of **Open MainUI 1.2.2 rc6**
+(27/12/2026, md5 28e514d7..., sha256 04fafd58...), given without its source,
 which is not on GitHub yet. 1.2.1, released there on 22/12/2026, is the
 same binary as 1.2.1 rc8. 1.2.0 was the v1.2.0 release on GitHub
 (robcodedev/onionos-mainui-opensource, commit 5c40a049, sha256
@@ -224,5 +224,20 @@ stable", not much tested yet):
   is selected; a clipped key picture can leave black letters on black keys;
   L2 pressed before SELECT still selects all the text in the keyboard.
 - Same libraries as rc4.
+
+1.2.2 rc6 (27/12/2026, md5 28e514d7...), from robcodedev's notes ("not
+tested some of the news fully"):
+
+- "position": "left" in preview.json: covers and videos on the left, titles
+  beside them (Tweaks > Games > Previews > Cover look > Preview position).
+- Faster start: only the keyboard table the buttons need is read, and the
+  theme's pictures are loaded on both CPU cores.
+- A console whose miyoogamelist.xml lists no game that is on the card shows
+  its ROM files.
+- Search: back to the same name when one ROM is listed under several.
+- Keyboard: the letters look at the drawn part of the key only; SELECT does
+  nothing while L2 or R2 is held. The box of the letter jumped to is smaller.
+- Same libraries as rc5. Built from the source given with it, the binary is
+  the same byte for byte.
 
 Remove this folder to build Open MainUI from source again.
