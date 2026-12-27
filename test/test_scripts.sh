@@ -1581,6 +1581,7 @@ check "a device new to the card" test "$(reapplied "$theme" "$theme" "")" = "aud
 check "another theme in system.json" test "$(reapplied "$theme" "$TMP/Themes/x/" "$theme")" = "audio --reapply_icons"
 check "its folder is gone" test "$(reapplied "$TMP/gone/" "$TMP/gone/" "$TMP/gone/")" = "audio --reapply_icons"
 check "the stock ./" test "$(cd "$TMP" && reapplied ./ ./ ./)" = "audio --reapply_icons"
+check "the serial number read once in the whole start" test "$(grep -v '^ *#' "$RUNTIME" | grep -c 'read_uuid')" = 1
 check "neither jsonval nor cat" sh -c '! printf "%s\n" "$1" | grep -v "^ *#" | grep -q "jsonval\|cat "' _ "$theme_part"
 unset -f read_file_to reapplied
 unset theme_part sysdir SERIAL_NUMBER theme

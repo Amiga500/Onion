@@ -133,7 +133,8 @@ main() {
     # folder: an empty one can stay after a full package.
     [ -f $miyoodir/app/.tmp_update/install.sh ] || start_screen_driver
 
-    SERIAL_NUMBER=$(read_uuid)
+    # read once, below where device_settings is set
+    SERIAL_NUMBER=$device_uuid
     echo -n "$SERIAL_NUMBER" > /tmp/deviceSN
     boot_trace "serial read"
 
