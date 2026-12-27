@@ -1523,9 +1523,9 @@ void menu_tools(void *_)
                                  "Use this tool to clean your game names\n"
                                  "without having to rename the ROM files\n"
                                  "(removes brackets, rankings, and much more).\n"
-                                 "This generates a 'miyoogamelist.xml' file\n"
-                                 "which comes with some limitations, such\n"
-                                 "as no subfolder support.");
+                                 "It makes a 'miyoogamelist.xml' file: only the\n"
+                                 "games in it are listed, so run it again after\n"
+                                 "adding games.");
         list_addItemWithInfoNote(&_menu_tools,
                                  (ListItem){
                                      .label = "Screen recorder...",

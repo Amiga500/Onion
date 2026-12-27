@@ -3161,6 +3161,34 @@ check "a hidden copy of a visible game is not listed twice" test "$(grep -c 'Mar
 check "non-game files are left out" sh -c '! grep -q readme "$1"' _ "$X"
 end
 
+begin miyoogamelist_lists_subfolders_as_valid_xml
+# The list left out every game in a subfolder: with games only in subfolders
+# it was empty, which Onion's MainUI ignored and Open MainUI shows as an empty
+# console (robcodedev). A name with "&" was not valid XML either.
+GEN="$ROOT/static/build/.tmp_update/script/miyoogamelist_gen.sh"
+mkdir -p "$TMP/Emu/PS" "$TMP/Emu/SUB" "$TMP/Emu/NONE" "$TMP/Roms/SUB/A" "$TMP/Roms/NONE" "$TMP/Roms/PS/Hacks [x]/Deep & er" "$TMP/Roms/PS/Imgs" "$TMP/Roms/PS/media/box" "$TMP/Roms/PS/Empty"
+printf '{\n\t"label": "PS",\n\t"rompath": "../../Roms/PS",\n\t"imgpath": "../../Roms/PS/Imgs",\n\t"gamelist": "../../Roms/PS/miyoogamelist.xml",\n\t"extlist": "cue|bin|chd"\n}\n' > "$TMP/Emu/PS/config.json"
+for f in "Tom & Bob (USA).chd" "Hacks [x]/It's, The.chd" "Hacks [x]/readme.txt" "Hacks [x]/Deep & er/A \$1 \`x\`.chd" \
+    "Hacks [x]/CD.cue" "Hacks [x]/CD.bin" "Alone.bin" "Imgs/No.chd" "media/box/No.chd"; do
+    : > "$TMP/Roms/PS/$f"
+done
+for f in SUB NONE; do sed "s/PS/$f/g" "$TMP/Emu/PS/config.json" > "$TMP/Emu/$f/config.json"; done
+: > "$TMP/Roms/SUB/A/Game.chd"
+X="$TMP/Roms/PS/miyoogamelist.xml"
+for sh_ in "busybox sh" sh; do
+    [ "$sh_" = sh ] || command -v busybox > /dev/null || continue
+    rm -f "$TMP"/Roms/*/miyoogamelist.xml*
+    echo old > "$TMP/Roms/NONE/miyoogamelist.xml"
+    (cd "$TMP" && MIYOOGAMELIST_EMU_DIR="$TMP/Emu" $sh_ "$GEN" > /dev/null 2>&1)
+    check "$sh_: every game, in its folder" test "$(grep -o '<path>.*</path>' "$X" | sort)" = "$(printf '<path>./%s</path>\n' 'Alone.bin' "Hacks [x]/CD.cue" "Hacks [x]/Deep &amp; er/A \$1 \`x\`.chd" "Hacks [x]/It's, The.chd" 'Tom &amp; Bob (USA).chd' | sort)"
+    check "$sh_: games only in subfolders" grep -qF "<path>./A/Game.chd</path>" "$TMP/Roms/SUB/miyoogamelist.xml"
+    check "$sh_: no games, no list, the old one put aside" test "$(ls "$TMP/Roms/NONE")" = miyoogamelist.xml.bak
+    check "$sh_: its picture in Imgs itself" grep -qF "<image>./Imgs/It's, The.png</image>" "$X"
+    check "$sh_: its name cleaned, without the folder" grep -qF "<name>The It's</name>" "$X"
+    check "$sh_: no bare & left" sh -c '! sed "s/&amp;//g; s/&lt;//g; s/&gt;//g" "$1" | grep -q "&"' _ "$X"
+done
+end
+
 begin glo_filter_dropped_with_cache
 glo_filter_env 1
 check "filter row in the cache: applied" filter_is_applied

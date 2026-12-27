@@ -35,7 +35,17 @@ clean_name() {
     echo "$name"
 }
 
-# One <game> for the ROM file named $1 (a name, no folder), if it is a game.
+# $1 as XML text: a bare "&" in a name is not valid XML.
+xml_text() {
+    case "$1" in
+        *[\&\<\>]*) printf '%s\n' "$1" | sed 's/&/\&amp;/g; s/</\&lt;/g; s/>/\&gt;/g' ;;
+        *) printf '%s\n' "$1" ;;
+    esac
+}
+
+# One <game> for the ROM file $1 (from the ROM folder: "Game.gba" or
+# "Hacks/Game.gba"), if it is a game. Its picture is in Imgs itself, whatever
+# the game's folder, as in a list made without this file.
 add_game() {
     rom="$1"
 
@@ -44,41 +54,57 @@ add_game() {
         return
     fi
 
-    filename="${rom%.*}"
-    digest=$(clean_name "$rom" "$extlist")
+    filename="${rom##*/}"
+    digest=$(clean_name "$filename" "$extlist")
+    filename="${filename%.*}"
 
     cat <<EOF >>"$gamelistpath"
     <game>
-        <path>$rompath/$rom</path>
-        <name>$digest</name>
-        <image>$imgpath/$filename.png</image>
+        <path>$(xml_text "$rompath/$rom")</path>
+        <name>$(xml_text "$digest")</name>
+        <image>$(xml_text "$imgpath/$filename.png")</image>
     </game>
 EOF
 }
 
+# The games of a folder, then of the folders in it. $1: "" (the ROM folder) or
+# "Hacks/". Open MainUI takes the folders from the games' paths; games left
+# out here do not show at all. Not the pictures, manuals and media folders,
+# nor a .bin whose .cue is beside it, as in a list made without this file;
+# names with a dot first do not match *.
+add_folder() {
+    local folder="$1" entry
+    for entry in "$basepath/$rompath/$folder"*; do
+        [ -f "$entry" ] && printf '%s\n' "${entry##*/}"
+    done | grep -E "\.($extlist)$" | while IFS= read -r entry; do
+        case "$entry:|$extlist|" in
+            *.bin:*"|cue|"*) [ -f "$basepath/$rompath/$folder${entry%.bin}.cue" ] && continue ;;
+        esac
+        add_game "$folder$entry"
+    done
+    for entry in "$basepath/$rompath/$folder"*/; do
+        [ -d "$entry" ] || continue
+        entry="${entry%/}"
+        entry="${entry##*/}"
+        case "$entry" in
+            [Ii][Mm][Gg][Ss] | [Mm][Aa][Nn][Uu][Aa][Ll][Ss] | [Mm][Ee][Dd][Ii][Aa]) continue ;;
+        esac
+        add_folder "$folder$entry/"
+    done
+}
+
 generate_miyoogamelist() {
     basepath=$1
-    gamelistpath="$basepath/miyoogamelist.xml"
+    gamelistfile="$basepath/miyoogamelist.xml"
+    gamelistpath="$gamelistfile.new"
     rompath=$2
     imgpath=$3
     extlist=$4
 
-    # create backup of previous miyoogamelist.xml
-    if [ -f "$gamelistpath" ]; then
-        mv "$gamelistpath" "$gamelistpath.bak"
-    fi
-
     echo '<?xml version="1.0"?>' >"$gamelistpath"
     echo '<gameList>' >>"$gamelistpath"
 
-    for rom in $basepath/$rompath/*; do
-        # ignore subfolders because miyoogamelist don't work with them
-        # also ignores Imgs folder, nice
-        if [ -d "$rom" ]; then
-            continue
-        fi
-        add_game "${rom##*/}"
-    done
+    add_folder ""
 
     # Games hidden with GLO's Hide game wait in .hidden/<name>/. They are
     # listed at their usual place: MainUI skips an entry whose file is not
@@ -92,6 +118,18 @@ generate_miyoogamelist() {
     done
 
     echo '</gameList>' >>"$gamelistpath"
+
+    # create backup of previous miyoogamelist.xml
+    if [ -f "$gamelistfile" ]; then
+        mv "$gamelistfile" "$gamelistfile.bak"
+    fi
+    # No games, no list: with an empty one Open MainUI shows an empty console,
+    # also when games are added later (robcodedev).
+    if grep -q '<path>' "$gamelistpath"; then
+        mv "$gamelistpath" "$gamelistfile"
+    else
+        rm -f "$gamelistpath"
+    fi
 }
 
 for system in "$rootdir"/*; do
