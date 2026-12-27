@@ -68,6 +68,10 @@
  * Usage:
  *   fbmode WxH [--pages N] [--preclear] [--no-clear] [--linger MS]
  *              [--timeout MS]
+ *   fbmode WxH --pages N --hold MS
+ *                         the mode is WxH/N already: watch it for MS at most,
+ *                         and set it back if another program changes it.
+ *                         What is on the screen is never cleared.
  *   fbmode --probe        report current geometry to stdout, change nothing
  *
  * Diagnostics are written to stderr. --probe writes machine-readable state to
@@ -193,6 +197,7 @@ int main(int argc, char *argv[])
 {
     int fd, want_x = 0, want_y = 0, pages = 0, pages_specified = 0;
     int do_clear = 1, preclear = 0, linger_ms = 0, timeout_ms = 400, probe = 0;
+    int hold_ms = 0;
     struct fb_var_screeninfo v, chk;
     struct fb_fix_screeninfo f;
     uint32_t want_y_virtual;
@@ -223,6 +228,8 @@ int main(int argc, char *argv[])
             linger_ms = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--timeout") && i + 1 < argc)
             timeout_ms = atoi(argv[++i]);
+        else if (!strcmp(argv[i], "--hold") && i + 1 < argc)
+            hold_ms = atoi(argv[++i]);
         else if (strchr(argv[i], 'x'))
             sscanf(argv[i], "%dx%d", &want_x, &want_y);
     }
@@ -281,6 +288,33 @@ int main(int argc, char *argv[])
      * of backing pages.
      */
     want_y_virtual = (uint32_t)want_y * (uint32_t)pages;
+
+    /*
+     * Hold: the program that owns the screen is running and draws in WxH. The
+     * Mini Flip's firmware opens the framebuffer about 2 s after the LCD driver
+     * is started and sets 752x560 with two pages: the picture is then read at
+     * the wrong row pitch. Look every 5 ms, set the mode back once, and stop.
+     */
+    if (hold_ms > 0) {
+        t0 = now_ms();
+        while (v.xres == (uint32_t)want_x && v.yres == (uint32_t)want_y &&
+               v.yres_virtual == want_y_virtual) {
+            if (now_ms() - t0 >= hold_ms) {
+                close(fd);
+                return 0;
+            }
+            usleep(5000);
+            if (ioctl(fd, FBIOGET_VSCREENINFO, &v) < 0) {
+                lg("hold: GET failed: %s", strerror(errno));
+                close(fd);
+                return 2;
+            }
+        }
+        lg("hold: %ux%u virtual %ux%u after %ldms, setting %dx%d back",
+           v.xres, v.yres, v.xres_virtual, v.yres_virtual, now_ms() - t0,
+           want_x, want_y);
+        do_clear = preclear = 0;
+    }
 
     /* Preclear the complete currently mapped memory region before changing
      * geometry. Page boundaries move when pitch/height change, so clearing only

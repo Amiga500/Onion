@@ -97,6 +97,7 @@ TESTS += test_kids_duration
 TESTS += test_dialog_width
 TESTS += test_whats_new
 TESTS += test_sdl_keymaps
+TESTS += test_fbmode_hold
 # A theme's own pictures for the dialogs, the pop menus and Tweaks' tiles
 TESTS += test_theme_panel
 # Kids Mode: carousel pictures prepared while idle
@@ -1267,6 +1268,14 @@ test_whats_new: $(BUILD_DIR)/test_whats_new
 $(BUILD_DIR)/test_whats_new: test_whats_new.c onion_test.h ../src/installUI/whats_new.h ../src/installUI/res/whatsnew.txt
 	@mkdir -p $(BUILD_DIR)
 	$(CC) $(CFLAGS) -o $@ test_whats_new.c $(LDFLAGS) -lm
+
+test_fbmode_hold: $(BUILD_DIR)/test_fbmode_hold
+	@echo ""
+	@$(BUILD_DIR)/test_fbmode_hold
+
+$(BUILD_DIR)/test_fbmode_hold: test_fbmode_hold.c onion_test.h ../src/fbmode/fbmode.c
+	@mkdir -p $(BUILD_DIR)
+	$(CC) $(CFLAGS) -o $@ test_fbmode_hold.c $(LDFLAGS)
 
 test_sdl_keymaps: $(BUILD_DIR)/test_sdl_keymaps
 	@echo ""

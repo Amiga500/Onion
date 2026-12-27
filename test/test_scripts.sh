@@ -7313,7 +7313,31 @@ set_mode() { # model, what the screen says
 }
 check "Flip at 752x560: MainUI's mode, without a wait after it" test "$(set_mode 285 "752x560 virtual 752x1680 bpp 32 line_length 3008 pages 3")" = "fbmode 640x480 --pages 3 --preclear --no-clear --timeout 500;"
 check "Mini v4 already at 640x480: the mode is set again" test "$(set_mode 283 "640x480 virtual 640x1440 bpp 32 line_length 2560 pages 3")" = "fbset -g 640 480 640 960 32;fbset -g 640 480 640 1440 32;"
-unset -f fast clock set_mode
+# The Mini Flip's new firmware sets 752x560 again under the first menu.
+{
+    echo "sysdir='$F' MODEL_MMF=285 MODEL_MM=283 fast_boot_flag='$F/config/.fastBoot' fast_boot_held= fast_boot_hold_pid="
+    for fn in fast_boot_hold_mode fast_boot_hold_end; do extract_fn "$RUNTIME" $fn | sed "s#/tmp/#$F/tmp/#g"; done
+} > "$F/hold.sh"
+hold_mode() { # model, what to run
+    : > "$F/mode"
+    sh -c '. "$1"; DEVICE_ID=$2; eval "$3"; wait' _ "$F/hold.sh" "$1" "$2"
+    tr '\n' ';' < "$F/mode"
+}
+touch "$F/config/.fastBoot"
+check "Mini Flip: watched under the first menu, not under the next" test "$(hold_mode 285 'fast_boot_hold_mode; fast_boot_hold_mode')" = "fbmode 640x480 --pages 3 --hold 4000;"
+check "the other models are left alone" test -z "$(hold_mode 283 fast_boot_hold_mode)$(hold_mode 354 fast_boot_hold_mode)"
+rm -f "$F/tmp/new_res_available"
+check "a Mini Flip used at its own 640x480: left alone" test -z "$(hold_mode 285 fast_boot_hold_mode)"
+touch "$F/tmp/new_res_available"
+printf '#!/bin/sh\nexec sleep 20\n' > "$F/bin/fbmode"
+t0=$(date +%s)
+sh -c '. "$1"; DEVICE_ID=285; fast_boot_hold_mode; fast_boot_hold_end; fast_boot_hold_end' _ "$F/hold.sh"
+check "it ends with the menu: a game sets its own mode" test $(($(date +%s) - t0)) -lt 10
+rm -f "$F/config/.fastBoot"
+check "without fast boot: nothing" test -z "$(hold_mode 285 fast_boot_hold_mode)"
+extract_fn "$RUNTIME" launch_main_ui | grep -oE '^    fast_boot_hold_(mode|end)|\./MainUI 2' > "$F/order"
+check "from just before MainUI to its end" test "$(tr -d ' ' < "$F/order" | tr '\n' ' ')" = "fast_boot_hold_mode ./MainUI2 fast_boot_hold_end "
+unset -f fast clock set_mode hold_mode
 end
 
 begin screen_driver_wait

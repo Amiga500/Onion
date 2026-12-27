@@ -683,11 +683,13 @@ launch_main_ui() {
     perf_now
     mainui_started=$perf_cs
     : > "$MAINUI_START_STAMP"
+    fast_boot_hold_mode
     cd $miyoodir/app
     PATH="$miyoodir/app:$PATH" \
         LD_LIBRARY_PATH="$miyoodir/lib:/config/lib:/lib" \
         LD_PRELOAD="$miyoodir/lib/libpadsp.so" \
         ./MainUI 2>&1 > /dev/null
+    fast_boot_hold_end
     fast_boot_end
     perf_now
     mainui_check_crash_loop $((perf_cs - mainui_started))
@@ -2285,6 +2287,8 @@ fast_boot_try="$sysdir/config/.fastBootTry"
 fast_boot_active=/tmp/fast_boot_active # holds the governor to put back
 fast_boot_screen_done=/tmp/fast_boot_screen_done
 fast_boot_timer=""
+fast_boot_held="" # 1: the first menu had its mode watched
+fast_boot_hold_pid=""
 cpufreq_dir=/sys/devices/system/cpu/cpu0/cpufreq
 
 fast_boot_begin() {
@@ -2443,6 +2447,27 @@ fast_boot_set_mode() {
         fbset -g 640 480 640 1440 32
     fi
     notify_resolution_change
+}
+
+# Mini Flip, firmware of December 2026: the console is ready 2 s after the
+# kernel (it was 7) but the firmware sets 752x560 with two pages 2 s after the
+# LCD driver is started. Without fast boot everything waits for that; with it
+# the menu is up already, and was garbled from then on (robcodedev). Only for
+# the first menu, and only while it runs: a game or GameSwitcher sets its own.
+fast_boot_hold_mode() {
+    [ "$DEVICE_ID" = "$MODEL_MMF" ] && [ -f "$fast_boot_flag" ] &&
+        [ -z "$fast_boot_held" ] || return 0
+    fast_boot_held=1
+    [ -f /tmp/new_res_available ] && [ -x "$sysdir/bin/fbmode" ] || return 0
+    $sysdir/bin/fbmode 640x480 --pages 3 --hold 4000 &
+    fast_boot_hold_pid=$!
+}
+
+fast_boot_hold_end() {
+    [ -n "$fast_boot_hold_pid" ] || return 0
+    kill "$fast_boot_hold_pid" 2> /dev/null
+    wait "$fast_boot_hold_pid" 2> /dev/null
+    fast_boot_hold_pid=""
 }
 
 # Save what get_screen_resolution found for the next boot, only when the
