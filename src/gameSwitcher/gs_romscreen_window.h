@@ -17,4 +17,15 @@ static inline bool romscreen_shouldEvict(int index, int center, int window, int 
     return index < center - window || index > center + window;
 }
 
+#define ROMSCREEN_NO_CENTER -1
+
+// Whether a prefetch around `center` has to be asked: not when the last one
+// asked was around the same entry (`last`). Every full redraw asks for one,
+// and a new request ends the one being served: the frame after the first
+// ended the initial fill (`center` < 0, the entries from the top).
+static inline bool romscreen_prefetchNeeded(int center, int last)
+{
+    return center < 0 || center != last;
+}
+
 #endif // GAME_SWITCHER_ROMSCREEN_WINDOW_H

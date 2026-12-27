@@ -216,7 +216,7 @@ int main(int argc, char *argv[])
             if (appState.first_render) {
                 appState.first_render = false;
                 readHistory();
-                loadRomScreens();
+                loadRomScreens(appState.is_overlay);
             }
             else {
                 appState.changed = false;

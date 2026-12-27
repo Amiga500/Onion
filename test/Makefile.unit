@@ -553,9 +553,18 @@ test_romscreen_window: $(BUILD_DIR)/test_romscreen_window
 	@echo ""
 	@$(BUILD_DIR)/test_romscreen_window
 
-$(BUILD_DIR)/test_romscreen_window: test_romscreen_window.c onion_test.h ../src/gameSwitcher/gs_romscreen_window.h
+# romscreen_prefetch() and romscreen_lockForUpdate(), cut from the real source.
+$(BUILD_DIR)/romscreen_prefetch_fns.c: ../src/gameSwitcher/gs_romscreen.h
 	@mkdir -p $(BUILD_DIR)
-	$(CC) $(CFLAGS) -o $@ test_romscreen_window.c $(LDFLAGS)
+	sed -n '/^void romscreen_prefetch(/,/^}/p;/^void romscreen_lockForUpdate(/,/^}/p' $< > $@
+
+$(BUILD_DIR)/romscreen_load_fn.c: ../src/gameSwitcher/gs_romscreen.h
+	@mkdir -p $(BUILD_DIR)
+	sed -n '/^void loadRomScreens(/,/^}/p' $< > $@
+
+$(BUILD_DIR)/test_romscreen_window: test_romscreen_window.c onion_test.h $(BUILD_DIR)/romscreen_prefetch_fns.c $(BUILD_DIR)/romscreen_load_fn.c ../src/gameSwitcher/gs_romscreen_window.h
+	@mkdir -p $(BUILD_DIR)
+	$(CC) $(CFLAGS) -DROMSCREEN_PREFETCH_FNS='"$(abspath $(BUILD_DIR))/romscreen_prefetch_fns.c"' -DROMSCREEN_LOAD_FN='"$(abspath $(BUILD_DIR))/romscreen_load_fn.c"' -o $@ test_romscreen_window.c $(LDFLAGS) -lpthread
 
 test_theme_marker: $(BUILD_DIR)/test_theme_marker
 	@echo ""

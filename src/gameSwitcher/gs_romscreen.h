@@ -33,6 +33,7 @@ static pthread_mutex_t meta_mutex = PTHREAD_MUTEX_INITIALIZER;
 static int romscreen_center = 0;         // current entry (UI thread)
 static int romscreen_request_center = 0; // -1 = initial fill from the top
 static bool romscreen_request = false;
+static int romscreen_last_center = ROMSCREEN_NO_CENTER; // last one asked (UI thread)
 static bool romscreen_quit = false;
 static int romscreen_inflight = 0; // worker jobs touching a game_list entry
 // Also fetch the play time during name/core lookup (mirrors show_time)
@@ -339,8 +340,9 @@ static void *_romScreenWorker(void *_)
 // Ask the worker to prefetch around `center` (-1: the first entries).
 void romscreen_prefetch(int center)
 {
-    if (!romscreen_thread_started)
+    if (!romscreen_thread_started || !romscreen_prefetchNeeded(center, romscreen_last_center))
         return;
+    romscreen_last_center = center < 0 ? 0 : center; // the first entries: around 0
     pthread_mutex_lock(&thread_mutex);
     romscreen_request_center = center;
     romscreen_request = true;
@@ -355,6 +357,7 @@ void romscreen_lockForUpdate(void)
     pthread_mutex_lock(&thread_mutex);
     while (romscreen_inflight > 0 || romscreen_pinned >= 0)
         pthread_cond_wait(&romscreen_cond, &thread_mutex);
+    romscreen_last_center = ROMSCREEN_NO_CENTER; // other entries around it now
 }
 
 // Keep game_list[index].romScreen alive (and the list order fixed) while
@@ -406,9 +409,11 @@ void freeRomScreens()
     }
 }
 
-// Start the background loader (once) and fill the first entries.
-// Call from the UI thread after game_list has been read.
-void loadRomScreens()
+// Start the background loader (once) and fill the first entries: all those
+// of the window, or over a game only the ones next to it, as the game needs
+// the memory (a picture is 1.2 MB, 1.7 on a Mini v4) and its state is being
+// saved. Call from the UI thread after game_list has been read.
+void loadRomScreens(bool over_game)
 {
     if (!romscreen_ui_thread_set) {
         romscreen_ui_thread = pthread_self();
@@ -421,7 +426,7 @@ void loadRomScreens()
             romscreen_thread_started = true;
     }
 
-    romscreen_prefetch(-1);
+    romscreen_prefetch(over_game ? 0 : -1);
 }
 
 #endif // GAME_SWITCHER_ROMSCREEN_H
