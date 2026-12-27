@@ -2511,8 +2511,9 @@ fast_boot_set_mode() {
 # fast boot everything waits for that; with it the menu is up already, and was
 # garbled from then on (robcodedev). So /dev/l is paused in its wait: the panel
 # goes on, and standby leaves it paused (keymon wakes only what it stopped).
-# Not before the panel runs, and not when it has the screen open already (the
-# older firmware). Who ends /dev/l has to wake it first: script/wake_dev_l.sh.
+# Not in the first 8 frames, when it still sets the panel up (with the charger
+# in, the boot gets here sooner), and not when it has the screen open already
+# (the older firmware). Who ends /dev/l has to wake it first: script/wake_dev_l.sh.
 fast_boot_pause_firmware() {
     [ "$DEVICE_ID" = "$MODEL_MMF" ] && [ -f /tmp/new_res_available ] &&
         [ -z "$fast_boot_held" ] || return 0
@@ -2522,10 +2523,11 @@ fast_boot_pause_firmware() {
         _fb_l=${_fb_l%% *}
         if [ -n "$_fb_l" ]; then
             ls -l "/proc/$_fb_l/fd" 2> /dev/null | grep -q '/dev/fb0' && return 0
-            grep -i disp /proc/interrupts | awk '$2 + $3 > 0 { on = 1 } END { exit !on }' && break
+            _fb_frames=$(screen_frames)
+            [ "${_fb_frames:-0}" -lt 9 ] || break
         fi
-        # the panel is about to run: 0.3 s for it
-        [ $_fb_wait -lt 15 ] || return 0
+        # the panel is about to run: 1 s for it
+        [ $_fb_wait -lt 50 ] || return 0
         _fb_wait=$((_fb_wait + 1))
         sleep 0.02
     done
