@@ -2371,11 +2371,17 @@ backlight_on_when_steady() {
     (
         # In hundredths of a second: never dark for more than about 5 s
         _fb_dark=0
+        _fb_uncounted=0
         while [ $_fb_dark -lt 450 ]; do
             _fb_frames=$(screen_frames)
             if [ -z "$_fb_frames" ]; then
-                # ready, and no count: a model that does not have it
-                [ -z "$(read_mi_fb_resolution)" ] || break
+                # The driver can be ready before its count is there (seen on
+                # a Mini+). A model without one: on 1.5 s after it is ready,
+                # when the frames that roll have gone by.
+                if [ -n "$(read_mi_fb_resolution)" ]; then
+                    _fb_uncounted=$((_fb_uncounted + 1))
+                    [ $_fb_uncounted -le 15 ] || break
+                fi
             elif [ "$_fb_frames" -ge 28 ]; then
                 break
             fi

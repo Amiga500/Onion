@@ -7319,7 +7319,9 @@ dark - - - "8 0" "30 0" > /dev/null
 check "the driver not there yet: waited for" test "$(looks)" = 30
 echo 640x480 > "$F/panel"
 dark - - > /dev/null
-check "ready but no count: light on" sh -c "test '$(looks)' = '?' && test ! -s '$F/sleeps' && test \"\$(cat '$F/light')\" = 1"
+check "ready but no count: on after 1.5 s" sh -c "test '$(looks)' = '?' && test \"\$(wc -l < '$F/sleeps')\" -eq 15 && test \"\$(cat '$F/light')\" = 1"
+dark - - - - "2 0" "8 0" "27 0" "28 0" > /dev/null
+check "ready before its count is there: waited for" test "$(looks)" = 28
 dark "8 0" > /dev/null
 check "a panel that stands still: on after 4.5 s" sh -c "test \"\$(cat '$F/light')\" = 1 && test \"\$(wc -l < '$F/sleeps')\" -eq 45"
 rm -f "$F/config/.fastBoot"
