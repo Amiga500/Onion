@@ -10412,6 +10412,40 @@ check "it no longer shuts down by itself" sh -c "! sed -n '/^check_off_order() {
 unset -f check_off_order stop_ticker log
 end
 
+# The shutdown screen was given a fixed second: it takes 0.2 to 0.3 s
+begin shutdown_waits_for_its_screen_only
+cat > "$TMP/off.sh" << EOF
+$(extract_fn "$RUNTIME" wait_boot_screen)
+$(extract_fn "$RUNTIME" check_off_order | sed "s#/tmp/#$TMP/#g")
+EOF
+cat >> "$TMP/off.sh" << 'EOF'
+log() { :; }; save_console_position() { :; }; save_settings() { :; }
+save_romwinidx() { :; }; run_scripts_in() { :; }; kids_mode_light_off_screen() { :; }
+sysdir=$1; took=$2
+bootScreen() { sleep "$took"; echo drawn >> "$sysdir/order"; }
+shutdown() { echo shutdown >> "$sysdir/order"; }
+EOF
+cat >> "$TMP/off.sh" << 'EOF'
+check_off_order End
+EOF
+: > "$TMP/.offOrder"
+now_cs() { awk '{ printf "%d", $1 * 100 }' /proc/uptime; }
+# The console's shell, and the one here
+for sh_ in "busybox sh" sh; do
+    [ "$sh_" = sh ] || command -v busybox > /dev/null || continue
+    rm -f "$TMP/order"; t0=$(now_cs)
+    $sh_ "$TMP/off.sh" "$TMP" 0.25
+    took=$(($(now_cs) - t0))
+    check "$sh_: off once the screen is drawn" test "$(tr '\n' ' ' < "$TMP/order")" = "drawn shutdown "
+    check "$sh_: no longer the whole second ($took cs)" test "$took" -lt 95
+    rm -f "$TMP/order"; t0=$(now_cs)
+    $sh_ "$TMP/off.sh" "$TMP" 8 > /dev/null 2>&1
+    took=$(($(now_cs) - t0))
+    check "$sh_: a screen that hangs does not keep it on ($took cs)" sh -c 'test "$(cat "$1")" = shutdown && test "$2" -ge 90 && test "$2" -lt 700' _ "$TMP/order" "$took"
+done
+unset -f now_cs
+end
+
 # The shutdown screen was drawn in the dark: keymon turns the backlight off
 # when POWER goes down in Kids Mode, nobody turned it on again (Veuks)
 begin kids_mode_shutdown_screen_is_lit
@@ -10420,6 +10454,7 @@ kids_mode_loop=$TMP/loop.sh
 : > "$kids_mode_loop"
 eval "$(extract_fn "$RUNTIME" kids_mode_armed | sed "s#/mnt/SDCARD/.kidmode#$TMP/.kidmode#")"
 eval "$(extract_fn "$RUNTIME" kids_mode_light_off_screen | sed "s#/sys/class/pwm/pwmchip0/pwm0/duty_cycle#LIGHT#; s#/tmp/#$TMP/#g; s#LIGHT#$TMP/light#")"
+eval "$(extract_fn "$RUNTIME" wait_boot_screen)"
 eval "$(extract_fn "$RUNTIME" check_off_order | sed "s#/tmp/#$TMP/#g")"
 save_console_position() { :; }
 save_settings() { :; }
@@ -10447,7 +10482,7 @@ echo 42 > "$TMP/light"; check_off_order End
 wait
 check "not Kids Mode: the backlight is left alone" test "$(cat "$TMP/at_shutdown")" = 42
 check "during a game keymon draws it, and lights it" sh -c 'sed -n "/^void deepsleep(void)/,/^}/p" "$1" | grep -A6 "showBootScreen(\"End_Save\");" | grep -A1 "if (kidsmode_active()" | grep -q "display_setBrightness(settings.brightness);"' _ "$KEYMON_C"
-unset -f kids_mode_armed kids_mode_light_off_screen check_off_order save_console_position save_settings save_romwinidx run_scripts_in sysjson_get bootScreen sleep shutdown
+unset -f kids_mode_armed kids_mode_light_off_screen wait_boot_screen check_off_order save_console_position save_settings save_romwinidx run_scripts_in sysjson_get bootScreen sleep shutdown
 end
 
 begin kids_mode_loop_redonion_hooks

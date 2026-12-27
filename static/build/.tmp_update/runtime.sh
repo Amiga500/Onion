@@ -1660,6 +1660,17 @@ kids_mode_light_off_screen() { # bootScreen's pid
         > /sys/class/pwm/pwmchip0/pwm0/duty_cycle
 }
 
+# Waits until bootScreen has drawn (0.2 to 0.3 s on a Mini+) and ended: a
+# fixed second was waited before (robcodedev). That second is still the most
+# it takes, so a bootScreen that hangs cannot keep the console on.
+wait_boot_screen() { # bootScreen's pid
+    _wbs=0
+    while [ $_wbs -lt 20 ] && kill -0 "$1" 2> /dev/null; do
+        sleep 0.05
+        _wbs=$((_wbs + 1))
+    done
+}
+
 check_off_order() {
     if [ -f /tmp/.offOrder ]; then
         log "power-off ordered ($1)"
@@ -1677,8 +1688,9 @@ check_off_order() {
         run_scripts_in "$sysdir/checkoff"
 
         bootScreen "$1" &
-        kids_mode_light_off_screen $!
-        sleep 1 # Allow the bootScreen to be displayed
+        _off_screen_pid=$!
+        kids_mode_light_off_screen $_off_screen_pid
+        wait_boot_screen $_off_screen_pid
         shutdown
     fi
 }
