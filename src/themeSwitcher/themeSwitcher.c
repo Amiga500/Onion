@@ -16,6 +16,7 @@
 #include "system/lang.h"
 #include "system/settings.h"
 #include "utils/msleep.h"
+#include "utils/sdl_keymaps.h"
 
 #include "installTheme.h"
 #include "theme/render/canvas_ui.h"

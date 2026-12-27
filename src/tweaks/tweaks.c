@@ -21,6 +21,7 @@
 #include "utils/keystate.h"
 #include "utils/log.h"
 #include "utils/sdl_init.h"
+#include "utils/sdl_keymaps.h"
 
 #include "./appstate.h"
 #include "./info_dialog.h"

@@ -229,6 +229,7 @@ typedef struct { uint32_t *pixels; int pitch; } Canvas;
 #include "fat_classify.h"
 #include "test_file.h"
 #include "scan_verdict.h"
+#include "utils/sdl_keymaps.h"
 #define CUI(c) (&(CuiCanvas){(c)->pixels,(c)->pitch})
 #define UI_SMALL 15
 #define UI_BIG 25

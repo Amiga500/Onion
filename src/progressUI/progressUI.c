@@ -52,6 +52,7 @@
 #include "end_keys.h"
 #include "tally.h"
 #include "log_tidy.h"
+#include "utils/sdl_keymaps.h"
 
 #define LOG_LINES 4
 #define LINE_MAX_LEN 256

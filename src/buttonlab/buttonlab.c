@@ -107,6 +107,7 @@ static void on_signal(int s) { (void)s; interrupted = 1; }
  * the right), in the colours, fonts, header and footer of the other apps.
  * A key is grey until tested, outlined in green once seen, red while held. */
 #include "theme/render/canvas_ui.h"
+#include "utils/sdl_keymaps.h"
 #define CUI(c) (&(CuiCanvas){(c)->pixels, (c)->pitch})
 #define BL_SEEN CUI_RGB(124, 217, 165)
 #define BL_BODY CUI_RGB(40, 40, 43)

@@ -28,6 +28,7 @@
 #include "utils/log.h"
 #include "utils/msleep.h"
 #include "utils/signal_handler.h"
+#include "utils/sdl_keymaps.h"
 
 #include "charging_accent.h"
 

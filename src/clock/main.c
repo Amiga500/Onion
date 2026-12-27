@@ -36,6 +36,7 @@ SOFTWARE.
 #include "system/battery.h"
 #include "system/keymap_sw.h"
 #include "theme/render/canvas_ui.h"
+#include "utils/sdl_keymaps.h"
 
 #define MAX_YEAR 2100
 #define MIN_YEAR 1970

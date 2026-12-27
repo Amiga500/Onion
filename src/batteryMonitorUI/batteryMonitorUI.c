@@ -1,4 +1,5 @@
 #include "./batteryMonitorUI.h"
+#include "utils/sdl_keymaps.h"
 #include "system/device_model.h"
 #include "theme/accent.h"
 #include "theme/render/round_aa.h"

@@ -16,6 +16,7 @@
 #include "utils/log.h"
 #include "utils/msleep.h"
 #include "utils/str.h"
+#include "utils/sdl_keymaps.h"
 
 /* Test branch (unified look): header, footer and progress are drawn here,
  * the images (waitingBG, installSlideN) hold only the middle. */

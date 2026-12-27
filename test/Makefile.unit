@@ -96,6 +96,7 @@ TESTS += test_kids_duration
 # Kids Mode: the parent menu's rows, the note on how to leave
 TESTS += test_dialog_width
 TESTS += test_whats_new
+TESTS += test_sdl_keymaps
 # A theme's own pictures for the dialogs, the pop menus and Tweaks' tiles
 TESTS += test_theme_panel
 # Kids Mode: carousel pictures prepared while idle
@@ -1266,6 +1267,14 @@ test_whats_new: $(BUILD_DIR)/test_whats_new
 $(BUILD_DIR)/test_whats_new: test_whats_new.c onion_test.h ../src/installUI/whats_new.h ../src/installUI/res/whatsnew.txt
 	@mkdir -p $(BUILD_DIR)
 	$(CC) $(CFLAGS) -o $@ test_whats_new.c $(LDFLAGS) -lm
+
+test_sdl_keymaps: $(BUILD_DIR)/test_sdl_keymaps
+	@echo ""
+	@$(BUILD_DIR)/test_sdl_keymaps
+
+$(BUILD_DIR)/test_sdl_keymaps: test_sdl_keymaps.c onion_test.h ../src/common/utils/sdl_keymaps.h
+	@mkdir -p $(BUILD_DIR)
+	$(CC) $(CFLAGS) -o $@ test_sdl_keymaps.c $(LDFLAGS) -ldl
 
 test_kp_overlay: $(BUILD_DIR)/test_kp_overlay
 	@echo ""

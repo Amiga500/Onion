@@ -2,6 +2,7 @@
 #include "./activity_nav.h"
 #include "./activity_view.h"
 #include "theme/render/round_aa.h"
+#include "utils/sdl_keymaps.h"
 
 static bool quit = false;
 

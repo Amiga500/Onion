@@ -1,5 +1,6 @@
 #include "utils/log.h"
 #include "utils/msleep.h"
+#include "utils/sdl_keymaps.h"
 
 #include "./apply.h"
 #include "./changes.h"

@@ -14617,6 +14617,19 @@ check "no list for this version: no page" test -z "$(choice 0 0 1)"
 unset -f news choice installer_news
 end
 
+# SDL_Init reads 256 keyboard tables, 0.1 s; sdl_keymaps.h leaves the one
+# the buttons need. In every program that starts SDL's video (Kids Mode's
+# own apart), once: it defines ioctl.
+begin sdl_reads_one_keyboard_table
+missing=$(cd "$ROOT/src" && grep -rlE 'SDL_Init\(SDL_INIT_VIDEO|SDL_InitDefault\(' --include=*.c --include=*.h . | grep -v '^./common/\|^./kidsMode/' |
+    while IFS= read -r f; do
+        d=$(echo "$f" | cut -d/ -f2)
+        [ "$(cat "$d"/*.c "$d"/*.h 2> /dev/null | grep -c '^#include "utils/sdl_keymaps.h"')" -eq 1 ] || echo "$d"
+    done | sort -u | tr '\n' ' ')
+check "every program has it, once (not: $missing)" test -z "$missing"
+check "dlsym's library is linked" grep -q '^LDFLAGS := -Wl,--as-needed $(LDFLAGS) -ldl' "$ROOT/src/common/config.mk"
+end
+
 begin themes_previews_any_png_and_bicubic
 # Paletted previews (PAC-MIYOO, Super Onion Entertainment System) were black:
 # SoftStretch needs one format on both sides. Now any PNG is blitted to

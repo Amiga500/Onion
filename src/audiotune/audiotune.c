@@ -184,6 +184,7 @@ typedef struct { uint32_t *pixels; int pitch; } Canvas;
  * Tweaks header, tabs, panels, selection and hints. Without the font the
  * built-in bitmap font below is still used. */
 #include "theme/render/canvas_ui.h"
+#include "utils/sdl_keymaps.h"
 #define CUI(c) (&(CuiCanvas){(c)->pixels,(c)->pitch})
 /* 1: the capitals of labels and statuses, at the size shared by the apps
  * (canvas_ui.h) */

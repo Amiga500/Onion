@@ -24,6 +24,7 @@
 #include "utils/log.h"
 #include "utils/sdl_init.h"
 #include "utils/signal_handler.h"
+#include "utils/sdl_keymaps.h"
 
 #include "prompt_dialog.h"
 #include "prompt_colour.h"

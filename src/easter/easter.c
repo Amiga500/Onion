@@ -21,6 +21,7 @@
  */
 #include "easter.h"
 #include "select_start.h"
+#include "utils/sdl_keymaps.h"
 
 #include <SDL/SDL.h>
 #include <SDL/SDL_ttf.h>
