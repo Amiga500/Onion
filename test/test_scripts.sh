@@ -7240,7 +7240,7 @@ cpuclock() { echo "\$1" >> "$F/clock"; echo "\$1"; }
 read_file_to() { eval "\$1="; [ ! -f "\$2" ] || { read -r _l < "\$2"; eval "\$1=\\\$_l"; }; }
 read_mi_fb_resolution() { cat "$F/panel"; }
 get_screen_resolution() { echo detected >> "$F/log"; screen_resolution=\$(cat "$F/panel"); fast_boot_save_resolution "\$screen_resolution"; }
-fast_boot_set_mode() { :; }; fast_boot_pause_firmware() { :; }
+fast_boot_set_mode() { :; }; fast_boot_pause_firmware() { echo pause >> "$F/pauses"; }
 sleep() { command sleep "\${SLEEP:-0.01}"; }
 EOF
 for fn in fast_boot_begin fast_boot_end fast_boot_resolution_file fast_boot_resolution fast_boot_screen_ready fast_boot_wait_screen fast_boot_save_resolution; do
@@ -7350,6 +7350,7 @@ check "without fast boot: nothing" test -z "$(hold_mode 285 fast_boot_hold_mode)
 pause_l() { # model, display interrupts, file the program has open: its state after
     : > "$F/kill"
     printf '           CPU0       CPU1\n 57:         %s          0  GIC  mi_disp_isr\n' "$2" > "$F/interrupts"
+    [ -z "$4" ] || ( sleep 0.1; sed 's/ 0  *0 / 45 0 /' "$F/interrupts" > "$F/int.new"; mv "$F/int.new" "$F/interrupts" ) &
     sleep 20 3< "$3" > /dev/null 2>&1 &
     l_pid=$!
     echo "$l_pid" > "$F/l"
@@ -7363,9 +7364,18 @@ pause_l() { # model, display interrupts, file the program has open: its state af
 check "Mini Flip: /dev/l is paused before it sets its mode" test "$(pause_l 285 45 /dev/null)" = paused
 check "and the mode needs no watching" grep -q '^held=1 ready, /dev/l paused' "$F/note"
 check "not while the panel is not running yet" test "$(pause_l 285 0 /dev/null)" = "left alone"
+check "a panel that starts a moment later is waited for" test "$(pause_l 285 0 /dev/null later)" = paused
 check "not when it has done it already (older firmware)" test "$(pause_l 285 45 "$F/fb0")" = "left alone"
 check "and then the mode is watched" grep -q '^held= ready' "$F/note"
 check "not on the other models" test "$(pause_l 283 45 /dev/null)$(pause_l 354 45 /dev/null)" = "left aloneleft alone"
+: > "$F/pauses"
+rm -f "$F"/config/screen* "$F/config/.fastBoot"
+fast 285 'fast_boot_unchecked=0; fast_boot_screen_ready'
+check "without fast boot /dev/l is left alone" test ! -s "$F/pauses"
+echo > "$F/config/.fastBoot"
+fast 285 'fast_boot_unchecked=0; fast_boot_screen_ready'
+check "the first fast boot, nothing saved yet: paused too" test "$(cat "$F/pauses")" = pause
+rm -f "$F/config/.fastBoot"
 extract_fn "$RUNTIME" fast_boot_screen_ready > "$F/fn"
 check "before MainUI's mode is set" test "$(grep -oE '^    fast_boot_(pause_firmware|set_mode)' "$F/fn" | tr -d ' ' | tr '\n' ' ')" = "fast_boot_pause_firmware fast_boot_set_mode "
 for f in "$ROOT/static/build/.tmp_update/script/disp_csc_reset.sh" "$ROOT/static/packages/RApp/PICO-8 (PICO-8 standalone)/RApp/PICO-8/launch.sh"; do

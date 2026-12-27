@@ -2380,7 +2380,12 @@ fast_boot_resolution() {
 # is, and this takes one look. The saved resolution is checked against it. Then
 # MainUI's mode on 752x560 models, which init_system sets without fast boot.
 fast_boot_screen_ready() {
-    [ "$fast_boot_unchecked" = 1 ] || return 0
+    if [ "$fast_boot_unchecked" != 1 ]; then
+        # The first fast boot, with no resolution saved yet: init_system has
+        # set the screen up, /dev/l may still change it.
+        [ ! -f "$fast_boot_flag" ] || fast_boot_pause_firmware
+        return 0
+    fi
     fast_boot_unchecked=0
     perf_begin fast_boot_screen
     _fb_panel=$(read_mi_fb_resolution)
@@ -2459,11 +2464,21 @@ fast_boot_set_mode() {
 # Not before the panel runs, and not when it has the screen open already (the
 # older firmware). Who ends /dev/l has to wake it first: script/wake_dev_l.sh.
 fast_boot_pause_firmware() {
-    [ "$DEVICE_ID" = "$MODEL_MMF" ] && [ -f /tmp/new_res_available ] || return 0
-    _fb_l=$(pidof l) || return 0
-    _fb_l=${_fb_l%% *}
-    grep -i disp /proc/interrupts | awk '$2 + $3 > 0 { on = 1 } END { exit !on }' || return 0
-    ls -l "/proc/$_fb_l/fd" 2> /dev/null | grep -q '/dev/fb0' && return 0
+    [ "$DEVICE_ID" = "$MODEL_MMF" ] && [ -f /tmp/new_res_available ] &&
+        [ -z "$fast_boot_held" ] || return 0
+    _fb_wait=0
+    while :; do
+        _fb_l=$(pidof l)
+        _fb_l=${_fb_l%% *}
+        if [ -n "$_fb_l" ]; then
+            ls -l "/proc/$_fb_l/fd" 2> /dev/null | grep -q '/dev/fb0' && return 0
+            grep -i disp /proc/interrupts | awk '$2 + $3 > 0 { on = 1 } END { exit !on }' && break
+        fi
+        # the panel is about to run: 0.3 s for it
+        [ $_fb_wait -lt 15 ] || return 0
+        _fb_wait=$((_fb_wait + 1))
+        sleep 0.02
+    done
     kill -STOP "$_fb_l" 2> /dev/null || return 0
     fast_boot_held=1
     _fb_note="$_fb_note, /dev/l paused"
