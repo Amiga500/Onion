@@ -1170,6 +1170,32 @@ check "every pngScale call is PNGSCALE_SOFTWARE=1" sh -c '
 check "a picture that could not be scaled is not kept" sh -c 'printf "%s\n" "$1" | grep -q "Picture could not be converted"' _ "$code"
 end
 
+# ---- LaunchBox: a download cut short is not kept as the cover ----
+
+begin scraper_launchbox_cut_download
+lb="$ROOT/static/build/.tmp_update/script/scraper/scrap_launchbox.sh"
+eval "$(extract_fn "$lb" lb_fetch)"
+wget() { # as the console's: the file is the word after -O
+    while [ "$1" != -O ]; do shift; done
+    [ -z "$_body" ] && : > "$2" || printf '%s' "$_body" > "$2"
+    echo "$3" > "$TMP/url"
+    return "$_rc"
+}
+pic="$TMP/Game \$1 [a].dl.jpg"
+_body=whole; _rc=0
+check "a whole one is kept" lb_fetch "http://x/a b.jpg" "$pic"
+check "from its address, under its name" test "$(cat "$TMP/url" "$pic" | tr '\n' ' ')" = "http://x/a b.jpg whole"
+not_fetched() { ! lb_fetch "http://x/a.jpg" "$pic"; }
+_body=cut; _rc=4
+check "wget failed: reported" not_fetched
+check "and nothing is left" test ! -e "$pic"
+_body=; _rc=0
+check "an empty one: reported" not_fetched
+check "and nothing is left of it" test ! -e "$pic"
+check "the pictures come through it only" sh -c '[ "$(grep -v "^[[:space:]]*#" "$1" | grep -c "wget ")" = 1 ] && grep -q "if lb_fetch \"http://images.launchbox-app.com/" "$1"' _ "$lb"
+unset -f wget lb_fetch not_fetched
+end
+
 # ---- no grep -x in what is shipped: BusyBox 1.20.2 (the firmware's) ----
 # never matches with -x, and with -F it searches for a substring
 

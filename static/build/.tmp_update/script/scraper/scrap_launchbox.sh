@@ -8,6 +8,16 @@ execute_sql_query() {
   sqlite3 "/mnt/SDCARD/.tmp_update/script/scraper/launchbox_database/$platform.db" "$query" | head -n 1
 }
 
+# Downloads a picture. One wget could not finish (connection lost) is
+# removed: cut short it could still be converted and kept as the game's
+# cover, and a cover that is there is never fetched again (robcodedev).
+lb_fetch() { # url, file
+  if ! wget -q --no-check-certificate -O "$2" "$1" || [ ! -s "$2" ]; then
+    rm -f "$2"
+    return 1
+  fi
+}
+
 # Function to retrieve the URL of the media box
 get_url_media_box() {
   local romName="$1"
@@ -340,10 +350,8 @@ for file in $(rom_files | progress_total); do
 			
             mediaextension="${urlMediaBox##*.}"
             # echo "wget --no-check-certificate "http://images.launchbox-app.com/${urlMediaBox}" -P \"/mnt/SDCARD/Roms/$CurrentSystem/Imgs\" -O \"$romNameNoExtension.png\""      # for debugging
-             wget -q --no-check-certificate "http://images.launchbox-app.com/${urlMediaBox}" -P "/mnt/SDCARD/Roms/$CurrentSystem/Imgs" -O "$romNameNoExtension.dl.$mediaextension"
-             
 			 img="/mnt/SDCARD/Roms/$CurrentSystem/Imgs/$romNameNoExtension"
-			 if [ -f "$img.dl.$mediaextension" ]; then
+			 if lb_fetch "http://images.launchbox-app.com/${urlMediaBox}" "$img.dl.$mediaextension"; then
 				 # Box art is scaled in software. jpg2png and pngScale scaled it with
 				 # the graphics hardware, in video memory taken without checking that
 				 # there was some: a big picture (LaunchBox has them at full size, up
