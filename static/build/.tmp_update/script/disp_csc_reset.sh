@@ -33,8 +33,10 @@ if [ "$1" = "--repair" ]; then
   echo "display: mi_disp0 gone or without CSC section, restarting disp_init"
   # Each step's time in the log (seconds since boot), to see what takes long.
   t0=$(cut -d" " -f1 /proc/uptime)
+  # Paused by the fast boot on a Mini Flip: woken first, and the screen's mode kept.
+  [ ! -f "$sysdir/script/wake_dev_l.sh" ] || sh "$sysdir/script/wake_dev_l.sh"
   killall -2 l 2> /dev/null
-  killall -CONT l 2> /dev/null # paused by the fast boot on a Mini Flip: it ends only once awake
+  killall -CONT l 2> /dev/null # still paused: it ends only once awake
   killall -9 disp_init 2> /dev/null
   i=0
   while killall -0 l 2> /dev/null && [ $i -lt 20 ]; do

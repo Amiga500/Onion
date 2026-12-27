@@ -10816,6 +10816,57 @@ rc=$?
 check "mi_disp0 gone after a game: repaired the same way" sh -c 'test $1 -eq 0 && grep -q "^disp_init$" "$2/calls" && grep -q CscMatrix "$2/mi_disp0"' _ "$rc" "$TMP"
 end
 
+# A program that stands for /dev/l paused by the fast boot: awake, it opens the
+# screen and sets 752x560 with two pages.
+begin wake_dev_l_keeps_the_screen_mode
+WAKE="$ROOT/static/build/.tmp_update/script/wake_dev_l.sh"
+W=$TMP/wake
+mkdir -p "$W/bin"
+: > "$W/fb0"
+sed "s#/dev/fb0#$W/fb0#g" "$WAKE" > "$W/wake.sh"
+printf '#!/bin/sh\ncat "%s/l"\n' "$W" > "$W/bin/pidof"
+cat > "$W/bin/fbmode" << EOF
+#!/bin/sh
+[ "\$1" != --probe ] || { cat "$W/mode"; exit 0; }
+echo "\$*" >> "$W/calls"
+echo "\$1 back" > "$W/mode"
+EOF
+cat > "$W/l.sh" << EOF
+echo ready > "$W/ready"
+while [ ! -e "$W/go" ]; do sleep 0.05; done
+exec 3< "$W/fb0"
+echo "752x560 virtual 752x1120 bpp 32 line_length 3008 pages 2" > "$W/mode"
+exec sleep 20
+EOF
+chmod +x "$W/bin/pidof" "$W/bin/fbmode"
+wake() { # paused or not
+    rm -f "$W/calls" "$W/ready" "$W/go"
+    echo "640x480 virtual 640x1440 bpp 32 line_length 2560 pages 3" > "$W/mode"
+    bash "$W/l.sh" &
+    wl=$!
+    echo $wl > "$W/l"
+    while [ ! -s "$W/ready" ]; do sleep 0.02; done
+    [ "$1" = running ] || kill -STOP $wl
+    : > "$W/go"
+    [ "$1" = running ] && sleep 0.2
+    PATH="$W/bin:$PATH" sysdir="$W" sh "$W/wake.sh" > /dev/null
+    kill -9 $wl
+    wait $wl 2> /dev/null
+}
+wake paused
+check "paused: woken, and the mode that was there is put back" test "$(cat "$W/calls" 2> /dev/null)" = "640x480 --pages 3 --no-clear --timeout 500"
+check "before it is ended, with the panel still running" test "$(cat "$W/mode")" = "640x480 back"
+wake running
+check "not paused: nothing is touched" test ! -e "$W/calls"
+echo 99999999 > "$W/l"
+PATH="$W/bin:$PATH" sysdir="$W" sh "$W/wake.sh"
+check "not running: nothing, no error" test $? -eq 0 -a ! -e "$W/calls"
+for f in "$ROOT/static/build/.tmp_update/script/disp_csc_reset.sh" "$ROOT/static/packages/RApp/PICO-8 (PICO-8 standalone)/RApp/PICO-8/launch.sh"; do
+    check "${f##*/}: before it ends /dev/l" sh -c 'awk "/^ *\[ ! -f .*wake/ { w = NR } /^ *killall -2 l/ { k = NR } END { exit !(w && k == w + 1) }" "$1"' _ "$f"
+done
+unset -f wake
+end
+
 begin runtime_leaves_display_repair_to_mainui
 # runtime.sh no longer repairs the display after games (robcodedev): Open
 # MainUI and DisplayCal run disp_csc_reset.sh --repair when they need it.

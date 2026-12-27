@@ -2457,7 +2457,7 @@ fast_boot_set_mode() {
 # garbled from then on (robcodedev). So /dev/l is paused in its wait: the panel
 # goes on, and standby leaves it paused (keymon wakes only what it stopped).
 # Not before the panel runs, and not when it has the screen open already (the
-# older firmware). Who ends /dev/l has to send CONT too: disp_csc_reset.sh.
+# older firmware). Who ends /dev/l has to wake it first: script/wake_dev_l.sh.
 fast_boot_pause_firmware() {
     [ "$DEVICE_ID" = "$MODEL_MMF" ] && [ -f /tmp/new_res_available ] || return 0
     _fb_l=$(pidof l) || return 0
