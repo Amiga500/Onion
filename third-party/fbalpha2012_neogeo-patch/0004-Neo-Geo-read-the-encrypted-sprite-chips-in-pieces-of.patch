@@ -1,0 +1,162 @@
+From 17f249d16de17ea5c150dcf466fcbd2f6c67b62f Mon Sep 17 00:00:00 2001
+From: Amiga500 <16525337+Amiga500@users.noreply.github.com>
+Date: Sat, 26 Dec 2026 21:13:26 -0500
+Subject: [PATCH 4/4] Neo Geo: read the encrypted sprite chips in pieces of 128 KB
+
+Both chips of a pair were loaded whole, 16 MB more just while the RAM is
+full. Now each is read from the zip as it is decrypted, with a reader of its
+own. A 7z, or a failed read, still loads them whole. Idea by robcodedev.
+---
+ src/burn/burn.cpp                |  4 ++++
+ src/burn/burn.h                  |  3 +++
+ src/burn/drv/neogeo/neogeo.cpp   | 38 +++++++++++++++++++++++++++---
+ src/burner/libretro/libretro.cpp | 40 ++++++++++++++++++++++++++++++++
+ 4 files changed, 82 insertions(+), 3 deletions(-)
+
+diff --git a/src/burn/burn.cpp b/src/burn/burn.cpp
+index 4621edd..580ec19 100644
+--- a/src/burn/burn.cpp
++++ b/src/burn/burn.cpp
+@@ -657,6 +657,10 @@ INT32 BurnByteswap(UINT8* pMem, INT32 nLen)
+ 
+ // Application-defined rom loading function:
+ INT32 (__cdecl *BurnExtLoadRom)(UINT8 *Dest, INT32 *pnWrote, INT32 i) = NULL;
++// A rom in pieces, optional (NULL: only BurnExtLoadRom)
++void* (*BurnExtStreamOpen)(INT32 i) = NULL;
++INT32 (*BurnExtStreamRead)(void* pStream, UINT8* Dest, INT32 nLen) = NULL;
++void (*BurnExtStreamClose)(void* pStream) = NULL;
+ 
+ // Application-defined colour conversion function
+ static UINT32 __cdecl BurnHighColFiller(INT32, INT32, INT32, INT32) { return (UINT32)(~0); }
+diff --git a/src/burn/burn.h b/src/burn/burn.h
+index 0b02610..cf7228e 100644
+--- a/src/burn/burn.h
++++ b/src/burn/burn.h
+@@ -52,6 +52,9 @@ enum BurnCartrigeCommand { CART_INIT_START, CART_INIT_END, CART_EXIT };
+ 
+ // Application-defined rom loading function
+ extern INT32 (__cdecl *BurnExtLoadRom)(UINT8* Dest, INT32* pnWrote, INT32 i);
++extern void* (*BurnExtStreamOpen)(INT32 i);
++extern INT32 (*BurnExtStreamRead)(void* pStream, UINT8* Dest, INT32 nLen);
++extern void (*BurnExtStreamClose)(void* pStream);
+ 
+ // Application-defined progress indicator functions
+ extern INT32 (__cdecl *BurnExtProgressRangeCallback)(double dProgressRange);
+diff --git a/src/burn/drv/neogeo/neogeo.cpp b/src/burn/drv/neogeo/neogeo.cpp
+index 1fce6ba..d91983d 100644
+--- a/src/burn/drv/neogeo/neogeo.cpp
++++ b/src/burn/drv/neogeo/neogeo.cpp
+@@ -91,11 +91,43 @@ INT32 NeoLoadSprites(INT32 nOffset, INT32 nNum, UINT8* pDest, UINT32 nSpriteSize
+ 		NeoInitSpread();
+ 		memset(pEmpty, 1, nSpriteSize >> 7);
+ 
+-		UINT8* pChips = (UINT8*)BurnMalloc(nRomSize * 2);
+-		if (pChips == NULL)
+-			return 1;
++		// In pieces of 128 KB of each chip, if both can be read so: the two
++		// whole chips are up to 16 MB more, just when the RAM is full. The
++		// decryption repeats every 128 KB, so the pieces must not be smaller.
++		const INT32 nPiece = 0x20000;
++		UINT8* pChips = NULL;
+ 
+ 		for (INT32 i = 0; i < (nNum >> 1); i++) {
++			void* s1 = BurnExtStreamOpen ? BurnExtStreamOpen(nOffset + (i << 1)) : NULL;
++			void* s2 = s1 ? BurnExtStreamOpen(nOffset + 1 + (i << 1)) : NULL;
++
++			if (s2) {
++				UINT8* pPiece = (UINT8*)BurnMalloc(nPiece * 2);
++				bool bOk = pPiece != NULL;
++
++				for (UINT32 j = 0; bOk && j < nRomSize; j += nPiece) {
++					bOk = BurnExtStreamRead(s1, pPiece, nPiece) == nPiece &&
++						BurnExtStreamRead(s2, pPiece + nPiece, nPiece) == nPiece;
++					if (bOk)
++						NeoCMCLoadDecoded(nNeoProtectionXor, pDest, pPiece, pPiece + nPiece, i * nRomSize * 2 + j * 2, nPiece * 2, nSpriteSize, pEmpty);
++				}
++				BurnFree(pPiece);
++				BurnExtStreamClose(s1);
++				BurnExtStreamClose(s2);
++				if (bOk) {
++					BurnUpdateProgress(1.0 / ((double)(nSpriteSize/0x800000) * 8.0 / (nRomSize / 0x400000) / 3.0), _T("Decrypting graphics..."), 0);
++					continue;
++				}
++			} else if (s1) {
++				BurnExtStreamClose(s1);
++			}
++
++			// Whole, as before (again from its start after a failed read: the
++			// same words go to the same places)
++			if (pChips == NULL)
++				pChips = (UINT8*)BurnMalloc(nRomSize * 2);
++			if (pChips == NULL)
++				return 1;
+ 			BurnLoadRom(pChips, nOffset + (i << 1), 1);
+ 			BurnLoadRom(pChips + nRomSize, nOffset + 1 + (i << 1), 1);
+ 
+diff --git a/src/burner/libretro/libretro.cpp b/src/burner/libretro/libretro.cpp
+index 70f1903..95041c9 100755
+--- a/src/burner/libretro/libretro.cpp
++++ b/src/burner/libretro/libretro.cpp
+@@ -1,5 +1,6 @@
+ #include "libretro.h"
+ #include "burner.h"
++#include "unzip.h"
+ 
+ #include <stdio.h>
+ #include <vector>
+@@ -1197,6 +1198,42 @@ static int archive_load_rom(uint8_t *dest, int *wrote, int i)
+    return 0;
+ }
+ 
++// A rom read in pieces, with a reader of its own: two can be open at once.
++// NULL when there is none (a 7z, a missing rom): it is then loaded whole.
++static void *archive_stream_open(int i)
++{
++   if (i < 0 || i >= g_rom_count || g_find_list[i].nState != STAT_OK)
++      return NULL;
++
++   std::string path = g_find_list_path[g_find_list[i].nArchive] + ".zip";
++   unzFile zip      = unzOpen(path.c_str());
++   if (!zip)
++      return NULL;
++
++   int ret = unzGoToFirstFile(zip);
++   for (int n = 0; ret == UNZ_OK && n < g_find_list[i].nPos; n++)
++      ret = unzGoToNextFile(zip);
++   if (ret == UNZ_OK)
++      ret = unzOpenCurrentFile(zip);
++   if (ret != UNZ_OK)
++   {
++      unzClose(zip);
++      return NULL;
++   }
++   return zip;
++}
++
++static int archive_stream_read(void *stream, uint8_t *dest, int len)
++{
++   return unzReadCurrentFile((unzFile)stream, dest, len);
++}
++
++static void archive_stream_close(void *stream)
++{
++   unzCloseCurrentFile((unzFile)stream);
++   unzClose((unzFile)stream);
++}
++
+ #ifdef WII_VM
+ /* Gets cache directory when using VM for large games. */
+ int get_cache_path(char *path)
+@@ -1391,6 +1428,9 @@ static bool open_archive()
+ 	}
+ 
+ 	BurnExtLoadRom = archive_load_rom;
++	BurnExtStreamOpen  = archive_stream_open;
++	BurnExtStreamRead  = archive_stream_read;
++	BurnExtStreamClose = archive_stream_close;
+ 	return true;
+ }
+ 
+-- 
+2.98.0
+

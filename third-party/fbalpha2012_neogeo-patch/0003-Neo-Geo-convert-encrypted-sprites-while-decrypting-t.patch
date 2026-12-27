@@ -1,0 +1,291 @@
+From f4c64b0f0187e386e066cfc9d82c87824f07f6c2 Mon Sep 17 00:00:00 2001
+From: robcodedev <218253036+robcodedev@users.noreply.github.com>
+Date: Sun, 27 Dec 2026 02:37:04 +0100
+Subject: [PATCH 3/3] Neo Geo: convert encrypted sprites while decrypting them
+
+---
+ src/burn/drv/neogeo/neo_decrypt.cpp | 93 +++++++++++++++++++++++++++++
+ src/burn/drv/neogeo/neo_run.cpp     | 16 ++---
+ src/burn/drv/neogeo/neogeo.cpp      | 61 +++++++++++++++----
+ src/burn/drv/neogeo/neogeo.h        |  7 ++-
+ 4 files changed, 159 insertions(+), 18 deletions(-)
+
+diff --git a/src/burn/drv/neogeo/neo_decrypt.cpp b/src/burn/drv/neogeo/neo_decrypt.cpp
+index 3f1d4e4..4a26dce 100644
+--- a/src/burn/drv/neogeo/neo_decrypt.cpp
++++ b/src/burn/drv/neogeo/neo_decrypt.cpp
+@@ -538,6 +538,99 @@ void NeoCMCDecrypt(INT32 extra_xor, UINT8* rom, UINT8* buf, INT32 offset, INT32
+ 	}
+ }
+ 
++// NeoCMCDecrypt from the two chips as they are (c1: bytes 0 and 2 of each
++// word, c2: bytes 1 and 3), and NeoDecodeSprites' conversion in one go: it
++// turns each 32 bit word into one other word of the same tile.
++void NeoCMCLoadDecoded(INT32 extra_xor, UINT8* rom, const UINT8* c1, const UINT8* c2, INT32 offset, INT32 size, INT32 rom_size, UINT8* pEmpty)
++{
++	INT32 clamp_size;
++
++	if (rom_size > 0x04000000) rom_size = 0x04000000;
++
++	rom_size >>= 2;
++	size     >>= 2;
++	offset   >>= 2;
++
++	for (clamp_size = 1 << 30; clamp_size > rom_size; clamp_size >>= 1) { }
++
++	// Everything that depends on more than the low 8 bits of the position is
++	// the same for 256 words in a row.
++	for (INT32 rpos = 0; rpos < size; rpos += 256)
++	{
++		const INT32 hi = (rpos >> 8) & 0xff;
++		const UINT8 k03hi = type0_t03[hi], k12hi = type0_t12[hi];
++		const UINT8 x07 = address_0_7_xor[hi];
++		const INT32 inv03 = hi & 1;
++		const INT32 inv12 = (((rpos + offset) >> 16) ^ address_16_23_xor2[hi]) & 1;
++		const INT32 pos = rpos + offset;
++
++		for (INT32 k = 0; k < 256; k++)
++		{
++			// Data xor (cmc_xor for bytes 0 and 3, then for 1 and 2)
++			const UINT8 t03 = type1_t03[k ^ x07], t12 = type1_t12[k ^ x07];
++			UINT8 b0 = c1[k * 2], b1 = c2[k * 2], b2 = c1[k * 2 + 1], b3 = c2[k * 2 + 1], t;
++			if (inv03) { t = b0; b0 = b3; b3 = t; }
++			if (inv12) { t = b1; b1 = b2; b2 = t; }
++			b0 ^= (k03hi & 0xfe) | (t03 & 0x01);
++			b3 ^= (t03 & 0xfe) | (k12hi & 0x01);
++			b1 ^= (k12hi & 0xfe) | (t12 & 0x01);
++			b2 ^= (t12 & 0xfe) | (k03hi & 0x01);
++
++			UINT32 n = nNeoSpread[b0] | (nNeoSpread[b2] << 1) | (nNeoSpread[b1] << 2) | (nNeoSpread[b3] << 3);
++			if (n == 0)
++				continue; // the memory is zero already
++
++			// Address xor
++			INT32 baser = pos + k;
++
++			baser ^= address_0_7_xor[(baser >> 8) & 0xff];
++			baser ^= address_16_23_xor2[(baser >> 8) & 0xff] << 16;
++			baser ^= address_16_23_xor1[baser & 0xff] << 16;
++
++			if (pos < clamp_size)
++				baser &= clamp_size - 1;
++			else
++				baser = clamp_size + (baser & ((clamp_size >> 1) - 1));
++
++			baser ^= address_8_15_xor2[baser & 0xff] << 8;
++			baser ^= address_8_15_xor1[(baser >> 16) & 0xff] << 8;
++
++			baser ^= extra_xor;
++
++			// Words 16 to 31 of a tile become 0, 2, 4... and 0 to 15 become 1, 3, 5...
++			pEmpty[baser >> 5] = 0;
++			((UINT32*)rom)[(baser & ~31) | (((baser & 15) << 1) + (((baser >> 4) & 1) ^ 1))] = n;
++		}
++		c1 += 512;
++		c2 += 512;
++	}
++}
++
++// NeoCMCExtractSData when the graphics are converted already: the end of them
++// is turned back in a copy first.
++void NeoCMCExtractDecoded(UINT8* rom, UINT8* sdata, INT32 rom_size, INT32 sdata_size)
++{
++	const UINT32* src = (const UINT32*)(rom + rom_size - sdata_size);
++	UINT8* buf = (UINT8*)BurnMalloc(sdata_size);
++	if (buf == NULL)
++		return;
++
++	for (INT32 i = 0; i < sdata_size >> 2; i++)
++	{
++		UINT32 n = src[(i & ~31) | (((i & 15) << 1) + (((i >> 4) & 1) ^ 1))];
++		for (INT32 x = 0; x < 8; x++, n >>= 4)
++		{
++			buf[(i << 2) + 0] |= ((n >> 0) & 1) << x;
++			buf[(i << 2) + 2] |= ((n >> 1) & 1) << x;
++			buf[(i << 2) + 1] |= ((n >> 2) & 1) << x;
++			buf[(i << 2) + 3] |= ((n >> 3) & 1) << x;
++		}
++	}
++
++	NeoCMCExtractSData(buf, sdata, sdata_size, sdata_size);
++	BurnFree(buf);
++}
++
+ /* CMC42 protection chip */
+ void NeoCMC42Init(void)
+ {
+diff --git a/src/burn/drv/neogeo/neo_run.cpp b/src/burn/drv/neogeo/neo_run.cpp
+index 5d2fe08..c5a7301 100755
+--- a/src/burn/drv/neogeo/neo_run.cpp
++++ b/src/burn/drv/neogeo/neo_run.cpp
+@@ -604,6 +604,7 @@ static INT32 LoadRoms(void)
+ {
+    NeoGameInfo info;
+    NeoGameInfo* pInfo = &info;
++   UINT8* pEmpty = NULL;
+ 
+    {
+       struct BurnRomInfo ri;
+@@ -751,7 +752,11 @@ static INT32 LoadRoms(void)
+       }
+ 
+       // Load sprite data
+-      NeoLoadSprites(pInfo->nSpriteOffset, pInfo->nSpriteNum, NeoSpriteROM[nNeoActiveSlot], nSpriteSize[nNeoActiveSlot]);
++      pEmpty = NeoAllocTileAttrib(nNeoActiveSlot);
++      if (pEmpty == NULL) {
++         return 1;
++      }
++      NeoLoadSprites(pInfo->nSpriteOffset, pInfo->nSpriteNum, NeoSpriteROM[nNeoActiveSlot], nSpriteSize[nNeoActiveSlot], pEmpty);
+ 
+       NeoTextROM[nNeoActiveSlot] = (UINT8*)BurnMalloc(nNeoTextROMSize[nNeoActiveSlot]);
+       if (NeoTextROM[nNeoActiveSlot] == NULL) {
+@@ -767,7 +772,7 @@ static INT32 LoadRoms(void)
+             // Extract data from the end of C ROMS
+             BurnUpdateProgress(0.0, _T("Decrypting text layer graphics...")/*, BST_DECRYPT_TXT*/, 0);
+ #ifndef WII_VM
+-            NeoCMCExtractSData(NeoSpriteROM[nNeoActiveSlot], NeoTextROM[nNeoActiveSlot], nSpriteSize[nNeoActiveSlot], nNeoTextROMSize[nNeoActiveSlot]);
++            (NeoCMCDecodesOnLoad() ? NeoCMCExtractDecoded : NeoCMCExtractSData)(NeoSpriteROM[nNeoActiveSlot], NeoTextROM[nNeoActiveSlot], nSpriteSize[nNeoActiveSlot], nNeoTextROMSize[nNeoActiveSlot]);
+ #endif			
+             if ((BurnDrvGetHardwareCode() & HARDWARE_PUBLIC_MASK) == HARDWARE_SNK_DEDICATED_PCB) {
+                for (INT32 i = 0; i < nNeoTextROMSize[nNeoActiveSlot]; i++) {
+@@ -828,11 +833,8 @@ static INT32 LoadRoms(void)
+       NeoDecodeText(0, nNeoTextROMSize[nNeoActiveSlot], NeoTextROM[nNeoActiveSlot], NeoTextROM[nNeoActiveSlot]);
+ 
+       // Decode sprite data
+-      UINT8* pEmpty = NeoAllocTileAttrib(nNeoActiveSlot);
+-      if (pEmpty == NULL) {
+-         return 1;
+-      }
+-      NeoDecodeSprites(NeoSpriteROM[nNeoActiveSlot], nSpriteSize[nNeoActiveSlot], pEmpty);
++      if (!NeoCMCDecodesOnLoad())
++         NeoDecodeSprites(NeoSpriteROM[nNeoActiveSlot], nSpriteSize[nNeoActiveSlot], pEmpty);
+    }
+ 
+    if (pInfo->nADPCMANum) {
+diff --git a/src/burn/drv/neogeo/neogeo.cpp b/src/burn/drv/neogeo/neogeo.cpp
+index 39eb364..1fce6ba 100644
+--- a/src/burn/drv/neogeo/neogeo.cpp
++++ b/src/burn/drv/neogeo/neogeo.cpp
+@@ -64,13 +64,49 @@ static void NeoPCBDataDecrypt(UINT8* dst, INT32 size)
+ 		((UINT32*)dst)[i] = BURN_ENDIAN_SWAP_INT32(BITSWAP32(0xE9C42134 ^ BURN_ENDIAN_SWAP_INT32(((UINT32*)dst)[i]), 0x09, 0x0D, 0x13, 0x00, 0x17, 0x0F, 0x03, 0x05, 0x04, 0x0C, 0x11, 0x1E, 0x12, 0x15, 0x0B, 0x06, 0x1B, 0x0A, 0x1A, 0x1C, 0x14, 0x02, 0x0e, 0x1D, 0x18, 0x08, 0x01, 0x10, 0x19, 0x1F, 0x07, 0x16));
+ }
+ 
++// Encrypted graphics are converted while they are decrypted, not in rounds of
++// their own through all of them: with the RAM full, each round went to the
++// swap file and back. Not for the games on their own circuit board.
++bool NeoCMCDecodesOnLoad()
++{
++	return (BurnDrvGetHardwareCode() & (HARDWARE_SNK_CMC42 | HARDWARE_SNK_CMC50)) &&
++		(BurnDrvGetHardwareCode() & HARDWARE_PUBLIC_MASK) != HARDWARE_SNK_DEDICATED_PCB;
++}
++
+ // This function loads and pre-processes the sprite data
+-INT32 NeoLoadSprites(INT32 nOffset, INT32 nNum, UINT8* pDest, UINT32 nSpriteSize)
++INT32 NeoLoadSprites(INT32 nOffset, INT32 nNum, UINT8* pDest, UINT32 nSpriteSize, UINT8* pEmpty)
+ {
+ 	struct BurnRomInfo ri;
+ 
+ 	UINT32 nRomSize = 0;
+ 
++	if (NeoCMCDecodesOnLoad()) {
++		BurnDrvGetRomInfo(&ri, nOffset);
++		nRomSize = ri.nLen;
++
++		if (BurnDrvGetHardwareCode() & HARDWARE_SNK_CMC42)
++			NeoCMC42Init();
++		else
++			NeoCMC50Init();
++		NeoInitSpread();
++		memset(pEmpty, 1, nSpriteSize >> 7);
++
++		UINT8* pChips = (UINT8*)BurnMalloc(nRomSize * 2);
++		if (pChips == NULL)
++			return 1;
++
++		for (INT32 i = 0; i < (nNum >> 1); i++) {
++			BurnLoadRom(pChips, nOffset + (i << 1), 1);
++			BurnLoadRom(pChips + nRomSize, nOffset + 1 + (i << 1), 1);
++
++			BurnUpdateProgress(1.0 / ((double)(nSpriteSize/0x800000) * 8.0 / (nRomSize / 0x400000) / 3.0), _T("Decrypting graphics..."), 0);
++			NeoCMCLoadDecoded(nNeoProtectionXor, pDest, pChips, pChips + nRomSize, i * nRomSize * 2, nRomSize * 2, nSpriteSize, pEmpty);
++		}
++
++		BurnFree(pChips);
++		return 0;
++	}
++
+ 	if (BurnDrvGetHardwareCode() & (HARDWARE_SNK_CMC42 | HARDWARE_SNK_CMC50)) {
+ 
+ 		UINT8* pBuf1 = NULL;
+@@ -225,18 +261,23 @@ INT32 NeoLoadSprites(INT32 nOffset, INT32 nNum, UINT8* pDest, UINT32 nSpriteSize
+ // ----------------------------------------------------------------------------
+ // Graphics decoding for MVS/AES
+ 
++UINT32 nNeoSpread[256];
++
++void NeoInitSpread()
++{
++	for (INT32 i = 0; i < 256; i++) {
++		nNeoSpread[i] = 0;
++		for (INT32 x = 0; x < 8; x++)
++			nNeoSpread[i] |= ((i >> x) & 1) << (x << 2);
++	}
++}
++
+ // Each byte holds one bit of eight pixels. The table spreads these bits out,
+ // one to each pixel's four bits. pEmpty: 1 for each tile with nothing in it,
+ // noted here so that all the graphics need not be read once more for it.
+ void NeoDecodeSprites(UINT8* pDest, INT32 nSize, UINT8* pEmpty)
+ {
+-	UINT32 nSpread[256];
+-
+-	for (INT32 i = 0; i < 256; i++) {
+-		nSpread[i] = 0;
+-		for (INT32 x = 0; x < 8; x++)
+-			nSpread[i] |= ((i >> x) & 1) << (x << 2);
+-	}
++	NeoInitSpread();
+ 
+ 	for (INT32 i = 0; i < 8; i++) {
+ 
+@@ -255,9 +296,9 @@ void NeoDecodeSprites(UINT8* pDest, INT32 nSize, UINT8* pEmpty)
+ 
+ 			for (INT32 y = 0; y < 16; y++) {
+ 				const UINT8* p = pTile + 64 + (y << 2);
+-				data[(y << 1) + 0] = nSpread[p[0]] | (nSpread[p[2]] << 1) | (nSpread[p[1]] << 2) | (nSpread[p[3]] << 3);
++				data[(y << 1) + 0] = nNeoSpread[p[0]] | (nNeoSpread[p[2]] << 1) | (nNeoSpread[p[1]] << 2) | (nNeoSpread[p[3]] << 3);
+ 				p -= 64;
+-				data[(y << 1) + 1] = nSpread[p[0]] | (nSpread[p[2]] << 1) | (nSpread[p[1]] << 2) | (nSpread[p[3]] << 3);
++				data[(y << 1) + 1] = nNeoSpread[p[0]] | (nNeoSpread[p[2]] << 1) | (nNeoSpread[p[1]] << 2) | (nNeoSpread[p[3]] << 3);
+ 				nUsed |= data[(y << 1) + 0] | data[(y << 1) + 1];
+ 			}
+ 
+diff --git a/src/burn/drv/neogeo/neogeo.h b/src/burn/drv/neogeo/neogeo.h
+index 0477d08..ab6ca9d 100755
+--- a/src/burn/drv/neogeo/neogeo.h
++++ b/src/burn/drv/neogeo/neogeo.h
+@@ -42,11 +42,12 @@ extern NEO_CALLBACK* NeoCallbackActive;
+ // neogeo.cpp
+ void NeoClearScreen();
+ INT32 NeoLoadCode(INT32 nOffset, INT32 nNum, UINT8* pDest);
+-INT32 NeoLoadSprites(INT32 nOffset, INT32 nNum, UINT8* pDest, UINT32 nSpriteSize);
++INT32 NeoLoadSprites(INT32 nOffset, INT32 nNum, UINT8* pDest, UINT32 nSpriteSize, UINT8* pEmpty);
+ INT32 NeoLoadADPCM(INT32 nOffset, INT32 nNum, UINT8* pDest);
+ 
+ void NeoDecodeSprites(UINT8* pDest, INT32 nSize, UINT8* pEmpty);
+ UINT8* NeoAllocTileAttrib(INT32 nSlot);
++bool NeoCMCDecodesOnLoad();
+ #ifdef WANT_NEOGEOCD
+ void NeoDecodeSpritesCD(UINT8* pData, UINT8* pDest, INT32 nSize);
+ #endif
+@@ -156,6 +157,10 @@ extern UINT8 nNeoProtectionXor;
+ void NeoCMC42Init();
+ void NeoCMC50Init();
+ void NeoCMCDecrypt(INT32 extra_xor, UINT8* rom, UINT8* buf, INT32 offset, INT32 block_size, INT32 rom_size);
++extern UINT32 nNeoSpread[256];
++void NeoInitSpread();
++void NeoCMCLoadDecoded(INT32 extra_xor, UINT8* rom, const UINT8* c1, const UINT8* c2, INT32 offset, INT32 size, INT32 rom_size, UINT8* pEmpty);
++void NeoCMCExtractDecoded(UINT8* rom, UINT8* sdata, INT32 rom_size, INT32 sdata_size);
+ void NeoCMCExtractSData(UINT8* rom, UINT8* sdata, INT32 rom_size, INT32 sdata_size);
+ 
+ void neogeo_cmc50_m1_decrypt();

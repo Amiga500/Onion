@@ -1,0 +1,167 @@
+From c411c0a1231939eb2ff3ae98ada9c3e125023f8a Mon Sep 17 00:00:00 2001
+From: robcodedev <218253036+robcodedev@users.noreply.github.com>
+Date: Sun, 27 Dec 2026 02:37:04 +0100
+Subject: [PATCH 2/3] Neo Geo: convert sprites with a table and note the empty
+ tiles
+
+---
+ src/burn/drv/neogeo/neo_run.cpp    |  6 ++-
+ src/burn/drv/neogeo/neo_sprite.cpp | 16 ++++++--
+ src/burn/drv/neogeo/neogeo.cpp     | 60 ++++++++++++++----------------
+ src/burn/drv/neogeo/neogeo.h       |  3 +-
+ 4 files changed, 47 insertions(+), 38 deletions(-)
+
+diff --git a/src/burn/drv/neogeo/neo_run.cpp b/src/burn/drv/neogeo/neo_run.cpp
+index c628868..5d2fe08 100755
+--- a/src/burn/drv/neogeo/neo_run.cpp
++++ b/src/burn/drv/neogeo/neo_run.cpp
+@@ -828,7 +828,11 @@ static INT32 LoadRoms(void)
+       NeoDecodeText(0, nNeoTextROMSize[nNeoActiveSlot], NeoTextROM[nNeoActiveSlot], NeoTextROM[nNeoActiveSlot]);
+ 
+       // Decode sprite data
+-      NeoDecodeSprites(NeoSpriteROM[nNeoActiveSlot], nSpriteSize[nNeoActiveSlot]);
++      UINT8* pEmpty = NeoAllocTileAttrib(nNeoActiveSlot);
++      if (pEmpty == NULL) {
++         return 1;
++      }
++      NeoDecodeSprites(NeoSpriteROM[nNeoActiveSlot], nSpriteSize[nNeoActiveSlot], pEmpty);
+    }
+ 
+    if (pInfo->nADPCMANum) {
+diff --git a/src/burn/drv/neogeo/neo_sprite.cpp b/src/burn/drv/neogeo/neo_sprite.cpp
+index ac78914..a250a7e 100755
+--- a/src/burn/drv/neogeo/neo_sprite.cpp
++++ b/src/burn/drv/neogeo/neo_sprite.cpp
+@@ -139,10 +139,19 @@ void NeoSetSpriteSlot(INT32 nSlot)
+ 	nNeoMaxTileActive   = nNeoMaxTile[nSlot];
+ }
+ 
+-INT32 NeoInitSprites(INT32 nSlot)
++// The table that indicates if a tile is transparent
++UINT8* NeoAllocTileAttrib(INT32 nSlot)
+ {
+-	// Create a table that indicates if a tile is transparent
+ 	NeoTileAttrib[nSlot] = (UINT8*)BurnMalloc(nNeoTileMask[nSlot] + 1);
++	return NeoTileAttrib[nSlot];
++}
++
++INT32 NeoInitSprites(INT32 nSlot)
++{
++	// Already filled in by NeoDecodeSprites, or created here
++	bool bDecoded = NeoTileAttrib[nSlot] != NULL;
++	if (!bDecoded)
++		NeoAllocTileAttrib(nSlot);
+ #ifdef WII_VM
+ 	if(BurnUseCache)
+ 	{
+@@ -155,7 +164,7 @@ INT32 NeoInitSprites(INT32 nSlot)
+ 		fread( NeoTileAttrib[nSlot], nNeoTileMask[nSlot] + 1, 1, BurnCacheFile);
+ 		fclose(BurnCacheFile);
+ 	}
+-	else
++	else if (!bDecoded)
+ 	{
+ 		for (INT32 i = 0; i < nNeoMaxTile[nSlot]; i++)
+ 		 {
+@@ -175,6 +184,7 @@ INT32 NeoInitSprites(INT32 nSlot)
+ 		}
+ 	}
+ #else
++	if (!bDecoded)
+ 		for (INT32 i = 0; i < nNeoMaxTile[nSlot]; i++)
+ 		 {
+ 			bool bTransparent = true;
+diff --git a/src/burn/drv/neogeo/neogeo.cpp b/src/burn/drv/neogeo/neogeo.cpp
+index 70bf185..39eb364 100644
+--- a/src/burn/drv/neogeo/neogeo.cpp
++++ b/src/burn/drv/neogeo/neogeo.cpp
+@@ -225,8 +225,19 @@ INT32 NeoLoadSprites(INT32 nOffset, INT32 nNum, UINT8* pDest, UINT32 nSpriteSize
+ // ----------------------------------------------------------------------------
+ // Graphics decoding for MVS/AES
+ 
+-void NeoDecodeSprites(UINT8* pDest, INT32 nSize)
++// Each byte holds one bit of eight pixels. The table spreads these bits out,
++// one to each pixel's four bits. pEmpty: 1 for each tile with nothing in it,
++// noted here so that all the graphics need not be read once more for it.
++void NeoDecodeSprites(UINT8* pDest, INT32 nSize, UINT8* pEmpty)
+ {
++	UINT32 nSpread[256];
++
++	for (INT32 i = 0; i < 256; i++) {
++		nSpread[i] = 0;
++		for (INT32 x = 0; x < 8; x++)
++			nSpread[i] |= ((i >> x) & 1) << (x << 2);
++	}
++
+ 	for (INT32 i = 0; i < 8; i++) {
+ 
+ 		UINT8* pStart = pDest + i * (nSize >> 3);
+@@ -238,39 +249,22 @@ void NeoDecodeSprites(UINT8* pDest, INT32 nSize)
+ 		BurnUpdateProgress(1.0 / nStep, i ? NULL : _T("Preprocessing graphics..."), 0);
+ 
+ 		// Pre-process the sprite graphics
+-		for (UINT8* pTile = pStart; pTile < pEnd; pTile += 128)
+-      {
+-         UINT32 data[32];
+-
+-         for (INT32 y = 0; y < 16; y++)
+-         {
+-            UINT32 n = 0;
+-            for (INT32 x = 0; x < 8; x++)
+-            {
+-               UINT32 m = ((pTile[67 + (y << 2)] >> x) & 1) << 3;
+-               m |= ((pTile[65 + (y << 2)] >> x) & 1) << 2;
+-               m |= ((pTile[66 + (y << 2)] >> x) & 1) << 1;
+-               m |= ((pTile[64 + (y << 2)] >> x) & 1) << 0;
+-
+-               n |= m << (x << 2);
+-            }
+-            data[(y << 1) + 0] = n;
+-
+-            n = 0;
+-            for (INT32 x = 0; x < 8; x++)
+-            {
+-               UINT32 m = ((pTile[3 + (y << 2)] >> x) & 1) << 3;
+-               m |= ((pTile[1 + (y << 2)] >> x) & 1) << 2;
+-               m |= ((pTile[2 + (y << 2)] >> x) & 1) << 1;
+-               m |= ((pTile[0 + (y << 2)] >> x) & 1) << 0;
++		for (UINT8* pTile = pStart; pTile < pEnd; pTile += 128) {
++			UINT32 data[32];
++			UINT32 nUsed = 0;
++
++			for (INT32 y = 0; y < 16; y++) {
++				const UINT8* p = pTile + 64 + (y << 2);
++				data[(y << 1) + 0] = nSpread[p[0]] | (nSpread[p[2]] << 1) | (nSpread[p[1]] << 2) | (nSpread[p[3]] << 3);
++				p -= 64;
++				data[(y << 1) + 1] = nSpread[p[0]] | (nSpread[p[2]] << 1) | (nSpread[p[1]] << 2) | (nSpread[p[3]] << 3);
++				nUsed |= data[(y << 1) + 0] | data[(y << 1) + 1];
++			}
+ 
+-               n |= m << (x << 2);
+-            }
+-            data[(y << 1) + 1] = n;
+-         }
+-         for (INT32 n = 0; n < 32; n++)
+-            ((UINT32*)pTile)[n] = data[n];
+-      }
++			pEmpty[(pTile - pDest) >> 7] = (nUsed == 0);
++			if (nUsed)
++				memcpy(pTile, data, sizeof(data));
++		}
+ 	}
+ }
+ 
+diff --git a/src/burn/drv/neogeo/neogeo.h b/src/burn/drv/neogeo/neogeo.h
+index 6aa97f9..0477d08 100755
+--- a/src/burn/drv/neogeo/neogeo.h
++++ b/src/burn/drv/neogeo/neogeo.h
+@@ -45,7 +45,8 @@ INT32 NeoLoadCode(INT32 nOffset, INT32 nNum, UINT8* pDest);
+ INT32 NeoLoadSprites(INT32 nOffset, INT32 nNum, UINT8* pDest, UINT32 nSpriteSize);
+ INT32 NeoLoadADPCM(INT32 nOffset, INT32 nNum, UINT8* pDest);
+ 
+-void NeoDecodeSprites(UINT8* pDest, INT32 nSize);
++void NeoDecodeSprites(UINT8* pDest, INT32 nSize, UINT8* pEmpty);
++UINT8* NeoAllocTileAttrib(INT32 nSlot);
+ #ifdef WANT_NEOGEOCD
+ void NeoDecodeSpritesCD(UINT8* pData, UINT8* pDest, INT32 nSize);
+ #endif
