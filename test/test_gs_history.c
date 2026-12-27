@@ -21,6 +21,7 @@
  * setEntryDefaultValues() from gameSwitcher/gs_recent_item.h (SDL_Surface
  * from the test SDL stub). */
 #include "../src/gameSwitcher/gs_recent_item.h"
+#include "utils/file.h"
 
 /* ---- Tests ---- */
 
@@ -247,6 +248,56 @@ TEST(next_item_counts_a_long_line_once) {
     unlink(path);
 }
 
+/* ---- readFirstEntry(): the picture is decoded only when it is shown ---- */
+
+#ifdef GS_FIRST_ENTRY
+static Game_s game_list[2];
+static int game_list_len;
+static int metas, pictures;
+static char recents[] = "/tmp/onion_test_first_XXXXXX";
+
+static const char *getMiyooRecentFilePath(void) { return recents; }
+static void romscreen_ensureMeta(Game_s *game) { (void)game; metas++; }
+static void processItem(Game_s *game)
+{
+    romscreen_ensureMeta(game);
+    pictures++;
+}
+#include GS_FIRST_ENTRY
+
+TEST(first_entry_decodes_its_picture_only_outside_a_game) {
+    int fd = mkstemp(recents);
+    ASSERT_TRUE(fd >= 0);
+    /* an entry whose game is gone first, as readHistory() skips it */
+    dprintf(fd, "{\"label\":\"Gone\",\"rompath\":\"/r/gone.gba\",\"launch\":\"/e/gone.sh\",\"type\":5}\n");
+    dprintf(fd, "{\"label\":\"Here\",\"rompath\":\"%s\",\"launch\":\"%s\",\"type\":5}\n", recents, recents);
+    close(fd);
+
+    readFirstEntry(true);
+    ASSERT_EQ(game_list_len, 1);
+    ASSERT_STREQ(game_list[0].recentItem.label, "Here");
+    ASSERT_EQ(metas, 1);
+    ASSERT_EQ(pictures, 1);
+
+    metas = pictures = game_list_len = 0;
+    readFirstEntry(false); /* the overlay: name and core, no picture */
+    ASSERT_EQ(game_list_len, 1);
+    ASSERT_STREQ(game_list[0].recentItem.label, "Here");
+    ASSERT_EQ(metas, 1);
+    ASSERT_EQ(pictures, 0);
+    unlink(recents);
+}
+
+TEST(the_overlay_asks_for_no_picture) {
+    static char src[1 << 18];
+    FILE *fp = fopen("../src/gameSwitcher/gameSwitcher.c", "r");
+    ASSERT_TRUE(fp != NULL);
+    src[fread(src, 1, sizeof(src) - 1, fp)] = '\0';
+    fclose(fp);
+    ASSERT_TRUE(strstr(src, "readFirstEntry(!appState.is_overlay);") != NULL);
+}
+#endif
+
 /* ---- main ---- */
 
 int main(void)
@@ -276,6 +327,10 @@ int main(void)
     RUN_TEST(default_values_multiple_indices);
 
     RUN_TEST(next_item_counts_a_long_line_once);
+#ifdef GS_FIRST_ENTRY
+    RUN_TEST(first_entry_decodes_its_picture_only_outside_a_game);
+    RUN_TEST(the_overlay_asks_for_no_picture);
+#endif
 
     TEST_REPORT();
     return test_failures;

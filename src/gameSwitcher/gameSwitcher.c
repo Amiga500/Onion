@@ -47,7 +47,7 @@ int main(int argc, char *argv[])
 
     init(INIT_ALL);
 
-    readFirstEntry();
+    readFirstEntry(!appState.is_overlay);
     if (!overlay_init()) {
         overlay_giveBack();
         deinit();

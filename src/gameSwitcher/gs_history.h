@@ -148,8 +148,11 @@ void processItem(Game_s *game)
 /**
  * @brief Read the first entry from the history file
  *
+ * with_picture: also decode its saved picture. Not for the overlay, where
+ * overlay_init() puts the game's own screen in its place at once: the PNG
+ * was read and decoded only to be freed, before the overlay showed.
  */
-void readFirstEntry()
+void readFirstEntry(bool with_picture)
 {
     FILE *file;
     char *line = NULL;
@@ -179,7 +182,10 @@ void readFirstEntry()
     if (found) {
         Game_s *game = &game_list[0];
         setEntryDefaultValues(game, 0);
-        processItem(game);
+        if (with_picture)
+            processItem(game);
+        else
+            romscreen_ensureMeta(game);
         game_list_len = 1;
     }
 
