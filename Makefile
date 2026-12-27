@@ -172,6 +172,7 @@ CORE_MODULES := chargingState \
 	batmon \
 	easter \
 	read_uuid \
+	jsonval \
 	detectKey \
 	axp \
 	pressMenu2Kill \

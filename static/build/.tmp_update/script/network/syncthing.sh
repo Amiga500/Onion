@@ -96,7 +96,7 @@ st_free_kb() { # free space on the SD card, in KB
 }
 
 st_wifi_on() {
-    [ "$(/customer/app/jsonval wifi 2> /dev/null)" = "1" ]
+    [ "$($sysdir/bin/jsonval wifi 2> /dev/null)" = "1" ]
 }
 
 st_has_ip() { # as check_ntpstate in update_networking.sh

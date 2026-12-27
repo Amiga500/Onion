@@ -13992,6 +13992,26 @@ unset -f system_json_whole replace_file_safely ls_set_number sync start
 unset sysdir DEVICE_ID MODEL_MM device_uuid device_settings part file defvol pair
 end
 
+# ---- bin/jsonval: the stock program's answers, without its 24 libraries (robcodedev) ----
+begin jsonval_reads_one_setting
+mkdir -p "$TMP/jv"
+sed "s#/appconfigs/system.json#$TMP/jv/system.json#" "$ROOT/src/jsonval/jsonval.c" > "$TMP/jv/jsonval.c"
+check "it compiles" cc -I"$ROOT/include" "$TMP/jv/jsonval.c" "$ROOT/include/cjson/cJSON.c" -lm -o "$TMP/jv/jsonval"
+jv() { "$TMP/jv/jsonval" "$@"; }
+check "no file: nothing, exit 1" sh -c '! out=$("$1" wifi) && [ -z "$out" ]' _ "$TMP/jv/jsonval"
+printf '{\n"wifi": 1,\n"vol": 0,\n"theme": "/mnt/SDCARD/Themes/My \\"one\\"/",\n"on": true\n}\n' > "$TMP/jv/system.json"
+check "a number" test "$(jv wifi)" = 1
+check "zero" test "$(jv vol)" = 0
+check "a string, its escapes read" test "$(jv theme)" = '/mnt/SDCARD/Themes/My "one"/'
+check "neither string nor number: exit 1" sh -c '! "$1" on' _ "$TMP/jv/jsonval"
+check "a missing key: exit 1" sh -c '! "$1" none' _ "$TMP/jv/jsonval"
+printf '{"wifi": ' > "$TMP/jv/system.json"
+check "a cut file: exit 1" sh -c '! "$1" wifi' _ "$TMP/jv/jsonval"
+check "the network scripts and Kids Mode use it" sh -c '! grep -rq "/customer/app/jsonval" "$1/static/build/.tmp_update/script/network" "$1/static/build/.tmp_update/script/netplay" "$1/static/packages/App/Kids Mode"' _ "$ROOT"
+check "and the build makes it" grep -q '^[[:space:]]*jsonval ' "$ROOT/Makefile"
+unset -f jv
+end
+
 # ---- bin/shutdown: a broken system.json is not moved over the per-device copy ----
 begin shutdown_keeps_the_copy_from_a_broken_system_json
 SD_SH="$ROOT/static/build/.tmp_update/bin/shutdown"

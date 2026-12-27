@@ -96,7 +96,7 @@ check() {
     # system.json, and every wifi_enabled/wifi_disabled call used to start a
     # jsonval process (8-10 per run, after every game when a service is on).
     # The background service checks inherit the value.
-    WIFI_STATE_CACHED=$(/customer/app/jsonval wifi)
+    WIFI_STATE_CACHED=$($sysdir/bin/jsonval wifi)
     local force_wifi_on_startup=0
     if [ -f /customer/app/axp_test ] && [ -f $sysdir/config/.ntpForce ]; then
         force_wifi_on_startup=1
@@ -989,7 +989,7 @@ wifi_enabled() {
     if [ -n "$WIFI_STATE_CACHED" ]; then
         [ "$WIFI_STATE_CACHED" -eq 1 ] 2> /dev/null
     else
-        [ $(/customer/app/jsonval wifi) -eq 1 ]
+        [ $($sysdir/bin/jsonval wifi) -eq 1 ]
     fi
 }
 
@@ -997,7 +997,7 @@ wifi_disabled() {
     if [ -n "$WIFI_STATE_CACHED" ]; then
         [ "$WIFI_STATE_CACHED" -eq 0 ] 2> /dev/null
     else
-        [ $(/customer/app/jsonval wifi) -eq 0 ]
+        [ $($sysdir/bin/jsonval wifi) -eq 0 ]
     fi
 }
 

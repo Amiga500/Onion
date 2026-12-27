@@ -353,7 +353,7 @@ main() {
     check_driver_inserted
 
     # check wifi, obviously
-    wifi_setting=$(/customer/app/jsonval wifi)
+    wifi_setting=$(/mnt/SDCARD/.tmp_update/bin/jsonval wifi)
     if [ "$wifi_setting" -eq 0 ]; then
         log_message "WiFi is disabled, exiting script to avoid running network-dependent checks."
         exit 0 # drop out, no logfile will be created

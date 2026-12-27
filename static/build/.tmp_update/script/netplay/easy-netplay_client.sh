@@ -496,7 +496,7 @@ url_encode() {
 }
 
 wifi_disabled() {
-	[ $(/customer/app/jsonval wifi) -eq 0 ]
+	[ $($sysdir/bin/jsonval wifi) -eq 0 ]
 }
 
 build_infoPanel_and_log() {

@@ -2299,7 +2299,7 @@ restore_configured_brightness() {
         sleep 0.05
         settings_save_checks=$((settings_save_checks + 1))
     done
-    configured_brightness=$(/customer/app/jsonval brightness 2> /dev/null)
+    configured_brightness=$($sysdir/bin/jsonval brightness 2> /dev/null)
     case "$configured_brightness" in
         '' | *[!0-9]*) return 0 ;;
     esac
@@ -2565,7 +2565,7 @@ last_folder_selection() {
 ensure_audio_server() {
     audio_fifo=/tmp/audio_fifo_server
     if ! pgrep audioserver > /dev/null 2>&1; then
-        volume="$(/customer/app/jsonval vol 2> /dev/null)"
+        volume="$($sysdir/bin/jsonval vol 2> /dev/null)"
         case "$volume" in '' | *[!0-9]*) volume=20 ;; esac
         defvol="$(awk -v v="$volume" 'BEGIN { printf "%.0f\n", 48 * (log(1 + v) / log(10)) - 60 }')"
         "$miyoodir/app/audioserver" "$defvol" > /dev/null 2>&1 &
