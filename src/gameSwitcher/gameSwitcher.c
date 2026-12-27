@@ -128,6 +128,12 @@ int main(int argc, char *argv[])
             }
         }
 
+        if (gs_quitNow(appState.quit, appState.changed, appState.first_render,
+                       appState.exit_to_menu || appState.retroarch_gone))
+            break;
+        if (appState.quit)
+            appState.acc_ticks = appState.time_step; // the last frame, now
+
         // Idle until the next frame instead of spinning on a CPU core
         // (input latency stays below one frame, ~33 ms)
         if (appState.acc_ticks < appState.time_step) {

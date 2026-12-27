@@ -82,6 +82,33 @@ TEST(main_loop_skips_a_resting_name)
     ASSERT_TRUE(skip != NULL && draw != NULL && skip < draw);
 }
 
+TEST(quit_waits_only_for_a_pending_frame)
+{
+    ASSERT_TRUE(gs_quitNow(true, false, false, false));
+    ASSERT_FALSE(gs_quitNow(true, true, false, false)); /* the chosen game is not drawn yet */
+    ASSERT_TRUE(gs_quitNow(true, true, false, true));   /* to the menu, RetroArch gone */
+    ASSERT_FALSE(gs_quitNow(true, false, true, false)); /* the list is not read yet */
+    ASSERT_FALSE(gs_quitNow(true, true, true, true));
+    ASSERT_FALSE(gs_quitNow(false, false, false, false));
+    ASSERT_FALSE(gs_quitNow(false, true, false, true));
+}
+
+/* gameSwitcher.c asks after the keys and before the frame's wait. */
+TEST(main_loop_quits_before_the_wait)
+{
+    static char src[1 << 18];
+    FILE *fp = fopen("../src/gameSwitcher/gameSwitcher.c", "r");
+    ASSERT_TRUE(fp != NULL);
+    src[fread(src, 1, sizeof(src) - 1, fp)] = '\0';
+    fclose(fp);
+    const char *keys = strstr(src, "handleKeystate(&appState);");
+    const char *quit = strstr(src, "if (gs_quitNow(appState.quit, appState.changed, appState.first_render,\n                       appState.exit_to_menu || appState.retroarch_gone))\n            break;");
+    const char *last = strstr(src, "if (appState.quit)\n            appState.acc_ticks = appState.time_step;");
+    const char *wait = strstr(src, "SDL_Delay(appState.time_step - appState.acc_ticks);");
+    ASSERT_TRUE(keys != NULL && quit != NULL && last != NULL && wait != NULL);
+    ASSERT_TRUE(keys < quit && quit < last && last < wait);
+}
+
 int main(void)
 {
     printf("\n=== gs_frame.h Unit Tests ===\n\n");
@@ -91,6 +118,8 @@ int main(void)
     RUN_TEST(idle_is_skipped);
     RUN_TEST(resting_name_is_not_redrawn);
     RUN_TEST(main_loop_skips_a_resting_name);
+    RUN_TEST(quit_waits_only_for_a_pending_frame);
+    RUN_TEST(main_loop_quits_before_the_wait);
     TEST_REPORT();
     return test_failures;
 }

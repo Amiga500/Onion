@@ -28,6 +28,18 @@ static GsFrame_e gs_frameKind(bool changed, bool name_shown, bool name_scrolls)
     return GS_FRAME_SKIP;
 }
 
+// The main loop can end at once: nothing is waiting to be drawn, or nothing
+// may be (no_draw: the screen goes black on the way to the menu, or RetroArch
+// ended under the overlay and runtime.sh draws now). A key that quits was followed by
+// the rest of the frame's wait, up to 33 ms (robcodedev). Otherwise (another
+// game chosen in the same read, a dialog just closed, before the first frame)
+// the main loop draws that frame first, without the wait: the background
+// shown on the way out is the chosen game's.
+static bool gs_quitNow(bool quit, bool changed, bool first_render, bool no_draw)
+{
+    return quit && !first_render && (!changed || no_draw);
+}
+
 // A game name wider than its bar scrolls (renderGameName): scroll_x goes
 // from -start * speed up by speed each frame; the part shown starts at
 // scroll_x kept within 0..name_w - shown_w, so it rests start frames at
