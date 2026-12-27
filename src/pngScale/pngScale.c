@@ -126,7 +126,7 @@ static void soft_scale(const uint32_t *src, uint32_t sw, uint32_t sh,
             uint32_t x1 = (uint32_t)((uint64_t)(dx + 1) * sw / dw);
             if (x1 <= x0)
                 x1 = x0 + 1;
-            uint64_t a = 0, r = 0, g = 0, b = 0, n = 0;
+            uint32_t a = 0, r = 0, g = 0, b = 0, n = 0;
             for (uint32_t y = y0; y < y1; y++) {
                 const uint32_t *row = src + (size_t)y * sw;
                 for (uint32_t x = x0; x < x1; x++) {
