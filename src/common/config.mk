@@ -57,6 +57,9 @@ endif
 CXXFLAGS := $(CFLAGS)
 LDFLAGS := $(LDFLAGS) -L../../lib -L/usr/local/lib
 
+# Drop libraries a program doesn't use (g++ adds libstdc++ to all of them).
+LDFLAGS := -Wl,--as-needed $(LDFLAGS)
+
 ifeq ($(PLATFORM),miyoomini)
 CFLAGS := $(CFLAGS) -marm -mtune=cortex-a7 -mfpu=neon-vfpv4 -mfloat-abi=hard -march=armv7ve -Wl,-rpath=$(LIB)
 
