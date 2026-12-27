@@ -18807,6 +18807,17 @@ check "20 ms at most in the first second, five seconds kept" test "$("$TMP/gs_ex
 9000: 5000 killed"
 end
 
+# An update installs retroarch.pak (the cores, their .info, the settings) only
+# when RA_SUBVERSION is higher than the one on the card: the new Neo Geo core
+# of 4.6.2 would have reached new cards only. After a change in
+# static/build/RetroArch, raise RA_SUBVERSION in Makefile and write the new
+# line in test/retroarch-content.txt.
+begin retroarch_change_raises_its_version
+content=$(cd "$ROOT/static/build/RetroArch" && find . -type f | LC_ALL=C sort | tr '\n' '\0' | xargs -0 md5sum | md5sum | cut -c1-32)
+line="$(sed -n 's/^RA_SUBVERSION=//p' "$ROOT/Makefile") $content"
+check "version and content as recorded (now: $line)" test "$line" = "$(cat "$ROOT/test/retroarch-content.txt")"
+end
+
 echo "========================================"
 echo "  Tests: $tests | Assertions: $asserts | Failures: $fails | Skipped blocks: $skipped"
 # A skipped block is not a pass: with TESTS_NO_SKIP=1 (CI, where every tool
