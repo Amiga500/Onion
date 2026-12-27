@@ -18908,7 +18908,10 @@ end
 # line in test/retroarch-content.txt.
 begin retroarch_change_raises_its_version
 content=$(cd "$ROOT/static/build/RetroArch" && find . -type f | LC_ALL=C sort | tr '\n' '\0' | xargs -0 md5sum | md5sum | cut -c1-32)
-line="$(sed -n 's/^RA_SUBVERSION=//p' "$ROOT/Makefile") $content"
+# RetroArch itself is built from this commit
+program=$(git -C "$ROOT" ls-files -s third-party/RetroArch-patch | cut -d' ' -f2)
+check "the commit RetroArch is built from is known" test -n "$program"
+line="$(sed -n 's/^RA_SUBVERSION=//p' "$ROOT/Makefile") $content $program"
 check "version and content as recorded (now: $line)" test "$line" = "$(cat "$ROOT/test/retroarch-content.txt")"
 end
 
