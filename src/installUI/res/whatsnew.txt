@@ -1,4 +1,6 @@
 # The installer's "What's new" page (src/installUI/whats_new.h).
 # For each release: its version, then at most five lines "change | what it does".
 version=4.6.2-tester6
-Installer | shows what is new, during and after the update
+RetroArch games | start slightly sooner
+Tweaks and other apps | open slightly sooner
+Installer | shows what is new in each update
