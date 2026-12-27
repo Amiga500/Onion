@@ -1,6 +1,8 @@
 # The installer's "What's new" page (src/installUI/whats_new.h).
 # For each release: its version, then at most five lines "change | what it does".
 version=4.6.2-tester6
-RetroArch games | start slightly sooner
-Tweaks and other apps | open slightly sooner
-Installer | shows what is new in each update
+Start | black until the picture is steady
+Theme pictures | load faster, also after a game
+Covers | on the right or on the left
+RetroArch and apps | start slightly sooner
+Mini Flip | Fast boot works with the new firmware
