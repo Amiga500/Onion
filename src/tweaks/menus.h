@@ -1710,10 +1710,10 @@ void item_quickMenu(List *list)
                                  .value_labels = {"On (default)", "On, no hint", "Off"},
                                  .value = quickmenu_get(),
                                  .action = action_setQuickMenu},
-                             "START on the home screen opens a menu\n"
-                             "with Search, Apps, Wi-Fi and more.\n"
-                             "On, no hint: START is not shown in the\n"
-                             "bottom bar. Off: it does nothing.");
+                             "START opens a menu with Search, Apps,\n"
+                             "Wi-Fi and more. On, no hint: it is not\n"
+                             "shown in the bottom bar. Off: START\n"
+                             "only reads a list of games again.");
 }
 
 // Home > Tabs and menus: how the first page is shown
