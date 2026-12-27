@@ -14530,10 +14530,91 @@ begin install_tips_in_a_random_order
 # the welcome first); the installer's last screen goes on in the same order.
 IUI="$ROOT/src/installUI/installUI.c"
 INS="$ROOT/static/dist/miyoo/app/.tmp_update/install.sh"
-check "the order is shuffled from a seed" grep -q "static void buildSlideOrder(int num_slides, unsigned int seed)" "$IUI"
+check "the order is shuffled from a seed" grep -q "static void buildSlideOrder(int num_slides, unsigned int seed, int news_mode)" "$IUI"
 check "the seed is kept with the position" grep -qF 'config_setNumber("slideSeed", seed);' "$IUI"
 check "each installation starts a new order (both places)" test "$(grep -c 'rm -f $sysdir/config/currentSlide $sysdir/config/slideSeed' "$INS")" -eq 2
 check "the dots are drawn by installUI, not in the pictures" grep -q "draw_dots(&c, current_slide);" "$IUI"
+end
+
+# "What's new" (zazzagone, robcodedev): a small update is over before the
+# logo's 10 seconds, so there the page comes at once and alone; after the
+# logo otherwise; and for 15 seconds at the end, where A restarts at once.
+begin whats_new_in_the_installer
+IUI="$ROOT/src/installUI/installUI.c"
+INS="$ROOT/static/dist/miyoo/app/.tmp_update/install.sh"
+{
+    printf '#include <stdio.h>\n'
+    sed -n '/^enum { NEWS_NONE/p; /^#define SLIDE_/p; /^#define MAX_SLIDES/p; /^static int slide_order/p; /^static void buildSlideOrder/,/^}/p' "$IUI"
+    cat << 'EOF'
+int main(void)
+{
+    for (int mode = NEWS_NONE; mode <= NEWS_AFTER; mode++) {
+        int tips = 0; /* 1 to 19 make 190 */
+        buildSlideOrder(20, 7, mode);
+        printf("%d:", slide_order_n);
+        for (int i = 0; i < slide_order_n; i++)
+            if (slide_order[i] > 0)
+                tips += slide_order[i];
+            else
+                printf(" %d", slide_order[i]);
+        printf(" %d\n", tips);
+    }
+    buildSlideOrder(100, 7, NEWS_AFTER);
+    printf("%d of %d\n", slide_order_n, (int)(sizeof(slide_order) / sizeof(slide_order[0])));
+    return 0;
+}
+EOF
+} > "$TMP/order.c"
+cc -Wall -Werror -o "$TMP/order" "$TMP/order.c"
+check "logo (-1), welcome (0), tips; the page (-2) alone in a small update; or after the logo" test "$("$TMP/order")" = "21: -1 0 190
+1: -2 0
+22: -1 -2 0 190
+66 of 66"
+eval "$(extract_fn "$INS" installer_news)"
+mkdir -p "$TMP/bin"
+cat > "$TMP/bin/installUI" << 'EOF'
+#!/bin/sh
+echo "$*" >> "$NEWS_LOG"
+[ -z "$NEWS_HANG" ] || exec sleep 60
+EOF
+chmod +x "$TMP/bin/installUI"
+news() { # hang
+    (
+        PATH="$TMP/bin:$PATH" sysdir=$TMP NEWS_HANG=$1 NEWS_LOG="$TMP/news.log"
+        export PATH NEWS_HANG NEWS_LOG
+        # a hundred times shorter, so that a hang takes a moment here
+        sleep() { command sleep 0.001; }
+        installer_news 2> /dev/null
+        echo "restart"
+        [ -z "$_news_pid" ] || { wait $_news_pid 2> /dev/null; echo "page: $?"; }
+    )
+}
+news_page=; rm -f "$TMP/news.log"
+check "no page without a list: the restart at once" test "$(news)" = restart -a ! -e "$TMP/news.log"
+news_page="--whats-new first"
+check "the page, then the restart" test "$(news)" = "restart
+page: 0"
+check "held at the end" test "$(cat "$TMP/news.log")" = "--whats-new end"
+check "a page that hangs is stopped, and the console restarts" test "$(news 1)" = "restart
+page: 137"
+check "after cleanup, when a power cut changes nothing" test "$(sed -n '/^main$/,$p' "$INS" | tr '\n' ' ')" = "main installer_news installer_reboot sleep 10 "
+# run_installation's choice of the page
+sed -n '/^    news_page=$/,/^    fi$/p' "$INS" > "$TMP/choice.sh"
+choice() { # reset_configs, has a list, small
+    (
+        reset_configs=$1
+        installUI() { [ "$has" = 1 ]; }
+        delta_update() { [ "$small" = 1 ]; }
+        has=$2 small=$3
+        . "$TMP/choice.sh"
+        echo "$news_page"
+    )
+}
+check "a small update: at once" test "$(choice 0 1 1)" = "--whats-new first"
+check "a full update: after the logo" test "$(choice 0 1 0)" = "--whats-new after"
+check "a new installation: no page" test -z "$(choice 1 1 0)"
+check "no list for this version: no page" test -z "$(choice 0 0 1)"
+unset -f news choice installer_news
 end
 
 begin themes_previews_any_png_and_bicubic

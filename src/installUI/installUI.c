@@ -21,6 +21,7 @@
  * the images (waitingBG, installSlideN) hold only the middle. */
 #include "theme/render/canvas_ui.h"
 #include "theme/render/accent_surface.h"
+#include "whats_new.h"
 
 #ifndef ONION_VERSION
 #define ONION_VERSION "4.x.x-dev-test"
@@ -30,6 +31,18 @@
 #define CHECK_TIMEOUT 300
 #define SLIDE_TIMEOUT 10000
 #define FAILED_HOLD_MS 5000 // how long "Installation failed" stays on screen
+#define NEWS_HOLD_MS 15000  // how long "What's new" stays at the end (A: restart now)
+#define NEWS_PATH "res/whatsnew.txt"
+
+/* --whats-new: where the page is. NEWS_FIRST: at once and alone, for a small
+ * update, over before the logo's 10 seconds. NEWS_AFTER: after the logo,
+ * then the tips. NEWS_END: held at the end, once everything is installed. */
+enum { NEWS_NONE, NEWS_FIRST, NEWS_AFTER, NEWS_END };
+
+#define SLIDE_LOGO -1
+#define SLIDE_NEWS -2
+
+static WhatsNew news;
 
 static SDL_Surface *slide = NULL;
 
@@ -45,8 +58,34 @@ static int _countSlides(void)
     }
 }
 
+/* "What's new": one row for each change, in the accent colour. */
+static void draw_news(CuiCanvas *c)
+{
+    cui_rect(c, 0, 0, CUI_W, CUI_H, CUI_BG);
+    cui_text(c, 320, 84, "What's new", 27, CUI_WHITE, CUI_CENTER);
+    for (int i = 0; i < news.count; i++) {
+        int y = 111 + i * 48;
+        char key[STR_MAX], text[STR_MAX];
+        cui_rrect(c, 32, y, 576, 42, 10, CUI_PANEL);
+        cui_rrect(c, 32, y + 9, 4, 24, 2, CUI_ACCENT);
+        cui_fit(news.line[i].key, WHATSNEW_KEY_SIZE, 300, key, sizeof(key));
+        int w = cui_text(c, WHATSNEW_KEY_X, y + 21, key, WHATSNEW_KEY_SIZE, CUI_ACCENT_LIGHT, CUI_LEFT);
+        cui_fit(news.line[i].text, WHATSNEW_TEXT_SIZE, WHATSNEW_TEXT_RIGHT - WHATSNEW_KEY_X - w - WHATSNEW_GAP,
+                text, sizeof(text));
+        cui_text(c, WHATSNEW_TEXT_RIGHT, y + 21, text, WHATSNEW_TEXT_SIZE, CUI_RGB(214, 214, 217), CUI_RIGHT);
+    }
+}
+
 SDL_Surface *_loadSlide(int index)
 {
+    if (index == SLIDE_NEWS) { // drawn once, then shown as the tips are
+        SDL_Surface *page = SDL_CreateRGBSurface(SDL_SWSURFACE, CUI_W, CUI_H, 32, 0xFF0000, 0xFF00, 0xFF, 0);
+        if (page) {
+            CuiCanvas c = {(uint32_t *)page->pixels, page->pitch / 4};
+            draw_news(&c);
+        }
+        return page;
+    }
     char image_path[STR_MAX];
     sprintf(image_path, "res/installSlide%d.png", index);
     if (!exists(image_path))
@@ -63,15 +102,21 @@ SDL_Surface *_loadSlide(int index)
  * (after its restart) goes on in the same order; install.sh removes both
  * when an installation starts. */
 #define MAX_SLIDES 64
-static int slide_order[MAX_SLIDES + 1];
+static int slide_order[MAX_SLIDES + 2];
 static int slide_order_n = 0;
 
-static void buildSlideOrder(int num_slides, unsigned int seed)
+static void buildSlideOrder(int num_slides, unsigned int seed, int news_mode)
 {
     if (num_slides > MAX_SLIDES)
         num_slides = MAX_SLIDES;
     slide_order_n = 0;
-    slide_order[slide_order_n++] = -1;
+    if (news_mode == NEWS_FIRST) {
+        slide_order[slide_order_n++] = SLIDE_NEWS;
+        return;
+    }
+    slide_order[slide_order_n++] = SLIDE_LOGO;
+    if (news_mode == NEWS_AFTER)
+        slide_order[slide_order_n++] = SLIDE_NEWS;
     if (num_slides > 0)
         slide_order[slide_order_n++] = 0;
     int first = slide_order_n;
@@ -102,7 +147,7 @@ void nextSlide(int *pos, int direction)
     int p = *pos;
     for (int tries = 0; tries < slide_order_n; tries++) {
         p = ((p + direction) % slide_order_n + slide_order_n) % slide_order_n;
-        if (slide_order[p] == -1 || (slide = _loadSlide(slide_order[p])) != NULL)
+        if (slide_order[p] == SLIDE_LOGO || (slide = _loadSlide(slide_order[p])) != NULL)
             break;
     }
     *pos = p;
@@ -145,6 +190,48 @@ static void draw_progress(CuiCanvas *c, int x, int y, int w, int h, int progress
     }
 }
 
+/* The end of an update: "What's new" for 15 seconds, then install.sh
+ * restarts the console. A: at once (pressed and released here: not the end
+ * of a press from the screen before). */
+static void hold_news(SDL_Surface *video, SDL_Surface *screen, const char *version_str)
+{
+    CuiCanvas c = {(uint32_t *)screen->pixels, screen->pitch / 4};
+    uint32_t start = SDL_GetTicks(), elapsed;
+    int shown = -1;
+    bool pressed = false;
+    SDL_Event event;
+
+    while ((elapsed = SDL_GetTicks() - start) < NEWS_HOLD_MS) {
+        while (SDL_PollEvent(&event)) {
+            if (event.type != SDL_KEYDOWN && event.type != SDL_KEYUP)
+                continue;
+            if (swapab_key(event.key.keysym.sym) != SW_BTN_A)
+                continue;
+            if (event.type == SDL_KEYDOWN)
+                pressed = true;
+            else if (pressed)
+                return;
+        }
+
+        int left = (int)((NEWS_HOLD_MS - elapsed + 999) / 1000);
+        if (left != shown) { // drawn once a second
+            shown = left;
+            draw_news(&c);
+            int w = 28 + 7 + cui_text_width("Restart now", 20);
+            cui_hint(&c, 320 - w / 2, 386, "A", "Restart now", 20);
+            cui_header(&c, "R", "RedOnion", version_str, -1);
+            cui_rect(&c, 0, 420, 640, 60, CUI_HEAD);
+            char message[STR_MAX];
+            snprintf(message, sizeof(message), "Update complete - Restarting in %d s", left);
+            cui_text(&c, 320, 441, message, 21, CUI_WHITE, CUI_CENTER);
+            draw_progress(&c, 24, 461, 592, 8, 100, false, 0);
+            SDL_BlitSurface(screen, NULL, video, NULL);
+            SDL_Flip(video);
+        }
+        msleep(15);
+    }
+}
+
 int main(int argc, char *argv[])
 {
     // The percentage to start at
@@ -159,6 +246,7 @@ int main(int argc, char *argv[])
         return EXIT_SUCCESS;
     }
 
+    int news_mode = NEWS_NONE;
     int i;
     for (i = 1; i < argc; i++) {
         if (strcmp(argv[i], "-b") == 0 || strcmp(argv[i], "--begin") == 0)
@@ -168,6 +256,20 @@ int main(int argc, char *argv[])
         else if (strcmp(argv[i], "-m") == 0 ||
                  strcmp(argv[i], "--message") == 0)
             strncpy(message_str, argv[++i], STR_MAX - 1);
+        else if (strcmp(argv[i], "--whats-new") == 0 && i + 1 < argc) {
+            const char *mode = argv[++i];
+            bool found = whatsnew_load(NEWS_PATH, ONION_VERSION, &news);
+            // "check": is there a list for this version? (install.sh)
+            if (strcmp(mode, "check") == 0)
+                return found ? EXIT_SUCCESS : EXIT_FAILURE;
+            if (strcmp(mode, "end") == 0) {
+                if (!found)
+                    return EXIT_FAILURE;
+                news_mode = NEWS_END;
+            }
+            else if (found)
+                news_mode = strcmp(mode, "first") == 0 ? NEWS_FIRST : NEWS_AFTER;
+        }
         else {
             printf_debug("Error: Unknown argument '%s'\n", argv[i]);
             exit(EXIT_FAILURE);
@@ -182,10 +284,18 @@ int main(int argc, char *argv[])
     SDL_Surface *screen =
         SDL_CreateRGBSurface(SDL_HWSURFACE, 640, 480, 32, 0, 0, 0, 0);
 
-    SDL_Surface *waiting_bg = IMG_Load("res/waitingBG.png");
-
     char version_str[STR_MAX];
     sprintf(version_str, "v%s", ONION_VERSION);
+
+    if (news_mode == NEWS_END) {
+        hold_news(video, screen, version_str);
+        TTF_Quit();
+        SDL_FreeSurface(screen);
+        SDL_Quit();
+        return EXIT_SUCCESS;
+    }
+
+    SDL_Surface *waiting_bg = IMG_Load("res/waitingBG.png");
 
     int num_slides = _countSlides(); // 20 tips in the new UI (9 before)
     int seed = 0, current_slide = 0; // a position in slide_order
@@ -197,10 +307,10 @@ int main(int argc, char *argv[])
     }
     else if (!config_get("currentSlide", CONFIG_INT, &current_slide))
         current_slide = 0;
-    buildSlideOrder(num_slides, (unsigned int)seed);
+    buildSlideOrder(num_slides, (unsigned int)seed, news_mode);
     if (current_slide < 0 || current_slide >= slide_order_n)
         current_slide = 0;
-    if (slide_order[current_slide] != -1)
+    if (slide_order[current_slide] != SLIDE_LOGO)
         slide = _loadSlide(slide_order[current_slide]);
 
 

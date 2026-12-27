@@ -224,6 +224,8 @@ version() {
 # globals
 total_core=0
 total_ra=0
+# installUI's options for "What's new" (run_installation); empty: no page
+news_page=
 
 # The screen ready for the installer's programs (main, --delta-check)
 installer_screen() {
@@ -512,9 +514,15 @@ run_installation() {
     # once (a small update started again after a power cut in its last step)
     rm -f $sysdir/.installFailed $sysdir/.installed
 
-    # Show installation progress
+    # Show installation progress. An update has the "What's new" page: at
+    # once for a small one, over before the logo's 10 seconds, else after it.
     cd $sysdir
-    installUI &
+    news_page=
+    if [ $reset_configs -ne 1 ] && installUI --whats-new check; then
+        news_page="--whats-new after"
+        delta_update && news_page="--whats-new first"
+    fi
+    installUI $news_page &
     sync
     sleep 1
 
@@ -687,13 +695,31 @@ run_installation() {
     installer_mark "$verb2 complete"
     echo "$verb2 complete - Rebooting..." >> /tmp/.update_msg
 
-    installUI &
+    installUI $news_page &
     sleep 1
 
     touch $sysdir/.installed
 
     rm -f $sysdir/config/currentSlide $sysdir/config/slideSeed 2> /dev/null
     sync
+}
+
+# "What's new" for 15 seconds before the restart (A: at once), the only time
+# a small update leaves to read it. After cleanup: the installation is over,
+# and a power cut here changes nothing. A program that hangs is stopped: the
+# console must restart by itself.
+installer_news() {
+    [ -n "$news_page" ] || return 0
+    cd $sysdir
+    installUI --whats-new end &
+    _news_pid=$!
+    _news_t=0
+    while kill -0 $_news_pid 2> /dev/null && [ $_news_t -lt 200 ]; do
+        _news_t=$((_news_t + 1))
+        sleep 0.1
+    done
+    kill -9 $_news_pid 2> /dev/null
+    return 0
 }
 
 # Manage apps (Tweaks): an app hidden or moved keeps it over an update.
@@ -1494,5 +1520,6 @@ if [ "${1:-}" = "--delta-test" ]; then
 fi
 
 main
+installer_news
 installer_reboot
 sleep 10
