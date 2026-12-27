@@ -79,6 +79,8 @@ TESTS += test_gs_overlay_orphan
 TESTS += test_keymon_actions
 TESTS += test_menu_double_press
 TESTS += test_gs_input
+# bootScreen without version.txt
+TESTS += test_boot_version
 TESTS += test_pm_installed
 TESTS += test_pm_only
 # keymon: MENU in a game while RetroArch does not answer yet
@@ -1607,6 +1609,14 @@ $(BUILD_DIR)/pm_fns.c: ../src/packageManager/fileActions.h ../src/packageManager
 $(BUILD_DIR)/test_pm_installed: test_pm_installed.c onion_test.h $(BUILD_DIR)/pm_fns.c $(COMMON_SRCS)
 	@mkdir -p $(BUILD_DIR)
 	$(CC) $(CFLAGS) -DPM_FNS='"$(abspath $(BUILD_DIR))/pm_fns.c"' -o $@ test_pm_installed.c $(COMMON_SRCS) $(LDFLAGS)
+
+test_boot_version: $(BUILD_DIR)/test_boot_version
+	@echo ""
+	@$(BUILD_DIR)/test_boot_version
+
+$(BUILD_DIR)/test_boot_version: test_boot_version.c onion_test.h ../src/bootScreen/version_text.h ../src/bootScreen/bootScreen.c $(COMMON_SRCS)
+	@mkdir -p $(BUILD_DIR)
+	$(CC) $(CFLAGS) -o $@ test_boot_version.c $(COMMON_SRCS) $(LDFLAGS)
 
 test_gs_input: $(BUILD_DIR)/test_gs_input
 	@echo ""

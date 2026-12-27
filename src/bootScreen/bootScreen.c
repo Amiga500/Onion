@@ -15,6 +15,8 @@
 #include "utils/log.h"
 #include "utils/sdl_direct_fb.h"
 
+#include "version_text.h"
+
 int main(int argc, char *argv[])
 {
     // Boot : Loading screen
@@ -60,13 +62,8 @@ int main(int argc, char *argv[])
     TTF_Init();
 
     char version_str[STR_MAX] = "";
-    if (show_version) {
-        char *version = file_read("/mnt/SDCARD/.tmp_update/onionVersion/version.txt");
-        if (strlen(version) > 0) {
-            strncpy(version_str, version, STR_MAX - 1);
-        }
-        free(version);
-    }
+    if (show_version)
+        bootScreen_readVersion("/mnt/SDCARD/.tmp_update/onionVersion/version.txt", version_str, sizeof(version_str));
 
     theme_renderBootScreen(screen, background, version_str, message_str, show_battery ? battery_getPercentage() : -1);
 
