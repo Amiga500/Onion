@@ -55,6 +55,16 @@ TEST(the_list_of_another_version_is_not_shown)
     ASSERT_TRUE(load(list, "4.6.2-tester6"));
 }
 
+TEST(the_list_of_a_stable_is_not_for_its_test_builds)
+{
+    const char *list = "version=4.6.2\nA | b\n";
+    ASSERT_TRUE(load(list, "4.6.2-20270103-1a2b3c4d"));
+    ASSERT_TRUE(load(list, "4.6.2"));
+    ASSERT_FALSE(load(list, "4.6.2-tester7-20270102-1a2b3c4d"));
+    ASSERT_FALSE(load(list, "4.6.2-b1-20270102-1a2b3c4d"));
+    ASSERT_FALSE(load(list, "4.6.2-"));
+}
+
 TEST(nothing_to_show)
 {
     ASSERT_FALSE(load("version=4.6.2\n", "4.6.2"));
@@ -129,6 +139,7 @@ int main(void)
     printf("\n=== Installer: What's new ===\n\n");
     RUN_TEST(the_list_of_this_version);
     RUN_TEST(the_list_of_another_version_is_not_shown);
+    RUN_TEST(the_list_of_a_stable_is_not_for_its_test_builds);
     RUN_TEST(nothing_to_show);
     RUN_TEST(never_more_than_five_nor_past_the_buffers);
     RUN_TEST(the_shipped_list_fits_on_the_screen);

@@ -31,11 +31,13 @@ typedef struct {
     int count;
 } WhatsNew;
 
-// "4.6.2-tester6" is the release of 4.6.2-tester6-20270101-1a2b3c4d
+// "4.6.2-tester6" is the release of 4.6.2-tester6-20270101-1a2b3c4d; "4.6.2"
+// is the one of 4.6.2-20270101-1a2b3c4d, not of 4.6.2-tester6-20270101-...:
+// after it comes the date
 static inline bool whatsnew_isFor(const char *release, const char *version)
 {
     size_t n = strlen(release);
-    return n > 0 && strncmp(release, version, n) == 0 && (version[n] == '\0' || version[n] == '-');
+    return n > 0 && strncmp(release, version, n) == 0 && (version[n] == '\0' || (version[n] == '-' && version[n + 1] >= '0' && version[n + 1] <= '9'));
 }
 
 // s without the spaces (and the line's end) around it
