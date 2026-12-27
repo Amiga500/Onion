@@ -17104,6 +17104,55 @@ check "emptied at boot, after the boot screen" line_follows "$RT" 'boot_trace_fi
 end
 
 # Updated cards: Onion's "" becomes the cache folder, a folder of the user's stays.
+begin migration_00051_unused_game_lists
+MIG51="$ROOT/static/build/.tmp_update/script/migration/00051_unused_game_lists.sh"
+check "only one migration 00051" test "$(ls "$ROOT/static/build/.tmp_update/script/migration/" | grep -c '^00051_')" -eq 1
+check "00022 is still the first after Onion's 00020" test "$(ls "$ROOT/static/build/.tmp_update/script/migration/" | sed -n '/^00020_/,$p' | sed -n 2p | cut -d_ -f1)" = 00022
+R51="$TMP/sd51/Roms"
+G51='<game><path>./a.zip</path><name>A</name><image>./Imgs/a.png</image></game>'
+lists51() {
+    rm -rf "$R51"
+    for d in noimage noname nogames selfclosed late whole attrs crlf comment cdata emptyimage folder cut noroot utf16 taken; do
+        mkdir -p "$R51/$d"
+    done
+    printf '<?xml version="1.0"?>\n<gameList>\n<game id="1">\n<path>./a.zip</path>\n<name>A &gt; B</name>\n</game>\n%s\n</gameList>\n' "$G51" > "$R51/noimage/miyoogamelist.xml"
+    printf '<gameList><game><path>./a.zip</path><image>./a.png</image></game></gameList>' > "$R51/noname/miyoogamelist.xml"
+    printf '<?xml version="1.0"?>\n<gameList>\n</gameList>\n' > "$R51/nogames/miyoogamelist.xml"
+    printf '<gameList />\n' > "$R51/selfclosed/miyoogamelist.xml"
+    printf '<gameList>%s<game><path>./b.zip</path><name>B</name></game></gameList>' "$G51" > "$R51/late/miyoogamelist.xml"
+    printf '<?xml version="1.0"?>\n<gameList>\n%s\n</gameList>\n' "$G51" > "$R51/whole/miyoogamelist.xml"
+    printf '<gameList>\n<provider><System>x</System></provider>\n<game id="7" source="x">\n<path>./Tom & Bob > 2.zip</path>\n<name>A < B > C</name>\n<image a="b">./a.png</image>\n</game>\n</gameList>\n' > "$R51/attrs/miyoogamelist.xml"
+    printf '<gameList>\r\n<game>\r\n<path>./a.zip</path>\r\n<name>A</name>\r\n<image\r\n>./a.png</image>\r\n</game>\r\n</gameList>\r\n' > "$R51/crlf/miyoogamelist.xml"
+    printf '<!-- <gameList> <game> </game> --><gameList><!-- <game></game> -->%s</gameList>' "$G51" > "$R51/comment/miyoogamelist.xml"
+    printf '<gameList><game><path>./a.zip</path><name><![CDATA[A </game> B]]></name><image>./a.png</image></game></gameList>' > "$R51/cdata/miyoogamelist.xml"
+    printf '<gameList><game><path>./a.zip</path><name>A</name><image/></game></gameList>' > "$R51/emptyimage/miyoogamelist.xml"
+    printf '<gameList><folder><path>./x</path><name>X</name></folder>%s</gameList>' "$G51" > "$R51/folder/miyoogamelist.xml"
+    printf '<gameList><game><path>./a.zip</path><name>A' > "$R51/cut/miyoogamelist.xml"
+    printf 'hello' > "$R51/noroot/miyoogamelist.xml"
+    printf '<\0g\0a\0m\0e\0L\0i\0s\0t\0>\0' > "$R51/utf16/miyoogamelist.xml"
+    cp "$R51/noimage/miyoogamelist.xml" "$R51/taken/miyoogamelist.xml"
+    echo mine > "$R51/taken/miyoogamelist.xml.old"
+}
+for sh_ in "busybox sh" sh; do
+    [ "$sh_" = sh ] || command -v busybox > /dev/null || continue
+    lists51
+    before51=$(cd "$R51" && cksum */*)
+    noimage51=$(cksum < "$R51/noimage/miyoogamelist.xml")
+    printf '%s\n' /x/migration/00050_look.sh /x/migration/00051_unused.sh > "$TMP/active51"
+    SD="$TMP/sd51" ACTIVE="$TMP/active51" $sh_ "$MIG51" > /dev/null
+    check "$sh_: from another RedOnion, nothing touched" test "$(cd "$R51" && cksum */*)" = "$before51"
+    SD="$TMP/sd51" ACTIVE="$TMP/missing51" $sh_ "$MIG51" > /dev/null
+    check "$sh_: no list of migrations, nothing touched" test "$(cd "$R51" && cksum */*)" = "$before51"
+    printf '%s\n' /x/migration/00022_disable.sh /x/migration/00051_unused.sh > "$TMP/active51"
+    SD="$TMP/sd51" ACTIVE="$TMP/active51" $sh_ "$MIG51" > /dev/null; rc=$?
+    check "$sh_: exits 0" test $rc -eq 0
+    check "$sh_: from Onion, only the lists it did not use" test "$(cd "$R51" && ls -d */miyoogamelist.xml | cut -d/ -f1 | sort | tr '\n' ' ')" = "attrs cdata comment crlf cut emptyimage folder late noroot utf16 whole "
+    check "$sh_: renamed as they were" test "$(cksum < "$R51/noimage/miyoogamelist.xml.old")" = "$noimage51"
+    check "$sh_: an older copy is not overwritten" test "$(cat "$R51/taken/miyoogamelist.xml.old") $(cksum < "$R51/taken/miyoogamelist.xml.old2")" = "mine $noimage51"
+    check "$sh_: no file lost" test "$(ls "$R51"/*/* | wc -l)" -eq 17
+done
+end
+
 begin migration_00043_retroarch_cache_folder
 MIG43="$ROOT/static/build/.tmp_update/script/migration/00043_retroarch_cache_folder.sh"
 check "only one migration 00043" test "$(ls "$ROOT/static/build/.tmp_update/script/migration/" | grep -c '^00043_')" -eq 1
