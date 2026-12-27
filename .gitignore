@@ -27,6 +27,7 @@ src/audiotune/libaudiotune_vqe.so
 src/audiotune/minimp3.h.tmp
 src/kidsMode/kidui
 src/buttonlab/buttonlab
+src/wifiTester/wifitester
 src/restore_lcd_csc/restore_lcd_csc
 src/gameSwitcher/gameSwitcher
 src/infoPanel/infoPanel

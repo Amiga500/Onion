@@ -1,0 +1,483 @@
+/* Wi-Fi Tester (robcodedev): what the buttons do while the checks and the
+ * speed test run in their own process, the texts of iw, wpa_cli and ping, the
+ * settings, and a real download from a server on this machine. The two jobs
+ * are replaced here by ones the test drives, so no command is run and no
+ * network is touched. */
+#undef _GNU_SOURCE
+#include "../src/wifiTester/app.h"
+
+#include <arpa/inet.h>
+#include <netinet/in.h>
+
+#define refresh real_refresh
+#include "../src/wifiTester/network.c"
+#undef refresh
+#define download real_download
+#include "../src/wifiTester/download.c"
+#undef download
+#include "../src/wifiTester/files.c"
+
+#undef swapab_on
+#define main wifitester_main
+#include "../src/wifiTester/main.c"
+#undef main
+#include "onion_test.h"
+
+#if defined(__has_include)
+#if __has_include(<curl/curl.h>)
+#include <curl/curl.h>
+#define HAVE_CURL_H
+#endif
+#endif
+
+uint32_t canvas_px[640 * 480];
+bool screen_init(void) { return true; }
+void draw(const App *a) { (void)a; }
+void present(void) {}
+void screen_close(void) {}
+
+/* The checks: the address at once, then "Pinging" until they are stopped. */
+static bool checks_without_address, checks_end;
+void refresh(Report *r)
+{
+    put(r->phase, "Scanning");
+    if (!checks_without_address)
+        put(r->f[IP], "127.0.0.1");
+    put(r->f[STATE], checks_without_address ? "DISCONNECTED" : "COMPLETED");
+    send_report(r);
+    if (checks_end || checks_without_address)
+        return;
+    pause();
+}
+/* The test: two points, then the end, or waits to be stopped. */
+static bool test_ends = true;
+void download(Report *r, const Server *s, int mb)
+{
+    (void)s;
+    r->meter.points[0].seconds = 0.2f;
+    r->meter.points[0].mbps = 8;
+    r->meter.points[1].seconds = 0.4f;
+    r->meter.points[1].mbps = 12;
+    r->meter.used = 2;
+    r->meter.bytes = mb * 500000;
+    r->meter.average = 10;
+    r->meter.peak = 12;
+    send_report(r);
+    while (!test_ends && !stop_download)
+        usleep(1000);
+}
+
+static App app;
+static bool key(int code, int value)
+{
+    return event(&app, (struct input_event){.type = EV_KEY, .code = code, .value = value});
+}
+static void press(int code)
+{
+    key(code, 1);
+    key(code, 0);
+}
+static void fresh(void)
+{
+    cancel_job();
+    testing = false;
+    quit = 0;
+    memset(&app, 0, sizeof app);
+    app.nservers = 2;
+    put(app.servers[0].name, "One");
+    put(app.servers[1].name, "Two");
+    app.mb = 10;
+    checks_without_address = checks_end = false;
+    test_ends = true;
+}
+
+TEST(starts_without_waiting_for_the_checks)
+{
+    fresh();
+    begin(&app, false);
+    press(KEY_SPACE); /* the address is not known yet */
+    ASSERT_TRUE(app.queued);
+    ASSERT_EQ(app.page, SPEED);
+    receive(&app); /* the first report of the checks: scan and pings not done */
+    ASSERT_TRUE(!app.queued);
+    ASSERT_TRUE(testing);
+    ASSERT_STREQ(app.r.phase, "Downloading");
+    ASSERT_TRUE(app.unfinished);
+}
+
+TEST(address_known_starts_at_once)
+{
+    fresh();
+    begin(&app, false);
+    receive(&app);
+    ASSERT_TRUE(!testing);
+    press(KEY_SPACE);
+    ASSERT_TRUE(testing);
+    ASSERT_TRUE(!app.queued);
+}
+
+TEST(graph_stays_after_the_test)
+{
+    fresh();
+    put(app.r.f[IP], "127.0.0.1");
+    press(KEY_SPACE);
+    receive(&app); /* the points */
+    receive(&app); /* the end */
+    ASSERT_TRUE(!worker);
+    ASSERT_STREQ(app.r.phase, "");
+    ASSERT_EQ(app.page, SPEED);
+    ASSERT_EQ(app.r.meter.used, 2);
+    /* also after a look at another tab, and new checks */
+    press(KEY_T);
+    press(KEY_LEFTSHIFT);
+    receive(&app);
+    press(KEY_E);
+    ASSERT_EQ(app.page, SPEED);
+    ASSERT_EQ(app.r.meter.used, 2);
+}
+
+TEST(interrupted_checks_start_again)
+{
+    fresh();
+    begin(&app, false);
+    receive(&app);
+    press(KEY_SPACE);
+    receive(&app);
+    receive(&app); /* the test ends */
+    ASSERT_TRUE(worker > 0);
+    ASSERT_TRUE(!testing);
+    ASSERT_TRUE(!app.unfinished);
+    ASSERT_EQ(app.page, SPEED);
+    ASSERT_EQ(app.r.meter.used, 2);
+}
+
+TEST(finished_checks_do_not_start_again)
+{
+    fresh();
+    checks_end = true;
+    begin(&app, false);
+    receive(&app);
+    receive(&app);
+    press(KEY_SPACE);
+    receive(&app);
+    receive(&app);
+    ASSERT_TRUE(!worker);
+}
+
+TEST(no_connection_says_so)
+{
+    fresh();
+    checks_without_address = true;
+    begin(&app, false);
+    press(KEY_SPACE);
+    receive(&app);
+    ASSERT_TRUE(app.queued);
+    receive(&app); /* the checks end without an address */
+    ASSERT_TRUE(!app.queued);
+    ASSERT_TRUE(!worker);
+    ASSERT_TRUE(strstr(app.note, "No Wi-Fi connection") != NULL);
+}
+
+TEST(b_stops_goes_back_and_exits)
+{
+    fresh();
+    test_ends = false;
+    put(app.r.f[IP], "127.0.0.1");
+    press(KEY_SPACE);
+    receive(&app);
+    press(KEY_T); /* another tab during the test */
+    press(KEY_LEFTCTRL);
+    ASSERT_TRUE(!worker);
+    ASSERT_TRUE(!quit);
+    ASSERT_EQ(app.page, SPEED); /* the graph of the part done */
+    ASSERT_EQ(app.r.meter.used, 2);
+    press(KEY_LEFTCTRL);
+    ASSERT_EQ(app.page, OVERVIEW);
+    ASSERT_TRUE(!quit);
+    press(KEY_LEFTCTRL);
+    ASSERT_TRUE(quit);
+}
+
+TEST(swapped_a_and_b)
+{
+    fresh();
+    swapab_state = 1;
+    put(app.r.f[IP], "127.0.0.1");
+    press(KEY_LEFTCTRL);
+    ASSERT_TRUE(testing);
+    swapab_state = 0;
+}
+
+TEST(server_and_size_on_the_speed_tab)
+{
+    fresh();
+    press(KEY_RIGHT); /* only there */
+    press(KEY_DOWN);
+    ASSERT_EQ(app.mb, 10);
+    ASSERT_EQ(app.server, 0);
+    press(KEY_T);
+    press(KEY_RIGHT);
+    press(KEY_DOWN);
+    ASSERT_EQ(app.mb, 25);
+    ASSERT_EQ(app.server, 1);
+    static App saved;
+    memset(&saved, 0, sizeof saved);
+    FILE *f = fopen("servers.json", "w");
+    fputs("[{\"name\":\"One\",\"url\":\"https://a/{bytes}\"},"
+          "{\"name\":\"Not safe\",\"url\":\"http://b\"},{\"name\":\"Two\",\"url\":\"https://c\"}]",
+          f);
+    fclose(f);
+    load_settings(&saved);
+    ASSERT_EQ(saved.nservers, 2);
+    ASSERT_EQ(saved.server, 1);
+    ASSERT_EQ(saved.mb, 25);
+    /* not while a test runs: it would not be the one tested */
+    test_ends = false;
+    put(app.r.f[IP], "127.0.0.1");
+    press(KEY_SPACE);
+    press(KEY_RIGHT);
+    press(KEY_DOWN);
+    ASSERT_EQ(app.mb, 25);
+    ASSERT_EQ(app.server, 1);
+}
+
+TEST(damaged_settings)
+{
+    static App a;
+    const char *bad[] = {"", "{", "[]", "{\"Server\":99,\"MB\":7}", "{\"Server\":\"x\",\"MB\":null}"};
+    for (int i = 0; i < COUNT(bad); i++) {
+        FILE *f = fopen("settings.json", "w");
+        fputs(bad[i], f);
+        fclose(f);
+        f = fopen("servers.json", "w");
+        fputs(bad[i], f);
+        fclose(f);
+        memset(&a, 0, sizeof a);
+        load_settings(&a);
+        ASSERT_EQ(a.nservers, 1);
+        ASSERT_STREQ(a.servers[0].name, "Cloudflare");
+        ASSERT_EQ(a.server, 0);
+        ASSERT_EQ(a.mb, 10);
+    }
+}
+
+TEST(only_real_changes_are_drawn)
+{
+    fresh();
+    ASSERT_TRUE(!event(&app, (struct input_event){.type = EV_SYN}));
+    ASSERT_TRUE(key(KEY_T, 1));
+    ASSERT_TRUE(!key(KEY_T, 0));
+    ASSERT_TRUE(!key(KEY_VOLUMEUP, 1));
+}
+
+TEST(network_names)
+{
+    char plain[] = "Cafe", accent[] = "Caff\\xc3\\xa8", zeros[] = "\\x00\\x00", slash[] = "a\\\\b", cut[] = "a\\x4";
+    decode_ssid(plain);
+    decode_ssid(accent);
+    decode_ssid(zeros);
+    decode_ssid(slash);
+    decode_ssid(cut);
+    ASSERT_STREQ(plain, "Cafe");
+    ASSERT_STREQ(accent, "Caff\xc3\xa8");
+    ASSERT_STREQ(zeros, "");
+    ASSERT_STREQ(slash, "a\\b");
+    ASSERT_STREQ(cut, "a\\x4");
+}
+
+TEST(scan_ping_and_route)
+{
+    static Report r;
+    route(&r, "wlan0 00000000 0101A8C0 0003 0 0 10 00000000");
+    ASSERT_STREQ(r.f[GATEWAY], "192.168.1.1");
+    parse_ping(r.f[LOCAL], "5 packets transmitted, 5 packets received, 0% packet "
+                           "loss\nround-trip min/avg/max = 0.1/2.5/6.0 ms");
+    ASSERT_STREQ(r.f[LOCAL], "2.50 ms    0% loss");
+    parse_ping(r.f[REMOTE], "100% packet loss");
+    ASSERT_STREQ(r.f[REMOTE], "No replies    100% loss");
+    char iw[] = "BSS 00:11:22:33:44:55(on wlan0)\n\tfreq: 2437\n\tsignal: -47.00 "
+                "dBm\n\tSSID: Caff\\xc3\\xa8\n\tRSN:\n";
+    parse_scan(&r, iw);
+    char wpa[] = "01:23:45:67:89:ab\t2412\t-76\t[ESS]\t\\x00\\x00\nab:cd:ef:12:34:"
+                 "56\t2462\t-68\t[WPA2-PSK-CCMP][ESS]\tOffice";
+    parse_scan(&r, wpa);
+    ASSERT_EQ(r.count, 3);
+    ASSERT_STREQ(r.aps[0].name, "Caff\xc3\xa8");
+    ASSERT_EQ(channel(r.aps[0].freq), 6);
+    ASSERT_STREQ(r.aps[1].security, "WPA2");
+    ASSERT_STREQ(r.aps[2].name, "(hidden)");
+}
+
+TEST(points_for_a_whole_test)
+{
+    static Report r;
+    Transfer t = {.r = &r, .received = 500000};
+    r.tested_mb = 10;
+    int keep = sock;
+    sock = -1; /* no one to tell */
+    for (int n = 1; n <= 600; n++)
+        sample(&t, 200 * n);
+    ASSERT_EQ(r.meter.used, 600); /* 120 s, the longest: from its start */
+    ASSERT_TRUE(r.meter.points[0].seconds < 0.3f);
+    for (int n = 601; n <= 700; n++)
+        sample(&t, 200 * n);
+    ASSERT_EQ(r.meter.used, MAX_POINTS);
+    sock = keep;
+}
+
+/* One answer of `size` bytes on a free port; the server ignores ranges. */
+static int serve(const char *head, int size, int *port)
+{
+    int s = socket(AF_INET, SOCK_STREAM, 0);
+    struct sockaddr_in at = {.sin_family = AF_INET, .sin_addr.s_addr = htonl(INADDR_LOOPBACK)};
+    socklen_t len = sizeof at;
+    if (s < 0 || bind(s, (struct sockaddr *)&at, sizeof at) || listen(s, 1) ||
+        getsockname(s, (struct sockaddr *)&at, &len))
+        return -1;
+    *port = ntohs(at.sin_port);
+    int pid = fork();
+    if (!pid) {
+        static char block[65536];
+        signal(SIGPIPE, SIG_DFL);
+        int c = accept(s, NULL, NULL);
+        if (read(c, block, sizeof block) < 0)
+            _exit(1);
+        memset(block, 0, sizeof block);
+        char h[256];
+        int n = snprintf(h, sizeof h, "%sContent-Length: %d\r\n\r\n", head, size);
+        if (write(c, h, n) != n)
+            _exit(1);
+        while (size > 0) {
+            n = write(c, block, size < (int)sizeof block ? size : (int)sizeof block);
+            if (n <= 0)
+                break;
+            size -= n;
+        }
+        close(c);
+        _exit(0);
+    }
+    close(s);
+    return pid;
+}
+
+TEST(real_download)
+{
+    void *lib = dlopen("libcurl.so.4", RTLD_NOW);
+    if (!lib) {
+        printf("    (no libcurl.so.4 here: skipped)\n");
+        return;
+    }
+    static Report r;
+    Server s = {"Local", ""};
+    int port = 0, keep = sock;
+    sock = -1;
+    unsetenv("http_proxy");
+    /* a larger file than asked: stopped at 2 MB */
+    int pid = serve("HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\n", 5000000, &port);
+    fmt(s.url, "http://127.0.0.1:%d/f", port);
+    put(r.f[IP], "127.0.0.1");
+    real_download(&r, &s, 2);
+    waitpid(pid, NULL, 0);
+    ASSERT_STREQ(r.error, "");
+    ASSERT_EQ((int)r.meter.bytes, 2000000);
+    ASSERT_TRUE(strstr(r.speed, "2 MB in") != NULL);
+    ASSERT_TRUE(r.meter.average > 0 && r.meter.peak >= r.meter.average);
+    /* a page in place of the file, and an error */
+    pid = serve("HTTP/1.1 200 OK\r\nContent-Type: text/html\r\n", 300, &port);
+    fmt(s.url, "http://127.0.0.1:%d/f", port);
+    memset(&r.meter, 0, sizeof r.meter);
+    real_download(&r, &s, 2);
+    waitpid(pid, NULL, 0);
+    ASSERT_STREQ(r.speed, "Unexpected text response");
+    pid = serve("HTTP/1.1 404 Not Found\r\n", 10, &port);
+    fmt(s.url, "http://127.0.0.1:%d/f", port);
+    memset(&r.meter, 0, sizeof r.meter);
+    real_download(&r, &s, 2);
+    waitpid(pid, NULL, 0);
+    ASSERT_STREQ(r.speed, "HTTP 404");
+    ASSERT_TRUE(*r.error != 0);
+    sock = keep;
+}
+
+TEST(curl_numbers)
+{
+#ifdef HAVE_CURL_H
+    ASSERT_EQ((int)WT_OPT_WRITEDATA, (int)CURLOPT_WRITEDATA);
+    ASSERT_EQ((int)WT_OPT_URL, (int)CURLOPT_URL);
+    ASSERT_EQ((int)WT_OPT_RANGE, (int)CURLOPT_RANGE);
+    ASSERT_EQ((int)WT_OPT_ERRORBUFFER, (int)CURLOPT_ERRORBUFFER);
+    ASSERT_EQ((int)WT_OPT_XFERINFODATA, (int)CURLOPT_XFERINFODATA);
+    ASSERT_EQ((int)WT_OPT_INTERFACE, (int)CURLOPT_INTERFACE);
+    ASSERT_EQ((int)WT_OPT_WRITEFUNCTION, (int)CURLOPT_WRITEFUNCTION);
+    ASSERT_EQ((int)WT_OPT_XFERINFOFUNCTION, (int)CURLOPT_XFERINFOFUNCTION);
+    ASSERT_EQ((int)WT_OPT_TIMEOUT, (int)CURLOPT_TIMEOUT);
+    ASSERT_EQ((int)WT_OPT_NOPROGRESS, (int)CURLOPT_NOPROGRESS);
+    ASSERT_EQ((int)WT_OPT_FAILONERROR, (int)CURLOPT_FAILONERROR);
+    ASSERT_EQ((int)WT_OPT_FOLLOWLOCATION, (int)CURLOPT_FOLLOWLOCATION);
+    ASSERT_EQ((int)WT_OPT_SSL_VERIFYPEER, (int)CURLOPT_SSL_VERIFYPEER);
+    ASSERT_EQ((int)WT_OPT_SSL_VERIFYHOST, (int)CURLOPT_SSL_VERIFYHOST);
+    ASSERT_EQ((int)WT_OPT_CONNECTTIMEOUT, (int)CURLOPT_CONNECTTIMEOUT);
+    ASSERT_EQ((int)WT_OPT_IPRESOLVE, (int)CURLOPT_IPRESOLVE);
+    ASSERT_EQ((int)WT_INFO_RESPONSE_CODE, (int)CURLINFO_RESPONSE_CODE);
+    ASSERT_EQ((int)WT_INFO_CONTENT_TYPE, (int)CURLINFO_CONTENT_TYPE);
+    ASSERT_EQ((int)WT_IPRESOLVE_V4, (int)CURL_IPRESOLVE_V4);
+    ASSERT_EQ((int)WT_ERROR_SIZE, (int)CURL_ERROR_SIZE);
+    ASSERT_EQ((int)WT_E_WRITE_ERROR, (int)CURLE_WRITE_ERROR);
+#endif
+    ASSERT_EQ((int)WT_E_OK, 0);
+}
+
+TEST(log_is_valid_json)
+{
+    fresh();
+    put(app.r.f[SSID], "A \"quoted\" name\\");
+    app.r.count = 1;
+    put(app.r.aps[0].name, "Caff\xc3\xa8");
+    save_log(&app, "logs");
+    ASSERT_TRUE(!strncmp(app.note, "Saved ", 6));
+    char path[300], *text = calloc(1, 65536);
+    fmt(path, "logs/%s", app.note + 6);
+    FILE *f = fopen(path, "r");
+    ASSERT_TRUE(f != NULL && fread(text, 1, 65535, f) > 0);
+    fclose(f);
+    cJSON *json = cJSON_Parse(text);
+    ASSERT_TRUE(json != NULL);
+    ASSERT_STREQ(string(cJSON_GetObjectItem(json, "Report"), "SSID"), "A \"quoted\" name\\");
+    cJSON_Delete(json);
+    free(text);
+    unlink(path);
+    rmdir("logs");
+}
+
+int main(void)
+{
+    char dir[] = "/tmp/wifitester-XXXXXX";
+    if (!mkdtemp(dir) || chdir(dir))
+        return 1;
+    swapab_state = 0;
+    printf("\n=== Wi-Fi Tester ===\n\n");
+    RUN_TEST(starts_without_waiting_for_the_checks);
+    RUN_TEST(address_known_starts_at_once);
+    RUN_TEST(graph_stays_after_the_test);
+    RUN_TEST(interrupted_checks_start_again);
+    RUN_TEST(finished_checks_do_not_start_again);
+    RUN_TEST(no_connection_says_so);
+    RUN_TEST(b_stops_goes_back_and_exits);
+    RUN_TEST(swapped_a_and_b);
+    RUN_TEST(server_and_size_on_the_speed_tab);
+    RUN_TEST(damaged_settings);
+    RUN_TEST(only_real_changes_are_drawn);
+    RUN_TEST(network_names);
+    RUN_TEST(scan_ping_and_route);
+    RUN_TEST(points_for_a_whole_test);
+    RUN_TEST(real_download);
+    RUN_TEST(curl_numbers);
+    RUN_TEST(log_is_valid_json);
+    cancel_job();
+    unlink("settings.json");
+    unlink("servers.json");
+    if (chdir("/") || rmdir(dir))
+        printf("  (%s not removed)\n", dir);
+    TEST_REPORT();
+    return test_failures == 0 ? 0 : 1;
+}

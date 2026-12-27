@@ -1,0 +1,6 @@
+{
+  "label": "Wi-Fi Tester",
+  "icon": "/mnt/SDCARD/Icons/Default/app/wifitester.png",
+  "launch": "launch.sh",
+  "description": "Signal, ping and download speed"
+}

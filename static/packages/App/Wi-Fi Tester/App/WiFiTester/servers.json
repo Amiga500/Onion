@@ -1,0 +1,6 @@
+[
+ {"name":"Cloudflare","url":"https://speed.cloudflare.com/__down?bytes={bytes}"},
+ {"name":"wilhelm.tel","url":"https://speedtest.wtnet.de/files/100mb.bin"},
+ {"name":"Init7","url":"https://speedtest.init7.net/1GB.dd"},
+ {"name":"OVHcloud","url":"https://proof.ovh.net/files/100Mb.dat"}
+]

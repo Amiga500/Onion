@@ -1,0 +1,268 @@
+#include "app.h"
+#include "utils/swap_ab.h"
+static int sock = -1;
+static pid_t worker;
+static bool testing;
+volatile sig_atomic_t stop_download;
+static void request_stop(int sig) {
+  (void)sig;
+  stop_download = 1;
+}
+// Let libcurl report the remaining bytes before stopping the worker.
+// Bound the wait for stalled connections or DNS.
+static void finish_partial(Report *r) {
+  kill(worker, SIGUSR1);
+  int64_t deadline = millis() + 150;
+  struct pollfd fd = {sock, POLLIN, 0};
+  for (;;) {
+    int left = deadline - millis();
+    if (left <= 0 || poll(&fd, 1, left) <= 0)
+      break;
+    if (recv(sock, r, sizeof *r, 0) != sizeof *r || !*r->phase)
+      break;
+  }
+  put(r->speed, "Cancelled");
+}
+static volatile sig_atomic_t quit;
+static void stop(int s) {
+  (void)s;
+  quit = 1;
+}
+void send_report(Report *r) {
+  if (sock >= 0 && send(sock, r, sizeof *r, MSG_NOSIGNAL) != sizeof *r)
+    _exit(1);
+}
+static void cancel_job(void) {
+  if (worker > 0) {
+    kill(-worker, SIGKILL);
+    kill(worker, SIGKILL);
+    while (waitpid(worker, NULL, 0) < 0 && errno == EINTR) {
+    }
+    worker = 0;
+  }
+  if (sock >= 0)
+    close(sock);
+  sock = -1;
+}
+static void begin(App *a, bool test) {
+  a->queued = false;
+  if (test) {
+    a->page = SPEED;
+    a->scroll = 0;
+    if (!*a->r.f[IP]) {
+      // The checks have only just started: the test follows as soon as they
+      // know the console's address, without waiting for the scan and pings.
+      if (worker && !testing)
+        a->queued = true;
+      else
+        put(a->note, "No Wi-Fi connection. X checks again.");
+      return;
+    }
+    a->unfinished = worker && !testing;
+    memset(&a->r.meter, 0, sizeof a->r.meter);
+    put(a->r.tested, a->servers[a->server].name);
+    a->r.tested_mb = a->mb;
+    put(a->r.speed, "Connecting...");
+    *a->r.error = 0;
+  } else
+    a->unfinished = false;
+  cancel_job();
+  testing = test;
+  int fds[2];
+  if (socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, fds)) {
+    a->r.phase[0] = 0;
+    put(a->note, "Could not start worker");
+    return;
+  }
+  put(a->r.phase, test ? "Downloading" : "Reading link");
+  worker = fork();
+  if (!worker) {
+    setpgid(0, 0);
+    signal(SIGTERM, SIG_DFL);
+    signal(SIGINT, SIG_DFL);
+    close(fds[0]);
+    sock = fds[1];
+    if (test) {
+      signal(SIGUSR1, request_stop);
+      download(&a->r, &a->servers[a->server], a->mb);
+    } else {
+      // Cleared here only: the screen keeps the old values until the new
+      // ones arrive.
+      memset(a->r.f, 0, sizeof a->r.f);
+      memset(a->r.aps, 0, sizeof a->r.aps);
+      a->r.count = 0;
+      refresh(&a->r);
+    }
+    a->r.phase[0] = 0;
+    send_report(&a->r);
+    _exit(0);
+  }
+  close(fds[1]);
+  sock = fds[0];
+  if (worker < 0) {
+    cancel_job();
+    worker = 0;
+    a->r.phase[0] = 0;
+    put(a->note, "No worker available");
+    return;
+  }
+  setpgid(worker, worker);
+}
+// A test has ended or was stopped: its graph stays on the screen. The checks
+// it interrupted start again behind it.
+static void test_ended(App *a) {
+  a->r.phase[0] = 0;
+  if (a->unfinished)
+    begin(a, false);
+}
+// A report from the worker, or its end.
+static void receive(App *a) {
+  Report *r = &a->r;
+  ssize_t n = recv(sock, r, sizeof *r, 0);
+  bool ended = n != sizeof *r || !*r->phase;
+  if (n != sizeof *r) {
+    put(a->note, "Worker stopped");
+    r->phase[0] = 0;
+  }
+  if (r->count - 8 < a->scroll)
+    a->scroll = 0;
+  if (ended) {
+    cancel_job();
+    if (testing)
+      test_ended(a);
+  }
+  if (a->queued && (*r->f[IP] || ended))
+    begin(a, true);
+}
+// Returns true when the screen has to be drawn again.
+static bool event(App *a, struct input_event e) {
+  if (e.type != EV_KEY)
+    return false;
+  // A and B exchanged as in RedOnion's other menus
+  if (swapab_on()) {
+    if (e.code == KEY_SPACE)
+      e.code = KEY_LEFTCTRL;
+    else if (e.code == KEY_LEFTCTRL)
+      e.code = KEY_SPACE;
+  }
+  if (e.code == KEY_ENTER)
+    a->start = e.value != 0;
+  if (e.code == KEY_RIGHTCTRL)
+    a->select = e.value != 0;
+  if (a->start && a->select) {
+    quit = 1;
+    return false;
+  }
+  if (e.value != 1 &&
+      !(e.value == 2 && (e.code == KEY_UP || e.code == KEY_DOWN)))
+    return false;
+  bool busy = worker && testing;
+  int d = (e.code == KEY_LEFT || e.code == KEY_E || e.code == KEY_UP) ? -1 : 1;
+  a->note[0] = 0;
+  switch (e.code) {
+  case KEY_ESC:
+    quit = 1;
+    break;
+  case KEY_SPACE:
+    if (busy)
+      a->page = SPEED;
+    else
+      begin(a, true);
+    break;
+  case KEY_LEFTSHIFT:
+    if (!busy) {
+      a->scroll = 0;
+      begin(a, false);
+    }
+    break;
+  case KEY_LEFTALT:
+    save_log(a, LOGDIR);
+    break;
+  case KEY_LEFTCTRL:
+    if (busy) {
+      a->page = SPEED;
+      finish_partial(&a->r);
+      cancel_job();
+      test_ended(a);
+    } else if (a->queued)
+      a->queued = false;
+    else if (a->page != OVERVIEW)
+      a->page = a->scroll = 0;
+    else
+      quit = 1;
+    break;
+  case KEY_LEFT:
+  case KEY_RIGHT:
+    if (a->page == SPEED && !busy)
+      change_size(a, d);
+    break;
+  case KEY_E:
+  case KEY_T:
+    a->page = (a->page + NTABS + d) % NTABS;
+    a->scroll = 0;
+    break;
+  case KEY_UP:
+  case KEY_DOWN:
+    if (a->page == SPEED && !busy && e.value == 1)
+      change_server(a, d);
+    if (a->page == NEARBY && a->scroll + d >= 0 &&
+        a->scroll + d <= a->r.count - 8)
+      a->scroll += d;
+    break;
+  default:
+    return false;
+  }
+  return true;
+}
+int main(void) {
+  static App a;
+  // Pin relative settings, temporary file and server list to the app directory
+  // even when launched directly from another working directory.
+  if (chdir(APPDIR) < 0) {
+    perror("Wi-Fi Tester directory");
+    return 1;
+  }
+  load_settings(&a);
+  signal(SIGTERM, stop);
+  signal(SIGINT, stop);
+  int input = open("/dev/input/event0", O_RDONLY | O_CLOEXEC);
+  if (input < 0 || !screen_init()) {
+    perror("Wi-Fi Tester startup");
+    return 1;
+  }
+  begin(&a, false);
+  bool changed = true;
+  while (!quit) {
+    if (changed) {
+      draw(&a);
+      present();
+    }
+    changed = false;
+    struct pollfd p[] = {{input, POLLIN, 0}, {sock, POLLIN, 0}};
+    int ready = poll(p, 2, 30000);
+    if (ready < 0) {
+      if (errno == EINTR)
+        continue;
+      break;
+    }
+    // every half minute for the battery
+    if (!ready)
+      changed = true;
+    if (p[1].revents) {
+      receive(&a);
+      changed = true;
+    }
+    if (p[0].revents) {
+      struct input_event e[32];
+      ssize_t n = read(input, e, sizeof e);
+      if (n < (ssize_t)sizeof *e)
+        break;
+      for (int i = 0; i < (int)(n / sizeof *e) && !quit; i++)
+        changed |= event(&a, e[i]);
+    }
+  }
+  cancel_job();
+  close(input);
+  screen_close();
+  return 0;
+}
