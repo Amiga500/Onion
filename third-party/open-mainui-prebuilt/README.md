@@ -1,7 +1,7 @@
 # Open MainUI, prebuilt
 
-`MainUI` here is robcodedev's binary of **Open MainUI 1.2.2 rc4**
-(26/12/2026, md5 9763c344..., sha256 4fbe3ea1...), given without its source,
+`MainUI` here is robcodedev's binary of **Open MainUI 1.2.2 rc5**
+(26/12/2026, md5 cee0265d..., sha256 af5e6703...), given without its source,
 which is not on GitHub yet. 1.2.1, released there on 22/12/2026, is the
 same binary as 1.2.1 rc8. 1.2.0 was the v1.2.0 release on GitHub
 (robcodedev/onionos-mainui-opensource, commit 5c40a049, sha256
@@ -207,5 +207,22 @@ stable", not much tested yet):
   properly; comments and trailing commas in preview.json; the rounded
   border and the oversized Apps tiles of rc3 fixed; videos keep up better.
 - Same libraries and glibc as rc3.
+
+1.2.2 rc5 (26/12/2026, md5 cee0265d...), from robcodedev's notes:
+
+- Quick Menu: "hint": false in quick-menu.json takes START off the main
+  menu's footer (Tweaks > Home > Tabs and menus > Quick Menu); the hint is
+  in capitals. Recents, Favorites and Expert hidden from the home screen are
+  not listed in it unless configured, nor are custom entries that cannot
+  start. It keeps the selected game after a tool changed the list's order.
+- L, R, L2 or R2 with START or SELECT no longer opens their menus.
+- Keyboard letters black or white, whichever stands out on the key's
+  picture (Rename and Wi-Fi password could not be read with light themes).
+- Play time under an hour as "0h 6m".
+- Known: the letter shown on a jump still covers the footer's outline (next
+  rc). Rare: back from a tool in Search, the first result with the same ROM
+  is selected; a clipped key picture can leave black letters on black keys;
+  L2 pressed before SELECT still selects all the text in the keyboard.
+- Same libraries as rc4.
 
 Remove this folder to build Open MainUI from source again.
