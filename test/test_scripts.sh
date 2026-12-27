@@ -3988,6 +3988,7 @@ check "every colour has the selection, the A button and the menu icons" test ! -
 check "and the same files" test ! -e "$TMP/differ"
 check "files.txt lists exactly the pictures of each colour" test "$(grep -v '^#' "$RES/files.txt" | sort | cksum)" = "$(cd "$RES/blue" && find skin -type f | sort | cksum)"
 check "the top bars' logo is among them (MainUI and the GameSwitcher)" sh -c "grep -q '^skin/miyoo-topbar.png$' '$RES/files.txt' && grep -q '^skin/extra/gs-top-bar.png$' '$RES/files.txt'"
+check "a START button for the themes without one, for the Quick Menu hint (Guilhermecmt)" test "$(od -An -tx1 -j16 -N8 "$ROOT/static/build/miyoo/app/skin/icon-START-54.png" 2>&1 | tr -d ' ')" = "0000003a00000020"
 check "the charging animation and the empty battery stay red" sh -c "! find '$RES' -name 'power-0%-icon.png' -o -name 'chargingState*' | grep -q ."
 check "the boot logo follows the colour (Veuks)" sh -c "grep -q '^skin/extra/bootScreen.png\$' '$RES/files.txt' && for c in blue purple teal pink orange green gold graphite coral brown olive cyan navy fuchsia; do test -s '$RES/'\$c/skin/extra/bootScreen.png || exit 1; done"
 check "the boot applies it before MainUI" sh -c "extract_fn() { sed -n \"/^\$2() {/,/^}/p\" \"\$1\"; }; extract_fn '$ROOT/static/build/.tmp_update/runtime.sh' launch_main_ui | grep -q 'script/accent_color.sh'"
