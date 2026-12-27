@@ -10787,6 +10787,7 @@ out=$(sh "$TMP/cscr.sh" --repair)
 rc=$?
 check "lost: /dev/l (l) and an old disp_init stopped, disp_init started" test "$(cat "$TMP/calls")" = "killall -0 disp_init
 killall -2 l
+killall -CONT l
 killall -9 disp_init
 killall -0 l
 killall -0 l
