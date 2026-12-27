@@ -22,7 +22,7 @@ Favorites Editor (by robcodedev, version 1.2)
   Source: https://github.com/robcodedev/onionos-favorites-editor
   License: GPL-3.0, see LICENSE in its folder.
 
-Theme Creator (by Guilhermecmt, version 0.2.0)
+Theme Creator (by Guilhermecmt, version 0.2.1)
   Folder: "Theme Creator"
   Makes a theme for RedOnion: start from a ready-made one, change the
   background, the colours, the font and the icons, and look at every

@@ -1148,6 +1148,13 @@ add('icon-A-54', t => button(t, 'A', true));
 add('icon-B-54', t => button(t, 'B', false));
 add('icon-SELECT-54', t => button(t, 'SEL', false, 12));
 add('extra/icon-X-54', t => button(t, 'X', false));
+// RedOnion 4.6.2 writes "START Quick Menu" on the home screen only when the theme has this picture
+add('icon-START-54', t => {
+    const im = paint(empty(58, 32), mask(58, 32, c => box(c, 1, 4, 57, 28, 12)), 0, 0, WHITE, .26);
+    paint(im, rimMask(shape(58, 32, 1, 4, 56, 24, 12), .7), 0, 0);
+    let size = 14; while (size > 9 && t.width('START', size, 700) > 44) size -= .5;
+    return t.text(im, 29, 15.9, 'START', size, 700, { anchor: 'm', shadow: false });
+});
 add('header-badge', t => { const s = shape(32, 32, 0, 0, 32, 32, t.corner(10, 32, 32)), l = { w: 32, h: 32, d: new Float32Array(1024) }; for (let i = 0; i < 1024; i++) l.d[i] = rim(s, i) * .8; return paint(paint(empty(32, 32), fillMask(s), 0, 0, t.solid), l, 0, 0); });
 
 // battery and Wi-Fi
