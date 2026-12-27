@@ -2239,7 +2239,7 @@ init_system() {
     fi
     echo $frequency > /sys/class/pwm/pwmchip0/pwm0/period
     echo $brightness_raw > /sys/class/pwm/pwmchip0/pwm0/duty_cycle
-    echo 1 > /sys/class/pwm/pwmchip0/pwm0/enable
+    backlight_on_when_steady
 
     # gpio59, read on the Mini, is exported by load_settings.
     read_charging_state
@@ -2286,6 +2286,7 @@ fast_boot_flag="$sysdir/config/.fastBoot"
 fast_boot_try="$sysdir/config/.fastBootTry"
 fast_boot_active=/tmp/fast_boot_active # holds the governor to put back
 fast_boot_screen_done=/tmp/fast_boot_screen_done
+backlight_switch=/sys/class/pwm/pwmchip0/pwm0/enable
 fast_boot_timer=""
 fast_boot_held="" # 1: /dev/l is paused, or the first menu had its mode watched
 fast_boot_hold_pid=""
@@ -2346,6 +2347,49 @@ fast_boot_end() {
     rm -f "$fast_boot_active"
     [ -f "$fast_boot_try" ] && { rm -f "$fast_boot_try"; sync; } &
     log "Fast boot: clock back to $_fb_gov"
+}
+
+# Frames the screen has shown since power-on, on either CPU core. Nothing when
+# the driver does not count (yet).
+screen_frames() {
+    awk '/mi_disp_isr/ { print $2 + $3; exit }' /proc/interrupts 2> /dev/null
+}
+
+# The firmware's /dev/l shows 8 frames, stops for 0.7 s while it sets the panel
+# up, and goes on. The panel then rolls the picture up for 16 frames at most
+# before it holds it still (filmed on a Mini+): seen with fast boot, where the
+# menu, GameSwitcher or LOADING is there by then. So the backlight stays off up
+# to 28 frames, 4 to spare, while everything else goes on: black, in place of
+# the panel's grey, up to the boot screen too, which comes a little later. By
+# its switch: keymon sets the brightness meanwhile.
+backlight_on_when_steady() {
+    _fb_frames=$(screen_frames)
+    # On in any case: the bootloader's light goes off only after that.
+    echo 1 > "$backlight_switch"
+    [ "${_fb_frames:-0}" -lt 28 ] || return 0
+    echo 0 > "$backlight_switch"
+    (
+        # In hundredths of a second: never dark for more than about 5 s
+        _fb_dark=0
+        while [ $_fb_dark -lt 450 ]; do
+            _fb_frames=$(screen_frames)
+            if [ -z "$_fb_frames" ]; then
+                # ready, and no count: a model that does not have it
+                [ -z "$(read_mi_fb_resolution)" ] || break
+            elif [ "$_fb_frames" -ge 28 ]; then
+                break
+            fi
+            if [ "${_fb_frames:-0}" -lt 9 ]; then
+                sleep 0.1
+                _fb_dark=$((_fb_dark + 10))
+            else
+                sleep 0.02
+                _fb_dark=$((_fb_dark + 2))
+            fi
+        done
+        echo 1 > "$backlight_switch"
+        log "Backlight on at frame ${_fb_frames:-?}"
+    ) &
 }
 
 fast_boot_resolution_file() {

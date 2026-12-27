@@ -7293,6 +7293,40 @@ for fn in launch_game launch_kids_mode launch_main_ui sd_card_notice; do
     check "$fn gives the clock back" grep -q "^    fast_boot_end" "$F/fn"
 done
 check "turned off while booting: no mark" sh -c "awk '/killall -9 runtime.sh/ { k = NR } /fastBootTry/ { t = NR } /umount -r/ { u = NR } END { exit !(k && k < t && t < u) }' '$ROOT/static/build/.tmp_update/bin/shutdown'"
+# The backlight while the panel starts: the count as the Mini+ writes it, one
+# line of "$F/frames" at each look ("-": no such line)
+{
+    echo "backlight_switch='$F/light'"
+    echo "sleep() { echo \"sleep \$1\" >> '$F/sleeps'; }"
+    echo "read_mi_fb_resolution() { cat '$F/panel'; }"
+    echo "next_frames() { n=\$(sed -n 1p '$F/frames'); [ \$(wc -l < '$F/frames') -lt 2 ] || sed -i 1d '$F/frames'; [ \"\$n\" = - ] || printf ' 57: %s MS_MAIN_INTC 52 Level mi_disp_isr, fbdev_dispVsync\\n 58: 99 99 MS_MAIN_INTC 82 Level mdisp_interisr\\n' \"\$n\"; }"
+    extract_fn "$RUNTIME" screen_frames | sed "s#^    awk \(.*\) /proc/interrupts.*#    next_frames | awk \1#"
+    extract_fn "$RUNTIME" backlight_on_when_steady
+} > "$F/dark.sh"
+dark() { # frames at each look: the light at once, and at the end
+    printf '%s\n' "$@" > "$F/frames"; echo 1 > "$F/light"; rm -f "$F/log" "$F/sleeps"
+    sh -c '. "$1"; . "$2"; backlight_on_when_steady; cat "$3/light"; wait; cat "$3/light"' _ "$F/env.sh" "$F/dark.sh" "$F" 2>&1 | tr '\n' ' '
+}
+looks() { [ ! -f "$F/log" ] || sed -n 's/.* at frame //p' "$F/log"; }
+echo 1200 > "$F/config/.fastBoot"
+dark "0 0" "8 0" "8 0" "9 0" "20 0" "27 0" "28 0" "40 0" > "$F/out"
+check "dark until frame 28, then on" sh -c "test '$(looks)' = 28 && grep -q ' 1 \$' '$F/out'"
+dark "0 8" "0 9" "13 14" "14 14" > "$F/out"
+check "frames of both cores count" test "$(looks)" = 28
+check "running already: never dark" test "$(dark "1407 0")$(looks)" = "1 1 "
+: > "$F/panel"
+dark - - - "8 0" "30 0" > /dev/null
+check "the driver not there yet: waited for" test "$(looks)" = 30
+echo 640x480 > "$F/panel"
+dark - - > /dev/null
+check "ready but no count: light on" sh -c "test '$(looks)' = '?' && test ! -s '$F/sleeps' && test \"\$(cat '$F/light')\" = 1"
+dark "8 0" > /dev/null
+check "a panel that stands still: on after 4.5 s" sh -c "test \"\$(cat '$F/light')\" = 1 && test \"\$(wc -l < '$F/sleeps')\" -eq 45"
+rm -f "$F/config/.fastBoot"
+dark "0 0" "28 0" > /dev/null
+check "without fast boot too" test "$(looks)" = 28
+check "once, right after the backlight is set up" sh -c "awk '/duty_cycle\$/ && /brightness_raw/ { d = NR } /^    backlight_on_when_steady\$/ { h = NR; n++ } /pwm0\/enable\$/ && /echo/ { e++ } END { exit !(n == 1 && h == d + 1 && !e) }' '$RUNTIME'"
+unset -f dark looks
 cat > "$F/bin/fbmode" << EOF
 #!/bin/sh
 [ "\$1" = --probe ] && { cat "$F/probe"; exit 0; }
