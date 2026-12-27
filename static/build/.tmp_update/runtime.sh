@@ -1646,20 +1646,6 @@ save_romwinidx() {
     sync
 }
 
-# Kids Mode: keymon turns the backlight off as soon as POWER goes down, so
-# that nothing half drawn is seen when its programs are stopped, and nobody
-# turned it on again: the shutdown screen was drawn in the dark (Veuks). Lit
-# once it is on screen, but not when the standby ran out (keymon's flag).
-kids_mode_light_off_screen() { # bootScreen's pid
-    kids_mode_armed || return 0
-    [ -f /tmp/dark_shutdown ] && return 0
-    wait "$1" 2> /dev/null
-    _kl_level=$(sysjson_get brightness)
-    case "$_kl_level" in '' | *[!0-9]*) _kl_level=7 ;; esac
-    awk "BEGIN { print int(3 * exp(0.350656 * $_kl_level) + 0.5) }" \
-        > /sys/class/pwm/pwmchip0/pwm0/duty_cycle
-}
-
 # Waits until bootScreen has drawn (0.2 to 0.3 s on a Mini+) and ended: a
 # fixed second was waited before (robcodedev). That second is still the most
 # it takes, so a bootScreen that hangs cannot keep the console on.
@@ -1669,6 +1655,19 @@ wait_boot_screen() { # bootScreen's pid
         sleep 0.05
         _wbs=$((_wbs + 1))
     done
+}
+
+# Kids Mode: keymon turns the backlight off as soon as POWER goes down, so
+# that nothing half drawn is seen when its programs are stopped, and nobody
+# turned it on again: the shutdown screen was drawn in the dark (Veuks). Lit
+# once it is on screen, but not when the standby ran out (keymon's flag).
+kids_mode_light_off_screen() {
+    kids_mode_armed || return 0
+    [ -f /tmp/dark_shutdown ] && return 0
+    _kl_level=$(sysjson_get brightness)
+    case "$_kl_level" in '' | *[!0-9]*) _kl_level=7 ;; esac
+    awk "BEGIN { print int(3 * exp(0.350656 * $_kl_level) + 0.5) }" \
+        > /sys/class/pwm/pwmchip0/pwm0/duty_cycle
 }
 
 check_off_order() {
@@ -1688,9 +1687,8 @@ check_off_order() {
         run_scripts_in "$sysdir/checkoff"
 
         bootScreen "$1" &
-        _off_screen_pid=$!
-        kids_mode_light_off_screen $_off_screen_pid
-        wait_boot_screen $_off_screen_pid
+        wait_boot_screen $!
+        kids_mode_light_off_screen
         shutdown
     fi
 }

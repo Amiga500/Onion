@@ -10488,13 +10488,17 @@ save_romwinidx() { :; }
 run_scripts_in() { :; }
 sysjson_get() { echo "$_level"; }
 bootScreen() { command sleep 0.3; cat "$TMP/light" > "$TMP/while_drawn"; echo "$1" > "$TMP/screen"; }
-sleep() { :; }
 shutdown() { cat "$TMP/light" > "$TMP/at_shutdown"; }
 : > "$TMP/.offOrder"
 : > "$TMP/.kidmode"
 _level=10
 echo 0 > "$TMP/light"; check_off_order End
 check "Kids Mode: dark while it is drawn, then lit as set" test "$(cat "$TMP/screen" "$TMP/while_drawn" "$TMP/at_shutdown" | tr '\n' ' ')" = "End 0 100 "
+bootScreen() { command sleep 8; }
+echo 0 > "$TMP/light"; t0=$(awk '{ printf "%d", $1 * 100 }' /proc/uptime); check_off_order End > /dev/null
+t0=$(($(awk '{ printf "%d", $1 * 100 }' /proc/uptime) - t0))
+check "a screen that hangs: a second and no more ($t0 cs)" test "$t0" -lt 180
+bootScreen() { command sleep 0.3; cat "$TMP/light" > "$TMP/while_drawn"; echo "$1" > "$TMP/screen"; }
 _level=
 echo 0 > "$TMP/light"; check_off_order End
 check "the level can't be read: lit all the same" test "$(cat "$TMP/at_shutdown")" = 35
@@ -10508,7 +10512,7 @@ echo 42 > "$TMP/light"; check_off_order End
 wait
 check "not Kids Mode: the backlight is left alone" test "$(cat "$TMP/at_shutdown")" = 42
 check "during a game keymon draws it, and lights it" sh -c 'sed -n "/^void deepsleep(void)/,/^}/p" "$1" | grep -A6 "showBootScreen(\"End_Save\");" | grep -A1 "if (kidsmode_active()" | grep -q "display_setBrightness(settings.brightness);"' _ "$KEYMON_C"
-unset -f kids_mode_armed kids_mode_light_off_screen wait_boot_screen check_off_order save_console_position save_settings save_romwinidx run_scripts_in sysjson_get bootScreen sleep shutdown
+unset -f kids_mode_armed kids_mode_light_off_screen wait_boot_screen check_off_order save_console_position save_settings save_romwinidx run_scripts_in sysjson_get bootScreen shutdown
 end
 
 begin kids_mode_loop_redonion_hooks
