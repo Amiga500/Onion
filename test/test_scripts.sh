@@ -7329,7 +7329,13 @@ check "the other models are left alone" test -z "$(hold_mode 283 fast_boot_hold_
 rm -f "$F/tmp/new_res_available"
 check "a Mini Flip used at its own 640x480: left alone" test -z "$(hold_mode 285 fast_boot_hold_mode)"
 touch "$F/tmp/new_res_available"
-printf '#!/bin/sh\nexec sleep 20\n' > "$F/bin/fbmode"
+sleep 20 &
+other=$!
+sh -c '. "$1"; fast_boot_hold_pid=$2; fast_boot_hold_end 2> /dev/null' _ "$F/hold.sh" "$other"
+check "over long ago, its number taken by another program: that one is left alone" kill -0 "$other"
+kill "$other" 2> /dev/null
+wait "$other" 2> /dev/null
+printf '#!/bin/sh\nsleep 20\n' > "$F/bin/fbmode"
 t0=$(date +%s)
 sh -c '. "$1"; DEVICE_ID=285; fast_boot_hold_mode; fast_boot_hold_end; fast_boot_hold_end' _ "$F/hold.sh"
 check "it ends with the menu: a game sets its own mode" test $(($(date +%s) - t0)) -lt 10

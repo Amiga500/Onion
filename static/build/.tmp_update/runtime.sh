@@ -2483,7 +2483,9 @@ fast_boot_hold_mode() {
 
 fast_boot_hold_end() {
     [ -n "$fast_boot_hold_pid" ] || return 0
-    kill "$fast_boot_hold_pid" 2> /dev/null
+    # It ends by itself after 4 s: hours later the number can be another program's
+    [ "$(cat "/proc/$fast_boot_hold_pid/comm" 2> /dev/null)" != fbmode ] ||
+        kill "$fast_boot_hold_pid" 2> /dev/null
     wait "$fast_boot_hold_pid" 2> /dev/null
     fast_boot_hold_pid=""
 }
