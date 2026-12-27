@@ -688,7 +688,8 @@ static void standby_power_off(void)
 }
 
 //
-//    Standby log: why a standby did or did not end in a power-off.
+//    Standby log: why a standby did or did not end in a power-off, and
+//    which button or lid asked for one.
 //    Only with Tweaks > Advanced > "Enable logging" (config/.logging);
 //    a few lines per standby, in logs/keymon.log.
 //
@@ -1449,9 +1450,11 @@ int main(int argc, char *argv[])
                 if (!comboKey_menu && val == REPEAT) {
                     repeat_power++;
                     if (repeat_power == 7) {
+                        standby_log("power-off: POWER held");
                         deepsleep(); // 0.5sec deepsleep
                     }
                     else if (repeat_power >= REPEAT_SEC(5)) {
+                        standby_log("power-off: POWER held, forced");
                         short_pulse();
                         remove(CMD_TO_RUN_PATH);
                         force_shutdown(); // 10sec force shutdown
@@ -1474,6 +1477,7 @@ int main(int argc, char *argv[])
                         }
                         else {
                             if (settings.disable_standby) {
+                                standby_log("power-off: POWER pressed, standby disabled");
                                 deepsleep();
                             }
                             else {
@@ -1865,6 +1869,7 @@ int main(int argc, char *argv[])
                         break;
                     case FLIP_LID_SHUTDOWN:
                         print_debug("Shutting down due to lid close");
+                        standby_log("power-off: lid closed");
                         deepsleep();
                         break;
                     case FLIP_LID_NOTHING:

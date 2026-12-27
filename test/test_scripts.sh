@@ -13189,7 +13189,11 @@ sysdir=$TMP
 mkdir -p "$TMP/logs"
 echo "SSH: old boot" > "$TMP/logs/update_networking.log"
 echo "old runtime" > "$TMP/logs/runtime.log"
+echo "power-off: POWER held" > "$TMP/logs/keymon.log"
 (clear_logs)
+check "what turned the console off is kept" grep -q "POWER held" "$TMP/logs/keymon.prev.log"
+check "and the old runtime log" grep -q "old runtime" "$TMP/logs/runtime.prev.log"
+check "no keymon log for the new boot yet" test ! -e "$TMP/logs/keymon.log"
 check "the old network log kept" grep -q "SSH: old boot" "$TMP/logs/update_networking.prev.log"
 check "no network log for the new boot yet" test ! -e "$TMP/logs/update_networking.log"
 check "other logs still cleared" test ! -e "$TMP/logs/runtime.log"

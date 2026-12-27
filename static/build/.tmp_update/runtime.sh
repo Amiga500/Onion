@@ -449,6 +449,10 @@ clear_logs() {
     # and its network log: a service missing after a reboot (SSH, 12/2026)
     # is only noticed after the next one
     [ -f ./update_networking.log ] && mv -f ./update_networking.log ./update_networking.prev.log
+    # and what turned the console off, or went wrong before it: seen only at
+    # the next start, which deleted it (logging on only)
+    [ -f ./keymon.log ] && mv -f ./keymon.log ./keymon.prev.log
+    [ -f ./runtime.log ] && mv -f ./runtime.log ./runtime.prev.log
     rm -f \
         ./MainUI.log \
         ./gameSwitcher.log \
@@ -1657,6 +1661,7 @@ kids_mode_light_off_screen() { # bootScreen's pid
 
 check_off_order() {
     if [ -f /tmp/.offOrder ]; then
+        log "power-off ordered ($1)"
         touch /tmp/shutting_down
         save_console_position
         # Copy system.json (volume, brightness, display colours...) to this
