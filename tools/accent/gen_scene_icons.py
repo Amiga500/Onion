@@ -33,6 +33,8 @@ sdcarddoctor minicinema pacman redamp tweaks_user_interface filebrowser display
 audiotune tweaks_network backup ffplay guest_on battery_monitor tweaks_menu_button
 guest_off otaupdate displaycal commander pdf tweaks_icons ereader
 """
+# Later ones: the picture is full with 42
+LEFT_OUT = ["wifitester"]
 
 
 def relief(name):
@@ -54,7 +56,7 @@ def main():
     rows = [line.split() for line in APP_ROWS.split("\n") if line]
     names = [name for row in rows for name in row]
     there = sorted(f[:-4] for f in os.listdir(APPS) if f.endswith(".png"))
-    assert sorted(names) == there, sorted(set(names) ^ set(there))
+    assert sorted(names + LEFT_OUT) == there, sorted(set(names + LEFT_OUT) ^ set(there))
     for r, row in enumerate(rows):
         for c, name in enumerate(row):
             icon = relief(name)

@@ -1,4 +1,4 @@
-# set fa48aff20454
+# set 9d7241c6c231
 recolour_icon icons/app/activity.png red:icons/app/activity.png
 recolour_icon icons/app/advancemenu.png red:icons/app/advancemenu.png
 recolour_icon icons/app/audiotune.png red:icons/app/audiotune.png
@@ -41,3 +41,4 @@ recolour_icon icons/app/tweaks_network.png red:icons/app/tweaks_network.png
 recolour_icon icons/app/tweaks_system.png red:icons/app/tweaks_system.png
 recolour_icon icons/app/tweaks_tools.png red:icons/app/tweaks_tools.png
 recolour_icon icons/app/tweaks_user_interface.png red:icons/app/tweaks_user_interface.png
+recolour_icon icons/app/wifitester.png red:icons/app/wifitester.png
