@@ -4313,7 +4313,8 @@ printf '#!/bin/sh\necho "su LD_PRELOAD=${LD_PRELOAD:-none}" >> "%s/log"\n' "$TMP
 chmod +x "$TMP"/stub/*
 sed -e "s#/tmp/_shutdown#$TMP/_shutdown#g" -e "s#/tmp/deviceModel#$TMP/deviceModel#g" \
     -e "s#/mnt/SDCARD#$TMP/sd#g" -e "s#/appconfigs#$TMP/app#g" -e "s#/sbin/#$TMP/stub/#g" \
-    -e "s#/usr/bin/nohup#nohup#g" "$SHUTDOWN" > "$TMP/_shutdown"
+    -e "s#/usr/bin/nohup#nohup#g" -e "s#/proc/mounts#$TMP/mounts#g" "$SHUTDOWN" > "$TMP/_shutdown"
+: > "$TMP/mounts"
 cp "$TMP/_shutdown" "$TMP/shutdown"
 shutdown_run() { # the script's name, its argument -> what it did
     rm -f "$TMP/log"
@@ -4329,6 +4330,26 @@ check "second stage: SIGHUP and SIGTERM do not stop it" \
     test "$(shutdown_run _shutdown -r | cut -d, -f1-4)" = "killall -9 main,killall -9 smbd,umount -r $TMP/sd,reboot "
 check "second stage, power off on a Plus: poweroff" \
     sh -c "printf '%s' \"\$1\" | grep -q 'umount -r [^,]*,poweroff ,'" _ "$(shutdown_run _shutdown)"
+# The Mini turns off with a reboot: at once (-f) only with the card unmounted
+echo 283 > "$TMP/deviceModel"
+mini_off() { # a line of /proc/mounts, the argument -> the last commands
+    printf 'ubi0:appconfigs /appconfigs ubifs rw 0 0\n%s\n' "$1" > "$TMP/mounts"
+    # up to its request: the stand-ins return, and the script goes on
+    shutdown_run _shutdown $2 | sed -e 's/.*umount -r [^,]*,//' -e 's/su LD_PRELOAD=.*//'
+}
+check "Mini, power off, card unmounted: reboot -f" \
+    test "$(mini_off "" | cut -d, -f1)" = "reboot -f"
+check "Mini, reboot -f failed: the plain reboot follows" \
+    test "$(mini_off "")" = "reboot -f,reboot ,"
+check "Mini, power off, card still mounted: the plain reboot only" \
+    test "$(mini_off "/dev/mmcblk0p1 $TMP/sd vfat ro 0 0")" = "reboot ,"
+check "Mini, power off, a file of the card mounted elsewhere: the plain reboot only" \
+    test "$(mini_off "/dev/mmcblk0p1 /etc/passwd vfat rw 0 0")" = "reboot ,"
+check "Mini, restart: the plain reboot only" \
+    test "$(mini_off "" -r)" = "reboot ,"
+unset -f mini_off
+: > "$TMP/mounts"
+echo 354 > "$TMP/deviceModel"
 # The first stage: starts the second without LD_PRELOAD; if that one never
 # gets to kill it, it reboots by itself after 30 s
 rm -f "$TMP/second_stage"

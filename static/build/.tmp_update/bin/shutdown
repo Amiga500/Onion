@@ -6,7 +6,12 @@ power_off_or_reboot() {
 		/sbin/reboot
 	else
 		if [ "$(cat /tmp/deviceModel)" = "283" ]; then
-			/sbin/reboot # no poweroff command on Miyoo Mini
+			# No poweroff command on the Miyoo Mini: it reboots, and turns
+			# off. -f skips init, which waits 2 s for programs to end:
+			# only once nothing of the card is mounted any more, also the
+			# single files mounted elsewhere (/etc/passwd, libgamename.so).
+			grep -q -e mmcblk -e ' /mnt/SDCARD ' /proc/mounts || /sbin/reboot -f
+			/sbin/reboot
 		else
 			/sbin/poweroff
 		fi
