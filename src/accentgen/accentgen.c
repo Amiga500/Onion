@@ -147,7 +147,7 @@ static int write_png(const char *dst, const uint8_t *px, int w, int h)
 {
     char tmp[1110];
     snprintf(tmp, sizeof(tmp), "%s.tmp", dst);
-    if (stbi_write_png(tmp, w, h, 4, px, w * 4) && rename(tmp, dst) == 0)
+    if (png_zlib_write(tmp, w, h, px) && rename(tmp, dst) == 0)
         return 1;
     remove(tmp);
     fprintf(stderr, "accentgen: %s not made\n", dst);
@@ -335,7 +335,7 @@ static int make_icons(char **arg)
         snprintf(tmp, sizeof(tmp), "%s.tmp", dst);
         memcpy(made, games[i % 2], size);
         lookgen_icon(made, sheet, tab, icon);
-        if (!stbi_write_png(tmp, LOOKGEN_CARD_W, LOOKGEN_CARD_H, 4, made, LOOKGEN_CARD_W * 4) || rename(tmp, dst) != 0) {
+        if (!png_zlib_write(tmp, LOOKGEN_CARD_W, LOOKGEN_CARD_H, made) || rename(tmp, dst) != 0) {
             remove(tmp);
             fprintf(stderr, "accentgen: %s not made\n", dst);
             failed = 1;
@@ -417,7 +417,7 @@ int main(int argc, char **argv)
             uint8_t *px = malloc((size_t)AGEN_GRADIENT_W * AGEN_GRADIENT_H * 4);
             if (px != NULL) {
                 agen_gradient(px, acc);
-                ok = stbi_write_png(dst, AGEN_GRADIENT_W, AGEN_GRADIENT_H, 4, px, AGEN_GRADIENT_W * 4);
+                ok = png_zlib_write(dst, AGEN_GRADIENT_W, AGEN_GRADIENT_H, px);
                 free(px);
             }
         }
@@ -432,7 +432,7 @@ int main(int argc, char **argv)
                 px2 = stbi_load(src2, &w2, &h2, &n, 4);
             if (px != NULL && (l.op != AGEN_LIN || (px2 != NULL && w2 == w && h2 == h))) {
                 agen_apply(&l, px, px2, w, h, accent);
-                ok = stbi_write_png(dst, w, h, 4, px, w * 4);
+                ok = png_zlib_write(dst, w, h, px);
             }
             stbi_image_free(px);
             stbi_image_free(px2);

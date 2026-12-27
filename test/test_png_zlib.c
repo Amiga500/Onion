@@ -72,7 +72,7 @@ TEST(same_pixels_read_back)
     STBIW_FREE(png);
 }
 
-TEST(zlib_level_1_and_sub_filter)
+TEST(zlib_level_1_and_no_filter)
 {
     static uint8_t px[W * H * 4];
     picture(px);
@@ -90,10 +90,10 @@ TEST(zlib_level_1_and_sub_filter)
     uint8_t *raw = malloc(raw_len);
     ASSERT_EQ(uncompress(raw, &raw_len, z, size), Z_OK);
     ASSERT_EQ((int)raw_len, H * (W * 4 + 1));
-    int sub = 0;
+    int plain = 0;
     for (int y = 0; y < H; y++)
-        sub += raw[y * (W * 4 + 1)] == 1;
-    ASSERT_EQ(sub, H);
+        plain += raw[y * (W * 4 + 1)] == 0;
+    ASSERT_EQ(plain, H);
     free(raw);
     STBIW_FREE(png);
 }
@@ -113,11 +113,44 @@ TEST(a_full_card_is_an_error)
     unlink(path);
 }
 
+// Open MainUI loads the background at every start: no alpha when no pixel
+// uses it, and the same pixels either way
+static int written_channels(const uint8_t *px)
+{
+    char path[] = "/tmp/onion_test_png_XXXXXX";
+    int fd = mkstemp(path), w = 0, h = 0, n = 0;
+    if (fd < 0)
+        return -1;
+    close(fd);
+    png_zlib_setup();
+    uint8_t *back = png_zlib_write(path, W, H, px) ? stbi_load(path, &w, &h, &n, 0) : NULL;
+    stbi_image_free(back);
+    back = stbi_load(path, &w, &h, &w, 4);
+    int same = back != NULL && h == H && memcmp(back, px, (size_t)W * H * 4) == 0;
+    stbi_image_free(back);
+    unlink(path);
+    return same ? n : -1;
+}
+
+TEST(alpha_only_when_a_pixel_uses_it)
+{
+    static uint8_t px[W * H * 4];
+    picture(px);
+    ASSERT_EQ(written_channels(px), 4);
+    for (int i = 0; i < W * H; i++)
+        px[i * 4 + 3] = 255;
+    ASSERT_EQ(written_channels(px), 3);
+    px[W * H * 4 - 1] = 254; // the last pixel alone
+    ASSERT_EQ(written_channels(px), 4);
+    ASSERT_EQ(png_zlib_write("/dev/full", W, H, px), 0);
+}
+
 int main(void)
 {
     printf("\n=== png_zlib.h Unit Tests ===\n\n");
     RUN_TEST(same_pixels_read_back);
-    RUN_TEST(zlib_level_1_and_sub_filter);
+    RUN_TEST(zlib_level_1_and_no_filter);
+    RUN_TEST(alpha_only_when_a_pixel_uses_it);
     RUN_TEST(a_full_card_is_an_error);
     TEST_REPORT();
     return test_failures;
