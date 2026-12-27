@@ -4145,7 +4145,7 @@ marks_order() { # first second ...
         i < n && index($0, want[i + 1]) { i++ } END { exit !(i == n) }' "$INST"
 }
 check "Finishing up is marked" grep -q '^    installer_mark "Finishing up"$' "$INST"
-check "themeSwitcher between Theme: start and end" marks_order 'installer_mark "Theme: start"|themeSwitcher --update|installer_mark "Theme: end ($?)"'
+check "themeSwitcher and the accent after it, between Theme: start and end" marks_order 'installer_mark "Theme: start"|themeSwitcher --update|script/accent_color.sh|installer_mark "Theme: end ($theme_result)"'
 check "Package Manager between its start and end, then free_mma and its line" marks_order 'installer_mark "Package Manager: start"|packageManager --confirm --auto_update|pm_status=$?|installer_mark "Package Manager: end ($pm_status)"|free_mma|installer_mark "Memory freed ($?)"'
 check "the end of the update is marked" marks_order 'installer_mark "Memory freed|installer_mark "$verb2 complete"|complete - Rebooting'
 end

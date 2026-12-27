@@ -646,7 +646,12 @@ run_installation() {
         else
             themeSwitcher --update --reapply_icons
         fi
-        installer_mark "Theme: end ($?)"
+        theme_result=$?
+        # The accent's pictures again: themeSwitcher gives the list icons their
+        # row's size after making them, and a new size had them made again at
+        # the first start, 1.8 s. Nothing to do when the sizes are the same.
+        sh /mnt/SDCARD/.tmp_update/script/accent_color.sh > /dev/null 2>&1
+        installer_mark "Theme: end ($theme_result)"
 
         touch $sysdir/.installed
         sync
