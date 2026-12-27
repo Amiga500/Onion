@@ -3521,6 +3521,47 @@ check "no other plain reboot but the firmware check's (no shutdown script left t
 check "the shutdown script stops the installer's updater" grep -q 'killall -9 updater' "$ROOT/static/build/.tmp_update/bin/shutdown"
 end
 
+# Open MainUI loads the theme's pictures at every start, also after a game:
+# without row filters they take less than half the time (robcodedev). New or
+# changed ones go through tools/artwork/plain_png.py. Four stay as they were:
+# rescale_theme_list_icons.sh keeps their MD5 on the cards.
+begin theme_pictures_without_filters
+if command -v python3 > /dev/null 2>&1; then
+    PP="$ROOT/tools/artwork/plain_png.py"
+    SK="$ROOT/static/build/Themes/Silky RedOnion/skin"
+    left=$(find "$SK" "$SK/extra" -maxdepth 1 -name '*.png' ! -name bg-list-s.png ! -name icon-folder.png \
+        ! -name icon-game.png ! -name ic-favorite-mark.png -print0 | xargs -0 python3 -I "$PP" --check)
+    check "every picture of the theme is without filters (now: $left)" test -z "$left"
+    # the tool: a picture with the five filters, the same pixels after it
+    python3 -I - "$PP" << 'EOF'
+import importlib.util, struct, sys, zlib
+sys.dont_write_bytecode = True
+spec = importlib.util.spec_from_file_location("plain_png", sys.argv[1])
+p = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(p)
+w, h, bpp = 7, 10, 4
+rows = [bytes((x * 37 + y * y * 11 + (x * y) % 5) & 255 for x in range(w * bpp)) for y in range(h)]
+def paeth(a, b, c):
+    q = a + b - c
+    return min((abs(q - a), 0, a), (abs(q - b), 1, b), (abs(q - c), 2, c))[2]
+raw = b""
+for y, row in enumerate(rows):
+    up, kind = rows[y - 1] if y else bytes(w * bpp), y % 5
+    raw += bytes([kind])
+    for x, v in enumerate(row):
+        a, b, c = row[x - bpp] if x >= bpp else 0, up[x], up[x - bpp] if x >= bpp else 0
+        raw += bytes([(v - (0, a, b, (a + b) // 2, paeth(a, b, c))[kind]) & 255])
+png = p.SIGNATURE + p.chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 6, 0, 0, 0)) + p.chunk(b"IDAT", zlib.compress(raw)) + p.chunk(b"IEND", b"")
+made = p.plain(png)
+assert p.read(made) == (w, h, 6, b"".join(b"\0" + r for r in rows))
+assert p.plain(made) is None and p.plain(b"not a picture") is None
+EOF
+    check "the tool keeps every pixel, with any filter" test $? -eq 0
+else
+    skip "the theme's pictures (no python3)"
+fi
+end
+
 begin look_editor_parts
 AC="$ROOT/static/build/.tmp_update/script/accent_color.sh"
 RES="$ROOT/static/build/.tmp_update/res/accent"
