@@ -129,8 +129,9 @@ main() {
     # right before audioserver with a wait of 0.25 s (robcodedev). What needs
     # the screen waits for the driver itself (wait_for_fb_driver).
     # With an installer on the card, only after check_installer: it starts the
-    # driver itself, and once more is seen on the screen.
-    [ -d $miyoodir/app/.tmp_update ] || start_screen_driver
+    # driver itself, and once more is seen on the screen. Its file and not its
+    # folder: an empty one can stay after a full package.
+    [ -f $miyoodir/app/.tmp_update/install.sh ] || start_screen_driver
 
     SERIAL_NUMBER=$(read_uuid)
     echo -n "$SERIAL_NUMBER" > /tmp/deviceSN

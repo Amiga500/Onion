@@ -7319,6 +7319,8 @@ lcd() ( # the steps, with the driver's start
 )
 check "the LCD starts first of all, once, and the boot trace says when" test "$(lcd | tr '\n' ' ')" = "/proc/ls screen driver started serial installer init "
 mkdir -p "$TMP/lcd/app/.tmp_update"
+check "an empty folder left by the last one: first of all" test "$(lcd | tr '\n' ' ')" = "/proc/ls screen driver started serial installer init "
+: > "$TMP/lcd/app/.tmp_update/install.sh"
 check "an installer on the card: only after it, as it starts it too" test "$(lcd | tr '\n' ' ')" = "serial installer /proc/ls screen driver started init "
 unset -f lcd; unset lcd_part
 check "with no wait of its own, nor again in init_system" sh -c '! printf "%s\n" "$1" | grep -q "^ *cat /proc/ls\|^ *sleep"' _ "$init_fn"
