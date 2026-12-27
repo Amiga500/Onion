@@ -710,6 +710,11 @@ void menu_coverLook(void *_)
                       "its pane: top, center or bottom.\n"
                       "Open MainUI 1.2.1 or later.\n"
                       "Default: Center.");
+        coverlook_add(PREVIEWLOOK_POSITION, "Preview position",
+                      "Covers and videos to the right or\n"
+                      "to the left of the game names. Full\n"
+                      "screen videos and Game Info stay as\n"
+                      "they are. Default: Right.");
         list_addItemWithInfoNote(&_menu_cover_look,
                                  (ListItem){.label = "Selected row on top",
                                             .item_type = TOGGLE,
@@ -742,8 +747,8 @@ void menu_coverLook(void *_)
         list_addItemWithInfoNote(&_menu_cover_look,
                                  (ListItem){.label = "Restore defaults",
                                             .action = coverlook_action_restore},
-                                 "Classic, default width, 8 px\n"
-                                 "corners, 6 px padding, black at\n"
+                                 "Classic, on the right, default width,\n"
+                                 "8 px corners, 6 px padding, black at\n"
                                  "25%, row beside the cover, the\n"
                                  "theme's selection, centred. Other\n"
                                  "settings in preview.json stay.");

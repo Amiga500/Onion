@@ -19,7 +19,9 @@
  *  - valign (Open MainUI 1.2.1 rc5): "top" and "bottom", anything else
  *    Center; Center and Restore remove the key;
  *  - enabled (Open MainUI 1.2.1 rc6): Off only for false, Off writes false,
- *    On and Restore remove the key, the other keys kept; first on the page.
+ *    On and Restore remove the key, the other keys kept; first on the page;
+ *  - position: Left only for "left", Left writes it, Right and Restore
+ *    remove the key, the other keys kept.
  *
  * Build and run: make -f Makefile.unit test_tweaks_preview_look
  */
@@ -440,6 +442,64 @@ TEST(selection_background_read_written_and_restored)
     cJSON_Delete(root);
 }
 
+TEST(position_read_written_and_restored)
+{
+    int v[PREVIEWLOOK_COUNT], saved[PREVIEWLOOK_COUNT];
+    reset_dir();
+    previewlook_load(v);
+    ASSERT_EQ(v[PREVIEWLOOK_POSITION], 0); // no file: Right
+    const char *right[] = {"{\"position\":\"right\"}", "{\"position\":\"Left\"}", "{\"position\":1}",
+                           "{\"position\":true}", "{\"position\":null}", "{}"};
+    for (size_t i = 0; i < sizeof(right) / sizeof(right[0]); i++) {
+        put(right[i]);
+        previewlook_load(v);
+        ASSERT_EQ(v[PREVIEWLOOK_POSITION], 0);
+    }
+
+    int choices[PREVIEWLOOK_CHOICES_MAX];
+    ASSERT_EQ(previewlook_choices(PREVIEWLOOK_POSITION, 0, choices), 2);
+    char label[32];
+    previewlook_label(PREVIEWLOOK_POSITION, choices[0], label, sizeof(label));
+    ASSERT_STREQ(label, "Right");
+    previewlook_label(PREVIEWLOOK_POSITION, choices[1], label, sizeof(label));
+    ASSERT_STREQ(label, "Left");
+
+    // Left writes "left" and keeps every other key
+    put("{\"style\":\"rounded\",\"width\":300,\"valign\":\"top\",\"enabled\":false,\"future\":1}");
+    previewlook_load(saved);
+    memcpy(v, saved, sizeof(v));
+    v[PREVIEWLOOK_POSITION] = 1;
+    ASSERT_EQ(previewlook_save(v, saved), PREVIEWLOOK_SAVED);
+    cJSON *root = get_json();
+    ASSERT_STREQ(cJSON_GetObjectItem(root, "position")->valuestring, "left");
+    ASSERT_STREQ(cJSON_GetObjectItem(root, "style")->valuestring, "rounded");
+    ASSERT_EQ(cJSON_GetObjectItem(root, "width")->valueint, 300);
+    ASSERT_STREQ(cJSON_GetObjectItem(root, "valign")->valuestring, "top");
+    ASSERT_TRUE(cJSON_IsFalse(cJSON_GetObjectItem(root, "enabled")));
+    ASSERT_NOT_NULL(cJSON_GetObjectItem(root, "future"));
+    ASSERT_EQ(cJSON_GetArraySize(root), 6);
+    cJSON_Delete(root);
+    previewlook_load(v);
+    ASSERT_EQ(v[PREVIEWLOOK_POSITION], 1);
+
+    // Right removes the key, the others stay
+    memcpy(saved, v, sizeof(v));
+    v[PREVIEWLOOK_POSITION] = 0;
+    ASSERT_EQ(previewlook_save(v, saved), PREVIEWLOOK_SAVED);
+    root = get_json();
+    ASSERT_NULL(cJSON_GetObjectItem(root, "position"));
+    ASSERT_EQ(cJSON_GetArraySize(root), 5);
+    cJSON_Delete(root);
+
+    // Restore defaults removes it too
+    put("{\"position\":\"left\",\"future\":1}");
+    ASSERT_EQ(previewlook_restore(), PREVIEWLOOK_SAVED);
+    root = get_json();
+    ASSERT_NULL(cJSON_GetObjectItem(root, "position"));
+    ASSERT_NOT_NULL(cJSON_GetObjectItem(root, "future"));
+    cJSON_Delete(root);
+}
+
 // Every row of the page fits in its list (list_addItem drops what does not).
 TEST(cover_look_page_has_room_for_every_row)
 {
@@ -462,7 +522,8 @@ TEST(cover_look_page_has_room_for_every_row)
         rows++;
     for (char *p = start; (p = strstr(p, "list_addItemWithInfoNote(&_menu_cover_look")) != NULL; p++)
         rows++;
-    ASSERT_TRUE(rows >= 10);
+    ASSERT_TRUE(rows >= 11);
+    ASSERT_NOT_NULL(strstr(start, "coverlook_add(PREVIEWLOOK_POSITION, \"Preview position\""));
     ASSERT_TRUE(rows <= capacity);
     ASSERT_NOT_NULL(strstr(start, "coverlook_add(PREVIEWLOOK_CLIP, \"Selection background\""));
     // right below Preview width
@@ -608,6 +669,7 @@ int main(void)
     RUN_TEST(cover_look_page_has_room_for_every_row);
     RUN_TEST(vertical_alignment_read_written_and_restored);
     RUN_TEST(preview_pane_read_written_and_restored);
+    RUN_TEST(position_read_written_and_restored);
 
     (void)!system("rm -rf " TEST_DIR);
     TEST_REPORT();

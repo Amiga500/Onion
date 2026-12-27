@@ -26,6 +26,8 @@
 //    (no covers or videos in the lists, the names get the width); anything
 //    else is On. Off writes false, On removes the key. The other keys stay
 //    as they are, for when the pane is on again.
+//  - "position": "left" puts covers and inline videos left of the names;
+//    anything else is the right, the default. Right removes the key.
 // A value not on Tweaks' steps (a radius of 5 written by hand) is shown as it
 // is and kept until it is changed. Changes are kept here and written once,
 // when the page is left, with only the keys changed: every other key stays.
@@ -53,7 +55,8 @@
 #define PREVIEWLOOK_CLIP 7  // 0 Default, 1 Clipped
 #define PREVIEWLOOK_VALIGN 8
 #define PREVIEWLOOK_ENABLED 9 // 0 or 1: a toggle, On without "enabled"
-#define PREVIEWLOOK_COUNT 10
+#define PREVIEWLOOK_POSITION 10 // 0 Right, 1 Left
+#define PREVIEWLOOK_COUNT 11
 
 #define PREVIEWLOOK_VALIGN_TOP 0
 #define PREVIEWLOOK_VALIGN_CENTER 1 // no "valign"
@@ -138,6 +141,8 @@ static void previewlook_read(const cJSON *root, int values[PREVIEWLOOK_COUNT])
     values[PREVIEWLOOK_ONTOP] = cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(root, "selectedontop")) ? 1 : 0;
     values[PREVIEWLOOK_CLIP] = cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(root, "clipselection")) ? 1 : 0;
     values[PREVIEWLOOK_ENABLED] = cJSON_IsFalse(cJSON_GetObjectItemCaseSensitive(root, "enabled")) ? 0 : 1;
+    const cJSON *position = cJSON_GetObjectItemCaseSensitive(root, "position");
+    values[PREVIEWLOOK_POSITION] = cJSON_IsString(position) && strcmp(position->valuestring, "left") == 0 ? 1 : 0;
     const cJSON *valign = cJSON_GetObjectItemCaseSensitive(root, "valign");
     values[PREVIEWLOOK_VALIGN] = !cJSON_IsString(valign)                    ? PREVIEWLOOK_VALIGN_CENTER
                                  : strcmp(valign->valuestring, "top") == 0    ? PREVIEWLOOK_VALIGN_TOP
@@ -195,7 +200,7 @@ static int previewlook_choices(int option, int value, int *out)
         out[count++] = PREVIEWLOOK_VALIGN_BOTTOM;
         return count;
     }
-    if (option == PREVIEWLOOK_CLIP) {
+    if (option == PREVIEWLOOK_CLIP || option == PREVIEWLOOK_POSITION) {
         out[count++] = 0;
         out[count++] = 1;
         return count;
@@ -242,6 +247,9 @@ static void previewlook_label(int option, int value, char *out, size_t size)
         return;
     case PREVIEWLOOK_CLIP:
         snprintf(out, size, "%s", value ? "Clipped" : "Default");
+        return;
+    case PREVIEWLOOK_POSITION:
+        snprintf(out, size, "%s", value ? "Left" : "Right");
         return;
     case PREVIEWLOOK_VALIGN:
         snprintf(out, size, "%s", value == PREVIEWLOOK_VALIGN_TOP      ? "Top"
@@ -357,6 +365,12 @@ static int previewlook_save(const int values[PREVIEWLOOK_COUNT], const int saved
             else
                 ok = previewlook_set(root, "enabled", cJSON_CreateFalse());
         }
+        else if (i == PREVIEWLOOK_POSITION) {
+            if (values[i])
+                ok = previewlook_set(root, "position", cJSON_CreateString("left"));
+            else
+                cJSON_DeleteItemFromObjectCaseSensitive(root, "position");
+        }
         else if (i == PREVIEWLOOK_VALIGN) {
             if (values[i] == PREVIEWLOOK_VALIGN_TOP || values[i] == PREVIEWLOOK_VALIGN_BOTTOM)
                 ok = previewlook_set(root, "valign", cJSON_CreateString(values[i] == PREVIEWLOOK_VALIGN_TOP ? "top" : "bottom"));
@@ -374,11 +388,11 @@ static int previewlook_save(const int values[PREVIEWLOOK_COUNT], const int saved
 
 // Restore defaults: the keys of this page are removed, so Open MainUI uses
 // its own defaults (the pane on, classic, the theme's width, 8, 6, black, 25%, selected
-// row beside the cover, the theme's selection, centred); every other key
-// stays.
+// row beside the cover, the theme's selection, centred, on the right); every
+// other key stays.
 static int previewlook_restore(void)
 {
-    static const char *keys[] = {"style", "width", "radius", "padding", "color", "opacity", "selectedontop", "clipselection", "valign", "enabled"};
+    static const char *keys[] = {"style", "width", "radius", "padding", "color", "opacity", "selectedontop", "clipselection", "valign", "enabled", "position"};
     cJSON *root = previewlook_load_root();
     if (root == NULL)
         return PREVIEWLOOK_DAMAGED;
