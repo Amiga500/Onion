@@ -234,7 +234,6 @@ apps: $(CACHE)/.setup
 	@cd $(SRC_DIR)/gallery && BUILD_DIR="$(PACKAGES_APP_DEST)/Gallery (Screenshot viewer)/App/Screenshots_Viewer" make
 	@cd $(SRC_DIR)/ebookReader && BUILD_DIR="$(PACKAGES_APP_DEST)/Ebook Reader/App/EbookReader" make
 	@cd $(SRC_DIR)/guestMode && BUILD_DIR="$(PACKAGES_APP_DEST)/Guest Mode/App/Guest_Mode" make
-	@find $(SRC_DIR)/playActivityUI -depth -type d -name res -exec cp -r {}/. "$(PACKAGES_APP_DEST)/Activity Tracker/App/PlayActivity/res/" \;
 	@find $(SRC_DIR)/packageManager -depth -type d -name res -exec cp -r {}/. $(BUILD_DIR)/App/PackageManager/res/ \;
 	@cd $(SRC_DIR)/clock && BUILD_DIR="$(BIN_DIR)" make
 	@cd $(SRC_DIR)/progressUI && BUILD_DIR="$(BIN_DIR)" make

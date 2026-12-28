@@ -5949,7 +5949,7 @@ sd=$SDROOT
 def="$sd/.tmp_update/res/system-skin-default"
 red="$sd/Themes/Red/system"
 qg="App/PackageManager/data/App/Quick Guide/App/Onion_Manual/page1.png"
-fe="App/PackageManager/data/App/File Explorer (DinguxCommander)/App/Commander_Italic/res/up.png"
+fe="App/PackageManager/data/App/Search (Find your games)/App/Search/data/Imgs/a.png"
 pcsx_pkg="App/PackageManager/data/RApp/Sony - PlayStation (PCSX standalone)/RApp/PCSX-ReARMed/skin/skin.txt"
 for f in "App/PackageManager/res/bgApp.png" "$qg" "$fe"; do
     mkdir -p "$(dirname "$def/$f")" "$(dirname "$red/$f")" "$(dirname "$sd/$f")"
@@ -5969,7 +5969,7 @@ apply_system_skin "$sd/Themes/Red/"
 check "red: Package Manager artwork replaced" test "$(cat "$sd/App/PackageManager/res/bgApp.png")" = red
 check "red: package source replaced" test "$(cat "$sd/$qg")" = red
 check "red: installed Quick Guide follows its package" test "$(cat "$sd/App/Onion_Manual/page1.png")" = red
-check "red: app that is not installed is not created" test ! -e "$sd/App/Commander_Italic"
+check "red: app that is not installed is not created" test ! -e "$sd/App/Search"
 check "red: RetroArch title colour" has_line "$sd/RetroArch/.retroarch/assets/rgui/Onion.cfg" 'rgui_title_color = "0xFFc43b59"'
 check "red: AdvanceMENU accents" test "$(grep -c 9e2c45 "$sd/BIOS/.advance/advmenu.rc")" -eq 2
 check "red: other AdvanceMENU settings untouched" has_line "$sd/BIOS/.advance/advmenu.rc" 'ui_mode custom 7247c2'
@@ -6001,7 +6001,6 @@ check "the set is not empty" test "$(wc -l < "$TMP/theme")" -gt 30
 source_of() { # path on the SD card -> source file in this repository
     case "$1" in
     App/PackageManager/res/*) echo "$ROOT/src/packageManager/res/${1##*/}" ;;
-    "App/PackageManager/data/App/Activity Tracker/App/PlayActivity/res/"*) echo "$ROOT/src/playActivityUI/res/${1##*/}" ;;
     App/PackageManager/data/*) p=${1#App/PackageManager/data/} && echo "$ROOT/static/packages/$p" ;;
     .tmp_update/res/toggle-on.png | .tmp_update/res/toggle-off.png) echo "$ROOT/static/build/.tmp_update/res/${1##*/}" ;;
     .tmp_update/res/*) [ -f "$ROOT/src/themeSwitcher/res/${1##*/}" ] && echo "$ROOT/src/themeSwitcher/res/${1##*/}" ;;
