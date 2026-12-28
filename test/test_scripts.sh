@@ -16146,12 +16146,12 @@ check "417: Previous session" grep -q '^	"417": "Previous session",$' "$EN"
 check "418: Auto save" grep -q '^	"418": "Auto save",$' "$EN"
 end
 
-# Open MainUI 1.2.2: its new texts in every language, and 78 a plain note,
+# Open MainUI 1.2.2 and 2.0.0: their new texts in every language, and 78 a plain note,
 # since it is also under the question of Hide.
 begin lang_open_mainui_122_texts
 for LANG_FILE in "$ROOT"/static/build/miyoo/app/lang/*.lang; do
     LANG_NAME=${LANG_FILE##*/}
-    for TEXT_ID in 419 420 421 422 424 425 426 427 428 429 430; do
+    for TEXT_ID in 419 420 421 422 424 425 426 427 428 429 430 431 432; do
         check "$LANG_NAME: $TEXT_ID" grep -q "^[[:space:]]*\"$TEXT_ID\": \"[^\"\\\\]*[^ \"\\\\]\",*\$" "$LANG_FILE"
     done
     check "$LANG_NAME: 423 on two lines" grep -q '^[[:space:]]*"423": "[^"\\]*[^"\\]\\n[^"\\]*[^"\\]",$' "$LANG_FILE"

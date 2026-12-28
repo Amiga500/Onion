@@ -25,7 +25,7 @@
 	"22": "Mapeo botóns",
 	"23": "Idioma",
 	"24": "Volume",
-	"25": "Volume música",
+	"25": "Sons do menú",
 	"26": "Brillo",
 	"27": "Actualizar ROMs",
 	"28": "Restauración de fábrica",
@@ -191,5 +191,7 @@
 	"427": "Menú rápido",
 	"428": "Menú principal",
 	"429": "Axuda dos botóns",
-	"430": "Máis"
+	"430": "Máis",
+	"431": "Música do menú",
+	"432": "Protector de pantalla"
 }

@@ -25,7 +25,7 @@
 	"22": "Thay Đổi Nút",
 	"23": "Ngôn Ngữ",
 	"24": "Âm Lượng",
-	"25": "Âm Lượng Nền",
+	"25": "Âm thanh menu",
 	"26": "Độ Sáng",
 	"27": "Làm mới Rom",
 	"28": "Khôi Phục Mặc Định",
@@ -191,5 +191,7 @@
 	"427": "Menu nhanh",
 	"428": "Menu chính",
 	"429": "Trợ giúp phím tắt",
-	"430": "Thêm"
+	"430": "Thêm",
+	"431": "Nhạc menu",
+	"432": "Trình bảo vệ màn hình"
 }

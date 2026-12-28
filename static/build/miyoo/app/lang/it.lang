@@ -25,7 +25,7 @@
 	"22": "Mappa tasti",
 	"23": "Lingua",
 	"24": "Volume",
-	"25": "Volume BGM",
+	"25": "Suoni del menu",
 	"26": "Luminosità",
 	"27": "Aggiorna ROM",
 	"28": "Reset di fabbrica",
@@ -191,5 +191,7 @@
 	"427": "Menu rapido",
 	"428": "Menu principale",
 	"429": "Guida ai tasti",
-	"430": "Altro"
+	"430": "Altro",
+	"431": "Musica del menu",
+	"432": "Salvaschermo"
 }

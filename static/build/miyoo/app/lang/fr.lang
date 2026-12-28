@@ -25,7 +25,7 @@
 	"22": "Mappage Touches",
 	"23": "Langue",
 	"24": "Volume",
-	"25": "Vol. fond sonore",
+	"25": "Sons du menu",
 	"26": "Luminosité",
 	"27": "Rafraichir Roms",
 	"28": "Reset Usine",
@@ -191,5 +191,7 @@
 	"427": "Menu rapide",
 	"428": "Menu principal",
 	"429": "Aide des touches",
-	"430": "Plus"
+	"430": "Plus",
+	"431": "Musique du menu",
+	"432": "Économiseur d'écran"
 }
