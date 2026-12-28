@@ -195,8 +195,8 @@ static inline bool fe_free_name(const char *dir, const char *name, char *out)
 typedef struct {
     char *name;
     bool dir, mark;
-    int count; // things in a folder, -1: not counted yet
-    int64_t size;
+    int count;    // things in a folder, -1: not counted yet
+    int64_t size; // -1: not read yet
     time_t time;
 } FeItem;
 
@@ -228,7 +228,7 @@ static inline FeItem *fe_list_add(FeList *l, const char *name)
     char *copy = strdup(name);
     if (!copy)
         return NULL;
-    l->item[l->n] = (FeItem){.name = copy, .count = -1};
+    l->item[l->n] = (FeItem){.name = copy, .count = -1, .size = -1};
     return &l->item[l->n++];
 }
 
@@ -299,27 +299,37 @@ static inline bool fe_dots(const char *name)
     return strcmp(name, ".") == 0 || strcmp(name, "..") == 0;
 }
 
+// Size and date. Not for every file when a folder is opened: FAT looks each
+// name up from the start of the folder, and there can be thousands.
+static inline void fe_item_read(const char *dir, FeItem *it)
+{
+    char path[FE_PATH];
+    struct stat st;
+    it->size = 0;
+    if (!fe_join(path, dir, it->name) || lstat(path, &st))
+        return;
+    it->dir = S_ISDIR(st.st_mode);
+    it->size = it->dir ? 0 : st.st_size;
+    it->time = st.st_mtime;
+}
+
 static inline bool fe_list_read(FeList *l, const char *dir, bool hidden, FeSort by)
 {
     fe_list_free(l);
     DIR *d = opendir(dir);
     if (!d)
         return false;
-    char path[FE_PATH];
     struct dirent *e;
     bool top = strcmp(dir, fe_root) == 0;
     while ((e = readdir(d))) {
         if (fe_dots(e->d_name) || (!hidden && e->d_name[0] == '.') || (top && strcmp(e->d_name, FE_TRASH) == 0))
             continue;
-        struct stat st;
         FeItem *it = fe_list_add(l, e->d_name);
         if (!it)
             break;
-        if (fe_join(path, dir, e->d_name) && lstat(path, &st) == 0) {
-            it->dir = S_ISDIR(st.st_mode);
-            it->size = it->dir ? 0 : st.st_size;
-            it->time = st.st_mtime;
-        }
+        it->dir = e->d_type == DT_DIR;
+        if (by != FE_BY_NAME || e->d_type == DT_UNKNOWN)
+            fe_item_read(dir, it);
     }
     closedir(d);
     fe_list_sort(l, by);

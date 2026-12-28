@@ -13,7 +13,7 @@ static ssize_t test_write(int fd, const void *p, size_t n);
 static int test_rename(const char *a, const char *b);
 #define write test_write
 #define rename test_rename
-#include "../src/fileExplorer/files.h"
+#include "../src/fileExplorer/text.h"
 #undef write
 #undef rename
 
@@ -115,6 +115,9 @@ TEST(folders_first_and_the_three_orders)
     ASSERT_STREQ(l.item[0].name, "Zed");
     ASSERT_STREQ(l.item[1].name, "a9.txt");
     ASSERT_STREQ(l.item[2].name, "a10.txt");
+    ASSERT_EQ((int)l.item[1].size, -1); // read only when it is shown
+    fe_item_read(card, &l.item[1]);
+    ASSERT_EQ((int)l.item[1].size, 3);
     fe_list_read(&l, card, true, FE_BY_SIZE);
     ASSERT_EQ(l.n, 5); // the hidden one, never the deleted ones' folder
     ASSERT_STREQ(l.item[0].name, "Zed");
@@ -482,6 +485,60 @@ TEST(found_by_a_piece_of_the_name)
     fe_list_free(&l);
 }
 
+static bool same(const char *rel, const char *text, void (*change)(FeText *))
+{
+    FeText t = {0};
+    put("t.txt", rel);
+    if (fe_text_read(&t, at("t.txt")))
+        return false;
+    if (change)
+        change(&t);
+    bool ok = fe_text_write(&t, at("t.txt")) && strcmp(get("t.txt"), text) == 0 && !fe_exists(at(FE_PART));
+    if (change && ok) { // and undone: as it was
+        ok = fe_text_undo(&t) && !fe_text_undo(&t) && fe_text_write(&t, at("t.txt")) && strcmp(get("t.txt"), rel) == 0;
+    }
+    fe_text_free(&t);
+    return ok;
+}
+
+static void set(FeText *t) { fe_text_set(t, 1, "B"); }
+static void add(FeText *t) { fe_text_insert(t, 1, "new"); }
+static void add_last(FeText *t) { fe_text_insert(t, t->n, "new"); }
+static void take(FeText *t) { fe_text_remove(t, 0); }
+
+TEST(a_text_is_written_as_it_was)
+{
+    fresh();
+    const char *all[] = {"a\nb\n", "a\nb", "a\r\nb\r\n", "a\r\nb", "a\r\nb\n", "\n", "\n\n", "a", "", "a\n\n\nb\n", "\r\n", "a\r"};
+    for (int i = 0; i < 12; i++)
+        ASSERT_TRUE(same(all[i], all[i], NULL));
+}
+
+TEST(only_the_line_changed_changes)
+{
+    fresh();
+    ASSERT_TRUE(same("a\nb\nc\n", "a\nB\nc\n", set));
+    ASSERT_TRUE(same("a\r\nb\r\nc", "a\r\nB\r\nc", set));
+    ASSERT_TRUE(same("a\nb", "a\nnew\nb", add));
+    ASSERT_TRUE(same("a\nb\n", "a\nb\nnew\n", add_last));
+    ASSERT_TRUE(same("a\nb\n", "b\n", take));
+    ASSERT_TRUE(same("a", "", take)); // the only line stays, empty
+}
+
+TEST(what_is_not_a_text_is_refused)
+{
+    FeText t = {0};
+    fresh();
+    FILE *f = fopen(at("x"), "w");
+    fwrite("a\0b", 1, 3, f);
+    fclose(f);
+    ASSERT_TRUE(fe_text_read(&t, at("x")) != NULL);
+    ASSERT_TRUE(fe_text_read(&t, at("none")) != NULL);
+    ASSERT_EQ(truncate(at("x"), FE_TEXT_MAX + 1), 0);
+    ASSERT_TRUE(strstr(fe_text_read(&t, at("x")), "4 MB") != NULL);
+    ASSERT_EQ(t.n, 0);
+}
+
 int main(void)
 {
     if (!mkdtemp(card))
@@ -505,6 +562,9 @@ int main(void)
     RUN_TEST(renamed);
     RUN_TEST(a_link_is_not_followed);
     RUN_TEST(found_by_a_piece_of_the_name);
+    RUN_TEST(a_text_is_written_as_it_was);
+    RUN_TEST(only_the_line_changed_changes);
+    RUN_TEST(what_is_not_a_text_is_refused);
     fe_remove(&w, card, 0);
     TEST_REPORT();
     return test_failures;
