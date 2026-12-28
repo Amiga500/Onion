@@ -12325,13 +12325,23 @@ begin displaycal_reference_sentence_case
 check "Color bars..." grep -q '"Color bars", "White gray", "Gray ramp", "Natural", "Top bar"' "$ROOT/src/displaycal/displaycal_gui.c"
 end
 
-# Button Lab says each thing once: the count in the middle, "Press any
-# button" in the middle (Amiga500)
+# Button Lab says each thing once: the count and "Press any button"
+# (Amiga500)
 begin buttonlab_no_repeats
 BL="$ROOT/src/buttonlab/buttonlab.c"
 check "no count chip in the header" sh -c "! grep -q 'count_chip' '$BL'"
 check "no second press hint" sh -c "! grep -q '\"Press a button\"' '$BL'"
-check "the count in the middle" grep -q 'snprintf(tmp,sizeof(tmp),"%02d / 15",n);' "$BL"
+check "the count once, on top" test "$(grep -c '"%d / %d",n,CORE_COUNT' "$BL")" = 1
+end
+
+# Button Lab: large keys and no console drawn, so that it is right on every
+# model (Amiga500)
+begin buttonlab_large_keys
+BL="$ROOT/src/buttonlab/buttonlab.c"
+check "all 17 keys drawn, once each" test "$(grep -cE '^    key\(c,[0-9]+,[0-9]+,[0-9]+,[0-9]+,[0-9]+,(UP|DOWN|LEFT|RIGHT|A|B|X|Y|L1|L2|R1|R2|SELECT|START|MENU|VOL_UP|VOL_DOWN),' "$BL")" = 17
+check "15 of them count, as many as the bar's pieces" test "$(grep -c '^    \[.*BTN(.*true)' "$BL") $(sed -n 's/^#define CORE_COUNT //p' "$BL")" = "15 15"
+check "a key held in the accent colour" grep -q 'cui_rrect(c,x,y,w,h,r,CUI_ACCENT);' "$BL"
+check "the same version everywhere" sh -c "test \"\$(grep -oE 'v0\.[0-9]+\.[0-9]+' '$BL' '$ROOT/static/packages/App/Button Lab/App/ButtonLab/README.md' | sed 's/.*://' | sort -u | wc -l)\" -eq 1"
 end
 
 # DisplayCal: R, G, B white on the selected (accent) card (Amiga500)

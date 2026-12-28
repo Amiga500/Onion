@@ -1,11 +1,11 @@
-# Button Lab v0.1.1 - Input controller test & diagnostics
+# Button Lab v0.2.0 - Input controller test & diagnostics
 
-A compact, self-contained **Onion** controller diagnostic app for the **Miyoo Mini and Mini Plus**, using the **Mini Plus front panel** as the on-screen controller layout. Written in C99 with SDL 1.2 for drawing and Linux evdev for raw button input. The native UI is 640 × 480, with no external fonts, audio, SDL_image or SDL_ttf dependencies.
+A compact, self-contained **Onion** controller diagnostic app for the **Miyoo Mini, Mini Plus and Mini Flip**, with every button drawn large. Written in C99 with SDL 1.2 for drawing and Linux evdev for raw button input. The native UI is 640 × 480, drawn with SDL_ttf in the system font and the accent colour chosen in Tweaks; no audio or SDL_image.
 
 ## Features
 
-- A recognizable Mini Plus-shaped handheld, with its buttons.
-- Each button lights up when held and remains tinted after its first press. The device screen and the left diagnostics panel show live test results.
+- Large buttons, placed where the thumbs find them on every model.
+- A button takes the accent colour while held and stays outlined in green after its first press. The last button, its presses and the count are at the top, with a bar of 15 pieces, one for each core control.
 - Tracks 15 core controls: four D-pad directions, A/B/X/Y, L1/L2/R1/R2, SELECT, START and MENU.
 - Optional system event indicators for VOL− and VOL+. These do not count against core completion.
 - Raw `/dev/input/event0` reads without `EVIOCGRAB`; this does **not** stop or reconfigure Onion keymon. Falls back to SDL keyboard events if the device cannot be opened.
@@ -25,8 +25,8 @@ The original Miyoo Mini's volume wheel is mechanical, so it does not produce sep
 
 ## Input and device compatibility
 
-The raw input mapping follows [Onion's hardware keymap](https://github.com/OnionUI/Onion/blob/main/src/common/system/keymap_hw.h). The native renderer is designed for 640 × 480; output on higher-resolution Mini models may be scaled by the device's display software. The illustration depicts a **Mini Plus**, even when running on a compatible original Mini.
+The raw input mapping follows [Onion's hardware keymap](https://github.com/OnionUI/Onion/blob/main/src/common/system/keymap_hw.h). The native renderer is designed for 640 × 480; output on higher-resolution Mini models may be scaled by the device's display software.
 
-If no button events are detected, confirm that `/dev/input/event0` is accessible on your firmware. When fallback SDL keyboard input is used, some system buttons will not be available; the UI displays "SDL INPUT MODE" instead of the usual progress hint.
+If no button events are detected, confirm that `/dev/input/event0` is accessible on your firmware. When fallback SDL keyboard input is used, some system buttons will not be available; the UI displays "SDL input mode" at the bottom.
 
 **License:** MIT (`LICENSE`).
