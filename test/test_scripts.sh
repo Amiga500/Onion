@@ -550,7 +550,7 @@ unset MI_DISP_NODE MODEL_MM
 end
 
 begin syncthing_never_starts_open
-check "the login is set before the first start" grep -q -- '--gui-user="$ST_GUI_USER" --gui-password="$ST_GUI_PASSWORD"' "$SYNCTHING"
+check "the login is set before the first start" grep -q -- '--gui-user="$ST_GUI_USER" --gui-password="$_password"' "$SYNCTHING"
 check "Restart in the web interface starts it again" sh -c "! sed -n '/^[^#]*exec .*serve/p' '$SYNCTHING' | grep -q -- '--no-restart'"
 check "no start without a configuration" sh -c "sed -n '/^st_launch() {/,/^}/p' '$SYNCTHING' | grep -q 'st_generate || { st_set_state failed; return 1; }'"
 end
@@ -569,6 +569,7 @@ if [ "$1" = serve ]; then
     exec sleep 1
 fi
 [ "$1" = generate ] || exit 1
+for a in "$@"; do case "$a" in --gui-password=*) echo "${a#*=}" > "$STHOMEDIR/../given" ;; esac; done
 [ -f "$STHOMEDIR/cert.pem" ] || printf 'new\n-----END CERTIFICATE-----\n' > "$STHOMEDIR/cert.pem"
 [ -f "$STHOMEDIR/key.pem" ] || printf 'new\n-----END EC PRIVATE KEY-----\n' > "$STHOMEDIR/key.pem"
 [ -n "$ST_TEST_CUT" ] && { printf '<configuration version="52">\n    <opt' > "$STHOMEDIR/config.xml"; exit 0; }
@@ -591,7 +592,7 @@ EOF
 
 begin syncthing_new_configuration
 st_env
-for fn in st_whole st_set_free_limit st_generate; do eval "$(extract_fn "$SYNCTHING" $fn)"; done
+for fn in st_whole st_set_free_limit st_generate st_new_password; do eval "$(extract_fn "$SYNCTHING" $fn)"; done
 st_home=$sysdir/config/syncthing
 st_fake_generate
 sync() { :; }
@@ -602,10 +603,13 @@ check "FAT32: permissions ignored" grep -q 'ignorePerms="true"' "$st_home/config
 check "FAT32: 2 s time window" grep -q '<modTimeWindowS>2</modTimeWindowS>' "$st_home/config.xml"
 check "a nearly full card goes on: 50 MB, not 1%" test "$(grep -c 'DiskFree unit="MB">50<' "$st_home/config.xml")" -eq 2
 check "nothing left behind" test ! -e "$st_home/new"
+check "a password of its own, 8 characters" sh -c 'grep -q "^[0-9a-f]\{8\}\$" "$1" && cmp -s "$1" "$2"' _ "$st_home/gui-password" "$st_home/given"
+cp "$st_home/given" "$TMP/first"
 printf 'mine\n-----END CERTIFICATE-----\n' > "$st_home/cert.pem"
 printf 'mine\n-----END EC PRIVATE KEY-----\n' > "$st_home/key.pem"
 rm -f "$st_home/config.xml"
 st_generate
+check "another one each time" sh -c '! cmp -s "$1" "$2"' _ "$st_home/given" "$TMP/first"
 check "the console's keys are kept" grep -q mine "$st_home/cert.pem" "$st_home/key.pem"
 rm -f "$st_home/config.xml"
 ST_TEST_CUT=1 && export ST_TEST_CUT
@@ -618,7 +622,8 @@ end
 
 begin syncthing_start_is_followed_and_repaired
 st_env
-for fn in st_whole st_set_free_limit st_generate st_program_whole st_check_files st_copy st_restore_config st_save_good \
+st_check_login() { :; }
+for fn in st_whole st_set_free_limit st_new_password st_generate st_program_whole st_check_files st_copy st_restore_config st_save_good \
     st_exec st_answers st_wait_answer st_said st_watch; do
     eval "$(extract_fn "$SYNCTHING" $fn)"
 done
@@ -684,6 +689,61 @@ echo "9.9.9 0" > "$st_stamp"
 go
 check "once, not in a loop" sh -c 'test "$(wc -l < "$1")" -eq 1 && grep -q "^failed" "$2"' _ "$TMP/fetched" "$st_state"
 unset -f curl sleep sync st_install_then_start go is fake_stamp
+end
+
+begin syncthing_password_of_its_own
+st_env
+for fn in st_new_password st_login st_check_login; do eval "$(extract_fn "$SYNCTHING" $fn)"; done
+eval "$(grep '^ST_OLD_PASSWORD=' "$SYNCTHING")"
+ST_GUI_USER=onion
+ST_GUI_ADDRESS=0.0.0.0:8384
+st_home=$sysdir/config/syncthing
+st_password_file=$st_home/gui-password
+mkdir -p "$st_home"
+echo '    <apikey>KEY</apikey>' > "$st_home/config.xml"
+sync() { :; }
+# The web interface: its password in $TMP/web, "down" when it does not answer.
+curl() {
+    _d= _k=
+    while [ $# -gt 0 ]; do
+        case "$1" in -d) _d=$2 ;; X-API-Key:*) _k=$1 ;; esac
+        shift
+    done
+    _d=${_d%\"\}}
+    _d=${_d##*\"}
+    [ "$(cat "$TMP/web")" = down ] && { printf 000; return 7; }
+    if [ -n "$_k" ]; then
+        [ "$_k" = "X-API-Key: KEY" ] && echo "$_d" > "$TMP/web"
+    elif [ "$_d" = "$(cat "$TMP/web")" ]; then
+        printf 204
+    else
+        printf 403
+    fi
+}
+echo down > "$TMP/web"
+st_check_login
+check "no answer: nothing decided" test ! -e "$st_password_file"
+echo onion > "$TMP/web"
+st_check_login
+check "onion is replaced" sh -c 'grep -q "^[0-9a-f]\{8\}\$" "$1" && cmp -s "$1" "$2"' _ "$st_password_file" "$TMP/web"
+cp "$st_password_file" "$TMP/ours"
+st_check_login
+check "and stays at the next start" cmp -s "$st_password_file" "$TMP/ours"
+echo down > "$TMP/web"
+st_check_login
+check "also when it does not answer" cmp -s "$st_password_file" "$TMP/ours"
+echo mine > "$TMP/web"
+st_check_login
+check "changed by the user: theirs stays, ours is no longer shown" sh -c 'grep -q mine "$1" && test -e "$2" -a ! -s "$2"' _ "$TMP/web" "$st_password_file"
+rm -f "$st_password_file"
+st_check_login
+check "a console set up before with a password of the user's: kept" sh -c 'grep -q mine "$1" && test -e "$2" -a ! -s "$2"' _ "$TMP/web" "$st_password_file"
+rm -f "$st_password_file"
+echo 0123abcd > "$st_password_file.new"
+echo 0123abcd > "$TMP/web"
+st_check_login
+check "turned off half way: found again" grep -q 0123abcd "$st_password_file"
+unset -f curl sync
 end
 
 begin syncthing_free_limit_of_older_configurations

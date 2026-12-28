@@ -10,8 +10,8 @@
 # when RedOnion moves to another version.
 #
 # No folder is shared by default: the user adds folders and devices from the
-# web interface, http://<device IP>:8384 (user onion, password onion until
-# changed there). Configuration, keys and database live in
+# web interface, http://<device IP>:8384 (user onion, and a password made for
+# this console, shown in Tweaks). Configuration, keys and database live in
 # .tmp_update/config/syncthing.
 #
 # Each start is followed until the web interface answers (st_watch). One that
@@ -33,7 +33,8 @@ ST_SHA256=0a847131e3e4f7667c4b4850c92efd89956252173e6b10a8c214cd1fbf5a02aa
 ST_URL="https://github.com/syncthing/syncthing/releases/download/v$ST_VERSION/syncthing-linux-arm-v$ST_VERSION.tar.gz"
 ST_GUI_ADDRESS="0.0.0.0:8384"
 ST_GUI_USER=onion
-ST_GUI_PASSWORD=onion
+# The password of the versions before: st_check_login replaces it.
+ST_OLD_PASSWORD=onion
 # The download (14 MB) plus the unpacked program (34 MB), with some margin.
 ST_FREE_KB_NEEDED=51200
 
@@ -57,6 +58,9 @@ st_state=/tmp/syncthing_state
 st_watcher=/tmp/syncthing_watch.pid
 # The program was damaged and downloaded again: once until the next restart.
 st_refetched=/tmp/syncthing_refetched
+# The password of the web interface, for Tweaks. Empty: the user has set
+# another one there, which nobody can read.
+st_password_file=$st_home/gui-password
 # Copies of the keys and the configuration that last started well.
 st_good=$st_home/good
 
@@ -282,8 +286,15 @@ st_set_free_limit() { # config.xml
     sed -i 's#<minHomeDiskFree unit="%">1</minHomeDiskFree>#<minHomeDiskFree unit="MB">50</minHomeDiskFree>#' "$1"
 }
 
+# 8 characters from 0-9 and a-f: nothing to mistake for something else when
+# it is read on the console and typed on a PC. Whoever opens the web interface
+# can read and write the whole card: "onion" for everybody was too little.
+st_new_password() {
+    dd if=/dev/urandom bs=64 count=1 2> /dev/null | md5sum | cut -c 1-8
+}
+
 # First start: keys and a configuration with no folders, with the web
-# interface login (the same onion/onion as the other network services).
+# interface login.
 # The template for new folders:
 # - Send Only: what is changed or deleted on the PC is not changed or deleted
 #   here. Whoever wants both ways chooses it in the folder's settings;
@@ -301,8 +312,15 @@ st_generate() {
     if st_whole "$st_home/cert.pem" '-----END' && st_whole "$st_home/key.pem" '-----END'; then
         cp "$st_home/cert.pem" "$st_home/key.pem" "$_new/"
     fi
+    st_new_password > "$_new/gui-password"
+    _password=$(cat "$_new/gui-password")
+    if [ ${#_password} -ne 8 ]; then
+        log "Syncthing: could not make a password"
+        rm -rf "$_new"
+        return 1
+    fi
     HOME=/mnt/SDCARD STHOMEDIR="$_new" "$st_bin" generate \
-        --gui-user="$ST_GUI_USER" --gui-password="$ST_GUI_PASSWORD" \
+        --gui-user="$ST_GUI_USER" --gui-password="$_password" \
         --no-port-probing > /dev/null 2>&1
     # A new configuration has no folder: these only match the folder
     # template in <defaults>.
@@ -319,7 +337,7 @@ st_generate() {
     # The configuration last: without it the next start does all this again.
     if ! grep -q 'type="sendonly"' "$_new/config.xml" 2> /dev/null ||
         ! st_whole "$_new/config.xml" '</configuration>' ||
-        ! mv -f "$_new/cert.pem" "$_new/key.pem" "$st_home/" ||
+        ! mv -f "$_new/cert.pem" "$_new/key.pem" "$_new/gui-password" "$st_home/" ||
         ! mv -f "$_new/config.xml" "$st_home/config.xml"; then
         log "Syncthing: could not create the configuration"
         rm -rf "$_new"
@@ -504,6 +522,56 @@ st_exec() {
     st_pid=$!
 }
 
+# Does the web interface accept this password? 0 yes, 1 no, 2 no answer.
+st_login() { # password
+    case $(curl -k -L -s -m 10 -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' \
+        -d "{\"username\":\"$ST_GUI_USER\",\"password\":\"$1\"}" \
+        "http://127.0.0.1:${ST_GUI_ADDRESS##*:}/rest/noauth/auth/password" 2> /dev/null) in
+        204 | 200) return 0 ;;
+        403) return 1 ;;
+    esac
+    return 2
+}
+
+# With Syncthing running: a console set up before still has the password
+# "onion", and gets one of its own; a password set by the user stays, and
+# Tweaks no longer shows ours.
+st_check_login() {
+    if [ -e "$st_password_file" ]; then
+        _password=$(cat "$st_password_file")
+        [ -z "$_password" ] && return
+        st_login "$_password"
+        [ $? -eq 1 ] && : > "$st_password_file"
+        return
+    fi
+    # Changed at the last start, but the console was turned off before the
+    # file had its name.
+    if [ -s "$st_password_file.new" ] && st_login "$(cat "$st_password_file.new")"; then
+        mv -f "$st_password_file.new" "$st_password_file"
+        return
+    fi
+    st_login "$ST_OLD_PASSWORD"
+    case $? in
+        1)
+            : > "$st_password_file"
+            return
+            ;;
+        2) return ;;
+    esac
+    st_new_password > "$st_password_file.new"
+    _password=$(cat "$st_password_file.new")
+    [ ${#_password} -eq 8 ] || return
+    sync
+    _key=$(sed -n 's:.*<apikey>\(.*\)</apikey>.*:\1:p' "$st_home/config.xml")
+    curl -k -L -s -m 20 -o /dev/null -X PATCH -H "X-API-Key: $_key" -H 'Content-Type: application/json' \
+        -d "{\"password\":\"$_password\"}" \
+        "http://127.0.0.1:${ST_GUI_ADDRESS##*:}/rest/config/gui" 2> /dev/null
+    if st_login "$_password"; then
+        mv -f "$st_password_file.new" "$st_password_file"
+        log "Syncthing: the password onion was replaced, the new one is in Tweaks"
+    fi
+}
+
 # Is a job of ours following a start?
 st_watching() {
     _w=$(cat "$st_watcher" 2> /dev/null)
@@ -548,6 +616,7 @@ st_watch() {
         case $? in
             0)
                 log "Syncthing: running"
+                st_check_login
                 st_save_good
                 if [ ! -e "$st_home/config.xml.damaged" ]; then
                     st_set_state running
