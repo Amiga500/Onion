@@ -17821,6 +17821,53 @@ check "no package on the card: nothing done" test -f "$SD53/App/240pSuite/config
 unset -f m53 card53; unset sh53
 end
 
+begin migration_00054_file_explorer
+MIG="$ROOT/static/build/.tmp_update/script/migration/00054_file_explorer.sh"
+SD54="$TMP/sd54"
+PKG54="$SD54/App/PackageManager/data/App/File Explorer/App/FileExplorer"
+OLDPKG54="$SD54/App/PackageManager/data/App/File Explorer (DinguxCommander)"
+m54() { SDCARD_ROOT="$SD54" $sh54 "$MIG" > /dev/null 2>&1; }
+card54() { # a console with the old File Explorer, Y set to it, a theme in use
+    rm -rf "$SD54"
+    mkdir -p "$PKG54" "$OLDPKG54/App/Commander_Italic" "$SD54/App/Commander_Italic" "$SD54/.tmp_update/config" "$SD54/Themes/Blue/icons/app"
+    for f in launch.sh fileexplorer; do echo "pkg $f" > "$PKG54/$f"; done
+    cp "$ROOT/static/packages/App/File Explorer/App/FileExplorer/config.json" "$PKG54/config.json"
+    : > "$SD54/Themes/Blue/icons/app/commander.png"
+    echo '{"label":"old File Explorer","icon":"/mnt/SDCARD/Themes/Blue/icons/app/commander.png"}' > "$SD54/App/Commander_Italic/config.json"
+    echo '{"mainui_button_x": "glo", "mainui_button_y": "app:Commander_Italic"}' > "$SD54/.tmp_update/config/keymap.json"
+}
+check "the migration exists, executable" test -x "$MIG"
+check "only one migration 00054" test "$(ls "$ROOT/static/build/.tmp_update/script/migration/" | grep -c '^00054_')" -eq 1
+check "no old File Explorer in the Package Manager" test ! -e "$ROOT/static/packages/App/File Explorer (DinguxCommander)"
+check "File Explorer is" test -s "$ROOT/static/packages/App/File Explorer/App/FileExplorer/launch.sh"
+check "its program is built there" sh -c 'grep -q "File Explorer/App/FileExplorer\" make" "$1/Makefile" && grep -q "^TARGET = fileexplorer$" "$1/src/fileExplorer/Makefile"' _ "$ROOT"
+for sh54 in "busybox sh" sh; do
+    [ "$sh54" = sh ] || command -v busybox > /dev/null || continue
+    card54; m54
+    check "$sh54: File Explorer in its place" test "$(cat "$SD54/App/FileExplorer/fileexplorer")" = "pkg fileexplorer" -a ! -e "$SD54/App/Commander_Italic" -a ! -e "$OLDPKG54"
+    check "$sh54: with the icon of the theme in use" grep -q '"icon": "/mnt/SDCARD/Themes/Blue/icons/app/commander.png"' "$SD54/App/FileExplorer/config.json"
+    check "$sh54: Y opens it, X as it was" test "$(cat "$SD54/.tmp_update/config/keymap.json")" = '{"mainui_button_x": "glo", "mainui_button_y": "app:FileExplorer"}'
+    check "$sh54: nothing left behind" test -z "$(find "$SD54" -name '*.tmp')"
+    m54
+    check "$sh54: run again, nothing changes" test -f "$SD54/App/FileExplorer/launch.sh"
+done
+sh54=sh
+card54; rm -rf "$SD54/App/Commander_Italic"; m54
+check "not installed: File Explorer only in the Package Manager" test ! -e "$SD54/App/FileExplorer" -a ! -e "$OLDPKG54" -a -d "$PKG54"
+card54; mkdir "$SD54/App/FileExplorer"; echo mine > "$SD54/App/FileExplorer/launch.sh"; m54
+check "File Explorer installed already: left as it is" test "$(cat "$SD54/App/FileExplorer/launch.sh")" = mine -a ! -e "$SD54/App/Commander_Italic"
+card54; mkdir "$SD54/App/PackageManager/FileExplorer.tmp"; echo half > "$SD54/App/PackageManager/FileExplorer.tmp/launch.sh"; m54
+check "a copy cut short is made again" test "$(cat "$SD54/App/FileExplorer/launch.sh")" = "pkg launch.sh"
+card54; printf '#!/bin/sh\nexit 1\n' > "$TMP/cp"; chmod +x "$TMP/cp"; PATH="$TMP:$PATH" SDCARD_ROOT="$SD54" sh "$MIG" > /dev/null 2>&1
+check "no room for the copy: all stays" test -f "$SD54/App/Commander_Italic/config.json" -a ! -e "$SD54/App/FileExplorer"
+printf '#!/bin/sh\n%s "$@"\n: > "%s/fileexplorer"\n' "$(command -v cp)" "$SD54/App/PackageManager/FileExplorer.tmp" > "$TMP/cp"; PATH="$TMP:$PATH" SDCARD_ROOT="$SD54" sh "$MIG" > /dev/null 2>&1
+check "a file copied short: all stays" test -f "$SD54/App/Commander_Italic/config.json" -a ! -e "$SD54/App/FileExplorer" -a ! -e "$SD54/App/PackageManager/FileExplorer.tmp"
+rm -f "$TMP/cp"
+card54; rm -rf "$PKG54"; m54
+check "no package on the card: nothing done" test -f "$SD54/App/Commander_Italic/config.json" -a -d "$OLDPKG54"
+unset -f m54 card54; unset sh54
+end
+
 begin migration_00051_unused_game_lists
 MIG51="$ROOT/static/build/.tmp_update/script/migration/00051_unused_game_lists.sh"
 check "only one migration 00051" test "$(ls "$ROOT/static/build/.tmp_update/script/migration/" | grep -c '^00051_')" -eq 1

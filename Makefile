@@ -229,6 +229,7 @@ apps: $(CACHE)/.setup
 	@cd $(SRC_DIR)/buttonlab && BUILD_DIR="$(PACKAGES_APP_DEST)/Button Lab/App/ButtonLab" make
 	@cd $(SRC_DIR)/wifiTester && BUILD_DIR="$(PACKAGES_APP_DEST)/Wi-Fi Tester/App/WiFiTester" make
 	@cd $(SRC_DIR)/screenLab && BUILD_DIR="$(PACKAGES_APP_DEST)/Screen Lab/App/ScreenLab" make
+	@cd $(SRC_DIR)/fileExplorer && BUILD_DIR="$(PACKAGES_APP_DEST)/File Explorer/App/FileExplorer" make
 	@find $(SRC_DIR)/playActivityUI -depth -type d -name res -exec cp -r {}/. "$(PACKAGES_APP_DEST)/Activity Tracker/App/PlayActivity/res/" \;
 	@find $(SRC_DIR)/packageManager -depth -type d -name res -exec cp -r {}/. $(BUILD_DIR)/App/PackageManager/res/ \;
 	@cd $(SRC_DIR)/clock && BUILD_DIR="$(BIN_DIR)" make
@@ -264,8 +265,6 @@ external: $(CACHE)/.setup $(THIRD_PARTY_DIR)/RetroArch-patch/bin/retroarch_miyoo
 # Other
 	@$(ECHO) $(COLOR_BLUE)"\n-- Build Terminal"$(COLOR_NORMAL)
 	@cd $(THIRD_PARTY_DIR)/Terminal && make && cp ./st "$(BIN_DIR)"
-	@$(ECHO) $(COLOR_BLUE)"\n-- Build DinguxCommander"$(COLOR_NORMAL)
-	@cd $(THIRD_PARTY_DIR)/DinguxCommander && make && cp ./output/DinguxCommander "$(PACKAGES_APP_DEST)/File Explorer (DinguxCommander)/App/Commander_Italic"
 
 dist: build
 	@$(ECHO) $(PRINT_RECIPE)
@@ -320,7 +319,6 @@ deepclean: clean
 	@cd $(THIRD_PARTY_DIR)/RetroArch-patch && make clean
 	@cd $(THIRD_PARTY_DIR)/SearchFilter && make clean
 	@cd $(THIRD_PARTY_DIR)/Terminal && make clean
-	@cd $(THIRD_PARTY_DIR)/DinguxCommander && make clean
 
 dev: clean
 	@$(MAKE_DEV)
