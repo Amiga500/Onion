@@ -7987,23 +7987,22 @@ check "the PDF Reader passes the MENU hint" grep -qF '"pdf" "Menu: Close PDF   S
 end
 
 begin media_apps_keys_do_what_the_list_says
-# PDF Reader and Video Player end to end, with the real launch.sh,
+# PDF Reader end to end, with the real launch.sh,
 # file_selector.sh and shellect.sh in a pseudo terminal. A fake "st" types
 # the keys the device's terminal sends: A is a space, START a newline, MENU a
-# lone Esc, the D-pad Esc [ A..D. The PDF reader and the player are stubs
-# that note the file and return at once, like MENU closing a PDF.
+# lone Esc, the D-pad Esc [ A..D. The PDF reader is a stub that notes the
+# file and returns at once, like MENU closing a PDF.
 # The hint says "A: open, START: exit": START used to reopen the last file,
 # because the terminal now ends with 143, not 137, and the last choice was
 # still on disk, so the only way out was to power off.
 if command -v python3 > /dev/null 2>&1; then
     SD="$TMP/sd"
-    mkdir -p "$SD/.tmp_update/script" "$SD/.tmp_update/bin/green" "$SD/Media/PDF" "$SD/Media/Videos" "$TMP/sys"
+    mkdir -p "$SD/.tmp_update/script" "$SD/.tmp_update/bin/green" "$SD/Media/PDF"
     sed "s#/mnt/SDCARD#$SD#g" "$ROOT/static/build/.tmp_update/script/file_selector.sh" > "$SD/.tmp_update/script/file_selector.sh"
     cp "$ROOT/static/build/.tmp_update/script/shellect.sh" "$SD/.tmp_update/script/shellect.sh"
     chmod +x "$SD/.tmp_update/script/file_selector.sh" "$SD/.tmp_update/script/shellect.sh"
     : > "$SD/Media/PDF/a.pdf"
     : > "$SD/Media/PDF/b.pdf"
-    : > "$SD/Media/Videos/a.mp4"
     # The interpreter in the #! line itself (not env): quit_terminal looks for
     # a parent process named "st", and env would leave it named python3.
     {
@@ -8051,18 +8050,15 @@ EOF
     } > "$SD/.tmp_update/bin/st"
     chmod +x "$SD/.tmp_update/bin/st"
     printf '#!/bin/sh\necho "$1" >> "%s/opened"\n' "$TMP" > "$SD/.tmp_update/bin/green/green"
-    printf '#!/bin/sh\nfor a; do last=$a; done\necho "$last" >> "%s/played"\nls "%s" > "%s/flags_while_playing"\n' "$TMP" "$TMP" "$TMP" > "$SD/.tmp_update/bin/ffplay"
-    chmod +x "$SD/.tmp_update/bin/green/green" "$SD/.tmp_update/bin/ffplay"
+    chmod +x "$SD/.tmp_update/bin/green/green"
     PDF_LAUNCH="$ROOT/static/packages/App/PDF Reader (Green)/App/Green/launch.sh"
-    VID_LAUNCH="$ROOT/static/packages/App/Video Player (FFplay)/App/FFplay/launch.sh"
     sed -e "s#/mnt/SDCARD#$SD#g" "$PDF_LAUNCH" > "$TMP/pdf.sh"
-    sed -e "s#/mnt/SDCARD#$SD#g" -e "s#/sys/devices/system/cpu/cpu0/cpufreq/scaling_governor#$TMP/sys/governor#g" -e "s#/tmp/stay_awake#$TMP/stay_awake#g" -e "s#/tmp/video_playing#$TMP/video_playing#g" "$VID_LAUNCH" > "$TMP/video.sh"
     export FAKE_ST="$TMP/st"
     # The terminal list (the new UI draws it with prompt: see
     # file_selector_native_lists below)
     export LIST_TERMINAL=1
     scenes() { # keys for each time the list opens
-        rm -rf "$FAKE_ST" "$TMP/opened" "$TMP/played"
+        rm -rf "$FAKE_ST" "$TMP/opened"
         mkdir -p "$FAKE_ST"
         i=0
         for s; do
@@ -8088,21 +8084,10 @@ EOF
     with_limit 30 sh "$TMP/pdf.sh" > /dev/null 2>&1
     check "PDF: the second choice opens the second file" test "$(sed -n 2p "$TMP/opened")" = "$SD/Media/PDF/b.pdf"
     check "PDF: then START leaves" test "$(lists_shown)" = 3
-
-    # Video Player: same list, same keys.
-    scenes "DOWN A" "START"
-    with_limit 30 sh "$TMP/video.sh" > /dev/null 2>&1
-    check "Video: A plays the file under the cursor" test "$(cat "$TMP/played" 2> /dev/null)" = "$SD/Media/Videos/a.mp4"
-    check "Video: START in the list leaves the app" test "$(lists_shown)" = 2
-    # #350: while playing only video_playing (no sleep timer); stay_awake
-    # would keep the video running in standby (POWER, Flip lid closed).
-    check "Video: video_playing set while the video plays" grep -q "^video_playing$" "$TMP/flags_while_playing"
-    check "Video: no stay_awake while the video plays" sh -c "! grep -q ^stay_awake\$ '$TMP/flags_while_playing'"
-    check "Video: video_playing removed after the video" test ! -e "$TMP/video_playing"
     unset FAKE_ST
     unset -f scenes lists_shown
 else
-    skip "PDF / video viewer key tests (python3 not installed)"
+    skip "PDF Reader key tests (python3 not installed)"
 fi
 unset LIST_TERMINAL
 end
@@ -17698,6 +17683,60 @@ check "emptied at boot, after the boot screen" line_follows "$RT" 'boot_trace_fi
 end
 
 # Updated cards: Onion's "" becomes the cache folder, a folder of the user's stays.
+# MiniCinema for everyone, once; the Video Player goes only after it (Amiga500)
+begin migration_00052_minicinema_for_everyone
+MIG="$ROOT/static/build/.tmp_update/script/migration/00052_minicinema_for_everyone.sh"
+SD52="$TMP/sd52"
+PKG52="$SD52/App/PackageManager/data/App/MiniCinema"
+APP52="$SD52/App/MiniCinema"
+m52() { SDCARD_ROOT="$SD52" sh "$MIG" > /dev/null 2>&1; }
+card52() { # a console with the Video Player, X set to it, a theme in use
+    rm -rf "$SD52"
+    mkdir -p "$PKG52/App/MiniCinema/libs" "$PKG52/Icons/Default/app" "$SD52/App/FFplay" "$SD52/App/Tweaks" \
+        "$SD52/Media/Videos" "$SD52/.tmp_update/config" "$SD52/Themes/Blue/icons/app"
+    for f in launch.sh minicinema minicinema-player libs/libminivsync.so libs/libGLESv2.so; do echo "pkg $f" > "$PKG52/App/MiniCinema/$f"; done
+    echo '{"label": "MiniCinema", "icon": "/mnt/SDCARD/Icons/Default/app/minicinema.png", "launch": "launch.sh"}' > "$PKG52/App/MiniCinema/config.json"
+    : > "$PKG52/Icons/Default/app/minicinema.png"; : > "$SD52/Themes/Blue/icons/app/minicinema.png"
+    echo '{"icon":"/mnt/SDCARD/Themes/Blue/icons/app/tweaks.png"}' > "$SD52/App/Tweaks/config.json"
+    echo old > "$SD52/App/FFplay/launch.sh"; echo film > "$SD52/Media/Videos/mine.mp4"
+    echo '{"mainui_button_x": "app:FFplay", "mainui_button_y": "glo"}' > "$SD52/.tmp_update/config/keymap.json"
+}
+check "the migration exists, executable" test -x "$MIG"
+check "only one migration 00052" test "$(ls "$ROOT/static/build/.tmp_update/script/migration/" | grep -c '^00052_')" -eq 1
+check "the package is there, with what the migration looks for" sh -c 'cd "$1" && test -s launch.sh -a -s config.json -a -s minicinema -a -s minicinema-player -a -s libs/libminivsync.so -a -s libs/libGLESv2.so' _ "$ROOT/static/packages/App/MiniCinema/App/MiniCinema"
+check "no Video Player in the Package Manager" test ! -e "$ROOT/static/packages/App/Video Player (FFplay)"
+check "ffplay itself stays (Arcade, Kids Mode)" test -s "$ROOT/static/build/.tmp_update/bin/ffplay"
+card52; m52
+check "MiniCinema installed" test "$(cat "$APP52/libs/libminivsync.so")" = "pkg libs/libminivsync.so"
+check "with the icon of the theme in use" grep -q '"icon": "/mnt/SDCARD/Themes/Blue/icons/app/minicinema.png"' "$APP52/config.json"
+check "the Video Player gone" test ! -e "$SD52/App/FFplay"
+check "X opens MiniCinema, Y as it was" test "$(cat "$SD52/.tmp_update/config/keymap.json")" = '{"mainui_button_x": "app:MiniCinema", "mainui_button_y": "glo"}'
+check "the films left alone" test "$(cat "$SD52/Media/Videos/mine.mp4")" = film
+check "nothing left behind" test ! -e "$SD52/App/PackageManager/MiniCinema.tmp" -a ! -e "$SD52/.tmp_update/config/keymap.json.tmp"
+card52; mkdir -p "$APP52/data"; echo older > "$APP52/launch.sh"; echo older > "$APP52/minicinema-player"; echo set > "$APP52/data/player-settings.conf"; m52
+check "MiniCinema already there: left to the Package Manager" test "$(cat "$APP52/launch.sh")" = older -a -f "$APP52/data/player-settings.conf"
+check "and the Video Player gone" test ! -e "$SD52/App/FFplay"
+card52; mkdir -p "$APP52/resume"; echo 90 > "$APP52/resume/index.tsv"; m52
+check "installed again after an uninstall: where the videos had arrived kept" test "$(cat "$APP52/resume/index.tsv")" = 90 -a -s "$APP52/launch.sh"
+card52; cp -r "$PKG52/App/MiniCinema" "$SD52/App/PackageManager/MiniCinema.tmp"; mkdir "$SD52/App/PackageManager/MiniCinema.tmp/resume"; echo 45 > "$SD52/App/PackageManager/MiniCinema.tmp/resume/index.tsv"; m52
+check "a power cut before the move: the data moved already is kept" test "$(cat "$APP52/resume/index.tsv")" = 45
+card52; mkdir "$SD52/App/PackageManager/MiniCinema.tmp"; echo half > "$SD52/App/PackageManager/MiniCinema.tmp/launch.sh"; m52
+check "a copy cut short is made again" test "$(cat "$APP52/launch.sh")" = "pkg launch.sh"
+card52; printf '#!/bin/sh\nexit 1\n' > "$TMP/cp"; chmod +x "$TMP/cp"; PATH="$TMP:$PATH" SDCARD_ROOT="$SD52" sh "$MIG" > /dev/null 2>&1
+check "no room for the copy: the Video Player stays" test -f "$SD52/App/FFplay/launch.sh" -a ! -e "$APP52"
+check "and X still opens it" grep -q '"app:FFplay"' "$SD52/.tmp_update/config/keymap.json"
+card52; printf '#!/bin/sh\n%s "$@"\n: > "%s/libs/libGLESv2.so"\n' "$(command -v cp)" "$SD52/App/PackageManager/MiniCinema.tmp" > "$TMP/cp"; PATH="$TMP:$PATH" SDCARD_ROOT="$SD52" sh "$MIG" > /dev/null 2>&1
+check "a file copied short: not installed, the Video Player stays" test -f "$SD52/App/FFplay/launch.sh" -a ! -e "$APP52" -a ! -e "$SD52/App/PackageManager/MiniCinema.tmp"
+rm -f "$TMP/cp"
+card52; rm -rf "$PKG52"; m52
+check "no package on the card: nothing done" test -f "$SD52/App/FFplay/launch.sh" -a ! -e "$APP52"
+card52; echo short > "$SD52/Media/Videos/FFplay controls.mp4"; m52
+check "another film with the sample's name is kept" test -f "$SD52/Media/Videos/FFplay controls.mp4"
+card52; head -c 3470386 /dev/zero > "$SD52/Media/Videos/FFplay controls.mp4"; m52
+check "the Video Player's own film goes with it" test ! -e "$SD52/Media/Videos/FFplay controls.mp4" -a -f "$SD52/Media/Videos/mine.mp4"
+unset -f m52 card52
+end
+
 begin migration_00051_unused_game_lists
 MIG51="$ROOT/static/build/.tmp_update/script/migration/00051_unused_game_lists.sh"
 check "only one migration 00051" test "$(ls "$ROOT/static/build/.tmp_update/script/migration/" | grep -c '^00051_')" -eq 1
