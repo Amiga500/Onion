@@ -6,6 +6,7 @@
 #include "files.h"
 
 #define FE_TEXT_MAX (4 * 1024 * 1024)
+#define FE_TEXT_LINES 200000
 
 typedef enum { FE_NONE, FE_SET, FE_ADDED, FE_TAKEN } FeChange;
 
@@ -82,6 +83,13 @@ static inline const char *fe_text_read(FeText *t, const char *path)
         return "It is not a text";
     }
     all[n] = 0;
+    int lines = 0;
+    for (const char *p = all; (p = memchr(p, '\n', all + n - p)); p++)
+        lines++;
+    if (lines > FE_TEXT_LINES) { // each has a cost of its own: 4 MB of empty ones take 100
+        free(all);
+        return "It has more than 200,000 lines";
+    }
     t->open_end = n == 0 || all[n - 1] != '\n';
     bool ok = true;
     int cr = 0;
@@ -110,10 +118,13 @@ static inline const char *fe_text_read(FeText *t, const char *path)
 
 static inline bool fe_text_write(const FeText *t, const char *path)
 {
-    char tmp[FE_PATH], part[FE_PATH];
-    if (!fe_trash_dir(part, "part"))
+    char tmp[FE_PATH];
+    if (!fe_inside(fe_root, path)) { // what a script wrote, in /tmp: beside it
+        if (snprintf(tmp, sizeof(tmp), "%s.part", path) >= (int)sizeof(tmp))
+            return false;
+    }
+    else if (!fe_trash_dir(tmp, "part"))
         return false;
-    snprintf(tmp, sizeof(tmp), "%s", part);
     FILE *f = fopen(tmp, "w");
     if (!f)
         return false;

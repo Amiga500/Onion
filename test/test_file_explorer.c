@@ -671,6 +671,37 @@ TEST(what_is_not_a_text_is_refused)
     ASSERT_EQ(truncate(at("x"), FE_TEXT_MAX + 1), 0);
     ASSERT_TRUE(strstr(fe_text_read(&t, at("x")), "4 MB") != NULL);
     ASSERT_EQ(t.n, 0);
+    f = fopen(at("x"), "w");
+    for (int i = 0; i <= FE_TEXT_LINES; i++)
+        fputc('\n', f);
+    fclose(f);
+    ASSERT_TRUE(strstr(fe_text_read(&t, at("x")), "lines") != NULL);
+    ASSERT_EQ(truncate(at("x"), FE_TEXT_LINES), 0);
+    ASSERT_TRUE(fe_text_read(&t, at("x")) == NULL);
+    ASSERT_EQ(t.n, FE_TEXT_LINES);
+    fe_text_free(&t);
+}
+
+// What a script wrote is in /tmp, another disk than the card's bin
+TEST(a_text_out_of_the_card)
+{
+    char path[] = "/tmp/fe_log_XXXXXX", line[20] = "", part[40];
+    FeText t = {0};
+    fresh();
+    int fd = mkstemp(path);
+    ASSERT_TRUE(fd >= 0 && write(fd, "a\nb\n", 4) == 4);
+    close(fd);
+    ASSERT_TRUE(fe_text_read(&t, path) == NULL && fe_text_set(&t, 0, "new"));
+    ASSERT_TRUE(fe_text_write(&t, path));
+    ASSERT_TRUE(access(at(".recently-deleted"), F_OK) != 0); // the card is not touched
+    snprintf(part, sizeof(part), "%s.part", path);
+    ASSERT_TRUE(access(part, F_OK) != 0);
+    FILE *f = fopen(path, "r");
+    ASSERT_TRUE(f && fgets(line, sizeof(line), f));
+    fclose(f);
+    ASSERT_STREQ(line, "new\n");
+    fe_text_free(&t);
+    unlink(path);
 }
 
 int main(void)
@@ -706,6 +737,7 @@ int main(void)
     RUN_TEST(a_text_is_written_as_it_was);
     RUN_TEST(only_the_line_changed_changes);
     RUN_TEST(what_is_not_a_text_is_refused);
+    RUN_TEST(a_text_out_of_the_card);
     fe_remove(&w, card, 0);
     TEST_REPORT();
     return test_failures;
