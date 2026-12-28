@@ -1,5 +1,5 @@
 /*
- * Button Lab v0.2.0 - Miyoo Mini controller tester for Onion.
+ * Button Lab v0.3.0 - Miyoo Mini controller tester for Onion.
  * SPDX-License-Identifier: MIT
  *
  * No external artwork, fonts, or Onion internals are required. SDL 1.2 draws
@@ -22,6 +22,8 @@
 #define H 480
 #define RESET_MS 2000u
 #define MENU_EXIT_MS 3000u
+#define VIEW_MS 2000u
+#define VIEW_FLAG "/mnt/SDCARD/.tmp_update/config/.buttonlabDevice"
 #define HOLD_POPUP_DELAY_MS 1000u
 #define ARRAY_LEN(x) ((int)(sizeof(x) / sizeof((x)[0])))
 
@@ -79,9 +81,12 @@ static bool needs_redraw = true;
 static int last_button = -1;
 static Uint32 reset_since = 0;
 static Uint32 menu_since = 0;
+static Uint32 view_since = 0;
 static bool exit_armed = false;
 static bool menu_exit_armed = false;
 static bool resetting_latch = false;
+static bool view_latch = false;
+static bool device_view = false; /* the console drawn, not the keys alone */
 
 /* All diagnostics go to stderr; */
 #define LOG(...) do { \
@@ -102,14 +107,15 @@ static void on_fatal(int sig) {
 
 static void on_signal(int s) { (void)s; interrupted = 1; }
 /* ---- The screen (RedOnion) ----
- * The keys large, where a thumb finds them on every model (layout chosen by
- * Amiga500; until 4.6.2 a small Mini Plus was drawn here). The last one and
- * the count on top. A key is grey until tested, outlined in the accent colour
- * once seen, filled with it while held. */
+ * Two views, L1+R1 held goes from one to the other: the keys large, where a
+ * thumb finds them on every model (Amiga500), or robcodedev's Mini Plus with
+ * its keys where they are. A key is grey until tested, outlined in the accent
+ * colour once seen, filled with it while held. */
 #include "theme/render/canvas_ui.h"
 #include "utils/sdl_keymaps.h"
 #define BL_SEEN CUI_ACCENT_LIGHT
 #define BL_BODY CUI_RGB(40, 40, 43)
+#define BL_EDGE CUI_RGB(70, 70, 75)
 #define CORE_COUNT 15
 
 static int core_seen(void) {
@@ -118,15 +124,15 @@ static int core_seen(void) {
     return n;
 }
 /* The D-pad's arrows, centred on cx,cy. */
-static void arrow(CuiCanvas *c, float cx, float cy, ButtonId dir, uint32_t ink) {
-    int t;
-    for (t = 0; t <= 9; ++t) {
+static void arrow(CuiCanvas *c, float cx, float cy, ButtonId dir, int size, uint32_t ink) {
+    int t, back = (size+1)/2;
+    for (t = 0; t <= size; ++t) {
         int half = t, wide = 2*half+1;
         switch (dir) {
-        case UP:    cui_rect(c,(int)cx-half,(int)cy-5+t,wide,1,ink); break;
-        case DOWN:  cui_rect(c,(int)cx-half,(int)cy+5-t,wide,1,ink); break;
-        case LEFT:  cui_rect(c,(int)cx-5+t,(int)cy-half,1,wide,ink); break;
-        case RIGHT: cui_rect(c,(int)cx+5-t,(int)cy-half,1,wide,ink); break;
+        case UP:    cui_rect(c,(int)cx-half,(int)cy-back+t,wide,1,ink); break;
+        case DOWN:  cui_rect(c,(int)cx-half,(int)cy+back-t,wide,1,ink); break;
+        case LEFT:  cui_rect(c,(int)cx-back+t,(int)cy-half,1,wide,ink); break;
+        case RIGHT: cui_rect(c,(int)cx+back-t,(int)cy-half,1,wide,ink); break;
         default: break;
         }
     }
@@ -145,7 +151,7 @@ static void key(CuiCanvas *c, int x, int y, int w, int h, float r, ButtonId id, 
     if (text)
         cui_text(c,x+w/2,y+h/2.0f,text,size,ink,CUI_CENTER);
     else
-        arrow(c,x+w/2.0f,y+h/2.0f,id,ink);
+        arrow(c,x+w/2.0f,y+h/2.0f,id,9,ink);
 }
 /* One piece of the bar for each of the 15 keys, lit as they are tested. */
 static void progress_bar(CuiCanvas *c, int n) {
@@ -155,15 +161,10 @@ static void progress_bar(CuiCanvas *c, int n) {
         cui_rrect(c,x,68,20+(i+1)*600/CORE_COUNT-x-(i<CORE_COUNT-1 ? 6 : 0),6,3,i<n ? BL_SEEN : CUI_TRACK);
     }
 }
-static void draw(Canvas *canvas, Uint32 now) {
-    CuiCanvas ui = {canvas->pixels, canvas->pitch}, *c = &ui;
+static void draw_keys(CuiCanvas *c, int n, const char *count) {
     char tmp[96];
-    int n=core_seen();
     bool complete = n == CORE_COUNT;
 
-    cui_rect(c,0,0,W,H,CUI_BG);
-    cui_header(c,"pad","Button Lab",NULL,cui_batteryLevel());
-    cui_text(c,60+cui_text_width("Button Lab",25)+10,31,"v0.2.0",CUI_HELP_SIZE,CUI_DIM,CUI_LEFT);
     progress_bar(c,n);
 
     /* the last key on the left, the count on the right */
@@ -178,8 +179,7 @@ static void draw(Canvas *canvas, Uint32 now) {
         cui_text(c,44,126,"Press any button",30,CUI_WHITE,CUI_LEFT);
         cui_text(c,44,168,"Lit once it answers",18,CUI_GREY,CUI_LEFT);
     }
-    snprintf(tmp,sizeof(tmp),"%d / %d",n,CORE_COUNT);
-    cui_text(c,596,126,tmp,46,complete ? BL_SEEN : CUI_WHITE,CUI_RIGHT);
+    cui_text(c,596,126,count,46,complete ? BL_SEEN : CUI_WHITE,CUI_RIGHT);
     cui_text(c,596,168,complete ? "Test complete" : "Buttons tested",18,complete ? BL_SEEN : CUI_GREY,CUI_RIGHT);
 
     /* behind the console, left to right; the volume keys do not count, the
@@ -205,22 +205,115 @@ static void draw(Canvas *canvas, Uint32 now) {
     key(c,258,284,124,42,21,MENU,"MENU",20);
     key(c,204,346,112,42,21,SELECT,"SELECT",20);
     key(c,324,346,112,42,21,START,"START",20);
+}
+/* A key of the small console, without a halo: its neighbours are too near. */
+static void small_key(CuiCanvas *c, int x, int y, int w, int h, float r, ButtonId id, float cy, int size) {
+    if (buttons[id].down)
+        cui_rrect(c,x,y,w,h,r,CUI_ACCENT);
+    else if (buttons[id].seen) {
+        cui_rrect(c,x,y,w,h,r,BL_SEEN);
+        cui_rrect(c,x+2,y+2,w-4,h-4,r-2,cui_mix(BL_BODY,CUI_ACCENT,0.45f));
+    } else
+        cui_rrect(c,x,y,w,h,r,CUI_TRACK);
+    if (size)
+        cui_text(c,x+w/2,cy,buttons[id].label,size,CUI_WHITE,CUI_CENTER);
+    else
+        arrow(c,x+w/2.0f,cy,id,6,CUI_WHITE);
+}
+static void side_panel(CuiCanvas *c, int x, const char *title) {
+    cui_rrect(c,x,109,174,302,14,CUI_PANEL);
+    cui_text(c,x+16,130,title,CUI_LABEL_SIZE,CUI_GREY,CUI_LEFT);
+}
+/* robcodedev's view: a Mini Plus in its own proportions. */
+static void draw_device(CuiCanvas *c, int n, const char *count) {
+    char tmp[96];
+    bool complete = n == CORE_COUNT;
+
+    side_panel(c,18,"LIVE INPUT");
+    if (last_button >= 0) {
+        const Button *b = &buttons[last_button];
+        cui_text(c,105,206,b->label,28,CUI_WHITE,CUI_CENTER);
+        snprintf(tmp,sizeof(tmp),"%u press%s",b->presses,b->presses == 1 ? "" : "es");
+        cui_text(c,105,240,tmp,CUI_DETAIL_SIZE,CUI_GREY,CUI_CENTER);
+        cui_text(c,105,264,b->down ? "Held down" : "Released",CUI_DETAIL_SIZE,
+                 b->down ? BL_SEEN : CUI_GREY,CUI_CENTER);
+    } else
+        cui_text(c,105,206,"Ready",24,CUI_GREY,CUI_CENTER);
+    cui_text(c,105,356,"Lit = tested",CUI_HELP_SIZE,BL_SEEN,CUI_CENTER);
+    cui_text(c,105,380,"Press all 15 to pass",CUI_HELP_SIZE,CUI_GREY,CUI_CENTER);
+
+    side_panel(c,448,"VOLUME KEYS");
+    small_key(c,467,212,136,34,9,VOL_UP,229,17);
+    small_key(c,467,262,136,34,9,VOL_DOWN,279,17);
+    cui_text(c,535,336,"Optional",CUI_HELP_SIZE,CUI_GREY,CUI_CENTER);
+    cui_text(c,535,360,"May be used",CUI_HELP_SIZE,CUI_DIM,CUI_CENTER);
+    cui_text(c,535,380,"by the system",CUI_HELP_SIZE,CUI_DIM,CUI_CENTER);
+
+    /* behind the shell, their label in the part that shows */
+    small_key(c,217,80,47,33,9,L1,93.5f,CUI_MIN_SIZE);
+    small_key(c,267,80,47,33,9,L2,93.5f,CUI_MIN_SIZE);
+    small_key(c,326,80,47,33,9,R2,93.5f,CUI_MIN_SIZE);
+    small_key(c,376,80,47,33,9,R1,93.5f,CUI_MIN_SIZE);
+    cui_rrect(c,204,105,232,308,30,BL_EDGE);
+    cui_rrect(c,206,107,228,304,28,BL_BODY);
+    cui_rrect(c,218,123,204,153,10,CUI_RGB(18,18,20));
+    cui_text(c,320,146,"MIYOO MINI PLUS",CUI_LABEL_SIZE,CUI_DIM,CUI_CENTER);
+    cui_text(c,320,188,count,34,complete ? BL_SEEN : CUI_WHITE,CUI_CENTER);
+    cui_text(c,320,218,complete ? "Test complete" : "Buttons tested",CUI_LABEL_SIZE,
+             complete ? BL_SEEN : CUI_GREY,CUI_CENTER);
+    if (last_button >= 0) {
+        snprintf(tmp,sizeof(tmp),"Last: %s",buttons[last_button].label);
+        cui_text(c,320,250,tmp,CUI_DETAIL_SIZE,CUI_WHITE,CUI_CENTER);
+    } else
+        cui_text(c,320,250,"Press any button",CUI_DETAIL_SIZE,CUI_GREY,CUI_CENTER);
+
+    small_key(c,252,293,24,25,6,UP,305.5f,0);
+    small_key(c,252,343,24,25,6,DOWN,355.5f,0);
+    small_key(c,227,318,25,25,6,LEFT,330.5f,0);
+    small_key(c,276,318,25,25,6,RIGHT,330.5f,0);
+    cui_rect(c,253,319,22,23,CUI_TRACK);
+    small_key(c,358,285,34,34,17,X,302,17);
+    small_key(c,333,310,34,34,17,Y,327,17);
+    small_key(c,383,310,34,34,17,A,327,17);
+    small_key(c,358,335,34,34,17,B,352,17);
+    small_key(c,294,284,52,22,9,MENU,295,CUI_MIN_SIZE);
+    small_key(c,251,378,65,22,9,SELECT,389,CUI_MIN_SIZE);
+    small_key(c,325,378,65,22,9,START,389,CUI_MIN_SIZE);
+}
+static bool held(Uint32 since, Uint32 now) {
+    return since && now - since >= HOLD_POPUP_DELAY_MS;
+}
+static void draw(Canvas *canvas, Uint32 now) {
+    CuiCanvas ui = {canvas->pixels, canvas->pitch}, *c = &ui;
+    char count[24];
+    int n=core_seen();
+
+    cui_rect(c,0,0,W,H,CUI_BG);
+    cui_header(c,"pad","Button Lab",NULL,cui_batteryLevel());
+    cui_text(c,60+cui_text_width("Button Lab",25)+10,31,"v0.3.0",CUI_HELP_SIZE,CUI_DIM,CUI_LEFT);
+    snprintf(count,sizeof(count),"%d / %d",n,CORE_COUNT);
+    if (device_view)
+        draw_device(c,n,count);
+    else
+        draw_keys(c,n,count);
 
     /* footer: the exits, or the progress of a held gesture */
     cui_rect(c,0,432,W,48,CUI_HEAD);
-    if ((menu_since && now - menu_since >= HOLD_POPUP_DELAY_MS) ||
-        (reset_since && now - reset_since >= HOLD_POPUP_DELAY_MS)) {
-        bool menu = menu_since && now - menu_since >= HOLD_POPUP_DELAY_MS;
-        unsigned total = menu ? MENU_EXIT_MS : RESET_MS;
-        unsigned elapsed = now - (menu ? menu_since : reset_since);
+    if (held(menu_since,now) || held(reset_since,now) || held(view_since,now)) {
+        bool menu = held(menu_since,now), reset = !menu && held(reset_since,now);
+        unsigned total = menu ? MENU_EXIT_MS : reset ? RESET_MS : VIEW_MS;
+        unsigned elapsed = now - (menu ? menu_since : reset ? reset_since : view_since);
         if (elapsed > total) elapsed = total;
-        cui_text(c,20,448,menu ? "Hold MENU to exit" : "Hold X+Y to start again",18,CUI_WHITE,CUI_LEFT);
+        cui_text(c,20,448,menu ? "Hold MENU to exit" : reset ? "Hold X+Y to reset" : "Hold L1+R1 for the other view",
+                 18,CUI_WHITE,CUI_LEFT);
         cui_progress(c,20,464,600,8,(float)elapsed/(float)total);
     } else {
         int x = 20;
         x += cui_hint(c,x,456,"SELECT+START","EXIT",20);
-        cui_hint(c,x,456,"X+Y","HOLD: START AGAIN",20);
-        if (!raw_input)
+        x += cui_hint(c,x,456,"X+Y","HOLD: RESET",20);
+        if (raw_input)
+            cui_hint(c,x,456,"L1+R1","HOLD: VIEW",20);
+        else
             cui_text(c,620,456,"SDL input mode",CUI_HELP_SIZE,CUI_WARN,CUI_RIGHT);
     }
 }
@@ -309,6 +402,25 @@ static void process_gestures(Uint32 now, bool *quit) {
         reset_since = 0;
         resetting_latch = false;
     }
+
+    /* The other view, kept for the next time. */
+    if (buttons[L1].down && buttons[R1].down) {
+        if (!view_since && !view_latch) view_since = now ? now : 1;
+        if (view_since && now - view_since >= VIEW_MS) {
+            device_view = !device_view;
+            if (device_view) {
+                int fd = open(VIEW_FLAG, O_WRONLY | O_CREAT, 0644);
+                if (fd >= 0) close(fd);
+            } else
+                unlink(VIEW_FLAG);
+            view_since = 0;
+            view_latch = true;
+        }
+        needs_redraw = true;
+    } else {
+        view_since = 0;
+        view_latch = false;
+    }
 }
 /* Copy the software-rendered 0x00RRGGBB canvas into the Miyoo SDL screen.
  *
@@ -382,11 +494,12 @@ int main(int argc, char **argv) {
     signal(SIGABRT, on_fatal);
 
     crash_stage = '1';
-    LOG("v0.2.0 startup; init input");
+    LOG("v0.3.0 startup; init input");
     input_fd = open("/dev/input/event0", O_RDONLY | O_NONBLOCK);
     raw_input = input_fd >= 0;
     if (!raw_input) LOG("cannot open /dev/input/event0; SDL fallback: %s", strerror(errno));
     else LOG("evdev input available");
+    device_view = access(VIEW_FLAG, F_OK) == 0;
 
     crash_stage = '2';
     LOG("calling SDL_Init");

@@ -12461,14 +12461,18 @@ begin buttonlab_no_repeats
 BL="$ROOT/src/buttonlab/buttonlab.c"
 check "no count chip in the header" sh -c "! grep -q 'count_chip' '$BL'"
 check "no second press hint" sh -c "! grep -q '\"Press a button\"' '$BL'"
-check "the count once, on top" test "$(grep -c '"%d / %d",n,CORE_COUNT' "$BL")" = 1
+check "the count worked out once" test "$(grep -c '"%d / %d",n,CORE_COUNT' "$BL")" = 1
 end
 
-# Button Lab: large keys and no console drawn, so that it is right on every
-# model (Amiga500)
+# Button Lab: large keys, right on every model (Amiga500), or robcodedev's
+# Mini Plus: L1+R1 held changes the view, and it is kept
 begin buttonlab_large_keys
 BL="$ROOT/src/buttonlab/buttonlab.c"
 check "all 17 keys drawn, once each" test "$(grep -cE '^    key\(c,[0-9]+,[0-9]+,[0-9]+,[0-9]+,[0-9]+,(UP|DOWN|LEFT|RIGHT|A|B|X|Y|L1|L2|R1|R2|SELECT|START|MENU|VOL_UP|VOL_DOWN),' "$BL")" = 17
+check "and all 17 on the Mini Plus" test "$(grep -cE '^    small_key\(c,[0-9]+,[0-9]+,[0-9]+,[0-9]+,[0-9]+,(UP|DOWN|LEFT|RIGHT|A|B|X|Y|L1|L2|R1|R2|SELECT|START|MENU|VOL_UP|VOL_DOWN),' "$BL")" = 17
+check "each key once in each view" test "$(grep -oE '^    (small_)?key\(c,[0-9]+,[0-9]+,[0-9]+,[0-9]+,[0-9]+,[A-Z0-9_]+,' "$BL" | awk -F, '{print $1 $7}' | sort -u | wc -l)" = 34
+check "L1+R1 held for the other view" grep -q 'if (buttons\[L1\].down && buttons\[R1\].down) {' "$BL"
+check "read at the start, written and removed" sh -c "grep -q 'device_view = access(VIEW_FLAG, F_OK) == 0;' '$BL' && grep -q 'open(VIEW_FLAG, O_WRONLY | O_CREAT, 0644)' '$BL' && grep -q 'unlink(VIEW_FLAG);' '$BL'"
 check "15 of them count, as many as the bar's pieces" test "$(grep -c '^    \[.*BTN(.*true)' "$BL") $(sed -n 's/^#define CORE_COUNT //p' "$BL")" = "15 15"
 check "a key held in the accent colour" grep -q 'cui_rrect(c,x,y,w,h,r,CUI_ACCENT);' "$BL"
 check "a key tested too, not in green" sh -c "grep -q '^#define BL_SEEN CUI_ACCENT_LIGHT' '$BL' && grep -q 'cui_mix(BL_BODY,CUI_ACCENT,0.45f)' '$BL' && ! grep -qi 'green' '$BL'"
