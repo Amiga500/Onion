@@ -1324,7 +1324,7 @@ static void browse(void)
                     list.item[i].mark = false;
             else if (strcmp(cwd, fe_root) != 0)
                 up();
-            else
+            else if (!key_again) // held to go up: not out of the app
                 break;
         }
     }

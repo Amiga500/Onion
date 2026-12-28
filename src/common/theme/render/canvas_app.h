@@ -45,6 +45,7 @@ static void on_signal(int s)
 }
 
 static SDLKey key_down; // held
+static bool key_again; // the last key is one held, not pressed now
 
 static bool app_open(void)
 {
@@ -97,7 +98,7 @@ static SDLKey wait_key(int ms)
             if (e.type != SDL_KEYDOWN)
                 continue;
             SDLKey k = e.key.keysym.sym;
-            bool again = k == key_down;
+            const bool again = key_again = k == key_down;
             key_down = k;
             k = swapab_key(k);
             if (again && (k == SW_BTN_A || k == SW_BTN_X || k == SW_BTN_Y || k == SW_BTN_START || k == SW_BTN_SELECT || k == SW_BTN_MENU))
