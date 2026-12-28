@@ -81,7 +81,7 @@ int main(int argc, char *argv[])
             state_changed = false;
         }
         else {
-            input_wait(15); // wait for input without spinning
+            keystate_rest(15); // wait for input without spinning
         }
     }
 

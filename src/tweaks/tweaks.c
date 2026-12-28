@@ -594,7 +594,14 @@ int main(int argc, char *argv[])
         }
 
         // Idle until the next frame instead of spinning on a CPU core
-        if (acc_ticks < time_step) {
+        if (acc_ticks < time_step && !theme_listValueScrolling && !lookEditor_shown()) {
+            // Nothing moves by itself: until the next key, four looks a
+            // second for the clock, the network and the volume bar
+            keystate_rest(time_step - acc_ticks);
+            last_ticks = SDL_GetTicks();
+            acc_ticks = time_step;
+        }
+        else if (acc_ticks < time_step) {
             input_wait_also = lookEditor_shown() ? lookEditor_waitsFor() : -1;
             input_wait(time_step - acc_ticks);
             input_wait_also = -1;

@@ -212,7 +212,7 @@ static int card_run(const char *title, const char *image_path,
             card_render(screen, title, image, message, a_label, x_label, battery);
             render();
         }
-        input_wait(15);
+        keystate_rest(15);
     }
     if (image != NULL)
         SDL_FreeSurface(image);

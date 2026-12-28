@@ -35,7 +35,7 @@ SOFTWARE.
 
 #include "system/keymap_sw.h"
 #include "theme/render/canvas_ui.h"
-#include "utils/input_wait.h"
+#include "utils/keystate.h"
 #include "utils/page_show.h"
 #include "utils/sdl_keymaps.h"
 
@@ -264,7 +264,7 @@ int main(int argc, char *argv[])
             page_show(screen, video);
             dirty = false;
         }
-        input_wait(16);
+        keystate_rest(16);
     }
 
     SDL_FreeSurface(screen);

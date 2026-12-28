@@ -42,7 +42,7 @@ bool _confirmAction(const char *title_str, const char *message_str, const char *
                 confirm_quit = true;
             }
         }
-        SDL_Delay(15); // wait for input without spinning
+        keystate_rest(15); // wait for input without spinning
     }
 
     if (changed_key != SDLK_UNKNOWN)

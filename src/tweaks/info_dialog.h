@@ -29,7 +29,7 @@ static void _infoDialog(const char *title, const char *message, bool with_button
                 sound_change();
             }
         }
-        SDL_Delay(15); // wait for input without spinning
+        keystate_rest(15); // wait for input without spinning
     }
 
     keys_enabled = true;

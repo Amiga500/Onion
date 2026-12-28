@@ -60,7 +60,7 @@ void __showInfoDialog(const char *title, const char *message)
                 sound_change();
             }
         }
-        input_wait(15); // wait for input without spinning
+        keystate_rest(15); // wait for input without spinning
     }
     SDL_FreeSurface(background_surface);
 }

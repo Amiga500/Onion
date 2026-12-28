@@ -2,6 +2,7 @@
 #define KEYSTATE_H__
 
 #include <SDL/SDL.h>
+#include <string.h>
 
 #include "./input_wait.h"
 #include "./msleep.h"
@@ -20,6 +21,7 @@ static SDL_Event keystate_event;
 // one more menu, and a second A during "Applying tool..." ran it again.
 #define KEYSTATE_STALE_MS 500
 static Uint32 keystate_last_call = 0;
+static bool keystate_came = false; // the last call read a key: more may be left
 
 bool updateKeystate(KeyState keystate[320], bool *quit_flag, bool enabled,
                     SDLKey *changed_key)
@@ -75,10 +77,27 @@ bool updateKeystate(KeyState keystate[320], bool *quit_flag, bool enabled,
 
     // For the loops with no pause of their own. Not when a key came: 4 ms are
     // 10 on the console (its kernel's step), and what the key does waited.
+    keystate_came = retval;
     if (!retval)
         input_wait(4);
 
     return retval;
+}
+
+// The pause of a loop with nothing to do until the next key: four looks a
+// second, and a key ends it. SDL makes the repeats of a held key when it is
+// asked: while one is down, the short pause the loop had. (Less than
+// KEYSTATE_STALE_MS, or the first key after it would be taken for an old one.)
+// None after a key: the next one may be there already, read one a call.
+#define KEYSTATE_REST_MS 250
+static inline void keystate_rest(int held_ms)
+{
+    if (keystate_came)
+        return;
+    int count = 0;
+    const Uint8 *keys = SDL_GetKeyState(&count);
+    const bool held = keys == NULL || memchr(keys, 1, (size_t)count) != NULL;
+    input_wait(held ? held_ms : KEYSTATE_REST_MS);
 }
 
 // State of `key` for a keystate array after code that may have read the

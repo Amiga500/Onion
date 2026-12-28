@@ -130,7 +130,7 @@ static bool pm_confirm(KeyState *keystate, const char *title, const char *text,
             else if (keystate[SW_BTN_B] == PRESSED)
                 quit = true;
         }
-        input_wait(15); // wait for input without spinning
+        keystate_rest(15); // wait for input without spinning
     }
     return confirm;
 }

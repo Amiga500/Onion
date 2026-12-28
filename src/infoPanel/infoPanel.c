@@ -555,10 +555,13 @@ int main(int argc, char *argv[])
 
             acc_ticks -= time_step;
         }
-        msleep(4);
-
         if (!wait_confirm)
             break;
+
+        // Nothing moves here: until the next key, then drawn at once
+        keystate_rest(4);
+        last_ticks = SDL_GetTicks();
+        acc_ticks = time_step;
     }
 
     if (g_images_paths != NULL) {

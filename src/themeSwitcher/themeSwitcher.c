@@ -458,8 +458,10 @@ int main(int argc, char *argv[])
         if (updateKeystate(keystate, &quit, true, NULL))
             changed = true;
 
-        if (!changed)
+        if (!changed) {
+            keystate_rest(10);
             continue;
+        }
 
         if (keystate[SW_BTN_MENU] && levelPage == 0)
             quit = true;

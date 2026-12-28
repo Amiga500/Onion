@@ -26,9 +26,11 @@
 /* The pause of a call that read no key, counted instead of waited */
 #define INPUT_WAIT_H__
 static int pauses = 0;
+static int last_pause = 0;
 static bool input_wait(int ms)
 {
     pauses += ms > 0;
+    last_pause = ms;
     return false;
 }
 #include "utils/keystate.h"
@@ -68,7 +70,7 @@ Uint32 SDL_GetTicks(void) { return ticks; }
 Uint8 *SDL_GetKeyState(int *numkeys)
 {
     if (numkeys != NULL)
-        *numkeys = 320;
+        *numkeys = (int)sizeof(sdl_keys);
     return sdl_keys;
 }
 
@@ -456,6 +458,39 @@ TEST(no_pause_after_a_key)
     updateKeystate(keystate, &quit, true, NULL);
 }
 
+/* A loop that waits for a key: long pauses at rest, less than what makes the
+ * next key an old one, and short ones for the repeats of a held key */
+TEST(rest_until_a_key_is_down)
+{
+    bool quit = false;
+    reset();
+    memset(sdl_keys, 0, sizeof(sdl_keys));
+    ASSERT_FALSE(updateKeystate(keystate, &quit, true, NULL));
+    keystate_rest(15);
+    ASSERT_EQ(last_pause, KEYSTATE_REST_MS);
+    ASSERT_GT(KEYSTATE_STALE_MS, KEYSTATE_REST_MS + 100);
+    sdl_keys[SW_BTN_DOWN] = 1;
+    keystate_rest(15);
+    ASSERT_EQ(last_pause, 15);
+    /* after a key none: the next one may be there already */
+    reset();
+    last_pause = 0;
+    push(SDL_KEYDOWN, SW_BTN_UP);
+    push(SDL_KEYUP, SW_BTN_UP);
+    ASSERT_TRUE(updateKeystate(keystate, &quit, true, NULL));
+    keystate_rest(15);
+    ASSERT_EQ(last_pause, 0);
+    ASSERT_TRUE(updateKeystate(keystate, &quit, true, NULL));
+    ASSERT_FALSE(updateKeystate(keystate, &quit, true, NULL));
+    keystate_rest(15);
+    ASSERT_EQ(last_pause, KEYSTATE_REST_MS);
+    sdl_keys[SW_BTN_DOWN] = 0;
+    sdl_keys[sizeof(sdl_keys) - 1] = 1;
+    keystate_rest(4);
+    ASSERT_EQ(last_pause, 4);
+    memset(sdl_keys, 0, sizeof(sdl_keys));
+}
+
 int main(void)
 {
     printf("\n=== keystate.h Unit Tests ===\n\n");
@@ -480,6 +515,7 @@ int main(void)
     RUN_TEST(swap_hints_used_where_drawn);
     RUN_TEST(swap_in_the_apps_own_input);
     RUN_TEST(no_pause_after_a_key);
+    RUN_TEST(rest_until_a_key_is_down);
 
     TEST_REPORT();
     return test_failures;
