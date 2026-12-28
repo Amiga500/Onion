@@ -285,9 +285,21 @@ static int marked(void)
 
 static void select_name(const char *name)
 {
-    for (int i = 0; name && i < list.n; i++)
-        if (strcmp(list.item[i].name, name) == 0)
-            cur = i;
+    // The card gives "SAVES" back as "saves"
+    for (int same = 0; name && same < 2; same++)
+        for (int i = 0; i < list.n; i++)
+            if ((same ? strcmp : strcasecmp)(list.item[i].name, name) == 0)
+                cur = i;
+}
+
+static void run_sizes(FeWork *w, void *p)
+{
+    (void)p;
+    for (int i = 0; i < list.n && !fe_stopped(w); i++) {
+        if (list.item[i].size < 0)
+            fe_item_read(cwd, &list.item[i]);
+        fe_step(w, list.item[i].name, 1, 0);
+    }
 }
 
 // The folder read again. name: the one to be on, NULL for where it was.
@@ -299,8 +311,16 @@ static void refresh(const char *name)
         name = keep;
     }
     // Gone meanwhile: the nearest one still there
-    while (!fe_list_read(&list, cwd, hidden, sort_by) && strcmp(cwd, fe_root) != 0)
+    while (!fe_list_read(&list, cwd, hidden, FE_BY_NAME) && strcmp(cwd, fe_root) != 0)
         fe_parent(cwd, cwd);
+    if (sort_by != FE_BY_NAME) { // seconds for thousands of them: B stops it
+        JOB(j, run_sizes, NULL);
+        if (list.n < 100)
+            run_sizes(&j.w, NULL);
+        else
+            work(&j, "Looking at the files");
+        fe_list_sort(&list, sort_by);
+    }
     if (cur >= list.n)
         cur = list.n ? list.n - 1 : 0;
     select_name(name);
@@ -332,6 +352,11 @@ static bool read_one(void)
             it->count = 0;
         return true;
     }
+    for (int i = 0; i < list.n; i++) // the marked ones, for their sum
+        if (list.item[i].mark && list.item[i].size < 0) {
+            fe_item_read(cwd, &list.item[i]);
+            return true;
+        }
     // The first time after a start the system counts the whole card, about a
     // second on a large one: with the list already there.
     if (!space_read) {
@@ -351,11 +376,8 @@ static void draw_browse(void)
     if (n) {
         int64_t bytes = 0;
         for (int i = 0; i < list.n; i++)
-            if (list.item[i].mark) {
-                if (list.item[i].size < 0)
-                    fe_item_read(cwd, &list.item[i]);
-                bytes = bytes < 0 || list.item[i].dir ? -1 : bytes + list.item[i].size;
-            }
+            if (list.item[i].mark) // not all read yet: without the sum
+                bytes = bytes < 0 || list.item[i].dir || list.item[i].size < 0 ? -1 : bytes + list.item[i].size;
         if (bytes >= 0)
             snprintf(s, sizeof(s), "%d marked, %s", n, size_text(bytes, t, sizeof(t)));
         else
@@ -907,8 +929,14 @@ static void run_script(const char *path)
     if (!ask("Run it?", "A script can change anything on the card. Run only one you know.", "Run"))
         return;
     fe_parent(path, dir);
+    draw_head();
+    cui_text(c, 320, 225, fit(fe_base(path), 24, 560, s, 300), 24, CUI_WHITE, CUI_CENTER);
+    cui_text(c, 320, 260, "It is running", 18, CUI_GREY, CUI_CENTER);
+    FOOT("MENU", "Stop it");
+    show();
     pid_t p = fork();
     if (p == 0) {
+        setpgid(0, 0); // with what it starts, to stop them all
         int fd = open(log_path, O_WRONLY | O_CREAT | O_TRUNC, 0644);
         if (fd >= 0) {
             dup2(fd, 1);
@@ -919,8 +947,26 @@ static void run_script(const char *path)
             execlp("sh", "sh", s, (char *)NULL);
         _exit(127);
     }
-    while (p > 0 && waitpid(p, &st, WNOHANG) == 0 && !quit)
-        wait_key(50); // keys pressed meanwhile are the script's
+    if (p > 0)
+        setpgid(p, p);
+    int stop = 0; // asked first, then made to
+    Uint32 since = 0;
+    while (p > 0 && waitpid(p, &st, WNOHANG) == 0) {
+        const SDLKey k = quit ? SDLK_UNKNOWN : wait_key(50); // the others are the script's
+        if (quit)
+            SDL_Delay(50);
+        if (!stop && (quit || k == SW_BTN_MENU)) {
+            kill(-p, SIGTERM);
+            stop = 1;
+            since = SDL_GetTicks();
+        }
+        else if (stop == 1 && SDL_GetTicks() - since > 1500) {
+            kill(-p, SIGKILL);
+            stop = 2;
+        }
+    }
+    if (quit)
+        return;
     refresh(NULL);
     draw_browse();
     struct stat log;
@@ -928,6 +974,8 @@ static void run_script(const char *path)
         text_screen(log_path);
     else if (p > 0 && WIFEXITED(st) && WEXITSTATUS(st) == 0)
         tell("Done", "The script ended well.");
+    else if (stop)
+        tell("Stopped", "The script was stopped before its end.");
     else {
         snprintf(s, sizeof(s), "The script ended with error %d.", p > 0 && WIFEXITED(st) ? WEXITSTATUS(st) : -1);
         tell("Not done", s);
@@ -1218,6 +1266,7 @@ static void run_tidy(FeWork *w, void *p)
 {
     (void)p;
     fe_tidy(w, time(NULL));
+    w->error[0] = 0; // one that cannot go is not told at each start
 }
 
 static void browse(void)
