@@ -9832,19 +9832,19 @@ end
 
 begin backup_labels_and_list
 backup_load "$TMP/sd"
-check "plain" test "$(backup_label RedOnion_backup_2026-11-10_09-30-15.zip)" = "2026-11-10 09:30:15"
-check "before restore" test "$(backup_label RedOnion_backup_2026-11-10_09-30-15_before-restore.zip)" = "2026-11-10 09:30:15 (before restore)"
-check "same second" test "$(backup_label RedOnion_backup_2026-11-10_09-30-15_2.zip)" = "2026-11-10 09:30:15 (2)"
+check "plain" test "$(backup_label RedOnion_backup_2026-11-10_09-30-15.zip)" = "10 Nov 2026, 09:30"
+check "before restore" test "$(backup_label RedOnion_backup_2026-11-10_09-30-15_before-restore.zip)" = "10 Nov 2026, 09:30 (pre-restore)"
+check "same second" test "$(backup_label RedOnion_backup_2026-11-10_09-30-15_2.zip)" = "10 Nov 2026, 09:30 (2)"
 # In the list: what the backup is after a tab (small, at the right), the
 # seconds only for two of the same minute
 rows() { printf 'RedOnion_backup_%s.zip\n' "$@" | backup_rows | tr '\t\n' '|/'; }
 check "rows: one of each kind" test "$(rows 2026-12-25_23-22-51_before-restore_only-saves 2026-12-25_22-00-00_only-save-states \
     2026-12-25_21-00-00_only-settings 2026-12-25_20-00-00_only-favorites 2026-12-25_19-00-00_only-profiles \
     2026-12-25_18-00-00_partial 2026-12-25_17-00-00_before-restore 2026-12-25_16-00-00)" = \
-    "2026-12-25 23:22|saves, pre-restore/2026-12-25 22:00|states/2026-12-25 21:00|settings/2026-12-25 20:00|favorites/2026-12-25 19:00|profiles/2026-12-25 18:00|partial/2026-12-25 17:00|pre-restore/2026-12-25 16:00/"
+    "25 Dec 2026, 23:22|saves, pre-restore/25 Dec 2026, 22:00|states/25 Dec 2026, 21:00|settings/25 Dec 2026, 20:00|favorites/25 Dec 2026, 19:00|profiles/25 Dec 2026, 18:00|partial/25 Dec 2026, 17:00|pre-restore/25 Dec 2026, 16:00/"
 check "rows: the same minute, the same second" test "$(rows 2026-12-25_23-22-51_2 2026-12-25_23-22-51 2026-12-25_23-22-07 2026-12-24_23-22-07)" = \
-    "2026-12-25 23:22:51 (2)/2026-12-25 23:22:51/2026-12-25 23:22:07/2026-12-24 23:22/"
-check "rows: renamed by hand" test "$(rows my-copy "2026-12-25_23-22-51_before Zelda")" = "my-copy/2026-12-25 23:22|before Zelda/"
+    "25 Dec 2026, 23:22:51 (2)/25 Dec 2026, 23:22:51/25 Dec 2026, 23:22:07/24 Dec 2026, 23:22/"
+check "rows: renamed by hand" test "$(rows my-copy "2026-12-25_23-22-51_before Zelda")" = "my-copy/25 Dec 2026, 23:22|before Zelda/"
 unset -f rows
 mkdir -p "$TMP/sd/Backups"
 for f in RedOnion_backup_2026-01-02_10-00-00.zip RedOnion_backup_2026-11-10_09-30-15.zip \
@@ -9962,11 +9962,11 @@ mkdir -p "$SD/Backups"
 backup_load "$SD"
 backup_ui_stubs 1 0
 screen_delete
-check "list titled" grep -q "^CHOOSE DELETE A BACKUP | 2026-02-01 10:00 2026-01-01 10:00$" "$TMP/ui"
+check "list titled, each one's size" sh -c 'tr "\\t" "|" < "$1" | grep -q "^CHOOSE Delete a backup | 1 Feb 2026, 10:00|0 KB 1 Jan 2026, 10:00|0 KB$"' _ "$TMP/ui"
 check "cancel keeps it" test -f "$SD/Backups/RedOnion_backup_2026-01-01_10-00-00.zip"
 backup_ui_stubs 1 1
 screen_delete
-check "asked first" grep -q "^CHOOSE DELETE A BACKUP | Cancel Delete$" "$TMP/ui"
+check "asked first" grep -q "^CHOOSE Delete a backup | Cancel Delete$" "$TMP/ui"
 check "the second one deleted" test ! -e "$SD/Backups/RedOnion_backup_2026-01-01_10-00-00.zip"
 check "the other kept" test -f "$SD/Backups/RedOnion_backup_2026-02-01_10-00-00.zip"
 backup_ui_stubs 255
@@ -9975,7 +9975,7 @@ check "B on the list: nothing asked" test "$(grep -c CHOOSE "$TMP/ui")" -eq 1
 rm -f "$SD/Backups/"*
 backup_ui_stubs
 screen_delete
-check "none: says so" grep -q "^INFO DELETE A BACKUP$" "$TMP/ui"
+check "none: says so" grep -q "^INFO Delete a backup$" "$TMP/ui"
 end
 
 # A small SD card: saves, settings and lists, and things a backup leaves out.
@@ -10066,16 +10066,16 @@ else
     chmod +x "$SD/.tmp_update/bin/shutdown"
     backup_ui_stubs
     screen_backup
-    check "backup done shown" grep -q "^INFO BACKUP DONE$" "$TMP/ui"
+    check "backup done shown" grep -q "^INFO Backup done$" "$TMP/ui"
     echo "save 2" > "$SD/Saves/CurrentProfile/saves/gpSP/Pokemon Emerald (USA).srm"
     backup_ui_stubs 0 0 1
     screen_restore
     check "restore cancelled: save unchanged" test "$(cat "$SD/Saves/CurrentProfile/saves/gpSP/Pokemon Emerald (USA).srm")" = "save 2"
-    check "list titled RESTORE" grep -q "^CHOOSE RESTORE | [0-9-]* [0-9:]*$" "$TMP/ui"
+    check "list titled RESTORE" grep -q "^CHOOSE Restore a backup | [0-9]* [A-Z][a-z]* [0-9]*, [0-9:]*.[0-9]* KB$" "$TMP/ui"
     backup_ui_stubs 0 1 1
     screen_restore
     check "restored" test "$(cat "$SD/Saves/CurrentProfile/saves/gpSP/Pokemon Emerald (USA).srm")" = "save 1"
-    check "restart offered" grep -q "^CHOOSE RESTORE DONE | Restart now Later$" "$TMP/ui"
+    check "restart offered" grep -q "^CHOOSE Restore done | Restart now Later$" "$TMP/ui"
     check "Later: no restart" test ! -e "$TMP/shutdown_args"
     (backup_ui_stubs 0 1 0; screen_restore)
     check "Restart now: clean reboot" test "$(cat "$TMP/shutdown_args" 2> /dev/null)" = "-r"
@@ -10134,9 +10134,9 @@ else
     backup_ui_stubs 10000
     screen_choose_backup
     zip=$SD/Backups/$(list_backups)
-    check "the five groups offered, all on" grep -q "^CHECKS CHOOSE WHAT TO BACK UP | 11111 | Game saves Save states Settings Favorites and play time Guest and Kids Mode Back up now " "$TMP/ui"
+    check "the five groups offered, all on" grep -q "^CHECKS Choose what to back up | 11111 | Game saves Save states Settings Favorites and play time Guest and Kids Mode Back up now " "$TMP/ui"
     check "game saves only, said in its name" sh -c 'case "$1" in *_only-saves.zip) ;; *) exit 1 ;; esac' _ "$zip"
-    check "and in the list" sh -c 'case "$1" in *" (saves only)") ;; *) exit 1 ;; esac' _ "$(backup_label "${zip##*/}")"
+    check "and in the list" sh -c 'case "$1" in *" (saves)") ;; *) exit 1 ;; esac' _ "$(backup_label "${zip##*/}")"
     for p in "Saves/CurrentProfile/saves/gpSP/Pokemon Emerald (USA).srm" Emu/NDS/backup/Mario.dsv \
         Roms/PORTS/Games/Quake/id1/s0.sav RApp/PCSX-ReARMed/.pcsx/memcards/card1.mcd; do
         check "has $p" in_zip "$zip" "$p"
@@ -10150,7 +10150,7 @@ else
     rm -f "$zip"
     backup_ui_stubs 00000 B
     screen_choose_backup
-    check "nothing on: said, and asked again with them off" sh -c 'grep -q "^INFO CHOOSE WHAT TO BACK UP$" "$1" && grep -q "^CHECKS CHOOSE WHAT TO BACK UP | 00000 " "$1"' _ "$TMP/ui"
+    check "nothing on: said, and asked again with them off" sh -c 'grep -q "^INFO Choose what to back up$" "$1" && grep -q "^CHECKS Choose what to back up | 00000 " "$1"' _ "$TMP/ui"
     check "B: nothing made" test -z "$(list_backups)"
     backup_ui_stubs 10111
     screen_choose_backup
@@ -10179,8 +10179,8 @@ else
     echo "quake save 2" > "$SD/Roms/PORTS/Games/Quake/id1/s0.sav"
     backup_ui_stubs 0 2 10000 1
     screen_restore
-    check "offers what the backup holds" grep -q "^CHECKS CHOOSE WHAT TO RESTORE | 11111 | Game saves " "$TMP/ui"
-    check "no restart asked for saves" sh -c 'grep -q "^INFO RESTORE DONE$" "$1" && ! grep -q "Restart now" "$1"' _ "$TMP/ui"
+    check "offers what the backup holds" grep -q "^CHECKS Choose what to restore | 11111 | Game saves " "$TMP/ui"
+    check "no restart asked for saves" sh -c 'grep -q "^INFO Restore done$" "$1" && ! grep -q "Restart now" "$1"' _ "$TMP/ui"
     check "the save back" has_line_text "$srm" "save 1"
     check "the port's too" has_line_text "$SD/Roms/PORTS/Games/Quake/id1/s0.sav" "quake save"
     check "the save state as it was" has_line_text "$SD/Saves/CurrentProfile/states/game.state0" "state 2"
@@ -10295,7 +10295,7 @@ else
     rm -f "$all" "$SD/Backups/"*_before-restore.zip
     backup_ui_stubs 0 1
     screen_restore
-    check "nothing written: no DONE" sh -c 'grep -q "^INFO RESTORE FAILED$" "$1" && ! grep -q "RESTORE DONE" "$1"' _ "$TMP/ui"
+    check "nothing written: no DONE" sh -c 'grep -q "^INFO Restore failed$" "$1" && ! grep -q "Restore done" "$1"' _ "$TMP/ui"
     end
 
     begin restore_of_some_groups_copies_only_those_first
@@ -10337,7 +10337,7 @@ else
     backup_ui_stubs 0 2
     screen_restore
     check "no page of switches with none" sh -c '! grep -q "^CHECKS" "$1"' _ "$TMP/ui"
-    check "says it" grep -q "^INFO RESTORE FAILED$" "$TMP/ui"
+    check "says it" grep -q "^INFO Restore failed$" "$TMP/ui"
     end
 
     begin restore_leaves_the_other_save_states
@@ -10358,7 +10358,7 @@ else
     check "Guest's save back" has_line_text "$SD/Saves/GuestProfile/saves/g.srm" "guest save"
     check "Guest's save state, not in the copy, as it was" has_line_text "$SD/Saves/GuestProfile/states/g.state0" "guest state 2"
     before=$SD/Backups/$(list_backups | grep _before-restore)
-    check "the copy says what it has" sh -c 'case "$1" in *" (before restore) (profiles only)") ;; *) exit 1 ;; esac' _ "$(backup_label "${before##*/}")"
+    check "the copy says what it has" sh -c 'case "$1" in *" (profiles, pre-restore)") ;; *) exit 1 ;; esac' _ "$(backup_label "${before##*/}")"
     check "nor the ones put aside" not_in_zip "$before" Saves/GuestProfile-unused-20261201-100000/states/u.state0
     check "by Kids Mode either" not_in_zip "$before" Saves/KidsMode/profile-parked-states/p.state0
     BACKUP_GROUPS=p
@@ -14392,8 +14392,7 @@ for spec in \
     "static/build/.tmp_update/runtime.sh|SD card is read-only" \
     "static/build/.tmp_update/runtime.sh|Open MainUI could not start" \
     "static/packages/Emu/Ports Collection/Emu/PORTS/launch.sh|Port not started" \
-    "static/packages/RApp/PICO-8 (PICO-8 standalone)/RApp/PICO-8/launch.sh|PICO-8 binaries not found" \
-    "static/packages/App/Backup (Saves and settings)/App/Backup/launch.sh|--title \"\$1\" --message \"\$2\""; do
+    "static/packages/RApp/PICO-8 (PICO-8 standalone)/RApp/PICO-8/launch.sh|PICO-8 binaries not found"; do
     f=${spec%%|*}
     t=${spec#*|}
     check "notice with OK alone: $t" sh -c 'grep -F "infoPanel" "$1" | grep -F -- "$2" | grep -q -- " --ok$"' _ "$ROOT/$f" "$t"

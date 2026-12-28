@@ -35,6 +35,9 @@ EXCLUDE_CLOCK='-xr!currentTime.txt'
 # running Syncthing. The folders it syncs are backed up as usual.
 EXCLUDE_SYNCTHING='-x!.tmp_update/config/syncthing'
 MAX_LISTED=30
+TAB=$(printf '\t')
+NEWLINE='
+'
 DROP_CACHES=${BACKUP_DROP_CACHES:-/proc/sys/vm/drop_caches}
 
 # What a backup can hold, in groups, one letter each:
@@ -353,24 +356,21 @@ list_backups() {
 }
 
 # "RedOnion_backup_2026-11-10_09-30-15_before-restore.zip"
-# -> "2026-11-10 09:30:15 (before restore)"
+# -> "10 Nov 2026, 09:30 (pre-restore)"
 backup_label() {
-    echo "$1" | sed -e "s/^$PREFIX//" -e 's/\.zip$//' \
-        -e 's/^\([0-9-]*\)_\([0-9][0-9]\)-\([0-9][0-9]\)-\([0-9][0-9]\)/\1 \2:\3:\4/' \
-        -e 's/_before-restore/ (before restore)/' -e 's/_partial/ (partial)/' \
-        -e 's/_only-\([a-z-]*\)/ (\1 only)/' -e 's/save-states/save states/' -e 's/_\([0-9][0-9]*\)$/ (\1)/'
+    echo "$1" | backup_rows | awk -F '\t' '{ print $1 ($2 == "" ? "" : " (" $2 ")") }'
 }
 
 # The rows of the list of backups: names on stdin, a row each. The date and
-# time, then a tab and what the backup is, which prompt draws small at the
-# right: with backup_label's words a row was cut at "(before restore) (saves
-# on". The seconds only for backups of the same minute.
+# time, then a tab and what the backup is, drawn small at the right. The
+# seconds only for backups of the same minute.
 backup_rows() {
     awk -v prefix="$PREFIX" '
         BEGIN {
             kind["_only-saves"] = "saves"; kind["_only-save-states"] = "states"
             kind["_only-settings"] = "settings"; kind["_only-favorites"] = "favorites"
             kind["_only-profiles"] = "profiles"; kind["_partial"] = "partial"
+            split("Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec", month, " ")
         }
         {
             name = $0
@@ -380,7 +380,7 @@ backup_rows() {
             if (name !~ /^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]_[0-9][0-9]-[0-9][0-9]-[0-9][0-9]/) next
             time = substr(name, 12, 8)
             gsub(/-/, ":", time)
-            first[NR] = substr(name, 1, 10) " " substr(time, 1, 5)
+            first[NR] = (substr(name, 9, 2) + 0) " " month[substr(name, 6, 2) + 0] " " substr(name, 1, 4) ", " substr(time, 1, 5)
             seconds[NR] = substr(time, 6)
             same[first[NR]]++
             what = substr(name, 20)
@@ -553,7 +553,7 @@ make_backup() {
     if ! z7_run "Checking the backup" t "$part"; then
         rm -f "$part"
         sync
-        BACKUP_ERROR="The backup did not read back correctly,\nso it was not kept. Try again. If it happens\nagain, check the SD card."
+        BACKUP_ERROR="The backup did not read back correctly, so it was not kept. Try again. If it happens again, check the SD card."
         return 2
     fi
     mv -f "$part" "$BACKUP_DIR/$name"
@@ -615,7 +615,7 @@ restore_backup() {
             return 1
         fi
     elif guest_mode_on; then
-        RESTORE_ERROR="Guest Mode is on, and this backup was\nmade without it. Turn Guest Mode off first."
+        RESTORE_ERROR="Guest Mode is on, and this backup was made without it. Turn Guest Mode off first."
         return 1
     fi
 
@@ -649,7 +649,7 @@ EOF
     if [ $_left = 0 ] && { [ "$RESTORE_GROUPS" != "$GROUPS_ALL" ] || [ -n "$RESTORE_SKIPPED" ]; }; then
         RESTORE_ERROR="The backup holds nothing of what was chosen."
         [ -n "$RESTORE_SKIPPED" ] &&
-            RESTORE_ERROR="Nothing was restored: what was chosen is\nfor programs that are not installed\n($RESTORE_SKIPPED)."
+            RESTORE_ERROR="Nothing was restored: what was chosen is for programs that are not installed ($RESTORE_SKIPPED)."
         return 1
     fi
     if ! has_group s "$RESTORE_GROUPS"; then
@@ -699,7 +699,7 @@ EOF
             fi
             ;;
         *)
-            RESTORE_ERROR="The current saves could not be backed up\nfirst, so nothing was restored.\n$BACKUP_ERROR"
+            RESTORE_ERROR="The current saves could not be backed up first, so nothing was restored.\n$BACKUP_ERROR"
             return 1
             ;;
     esac
@@ -723,7 +723,7 @@ EOF
         sync
         RESTORE_ERROR="Restoring stopped (7z error $rc)."
         [ -n "$BACKUP_FILE" ] &&
-            RESTORE_ERROR="$RESTORE_ERROR\nYour files from before are in\n$(basename "$BACKUP_FILE")"
+            RESTORE_ERROR="$RESTORE_ERROR\nYour files from before are in the Backups folder:\n$(basename "$BACKUP_FILE")"
         return 1
     fi
 
@@ -762,15 +762,17 @@ restore_cancel() {
 
 # ---- Screens (stubbed by the tests) ----
 
+# One of the app's pages (src/backupPage)
+page() {
+    PATH="$sysdir/bin:$SD/miyoo/app:$PATH" \
+        LD_LIBRARY_PATH="$sysdir/lib:$SD/miyoo/lib:${LD_LIBRARY_PATH:-/lib}:$sysdir/lib/parasyte" \
+        "$SD/App/Backup/backup_page" "$@"
+}
+
+# With a message and two choices, a question. A choice can have a tab and
+# what is written small at its right.
 ui_choose() { # title, message, choices... -> index, 255 for B
-    title=$1
-    message=$2
-    shift 2
-    if [ -n "$message" ]; then
-        LD_PRELOAD=/mnt/SDCARD/miyoo/lib/libpadsp.so prompt -t "$title" -m "$message" "$@"
-    else
-        LD_PRELOAD=/mnt/SDCARD/miyoo/lib/libpadsp.so prompt -t "$title" "$@"
-    fi
+    page choose "$@"
 }
 
 # Switches and a button. Sets CHECKS to the switches (a digit each) and
@@ -780,8 +782,7 @@ ui_checks() { # title, switches, labels..., button, notes...
     rm -f /tmp/backup_checks
     CHECKS=$2
     shift 2
-    LD_PRELOAD=/mnt/SDCARD/miyoo/lib/libpadsp.so prompt -t "$title" -i \
-        --checks "$CHECKS" --checks-file /tmp/backup_checks "$@"
+    page checks "$title" "$CHECKS" /tmp/backup_checks "$@"
     CHECKS=""
     [ -f /tmp/backup_checks ] || return 1
     read -r CHECKS < /tmp/backup_checks
@@ -790,20 +791,20 @@ ui_checks() { # title, switches, labels..., button, notes...
 }
 
 ui_info() { # title, message: waits for A or B
-    infoPanel --title "$1" --message "$2" --ok
+    page info "$1" "$2"
 }
 
 ui_busy() { # title, message: shown until ui_busy_end
-    rm -f /tmp/dismiss_info_panel
-    infoPanel --title "$1" --message "$2" --persistent &
+    rm -f /tmp/backup_busy_end
+    page busy "$1" "$2" /tmp/backup_busy_end &
     busy_pid=$!
 }
 
 ui_busy_end() {
-    touch /tmp/dismiss_info_panel
+    touch /tmp/backup_busy_end
     [ -n "$busy_pid" ] && wait "$busy_pid" 2> /dev/null
     busy_pid=""
-    rm -f /tmp/dismiss_info_panel
+    rm -f /tmp/backup_busy_end
 }
 
 # Lets the player pick a backup. Sets PICKED (file name); returns 1 on B or
@@ -813,11 +814,22 @@ pick_backup() { # title
     PICKED=""
     files=$(list_backups | head -n $MAX_LISTED)
     if [ -z "$files" ]; then
-        ui_info "$pick_title" "There are no backups yet.\nThey are kept in the Backups folder."
+        ui_info "$pick_title" "There are no backups yet. They are kept in the Backups folder of the SD card."
         return 1
     fi
+    # How large each one is, after what it is
     set --
     while IFS= read -r row; do
+        set -- "$@" "$BACKUP_DIR/$row"
+    done << EOF
+$files
+EOF
+    sizes=$(du -k "$@" 2> /dev/null | awk '{ print ($1 >= 1024 ? int($1 / 1024) " MB" : $1 " KB") }')
+    set --
+    while IFS= read -r row; do
+        size=${sizes%%"$NEWLINE"*}
+        sizes=${sizes#*"$NEWLINE"}
+        case "$row" in *"$TAB"*) row="$row, $size" ;; *) row="$row$TAB$size" ;; esac
         set -- "$@" "$row"
     done << EOF
 $(echo "$files" | backup_rows)
@@ -895,12 +907,12 @@ choose_groups() { # title, groups offered, button, its note
             CHECKS=${CHECKS#?}
         done
         [ -n "$CHOSEN" ] && return 0
-        ui_info "$_cg_title" "Nothing is chosen.\nTurn on at least one."
+        ui_info "$_cg_title" "Nothing is chosen. Turn on at least one."
     done
 }
 
 screen_choose_backup() {
-    choose_groups "CHOOSE WHAT TO BACK UP" "$GROUPS_ALL" "Back up now" \
+    choose_groups "Choose what to back up" "$GROUPS_ALL" "Back up now" \
         "Makes a backup of what is on in
 the list above." || return
     BACKUP_GROUPS=$CHOSEN
@@ -909,7 +921,7 @@ the list above." || return
 }
 
 screen_backup() {
-    ui_busy "Backup" "Backing up your saves and settings...\n \nThis can take a few minutes."
+    ui_busy "Backup" "Backing up your saves and settings...\nThis can take a few minutes."
     BACKUP_PROGRESS=1 BACKUP_TITLE="Backing up your saves and settings"
     make_backup "$(groups_suffix "$BACKUP_GROUPS")"
     rc=$?
@@ -917,20 +929,20 @@ screen_backup() {
     ui_busy_end
     secret=""
     if has_group c "$BACKUP_GROUPS" && passwords_set; then
-        secret="\n \nYour passwords are in it (ScreenScraper,\nRetroAchievements or network): do not share it."
+        secret="\n \nYour passwords are in it (ScreenScraper, RetroAchievements or network): do not share it."
     fi
     case $rc in
-        0) ui_info "BACKUP DONE" "Saved in the Backups folder:\n$(basename "$BACKUP_FILE")\n($(size_label "$(du -k "$BACKUP_FILE" | awk '{print $1}')"))$secret" ;;
-        1) ui_info "BACKUP DONE" "Saved in the Backups folder:\n$(basename "$BACKUP_FILE")\n \nSome files could not be read and are not in it.$secret" ;;
-        *) ui_info "BACKUP FAILED" "$BACKUP_ERROR" ;;
+        0) ui_info "Backup done" "Saved in the Backups folder:\n$(basename "$BACKUP_FILE")\n($(size_label "$(du -k "$BACKUP_FILE" | awk '{print $1}')"))$secret" ;;
+        1) ui_info "Backup done" "Saved in the Backups folder:\n$(basename "$BACKUP_FILE")\n \nSome files could not be read and are not in it.$secret" ;;
+        *) ui_info "Backup failed" "$BACKUP_ERROR" ;;
     esac
 }
 
 screen_restore() {
-    pick_backup "RESTORE" || return
+    pick_backup "Restore a backup" || return
     label=$(backup_label "$PICKED")
-    ui_choose "RESTORE" "Put back the saves and settings\nfrom $label?\nYour current ones are backed up first." \
-        "Cancel" "Restore" "Choose what to restore..."
+    ui_choose "Restore a backup" "From $label.\nYour current saves and settings are backed up first, so it can be undone." \
+        "Cancel" "Restore all of it" "Choose what to restore"
     case $? in
         1) RESTORE_GROUPS=$GROUPS_ALL ;;
         2)
@@ -938,7 +950,7 @@ screen_restore() {
             groups=$(archive_groups "$BACKUP_DIR/$PICKED")
             # None: a damaged file. The restore says what is wrong with it.
             if [ -n "$groups" ]; then
-                choose_groups "CHOOSE WHAT TO RESTORE" "$groups" "Restore" \
+                choose_groups "Choose what to restore" "$groups" "Restore" \
                     "Puts back what is on in the list
 above. The current files are backed
 up first." || return
@@ -948,7 +960,7 @@ up first." || return
         *) return ;;
     esac
 
-    ui_busy "Restore" "Restoring your saves and settings...\n \nThis can take a few minutes."
+    ui_busy "Restore" "Restoring your saves and settings...\nThis can take a few minutes."
     BACKUP_PROGRESS=1 BACKUP_TITLE="Backing up the current saves first"
     restore_backup "$BACKUP_DIR/$PICKED"
     rc=$?
@@ -959,13 +971,13 @@ up first." || return
         # a long line to fit.
         unread=""
         [ -n "$RESTORE_UNREAD" ] && unread="\n${RESTORE_UNREAD##*/}"
-        ui_choose "RESTORE" "Some current files could not be read,${unread}\nso they cannot be backed up first.\nRestoring writes over them." \
+        ui_choose "Restore a backup" "Some current files could not be read, so they cannot be backed up first:${unread}\nRestoring writes over them." \
             "Cancel" "Restore anyway"
         if [ $? -ne 1 ]; then
             restore_cancel
             return
         fi
-        ui_busy "Restore" "Restoring your saves and settings...\n \nThis can take a few minutes."
+        ui_busy "Restore" "Restoring your saves and settings...\nThis can take a few minutes."
         BACKUP_PROGRESS=1 BACKUP_TITLE="Backing up the current saves first"
         restore_backup "$BACKUP_DIR/$PICKED" 1
         rc=$?
@@ -973,7 +985,7 @@ up first." || return
         ui_busy_end
     fi
     if [ $rc -ne 0 ]; then
-        ui_info "RESTORE FAILED" "$RESTORE_ERROR"
+        ui_info "Restore failed" "$RESTORE_ERROR"
         return
     fi
     left_out=""
@@ -982,11 +994,11 @@ up first." || return
     case "$RESTORE_GROUPS" in
         *c* | *p*) ;;
         *)
-            ui_info "RESTORE DONE" "What you chose has been put back.$left_out"
+            ui_info "Restore done" "What you chose has been put back.$left_out"
             return
             ;;
     esac
-    ui_choose "RESTORE DONE" "Restart now so that every setting\nis used.$left_out" \
+    ui_choose "Restore done" "Restart now so that every setting is used.$left_out" \
         "Restart now" "Later"
     if [ $? -eq 0 ]; then
         finish
@@ -996,16 +1008,15 @@ up first." || return
 }
 
 screen_delete() {
-    pick_backup "DELETE A BACKUP" || return
+    pick_backup "Delete a backup" || return
     label=$(backup_label "$PICKED")
-    ui_choose "DELETE A BACKUP" "Delete the backup from\n$label?" "Cancel" "Delete"
+    ui_choose "Delete a backup" "Delete the backup of $label?" "Cancel" "Delete"
     [ $? -eq 1 ] || return
     rm -f "$BACKUP_DIR/$PICKED"
     sync
 }
 
-# The notes shown with Select in the menu (prompt does not turn "\n" into
-# line breaks there, so they are written on several lines).
+# The notes shown with SELECT on the first page.
 NOTE_BACKUP="Saves, save states, settings, Favorites,
 Recents and play time of every profile
 go in one zip in the Backups folder of
@@ -1025,10 +1036,7 @@ main() {
     : > "$LOG"
     selected=0
     while true; do
-        LD_PRELOAD=/mnt/SDCARD/miyoo/lib/libpadsp.so prompt -t "Backup" -i -s "$selected" \
-            "Back up everything" "Choose what to back up..." \
-            "Restore a backup..." "Delete a backup..." \
-            "$NOTE_BACKUP" "$NOTE_CHOOSE" "$NOTE_RESTORE" "$NOTE_DELETE"
+        page home "$BACKUP_DIR" "$selected" "$NOTE_BACKUP" "$NOTE_CHOOSE" "$NOTE_RESTORE" "$NOTE_DELETE"
         selected=$?
         case $selected in
             0) screen_backup ;;

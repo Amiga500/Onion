@@ -32,6 +32,7 @@ src/screenLab/screenlab
 src/ebookReader/ebookreader
 src/fileExplorer/fileexplorer
 src/gallery/gallery
+src/backupPage/backup_page
 src/guestMode/guestmode
 src/terminal/st
 src/screenLab/*.so
