@@ -25,7 +25,7 @@ News, help and discussion: [r/RedOnionOfficial](https://www.reddit.com/r/RedOnio
     <td align="center" width="33%"><img src="docs/screenshots/4.6.2/main-menu-fuchsia.png" alt="Main menu, fuchsia accent"><br><sub>Main menu, fuchsia accent</sub></td>
   </tr>
   <tr>
-    <td align="center" width="33%"><img src="docs/screenshots/4.6.2/main-menu-purple.png" alt="Main menu, purple accent"><br><sub>Main menu, purple accent</sub></td>
+    <td align="center" width="33%"><img src="docs/screenshots/4.6.2/main-menu-blue.png" alt="Main menu, blue accent"><br><sub>Main menu, blue accent</sub></td>
     <td align="center" width="33%"><img src="docs/screenshots/4.6.2/consoles-carousel-brown.png" alt="Console carousel, brown accent"><br><sub>Console carousel, brown accent</sub></td>
     <td align="center" width="33%"><img src="docs/screenshots/4.6.2/apps-grid-blue.png" alt="Apps grid, blue accent"><br><sub>Apps grid, blue accent</sub></td>
   </tr>
