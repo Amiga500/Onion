@@ -673,7 +673,8 @@ void menu_syncthing(void *pt)
                                      .value = (int)network_state.syncthing,
                                      .action = network_setSyncthingState},
                                  item->info_note);
-        // To read and copy: not dimmed, but the cursor does not stop there.
+        // To read and copy. The cursor goes over them all the same: with one
+        // row to stop at, the page looked frozen.
         static const char *const rows[][2] = {
             {"Status", ""},
             {"In a browser", ""},
@@ -682,10 +683,10 @@ void menu_syncthing(void *pt)
             {"Your saves", "~/Saves/CurrentProfile/saves"},
         };
         for (int i = 0; i < 5; i++) {
-            ListItem row = {.disabled = true, .show_opaque = true, .plain_description = true};
+            ListItem row = {.plain_description = true};
             strcpy(row.label, rows[i][0]);
             strcpy(row.description, rows[i][1]);
-            list_addItem(&_menu_syncthing, row);
+            list_addItemWithInfoNote(&_menu_syncthing, row, item->info_note);
         }
     }
     network_updateSyncthingPage();
