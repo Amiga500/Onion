@@ -296,24 +296,31 @@ static int wide_at(void) // the wide key under the column
     return i;
 }
 
+static void draw_key(int r, int k, bool sel)
+{
+    if (r < ROWS) {
+        const char *s = letters[set][r][k];
+        const int x = 20 + k * 604 / 10;
+        char out[32];
+        // "cd " without its space, "| grep " whole
+        snprintf(out, sizeof(out), "%.*s", s[0] == '|' ? 32 : (int)strcspn(s, " "), s);
+        cui_rrect(c, x, KEYS_Y + r * 35, 56, 31, 7, sel ? CUI_ACCENT : CUI_PANEL);
+        cui_text(c, x + 28, KEYS_Y + 15 + r * 35, out, strlen(s) < 3 ? 21 : 16, CUI_WHITE, CUI_CENTER);
+        return;
+    }
+    const bool on = (k == KEY_CTRL && ctrl) || (k == KEY_CAPS && set == 1) || (k == KEY_SIGNS && set > 1);
+    cui_rrect(c, wide_keys[k].x, KEYS_Y + 141, wide_keys[k].w, 31, 7, sel ? CUI_ACCENT : on ? cui_mix(CUI_TRACK, CUI_ACCENT, 0.45f) : CUI_TRACK);
+    cui_text(c, wide_keys[k].x + wide_keys[k].w / 2, KEYS_Y + 156, wide_keys[k].label, 17, CUI_WHITE, CUI_CENTER);
+}
+
 static void draw_keys(void)
 {
     cui_rect(c, 0, KEYS_Y - 4, W, H - KEYS_Y + 4, CUI_HEAD);
     for (int r = 0; r < ROWS; r++)
-        for (int k = 0; k < COLS; k++) {
-            const char *s = letters[set][r][k];
-            const int x = 20 + k * 604 / 10, size = strlen(s) < 3 ? 21 : 16;
-            char out[32];
-            cui_rrect(c, x, KEYS_Y + r * 35, 56, 31, 7, r == key_row && k == key_col ? CUI_ACCENT : CUI_PANEL);
-            snprintf(out, sizeof(out), "%.*s", (int)strcspn(s, " ") ? (int)strcspn(s, " ") : (int)strlen(s), s);
-            cui_text(c, x + 28, KEYS_Y + 15 + r * 35, s[0] == '|' && s[1] == ' ' ? s : out, size, CUI_WHITE, CUI_CENTER);
-        }
-    for (int i = 0; i < WIDE_KEYS; i++) {
-        const bool sel = key_row == ROWS && i == wide_at();
-        const bool on = (i == KEY_CTRL && ctrl) || (i == KEY_CAPS && set == 1) || (i == KEY_SIGNS && set > 1);
-        cui_rrect(c, wide_keys[i].x, KEYS_Y + 141, wide_keys[i].w, 31, 7, sel ? CUI_ACCENT : on ? cui_mix(CUI_TRACK, CUI_ACCENT, 0.45f) : CUI_TRACK);
-        cui_text(c, wide_keys[i].x + wide_keys[i].w / 2, KEYS_Y + 156, wide_keys[i].label, 17, CUI_WHITE, CUI_CENTER);
-    }
+        for (int k = 0; k < COLS; k++)
+            draw_key(r, k, false);
+    for (int i = 0; i < WIDE_KEYS; i++)
+        draw_key(ROWS, i, false);
 }
 
 // The shell waits for a command: no program of its has the terminal
@@ -322,13 +329,22 @@ static bool at_prompt(void)
     return !script && tcgetpgrp(tty) == child;
 }
 
-static void draw(void)
+// All but the text: drawn again only when it changes, a letter typed costs
+// the text alone
+static void draw_around(void)
 {
+    static uint32_t around[W * H];
+    static int drawn_for[5] = {-1};
+    const int now[5] = {keys_on, set, ctrl, at_prompt(), script ? 0 : cui_batteryLevel()};
+    if (!memcmp(now, drawn_for, sizeof(now))) {
+        memcpy(page, around, sizeof(page));
+        return;
+    }
+    memcpy(drawn_for, now, sizeof(now));
     if (script)
         cui_rect(c, 0, 0, W, H, CUI_BG);
     else
         draw_head();
-    draw_text();
     if (keys_on) {
         draw_keys();
         FOOT("A", "Type", "B", "Erase", "Y", "Complete", "START", "Enter", "X", "Hide");
@@ -339,6 +355,15 @@ static void draw(void)
         FOOT("X", "Keyboard", "Y", "Commands", "L/R", "Scroll", "MENU", "Exit");
     else
         FOOT("X", "Keyboard", "B", "Stop", "L/R", "Scroll", "MENU", "Exit");
+    memcpy(around, page, sizeof(page));
+}
+
+static void draw(void)
+{
+    draw_around();
+    if (keys_on)
+        draw_key(key_row, key_row < ROWS ? key_col : wide_at(), true);
+    draw_text();
 }
 
 // ---- The program ----
@@ -711,8 +736,11 @@ static int loop(void)
         if (script) // its menus have always had the keys as they are
             k = swapab_key(k);
         if (k != SDLK_UNKNOWN) {
+            const bool wrote = keys_on && !back && ((k == SW_BTN_A && key_row < ROWS && !ctrl) || k == SW_BTN_B || k == SW_BTN_Y || k == SW_BTN_L1 || k == SW_BTN_R1 || k == SW_BTN_START);
             if (!on_key(k))
                 break;
+            if (wrote)
+                continue; // drawn when the program shows the letter
             // A script's own page may be on the screen: nothing over it
             redraw = redraw || !script || keys_on || k == SW_BTN_X || k == SW_BTN_MENU;
             continue;
