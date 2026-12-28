@@ -13,7 +13,9 @@
 #ifndef FONTS_DIR
 #define FONTS_DIR "fonts"
 #endif
-#define FT_FACES 3 // serif, sans, the same width
+#ifndef FT_ASIAN_PATH
+#define FT_ASIAN_PATH "/mnt/SDCARD/miyoo/app/MicrosoftYaHeiGB.ttf"
+#endif
 #define FT_SIZES 12
 
 typedef struct {
@@ -33,10 +35,11 @@ typedef struct {
 } FtFont;
 static FtFont ft_open[FT_SIZES * 4];
 
-static const char *const ft_names[] = {"serif.ttf", "serif-bold.ttf", "serif-italic.ttf", "sans.ttf", "sans-bold.ttf", "sans-italic.ttf", "/mnt/SDCARD/.tmp_update/res/DejaVuSansMono.ttf", CUI_FONT_FALLBACK};
+static const char *const ft_names[] = {"serif.ttf", "serif-bold.ttf", "serif-italic.ttf", "sans.ttf", "sans-bold.ttf", "sans-italic.ttf", "/mnt/SDCARD/.tmp_update/res/DejaVuSansMono.ttf", CUI_FONT_FALLBACK, FT_ASIAN_PATH};
 #define FT_MONO 6
 #define FT_ANY 7
-#define FT_OWN 8 // from here: the ones of who reads, in FONTS_OWN
+#define FT_ASIAN 8 // more even than the one above, with fewer letters
+#define FT_OWN 9 // from here: the ones of who reads, in FONTS_OWN
 
 #ifndef FONTS_OWN
 #define FONTS_OWN "/mnt/SDCARD/Media/Books/Fonts"
@@ -110,8 +113,18 @@ static TTF_Font *ft_for(uint32_t u, int style, int size)
     TTF_Font *f = ft_font(ft_file(style), size);
     if (f && u < 0x10000 && (u < 0x80 || TTF_GlyphIsProvided(f, u)))
         return f;
+    if (lay_is_asian(u)) {
+        TTF_Font *asian = ft_font(FT_ASIAN, size);
+        if (asian && u < 0x10000 && TTF_GlyphIsProvided(asian, u))
+            return asian;
+    }
     TTF_Font *any = ft_font(FT_ANY, size); // the menus' font has many more
     return any && u < 0x10000 && (!f || TTF_GlyphIsProvided(any, u)) ? any : f;
+}
+
+static bool ft_arabic(uint32_t u) // Arabic, Hebrew
+{
+    return (u >= 0x590 && u < 0x900) || (u >= 0xFB1D && u < 0xFE00) || (u >= 0xFE70 && u < 0xFEFF);
 }
 
 static FtLetter *ft_letter(uint32_t u, int style, int size)
@@ -130,6 +143,11 @@ static FtLetter *ft_letter(uint32_t u, int style, int size)
         l->advance = a;
     if ((u >= 0x300 && u < 0x370) || (u >= 0x200B && u < 0x2010) || u == 0xFEFF)
         l->advance = 0; // written over the letter before
+    if (ft_arabic(u) && (f = ft_font(FT_ANY, size))) { // drawn a word at a time: here as if alone, never narrower
+        const char s[4] = {u < 0x800 ? 0xC0 | u >> 6 : 0xE0 | u >> 12, u < 0x800 ? 0x80 | (u & 63) : 0x80 | (u >> 6 & 63), u < 0x800 ? 0 : 0x80 | (u & 63), 0};
+        if (TTF_SizeUTF8(f, s, &a, NULL) == 0)
+            l->advance = a;
+    }
     return l;
 }
 
@@ -156,16 +174,13 @@ static void ft_draw_letter(FtLetter *l, uint32_t u, int style, int size)
         l->h = s->h;
         l->x = left < 0 ? left : 0;
         l->y = TTF_FontAscent(base) - TTF_FontAscent(f);
+        if (f == ft_font(FT_ASIAN, size)) // it stands higher than the others
+            l->y += size / 6;
         for (int y = 0; y < s->h; y++)
             for (int x = 0; x < s->w; x++)
                 l->alpha[y * s->w + x] = (*(uint32_t *)((uint8_t *)s->pixels + y * s->pitch + x * 4) & fmt->Amask) >> fmt->Ashift;
     }
     SDL_FreeSurface(s);
-}
-
-static bool ft_arabic(uint32_t u) // Arabic, Hebrew
-{
-    return (u >= 0x590 && u < 0x900) || (u >= 0xFB1D && u < 0xFE00) || (u >= 0xFE70 && u < 0xFEFF);
 }
 
 static bool ft_from_right(const char *s, int len) // a line of it, not a word in another language
@@ -179,20 +194,37 @@ static bool ft_from_right(const char *s, int len) // a line of it, not a word in
     return right * 2 > all;
 }
 
-// Words of it among others: as many letters as go together, their width
-static int ft_words_from_right(const char *s, int len, int size, float *w)
+// Words of it, by the font with the letters of more languages: what it draws
+// starts from the right. The width.
+static int ft_draw_from_right(CuiCanvas *c, int x, int cy, const char *s, int len, int size, uint32_t ink, int align)
+{
+    char out[1000];
+    TTF_Font *f = ft_font(FT_ANY, size);
+    snprintf(out, sizeof(out), "%.*s", len, s);
+    SDL_Surface *t = f ? TTF_RenderUTF8_Blended(f, out, (SDL_Color){255, 255, 255, 0}) : NULL;
+    if (!t)
+        return 0;
+    const int w = t->w, left = align == CUI_RIGHT ? x - w : align == CUI_CENTER ? x - w / 2 : x, top = cy - t->h / 2;
+    for (int j = 0; j < t->h; j++)
+        for (int i = 0; i < w; i++) {
+            const uint32_t a = (*(uint32_t *)((uint8_t *)t->pixels + j * t->pitch + i * 4) & t->format->Amask) >> t->format->Ashift;
+            if (a)
+                cui_blend(c, left + i, top + j, ink, a / 255.0f);
+        }
+    SDL_FreeSurface(t);
+    return w;
+}
+
+// As many letters as go together
+static int ft_words_from_right(const char *s, int len)
 {
     int end = 0;
-    float all = 0;
     for (int at = 0, n; at < len; at += n) {
         const uint32_t u = lay_letter(s + at, &n);
         if (!ft_arabic(u) && u != ' ')
             break;
-        all += ft_width(u, 0, size);
-        if (u != ' ') {
+        if (u != ' ')
             end = at + n;
-            *w = all;
-        }
     }
     return end;
 }
@@ -204,9 +236,7 @@ static void ft_line(CuiCanvas *c, const BkText *t, const LayLine *l, const BkPar
 {
     const char *s = t->text + l->at;
     if (ft_from_right(s, l->len)) { // whole: the letters join, and start from the right
-        char out[1000];
-        snprintf(out, sizeof(out), "%.*s", l->len, s);
-        cui_text(c, p->align == BK_CENTER ? x + width / 2 : x + width, y + l->height / 2.0f, out, l->size, ink, p->align == BK_CENTER ? CUI_CENTER : CUI_RIGHT);
+        ft_draw_from_right(c, p->align == BK_CENTER ? x + width / 2 : x + width, y + l->height / 2, s, l->len, l->size, ink, p->align == BK_CENTER ? CUI_CENTER : CUI_RIGHT);
         return;
     }
     TTF_Font *base = ft_font(ft_file(0), l->size);
@@ -225,12 +255,8 @@ static void ft_line(CuiCanvas *c, const BkText *t, const LayLine *l, const BkPar
             run++;
         const int style = run >= 0 ? t->runs[run].style : 0;
         if (ft_arabic(u)) {
-            char out[1000];
-            float w = 0;
-            n = ft_words_from_right(s + at, l->len - at, l->size, &w);
-            snprintf(out, sizeof(out), "%.*s", n, s + at);
-            cui_text(c, pen + w / 2, y + l->height / 2.0f, out, l->size, ink, CUI_CENTER);
-            pen += w;
+            n = ft_words_from_right(s + at, l->len - at);
+            pen += ft_draw_from_right(c, pen, y + l->height / 2, s + at, n, l->size, ink, CUI_LEFT);
             continue;
         }
         FtLetter *g = ft_letter(u, style, l->size);
