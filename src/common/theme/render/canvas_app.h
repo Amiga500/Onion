@@ -319,8 +319,12 @@ static bool ask(const char *title, const char *text, const char *yes)
 
 static void tell(const char *title, const char *text)
 {
-    char clean_text[1024], lines[8][128];
-    clean(text, 0, clean_text, sizeof(clean_text));
+    char plain[1024], clean_text[1024], lines[8][128];
+    snprintf(plain, sizeof(plain), "%s", text);
+    for (char *p = plain; *p; p++)
+        if (*p == '\n') // a script's note, on several lines
+            *p = ' ';
+    clean(plain, 0, clean_text, sizeof(clean_text));
     dim();
     int n = cui_wrap(clean_text, 20, 452, lines, 8), h = 60 + n * 27 + 16, y = 60 + (FOOT_Y - 60 - h) / 2;
     cui_rrect(c, 70, y, 500, h, 16, CUI_PANEL);
