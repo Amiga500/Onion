@@ -20,6 +20,7 @@
 #include "system/keymap_sw.h"
 #include "theme/render/canvas_ui.h"
 #include "utils/input_wait.h"
+#include "utils/page_turn.h"
 #include "utils/sdl_keymaps.h"
 #include "utils/swap_ab.h"
 
@@ -58,6 +59,7 @@ static bool app_open(void)
     SDL_ShowCursor(SDL_DISABLE);
     SDL_EnableKeyRepeat(300, 50);
     key_down = SDLK_UNKNOWN; // let go while another app had the screen
+    input_wait(0); // opens the keys now: one pressed before the first pause ends it
     screen = SDL_SetVideoMode(W, H, 32, SDL_SWSURFACE);
     if (!screen) {
         fprintf(stderr, "SDL_SetVideoMode: %s\n", SDL_GetError());
@@ -73,10 +75,7 @@ static void show(void)
     if (!screen || (SDL_MUSTLOCK(screen) && SDL_LockSurface(screen)))
         return;
     for (int y = 0; y < H; y++) {
-        const uint32_t *from = page + (H - 1 - y) * W;
-        uint32_t *to = (uint32_t *)((uint8_t *)screen->pixels + y * screen->pitch);
-        for (int x = 0; x < W; x++)
-            to[x] = from[W - 1 - x];
+        page_turnRow((uint32_t *)((uint8_t *)screen->pixels + y * screen->pitch), page + (H - 1 - y) * W, W);
     }
     if (SDL_MUSTLOCK(screen))
         SDL_UnlockSurface(screen);
@@ -108,8 +107,18 @@ static SDLKey wait_key(int ms)
         }
         if (ms >= 0 && SDL_GetTicks() - start >= (Uint32)ms)
             break;
-        if (ms)
-            input_wait(10);
+        // At rest four looks a second, only for a signal that came just
+        // before: a key ends the pause. SDL makes a held key's repeats when
+        // it is asked: then every 10 ms.
+        if (ms) {
+            int pause = key_down == SDLK_UNKNOWN ? 250 : 10;
+            if (ms > 0) {
+                const int left = ms - (int)(SDL_GetTicks() - start);
+                if (left < pause)
+                    pause = left > 1 ? left : 1;
+            }
+            input_wait(pause);
+        }
     }
     return SDLK_UNKNOWN;
 }
