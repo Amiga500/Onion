@@ -62,6 +62,11 @@ save_lists() {
         [ -f "$_f" ] || continue
         put "$_f" "$cur/lists/${_f##*/}" || return 1
     done
+    # "Show recents" changed since the last time: the same list, with its
+    # other name. Both put back, the recent games would be there twice.
+    set -- recentlist.json recentlist-hidden.json
+    [ -f "$SD/Roms/$1" ] || set -- "$2" "$1"
+    [ ! -f "$SD/Roms/$1" ] || [ -f "$SD/Roms/$2" ] || rm -f "$cur/lists/$2"
 }
 
 save_theme() {
@@ -132,6 +137,15 @@ finish() { # target
     themeSwitcher --reapply_icons > /dev/null 2>&1
     rm -f "$mark"
     sync
+    # A full card: the lists that could not be copied are moved. Only now: a
+    # change done again from the start takes the ones in Roms away.
+    if [ $_lists -ne 0 ]; then
+        _lists=0
+        for _f in "$cur"/lists/*.json; do
+            [ ! -f "$_f" ] || [ -f "$SD/Roms/${_f##*/}" ] || mv "$_f" "$SD/Roms/${_f##*/}" || _lists=1
+        done
+        sync
+    fi
     echo "100 Done"
     [ $_lists -eq 0 ] || return 3
 }
@@ -178,24 +192,28 @@ change() { # target
     sync
     finish "$1"
     _status=$?
-    [ -f "$rtc" ] || (cd "$app" && ./loadTime.sh) > /dev/null 2>&1
+    # A new Guest has no time saved yet: the clock stays as it is
+    [ -f "$rtc" ] || [ ! -s "$cur/saves/currentTime.txt" ] || (cd "$app" && ./loadTime.sh) > /dev/null 2>&1
     return $_status
 }
 
 new_guest() {
     repair
     [ "$(who)" = Main ] || return 1
-    rm -rf "$saves/GuestProfile.new"
-    mkdir "$saves/GuestProfile.new" || return 2
+    # Named .new only when it is whole: repair puts that one in place
+    _part=$saves/GuestProfile.part
+    rm -rf "$saves/GuestProfile.new" "$_part"
+    mkdir "$_part" || return 2
     for _d in config lists romScreens saves states theme; do
-        mkdir "$saves/GuestProfile.new/$_d" || return 2
+        mkdir "$_part/$_d" || return 2
     done
     # The settings the games start with: the main profile's
-    if [ -d "$cur/config" ] && ! cp -r "$cur/config/." "$saves/GuestProfile.new/config"; then
-        rm -rf "$saves/GuestProfile.new"
+    if [ -d "$cur/config" ] && ! cp -r "$cur/config/." "$_part/config"; then
+        rm -rf "$_part"
         return 2
     fi
     sync
+    mv "$_part" "$saves/GuestProfile.new" || return 2
     if [ -d "$saves/GuestProfile" ]; then
         aside "$saves/GuestProfile" || return 2
     fi

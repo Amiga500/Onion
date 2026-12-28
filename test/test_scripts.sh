@@ -5088,6 +5088,34 @@ check "a new Guest: empty, with the settings of the games" test ! -e "$CUTR/Save
 check "a new Guest: the old one kept aside" test "$(cat "$CUTR"/Saves/GuestProfile-unused-*/saves/who)" = Guest
 cut_card Guest Main MainProfile; cut_run 0 new
 check "no new Guest while the Guest plays" test "$(cat "$CUTR/Saves/CurrentProfile/saves/who")" = Guest -a -d "$CUTR/Saves/MainProfile"
+# Cut short while the settings are copied: half a copy is not the Guest
+mkdir "$TMP/cuthalf"; printf '#!/bin/sh\n[ "$1" = -r ] || exec %s "$@"\nmkdir -p "$3"; echo half > "$3/a.cfg"; kill -9 $(cat "%s/pid")\n' "$(command -v cp)" "$TMP" > "$TMP/cuthalf/cp"; chmod +x "$TMP/cuthalf/cp"
+cut_card Main Guest GuestProfile; rm -rf "$CUTR/Saves/GuestProfile"; mkdir "$CUTR/Saves/CurrentProfile/config"; echo x > "$CUTR/Saves/CurrentProfile/config/a.cfg"
+CUTB_="$CUTB"; CUTB="$TMP/cuthalf:$CUTB"; cut_run 0 new 2> /dev/null; CUTB=$CUTB_
+check "a new Guest cut short: it was cut" test -n "$(find "$CUTR/Saves" -name 'GuestProfile.*')"
+cut_run 0 repair
+check "a new Guest cut short: half a copy is not put in place" test ! -e "$CUTR/Saves/GuestProfile"
+cut_run 0 new
+check "a new Guest cut short: made again, whole" test "$(cat "$CUTR/Saves/GuestProfile/config/a.cfg")" = x -a -z "$(find "$CUTR/Saves" -name 'GuestProfile.*')"
+# No room to copy the lists: moved, or what is played next is saved over them
+mkdir "$TMP/cutfull"; printf '#!/bin/sh\ncase "$2" in */Roms/*) exit 1 ;; esac\nexec %s "$@"\n' "$(command -v cp)" > "$TMP/cutfull/cp"; chmod +x "$TMP/cutfull/cp"
+cut_card Main Guest GuestProfile; CUTB="$TMP/cutfull:$CUTB"; cut_run 0 to Guest; rc=$?; CUTB=$CUTB_
+check "no room for the lists: they are there all the same" test $rc -eq 0 -a -z "$(cut_look Main)"
+# "Show recents" changed between two changes of profile
+cut_card Main Guest GuestProfile; echo old > "$CUTR/Saves/CurrentProfile/lists/recentlist.json"; echo now > "$CUTR/Roms/recentlist-hidden.json"
+cut_run 0 to Guest; cut_run 0 to Main
+check "recents hidden meanwhile: one list, the last" test "$(cat "$CUTR"/Roms/recentlist*.json)" = now -a -f "$CUTR/Roms/recentlist-hidden.json"
+cut_card Main Guest GuestProfile; echo old > "$CUTR/Saves/CurrentProfile/lists/recentlist-hidden.json"; echo now > "$CUTR/Roms/recentlist.json"
+cut_run 0 to Guest; cut_run 0 to Main
+check "recents shown meanwhile: one list, the last" test "$(cat "$CUTR"/Roms/recentlist*.json)" = now -a -f "$CUTR/Roms/recentlist.json"
+# Without a clock chip: a Guest with no time saved leaves the date as it is
+cut_card Main Guest GuestProfile; : > "$CUTR/App/Guest_Mode/saveTime.sh"; chmod +x "$CUTR/App/Guest_Mode/saveTime.sh"
+printf '#!/bin/sh\necho set >> "%s/clock"\n' "$TMP" > "$CUTR/App/Guest_Mode/loadTime.sh"; chmod +x "$CUTR/App/Guest_Mode/loadTime.sh"
+echo 0 > "$TMP/n"; CUT=0 SDCARD_ROOT="$CUTR" RTC_FLAG="$TMP/none" PATH="$CUTB:$PATH" $cut_sh "$PSW" to Guest > /dev/null 2>&1
+check "no clock chip, a new Guest: the date is not touched" test ! -e "$TMP/clock"
+echo 100 > "$CUTR/Saves/MainProfile/saves/currentTime.txt"
+CUT=0 SDCARD_ROOT="$CUTR" RTC_FLAG="$TMP/none" PATH="$CUTB:$PATH" $cut_sh "$PSW" to Main > /dev/null 2>&1
+check "no clock chip: the main profile's time is put back" test "$(cat "$TMP/clock")" = set
 RT="$ROOT/static/build/.tmp_update/runtime.sh"
 check "the start finishes it, before the theme" sh -c 'a=$(grep -n "profile_switch.sh\" repair" "$1" | cut -d: -f1); b=$(grep -n "system_theme=.(sysjson_get theme)" "$1" | head -n 1 | cut -d: -f1); [ -n "$a" ] && [ "$a" -lt "$b" ]' _ "$RT"
 unset -f cut_card cut_run cut_look
