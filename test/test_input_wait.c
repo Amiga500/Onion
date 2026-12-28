@@ -3,6 +3,7 @@
 
 #include "onion_test.h"
 
+#include <signal.h>
 #include <stdlib.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
@@ -62,6 +63,22 @@ TEST(ends_when_a_key_comes)
     ASSERT_TRUE(input_wait(10000));
     ASSERT_TRUE(since(from) < 5000);
     ASSERT_FALSE(input_wait(10)); // and what came was taken off the device
+    close(keys);
+}
+
+static void nothing(int sig) { (void)sig; }
+
+// A program told to close does it at once, not after one more pause
+TEST(ends_when_a_signal_comes)
+{
+    int keys = open(device, O_RDWR);
+    ASSERT_TRUE(keys >= 0);
+    struct sigaction act = {.sa_handler = nothing};
+    sigaction(SIGALRM, &act, NULL);
+    ualarm(20000, 0);
+    struct timespec from = now();
+    ASSERT_FALSE(input_wait(3000));
+    ASSERT_TRUE(since(from) < 1500);
     close(keys);
 }
 
@@ -164,6 +181,7 @@ int main(void)
         return 1;
     RUN_TEST(no_device_is_a_plain_pause);
     RUN_TEST(ends_when_a_key_comes);
+    RUN_TEST(ends_when_a_signal_comes);
     RUN_TEST(ends_when_the_other_one_has_something);
     RUN_TEST(work_goes_on_after_a_key_let_go);
     RUN_TEST(work_is_left_when_its_time_is_over);

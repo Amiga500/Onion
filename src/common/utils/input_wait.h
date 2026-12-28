@@ -37,7 +37,7 @@ static inline bool input_wait(int ms)
         fd = open(INPUT_WAIT_DEVICE, O_RDONLY | O_NONBLOCK | O_CLOEXEC);
     if (fd >= 0) {
         struct pollfd both[2] = {{.fd = fd, .events = POLLIN}, {.fd = input_wait_also, .events = POLLIN}}, p;
-        if (poll(both, input_wait_also >= 0 ? 2 : 1, ms) == 0)
+        if (poll(both, input_wait_also >= 0 ? 2 : 1, ms) <= 0) // or a signal
             return false;
         p = both[0];
         input_other = input_wait_also >= 0 && both[1].revents != 0;
