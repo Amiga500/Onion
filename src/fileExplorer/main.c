@@ -132,10 +132,10 @@ static void draw_head(void)
 static void draw_path(const char *path, const char *right)
 {
     char before[FE_PATH + 16] = "", last[300], s[300];
-    const char *rel = fe_relative(path);
+    const char *rel = strcmp(path, log_path) ? fe_relative(path) : "What the script wrote";
     if (*rel) {
         const char *base = fe_base(rel);
-        size_t n = snprintf(before, sizeof(before), "SD card / ");
+        size_t n = fe_inside(fe_root, path) ? snprintf(before, sizeof(before), "SD card / ") : 0;
         for (const char *p = rel; p < base && n + 4 < sizeof(before); p++) {
             if (*p == '/')
                 n += snprintf(before + n, sizeof(before) - n, " / ");
