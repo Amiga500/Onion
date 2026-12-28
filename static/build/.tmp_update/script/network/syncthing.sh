@@ -14,6 +14,10 @@
 # changed there). Configuration, keys and database live in
 # .tmp_update/config/syncthing.
 #
+# Each start is followed until the web interface answers (st_watch). One that
+# ends by itself is repaired if a damaged file is the cause; how it went is in
+# /tmp/syncthing_state, which Tweaks shows.
+#
 # Usage: syncthing.sh {start|stop|status}
 #   start   download if needed, then start (nothing if already running)
 #   stop    stop Syncthing if running
@@ -44,6 +48,17 @@ st_failed=/tmp/syncthing_download_failed
 ST_RETRY_AFTER=600
 services_paused_flag=/tmp/services_paused_in_game
 proc_dir=/proc
+# How the last start went, one word: downloading, no_space, no_network,
+# download_failed, starting, running, new_settings (running, but the damaged
+# configuration was made again: folders and devices to add again), failed.
+# None: stopped.
+st_state=/tmp/syncthing_state
+# Pid of the job that follows the start.
+st_watcher=/tmp/syncthing_watch.pid
+# The program was damaged and downloaded again: once until the next restart.
+st_refetched=/tmp/syncthing_refetched
+# Copies of the keys and the configuration that last started well.
+st_good=$st_home/good
 
 logfile=syncthing
 . $sysdir/script/log.sh
@@ -77,9 +92,24 @@ st_running() {
     [ -n "$st_pids" ]
 }
 
-# The program is there and is the version this script asks for.
+st_set_state() {
+    echo "$1" > "$st_state"
+}
+
+# The program is there and is the version this script asks for. The stamp is
+# "<version> <SHA-256 of the program>".
 st_installed() {
-    [ -f "$st_bin" ] && [ -f "$st_stamp" ] && [ "$(cat "$st_stamp")" = "$ST_VERSION" ]
+    [ -f "$st_bin" ] && [ -f "$st_stamp" ] || return 1
+    _v=
+    _s=
+    read -r _v _s < "$st_stamp"
+    [ "$_v" = "$ST_VERSION" ] && [ -n "$_s" ]
+}
+
+# Is the program still the one that was installed? It takes a second or two:
+# only asked when it does not start.
+st_program_whole() {
+    st_installed && [ "$(st_sha256 "$st_bin")" = "$_s" ]
 }
 
 st_sha256() { # file
@@ -156,6 +186,7 @@ st_install_steps() {
     _free=$(st_free_kb)
     if [ -n "$_free" ] && [ "$_free" -lt "$ST_FREE_KB_NEEDED" ]; then
         log "Syncthing: not enough free space on the SD card (${_free} KB)"
+        st_set_state no_space
         return 1
     fi
 
@@ -168,6 +199,7 @@ st_install_steps() {
             ;;
         *)
             log "Syncthing: no network address after 60 s, download skipped"
+            st_set_state no_network
             return 1
             ;;
     esac
@@ -177,6 +209,7 @@ st_install_steps() {
     _archive="$st_dl/syncthing.tar.gz"
 
     log "Syncthing: downloading v$ST_VERSION"
+    st_set_state downloading
     # -k as in ota_update.sh (no CA bundle on the device): the archive is
     # checked against its SHA-256 below instead. A stalled transfer (under
     # 1 KB/s for a minute) gives up, so the lock is never held for good.
@@ -196,6 +229,7 @@ st_install_steps() {
     done
     if ! wait "$_curl_pid"; then
         log "Syncthing: download failed"
+        st_set_state download_failed
         return 1
     fi
     if [ -f "$services_paused_flag" ]; then
@@ -206,21 +240,29 @@ st_install_steps() {
     _sum=$(st_sha256 "$_archive")
     if [ "$_sum" != "$ST_SHA256" ]; then
         log "Syncthing: checksum mismatch ($_sum), download discarded"
+        st_set_state download_failed
         return 1
     fi
 
     _member="syncthing-linux-arm-v$ST_VERSION/syncthing"
     if ! (cd "$st_dl" && gzip -dc syncthing.tar.gz | tar -xf - "$_member") || [ ! -s "$st_dl/$_member" ]; then
         log "Syncthing: could not unpack the download"
+        st_set_state download_failed
         return 1
     fi
 
+    # The stamp last, and only when the program is on the card: after a power
+    # cut in between, a stamp on a cut program kept it for good.
+    _sum=$(st_sha256 "$st_dl/$_member")
+    rm -f "$st_stamp"
     if ! mkdir -p "${st_bin%/*}" ||
         ! mv -f "$st_dl/$_member" "$st_bin.new" ||
         ! chmod +x "$st_bin.new" ||
         ! mv -f "$st_bin.new" "$st_bin" ||
-        ! echo "$ST_VERSION" > "$st_stamp"; then
+        ! sync ||
+        ! echo "$ST_VERSION $_sum" > "$st_stamp"; then
         log "Syncthing: could not install the program"
+        st_set_state download_failed
         rm -f "$st_bin.new"
         return 1
     fi
@@ -296,13 +338,14 @@ st_failed_recently() {
 }
 
 st_start() {
-    if st_running; then
+    if st_running || st_watching; then
         return 0
     fi
 
     if ! st_installed; then
         if [ -z "$ST_RETRY_NOW" ] && st_failed_recently; then
             log "Syncthing: the last download failed less than 10 minutes ago, not tried again yet"
+            [ -s "$st_state" ] || st_set_state download_failed
             return 1
         fi
         if ! st_lock_take; then
@@ -332,11 +375,15 @@ st_install_then_start() {
             date +%s > "$st_failed"
             return 1
             ;;
-        *) return 1 ;;
+        *)
+            rm -f "$st_state"
+            return 1
+            ;;
     esac
     # The download can take a while: the toggle may have been turned
     # off, Wi-Fi switched off or a game started meanwhile.
-    if [ ! -f "$sysdir/config/.syncthingState" ] || [ -f "$services_paused_flag" ] || ! st_wifi_on; then
+    if ! st_wanted; then
+        rm -f "$st_state"
         log "Syncthing: installed, not started (toggle off, no Wi-Fi or game running)"
         return 0
     fi
@@ -354,10 +401,13 @@ st_launch() {
         return 0
     fi
 
+    st_set_state starting
+    st_check_files
+
     # Never start without the login: Syncthing would create an open
     # configuration itself, reachable by anyone on the network.
     if [ ! -s "$st_home/config.xml" ]; then
-        st_generate || return 1
+        st_generate || { st_set_state failed; return 1; }
     fi
     # A configuration made before RedOnion set the limit.
     if grep -q '<minHomeDiskFree unit="%">1<' "$st_home/config.xml"; then
@@ -368,12 +418,70 @@ st_launch() {
         rm -f "$st_home/config.xml.new"
     fi
 
+    (st_watch) > /dev/null 2>&1 &
+    echo $! > "$st_watcher"
+}
+
+# Before a start: keys and configuration cut by a power cut come back from
+# the copies. With damaged keys Syncthing makes itself new ones without a
+# word: the PC would see a console it does not know.
+st_check_files() {
+    if [ -f "$st_good/key.pem" ] &&
+        ! { st_whole "$st_home/cert.pem" '-----END' && st_whole "$st_home/key.pem" '-----END'; }; then
+        log "Syncthing: keys damaged, put back from their copy"
+        st_copy "$st_good/cert.pem" "$st_home/cert.pem"
+        st_copy "$st_good/key.pem" "$st_home/key.pem"
+    fi
+    if [ -e "$st_home/config.xml" ] && ! st_whole "$st_home/config.xml" '</configuration>'; then
+        st_restore_config
+    fi
+}
+
+st_copy() { # from, to: whole or not at all
+    cp "$1" "$2.new" && mv -f "$2.new" "$2"
+}
+
+# The configuration is damaged: its last good copy, or a new one (no folder
+# is shared then, so nothing is sent or deleted by mistake).
+st_restore_config() {
+    if st_whole "$st_good/config.xml" '</configuration>' &&
+        ! cmp -s "$st_good/config.xml" "$st_home/config.xml"; then
+        log "Syncthing: configuration damaged, put back from its copy"
+        st_copy "$st_good/config.xml" "$st_home/config.xml"
+        return
+    fi
+    log "Syncthing: configuration damaged and no good copy: a new one"
+    mv -f "$st_home/config.xml" "$st_home/config.xml.damaged"
+    st_generate
+}
+
+# It works: keep copies of the keys and the configuration.
+st_save_good() {
+    mkdir -p "$st_good"
+    _saved=
+    for _f in cert.pem key.pem config.xml; do
+        case $_f in config.xml) _end='</configuration>' ;; *) _end='-----END' ;; esac
+        st_whole "$st_home/$_f" "$_end" || continue
+        cmp -s "$st_home/$_f" "$st_good/$_f" && continue
+        st_copy "$st_home/$_f" "$st_good/$_f" && _saved=1
+    done
+    [ -n "$_saved" ] && sync
+    return 0
+}
+
+# Run the program, in the background; its pid in st_pid.
+st_exec() {
+    # Syncthing's own messages, to know why it does not start: on the card
+    # with logging on, else at most 128 KB in memory.
     if [ -f "$sysdir/config/.logging" ]; then
         mkdir -p "$sysdir/logs"
-        _logargs="--log-file=$sysdir/logs/syncthing-daemon.log --log-max-size=1048576 --log-max-old-files=1"
+        st_out=$sysdir/logs/syncthing-daemon.log
+        _logmax=1048576
     else
-        _logargs="--log-file=-"
+        st_out=/tmp/syncthing-daemon.log
+        _logmax=65536
     fi
+    echo "== RedOnion starts Syncthing" >> "$st_out"
 
     log "Syncthing: starting (web interface on port 8384)"
     # STHOMEDIR / STGUIADDRESS: the variables Syncthing's own Docker image
@@ -390,9 +498,116 @@ st_launch() {
         # Without --no-restart: with it, "Restart" in the web interface, a
         # crash or a kill for lack of memory switched Syncthing off until
         # the next network check. It gives up after 4 quick restarts.
-        # shellcheck disable=SC2086
-        exec "$st_bin" serve --no-browser --no-upgrade $_logargs > /dev/null 2>&1
+        exec "$st_bin" serve --no-browser --no-upgrade \
+            --log-file="$st_out" --log-max-size="$_logmax" --log-max-old-files=1 > /dev/null 2>&1
     ) &
+    st_pid=$!
+}
+
+# Is a job of ours following a start?
+st_watching() {
+    _w=$(cat "$st_watcher" 2> /dev/null)
+    [ -n "$_w" ] && read -r _wc < "$proc_dir/$_w/comm" 2> /dev/null && [ "$_wc" = "syncthing.sh" ]
+}
+
+# Does its web interface answer? (With HTTPS turned on there, it sends this
+# to https.)
+st_answers() {
+    curl -k -L -s -m 3 "http://127.0.0.1:${ST_GUI_ADDRESS##*:}/rest/noauth/health" 2> /dev/null | grep -q '"OK"'
+}
+
+# Wait for st_pid to answer. 0: it does; 1: it ended by itself; 2: still
+# there without an answer after 5 minutes (left alone).
+ST_ANSWER_TRIES=300
+st_wait_answer() {
+    _tries=0
+    while [ $_tries -lt "$ST_ANSWER_TRIES" ]; do
+        sleep 1
+        kill -0 "$st_pid" 2> /dev/null || return 1
+        st_answers && return 0
+        _tries=$((_tries + 1))
+    done
+    return 2
+}
+
+# What it said since the last start.
+st_said() { # pattern
+    awk '/^== RedOnion starts Syncthing/ { n = 0; next } { l[n++] = $0 } END { for (i = 0; i < n; i++) print l[i] }' \
+        "$st_out" 2> /dev/null | grep -q -i -E "$1"
+}
+
+# Start it and follow it. When it ends by itself, repair what is damaged and
+# try again, each repair once. st_stop ends this job first: a stop never
+# looks like a failure.
+st_watch() {
+    _config_done=
+    _db_done=
+    while :; do
+        st_exec
+        st_wait_answer
+        case $? in
+            0)
+                log "Syncthing: running"
+                st_save_good
+                if [ ! -e "$st_home/config.xml.damaged" ]; then
+                    st_set_state running
+                elif grep -q '<folder id="[^"]' "$st_home/config.xml"; then
+                    # Set up again by the user.
+                    rm -f "$st_home/config.xml.damaged"
+                    st_set_state running
+                else
+                    st_set_state new_settings
+                fi
+                return 0
+                ;;
+            2)
+                log "Syncthing: no answer after 5 minutes"
+                return 1
+                ;;
+        esac
+
+        log "Syncthing: it ended by itself"
+        # A full card looks like a damaged database.
+        _free=$(st_free_kb)
+        if [ -n "$_free" ] && [ "$_free" -lt 5120 ]; then
+            log "Syncthing: the SD card is full"
+            st_set_state no_space
+            return 1
+        fi
+        if ! st_program_whole; then
+            log "Syncthing: the program is damaged"
+            break
+        elif [ -z "$_config_done" ] && st_said 'failed to initialize config'; then
+            _config_done=1
+            st_restore_config || break
+        elif [ -z "$_db_done" ] && st_said 'error opening database.*(malformed|not a database|corrupt)'; then
+            # Only what it knows of the files: it reads them again.
+            log "Syncthing: database damaged, made again"
+            _db_done=1
+            rm -rf "$st_home/index-v2"
+        else
+            break
+        fi
+        # Turned off, a game or no Wi-Fi meanwhile
+        st_wanted || return 0
+    done
+
+    if st_program_whole || [ -e "$st_refetched" ]; then
+        log "Syncthing: could not start"
+        st_set_state failed
+        return 1
+    fi
+    : > "$st_refetched"
+    rm -f "$st_stamp"
+    if st_wanted && st_lock_take; then
+        cat "$st_watcher" > "$st_lock/pid"
+        st_install_then_start
+    fi
+}
+
+# Is Syncthing on, with the Wi-Fi, and no game running?
+st_wanted() {
+    [ -f "$sysdir/config/.syncthingState" ] && [ ! -f "$services_paused_flag" ] && st_wifi_on
 }
 
 # Ask Syncthing to stop (it closes its database), then force it after 2 s.
@@ -403,6 +618,12 @@ st_launch() {
 # database (SQLite with a write-ahead log) is made for that.
 ST_STOP_TRIES=${ST_STOP_TRIES:-10}
 st_stop() {
+    if st_watching; then
+        kill "$_w" 2> /dev/null
+    fi
+    rm -f "$st_watcher"
+    # What a download still running says stays.
+    [ -d "$st_lock" ] || rm -f "$st_state"
     st_find_pids
     [ -z "$st_pids" ] && return 0
 

@@ -328,7 +328,7 @@ end
 
 st_env() {
     for fn in st_find_pids st_running st_installed st_sha256 st_lock_take st_install st_install_steps st_wifi_on st_has_ip st_wait_ip st_free_kb \
-        st_failed_recently st_install_then_start st_start; do
+        st_failed_recently st_install_then_start st_start st_set_state st_watching st_wanted; do
         eval "$(extract_fn "$SYNCTHING" $fn)"
     done
     sysdir=$TMP/sd
@@ -337,6 +337,10 @@ st_env() {
     st_dl=$sysdir/download/syncthing
     st_lock=$TMP/st_lock
     st_failed=$TMP/st_failed
+    st_state=$TMP/st_state
+    st_watcher=$TMP/st_watcher
+    st_refetched=$TMP/st_refetched
+    rm -f "$st_state" "$st_watcher" "$st_refetched"
     ST_RETRY_AFTER=600
     services_paused_flag=$TMP/services_paused
     rm -f "$st_failed" "$services_paused_flag"
@@ -373,6 +377,11 @@ st_install
 check "right checksum: installed" test -s "$st_bin" -a -x "$st_bin"
 check "in .tmp_update/etc, which the update trigger keeps" sh -c 'case "$1" in "$2"/etc/*) ;; *) exit 1 ;; esac && grep -q -- "-not -name \"etc\"" "$3"' _ "$st_bin" "$sysdir" "$ROOT/static/dist/miyoo/app/MainUI"
 check "for this version" st_installed
+check "with the program's own sum in the stamp" test "$(cat "$st_stamp")" = "9.9.9 $(sha256sum "$st_bin" | awk '{ print $1 }')"
+check "written after the program is on the card" sh -c "sed -n '/^st_install_steps() {/,/^}/p' '$SYNCTHING' | grep -A1 '! sync ||' | grep -q 'st_stamp'"
+echo 9.9.9 > "$st_stamp"
+old_stamp() { ! st_installed; }
+check "a stamp without the sum asks for a new download" old_stamp
 ST_VERSION=9.9.10
 not_installed() { ! st_installed; }
 check "another version asks for a new download" not_installed
@@ -484,6 +493,16 @@ st_stop
 check "10 checks, 0.2 s apart (2 s: a game waits for this)" test "$(wc -l < "$TMP/ticks")" -eq 10
 check "then killed" test "$(tail -n 1 "$TMP/kills")" = "-9 77"
 check "and logged" grep -q "Syncthing: killed" "$TMP/st_log"
+# The job that follows a start ends first: a stop is not a failure.
+rm -f "$TMP/kills"
+mkdir -p "$TMP/proc_stop/77" "$TMP/proc_stop/70"
+echo syncthing > "$TMP/proc_stop/77/comm"
+echo syncthing.sh > "$TMP/proc_stop/70/comm"
+echo 70 > "$st_watcher"
+echo running > "$st_state"
+st_stop
+check "the job that follows it is stopped first" test "$(head -n 1 "$TMP/kills")" = "70"
+check "and nothing is said to be running" test ! -e "$st_state"
 check "checked every 0.2 s in the script" sh -c "sed -n '/^st_stop() {/,/^}/p' '$SYNCTHING' | grep -q 'sleep 0.2'"
 unset -f sleep kill
 unset proc_dir
@@ -533,7 +552,7 @@ end
 begin syncthing_never_starts_open
 check "the login is set before the first start" grep -q -- '--gui-user="$ST_GUI_USER" --gui-password="$ST_GUI_PASSWORD"' "$SYNCTHING"
 check "Restart in the web interface starts it again" sh -c "! sed -n '/^[^#]*exec .*serve/p' '$SYNCTHING' | grep -q -- '--no-restart'"
-check "no start without a configuration" sh -c "sed -n '/^st_launch() {/,/^}/p' '$SYNCTHING' | grep -q 'st_generate || return 1'"
+check "no start without a configuration" sh -c "sed -n '/^st_launch() {/,/^}/p' '$SYNCTHING' | grep -q 'st_generate || { st_set_state failed; return 1; }'"
 end
 
 # The configuration "syncthing generate" writes (2.2.0), only what matters.
@@ -541,6 +560,14 @@ st_fake_generate() {
     mkdir -p "$sysdir/etc/syncthing" "$st_home"
     cat > "$st_bin" <<'EOF'
 #!/bin/sh
+if [ "$1" = serve ]; then
+    for a in "$@"; do case "$a" in --log-file=*) l=${a#*=} ;; esac; done
+    grep -q BROKEN "$STHOMEDIR/config.xml" && { echo 'ERR Failed to initialize config (error="XML syntax error")' >> "$l"; exit 1; }
+    [ -f "$STHOMEDIR/index-v2/damaged" ] && { echo 'ERR Error opening database (error="database disk image is malformed")' >> "$l"; exit 1; }
+    [ -f "$STHOMEDIR/other" ] && { echo 'ERR Something else' >> "$l"; exit 1; }
+    : > "$STHOMEDIR/up"
+    exec sleep 1
+fi
 [ "$1" = generate ] || exit 1
 [ -f "$STHOMEDIR/cert.pem" ] || printf 'new\n-----END CERTIFICATE-----\n' > "$STHOMEDIR/cert.pem"
 [ -f "$STHOMEDIR/key.pem" ] || printf 'new\n-----END EC PRIVATE KEY-----\n' > "$STHOMEDIR/key.pem"
@@ -587,6 +614,76 @@ check "a cut configuration is refused" test $? -ne 0
 check "and not left for the next start" test ! -e "$st_home/config.xml"
 unset ST_TEST_CUT
 unset -f sync
+end
+
+begin syncthing_start_is_followed_and_repaired
+st_env
+for fn in st_whole st_set_free_limit st_generate st_program_whole st_check_files st_copy st_restore_config st_save_good \
+    st_exec st_answers st_wait_answer st_said st_watch; do
+    eval "$(extract_fn "$SYNCTHING" $fn)"
+done
+st_home=$sysdir/config/syncthing
+st_good=$st_home/good
+ST_GUI_ADDRESS=0.0.0.0:8384
+ST_ANSWER_TRIES=40
+mkdir -p "$sysdir/config"
+touch "$sysdir/config/.syncthingState" "$sysdir/config/.logging"
+st_wifi_on() { true; }
+st_fake_generate
+fake_stamp() { echo "9.9.9 $(sha256sum "$st_bin" | awk '{ print $1 }')" > "$st_stamp"; }
+fake_stamp
+curl() { [ -f "$st_home/up" ] && echo '{"status": "OK"}'; }
+sleep() { command sleep 0.05; }
+sync() { :; }
+go() { rm -f "$st_home/up" "$st_state"; : > "$TMP/st_log"; st_check_files; st_watch; }
+is() { [ "$(cat "$st_state")" = "$1" ]; }
+st_generate
+go
+check "it answers: running" is running
+check "keys and configuration are kept in a copy" test -s "$st_good/key.pem" -a -s "$st_good/cert.pem" -a -s "$st_good/config.xml"
+printf 'new\n' > "$st_home/key.pem"
+printf '<configuration version="52">\n    <opt' > "$st_home/config.xml"
+go
+check "cut keys: the same ones again, or the PC would not know the console" cmp -s "$st_home/key.pem" "$st_good/key.pem"
+check "cut configuration: its copy" cmp -s "$st_home/config.xml" "$st_good/config.xml"
+sed -i 's/<options>/<BROKEN>/' "$st_home/config.xml"
+go
+check "complete but refused by Syncthing: its copy, and running" sh -c 'cmp -s "$1" "$2" && grep -q "^running" "$3"' _ "$st_home/config.xml" "$st_good/config.xml" "$st_state"
+mkdir -p "$st_home/index-v2"
+: > "$st_home/index-v2/damaged"
+go
+check "damaged database: made again, and running" sh -c 'test ! -e "$1" && grep -q "^running" "$2"' _ "$st_home/index-v2/damaged" "$st_state"
+rm -rf "$st_good"
+sed -i 's/<options>/<BROKEN>/' "$st_home/config.xml"
+go
+check "no good copy: a new configuration, and it says so" is new_settings
+go
+check "also at the next starts" is new_settings
+sed -i 's#<defaults>#<folder id="saves" type="sendonly"></folder><defaults>#' "$st_home/config.xml"
+go
+check "until a folder is added again" is running
+: > "$st_home/other"
+mkdir -p "$st_home/index-v2"
+go
+check "another reason: failed" is failed
+check "and nothing is deleted" test -d "$st_home/index-v2"
+st_free_kb() { echo 100; }
+: > "$st_home/index-v2/damaged"
+go
+check "a full card is not a damaged database" test -e "$st_home/index-v2/damaged"
+check "and is said" is no_space
+st_free_kb() { echo 999999; }
+rm -f "$st_home/other" "$st_home/index-v2/damaged"
+printf '#!/bin/sh\nexit 1\n' > "$st_bin"
+st_install_then_start() { echo again >> "$TMP/fetched"; }
+rm -f "$TMP/fetched"
+go
+check "damaged program: downloaded again" test -s "$TMP/fetched" -a ! -e "$st_stamp"
+rm -rf "$st_lock"
+echo "9.9.9 0" > "$st_stamp"
+go
+check "once, not in a loop" sh -c 'test "$(wc -l < "$1")" -eq 1 && grep -q "^failed" "$2"' _ "$TMP/fetched" "$st_state"
+unset -f curl sleep sync st_install_then_start go is fake_stamp
 end
 
 begin syncthing_free_limit_of_older_configurations
