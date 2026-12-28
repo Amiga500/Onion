@@ -4,9 +4,8 @@
 // at a time: big box art, big label, left/right to browse, A to play.
 // Holding SELECT+START for 3 seconds opens a 4-digit PIN entry.
 //
-// All screens render through Onion's own theme engine (common/theme/*):
-// the active theme's fonts, colors, background, header/footer bars, list
-// rows and button hints — so Kids Mode looks native next to MainUI/Tweaks.
+// All screens are drawn as RedOnion's other apps (kids_page.h): the same
+// panels, letters and buttons in the accent colour chosen in Tweaks.
 //
 // Output protocol (written to /tmp/kidmode_ui_result, consumed by
 // kid_mode_loop.sh; stdout is NOT used for results because the device's
@@ -54,7 +53,6 @@
 
 #include <SDL/SDL.h>
 #include <SDL/SDL_image.h>
-#include <SDL/SDL_rotozoom.h>
 #include <SDL/SDL_ttf.h>
 #include <dirent.h>
 #include <fcntl.h>
@@ -79,12 +77,10 @@
 #include "components/JsonGameEntry.h"
 #include "components/list.h"
 #include "system/battery.h"
-#include "header_pill.h"
+#include "kids_page.h"
 #include "parent_menu.h"
 #include "system/display.h"
 #include "system/keymap_sw.h"
-#include "theme/background.h"
-#include "theme/theme.h"
 #include "utils/config.h"
 #include "utils/keystate.h"
 #include "utils/log.h"
@@ -125,8 +121,7 @@ typedef enum { SCREEN_CAROUSEL,
                SCREEN_PICKPROFILE,
                SCREEN_CONFIRM_RESTART,
                SCREEN_HELP,
-               SCREEN_CONFIRM_START,
-               SCREEN_INFO } Screen;
+               SCREEN_CONFIRM_START } Screen;
 
 #define CAROUSEL_FLOORS 0
 #define CAROUSEL_CATEGORIES 1
@@ -154,17 +149,13 @@ typedef enum { SCREEN_CAROUSEL,
 #define TIMER_STEP 5
 #define TIMER_MAX 120
 
-// Big kid-facing text sizes (the theme's own sizes are used for header,
-// list rows and hints via resource_getFont)
-#define GAME_LABEL_FONT_SIZE 30
-#define EPISODE_MIN_FONT_SIZE 14
+// A card without a picture carries its title, in the largest of these sizes
+// that fits
+static const int card_title_sizes[] = {30, 26, 22, 18};
+#define TITLE_SIZE 32
+#define TITLE_SIZE_TWO_LINES 25
 #define EPISODE_MAX_LINES 6
 #define EPISODE_MAX_WORDS 128
-#define BIG_VALUE_FONT_SIZE 48
-// Longer helper sentences use the theme's LIST font (the readable upright
-// face Onion pairs with its display font in the Apps menu) at a controlled
-// size — theme hint fonts are display faces sized for short labels
-#define INFO_FONT_SIZE 22
 
 static bool quit = false;
 static bool dirty = true; // set by any render function that needs to keep
@@ -347,7 +338,6 @@ static char game_select_path[STR_MAX] = "";
 static char video_select_path[STR_MAX] = "";
 static char last_game_path[STR_MAX] = "";
 static char last_media_index_path[STR_MAX] = "";
-static int content_offset_y = 0;
 static bool floor_locked = false;
 static bool show_stories = true;
 static bool show_movies = true;
@@ -423,12 +413,8 @@ static char duration_wanted_cache[STR_MAX];
 static uint32_t duration_wanted_since;
 static char duration_known_source[STR_MAX];
 static int duration_known_seconds = DURATION_NONE;
-static SDL_Surface *crt_fallback = NULL;
 static SDL_Surface *screen_reflection = NULL;
 static bool screen_reflection_checked = false;
-static SDL_Surface *arrow_up = NULL;
-static SDL_Surface *arrow_down = NULL;
-static bool vertical_arrows_checked = false;
 static int artwork_index = -1;
 // The pictures next to the selected one, prepared while idle
 // (artwork_prefetch.h): the bits done for this selection, and the way the
@@ -449,133 +435,14 @@ static char title_line1[STR_MAX] = "";
 static char title_line2[STR_MAX] = "";
 static int episode_title_for_index = -1;
 static int episode_title_line_count = 0;
-static TTF_Font *episode_title_font = NULL;
+static int episode_title_size = 0;
 static char episode_title_lines[EPISODE_MAX_LINES][STR_MAX] = {{0}};
 
 static int pin_digits[PIN_LEN] = {0, 0, 0, 0};
 static int pin_cursor = 0;
 static char pin_notice[STR_MAX] = ""; // short message under the PIN boxes
 
-static TTF_Font *font_gamelabel = NULL; // theme list font, large + bold
-// Smaller versions of the same face are loaded only for exceptionally long
-// episode titles. Most titles keep the normal large carousel font.
-static TTF_Font *font_episode_sizes[GAME_LABEL_FONT_SIZE + 1] = {NULL};
-static TTF_Font *font_bigvalue = NULL;  // theme title font, large
-static TTF_Font *font_info = NULL;      // theme list font, sentence-sized
-static TTF_Font *font_help_key = NULL;  // theme hint font, sentence-sized
-
-// Fonts are loaded lazily (on first actual use) rather than all three
-// unconditionally at startup: each screen (PIN, timer picker, menu,
-// carousel...) only needs one or two of them, and every kidui invocation
-// is a separate process — loading all three every single time, even for
-// screens that use none of them, was pure waste that added up across the
-// several process launches a single arm sequence goes through.
-static TTF_Font *getFontGameLabel(void)
-{
-    if (font_gamelabel == NULL) {
-        font_gamelabel = theme_loadFont(theme()->path, theme()->list.font,
-                                        GAME_LABEL_FONT_SIZE);
-        if (font_gamelabel != NULL)
-            TTF_SetFontStyle(font_gamelabel, TTF_STYLE_BOLD);
-    }
-    return font_gamelabel;
-}
-
-static TTF_Font *getEpisodeFont(int size)
-{
-    if (size >= GAME_LABEL_FONT_SIZE)
-        return getFontGameLabel();
-    if (size < EPISODE_MIN_FONT_SIZE)
-        size = EPISODE_MIN_FONT_SIZE;
-    if (font_episode_sizes[size] == NULL) {
-        font_episode_sizes[size] =
-            theme_loadFont(theme()->path, theme()->list.font, size);
-        if (font_episode_sizes[size] != NULL)
-            TTF_SetFontStyle(font_episode_sizes[size], TTF_STYLE_BOLD);
-    }
-    return font_episode_sizes[size];
-}
-
-static TTF_Font *getFontBigValue(void)
-{
-    if (font_bigvalue == NULL)
-        font_bigvalue = theme_loadFont(theme()->path, theme()->title.font,
-                                       BIG_VALUE_FONT_SIZE);
-    return font_bigvalue;
-}
-
-static TTF_Font *getFontInfo(void)
-{
-    if (font_info == NULL)
-        font_info =
-            theme_loadFont(theme()->path, theme()->list.font, INFO_FONT_SIZE);
-    return font_info;
-}
-
-// Controls & tips: the keys in the theme's hint face (the one of the
-// footer's button labels), at the size of the sentences next to them.
-static TTF_Font *getFontHelpKey(void)
-{
-    if (font_help_key == NULL)
-        font_help_key =
-            theme_loadFont(theme()->path, theme()->hint.font, INFO_FONT_SIZE);
-    return font_help_key;
-}
-
-// Solid panels drawn over the theme background (PIN boxes, art fallback).
-// Fixed dark slate so white text stays readable on any theme.
-static const SDL_Color COLOR_WHITE = {255, 255, 255};
-static const SDL_Color COLOR_WARNING_RED = {255, 64, 64};
-static const SDL_Color COLOR_TIMESUP_GREEN = {76, 217, 100};
-static const uint32_t FALLBACK_BG = 0x1A1B26; // if the theme background fails
-static const uint32_t PIN_BOX_COLOR = 0x2E3350;
-// The PIN boxes as Clock's: the panels' grey, the active one in the accent
-static const uint32_t PIN_DIGIT_PANEL = 0x2E2E31;
-
-// Accent = the active theme's "current page" color (what MainUI uses to
-// highlight the active tab number)
-static SDL_Color accentColor(void)
-{
-    return theme()->currentpage.color;
-}
-
-// Words drawn on the theme's background in the accent (Time's up!, the
-// timer's value, the PIN notice, the unlock bar): helpAccent, which falls
-// back to RedOnion red where the theme's colour would not show.
-static SDL_Color helpAccent(void);
-
-static uint32_t accentHex(void)
-{
-    SDL_Color c = accentColor();
-    return ((uint32_t)c.r << 16) | ((uint32_t)c.g << 8) | c.b;
-}
-
 static int s_battery = -1;
-
-static int batteryPercentage(void)
-{
-    if (s_battery < 0)
-        s_battery = battery_getPercentage();
-    return s_battery;
-}
-
-// On the Miyoo, image files come out of the loader 180°-rotated relative
-// to text rendering — Onion's own theme_backgroundLoad() corrects this by
-// rotating the loaded background (see common/theme/background.h). Do the
-// same for box art. Rects and TTF text must NOT be rotated.
-static void rotate180InPlace(SDL_Surface *surface)
-{
-    if (surface == NULL || surface->format->BytesPerPixel != 4)
-        return;
-    uint32_t *pixels = (uint32_t *)surface->pixels;
-    int pitch = surface->pitch / 4;
-    int total = surface->h * pitch;
-    for (int i = 0, j = total - 1; i < j; i++, j--) {
-        uint32_t tmp = pixels[i];
-        pixels[i] = pixels[j];
-        pixels[j] = tmp;
-    }
-}
 
 // The device's libSDL_rotozoom flips zoomed surfaces vertically, so scale
 // box art ourselves (simple bilinear, ARGB8888 in and out).
@@ -686,57 +553,6 @@ static uint32_t readSurfacePixel(SDL_Surface *surface, int x, int y)
     default:
         return *(uint32_t *)pixel;
     }
-}
-
-// Theme JSON exposes text colors, not the colored button accent visible in
-// the footer. Derive that accent from the theme's A-button artwork so the
-// marker is violet on the current theme and follows other themes correctly.
-static uint32_t markerAccentHex(void)
-{
-    static bool ready;
-    static uint32_t cached;
-    if (ready)
-        return cached;
-    ready = true;
-    cached = accentHex(); // neutral/missing button art: use theme, not violet
-
-    SDL_Surface *button = resource_getSurface(BUTTON_A);
-    if (button == NULL)
-        return cached;
-    bool locked = SDL_MUSTLOCK(button);
-    if (locked && SDL_LockSurface(button) != 0)
-        return cached;
-
-    unsigned long red_sum = 0, green_sum = 0, blue_sum = 0, count = 0;
-    for (int y = 0; y < button->h; y++) {
-        for (int x = 0; x < button->w; x++) {
-            uint8_t red, green, blue, alpha;
-            SDL_GetRGBA(readSurfacePixel(button, x, y), button->format,
-                        &red, &green, &blue, &alpha);
-            uint8_t maximum = red > green ? red : green;
-            if (blue > maximum)
-                maximum = blue;
-            uint8_t minimum = red < green ? red : green;
-            if (blue < minimum)
-                minimum = blue;
-            // Ignore transparent pixels and the white A glyph/outline.
-            if (alpha < 96 || maximum < 48 || maximum - minimum < 36)
-                continue;
-            red_sum += red;
-            green_sum += green;
-            blue_sum += blue;
-            count++;
-        }
-    }
-    if (locked)
-        SDL_UnlockSurface(button);
-    if (count > 0) {
-        uint32_t red = (uint32_t)(red_sum / count);
-        uint32_t green = (uint32_t)(green_sum / count);
-        uint32_t blue = (uint32_t)(blue_sum / count);
-        cached = (red << 16) | (green << 8) | blue;
-    }
-    return cached;
 }
 
 static void writeSurfacePixel(SDL_Surface *surface, int x, int y,
@@ -1815,89 +1631,13 @@ static void writeFolderState(void)
     }
 }
 
-typedef enum { TEXT_LEFT,
-               TEXT_CENTER,
-               TEXT_RIGHT } TextAlignMode;
-
-// One character less of the text, then "...": the cut never falls inside a
-// UTF-8 character (an accented letter or a kana was cut in half before, and
-// shown as a wrong sign). Returns how many bytes of the text are kept.
-static size_t ellipsizeStep(char *buf, const char *text, size_t keep)
-{
-    if (keep > STR_MAX - 4)
-        keep = STR_MAX - 4;
-    while (keep > 0) {
-        keep--;
-        if (((unsigned char)text[keep] & 0xC0) != 0x80)
-            break;
-    }
-    memcpy(buf, text, keep);
-    memcpy(buf + keep, "...", 4);
-    return keep;
-}
-
-static void drawTextAlign(const char *text, int x, int center_y,
-                          TTF_Font *font, SDL_Color color, int max_width,
-                          TextAlignMode align)
-{
-    if (font == NULL || text == NULL || strlen(text) == 0)
-        return;
-
-    char buf[STR_MAX];
-    strncpy(buf, text, STR_MAX - 1);
-    buf[STR_MAX - 1] = '\0';
-
-    // Truncate with ellipsis until it fits
-    if (max_width > 0) {
-        int w = 0, h = 0;
-        TTF_SizeUTF8(font, buf, &w, &h);
-        size_t keep = strlen(buf);
-        while (w > max_width && keep > 1) {
-            keep = ellipsizeStep(buf, text, keep);
-            TTF_SizeUTF8(font, buf, &w, &h);
-        }
-    }
-
-    SDL_Surface *surface = TTF_RenderUTF8_Blended(font, buf, color);
-    if (surface == NULL)
-        return;
-
-    SDL_Rect pos = {x, center_y - surface->h / 2};
-    if (align == TEXT_CENTER)
-        pos.x = x - surface->w / 2;
-    else if (align == TEXT_RIGHT)
-        pos.x = x - surface->w;
-    SDL_BlitSurface(surface, NULL, screen, &pos);
-    SDL_FreeSurface(surface);
-}
-
-static void drawText(const char *text, int center_x, int center_y,
-                     TTF_Font *font, SDL_Color color, int max_width)
-{
-    drawTextAlign(text, center_x, center_y, font, color, max_width,
-                  TEXT_CENTER);
-}
-
-static void drawGlowingText(const char *text, int center_x, int center_y,
-                            TTF_Font *font, SDL_Color color, int max_width)
-{
-    SDL_Color glow = {(Uint8)(color.r / 3), (Uint8)(color.g / 3),
-                      (Uint8)(color.b / 3)};
-    const int offsets[][2] = {{-2, 0}, {2, 0}, {0, -2}, {0, 2},
-                              {-1, -1}, {1, -1}, {-1, 1}, {1, 1}};
-    for (size_t i = 0; i < sizeof(offsets) / sizeof(offsets[0]); i++)
-        drawText(text, center_x + offsets[i][0], center_y + offsets[i][1],
-                 font, glow, max_width);
-    drawText(text, center_x, center_y, font, color, max_width);
-}
-
 // Splits a too-long title into exactly two lines, breaking at whichever
 // space lands closest to balancing the two lines' rendered widths (not
 // just character count) — used by both the carousel and the "Start over?"
 // dialog so long titles wrap the same way in both places. Falls back to a
 // plain middle-of-string split if there's no space to break at (a single
 // very long word).
-static void splitTwoLines(const char *text, TTF_Font *font, char *out1,
+static void splitTwoLines(const char *text, int size, char *out1,
                           size_t out1_size, char *out2, size_t out2_size)
 {
     size_t len = strlen(text);
@@ -1915,9 +1655,7 @@ static void splitTwoLines(const char *text, TTF_Font *font, char *out1,
         part1[l1] = '\0';
         snprintf(part2, sizeof(part2), "%s", text + i + 1);
 
-        int w1 = 0, h1 = 0, w2 = 0, h2 = 0;
-        TTF_SizeUTF8(font, part1, &w1, &h1);
-        TTF_SizeUTF8(font, part2, &w2, &h2);
+        int w1 = cui_text_width(part1, size), w2 = cui_text_width(part2, size);
         int diff = w1 > w2 ? w1 - w2 : w2 - w1;
 
         if (!found || diff < best_diff) {
@@ -1960,19 +1698,11 @@ static void copyTrimmedRange(const char *start, size_t length, char *out,
     out[length] = '\0';
 }
 
-static int textWidth(TTF_Font *font, const char *text)
-{
-    int width = 0, height = 0;
-    if (font != NULL && text != NULL)
-        TTF_SizeUTF8(font, text, &width, &height);
-    return width;
-}
-
 // Lay an episode title out on one to six balanced lines. Dynamic programming
 // finds the fewest lines that fit and then the least ragged arrangement for
 // that line count. The caller only tries a smaller font when six lines are
 // not enough (or their combined height cannot fit inside the card).
-static int layoutEpisodeTitle(const char *text, TTF_Font *font, int max_width,
+static int layoutEpisodeTitle(const char *text, int size, int max_width,
                               char lines[EPISODE_MAX_LINES][STR_MAX])
 {
     const char *word_starts[EPISODE_MAX_WORDS];
@@ -2010,10 +1740,10 @@ static int layoutEpisodeTitle(const char *text, TTF_Font *font, int max_width,
     for (int i = 0; i < word_count; i++) {
         char word[STR_MAX];
         copyTrimmedRange(word_starts[i], word_lengths[i], word, sizeof(word));
-        word_widths[i] = textWidth(font, word);
+        word_widths[i] = cui_text_width(word, size);
         prefix_widths[i + 1] = prefix_widths[i] + word_widths[i];
     }
-    int space_width = textWidth(font, " ");
+    int space_width = cui_text_width(" ", size);
 
     const long long infinity = LLONG_MAX / 4;
     long long costs[EPISODE_MAX_LINES + 1][EPISODE_MAX_WORDS + 1];
@@ -2074,7 +1804,7 @@ static int layoutEpisodeTitle(const char *text, TTF_Font *font, int max_width,
                 char candidate[STR_MAX];
                 copyTrimmedRange(line_start, (size_t)(next - line_start),
                                  candidate, sizeof(candidate));
-                if (textWidth(font, candidate) > max_width)
+                if (cui_text_width(candidate, size) > max_width)
                     break;
                 best_end = next;
                 if (*scan == ' ')
@@ -2111,82 +1841,25 @@ static int layoutEpisodeTitle(const char *text, TTF_Font *font, int max_width,
     return selected_lines;
 }
 
-static void drawOutlinedText(const char *text, int center_x, int center_y,
-                             TTF_Font *font, SDL_Color color)
+// The title of a card without a picture, in the middle of it
+static void drawCardTitle(const char *text, int cx, int cy, int card)
 {
-    SDL_Color outline_color = {0, 0, 0};
-    int outline = (int)(1.0 * g_scale + 0.5);
-    if (outline < 1)
-        outline = 1;
-    const int directions[][2] = {{-1, 0}, {1, 0},  {0, -1}, {0, 1},
-                                  {-1, -1}, {1, -1}, {-1, 1}, {1, 1}};
-    for (size_t i = 0; i < sizeof(directions) / sizeof(directions[0]); i++)
-        drawText(text, center_x + directions[i][0] * outline,
-                 center_y + directions[i][1] * outline, font, outline_color,
-                 0);
-    drawText(text, center_x, center_y, font, color, 0);
-}
-
-static void drawAdaptiveCardTitle(const char *text, int center_x,
-                                  int art_center_y, int tile_size,
-                                  SDL_Color color, bool glow)
-{
-    int max_width = tile_size - (int)(28.0 * g_scale);
-    int max_height = tile_size - (int)(24.0 * g_scale);
     if (episode_title_for_index != current) {
         episode_title_for_index = current;
-        episode_title_font = NULL;
-        episode_title_line_count = 1;
-        for (int size = GAME_LABEL_FONT_SIZE; size >= EPISODE_MIN_FONT_SIZE;
-             size -= 2) {
-            TTF_Font *candidate = getEpisodeFont(size);
-            if (candidate == NULL)
-                continue;
-            episode_title_font = candidate;
+        episode_title_line_count = 0;
+        for (size_t i = 0; i < sizeof(card_title_sizes) / sizeof(card_title_sizes[0]); i++) {
+            episode_title_size = card_title_sizes[i];
             episode_title_line_count = layoutEpisodeTitle(
-                text, candidate, max_width, episode_title_lines);
-            if (episode_title_line_count == 0)
-                continue;
-            int widest = 0;
-            for (int i = 0; i < episode_title_line_count; i++) {
-                int width = textWidth(candidate, episode_title_lines[i]);
-                if (width > widest)
-                    widest = width;
-            }
-            if (widest <= max_width &&
-                episode_title_line_count * TTF_FontLineSkip(candidate) <=
-                    max_height)
+                text, episode_title_size, card - 36, episode_title_lines);
+            if (episode_title_line_count > 0 &&
+                episode_title_line_count * (episode_title_size + 8) <= card - 36)
                 break;
         }
     }
-    if (episode_title_font == NULL)
-        return;
-
-    int line_height = TTF_FontLineSkip(episode_title_font);
-    int block_center_y = art_center_y;
-    int first_y = block_center_y -
-                  (episode_title_line_count - 1) * line_height / 2;
-    for (int i = 0; i < episode_title_line_count; i++) {
-        if (glow)
-            drawGlowingText(episode_title_lines[i], center_x,
-                            first_y + i * line_height, episode_title_font,
-                            color, max_width);
-        else
-            drawOutlinedText(episode_title_lines[i], center_x,
-                             first_y + i * line_height, episode_title_font,
-                             color);
-    }
-}
-
-static SDL_Surface *createCrtSurface(int width, int height)
-{
-    SDL_Surface *surface = SDL_CreateRGBSurface(
-        SDL_SWSURFACE, width, height, 32, 0x000000ff, 0x0000ff00,
-        0x00ff0000, 0xff000000);
-    if (surface == NULL)
-        return NULL;
-    SDL_FillRect(surface, NULL, SDL_MapRGBA(surface->format, 3, 2, 8, 255));
-    return surface;
+    const int step = episode_title_size + 8, n = episode_title_line_count;
+    for (int i = 0; i < n; i++)
+        cui_text(kp, cx, cy - (n - 1) * step / 2.0f + i * step, episode_title_lines[i],
+                 episode_title_size, CUI_WHITE, CUI_CENTER);
 }
 
 static SDL_Surface *cachedArtwork(const char *path)
@@ -2444,24 +2117,7 @@ static int videoDurationSeconds(const char *source)
     return -1;
 }
 
-static void drawOutlinedTextRight(const char *text, int right_x, int center_y,
-                                  TTF_Font *font, SDL_Color color)
-{
-    SDL_Color outline_color = {0, 0, 0, 255};
-    int outline = (int)(1.0 * g_scale + 0.5);
-    if (outline < 1)
-        outline = 1;
-    const int directions[][2] = {{-1, 0}, {1, 0},  {0, -1}, {0, 1},
-                                  {-1, -1}, {1, -1}, {-1, 1}, {1, 1}};
-    for (size_t i = 0; i < sizeof(directions) / sizeof(directions[0]); i++)
-        drawTextAlign(text, right_x + directions[i][0] * outline,
-                      center_y + directions[i][1] * outline, font,
-                      outline_color, 0, TEXT_RIGHT);
-    drawTextAlign(text, right_x, center_y, font, color, 0, TEXT_RIGHT);
-}
-
-static void drawVideoDurationOnCard(const char *source, int right_x,
-                                    int bottom_y)
+static void drawVideoDurationOnCard(const char *source, int right, int bottom)
 {
     int seconds = videoDurationSeconds(source);
     if (seconds < 0)
@@ -2473,9 +2129,12 @@ static void drawVideoDurationOnCard(const char *source, int right_x,
     else
         snprintf(duration, sizeof(duration), "%d:%02d", seconds / 60,
                  seconds % 60);
-    drawOutlinedTextRight(duration, right_x, bottom_y,
-                          resource_getReadableHintFont(), COLOR_WHITE);
+    kp_duration(duration, right, bottom);
 }
+
+// The largest a picture gets on its card
+#define ARTWORK_BOX_W 396
+#define ARTWORK_BOX_H 278
 
 // The picture of games[index], from the artwork cache or prepared (and
 // cached): the selected one (loadArtwork) or one next to it, while idle.
@@ -2522,6 +2181,32 @@ static SDL_Surface *loadArtworkImage(const char *path)
     return IMG_Load(path);
 }
 
+// The picture in the page's own pixels and in ordinary memory: one in the
+// graphics chip's (SDL_DisplayFormatAlpha) is read by the processor at a
+// crawl, and the carousel took 90 ms a step. Takes the picture given.
+static SDL_Surface *pagePixels(SDL_Surface *raw)
+{
+    if (raw == NULL || (raw->format->BytesPerPixel == 4 && kp_plain(raw) && !(raw->flags & SDL_HWSURFACE)))
+        return raw;
+    SDL_Surface *copy = SDL_CreateRGBSurface(SDL_SWSURFACE, raw->w, raw->h, 32,
+                                             0x00FF0000, 0x0000FF00, 0x000000FF, 0xFF000000);
+    if (copy == NULL || (SDL_MUSTLOCK(raw) && SDL_LockSurface(raw) != 0)) {
+        SDL_FreeSurface(copy);
+        return raw;
+    }
+    for (int y = 0; y < raw->h; y++)
+        for (int x = 0; x < raw->w; x++) {
+            uint8_t r, g, b, a;
+            SDL_GetRGBA(readSurfacePixel(raw, x, y), raw->format, &r, &g, &b, &a);
+            ((uint32_t *)((uint8_t *)copy->pixels + y * copy->pitch))[x] =
+                (uint32_t)a << 24 | (uint32_t)r << 16 | (uint32_t)g << 8 | b;
+        }
+    if (SDL_MUSTLOCK(raw))
+        SDL_UnlockSurface(raw);
+    SDL_FreeSurface(raw);
+    return copy;
+}
+
 static SDL_Surface *prepareArtwork(int index)
 {
     SDL_Surface *prepared = NULL;
@@ -2537,7 +2222,7 @@ static SDL_Surface *prepareArtwork(int index)
     }
     if (imgpath[0] == '\0')
         return prepared;
-    int target_h = (int)(g_display.height * 0.58);
+    int target_h = ARTWORK_BOX_H;
     int target_w = target_h;
     char thumbnail_path[STR_MAX] = "";
     char thumbnail_metadata[STR_MAX] = "";
@@ -2563,8 +2248,8 @@ static SDL_Surface *prepareArtwork(int index)
     // preserve each image's aspect ratio and fit it inside the historical
     // art box.
     if (current_floor == FLOOR_GAMES) {
-        double max_w = g_display.width * 0.62;
-        double max_h = g_display.height * 0.58;
+        double max_w = ARTWORK_BOX_W;
+        double max_h = ARTWORK_BOX_H;
         double scale_w = max_w / raw->w;
         double scale_h = max_h / raw->h;
         double scale = scale_w < scale_h ? scale_w : scale_h;
@@ -2575,32 +2260,13 @@ static SDL_Surface *prepareArtwork(int index)
             SDL_FreeSurface(raw);
             raw = scaled;
         }
-#ifdef PLATFORM_MIYOOMINI
-        rotate180InPlace(raw);
-#endif
-        prepared = SDL_DisplayFormatAlpha(raw);
-        if (prepared == NULL)
-            prepared = raw;
-        else
-            SDL_FreeSurface(raw);
+        prepared = pagePixels(raw);
         storeArtwork(imgpath, prepared);
         return prepared;
     }
 
     if (thumbnail_ready && raw->w == target_w && raw->h == target_h) {
-        prepared = SDL_DisplayFormatAlpha(raw);
-        if (prepared == NULL)
-            prepared = raw;
-        else
-            SDL_FreeSurface(raw);
-#ifdef PLATFORM_MIYOOMINI
-        /* Cached covers are stored in normal file orientation.  Apply the
-         * Miyoo display correction only to the in-memory copy, exactly once.
-         * SDL_SaveBMP writes a 24-bit bitmap; convert it to the 32-bit display
-         * format first because rotate180InPlace deliberately ignores other
-         * pixel layouts. */
-        rotate180InPlace(prepared);
-#endif
+        prepared = pagePixels(raw);
         storeArtwork(imgpath, prepared);
         return prepared;
     }
@@ -2624,8 +2290,8 @@ static SDL_Surface *prepareArtwork(int index)
         return prepared;
 
     SDL_Surface *framed = SDL_CreateRGBSurface(
-        SDL_SWSURFACE, target_w, target_h, 32, 0x000000ff, 0x0000ff00,
-        0x00ff0000, 0xff000000);
+        SDL_SWSURFACE, target_w, target_h, 32, 0x00FF0000, 0x0000FF00,
+        0x000000FF, 0xFF000000);
     if (framed == NULL) {
         SDL_FreeSurface(scaled);
         return prepared;
@@ -2649,14 +2315,7 @@ static SDL_Surface *prepareArtwork(int index)
     if (thumbnail_path[0] != '\0')
         saveVideoThumbnail(framed, thumbnail_path, thumbnail_metadata,
                            imgpath);
-#ifdef PLATFORM_MIYOOMINI
-    rotate180InPlace(framed);
-#endif
-    prepared = SDL_DisplayFormatAlpha(framed);
-    if (prepared == NULL)
-        prepared = framed;
-    else
-        SDL_FreeSurface(framed);
+    prepared = pagePixels(framed);
     storeArtwork(imgpath, prepared);
     return prepared;
 }
@@ -2706,110 +2365,8 @@ static void prefetchArtwork(uint32_t now)
     // a new picture takes the place of while it is on screen
     if (games[current].item.imgpath[0] != '\0')
         cachedArtwork(games[current].item.imgpath);
-    prepareArtwork(next);
-}
-
-static SDL_Surface *loadCrtFallback(int width, int height)
-{
-    if (crt_fallback != NULL)
-        return crt_fallback;
-    SDL_Surface *surface = createCrtSurface(width, height);
-    if (surface == NULL)
-        return NULL;
-#ifdef PLATFORM_MIYOOMINI
-    rotate180InPlace(surface);
-#endif
-    crt_fallback = SDL_DisplayFormatAlpha(surface);
-    if (crt_fallback == NULL)
-        crt_fallback = surface;
-    else
-        SDL_FreeSurface(surface);
-    return crt_fallback;
-}
-
-static void fillRect(int x, int y, int w, int h, uint32_t color)
-{
-    SDL_Rect rect = {x, y, w, h};
-    SDL_FillRect(screen, &rect,
-                 SDL_MapRGB(screen->format, (color >> 16) & 0xFF,
-                            (color >> 8) & 0xFF, color & 0xFF));
-}
-
-// The carousel's cards (a game's picture, the "?" tile, the black card)
-// with rounded corners, as the new look's windows
-#define KIDS_CARD_RADIUS ((int)(ROUND_PANEL_RADIUS * g_scale))
-
-static void fillRoundRect(int x, int y, int w, int h, uint32_t color)
-{
-    ui_fillRoundRect(screen, (SDL_Rect){x, y, w, h}, KIDS_CARD_RADIUS,
-                     SDL_MapRGB(screen->format, (color >> 16) & 0xFF, (color >> 8) & 0xFF,
-                                color & 0xFF));
-}
-
-static void drawLastPlayedMarker(int x, int y, int w, int h)
-{
-    if (w <= 0 || h <= 0)
-        return;
-    int border = (int)(1.0 * g_scale);
-    if (border < 1)
-        border = 1;
-    uint32_t color = markerAccentHex();
-    // round as the card it frames
-    ui_strokeRoundRect(screen, (SDL_Rect){x, y, w, h}, KIDS_CARD_RADIUS, border,
-                       SDL_MapRGB(screen->format, (color >> 16) & 0xFF, (color >> 8) & 0xFF,
-                                  color & 0xFF));
-}
-
-// Active theme background, like every native Onion screen (guarded: a
-// broken theme must not crash the kid launcher)
-// The background as renderBase draws it, made once: every redraw filled the
-// screen and blended the theme's background over it pixel by pixel (its
-// PNG has an alpha channel). Same format and flags as the screen, without
-// SDL_SRCALPHA, so drawing it is a plain copy of the same pixels.
-static SDL_Surface *base_surface = NULL;
-
-static void renderBase(void)
-{
-    if (base_surface != NULL &&
-        (base_surface->w != screen->w || base_surface->h != screen->h ||
-         base_surface->format->BitsPerPixel != screen->format->BitsPerPixel ||
-         base_surface->format->Rmask != screen->format->Rmask ||
-         base_surface->format->Gmask != screen->format->Gmask ||
-         base_surface->format->Bmask != screen->format->Bmask ||
-         base_surface->format->Amask != screen->format->Amask)) {
-        SDL_FreeSurface(base_surface);
-        base_surface = NULL;
-    }
-    if (base_surface == NULL) {
-        base_surface = SDL_CreateRGBSurface(
-            screen->flags & SDL_HWSURFACE, screen->w, screen->h,
-            screen->format->BitsPerPixel, screen->format->Rmask,
-            screen->format->Gmask, screen->format->Bmask,
-            screen->format->Amask);
-        if (base_surface != NULL) {
-            SDL_SetAlpha(base_surface, 0, 0);
-            // Clear it completely first. Some theme backgrounds contain
-            // transparent pixels; blitting them directly over the previous
-            // folder left parts of its artwork visible as a ghost image.
-            SDL_FillRect(base_surface, NULL,
-                         SDL_MapRGB(base_surface->format,
-                                    (FALLBACK_BG >> 16) & 0xFF,
-                                    (FALLBACK_BG >> 8) & 0xFF,
-                                    FALLBACK_BG & 0xFF));
-            SDL_Surface *bg = theme_background();
-            if (bg != NULL)
-                SDL_BlitSurface(bg, NULL, base_surface, NULL);
-        }
-    }
-    if (base_surface != NULL) {
-        SDL_BlitSurface(base_surface, NULL, screen, NULL);
-        return;
-    }
-    // No memory for it: as before, on the screen itself
-    fillRect(0, 0, g_display.width, g_display.height, FALLBACK_BG);
-    SDL_Surface *bg = theme_background();
-    if (bg != NULL)
-        SDL_BlitSurface(bg, NULL, screen, NULL);
+    if (prepareArtwork(next) != NULL)
+        dirty = true; // shown beside the selected one
 }
 
 // Remaining play time in seconds; -1 = timer off (file absent/invalid)
@@ -2908,554 +2465,188 @@ static int batteryPercentageFast(void)
 static bool carousel_battery_charging;
 static int carousel_battery_percentage;
 
-// This is Onion's normal battery-surface layout with one deliberate change:
-// BATTERY_CHARGING is used for the icon without hiding the percentage. Keeping
-// the composition inside one transparent surface makes charging pixel-for-
-// pixel identical to the normal gauge and avoids direct-TTF white rectangles.
-static SDL_Surface *batterySurfaceWithIcon(int percentage,
-                                           ThemeImages icon_request)
+// The time left and the battery, over the carousel
+static void renderTimeAndBattery(int remaining)
 {
-    SDL_Surface *icon = resource_getSurface(icon_request);
-    TTF_Font *font = resource_getFont(BATTERY);
-    BatteryPercentage_s *style = &theme()->batteryPercentage;
-    if (icon == NULL || font == NULL)
-        return NULL;
-
-    int offset_y = style->offsetY;
-    const char *family = TTF_FontFaceFamilyName(font);
-    if (family != NULL && strncmp(family, "Exo 2", 5) == 0)
-        offset_y -= (int)(0.075 * TTF_FontHeight(font));
-
-    char buffer[8];
-    snprintf(buffer, sizeof(buffer), "%d%%", percentage);
-    SDL_Surface *text =
-        TTF_RenderUTF8_Blended(font, buffer, style->color);
-    if (text == NULL)
-        return NULL;
-    SDL_SetAlpha(text, 0, SDL_ALPHA_TRANSPARENT);
-
-    bool visible = style->visible && icon->w <= 640;
-    const int spacer = 5;
-    int image_width = 2 * (text->w + spacer) + icon->w;
-    int image_height = text->h > icon->h ? text->h : icon->w;
-    if (!visible) {
-        image_width = icon->w;
-        image_height = icon->h;
-    }
-    else if (style->fixed || style->textAlign == CENTER) {
-        image_width = icon->w > text->w ? icon->w : text->w;
-    }
-    if (image_width % 2 != 0)
-        image_width++;
-    if (image_height % 2 != 0)
-        image_height++;
-    if (image_width < 48)
-        image_width = 48;
-    if (image_height < 48)
-        image_height = 48;
-
-    SDL_Surface *image = SDL_CreateRGBSurface(
-        0, image_width, image_height, 32, 0x00ff0000, 0x0000ff00,
-        0x000000ff, 0xff000000);
-    if (image == NULL) {
-        SDL_FreeSurface(text);
-        return NULL;
-    }
-    SDL_FillRect(image, NULL, SDL_MapRGBA(image->format, 0, 0, 0, 0));
-
-    SDL_Rect icon_pos = {0, (image_height - icon->h) / 2};
-    SDL_Rect text_pos = {0, (image_height - text->h) / 2 + offset_y};
-    if (visible) {
-        if (style->fixed) {
-            if (style->textAlign == RIGHT)
-                text_pos.x = icon->w - text->w + style->offsetX;
-            else if (style->textAlign == CENTER)
-                text_pos.x = (icon->w - text->w) / 2 + style->offsetX;
-            else
-                text_pos.x = style->offsetX;
-        }
-        else if (style->textAlign == RIGHT) {
-            icon_pos.x = text->w + spacer;
-            text_pos.x = style->offsetX;
-        }
-        else if (style->textAlign == CENTER) {
-            text_pos.x = (icon->w - text->w) / 2 + style->offsetX;
-        }
-        else {
-            text_pos.x = icon->w + spacer + style->offsetX;
-        }
-    }
-
-    SDL_Surface *converted_icon = SDL_ConvertSurface(icon, image->format, 0);
-    if (converted_icon != NULL) {
-        SDL_SetAlpha(converted_icon, 0, SDL_ALPHA_TRANSPARENT);
-        SDL_BlitSurface(converted_icon, NULL, image, &icon_pos);
-        SDL_FreeSurface(converted_icon);
-    }
-    if (visible)
-        SDL_BlitSurface(text, NULL, image, &text_pos);
-    SDL_FreeSurface(text);
-    return image;
-}
-
-static SDL_Surface *chargingBatterySurface(int percentage)
-{
-    return batterySurfaceWithIcon(percentage, BATTERY_CHARGING);
-}
-
-static SDL_Surface *criticalBatterySurface(int percentage)
-{
-    return batterySurfaceWithIcon(percentage, BATTERY_0);
-}
-
-// Small "12 min" chip in the top-right corner (where MainUI keeps its
-// battery), switching to the theme accent for the last 5 minutes
-static void renderTimeChip(int remaining)
-{
-    bool critical_battery = !carousel_battery_charging &&
-                            carousel_battery_percentage <= 5;
-    bool battery_peek = keystate[SW_BTN_Y] != RELEASED ||
-                        carousel_battery_charging || critical_battery;
-    if (remaining < 0 && !battery_peek)
+    kp_battery(carousel_battery_percentage, carousel_battery_charging);
+    if (remaining < 0)
         return;
-
-    if (battery_peek) {
-        // Y held, or charging: show the theme's battery gauge in Onion's
-        // header area whether or not a timer is running.
-        // Read live rather than a cached value, since a play session can
-        // run long enough for it to actually change. (Continued redraw
-        // while held is re-armed in main()'s loop, same reasoning as the
-        // scrolling title above.)
-        if (carousel_battery_charging)
-        {
-            SDL_Surface *batt =
-                chargingBatterySurface(carousel_battery_percentage);
-            if (batt != NULL) {
-                SDL_Rect pos = {(int)(590.0 * g_scale) - batt->w / 2,
-                                (int)(30.0 * g_scale) - batt->h / 2};
-                SDL_BlitSurface(batt, NULL, screen, &pos);
-                SDL_FreeSurface(batt);
-            }
-        }
-        else if (critical_battery) {
-            SDL_Surface *batt =
-                criticalBatterySurface(carousel_battery_percentage);
-            if (batt != NULL) {
-                SDL_Rect pos = {(int)(590.0 * g_scale) - batt->w / 2,
-                                (int)(30.0 * g_scale) - batt->h / 2};
-                SDL_BlitSurface(batt, NULL, screen, &pos);
-                SDL_FreeSurface(batt);
-            }
-        }
-        else {
-            int pct = carousel_battery_percentage;
-            SDL_Surface *batt = theme_batterySurface(pct);
-            if (batt != NULL) {
-                SDL_Rect pos = {(int)(590.0 * g_scale) - batt->w / 2,
-                                (int)(30.0 * g_scale) - batt->h / 2};
-                SDL_BlitSurface(batt, NULL, screen, &pos);
-                SDL_FreeSurface(batt);
-            }
-        }
-        return;
-    }
-
     int mins = (remaining + 59) / 60;
     char chip[32];
-    snprintf(chip, sizeof(chip), "%d min", mins);
-    // The colour the theme gave the battery's percentage, beside it: the
-    // hint colour is the footer's, often the background's own (NanoSwitch)
-    SDL_Color color = mins <= 5 ? COLOR_WARNING_RED : theme()->batteryPercentage.color;
-    TTF_Font *battery_font = resource_getFont(BATTERY);
-    int timer_y = (int)(30.0 * g_scale) + theme()->batteryPercentage.offsetY;
-    const char *family = battery_font != NULL
-                             ? TTF_FontFaceFamilyName(battery_font)
-                             : NULL;
-    if (family != NULL && strncmp(family, "Exo 2", 5) == 0)
-        timer_y -= (int)(0.075 * TTF_FontHeight(battery_font));
-    drawTextAlign(chip, (int)(620.0 * g_scale), timer_y,
-                  battery_font != NULL ? battery_font : resource_getFont(HINT),
-                  color, 0, TEXT_RIGHT);
+    snprintf(chip, sizeof(chip), "%d min left", mins);
+    kp_pill(16, CUI_LEFT, chip, mins <= 5 ? CUI_BAD : CUI_WHITE);
 }
 
+// UP goes to the videos and DOWN back to the games
 static void renderFloorIndicator(void)
 {
-    if (!floor_locked) {
-        if (!vertical_arrows_checked) {
-            SDL_Surface *right = resource_getSurface(RIGHT_ARROW);
-            if (right != NULL) {
-                arrow_up = rotozoomSurface(right, 90.0, 1.0, 1);
-                arrow_down = rotozoomSurface(right, -90.0, 1.0, 1);
-            }
-            vertical_arrows_checked = true;
-        }
-        if (arrow_up != NULL || arrow_down != NULL) {
-            int x = g_display.width / 2;
-            if (current_floor == FLOOR_GAMES && arrow_up != NULL) {
-                SDL_Rect pos = {x - arrow_up->w / 2,
-                                (int)(30.0 * g_scale) - arrow_up->h / 2};
-                SDL_BlitSurface(arrow_up, NULL, screen, &pos);
-            }
-            if (current_floor == FLOOR_VIDEOS && arrow_down != NULL) {
-                // Keep the floor arrow visually attached to the title. The
-                // second title line is centred at y=400; y=422 puts the
-                // arrow just below it instead of mixing it with the footer
-                // hints (PLAY / RESTART), which are centred at y=450.
-                SDL_Rect pos = {x - arrow_down->w / 2,
-                                (int)(422.0 * g_scale) - arrow_down->h / 2};
-                SDL_BlitSurface(arrow_down, NULL, screen, &pos);
-            }
-        }
-    }
+    if (floor_locked)
+        return;
+    if (current_floor == FLOOR_GAMES)
+        kp_arrow(320, 30, true, CUI_WHITE);
+    else
+        kp_arrow(320, 418, false, CUI_WHITE);
 }
 
-// Footer hints in the order given (the first is A), placed as
-// theme_renderStandardHintX places them: from the left in the classic layout,
-// ending on the right (A last) in the alternative one (Tweaks > Look and
-// feel > Button hints at the bottom). Kids Mode adds an X hint (the X button
-// of theme/resources.h) that the standard hints can't place: drawn
-// from the left only, it stayed there while PLAY moved to the right.
-typedef struct {
-    SDL_Surface *icon;
-    const char *label;
-    bool select_pill; // "[SELECT] label", the pill Tweaks draws for SELECT INFO
-} FooterHint;
-
-// Returns where the hints end: their right edge in the classic layout, their
-// left edge in the alternative one.
-static int renderFooterHints(const FooterHint *hints, int count)
+// The card of a game or video without a picture
+static void renderPlainCard(int x, int y, int w, int h)
 {
-    TTF_Font *font = resource_getFont(HINT);
-    int gap = (int)(30.0 * g_scale);
-    int cy = (int)(450.0 * g_scale);
-    // A theme that hides the hint labels (hideLabels.hints, or Tweaks'
-    // override of it) has its own hints in its footer art, often A and B
-    // only, and blank button images (zazzagone, "nanoswitch"): the labels
-    // covered that art. Then only the theme's A and B images, as MainUI and
-    // the standard hints draw them, and no X: the art has no room for it.
-    bool hide_labels = theme()->hideLabels.hints;
-    SDL_Surface *button_a = resource_getSurface(BUTTON_A);
-    SDL_Surface *button_b = resource_getSurface(BUTTON_B);
-    FooterHint shown[4];
-    int widths[4] = {0};
-    int n = 0;
-    if (count > 4)
-        count = 4;
-    for (int i = 0; i < count; i++) {
-        FooterHint h = hints[i];
-        if (hide_labels) {
-            h.label = NULL;
-            if (h.select_pill || h.icon == NULL ||
-                (h.icon != button_a && h.icon != button_b))
-                continue;
-        }
-        int w = 0, th = 0;
-        if (h.label != NULL)
-            TTF_SizeUTF8(font, h.label, &w, &th);
-        widths[n] = h.select_pill ? _footer_selectWidth(_footer_selectWord(), NULL) + w
-                                  : (h.icon ? h.icon->w + 5 : 0) + w;
-        shown[n++] = h;
+    if (current_floor == FLOOR_GAMES) {
+        // "?" is for a game without a picture, not one still to come
+        kp_frame(x, y, w, h, CUI_PANEL);
+        if (!artwork_deferred)
+            cui_text(kp, x + w / 2, y + h / 2, "?", 64, CUI_GREY, CUI_CENTER);
+        return;
     }
-    n = kids_hints_that_fit(widths, n, (int)(600.0 * g_scale), (int)(12.0 * g_scale), &gap);
-    bool alt = theme_footerAltLayout();
-    int x = alt ? (int)(620.0 * g_scale) : (int)(20.0 * g_scale);
-    int edge = x;
-    for (int i = 0; i < n; i++) {
-        if (alt)
-            x -= widths[i];
-        int hx = x;
-        if (shown[i].select_pill) {
-            _footer_drawSelect(screen, _footer_selectWord(), NULL, hx);
-            hx += _footer_selectWidth(_footer_selectWord(), NULL);
-        }
-        else if (shown[i].icon != NULL) {
-            SDL_Rect pos = {hx, cy - shown[i].icon->h / 2};
-            SDL_BlitSurface(shown[i].icon, NULL, screen, &pos);
-            hx += shown[i].icon->w + 5;
-        }
-        if (shown[i].label != NULL)
-            drawTextAlign(shown[i].label, hx, cy - 1, font, theme()->hint.color, 0,
-                          TEXT_LEFT);
-        edge = alt ? x : x + widths[i];
-        x = alt ? x - gap : x + widths[i] + gap;
+    // A clean black card with a name on it: for a file inside a folder the
+    // folder's, as its automatic cover; the file's own name is the title.
+    const char *label = games[current].item.label;
+    if (current_folder[0] && !games[current].is_folder) {
+        const char *slash = strrchr(current_folder, '/');
+        label = visibleFolderName(slash != NULL ? slash + 1 : current_folder);
     }
-    return edge;
+    kp_frame(x, y, w, h, CUI_RGB(3, 2, 8));
+    drawCardTitle(label, x + w / 2, y + h / 2, w);
+    SDL_Surface *shine = loadScreenReflection(w);
+    if (shine == NULL || (SDL_MUSTLOCK(shine) && SDL_LockSurface(shine) != 0))
+        return;
+    for (int row = 0; row < shine->h && row < h; row++)
+        for (int col = 0; col < shine->w && col < w; col++) {
+            unsigned a;
+            kp_pixel(shine, col, row, &a);
+            if (a)
+                cui_blend(kp, x + col, y + row, 0xFFFFFF,
+                          kp_inside(col, row, w, h, KP_CARD_R) * a / 255.0f);
+        }
+    if (SDL_MUSTLOCK(shine))
+        SDL_UnlockSurface(shine);
 }
 
-// The X button the GameSwitcher shows too (theme/resources.h: the theme's
-// own, or one made from its B button), owned by the theme resources. A theme
-// with an empty B button (hints drawn in its footer art) has none, and the
-// GameSwitcher leaves out its X hint; RESTART and HELP still need to show
-// their button: the plain X then (.tmp_update/res/icon-X-54.png).
-static SDL_Surface *icon_x_plain = NULL;
-static bool icon_x_plain_checked = false;
-
-// SELECT INFO in the footer: on a row with a note, unless Tweaks > Look and
-// feel > SELECT INFO in the footer is off (config/.tweaksInfoHintOff, as
-// Tweaks and the GLO prompt). SELECT opens the note either way.
-static bool footerShowsInfo(List *list)
+// The one before (-1) or after (+1), beside the card, when its picture is
+// ready: prefetchArtwork prepares both while no key is pressed
+static void renderBeside(int side, int card_w)
 {
-    return list_hasInfoNote(list) && !config_flag_get(".tweaksInfoHintOff");
-}
-
-static SDL_Surface *footerIconX(void)
-{
-    SDL_Surface *icon = resource_getSurface(BUTTON_X);
-    if (icon != NULL)
-        return icon;
-    if (!icon_x_plain_checked) {
-        icon_x_plain_checked = true;
-        icon_x_plain = theme_loadImage(theme()->path, "extra/icon-X-54");
+    // of two, the other one only once
+    if (games_count < 2 || (games_count == 2 && side != (current == 0 ? 1 : -1)))
+        return;
+    const VideoEntry *e = &games[(current + side + games_count) % games_count];
+    const int gap = 28;
+    SDL_Surface *s = e->item.imgpath[0] != '\0' ? cachedArtwork(e->item.imgpath) : NULL;
+    if (s != NULL) {
+        int x = side < 0 ? 320 - card_w / 2 - gap - s->w * 2 / 3 : 320 + card_w / 2 + gap;
+        kp_pictureBeside(s, x, KP_CARD_CY, 14);
     }
-    return icon_x_plain;
+    else if (e->item.imgpath[0] == '\0') {
+        const int w = 185;
+        cui_rrect(kp, side < 0 ? 320 - card_w / 2 - gap - w : 320 + card_w / 2 + gap,
+                  KP_CARD_CY - w / 2, w, w, 14, cui_mix(CUI_BG, CUI_PANEL, 0.6f));
+    }
 }
 
 static void renderCarousel(int remaining)
 {
-    renderBase();
+    kp_clear();
     loadArtwork();
 
-    int cx = g_display.width / 2;
-    // The artwork and its caption form one vertical block. Lift both floors
-    // by the same amount to keep a clear gap above the lower floor arrow,
-    // without changing the artwork format used by the games carousel.
-    int content_lift = (int)(6.0 * g_scale);
-    int art_cy = (int)(g_display.height * 0.40) + content_offset_y -
-                 content_lift;
-    int fixed_art_cy = (int)(g_display.height * 0.40) - content_lift;
+    const bool videos = current_floor == FLOOR_VIDEOS;
+    int w = artwork != NULL ? artwork->w : videos ? ARTWORK_BOX_H : ARTWORK_BOX_W * 9 / 10;
+    int h = artwork != NULL ? artwork->h : videos ? ARTWORK_BOX_H : ARTWORK_BOX_H * 9 / 10;
+    int x = 320 - w / 2, y = KP_CARD_CY - h / 2;
 
+    renderBeside(-1, w);
+    renderBeside(1, w);
     if (artwork != NULL) {
-        SDL_Rect pos = {cx - artwork->w / 2, art_cy - artwork->h / 2};
-        ui_blitRounded(artwork, screen, pos, KIDS_CARD_RADIUS);
+        kp_frame(x, y, w, h, CUI_BG);
+        kp_picture(artwork, x, y, KP_CARD_R);
     }
-    else {
-        if (current_floor == FLOOR_GAMES) {
-            int tile_w = (int)(g_display.width * 0.55);
-            int tile_h = (int)(g_display.height * 0.50);
-            fillRoundRect(cx - tile_w / 2, art_cy - tile_h / 2, tile_w, tile_h,
-                          PIN_BOX_COLOR);
-            // "?" is for a game without a picture, not one still to come
-            if (!artwork_deferred)
-                drawText("?", cx, art_cy, getFontBigValue(), COLOR_WHITE, 0);
-        }
-        else {
-        // Missing artwork: use a clean black card. For a file inside a
-        // folder, this represents the folder's automatic cover; the selected
-        // file name remains in the caption below.
-        const char *fallback_label = games[current].item.label;
-        if (current_folder[0] && !games[current].is_folder) {
-            const char *slash = strrchr(current_folder, '/');
-            fallback_label = visibleFolderName(
-                slash != NULL ? slash + 1 : current_folder);
-        }
-        SDL_Color fallback_color = COLOR_WHITE; // on the black card
-        int tile_h = (int)(g_display.height * 0.58);
-        int tile_w = tile_h;
-        SDL_Surface *crt = loadCrtFallback(tile_w, tile_h);
-        if (crt != NULL) {
-            SDL_Rect crt_pos = {cx - tile_w / 2, art_cy - tile_h / 2};
-            ui_blitRounded(crt, screen, crt_pos, KIDS_CARD_RADIUS);
-        }
-        else {
-            fillRoundRect(cx - tile_w / 2, art_cy - tile_h / 2, tile_w, tile_h,
-                          0x000000);
-        }
+    else
+        renderPlainCard(x, y, w, h);
+    // the picture shown is the last to leave the cache
+    if (artwork != NULL)
+        cachedArtwork(games[current].item.imgpath);
+    if (currentItemWasLastPlayed())
+        kp_lastPlayed(x + 10, y + 10);
+    // Read once in the background by KidsPlay, then kept on the card
+    if (videos && !games[current].is_folder)
+        drawVideoDurationOnCard(games[current].item.rompath, x + w, y + h);
 
-        drawAdaptiveCardTitle(fallback_label, cx, art_cy, tile_w,
-                              fallback_color, true);
-        }
-    }
-
-    // Games already contain this highlight in their ScreenScraper artwork.
-    // Add it only to video/folder squares (including the no-image fallback).
-    if (current_floor == FLOOR_VIDEOS && artwork == NULL) {
-        int reflection_size = (int)(g_display.height * 0.58);
-        SDL_Surface *reflection = loadScreenReflection(reflection_size);
-        if (reflection != NULL) {
-            blendReflection(screen, reflection, cx - reflection->w / 2,
-                            art_cy - reflection->h / 2);
-        }
-        // Supplied artwork, including an inherited folder cover, stays
-        // untouched. The selected file or folder name is shown below it.
-    }
-
-    if (currentItemWasLastPlayed()) {
-        int card_w;
-        int card_h;
-        if (artwork != NULL) {
-            card_w = artwork->w;
-            card_h = artwork->h;
-        }
-        else if (current_floor == FLOOR_GAMES) {
-            card_w = (int)(g_display.width * 0.55);
-            card_h = (int)(g_display.height * 0.50);
-        }
-        else {
-            card_w = card_h = (int)(g_display.height * 0.58);
-        }
-        drawLastPlayedMarker(cx - card_w / 2, art_cy - card_h / 2,
-                             card_w, card_h);
-    }
-
-    // A media duration is read once in the background by KidsPlay, then
-    // cached. It appears on the lower-right corner of the selected artwork
-    // using the active theme's own hint font, without delaying navigation.
-    if (current_floor == FLOOR_VIDEOS && !games[current].is_folder) {
-        int card_height = artwork != NULL ? artwork->h
-                                          : (int)(g_display.height * 0.58);
-        int card_width = artwork != NULL ? artwork->w
-                                         : (int)(g_display.height * 0.58);
-        drawVideoDurationOnCard(games[current].item.rompath,
-                                cx + card_width / 2 - (int)(10.0 * g_scale),
-                                art_cy + card_height / 2 -
-                                    (int)(15.0 * g_scale));
-    }
-
-    // Game title in the theme's list font (big + bold). Short titles now
-    // sit on the top line instead of the bottom one; a title too long to
-    // fit still splits into two balanced-width lines (top + bottom,
-    // unchanged) instead of scrolling or truncating.
-    if (!(current_floor == FLOOR_VIDEOS && games[current].hide_label)) {
-        int avail_w = g_display.width - (int)(90.0 * g_scale);
-        // Keep the caption visually attached to the card. Its baseline is
-        // lifted a little more than the artwork, leaving the larger safety
-        // gap on the lower floor arrow side.
-        int bottom_y = (int)(394.0 * g_scale) + content_offset_y - content_lift;
-        int line_h = TTF_FontLineSkip(getFontGameLabel());
-        int top_y = bottom_y - line_h;
-        // Folder captions use only the folder name. Files always keep their
-        // own movie/episode name below the image, including when they inherit
-        // a cover from the current folder or one of its parents.
-        const char *display_title = games[current].item.label;
-
-        // Recompute only when the selection changes — TTF measuring/
-        // rendering isn't free, no need to redo it every frame.
+    // The title in one line, or in two that share its width
+    const bool dots = !videos && games_count > 1 && games_count <= KP_DOTS;
+    if (!(videos && games[current].hide_label)) {
+        const char *title = games[current].item.label;
         if (title_for_index != current) {
             title_for_index = current;
-            int w = 0, h = 0;
-            TTF_SizeUTF8(getFontGameLabel(), display_title, &w, &h);
-            if (w <= avail_w) {
-                title_two_lines = false;
-                snprintf(title_line1, sizeof(title_line1), "%s",
-                         display_title);
-            }
-            else {
-                title_two_lines = true;
-                splitTwoLines(display_title, getFontGameLabel(),
-                             title_line1, sizeof(title_line1), title_line2,
-                             sizeof(title_line2));
-            }
+            title_two_lines = cui_text_width(title, TITLE_SIZE) > 560;
+            if (title_two_lines)
+                splitTwoLines(title, TITLE_SIZE_TWO_LINES, title_line1,
+                              sizeof(title_line1), title_line2, sizeof(title_line2));
+            else
+                snprintf(title_line1, sizeof(title_line1), "%s", title);
         }
-
-        if (!title_two_lines) {
-            drawText(title_line1, cx, top_y, getFontGameLabel(),
-                     theme()->list.color, avail_w);
+        char line[STR_MAX];
+        cui_fit(title_line1, title_two_lines ? TITLE_SIZE_TWO_LINES : TITLE_SIZE, 580, line, sizeof(line));
+        if (title_two_lines) {
+            cui_text(kp, 320, 362, line, TITLE_SIZE_TWO_LINES, CUI_WHITE, CUI_CENTER);
+            cui_fit(title_line2, TITLE_SIZE_TWO_LINES, 580, line, sizeof(line));
+            cui_text(kp, 320, 391, line, TITLE_SIZE_TWO_LINES, CUI_WHITE, CUI_CENTER);
         }
-        else {
-            drawText(title_line1, cx, top_y, getFontGameLabel(),
-                     theme()->list.color, avail_w);
-            drawText(title_line2, cx, bottom_y, getFontGameLabel(),
-                     theme()->list.color, avail_w);
-        }
+        else
+            cui_text(kp, 320, 376, line, TITLE_SIZE, CUI_WHITE, CUI_CENTER);
     }
-
-    // Browse arrows stay fixed while the central content slides.
+    if (dots)
+        kp_dots(current, games_count, 416);
     if (games_count > 1) {
-        SDL_Surface *arrow_left = resource_getSurface(LEFT_ARROW);
-        SDL_Surface *arrow_right = resource_getSurface(RIGHT_ARROW);
-        if (arrow_left != NULL) {
-            SDL_Rect pos = {(int)(10.0 * g_scale),
-                            fixed_art_cy - arrow_left->h / 2};
-            SDL_BlitSurface(arrow_left, NULL, screen, &pos);
-        }
-        if (arrow_right != NULL) {
-            SDL_Rect pos = {g_display.width - (int)(10.0 * g_scale) -
-                                arrow_right->w,
-                            fixed_art_cy - arrow_right->h / 2};
-            SDL_BlitSurface(arrow_right, NULL, screen, &pos);
-        }
+        cui_chevron(kp, 22, KP_CARD_CY, -1, CUI_WHITE);
+        cui_chevron(kp, 618, KP_CARD_CY, 1, CUI_WHITE);
     }
 
-    // Footer: A opens a folder or plays; X restarts a game or video; B goes
-    // back one folder (a folder, or a video inside one). Kid-facing order
-    // A:PLAY, X:RESTART, B:BACK, in either footer layout.
-    theme_renderFooter(screen);
-    {
-        FooterHint hints[3];
-        int n = 0;
-        bool folder = games[current].is_folder;
-        hints[n++] = (FooterHint){resource_getSurface(BUTTON_A), folder ? "OPEN" : "PLAY"};
-        if (!folder)
-            hints[n++] = (FooterHint){footerIconX(), "RESTART"};
-        if (canLeaveVideoFolder() && (folder || current_floor == FLOOR_VIDEOS))
-            hints[n++] = (FooterHint){resource_getSurface(BUTTON_B), "BACK"};
-        renderFooterHints(hints, n);
-    }
-    if (games_count > 1)
-        theme_renderFooterStatus(screen, current + 1, games_count);
+    // A opens a folder or plays, X starts a game or video over, B goes back
+    // one folder. More games than dots: which one, on the right.
+    char at[24];
+    snprintf(at, sizeof(at), "%d/%d", current + 1, games_count);
+    const char *right = games_count > 1 && !dots ? at : NULL;
+    const bool folder = games[current].is_folder;
+    const bool back = canLeaveVideoFolder() && (folder || videos);
+    if (folder)
+        KP_FOOT(right, "A", "Open", back ? "B" : NULL, "Back");
+    else
+        KP_FOOT(right, "A", "Play", "X", "Restart", back ? "B" : NULL, "Back");
 
-    renderTimeChip(remaining);
+    renderTimeAndBattery(remaining);
     renderFloorIndicator();
 }
 
-static void renderEmpty(void)
+static void renderEmpty(int remaining)
 {
-    renderBase();
-    int cx = g_display.width / 2;
+    kp_clear();
     const bool videos = current_floor == FLOOR_VIDEOS;
-    drawText(videos ? "No media yet!" : "No favorite games yet!", cx,
-             (int)(g_display.height * 0.42),
-             getFontBigValue(), theme()->list.color, g_display.width - 40);
-    drawText(videos ? "Add media to Media/KidsMode"
-                    : "Add games to your Favorites",
-             cx,
-             (int)(g_display.height * 0.58), getFontInfo(),
-             theme()->list.color, g_display.width - 40);
-    // No footer: it has no button to show, and stood as an empty grey bar
-    // (Amiga500)
+    kp_bear(320, 150, 62);
+    kp_message(videos ? "No media yet" : "No favorite games yet",
+               videos ? "Add media to Media/KidsMode"
+                      : "Add games to your Favorites",
+               290);
+    // No footer: it has no button to show
+    renderTimeAndBattery(remaining);
     renderFloorIndicator();
 }
 
 static void renderConfirmRestart(const char *label, int remaining)
 {
-    // Dialog pops over the carousel, exactly like Onion's own prompts
     renderCarousel(remaining);
-
-    // The item's name, then the question, as the dialog's own text lines.
-    // A name wider than the dialog's text is broken into two balanced
-    // lines; the dialog makes the text smaller if it still does not fit.
-    // (It drew "Start over?" and the name over blank lines, at places
-    // taken from pop-bg.png and the old dialog's width: they missed the
-    // new box, and a theme without pop-bg.png crashed here.)
-    char label_line1[STR_MAX] = "";
-    char label_line2[STR_MAX] = "";
-    int w = 0, h = 0;
-    TTF_SizeUTF8(resource_getFont(TITLE), label, &w, &h);
-    if (w <= theme_dialogTextWidth())
-        snprintf(label_line1, sizeof(label_line1), "%s", label);
-    else
-        splitTwoLines(label, resource_getFont(TITLE), label_line1,
-                      sizeof(label_line1), label_line2, sizeof(label_line2));
-
-    char message[STR_MAX * 2 + 64];
-    snprintf(message, sizeof(message), "%s%s%s\n\nStart from the beginning?\n%s",
-             label_line1, label_line2[0] ? "\n" : "", label_line2,
-             current_floor == FLOOR_GAMES ? "In-game saves are kept."
-                                          : "Saved progress will be reset.");
-    theme_renderDialog(screen, "Start over?", message, true);
+    char name[STR_MAX], message[STR_MAX + 96];
+    cui_fit(label, CUI_DIALOG_SIZE, 440, name, sizeof(name));
+    snprintf(message, sizeof(message), "%s", current_floor == FLOOR_GAMES ? "Start from the beginning? In-game saves are kept." : "Start from the beginning? Saved progress will be reset.");
+    cui_confirmBox(kp, name, message, "Cancel", "Start");
 }
 
 static void renderTimesUp(void)
 {
-    renderBase();
-    theme_renderHeader(screen, "Kids Mode", false);
-
-    int cx = g_display.width / 2;
-    drawText("Time's up!", cx, (int)(g_display.height * 0.4),
-             getFontBigValue(), helpAccent(), g_display.width - 40);
-    drawText("See you next time.", cx, (int)(g_display.height * 0.55),
-             getFontInfo(), COLOR_TIMESUP_GREEN, g_display.width - 40);
-    // No footer: no button to show, only an empty grey bar (Amiga500)
+    kp_clear();
+    kp_battery(carousel_battery_percentage, carousel_battery_charging);
+    cui_disc(kp, 320, 170, 112, CUI_PANEL);
+    kp_bear(320, 180, 66);
+    cui_text(kp, 320, 326, "Time's up!", 46, CUI_WHITE, CUI_CENTER);
+    cui_text(kp, 320, 374, "See you next time", 24, CUI_GREY, CUI_CENTER);
 }
 
 static void formatAddMinutes(void *self, char *out_label)
@@ -3480,7 +2671,7 @@ static void onLockFloorToggle(void *self)
 static void formatCarouselFloors(void *self, char *out_label)
 {
     int value = ((ListItem *)self)->value;
-    strcpy(out_label, value == 1 ? "Games only" : value == 2 ? "Media only" : "Games&Media");
+    strcpy(out_label, value == 1 ? "Games only" : value == 2 ? "Media only" : "Games and media");
 }
 
 // The video overlay (Other options), for videos only: kid_mode_loop.sh hands
@@ -3578,119 +2769,77 @@ static void onCartoonsToggle(void *self)
 // The parent menu is a real Onion list: full-width rows, the theme's list
 // font and selection background, and an Apps-menu-style value selector on
 // the "Add play time" row.
-static void renderMenu(List *list, int remaining)
+// A list's rows as the page draws them. page_value: what a row that opens a
+// page says before its arrow ("" for none).
+static void renderList(List *list, int page_row, const char *page_value)
 {
-    renderBase();
+    KpRow rows[8];
+    char labels[8][64], values[8][STR_MAX];
+    int n = list->item_count < 8 ? list->item_count : 8;
+    for (int i = 0; i < n; i++) {
+        ListItem *item = &list->items[i];
+        rows[i] = (KpRow){.label = labels[i], .value = values[i], .off = item->disabled, .on = item->value != 0};
+        snprintf(labels[i], sizeof(labels[i]), "%s", item->label);
+        values[i][0] = '\0';
+        // "..." says that the row opens a page: an arrow
+        size_t len = strlen(labels[i]);
+        if (item->item_type == TOGGLE)
+            rows[i].kind = KP_ROW_SWITCH;
+        else if (item->item_type == MULTIVALUE) {
+            rows[i].kind = KP_ROW_VALUE;
+            if (item->value_formatter != NULL)
+                item->value_formatter(item, values[i]);
+        }
+        else if (len > 3 && strcmp(labels[i] + len - 3, "...") == 0) {
+            rows[i].kind = KP_ROW_PAGE;
+            labels[i][len - 3] = '\0';
+        }
+        if (i == page_row && page_value != NULL)
+            snprintf(values[i], sizeof(values[i]), "%s", page_value);
+    }
+    ListItem *item = list_currentItem(list);
+    kp_rows(rows, n, list->active_pos, item != NULL ? item->info_note : NULL);
+}
 
-    // The time left, and, on the add-time row, what it becomes, in the
-    // header's pill below (forms from the longest to the shortest).
+// What A does on the row chosen
+static const char *rowVerb(List *list)
+{
+    ListItem *item = list_currentItem(list);
+    if (item != NULL && item->item_type == TOGGLE)
+        return item->value ? "Turn off" : "Turn on";
+    return item != NULL && item->item_type == MULTIVALUE ? "Next" : "Open";
+}
+
+static void renderMenu(List *list, int remaining, List *carousel_settings)
+{
+    // The time left and, on the add-time row, what it becomes
     int rem_min = remaining >= 0 ? (remaining + 59) / 60 : -1;
-    char forms[3][64];
-    int nforms = 0;
-    if (list->active_pos == MENU_ADDTIME) {
-        int add_min = list->items[MENU_ADDTIME].value * TIMER_STEP;
-        if (add_min == 0 && rem_min >= 0) {
-            snprintf(forms[nforms++], 64, "%d min -> no limit", rem_min);
-            snprintf(forms[nforms++], 64, "No limit");
-        }
-        else if (add_min == 0)
-            snprintf(forms[nforms++], 64, "No timer");
-        else if (rem_min >= 0) {
-            snprintf(forms[nforms++], 64, "%d -> %d min", rem_min,
-                     rem_min + add_min);
-            snprintf(forms[nforms++], 64, "-> %d min", rem_min + add_min);
-        }
-        else {
-            snprintf(forms[nforms++], 64, "No timer -> %d min", add_min);
-            snprintf(forms[nforms++], 64, "-> %d min", add_min);
-        }
-    }
-    else if (rem_min >= 0) {
-        snprintf(forms[nforms++], 64, "Time left: %d min", rem_min);
-        snprintf(forms[nforms++], 64, "%d min left", rem_min);
-        snprintf(forms[nforms++], 64, "%d min", rem_min);
-    }
-    else {
-        snprintf(forms[nforms++], 64, "No timer set");
-        snprintf(forms[nforms++], 64, "No timer");
-    }
+    char pill[64];
+    int add_min = list->items[MENU_ADDTIME].value * TIMER_STEP;
+    const bool adding = list->active_pos == MENU_ADDTIME;
+    if (adding && add_min == 0 && rem_min >= 0)
+        snprintf(pill, sizeof(pill), "%d min -> no limit", rem_min);
+    else if (adding && add_min > 0 && rem_min >= 0)
+        snprintf(pill, sizeof(pill), "%d -> %d min", rem_min, rem_min + add_min);
+    else if (adding && add_min > 0)
+        snprintf(pill, sizeof(pill), "No limit -> %d min", add_min);
+    else if (rem_min >= 0)
+        snprintf(pill, sizeof(pill), "%d min left", rem_min);
+    else
+        snprintf(pill, sizeof(pill), "No time limit");
 
-    // The timer in the header, a status pill left of the battery, as
-    // Activity Tracker's total and SD Card Doctor's MOUNTED RW: in the
-    // footer it ran into SELECT INFO (Amiga500). The longest form that fits
-    // between the title and the battery; none fits: the shortest.
-    static TTF_Font *chip_font = NULL;
-    if (chip_font == NULL)
-        chip_font = theme_loadFont(theme()->path, theme()->hint.font, 18);
-    SDL_Rect pill = {0};
-    int pad = (int)(12.0 * g_scale), h = (int)(28.0 * g_scale), cy = (int)(30.0 * g_scale);
-    int pick = nforms - 1;
-    const char *title = "Kids Mode - Parent Menu";
-    if (chip_font != NULL) {
-        int right = (int)(540.0 * g_scale);
-        SDL_Surface *battery = theme_batterySurface(batteryPercentage());
-        if (battery != NULL) {
-            right = kids_pill_right((int)(596.0 * g_scale), battery->w,
-                                    (int)(8.0 * g_scale), (int)(200.0 * g_scale), right);
-            SDL_FreeSurface(battery);
-        }
-        int room = (int)(170.0 * g_scale) - 2 * pad;
-        int tw = 0, th = 0;
-        for (int i = 0; i < nforms; i++) {
-            if (TTF_SizeUTF8(chip_font, forms[i], &tw, &th) == 0 && tw <= room) {
-                pick = i;
-                break;
-            }
-        }
-        TTF_SizeUTF8(chip_font, forms[pick], &tw, &th);
-        pill = (SDL_Rect){right - tw - 2 * pad, cy - h / 2, tw + 2 * pad, h};
-
-        int title_w = 0;
-        TTF_SizeUTF8(resource_getFont(TITLE), title, &title_w, NULL);
-        // the title moves or ends before the pill, also when it is centered
-        // on a bar with art (header.h)
-        _header_right_limit = pill.x - (int)(8.0 * g_scale);
-        int title_x = _header_titlebarHasArt() ? _header_classicX(title_w)
-                                               : (int)(60.0 * g_scale);
-        if (kids_title_under_pill(title_x, title_w, pill.x, (int)(8.0 * g_scale)))
-            title = "Parent Menu";
-    }
-
-    theme_renderHeader(screen, title, false);
-    _header_right_limit = 0;
-    theme_renderHeaderBattery(screen, batteryPercentage());
-    theme_renderList(screen, list);
-    theme_renderFooter(screen);
-    // SELECT INFO as in Tweaks: with the notes box off (Tweaks > Look and
-    // feel) nothing said that SELECT shows the row's note (Amiga500)
-    FooterHint hints[] = {{resource_getSurface(BUTTON_A), "OK"},
-                          {resource_getSurface(BUTTON_B), "BACK"},
-                          {footerIconX(), "HELP"},
-                          {NULL, "INFO", true}};
-    renderFooterHints(hints, footerShowsInfo(list) ? 4 : 3);
-
-    if (chip_font == NULL)
-        return;
-    ui_fillRoundRect(screen, pill, h / 2,
-                     SDL_MapRGB(screen->format, KIDS_PILL_FILL_R, KIDS_PILL_FILL_G,
-                                KIDS_PILL_FILL_B));
-    drawTextAlign(forms[pick], pill.x + pad, cy, chip_font,
-                  (SDL_Color){KIDS_PILL_TEXT_R, KIDS_PILL_TEXT_G, KIDS_PILL_TEXT_B},
-                  0, TEXT_LEFT);
+    kp_head("Parent menu", pill, carousel_battery_percentage, carousel_battery_charging);
+    char access[STR_MAX] = "";
+    formatCarouselFloors(&carousel_settings->items[CAROUSEL_FLOORS], access);
+    renderList(list, MENU_CAROUSEL_SETTINGS, access);
+    KP_FOOT(NULL, "A", adding ? add_min ? "Add" : "No limit" : "OK", "B", "Back", "X", "Help");
 }
 
 static void renderSettingsList(List *list, const char *title)
 {
-    renderBase();
-    theme_renderHeader(screen, title, false);
-    theme_renderHeaderBattery(screen, batteryPercentage());
-    theme_renderList(screen, list);
-    theme_renderFooter(screen);
-    // SELECT INFO whenever the option has a note, as in Tweaks (4.5.1,
-    // Amiga500).
-    theme_renderStandardHintSelect(screen, "OK", "BACK",
-                                   footerShowsInfo(list) ? "INFO" : NULL);
-    theme_renderFooterStatus(screen, list->active_pos + 1, list->item_count);
+    kp_head(title, NULL, carousel_battery_percentage, carousel_battery_charging);
+    renderList(list, -1, NULL);
+    KP_FOOT(NULL, "A", rowVerb(list), "B", "Back");
 }
 
 // "Controls & tips" (X in the parent menu and in Start Kids Mode): the
@@ -3718,7 +2867,6 @@ static const HelpLine help_page1[] = {
     {"A", "play, or open a folder"},
     {"B", "back one folder"},
     {"X", "start over (asks first)"},
-    {"Hold Y", "battery (instead of the time left)"},
 };
 static const HelpLine help_page2[] = {
     {NULL, "In a video or audio"},
@@ -3738,14 +2886,13 @@ static const HelpLine help_page3[] = {
     {"Forgot the PIN?", "App/KidsMode/CHANGE-PIN.txt"},
 };
 
-// KidsPlay's progress bar in the colour of the carousel's marks (the
-// theme's A button): kid_mode_loop.sh passes it on as VC_ACCENT (RRGGBB).
+// KidsPlay's progress bar in the accent colour, as kidui's own pages: kid_mode_loop.sh passes it on as VC_ACCENT (RRGGBB).
 // One too dark to see on the player's black bar: none, KidsPlay keeps its
 // violet.
 static void writePlayerAccent(void)
 {
     const char *path = "/tmp/kidsmode_accent";
-    uint32_t hex = markerAccentHex();
+    uint32_t hex = CUI_ACCENT;
     unsigned r = (hex >> 16) & 255, g = (hex >> 8) & 255, b = hex & 255;
     unsigned hi = r > g ? r : g;
     if (b > hi)
@@ -3763,46 +2910,6 @@ static void writePlayerAccent(void)
         remove("/tmp/kidsmode_accent.tmp");
 }
 
-// The page's text: the colour of the theme's list, which the theme picks to
-// read on its own background (white on a dark theme, dark on a light one).
-static SDL_Color helpTextColor(void)
-{
-    return theme()->list.color;
-}
-
-static int colorLuma(SDL_Color c)
-{
-    return (c.r * 299 + c.g * 587 + c.b * 114) / 1000;
-}
-
-// The color of the theme's buttons, as the last-played marker and the
-// player's progress bar use (red in Silky RedOnion, violet in a violet
-// theme), or RedOnion red where that would not stand out: as light as light
-// text, or on the background's side (light keys under dark text on a light
-// theme, dark keys under light text on a dark one).
-static SDL_Color helpAccent(void)
-{
-    const SDL_Color fallback = {0xC4, 0x3B, 0x59};
-    uint32_t hex = markerAccentHex();
-    SDL_Color c = {(hex >> 16) & 255, (hex >> 8) & 255, hex & 255};
-    int accent = colorLuma(c);
-    if (colorLuma(helpTextColor()) >= 128) {
-        if (accent < 70 || (c.r > 200 && c.g > 200 && c.b > 200))
-            c = fallback;
-    }
-    else if (accent > 170)
-        c = fallback;
-    // Little of either shows on some backgrounds (yellow on RetroRama's
-    // paper, dark green on Onionboy HD's): the list's own colour there.
-    SDL_Color bg = ui_listBackgroundMean();
-    if (!kids_colorShows(c.r, c.g, c.b, bg.r, bg.g, bg.b)) {
-        c = fallback;
-        if (!kids_colorShows(c.r, c.g, c.b, bg.r, bg.g, bg.b))
-            c = helpTextColor();
-    }
-    return c;
-}
-
 static void renderHelp(int page)
 {
     const HelpLine *lines = help_page1;
@@ -3815,223 +2922,83 @@ static void renderHelp(int page)
         lines = help_page3;
         count = (int)(sizeof(help_page3) / sizeof(help_page3[0]));
     }
+    kp_head("Controls and tips", NULL, carousel_battery_percentage, carousel_battery_charging);
 
-    renderBase();
-    theme_renderHeader(screen, "Controls & tips", false);
-    theme_renderHeaderBattery(screen, batteryPercentage());
-
-    TTF_Font *title_font = resource_getFont(TITLE);
-    TTF_Font *key_font = getFontHelpKey();
-    TTF_Font *text_font = getFontInfo();
-    SDL_Color accent = helpAccent();
-    SDL_Color text_color = helpTextColor();
-    uint32_t accent_hex = ((uint32_t)accent.r << 16) |
-                          ((uint32_t)accent.g << 8) | accent.b;
-
-    int left = (int)(32.0 * g_scale);
-    int right = g_display.width - left;
-    int indent = left + (int)(12.0 * g_scale);
-    int gap = (int)(18.0 * g_scale);
-
-    // The key column: as wide as the page's widest key
+    // The keys in a column as wide as the page's widest
     int key_w = 0;
-    for (int i = 0; i < count; i++) {
-        int w = 0, h = 0;
-        if (lines[i].key != NULL && key_font != NULL &&
-            TTF_SizeUTF8(key_font, lines[i].key, &w, &h) == 0 && w > key_w)
-            key_w = w;
-    }
-    int text_x = indent + key_w + gap;
+    for (int i = 0; i < count; i++)
+        if (lines[i].key != NULL && cui_text_width(lines[i].key, 19) > key_w)
+            key_w = cui_text_width(lines[i].key, 19);
 
-    int y = (int)(84.0 * g_scale);
-    int row = (int)(30.0 * g_scale);
-    int title_row = (int)(34.0 * g_scale);
-    for (int i = 0; i < count; i++) {
-        if (lines[i].key == NULL) {
-            if (i > 0)
-                y += (int)(10.0 * g_scale); // space before a new section
-            drawTextAlign(lines[i].text, left, y, title_font, text_color,
-                          right - left, TEXT_LEFT);
-            int line_h = (int)(2.0 * g_scale);
-            fillRect(left, y + (int)(16.0 * g_scale), right - left,
-                     line_h > 0 ? line_h : 1, accent_hex);
-            y += title_row;
+    // Each section: its name, then a panel around its rows
+    const int row = 32;
+    char s[128];
+    int y = 74;
+    for (int i = 0; i < count;) {
+        cui_text(kp, 32, y + 12, lines[i].text, 19, CUI_ACCENT_LIGHT, CUI_LEFT);
+        y += 28;
+        int first = ++i;
+        while (i < count && lines[i].key != NULL)
+            i++;
+        cui_rrect(kp, 20, y, 600, (i - first) * row + 10, 12, CUI_PANEL);
+        for (int k = first; k < i; k++) {
+            int cy = y + 5 + (k - first) * row + row / 2;
+            cui_text(kp, 36, cy, lines[k].key, 19, CUI_WHITE, CUI_LEFT);
+            cui_fit(lines[k].text, 19, 604 - (36 + key_w + 20), s, sizeof(s));
+            cui_text(kp, 36 + key_w + 20, cy, s, 19, CUI_GREY, CUI_LEFT);
         }
-        else {
-            // Same baseline as the sentence (the two faces differ)
-            int key_y = y;
-            if (key_font != NULL && text_font != NULL)
-                key_y += (TTF_FontAscent(text_font) - TTF_FontHeight(text_font) / 2) -
-                         (TTF_FontAscent(key_font) - TTF_FontHeight(key_font) / 2);
-            drawTextAlign(lines[i].key, indent, key_y, key_font, accent, key_w,
-                          TEXT_LEFT);
-            drawTextAlign(lines[i].text, text_x, y, text_font, text_color,
-                          right - text_x, TEXT_LEFT);
-            y += row;
-        }
+        y += (i - first) * row + 10 + 8;
     }
-
-    theme_renderFooter(screen);
-    // "< > PAGE" as the Info panel's pages: nothing said LEFT/RIGHT turns
-    // them (Amiga500)
-    theme_renderStandardHintNav(screen, "OK", "BACK", "PAGE");
-    theme_renderFooterStatus(screen, page + 1, HELP_PAGES);
-}
-
-// How far below the line's middle the glyph's own drawing sits: text is
-// centred on the font's line, which keeps room under it for g, p, y, so a
-// digit sat ~4 px low, nearer the down arrow than the up one (Amiga500)
-static int pinInkOffset(TTF_Font *font, char ch)
-{
-    int minx, maxx, miny, maxy, advance;
-    if (font == NULL || TTF_GlyphMetrics(font, (Uint16)(unsigned char)ch, &minx,
-                                         &maxx, &miny, &maxy, &advance) != 0)
-        return 0;
-    return TTF_FontAscent(font) - TTF_FontHeight(font) / 2 - (maxy + miny) / 2;
-}
-
-// A small white triangle, as Clock's, pointing up or down, centred on cx, cy
-static void pinArrow(int cx, int cy, bool up, SDL_Color c)
-{
-    uint32_t hex = ((uint32_t)c.r << 16) | ((uint32_t)c.g << 8) | c.b;
-    for (int row = 0; row < 6; row++) {
-        int half = (int)((up ? row : 5 - row) * 0.9 + 0.4);
-        fillRect(cx - half, cy - 3 + row, half * 2 + 1, 1, hex);
-    }
+    snprintf(s, sizeof(s), "%d/%d", page + 1, HELP_PAGES);
+    KP_FOOT(s, "< >", "Page", "B", "Back");
 }
 
 static void renderPin(const char *title, bool show_intro)
 {
-    renderBase();
-    theme_renderHeader(screen, title, false);
-    theme_renderHeaderBattery(screen, batteryPercentage());
-
-    int cx = g_display.width / 2;
-
+    kp_head(title, NULL, carousel_battery_percentage, carousel_battery_charging);
     if (show_intro) {
-        drawText("Kids Mode shows favorite games", cx,
-                 (int)(88.0 * g_scale), getFontInfo(), theme()->list.color,
-                 g_display.width - 40);
-        drawText("and videos with kid-simple controls.", cx,
-                 (int)(114.0 * g_scale), getFontInfo(), theme()->list.color,
-                 g_display.width - 40);
+        cui_text(kp, 320, 96, "Kids Mode shows favorite games", 21, CUI_GREY, CUI_CENTER);
+        cui_text(kp, 320, 124, "and videos with simple controls.", 21, CUI_GREY, CUI_CENTER);
     }
-
-    // Rounded boxes as Clock's (88 x 110, radius 14): the active one in the
-    // selection's accent with arrows up and down on it, the others in the
-    // panels' grey; the arrows say UP/DOWN changes it, the footer's < > that
-    // LEFT/RIGHT moves (was square blue boxes and a line of help, Amiga500)
-    int box_w = (int)(88.0 * g_scale);
-    int box_h = (int)(110.0 * g_scale);
-    int gap = (int)(12.0 * g_scale);
-    int radius = (int)(14.0 * g_scale);
-    int total_w = PIN_LEN * box_w + (PIN_LEN - 1) * gap;
-    int x0 = cx - total_w / 2;
-    int box_cy = (int)(g_display.height * 0.45);
-    SDL_Color sel = ui_accent();
-    Uint32 sel_px = SDL_MapRGB(screen->format, sel.r, sel.g, sel.b);
-    Uint32 panel_px = SDL_MapRGB(screen->format, (PIN_DIGIT_PANEL >> 16) & 0xFF,
-                                 (PIN_DIGIT_PANEL >> 8) & 0xFF, PIN_DIGIT_PANEL & 0xFF);
-
-    for (int i = 0; i < PIN_LEN; i++) {
-        int x = x0 + i * (box_w + gap);
-        bool active = i == pin_cursor;
-        ui_fillRoundRect(screen, (SDL_Rect){x, box_cy - box_h / 2, box_w, box_h},
-                         radius, active ? sel_px : panel_px);
-
-        char digit[8];
-        if (active)
-            snprintf(digit, sizeof(digit), "%d", pin_digits[i]);
-        else
-            snprintf(digit, sizeof(digit), "*");
-        drawText(digit, x + box_w / 2, box_cy - pinInkOffset(getFontBigValue(), digit[0]),
-                 getFontBigValue(), active ? ui_onAccent() : COLOR_WHITE, 0);
-
-        // on the accent: its own text colour (dark on System 9's lavender)
-        if (active) {
-            int step = (int)(18.0 * g_scale);
-            pinArrow(x + box_w / 2, box_cy - box_h / 2 + step, true, ui_onAccent());
-            pinArrow(x + box_w / 2, box_cy + box_h / 2 - step, false, ui_onAccent());
-        }
+    // The digit chosen in the accent, with arrows: UP and DOWN change it
+    kp_pin(pin_digits, PIN_LEN, pin_cursor, 220);
+    char s[STR_MAX];
+    if (pin_notice[0] != '\0') {
+        cui_fit(pin_notice, 22, 580, s, sizeof(s));
+        cui_text(kp, 320, 312, s, 22, CUI_BAD, CUI_CENTER);
     }
-
-    if (strlen(pin_notice) > 0)
-        drawText(pin_notice, cx, (int)(g_display.height * 0.62), getFontInfo(),
-                 helpAccent(), g_display.width - 40);
-
-    if (show_intro)
-        drawText("Hold SELECT+START for the parent menu", cx,
-                 (int)(g_display.height * 0.725), getFontInfo(),
-                 theme()->list.color, g_display.width - 30);
-
-    theme_renderFooter(screen);
-    theme_renderStandardHintNav(screen, "OK", "BACK", "MOVE");
+    if (show_intro) {
+        cui_text(kp, 320, 354, "This PIN opens the parent menu:", 19, CUI_GREY, CUI_CENTER);
+        cui_text(kp, 320, 380, "hold SELECT and START for 3 seconds.", 19, CUI_GREY, CUI_CENTER);
+    }
+    KP_FOOT(NULL, "A", "OK", "B", "Back", "< >", "Move");
 }
 
 // B in the carousel: how a parent leaves, over the title for a moment. The
 // PIN is what keeps the child in, not this.
 static void renderExitNote(void)
 {
-    int w = (int)(540.0 * g_scale);
-    int h = (int)(84.0 * g_scale);
-    int cx = g_display.width / 2;
-    int cy = (int)(372.0 * g_scale);
-    fillRoundRect(cx - w / 2, cy - h / 2, w, h, PIN_BOX_COLOR);
-    drawText("Parents: hold SELECT + START", cx, cy - (int)(17.0 * g_scale),
-             getFontInfo(), COLOR_WHITE, w - (int)(24.0 * g_scale));
-    drawText("for 3 seconds to leave", cx, cy + (int)(17.0 * g_scale),
-             getFontInfo(), COLOR_WHITE, w - (int)(24.0 * g_scale));
+    cui_rrect(kp, 48, 326, 544, 88, 18, CUI_ACCENT);
+    cui_rrect(kp, 51, 329, 538, 82, 15, CUI_PANEL);
+    cui_text(kp, 320, 353, "Parents: hold SELECT and START", 22, CUI_WHITE, CUI_CENTER);
+    cui_text(kp, 320, 385, "for 3 seconds to leave", 22, CUI_WHITE, CUI_CENTER);
 }
 
 static void renderHoldBar(uint32_t held_ms)
 {
     if (held_ms < UNLOCK_BAR_SHOW_MS)
         return;
-    int full_w = g_display.width;
-    int w = (int)((double)full_w * ((double)held_ms / UNLOCK_HOLD_MS));
-    if (w > full_w)
-        w = full_w;
-    SDL_Color bar = helpAccent();
-    fillRect(0, 0, w, 6, ((uint32_t)bar.r << 16) | ((uint32_t)bar.g << 8) | bar.b);
+    int w = (int)((double)CUI_W * held_ms / UNLOCK_HOLD_MS);
+    cui_rect(kp, 0, 0, w > CUI_W ? CUI_W : w, 6, CUI_ACCENT_LIGHT);
 }
 
 static void renderPickTimer(const char *title, int minutes, bool no_off)
 {
-    renderBase();
-    theme_renderHeader(screen, title, false);
-    theme_renderHeaderBattery(screen, batteryPercentage());
-
-    int cx = g_display.width / 2;
-    int value_cy = (int)(g_display.height * 0.42);
-
-    char value[32];
-    if (minutes > 0)
-        snprintf(value, sizeof(value), "%d min", minutes);
-    else
-        snprintf(value, sizeof(value), "Off");
-    drawText(value, cx, value_cy, getFontBigValue(), helpAccent(), 0);
-
-    SDL_Surface *arrow_left = resource_getSurface(LEFT_ARROW);
-    SDL_Surface *arrow_right = resource_getSurface(RIGHT_ARROW);
-    if (arrow_left != NULL) {
-        SDL_Rect pos = {(int)(g_display.width * 0.24),
-                        value_cy - arrow_left->h / 2};
-        SDL_BlitSurface(arrow_left, NULL, screen, &pos);
-    }
-    if (arrow_right != NULL) {
-        SDL_Rect pos = {(int)(g_display.width * 0.76) - arrow_right->w,
-                        value_cy - arrow_right->h / 2};
-        SDL_BlitSurface(arrow_right, NULL, screen, &pos);
-    }
-
-    drawText(no_off ? "How much play time to add?"
-                    : "Play time for this session",
-             cx, (int)(g_display.height * 0.62), getFontInfo(),
-             theme()->list.color, g_display.width - 40);
-
-    theme_renderFooter(screen);
-    theme_renderStandardHint(screen, no_off ? "CONFIRM" : "START",
-                             no_off ? "CANCEL" : "NO TIMER");
+    kp_head(title, NULL, carousel_battery_percentage, carousel_battery_charging);
+    kp_minutes(minutes, TIMER_MAX, 222);
+    cui_text(kp, 320, 382, no_off ? "How much play time to add?" : "Play time for this session",
+             20, CUI_GREY, CUI_CENTER);
+    KP_FOOT(NULL, "A", no_off ? "Add" : "Start", "B", no_off ? "Cancel" : "No limit");
 }
 
 static void formatProfile(void *self, char *out_label)
@@ -4051,16 +3018,9 @@ static void formatSessionTimer(void *self, char *out_label)
 
 static void renderPickProfile(List *list)
 {
-    renderBase();
-    theme_renderHeader(screen, "Start Kids Mode", false);
-    theme_renderHeaderBattery(screen, batteryPercentage());
-    theme_renderList(screen, list);
-    theme_renderFooter(screen);
-    FooterHint hints[] = {{resource_getSurface(BUTTON_A), "START"},
-                          {resource_getSurface(BUTTON_B), "CANCEL"},
-                          {footerIconX(), "HELP"},
-                          {NULL, "INFO", true}};
-    renderFooterHints(hints, footerShowsInfo(list) ? 4 : 3);
+    kp_head("Start Kids Mode", NULL, carousel_battery_percentage, carousel_battery_charging);
+    renderList(list, -1, NULL);
+    KP_FOOT(NULL, "A", "Start", "B", "Cancel", "X", "Help");
 }
 
 // Before Kids Mode starts (Veuks): how to get out of it again. The PIN
@@ -4101,16 +3061,39 @@ static void writeStartResult(List *list)
 static void renderConfirmStart(List *list)
 {
     renderPickProfile(list);
-    theme_renderDialog(screen, "Start Kids Mode",
-                       "To leave Kids Mode later:\n"
-                       "in the carousel, hold SELECT+START\n"
-                       "for 3 seconds, enter the PIN,\n"
-                       "then choose Exit Kids Mode.",
-                       true);
+    cui_confirmBox(kp, "Start Kids Mode",
+                   "To leave it later: hold SELECT and START for 3 seconds, "
+                   "enter the PIN, then choose Exit Kids Mode.",
+                   "Cancel", "Start");
+}
+
+// The page on the screen's surface: written to its pixels, as the page is
+// the right way up and so are they (a picture copied with SDL_BlitSurface is
+// turned on the Miyoo)
+static void pageToScreen(void)
+{
+    if (SDL_MUSTLOCK(screen) && SDL_LockSurface(screen) != 0)
+        return;
+    const SDL_PixelFormat *f = screen->format;
+    const bool same = f->BytesPerPixel == 4 && f->Rmask == 0xFF0000 && f->Gmask == 0xFF00 && f->Bmask == 0xFF;
+    // 640x480 is what runtime.sh sets for Kids Mode; another size: centred
+    const int left = (screen->w - CUI_W) / 2, top = (screen->h - CUI_H) / 2;
+    for (int y = 0; y < CUI_H && left >= 0 && top >= 0 && f->BytesPerPixel == 4; y++) {
+        uint32_t *to = (uint32_t *)((uint8_t *)screen->pixels + (top + y) * screen->pitch) + left;
+        const uint32_t *from = kp_page + y * CUI_W;
+        if (same)
+            memcpy(to, from, CUI_W * sizeof(uint32_t));
+        else
+            for (int x = 0; x < CUI_W; x++)
+                to[x] = SDL_MapRGB(f, from[x] >> 16 & 255, from[x] >> 8 & 255, from[x] & 255);
+    }
+    if (SDL_MUSTLOCK(screen))
+        SDL_UnlockSurface(screen);
 }
 
 static void flip(void)
 {
+    pageToScreen();
     SDL_BlitSurface(screen, NULL, video, NULL);
     SDL_Flip(video);
     // The Miyoo framebuffer has two pages. A previous FFplay audio screen is
@@ -4135,39 +3118,6 @@ static void flip(void)
 #endif
 }
 
-static SDL_Surface *copyScreenSurface(void)
-{
-    SDL_Surface *copy = SDL_CreateRGBSurface(
-        SDL_SWSURFACE, g_display.width, g_display.height, 32,
-        0x00FF0000, 0x0000FF00, 0x000000FF, 0xFF000000);
-    if (copy != NULL)
-        SDL_BlitSurface(screen, NULL, copy, NULL);
-    return copy;
-}
-
-static void blitMovingRegion(SDL_Surface *frame, SDL_Rect region, int offset)
-{
-    if (frame == NULL)
-        return;
-    int src_y = region.y;
-    int dst_y = region.y + offset;
-    int height = region.h;
-    int bottom = region.y + region.h;
-    if (dst_y < region.y) {
-        int cut = region.y - dst_y;
-        src_y += cut;
-        height -= cut;
-        dst_y = region.y;
-    }
-    if (dst_y + height > bottom)
-        height = bottom - dst_y;
-    if (height <= 0)
-        return;
-    SDL_Rect src = {region.x, src_y, region.w, height};
-    SDL_Rect dst = {region.x, dst_y, region.w, height};
-    SDL_BlitSurface(frame, &src, screen, &dst);
-}
-
 static bool switchFloor(ContentFloor target, int remaining)
 {
     if (target == current_floor)
@@ -4175,16 +3125,13 @@ static bool switchFloor(ContentFloor target, int remaining)
     if (current_floor == FLOOR_VIDEOS)
         rememberCurrentVideoFolder();
     rememberSelection();
-    int direction = target == FLOOR_VIDEOS ? 1 : -1;
 
-    // Render each floor only once. The animation then moves cached pixels,
-    // avoiding font, image and theme work on every frame (far smoother on
-    // the Miyoo's small CPU).
-    SDL_Surface *old_frame = NULL;
-    if (games_count > 0) {
-        content_offset_y = 0;
+    // Each floor is drawn once; the steps between only move its rows
+    const size_t size = sizeof(kp_page);
+    uint32_t *was = games_count > 0 ? malloc(size) : NULL, *now = NULL;
+    if (was != NULL) {
         renderCarousel(remaining);
-        old_frame = copyScreenSurface();
+        memcpy(was, kp_page, size);
     }
     current_floor = target;
     writeFloorState();
@@ -4193,58 +3140,25 @@ static bool switchFloor(ContentFloor target, int remaining)
     writeFolderState(); // loadVideos may have skipped a single category root
     rememberSelection();
     writeSelectionState();
+    dirty = true;
     if (games_count == 0) {
-        content_offset_y = 0;
-        if (old_frame != NULL)
-            SDL_FreeSurface(old_frame);
-        dirty = true;
+        free(was);
         return false;
     }
-
-    content_offset_y = 0;
-    renderCarousel(remaining);
-    SDL_Surface *new_frame = copyScreenSurface();
-
-    // A third cached frame contains only fixed chrome: moving the content
-    // far outside the viewport leaves arrows, timer and footer in place.
-    content_offset_y = g_display.height * 2;
-    renderCarousel(remaining);
-    SDL_Surface *chrome_frame = copyScreenSurface();
-    content_offset_y = 0;
-
-    if (new_frame == NULL || chrome_frame == NULL) {
-        if (old_frame != NULL)
-            SDL_FreeSurface(old_frame);
-        if (new_frame != NULL)
-            SDL_FreeSurface(new_frame);
-        if (chrome_frame != NULL)
-            SDL_FreeSurface(chrome_frame);
-        dirty = true;
-        return true;
+    if (was != NULL && (now = malloc(size)) != NULL) {
+        renderCarousel(remaining);
+        memcpy(now, kp_page, size);
+        // Eight short steps stay smooth without the pause of a longer one
+        const int frames = 8, top = 60, bottom = KP_FOOT_Y;
+        for (int i = 1; i <= frames; i++) {
+            kp_slide(was, now, top, bottom, (bottom - top) * i / frames,
+                     target == FLOOR_VIDEOS, kp_page);
+            flip();
+            msleep(2);
+        }
     }
-
-    SDL_Rect region = {(int)(45.0 * g_scale), (int)(55.0 * g_scale),
-                       g_display.width - (int)(90.0 * g_scale),
-                       (int)(365.0 * g_scale)};
-    if (region.y + region.h > g_display.height)
-        region.h = g_display.height - region.y;
-    // Eight short steps stay visibly smooth while avoiding the sluggish
-    // pause of the original longer transition on Miyoo hardware.
-    const int frames = 8;
-    for (int i = 1; i <= frames; i++) {
-        int progress = region.h * i / frames;
-        SDL_BlitSurface(chrome_frame, NULL, screen, NULL);
-        blitMovingRegion(old_frame, region, direction * progress);
-        blitMovingRegion(new_frame, region,
-                         direction * (progress - region.h));
-        flip();
-        msleep(2);
-    }
-    if (old_frame != NULL)
-        SDL_FreeSurface(old_frame);
-    SDL_FreeSurface(new_frame);
-    SDL_FreeSurface(chrome_frame);
-    dirty = true;
+    free(was);
+    free(now);
     return true;
 }
 
@@ -4360,11 +3274,6 @@ int main(int argc, char *argv[])
     SDL_EnableKeyRepeat(350, 50);
     writeFloorState();
     writePlayerAccent();
-    // Tweaks > Look and feel > Notes under the list: the parent menu and
-    // the other lists follow it, as Tweaks and the prompt do; off, SELECT
-    // shows the note (Amiga500)
-    theme_listSetNoteBox(!config_flag_get(".tweaksNoteBoxOff"));
-
     Screen active_screen = SCREEN_CAROUSEL;
     int remaining = -1;
 
@@ -4465,17 +3374,13 @@ int main(int argc, char *argv[])
                                         .value_formatter = formatCarouselFloors,
                                         .action = onLockFloorToggle},
                              "Which floors the child can reach\n"
-                             "with UP/DOWN: Games&Media,\n"
-                             "Games only or Media only.");
+                             "with UP/DOWN: games and media,\n"
+                             "games only or media only.");
     list_addItemWithInfoNote(&carousel_settings_list,
                              (ListItem){.label = "Media folders...",
                                         .item_type = ACTION},
                              "Show or hide Movies, Music,\n"
                              "Cartoons, Series and Stories.");
-    // The note open (SCREEN_INFO): its list and the screen under it
-    List *info_list = NULL;
-    Screen info_return = SCREEN_MENU;
-
     // Every row with a note, as in Tweaks (Amiga500)
     List category_list = list_create(5, LIST_SMALL);
     list_addItemWithInfoNote(&category_list,
@@ -4632,8 +3537,7 @@ int main(int argc, char *argv[])
                 percentage != carousel_battery_percentage) {
                 carousel_battery_charging = charging;
                 carousel_battery_percentage = percentage;
-                if (active_screen == SCREEN_CAROUSEL)
-                    dirty = true;
+                dirty = true; // on every page
             }
         }
 
@@ -4670,8 +3574,6 @@ int main(int argc, char *argv[])
             keystate[changed_key] = RELEASED;
             key_changed = false;
         }
-        if (key_changed && changed_key == SW_BTN_Y)
-            dirty = true;
         bool timer_repeat_context =
             (active_screen == SCREEN_PICKTIMER ||
              (active_screen == SCREEN_PICKPROFILE &&
@@ -4848,14 +3750,6 @@ int main(int argc, char *argv[])
             }
             else if (active_screen == SCREEN_PICKPROFILE) {
                 switch (changed_key) {
-                case SW_BTN_SELECT:
-                    if (list_hasInfoNote(&profile_list)) {
-                        info_list = &profile_list;
-                        info_return = SCREEN_PICKPROFILE;
-                        active_screen = SCREEN_INFO;
-                        dirty = true;
-                    }
-                    break;
                 case SW_BTN_UP:
                     list_keyUp(&profile_list, false);
                     dirty = true;
@@ -4914,14 +3808,6 @@ int main(int argc, char *argv[])
             }
             else if (active_screen == SCREEN_MENU) {
                 switch (changed_key) {
-                case SW_BTN_SELECT:
-                    if (list_hasInfoNote(&menu_list)) {
-                        info_list = &menu_list;
-                        info_return = SCREEN_MENU;
-                        active_screen = SCREEN_INFO;
-                        dirty = true;
-                    }
-                    break;
                 case SW_BTN_X:
                     // "X HELP" in the footer
                     help_page = 0;
@@ -5010,24 +3896,8 @@ int main(int argc, char *argv[])
                     dirty = true;
                 }
             }
-            else if (active_screen == SCREEN_INFO) {
-                // SELECT again, A or B: back to the list (as in Tweaks)
-                if (changed_key == SW_BTN_SELECT || changed_key == SW_BTN_A ||
-                    changed_key == SW_BTN_B) {
-                    active_screen = info_return;
-                    dirty = true;
-                }
-            }
             else if (active_screen == SCREEN_CAROUSEL_SETTINGS) {
                 switch (changed_key) {
-                case SW_BTN_SELECT:
-                    if (list_hasInfoNote(&carousel_settings_list)) {
-                        info_list = &carousel_settings_list;
-                        info_return = SCREEN_CAROUSEL_SETTINGS;
-                        active_screen = SCREEN_INFO;
-                        dirty = true;
-                    }
-                    break;
                 case SW_BTN_UP:
                     list_keyUp(&carousel_settings_list, false);
                     dirty = true;
@@ -5062,14 +3932,6 @@ int main(int argc, char *argv[])
             }
             else if (active_screen == SCREEN_OTHER_OPTIONS) {
                 switch (changed_key) {
-                case SW_BTN_SELECT:
-                    if (list_hasInfoNote(&other_options_list)) {
-                        info_list = &other_options_list;
-                        info_return = SCREEN_OTHER_OPTIONS;
-                        active_screen = SCREEN_INFO;
-                        dirty = true;
-                    }
-                    break;
                 case SW_BTN_UP:
                     list_keyUp(&other_options_list, false);
                     dirty = true;
@@ -5101,14 +3963,6 @@ int main(int argc, char *argv[])
             }
             else if (active_screen == SCREEN_CATEGORIES) {
                 switch (changed_key) {
-                case SW_BTN_SELECT:
-                    if (list_hasInfoNote(&category_list)) {
-                        info_list = &category_list;
-                        info_return = SCREEN_CATEGORIES;
-                        active_screen = SCREEN_INFO;
-                        dirty = true;
-                    }
-                    break;
                 case SW_BTN_UP:
                     list_keyUp(&category_list, false);
                     dirty = true;
@@ -5318,7 +4172,7 @@ int main(int argc, char *argv[])
                 renderCarousel(remaining);
                 break;
             case SCREEN_EMPTY:
-                renderEmpty();
+                renderEmpty(remaining);
                 break;
             case SCREEN_PIN:
                 renderPin(pin_title, set_pin_mode);
@@ -5327,7 +4181,7 @@ int main(int argc, char *argv[])
                 renderTimesUp();
                 break;
             case SCREEN_MENU:
-                renderMenu(&menu_list, menu_remaining);
+                renderMenu(&menu_list, menu_remaining, &carousel_settings_list);
                 break;
             case SCREEN_CATEGORIES:
                 renderSettingsList(&category_list, "Visible media folders");
@@ -5352,29 +4206,6 @@ int main(int argc, char *argv[])
                 break;
             case SCREEN_CONFIRM_START:
                 renderConfirmStart(&profile_list);
-                break;
-            case SCREEN_INFO:
-                if (info_return == SCREEN_CAROUSEL_SETTINGS)
-                    renderSettingsList(&carousel_settings_list,
-                                       "Carousel settings");
-                else if (info_return == SCREEN_OTHER_OPTIONS)
-                    renderSettingsList(&other_options_list, "Other options");
-                else if (info_return == SCREEN_CATEGORIES)
-                    renderSettingsList(&category_list, "Visible media folders");
-                else if (info_return == SCREEN_PICKPROFILE)
-                    renderPickProfile(&profile_list);
-                else
-                    renderMenu(&menu_list, menu_remaining);
-                if (info_list != NULL && list_currentItem(info_list) != NULL) {
-                    // As Tweaks' notes: wrapped to the window, the title
-                    // centred (4.5.1, Amiga500). Titled without the "..." of
-                    // a row that opens a page.
-                    char note_title[STR_MAX];
-                    theme_renderDialogWrapped(screen,
-                                              ui_pageTitle(list_currentItem(info_list)->label,
-                                                           note_title, sizeof(note_title)),
-                                              list_currentItem(info_list)->info_note);
-                }
                 break;
             }
             if (exit_note_until != 0 && (active_screen == SCREEN_CAROUSEL ||
@@ -5415,37 +4246,13 @@ int main(int argc, char *argv[])
         free(artwork_dir_cache[i].entries);
     for (int i = 0; i < VIDEO_LIST_CACHE_SIZE; i++)
         free(video_list_cache[i].entries);
-    if (crt_fallback != NULL)
-        SDL_FreeSurface(crt_fallback);
-    if (base_surface != NULL)
-        SDL_FreeSurface(base_surface);
     if (screen_reflection != NULL)
         SDL_FreeSurface(screen_reflection);
-    if (arrow_up != NULL)
-        SDL_FreeSurface(arrow_up);
-    if (arrow_down != NULL)
-        SDL_FreeSurface(arrow_down);
-    if (font_gamelabel != NULL)
-        TTF_CloseFont(font_gamelabel);
-    for (int size = EPISODE_MIN_FONT_SIZE; size < GAME_LABEL_FONT_SIZE;
-         size++) {
-        if (font_episode_sizes[size] != NULL)
-            TTF_CloseFont(font_episode_sizes[size]);
-    }
-    if (font_bigvalue != NULL)
-        TTF_CloseFont(font_bigvalue);
-    if (font_info != NULL)
-        TTF_CloseFont(font_info);
-    if (font_help_key != NULL)
-        TTF_CloseFont(font_help_key);
     list_free(&menu_list);
     list_free(&carousel_settings_list);
     list_free(&other_options_list);
     list_free(&category_list);
     list_free(&profile_list);
-    if (icon_x_plain != NULL)
-        SDL_FreeSurface(icon_x_plain);
-    resources_free();
 
     // NB: deliberately no final clear+flip here — an extra page flip on the
     // device can leave the visible framebuffer page out of sync with the

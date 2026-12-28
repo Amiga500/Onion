@@ -6,7 +6,6 @@
 // percentage beside the icon, as NanoSwitch has it, went under the title).
 // A battery picture wider than max_w is not a battery but a frame (System
 // 9: 982x900, drawn over the whole screen): the edge stays at fixed_right.
-// As the Kids Mode parent menu's timer (kids_pill_right, header_pill.h).
 static inline int header_titleRight(int battery_center_x, int battery_w, int gap,
                                     int max_w, int fixed_right)
 {

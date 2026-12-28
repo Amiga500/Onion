@@ -11220,12 +11220,9 @@ check "kidsplay built with it" sh -c "strings '$KB' | grep -q 'KidsPlay audio th
 end
 
 begin kids_mode_parent_menu_pill_not_theme_coloured
-# The timer pill's fill is fixed: its text must be too, or a theme with dark
-# text hides it (zazzagone, 4.6.0-b3).
-fn=$(sed -n '/^static void renderMenu(List \*list, int remaining)/,/^}/p' "$ROOT/src/kidsMode/videoui.c")
-check "the pill's text not in a theme colour" sh -c '! printf "%s\n" "$1" | grep -q "chip_font, theme()"' _ "$fn"
-check "the pill's text in its fixed colour" sh -c 'printf "%s\n" "$1" | grep -q "KIDS_PILL_TEXT_R"' _ "$fn"
-check "the pill placed left of the theme's battery" sh -c 'printf "%s\n" "$1" | grep -q "right = kids_pill_right("' _ "$fn"
+fn=$(sed -n '/^static int kp_pill(/,/^}/p' "$ROOT/src/kidsMode/kids_page.h")
+check "the pill in the panels' own colour" sh -c 'printf "%s\n" "$1" | grep -q "cui_rrect(kp, x, 14, w, 32, 16, CUI_PANEL);"' _ "$fn"
+check "the menu's time left is in it" sh -c "sed -n '/^static void renderMenu(/,/^}/p' '$ROOT/src/kidsMode/videoui.c' | grep -q 'kp_head(\"Parent menu\", pill, '"
 end
 
 begin kids_mode_huge_covers_left_out
@@ -12252,11 +12249,11 @@ end
 # Kids Mode's PIN boxes as Clock's (Amiga500): rounded, the active one in
 # the accent with arrows, LEFT/RIGHT in the footer instead of a help line
 begin kids_pin_boxes_as_clock
-VUI="$ROOT/src/kidsMode/videoui.c"
-check "rounded PIN boxes" sh -c "sed -n '/^static void renderPin/,/^}/p' '$VUI' | grep -q 'ui_fillRoundRect'"
-check "the active box in the selection's accent" sh -c "sed -n '/^static void renderPin/,/^}/p' '$VUI' | grep -q 'ui_accent()'"
-check "arrows up and down on the active box" sh -c "sed -n '/^static void renderPin/,/^}/p' '$VUI' | grep -q 'pinArrow(.*true, ' && sed -n '/^static void renderPin/,/^}/p' '$VUI' | grep -q 'pinArrow(.*false, '"
-check "no help line, < > MOVE in the footer" sh -c "! grep -q 'UP / DOWN changes' '$VUI' && sed -n '/^static void renderPin/,/^}/p' '$VUI' | grep -q 'theme_renderStandardHintNav(screen, \"OK\", \"BACK\", \"MOVE\")'"
+fn=$(sed -n '/^static void kp_pin(/,/^}/p' "$ROOT/src/kidsMode/kids_page.h")
+check "round PIN boxes, the one chosen in the accent" sh -c 'printf "%s\n" "$1" | grep -q "cui_rrect(kp, x, cy - h / 2, w, h, 14, i == at ? CUI_ACCENT : CUI_PANEL);"' _ "$fn"
+check "arrows up and down on it" sh -c 'printf "%s\n" "$1" | grep -q "kp_arrow(.*true, " && printf "%s\n" "$1" | grep -q "kp_arrow(.*false, "' _ "$fn"
+check "the other digits are not shown" sh -c 'printf "%s\n" "$1" | grep -A3 "if (i != at) {" | grep -q "continue;"' _ "$fn"
+check "< > MOVE in the footer" sh -c "sed -n '/^static void renderPin/,/^}/p' '$ROOT/src/kidsMode/videoui.c' | grep -q '\"< >\", \"Move\"'"
 end
 
 # Header badges with an icon, not the title's first letter, on Kids
@@ -12270,36 +12267,28 @@ end
 # The PIN digit centred between its arrows (Amiga500): placed by its own
 # drawing, not by the font's line, which keeps room for g, p, y under it
 begin kids_pin_digit_centred
-VUI="$ROOT/src/kidsMode/videoui.c"
-check "the glyph's metrics" sh -c "sed -n '/^static int pinInkOffset/,/^}/p' '$VUI' | grep -q 'TTF_GlyphMetrics'"
-check "the digit drawn by them" sh -c "sed -n '/^static void renderPin/,/^}/p' '$VUI' | grep -q 'box_cy - pinInkOffset('"
+check "the digit in the middle of its box" sh -c "sed -n '/^static void kp_pin(/,/^}/p' '$ROOT/src/kidsMode/kids_page.h' | grep -q 'cui_text(kp, cx, cy, s, 48, CUI_WHITE, CUI_CENTER);'"
 end
 
 # Kids Mode's lists follow Tweaks' "Notes under the list" (Amiga500)
-begin kids_mode_follows_the_note_box_setting
-check "kidui reads Tweaks' setting" grep -q 'theme_listSetNoteBox(!config_flag_get(".tweaksNoteBoxOff"));' "$ROOT/src/kidsMode/videoui.c"
-end
 
 # Kids Mode's screens with no button to show draw no footer: it stood as
 # an empty grey bar (Amiga500)
 begin kids_no_empty_footer
 VUI="$ROOT/src/kidsMode/videoui.c"
-check "No favorite games yet: no footer" sh -c "! sed -n '/^static void renderEmpty/,/^}/p' '$VUI' | grep -q 'theme_renderFooter'"
-check "Time's up: no footer" sh -c "! sed -n '/^static void renderTimesUp/,/^}/p' '$VUI' | grep -q 'theme_renderFooter'"
+check "No favorite games yet: no footer" sh -c "sed -n '/^static void renderEmpty/,/^}/p' '$VUI' | grep -q kp_message && ! sed -n '/^static void renderEmpty/,/^}/p' '$VUI' | grep -q 'KP_FOOT('"
+check "Time's up: no footer" sh -c "sed -n '/^static void renderTimesUp/,/^}/p' '$VUI' | grep -q kp_bear && ! sed -n '/^static void renderTimesUp/,/^}/p' '$VUI' | grep -q 'KP_FOOT('"
 end
 
 # Kids Mode's parent menu: SELECT INFO in the footer, the timer in a header
 # pill, where it no longer runs into the hints (Amiga500)
 begin kids_menu_select_info_timer_in_header
-VUI="$ROOT/src/kidsMode/videoui.c"
-check "SELECT INFO when the row has a note" sh -c "sed -n '/^static void renderMenu/,/^}/p' '$VUI' | grep -q 'renderFooterHints(hints, footerShowsInfo(list) ? 4 : 3)'"
-check "the SELECT pill in Kids Mode's hints" sh -c "sed -n '/^static int renderFooterHints/,/^}/p' '$VUI' | grep -q '_footer_drawSelect'"
-check "the timer in the header's pill" sh -c "sed -n '/^static void renderMenu/,/^}/p' '$VUI' | grep -q 'ui_fillRoundRect(screen, pill'"
+check "what the row is for is always under the list" sh -c "sed -n '/^static void renderList(/,/^}/p' '$ROOT/src/kidsMode/videoui.c' | grep -q 'item->info_note'"
 end
 
 # Kids Mode's Controls & tips: "< > PAGE" in the footer (Amiga500)
 begin kids_help_page_hint
-check "LEFT/RIGHT shown" sh -c "sed -n '/^static void renderHelp/,/^}/p' '$ROOT/src/kidsMode/videoui.c' | grep -q 'theme_renderStandardHintNav(screen, \"OK\", \"BACK\", \"PAGE\")'"
+check "LEFT/RIGHT shown" sh -c "sed -n '/^static void renderHelp/,/^}/p' '$ROOT/src/kidsMode/videoui.c' | grep -q 'KP_FOOT(s, \"< >\", \"Page\", \"B\", \"Back\");'"
 end
 
 # infoPanel --auto with one page draws no footer: no button to press,
@@ -12313,8 +12302,7 @@ end
 begin kids_media_folders_notes
 VUI="$ROOT/src/kidsMode/videoui.c"
 check "no row without a note" sh -c "! grep -q 'list_addItem(&category_list' '$VUI'"
-check "SELECT opens it" grep -q 'info_return = SCREEN_CATEGORIES;' "$VUI"
-check "the list under the note" grep -q 'renderSettingsList(&category_list, "Visible media folders");' "$VUI"
+check "the page" grep -q 'renderSettingsList(&category_list, "Visible media folders");' "$VUI"
 end
 
 # Start Kids Mode: Profile and Play timer with a note, SELECT INFO in the
@@ -12322,8 +12310,7 @@ end
 begin kids_start_notes
 VUI="$ROOT/src/kidsMode/videoui.c"
 check "no row without a note" sh -c "! grep -q 'list_addItem(&profile_list' '$VUI'"
-check "SELECT opens it" grep -q 'info_return = SCREEN_PICKPROFILE;' "$VUI"
-check "SELECT INFO in its footer" sh -c "sed -n '/^static void renderPickProfile/,/^}/p' '$VUI' | grep -q 'renderFooterHints(hints, footerShowsInfo(list) ? 4 : 3)'"
+check "its rows as the other pages'" sh -c "sed -n '/^static void renderPickProfile/,/^}/p' '$VUI' | grep -q 'renderList(list, -1, NULL);'"
 end
 
 # Kids Mode's Visible media folders, Carousel settings and Other options
@@ -12355,7 +12342,7 @@ VUI="$ROOT/src/kidsMode/videoui.c"
 for l in "Carousel settings" "Other options" "Media folders"; do
     check "$l..." grep -q "\.label = \"$l\.\.\.\"," "$VUI"
 done
-check "the note's title without the dots" grep -q 'ui_pageTitle(list_currentItem(info_list)->label' "$VUI"
+check "an arrow instead of the dots" sh -c "sed -n '/^static void renderList(/,/^}/p' '$VUI' | grep -A2 'rows\[i\].kind = KP_ROW_PAGE;' | grep -q 'len - 3'"
 end
 
 # infoPanel --card (Random Game): header, image and text side by side,
@@ -13072,8 +13059,6 @@ check "Tweaks follows it" sh -c "grep -A2 'int info_now = list_hasInfoNote(menu_
 # The game menu (GLO) and the other list prompts, and Kids Mode, drew SELECT
 # INFO with the switch off (Amiga500, on the Mini Plus)
 check "prompt (GLO) follows it" sh -c "grep -A1 'int info_now = list_hasInfoNote(&list)' '$ROOT/src/prompt/prompt.c' | grep -q '!config_flag_get(\".tweaksInfoHintOff\")'"
-check "Kids Mode follows it" grep -q 'return list_hasInfoNote(list) && !config_flag_get(".tweaksInfoHintOff");' "$ROOT/src/kidsMode/videoui.c"
-check "Kids Mode: no footer counts the note alone" sh -c "! grep -q 'list_hasInfoNote(list) ? ' '$ROOT/src/kidsMode/videoui.c'"
 check "the note says where it applies" sh -c "grep -A8 '\.label = \"SELECT INFO in the footer\"' '$M' | grep -q 'GLO'"
 end
 
@@ -14019,8 +14004,6 @@ fn=$(sed -n '/^TTF_Font \*resource_getReadableHintFont(void)/,/^}/p' "$RES_H")
 check "the getter sized by hint_readableSize" sh -c 'printf "%s\n" "$1" | grep -q "hint_readableSize(theme()->hint.size)"' _ "$fn"
 fn=$(sed -n '/^static SDL_Surface \*_dialog_label(const char \*text, SDL_Color color)/,/^}/p' "$DIALOG_H")
 check "dialog buttons: the readable hint font" sh -c 'printf "%s\n" "$1" | grep -q "resource_getReadableHintFont()"' _ "$fn"
-fn=$(sed -n '/^static void drawVideoDurationOnCard(const char \*source, int right_x,/,/^}/p' "$ROOT/src/kidsMode/videoui.c")
-check "Kids Mode video lengths: the readable hint font" sh -c 'printf "%s\n" "$1" | grep -q "resource_getReadableHintFont()"' _ "$fn"
 check "GameSwitcher hardcore note: the readable hint font" grep -q 'note = TTF_RenderUTF8_Blended(resource_getReadableHintFont(), note_text,' "$ROOT/src/gameSwitcher/gs_render.h"
 check "GameSwitcher hardcore note: smaller when wider than the screen" grep -q 'if (note != NULL && note->w > g_display.width - (int)(32.0 \* g_scale)) {' "$ROOT/src/gameSwitcher/gs_render.h"
 end
@@ -14084,13 +14067,7 @@ end
 # in the footer's colours (hint, currentpage), which many themes make the
 # background's own: invisible with NanoSwitch, PAC-MIYOO, 3DS mini...
 begin kids_mode_colours_with_any_theme
-V="$ROOT/src/kidsMode/videoui.c"
-check "the footer hint colour only in the footer" test "$(grep -c 'theme()->hint.color' "$V")" -eq 1
-check "the carousel timer in the battery's colour" grep -q 'COLOR_WARNING_RED : theme()->batteryPercentage.color;' "$V"
-check "accent words through helpAccent" sh -c '! grep -q "accentColor(), g_display.width\|getFontBigValue(), accentColor()" "$1"' _ "$V"
-check "the unlock bar through helpAccent" sh -c '! grep -q "fillRect(0, 0, w, 6, accentHex());" "$1"' _ "$V"
-check "white on the fixed boxes and the black card" grep -q 'SDL_Color fallback_color = COLOR_WHITE;' "$V"
-check "the active PIN digit in the accent's text colour" grep -q 'getFontBigValue(), active ? ui_onAccent() : COLOR_WHITE, 0);' "$V"
+check "nothing drawn with the theme's colours" sh -c '! grep -qE "theme\(\)|theme_|resource_" "$1" "$2"' _ "$ROOT/src/kidsMode/videoui.c" "$ROOT/src/kidsMode/kids_page.h"
 end
 
 # Random Game's card wrote the console grey and the game white straight on
@@ -14440,12 +14417,8 @@ check "the text still fitted to the 500 px box" sh -c 'grep -n "box_w = dialog_b
 begin kids_mode_start_over_standard_dialog
 so_body=$(sed -n '/^static void renderConfirmRestart(/,/^}/p' "$ROOT/src/kidsMode/videoui.c")
 check "the function found" test -n "$so_body"
-check "the dialog's own title" sh -c 'printf "%s\n" "$1" | grep -qF "theme_renderDialog(screen, \"Start over?\", message, true);"' _ "$so_body"
-check "nothing drawn from pop-bg.png" sh -c '! printf "%s\n" "$1" | grep -q "POP_BG\|pop_bg"' _ "$so_body"
-check "no text drawn over the dialog" sh -c '! printf "%s\n" "$1" | grep -q "drawText\|drawSlantedText"' _ "$so_body"
-check "no blank lines kept for drawn text" sh -c '! printf "%s\n" "$1" | grep -qF "\" \\n"' _ "$so_body"
-check "the name measured against the dialog's text width" sh -c 'printf "%s\n" "$1" | grep -q "w <= theme_dialogTextWidth()"' _ "$so_body"
-check "the dialog uses the same width" grep -q "int inner_w = theme_dialogTextWidth();" "$ROOT/src/common/theme/render/dialog.h"
+check "the apps' own question, with the game's name as its title" sh -c 'printf "%s\n" "$1" | grep -qF "cui_confirmBox(kp, name, message, \"Cancel\", \"Start\");"' _ "$so_body"
+check "a long name is cut" sh -c 'printf "%s\n" "$1" | grep -q "cui_fit(label, CUI_DIALOG_SIZE, 440, name"' _ "$so_body"
 unset so_body
 # The confirm box of the apps drawn on a 640x480 canvas (Package Manager,
 # Activity Tracker, Clock, progressUI's "Stop now?") drawn as the standard
