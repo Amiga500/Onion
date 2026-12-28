@@ -39,6 +39,7 @@ static char layer_dirs[][64] = {PACKAGE_DIR "Emu", PACKAGE_DIR "App", PACKAGE_DI
 #define SDL_BlitSurface(a, b, c, d) ((void)(d))
 #define SDL_FreeSurface(s) ((void)(s))
 #define SDL_Flip(s) ((void)(s))
+#define page_show(a, b) ((void)(b))
 #define TTF_RenderUTF8_Blended(f, t, c) ((SDL_Surface *)NULL)
 #define printf_debug(...) ((void)0)
 #define pm_exitCode(x) (x)
