@@ -25,7 +25,8 @@
 
 typedef enum { LOOK_JOB_BIG,  // the preview
                LOOK_JOB_FULL, // the look on the whole screen
-               LOOK_JOB_SMALL // a background of the page with all of them
+               LOOK_JOB_SMALL, // a background of the page with all of them
+               LOOK_JOB_SIDE   // a choice beside the one shown: only the part it is of
 } LookJobKind;
 
 // What a picture is told by: two jobs with the same one give the same picture
@@ -34,6 +35,7 @@ typedef struct {
     uint32_t rgb; // Custom's, 0 when it is not in it
     int page;     // -2 the list, else the tab selected or -1
     int kind;
+    int part; // SIDE's
 } LookKey;
 
 typedef struct {

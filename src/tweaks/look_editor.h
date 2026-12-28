@@ -682,12 +682,30 @@ static SDL_Surface *lookEditor_resize(SDL_Surface *src, SDL_Rect from, int w, in
     return out;
 }
 
+// Where on a 640x480 screen the small pictures of a part are from: its own
+// place (look_partArea), or the card of the tab chosen, where look_makeHome
+// puts it
+static void lookEditor_area(int part, int tab, int a[4])
+{
+    look_partArea(part, a);
+    if (tab < 0)
+        return;
+    int tabs[LOOK_TABS], n = mainmenu_tabsShown(tabs), at = 0;
+    for (int i = 0; i < n; i++)
+        if (tabs[i] == tab)
+            at = i;
+    const int x = 10 + (at > 3 ? 3 : at) * 155 - 22;
+    a[0] = x < 0 ? 0 : x > 440 ? 440 : x, a[1] = 105, a[2] = 200, a[3] = 150;
+}
+
 // A job's picture, by the second process or, without it, here: what is being
 // edited is put back
 #define LOOK_BIG_W 362
 #define LOOK_BIG_H 271
 #define LOOK_THUMB_W 132
 #define LOOK_THUMB_H 99
+#define LOOK_SIDE_W 80
+#define LOOK_SIDE_H 60
 static SDL_Surface *lookEditor_drawJob(SDL_PixelFormat *f, const LookJob *job)
 {
     const LookKept kept = {look_edit, accent_customColour()->rgb};
@@ -699,6 +717,11 @@ static SDL_Surface *lookEditor_drawJob(SDL_PixelFormat *f, const LookJob *job)
     look_edit_tab = job->key.page == -2 ? -1 : job->key.page;
     look_picture_failed = 0;
     SDL_Surface *full = NULL, *out = NULL;
+    if (job->key.kind == LOOK_JOB_SIDE) {
+        int a[4];
+        lookEditor_area(job->key.part, look_edit_tab, a);
+        look_drawn = (SDL_Rect){a[0], a[1], a[2], a[3]};
+    }
     if (job->key.kind != LOOK_JOB_SMALL)
         full = lookEditor_compose(f);
     else {
@@ -715,9 +738,11 @@ static SDL_Surface *lookEditor_drawJob(SDL_PixelFormat *f, const LookJob *job)
     if (job->key.kind == LOOK_JOB_FULL)
         out = full;
     else if (full != NULL) {
-        out = lookEditor_resize(full, (SDL_Rect){0, 0, full->w, full->h}, LOOK_BIG_W * g_scale, LOOK_BIG_H * g_scale);
+        const bool side = job->key.kind == LOOK_JOB_SIDE;
+        out = lookEditor_resize(full, look_drawn, (side ? LOOK_SIDE_W : LOOK_BIG_W) * g_scale, (side ? LOOK_SIDE_H : LOOK_BIG_H) * g_scale);
         SDL_FreeSurface(full);
     }
+    look_drawn = (SDL_Rect){0, 0, 640, 480};
     lookEditor_swapBack(&kept);
     look_edit_list = list;
     look_edit_tab = tab;
@@ -776,6 +801,7 @@ static LookJob lookEditor_job(LookJobKind kind)
         job.key.rgb = job.rgb;
     job.key.page = look_edit_list ? -2 : look_edit_tab;
     job.key.kind = kind;
+    job.key.part = kind == LOOK_JOB_SIDE ? lookEditor_shownPart() : 0;
     return job;
 }
 
@@ -871,8 +897,8 @@ static bool lookGrid_next(LookJob *job)
 }
 
 // The previews made, kept: the choice LEFT or RIGHT goes to is drawn before
-// the key is pressed, so that it is there at once. The small ones are taken
-// from them, so another part of the same look needs nothing drawn again.
+// the key is pressed, so that it is there at once. The small one in the middle
+// is taken from it, so another part of the same look needs nothing drawn again.
 #define LOOK_SMALL_W 96
 #define LOOK_SMALL_H 72
 #define LOOK_KEPT (LOOK_AHEAD_MAX + LOOK_AHEAD_OTHERS + 1) // and the one still shown
@@ -880,8 +906,8 @@ typedef struct {
     LookKey key;
     int failed; // why its picture is not there (look_picture_failed)
     SDL_Surface *big;
-    SDL_Surface *small[2]; // the last small ones taken from it: in the middle, beside it
-    int from[2][4];        // and the place each is of
+    SDL_Surface *small; // the last small one taken from it
+    int from[4];        // and the place it is of
     uint32_t used;
 } LookPreview;
 static LookPreview look_kept[LOOK_KEPT];
@@ -890,12 +916,13 @@ static uint32_t look_kept_clock = 0;
 
 static void look_freePreview(LookPreview *p)
 {
-    SDL_Surface *s[] = {p->big, p->small[0], p->small[1]};
-    for (int i = 0; i < 3; i++)
+    SDL_Surface *s[] = {p->big, p->small};
+    for (int i = 0; i < 2; i++)
         if (s[i] != NULL)
             SDL_FreeSurface(s[i]);
 }
 
+static void lookEditor_forgetSides(void);
 static void lookEditor_forget(void)
 {
     lookDrawer_end(0); // before its files go
@@ -905,6 +932,7 @@ static void lookEditor_forget(void)
         look_freePreview(&look_kept[i]);
     memset(look_mine_there, 0, sizeof(look_mine_there));
     memset(look_kept, 0, sizeof(look_kept));
+    lookEditor_forgetSides();
     look_shown = NULL;
     lookGrid_forget();
     look_forgetPages();
@@ -938,6 +966,7 @@ static LookPreview *lookEditor_keepPreview(const LookKey *key, SDL_Surface *big,
     return to;
 }
 
+static void lookEditor_keepSide(const LookKey *key, SDL_Surface *image);
 // What the second process has just drawn; left in the middle, nothing
 static void lookEditor_take(SDL_PixelFormat *f)
 {
@@ -945,6 +974,10 @@ static void lookEditor_take(SDL_PixelFormat *f)
     SDL_Surface *s = lookEditor_fromSheet(f);
     if (job->key.kind == LOOK_JOB_SMALL)
         lookGrid_keep(job, s, look_drawer.sheet->failed);
+    else if (job->key.kind == LOOK_JOB_SIDE && s != NULL)
+        lookEditor_keepSide(&job->key, s);
+    else if (job->key.kind == LOOK_JOB_SIDE)
+        look_edit_failed = look_edit_failed || look_drawer.sheet->stop == 0;
     else if (job->key.kind == LOOK_JOB_BIG) {
         LookPreview *p = lookEditor_keepPreview(&job->key, s, look_drawer.sheet->failed);
         if (p != NULL && !job->ahead) // asked for, though the keys may have gone on
@@ -956,31 +989,67 @@ static void lookEditor_take(SDL_PixelFormat *f)
         SDL_FreeSurface(s);
 }
 
-// The small picture of a preview, w x h: the part changed (look_partArea),
-// or the card of the tab chosen, where look_makeHome puts it. The preview's:
-// not to be freed
-static SDL_Surface *lookEditor_small(LookPreview *p, bool middle)
+// The small picture in the middle: the part changed of the preview shown.
+// The preview's: not to be freed
+static SDL_Surface *lookEditor_small(LookPreview *p)
 {
     int a[4];
-    look_partArea(lookEditor_shownPart(), a);
-    if (look_edit_tab >= 0) {
-        int tabs[LOOK_TABS], n = mainmenu_tabsShown(tabs), at = 0;
-        for (int i = 0; i < n; i++)
-            if (tabs[i] == look_edit_tab)
-                at = i;
-        const int x = 10 + (at > 3 ? 3 : at) * 155 - 22;
-        a[0] = x < 0 ? 0 : x > 440 ? 440 : x, a[1] = 105, a[2] = 200, a[3] = 150;
-    }
-    SDL_Surface **s = &p->small[middle ? 0 : 1];
-    if (*s == NULL || memcmp(p->from[middle ? 0 : 1], a, sizeof(a)) != 0) {
+    lookEditor_area(lookEditor_shownPart(), look_edit_tab, a);
+    if (p->small == NULL || memcmp(p->from, a, sizeof(a)) != 0) {
         const int bw = p->big->w, bh = p->big->h;
-        if (*s != NULL)
-            SDL_FreeSurface(*s);
-        *s = lookEditor_resize(p->big, (SDL_Rect){a[0] * bw / 640, a[1] * bh / 480, a[2] * bw / 640, a[3] * bh / 480},
-                               (middle ? LOOK_SMALL_W : 80) * g_scale, (middle ? LOOK_SMALL_H : 60) * g_scale);
-        memcpy(p->from[middle ? 0 : 1], a, sizeof(a));
+        if (p->small != NULL)
+            SDL_FreeSurface(p->small);
+        p->small = lookEditor_resize(p->big, (SDL_Rect){a[0] * bw / 640, a[1] * bh / 480, a[2] * bw / 640, a[3] * bh / 480},
+                                     LOOK_SMALL_W * g_scale, LOOK_SMALL_H * g_scale);
+        memcpy(p->from, a, sizeof(a));
     }
-    return *s;
+    return p->small;
+}
+
+// The small ones beside it, of every row: UP and DOWN show them at once.
+// Each is drawn by itself, only the part it shows: a few ms, where the whole
+// screen takes 20 to 150.
+#define LOOK_SIDES (4 * LOOK_PARTS)
+static struct {
+    LookKey key;
+    SDL_Surface *image;
+    uint32_t used;
+} look_sides[LOOK_SIDES];
+
+static SDL_Surface *lookEditor_side(const LookKey *key)
+{
+    for (int i = 0; i < LOOK_SIDES; i++)
+        if (look_sides[i].image != NULL && memcmp(&look_sides[i].key, key, sizeof(*key)) == 0) {
+            look_sides[i].used = ++look_kept_clock;
+            return look_sides[i].image;
+        }
+    return NULL;
+}
+
+static void lookEditor_keepSide(const LookKey *key, SDL_Surface *image)
+{
+    int to = 0;
+    for (int i = 1; i < LOOK_SIDES; i++)
+        if (look_sides[i].used < look_sides[to].used)
+            to = i;
+    if (look_sides[to].image != NULL)
+        SDL_FreeSurface(look_sides[to].image);
+    look_sides[to].key = *key;
+    look_sides[to].image = image;
+    look_sides[to].used = ++look_kept_clock;
+}
+
+static void lookEditor_forgetSides(void)
+{
+    for (int i = 0; i < LOOK_SIDES; i++)
+        if (look_sides[i].image != NULL)
+            SDL_FreeSurface(look_sides[i].image);
+    memset(look_sides, 0, sizeof(look_sides));
+}
+
+static bool lookEditor_isDrawn(const LookKey *key)
+{
+    return key->kind == LOOK_JOB_SIDE ? lookEditor_side(key) != NULL : lookEditor_find(key) != NULL;
 }
 
 // What other keys lead to: the number of them, and the k-th
@@ -1008,8 +1077,8 @@ static LookJob lookEditor_other(int k)
     return job;
 }
 
-// The n-th picture of look_aheadAt and look_aheadOther; false: no more
-static bool lookEditor_ahead(int n, LookJob *job, bool *seen, bool *slow)
+// The n-th whole one of look_aheadAt and look_aheadOther; false: no more
+static bool lookEditor_aheadWhole(int n, LookJob *job, bool *seen, bool *slow)
 {
     static LookList looks;
     const int part = lookEditor_shownPart(), was = look_edit_part;
@@ -1045,13 +1114,97 @@ static bool lookEditor_ahead(int n, LookJob *job, bool *seen, bool *slow)
     return true;
 }
 
+// The rows of the page: how many, and look_edit moved to the k-th (its part,
+// its detail or its tab). at: the one it is on
+static int lookEditor_rows(int *at)
+{
+    int rows[LOOK_ROWS_MAX > LOOK_TABS ? LOOK_ROWS_MAX : LOOK_TABS], count;
+    if (look_edit_tab < 0 && look_edit_detail < 0) {
+        *at = look_edit_part;
+        return LOOK_PARTS;
+    }
+    count = look_edit_tab >= 0 ? mainmenu_tabsShown(rows) : look_detailRows(&look_edit, look_edit_part, rows);
+    *at = 0;
+    for (int i = 0; i < count; i++)
+        if (rows[i] == (look_edit_tab >= 0 ? look_edit_tab : look_edit_detail))
+            *at = i;
+    return count;
+}
+
+static void lookEditor_toRow(int k)
+{
+    int rows[LOOK_ROWS_MAX > LOOK_TABS ? LOOK_ROWS_MAX : LOOK_TABS];
+    if (look_edit_tab >= 0) {
+        mainmenu_tabsShown(rows);
+        look_edit_tab = rows[k];
+    }
+    else if (look_edit_detail >= 0) {
+        look_detailRows(&look_edit, look_edit_part, rows);
+        look_edit_detail = rows[k];
+    }
+    else { // one by one, as UP or DOWN: the page shown follows
+        const int way = (k - look_edit_part + LOOK_PARTS) % LOOK_PARTS <= LOOK_PARTS / 2 ? 1 : LOOK_PARTS - 1;
+        while (look_edit_part != k) {
+            look_edit_part = (look_edit_part + way) % LOOK_PARTS;
+            lookEditor_showPart();
+        }
+    }
+}
+
+// The k-th small one beside a choice: those of the row shown (k 0 and 1),
+// then of the others, the nearest first. False: no more; a row of colors has
+// none, *none then
+static bool lookEditor_aheadSide(int k, LookJob *job, bool *none, bool *slow)
+{
+    int at;
+    const int rows = lookEditor_rows(&at), row = look_sideRow(k / 2, rows, at, look_edit_row_dir);
+    if (row < 0)
+        return false;
+    const int part = look_edit_part, detail = look_edit_detail, tab = look_edit_tab, background = look_edit.value[LOOK_BACKGROUND];
+    const bool list = look_edit_list;
+    if (row != at) // the row shown may have the other page (Y)
+        lookEditor_toRow(row);
+    const int shown = lookEditor_shownPart();
+    *none = look_edit_tab < 0 && (shown == LOOK_ACCENT || look_isColour(shown));
+    if (!*none) {
+        const LookKept kept = lookEditor_swap(k % 2 == 0 ? look_edit_dir : -look_edit_dir);
+        *job = lookEditor_job(LOOK_JOB_SIDE);
+        job->ahead = true;
+        *slow = look_isPicture(&look_edit) && look_edit.value[LOOK_BACKGROUND] != background;
+        lookEditor_swapBack(&kept);
+    }
+    look_edit_part = part;
+    look_edit_detail = detail;
+    look_edit_tab = tab;
+    look_edit_list = list;
+    return true;
+}
+
+// All of them in order: the one asked for; beside it the small ones, then the
+// whole ones LEFT and RIGHT go to; the small ones of the other rows; the
+// others. seen: on the page as it is. False: no more
+static bool lookEditor_ahead(int n, LookJob *job, bool *none, bool *seen, bool *slow)
+{
+    int at;
+    const int sides = 2 * (lookEditor_rows(&at) - 1);
+    *none = false;
+    if (n == 1 || n == 2 || (n >= 5 && n < 5 + sides)) {
+        *seen = n < 3;
+        return lookEditor_aheadSide(n < 3 ? n - 1 : n - 3, job, none, slow) || (*none = true);
+    }
+    const int whole = n < 3 ? n : n < 5 ? n - 2 : n - 2 - sides;
+    if (lookEditor_aheadWhole(whole, job, seen, slow))
+        return true;
+    return whole < 3 && (*none = true);
+}
+
 // With no key to answer: what the second process has drawn is taken, and the
 // next picture given to it. True when there is something new to show.
 static bool lookEditor_prepare(SDL_Surface *screen)
 {
     if ((look_edit_prepared && !look_drawer.busy) || look_edit_before)
         return false;
-    bool fresh = false, seen, slow, wait = false;
+    bool fresh = false, none, seen, slow, wait = false;
     LookJob job, was;
     if (!lookEditor_hasDrawer(screen->format)) { // the page with all of them, one at a time
         look_edit_prepared = look_edit_grid < 0 || look_edit_hidden || !lookGrid_next(&job);
@@ -1087,17 +1240,19 @@ static bool lookEditor_prepare(SDL_Surface *screen)
         return was.key.kind == LOOK_JOB_BIG && !was.ahead;
     }
     bool needed = false; // the one it is at is still for the screen
-    for (int n = 0; lookEditor_ahead(n, &job, &seen, &slow); n++) {
-        if (was.key.kind == LOOK_JOB_BIG && seen && memcmp(&was.key, &job.key, sizeof(job.key)) == 0)
+    for (int n = 0; lookEditor_ahead(n, &job, &none, &seen, &slow); n++) {
+        if (none)
+            continue;
+        if (n < 3 && was.key.kind == job.key.kind && memcmp(&was.key, &job.key, sizeof(job.key)) == 0)
             fresh = true;
         if (look_drawer.busy) { // left for one the screen waits for
             if (!seen)
                 break;
             needed = needed || lookDrawer_is(&job.key);
-            wait = wait || lookEditor_find(&job.key) == NULL;
+            wait = wait || !lookEditor_isDrawn(&job.key);
             continue;
         }
-        if (lookEditor_find(&job.key) != NULL)
+        if (lookEditor_isDrawn(&job.key))
             continue;
         // a picture of the user's may take long to read: those beside only,
         // and once the keys have been left alone
@@ -1368,16 +1523,14 @@ static void lookEditor_draw(SDL_Surface *screen, int battery)
     }
     else
         for (int i = -1; i <= 1; i++) {
-            const int w = (i == 0 ? LOOK_SMALL_W : 80) * g_scale, h = (i == 0 ? LOOK_SMALL_H : 60) * g_scale;
+            const int w = (i == 0 ? LOOK_SMALL_W : LOOK_SIDE_W) * g_scale, h = (i == 0 ? LOOK_SMALL_H : LOOK_SIDE_H) * g_scale;
             const int cx = (446 + i * 114) * g_scale, cy = 371 * g_scale;
             const LookKept kept = lookEditor_swap(i);
-            const LookJob beside = lookEditor_job(LOOK_JOB_BIG);
-            LookPreview *p = i == 0 ? shown : lookEditor_find(&beside.key);
-            if (p == NULL && !lookEditor_hasDrawer(screen->format)) {
-                int why = 0;
-                SDL_Surface *big = lookEditor_now(screen->format, &beside, &why);
-                p = lookEditor_keepPreview(&beside.key, big, why);
-            }
+            const LookJob beside = lookEditor_job(LOOK_JOB_SIDE);
+            SDL_Surface *less = i != 0 ? lookEditor_side(&beside.key) : shown != NULL ? lookEditor_small(shown) : NULL;
+            if (i != 0 && less == NULL && !lookEditor_hasDrawer(screen->format) &&
+                (less = lookEditor_drawJob(screen->format, &beside)) != NULL)
+                lookEditor_keepSide(&beside.key, less);
             lookEditor_valueText(part, text, sizeof(text), &c, &has);
             lookEditor_swapBack(&kept);
             const SDL_Rect at = {cx - w / 2, cy - h / 2, w, h};
@@ -1385,7 +1538,6 @@ static void lookEditor_draw(SDL_Surface *screen, int battery)
                 const int b = 3 * g_scale;
                 ui_fillRoundRect(screen, (SDL_Rect){at.x - b, at.y - b, w + 2 * b, h + 2 * b}, 10 * g_scale, ui_map(screen, ring));
             }
-            SDL_Surface *less = p != NULL ? lookEditor_small(p, i == 0) : NULL;
             if (less == NULL) // drawn in a moment (lookEditor_prepare)
                 ui_fillRoundRect(screen, at, 7 * g_scale, SDL_MapRGB(screen->format, 38, 38, 44));
             else

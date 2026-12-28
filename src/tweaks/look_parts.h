@@ -640,6 +640,16 @@ static inline bool look_aheadAt(int n, int dir, bool squares, int looks, bool ro
     return (*step = look_aheadStep(n - (rows ? 7 : 1), dir, squares, looks)) != 0;
 }
 
+// The rows whose small pictures are drawn ahead: the k-th, from the one shown
+// to the farthest, dir (1 DOWN, -1 UP) first; round, as the keys go. -1: no more
+static inline int look_sideRow(int k, int rows, int at, int dir)
+{
+    if (k >= rows)
+        return -1;
+    const int away = (k + 1) / 2 * (k % 2 == 1 ? dir : -dir);
+    return ((at + away) % rows + rows) % rows;
+}
+
 // What other keys lead to (R, Y; one by one the tabs above and below) is
 // drawn ahead too, after the rows and before the other looks: the number of
 // it at the n-th place, or -1 with in *n the one of look_aheadAt.
