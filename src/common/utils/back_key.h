@@ -4,8 +4,8 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-// B goes up a folder, and at the top it leaves the app. Pressed quickly to go
-// up through many, one too many left it: at the top it counts only when the
+// B closes a file or goes up a folder, and at the top it leaves the app.
+// Pressed quickly, one too many left it: at the top it counts only when the
 // one before is BACK_KEY_PAUSE ms old.
 #define BACK_KEY_PAUSE 500
 

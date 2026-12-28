@@ -2,8 +2,8 @@
  * @file test_back_key.c
  * @brief Tests for src/common/utils/back_key.h (production header) and its use
  *
- * B pressed quickly to go up through many folders stops at the top one: only
- * a B after a pause leaves the app.
+ * B pressed quickly to close a file or go up through many folders stops at
+ * the top one: only a B after a pause leaves the app.
  *
  * Build and run: make -f Makefile.unit test_back_key
  */
@@ -53,18 +53,33 @@ TEST(the_milliseconds_start_again_from_zero)
     ASSERT_TRUE(back_leaves(&b, 0x10 + BACK_KEY_PAUSE, true));
 }
 
-TEST(file_explorer_uses_it)
+static bool has(const char *file, const char *what)
 {
     static char text[1 << 18];
-    FILE *fp = fopen("../src/fileExplorer/main.c", "r");
-    ASSERT_NOT_NULL(fp);
+    memset(text, 0, sizeof(text));
+    FILE *fp = fopen(file, "r");
     if (!fp)
-        return;
-    fread(text, 1, sizeof(text) - 1, fp);
+        return false;
+    const size_t n = fread(text, 1, sizeof(text) - 1, fp);
     fclose(fp);
-    ASSERT_NOT_NULL(strstr(text, "const bool top_dir = !marked() && strcmp(cwd, fe_root) == 0;\n"
-                                 "            if (back_leaves(&back, SDL_GetTicks(), top_dir))\n"
-                                 "                break;\n"));
+    return n > 0 && strstr(text, what) != NULL;
+}
+
+TEST(file_explorer_uses_it)
+{
+    ASSERT_TRUE(has("../src/fileExplorer/main.c", "const bool top_dir = !marked() && strcmp(cwd, fe_root) == 0;\n"
+                                                  "            if (back_leaves(&back, SDL_GetTicks(), top_dir))\n"
+                                                  "                break;\n"));
+    ASSERT_TRUE(has("../src/fileExplorer/main.c", "open_one();\n            back_leaves(&back, SDL_GetTicks(), false);"));
+}
+
+// Two quick ones closed the book, or the picture, and the app with it
+TEST(ebook_reader_and_gallery_use_it)
+{
+    ASSERT_TRUE(has("../src/ebookReader/main.c", "(k == SW_BTN_B && back_leaves(&back, SDL_GetTicks(), !filter[0])))\n            return;\n"));
+    ASSERT_TRUE(has("../src/ebookReader/main.c", "book_actions(b);\n            back_leaves(&back, SDL_GetTicks(), false);"));
+    ASSERT_TRUE(has("../src/gallery/main.c", "if (back_leaves(&back, SDL_GetTicks(), !marked()))\n                break;\n"));
+    ASSERT_TRUE(has("../src/gallery/main.c", "one(k == SW_BTN_START);\n            back_leaves(&back, SDL_GetTicks(), false);"));
 }
 
 int main(void)
@@ -76,6 +91,7 @@ int main(void)
     RUN_TEST(never_from_a_folder);
     RUN_TEST(the_milliseconds_start_again_from_zero);
     RUN_TEST(file_explorer_uses_it);
+    RUN_TEST(ebook_reader_and_gallery_use_it);
     TEST_REPORT();
     return test_failures;
 }

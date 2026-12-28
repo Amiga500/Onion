@@ -17,6 +17,7 @@
 #include "../pngresize/stb_image.h"
 #pragma GCC diagnostic pop
 #include "theme/render/canvas_picture.h"
+#include "utils/back_key.h"
 
 #include "../fileExplorer/files.h"
 #include "pictures.h"
@@ -361,6 +362,7 @@ int main(int argc, char **argv)
     if (!gp_open())
         return 1;
     read_list();
+    BackKey back = {0};
     while (!quit) {
         if (!list.n) {
             draw_head();
@@ -383,13 +385,15 @@ int main(int argc, char **argv)
         if (k == SW_BTN_MENU)
             break;
         if (k == SW_BTN_B) {
-            if (!marked())
+            if (back_leaves(&back, SDL_GetTicks(), !marked()))
                 break;
             for (int i = 0; i < list.n; i++)
                 list.item[i].mark = false;
         }
-        else if (k == SW_BTN_A || k == SW_BTN_START)
+        else if (k == SW_BTN_A || k == SW_BTN_START) {
             one(k == SW_BTN_START);
+            back_leaves(&back, SDL_GetTicks(), false); // the B that closed it
+        }
         else if (k == SW_BTN_X)
             actions(true);
         else if (k == SW_BTN_SELECT) {

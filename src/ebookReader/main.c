@@ -24,6 +24,8 @@
 #include "../pngresize/stb_image.h"
 #pragma GCC diagnostic pop
 
+#include "utils/back_key.h"
+
 #include "fonts.h"
 #include "shelf.h"
 
@@ -1225,6 +1227,7 @@ static void book_actions(ShBook *b)
 static void shelf_page(void)
 {
     int at = 0, first = 0;
+    BackKey back = {0};
     while (!quit) {
         const bool list = look.list, card = !list && nshown && !filter[0] && shelf.book[shown_books[0]].read;
         const int row = list ? at : card ? (at + 3) / 4 : at / 4;
@@ -1255,8 +1258,10 @@ static void shelf_page(void)
                 cover_get(missing);
             continue;
         }
-        if (k == SW_BTN_MENU || (k == SW_BTN_B && !filter[0]))
+        if (k == SW_BTN_MENU || (k == SW_BTN_B && back_leaves(&back, SDL_GetTicks(), !filter[0])))
             return;
+        if (k == SW_BTN_B && !filter[0])
+            continue;
         if (k == SW_BTN_B || k == SW_BTN_START) {
             char s[60];
             snprintf(s, sizeof(s), "%s", filter);
@@ -1283,6 +1288,7 @@ static void shelf_page(void)
                 read_book(b);
             else
                 book_actions(b);
+            back_leaves(&back, SDL_GetTicks(), false); // the B that closed it
             sh_sort(&shelf);
             choose_shown();
             for (int i = at = first = 0; i < nshown; i++)

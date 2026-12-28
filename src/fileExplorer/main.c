@@ -1298,8 +1298,10 @@ static void browse(void)
         draw = true;
         if (move(k, &cur, list.n, rows_shown()))
             continue;
-        if (k == SW_BTN_A)
+        if (k == SW_BTN_A) {
             open_one();
+            back_leaves(&back, SDL_GetTicks(), false); // the B that closed it
+        }
         else if (k == SW_BTN_X && !nclip)
             actions();
         else if (k == SW_BTN_Y && nclip)
