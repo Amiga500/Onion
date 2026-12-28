@@ -1281,6 +1281,26 @@ TEST(laid_over_a_full_pixel_it_stays_full)
         }
 }
 
+// The small pictures drawn ahead: every row once, from the one shown outwards,
+// the way the keys go first
+TEST(side_pictures_of_every_row_nearest_first)
+{
+    const int down[] = {3, 4, 2, 5, 1, 6, 0}, up[] = {0, 6, 1, 5, 2, 4, 3};
+    for (int k = 0; k < 7; k++) {
+        ASSERT_EQ(look_sideRow(k, 7, 3, 1), down[k]);
+        ASSERT_EQ(look_sideRow(k, 7, 0, -1), up[k]);
+    }
+    ASSERT_EQ(look_sideRow(7, 7, 3, 1), -1);
+    for (int rows = 1; rows <= 12; rows++)
+        for (int at = 0; at < rows; at++)
+            for (int dir = -1; dir <= 1; dir += 2) {
+                unsigned seen = 0;
+                for (int k = 0; k < rows; k++)
+                    seen |= 1u << look_sideRow(k, rows, at, dir);
+                ASSERT_EQ(seen, (1u << rows) - 1);
+            }
+}
+
 int main(void)
 {
     RUN_TEST(a_style_alone_is_all_zeros);
@@ -1333,6 +1353,7 @@ int main(void)
     RUN_TEST(one_by_one_starts_on_a_tab_that_is_shown);
     RUN_TEST(laid_over_a_full_pixel_it_stays_full);
     RUN_TEST(the_label_is_read_on_a_plain_card);
+    RUN_TEST(side_pictures_of_every_row_nearest_first);
     TEST_REPORT();
     return test_failures;
 }

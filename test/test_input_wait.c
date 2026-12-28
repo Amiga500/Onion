@@ -65,6 +65,42 @@ TEST(ends_when_a_key_comes)
     close(keys);
 }
 
+// The Look editor waits for a key and for a picture of its second process
+TEST(ends_when_the_other_one_has_something)
+{
+    int keys = open(device, O_RDWR), other[2];
+    ASSERT_TRUE(keys >= 0 && pipe(other) == 0);
+    input_wait_also = other[0];
+    struct timespec from = now();
+    ASSERT_FALSE(input_wait(30));
+    ASSERT_TRUE(since(from) >= 29);
+    ASSERT_FALSE(input_other);
+
+    ASSERT_EQ(write(other[1], "p", 1), 1);
+    from = now();
+    ASSERT_FALSE(input_wait(10000)); // no key came
+    ASSERT_TRUE(since(from) < 5000);
+    ASSERT_TRUE(input_other);
+    char c = 0;
+    ASSERT_EQ(read(other[0], &c, 1), 1); // left there for who reads it
+    ASSERT_EQ(c, 'p');
+
+    // both at once: the key is not lost
+    ASSERT_EQ(write(other[1], "p", 1), 1);
+    ASSERT_EQ(write(keys, "key", 3), 3);
+    ASSERT_TRUE(input_wait(10000));
+    ASSERT_TRUE(input_other);
+    ASSERT_TRUE(input_wait(10)); // the pause after a key ends too, as before
+
+    input_wait_also = -1; // not asked for any more
+    from = now();
+    ASSERT_FALSE(input_wait(30));
+    ASSERT_TRUE(since(from) >= 29);
+    close(other[0]);
+    close(other[1]);
+    close(keys);
+}
+
 int main(void)
 {
     int fd = mkstemp(device);
@@ -76,6 +112,7 @@ int main(void)
         return 1;
     RUN_TEST(no_device_is_a_plain_pause);
     RUN_TEST(ends_when_a_key_comes);
+    RUN_TEST(ends_when_the_other_one_has_something);
     unlink(device);
     TEST_REPORT();
     return test_failures;

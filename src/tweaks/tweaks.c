@@ -356,7 +356,12 @@ int main(int argc, char *argv[])
         acc_ticks += ticks - last_ticks;
         last_ticks = ticks;
 
-        if (updateKeystate(keystate, &quit, keys_enabled, &changed_key)) {
+        // The next picture of the Look editor is taken as soon as it is done
+        input_wait_also = lookEditor_shown() ? lookEditor_waitsFor() : -1;
+        const bool key_came = updateKeystate(keystate, &quit, keys_enabled, &changed_key);
+        input_wait_also = -1; // not in a dialog's loop
+        if (key_came) {
+            acc_ticks = time_step; // answered now, not at the next frame
             if (keystate[SW_BTN_MENU] >= PRESSED && changed_key != SW_BTN_MENU)
                 menu_combo_pressed = true;
 
@@ -513,6 +518,10 @@ int main(int argc, char *argv[])
 
         blf_changing = exists("/tmp/blue_light_script.lock");
 
+        if (input_other) {
+            input_other = false;
+            acc_ticks = time_step;
+        }
         if (acc_ticks >= time_step) {
             // A volume or brightness key during a bar preview (osd_follow.h)
             if (tweaks_followKeymon(ticks)) {
@@ -698,8 +707,11 @@ int main(int argc, char *argv[])
         }
 
         // Idle until the next frame instead of spinning on a CPU core
-        if (acc_ticks < time_step)
-            SDL_Delay(time_step - acc_ticks);
+        if (acc_ticks < time_step) {
+            input_wait_also = lookEditor_shown() ? lookEditor_waitsFor() : -1;
+            input_wait(time_step - acc_ticks);
+            input_wait_also = -1;
+        }
     }
 
     // Tweaks closed with MENU from the Look editor: its second process, and a

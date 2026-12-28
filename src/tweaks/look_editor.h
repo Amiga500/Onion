@@ -1281,6 +1281,13 @@ static bool lookEditor_prepare(SDL_Surface *screen)
     return fresh;
 }
 
+// Where the second process says that a picture is done, for input_wait_also;
+// -1: none is waited for
+static int lookEditor_waitsFor(void)
+{
+    return look_drawer.busy && !look_edit_before ? look_drawer.from : -1;
+}
+
 // Before the page is drawn. changed: it is drawn in any case, so what it
 // needs is given to the second process first; without one, nothing is done.
 static bool lookEditor_next(SDL_Surface *screen, bool changed)
