@@ -15,6 +15,7 @@
 #include <math.h>
 #include <stdbool.h>
 #include <stdint.h>
+#include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -172,13 +173,17 @@ static inline void cui_line(CuiCanvas *c, float x0, float y0, float x1, float y1
     float r = width / 2, vx = x1 - x0, vy = y1 - y0, len2 = vx * vx + vy * vy;
     int bx0 = (int)floorf(fminf(x0, x1) - r - 1), bx1 = (int)ceilf(fmaxf(x0, x1) + r + 1);
     int by0 = (int)floorf(fminf(y0, y1) - r - 1), by1 = (int)ceilf(fmaxf(y0, y1) + r + 1);
+    // Whole or empty pixels, most of them, need no root
+    const float whole = r > 0.51f ? (r - 0.51f) * (r - 0.51f) : -1, empty = (r + 0.51f) * (r + 0.51f);
     for (int yy = by0; yy <= by1; yy++)
         for (int xx = bx0; xx <= bx1; xx++) {
             float px = xx + 0.5f - x0, py = yy + 0.5f - y0;
             float t = len2 > 0 ? (px * vx + py * vy) / len2 : 0;
             t = t < 0 ? 0 : t > 1 ? 1 : t;
-            float d = hypotf(px - t * vx, py - t * vy) - r;
-            float a = 0.5f - d;
+            const float dx = px - t * vx, dy = py - t * vy, d2 = dx * dx + dy * dy;
+            if (d2 >= empty)
+                continue;
+            float a = d2 <= whole ? 1 : 0.5f - (sqrtf(d2) - r);
             cui_blend(c, xx, yy, color, a > 1 ? 1 : a);
         }
 }
@@ -285,32 +290,134 @@ static inline int cui_text_width(const char *s, int size)
 
 enum { CUI_LEFT, CUI_CENTER, CUI_RIGHT };
 
+/* The texts drawn last, how much of each pixel their letters cover: a page is
+ * drawn again at every key, nearly all of it with the same words, and the
+ * font needs three times as long to make them as to put them on the page. */
+#define CUI_KEPT_TEXTS 128
+#define CUI_KEPT_ROOM (512 * 1024)
+
+typedef struct {
+    uint8_t *cover; /* w * h, NULL: free */
+    char text[60];
+    int size, w, h, advance, down;
+    unsigned used;
+} CuiText;
+
+static CuiText cui_texts[CUI_KEPT_TEXTS];
+static int cui_texts_room = 0;
+
+static inline void cui_dropText(CuiText *t)
+{
+    if (t->cover)
+        cui_texts_room -= t->w * t->h;
+    free(t->cover);
+    t->cover = NULL;
+}
+
+/* s as made by the font: kept, or in one for the long and the huge ones that
+ * is made again at each call. NULL without the font or memory. */
+static inline const CuiText *cui_makeText(const char *s, int size)
+{
+    static CuiText one;
+    static unsigned uses = 0;
+    const size_t len = strlen(s);
+    CuiText *t = NULL;
+    uses++;
+    if (len < sizeof(t->text))
+        for (int i = 0; i < CUI_KEPT_TEXTS; i++) {
+            CuiText *k = &cui_texts[i];
+            if (k->cover && k->size == size && strcmp(k->text, s) == 0) {
+                k->used = uses;
+                return k;
+            }
+            if (!t || (t->cover && (!k->cover || uses - k->used > uses - t->used)))
+                t = k; /* a free one, or the one not used for longest */
+        }
+    CuiFont *f = cui_font(size);
+    if (!f)
+        return NULL;
+    TTF_Font *font = cui_fontFor(f, s);
+    SDL_Surface *p = TTF_RenderUTF8_Blended(font, s, (SDL_Color){255, 255, 255, 0});
+    if (!p)
+        return NULL;
+    const int bytes = p->w * p->h;
+    if (!t || bytes > CUI_KEPT_ROOM / 8)
+        t = &one;
+    else {
+        cui_dropText(t);
+        while (cui_texts_room + bytes > CUI_KEPT_ROOM) {
+            CuiText *old = NULL;
+            for (int i = 0; i < CUI_KEPT_TEXTS; i++)
+                if (cui_texts[i].cover && (!old || uses - cui_texts[i].used > uses - old->used))
+                    old = &cui_texts[i];
+            if (!old)
+                break;
+            cui_dropText(old);
+        }
+    }
+    if (t == &one) {
+        free(one.cover);
+        one.cover = NULL;
+    }
+    uint8_t *cover = malloc(bytes > 0 ? bytes : 1);
+    if (cover) {
+        const uint32_t mask = p->format->Amask;
+        const int shift = p->format->Ashift;
+        for (int y = 0; y < p->h; y++) {
+            const uint32_t *v = (const uint32_t *)((const uint8_t *)p->pixels + y * p->pitch);
+            for (int x = 0; x < p->w; x++)
+                cover[y * p->w + x] = (v[x] & mask) >> shift;
+        }
+        *t = (CuiText){.cover = cover, .size = size, .w = p->w, .h = p->h, .used = uses};
+        if (t != &one) {
+            memcpy(t->text, s, len + 1);
+            cui_texts_room += bytes;
+        }
+        TTF_SizeUTF8(font, s, &t->advance, NULL);
+        if (font != f->font) /* on the same line */
+            t->down = TTF_FontAscent(f->font) - TTF_FontAscent(font);
+    }
+    SDL_FreeSurface(p);
+    return cover ? t : NULL;
+}
+
 /* Draws s with its capitals centred on cy; returns its width (0 without
  * the font: the caller can fall back to its own bitmap font). */
 static inline int cui_text(CuiCanvas *c, int x, float cy, const char *s, int size, uint32_t color, int align)
 {
     CuiFont *f = cui_font(size);
-    if (!f || !s || !*s)
-        return 0;
-    TTF_Font *font = cui_fontFor(f, s);
-    SDL_Surface *t = TTF_RenderUTF8_Blended(font, s, (SDL_Color){color >> 16 & 255, color >> 8 & 255, color & 255, 0});
+    const CuiText *t = f && s && *s ? cui_makeText(s, size) : NULL;
     if (!t)
         return 0;
-    int w = 0;
-    TTF_SizeUTF8(font, s, &w, NULL);
-    int ox = align == CUI_CENTER ? x - w / 2 : align == CUI_RIGHT ? x - w : x;
-    int oy = (int)(cy - f->cap_top - f->cap_h / 2.0f + 0.5f);
-    if (font != f->font) /* on the same line */
-        oy += TTF_FontAscent(f->font) - TTF_FontAscent(font);
-    SDL_PixelFormat *fmt = t->format;
-    for (int y = 0; y < t->h; y++)
-        for (int xx = 0; xx < t->w; xx++) {
-            uint32_t v = *(uint32_t *)((uint8_t *)t->pixels + y * t->pitch + xx * 4);
-            unsigned a = (v & fmt->Amask) >> fmt->Ashift;
-            if (a)
-                cui_blend(c, ox + xx, oy + y, color, a / 255.0f);
+    const int w = t->advance;
+    const int ox = align == CUI_CENTER ? x - w / 2 : align == CUI_RIGHT ? x - w : x;
+    const int oy = (int)(cy - f->cap_top - f->cap_h / 2.0f + 0.5f) + t->down;
+    const int from = ox < 0 ? -ox : 0, to = ox + t->w > CUI_W ? CUI_W - ox : t->w;
+    /* The page under a text is of one colour nearly everywhere: each of its
+     * shades is worked out once */
+    uint32_t shades[256], known[8] = {0}, under = 0;
+    for (int y = oy < 0 ? -oy : 0; y < t->h && oy + y < CUI_H; y++) {
+        const uint8_t *v = t->cover + y * t->w;
+        uint32_t *p = c->px + (oy + y) * c->pitch + ox;
+        for (int xx = from; xx < to; xx++) {
+            const unsigned a = v[xx];
+            if (!a)
+                continue;
+            if (a == 255) {
+                p[xx] = color;
+                continue;
+            }
+            if (p[xx] != under) {
+                under = p[xx];
+                memset(known, 0, sizeof(known));
+            }
+            if (!(known[a >> 5] >> (a & 31) & 1)) {
+                known[a >> 5] |= 1u << (a & 31);
+                shades[a] = cui_mix(under, color, a / 255.0f);
+            }
+            p[xx] = shades[a];
         }
-    SDL_FreeSurface(t);
+    }
     return w;
 }
 
