@@ -20,7 +20,6 @@
 #include "system/keymap_sw.h"
 #include "theme/render/canvas_ui.h"
 #include "utils/input_wait.h"
-#include "utils/page_turn.h"
 #include "utils/sdl_keymaps.h"
 #include "utils/swap_ab.h"
 
@@ -69,13 +68,17 @@ static bool app_open(void)
     return true;
 }
 
-// The panel is mounted upside down: the last pixel comes first
+// The panel is mounted upside down: the last pixel comes first. Not with
+// page_turnRow(): to ordinary memory, as here, it takes 0.4 ms more.
 static void show(void)
 {
     if (!screen || (SDL_MUSTLOCK(screen) && SDL_LockSurface(screen)))
         return;
     for (int y = 0; y < H; y++) {
-        page_turnRow((uint32_t *)((uint8_t *)screen->pixels + y * screen->pitch), page + (H - 1 - y) * W, W);
+        const uint32_t *from = page + (H - 1 - y) * W;
+        uint32_t *to = (uint32_t *)((uint8_t *)screen->pixels + y * screen->pitch);
+        for (int x = 0; x < W; x++)
+            to[x] = from[W - 1 - x];
     }
     if (SDL_MUSTLOCK(screen))
         SDL_UnlockSurface(screen);
