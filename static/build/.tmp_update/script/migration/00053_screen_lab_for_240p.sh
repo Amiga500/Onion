@@ -19,6 +19,14 @@ whole() { # as large as the package's own
     done
 }
 
+# X or Y on the home screen set to it
+keys() {
+    if grep -q '"app:240pSuite"' "$KEYMAP" 2> /dev/null; then
+        sed 's/"app:240pSuite"/"app:ScreenLab"/g' "$KEYMAP" > "$KEYMAP.tmp" && [ -s "$KEYMAP.tmp" ] &&
+            sync && mv -f "$KEYMAP.tmp" "$KEYMAP"
+    fi
+}
+
 [ -s "$PKG/launch.sh" ] || exit 0
 
 if [ -d "$OLD" ]; then
@@ -32,6 +40,8 @@ if [ -d "$OLD" ]; then
         # The icon of the theme in use: the 240p Test Suite had the same one
         _icon=$(sed -n 's#.*"icon" *: *"\(/[^"]*/display\.png\)".*#\1#p' "$OLD/config.json" 2> /dev/null | head -n 1)
         if [ -n "$_icon" ] && [ -f "$SD${_icon#/mnt/SDCARD}" ]; then
+            # "Tom & Jerry": & is what was found, for sed
+            _icon=$(printf '%s' "$_icon" | sed 's/[&#\\]/\\&/g')
             sed "s#\"icon\" *: *\"[^\"]*\"#\"icon\": \"$_icon\"#" "$TMP_APP/config.json" > "$TMP_APP/config.json.tmp" &&
                 [ -s "$TMP_APP/config.json.tmp" ] && mv -f "$TMP_APP/config.json.tmp" "$TMP_APP/config.json"
         fi
@@ -41,12 +51,9 @@ if [ -d "$OLD" ]; then
         sync
     fi
 
-    # X or Y on the home screen set to it
-    if grep -q '"app:240pSuite"' "$KEYMAP" 2> /dev/null; then
-        sed 's/"app:240pSuite"/"app:ScreenLab"/g' "$KEYMAP" > "$KEYMAP.tmp" && [ -s "$KEYMAP.tmp" ] &&
-            sync && mv -f "$KEYMAP.tmp" "$KEYMAP"
-    fi
+    keys
     rm -rf "$OLD"
+    keys # again: on a full card there is room only now
 fi
 rm -rf "$TMP_APP" "$DATA/240p Test Suite (Screen test patterns)"
 sync

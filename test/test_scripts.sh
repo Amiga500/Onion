@@ -17830,11 +17830,11 @@ m52() { SDCARD_ROOT="$SD52" sh "$MIG" > /dev/null 2>&1; }
 card52() { # a console with the Video Player, X set to it, a theme in use
     rm -rf "$SD52"
     mkdir -p "$PKG52/App/MiniCinema/libs" "$PKG52/Icons/Default/app" "$SD52/App/FFplay" "$SD52/App/Tweaks" \
-        "$SD52/Media/Videos" "$SD52/.tmp_update/config" "$SD52/Themes/Blue/icons/app"
+        "$SD52/Media/Videos" "$SD52/.tmp_update/config" "$SD52/Themes/Blue & Red/icons/app"
     for f in launch.sh minicinema minicinema-player libs/libminivsync.so libs/libGLESv2.so; do echo "pkg $f" > "$PKG52/App/MiniCinema/$f"; done
     echo '{"label": "MiniCinema", "icon": "/mnt/SDCARD/Icons/Default/app/minicinema.png", "launch": "launch.sh"}' > "$PKG52/App/MiniCinema/config.json"
-    : > "$PKG52/Icons/Default/app/minicinema.png"; : > "$SD52/Themes/Blue/icons/app/minicinema.png"
-    echo '{"icon":"/mnt/SDCARD/Themes/Blue/icons/app/tweaks.png"}' > "$SD52/App/Tweaks/config.json"
+    : > "$PKG52/Icons/Default/app/minicinema.png"; : > "$SD52/Themes/Blue & Red/icons/app/minicinema.png"
+    echo '{"icon":"/mnt/SDCARD/Themes/Blue & Red/icons/app/tweaks.png"}' > "$SD52/App/Tweaks/config.json"
     echo old > "$SD52/App/FFplay/launch.sh"; echo film > "$SD52/Media/Videos/mine.mp4"
     echo '{"mainui_button_x": "app:FFplay", "mainui_button_y": "glo"}' > "$SD52/.tmp_update/config/keymap.json"
 }
@@ -17845,7 +17845,7 @@ check "no Video Player in the Package Manager" test ! -e "$ROOT/static/packages/
 check "ffplay itself stays (Arcade, Kids Mode)" test -s "$ROOT/static/build/.tmp_update/bin/ffplay"
 card52; m52
 check "MiniCinema installed" test "$(cat "$APP52/libs/libminivsync.so")" = "pkg libs/libminivsync.so"
-check "with the icon of the theme in use" grep -q '"icon": "/mnt/SDCARD/Themes/Blue/icons/app/minicinema.png"' "$APP52/config.json"
+check "with the icon of the theme in use" grep -q '"icon": "/mnt/SDCARD/Themes/Blue & Red/icons/app/minicinema.png"' "$APP52/config.json"
 check "the Video Player gone" test ! -e "$SD52/App/FFplay"
 check "X opens MiniCinema, Y as it was" test "$(cat "$SD52/.tmp_update/config/keymap.json")" = '{"mainui_button_x": "app:MiniCinema", "mainui_button_y": "glo"}'
 check "the films left alone" test "$(cat "$SD52/Media/Videos/mine.mp4")" = film
@@ -17871,6 +17871,10 @@ card52; echo short > "$SD52/Media/Videos/FFplay controls.mp4"; m52
 check "another film with the sample's name is kept" test -f "$SD52/Media/Videos/FFplay controls.mp4"
 card52; head -c 3470386 /dev/zero > "$SD52/Media/Videos/FFplay controls.mp4"; m52
 check "the Video Player's own film goes with it" test ! -e "$SD52/Media/Videos/FFplay controls.mp4" -a -f "$SD52/Media/Videos/mine.mp4"
+# X or Y could not be written before the old one left some room
+card52; printf '#!/bin/sh\ncase "$3" in */keymap.json) [ -e "%s/once52" ] || { : > "%s/once52"; exit 1; } ;; esac\nexec %s "$@"\n' "$TMP" "$TMP" "$(command -v mv)" > "$TMP/mv"; chmod +x "$TMP/mv"
+PATH="$TMP:$PATH" SDCARD_ROOT="$SD52" sh "$MIG" > /dev/null 2>&1; rm -f "$TMP/mv"
+check "the key set at the second try" grep -q '"app:MiniCinema"' "$SD52/.tmp_update/config/keymap.json"
 unset -f m52 card52
 end
 
@@ -17882,11 +17886,11 @@ OLDPKG53="$SD53/App/PackageManager/data/App/240p Test Suite (Screen test pattern
 m53() { SDCARD_ROOT="$SD53" $sh53 "$MIG" > /dev/null 2>&1; }
 card53() { # a console with the 240p Test Suite, Y set to it, a theme in use
     rm -rf "$SD53"
-    mkdir -p "$PKG53" "$OLDPKG53/App/240pSuite" "$SD53/App/240pSuite" "$SD53/.tmp_update/config" "$SD53/Themes/Blue/icons/app"
+    mkdir -p "$PKG53" "$OLDPKG53/App/240pSuite" "$SD53/App/240pSuite" "$SD53/.tmp_update/config" "$SD53/Themes/Blue & Red/icons/app"
     for f in launch.sh screenlab screenlab_libretro.so; do echo "pkg $f" > "$PKG53/$f"; done
     cp "$ROOT/static/packages/App/Screen Lab/App/ScreenLab/config.json" "$PKG53/config.json"
-    : > "$SD53/Themes/Blue/icons/app/display.png"
-    echo '{"label":"240p Test Suite","icon":"/mnt/SDCARD/Themes/Blue/icons/app/display.png"}' > "$SD53/App/240pSuite/config.json"
+    : > "$SD53/Themes/Blue & Red/icons/app/display.png"
+    echo '{"label":"240p Test Suite","icon":"/mnt/SDCARD/Themes/Blue & Red/icons/app/display.png"}' > "$SD53/App/240pSuite/config.json"
     echo '{"mainui_button_x": "glo", "mainui_button_y": "app:240pSuite"}' > "$SD53/.tmp_update/config/keymap.json"
 }
 check "the migration exists, executable" test -x "$MIG"
@@ -17898,7 +17902,7 @@ for sh53 in "busybox sh" sh; do
     [ "$sh53" = sh ] || command -v busybox > /dev/null || continue
     card53; m53
     check "$sh53: Screen Lab in its place" test "$(cat "$SD53/App/ScreenLab/screenlab")" = "pkg screenlab" -a ! -e "$SD53/App/240pSuite" -a ! -e "$OLDPKG53"
-    check "$sh53: with the icon of the theme in use" grep -q '"icon": "/mnt/SDCARD/Themes/Blue/icons/app/display.png"' "$SD53/App/ScreenLab/config.json"
+    check "$sh53: with the icon of the theme in use" grep -q '"icon": "/mnt/SDCARD/Themes/Blue & Red/icons/app/display.png"' "$SD53/App/ScreenLab/config.json"
     check "$sh53: Y opens it, X as it was" test "$(cat "$SD53/.tmp_update/config/keymap.json")" = '{"mainui_button_x": "glo", "mainui_button_y": "app:ScreenLab"}'
     check "$sh53: nothing left behind" test -z "$(find "$SD53" -name '*.tmp')"
     m53
@@ -17918,6 +17922,10 @@ check "a file copied short: all stays" test -f "$SD53/App/240pSuite/config.json"
 rm -f "$TMP/cp"
 card53; rm -rf "$PKG53"; m53
 check "no package on the card: nothing done" test -f "$SD53/App/240pSuite/config.json" -a -d "$OLDPKG53"
+# X or Y could not be written before the old one left some room
+card53; printf '#!/bin/sh\ncase "$3" in */keymap.json) [ -e "%s/once53" ] || { : > "%s/once53"; exit 1; } ;; esac\nexec %s "$@"\n' "$TMP" "$TMP" "$(command -v mv)" > "$TMP/mv"; chmod +x "$TMP/mv"
+PATH="$TMP:$PATH" SDCARD_ROOT="$SD53" sh "$MIG" > /dev/null 2>&1; rm -f "$TMP/mv"
+check "the key set at the second try" grep -q '"app:ScreenLab"' "$SD53/.tmp_update/config/keymap.json"
 unset -f m53 card53; unset sh53
 end
 
@@ -17929,11 +17937,11 @@ OLDPKG54="$SD54/App/PackageManager/data/App/File Explorer (DinguxCommander)"
 m54() { SDCARD_ROOT="$SD54" $sh54 "$MIG" > /dev/null 2>&1; }
 card54() { # a console with the old File Explorer, Y set to it, a theme in use
     rm -rf "$SD54"
-    mkdir -p "$PKG54" "$OLDPKG54/App/Commander_Italic" "$SD54/App/Commander_Italic" "$SD54/.tmp_update/config" "$SD54/Themes/Blue/icons/app"
+    mkdir -p "$PKG54" "$OLDPKG54/App/Commander_Italic" "$SD54/App/Commander_Italic" "$SD54/.tmp_update/config" "$SD54/Themes/Blue & Red/icons/app"
     for f in launch.sh fileexplorer; do echo "pkg $f" > "$PKG54/$f"; done
     cp "$ROOT/static/packages/App/File Explorer/App/FileExplorer/config.json" "$PKG54/config.json"
-    : > "$SD54/Themes/Blue/icons/app/commander.png"
-    echo '{"label":"old File Explorer","icon":"/mnt/SDCARD/Themes/Blue/icons/app/commander.png"}' > "$SD54/App/Commander_Italic/config.json"
+    : > "$SD54/Themes/Blue & Red/icons/app/commander.png"
+    echo '{"label":"old File Explorer","icon":"/mnt/SDCARD/Themes/Blue & Red/icons/app/commander.png"}' > "$SD54/App/Commander_Italic/config.json"
     echo '{"mainui_button_x": "glo", "mainui_button_y": "app:Commander_Italic"}' > "$SD54/.tmp_update/config/keymap.json"
 }
 check "the migration exists, executable" test -x "$MIG"
@@ -17945,7 +17953,7 @@ for sh54 in "busybox sh" sh; do
     [ "$sh54" = sh ] || command -v busybox > /dev/null || continue
     card54; m54
     check "$sh54: File Explorer in its place" test "$(cat "$SD54/App/FileExplorer/fileexplorer")" = "pkg fileexplorer" -a ! -e "$SD54/App/Commander_Italic" -a ! -e "$OLDPKG54"
-    check "$sh54: with the icon of the theme in use" grep -q '"icon": "/mnt/SDCARD/Themes/Blue/icons/app/commander.png"' "$SD54/App/FileExplorer/config.json"
+    check "$sh54: with the icon of the theme in use" grep -q '"icon": "/mnt/SDCARD/Themes/Blue & Red/icons/app/commander.png"' "$SD54/App/FileExplorer/config.json"
     check "$sh54: Y opens it, X as it was" test "$(cat "$SD54/.tmp_update/config/keymap.json")" = '{"mainui_button_x": "glo", "mainui_button_y": "app:FileExplorer"}'
     check "$sh54: nothing left behind" test -z "$(find "$SD54" -name '*.tmp')"
     m54
@@ -17965,6 +17973,10 @@ check "a file copied short: all stays" test -f "$SD54/App/Commander_Italic/confi
 rm -f "$TMP/cp"
 card54; rm -rf "$PKG54"; m54
 check "no package on the card: nothing done" test -f "$SD54/App/Commander_Italic/config.json" -a -d "$OLDPKG54"
+# X or Y could not be written before the old one left some room
+card54; printf '#!/bin/sh\ncase "$3" in */keymap.json) [ -e "%s/once54" ] || { : > "%s/once54"; exit 1; } ;; esac\nexec %s "$@"\n' "$TMP" "$TMP" "$(command -v mv)" > "$TMP/mv"; chmod +x "$TMP/mv"
+PATH="$TMP:$PATH" SDCARD_ROOT="$SD54" sh "$MIG" > /dev/null 2>&1; rm -f "$TMP/mv"
+check "the key set at the second try" grep -q '"app:FileExplorer"' "$SD54/.tmp_update/config/keymap.json"
 unset -f m54 card54; unset sh54
 end
 
@@ -17976,14 +17988,14 @@ OLDPKG55="$SD55/App/PackageManager/data/App/Ebook Reader (PixelReader)"
 m55() { SDCARD_ROOT="$SD55" $sh55 "$MIG" > /dev/null 2>&1; }
 card55() { # a console with the old Ebook Reader, Y set to it, a theme in use
     rm -rf "$SD55"
-    mkdir -p "$PKG55" "$OLDPKG55/App/PixelReader" "$SD55/App/PixelReader" "$SD55/.tmp_update/config" "$SD55/Themes/Blue/icons/app"
+    mkdir -p "$PKG55" "$OLDPKG55/App/PixelReader" "$SD55/App/PixelReader" "$SD55/.tmp_update/config" "$SD55/Themes/Blue & Red/icons/app"
     mkdir -p "$PKG55/fonts" "$SD55/App/PixelReader/resources/fonts" "$SD55/Saves/CurrentProfile/states/PixelReader/books"
     for f in launch.sh ebookreader fonts/serif.ttf fonts/serif-bold.ttf fonts/serif-italic.ttf fonts/sans.ttf fonts/sans-bold.ttf fonts/sans-italic.ttf; do echo "pkg $f" > "$PKG55/$f"; done
     for f in DejaVuSerif.ttf Bookerly.ttf "My font.otf" notes.txt; do echo "old $f" > "$SD55/App/PixelReader/resources/fonts/$f"; done
     echo address=0000000200000004 > "$SD55/Saves/CurrentProfile/states/PixelReader/books/a.address"
     cp "$ROOT/static/packages/App/Ebook Reader/App/EbookReader/config.json" "$PKG55/config.json"
-    : > "$SD55/Themes/Blue/icons/app/ereader.png"
-    echo '{"label":"old Ebook Reader","icon":"/mnt/SDCARD/Themes/Blue/icons/app/ereader.png"}' > "$SD55/App/PixelReader/config.json"
+    : > "$SD55/Themes/Blue & Red/icons/app/ereader.png"
+    echo '{"label":"old Ebook Reader","icon":"/mnt/SDCARD/Themes/Blue & Red/icons/app/ereader.png"}' > "$SD55/App/PixelReader/config.json"
     echo '{"mainui_button_x": "glo", "mainui_button_y": "app:PixelReader"}' > "$SD55/.tmp_update/config/keymap.json"
 }
 check "the migration exists, executable" test -x "$MIG"
@@ -17995,7 +18007,7 @@ for sh55 in "busybox sh" sh; do
     [ "$sh55" = sh ] || command -v busybox > /dev/null || continue
     card55; m55
     check "$sh55: Ebook Reader in its place" test "$(cat "$SD55/App/EbookReader/ebookreader")" = "pkg ebookreader" -a ! -e "$SD55/App/PixelReader" -a ! -e "$OLDPKG55"
-    check "$sh55: with the icon of the theme in use" grep -q '"icon": "/mnt/SDCARD/Themes/Blue/icons/app/ereader.png"' "$SD55/App/EbookReader/config.json"
+    check "$sh55: with the icon of the theme in use" grep -q '"icon": "/mnt/SDCARD/Themes/Blue & Red/icons/app/ereader.png"' "$SD55/App/EbookReader/config.json"
     check "$sh55: Y opens it, X as it was" test "$(cat "$SD55/.tmp_update/config/keymap.json")" = '{"mainui_button_x": "glo", "mainui_button_y": "app:EbookReader"}'
     check "$sh55: the reader's own fonts are kept, not the old app's" test "$(cd "$SD55/Media/Books/Fonts" && echo *)" = "Bookerly.ttf My font.otf"
     check "$sh55: the places in the books too" test -s "$SD55/Saves/CurrentProfile/states/PixelReader/books/a.address"
@@ -18017,6 +18029,10 @@ check "a file copied short: all stays" test -f "$SD55/App/PixelReader/config.jso
 rm -f "$TMP/cp"
 card55; rm -rf "$PKG55"; m55
 check "no package on the card: nothing done" test -f "$SD55/App/PixelReader/config.json" -a -d "$OLDPKG55"
+# X or Y could not be written before the old one left some room
+card55; printf '#!/bin/sh\ncase "$3" in */keymap.json) [ -e "%s/once55" ] || { : > "%s/once55"; exit 1; } ;; esac\nexec %s "$@"\n' "$TMP" "$TMP" "$(command -v mv)" > "$TMP/mv"; chmod +x "$TMP/mv"
+PATH="$TMP:$PATH" SDCARD_ROOT="$SD55" sh "$MIG" > /dev/null 2>&1; rm -f "$TMP/mv"
+check "the key set at the second try" grep -q '"app:EbookReader"' "$SD55/.tmp_update/config/keymap.json"
 unset -f m55 card55; unset sh55
 end
 
