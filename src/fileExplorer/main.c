@@ -836,7 +836,7 @@ static const char *load_picture(const char *path)
 {
     int w, h, tw, th;
     const char *why;
-    unsigned char *px = picture_read(path, &w, &h, &why);
+    unsigned char *px = picture_read(path, CUI_RGB(0, 0, 0), &w, &h, &why);
     if (!px)
         return why;
     picture_size(w, h, W, H, &tw, &th);

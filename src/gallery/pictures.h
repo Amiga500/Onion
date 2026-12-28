@@ -65,7 +65,7 @@ static GpPicture gp_read(const char *path, bool large)
 {
     GpPicture p = {.path = strdup(path), .large = large};
     int w, h;
-    unsigned char *px = picture_read(path, &w, &h, &p.why);
+    unsigned char *px = picture_read(path, CUI_RGB(0, 0, 0), &w, &h, &p.why);
     if (px) {
         picture_size(w, h, large ? CUI_W : GP_W, large ? CUI_H : GP_H, &p.w, &p.h);
         p.px = malloc((size_t)p.w * p.h * 4);

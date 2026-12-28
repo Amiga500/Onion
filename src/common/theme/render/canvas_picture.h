@@ -56,8 +56,9 @@ static inline void picture_scale(const unsigned char *px, int w, int h, uint32_t
     }
 }
 
-// The file's points, 3 bytes each (stbi_image_free), or why there are none
-static inline unsigned char *picture_read(const char *path, int *w, int *h, const char **why)
+// The file's points, 3 bytes each (stbi_image_free), or why there are none.
+// back: the colour seen through a transparent one.
+static inline unsigned char *picture_read(const char *path, uint32_t back, int *w, int *h, const char **why)
 {
     int n;
     *why = "This picture cannot be read";
@@ -67,7 +68,19 @@ static inline unsigned char *picture_read(const char *path, int *w, int *h, cons
         *why = "This picture is too large";
         return NULL;
     }
-    return stbi_load(path, w, h, &n, 3);
+    const bool clear = n == 2 || n == 4;
+    unsigned char *px = stbi_load(path, w, h, &n, clear ? 4 : 3);
+    if (px && clear) {
+        const unsigned char *p = px, *end = px + (size_t)*w * *h * 4;
+        const unsigned r = back >> 16 & 255, g = back >> 8 & 255, b = back & 255;
+        for (unsigned char *to = px; p < end; p += 4, to += 3) {
+            const unsigned a = p[3], z = 255 - a;
+            to[0] = (p[0] * a + r * z + 127) / 255;
+            to[1] = (p[1] * a + g * z + 127) / 255;
+            to[2] = (p[2] * a + b * z + 127) / 255;
+        }
+    }
+    return px;
 }
 
 #endif // CANVAS_PICTURE_H__
