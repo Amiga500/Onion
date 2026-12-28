@@ -48,8 +48,7 @@ int main(int argc, char *argv[])
         cui_rect(&c, 0, 0, CUI_W, CUI_H, CUI_BG);
         cui_header(&c, "cube", "Package Manager", "Loading", cui_batteryLevel());
         cui_text(&c, 320, 240, "Reading the packages...", 22, CUI_GREY, CUI_CENTER);
-        SDL_BlitSurface(screen, NULL, video, NULL);
-        SDL_Flip(video);
+        page_show(screen, video);
     }
 
     loadPackages(auto_update);

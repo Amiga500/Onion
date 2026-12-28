@@ -119,8 +119,7 @@ static bool pm_confirm(KeyState *keystate, const char *title, const char *text,
     bool quit = false, confirm = false;
     CuiCanvas c = pm_canvas();
     cui_confirmBox(&c, title, text, b_label, a_label);
-    SDL_BlitSurface(screen, NULL, video, NULL);
-    SDL_Flip(video);
+    page_show(screen, video);
 
     while (!quit) {
         if (updateKeystate(keystate, &quit, true, NULL)) {
@@ -254,8 +253,7 @@ void renderApplication(void)
         cui_hint(&c, right - wstart - 20 - wb, 456, "B", "EXIT", 20);
     }
 
-    SDL_BlitSurface(screen, NULL, video, NULL);
-    SDL_Flip(video);
+    page_show(screen, video);
 }
 
 #endif // PACMAN_RENDER_H__

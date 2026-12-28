@@ -15,6 +15,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#include "utils/page_show.h"
 #include "utils/str.h"
 
 #include "./pacman_state.h"
@@ -61,7 +62,7 @@ void initResources(void)
     TTF_Init();
 
     video = SDL_SetVideoMode(640, 480, 32, SDL_HWSURFACE);
-    screen = SDL_CreateRGBSurface(SDL_HWSURFACE, 640, 480, 32, 0, 0, 0, 0);
+    screen = page_make(video);
 
     surfaceBackground = IMG_Load("res/bgApp.png");
     surfaceSelection = IMG_Load("res/selection.png");

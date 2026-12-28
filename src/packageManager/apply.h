@@ -70,8 +70,7 @@ void applyAllChanges(bool auto_update, const char *only)
                 SDL_BlitSurface(surfaceMessage, NULL, screen, &rectMessage);
                 SDL_FreeSurface(surfaceMessage);
 
-                SDL_BlitSurface(screen, NULL, video, NULL);
-                SDL_Flip(video);
+                page_show(screen, video);
 
                 if (auto_update)
                     pm_log("%s: copying", package->name);

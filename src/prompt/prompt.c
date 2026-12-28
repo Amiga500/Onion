@@ -1,3 +1,4 @@
+#define PAGE_BY_CPU // utils/sdl_init.h
 #include <SDL/SDL.h>
 #include <SDL/SDL_image.h>
 #include <SDL/SDL_ttf.h>
@@ -46,12 +47,11 @@ void __showInfoDialog(const char *title, const char *message)
     bool confirm_quit = false;
     SDLKey changed_key = SDLK_UNKNOWN;
 
-    SDL_Surface *background_surface = SDL_CreateRGBSurface(SDL_HWSURFACE, 640, 480, 32, 0, 0, 0, 0);
+    SDL_Surface *background_surface = page_make(screen);
     SDL_BlitSurface(screen, NULL, background_surface, NULL);
 
     theme_renderDialogWrapped(screen, title, message);
-    SDL_BlitSurface(screen, NULL, video, NULL);
-    SDL_Flip(video);
+    page_show(screen, video);
 
     while (!confirm_quit) {
         if (updateKeystate(keystate, &confirm_quit, true, &changed_key)) {
@@ -464,8 +464,7 @@ int main(int argc, char *argv[])
                 theme_renderDialogAsk(screen, has_title ? title_str : NULL,
                                       dialog_message ? dialog_message : message_str,
                                       pargs[1], pargs[0]);
-                SDL_BlitSurface(screen, NULL, video, NULL);
-                SDL_Flip(video);
+                page_show(screen, video);
             }
             header_changed = false;
             battery_changed = false;
@@ -536,8 +535,7 @@ int main(int argc, char *argv[])
             first_draw = false;
 #endif
 
-            SDL_BlitSurface(screen, NULL, video, NULL);
-            SDL_Flip(video);
+            page_show(screen, video);
 
             acc_ticks -= time_step;
         }

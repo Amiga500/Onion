@@ -13985,6 +13985,15 @@ check "every page is shown with page_show: copied by SDL it is upside down" sh -
 check "the screen's size instead" sh -c 'test "$(cat "$1"/reset.h "$1"/tools.h "$1"/icons.h | grep -c "= page_make(screen);\|^ *page_make(screen);")" = 3' _ "$ROOT/src/tweaks"
 end
 
+# The pages of the other programs too: made in ordinary memory, where every
+# rectangle is not a wait for the graphics chip, and turned by page_show.
+begin pages_in_ordinary_memory
+for d in packageManager prompt themeSwitcher; do
+    check "$d: shown with page_show, never by SDL (upside down)" sh -c '! grep -n "SDL_BlitSurface(screen, NULL, video" "$1"/*.h "$1"/*.c && grep -q "page_show(screen, video);" "$1"/*.c' _ "$ROOT/src/$d"
+    check "$d: no page in graphics memory" sh -c '! grep -nE "CreateRGBSurface\(SDL_HWSURFACE, 640, 480" "$1"/*.h "$1"/*.c && grep -qE "page_make\(|^#define PAGE_BY_CPU" "$1"/*.h "$1"/*.c' _ "$ROOT/src/$d"
+done
+end
+
 # infoPanel's plain messages were one line on a whole page with a header
 # and a footer; they are now in the dialog box of the other confirmations,
 # over the screen that was shown (dialog_mode.h, test_infopanel_dialog.c).

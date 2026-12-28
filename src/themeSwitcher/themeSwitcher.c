@@ -16,6 +16,7 @@
 #include "system/lang.h"
 #include "system/settings.h"
 #include "utils/msleep.h"
+#include "utils/page_show.h"
 #include "utils/sdl_keymaps.h"
 
 #include "installTheme.h"
@@ -384,8 +385,7 @@ static void drawThemesMessage(SDL_Surface *video, SDL_Surface *screen, const cha
         cui_header(&c, "palette", "Themes", "Working", cui_batteryLevel());
     }
     cui_noticeBox(&c, "Themes", message);
-    SDL_BlitSurface(screen, NULL, video, NULL);
-    SDL_Flip(video);
+    page_show(screen, video);
 }
 
 int main(int argc, char *argv[])
@@ -422,8 +422,7 @@ int main(int argc, char *argv[])
     TTF_Init();
 
     SDL_Surface *video = SDL_SetVideoMode(640, 480, 32, SDL_HWSURFACE);
-    SDL_Surface *screen =
-        SDL_CreateRGBSurface(SDL_HWSURFACE, 640, 480, 32, 0, 0, 0, 0);
+    SDL_Surface *screen = page_make(video);
 
     int levelPage = 0;
     // The Look editor changes Silky RedOnion only
@@ -566,8 +565,7 @@ int main(int argc, char *argv[])
                    themes_count, &theme, current_page == installed_page && !is_preview, is_preview,
                    has_icons, levelPage == 1, apply_icons, look_editor);
 
-        SDL_BlitSurface(screen, NULL, video, NULL);
-        SDL_Flip(video);
+        page_show(screen, video);
 
         changed = false;
         render_dirty = false;
