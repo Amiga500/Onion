@@ -251,12 +251,13 @@ static inline void cui_fit(const char *s, int size, int max_w, char *out, size_t
     size_t n = strlen(s);
     if (n >= out_size)
         n = out_size - 1;
+    n = dialog_cutAt(s, n);
     memcpy(out, s, n);
     out[n] = 0;
     if (cui_text_width(out, size) <= max_w)
         return;
     while (n > 0) {
-        n--;
+        n = dialog_cutAt(s, n - 1);
         if (n + 4 > out_size)
             continue;
         memcpy(out + n, "...", 4);

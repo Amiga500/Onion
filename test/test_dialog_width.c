@@ -48,6 +48,15 @@ TEST(with_buttons_the_box_is_unchanged)
     ASSERT_EQ(dialog_boxWidth(0, 0, PAD, MIN_W, MAX_W, true), MAX_W);
 }
 
+/* canvas_ui.h cui_fit: names cut with "..." */
+TEST(text_is_cut_between_characters)
+{
+    const char *s = "a\xc3\xa8\xe2\x82\xac!"; /* 1, 2, 3 and 1 bytes */
+    const int cut[] = {0, 1, 1, 3, 3, 3, 6, 7};
+    for (size_t n = 0; n < 8; n++)
+        ASSERT_EQ((int)dialog_cutAt(s, n), cut[n]);
+}
+
 TEST(scaled_limits)
 {
     // Mini v4 (g_scale 1.175): 282 .. 587, pad 28
@@ -94,6 +103,7 @@ int main(void)
     RUN_TEST(long_text_keeps_the_old_width);
     RUN_TEST(with_buttons_the_box_is_unchanged);
     RUN_TEST(scaled_limits);
+    RUN_TEST(text_is_cut_between_characters);
     RUN_TEST(the_progress_dots_fit_in_the_minimum);
     TEST_REPORT();
     return test_failures;

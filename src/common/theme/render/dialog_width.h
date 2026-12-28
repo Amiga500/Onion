@@ -9,6 +9,7 @@
 // before, so a long message still makes the box max_w wide.
 
 #include <stdbool.h>
+#include <stddef.h>
 
 static inline int dialog_boxWidth(int title_w, int text_w, int pad, int min_w,
                                   int max_w, bool buttons)
@@ -41,6 +42,15 @@ static inline int dialog_buttonAX(int box_x, int box_w, int pad, int bw,
     if (a_only)
         return box_x + (box_w - bw) / 2;
     return box_x + pad + bw + gap;
+}
+
+// Where to cut the UTF-8 text s for at most n bytes: between two characters.
+// Half of one ("è" is two bytes) shows as a box, or takes the whole line away.
+static inline size_t dialog_cutAt(const char *s, size_t n)
+{
+    while (n > 0 && ((unsigned char)s[n] & 0xc0) == 0x80)
+        n--;
+    return n;
 }
 
 #endif // THEME_RENDER_DIALOG_WIDTH_H__
