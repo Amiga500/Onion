@@ -1,4 +1,5 @@
 #include "./batteryMonitorUI.h"
+#include "utils/input_wait.h"
 #include "utils/sdl_keymaps.h"
 #include "system/device_model.h"
 #include "theme/accent.h"
@@ -2061,8 +2062,12 @@ void renderPage()
 
     if (show_axp_menu)
         renderAxpMenu();
-    else
+    else {
         draw_graph_page();
+        if (page_shown())
+            return;
+        page_done();
+    }
 
     SDL_BlitSurface(screen, NULL, video, NULL);
     SDL_Flip(video);
@@ -2575,7 +2580,7 @@ int main(int argc, char *argv[])
             // scrolling and key repeat. Measured idle on a Mini Plus (2026-11-02): about
             // 0.1 % of a core.
             bool active = (Sint32)(now - last_input) < INPUT_ACTIVE_MS;
-            SDL_Delay(active ? INPUT_POLL_ACTIVE_MS : INPUT_POLL_IDLE_MS);
+            input_wait(active ? INPUT_POLL_ACTIVE_MS : INPUT_POLL_IDLE_MS);
             continue;
         }
 

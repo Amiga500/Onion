@@ -32,6 +32,24 @@ static void page_done(void)
     }
 }
 
+// Straight to the screen, turned as SDL's copy to it does: the page with no
+// dialog over it
+static bool page_shown(void)
+{
+    if (SDL_MUSTLOCK(video) && SDL_LockSurface(video) != 0)
+        return false;
+    for (int y = 0; y < CUI_H; y++) {
+        const uint32_t *from = page_px + (CUI_H - 1 - y) * CUI_W;
+        uint32_t *to = (uint32_t *)((uint8_t *)video->pixels + y * video->pitch);
+        for (int x = 0; x < CUI_W; x++)
+            to[x] = from[CUI_W - 1 - x];
+    }
+    if (SDL_MUSTLOCK(video))
+        SDL_UnlockSurface(video);
+    SDL_Flip(video);
+    return true;
+}
+
 // ---- The chart ----
 
 #define CHART_X 76
@@ -86,13 +104,23 @@ static void draw_chart(const session_mark *sel)
         const int half = cui_text_width(s, 16) / 2, cx = (int)x + half > 608 ? 608 - half : (int)x;
         cui_text(pc, cx, CHART_Y + CHART_H + 16, s, 16, h ? CUI_GREY : CUI_WHITE, CUI_CENTER);
     }
-    for (int x = 0; x < CHART_W; x++) {
-        if (kind[x] == BC_NONE || kind[x] == BC_LEFT)
-            continue;
-        const uint32_t color = kind[x] == BC_CHARGE ? charge : use;
-        const int top = CHART_Y + CHART_H - (int)val[x];
-        for (int y = top; y < CHART_Y + CHART_H; y++)
-            cui_blend(pc, CHART_X + x, y, color, (chosen[x] ? 1.0f : 0.35f) * (0.10f + 0.42f * (CHART_Y + CHART_H - y) / CHART_H));
+    // Line by line: along one the colour changes only at the grid and where
+    // the charging starts or ends, so it is worked out a few times, not 60,000
+    for (int y = 0; y < CHART_H; y++) {
+        uint32_t *px = page_px + (CHART_Y + y) * CUI_W + CHART_X, from = 0, to = 0;
+        const float a = 0.10f + 0.42f * (CHART_H - y) / CHART_H;
+        int last = -1;
+        for (int x = 0; x < CHART_W; x++) {
+            if (y < CHART_H - (int)val[x] || kind[x] == BC_NONE || kind[x] == BC_LEFT)
+                continue;
+            const int what = kind[x] * 2 + chosen[x];
+            if (what != last || px[x] != from) {
+                last = what;
+                from = px[x];
+                to = cui_mix(from, kind[x] == BC_CHARGE ? charge : use, (chosen[x] ? 1.0f : 0.35f) * a);
+            }
+            px[x] = to;
+        }
     }
     for (int x = 1; x < CHART_W; x++) {
         if (!kind[x] || !kind[x - 1] || (kind[x] != kind[x - 1] && (kind[x] == BC_LEFT || kind[x - 1] == BC_LEFT)))
@@ -186,7 +214,6 @@ static void draw_graph_page(void)
     draw_box(2, "Average", spaced(session_avg, a, sizeof(a)), CUI_WHITE, session_min[0] ? more : "");
     draw_box(3, "Best", spaced(session_best, a, sizeof(a)), CUI_WHITE, session_best[0] ? "On one charge" : "");
     PAGE_FOOT("L/R", "Sessions", "L2/R2", "Zoom", "SELECT", "Battery", "B", "Exit");
-    page_done();
 }
 
 // ---- The battery's settings ----
