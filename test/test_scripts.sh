@@ -18238,6 +18238,34 @@ check "Reset system tweaks runs it again" grep -q '"00050_look_editor_entry_defa
 unset -f m50
 end
 
+# "Menu music" under "Menu sound" in an order chosen before it was there.
+begin migration_00056_menu_music_under_menu_sound
+MIG="$ROOT/static/build/.tmp_update/script/migration/00056_menu_music_under_menu_sound.sh"
+C="$TMP/mm56/main-menu.json"
+m56() { MAIN_MENU_CONFIG="$C" JQ="$(command -v jq)" sh "$MIG"; }
+check "the migration exists, executable" test -x "$MIG"
+check "only one migration 00056" test "$(ls "$ROOT/static/build/.tmp_update/script/migration/" | grep -c '^00056_')" -eq 1
+rm -rf "$TMP/mm56"; mkdir -p "$TMP/mm56"
+m56
+check "no main-menu.json: none is made" test ! -e "$C"
+printf '{"menu": {"games": true}, "settings": {"tweaks": true, "sound": false, "wifi": false, "about": true, "mine": 5}}\n' > "$C"
+m56
+check "after Menu sound, the rest as it was" jq -e '(.settings | keys_unsorted) == ["tweaks", "sound", "music", "wifi", "about", "mine"] and .settings == {tweaks: true, sound: false, music: true, wifi: false, about: true, mine: 5} and .menu.games' "$C"
+cp "$C" "$TMP/mm56/first"
+m56
+check "run again: nothing changes" cmp -s "$C" "$TMP/mm56/first"
+printf '{"settings": {"menuSound": true, "about": true}}\n' > "$C"
+m56
+check "Menu sound under its other name" jq -e '(.settings | keys_unsorted) == ["menuSound", "music", "about"]' "$C"
+for text in '{"settings": {"about": true, "music": false, "sound": true}}' '{"settings": {"about": true}}' '{"settings": ["sound", "about"]}' '{"menu": {}}' '{ broken' '[1]'; do
+    printf '%s\n' "$text" > "$C"
+    m56
+    check "left alone: $text" test "$(cat "$C")" = "$text"
+done
+check "no temporary file left" test ! -e "$C.tmp"
+unset -f m56
+end
+
 # Y in Themes: the Look editor, then Themes again.
 begin tweaks_no_black_screen
 check "its first page is due when the loop starts" grep -q '^             acc_ticks = time_step;' "$ROOT/src/tweaks/tweaks.c"

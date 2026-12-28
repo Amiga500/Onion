@@ -2866,13 +2866,15 @@ void menu_savedGames(void *_)
  * removes "settings", and MainUI's own order comes back. A file that can't
  * be read is left alone.
  */
-#define SETORDER_COUNT 10
+#define SETORDER_COUNT 11
+#define SETORDER_SOUND 3
+#define SETORDER_MUSIC 4 // Open MainUI 2.0.0
 // Open MainUI rc5's own order (no main-menu.json, seen on a Mini Plus).
 static const char *setorder_keys[SETORDER_COUNT] = {
-    "shutdown", "brightness", "wifi", "sound", "sleep",
+    "shutdown", "brightness", "wifi", "sound", "music", "sleep",
     "display", "tweaks", "themes", "language", "about"};
 static const char *setorder_labels[SETORDER_COUNT] = {
-    "Shutdown", "Brightness", "Wi-Fi", "Menu sound", "Sleep timer",
+    "Shutdown", "Brightness", "Wi-Fi", "Menu sound", "Menu music", "Sleep timer",
     "Display", "Tweaks", "Themes", "Change language", "About device"};
 static int setorder_current[SETORDER_COUNT];
 
@@ -2930,6 +2932,15 @@ static void setorder_read(cJSON *root, int order[SETORDER_COUNT],
         }
         for (int i = 0; i < SETORDER_COUNT; i++)
             shown[i] = seen[i];
+    }
+    // An order made before Menu music was there: under Menu sound, where
+    // it is with MainUI's own order, not at the bottom (robcodedev)
+    if (!seen[SETORDER_MUSIC] && seen[SETORDER_SOUND]) {
+        int at = count++;
+        for (; order[at - 1] != SETORDER_SOUND; at--)
+            order[at] = order[at - 1];
+        order[at] = SETORDER_MUSIC;
+        seen[SETORDER_MUSIC] = true;
     }
     for (int i = 0; i < SETORDER_COUNT; i++)
         if (!seen[i])
