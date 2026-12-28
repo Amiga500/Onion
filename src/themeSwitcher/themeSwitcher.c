@@ -15,6 +15,7 @@
 #include "system/keymap_sw.h"
 #include "system/lang.h"
 #include "system/settings.h"
+#include "utils/keystate.h"
 #include "utils/msleep.h"
 #include "utils/page_show.h"
 #include "utils/sdl_keymaps.h"
@@ -439,8 +440,7 @@ int main(int argc, char *argv[])
     PreviewCacheEntry preview_cache[PREVIEW_CACHE_SIZE];
     previewCacheInit(preview_cache);
 
-    SDL_Event event;
-    Uint8 keystate[320] = {0};
+    KeyState keystate[320] = {0};
     bool changed = true;
 
     Theme_s theme;
@@ -453,35 +453,19 @@ int main(int argc, char *argv[])
     bool render_dirty = true;
 
     while (!quit) {
-        while (SDL_PollEvent(&event)) {
-            // A and B exchanged with Swap A/B in menus (swap_ab.h)
-            SDLKey key = swapab_key(event.key.keysym.sym);
-            switch (event.type) {
-            case SDL_QUIT:
-                quit = true;
-                break;
-            case SDL_KEYDOWN:
-                keystate[key] = keystate[key] != 0 ? 2 : 1;
-                changed = true;
-                break;
-            case SDL_KEYUP:
-                keystate[key] = 0;
-                changed = true;
-                break;
-            default:
-                break;
-            }
-        }
+        // One key event a turn, with a short pause when there is none: a tap
+        // begun and ended while a preview was read went lost (keystate.h)
+        if (updateKeystate(keystate, &quit, true, NULL))
+            changed = true;
 
-        if (!changed) {
-            SDL_Delay(15); // wait for input without spinning
+        if (!changed)
             continue;
-        }
 
         if (keystate[SW_BTN_MENU] && levelPage == 0)
             quit = true;
 
-        if (keystate[SW_BTN_B]) {
+        if (keystate[SW_BTN_B] == PRESSED) {
+            keystate[SW_BTN_B] = REPEATING; // once a press
             if (levelPage == 0)
                 quit = true; // exit program
             else
@@ -490,7 +474,8 @@ int main(int argc, char *argv[])
             render_dirty = true;
         }
 
-        if (keystate[SW_BTN_A]) {
+        if (keystate[SW_BTN_A] == PRESSED) { // held, it does not install too
+            keystate[SW_BTN_A] = REPEATING;
             if (levelPage == 1) {
                 drawThemesMessage(video, screen, "Installing the theme...", true);
 

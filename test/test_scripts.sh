@@ -13994,6 +13994,17 @@ for d in packageManager prompt themeSwitcher; do
 done
 end
 
+# A tap begun and ended while a preview was read (up to 0.1 s) was lost: its
+# press and release were read together. And A held installed the theme that it
+# had only opened.
+begin theme_switcher_keys
+TS="$ROOT/src/themeSwitcher/themeSwitcher.c"
+check "one key event a turn" sh -c 'grep -q "if (updateKeystate(keystate, &quit, true, NULL))" "$1" && ! grep -q "SDL_PollEvent" "$1"' _ "$TS"
+check "A once a press" sh -c 'grep -A1 "if (keystate\[SW_BTN_A\] == PRESSED) {" "$1" | grep -q "keystate\[SW_BTN_A\] = REPEATING;"' _ "$TS"
+check "B once a press" sh -c 'grep -A1 "if (keystate\[SW_BTN_B\] == PRESSED) {" "$1" | grep -q "keystate\[SW_BTN_B\] = REPEATING;"' _ "$TS"
+unset TS
+end
+
 # infoPanel's plain messages were one line on a whole page with a header
 # and a footer; they are now in the dialog box of the other confirmations,
 # over the screen that was shown (dialog_mode.h, test_infopanel_dialog.c).
