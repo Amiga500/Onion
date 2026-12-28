@@ -44,6 +44,8 @@ static void on_signal(int s)
     quit = 1;
 }
 
+static SDLKey key_down; // held
+
 static bool app_open(void)
 {
     signal(SIGTERM, on_signal);
@@ -54,6 +56,7 @@ static bool app_open(void)
     }
     SDL_ShowCursor(SDL_DISABLE);
     SDL_EnableKeyRepeat(300, 50);
+    key_down = SDLK_UNKNOWN; // let go while another app had the screen
     screen = SDL_SetVideoMode(W, H, 32, SDL_SWSURFACE);
     if (!screen) {
         fprintf(stderr, "SDL_SetVideoMode: %s\n", SDL_GetError());
@@ -83,20 +86,19 @@ static void show(void)
 // only the arrows, L, R and B repeat; A, X, Y, START and SELECT do not.
 static SDLKey wait_key(int ms)
 {
-    static SDLKey down;
     Uint32 start = SDL_GetTicks();
     SDL_Event e;
     while (!quit) {
         while (SDL_PollEvent(&e)) {
             if (e.type == SDL_QUIT)
                 quit = 1;
-            if (e.type == SDL_KEYUP && e.key.keysym.sym == down)
-                down = SDLK_UNKNOWN;
+            if (e.type == SDL_KEYUP && e.key.keysym.sym == key_down)
+                key_down = SDLK_UNKNOWN;
             if (e.type != SDL_KEYDOWN)
                 continue;
             SDLKey k = e.key.keysym.sym;
-            bool again = k == down;
-            down = k;
+            bool again = k == key_down;
+            key_down = k;
             k = swapab_key(k);
             if (again && (k == SW_BTN_A || k == SW_BTN_X || k == SW_BTN_Y || k == SW_BTN_START || k == SW_BTN_SELECT || k == SW_BTN_MENU))
                 continue;

@@ -6,11 +6,15 @@
 
 #include <stdbool.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <stdlib.h>
 
 #include "theme/render/canvas_ui.h"
 
-#define PICTURE_MAX (12 * 1024 * 1024) // points: three bytes each while it is read
+// Points. A photo of 12 million takes 55 to 75 MB while it is read (measured),
+// a PNG twice as much for each point.
+#define PICTURE_MAX (12 * 1024 * 1024)
+#define PICTURE_MAX_PNG (6 * 1024 * 1024)
 
 // How large it is in a box of bw x bh
 static inline void picture_size(int w, int h, int bw, int bh, int *tw, int *th)
@@ -64,7 +68,14 @@ static inline unsigned char *picture_read(const char *path, uint32_t back, int *
     *why = "This picture cannot be read";
     if (!stbi_info(path, w, h, &n) || *w < 1 || *h < 1)
         return NULL;
-    if ((int64_t)*w * *h > PICTURE_MAX) {
+    unsigned char two[2] = {0};
+    FILE *f = fopen(path, "rb");
+    if (f) {
+        if (fread(two, 1, 2, f) != 2)
+            two[0] = 0;
+        fclose(f);
+    }
+    if ((int64_t)*w * *h > (two[0] == 0xFF && two[1] == 0xD8 ? PICTURE_MAX : PICTURE_MAX_PNG)) {
         *why = "This picture is too large";
         return NULL;
     }
