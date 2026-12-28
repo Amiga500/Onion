@@ -7594,6 +7594,31 @@ check "a panel that stands still: on after 4.5 s" sh -c "test \"\$(cat '$F/light
 rm -f "$F/config/.fastBoot"
 dark "0 0" "28 0" > /dev/null
 check "without fast boot too" test "$(looks)" = 28
+# Dark from the firmware's logo on, before the display driver starts: every
+# write to the light noted, by a stand-in for echo
+mkdir -p "$F/pwm/pwm0"
+{
+    echo "backlight_switch='$F/pwm/pwm0/enable'"
+    extract_fn "$RUNTIME" backlight_dark
+    extract_fn "$RUNTIME" backlight_on_when_steady
+} | sed "s#^\( *\|.*|| \)echo \([01]\) > \(\"[^\"]*\"\)#\1note \2 \3#" > "$F/early.sh"
+early() { # commands
+    : > "$F/writes"
+    sh -c '. "$1"; . "$2"; . "$3"; note() { echo "$1 ${2##*/}" >> "$F_W"; [ "$2" = "$REFUSED" ] && return 1; echo "$1" > "$2"; }; '"$1; wait" _ "$F/env.sh" "$F/dark.sh" "$F/early.sh" > /dev/null 2>&1
+    tr '\n' ' ' < "$F/writes"
+}
+export F_W="$F/writes" REFUSED=
+printf '%s\n' "0 0" "28 0" > "$F/frames"; : > "$F/pwm/pwm0/enable"
+check "dark: at no brightness, on, then off" test "$(early backlight_dark)" = "0 duty_cycle 1 enable 0 enable "
+check "then no flash of light: off, and on at the end" test "$(early 'backlight_dark; backlight_on_when_steady')" = "0 duty_cycle 1 enable 0 enable 0 enable 1 enable "
+check "the pictures steady already: on at once" test "$(echo "40 0" > "$F/frames"; early 'backlight_dark; backlight_on_when_steady')" = "0 duty_cycle 1 enable 0 enable 1 enable "
+REFUSED="$F/pwm/pwm0/duty_cycle"
+check "brightness refused: the light as it was, then as before" test "$(printf '%s\n' "0 0" "28 0" > "$F/frames"; early 'backlight_dark; backlight_on_when_steady')" = "0 duty_cycle 1 enable 0 enable 1 enable "
+REFUSED=
+rm -rf "$F/pwm/pwm0"
+check "not exported yet: asked for; no light to set, nothing done" test "$(early backlight_dark)" = "0 export "
+unset F_W REFUSED
+unset -f early
 check "once, right after the backlight is set up" sh -c "awk '/duty_cycle\$/ && /brightness_raw/ { d = NR } /^    backlight_on_when_steady\$/ { h = NR; n++ } /pwm0\/enable\$/ && /echo/ { e++ } END { exit !(n == 1 && h == d + 1 && !e) }' '$RUNTIME'"
 unset -f dark looks
 cat > "$F/bin/fbmode" << EOF
@@ -7740,7 +7765,7 @@ mkdir -p "$D"
 printf 'init_lcd(){\n   cat /proc/ls\n}\naxp_test poweron\ninit_lcd 0\n' > "$D/new"
 printf 'init_lcd(){\n   cat /proc/ls\n}\n          init_lcd 1\n' > "$D/old" # only in its updater
 {
-    echo "log() { :; }; boot_trace() { echo \"\$1\"; }; cat() { echo \"cat \$1\"; }; sleep() { echo s >> '$D/sleeps'; }"
+    echo "backlight_dark() { [ -z \"\$B\" ] || echo dark; }; log() { :; }; boot_trace() { echo \"\$1\"; }; cat() { echo \"cat \$1\"; }; sleep() { echo s >> '$D/sleeps'; }"
     echo "pidof() { [ \"\$L\" != late ] || [ \$(wc -l < '$D/sleeps') -lt 3 ] || echo 810; [ -z \"\$L\" ] || [ \"\$L\" = late ] || echo \"\$L\"; }"
     grep '^firmware_main=' "$RUNTIME"
     extract_fn "$RUNTIME" start_screen_driver
@@ -7756,6 +7781,7 @@ check "also when it comes a moment later" test "$(drv "$D/new" late start_screen
 check "never seen: started here, after 0.3 s" test "$(drv "$D/new" '' start_screen_driver)$(wc -l < "$D/sleeps")" = "cat /proc/ls screen driver started 15"
 check "a firmware that leaves it to us: at once, as before" test "$(drv "$D/old" '' start_screen_driver)$(wc -l < "$D/sleeps")" = "cat /proc/ls screen driver started 0"
 check "no such file: the same" test "$(drv "$D/none" '' start_screen_driver)" = "cat /proc/ls screen driver started "
+check "the light goes off before the driver starts, once" test "$(export B=1; drv "$D/old" '' 'start_screen_driver; start_screen_driver')" = "dark cat /proc/ls screen driver started "
 check "gone: started again, once" test "$(drv "$D/new" '' 'revive_screen_driver; revive_screen_driver')" = "cat /proc/ls screen driver started again "
 check "still there: left alone" test -z "$(drv "$D/new" 810 revive_screen_driver)"
 check "nor on the other models" test -z "$(M=283 drv "$D/new" '' revive_screen_driver)$(M=354 drv "$D/new" '' revive_screen_driver)"
@@ -7827,7 +7853,7 @@ lcd_part=$(printf '%s\n' "$boot_fn" | sed -n '/start_screen_driver/p; /^ *SERIAL
     sed "s#\$miyoodir#$TMP/lcd#; s/SERIAL_NUMBER=/echo serial/; s/check_installer/echo installer/; s/init_system/echo init/")
 lcd() ( # the steps, with the driver's start
     mkdir -p "$TMP/lcd/app"
-    boot_trace() { echo "$1"; }; cat() { echo "$1"; }
+    boot_trace() { echo "$1"; }; cat() { echo "$1"; }; backlight_dark() { :; }
     eval "$(extract_fn "$RUNTIME" start_screen_driver)"
     eval "$lcd_part"
 )

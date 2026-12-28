@@ -2183,6 +2183,7 @@ firmware_main=/customer/main
 start_screen_driver() { # once
     [ "$screen_driver_started" != 1 ] || return 0
     screen_driver_started=1
+    backlight_dark
     if grep -q '^init_lcd [0-9]' "$firmware_main" 2> /dev/null; then
         _sd_try=0
         while [ $_sd_try -lt 15 ]; do
@@ -2255,7 +2256,7 @@ init_system() {
     log "brightness: $brightness -> $brightness_raw"
 
     # init backlight
-    echo 0 > /sys/class/pwm/pwmchip0/export
+    [ -d /sys/class/pwm/pwmchip0/pwm0 ] || echo 0 > /sys/class/pwm/pwmchip0/export
     pwmfile="$sysdir/config/.pwmfrequency"
     frequency=800
     if [ -s $pwmfile ]; then
@@ -2384,6 +2385,23 @@ screen_frames() {
     awk '/mi_disp_isr/ { print $2 + $3; exit }' /proc/interrupts 2> /dev/null
 }
 
+# Dark before the display driver starts: it takes the firmware's logo away and
+# leaves a green and a white line on a gray screen, seen for half a second
+# until init_system set the backlight up (filmed on a Mini+, Amiga500). Black
+# from the logo on; backlight_on_when_steady gives the light back.
+backlight_dark() {
+    _bd_pwm=${backlight_switch%/enable}
+    [ -d "$_bd_pwm" ] || echo 0 > "${_bd_pwm%/*}/export"
+    [ -e "$backlight_switch" ] || return 0
+    # The bootloader's light goes off only once this one has been on: on at
+    # no brightness, which needs a period first. Refused: left as it was.
+    echo 800 > "$_bd_pwm/period"
+    echo 0 > "$_bd_pwm/duty_cycle" || return 0
+    echo 1 > "$backlight_switch"
+    echo 0 > "$backlight_switch"
+    backlight_is_dark=1
+}
+
 # The firmware's /dev/l shows 8 frames, stops for 0.7 s while it sets the panel
 # up, and goes on. The panel then rolls the picture up for 16 frames at most
 # before it holds it still (filmed on a Mini+): seen with fast boot, where the
@@ -2393,9 +2411,13 @@ screen_frames() {
 # its switch: keymon sets the brightness meanwhile.
 backlight_on_when_steady() {
     _fb_frames=$(screen_frames)
-    # On in any case: the bootloader's light goes off only after that.
-    echo 1 > "$backlight_switch"
-    [ "${_fb_frames:-0}" -lt 28 ] || return 0
+    if [ "${_fb_frames:-0}" -ge 28 ]; then
+        echo 1 > "$backlight_switch"
+        return 0
+    fi
+    # Dark already, or the bootloader's light, which goes off only once this
+    # one has been on.
+    [ "$backlight_is_dark" = 1 ] || echo 1 > "$backlight_switch"
     echo 0 > "$backlight_switch"
     (
         # In hundredths of a second: never dark for more than about 5 s
