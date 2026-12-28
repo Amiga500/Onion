@@ -10450,6 +10450,25 @@ else
     check "its saved clock not written back" test "$(cat "$SD/Saves/CurrentProfile/saves/currentTime.txt")" = 1700000000
     end
 
+    begin backup_without_the_covers_of_the_books
+    SD=$TMP/sd
+    backup_fake_sd "$SD"
+    backup_load "$SD"
+    for _p in CurrentProfile GuestProfile; do
+        mkdir -p "$SD/Saves/$_p/states/EbookReader/covers" "$SD/Saves/$_p/states/EbookReader/marks"
+        echo cover > "$SD/Saves/$_p/states/EbookReader/covers/1"
+        echo mark > "$SD/Saves/$_p/states/EbookReader/marks/1"
+        echo book > "$SD/Saves/$_p/states/EbookReader/library"
+    done
+    mkdir -p "$SD/Saves/CurrentProfile/states/covers"
+    echo state > "$SD/Saves/CurrentProfile/states/covers/a.state"
+    make_backup ""
+    "$BACKUP_TEST_7Z" l "$BACKUP_FILE" > "$TMP/list" 2>&1
+    check "the places and the bookmarks are in it" test "$(grep -c 'EbookReader/library\|EbookReader/marks/1' "$TMP/list")" -eq 4
+    check "the covers are not" sh -c '! grep -q "EbookReader/covers/1" "$1"' _ "$TMP/list"
+    check "another folder called covers is" grep -q "states/covers/a.state" "$TMP/list"
+    end
+
     begin backup_restore_leaves_syncthing_alone
     SD=$TMP/sd
     backup_fake_sd "$SD"

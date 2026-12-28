@@ -34,6 +34,9 @@ EXCLUDE_CLOCK='-xr!currentTime.txt'
 # another device the same identity, or roll the database back under a
 # running Syncthing. The folders it syncs are backed up as usual.
 EXCLUDE_SYNCTHING='-x!.tmp_update/config/syncthing'
+# The Ebook Reader's covers, about 64 KB a book: made again from the books.
+# Where one was reading and the bookmarks are kept.
+EXCLUDE_COVERS='-x!Saves/CurrentProfile/states/EbookReader/covers -x!Saves/MainProfile/states/EbookReader/covers -x!Saves/GuestProfile/states/EbookReader/covers'
 MAX_LISTED=30
 TAB=$(printf '\t')
 NEWLINE='
@@ -541,7 +544,7 @@ make_backup() {
     # the busy message goes before the progress screen takes the display
     [ -n "$BACKUP_PROGRESS" ] && [ -n "$busy_pid" ] && ui_busy_end
     (cd "$SD" && z7_run "${BACKUP_TITLE:-Backing up your saves and settings}" \
-        a -tzip -mx1 -y "$part" "$@" "$EXCLUDE_ROMSCREENS" "$EXCLUDE_CLOCK" "$EXCLUDE_SYNCTHING")
+        a -tzip -mx1 -y "$part" "$@" "$EXCLUDE_ROMSCREENS" "$EXCLUDE_CLOCK" "$EXCLUDE_SYNCTHING" $EXCLUDE_COVERS)
     rc=$?
     rm -f "$SD/$INFO"
     if [ $rc -gt 1 ] || [ ! -s "$part" ]; then
