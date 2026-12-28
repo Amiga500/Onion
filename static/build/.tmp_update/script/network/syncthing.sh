@@ -344,8 +344,11 @@ st_launch() {
         export STHOMEDIR="$st_home"
         export STGUIADDRESS="$ST_GUI_ADDRESS"
         export GOMEMLIMIT=64MiB
+        # Without --no-restart: with it, "Restart" in the web interface, a
+        # crash or a kill for lack of memory switched Syncthing off until
+        # the next network check. It gives up after 4 quick restarts.
         # shellcheck disable=SC2086
-        exec "$st_bin" serve --no-browser --no-restart --no-upgrade $_logargs > /dev/null 2>&1
+        exec "$st_bin" serve --no-browser --no-upgrade $_logargs > /dev/null 2>&1
     ) &
 }
 
