@@ -475,13 +475,13 @@ check "gone at the first check" test "$(wc -l < "$TMP/ticks")" -eq 1
 check "logged as stopped" grep -q "Syncthing: stopped" "$TMP/st_log"
 # Ignores TERM: killed after the last check.
 rm -f "$TMP/kills" "$TMP/ticks"
-ST_STOP_TRIES=25
 mkdir -p "$TMP/proc_stop/77"
 echo syncthing > "$TMP/proc_stop/77/comm"
 kill() { echo "$*" >> "$TMP/kills"; [ "$1" = -9 ] && rm -rf "$TMP/proc_stop/77"; true; }
-ST_STOP_TRIES=25
+unset ST_STOP_TRIES
+eval "$(grep '^ST_STOP_TRIES=' "$SYNCTHING")"
 st_stop
-check "25 checks, 0.2 s apart (5 s)" test "$(wc -l < "$TMP/ticks")" -eq 25
+check "10 checks, 0.2 s apart (2 s: a game waits for this)" test "$(wc -l < "$TMP/ticks")" -eq 10
 check "then killed" test "$(tail -n 1 "$TMP/kills")" = "-9 77"
 check "and logged" grep -q "Syncthing: killed" "$TMP/st_log"
 check "checked every 0.2 s in the script" sh -c "sed -n '/^st_stop() {/,/^}/p' '$SYNCTHING' | grep -q 'sleep 0.2'"

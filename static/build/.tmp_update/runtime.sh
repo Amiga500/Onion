@@ -957,7 +957,7 @@ launch_game() {
             # Tells the boot-time network bring-up (still running in the
             # background when a game resumes at boot) not to start them.
             # Syncthing is asked to stop (it closes its database) and is
-            # killed if it is still there after 5 s: the wait below holds
+            # killed if it is still there after 2 s: the wait below holds
             # the game until it is gone. With a plain TERM and no wait, a
             # busy Syncthing (a big first scan) was found still running
             # with the device stuck on LOADING (128 MB of RAM).

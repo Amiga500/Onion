@@ -349,10 +349,13 @@ st_launch() {
     ) &
 }
 
-# Ask Syncthing to stop (it closes its database), then force it after 5 s.
+# Ask Syncthing to stop (it closes its database), then force it after 2 s.
 # Checked every 0.2 s: a game waits for this before it starts, and
-# Syncthing usually exits well within a second.
-ST_STOP_TRIES=${ST_STOP_TRIES:-25}
+# Syncthing usually exits well within a second. Asked in the first second
+# after it connects to a PC, it waits 10 s for that connection: every game
+# started then stayed on LOADING for the whole wait. Forcing it is safe, its
+# database (SQLite with a write-ahead log) is made for that.
+ST_STOP_TRIES=${ST_STOP_TRIES:-10}
 st_stop() {
     st_find_pids
     [ -z "$st_pids" ] && return 0
@@ -368,7 +371,7 @@ st_stop() {
     done
     # shellcheck disable=SC2086
     kill -9 $st_pids 2> /dev/null
-    log "Syncthing: killed (still running after 5 s)"
+    log "Syncthing: killed (still running after 2 s)"
 }
 
 if [ -f $sysdir/config/.logging ]; then
