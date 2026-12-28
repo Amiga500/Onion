@@ -21,13 +21,13 @@
 #pragma GCC diagnostic ignored "-Wsign-compare"
 #include "../pngresize/stb_image.h"
 #pragma GCC diagnostic pop
+#include "theme/render/canvas_picture.h"
 
 #include "files.h"
 #include "text.h"
 
 #define LIST_Y 112
 #define ROW_H 38
-#define PICTURE_MAX (12 * 1024 * 1024) // pixels: three bytes each while it is read
 #define FOUND_MAX 500
 
 
@@ -831,57 +831,17 @@ static void text_screen(const char *path)
 
 // ---- Pictures ----
 
-// As large as fits, in the middle, each point the average of what it covers
-static void draw_picture(const stbi_uc *px, int w, int h)
-{
-    int tw = W, th = (int)((int64_t)h * W / w);
-    if (th > H) {
-        th = H;
-        tw = (int)((int64_t)w * H / h);
-    }
-    if (tw < 1)
-        tw = 1;
-    if (th < 1)
-        th = 1;
-    if (w * 4 <= W && h * 4 <= H) { // a small one: whole steps, sharp
-        int k = W / w < H / h ? W / w : H / h;
-        tw = w * k;
-        th = h * k;
-    }
-    int x0 = (W - tw) / 2, y0 = (H - th) / 2;
-    memset(page, 0, sizeof(page));
-    for (int y = 0; y < th; y++) {
-        int sy = (int64_t)y * h / th, ey = (int64_t)(y + 1) * h / th;
-        ey = ey > sy ? ey : sy + 1;
-        for (int x = 0; x < tw; x++) {
-            int sx = (int64_t)x * w / tw, ex = (int64_t)(x + 1) * w / tw;
-            ex = ex > sx ? ex : sx + 1;
-            unsigned r = 0, g = 0, b = 0, n = (ex - sx) * (ey - sy);
-            for (int v = sy; v < ey; v++) {
-                const stbi_uc *p = px + ((size_t)v * w + sx) * 3;
-                for (int u = sx; u < ex; u++, p += 3) {
-                    r += p[0];
-                    g += p[1];
-                    b += p[2];
-                }
-            }
-            page[(y0 + y) * W + x0 + x] = CUI_RGB(r / n, g / n, b / n);
-        }
-    }
-}
-
 // Why it cannot be shown, or NULL when it is drawn
 static const char *load_picture(const char *path)
 {
-    int w, h, n;
-    if (!stbi_info(path, &w, &h, &n) || w < 1 || h < 1)
-        return "This picture cannot be read";
-    if ((int64_t)w * h > PICTURE_MAX)
-        return "This picture is too large";
-    stbi_uc *px = stbi_load(path, &w, &h, &n, 3);
+    int w, h, tw, th;
+    const char *why;
+    unsigned char *px = picture_read(path, &w, &h, &why);
     if (!px)
-        return "This picture cannot be read";
-    draw_picture(px, w, h);
+        return why;
+    picture_size(w, h, W, H, &tw, &th);
+    memset(page, 0, sizeof(page));
+    picture_scale(px, w, h, page + (H - th) / 2 * W + (W - tw) / 2, W, tw, th);
     stbi_image_free(px);
     return NULL;
 }

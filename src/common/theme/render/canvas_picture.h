@@ -1,0 +1,73 @@
+#ifndef CANVAS_PICTURE_H__
+#define CANVAS_PICTURE_H__
+
+// Pictures of any size drawn in a box: File Explorer, Gallery. Include after
+// stb_image.h with its implementation.
+
+#include <stdbool.h>
+#include <stdint.h>
+#include <stdlib.h>
+
+#include "theme/render/canvas_ui.h"
+
+#define PICTURE_MAX (12 * 1024 * 1024) // points: three bytes each while it is read
+
+// How large it is in a box of bw x bh
+static inline void picture_size(int w, int h, int bw, int bh, int *tw, int *th)
+{
+    *tw = bw;
+    *th = (int)((int64_t)h * bw / w);
+    if (*th > bh) {
+        *th = bh;
+        *tw = (int)((int64_t)w * bh / h);
+    }
+    if (*tw < 1)
+        *tw = 1;
+    if (*th < 1)
+        *th = 1;
+    if (w * 4 <= bw && h * 4 <= bh) { // a small one: whole steps, sharp
+        int k = bw / w < bh / h ? bw / w : bh / h;
+        *tw = w * k;
+        *th = h * k;
+    }
+}
+
+// px (w x h, 3 bytes a point) as tw x th in to, each point the average of
+// what it covers
+static inline void picture_scale(const unsigned char *px, int w, int h, uint32_t *to, int pitch, int tw, int th)
+{
+    for (int y = 0; y < th; y++) {
+        int sy = (int64_t)y * h / th, ey = (int64_t)(y + 1) * h / th;
+        ey = ey > sy ? ey : sy + 1;
+        for (int x = 0; x < tw; x++) {
+            int sx = (int64_t)x * w / tw, ex = (int64_t)(x + 1) * w / tw;
+            ex = ex > sx ? ex : sx + 1;
+            unsigned r = 0, g = 0, b = 0, n = (ex - sx) * (ey - sy);
+            for (int v = sy; v < ey; v++) {
+                const unsigned char *p = px + ((size_t)v * w + sx) * 3;
+                for (int u = sx; u < ex; u++, p += 3) {
+                    r += p[0];
+                    g += p[1];
+                    b += p[2];
+                }
+            }
+            to[y * pitch + x] = CUI_RGB(r / n, g / n, b / n);
+        }
+    }
+}
+
+// The file's points, 3 bytes each (stbi_image_free), or why there are none
+static inline unsigned char *picture_read(const char *path, int *w, int *h, const char **why)
+{
+    int n;
+    *why = "This picture cannot be read";
+    if (!stbi_info(path, w, h, &n) || *w < 1 || *h < 1)
+        return NULL;
+    if ((int64_t)*w * *h > PICTURE_MAX) {
+        *why = "This picture is too large";
+        return NULL;
+    }
+    return stbi_load(path, w, h, &n, 3);
+}
+
+#endif // CANVAS_PICTURE_H__
