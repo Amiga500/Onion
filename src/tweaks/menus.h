@@ -27,6 +27,7 @@
 #include "./main_menu.h"
 #include "./network.h"
 #include "./quick_menu.h"
+#include "./effects_menu.h"
 #include "./reset.h"
 #include "./settings_search.h"
 #include "./simple_mode.h"
@@ -1093,13 +1094,6 @@ void menu_hintsNotes(void *_)
                                  "theme: shortened with ... or cut at\n"
                                  "the edge. Silky RedOnion fits them all.\n"
                                  "Default: Shorten with ...");
-        list_addItemWithInfoNote(&_menu_hints_notes,
-                                 (ListItem){
-                                     .label = "Mute background music",
-                                     .item_type = TOGGLE,
-                                     .value = settings.bgm_mute,
-                                     .action = action_toggleBackgroundMusic},
-                                 "Mute the theme's background music.");
     }
     menu_stack[++menu_level] = &_menu_hints_notes;
     header_changed = true;
@@ -1109,7 +1103,7 @@ void menu_look(void *_)
 {
     (void)_;
     if (!_menu_look._created) {
-        _menu_look = list_createWithTitle(6, LIST_SMALL, "Look");
+        _menu_look = list_createWithTitle(7, LIST_SMALL, "Look");
         item_lookEditor(&_menu_look);
         item_accentColor(&_menu_look);
         item_accentCustom(&_menu_look);
@@ -1124,11 +1118,18 @@ void menu_look(void *_)
                                  "change one icon at a time.");
         list_addItemWithInfoNote(&_menu_look,
                                  (ListItem){
+                                     .label = "Effects and sounds...",
+                                     .description = "Screen saver, music",
+                                     .action = menu_effects},
+                                 "The screen saver, moving backgrounds and\n"
+                                 "the sounds and music of the theme.");
+        list_addItemWithInfoNote(&_menu_look,
+                                 (ListItem){
                                      .label = "Hints and notes...",
-                                     .description = "Bottom bar, notes, music",
+                                     .description = "Bottom bar, notes",
                                      .action = menu_hintsNotes},
-                                 "The bottom bar's hints, the notes under\n"
-                                 "Tweaks' lists and the theme's music.");
+                                 "The bottom bar's hints and the notes\n"
+                                 "under Tweaks' lists.");
     }
     menu_stack[++menu_level] = &_menu_look;
     header_changed = true;
@@ -1796,6 +1797,8 @@ static void (*const search_page_open[SEARCH_PAGE_COUNT])(void *) = {
     [SEARCH_PAGE_BUTTONS_MORE] = menu_buttonMore,
     [SEARCH_PAGE_LOOK] = menu_look,
     [SEARCH_PAGE_HINTS_NOTES] = menu_hintsNotes,
+    [SEARCH_PAGE_EFFECTS] = menu_effects,
+    [SEARCH_PAGE_SCREEN_SAVER] = menu_screenSaver,
     [SEARCH_PAGE_ICONS] = menu_icons,
     [SEARCH_PAGE_SCREEN] = menu_systemDisplay,
     [SEARCH_PAGE_BLUE_LIGHT] = menu_blueLight,

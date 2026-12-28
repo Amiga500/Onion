@@ -189,7 +189,7 @@ TEST(words_quoted_for_sh)
 TEST(every_label_still_in_the_sources)
 {
     const char *files[] = {"menus.h", "main_menu.h", "game_lists.h", "network.h", "icons.h",
-                           "manage_consoles_menu.h", NULL};
+                           "manage_consoles_menu.h", "effects_menu.h", NULL};
     static char src[1 << 22];
     size_t len = 0;
     for (int f = 0; files[f]; f++) {

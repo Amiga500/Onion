@@ -75,6 +75,8 @@ void menu_icons_free_all(void)
 
 static List _menu_look;
 static List _menu_hints_notes;
+static List _menu_effects;
+static List _menu_screen_saver;
 static List _menu_system;
 static List _menu_battery_power;
 static List _menu_date_time;
@@ -136,6 +138,8 @@ void menu_free_all(void)
     list_free(&_menu_look_editor);
     list_free(&_menu_look);
     list_free(&_menu_hints_notes);
+    list_free(&_menu_effects);
+    list_free(&_menu_screen_saver);
     list_free(&_menu_system);
     list_free(&_menu_battery_power);
     list_free(&_menu_date_time);
