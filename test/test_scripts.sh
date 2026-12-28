@@ -12393,7 +12393,8 @@ end
 # The battery in every new-look app's header, as Tweaks, Clock and SD Card
 # Doctor (Amiga500); the installer alone runs before batmon
 begin header_battery_everywhere
-check "no app header without the battery" sh -c "! grep -rn 'cui_header(.*, *-1);' '$ROOT/src' --include=*.c --include=*.h | grep -v 'src/installUI/'"
+check "no app header without the battery" sh -c "! grep -rn 'cui_header(.*, *-1);' '$ROOT/src' --include=*.c --include=*.h | grep -v 'src/installUI/\|src/kidsMode/kids_page.h'"
+check "Kids Mode's has its own, which shows the charging" sh -c "sed -n '/^static void kp_head(/,/^}/p' '$ROOT/src/kidsMode/kids_page.h' | grep -q '^    kp_battery(percent, charging);'"
 end
 
 # The keyboard's footer says what A does: types the key (Amiga500)
