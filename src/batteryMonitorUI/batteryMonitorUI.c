@@ -12,52 +12,12 @@ extern int pthread_setaffinity_np(pthread_t thread, size_t cpusetsize, const cpu
 #define _LARGEFILE64_SOURCE 1
 #include <sys/stat.h>
 
-// A picture made in the theme's red, in the accent colour chosen in Tweaks
-// (theme/accent.h). Left as it is with red.
-static void recolourAccent(SDL_Surface *s)
-{
-    if (s == NULL || !accent_isCustom())
-        return;
-    int bpp = s->format->BytesPerPixel;
-    if (bpp != 3 && bpp != 4)
-        return;
-    if (SDL_MUSTLOCK(s) && SDL_LockSurface(s) != 0)
-        return;
-    for (int y = 0; y < s->h; y++) {
-        Uint8 *row = (Uint8 *)s->pixels + y * s->pitch;
-        for (int x = 0; x < s->w; x++) {
-            Uint8 *p = row + x * bpp;
-            Uint32 v = bpp == 4 ? *(Uint32 *)p : (Uint32)(p[0] | p[1] << 8 | p[2] << 16);
-            Uint8 r, g, b, a;
-            SDL_GetRGBA(v, s->format, &r, &g, &b, &a);
-            if (a == 0)
-                continue;
-            accent_recolourPixel(&r, &g, &b);
-            v = SDL_MapRGBA(s->format, r, g, b, a);
-            if (bpp == 4)
-                *(Uint32 *)p = v;
-            else {
-                p[0] = v & 0xFF;
-                p[1] = (v >> 8) & 0xFF;
-                p[2] = (v >> 16) & 0xFF;
-            }
-        }
-    }
-    if (SDL_MUSTLOCK(s))
-        SDL_UnlockSurface(s);
-}
-
 static bool quit = false;
 static int current_zoom = 1;
 static int current_page = 0;
 static int current_index;
 
-// Zoom level
-static int segment_duration;
 
-static char label[4][4];
-static SDL_Color color_white = {255, 255, 255};
-static SDL_Color color_pastel_blue = {163, 163, 168}; // test branch: unified grey
 static int graph_max_size = GRAPH_MAX_FULL_PAGES * GRAPH_DISPLAY_SIZE_X;
 static int estimation_line_size = 0;
 static int begining_session_index;
@@ -70,7 +30,6 @@ static char session_min[12];
 static char battery_voltage[16];
 
 static TTF_Font *font_small = NULL;
-static TTF_Font *font_tiny = NULL;
 
 // AXP223 Telemetry & Menu State
 static bool show_axp_menu = false;
@@ -179,7 +138,6 @@ typedef struct {
 static session_mark session_marks[MAX_SESSION_MARKS];
 static int session_mark_count = 0;
 static int selected_session = -1; // -1: none, the normal view
-//int graphic_size;
 
 static void sigHandler(int sig)
 {
@@ -193,21 +151,8 @@ static void sigHandler(int sig)
     }
 }
 
-// From Amiga500/Onion e1942134: a picture that failed to load is skipped, not blitted
-static void safeBlitSurface(SDL_Surface *src, SDL_Rect *srcrect,
-                            SDL_Surface *dst, SDL_Rect *dstrect)
-{
-    if (src != NULL && dst != NULL)
-        SDL_BlitSurface(src, srcrect, dst, dstrect);
-}
-
 static SDL_Surface *video;
 static SDL_Surface *screen;
-static SDL_Surface *background;
-static SDL_Surface *waiting_screen;
-static SDL_Surface *right_arrow;
-static SDL_Surface *left_arrow;
-static SDL_Surface *end_graph;
 static TTF_Font *font_Arkhip;
 static TTF_Font *font_title;
 
@@ -239,26 +184,15 @@ void init(void)
 
     video = SDL_SetVideoMode(640, 480, 32, SDL_HWSURFACE);
     screen = SDL_CreateRGBSurface(SDL_HWSURFACE, 640, 480, 32, 0, 0, 0, 0);
-    waiting_screen = IMG_Load("./res/waiting_screen.png");
-    background = IMG_Load("./res/background.png");
-    // Their header badge and the battery in the accent colour
-    recolourAccent(waiting_screen);
-    recolourAccent(background);
-    right_arrow = IMG_Load("./res/right_arrow.png");
-    left_arrow = IMG_Load("./res/left_arrow.png");
-    end_graph = IMG_Load("./res/end.png");
-
     // Test branch (RedOnion unified look): Exo 2, the system font, as in Tweaks;
     // the app's own Arkhip font when Exo 2 is missing.
     font_Arkhip = TTF_OpenFont(UI_FONT, TEXT_FONT_SIZE);
     font_title = TTF_OpenFont(UI_FONT, TITLE_FONT_SIZE);
     font_small = TTF_OpenFont(UI_FONT, TEXT_FONT_SIZE);
-    font_tiny = TTF_OpenFont(UI_FONT, 10);
     if (font_Arkhip == NULL) {
         font_Arkhip = TTF_OpenFont("./res/Arkhip_font.ttf", TEXT_FONT_SIZE);
         font_title = TTF_OpenFont("./res/Arkhip_font.ttf", TITLE_FONT_SIZE);
         font_small = TTF_OpenFont("./res/Arkhip_font.ttf", TEXT_FONT_SIZE);
-        font_tiny = TTF_OpenFont("./res/Arkhip_font.ttf", 10);
     }
 }
 
@@ -270,15 +204,8 @@ void free_resources(void)
         TTF_CloseFont(font_title);
     if (font_small != NULL)
         TTF_CloseFont(font_small);
-    if (font_tiny != NULL)
-        TTF_CloseFont(font_tiny);
     TTF_Quit();
 
-    SDL_FreeSurface(waiting_screen);
-    SDL_FreeSurface(background);
-    SDL_FreeSurface(right_arrow);
-    SDL_FreeSurface(left_arrow);
-    SDL_FreeSurface(end_graph);
 
     SDL_FreeSurface(screen);
     SDL_FreeSurface(video);
@@ -290,51 +217,6 @@ void secondsToHoursMinutes(int seconds, char *output)
     int hours = seconds / 3600;
     int minutes = (seconds % 3600) / 60;
     sprintf(output, "%dh%02d", hours, minutes);
-}
-
-void drawLine(int x1, int y1, int x2, int y2, Uint32 color)
-{
-    int dx, dy, sx, sy, err, e2;
-
-    dx = abs(x2 - x1);
-    dy = abs(y2 - y1);
-
-    if (x1 < x2) {
-        sx = 1;
-    }
-    else {
-        sx = -1;
-    }
-
-    if (y1 < y2) {
-        sy = 1;
-    }
-    else {
-        sy = -1;
-    }
-
-    err = dx - dy;
-
-    while (1) {
-        SDL_Rect pixel = {x1, y1, 1, 1};
-        SDL_FillRect(screen, &pixel, color);
-
-        if (x1 == x2 && y1 == y2) {
-            break;
-        }
-
-        e2 = 2 * err;
-
-        if (e2 > -dy) {
-            err -= dy;
-            x1 += sx;
-        }
-
-        if (e2 < dx) {
-            err += dx;
-            y1 += sy;
-        }
-    }
 }
 
 int _renderText(const char *text, TTF_Font *font, SDL_Color color, SDL_Rect *rect, bool right_align)
@@ -360,49 +242,6 @@ int renderText(const char *text, TTF_Font *font, SDL_Color color, SDL_Rect *rect
 int renderTextAlignRight(const char *text, TTF_Font *font, SDL_Color color, SDL_Rect *rect)
 {
     return _renderText(text, font, color, rect, true);
-}
-
-void switch_zoom_profile(int segment_duration)
-{
-
-    switch (segment_duration) {
-    case 7200:
-        // A segemmt is 120 minutes
-        sprintf(label[0], "%s", "4h");
-        sprintf(label[1], "%s", "8h");
-        sprintf(label[2], "%s", "12h");
-        sprintf(label[3], "%s", "16h");
-        break;
-    case 3600:
-        // A segemmt is 60 minutes
-        sprintf(label[0], "%s", "2h");
-        sprintf(label[1], "%s", "4h");
-        sprintf(label[2], "%s", "6h");
-        sprintf(label[3], "%s", "8h");
-        break;
-    case 1800:
-        // A segemmt is 30 minutes
-        sprintf(label[0], "%s", "1h");
-        sprintf(label[1], "%s", "2h");
-        sprintf(label[2], "%s", "3h");
-        sprintf(label[3], "%s", "4h");
-        break;
-
-    default:
-        sprintf(label[0], "%s", "");
-        sprintf(label[1], "%s", "");
-        sprintf(label[2], "%s", "");
-        sprintf(label[3], "%s", "");
-        break;
-    }
-}
-
-void render_waiting_screen()
-{
-    safeBlitSurface(waiting_screen, NULL, screen, NULL);
-    SDL_BlitSurface(screen, NULL, video, NULL);
-    SDL_Flip(video);
-    sleep(1.5);
 }
 
 int battery_to_pixel(int battery_perc)
@@ -571,13 +410,13 @@ bool read_battery_voltage(void)
     if (HAS_AXP()) {
         if (voltage > 0) {
             int cv = (voltage + 5) / 10;
-            snprintf(text, sizeof(text), "%d.%02dV", cv / 100, cv % 100);
+            snprintf(text, sizeof(text), "%d.%02d V", cv / 100, cv % 100);
         }
     }
     else if (voltage > 148 && charging == 0) {
         // MIYOO283: while charging batmon stores no reading (the ADC value is 100)
         int centivolts = voltage - 148;
-        snprintf(text, sizeof(text), "%d.%02dV", centivolts / 100, centivolts % 100);
+        snprintf(text, sizeof(text), "%d.%02d V", centivolts / 100, centivolts % 100);
     }
 
     if (strcmp(text, battery_voltage) == 0)
@@ -964,33 +803,46 @@ static int zoom_to_level(int zoom)
     return zoom == 0 ? 4 : (zoom == 2 ? 1 : 2);
 }
 
+// The newest logged entry in graphic[]: before the estimate, when there is one
+static int now_index(void)
+{
+    return graph_max_size - 1 - (estimation_line_size > 0 ? estimation_line_size + GRAPH_ESTIMATED_LINE_GAP : 0);
+}
+
+// Where the first page begins: now at its right end or, with an estimate, a
+// little after its middle, unless this session began before that
+static int first_page_index(int zoom_level)
+{
+    const int view = GRAPH_VIEW_UNITS * zoom_level;
+    if (estimation_line_size == 0)
+        return graph_max_size - view;
+    const int from = now_index() - view * 55 / 100;
+    return from < begining_session_index ? from : begining_session_index;
+}
+
+// As many pages as it takes to see the oldest entry
 static int page_max_for_zoom(int zoom)
 {
-    return (GRAPH_MAX_FULL_PAGES * GRAPH_PAGE_SCROLL_SMOOTHNESS) / zoom_to_level(zoom) - GRAPH_PAGE_SCROLL_SMOOTHNESS;
+    const int level = zoom_to_level(zoom), step = GRAPH_VIEW_UNITS * level / GRAPH_PAGE_SCROLL_SMOOTHNESS;
+    int oldest = 0;
+    while (oldest < graph_max_size && graphic[oldest].pixel_height < GRAPH_DISPLAY_START_Y)
+        oldest++;
+    const int back = first_page_index(level) - oldest;
+    return back > 0 ? (back + step - 1) / step : 0;
 }
 
 // The page that shows graphic[index] just inside the view's left edge (as renderPage pages)
 static int page_for_index(int index)
 {
     int zoom_level = zoom_to_level(current_zoom);
-    int base = estimation_line_size == 0 ? graph_max_size - GRAPH_DISPLAY_SIZE_X * zoom_level : begining_session_index;
-    int step = GRAPH_DISPLAY_SIZE_X * zoom_level / GRAPH_PAGE_SCROLL_SMOOTHNESS;
+    int base = first_page_index(zoom_level);
+    int step = GRAPH_VIEW_UNITS * zoom_level / GRAPH_PAGE_SCROLL_SMOOTHNESS;
     int need = base - (index - SESSION_MARK_MARGIN * zoom_level);
     int page = need <= 0 ? 0 : (need + step - 1) / step;
     int page_max = page_max_for_zoom(current_zoom);
     if (page > page_max)
         page = page_max;
     return page < 0 ? 0 : page;
-}
-
-// The right zoom icon reads "R2" now: its R moves left to make room for the "2"
-static void draw_right_zoom_icon(void)
-{
-    int r_x = RIGHT_ARROW_X - 15;
-    safeBlitSurface(right_arrow, &(SDL_Rect){0, 0, ZOOM_R_LETTER_W, ARROW_WIDTH}, screen, &(SDL_Rect){r_x, RIGHT_ARROW_Y, ZOOM_R_LETTER_W, ARROW_WIDTH});
-    renderText("2", font_title ? font_title : font_Arkhip, color_white, &(SDL_Rect){r_x + ZOOM_R_LETTER_W + 1, RIGHT_ARROW_Y + ZOOM_DIGIT_DY, 16, 24});
-    safeBlitSurface(right_arrow, &(SDL_Rect){ZOOM_R_LETTER_W, 0, ARROW_LENGHT - ZOOM_R_LETTER_W, ARROW_WIDTH}, screen,
-                    &(SDL_Rect){RIGHT_ARROW_X + ZOOM_R_LETTER_W, RIGHT_ARROW_Y, ARROW_LENGHT - ZOOM_R_LETTER_W, ARROW_WIDTH});
 }
 
 #define AXP_I2C_DEV "/dev/i2c-1"
@@ -1743,12 +1595,6 @@ static bool bt_tick(Uint32 now)
     return true;
 }
 
-static void drawRectFill(int x, int y, int w, int h, Uint32 color)
-{
-    SDL_Rect r = {x, y, w, h};
-    SDL_FillRect(screen, &r, color);
-}
-
 static void dimScreen(Uint8 alpha)
 {
     SDL_Surface *dim = SDL_CreateRGBSurface(SDL_SWSURFACE, 640, 480, 32, 0, 0, 0, 0);
@@ -1780,12 +1626,6 @@ static void drawBadgePill(const char *text, TTF_Font *font, SDL_Color txt_col, U
     int tw = 0, th = 0;
     TTF_SizeUTF8(font, text, &tw, &th);
     renderText(text, font, txt_col, &(SDL_Rect){x + (w - tw) / 2, y + (h - th) / 2, tw, th});
-}
-
-static void drawKeyValueLine(const char *key, const char *val, TTF_Font *font, SDL_Color key_col, SDL_Color val_col, int x, int y, int w)
-{
-    renderText(key, font, key_col, &(SDL_Rect){x, y, 140, 20});
-    renderTextAlignRight(val, font, val_col, &(SDL_Rect){x + w, y, 120, 20});
 }
 
 /* The confirmation boxes look like the system's dialogs (common/theme/
@@ -2010,244 +1850,28 @@ static void axp_save_capacity(Uint32 now)
         axp_edit_capacity = axp_status.capacity_mah;
 }
 
+#include "battery_page.h"
+
 static void renderAxpMenu(void)
 {
-    dimScreen(252);
-    // Draw solid dark bar behind header to prevent background text bleeding through
-    drawRectFill(0, 0, 640, 56, SDL_MapRGB(screen->format, 39, 39, 39));
-    // test branch: the graph page's header (badge and title) on top
-    safeBlitSurface(background, &(SDL_Rect){0, 0, 640, 48}, screen, &(SDL_Rect){0, 0, 640, 48});
-    // Draw solid dark bar behind footer badges
-    drawRectFill(0, 436, 640, 44, SDL_MapRGB(screen->format, 30, 30, 30));
+    draw_battery_page();
 
-    Uint32 col_card_bg = SDL_MapRGB(screen->format, 46, 46, 49);
-    Uint32 col_card_border = SDL_MapRGB(screen->format, 46, 46, 49);
-    Uint32 col_sel_bg = SDL_MapRGB(screen->format, ACCENT_R(ACCENT_MAIN), ACCENT_G(ACCENT_MAIN), ACCENT_B(ACCENT_MAIN));
-    Uint32 col_sel_border = col_sel_bg;
     Uint32 col_pill_bg = SDL_MapRGB(screen->format, 58, 58, 61);
     Uint32 col_pill_border = SDL_MapRGB(screen->format, 58, 58, 61);
 
-    SDL_Color col_title = {244, 244, 245};
     SDL_Color col_sub = {163, 163, 168};
-    SDL_Color col_header = {163, 163, 168};
     SDL_Color col_lbl = {163, 163, 168};
     SDL_Color col_val = {255, 255, 255};
     SDL_Color col_green = {126, 201, 152};
     // Values and hints: the accent, light (as {235, 150, 170} with red)
-    Uint32 tint_val = accent_tint(ACCENT_LIGHT, 0.45f), tint_hint = accent_tint(ACCENT_LIGHT, 0.72f);
+    Uint32 tint_val = accent_tint(ACCENT_LIGHT, 0.45f);
     SDL_Color col_cyan = accent_isCustom() ? (SDL_Color){tint_val >> 16, (tint_val >> 8) & 0xFF, tint_val & 0xFF}
                                            : (SDL_Color){235, 150, 170};
-    SDL_Color col_hint = accent_isCustom() ? (SDL_Color){tint_hint >> 16, (tint_hint >> 8) & 0xFF, tint_hint & 0xFF}
-                                           : (SDL_Color){235, 205, 214};
     SDL_Color col_warn = {242, 179, 91};
     SDL_Color col_msg = {200, 200, 206}; // a dialog's message (dialog.h)
 
-    // Header
-    renderTextAlignRight("PMIC & BATTERY", font_Arkhip, col_sub, &(SDL_Rect){624, 15, 200, 20});
-    (void)col_title;
-
-    // Safeguard check
-    if (!axp_status.available) {
-        int mw = 520, mh = 240, mx = 60, my = 120;
-        Uint32 err_bg = SDL_MapRGB(screen->format, 58, 58, 61);
-        Uint32 err_border = SDL_MapRGB(screen->format, 224, 108, 117);
-        drawRoundBox(mx, my, mw, mh, 14, err_bg, err_border, 2);
-
-        drawCenteredText("HARDWARE FUEL GAUGE NOT AVAILABLE", font_title ? font_title : font_Arkhip, (SDL_Color){224, 108, 117}, mx, my + 22, mw);
-        drawCenteredText("Capacity Learning requires an AXP PMIC chip,", font_small ? font_small : font_Arkhip, col_val, mx, my + 62, mw);
-        drawCenteredText("present only on Miyoo Mini Plus and Mini Flip.", font_small ? font_small : font_Arkhip, col_val, mx, my + 84, mw);
-        drawCenteredText("Miyoo Mini V1-V4 can use graph & session tracking.", font_small ? font_small : font_Arkhip, col_sub, mx, my + 114, mw);
-        drawCenteredText("Miyoo A30 and Miyoo Flip are not supported.", font_small ? font_small : font_Arkhip, col_sub, mx, my + 136, mw);
-
-        drawBadgePill("[B / SELECT] Back to Graph", font_small ? font_small : font_Arkhip, col_val, col_sel_bg, col_sel_border, mx + 150, my + 185, 220, 32);
+    if (!axp_status.available)
         return;
-    }
-
-    // Section 1: Live Status Headers
-    renderText("LIVE PMIC TELEMETRY", font_Arkhip, col_header, &(SDL_Rect){25, 58, 250, 18});
-    renderText("FUEL GAUGE STATUS", font_Arkhip, col_header, &(SDL_Rect){325, 58, 250, 18});
-
-    // Left Card: Live Telemetry (enlarged table)
-    int card_y = 80;
-    int card_h = 186;
-    int card_w = 290;
-    int lx = 25;
-    int rx = 325;
-
-    drawRoundBox(lx, card_y, card_w, card_h, 12, col_card_bg, col_card_border, 1);
-
-    // Right Card: Fuel Gauge Readings (enlarged table)
-    drawRoundBox(rx, card_y, card_w, card_h, 12, col_card_bg, col_card_border, 1);
-
-    // Subtle horizontal divider lines between table rows
-    for (int i = 1; i < 5; i++) {
-        int line_y = 92 + i * 34 - 8;
-        drawRectFill(lx + 10, line_y, card_w - 20, 1, SDL_MapRGB(screen->format, 58, 58, 61));
-        drawRectFill(rx + 10, line_y, card_w - 20, 1, SDL_MapRGB(screen->format, 58, 58, 61));
-    }
-
-    char v_str[32], c_str[32], p_str[32], rem_str[32], cap_str[32];
-    snprintf(v_str, sizeof(v_str), "%.2f V", axp_status.voltage_mv / 1000.0);
-    if (axp_status.is_charging && axp_status.current_ma > 0)
-        snprintf(c_str, sizeof(c_str), "+%d mA (Chg)", axp_status.current_ma);
-    else
-        snprintf(c_str, sizeof(c_str), "%d mA", axp_status.current_ma);
-    if (axp_status.pct_valid)
-        snprintf(p_str, sizeof(p_str), "%d%%", axp_status.battery_pct);
-    else
-        snprintf(p_str, sizeof(p_str), "%d%% (est.)", axp_status.battery_pct);
-    // No capacity in the PMIC (new console, battery unplugged): both read 0, which looks broken.
-    // A counter above the capacity happens when the capacity was saved while charging (the PMIC
-    // seeds the counter from the inflated voltage and never trims it back); syncing at 100% fixes it.
-    bool cc_over = axp_status.cap_set && axp_status.cc_mah > axp_status.capacity_mah + 50;
-    if (axp_status.cap_set) {
-        snprintf(rem_str, sizeof(rem_str), "%d mAh", axp_status.cc_mah);
-        snprintf(cap_str, sizeof(cap_str), "%d mAh", axp_status.capacity_mah);
-    }
-    else {
-        snprintf(rem_str, sizeof(rem_str), "Not set");
-        snprintf(cap_str, sizeof(cap_str), "Not set");
-    }
-
-    TTF_Font *tbl_font = font_Arkhip ? font_Arkhip : font_small;
-    drawKeyValueLine("Battery Voltage:", v_str, tbl_font, col_lbl, col_val, lx + 12, 92 + 0 * 34, card_w - 24);
-    drawKeyValueLine("Power Draw:", c_str, tbl_font, col_lbl, (axp_status.is_charging && axp_status.current_ma > 0) ? col_green : col_val, lx + 12, 92 + 1 * 34, card_w - 24);
-    drawKeyValueLine("Battery Level:", p_str, tbl_font, col_lbl, col_val, lx + 12, 92 + 2 * 34, card_w - 24);
-    drawKeyValueLine("Energy Remaining:", rem_str, tbl_font, col_lbl, !axp_status.cap_set ? col_sub : cc_over ? col_warn
-                                                                                                              : col_val,
-                     lx + 12, 92 + 3 * 34, card_w - 24);
-    drawKeyValueLine("Total Capacity:", cap_str, tbl_font, col_lbl, col_sub, lx + 12, 92 + 4 * 34, card_w - 24);
-
-    char ocv_str[32], cc_str[32];
-    snprintf(ocv_str, sizeof(ocv_str), "%d%%", axp_status.ocv_pct);
-    if (axp_status.cc_valid)
-        snprintf(cc_str, sizeof(cc_str), "%d%%", axp_status.cc_pct);
-    else
-        snprintf(cc_str, sizeof(cc_str), "--");
-    const char *gauge_str = (axp_status.gauge_en && axp_status.cc_en) ? "Active" : "Disabled";
-    const char *cal_mode_str = axp_status.cal_en ? "Enabled" : "Off";
-    const char *cal_stat_str = axp_status.cal_active ? "In progress" : "Idle";
-
-    drawKeyValueLine("Voltage (OCV):", ocv_str, tbl_font, col_lbl, col_val, rx + 12, 92 + 0 * 34, card_w - 24);
-    drawKeyValueLine("Coulomb Ctr (CC):", cc_str, tbl_font, col_lbl, axp_status.cc_valid ? col_val : col_sub, rx + 12, 92 + 1 * 34, card_w - 24);
-    drawKeyValueLine("Fuel Gauge:", gauge_str, tbl_font, col_lbl, col_green, rx + 12, 92 + 2 * 34, card_w - 24);
-    drawKeyValueLine("Cap. Learning:", cal_mode_str, tbl_font, col_lbl, axp_status.cal_en ? col_green : col_sub, rx + 12, 92 + 3 * 34, card_w - 24);
-    drawKeyValueLine("Correction:", cal_stat_str, tbl_font, col_lbl, axp_status.cal_active ? col_cyan : col_sub, rx + 12, 92 + 4 * 34, card_w - 24);
-
-    // Section 2: Settings & Actions (6 rows, 25 px pitch, fits above the footer at y=444)
-    renderText("BATTERY SETTINGS & ACTIONS", font_Arkhip, col_header, &(SDL_Rect){25, 267, 300, 18});
-    // What to do next, on the right of the section header
-    const char *next_hint = NULL;
-    if (!axp_status.cap_set)
-        // Full means a finished charge, not just 99% after unplugging:
-        // without a capacity the level is voltage-based and drops at once under load.
-        next_hint = (!axp_status.is_charging && axp_status.battery_pct >= 100) ? "Battery full: save capacity now"
-                                                                               : "Charge to 100%, then save capacity";
-    else if (cc_over)
-        next_hint = axp_status.is_charging ? "Counter high: sync when charging ends" : "Counter high: sync at 100%";
-    // y 264: from 273 the hint's lower part (g, y) went under the first row, which starts at y 288
-    if (next_hint)
-        renderTextAlignRight(next_hint, font_small ? font_small : font_Arkhip, col_warn, &(SDL_Rect){615, 264, 300, 16});
-
-    const int row_y0 = 288, row_pitch = 25, row_h = 23, txt_dy = 2;
-    for (int i = 0; i < AXP_MENU_COUNT; i++) {
-        int y = row_y0 + i * row_pitch;
-        bool sel = (axp_menu_selected == i);
-        if (sel) {
-            drawRoundBox(25, y, 590, row_h, 8, col_sel_bg, col_sel_border, 2);
-            renderText(">", font_Arkhip, col_val, &(SDL_Rect){35, y + txt_dy, 15, 20});
-        }
-        else
-            drawRoundBox(25, y, 590, row_h, 8, col_card_bg, col_card_border, 1);
-    }
-#define ROW_TY(i) (row_y0 + (i) * row_pitch + txt_dy)
-
-    // Item: Capacity
-    renderText("Battery Capacity:", font_Arkhip, col_val, &(SDL_Rect){50, ROW_TY(AXP_MENU_CAPACITY), 180, 20});
-    char cap_edit_str[32];
-    // No capacity on the PMIC yet: "Not saved" and the value in orange, also with the
-    // cursor on another row, so the row does not look saved.
-    bool cap_unsaved = !axp_status.cap_set;
-    bool cap_dirty = cap_unsaved || (axp_edit_capacity != axp_status.capacity_mah);
-    snprintf(cap_edit_str, sizeof(cap_edit_str), "<  %d mAh%s  >", axp_edit_capacity, cap_dirty ? "*" : "");
-    renderTextAlignRight(cap_edit_str, font_Arkhip,
-                         cap_dirty ? col_warn : axp_menu_selected == AXP_MENU_CAPACITY ? col_val
-                                                                                       : col_cyan,
-                         &(SDL_Rect){605, ROW_TY(AXP_MENU_CAPACITY), 160, 20});
-    if (cap_unsaved) {
-        renderText(axp_menu_selected == AXP_MENU_CAPACITY ? "Not saved  [A] Save" : "Not saved",
-                   font_small ? font_small : font_Arkhip, col_warn, &(SDL_Rect){215, ROW_TY(AXP_MENU_CAPACITY), 210, 20});
-    }
-    else if (axp_menu_selected == AXP_MENU_CAPACITY) {
-        char cap_hint[48];
-        if (cap_dirty)
-            snprintf(cap_hint, sizeof(cap_hint), "Now %d mAh  [A] Save", axp_status.capacity_mah);
-        else
-            snprintf(cap_hint, sizeof(cap_hint), "[LEFT/RIGHT] Change  [A] Save");
-        renderText(cap_hint, font_small ? font_small : font_Arkhip, col_hint, &(SDL_Rect){215, ROW_TY(AXP_MENU_CAPACITY), 210, 20});
-    }
-
-    // Item: Shutdown voltage (Voff, REG 31H bits 2-0)
-    renderText("Shutdown Voltage:", font_Arkhip, col_val, &(SDL_Rect){50, ROW_TY(AXP_MENU_VOFF), 180, 20});
-    char voff_edit_str[32];
-    bool voff_dirty = (axp_status.voff_code >= 0 && axp_edit_voff != axp_status.voff_code);
-    snprintf(voff_edit_str, sizeof(voff_edit_str), "<  %.1f V%s  >", voff_code_to_mv(axp_edit_voff) / 1000.0, voff_dirty ? "*" : "");
-    renderTextAlignRight(voff_edit_str, font_Arkhip, axp_menu_selected == AXP_MENU_VOFF ? col_val : col_cyan, &(SDL_Rect){605, ROW_TY(AXP_MENU_VOFF), 150, 20});
-    if (axp_menu_selected == AXP_MENU_VOFF) {
-        char voff_hint[48];
-        if (axp_status.voff_code >= 0)
-            snprintf(voff_hint, sizeof(voff_hint), "Now %.1f V  [A] Save%s", voff_code_to_mv(axp_status.voff_code) / 1000.0,
-                     axp_edit_voff > AXP_VOFF_CODE_DEFAULT ? " (risky)" : "");
-        else
-            snprintf(voff_hint, sizeof(voff_hint), "[A] Save");
-        renderText(voff_hint, font_small ? font_small : font_Arkhip, axp_edit_voff > AXP_VOFF_CODE_DEFAULT ? col_warn : col_sub,
-                   &(SDL_Rect){215, ROW_TY(AXP_MENU_VOFF), 210, 20});
-    }
-
-    // Item: Charge limit (charge target voltage, REG 33H bits 6-5)
-    renderText("Charge Limit:", font_Arkhip, col_val, &(SDL_Rect){50, ROW_TY(AXP_MENU_CHGV), 180, 20});
-    char chgv_edit_str[32];
-    bool chgv_dirty = (axp_status.chgv_code >= 0 && axp_edit_chgv != axp_status.chgv_code);
-    snprintf(chgv_edit_str, sizeof(chgv_edit_str), "<  %s %.2f V%s  >", chgv_code_to_label(axp_edit_chgv),
-             chgv_code_to_mv(axp_edit_chgv) / 1000.0, chgv_dirty ? "*" : "");
-    renderTextAlignRight(chgv_edit_str, font_Arkhip, axp_menu_selected == AXP_MENU_CHGV ? col_val : col_cyan, &(SDL_Rect){605, ROW_TY(AXP_MENU_CHGV), 190, 20});
-    if (axp_menu_selected == AXP_MENU_CHGV) {
-        char chgv_hint[48];
-        if (axp_status.chgv_code >= 0)
-            snprintf(chgv_hint, sizeof(chgv_hint), "Now %.2f V  [A] Save", chgv_code_to_mv(axp_status.chgv_code) / 1000.0);
-        else
-            snprintf(chgv_hint, sizeof(chgv_hint), "[A] Save");
-        renderText(chgv_hint, font_small ? font_small : font_Arkhip, col_sub, &(SDL_Rect){185, ROW_TY(AXP_MENU_CHGV), 210, 20});
-    }
-
-    // Item: Sync 100%
-    drawCenteredText("[ A: Set counter to 100% (battery full now) ]", font_Arkhip, axp_menu_selected == AXP_MENU_SYNC ? col_val : col_sub, 25, ROW_TY(AXP_MENU_SYNC), 590);
-
-    // Item: Capacity learning
-    const char *cal_btn_txt = axp_status.cal_en ? "[ A: Disable capacity learning ]" : "[ A: Enable capacity learning ]";
-    drawCenteredText(cal_btn_txt, font_Arkhip, axp_menu_selected == AXP_MENU_CALIB ? (axp_status.cal_en ? col_warn : col_val) : col_sub, 25, ROW_TY(AXP_MENU_CALIB), 590);
-
-    // Item: Battery test
-    drawCenteredText("[ A: Battery test ]", font_Arkhip, axp_menu_selected == AXP_MENU_BTEST ? col_val : col_sub, 25, ROW_TY(AXP_MENU_BTEST), 590);
-#undef ROW_TY
-
-    // Toast feedback message (floating at top of screen)
-    if (axp_feedback_until > 0 && axp_feedback_msg[0] != '\0') {
-        int tw = 0, th = 0;
-        TTF_SizeUTF8(font_small ? font_small : font_Arkhip, axp_feedback_msg, &tw, &th);
-        int bx = 320 - (tw + 30) / 2;
-        Uint32 t_bg = SDL_MapRGB(screen->format, 20, 50, 30);
-        Uint32 t_border = SDL_MapRGB(screen->format, 60, 180, 90);
-        // 26 px tall, the text 2 px higher: at 16 px its descenders met the frame
-        drawRoundBox(bx, 44, tw + 30, 26, 13, t_bg, t_border, 1);
-        drawCenteredText(axp_feedback_msg, font_small ? font_small : font_Arkhip, col_green, bx, 46, tw + 30);
-    }
-
-    // Footer Badges
-    // wider for the text at 16 px
-    drawBadgePill("[DPAD] Select / Adjust", font_small ? font_small : font_Arkhip, col_val, col_pill_bg, col_pill_border, 25, 444, 190, 26);
-    drawBadgePill("[A] Confirm / Save", font_small ? font_small : font_Arkhip, col_val, col_pill_bg, col_pill_border, 225, 444, 160, 26);
-    drawBadgePill("[B / SELECT] Back to Graph", font_small ? font_small : font_Arkhip, col_val, col_pill_bg, col_pill_border, 395, 444, 220, 26);
 
     // Modal Confirmation Dialog (Calibration)
     if (axp_confirm_calib) {
@@ -2429,280 +2053,16 @@ static void renderAxpMenu(void)
 
 void renderPage()
 {
-    char sub_title[128];
-    safeBlitSurface(background, NULL, screen, NULL);
-
-    switch (current_zoom) {
-    case 0:
-        sprintf(sub_title, "%s", "16 HOURS VIEW");
-        segment_duration = 7200;
-        draw_right_zoom_icon();
-        break;
-    case 1:
-        sprintf(sub_title, "%s", "8 HOURS VIEW");
-        segment_duration = 3600;
-        draw_right_zoom_icon();
-        safeBlitSurface(left_arrow, NULL, screen, &(SDL_Rect){LEFT_ARROW_X, LEFT_ARROW_Y, ARROW_LENGHT, ARROW_WIDTH});
-        break;
-    case 2:
-        sprintf(sub_title, "%s", "4 HOURS VIEW");
-        segment_duration = 1800;
-        safeBlitSurface(left_arrow, NULL, screen, &(SDL_Rect){LEFT_ARROW_X, LEFT_ARROW_Y, ARROW_LENGHT, ARROW_WIDTH});
-        break;
-    default:
-        sprintf(sub_title, "%s", "8 HOURS VIEW");
-        segment_duration = 3600;
-        draw_right_zoom_icon();
-        safeBlitSurface(left_arrow, NULL, screen, &(SDL_Rect){LEFT_ARROW_X, LEFT_ARROW_Y, ARROW_LENGHT, ARROW_WIDTH});
-        break;
-    }
-    if (estimation_line_size == 0)
-        current_index = graph_max_size - (GRAPH_DISPLAY_SIZE_X * (int)(segment_duration / 1800));
-    else
-        current_index = begining_session_index;
-
-    current_index -= (int)(current_page * (GRAPH_DISPLAY_SIZE_X * (int)(segment_duration / 1800)) / GRAPH_PAGE_SCROLL_SMOOTHNESS);
-
+    const int level = zoom_to_level(current_zoom);
+    current_index = first_page_index(level);
+    current_index -= current_page * (GRAPH_VIEW_UNITS * level / GRAPH_PAGE_SCROLL_SMOOTHNESS);
     if (current_index < 0)
         current_index = 0;
 
-    switch_zoom_profile(segment_duration);
-
-    renderText(label[0], font_Arkhip, color_white, &(SDL_Rect){LABEL1_X, LABEL_Y, 32, 32});
-    renderText(label[1], font_Arkhip, color_white, &(SDL_Rect){LABEL2_X, LABEL_Y, 32, 32});
-    renderText(label[2], font_Arkhip, color_white, &(SDL_Rect){LABEL3_X, LABEL_Y, 32, 32});
-    renderText(label[3], font_Arkhip, color_white, &(SDL_Rect){LABEL4_X, LABEL_Y, 32, 32});
-
-    // A "2" on the zoom icons (L2/R2)
-    if (current_zoom > 0)
-        renderText("2", font_title ? font_title : font_Arkhip, color_white, &(SDL_Rect){LEFT_ARROW_X + ARROW_LENGHT, LEFT_ARROW_Y + ZOOM_DIGIT_DY, 16, 24});
-
-    session_mark *sel = NULL;
-    if (selected_session >= 0 && selected_session < session_mark_count) {
-        sel = &session_marks[selected_session];
-        char length_text[12], levels_text[32] = "", tail_text[32] = "", sleep_text[64] = "", date_text[32] = "";
-        // A charge: the time to reach its last level, then the time left on the charger.
-        // batmon counts awake time only; with clock times a charge is timed on the clock,
-        // so charging while asleep counts too.
-        int main_len = sel->length - sel->tail;
-        int tail_len = sel->tail;
-        if (sel->has_times && sel->is_charge) {
-            if (sel->tail > 0 && sel->tail_time >= sel->start_time && sel->tail_time <= sel->end_time) {
-                main_len = (int)(sel->tail_time - sel->start_time);
-                tail_len = (int)(sel->end_time - sel->tail_time);
-            }
-            else {
-                main_len = (int)(sel->end_time - sel->start_time);
-                tail_len = 0;
-            }
-        }
-        secondsToHoursMinutes(main_len, length_text);
-        // The line: levels first, then labelled times, three spaces apart, e.g.
-        //   100% > 2%   PLAY 0H01   SLEEP 10H05 -98%
-        //   CHARGE 2% > 100%   2H22   +0H40 AT 100%
-        // Without clock times a charge counts awake time only: when it went on while the
-        // console was off, its length is a lower bound ("0H44+") and the jump is shown.
-        char off_text[32] = "";
-        bool off_gap = sel->is_charge && !sel->has_times && sel->off_to > sel->off_from;
-        if (off_gap) {
-            strncat(length_text, "+", sizeof(length_text) - strlen(length_text) - 1);
-            snprintf(off_text, sizeof(off_text), "   OFF %d-%d%%", sel->off_from, sel->off_to);
-        }
-        // a session that ends in a sleep (run down until the device switched off, then the
-        // charger) ends at the level after that sleep
-        int end_level = (!sel->is_charge && sel->after_level >= 0) ? sel->after_level : sel->end_level;
-        // the Mini logs no percentage while charging (500)
-        if (sel->start_level <= 100 && end_level <= 100)
-            snprintf(levels_text, sizeof(levels_text), "%d%% > %d%%   ", sel->start_level, end_level);
-        if (tail_len >= SESSION_MARK_MIN_LENGTH) {
-            char t[12];
-            secondsToHoursMinutes(tail_len, t);
-            snprintf(tail_text, sizeof(tail_text), "   +%s AT %d%%", t, sel->end_level);
-        }
-        // a session: the time asleep within it and the percent it cost. From the log alone a
-        // sleep and a console switched off look the same, but the clock mostly stops while off.
-        if (!sel->is_charge && sel->sleep >= SLEEP_MIN_SHOWN) {
-            char t[12];
-            secondsToHoursMinutes((int)sel->sleep, t);
-            if (sel->sleep_drop > 0)
-                snprintf(sleep_text, sizeof(sleep_text), "   SLEEP %s -%d%%", t, sel->sleep_drop);
-            else
-                snprintf(sleep_text, sizeof(sleep_text), "   SLEEP %s", t);
-        }
-        // the date only with a hardware clock (Mini Plus, Mini Flip): the Mini's clock restarts from
-        // the time saved at shutdown. Hidden for now (SUB_TITLE_SHOW_DATE): the start date read as
-        // unclear and takes room the sleep needs.
-        if (SUB_TITLE_SHOW_DATE && sel->has_times && HAS_AXP()) {
-            time_t t = (time_t)sel->start_time;
-            struct tm *lt = localtime(&t);
-            if (lt != NULL)
-                strftime(date_text, sizeof(date_text), "   %d.%m %H:%M", lt);
-        }
-        // Too wide for the screen: drop the date.
-        int sub_w = 0, sub_h = 0;
-        for (int fit = 0; fit < 2; fit++) {
-            if (fit == 1)
-                date_text[0] = '\0';
-            if (sel->is_charge)
-                snprintf(sub_title, sizeof(sub_title), "CHARGE %s%s%s%s%s%s", levels_text, length_text,
-                         off_text, tail_text, date_text, sel->is_current ? " NOW" : "");
-            else
-                snprintf(sub_title, sizeof(sub_title), "%sPLAY %s%s%s%s", levels_text, length_text,
-                         sleep_text, date_text, sel->is_current ? " NOW" : "");
-            if (TTF_SizeUTF8(font_Arkhip, sub_title, &sub_w, &sub_h) != 0 || sub_w <= SUB_TITLE_MAX_W)
-                break;
-        }
-    }
-    // centred under the title
-    int sub_w = 0, sub_h = 0;
-    TTF_SizeUTF8(font_Arkhip, sub_title, &sub_w, &sub_h);
-    renderText(sub_title, font_Arkhip, !sel ? color_pastel_blue : sel->is_charge ? (SDL_Color){CHARGE_COLOR}
-                                                                                 : (SDL_Color){SESSION_CAPTION_COLOR},
-               &(SDL_Rect){320 - sub_w / 2, SUB_TITLE_Y, 100, 50});
-
-    renderText(session_duration, font_Arkhip, color_white, &(SDL_Rect){LABEL_SESSION_X, LABEL_SESSION_Y, LABEL_SIZE_X, LABEL_SIZE_Y});
-    int current_width = renderText(current_percentage, font_Arkhip, color_white, &(SDL_Rect){LABEL_CURRENT_X, LABEL_CURRENT_Y, LABEL_SIZE_X, LABEL_SIZE_Y});
-    renderText(battery_voltage, font_Arkhip, color_white, &(SDL_Rect){LABEL_CURRENT_X + current_width + LABEL_GAP, LABEL_CURRENT_Y, LABEL_SIZE_X, LABEL_SIZE_Y});
-
-    // AVG over MIN, as LEFT over BEST: values right-aligned before "LEFT:"/"BEST:",
-    // the labels in one column left of the wider value
-    const char *avg_text = session_avg[0] ? session_avg : "-";
-    const char *min_text = session_min[0] ? session_min : "-";
-    int avg_w = renderTextAlignRight(avg_text, font_Arkhip, color_white, &(SDL_Rect){LABEL_STATS_RIGHT_X, LABEL_LEFT_Y, LABEL_SIZE_X, LABEL_SIZE_Y});
-    int min_w = renderTextAlignRight(min_text, font_Arkhip, color_white, &(SDL_Rect){LABEL_STATS_RIGHT_X, LABEL_BEST_Y, LABEL_SIZE_X, LABEL_SIZE_Y});
-    int stats_label_x = LABEL_STATS_RIGHT_X - (avg_w > min_w ? avg_w : min_w) - LABEL_GAP / 2;
-    renderTextAlignRight("AVG:", font_Arkhip, color_pastel_blue, &(SDL_Rect){stats_label_x, LABEL_LEFT_Y, LABEL_SIZE_X, LABEL_SIZE_Y});
-    renderTextAlignRight("MIN:", font_Arkhip, color_pastel_blue, &(SDL_Rect){stats_label_x, LABEL_BEST_Y, LABEL_SIZE_X, LABEL_SIZE_Y});
-    renderTextAlignRight(session_left, font_Arkhip, color_white, &(SDL_Rect){LABEL_LEFT_X, LABEL_LEFT_Y, LABEL_SIZE_X, LABEL_SIZE_Y});
-    renderTextAlignRight(session_best, font_Arkhip, color_white, &(SDL_Rect){LABEL_BEST_X, LABEL_BEST_Y, LABEL_SIZE_X, LABEL_SIZE_Y});
-
-    // Center footer hint: Battery Menu / [SELECT]
-    drawCenteredText("SELECT: MENU", font_Arkhip, color_pastel_blue, 210, LABEL_SESSION_Y, 220);
-    drawCenteredText("B: EXIT", font_Arkhip, color_white, 210, LABEL_CURRENT_Y, 220);
-
-    // The names of the values and the level axis (were in background.png)
-    renderText("SESSION:", font_Arkhip, color_pastel_blue, &(SDL_Rect){LABEL_NAMES_X, LABEL_SESSION_Y, LABEL_SIZE_X, LABEL_SIZE_Y});
-    renderText("CURRENT:", font_Arkhip, color_pastel_blue, &(SDL_Rect){LABEL_NAMES_X, LABEL_CURRENT_Y, LABEL_SIZE_X, LABEL_SIZE_Y});
-    renderTextAlignRight("LEFT:", font_Arkhip, color_pastel_blue, &(SDL_Rect){LABEL_NAMES_RIGHT_X, LABEL_LEFT_Y, LABEL_SIZE_X, LABEL_SIZE_Y});
-    renderTextAlignRight("BEST:", font_Arkhip, color_pastel_blue, &(SDL_Rect){LABEL_NAMES_RIGHT_X, LABEL_BEST_Y, LABEL_SIZE_X, LABEL_SIZE_Y});
-    {
-        static const char *const levels[] = {"80", "60", "40", "20"};
-        int ascent = TTF_FontAscent(font_Arkhip);
-        for (int i = 0; i < 4; i++) {
-            // the grid line, about the middle of the digits
-            int cy = GRAPH_DISPLAY_START_Y - 2 + (i + 1) * GRAPH_DISPLAY_SIZE_Y / 5;
-            renderTextAlignRight(levels[i], font_Arkhip, color_pastel_blue,
-                                 &(SDL_Rect){AXIS_LABEL_RIGHT_X, cy - ascent + 6, LABEL_SIZE_X, LABEL_SIZE_Y});
-        }
-        renderText("100", font_Arkhip, color_pastel_blue, &(SDL_Rect){1, AXIS_100_BASELINE_Y - ascent, LABEL_SIZE_X, LABEL_SIZE_Y});
-    }
-
-    int half_line_width = (int)(GRAPH_LINE_WIDTH) / 2;
-
-    Uint32 white_pixel_color = SDL_MapRGBA(screen->format, 255, 255, 255, 0);
-    Uint32 charge_pixel_color = SDL_MapRGBA(screen->format, CHARGE_COLOR, 0); // was 255, 170, 170
-    Uint32 blue_pixel_color = SDL_MapRGBA(screen->format, ACCENT_R(ACCENT_LIGHT), ACCENT_G(ACCENT_LIGHT), ACCENT_B(ACCENT_LIGHT), 0); // the accent, light (was 89, 167, 255)
-    Uint32 pixel_color = white_pixel_color;
-
-    int x;
-    int y;
-    int x_end = 0;
-    int y_end = 0;
-    int index;
-
-    int zoom_level = (int)segment_duration / 1800;
-
-    if (SDL_LockSurface(screen) == 0) {
-        // a selected charge is tinted green, a session on battery Onion purple
-        SDL_Color tint = (sel && sel->is_charge) ? (SDL_Color){CHARGE_COLOR} : (SDL_Color){SESSION_MARK_COLOR};
-        int tint_alpha = (sel && sel->is_charge) ? CHARGE_MARK_TINT : SESSION_MARK_TINT;
-
-        for (int i = 0; i < graph_max_size - current_index; i += zoom_level) {
-
-            x = GRAPH_DISPLAY_START_X + (int)(i / zoom_level);
-            y = graphic[i + current_index].pixel_height;
-
-            // No log entry here (reset_graph() left it 0, before the oldest entry or
-            // after compute_graph() gave up on a bad row): nothing to draw. Drawn, it
-            // went to row 480 - 0, one row past the end of the 480-row surface, and
-            // showed as a white line flashing under the footer (tester video, PMIC
-            // screen redrawn every second; short history after a fresh install).
-            if (y < GRAPH_DISPLAY_START_Y || y > 480 - half_line_width - 1)
-                continue;
-
-            bool is_charging = graphic[i + current_index].is_charging;
-            bool is_estimated = graphic[i + current_index].is_estimated;
-            bool in_selection = sel && is_charging == sel->is_charge && !is_estimated &&
-                                i + current_index >= sel->start_index && i + current_index <= sel->end_index;
-
-            // the chosen session: the area under its curve tinted, before the curve and
-            // its dots are drawn over it
-            if (in_selection && x < GRAPH_DISPLAY_START_X + GRAPH_DISPLAY_SIZE_X) {
-                for (int k = GRAPH_DISPLAY_START_Y + 1; k < y; k++) {
-                    Uint32 *p = (Uint32 *)((Uint8 *)screen->pixels + (480 - k) * screen->pitch) + x;
-                    Uint8 r, g, b;
-                    SDL_GetRGB(*p, screen->format, &r, &g, &b);
-                    *p = SDL_MapRGB(screen->format,
-                                    (r * (256 - tint_alpha) + tint.r * tint_alpha) >> 8,
-                                    (g * (256 - tint_alpha) + tint.g * tint_alpha) >> 8,
-                                    (b * (256 - tint_alpha) + tint.b * tint_alpha) >> 8);
-                }
-            }
-
-            //if ((!is_charging)
-            if ((!is_charging) && (!is_estimated))
-                pixel_color = white_pixel_color; // a selection shows as the tint under the curve
-            else if (is_charging)
-                pixel_color = charge_pixel_color;
-            else if (is_estimated) {
-                pixel_color = blue_pixel_color;
-                if ((y < GRAPH_DISPLAY_START_Y + 5) && (x < GRAPH_DISPLAY_SIZE_X + GRAPH_DISPLAY_START_X)) {
-                    x_end = x - 12;
-                    y_end = GRAPH_DISPLAY_SIZE_Y + GRAPH_DISPLAY_START_Y - 45;
-                }
-            }
-
-            if (x < (GRAPH_DISPLAY_START_X + GRAPH_DISPLAY_SIZE_X)) {
-                if (half_line_width >= 0) {
-                    for (int k = -half_line_width; k <= half_line_width; k++) {
-                        index = (480 - y + k) * screen->pitch + x * screen->format->BytesPerPixel;
-                        *((Uint32 *)((Uint8 *)screen->pixels + index)) = pixel_color;
-                    }
-                }
-
-                // Graph background: the logged history filled solid under the curve
-                // with its colour at GRAPH_FILL_ALPHA (the dot grid hid the colours);
-                // the LEFT estimate keeps the dots, to read as a prediction
-                if (!is_estimated) {
-                    Uint8 cr, cg, cb;
-                    SDL_GetRGB(pixel_color, screen->format, &cr, &cg, &cb);
-                    for (int k = y - 1; k > GRAPH_DISPLAY_START_Y; k--) {
-                        Uint32 *p = (Uint32 *)((Uint8 *)screen->pixels + (480 - k) * screen->pitch) + x;
-                        Uint8 r, g, b;
-                        SDL_GetRGB(*p, screen->format, &r, &g, &b);
-                        *p = SDL_MapRGB(screen->format,
-                                        (r * (256 - GRAPH_FILL_ALPHA) + cr * GRAPH_FILL_ALPHA) >> 8,
-                                        (g * (256 - GRAPH_FILL_ALPHA) + cg * GRAPH_FILL_ALPHA) >> 8,
-                                        (b * (256 - GRAPH_FILL_ALPHA) + cb * GRAPH_FILL_ALPHA) >> 8);
-                    }
-                }
-                else if ((x % GRAPH_BACKGROUND_OPACITY) == 0) {
-                    for (int k = y; k > GRAPH_DISPLAY_START_Y; k--) {
-                        if ((k % GRAPH_BACKGROUND_OPACITY) == 0) {
-                            index = (480 - k) * screen->pitch + x * screen->format->BytesPerPixel;
-                            *((Uint32 *)((Uint8 *)screen->pixels + index)) = pixel_color;
-                        }
-                    }
-                }
-            }
-        }
-        SDL_UnlockSurface(screen);
-        if (x_end != 0)
-            safeBlitSurface(end_graph, NULL, screen, &(SDL_Rect){x_end, y_end, 24, 45});
-    }
-
     if (show_axp_menu)
         renderAxpMenu();
+    else
+        draw_graph_page();
 
     SDL_BlitSurface(screen, NULL, video, NULL);
     SDL_Flip(video);
@@ -2720,7 +2080,6 @@ int main(int argc, char *argv[])
     atexit(bt_restore);
     KeyState keystate[320] = {(KeyState)0};
     bool menu_armed = false; // MENU pressed while this screen was open
-    render_waiting_screen();
 
     getDeviceModel();
     getDeviceSerial();
@@ -3171,10 +2530,7 @@ int main(int argc, char *argv[])
                     changed = true;
                 }
                 else if (keystate[SW_BTN_LEFT] >= PRESSED) {
-                    int page_max = (int)(((GRAPH_MAX_FULL_PAGES) * (GRAPH_PAGE_SCROLL_SMOOTHNESS)) / (segment_duration / 1800));
-                    page_max -= GRAPH_PAGE_SCROLL_SMOOTHNESS;
-
-                    if (page_max > current_page)
+                    if (current_page < page_max_for_zoom(current_zoom))
                         current_page++;
                     changed = true;
                 }

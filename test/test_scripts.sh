@@ -4318,7 +4318,7 @@ check "and before Kids Mode" sh -c "sed -n '/^launch_kids_mode() {/,/^}/p' '$ROO
 check "the Theme Switcher applies it with the theme" grep -q 'accent_color.sh' "$ROOT/src/themeSwitcher/installTheme.h"
 check "the programs without theme images read it" grep -q 'define CUI_ACCENT accent_rgb(ACCENT_MAIN)' "$ROOT/src/common/theme/render/canvas_ui.h"
 check "with red when the file is missing" grep -q '{0x9E2C45, 0xD65670, 0x782036}' "$ROOT/src/common/theme/accent.h"
-check "Battery Monitor's own pictures follow it (header badge, battery)" sh -c "grep -q 'recolourAccent(background);' '$ROOT/src/batteryMonitorUI/batteryMonitorUI.c' && grep -q 'recolourAccent(waiting_screen);' '$ROOT/src/batteryMonitorUI/batteryMonitorUI.c'"
+check "Battery Monitor's pages are drawn with it" grep -q 'use = CUI_ACCENT_LIGHT' "$ROOT/src/batteryMonitorUI/battery_page.h"
 check "the C recolouring uses the same red as the pictures' script" sh -c "grep -q 'RED = (\"9E2C45\"' '$ROOT/tools/accent/gen_accent.py' && grep -q 'red_h = 0.96345f, red_s = 0.72152f, red_v = 0.61961f' '$ROOT/src/common/theme/accent.h'"
 end
 
@@ -13060,32 +13060,16 @@ check "Canceled on screen" sh -c "! grep -rn -i '\"[^\"]*cancelled[^\"]*\"' '$RO
 check "ROMs in Tweaks' tools, brackets for parens" sh -c "grep -q 'Show full arcade names\",' '$ROOT/src/tweaks/menus.h' && grep -q 'rename the ROM files' '$ROOT/src/tweaks/menus.h' && grep -q '(removes brackets, rankings' '$ROOT/src/tweaks/menus.h'"
 end
 
-# Battery Monitor's texts were 15 and 12 px, and the graph's names and
-# level axis 14 px in its background picture (Amiga500): 16, as every
-# RedOnion app
+# Battery Monitor's texts were 15 and 12 px (Amiga500): 16 at least, as
+# every RedOnion app
 begin battery_monitor_text_16
 BM="$ROOT/src/batteryMonitorUI/batteryMonitorUI.c"
 BH="$ROOT/src/batteryMonitorUI/batteryMonitorUI.h"
 check "the text size is the apps' smallest" grep -q '^#define TEXT_FONT_SIZE 16$' "$BH"
 check "both text fonts open at it" sh -c "[ \$(grep -c 'TTF_OpenFont(.*TEXT_FONT_SIZE)' '$BM') -eq 4 ]"
-check "no 12 or 15 px font left" sh -c "! grep -q 'TTF_OpenFont(.*, 1[25])' '$BM'"
-check "the graph's names drawn, not in the picture" sh -c "grep -q 'renderText(\"SESSION:\"' '$BM' && grep -q 'renderTextAlignRight(\"BEST:\"' '$BM'"
-check "the lines under the graph 20 px apart" sh -c "grep -q '^#define LABEL_SESSION_Y 433$' '$BH' && grep -q '^#define LABEL_CURRENT_Y 453$' '$BH'"
+check "no smaller font left" sh -c "! grep -q 'TTF_OpenFont(.*, 1[0-5])' '$BM'"
 check "the dialogs' notes wrapped to their box" grep -q 'wrapDialogText(mf, lines\[i\].text, inner_w,' "$BM"
 check "the dialogs' notes 24 px apart" grep -q '^#define BM_DIALOG_LINE_H 24$' "$BM"
-check "the green notice's text clear of its frame" grep -q 'col_green, bx, 46, tw + 30);' "$BM"
-BG_SRC="$ROOT/src/batteryMonitorUI/res/background.png"
-BG_PKG="$ROOT/static/packages/App/RedOnion Battery Monitor/App/BatteryMonitorUI/res/background.png"
-check "the package's background is the source's (the build copies it over)" cmp -s "$BG_SRC" "$BG_PKG"
-if command -v python3 > /dev/null 2>&1 && python3 -c 'import PIL' 2> /dev/null; then
-    check "no names nor level axis left in the picture" python3 -c '
-import sys
-from PIL import Image
-px = Image.open(sys.argv[1]).convert("RGB").load()
-for x0, y0, x1, y1 in ((0, 66, 26, 345), (10, 436, 90, 468), (536, 436, 586, 468)):
-    if len({px[x, y] for x in range(x0, x1 + 1) for y in range(y0, y1 + 1)}) != 1:
-        sys.exit(1)' "$BG_SRC"
-fi
 end
 
 # ---- update_networking.sh: no Play Activity resume behind the GameSwitcher ----

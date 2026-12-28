@@ -28,7 +28,6 @@
 #include "utils/str.h"
 #include "utils/surfaceSetAlpha.h"
 
-#define GRAPH_LINE_WIDTH 1
 
 // Look for new battery log entries and a new voltage at batmon's own pace
 // (CHECK_BATTERY_TIMEOUT_S), and wait a moment after a change before reading
@@ -50,23 +49,10 @@
 #define INPUT_POLL_ACTIVE_MS 16
 #define INPUT_ACTIVE_MS 1000
 
-
-// Sessions picked with L1/R1: at most this many marked; the chosen one shown by tinting
-// the area under its curve with this colour (strength out of 256), its start
-// kept this far inside the view
+// Sessions picked with L1/R1: at most this many marked; the start of the chosen
+// one is kept this far inside the view
 #define MAX_SESSION_MARKS 256
-#define SESSION_MARK_COLOR ACCENT_R(ACCENT_LIGHT), ACCENT_G(ACCENT_LIGHT), ACCENT_B(ACCENT_LIGHT) // the accent, light (theme/accent.h)
 #define SESSION_MARK_MARGIN 20
-#define SESSION_MARK_TINT 80
-// the caption under the title for the chosen one: a lighter Onion purple, readable on
-// the blue background
-#define SESSION_CAPTION_COLOR 235, 150, 170
-// the graph while charging (was a pink red, 255, 170, 170; red reads as a low-battery
-// warning, green as charging)
-#define CHARGE_COLOR 125, 219, 143
-// a selected charge: tinted in CHARGE_COLOR at this strength (out of 256, 30 %), and its
-// caption in CHARGE_COLOR
-#define CHARGE_MARK_TINT 77
 #define SESSION_MARK_MIN_LENGTH 300 // s: shorter ones are charger flickers, not sessions
 // A session's sleep is shown from this long in total
 #define SLEEP_MIN_SHOWN 300
@@ -91,87 +77,25 @@
 // Counted, the newest entry gave the current session about 35000 h of OFF/SLEEP.
 #define SLEEP_GAP_MAX (30LL * 24 * 3600)
 
-// "V2" after the title in the background (Arkhip at 20 matches its letters)
 #define TITLE_FONT_SIZE 20
 // The text, at the smallest size of all RedOnion apps (canvas_ui.h's
 // CUI_MIN_SIZE): it was 15, and 12 in the notes and buttons, hard to read
 // on the device's screen (Amiga500).
 #define TEXT_FONT_SIZE 16
 #define UI_FONT "/customer/app/Exo-2-Bold-Italic.ttf"
-#define TITLE_V2_X 452
-#define TITLE_V2_Y 11
-
-// The zoom buttons moved to L2/R2: a "2" after the L and R of the zoom icons
-#define ZOOM_R_LETTER_W 14 // the R's columns at the left of right_arrow.png
-// The "2" in the title font is as tall as the icons' L and R (rows 6-20 of the icon;
-// the font's glyph box starts 3 px above its letters)
-#define ZOOM_DIGIT_DY 3
-
-// Space between pixels, higher is more transparent
-#define GRAPH_BACKGROUND_OPACITY 4
-
-// The history under the curve: its colour blended in at this strength (out of 256, 30 %)
-#define GRAPH_FILL_ALPHA 77
-
 // A multiple of 4 is recommended
 #define GRAPH_MAX_FULL_PAGES 8
 
 #define GRAPH_DISPLAY_SIZE_X 583
 #define GRAPH_DISPLAY_SIZE_Y 324
-#define GRAPH_DISPLAY_START_X 29
 #define GRAPH_DISPLAY_START_Y 79
 #define GRAPH_DISPLAY_DURATION 16200
+// What a view of 4 hours takes of graphic[] (14400 s; of 8 and 16 hours, 2 and
+// 4 times as much). It was a whole GRAPH_DISPLAY_SIZE_X: 4 and a half.
+#define GRAPH_VIEW_UNITS 518
 #define GRAPH_PAGE_SCROLL_SMOOTHNESS 12
 #define GRAPH_MIN_SESSION_FOR_ESTIMATION 1200
 #define GRAPH_MAX_PLAUSIBLE_ESTIMATION 54000
 #define GRAPH_ESTIMATED_LINE_GAP 20
-
-#define LABEL_Y 410
-
-#define LABEL1_X 150
-#define LABEL2_X 278
-#define LABEL3_X 407
-#define LABEL4_X 538
-
-#define SUB_TITLE_X 255
-#define SUB_TITLE_Y 52 // test branch: under the 48 px header
-#define SUB_TITLE_MAX_W 620   // the session line under the title, on a 640 px screen
-#define SUB_TITLE_SHOW_DATE 0 // 1: the session line also shows when the session began
-
-// The two lines under the graph, 20 px apart at 16 px (15 apart at 14 px,
-// they touched at 16). "SESSION:", "CURRENT:", "LEFT:" and "BEST:"
-// were in background.png, at 14 px: now drawn, at the text size.
-#define LABEL_SESSION_X 100
-#define LABEL_SESSION_Y 433
-#define LABEL_CURRENT_X 108
-#define LABEL_CURRENT_Y 453
-#define LABEL_LEFT_X 630
-#define LABEL_LEFT_Y 433
-#define LABEL_BEST_X 630
-#define LABEL_BEST_Y 453
-#define LABEL_NAMES_X 14         // "SESSION:", "CURRENT:"
-#define LABEL_NAMES_RIGHT_X 580  // "LEFT:", "BEST:", right-aligned before their values
-
-// The voltage after CURRENT, and AVG/MIN ending just left of "LEFT:"/"BEST:"
-#define LABEL_GAP 10
-#define LABEL_STATS_RIGHT_X 515
-
-#define LABEL_SIZE_X 65
-#define LABEL_SIZE_Y 20
-
-// The level axis (100, 80 ... 20), also out of background.png: right-
-// aligned against the graph's frame (x 27), on its grid lines; "100", too
-// wide for that at 16 px, over the frame's top left corner.
-#define AXIS_LABEL_RIGHT_X 25
-#define AXIS_100_BASELINE_Y 74
-
-#define RIGHT_ARROW_X 591
-#define RIGHT_ARROW_Y 10
-
-#define LEFT_ARROW_X 500 // test branch: both zoom keys on the right of the header
-#define LEFT_ARROW_Y 10
-
-#define ARROW_LENGHT 48
-#define ARROW_WIDTH 28
 
 #endif //BATTERY_MONITOR_UI_H
