@@ -14391,8 +14391,6 @@ for spec in \
     "static/build/.tmp_update/runtime.sh|Kids Mode could not start" \
     "static/build/.tmp_update/runtime.sh|SD card is read-only" \
     "static/build/.tmp_update/runtime.sh|Open MainUI could not start" \
-    "static/packages/App/Gallery (Screenshot viewer)/App/Screenshots_Viewer/launch.sh|No screenshots found" \
-    "static/packages/App/Gallery (Screenshot viewer)/App/Screenshots_Viewer/launch.sh|An error occurred" \
     "static/packages/Emu/Ports Collection/Emu/PORTS/launch.sh|Port not started" \
     "static/packages/RApp/PICO-8 (PICO-8 standalone)/RApp/PICO-8/launch.sh|PICO-8 binaries not found" \
     "static/packages/App/Backup (Saves and settings)/App/Backup/launch.sh|--title \"\$1\" --message \"\$2\""; do

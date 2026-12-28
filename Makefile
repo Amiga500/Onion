@@ -230,6 +230,7 @@ apps: $(CACHE)/.setup
 	@cd $(SRC_DIR)/wifiTester && BUILD_DIR="$(PACKAGES_APP_DEST)/Wi-Fi Tester/App/WiFiTester" make
 	@cd $(SRC_DIR)/screenLab && BUILD_DIR="$(PACKAGES_APP_DEST)/Screen Lab/App/ScreenLab" make
 	@cd $(SRC_DIR)/fileExplorer && BUILD_DIR="$(PACKAGES_APP_DEST)/File Explorer/App/FileExplorer" make
+	@cd $(SRC_DIR)/gallery && BUILD_DIR="$(PACKAGES_APP_DEST)/Gallery (Screenshot viewer)/App/Screenshots_Viewer" make
 	@cd $(SRC_DIR)/ebookReader && BUILD_DIR="$(PACKAGES_APP_DEST)/Ebook Reader/App/EbookReader" make
 	@cd $(SRC_DIR)/guestMode && BUILD_DIR="$(PACKAGES_APP_DEST)/Guest Mode/App/Guest_Mode" make
 	@find $(SRC_DIR)/playActivityUI -depth -type d -name res -exec cp -r {}/. "$(PACKAGES_APP_DEST)/Activity Tracker/App/PlayActivity/res/" \;

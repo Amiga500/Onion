@@ -1,15 +1,9 @@
 #!/bin/sh
-echo ":: Gallery - Screenshots Viewer ::"
+cd /mnt/SDCARD/App/Screenshots_Viewer || exit 1
+sysdir=/mnt/SDCARD/.tmp_update
+miyoodir=/mnt/SDCARD/miyoo
 
-infoPanel -d /mnt/SDCARD/Screenshots --show-theme-controls
-ec=$?
-
-# cancel or success from infoPanel
-if [ $ec -eq 255 ] || [ $ec -eq 0 ]; then
-    exit 0
-elif [ $ec -eq 1 ]; then
-    infoPanel -t Gallery -m "No screenshots found" --ok
-else
-    # something went wrong
-    infoPanel -t Gallery -m "An error occurred - code: $ec" --ok
-fi
+PATH="$sysdir/bin:$miyoodir/app:$PATH" \
+    LD_LIBRARY_PATH="$sysdir/lib:$miyoodir/lib:${LD_LIBRARY_PATH:-/lib}:$sysdir/lib/parasyte" \
+    ./gallery
+sync

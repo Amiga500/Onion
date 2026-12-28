@@ -1,0 +1,155 @@
+// Gallery: pictures read on the side (src/gallery/pictures.h), their size in
+// a box (canvas_picture.h).
+#define _GNU_SOURCE
+#include "onion_test.h"
+#include <time.h>
+#include <unistd.h>
+
+#define STB_IMAGE_IMPLEMENTATION
+#define STBI_ONLY_PNG
+#define STBI_ONLY_JPEG
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wunused-function"
+#pragma GCC diagnostic ignored "-Wsign-compare"
+#include "../src/pngresize/stb_image.h"
+#pragma GCC diagnostic pop
+#define STB_IMAGE_WRITE_IMPLEMENTATION
+#include "../src/pngresize/stb_image_write.h"
+
+#include "theme/render/canvas_picture.h"
+
+#include "../src/gallery/pictures.h"
+
+static char dir[] = "/tmp/test_gallery.XXXXXX";
+
+static char *make(int i, int w, int h, unsigned char red)
+{
+    static char path[64][64];
+    unsigned char *px = calloc(w * h, 3);
+    for (int k = 0; k < w * h; k++)
+        px[k * 3] = red;
+    snprintf(path[i], sizeof(path[i]), "%s/%d.png", dir, i);
+    stbi_write_png(path[i], w, h, 3, px, w * 3);
+    free(px);
+    return path[i];
+}
+
+static bool wait_for(const char *path, bool large) // up to 10 s
+{
+    const struct timespec t = {0, 2000000};
+    for (int i = 0; i < 5000; i++, nanosleep(&t, NULL)) {
+        pthread_mutex_lock(&gp.lock);
+        const bool there = gp_find(path, large) != NULL;
+        pthread_mutex_unlock(&gp.lock);
+        if (there)
+            return true;
+    }
+    return false;
+}
+
+TEST(size_in_a_box)
+{
+    int w, h;
+    picture_size(640, 480, 176, 110, &w, &h);
+    ASSERT_EQ(146, w);
+    ASSERT_EQ(110, h);
+    picture_size(752, 560, 640, 480, &w, &h); // the Mini v4's screenshots
+    ASSERT_EQ(640, w);
+    ASSERT_EQ(476, h);
+    picture_size(16, 16, 640, 480, &w, &h); // whole steps
+    ASSERT_EQ(480, w);
+    ASSERT_EQ(480, h);
+    picture_size(16000, 1, 176, 110, &w, &h);
+    ASSERT_EQ(176, w);
+    ASSERT_EQ(1, h);
+    picture_size(1, 16000, 176, 110, &w, &h);
+    ASSERT_EQ(1, w);
+    ASSERT_EQ(110, h);
+}
+
+TEST(read_on_the_side_and_kept)
+{
+    GpWant w[2] = {{make(0, 640, 480, 200), false}, {make(1, 320, 240, 90), true}};
+    gp_ask(w, 2);
+    ASSERT_TRUE(wait_for(w[0].path, false));
+    ASSERT_TRUE(wait_for(w[1].path, true));
+    pthread_mutex_lock(&gp.lock);
+    GpPicture *p = gp_find(w[0].path, false);
+    ASSERT_TRUE(p->px && p->w == 146 && p->h == 110);
+    ASSERT_EQ(200 << 16, (int)(p->px[50 * 146 + 70] & 0xFFFFFF));
+    ASSERT_EQ(640, gp_find(w[1].path, true)->w);
+    pthread_mutex_unlock(&gp.lock);
+}
+
+TEST(a_damaged_one_is_said_once)
+{
+    char path[64];
+    snprintf(path, sizeof(path), "%s/bad.png", dir);
+    FILE *f = fopen(path, "w");
+    fputs("not a picture", f);
+    fclose(f);
+    GpWant w = {path, false};
+    gp_ask(&w, 1);
+    ASSERT_TRUE(wait_for(path, false));
+    pthread_mutex_lock(&gp.lock);
+    ASSERT_TRUE(!gp_find(path, false)->px && gp_find(path, false)->why);
+    const unsigned fresh = gp.fresh;
+    pthread_mutex_unlock(&gp.lock);
+    usleep(30000);
+    pthread_mutex_lock(&gp.lock);
+    ASSERT_EQ(fresh, gp.fresh); // not read again and again
+    pthread_mutex_unlock(&gp.lock);
+}
+
+TEST(only_the_last_ones_stay)
+{
+    GpWant w[GP_LARGE + 2];
+    for (int i = 0; i < GP_LARGE + 2; i++) {
+        w[i] = (GpWant){make(10 + i, 40, 30, i), true};
+        gp_ask(&w[i], 1);
+        ASSERT_TRUE(wait_for(w[i].path, true));
+    }
+    pthread_mutex_lock(&gp.lock);
+    ASSERT_TRUE(!gp_find(w[0].path, true));
+    ASSERT_TRUE(!gp_find(w[1].path, true));
+    for (int i = 2; i < GP_LARGE + 2; i++)
+        ASSERT_TRUE(gp_find(w[i].path, true) != NULL);
+    pthread_mutex_unlock(&gp.lock);
+}
+
+TEST(another_picture_with_the_same_name)
+{
+    GpWant w = {make(20, 40, 30, 10), false};
+    gp_ask(&w, 1);
+    ASSERT_TRUE(wait_for(w.path, false));
+    gp_forget(w.path);
+    make(20, 40, 30, 250);
+    gp_ask(&w, 1);
+    ASSERT_TRUE(wait_for(w.path, false));
+    pthread_mutex_lock(&gp.lock);
+    ASSERT_EQ(250 << 16, (int)(gp_find(w.path, false)->px[0] & 0xFFFFFF));
+    pthread_mutex_unlock(&gp.lock);
+}
+
+int main(void)
+{
+    if (!mkdtemp(dir) || !gp_open())
+        return 1;
+    RUN_TEST(size_in_a_box);
+    RUN_TEST(read_on_the_side_and_kept);
+    RUN_TEST(a_damaged_one_is_said_once);
+    RUN_TEST(only_the_last_ones_stay);
+    RUN_TEST(another_picture_with_the_same_name);
+    gp_close();
+    for (int i = 0; i < 64; i++) {
+        char path[64];
+        snprintf(path, sizeof(path), "%s/%d.png", dir, i);
+        unlink(path);
+    }
+    char bad[64];
+    snprintf(bad, sizeof(bad), "%s/bad.png", dir);
+    unlink(bad);
+    rmdir(dir);
+    TEST_REPORT();
+    return test_failures;
+}

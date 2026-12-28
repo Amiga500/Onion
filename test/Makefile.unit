@@ -113,6 +113,7 @@ TESTS += test_kids_parent_menu
 TESTS += test_kids_cover_size
 TESTS += test_kids_large_cover
 TESTS += test_file_explorer
+TESTS += test_gallery
 TESTS += test_guest_profiles
 TESTS += test_terminal
 TESTS += test_ebook_reader
@@ -1236,6 +1237,14 @@ test_kids_large_cover: $(BUILD_DIR)/test_kids_large_cover
 $(BUILD_DIR)/test_kids_large_cover: test_kids_large_cover.c onion_test.h ../src/kidsMode/artwork_large.h ../src/kidsMode/artwork_size.h
 	@mkdir -p $(BUILD_DIR)
 	$(CC) $(CFLAGS) -o $@ test_kids_large_cover.c $(LDFLAGS) -lz
+
+test_gallery: $(BUILD_DIR)/test_gallery
+	@echo ""
+	@$(BUILD_DIR)/test_gallery
+
+$(BUILD_DIR)/test_gallery: test_gallery.c onion_test.h ../src/gallery/pictures.h ../src/common/theme/render/canvas_picture.h
+	@mkdir -p $(BUILD_DIR)
+	$(CC) $(CFLAGS) -std=gnu11 -I../src/common -I../include -o $@ test_gallery.c $(LDFLAGS) -lSDL -lSDL_ttf -lpthread -lm
 
 test_file_explorer: $(BUILD_DIR)/test_file_explorer
 	@echo ""
