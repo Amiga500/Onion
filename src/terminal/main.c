@@ -709,21 +709,24 @@ static bool on_key(SDLKey k)
 
 static int loop(void)
 {
-    bool alive = true, redraw = true;
+    bool alive = true, redraw = true, left = false;
     int status = 0;
     long gone = vt->gone;
     Uint32 drawn = 0;
     while (!quit) {
         // Ended: also when something it started still holds the terminal
-        const bool ended = waitpid(child, &status, WNOHANG) == child;
+        bool ended = waitpid(child, &status, WNOHANG) == child;
         alive = read_child() && !ended;
         if (vt->gone != gone && back) // what is being read stays where it is
             scroll_lines(vt->gone - gone);
         gone = vt->gone;
         redraw = redraw || vt->changed;
         vt->changed = false;
-        if (!alive && !ended) // its terminal closed first: the end follows
-            waitpid(child, &status, 0);
+        while (!alive && !ended && !left) { // its terminal closed first: the end follows
+            ended = waitpid(child, &status, WNOHANG) != 0;
+            if (!ended) // or it goes on without: MENU leaves it
+                left = quit || wait_key(20) == SW_BTN_MENU;
+        }
         if (redraw && (!alive || SDL_GetTicks() - drawn >= 30)) {
             draw();
             show();
@@ -752,7 +755,7 @@ static int loop(void)
         select(tty + 1, &set_of, NULL, NULL, &wait);
     }
     close(tty); // a program still there gets SIGHUP
-    if (alive) {
+    if (alive || left) {
         kill(child, SIGHUP);
         return quit ? 143 : 0;
     }
