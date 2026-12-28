@@ -1287,14 +1287,10 @@ static void browse(void)
         }
         SDLKey k = wait_key(0);
         if (k == SDLK_UNKNOWN) {
-            Uint32 start = SDL_GetTicks();
-            bool more = false;
-            while (SDL_GetTicks() - start < 60 && !input_wait(0) && read_one())
-                more = true;
-            if (more) {
-                draw = true;
+            const WorkState work_state = input_wait_work(read_one, 60);
+            draw = work_state == WORK_MORE;
+            if (work_state != WORK_DONE)
                 continue;
-            }
             k = wait_key(-1);
         }
         if (quit)

@@ -101,6 +101,58 @@ TEST(ends_when_the_other_one_has_something)
     close(keys);
 }
 
+static int pieces;
+
+static bool one_piece(void)
+{
+    return pieces > 0 && pieces-- > 0;
+}
+
+// File Explorer reads the numbers of its rows between two keys. A key let go
+// while the folder opened made it wait for the next one, without them.
+TEST(work_goes_on_after_a_key_let_go)
+{
+    int keys = open(device, O_RDWR);
+    ASSERT_TRUE(keys >= 0);
+    ASSERT_FALSE(input_wait(0));
+    ASSERT_EQ(write(keys, "up", 2), 2);
+    pieces = 5;
+    ASSERT_EQ(input_wait_work(one_piece, 1000), WORK_INPUT); // look for a key
+    ASSERT_EQ(pieces, 5);
+    int turns = 0;
+    while (input_wait_work(one_piece, 1000) == WORK_INPUT && turns < 5)
+        turns++;
+    ASSERT_TRUE(turns < 5);
+    ASSERT_EQ(pieces, 0);
+    ASSERT_EQ(input_wait_work(one_piece, 1000), WORK_DONE);
+    close(keys);
+}
+
+TEST(work_is_left_when_its_time_is_over)
+{
+    pieces = 1000000000;
+    struct timespec from = now();
+    ASSERT_EQ(input_wait_work(one_piece, 20), WORK_MORE);
+    ASSERT_TRUE(since(from) >= 19 && since(from) < 5000);
+    ASSERT_TRUE(pieces > 0);
+}
+
+TEST(file_explorer_waits_only_with_nothing_left)
+{
+    static char text[1 << 18];
+    FILE *fp = fopen("../src/fileExplorer/main.c", "r");
+    ASSERT_NOT_NULL(fp);
+    if (!fp)
+        return;
+    ASSERT_GT(fread(text, 1, sizeof(text) - 1, fp), 0);
+    fclose(fp);
+    ASSERT_NOT_NULL(strstr(text, "input_wait_work(read_one, 60);\n"
+                                 "            draw = work_state == WORK_MORE;\n"
+                                 "            if (work_state != WORK_DONE)\n"
+                                 "                continue;\n"
+                                 "            k = wait_key(-1);\n"));
+}
+
 int main(void)
 {
     int fd = mkstemp(device);
@@ -113,6 +165,9 @@ int main(void)
     RUN_TEST(no_device_is_a_plain_pause);
     RUN_TEST(ends_when_a_key_comes);
     RUN_TEST(ends_when_the_other_one_has_something);
+    RUN_TEST(work_goes_on_after_a_key_let_go);
+    RUN_TEST(work_is_left_when_its_time_is_over);
+    RUN_TEST(file_explorer_waits_only_with_nothing_left);
     unlink(device);
     TEST_REPORT();
     return test_failures;

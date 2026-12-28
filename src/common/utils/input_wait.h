@@ -58,4 +58,27 @@ static inline bool input_wait(int ms)
     return false;
 }
 
+// Work done in small pieces while no key comes, for ms at most
+typedef enum { WORK_DONE,  // there was none: wait for a key
+               WORK_MORE,  // some: show it, look for a key and come back
+               WORK_INPUT, // something came: a key, or only one let go. Not
+                           // to be waited for: the work would wait with it.
+} WorkState;
+
+static inline WorkState input_wait_work(bool (*piece)(void), int ms)
+{
+    struct timespec from, now;
+    clock_gettime(CLOCK_MONOTONIC, &from);
+    WorkState state = WORK_DONE;
+    do {
+        if (input_wait(0))
+            return state == WORK_MORE ? WORK_MORE : WORK_INPUT;
+        if (!piece())
+            break;
+        state = WORK_MORE;
+        clock_gettime(CLOCK_MONOTONIC, &now);
+    } while ((now.tv_sec - from.tv_sec) * 1000 + (now.tv_nsec - from.tv_nsec) / 1000000 < ms);
+    return state;
+}
+
 #endif // INPUT_WAIT_H__
