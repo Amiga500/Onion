@@ -228,27 +228,62 @@ st_install_steps() {
     log "Syncthing: v$ST_VERSION installed"
 }
 
+# Is this text file complete? A power cut can leave it cut, empty or full of
+# zeros: its last line then lacks what every such file ends with.
+st_whole() { # file, text of its last line
+    [ -s "$1" ] && tail -n 1 "$1" 2> /dev/null | grep -q -e "$2"
+}
+
+# Below this free space Syncthing stops all its folders. Its own limit is 1%
+# of the card, more than a full card has left: 1.2 GB on one of 128 GB.
+st_set_free_limit() { # config.xml
+    sed -i 's#<minHomeDiskFree unit="%">1</minHomeDiskFree>#<minHomeDiskFree unit="MB">50</minHomeDiskFree>#' "$1"
+}
+
 # First start: keys and a configuration with no folders, with the web
 # interface login (the same onion/onion as the other network services).
-# The template for new folders is set for the SD card's FAT32: no
-# permissions to sync, and modification times only kept to 2 seconds
-# (without the 2 s window every file copied from a PC would look changed).
+# The template for new folders:
+# - Send Only: what is changed or deleted on the PC is not changed or deleted
+#   here. Whoever wants both ways chooses it in the folder's settings;
+# - for the SD card's FAT32: no permissions to sync, and modification times
+#   only kept to 2 seconds (without the 2 s window every file copied from a
+#   PC would look changed).
+# Made in a folder of its own and moved when complete: a game or a power cut
+# in between leaves nothing that would start with other settings.
 st_generate() {
     log "Syncthing: creating configuration"
-    mkdir -p "$st_home"
-    HOME=/mnt/SDCARD STHOMEDIR="$st_home" "$st_bin" generate \
+    _new=$st_home/new
+    rm -rf "$_new"
+    mkdir -p "$_new"
+    # Keys already there are kept: they are who this console is for the PC.
+    if st_whole "$st_home/cert.pem" '-----END' && st_whole "$st_home/key.pem" '-----END'; then
+        cp "$st_home/cert.pem" "$st_home/key.pem" "$_new/"
+    fi
+    HOME=/mnt/SDCARD STHOMEDIR="$_new" "$st_bin" generate \
         --gui-user="$ST_GUI_USER" --gui-password="$ST_GUI_PASSWORD" \
         --no-port-probing > /dev/null 2>&1
-    if [ ! -s "$st_home/config.xml" ]; then
-        log "Syncthing: could not create the configuration"
-        return 1
-    fi
     # A new configuration has no folder: these only match the folder
     # template in <defaults>.
-    sed -i \
-        -e 's/ignorePerms="false"/ignorePerms="true"/' \
-        -e 's#<modTimeWindowS>0</modTimeWindowS>#<modTimeWindowS>2</modTimeWindowS>#' \
-        "$st_home/config.xml"
+    if st_whole "$_new/config.xml" '</configuration>'; then
+        sed -i \
+            -e 's/type="sendreceive"/type="sendonly"/' \
+            -e 's/ignorePerms="false"/ignorePerms="true"/' \
+            -e 's#<modTimeWindowS>0</modTimeWindowS>#<modTimeWindowS>2</modTimeWindowS>#' \
+            -e 's#<minDiskFree unit="%">1</minDiskFree>#<minDiskFree unit="MB">50</minDiskFree>#' \
+            "$_new/config.xml"
+        st_set_free_limit "$_new/config.xml"
+    fi
+    sync
+    # The configuration last: without it the next start does all this again.
+    if ! grep -q 'type="sendonly"' "$_new/config.xml" 2> /dev/null ||
+        ! st_whole "$_new/config.xml" '</configuration>' ||
+        ! mv -f "$_new/cert.pem" "$_new/key.pem" "$st_home/" ||
+        ! mv -f "$_new/config.xml" "$st_home/config.xml"; then
+        log "Syncthing: could not create the configuration"
+        rm -rf "$_new"
+        return 1
+    fi
+    rm -rf "$_new"
     sync
 }
 
@@ -323,6 +358,14 @@ st_launch() {
     # configuration itself, reachable by anyone on the network.
     if [ ! -s "$st_home/config.xml" ]; then
         st_generate || return 1
+    fi
+    # A configuration made before RedOnion set the limit.
+    if grep -q '<minHomeDiskFree unit="%">1<' "$st_home/config.xml"; then
+        cp "$st_home/config.xml" "$st_home/config.xml.new" &&
+            st_set_free_limit "$st_home/config.xml.new" &&
+            st_whole "$st_home/config.xml.new" '</configuration>' &&
+            mv -f "$st_home/config.xml.new" "$st_home/config.xml"
+        rm -f "$st_home/config.xml.new"
     fi
 
     if [ -f "$sysdir/config/.logging" ]; then

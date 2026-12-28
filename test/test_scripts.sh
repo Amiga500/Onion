@@ -534,7 +534,75 @@ begin syncthing_never_starts_open
 check "the login is set before the first start" grep -q -- '--gui-user="$ST_GUI_USER" --gui-password="$ST_GUI_PASSWORD"' "$SYNCTHING"
 check "Restart in the web interface starts it again" sh -c "! sed -n '/^[^#]*exec .*serve/p' '$SYNCTHING' | grep -q -- '--no-restart'"
 check "no start without a configuration" sh -c "sed -n '/^st_launch() {/,/^}/p' '$SYNCTHING' | grep -q 'st_generate || return 1'"
-check "FAT32: permissions ignored, 2 s time window" sh -c "grep -q 'ignorePerms=\"true\"' '$SYNCTHING' && grep -q '<modTimeWindowS>2</modTimeWindowS>' '$SYNCTHING'"
+end
+
+# The configuration "syncthing generate" writes (2.2.0), only what matters.
+st_fake_generate() {
+    mkdir -p "$sysdir/etc/syncthing" "$st_home"
+    cat > "$st_bin" <<'EOF'
+#!/bin/sh
+[ "$1" = generate ] || exit 1
+[ -f "$STHOMEDIR/cert.pem" ] || printf 'new\n-----END CERTIFICATE-----\n' > "$STHOMEDIR/cert.pem"
+[ -f "$STHOMEDIR/key.pem" ] || printf 'new\n-----END EC PRIVATE KEY-----\n' > "$STHOMEDIR/key.pem"
+[ -n "$ST_TEST_CUT" ] && { printf '<configuration version="52">\n    <opt' > "$STHOMEDIR/config.xml"; exit 0; }
+cat > "$STHOMEDIR/config.xml" <<'XML'
+<configuration version="52">
+    <options>
+        <minHomeDiskFree unit="%">1</minHomeDiskFree>
+    </options>
+    <defaults>
+        <folder id="" label="" path="" type="sendreceive" rescanIntervalS="3600" ignorePerms="false" autoNormalize="true">
+            <minDiskFree unit="%">1</minDiskFree>
+            <modTimeWindowS>0</modTimeWindowS>
+        </folder>
+    </defaults>
+</configuration>
+XML
+EOF
+    chmod +x "$st_bin"
+}
+
+begin syncthing_new_configuration
+st_env
+for fn in st_whole st_set_free_limit st_generate; do eval "$(extract_fn "$SYNCTHING" $fn)"; done
+st_home=$sysdir/config/syncthing
+st_fake_generate
+sync() { :; }
+st_generate
+check "made" test $? -eq 0
+check "new folders only send: a file deleted on the PC stays here" grep -q '<folder .*type="sendonly"' "$st_home/config.xml"
+check "FAT32: permissions ignored" grep -q 'ignorePerms="true"' "$st_home/config.xml"
+check "FAT32: 2 s time window" grep -q '<modTimeWindowS>2</modTimeWindowS>' "$st_home/config.xml"
+check "a nearly full card goes on: 50 MB, not 1%" test "$(grep -c 'DiskFree unit="MB">50<' "$st_home/config.xml")" -eq 2
+check "nothing left behind" test ! -e "$st_home/new"
+printf 'mine\n-----END CERTIFICATE-----\n' > "$st_home/cert.pem"
+printf 'mine\n-----END EC PRIVATE KEY-----\n' > "$st_home/key.pem"
+rm -f "$st_home/config.xml"
+st_generate
+check "the console's keys are kept" grep -q mine "$st_home/cert.pem" "$st_home/key.pem"
+rm -f "$st_home/config.xml"
+ST_TEST_CUT=1 && export ST_TEST_CUT
+st_generate
+check "a cut configuration is refused" test $? -ne 0
+check "and not left for the next start" test ! -e "$st_home/config.xml"
+unset ST_TEST_CUT
+unset -f sync
+end
+
+begin syncthing_free_limit_of_older_configurations
+st_env
+for fn in st_whole st_set_free_limit; do eval "$(extract_fn "$SYNCTHING" $fn)"; done
+st_home=$sysdir/config/syncthing
+mkdir -p "$st_home"
+_blk=$(awk '/# A configuration made before RedOnion set the limit/ { on = 1 } on { print } on && /^    fi$/ { exit }' "$SYNCTHING")
+check "the block is found" test -n "$_blk"
+printf '<configuration>\n<folder type="sendreceive" />\n<minHomeDiskFree unit="%%">1</minHomeDiskFree>\n</configuration>\n' > "$st_home/config.xml"
+eval "$_blk"
+check "1% becomes 50 MB" grep -q '<minHomeDiskFree unit="MB">50</minHomeDiskFree>' "$st_home/config.xml"
+check "the folders already there keep their direction" grep -q 'type="sendreceive"' "$st_home/config.xml"
+sed -i 's/unit="MB">50/unit="%">3/' "$st_home/config.xml"
+eval "$_blk"
+check "a limit chosen by the user stays" grep -q 'unit="%">3<' "$st_home/config.xml"
 end
 
 # ---- Scraper: Game Info media from ScreenScraper ----
