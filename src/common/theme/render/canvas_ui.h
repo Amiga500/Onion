@@ -116,8 +116,9 @@ static inline void cui_disc(CuiCanvas *c, float cx, float cy, float r, uint32_t 
 
 static inline void cui_ring(CuiCanvas *c, float cx, float cy, float r, float width, uint32_t color)
 {
-    for (int yy = (int)(cy - r - 2); yy <= (int)(cy + r + 2); yy++)
-        for (int xx = (int)(cx - r - 2); xx <= (int)(cx + r + 2); xx++) {
+    float out = r + width / 2 + 1; // a thick ring was cut flat at 2 pixels
+    for (int yy = (int)floorf(cy - out); yy <= (int)(cy + out); yy++)
+        for (int xx = (int)floorf(cx - out); xx <= (int)(cx + out); xx++) {
             float d = fabsf(hypotf(xx + 0.5f - cx, yy + 0.5f - cy) - r) - width / 2;
             float a = 0.5f - d;
             cui_blend(c, xx, yy, color, a > 1 ? 1 : a);
