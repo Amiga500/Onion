@@ -1,0 +1,6 @@
+{
+  "label": "Screen Lab",
+  "icon": "/mnt/SDCARD/Icons/Default/app/display.png",
+  "launch": "launch.sh",
+  "description": "Test pictures for the screen"
+}
