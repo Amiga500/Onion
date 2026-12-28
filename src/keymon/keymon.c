@@ -44,6 +44,7 @@
 #include "./crash_restart.h"
 #include "./flip_suspend.h"
 #include "./input_fd.h"
+#include "./key_boost.h"
 #include "./konami.h"
 #include "./low_battery.h"
 #include "./menuButtonAction.h"
@@ -544,8 +545,11 @@ static void suspend_recover(void)
 //
 //    Quit
 //
+static KeyBoost key_boost = {0};
+
 void quit(int exitcode)
 {
+    keyBoost_end(&key_boost);
     // Ended on purpose: a crash from here on must not start keymon again
     // (crash_restart.h). No display_close(): the volume indicator's thread
     // may still be drawing, and unmapping the screen under it was that
@@ -735,6 +739,7 @@ void suspend_exec(int timeout, bool by_lid)
     // Its thread draws on the framebuffer: not while the screen goes off
     // (v5-alpha ba86c834, stability review).
     osd_hideBar();
+    keyBoost_end(&key_boost);
     keyinput_disable();
 
     // Kids Mode: black the backlight before anything is stopped, and keep
@@ -1226,6 +1231,7 @@ int main(int argc, char *argv[])
 
     // Does nothing unless a standby was left unfinished.
     suspend_recover();
+    keyBoost_recover();
 
     // Prepare for Poll button input
     // Not passed on by a restart after a crash: its grab would hold every
@@ -1334,6 +1340,11 @@ int main(int argc, char *argv[])
         int volume_wait = volumeRecheck_waitMs(&volume_recheck, (uint32_t)getMilliseconds());
         if (volume_wait >= 0 && volume_wait < poll_timeout_ms)
             poll_timeout_ms = volume_wait;
+        int boost_wait = keyBoost_waitMs(&key_boost, (uint32_t)getMilliseconds());
+        if (boost_wait == 0)
+            keyBoost_end(&key_boost);
+        else if (boost_wait > 0 && boost_wait < poll_timeout_ms)
+            poll_timeout_ms = boost_wait;
         int poll_result = poll(fds, 1, poll_timeout_ms);
 
         // MENU+A held 2 s, in either order (rec_hotkey.h): start or stop
@@ -1352,6 +1363,10 @@ int main(int argc, char *argv[])
             if (!keyinput_isValid())
                 continue;
             val = ev.value;
+            // Before anything else. Not in a game: its core has the clock
+            // it was given. The state is read again below.
+            if (val != RELEASED && system_state != MODE_GAME)
+                keyBoost_key(&key_boost, (uint32_t)getMilliseconds());
             if (IS_MIYOO_PLUS_OR_FLIP())
                 wifiSoon_key(&wifi_soon, (uint32_t)getMilliseconds());
 
@@ -1414,9 +1429,13 @@ int main(int argc, char *argv[])
             // What is on screen, for the OSD's redraw (osd_edge_bar_fast,
             // the panel's wait): the GameSwitcher opened over a game counts
             // as the GameSwitcher (osd_state_shown).
-            osd_setState(osd_state_shown(system_state,
-                                         system_state == MODE_GAME &&
-                                             exists("/mnt/SDCARD/.tmp_update/.runGameSwitcher")));
+            const SystemState shown = osd_state_shown(system_state,
+                                                      system_state == MODE_GAME &&
+                                                          exists("/mnt/SDCARD/.tmp_update/.runGameSwitcher"));
+            osd_setState(shown);
+            // The first key after a game, and the GameSwitcher over one
+            if (val != RELEASED && shown != MODE_GAME)
+                keyBoost_key(&key_boost, (uint32_t)getMilliseconds());
 
             // Not with Open MainUI: it keeps favourite.json itself, and favfix
             // (no escaping, no lock) lost the games with " in their name.
