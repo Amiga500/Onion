@@ -415,12 +415,11 @@ TEST(swap_hints_used_where_drawn) {
 }
 
 /* The programs that read the buttons themselves swap them too: clock,
- * themeSwitcher, installUI and progressUI on SDL's events, AudioTune and
+ * installUI and progressUI on SDL's events, AudioTune and
  * SD Card Doctor in their key tables, DisplayCal in its key codes (with the
  * same flag, read without libc). Button Lab shows the buttons as they are. */
 TEST(swap_in_the_apps_own_input) {
     ASSERT_TRUE(source_has("../src/clock/main.c", "event.key.keysym.sym = swapab_key(event.key.keysym.sym);"));
-    ASSERT_TRUE(source_has("../src/themeSwitcher/themeSwitcher.c", "SDLKey key = swapab_key(event.key.keysym.sym);"));
     ASSERT_TRUE(source_has("../src/installUI/installUI.c", "switch (swapab_key(event.key.keysym.sym)) {"));
     ASSERT_TRUE(source_has("../src/progressUI/progressUI.c", "SDLKey key = swapab_key(event.key.keysym.sym);"));
     ASSERT_TRUE(source_has("../src/progressUI/progressUI.c", "swapab_letter(SW_BTN_A), swapab_letter(SW_BTN_B));"));
@@ -435,6 +434,9 @@ TEST(swap_in_the_apps_own_input) {
     ASSERT_TRUE(source_has("../src/displaycal/displaycal_gui.c", "static int is_a(u16 c){return c==(swapab_on()?29:57);}"));
     ASSERT_TRUE(source_has("../src/displaycal/displaycal_gui.c", "static int is_b(u16 c){return c==(swapab_on()?57:29) || c==1;}"));
     ASSERT_TRUE(source_has("../src/displaycal/displaycal_gui.c", "footer_item(396,452,swapab_on()?\"A\":\"B\",\"CANCEL\");"));
+    /* Theme Switcher reads them with updateKeystate(), which swaps them */
+    ASSERT_TRUE(source_has("../src/themeSwitcher/themeSwitcher.c", "if (updateKeystate(keystate, &quit, true, NULL))"));
+    ASSERT_TRUE(!source_has("../src/themeSwitcher/themeSwitcher.c", "SDL_PollEvent"));
     ASSERT_TRUE(!source_has("../src/buttonlab/buttonlab.c", "swapab"));
 }
 
