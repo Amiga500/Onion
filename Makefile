@@ -265,7 +265,7 @@ external: $(CACHE)/.setup $(THIRD_PARTY_DIR)/RetroArch-patch/bin/retroarch_miyoo
 	@rm -rf $(BUILD_DIR)/App/Filter
 # Other
 	@$(ECHO) $(COLOR_BLUE)"\n-- Build Terminal"$(COLOR_NORMAL)
-	@cd $(THIRD_PARTY_DIR)/Terminal && make && cp ./st "$(BIN_DIR)"
+	@cd $(SRC_DIR)/terminal && BUILD_DIR=$(BIN_DIR) make
 
 dist: build
 	@$(ECHO) $(PRINT_RECIPE)
@@ -319,7 +319,6 @@ deepclean: clean
 	@rm -rf $(CACHE)
 	@cd $(THIRD_PARTY_DIR)/RetroArch-patch && make clean
 	@cd $(THIRD_PARTY_DIR)/SearchFilter && make clean
-	@cd $(THIRD_PARTY_DIR)/Terminal && make clean
 
 dev: clean
 	@$(MAKE_DEV)

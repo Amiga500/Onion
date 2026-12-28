@@ -246,8 +246,9 @@ typedef struct {
     bool off, bad;
 } Choice;
 
-// The one chosen, or -1
-static int menu(const char *title, const char *right, const Choice *l, int n, int at)
+// The key that ended it, with the choice in *at: A on one that is not off, a
+// key to leave (B, X, START, SELECT, MENU). foot: what the keys do.
+static SDLKey menu_key(const char *title, const char *right, const Choice *l, int n, int *at, const char *const *foot)
 {
     const int shown = n < 8 ? n : 8, step = 38, h = 54 + shown * step + 10;
     const int y = 60 + (FOOT_Y - 60 - h) / 2;
@@ -255,7 +256,7 @@ static int menu(const char *title, const char *right, const Choice *l, int n, in
     char s[200];
     dim();
     for (;;) {
-        scroll_to(at, &first, shown, n);
+        scroll_to(*at, &first, shown, n);
         memcpy(page, under, sizeof(page));
         cui_rrect(c, 120, y, 400, h, 16, CUI_PANEL);
         int w = right ? cui_text(c, 496, y + 28, right, 17, CUI_GREY, CUI_RIGHT) + 16 : 0;
@@ -263,7 +264,7 @@ static int menu(const char *title, const char *right, const Choice *l, int n, in
         for (int i = 0; i < shown; i++) {
             const Choice *o = &l[first + i];
             int cy = y + 54 + i * step + step / 2;
-            bool sel = first + i == at;
+            bool sel = first + i == *at;
             if (sel)
                 cui_rrect(c, 132, cy - 18, 376, 36, 10, o->off ? CUI_TRACK : CUI_ACCENT);
             cui_text(c, 148, cy, o->label, 21, o->off ? CUI_DIM : o->bad && !sel ? CUI_BAD : CUI_WHITE, CUI_LEFT);
@@ -272,15 +273,25 @@ static int menu(const char *title, const char *right, const Choice *l, int n, in
         }
         if (n > shown)
             cui_rrect(c, 511, y + 54 + (shown * step - 60) * first / (n - shown), 4, 60, 2, CUI_TRACK);
-        FOOT("A", "Choose", "B", "Close");
+        draw_foot(foot);
         show();
         SDLKey k = wait_key(-1);
-        if (quit || k == SW_BTN_B || k == SW_BTN_X || k == SW_BTN_START || k == SW_BTN_MENU)
-            return -1;
-        if (k == SW_BTN_A && !l[at].off)
-            return at;
-        move(k, &at, n, shown);
+        if (quit || k == SW_BTN_B || k == SW_BTN_X || k == SW_BTN_START || k == SW_BTN_SELECT || k == SW_BTN_MENU)
+            return quit ? SW_BTN_B : k;
+        if (k == SW_BTN_A && !l[*at].off)
+            return k;
+        move(k, at, n, shown);
     }
+}
+
+// The one chosen, or -1
+static int menu(const char *title, const char *right, const Choice *l, int n, int at)
+{
+    SDLKey k;
+    do
+        k = menu_key(title, right, l, n, &at, (const char *const[]){"A", "Choose", "B", "Close", NULL});
+    while (k == SW_BTN_SELECT);
+    return k == SW_BTN_A ? at : -1;
 }
 
 static bool ask(const char *title, const char *text, const char *yes)

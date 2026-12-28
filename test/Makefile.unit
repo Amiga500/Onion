@@ -114,6 +114,7 @@ TESTS += test_kids_cover_size
 TESTS += test_kids_large_cover
 TESTS += test_file_explorer
 TESTS += test_guest_profiles
+TESTS += test_terminal
 
 BINARIES := $(addprefix $(BUILD_DIR)/, $(TESTS))
 
@@ -1250,6 +1251,14 @@ test_guest_profiles: $(BUILD_DIR)/test_guest_profiles
 $(BUILD_DIR)/test_guest_profiles: test_guest_profiles.c onion_test.h ../src/guestMode/profiles.h
 	@mkdir -p $(BUILD_DIR)
 	$(CC) $(CFLAGS) -std=gnu11 -o $@ test_guest_profiles.c $(LDFLAGS)
+
+test_terminal: $(BUILD_DIR)/test_terminal
+	@echo ""
+	@$(BUILD_DIR)/test_terminal
+
+$(BUILD_DIR)/test_terminal: test_terminal.c onion_test.h ../src/terminal/vt.h ../src/terminal/commands.h
+	@mkdir -p $(BUILD_DIR)
+	$(CC) $(CFLAGS) -std=gnu11 -Wno-unused-function -o $@ test_terminal.c $(LDFLAGS)
 
 test_kids_prefetch: $(BUILD_DIR)/test_kids_prefetch
 	@echo ""
