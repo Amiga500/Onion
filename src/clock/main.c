@@ -37,6 +37,7 @@ SOFTWARE.
 #include "system/keymap_sw.h"
 #include "theme/render/canvas_ui.h"
 #include "utils/input_wait.h"
+#include "utils/page_show.h"
 #include "utils/sdl_keymaps.h"
 
 #define MAX_YEAR 2100
@@ -157,7 +158,7 @@ int main(int argc, char *argv[])
     SDL_ShowCursor(SDL_DISABLE);
     TTF_Init();
     SDL_Surface *video = SDL_SetVideoMode(640, 480, 32, SDL_HWSURFACE);
-    SDL_Surface *screen = SDL_CreateRGBSurface(SDL_HWSURFACE, 640, 480, 32, 0, 0, 0, 0);
+    SDL_Surface *screen = video ? page_make(video) : NULL;
     if (!video || !screen) {
         printf("Can't set video mode\n");
         return 0;
@@ -260,8 +261,7 @@ int main(int argc, char *argv[])
             if (asking)
                 cui_confirmBox(&c, "Discard the new time?", "The clock keeps the time it has now.",
                                "KEEP", "DISCARD");
-            SDL_BlitSurface(screen, NULL, video, NULL);
-            SDL_Flip(video);
+            page_show(screen, video);
             dirty = false;
         }
         input_wait(16);

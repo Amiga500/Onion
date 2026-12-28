@@ -13988,9 +13988,9 @@ end
 # The pages of the other programs too: made in ordinary memory, where every
 # rectangle is not a wait for the graphics chip, and turned by page_show.
 begin pages_in_ordinary_memory
-for d in packageManager prompt themeSwitcher; do
-    check "$d: shown with page_show, never by SDL (upside down)" sh -c '! grep -n "SDL_BlitSurface(screen, NULL, video" "$1"/*.h "$1"/*.c && grep -q "page_show(screen, video);" "$1"/*.c' _ "$ROOT/src/$d"
-    check "$d: no page in graphics memory" sh -c '! grep -nE "CreateRGBSurface\(SDL_HWSURFACE, 640, 480" "$1"/*.h "$1"/*.c && grep -qE "page_make\(|^#define PAGE_BY_CPU" "$1"/*.h "$1"/*.c' _ "$ROOT/src/$d"
+for d in packageManager prompt themeSwitcher clock; do
+    check "$d: shown with page_show, never by SDL (upside down)" sh -c '! grep -n "SDL_BlitSurface(screen, NULL, video" "$1"/*.[ch] && grep -q "page_show(screen, video);" "$1"/*.c' _ "$ROOT/src/$d"
+    check "$d: no page in graphics memory" sh -c '! grep -nE "CreateRGBSurface\(SDL_HWSURFACE, 640, 480" "$1"/*.[ch] && grep -qE "page_make\(|^#define PAGE_BY_CPU" "$1"/*.[ch]' _ "$ROOT/src/$d"
 done
 end
 
