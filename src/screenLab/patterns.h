@@ -34,10 +34,11 @@ static const char *const test_what[NTESTS] = {
 static const char *const page_text[NTESTS][6] = {
     [COLORS] = {"All 16 gray steps should differ", "No visible steps in the fades", "Which squares can you see?"},
     [SOLID] = {"White: look for dark dots", "Red", "Green", "Blue", "Black: look for lit dots", "Gray: look for stains"},
-    [SHARP] = {"A round circle, the red edge visible", "One pixel yes, one no: an even gray", "Vertical lines, one pixel each", "Horizontal lines, one pixel each"},
+    [SHARP] = {"A round circle, the red edge visible", "One pixel yes, one no: an even gray", "Vertical lines, one pixel each", "Horizontal lines, one pixel each", "Colors that stay in their pixels"},
     [LIGHT] = {"Nine squares, equally bright", "Black: light from the edges?", "White: an even light?"},
     [SCROLL] = {"Sideways", "Up"},
-    [GHOST] = {"On gray", "On black", "On white"},
+    [GHOST] = {"On gray", "On black", "On white", "The shadow should look see-through"},
+    [DELAY] = {"Press on the beat", "Hold A"},
 };
 
 static inline int test_pages(Test test)
@@ -62,6 +63,8 @@ static inline void fill(Frame *f, int x, int y, int w, int h, uint32_t color)
         for (int i = x; i < x1; i++)
             f->px[y * f->w + i] = color;
 }
+
+static const uint32_t solid_color[] = {0xffffff, 0xff0000, 0x00ff00, 0x0000ff, 0, 0x808080};
 
 // n columns (or steps) that fill the width whatever it divides by
 static inline int part(int i, int n, int size) { return i * size / n; }
@@ -102,6 +105,15 @@ static inline void draw_colors(Frame *f, int page)
 static inline void draw_sharp(Frame *f, int page)
 {
     int w = f->w, h = f->h;
+    if (page == 4) { // each color as lines, then as single pixels
+        static const uint32_t c[4] = {0xff0000, 0x00ff00, 0x0000ff, 0xffffff};
+        for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++) {
+                bool dots = y * 8 / h & 1;
+                f->px[y * w + x] = (dots ? x + y : x) & 1 ? c[y * 4 / h] : 0;
+            }
+        return;
+    }
     for (int y = 0; page && y < h; y++)
         for (int x = 0; x < w; x++)
             f->px[y * w + x] = (page == 1 ? x + y : page == 2 ? x
@@ -173,12 +185,24 @@ static inline void draw_scroll(Frame *f, const uint32_t *strip, int page, unsign
             memcpy(f->px + y * f->w, strip + y * (f->w + SCROLL_PERIOD) + at, (size_t)f->w * 4);
 }
 
-// Only sharp blocks: the trails, when there are, are the panel's own.
-static inline void draw_ghost(Frame *f, int page, unsigned moved)
+// Only sharp blocks: the trails, when there are, are the panel's own. The
+// last page is a shadow drawn on every other frame, as old games did: a slow
+// panel shows it gray, a frame lost makes it blink.
+static inline void draw_ghost(Frame *f, int page, unsigned moved, unsigned count)
 {
     static const uint32_t back[3] = {0x5a5a5e, 0, 0xffffff};
     static const uint32_t block[3][3] = {{0, 0xffffff, 0xc63a59}, {0x5a5a5e, 0xffffff, 0xc63a59}, {0, 0xa3a3a8, 0xc63a59}};
     int side = f->h / 6;
+    if (page == 3) {
+        int x = (int)(moved % (unsigned)(f->w + 2 * side)) - 2 * side, y = f->h / 3;
+        for (int i = 0; i < f->h; i++)
+            for (int j = 0; j < f->w; j++)
+                f->px[i * f->w + j] = (i / 20 + j / 20) & 1 ? PX(110, 170, 130) : PX(58, 92, 74);
+        if (count & 1)
+            fill(f, x + side / 2, y + side / 2, side, side, 0);
+        fill(f, x, y, side, side, 0xc63a59);
+        return;
+    }
     fill(f, 0, 0, f->w, f->h, back[page]);
     for (int i = 0; i < 3; i++) {
         int x = (int)((moved + (unsigned)(i * f->w / 3)) % (unsigned)(f->w + side)) - side;

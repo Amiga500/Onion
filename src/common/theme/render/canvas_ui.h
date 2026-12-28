@@ -119,7 +119,10 @@ static inline void cui_ring(CuiCanvas *c, float cx, float cy, float r, float wid
     float out = r + width / 2 + 1; // a thick ring was cut flat at 2 pixels
     for (int yy = (int)floorf(cy - out); yy <= (int)(cy + out); yy++)
         for (int xx = (int)floorf(cx - out); xx <= (int)(cx + out); xx++) {
-            float d = fabsf(hypotf(xx + 0.5f - cx, yy + 0.5f - cy) - r) - width / 2;
+            float dx = xx + 0.5f - cx, dy = yy + 0.5f - cy, d2 = dx * dx + dy * dy, in = r - width / 2 - 1;
+            if (d2 > out * out || (in > 0 && d2 < in * in)) // nothing there: no root
+                continue;
+            float d = fabsf(sqrtf(d2) - r) - width / 2;
             float a = 0.5f - d;
             cui_blend(c, xx, yy, color, a > 1 ? 1 : a);
         }

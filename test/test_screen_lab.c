@@ -1,19 +1,20 @@
 /* Screen Lab: every pixel of its pictures is drawn, on the 640x480 panels and
  * on the Mini v4's 752x560, the scrolling has no jumps, late frames are
- * counted and the beep comes once a second, on time. */
+ * counted and the beep comes once a second, on time. The core that gives the
+ * same pictures to RetroArch is run here as RetroArch does. */
 #include <stdio.h>
 #include <stdlib.h>
 
-#include "../src/screenLab/patterns.h"
+#include "../src/screenLab/core/core.c"
 #include "onion_test.h"
 
 #define UNDRAWN 0xdeadbeef
 
-static const int sizes[2][2] = {{640, 480}, {752, 560}};
+static const int panels[2][2] = {{640, 480}, {752, 560}};
 
 static Frame new_frame(int k)
 {
-    Frame f = {NULL, sizes[k][0], sizes[k][1]};
+    Frame f = {NULL, panels[k][0], panels[k][1]};
     f.px = malloc((size_t)f.w * f.h * 4);
     return f;
 }
@@ -40,7 +41,7 @@ TEST(every_pixel_is_drawn)
                     draw_scroll(&f, strip, p, 37);
                 }
                 else
-                    draw_ghost(&f, p, 500);
+                    draw_ghost(&f, p, 500, 1);
                 for (int i = 0; i < f.w * f.h; i++)
                     left += f.px[i] == UNDRAWN;
                 ASSERT_EQ(left, 0);
@@ -55,7 +56,7 @@ TEST(one_pixel_yes_one_no)
 {
     for (int k = 0; k < 2; k++) {
         Frame f = new_frame(k);
-        for (int p = 1; p <= 3; p++) {
+        for (int p = 1; p <= 4; p++) {
             int lit = 0;
             draw_sharp(&f, p);
             for (int i = 0; i < f.w * f.h; i++)
@@ -139,6 +140,170 @@ TEST(one_beep_each_second)
         }
 }
 
+// A shadow on every other frame, the rest of the picture still.
+TEST(shadow_every_other_frame)
+{
+    Frame f = new_frame(0), next = new_frame(0);
+    int differ = 0, dark = 0;
+    draw_ghost(&f, 3, 400, 1);
+    draw_ghost(&next, 3, 400, 2);
+    for (int i = 0; i < f.w * f.h; i++)
+        if (f.px[i] != next.px[i]) {
+            differ++;
+            dark += f.px[i] == 0;
+        }
+    ASSERT_EQ(differ, 80 * 80 * 3 / 4); // the block covers a quarter of it
+    ASSERT_EQ(dark, differ);
+    free(f.px);
+    free(next.px);
+}
+
+/* RetroArch's side of the core */
+static bool pad[PAD_COUNT], closed;
+static int messages, long_messages, geometries, bad_frames, samples_given, beeps_heard, quiet = RATE;
+static uint32_t top_left;
+
+static bool fake_env(unsigned what, void *data)
+{
+    if (what == ENV_SHUTDOWN)
+        closed = true;
+    if (what == ENV_SET_MESSAGE) {
+        messages++;
+        long_messages += strlen(((struct retro_message *)data)->msg) > LINE;
+    }
+    if (what == ENV_SET_GEOMETRY) {
+        struct retro_game_geometry *g = data;
+        geometries++;
+        bad_frames += g->base_width > g->max_width || g->base_height > g->max_height;
+    }
+    return true;
+}
+
+static void fake_video(const void *px, unsigned w, unsigned h, size_t pitch)
+{
+    const uint32_t *p = px;
+    bad_frames += (int)w != sizes[size][0] || (int)h != sizes[size][1] || pitch != w * 4;
+    for (unsigned i = 0; i < w * h; i++)
+        if (p[i] == UNDRAWN) {
+            bad_frames++;
+            break;
+        }
+    top_left = p[0];
+    for (int i = 0; i < MAX_W * MAX_H; i++)
+        pixels[i] = UNDRAWN;
+}
+
+static size_t fake_audio(const int16_t *s, size_t n)
+{
+    samples_given += n;
+    for (size_t i = 0; i < n; i++) {
+        if (s[2 * i]) {
+            beeps_heard += quiet > RATE / 2;
+            quiet = 0;
+        }
+        else
+            quiet++;
+    }
+    return n;
+}
+
+static void fake_poll(void) {}
+static int16_t fake_state(unsigned port, unsigned device, unsigned index, unsigned id)
+{
+    return port == 0 && device == DEVICE_JOYPAD && index == 0 && pad[id];
+}
+
+static void press(int id)
+{
+    pad[id] = true;
+    retro_run();
+    pad[id] = false;
+    retro_run();
+}
+
+static void start_core(int t)
+{
+    char s[4];
+    snprintf(s, sizeof(s), "%d", t);
+    setenv("SCREENLAB_TEST", s, 1);
+    retro_set_environment(fake_env);
+    retro_set_video_refresh(fake_video);
+    retro_set_audio_sample_batch(fake_audio);
+    retro_set_input_poll(fake_poll);
+    retro_set_input_state(fake_state);
+    bad_frames = geometries = messages = long_messages = 0;
+    closed = false;
+    ASSERT_TRUE(retro_load_game(NULL));
+}
+
+TEST(core_every_test_page_and_size)
+{
+    for (int t = 0; t < NTESTS; t++) {
+        start_core(t);
+        ASSERT_EQ(test, t);
+        for (int s = 0; s < NSIZES; s++) {
+            for (int p = 0; p < 7; p++) {
+                for (int i = 0; i < 40; i++)
+                    retro_run();
+                press(PAD_RIGHT);
+            }
+            press(PAD_X);
+        }
+        ASSERT_GT(messages, 28); // one for each key
+        ASSERT_EQ(long_messages, 0);
+        ASSERT_EQ(size, 0); // all of them, and round again
+        ASSERT_TRUE(geometries >= NSIZES);
+        ASSERT_EQ(bad_frames, 0);
+    }
+}
+
+TEST(core_a_wrong_test_opens_the_first)
+{
+    start_core(99);
+    ASSERT_EQ(test, 0);
+    start_core(-3);
+    ASSERT_EQ(test, 0);
+}
+
+TEST(core_keys)
+{
+    start_core(DELAY);
+    retro_run();
+    ASSERT_EQ(top_left, 0x1c1c1e);
+    pad[PAD_A] = true;
+    retro_run(); // white in the same frame the key is read in
+    ASSERT_EQ(top_left, 0xffffff);
+    pad[PAD_A] = false;
+    retro_run();
+    ASSERT_EQ(top_left, 0x1c1c1e);
+    press(PAD_B);
+    ASSERT_TRUE(closed);
+
+    start_core(SCROLL); // B still down from the menu: not a new press
+    pad[PAD_B] = true;
+    retro_run();
+    retro_run();
+    pad[PAD_B] = false;
+    ASSERT_FALSE(closed);
+    for (int i = 0; i < 20; i++)
+        press(PAD_UP);
+    ASSERT_EQ(speed, 16);
+    for (int i = 0; i < 20; i++)
+        press(PAD_DOWN);
+    ASSERT_EQ(speed, 1);
+}
+
+TEST(core_sound)
+{
+    start_core(SOUND);
+    samples_given = beeps_heard = 0;
+    for (int i = 0; i < FPS * 10; i++)
+        retro_run();
+    ASSERT_EQ(samples_given, RATE * 10); // as many as the frames ask for
+    ASSERT_EQ(beeps_heard, 9);
+    ASSERT_EQ(bad_frames, 0);
+}
+
 int main(void)
 {
     RUN_TEST(every_pixel_is_drawn);
@@ -147,6 +312,11 @@ int main(void)
     RUN_TEST(late_frames);
     RUN_TEST(distance_from_the_beat);
     RUN_TEST(one_beep_each_second);
+    RUN_TEST(shadow_every_other_frame);
+    RUN_TEST(core_every_test_page_and_size);
+    RUN_TEST(core_a_wrong_test_opens_the_first);
+    RUN_TEST(core_keys);
+    RUN_TEST(core_sound);
     TEST_REPORT();
     return test_failures == 0 ? 0 : 1;
 }

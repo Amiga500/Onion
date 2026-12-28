@@ -1281,7 +1281,7 @@ test_screen_lab: $(BUILD_DIR)/test_screen_lab
 	@echo ""
 	@$(BUILD_DIR)/test_screen_lab
 
-$(BUILD_DIR)/test_screen_lab: test_screen_lab.c onion_test.h ../src/screenLab/patterns.h
+$(BUILD_DIR)/test_screen_lab: test_screen_lab.c onion_test.h ../src/screenLab/patterns.h ../src/screenLab/core/core.c
 	@mkdir -p $(BUILD_DIR)
 	$(CC) $(CFLAGS) -std=gnu11 -o $@ test_screen_lab.c $(LDFLAGS) -lm
 

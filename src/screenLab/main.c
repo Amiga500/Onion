@@ -1,6 +1,6 @@
 // Screen Lab: test pictures for the panel, made for RedOnion.
 // Each picture is drawn at the panel's own size (640x480, 752x560 on the
-// Mini v4) and shown on the next refresh, two pages in turn.
+// Mini v4) and shown on the next refresh, one page of the memory after the other.
 #define _GNU_SOURCE
 #include <errno.h>
 #include <fcntl.h>
@@ -30,7 +30,7 @@ static struct fb_fix_screeninfo fix;
 static int fb = -1, first_offset;
 static uint8_t *mem;
 static size_t bytes;
-static bool two_pages;
+static int pages;
 
 static uint32_t menu_px[CUI_W * CUI_H];
 static Frame frame;
@@ -45,10 +45,11 @@ static int64_t beat_start;
 static int hits[10], nhits;
 
 static volatile int sound_offset; // ms
-static bool sound_open;
+static bool sound_open, held; // held: A is down
 static char sound_error[64];
 
 static volatile sig_atomic_t quit;
+static int result;
 
 static void stop(int s)
 {
@@ -76,8 +77,13 @@ static bool screen_init(void)
     if (fix.smem_len < one)
         return false;
     first_offset = v.yoffset;
-    two_pages = v.yres_virtual >= v.yres * 2 && fix.smem_len >= one * 2;
-    bytes = two_pages ? one * 2 : one;
+    // Three pages where there are: never the one just taken off the screen
+    pages = v.yres_virtual / v.yres;
+    if (pages > (int)(fix.smem_len / one))
+        pages = fix.smem_len / one;
+    pages = pages > 3 ? 3 : pages < 1 ? 1
+                                      : pages;
+    bytes = one * pages;
     mem = mmap(NULL, bytes, PROT_READ | PROT_WRITE, MAP_SHARED, fb, 0);
     frame = (Frame){malloc((size_t)v.xres * v.yres * 4), v.xres, v.yres};
     strip = malloc((size_t)scroll_strip_size(v.xres, v.yres) * 4);
@@ -88,7 +94,7 @@ static bool screen_init(void)
 // screen's size, or the menu's, made larger on the Mini v4.
 static void present(const uint32_t *src, int w, int h)
 {
-    int to = two_pages && v.yoffset < v.yres ? 1 : 0, xres = v.xres, yres = v.yres;
+    int to = (v.yoffset / v.yres + 1) % pages, xres = v.xres, yres = v.yres;
     for (int y = 0; y < yres; y++) {
         const uint32_t *from = src + (size_t)(h - 1 - y * h / yres) * w;
         uint32_t *line = (uint32_t *)(mem + (size_t)(y + to * yres) * fix.line_length);
@@ -162,6 +168,7 @@ static void draw_menu(void)
     }
     int x = 16;
     x += cui_hint(&ui, x, 452, "A", "Open", 18);
+    x += cui_hint(&ui, x, 452, "X", "As in a game", 18);
     cui_hint(&ui, x, 452, "B", "Exit", 18);
 }
 
@@ -181,10 +188,20 @@ static void draw_delay(CuiCanvas *ui, int64_t seen_at)
     char s[64];
     int sum = 0, n = nhits < 10 ? nhits : 10;
     float phase = (beat_offset(seen_at, beat_start) + BEAT_US) % BEAT_US / (float)BEAT_US;
+    if (page == 1) {
+        cui_rect(ui, 0, 0, CUI_W, CUI_H, held ? 0xffffff : CUI_BG);
+        if (held)
+            return;
+        cui_text(ui, 320, 34, "Hold A: the screen turns white", 25, CUI_WHITE, CUI_CENTER);
+        cui_text(ui, 320, 210, "Film it in slow motion with a phone and count", 20, CUI_WHITE, CUI_CENTER);
+        cui_text(ui, 320, 240, "the frames from the press to the light", 20, CUI_WHITE, CUI_CENTER);
+        cui_text(ui, 320, 440, "Left / Right: on the beat   B: back", 18, CUI_GREY, CUI_CENTER);
+        return;
+    }
     cui_rect(ui, 0, 0, CUI_W, CUI_H, CUI_BG);
     cui_text(ui, 320, 34, "Press A when the ring closes", 25, CUI_WHITE, CUI_CENTER);
-    cui_ring(ui, 320, 190, 70, 6, CUI_DIM);
-    cui_ring(ui, 320, 190, 70 + 55 * (1 - phase) * (phase > 0), 6, CUI_ACCENT);
+    cui_ring(ui, 320, 176, 60, 6, CUI_DIM);
+    cui_ring(ui, 320, 176, 60 + 45 * (1 - phase) * (phase > 0), 6, CUI_ACCENT);
     cui_rect(ui, 120, 372, 400, 2, CUI_DIM);
     for (int i = 0; i < n; i++) {
         int ms = hits[(nhits - n + i) % 10], bar = ms / 4;
@@ -200,7 +217,7 @@ static void draw_delay(CuiCanvas *ui, int64_t seen_at)
         snprintf(s, sizeof(s), "%d ms %s, average of %d", abs(average), average < 0 ? "early" : "late", n);
         cui_text(ui, 320, 306, s, 20, CUI_WHITE, CUI_CENTER);
     }
-    cui_text(ui, 320, 440, "Your own timing is in it: try again after a change", 18, CUI_GREY, CUI_CENTER);
+    cui_text(ui, 320, 440, "Your own timing is in it   Left / Right: without it", 18, CUI_GREY, CUI_CENTER);
 }
 
 static void draw_sound(CuiCanvas *ui, int64_t seen_at)
@@ -241,11 +258,9 @@ static void draw_test(int64_t now)
     case COLORS:
         draw_colors(&frame, page);
         break;
-    case SOLID: {
-        static const uint32_t c[] = {0xffffff, 0xff0000, 0x00ff00, 0x0000ff, 0, 0x808080};
-        fill(&frame, 0, 0, frame.w, frame.h, c[page]);
+    case SOLID:
+        fill(&frame, 0, 0, frame.w, frame.h, solid_color[page]);
         break;
-    }
     case SHARP:
         draw_sharp(&frame, page);
         break;
@@ -256,7 +271,7 @@ static void draw_test(int64_t now)
         draw_scroll(&frame, strip, page, moved);
         break;
     case GHOST:
-        draw_ghost(&frame, page, moved);
+        draw_ghost(&frame, page, moved, timing.shown);
         break;
     default: // these two are the menu's size
         ui = (CuiCanvas){menu_px, CUI_W};
@@ -320,6 +335,8 @@ static bool key(struct input_event e)
     }
     if (e.code == KEY_ENTER)
         start = e.value != 0;
+    if (e.code == KEY_SPACE)
+        held = e.value != 0;
     if (e.code == KEY_RIGHTCTRL)
         select = e.value != 0;
     if ((start && select) || (e.code == KEY_ESC && e.value == 1)) {
@@ -337,6 +354,10 @@ static bool key(struct input_event e)
             quit = 1;
         else if (e.code == KEY_SPACE)
             open_test(cursor);
+        else if (e.code == KEY_LEFTSHIFT) {
+            result = 10 + cursor; // launch.sh starts it in RetroArch
+            quit = 1;
+        }
         else if (sideways)
             cursor ^= 1;
         else if (arrow)
@@ -348,7 +369,9 @@ static bool key(struct input_event e)
     if (e.code == KEY_LEFTCTRL)
         close_test();
     else if (test == DELAY) {
-        if (e.code == KEY_SPACE) {
+        if (sideways && e.value == 1)
+            show_page(page + d);
+        else if (e.code == KEY_SPACE && page == 0) {
             int64_t t = (int64_t)e.time.tv_sec * 1000000 + e.time.tv_usec;
             hits[nhits % 10] = beat_offset(t, beat_start) / 1000;
             nhits++;
@@ -372,8 +395,10 @@ static bool key(struct input_event e)
     return true;
 }
 
-int main(void)
+int main(int argc, char **argv)
 {
+    if (argc > 1) // back from RetroArch
+        cursor = atoi(argv[1]) & (NTESTS - 1);
     signal(SIGTERM, stop);
     signal(SIGINT, stop);
     int input = open("/dev/input/event0", O_RDONLY | O_CLOEXEC);
@@ -435,5 +460,5 @@ int main(void)
     ioctl(fb, FBIOPAN_DISPLAY, &v);
     close(input);
     TTF_Quit();
-    return 0;
+    return result;
 }
