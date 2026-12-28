@@ -1,7 +1,7 @@
 #!/bin/sh
 # Syncthing for RedOnion (Tweaks > Network > Syncthing).
 #
-# The Syncthing program (about 25 MB) is not part of the release: the first
+# The Syncthing program (34 MB) is not part of the release: the first
 # start downloads the official linux-arm build of the version below and
 # checks it against its SHA-256 before using it. It is kept in
 # .tmp_update/etc/syncthing, which updates don't remove (the installer's
@@ -24,13 +24,13 @@ miyoodir=/mnt/SDCARD/miyoo
 export LD_LIBRARY_PATH="/lib:/config/lib:$miyoodir/lib:$sysdir/lib:$sysdir/lib/parasyte"
 export PATH="$sysdir/bin:$PATH"
 
-ST_VERSION=2.1.7
-ST_SHA256=d8b59029e25992bc0d280fccc5626e5dca743b285fca1a36db1148fcf871b639
+ST_VERSION=2.2.0
+ST_SHA256=0a847131e3e4f7667c4b4850c92efd89956252173e6b10a8c214cd1fbf5a02aa
 ST_URL="https://github.com/syncthing/syncthing/releases/download/v$ST_VERSION/syncthing-linux-arm-v$ST_VERSION.tar.gz"
 ST_GUI_ADDRESS="0.0.0.0:8384"
 ST_GUI_USER=onion
 ST_GUI_PASSWORD=onion
-# Download plus the unpacked program (~25 MB), with some margin.
+# The download (14 MB) plus the unpacked program (34 MB), with some margin.
 ST_FREE_KB_NEEDED=51200
 
 st_bin=$sysdir/etc/syncthing/syncthing

@@ -287,7 +287,7 @@ void network_setTelnetState(void *pt)
     network_commonEnableToggle(&_menu_telnet, (ListItem *)pt, &network_state.telnet, "telnet", ".telnetState");
 }
 
-// In the background: the first start downloads Syncthing (about 25 MB),
+// In the background: the first start downloads Syncthing (14 MB),
 // which would keep Tweaks waiting.
 void network_setSyncthingState(void *pt)
 {
@@ -769,7 +769,7 @@ void menu_network(void *_)
                                      .action = network_setSyncthingState},
                                  "Keeps folders in sync with your PC or\n"
                                  "phone, e.g. Saves. The first start\n"
-                                 "downloads Syncthing (about 25 MB).\n"
+                                 "downloads Syncthing (14 MB).\n"
                                  " \n"
                                  "Set it up in a browser:\n"
                                  "http://<IP address>:8384\n"
