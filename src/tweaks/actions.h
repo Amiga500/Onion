@@ -362,8 +362,7 @@ static void accent_customNotice(void)
         return;
     theme_clearDialogProgress();
     theme_renderDialogBusy(screen, index == ACCENT_CUSTOM_INDEX ? "Custom color" : "Accent color", ACCENT_CUSTOM_BUSY);
-    SDL_BlitSurface(screen, NULL, video, NULL);
-    SDL_Flip(video);
+    page_show(screen, video);
 }
 
 void accent_applyPending(bool leaving)

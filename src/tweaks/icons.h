@@ -140,13 +140,12 @@ void _action_apply_icon_pack(void *_item)
     keys_enabled = false;
 
     SDL_Surface *background_cache =
-        SDL_CreateRGBSurface(SDL_HWSURFACE, g_display.width, g_display.height, 32, 0, 0, 0, 0);
+        page_make(screen);
     SDL_BlitSurface(screen, NULL, background_cache, NULL);
 
     theme_renderDialog(screen, item->label,
                        "Do you want to apply\nthis icon pack?", true);
-    SDL_BlitSurface(screen, NULL, video, NULL);
-    SDL_Flip(video);
+    page_show(screen, video);
 
     while (!confirm_quit) {
         if (updateKeystate(keystate, &confirm_quit, true, &changed_key)) {
@@ -177,8 +176,7 @@ void _action_apply_icon_pack(void *_item)
 
         SDL_BlitSurface(background_cache, NULL, screen, NULL);
         theme_renderDialog(screen, item->label, message_done, false);
-        SDL_BlitSurface(screen, NULL, video, NULL);
-        SDL_Flip(video);
+        page_show(screen, video);
         msleep(1000);
 
         reset_menus = true;
@@ -357,8 +355,7 @@ void _menu_temp_action(void *_item)
         }
 
         theme_renderDialog(screen, item->label, "Change saved", false);
-        SDL_BlitSurface(screen, NULL, video, NULL);
-        SDL_Flip(video);
+        page_show(screen, video);
         msleep(500);
 
         reset_menus = true;

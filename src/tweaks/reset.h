@@ -27,12 +27,11 @@ bool _confirmAction(const char *title_str, const char *message_str, const char *
 
     keys_enabled = false;
 
-    background_cache = SDL_CreateRGBSurface(SDL_HWSURFACE, g_display.width, g_display.height, 32, 0, 0, 0, 0);
+    background_cache = page_make(screen);
     SDL_BlitSurface(screen, NULL, background_cache, NULL);
 
     theme_renderDialog(screen, title_str, message_str, true);
-    SDL_BlitSurface(screen, NULL, video, NULL);
-    SDL_Flip(video);
+    page_show(screen, video);
 
     while (!confirm_quit) {
         if (updateKeystate(keystate, &confirm_quit, true, &changed_key)) {
@@ -56,8 +55,7 @@ bool _confirmAction(const char *title_str, const char *message_str, const char *
         // them (with the boxes fitted to their text since the new dialog).
         SDL_BlitSurface(background_cache, NULL, screen, NULL);
         theme_renderDialog(screen, title_str, busy_str, false);
-        SDL_BlitSurface(screen, NULL, video, NULL);
-        SDL_Flip(video);
+        page_show(screen, video);
     }
     else {
         // Cancelled: _notifyResetDone() (which frees it) will not run.
@@ -81,8 +79,7 @@ void _notifyResetDone(const char *title_str)
     SDL_BlitSurface(background_cache, NULL, screen, NULL);
     if (title_str != NULL)
         theme_renderDialog(screen, title_str, "Done", false);
-    SDL_BlitSurface(screen, NULL, video, NULL);
-    SDL_Flip(video);
+    page_show(screen, video);
     if (title_str != NULL)
         msleep(300);
 

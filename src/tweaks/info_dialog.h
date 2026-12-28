@@ -20,8 +20,7 @@ static void _infoDialog(const char *title, const char *message, bool with_button
         theme_renderDialogNote(screen, title, message, NULL);
     else
         theme_renderDialogWrapped(screen, title, message);
-    SDL_BlitSurface(screen, NULL, video, NULL);
-    SDL_Flip(video);
+    page_show(screen, video);
 
     while (!confirm_quit) {
         if (updateKeystate(keystate, &confirm_quit, true, &changed_key)) {

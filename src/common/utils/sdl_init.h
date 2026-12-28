@@ -10,6 +10,9 @@
 #endif
 
 #include "system/display.h"
+#ifdef PAGE_BY_CPU
+#include "utils/page_show.h"
+#endif
 
 static SDL_Surface *video;
 static SDL_Surface *screen;
@@ -28,7 +31,11 @@ bool SDL_InitDefault(void)
     TTF_Init();
 
     video = SDL_SetVideoMode(g_display.width, g_display.height, 32, SDL_HWSURFACE);
+#ifdef PAGE_BY_CPU // a program that shows it with page_show(), never SDL_BlitSurface
+    screen = page_make(video);
+#else
     screen = SDL_CreateRGBSurface(SDL_HWSURFACE, g_display.width, g_display.height, 32, 0, 0, 0, 0);
+#endif
 
 #ifdef HAS_AUDIO
     if (Mix_OpenAudio(48000, 32784, 2, 4096) < 0)

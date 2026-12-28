@@ -38,7 +38,7 @@ void _toolDialog(const char *title_str, const char *message_str,
 
     if (_tool_bg_cache == NULL) {
         _tool_bg_cache =
-            SDL_CreateRGBSurface(SDL_HWSURFACE, g_display.width, g_display.height, 32, 0, 0, 0, 0);
+            page_make(screen);
         SDL_BlitSurface(screen, NULL, _tool_bg_cache, NULL);
     }
 
@@ -49,8 +49,7 @@ void _toolDialog(const char *title_str, const char *message_str,
     else
         theme_renderDialog(screen, title_str, message_str, false);
 
-    SDL_BlitSurface(screen, NULL, video, NULL);
-    SDL_Flip(video);
+    page_show(screen, video);
 }
 
 void _runCommandPopup(const char *tool_name, const char *_cmd)

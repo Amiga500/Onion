@@ -1,3 +1,4 @@
+#define PAGE_BY_CPU // utils/sdl_init.h
 #include <dirent.h>
 #include <linux/input.h>
 #include <stdbool.h>
@@ -147,116 +148,6 @@ void check_networkChanged(void)
     modified |= check_menuHasChanges(&_menu_ssh);
     modified |= check_menuHasChanges(&_menu_date_time);
     temp_flag_set("network_changed", modified);
-}
-
-// The scrolling row's pixels from the picture to the screen, copied in
-// memory. On the Mini+ the screen's memory is the panel's, turned 180
-// degrees: the console's SDL turns the picture when it copies it there.
-// Its hardware copy of the row's rectangle alone put it 6 px off (a row at
-// y 212, 50 high, went to 480 - 212 - 50 = 218 turned): a line of the
-// selection stayed above it (Amiga500's video). The whole picture is right but
-// slow (33 frames a second against 50); a plain copy of the row came out
-// upside down.
-//
-// So the first time, the screen's memory as the last frame left it (copied
-// the usual way, long done: the hardware copy runs on its own, read at
-// once it was not there yet, Amiga500's log) is compared with the picture at
-// 256 points outside the row, straight and turned: the way that matches
-// them all is used for the rows from then on (each pixel (x, y) to (x, y),
-// or to (w-1-x, h-1-y)). Neither for sure (another panel, other formats
-// or sizes, or no answer in a few frames): always the whole picture, as
-// before. With the measure on (config/.tweaksFps), /tmp/tweaks_fps.log
-// says which.
-enum { PUTROW_UNKNOWN = -1, PUTROW_STRAIGHT, PUTROW_TURNED, PUTROW_WHOLE };
-static int putrow_mode = PUTROW_UNKNOWN;
-static int putrow_straight = 0, putrow_turned = 0, putrow_points = 0, putrow_tries = 0;
-#define PUTROW_MAX_TRIES 8
-
-static bool tweaks_lockBoth(void)
-{
-    if (SDL_LockSurface(screen) != 0)
-        return false;
-    if (SDL_LockSurface(video) != 0) {
-        SDL_UnlockSurface(screen);
-        return false;
-    }
-    return true;
-}
-
-static void tweaks_unlockBoth(void)
-{
-    SDL_UnlockSurface(video);
-    SDL_UnlockSurface(screen);
-}
-
-static Uint32 tweaks_pixel(SDL_Surface *s, int x, int y)
-{
-    return ((Uint32 *)((Uint8 *)s->pixels + y * s->pitch))[x] & 0xFFFFFF;
-}
-
-static int tweaks_putRowMode(const SDL_Rect *row)
-{
-    if (screen->format->BytesPerPixel != 4 || video->format->BytesPerPixel != 4 ||
-        screen->format->Rmask != video->format->Rmask ||
-        screen->format->Gmask != video->format->Gmask ||
-        screen->format->Bmask != video->format->Bmask ||
-        video->w != screen->w || video->h != screen->h || !tweaks_lockBoth())
-        return PUTROW_WHOLE;
-    const int w = screen->w, h = screen->h;
-    putrow_straight = putrow_turned = putrow_points = 0;
-    for (int i = 0; i < 16; i++)
-        for (int j = 0; j < 16; j++) {
-            int x = w * (2 * i + 1) / 32 + i % 3, y = h * (2 * j + 1) / 32 + j % 3;
-            // not the row just drawn, nor where it is turned
-            if ((y >= row->y && y < row->y + row->h) ||
-                (h - 1 - y >= row->y && h - 1 - y < row->y + row->h))
-                continue;
-            Uint32 p = tweaks_pixel(screen, x, y);
-            putrow_straight += tweaks_pixel(video, x, y) == p;
-            putrow_turned += tweaks_pixel(video, w - 1 - x, h - 1 - y) == p;
-            putrow_points++;
-        }
-    tweaks_unlockBoth();
-    if (putrow_points > 0 && putrow_straight == putrow_points && putrow_turned < putrow_points)
-        return PUTROW_STRAIGHT;
-    if (putrow_points > 0 && putrow_turned == putrow_points && putrow_straight < putrow_points)
-        return PUTROW_TURNED;
-    // Neither: maybe the last frame's copy had not landed yet (frames
-    // run back to back after a slow step); asked again next time
-    return PUTROW_UNKNOWN;
-}
-
-static void tweaks_putRow(SDL_Rect *row)
-{
-    SDL_Rect r = *row;
-    if (r.x < 0 || r.y < 0 || r.w <= 0 || r.h <= 0 ||
-        r.x + r.w > screen->w || r.y + r.h > screen->h) {
-        SDL_BlitSurface(screen, NULL, video, NULL);
-        return;
-    }
-    // A few tries: decided once for all on the first frame, a copy still
-    // on its way left the whole picture for the session (review,
-    // 4.5.1). Each frame without an answer puts out the whole picture.
-    if (putrow_mode == PUTROW_UNKNOWN) {
-        putrow_mode = tweaks_putRowMode(&r);
-        if (putrow_mode == PUTROW_UNKNOWN && ++putrow_tries >= PUTROW_MAX_TRIES)
-            putrow_mode = PUTROW_WHOLE;
-    }
-    if (putrow_mode == PUTROW_UNKNOWN || putrow_mode == PUTROW_WHOLE || !tweaks_lockBoth()) {
-        SDL_BlitSurface(screen, NULL, video, NULL);
-        return;
-    }
-    for (int y = r.y; y < r.y + r.h; y++) {
-        const Uint32 *src = (const Uint32 *)((Uint8 *)screen->pixels + y * screen->pitch);
-        if (putrow_mode == PUTROW_TURNED) {
-            Uint32 *dst = (Uint32 *)((Uint8 *)video->pixels + (video->h - 1 - y) * video->pitch);
-            for (int x = r.x; x < r.x + r.w; x++)
-                dst[video->w - 1 - x] = src[x];
-        }
-        else
-            memcpy((Uint32 *)((Uint8 *)video->pixels + y * video->pitch) + r.x, src + r.x, r.w * 4);
-    }
-    tweaks_unlockBoth();
 }
 
 // Games > Layout: "Resizing icons..." while a row change makes the icons again
@@ -577,7 +468,7 @@ int main(int argc, char *argv[])
             if (scroll_frame && !list_changed && !header_changed && !footer_changed && !battery_changed) {
                 SDL_Rect row;
                 if (theme_renderListActiveRow(screen, menu_stack[menu_level], &row)) {
-                    tweaks_putRow(&row);
+                    page_put(screen, video, &row);
                     SDL_Flip(video);
                     fps_row++;
                 }
@@ -592,10 +483,8 @@ int main(int argc, char *argv[])
                 if (fps_row + fps_full > 0) {
                     FILE *fp = fopen("/tmp/tweaks_fps.log", "a");
                     if (fp) {
-                        fprintf(fp, "%d frames/s while scrolling: %d the row only, %d all; row copy %s (straight %d, turned %d of %d)\n",
-                                (fps_row + fps_full) * 1000 / (int)(ticks - fps_at), fps_row, fps_full,
-                                putrow_mode == PUTROW_STRAIGHT ? "straight" : putrow_mode == PUTROW_TURNED ? "turned" : putrow_mode == PUTROW_WHOLE ? "whole picture" : "not yet",
-                                putrow_straight, putrow_turned, putrow_points);
+                        fprintf(fp, "%d frames/s while scrolling: %d the row only, %d all\n",
+                                (fps_row + fps_full) * 1000 / (int)(ticks - fps_at), fps_row, fps_full);
                         fclose(fp);
                     }
                 }
@@ -610,8 +499,7 @@ int main(int argc, char *argv[])
                 list_changed = true;
             if (editor && (header_changed || list_changed || footer_changed || battery_changed)) {
                 lookEditor_render(screen, battery_percentage);
-                SDL_BlitSurface(screen, NULL, video, NULL);
-                SDL_Flip(video);
+                page_show(screen, video);
                 header_changed = list_changed = footer_changed = battery_changed = false;
             }
 
@@ -687,8 +575,7 @@ int main(int argc, char *argv[])
                 theme_renderHeaderBattery(screen, battery_percentage);
 
             if (header_changed || list_changed || footer_changed || battery_changed) {
-                SDL_BlitSurface(screen, NULL, video, NULL);
-                SDL_Flip(video);
+                page_show(screen, video);
             }
 
             if (blf_changing != prev_blf_changing) {
