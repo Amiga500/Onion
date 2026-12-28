@@ -9846,6 +9846,10 @@ check "rows: the same minute, the same second" test "$(rows 2026-12-25_23-22-51_
     "25 Dec 2026, 23:22:51 (2)/25 Dec 2026, 23:22:51/25 Dec 2026, 23:22:07/24 Dec 2026, 23:22/"
 check "rows: renamed by hand" test "$(rows my-copy "2026-12-25_23-22-51_before Zelda")" = "my-copy/25 Dec 2026, 23:22|before Zelda/"
 unset -f rows
+# The console's BusyBox 1.20.2: "row (x)" in awk is a call to a function
+# row(), an error that left the list empty (4.6.2 tester 2 to 6); -F '\t'
+# splits at the letter t
+check "awk as the console's BusyBox reads it" sh -c '! grep -nE "(= |print )[a-z]+(\\[[a-z]+\\])? \\(|-F .\\\\t" "$1"' _ "$BACKUP_APP"
 mkdir -p "$TMP/sd/Backups"
 for f in RedOnion_backup_2026-01-02_10-00-00.zip RedOnion_backup_2026-11-10_09-30-15.zip \
     RedOnion_backup_2025-12-31_23-59-59.zip .RedOnion_backup_2026-12-01_00-00-00.zip.part \

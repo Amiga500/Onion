@@ -344,7 +344,7 @@ restore_new_kb() { # archive, then what to take from it (all without)
 
 size_label() { # KiB
     if [ "$1" -ge 1024 ]; then
-        echo "$(($1 / 1024)) MB"
+        echo "$((($1 + 512) / 1024)) MB"
     else
         echo "$1 KB"
     fi
@@ -358,12 +358,13 @@ list_backups() {
 # "RedOnion_backup_2026-11-10_09-30-15_before-restore.zip"
 # -> "10 Nov 2026, 09:30 (pre-restore)"
 backup_label() {
-    echo "$1" | backup_rows | awk -F '\t' '{ print $1 ($2 == "" ? "" : " (" $2 ")") }'
+    echo "$1" | backup_rows | awk -F "$TAB" '$2 == "" { print $1; next } { print $1 " (" $2 ")" }'
 }
 
 # The rows of the list of backups: names on stdin, a row each. The date and
 # time, then a tab and what the backup is, drawn small at the right. The
-# seconds only for backups of the same minute.
+# seconds only for backups of the same minute. A variable before a bracket
+# ("row (x)") is a function call to the console's BusyBox awk: no row at all.
 backup_rows() {
     awk -v prefix="$PREFIX" '
         BEGIN {
@@ -391,13 +392,17 @@ backup_rows() {
             before = sub(/_before-restore/, "", what)
             if (what in kind) what = kind[what]
             sub(/^_/, "", what)
-            if (before) what = what (what == "" ? "" : ", ") "pre-restore"
+            if (before && what != "") what = what ", pre-restore"
+            else if (before) what = "pre-restore"
             detail[NR] = what
         }
         END {
             for (i = 1; i <= NR; i++) {
-                row = first[i] (same[first[i]] > 1 ? seconds[i] : "") number[i]
-                print row (detail[i] == "" ? "" : "\t" detail[i])
+                row = first[i]
+                if (same[first[i]] > 1) row = row seconds[i]
+                row = row number[i]
+                if (detail[i] != "") row = row "\t" detail[i]
+                print row
             }
         }'
 }
@@ -824,7 +829,7 @@ pick_backup() { # title
     done << EOF
 $files
 EOF
-    sizes=$(du -k "$@" 2> /dev/null | awk '{ print ($1 >= 1024 ? int($1 / 1024) " MB" : $1 " KB") }')
+    sizes=$(du -k "$@" 2> /dev/null | awk '{ print ($1 >= 1024 ? int($1 / 1024 + 0.5) " MB" : $1 " KB") }')
     set --
     while IFS= read -r row; do
         size=${sizes%%"$NEWLINE"*}
