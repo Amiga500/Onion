@@ -344,6 +344,10 @@ static void bk_put_text(BkMaker *m, const char *s, size_t len, bool raw)
     while (s < end) {
         size_t n = 1, used = !raw && *s == '&' ? mk_entity(s, end, out, &n) : 0;
         if (!used) {
+            if (*s == '\xC2' && s + 1 < end && s[1] == '\xAD') { // where a word may be cut
+                s += 2;
+                continue;
+            }
             out[0] = *s;
             used = n = 1;
         }
@@ -363,7 +367,7 @@ static void bk_put_text(BkMaker *m, const char *s, size_t len, bool raw)
                 m->blank = m->para;
             continue;
         }
-        if (n == 2 && out[0] == '\xC2' && out[1] == '\xAD') // where a word may be cut
+        if (n == 2 && out[0] == '\xC2' && out[1] == '\xAD') // the same, as &shy;
             continue;
         if (!m->para)
             bk_start_para(m);
@@ -573,6 +577,16 @@ static void bk_from_html(const Book *b, const char *s, size_t len, const char *f
 
 // ---- Plain text ----
 
+// The bytes of the UTF-8 letter at i, or minus the ones of a damaged one
+static int bk_letter(const unsigned char *u, long i, long len)
+{
+    const int more = u[i] < 0x80 ? 0 : u[i] >= 0xC2 && u[i] < 0xE0 ? 1 : (u[i] & 0xF0) == 0xE0 ? 2 : u[i] >= 0xF0 && u[i] < 0xF5 ? 3 : -1;
+    int k = 1;
+    while (k <= more && i + k < len && (u[i + k] & 0xC0) == 0x80)
+        k++;
+    return more >= 0 && k > more ? k : -k;
+}
+
 // Not UTF-8: Windows' Western letters, as old .txt files have
 static char *bk_to_utf8(char *s, long *len)
 {
@@ -603,18 +617,18 @@ static char *bk_to_utf8(char *s, long *len)
         memmove(s, s + 3, *len - 2);
         *len -= 3;
     }
-    long i = 0;
-    while (i < *len) {
-        const int more = u[i] < 0x80 ? 0 : u[i] >= 0xC2 && u[i] < 0xE0 ? 1 : (u[i] & 0xF0) == 0xE0 ? 2 : u[i] >= 0xF0 && u[i] < 0xF5 ? 3 : -1;
-        int k = 1;
-        while (k <= more && i + k < *len && (u[i + k] & 0xC0) == 0x80)
-            k++;
-        if (more < 0 || k <= more)
-            break;
-        i += more + 1;
+    long i, good = 0, wrong = 0;
+    for (int k, at = 0; at < *len; at += abs(k)) {
+        k = bk_letter(u, at, *len);
+        good += k > 1;
+        wrong += k < 0;
     }
-    if (i >= *len)
+    if (good >= wrong) { // a few damaged do not make it another alphabet
+        for (int k, at = 0; wrong && at < *len; at += abs(k))
+            if ((k = bk_letter(u, at, *len)) < 0)
+                memset(s + at, '?', -k);
         return s;
+    }
     char *out = malloc(*len * 3 + 1);
     long n = 0;
     if (!out)
@@ -1130,6 +1144,19 @@ static int book_kind(const char *path) // -1: not one of ours
     return -1;
 }
 
+// A text cut at the size of its room: not in the middle of a letter
+static void bk_cut_letter(char *s)
+{
+    size_t n = strlen(s), at = n;
+    while (at && ((unsigned char)s[at - 1] & 0xC0) == 0x80)
+        at--;
+    if (!at || (unsigned char)s[at - 1] < 0xC0)
+        return;
+    const unsigned char c = s[at - 1];
+    if (n - at < (c >= 0xF0 ? 3u : c >= 0xE0 ? 2u : 1u))
+        s[at - 1] = 0;
+}
+
 static bool book_open(Book *b, const char *path)
 {
     memset(b, 0, sizeof(*b));
@@ -1151,7 +1178,10 @@ static bool book_open(Book *b, const char *path)
     if (!b->title[0]) { // the name of the file
         const char *slash = strrchr(path, '/');
         snprintf(b->title, sizeof(b->title), "%s", slash ? slash + 1 : path);
-        *strrchr(b->title, '.') = 0;
+        char *dot = strrchr(b->title, '.');
+        if (dot && dot != b->title) // a long name is cut before it
+            *dot = 0;
+        bk_cut_letter(b->title);
     }
     if (!b->chapters_n && b->parts_n > 1)
         for (int i = 0; i < b->parts_n; i++) {

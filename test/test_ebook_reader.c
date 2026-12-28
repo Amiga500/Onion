@@ -227,6 +227,35 @@ TEST(plain_texts)
     bk_text_free(&t);
     book_close(&b);
 
+    // Damaged here and there, or cut in the middle of a letter: still UTF-8
+    const char *hurt = "Citt\xC3\xA0 \xFF perch\xC3\xA9 \xC3";
+    save("hurt.txt", hurt, strlen(hurt));
+    ASSERT_TRUE(book_open(&b, path) && book_read(&b, 0, &t));
+    ASSERT_STREQ(para(&t, 0), "Citt\xC3\xA0 ? perch\xC3\xA9 ?");
+    bk_text_free(&t);
+    book_close(&b);
+
+    // Where a word may be cut, written as it is
+    save("shy.txt", "won\xC2\xAD" "der\xC2\xAD" "ful \xC2\xA9", 16);
+    ASSERT_TRUE(book_open(&b, path) && book_read(&b, 0, &t));
+    ASSERT_STREQ(para(&t, 0), "wonderful \xC2\xA9");
+    bk_text_free(&t);
+    book_close(&b);
+
+    // A name longer than the title's room: no dot in it, no half letter
+    for (int whole = 0; whole < 2; whole++) {
+        char name[256];
+        strcpy(name, whole ? "a" : "ab");
+        for (int i = 0; i < 118; i++)
+            strcat(name, "\xC3\xA8");
+        strcat(name, ".txt");
+        save(name, "a", 1);
+        ASSERT_TRUE(book_open(&b, path));
+        ASSERT_EQ((int)strlen(b.title), 198 + whole);
+        ASSERT_STREQ(b.title + 196 + whole, "\xC3\xA8");
+        book_close(&b);
+    }
+
     save("u16.txt", "\xFF\xFE" "a\0\xE8\0\x3D\xD8\x00\xDE", 10);
     ASSERT_TRUE(book_open(&b, path) && book_read(&b, 0, &t));
     ASSERT_STREQ(para(&t, 0), "a\xC3\xA8\xF0\x9F\x98\x80");
@@ -481,6 +510,19 @@ TEST(the_shelf)
     sh_look(&s, folder, 3, NULL);
     sh_sort(&s);
     ASSERT_TRUE(s.n == 3 && sh_count(&s) == 2);
+    sh_free(&s);
+    // Marked as finished, never opened here, not looked for this time
+    sh_read(&s, file);
+    for (int i = 0; i < s.n; i++)
+        s.book[i].finished = !strcmp(s.book[i].title, "apple");
+    sh_write(&s, file);
+    sh_free(&s);
+    sh_read(&s, file);
+    ASSERT_TRUE(s.n > 0);
+    int done = 0;
+    for (int i = 0; i < s.n; i++)
+        done += s.book[i].finished;
+    ASSERT_EQ(done, 1);
     sh_free(&s);
     // A file cut short, or written over
     FILE *f = fopen(file, "w");

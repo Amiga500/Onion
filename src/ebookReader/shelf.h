@@ -124,7 +124,7 @@ static bool sh_write(const Shelf *s, const char *file)
         return false;
     for (int i = 0; i < s->n; i++) {
         const ShBook *b = &s->book[i];
-        if (b->here || b->read) // one taken away may come back
+        if (b->here || b->read || b->finished) // one taken away may come back
             fprintf(f, "%ld\t%d\t%d\t%d\t%d\t%d\t%s\t%s\t%s\n", b->size, b->read, b->part, b->at, (int)(b->done * 10000), b->finished, b->path, b->title, b->author);
     }
     return sh_put_in_place(f, tmp, file);

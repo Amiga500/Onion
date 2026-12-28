@@ -1124,7 +1124,7 @@ static void look_at_card(void)
 {
     const bool first = access(HOME_DIR "/library", F_OK) != 0;
     const int was = shelf.n;
-    sh_opened = first ? from_old : NULL;
+    sh_opened = from_old; // each new one: some can be opened before the shelf is seen
     for (int i = 0; i < shelf.n; i++)
         shelf.book[i].here = false;
     const bool whole = sh_look(&shelf, BOOKS_DIR, 4, waiting);
@@ -1309,7 +1309,7 @@ static void shelf_page(void)
 int main(int argc, char *argv[])
 {
     static const char *const dirs[] = {STATES_DIR, HOME_DIR, HOME_DIR "/covers", HOME_DIR "/marks", MEDIA_DIR, BOOKS_DIR};
-    char path[SH_PATH];
+    char *path;
     for (int i = 0; i < 6; i++)
         mkdir(dirs[i], 0755);
     if (!app_open())
@@ -1317,7 +1317,7 @@ int main(int argc, char *argv[])
     ft_look_for_own();
     look_read();
     sh_read(&shelf, HOME_DIR "/library");
-    if (argc > 1 && realpath(argv[1], path)) { // one asked for: it alone
+    if (argc > 1 && (path = realpath(argv[1], NULL))) { // one asked for: it alone
         int i = sh_find(&shelf, path);
         struct stat st;
         ShBook *b = i >= 0 ? &shelf.book[i] : sh_new(&shelf, path);
@@ -1335,10 +1335,14 @@ int main(int argc, char *argv[])
                 book_close(&one);
             }
         }
-        if (b) {
-            b->here = true;
+        for (int k = 0; k < shelf.n; k++) // the others are not looked for: kept
+            shelf.book[k].here = true;
+        if (!b)
+            tell("Not opened", "The names of its folders are too long.");
+        else {
             read_book(b);
         }
+        free(path);
     }
     else {
         look_at_card();
