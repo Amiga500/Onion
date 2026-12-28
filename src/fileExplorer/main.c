@@ -42,6 +42,7 @@ static int nclip;
 static bool clip_move;
 
 static const char *settings_path = "/mnt/SDCARD/.tmp_update/config/fileExplorer";
+static const char *reader_path = "/mnt/SDCARD/App/EbookReader/launch.sh", *pdf_path = "/mnt/SDCARD/.tmp_update/bin/green/green";
 static const char *awake_path = "/tmp/stay_awake", *log_path = "/tmp/file_explorer.log";
 
 static char *size_text(int64_t n, char *s, size_t room)
@@ -65,7 +66,7 @@ static char *items_text(int n, char *s, size_t room)
 
 // ---- Icons ----
 
-typedef enum { FOLDER, TEXT, PICTURE, ARCHIVE, OTHER } Kind;
+typedef enum { FOLDER, TEXT, PICTURE, ARCHIVE, BOOK, PDF, OTHER } Kind;
 
 static const char *extension(const char *name)
 {
@@ -87,7 +88,7 @@ static Kind kind_of(const char *name, bool dir)
     static const char *const picture[] = {"png", "jpg", "jpeg", "bmp", "gif", NULL};
     static const char *const archive[] = {"zip", "7z", "rar", "gz", "tar", "pak", NULL};
     const char *e = extension(name);
-    return dir ? FOLDER : one_of(e, text) ? TEXT : one_of(e, picture) ? PICTURE : one_of(e, archive) ? ARCHIVE : OTHER;
+    return dir ? FOLDER : one_of(e, text) ? TEXT : one_of(e, picture) ? PICTURE : one_of(e, archive) ? ARCHIVE : !strcasecmp(e, "epub") ? BOOK : !strcasecmp(e, "pdf") ? PDF : OTHER;
 }
 
 static void draw_icon(int x, int cy, Kind k, bool locked, bool sel)
@@ -973,6 +974,32 @@ static void run_script(const char *path)
     }
 }
 
+// Another app shows it: the screen is left to that one meanwhile. libs: a
+// folder of libraries it wants before the others, or NULL.
+static void open_in(const char *program, const char *libs, const char *missing, const char *path)
+{
+    if (access(program, F_OK) != 0) {
+        tell("Not installed", missing);
+        return;
+    }
+    SDL_Quit();
+    pid_t p = fork();
+    if (p == 0) {
+        char all[1024];
+        const char *were = getenv("LD_LIBRARY_PATH");
+        snprintf(all, sizeof(all), "%s:%s", libs ? libs : "", were ? were : "/lib");
+        if (libs)
+            setenv("LD_LIBRARY_PATH", all, 1);
+        execlp("sh", "sh", program, path, (char *)NULL);
+        _exit(127);
+    }
+    int st;
+    while (p > 0 && waitpid(p, &st, 0) < 0 && errno == EINTR && !quit)
+        ;
+    if (!app_open())
+        quit = 1;
+}
+
 static void open_one(void)
 {
     char path[FE_PATH], s[300];
@@ -998,6 +1025,10 @@ static void open_one(void)
     }
     else if (k == TEXT)
         text_screen(path);
+    else if (k == BOOK)
+        open_in(reader_path, NULL, "Install Ebook Reader from the Package Manager to read this book.", path);
+    else if (k == PDF)
+        open_in(pdf_path, "/mnt/SDCARD/.tmp_update/lib/parasyte", "The program that shows PDF files is not on this card.", path);
     else {
         // Of a kind not known: shown if it is a text
         FeText t = {0};
