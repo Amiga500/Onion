@@ -104,7 +104,7 @@ TEST(main_loop_quits_before_the_wait)
     const char *keys = strstr(src, "handleKeystate(&appState);");
     const char *quit = strstr(src, "if (gs_quitNow(appState.quit, appState.changed, appState.first_render,\n                       appState.exit_to_menu || appState.retroarch_gone))\n            break;");
     const char *last = strstr(src, "if (appState.quit)\n            appState.acc_ticks = appState.time_step;");
-    const char *wait = strstr(src, "SDL_Delay(appState.time_step - appState.acc_ticks);");
+    const char *wait = strstr(src, "input_wait(appState.time_step - appState.acc_ticks);");
     ASSERT_TRUE(keys != NULL && quit != NULL && last != NULL && wait != NULL);
     ASSERT_TRUE(keys < quit && quit < last && last < wait);
 }

@@ -114,7 +114,7 @@ void action_confirmRemove(AppState *state)
                 break;
             }
         }
-        input_wait(15); // wait for input without spinning
+        keystate_rest(15); // wait for input without spinning
     }
 }
 

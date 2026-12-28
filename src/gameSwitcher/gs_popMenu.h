@@ -477,7 +477,7 @@ void popMenu_deleteSaveState(void)
                     break;
                 }
             }
-            input_wait(15); // wait for input without spinning
+            keystate_rest(15); // wait for input without spinning
         }
 
         appState.changed = true;

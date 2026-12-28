@@ -251,7 +251,9 @@ bool _updateKeystate(KeyState keystate[320], bool *quit_flag, bool enabled, SDLK
         }
     }
 
-    usleep(4000); // Sleep for 4 milliseconds
+    keystate_came = retval;
+    if (!retval) // as updateKeystate()
+        input_wait(4);
 
     return retval;
 }

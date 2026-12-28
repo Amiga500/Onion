@@ -35,6 +35,17 @@
 #include "gs_overlay.h"
 #include "gs_render.h"
 
+static bool nameShown(const AppState *state)
+{
+    return state->view_mode != VIEW_FULLSCREEN && game_list_len > 0 && !state->pop_menu_open;
+}
+
+static bool nameScrolls(const AppState *state)
+{
+    return nameShown(state) && state->surfaceGameName != NULL &&
+           state->surfaceGameName->w > state->game_name_max_width;
+}
+
 int main(int argc, char *argv[])
 {
     appState.is_overlay = argc > 1 && strcmp(argv[1], "--overlay") == 0;
@@ -134,19 +145,29 @@ int main(int argc, char *argv[])
         if (appState.quit)
             appState.acc_ticks = appState.time_step; // the last frame, now
 
+        // What a key does is drawn now, not at the next frame. With nothing
+        // to draw and no name that scrolls: until the next key, four looks
+        // a second for the battery and the times above.
+        if (keystate_came && appState.acc_ticks < appState.time_step)
+            appState.acc_ticks = appState.time_step;
+        if (!keystate_came && !appState.changed && !appState.first_render && !nameScrolls(&appState)) {
+            keystate_rest(15);
+            appState.last_ticks = SDL_GetTicks();
+            appState.acc_ticks = 0;
+            continue;
+        }
+
         // Idle until the next frame instead of spinning on a CPU core
-        // (input latency stays below one frame, ~33 ms)
         if (appState.acc_ticks < appState.time_step) {
-            SDL_Delay(appState.time_step - appState.acc_ticks);
+            input_wait(appState.time_step - appState.acc_ticks);
             continue;
         }
 
         if (appState.acc_ticks >= appState.time_step) {
             appState.acc_ticks -= appState.time_step;
 
-            bool name_shown = appState.view_mode != VIEW_FULLSCREEN && game_list_len > 0 && !appState.pop_menu_open;
-            bool name_scrolls = appState.surfaceGameName != NULL && appState.surfaceGameName->w > appState.game_name_max_width;
-            GsFrame_e frame = gs_frameKind(appState.changed, name_shown, name_scrolls);
+            bool name_shown = nameShown(&appState);
+            GsFrame_e frame = gs_frameKind(appState.changed, name_shown, nameScrolls(&appState));
             if (frame == GS_FRAME_SKIP)
                 continue;
 
