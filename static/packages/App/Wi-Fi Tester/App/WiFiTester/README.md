@@ -1,6 +1,6 @@
 # Wi-Fi Tester
 
-Shows how good the Wi-Fi connection of a Miyoo Mini Plus or Mini Flip is: signal, ping, nearby networks and download speed. By robcodedev.
+Shows how good the Wi-Fi connection of a Miyoo Mini Plus or Mini Flip is: signal, ping, nearby networks and download speed. By robcodedev and Amiga500.
 
 It only reads: the connection and its settings stay as they are.
 
@@ -15,7 +15,7 @@ It only reads: the connection and its settings stay as they are.
 | L / R | Changes tab |
 | Up / Down | Speed test: the server. Nearby: scrolls |
 | Left / Right | Speed test: the size of the download |
-| MENU | Exits |
+| MENU, or START + SELECT | Exits |
 
 The connection is checked when the app opens. The speed test does not wait for it: checks that were still running start again after the test.
 

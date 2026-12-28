@@ -9,7 +9,8 @@ static void request_stop(int sig) {
   stop_download = 1;
 }
 // Let libcurl report the remaining bytes before stopping the worker.
-// Bound the wait for stalled connections or DNS.
+// Bound the wait for stalled connections or DNS. A test that ended just before
+// B keeps its result.
 static void finish_partial(Report *r) {
   kill(worker, SIGUSR1);
   int64_t deadline = millis() + 150;
@@ -18,12 +19,17 @@ static void finish_partial(Report *r) {
     int left = deadline - millis();
     if (left <= 0 || poll(&fd, 1, left) <= 0)
       break;
-    if (recv(sock, r, sizeof *r, 0) != sizeof *r || !*r->phase)
+    if (recv(sock, r, sizeof *r, 0) != sizeof *r)
       break;
+    if (!*r->phase)
+      return;
   }
   put(r->speed, "Cancelled");
 }
 static volatile sig_atomic_t quit;
+// The signals the program has outside its wait: SIGTERM and SIGINT only arrive
+// in ppoll, so that one between two waits is not noticed half a minute later.
+static sigset_t normal_mask;
 static void stop(int s) {
   (void)s;
   quit = 1;
@@ -43,6 +49,17 @@ static void cancel_job(void) {
   if (sock >= 0)
     close(sock);
   sock = -1;
+}
+static void test_ended(App *);
+// No worker: the reason stays in the footer, the interrupted checks go on.
+static void not_started(App *a, const char *why) {
+  a->r.phase[0] = 0;
+  if (testing) {
+    put(a->r.speed, why);
+    put(a->r.error, why);
+    test_ended(a);
+  }
+  put(a->note, why);
 }
 static void begin(App *a, bool test) {
   a->queued = false;
@@ -70,8 +87,7 @@ static void begin(App *a, bool test) {
   testing = test;
   int fds[2];
   if (socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, fds)) {
-    a->r.phase[0] = 0;
-    put(a->note, "Could not start worker");
+    not_started(a, "Could not start worker");
     return;
   }
   put(a->r.phase, test ? "Downloading" : "Reading link");
@@ -80,6 +96,7 @@ static void begin(App *a, bool test) {
     setpgid(0, 0);
     signal(SIGTERM, SIG_DFL);
     signal(SIGINT, SIG_DFL);
+    sigprocmask(SIG_SETMASK, &normal_mask, NULL);
     close(fds[0]);
     sock = fds[1];
     if (test) {
@@ -102,8 +119,7 @@ static void begin(App *a, bool test) {
   if (worker < 0) {
     cancel_job();
     worker = 0;
-    a->r.phase[0] = 0;
-    put(a->note, "No worker available");
+    not_started(a, "No worker available");
     return;
   }
   setpgid(worker, worker);
@@ -134,6 +150,15 @@ static void receive(App *a) {
   if (a->queued && (*r->f[IP] || ended))
     begin(a, true);
 }
+// All the reports that have arrived, then the screen is drawn once: a slow
+// drawing would fill the socket and hold the download that is being measured.
+static void receive_all(App *a) {
+  struct pollfd fd;
+  do {
+    receive(a);
+    fd = (struct pollfd){sock, POLLIN, 0};
+  } while (sock >= 0 && poll(&fd, 1, 0) > 0);
+}
 // Returns true when the screen has to be drawn again.
 static bool event(App *a, struct input_event e) {
   if (e.type != EV_KEY)
@@ -158,6 +183,7 @@ static bool event(App *a, struct input_event e) {
     return false;
   bool busy = worker && testing;
   int d = (e.code == KEY_LEFT || e.code == KEY_E || e.code == KEY_UP) ? -1 : 1;
+  bool noted = a->note[0];
   a->note[0] = 0;
   switch (e.code) {
   case KEY_ESC:
@@ -170,7 +196,7 @@ static bool event(App *a, struct input_event e) {
       begin(a, true);
     break;
   case KEY_LEFTSHIFT:
-    if (!busy) {
+    if (!busy && !a->queued) {
       a->scroll = 0;
       begin(a, false);
     }
@@ -210,7 +236,7 @@ static bool event(App *a, struct input_event e) {
       a->scroll += d;
     break;
   default:
-    return false;
+    return noted;
   }
   return true;
 }
@@ -225,6 +251,11 @@ int main(void) {
   load_settings(&a);
   signal(SIGTERM, stop);
   signal(SIGINT, stop);
+  sigset_t quitting;
+  sigemptyset(&quitting);
+  sigaddset(&quitting, SIGTERM);
+  sigaddset(&quitting, SIGINT);
+  sigprocmask(SIG_BLOCK, &quitting, &normal_mask);
   int input = open("/dev/input/event0", O_RDONLY | O_CLOEXEC);
   if (input < 0 || !screen_init()) {
     perror("Wi-Fi Tester startup");
@@ -239,7 +270,7 @@ int main(void) {
     }
     changed = false;
     struct pollfd p[] = {{input, POLLIN, 0}, {sock, POLLIN, 0}};
-    int ready = poll(p, 2, 30000);
+    int ready = ppoll(p, 2, &(struct timespec){30, 0}, &normal_mask);
     if (ready < 0) {
       if (errno == EINTR)
         continue;
@@ -249,7 +280,7 @@ int main(void) {
     if (!ready)
       changed = true;
     if (p[1].revents) {
-      receive(&a);
+      receive_all(&a);
       changed = true;
     }
     if (p[0].revents) {

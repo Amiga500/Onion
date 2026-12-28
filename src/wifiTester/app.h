@@ -97,6 +97,7 @@ void refresh(Report *);
 void download(Report *, const Server *, int);
 int channel(int);
 void decode_ssid(char *);
+void clean_text(char *);
 bool screen_init(void);
 void draw(const App *);
 void present(void);

@@ -64,8 +64,36 @@ static int hex(char c) {
          : (c | 32) >= 'a' && (c | 32) <= 'f' ? (c | 32) - 'a' + 10
                                               : -1;
 }
+// A network's name is 32 free bytes: what is not UTF-8 becomes "?" and what
+// would move the cursor a space, or the screen shows no name at all and the
+// log is not valid JSON.
+void clean_text(char *s) {
+  unsigned char *p = (unsigned char *)s, *d = p;
+  while (*p) {
+    int n = *p < 0x80                  ? 1
+            : *p >= 0xc2 && *p <= 0xdf ? 2
+            : (*p & 0xf0) == 0xe0      ? 3
+            : *p >= 0xf0 && *p <= 0xf4 ? 4
+                                       : 0;
+    for (int i = 1; i < n; i++)
+      if ((p[i] & 0xc0) != 0x80)
+        n = 0;
+    // longer than needed, half of a pair, above the last character
+    if ((n == 3 && ((*p == 0xe0 && p[1] < 0xa0) || (*p == 0xed && p[1] > 0x9f))) ||
+        (n == 4 && ((*p == 0xf0 && p[1] < 0x90) || (*p == 0xf4 && p[1] > 0x8f))))
+      n = 0;
+    if (n > 1) {
+      while (n--)
+        *d++ = *p++;
+    } else {
+      *d++ = !n ? '?' : *p < 32 || *p == 127 ? ' ' : *p;
+      p++;
+    }
+  }
+  *d = 0;
+}
 void decode_ssid(char *s) {
-  char *d = s;
+  char *start = s, *d = s;
   while (*s) {
     if (s[0] == '\\' && s[1] == 'x' && hex(s[2]) >= 0 && hex(s[3]) >= 0) {
       int byte = hex(s[2]) << 4 | hex(s[3]);
@@ -76,10 +104,14 @@ void decode_ssid(char *s) {
     } else if (s[0] == '\\' && (s[1] == '\\' || s[1] == '"')) {
       *d++ = s[1];
       s += 2;
+    } else if (s[0] == '\\' && s[1] && strchr("nrte", s[1])) {
+      *d++ = ' '; // wpa_cli's line end, tab and escape
+      s += 2;
     } else
       *d++ = *s++;
   }
   *d = 0;
+  clean_text(start);
 }
 static void field(char *dst, const char *key) {
   if (*dst)
@@ -298,7 +330,7 @@ static void probe(int idx, const char *ip, char *dest) {
     return;
   }
   if (!*ip) {
-    copystr(dest, 192, "No gateway");
+    copystr(dest, 192, "No router");
     return;
   }
   cmd(10, "ping", "-I", "wlan0", "-c", "5", "-W", "2", (char *)ip);

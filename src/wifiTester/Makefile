@@ -1,4 +1,4 @@
-# Wi-Fi Tester, by robcodedev
+# Wi-Fi Tester, by robcodedev and Amiga500
 INCLUDE_UTILS=0
 INCLUDE_CJSON=1
 include ../common/config.mk

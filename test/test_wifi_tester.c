@@ -8,6 +8,7 @@
 
 #include <arpa/inet.h>
 #include <netinet/in.h>
+#include <sys/resource.h>
 
 #define refresh real_refresh
 #include "../src/wifiTester/network.c"
@@ -285,6 +286,93 @@ TEST(network_names)
     ASSERT_STREQ(cut, "a\\x4");
 }
 
+TEST(names_that_are_not_text)
+{
+    char latin[] = "Caff\\xe8", cut[] = "a\\xc3", mixed[] = "\\xe2\\x82x\\xf0\\x9f\\x98\\x80";
+    char overlong[] = "\\xc0\\xaf\\xe0\\x80\\xaf", pair[] = "\\xed\\xa0\\x80", lines[] = "a\\nb\\tc\\ed\\x07e";
+    decode_ssid(latin);
+    decode_ssid(cut);
+    decode_ssid(mixed);
+    decode_ssid(overlong);
+    decode_ssid(pair);
+    decode_ssid(lines);
+    ASSERT_STREQ(latin, "Caff?");
+    ASSERT_STREQ(cut, "a?");
+    ASSERT_STREQ(mixed, "??x\xf0\x9f\x98\x80");
+    ASSERT_STREQ(overlong, "?????");
+    ASSERT_STREQ(pair, "???");
+    ASSERT_STREQ(lines, "a b c d e");
+}
+
+/* X while a test waits for the address: the test is not lost. */
+TEST(x_keeps_a_waiting_test)
+{
+    fresh();
+    begin(&app, false);
+    press(KEY_SPACE);
+    ASSERT_TRUE(app.queued);
+    press(KEY_LEFTSHIFT);
+    ASSERT_TRUE(app.queued);
+    receive(&app);
+    ASSERT_TRUE(testing);
+}
+
+/* B just after the last report was sent, before it was read. */
+TEST(b_at_the_end_keeps_the_result)
+{
+    fresh();
+    put(app.r.f[IP], "127.0.0.1");
+    press(KEY_SPACE);
+    usleep(100000);
+    press(KEY_LEFTCTRL);
+    ASSERT_TRUE(strcmp(app.r.speed, "Cancelled") != 0);
+    ASSERT_TRUE(!worker);
+    /* and one that is still running is cancelled */
+    test_ends = false;
+    press(KEY_SPACE);
+    usleep(50000);
+    press(KEY_LEFTCTRL);
+    ASSERT_TRUE(!worker);
+}
+
+/* No file descriptor left: no worker, the reason on the screen. */
+TEST(a_test_that_cannot_start)
+{
+    fresh();
+    put(app.r.f[IP], "127.0.0.1");
+    struct rlimit all, none;
+    getrlimit(RLIMIT_NOFILE, &all);
+    none = all;
+    none.rlim_cur = 3;
+    setrlimit(RLIMIT_NOFILE, &none);
+    press(KEY_SPACE);
+    setrlimit(RLIMIT_NOFILE, &all);
+    ASSERT_TRUE(!worker);
+    ASSERT_STREQ(app.r.phase, "");
+    ASSERT_STREQ(app.note, "Could not start worker");
+    ASSERT_STREQ(app.r.error, "Could not start worker");
+}
+
+/* A key that does nothing still takes the message off the footer. */
+TEST(any_key_clears_the_message)
+{
+    fresh();
+    put(app.note, "Saved");
+    ASSERT_TRUE(key(KEY_VOLUMEUP, 1));
+    ASSERT_STREQ(app.note, "");
+}
+
+TEST(all_the_reports_before_drawing)
+{
+    fresh();
+    put(app.r.f[IP], "127.0.0.1");
+    press(KEY_SPACE);
+    usleep(100000);
+    receive_all(&app); /* the points and the end */
+    ASSERT_TRUE(!worker);
+    ASSERT_EQ(app.r.meter.used, 2);
+}
+
 TEST(scan_ping_and_route)
 {
     static Report r;
@@ -431,8 +519,10 @@ TEST(log_is_valid_json)
 {
     fresh();
     put(app.r.f[SSID], "A \"quoted\" name\\");
-    app.r.count = 1;
+    app.r.count = 2;
     put(app.r.aps[0].name, "Caff\xc3\xa8");
+    put(app.r.aps[1].name, "Caff\\xe8");
+    decode_ssid(app.r.aps[1].name);
     save_log(&app, "logs");
     ASSERT_TRUE(!strncmp(app.note, "Saved ", 6));
     char path[300], *text = calloc(1, 65536);
@@ -442,6 +532,8 @@ TEST(log_is_valid_json)
     fclose(f);
     cJSON *json = cJSON_Parse(text);
     ASSERT_TRUE(json != NULL);
+    for (char *p = text; *p; p++) /* only the two bytes of the good name */
+        ASSERT_TRUE(!(*p & 0x80) || !strncmp(p, "\xc3\xa8", 2) || (p > text && !strncmp(p - 1, "\xc3\xa8", 2)));
     ASSERT_STREQ(string(cJSON_GetObjectItem(json, "Report"), "SSID"), "A \"quoted\" name\\");
     cJSON_Delete(json);
     free(text);
@@ -468,6 +560,12 @@ int main(void)
     RUN_TEST(damaged_settings);
     RUN_TEST(only_real_changes_are_drawn);
     RUN_TEST(network_names);
+    RUN_TEST(names_that_are_not_text);
+    RUN_TEST(x_keeps_a_waiting_test);
+    RUN_TEST(b_at_the_end_keeps_the_result);
+    RUN_TEST(a_test_that_cannot_start);
+    RUN_TEST(any_key_clears_the_message);
+    RUN_TEST(all_the_reports_before_drawing);
     RUN_TEST(scan_ping_and_route);
     RUN_TEST(points_for_a_whole_test);
     RUN_TEST(real_download);

@@ -30,6 +30,7 @@ void load_settings(App *a) {
       continue;
     Server *s = &a->servers[a->nservers++];
     put(s->name, name);
+    clean_text(s->name);
     put(s->url, url);
   }
   cJSON_Delete(json);

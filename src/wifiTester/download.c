@@ -121,7 +121,7 @@ void download(Report *r, const Server *s, int mb) {
   }
   if (r->meter.average > r->meter.peak)
     r->meter.peak = r->meter.average;
-  if (stop_download) {
+  if (stop_download && x.received < x.limit) {
     put(r->speed, "Cancelled");
     cleanup(h);
     return;

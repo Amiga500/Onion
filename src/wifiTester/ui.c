@@ -88,6 +88,10 @@ static const char *pending(const App *a, const char *value) {
              ? value
              : "Checking...";
 }
+// What the first report already has, or never will: no router, no DNS server.
+static const char *known(const App *a, const char *value, const char *none) {
+  return *value || !*a->r.f[STAMP] ? pending(a, value) : none;
+}
 static void draw_overview(const App *a) {
   const Report *r = &a->r;
   const char (*f)[192] = r->f;
@@ -100,31 +104,37 @@ static void draw_overview(const App *a) {
     return;
   }
   int dbm = atoi(f[SIGNAL]);
-  bool known = strstr(f[SIGNAL], "dBm") && dbm < 0;
-  if (known)
+  bool measured = strstr(f[SIGNAL], "dBm") && dbm < 0;
+  if (measured)
     fmt(s, "%d dBm    %s", dbm,
         dbm >= -60   ? "Strong"
         : dbm >= -72 ? "Fair"
                      : "Weak");
   else
-    put(s, pending(a, f[SIGNAL]));
-  row(0, "Network", pending(a, f[SSID]), CUI_WHITE);
+    put(s, known(a, f[SIGNAL], "Unknown"));
+  row(0, "Network", known(a, f[SSID], ""), CUI_WHITE);
   row(1, "Signal", s,
-      !known       ? CUI_WHITE
+      !measured    ? CUI_WHITE
       : dbm >= -60 ? CUI_GOOD
       : dbm >= -72 ? CUI_WARN
                    : CUI_BAD);
   row(2, "IP address", pending(a, f[IP]), CUI_WHITE);
-  row(3, "Router", pending(a, f[GATEWAY]), CUI_WHITE);
+  row(3, "Router", known(a, f[GATEWAY], "None"), CUI_WHITE);
   row(4, "Router ping", pending(a, f[LOCAL]), CUI_WHITE);
   row(5, "Internet ping", pending(a, f[REMOTE]), CUI_WHITE);
-  row(6, "DNS servers", pending(a, f[DNS]), CUI_WHITE);
+  row(6, "DNS servers", known(a, f[DNS], "None"), CUI_WHITE);
   row(7, "Power save", pending(a, f[POWER]), CUI_WHITE);
-  if (r->meter.bytes)
+  bool failed = *r->error && *r->phase != 'D';
+  if (failed)
+    put(s, r->error);
+  else if (r->meter.bytes)
     fmt(s, "%.1f Mbps    peak %.1f", r->meter.average, r->meter.peak);
   else
     fmt(s, "Press %s to start", swapab_letter(SW_BTN_A));
-  row(8, "Speed test", s, r->meter.bytes ? CUI_WHITE : CUI_GREY);
+  row(8, "Speed test", s,
+      failed           ? CUI_BAD
+      : r->meter.bytes ? CUI_WHITE
+                       : CUI_GREY);
 }
 // The speed over time. While the test runs, the newest 20 seconds; when it
 // has ended, all of it.
@@ -195,7 +205,7 @@ static void draw_speed(const App *a) {
   bool running = !strcmp(r->phase, "Downloading");
   char s[320];
   cui_rrect(&ui, 16, 112, 608, 232, 12, CUI_PANEL);
-  if (!r->tested_mb || (!running && !m->bytes)) {
+  if (a->queued || !r->tested_mb || (!running && !m->bytes)) {
     fmt(s, "Press %s to start", swapab_letter(SW_BTN_A));
     cui_text(&ui, 320, 160,
              a->queued       ? "Waiting for the connection..."
@@ -287,10 +297,10 @@ static void draw_details(const App *a) {
   row(0, "Wi-Fi state",
       strcmp(f[STATE], "COMPLETED") ? pending(a, f[STATE]) : "Connected",
       CUI_WHITE);
-  row(1, "Access point", pending(a, f[BSSID]), CUI_WHITE);
-  row(2, "Security", pending(a, f[SECURITY]), CUI_WHITE);
-  row(3, "Frequency", pending(a, s), CUI_WHITE);
-  row(4, "Link rate", pending(a, f[RATE]), CUI_WHITE);
+  row(1, "Access point", known(a, f[BSSID], ""), CUI_WHITE);
+  row(2, "Security", known(a, f[SECURITY], ""), CUI_WHITE);
+  row(3, "Frequency", known(a, s, ""), CUI_WHITE);
+  row(4, "Link rate", known(a, f[RATE], ""), CUI_WHITE);
   row(5, "Dropped packets", pending(a, f[DROPS]), CUI_WHITE);
   row(6, "DNS lookup", pending(a, f[LOOKUP]), CUI_WHITE);
   row(7, "Network scan", pending(a, f[SCAN]), CUI_WHITE);
