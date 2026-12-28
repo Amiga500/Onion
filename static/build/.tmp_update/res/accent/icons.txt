@@ -1,4 +1,4 @@
-# set 9d7241c6c231
+# set b32038a44e02
 recolour_icon icons/app/activity.png red:icons/app/activity.png
 recolour_icon icons/app/advancemenu.png red:icons/app/advancemenu.png
 recolour_icon icons/app/audiotune.png red:icons/app/audiotune.png
