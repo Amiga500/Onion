@@ -23,6 +23,14 @@
 
 #define SWAPAB_DEVICE_PATH "/mnt/SDCARD/.tmp_update/config/.swapab"
 #define SWAPAB_FLAG_PATH "/tmp/test_keystate_swapab"
+/* The pause of a call that read no key, counted instead of waited */
+#define INPUT_WAIT_H__
+static int pauses = 0;
+static bool input_wait(int ms)
+{
+    pauses += ms > 0;
+    return false;
+}
 #include "utils/keystate.h"
 #include <stdio.h>
 #include <unistd.h>
@@ -430,6 +438,22 @@ TEST(swap_in_the_apps_own_input) {
     ASSERT_TRUE(!source_has("../src/buttonlab/buttonlab.c", "swapab"));
 }
 
+/* 4 ms are 10 on the console: what a key does must not wait for them */
+TEST(no_pause_after_a_key)
+{
+    KeyState keystate[320] = {RELEASED};
+    bool quit = false;
+    queue_len = queue_pos = pauses = 0;
+    push(SDL_KEYDOWN, SDLK_UP);
+    ASSERT_TRUE(updateKeystate(keystate, &quit, true, NULL));
+    ASSERT_EQ(pauses, 0);
+    ASSERT_FALSE(updateKeystate(keystate, &quit, true, NULL));
+    ASSERT_EQ(pauses, 1);
+    queue_len = queue_pos = 0;
+    push(SDL_KEYUP, SDLK_UP);
+    updateKeystate(keystate, &quit, true, NULL);
+}
+
 int main(void)
 {
     printf("\n=== keystate.h Unit Tests ===\n\n");
@@ -453,6 +477,7 @@ int main(void)
     RUN_TEST(swap_hints_show_the_button_to_press);
     RUN_TEST(swap_hints_used_where_drawn);
     RUN_TEST(swap_in_the_apps_own_input);
+    RUN_TEST(no_pause_after_a_key);
 
     TEST_REPORT();
     return test_failures;

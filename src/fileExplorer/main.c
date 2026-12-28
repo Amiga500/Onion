@@ -1287,7 +1287,7 @@ static void browse(void)
         if (k == SDLK_UNKNOWN) {
             Uint32 start = SDL_GetTicks();
             bool more = false;
-            while (SDL_GetTicks() - start < 60 && read_one())
+            while (SDL_GetTicks() - start < 60 && !input_wait(0) && read_one())
                 more = true;
             if (more) {
                 draw = true;

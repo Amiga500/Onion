@@ -5,6 +5,7 @@
 #include "system/lang.h"
 #include "theme/theme.h"
 #include "utils/file.h"
+#include "utils/input_wait.h"
 #include "utils/retroarch_cmd.h"
 
 #include "gs_appState.h"
@@ -476,7 +477,7 @@ void popMenu_deleteSaveState(void)
                     break;
                 }
             }
-            SDL_Delay(15); // wait for input without spinning
+            input_wait(15); // wait for input without spinning
         }
 
         appState.changed = true;

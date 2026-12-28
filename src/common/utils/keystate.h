@@ -3,6 +3,7 @@
 
 #include <SDL/SDL.h>
 
+#include "./input_wait.h"
 #include "./msleep.h"
 #include "./swap_ab.h"
 
@@ -72,7 +73,10 @@ bool updateKeystate(KeyState keystate[320], bool *quit_flag, bool enabled,
             break;
     }
 
-    msleep(4);
+    // For the loops with no pause of their own. Not when a key came: 4 ms are
+    // 10 on the console (its kernel's step), and what the key does waited.
+    if (!retval)
+        input_wait(4);
 
     return retval;
 }

@@ -36,6 +36,7 @@ SOFTWARE.
 #include "system/battery.h"
 #include "system/keymap_sw.h"
 #include "theme/render/canvas_ui.h"
+#include "utils/input_wait.h"
 #include "utils/sdl_keymaps.h"
 
 #define MAX_YEAR 2100
@@ -263,7 +264,7 @@ int main(int argc, char *argv[])
             SDL_Flip(video);
             dirty = false;
         }
-        SDL_Delay(16);
+        input_wait(16);
     }
 
     SDL_FreeSurface(screen);

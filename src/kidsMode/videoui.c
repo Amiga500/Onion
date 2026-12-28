@@ -84,6 +84,7 @@
 #include "utils/config.h"
 #include "utils/keystate.h"
 #include "utils/log.h"
+#include "utils/input_wait.h"
 #include "utils/msleep.h"
 #include "utils/sdl_init.h"
 #include "utils/str.h"
@@ -4232,7 +4233,7 @@ int main(int argc, char *argv[])
         // speed. kidui already redraws only when dirty, so a 15 ms input poll
         // keeps controls effectively instantaneous while cutting idle loop
         // wake-ups from roughly 100 to 67 per second.
-        msleep(15);
+        input_wait(15);
     }
 
     stopCarouselDimmer();

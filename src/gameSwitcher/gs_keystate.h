@@ -6,6 +6,7 @@
 #include "system/settings.h"
 #include "theme/render/dialog.h"
 #include "utils/config.h"
+#include "utils/input_wait.h"
 #include "utils/keystate.h"
 
 #include "gs_appState.h"
@@ -113,7 +114,7 @@ void action_confirmRemove(AppState *state)
                 break;
             }
         }
-        SDL_Delay(15); // wait for input without spinning
+        input_wait(15); // wait for input without spinning
     }
 }
 

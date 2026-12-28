@@ -18,6 +18,7 @@
 #include "system/keymap_sw.h"
 #include "system/lang.h"
 #include "theme/theme.h"
+#include "utils/input_wait.h"
 #include "utils/msleep.h"
 #include "utils/sdl_direct_fb.h"
 
@@ -211,7 +212,7 @@ static int card_run(const char *title, const char *image_path,
             card_render(screen, title, image, message, a_label, x_label, battery);
             render();
         }
-        msleep(15);
+        input_wait(15);
     }
     if (image != NULL)
         SDL_FreeSurface(image);

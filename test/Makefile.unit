@@ -108,6 +108,8 @@ TESTS += test_theme_panel
 TESTS += test_kids_prefetch
 # Kids Mode: the pages' pictures and pieces
 TESTS += test_kids_page
+# The pause of a loop that waits for keys
+TESTS += test_input_wait
 TESTS += test_kids_parent_menu
 # Kids Mode: covers too large to open whole, and how they are read
 TESTS += test_kids_cover_size
@@ -1489,6 +1491,14 @@ test_state_decide: $(BUILD_DIR)/test_state_decide
 $(BUILD_DIR)/test_state_decide: test_state_decide.c onion_test.h ../src/common/system/state_decide.h
 	@mkdir -p $(BUILD_DIR)
 	$(CC) $(CFLAGS) -o $@ test_state_decide.c $(LDFLAGS)
+
+test_input_wait: $(BUILD_DIR)/test_input_wait
+	@echo ""
+	@$(BUILD_DIR)/test_input_wait
+
+$(BUILD_DIR)/test_input_wait: test_input_wait.c onion_test.h ../src/common/utils/input_wait.h
+	@mkdir -p $(BUILD_DIR)
+	$(CC) $(CFLAGS) -std=gnu11 -o $@ test_input_wait.c $(LDFLAGS)
 
 test_keystate: $(BUILD_DIR)/test_keystate
 	@echo ""

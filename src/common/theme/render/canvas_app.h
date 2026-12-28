@@ -19,6 +19,7 @@
 
 #include "system/keymap_sw.h"
 #include "theme/render/canvas_ui.h"
+#include "utils/input_wait.h"
 #include "utils/sdl_keymaps.h"
 #include "utils/swap_ab.h"
 
@@ -107,7 +108,8 @@ static SDLKey wait_key(int ms)
         }
         if (ms >= 0 && SDL_GetTicks() - start >= (Uint32)ms)
             break;
-        SDL_Delay(ms == 0 ? 0 : 10);
+        if (ms)
+            input_wait(10);
     }
     return SDLK_UNKNOWN;
 }

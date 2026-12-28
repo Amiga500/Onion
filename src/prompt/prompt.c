@@ -20,6 +20,7 @@
 #include "theme/background.h"
 #include "theme/sound.h"
 #include "theme/theme.h"
+#include "utils/input_wait.h"
 #include "utils/keystate.h"
 #include "utils/log.h"
 #include "utils/sdl_init.h"
@@ -59,7 +60,7 @@ void __showInfoDialog(const char *title, const char *message)
                 sound_change();
             }
         }
-        SDL_Delay(15); // wait for input without spinning
+        input_wait(15); // wait for input without spinning
     }
     SDL_FreeSurface(background_surface);
 }

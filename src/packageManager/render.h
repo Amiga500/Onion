@@ -7,6 +7,7 @@
 
 #include "system/keymap_sw.h"
 #include "theme/render/canvas_ui.h"
+#include "utils/input_wait.h"
 #include "utils/keystate.h"
 #include "utils/surfaceSetAlpha.h"
 
@@ -130,7 +131,7 @@ static bool pm_confirm(KeyState *keystate, const char *title, const char *text,
             else if (keystate[SW_BTN_B] == PRESSED)
                 quit = true;
         }
-        SDL_Delay(15); // wait for input without spinning
+        input_wait(15); // wait for input without spinning
     }
     return confirm;
 }

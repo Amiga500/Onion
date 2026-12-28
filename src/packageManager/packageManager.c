@@ -1,4 +1,5 @@
 #include "utils/log.h"
+#include "utils/input_wait.h"
 #include "utils/msleep.h"
 #include "utils/sdl_keymaps.h"
 
@@ -81,7 +82,7 @@ int main(int argc, char *argv[])
             state_changed = false;
         }
         else {
-            SDL_Delay(15); // wait for input without spinning
+            input_wait(15); // wait for input without spinning
         }
     }
 
