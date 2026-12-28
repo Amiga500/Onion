@@ -5,7 +5,7 @@ include ../common/config.mk
 
 TARGET = fileexplorer
 
-CFLAGS := $(CFLAGS) -std=gnu11 -Wextra
+CFLAGS := $(CFLAGS) -std=gnu11 -Wextra -D_FILE_OFFSET_BITS=64
 LDFLAGS := $(LDFLAGS) -lSDL -lSDL_ttf -lpthread -ldl -lm
 
 include ../common/commands.mk

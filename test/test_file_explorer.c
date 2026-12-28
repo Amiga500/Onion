@@ -33,14 +33,23 @@ static ssize_t test_write(int fd, const void *p, size_t n)
     return write(fd, p, n);
 }
 
+static bool short_names; // as the card: a change of capitals is refused
+
 static int test_rename(const char *a, const char *b)
 {
     if (cut_at >= 0 && renames++ == cut_at)
         _exit(9);
+    if (short_names && strcasecmp(a, b) == 0) {
+        errno = EEXIST;
+        return -1;
+    }
     return rename(a, b);
 }
 
-static char card[] = "/tmp/fe_test_XXXXXX";
+#ifndef TEST_CARD
+#define TEST_CARD "/tmp/fe_test_XXXXXX"
+#endif
+static char card[] = TEST_CARD;
 static FeWork w;
 
 static const char *at(const char *rel)
@@ -449,6 +458,131 @@ TEST(renamed)
     ASSERT_TRUE(strstr(w.error, "taken") != NULL);
 }
 
+TEST(what_cannot_be_read_is_there)
+{
+    char p[FE_PATH];
+    fresh();
+    ASSERT_EQ(symlink("loop", at("loop")), 0);
+    ASSERT_TRUE(fe_exists(at("loop/a"))); // not sure: nothing goes in its place
+    ASSERT_TRUE(!fe_exists(at("none")));
+    ASSERT_TRUE(!fe_exists(at("none/a")));
+    // The folder that was open has gone: the ones before it, up to the root
+    snprintf(p, sizeof(p), "%s", at("x/y"));
+    fe_parent(p, p);
+    ASSERT_STREQ(p, at("x"));
+    fe_parent(p, p);
+    ASSERT_STREQ(p, card);
+}
+
+TEST(renamed_only_by_its_capitals)
+{
+    char to[FE_PATH];
+    fresh();
+    // Two files, one name in short ("MYLONG~1.SAV") and one as it was given:
+    // the card has both when a PC wrote them
+    put("my long game.sav", "old");
+    put("My Long Game.sav", "good");
+    ASSERT_TRUE(!fe_rename(&w, at("my long game.sav"), "My Long Game.sav", to));
+    ASSERT_TRUE(strstr(w.error, "taken") != NULL);
+    ASSERT_STREQ(get("My Long Game.sav"), "good");
+    // Nor a third name for the same thing on a PC
+    put("a.txt", "1");
+    ASSERT_TRUE(!fe_rename(&w, at("a.txt"), "MY LONG game.sav", to));
+    fe_work_init(&w);
+    ASSERT_TRUE(!fe_new_folder(&w, card, "A.TXT", to));
+    ASSERT_TRUE(strstr(w.error, "taken") != NULL);
+    fe_work_init(&w);
+    put("GAME.SAV", "1");
+    short_names = true;
+    bool ok = fe_rename(&w, at("GAME.SAV"), "game.sav", to);
+    short_names = false;
+    ASSERT_TRUE(ok);
+    ASSERT_STREQ(get("game.sav"), "1");
+}
+
+TEST(the_folder_replaced_does_not_hold_the_new_one)
+{
+    char to[FE_PATH];
+    fresh();
+    put("Games/games/a", "1");
+    ASSERT_TRUE(!fe_copy(&w, at("Games/games"), card, FE_REPLACE, to));
+    ASSERT_TRUE(!fe_move(&w, at("Games/games"), card, FE_REPLACE, to));
+    ASSERT_STREQ(get("Games/games/a"), "1");
+}
+
+TEST(other_capitals_are_the_same_name)
+{
+    char to[FE_PATH];
+    fresh();
+    put("Save.srm", "new");
+    put("To/SAVE.srm", "old");
+    ASSERT_TRUE(fe_clash(at("Save.srm"), at("To")));
+    ASSERT_TRUE(fe_copy(&w, at("Save.srm"), at("To"), FE_KEEP_BOTH, to));
+    ASSERT_STREQ(to, at("To/Save (2).srm"));
+    ASSERT_TRUE(fe_move(&w, at("Save.srm"), at("To"), FE_REPLACE, to));
+    ASSERT_STREQ(to, at("To/Save.srm"));
+    ASSERT_STREQ(get("To/Save.srm"), "new");
+    ASSERT_TRUE(!fe_exists(at("To/SAVE.srm")));
+    FeGone *l;
+    ASSERT_EQ(gone(&l), 1);
+    ASSERT_STREQ(l[0].name, "SAVE.srm");
+    free(l);
+    ASSERT_TRUE(!fe_clash(at("To/Save.srm"), at("To"))); // itself
+}
+
+TEST(a_name_the_console_cannot_say)
+{
+    char to[FE_PATH];
+    fresh();
+    put("Fun/a ?.txt", "1"); // an emoji on the PC
+    ASSERT_TRUE(!fe_trash(&w, at("Fun/a ?.txt")));
+    ASSERT_TRUE(strstr(w.error, "letters") != NULL);
+    ASSERT_TRUE(!fe_remove(&w, at("Fun/a ?.txt"), 0));
+    ASSERT_TRUE(!fe_rename(&w, at("Fun/a ?.txt"), "b.txt", to));
+    ASSERT_TRUE(!fe_move(&w, at("Fun/a ?.txt"), card, FE_KEEP_BOTH, to));
+    ASSERT_TRUE(!fe_copy(&w, at("Fun"), at(""), FE_KEEP_BOTH, to));
+    ASSERT_STREQ(get("Fun/a ?.txt"), "1");
+    fe_work_init(&w);
+    ASSERT_TRUE(fe_trash(&w, at("Fun"))); // its folder can go
+    remove(at(FE_TRASH "/1/Fun/a ?.txt"));
+}
+
+TEST(two_dots_in_the_name_of_a_folder)
+{
+    char to[FE_PATH];
+    FeGone *l;
+    fresh();
+    put("Best of.. 2000/a", "1");
+    fe_trash(&w, at("Best of.. 2000/a"));
+    ASSERT_EQ(gone(&l), 1);
+    ASSERT_STREQ(l[0].from, "Best of.. 2000");
+    ASSERT_TRUE(fe_restore(&w, &l[0], to));
+    ASSERT_STREQ(get("Best of.. 2000/a"), "1");
+    free(l);
+    put("a", "1");
+    fe_trash(&w, at("a"));
+    put(FE_TRASH "/1.txt", "0\nMedia/../../x/a\n");
+    ASSERT_EQ(gone(&l), 1);
+    ASSERT_STREQ(l[0].from, "");
+    free(l);
+}
+
+TEST(tidied_once_a_day)
+{
+    const time_t day = 86400, t = 20000 * day;
+    fresh();
+    put("a", "1");
+    fe_trash(&w, at("a"));
+    fe_tidy(&w, t);
+    put(FE_TRASH "/7.txt", "0\na\n"); // a deletion that did not happen
+    put(FE_PART "/b", "1");
+    fe_tidy(&w, t + 60);
+    ASSERT_TRUE(!fe_exists(at(FE_PART))); // at each start
+    ASSERT_TRUE(fe_exists(at(FE_TRASH "/7.txt")));
+    fe_tidy(&w, t + day);
+    ASSERT_TRUE(!fe_exists(at(FE_TRASH "/7.txt")));
+}
+
 TEST(a_link_is_not_followed)
 {
     char to[FE_PATH];
@@ -560,6 +694,13 @@ int main(void)
     RUN_TEST(what_is_put_back_stays_on_the_card);
     RUN_TEST(thirty_days_and_a_clock_that_jumps);
     RUN_TEST(renamed);
+    RUN_TEST(what_cannot_be_read_is_there);
+    RUN_TEST(renamed_only_by_its_capitals);
+    RUN_TEST(the_folder_replaced_does_not_hold_the_new_one);
+    RUN_TEST(other_capitals_are_the_same_name);
+    RUN_TEST(a_name_the_console_cannot_say);
+    RUN_TEST(two_dots_in_the_name_of_a_folder);
+    RUN_TEST(tidied_once_a_day);
     RUN_TEST(a_link_is_not_followed);
     RUN_TEST(found_by_a_piece_of_the_name);
     RUN_TEST(a_text_is_written_as_it_was);

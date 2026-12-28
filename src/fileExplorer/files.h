@@ -23,6 +23,10 @@
 #include <unistd.h>
 
 #define FE_PATH 4096
+
+// A file of 2 GB or more is not there for the calls with a small off_t, and
+// one with its name would be put in its place: -D_FILE_OFFSET_BITS=64
+_Static_assert(sizeof(off_t) == 8, "files of 2 GB and more");
 #define FE_DEPTH 40
 #define FE_KEEP_DAYS 30
 
@@ -93,15 +97,26 @@ static inline bool fe_join(char *out, const char *dir, const char *name)
     return false;
 }
 
+// Also one that cannot be read: only what is surely not there is not
 static inline bool fe_exists(const char *path)
 {
     struct stat st;
-    return lstat(path, &st) == 0;
+    return lstat(path, &st) == 0 || (errno != ENOENT && errno != ENOTDIR);
 }
 
-static inline void fe_parent(const char *path, char *out)
+// A letter that this system cannot say (an emoji) is read as "?", which no
+// name on the card has: with it another file could be taken for this one.
+static inline bool fe_unsaid(const char *path)
 {
-    snprintf(out, FE_PATH, "%s", path);
+    return strchr(fe_base(path), '?') != NULL;
+}
+
+#define FE_UNSAID "its name has letters the console cannot use"
+
+static inline void fe_parent(const char *path, char *out) // out can be path
+{
+    if (out != path)
+        snprintf(out, FE_PATH, "%s", path);
     char *s = strrchr(out, '/');
     if (s)
         *s = 0;
@@ -112,6 +127,30 @@ static inline bool fe_inside(const char *dir, const char *path)
 {
     size_t n = strlen(dir);
     return strncmp(dir, path, n) == 0 && (path[n] == 0 || path[n] == '/');
+}
+
+// What has this name in dir, whatever its capitals, in out as it is written
+// there. The card holds "Dir" and "dir" as one name when a file is made and
+// as two when it is looked for: only its list tells. but: not this one, or
+// NULL.
+static inline bool fe_taken(const char *dir, const char *name, const char *but, char *out)
+{
+    char in[FE_PATH];
+    bool found = false;
+    struct dirent *e;
+    DIR *d = opendir(dir);
+    while (d && (e = readdir(d)))
+        if (strcasecmp(e->d_name, name) == 0 && fe_join(in, dir, e->d_name) && !(but && strcmp(in, but) == 0)) {
+            strcpy(out, in);
+            found = true;
+            if (strcmp(e->d_name, name) == 0)
+                break;
+        }
+    if (d)
+        closedir(d);
+    if (found)
+        return true;
+    return fe_join(out, dir, name) && !(but && strcasecmp(out, but) == 0) && fe_exists(out);
 }
 
 // From the card's root, without the first slash: "" for the root itself
@@ -171,9 +210,10 @@ static inline const char *fe_bad_name(const char *name)
 // "Notes.txt" when it is free in dir, or "Notes (2).txt", "Notes (3).txt"...
 static inline bool fe_free_name(const char *dir, const char *name, char *out)
 {
+    char is[FE_PATH];
     if (!fe_join(out, dir, name))
         return false;
-    if (!fe_exists(out))
+    if (!fe_taken(dir, name, NULL, is))
         return true;
     const char *dot = strrchr(name, '.');
     int stem = dot && dot != name ? (int)(dot - name) : (int)strlen(name);
@@ -184,7 +224,7 @@ static inline bool fe_free_name(const char *dir, const char *name, char *out)
         int n = snprintf(out, FE_PATH, "%s/%.*s (%d)%s", dir, stem, name, i, dot && dot != name ? dot : "");
         if (n <= 0 || n >= FE_PATH)
             return false;
-        if (!fe_exists(out))
+        if (!fe_taken(dir, fe_base(out), NULL, is))
             return true;
     }
     return false;
@@ -368,6 +408,8 @@ static inline bool fe_measure(FeWork *w, const char *path, int64_t cluster, int 
     struct stat st;
     if (fe_stopped(w))
         return false;
+    if (fe_unsaid(path))
+        return fe_fail(w, "Could not read", path, FE_UNSAID);
     if (lstat(path, &st))
         return fe_fail(w, "Could not read", path, strerror(errno));
     if (!S_ISDIR(st.st_mode)) {
@@ -405,6 +447,8 @@ static inline bool fe_measure(FeWork *w, const char *path, int64_t cluster, int 
 static inline bool fe_remove(FeWork *w, const char *path, int depth)
 {
     struct stat st;
+    if (fe_unsaid(path))
+        return fe_fail(w, "Could not delete", path, FE_UNSAID);
     if (lstat(path, &st))
         return errno == ENOENT ? true : fe_fail(w, "Could not delete", path, strerror(errno));
     if (S_ISDIR(st.st_mode)) {
@@ -494,6 +538,8 @@ static inline bool fe_copy_tree(FeWork *w, const char *from, const char *to, int
     struct stat st;
     if (fe_stopped(w))
         return false;
+    if (fe_unsaid(from))
+        return fe_fail(w, "Could not copy", from, FE_UNSAID);
     if (lstat(from, &st))
         return fe_fail(w, "Could not read", from, strerror(errno));
     if (S_ISREG(st.st_mode))
@@ -536,7 +582,7 @@ static inline bool fe_flush(void)
 
 typedef struct {
     int id, days; // days: since it was deleted
-    char name[256], from[FE_PATH]; // from: its folder, from the root
+    char name[800], from[FE_PATH]; // from: its folder, from the root
     bool dir, mark;
 } FeGone;
 
@@ -605,6 +651,8 @@ static inline bool fe_trash(FeWork *w, const char *path)
     int day, seen, id = 1;
     if (fe_needed(path))
         return fe_fail(w, "Could not delete", path, "RedOnion needs it");
+    if (fe_unsaid(path))
+        return fe_fail(w, "Could not delete", path, FE_UNSAID);
     if (!fe_trash_dir(dir, NULL))
         return fe_fail(w, "Could not delete", path, strerror(errno));
     fe_day_read(&day, &seen);
@@ -619,7 +667,7 @@ static inline bool fe_trash(FeWork *w, const char *path)
     // Where it was, first: without it, it could not go back
     snprintf(s, sizeof(s), "%d\n%s\n", day, fe_relative(path));
     if (!fe_join(to, dir, num) || !fe_write_text(to, s))
-        return fe_fail(w, "Could not delete", path, strerror(errno));
+        return fe_fail(w, "Could not delete", path, errno == ENOSPC ? "the card is full, choose Delete for good" : strerror(errno));
     snprintf(num, sizeof(num), "%d", id);
     char in[FE_PATH];
     bool ok = fe_join(in, dir, num) && mkdir(in, 0755) == 0 && fe_join(to, in, fe_base(path)) && rename(path, to) == 0;
@@ -630,7 +678,7 @@ static inline bool fe_trash(FeWork *w, const char *path)
     snprintf(num, sizeof(num), "%d.txt", id);
     if (fe_join(to, dir, num))
         unlink(to);
-    return fe_fail(w, "Could not delete", path, strerror(err));
+    return fe_fail(w, "Could not delete", path, err == ENOSPC ? "the card is full, choose Delete for good" : strerror(err));
 }
 
 // The item itself, in its numbered folder: false when there is none
@@ -693,7 +741,10 @@ static inline int fe_trash_list(FeGone **list)
         char *cut = strrchr(from, '/');
         *(cut ? cut : from) = 0;
         // What is put back never leaves the card
-        if (strstr(from, "..") == NULL)
+        bool out = false;
+        for (const char *s = from; !out && (s = strstr(s, "..")); s += 2)
+            out = (s == from || s[-1] == '/') && (s[2] == 0 || s[2] == '/');
+        if (!out)
             strcpy(g->from, from);
         g->days = day > then ? day - then : 0;
     }
@@ -741,7 +792,7 @@ static inline bool fe_restore(FeWork *w, const FeGone *g, char *to)
         return fe_fail(w, "Could not put back", g->name, "it is not there");
     if (g->from[0] ? !fe_make_dirs(g->from) || !fe_join(dir, fe_root, g->from) : !strcpy(dir, fe_root))
         return fe_fail(w, "Could not put back", g->name, strerror(errno));
-    if (!fe_free_name(dir, g->name, to) || rename(path, to))
+    if (!fe_free_name(dir, fe_base(path), to) || rename(path, to))
         return fe_fail(w, "Could not put back", g->name, strerror(errno));
     fe_gone_forget(g->id);
     return true;
@@ -756,14 +807,20 @@ static inline bool fe_empty(FeWork *w, int id)
     return true;
 }
 
-// At the start: the copy the power cut left half done, notes of deletions that
-// did not happen, and what was deleted 30 days ago or more.
+// At the start: the copy the power cut left half done. Once a day, as it
+// takes a while with many of them: notes of deletions that did not happen,
+// and what was deleted 30 days ago or more.
 static inline void fe_tidy(FeWork *w, time_t now)
 {
     char dir[FE_PATH], path[FE_PATH];
+    int day, before, seen;
+    fe_day_read(&day, &before);
     fe_new_day(now);
+    fe_day_read(&day, &seen);
     if (fe_join(path, fe_root, FE_PART))
         fe_remove(w, path, 0);
+    if (seen == before)
+        return;
     FeGone *list;
     int n = fe_trash_list(&list);
     for (int i = 0; i < n && !fe_stopped(w); i++)
@@ -793,7 +850,7 @@ static inline const char *fe_cannot_go(const char *path, const char *dir)
         return "A folder cannot go into itself";
     if (!fe_join(to, dir, fe_base(path)))
         return "The path is too long";
-    if (strcmp(to, path) != 0 && fe_inside(to, path))
+    if (fe_taken(dir, fe_base(path), path, to) && fe_inside(to, path))
         return "It is in the folder it would replace";
     return NULL;
 }
@@ -802,15 +859,13 @@ static inline const char *fe_cannot_go(const char *path, const char *dir)
 static inline bool fe_clash(const char *path, const char *dir)
 {
     char to[FE_PATH];
-    return fe_join(to, dir, fe_base(path)) && strcmp(to, path) != 0 && fe_exists(to);
+    return fe_taken(dir, fe_base(path), path, to);
 }
 
 // Where it goes. The one it replaces goes to Recently deleted.
 static inline bool fe_make_room(FeWork *w, const char *path, const char *dir, FeClash how, char *to)
 {
-    if (!fe_join(to, dir, fe_base(path)))
-        return fe_fail(w, "Could not copy", path, strerror(errno));
-    if (how == FE_REPLACE && strcmp(to, path) != 0 && fe_exists(to) && !fe_trash(w, to))
+    if (how == FE_REPLACE && fe_taken(dir, fe_base(path), path, to) && !fe_trash(w, to))
         return false;
     return fe_free_name(dir, fe_base(path), to) || fe_fail(w, "Could not copy", path, "no free name");
 }
@@ -845,6 +900,8 @@ static inline bool fe_move(FeWork *w, const char *path, const char *dir, FeClash
     fe_parent(path, old);
     if (fe_needed(path))
         return fe_fail(w, "Could not move", path, "RedOnion needs it");
+    if (fe_unsaid(path))
+        return fe_fail(w, "Could not move", path, FE_UNSAID);
     if (strcmp(old, dir) == 0) { // there already
         snprintf(to, FE_PATH, "%s", path);
         return true;
@@ -861,16 +918,27 @@ static inline bool fe_move(FeWork *w, const char *path, const char *dir, FeClash
 static inline bool fe_rename(FeWork *w, const char *path, const char *name, char *to)
 {
     char dir[FE_PATH];
-    const char *no = fe_needed(path) ? "RedOnion needs it" : fe_bad_name(name);
+    const char *no = fe_needed(path) ? "RedOnion needs it" : fe_unsaid(path) ? FE_UNSAID : fe_bad_name(name);
     if (no)
         return fe_fail(w, "Could not rename", path, no);
     fe_parent(path, dir);
+    if (fe_taken(dir, name, path, to))
+        return fe_fail(w, "Could not rename", path, "the name is taken");
     if (!fe_join(to, dir, name))
         return fe_fail(w, "Could not rename", path, strerror(errno));
-    // Only its capitals changed: on FAT that is the file itself
-    if (fe_exists(to) && strcasecmp(fe_base(path), name) != 0)
-        return fe_fail(w, "Could not rename", path, "the name is taken");
-    return rename(path, to) == 0 || fe_fail(w, "Could not rename", path, strerror(errno));
+    if (rename(path, to) == 0)
+        return true;
+    if (errno == EEXIST) { // only its capitals changed: by way of another name
+        char by[FE_PATH];
+        if (fe_free_name(dir, "renaming", by) && rename(path, by) == 0) {
+            if (rename(by, to) == 0)
+                return true;
+            const int e = errno;
+            rename(by, path);
+            errno = e;
+        }
+    }
+    return fe_fail(w, "Could not rename", path, strerror(errno));
 }
 
 static inline bool fe_new_folder(FeWork *w, const char *dir, const char *name, char *to)
@@ -878,6 +946,8 @@ static inline bool fe_new_folder(FeWork *w, const char *dir, const char *name, c
     const char *no = fe_bad_name(name);
     if (no)
         return fe_fail(w, "Could not make", name, no);
+    if (fe_taken(dir, name, NULL, to))
+        return fe_fail(w, "Could not make", name, "the name is taken");
     return (fe_join(to, dir, name) && mkdir(to, 0755) == 0) ||
            fe_fail(w, "Could not make", name, errno == EEXIST ? "the name is taken" : strerror(errno));
 }
