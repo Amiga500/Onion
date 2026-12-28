@@ -14456,7 +14456,7 @@ begin confirm_box_as_the_standard_dialog
 CU="$ROOT/src/common/theme/render/canvas_ui.h"
 PU="$ROOT/src/progressUI/progressUI.c"
 CB="sed -n '/^static inline void cui_confirmBox/,/^}/p' '$CU'"
-check "backdrop 66 % black" sh -c "$CB | grep -q 'cui_mix(c->px\[y \* c->pitch + x\], 0, 0xAA / 255.0f)'"
+check "backdrop 66 % black" sh -c "$CB | grep -q 'cui_shade(c, 0, 0, 0xAA / 255.0f);'"
 check "the box centred, as tall as its text" sh -c "$CB | grep -q 'int bh = pad + (title_h ? title_h + 10 : 0) + line_count \* line_h + 22 + btn_h + pad;' && $CB | grep -q 'int bx = (CUI_W - bw) / 2, by = (CUI_H - bh) / 2;'"
 check "the title in capitals" sh -c "$CB | grep -q \"title\[n\] - 32\""
 check "the message cut into lines, light grey" sh -c "$CB | grep -q 'cui_wrap(text, size, inner_w, lines, 5)' && $CB | grep -q 'CUI_RGB(200, 200, 206)'"
@@ -14469,7 +14469,7 @@ begin themes_messages_in_the_dialog
 TS="$ROOT/src/themeSwitcher/themeSwitcher.c"
 CU="$ROOT/src/common/theme/render/canvas_ui.h"
 nb_body=$(sed -n '/^static inline void cui_noticeBox(/,/^}/p' "$CU")
-check "the notice box: 66 % backdrop" sh -c 'printf "%s\n" "$1" | grep -q "cui_mix(c->px\[y \* c->pitch + x\], 0, 170 / 255.0f)"' _ "$nb_body"
+check "the notice box: 66 % backdrop" sh -c 'printf "%s\n" "$1" | grep -q "cui_shade(c, 0, 0, 170 / 255.0f);"' _ "$nb_body"
 check "the notice box: as wide as its text (240-500 px), radius 16, panel colour, centred" sh -c 'printf "%s\n" "$1" | grep -q "bw = dialog_noticeWidth(cui_text_width(up, 24), cui_text_width(text, 18));" && printf "%s\n" "$1" | grep -q "cui_rrect(c, bx, by, bw, bh, 16, CUI_PANEL);" && printf "%s\n" "$1" | grep -q "bx = (CUI_W - bw) / 2, by = (CUI_H - bh) / 2;"' _ "$nb_body"
 check "the notice box: title in capitals, message grey" sh -c 'printf "%s\n" "$1" | grep -q "title\[n\] - 32" && printf "%s\n" "$1" | grep -q "CUI_RGB(200, 200, 206)"' _ "$nb_body"
 tm_body=$(sed -n '/^static void drawThemesMessage(/,/^}/p' "$TS")

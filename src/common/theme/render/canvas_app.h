@@ -245,8 +245,7 @@ static bool move(SDLKey k, int *at, int n, int shown)
 
 static void dim(void)
 {
-    for (int i = 60 * W; i < W * H; i++)
-        page[i] = cui_mix(page[i], CUI_BG, 0.72f);
+    cui_shade(c, 60, CUI_BG, 0.72f);
     memcpy(under, page, sizeof(page));
 }
 

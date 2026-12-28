@@ -116,6 +116,7 @@ TESTS += test_file_explorer
 TESTS += test_gallery
 TESTS += test_battery_chart
 TESTS += test_canvas_letters
+TESTS += test_canvas_shapes
 TESTS += test_backup_page
 TESTS += test_guest_profiles
 TESTS += test_terminal
@@ -1264,6 +1265,14 @@ test_canvas_letters: $(BUILD_DIR)/test_canvas_letters
 $(BUILD_DIR)/test_canvas_letters: test_canvas_letters.c onion_test.h ../src/common/theme/render/canvas_ui.h
 	@mkdir -p $(BUILD_DIR)
 	$(CC) $(CFLAGS) -std=gnu11 -o $@ test_canvas_letters.c $(LDFLAGS) -lSDL -lSDL_ttf -lm
+
+test_canvas_shapes: $(BUILD_DIR)/test_canvas_shapes
+	@echo ""
+	@$(BUILD_DIR)/test_canvas_shapes
+
+$(BUILD_DIR)/test_canvas_shapes: test_canvas_shapes.c onion_test.h ../src/common/theme/render/canvas_ui.h
+	@mkdir -p $(BUILD_DIR)
+	$(CC) $(CFLAGS) -std=gnu11 -o $@ test_canvas_shapes.c $(LDFLAGS) -lSDL -lSDL_ttf -lm
 
 test_battery_chart: $(BUILD_DIR)/test_battery_chart
 	@echo ""

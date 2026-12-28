@@ -92,10 +92,24 @@ static inline void cui_rrect(CuiCanvas *c, float x, float y, float w, float h, f
         r = h / 2;
     int x0 = (int)floorf(x), y0 = (int)floorf(y), x1 = (int)ceilf(x + w), y1 = (int)ceilf(y + h);
     float cx = x + w / 2, cy = y + h / 2, hw = w / 2 - r, hh = h / 2 - r;
+    /* Between the corners' columns a row has one coverage from end to end:
+     * worked out once, not with a root for each pixel */
+    int in0 = (int)ceilf(cx - hw - 0.5f), in1 = (int)floorf(cx + hw - 0.5f) + 1;
+    if (r < 0.5f || in1 <= in0)
+        in0 = in1 = x1;
     for (int yy = y0; yy < y1; yy++) {
         if ((unsigned)yy >= CUI_H)
             continue;
+        float row_dy = fabsf(yy + 0.5f - cy) - hh, row_a = row_dy > 0 ? 0.5f - (row_dy - r) : 1;
+        uint32_t *row = c->px + yy * c->pitch;
+        if (row_a > 0)
+            for (int xx = in0 < 0 ? 0 : in0; xx < in1 && xx < CUI_W; xx++)
+                row[xx] = row_a >= 1 ? color : cui_mix(row[xx], color, row_a);
         for (int xx = x0; xx < x1; xx++) {
+            if (xx == in0)
+                xx = in1;
+            if (xx >= x1)
+                break;
             float dx = fabsf(xx + 0.5f - cx) - hw, dy = fabsf(yy + 0.5f - cy) - hh;
             float ox = dx > 0 ? dx : 0, oy = dy > 0 ? dy : 0;
             float d = sqrtf(ox * ox + oy * oy) + (dx > dy ? (dx < 0 ? dx : 0) : (dy < 0 ? dy : 0)) - r;
@@ -107,9 +121,30 @@ static inline void cui_rrect(CuiCanvas *c, float x, float y, float w, float h, f
 
 static inline void cui_rect(CuiCanvas *c, int x, int y, int w, int h, uint32_t color)
 {
-    for (int yy = y < 0 ? 0 : y; yy < y + h && yy < CUI_H; yy++)
-        for (int xx = x < 0 ? 0 : x; xx < x + w && xx < CUI_W; xx++)
-            c->px[yy * c->pitch + xx] = color;
+    const int x0 = x < 0 ? 0 : x, x1 = x + w < CUI_W ? x + w : CUI_W;
+    for (int yy = y < 0 ? 0 : y; yy < y + h && yy < CUI_H; yy++) {
+        uint32_t *p = c->px + yy * c->pitch + x0;
+        for (int n = x1 - x0; n > 0; n--)
+            *p++ = color;
+    }
+}
+
+/* The whole page from the row top down mixed with one colour (behind a
+ * dialog): cui_mix for each pixel, from a table */
+static inline void cui_shade(CuiCanvas *c, int top, uint32_t color, float t)
+{
+    uint8_t to[3][256];
+    for (int i = 0; i < 256; i++) {
+        uint32_t v = cui_mix(CUI_RGB(i, i, i), color, t);
+        to[0][i] = v >> 16 & 255;
+        to[1][i] = v >> 8 & 255;
+        to[2][i] = v & 255;
+    }
+    for (int y = top; y < CUI_H; y++) {
+        uint32_t *p = c->px + y * c->pitch;
+        for (int x = 0; x < CUI_W; x++)
+            p[x] = CUI_RGB(to[0][p[x] >> 16 & 255], to[1][p[x] >> 8 & 255], to[2][p[x] & 255]);
+    }
 }
 
 static inline void cui_disc(CuiCanvas *c, float cx, float cy, float r, uint32_t color)
@@ -551,9 +586,7 @@ static inline int cui_wrap(const char *text, int size, int max_w, char lines[][1
 static inline void cui_confirmBox(CuiCanvas *c, const char *title, const char *text,
                                   const char *b_label, const char *a_label)
 {
-    for (int y = 0; y < CUI_H; y++)
-        for (int x = 0; x < CUI_W; x++)
-            c->px[y * c->pitch + x] = cui_mix(c->px[y * c->pitch + x], 0, 0xAA / 255.0f);
+    cui_shade(c, 0, 0, 0xAA / 255.0f);
 
     const int size = CUI_DIALOG_SIZE, pad = 24, bw = 500, btn_h = 46;
     const int inner_w = bw - 2 * pad;
@@ -624,9 +657,7 @@ static inline void cui_confirmBox(CuiCanvas *c, const char *title, const char *t
  * with one line of big text in Themes and Package Manager. */
 static inline void cui_noticeBox(CuiCanvas *c, const char *title, const char *text)
 {
-    for (int y = 0; y < CUI_H; y++)
-        for (int x = 0; x < CUI_W; x++)
-            c->px[y * c->pitch + x] = cui_mix(c->px[y * c->pitch + x], 0, 170 / 255.0f);
+    cui_shade(c, 0, 0, 170 / 255.0f);
     char up[128], fitted[256];
     int n = 0;
     for (; title && title[n] && n < (int)sizeof(up) - 1; n++)
