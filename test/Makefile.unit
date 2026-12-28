@@ -112,6 +112,7 @@ TESTS += test_kids_parent_menu
 # Kids Mode: covers too large to open whole, and how they are read
 TESTS += test_kids_cover_size
 TESTS += test_kids_large_cover
+TESTS += test_file_explorer
 
 BINARIES := $(addprefix $(BUILD_DIR)/, $(TESTS))
 
@@ -1232,6 +1233,14 @@ test_kids_large_cover: $(BUILD_DIR)/test_kids_large_cover
 $(BUILD_DIR)/test_kids_large_cover: test_kids_large_cover.c onion_test.h ../src/kidsMode/artwork_large.h ../src/kidsMode/artwork_size.h
 	@mkdir -p $(BUILD_DIR)
 	$(CC) $(CFLAGS) -o $@ test_kids_large_cover.c $(LDFLAGS) -lz
+
+test_file_explorer: $(BUILD_DIR)/test_file_explorer
+	@echo ""
+	@$(BUILD_DIR)/test_file_explorer
+
+$(BUILD_DIR)/test_file_explorer: test_file_explorer.c onion_test.h ../src/fileExplorer/files.h
+	@mkdir -p $(BUILD_DIR)
+	$(CC) $(CFLAGS) -std=gnu11 -o $@ test_file_explorer.c $(LDFLAGS) -lpthread
 
 test_kids_prefetch: $(BUILD_DIR)/test_kids_prefetch
 	@echo ""

@@ -1,0 +1,917 @@
+// File Explorer's work on the card: list, copy, move, delete and put back.
+// No screen here: test/test_file_explorer.c runs it on a folder of the PC.
+//
+// The card is FAT and the power can go at any moment. A copy is made in one
+// hidden place first, written out, and only then given its name: what has the
+// right name is whole. What was left half done there goes at the next start.
+#ifndef FILE_EXPLORER_FILES_H__
+#define FILE_EXPLORER_FILES_H__
+
+#include <dirent.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <pthread.h>
+#include <stdbool.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <strings.h>
+#include <sys/stat.h>
+#include <sys/statvfs.h>
+#include <time.h>
+#include <unistd.h>
+
+#define FE_PATH 4096
+#define FE_DEPTH 40
+#define FE_KEEP_DAYS 30
+
+static const char *fe_root = "/mnt/SDCARD";
+#define FE_TRASH ".recently-deleted" // N/<the item> and N.txt: where it was, and when
+#define FE_PART FE_TRASH "/part"     // a copy not finished
+
+// ---- Work in progress, read by the screen meanwhile ----
+
+typedef struct {
+    pthread_mutex_t lock;
+    bool stop;
+    int64_t bytes, bytes_total;
+    int files, files_total;
+    char name[128];
+    char error[256];
+} FeWork;
+
+static inline void fe_work_init(FeWork *w)
+{
+    memset(w, 0, sizeof(*w));
+    pthread_mutex_init(&w->lock, NULL);
+}
+
+static inline bool fe_stopped(FeWork *w)
+{
+    pthread_mutex_lock(&w->lock);
+    bool s = w->stop;
+    pthread_mutex_unlock(&w->lock);
+    return s;
+}
+
+static inline const char *fe_base(const char *path)
+{
+    const char *s = strrchr(path, '/');
+    return s ? s + 1 : path;
+}
+
+// The first thing that went wrong is the one told. Always false.
+static inline bool fe_fail(FeWork *w, const char *what, const char *path, const char *why)
+{
+    pthread_mutex_lock(&w->lock);
+    if (!w->error[0])
+        snprintf(w->error, sizeof(w->error), "%s %.120s: %s", what, fe_base(path), why);
+    pthread_mutex_unlock(&w->lock);
+    return false;
+}
+
+static inline void fe_step(FeWork *w, const char *path, int files, int64_t bytes)
+{
+    pthread_mutex_lock(&w->lock);
+    if (path)
+        snprintf(w->name, sizeof(w->name), "%s", fe_base(path));
+    w->files += files;
+    w->bytes += bytes;
+    pthread_mutex_unlock(&w->lock);
+}
+
+// ---- Paths ----
+
+static inline bool fe_join(char *out, const char *dir, const char *name)
+{
+    int n = snprintf(out, FE_PATH, "%s/%s", dir, name);
+    if (n > 0 && n < FE_PATH)
+        return true;
+    out[0] = 0;
+    errno = ENAMETOOLONG;
+    return false;
+}
+
+static inline bool fe_exists(const char *path)
+{
+    struct stat st;
+    return lstat(path, &st) == 0;
+}
+
+static inline void fe_parent(const char *path, char *out)
+{
+    snprintf(out, FE_PATH, "%s", path);
+    char *s = strrchr(out, '/');
+    if (s)
+        *s = 0;
+}
+
+// path is dir, or somewhere in it
+static inline bool fe_inside(const char *dir, const char *path)
+{
+    size_t n = strlen(dir);
+    return strncmp(dir, path, n) == 0 && (path[n] == 0 || path[n] == '/');
+}
+
+// From the card's root, without the first slash: "" for the root itself
+static inline const char *fe_relative(const char *path)
+{
+    size_t n = strlen(fe_root);
+    if (!fe_inside(fe_root, path))
+        return path;
+    return path[n] ? path + n + 1 : "";
+}
+
+// Folders the console does not start or work without: never deleted, moved
+// or renamed. What is in them can be.
+static inline bool fe_needed(const char *path)
+{
+    static const char *const names[] = {
+        "", ".tmp_update", "miyoo", "miyoo354", "miyoo285", "RetroArch", "App", "Emu", "RApp",
+        "Roms", "BIOS", "Saves", "Themes", "Icons", FE_TRASH, NULL};
+    const char *rel = fe_relative(path);
+    for (int i = 0; names[i]; i++)
+        if (strcasecmp(rel, names[i]) == 0)
+            return true;
+    return false;
+}
+
+// The system's own files: a second question before changing something there
+static inline bool fe_system(const char *path)
+{
+    static const char *const names[] = {".tmp_update", "miyoo", "miyoo354", "miyoo285", "RetroArch", NULL};
+    const char *rel = fe_relative(path);
+    for (int i = 0; names[i]; i++) {
+        size_t n = strlen(names[i]);
+        if (strncasecmp(rel, names[i], n) == 0 && (rel[n] == 0 || rel[n] == '/'))
+            return true;
+    }
+    return false;
+}
+
+// Why a name cannot be used on the card, or NULL
+static inline const char *fe_bad_name(const char *name)
+{
+    size_t n = strlen(name);
+    if (n == 0)
+        return "The name is empty";
+    if (n > 240)
+        return "The name is too long";
+    for (const char *s = name; *s; s++)
+        if ((unsigned char)*s < 32 || strchr("\\/:*?\"<>|", *s))
+            return "These cannot be used: \\ / : * ? \" < > |";
+    if (name[n - 1] == '.' || name[n - 1] == ' ')
+        return "A dot or a space cannot be the last one";
+    if (name[0] == ' ')
+        return "A space cannot be the first one";
+    return NULL;
+}
+
+// "Notes.txt" when it is free in dir, or "Notes (2).txt", "Notes (3).txt"...
+static inline bool fe_free_name(const char *dir, const char *name, char *out)
+{
+    if (!fe_join(out, dir, name))
+        return false;
+    if (!fe_exists(out))
+        return true;
+    const char *dot = strrchr(name, '.');
+    int stem = dot && dot != name ? (int)(dot - name) : (int)strlen(name);
+    // A name at the limit gets shorter, at the start of a character
+    while (stem > 0 && (stem > 230 || (name[stem] & 0xC0) == 0x80))
+        stem--;
+    for (int i = 2; i < 1000; i++) {
+        int n = snprintf(out, FE_PATH, "%s/%.*s (%d)%s", dir, stem, name, i, dot && dot != name ? dot : "");
+        if (n <= 0 || n >= FE_PATH)
+            return false;
+        if (!fe_exists(out))
+            return true;
+    }
+    return false;
+}
+
+// ---- List ----
+
+typedef struct {
+    char *name;
+    bool dir, mark;
+    int count; // things in a folder, -1: not counted yet
+    int64_t size;
+    time_t time;
+} FeItem;
+
+typedef struct {
+    FeItem *item;
+    int n, room;
+} FeList;
+
+typedef enum { FE_BY_NAME, FE_BY_DATE, FE_BY_SIZE } FeSort;
+
+static inline void fe_list_free(FeList *l)
+{
+    for (int i = 0; i < l->n; i++)
+        free(l->item[i].name);
+    free(l->item);
+    *l = (FeList){0};
+}
+
+static inline FeItem *fe_list_add(FeList *l, const char *name)
+{
+    if (l->n == l->room) {
+        int room = l->room ? l->room * 2 : 64;
+        FeItem *more = realloc(l->item, room * sizeof(FeItem));
+        if (!more)
+            return NULL;
+        l->item = more;
+        l->room = room;
+    }
+    char *copy = strdup(name);
+    if (!copy)
+        return NULL;
+    l->item[l->n] = (FeItem){.name = copy, .count = -1};
+    return &l->item[l->n++];
+}
+
+// Names as people read them: no capitals, 2 before 10
+static inline int fe_compare_names(const char *a, const char *b)
+{
+    const char *a0 = a, *b0 = b;
+    while (*a && *b) {
+        if (*a >= '0' && *a <= '9' && *b >= '0' && *b <= '9') {
+            while (*a == '0')
+                a++;
+            while (*b == '0')
+                b++;
+            int na = strspn(a, "0123456789"), nb = strspn(b, "0123456789");
+            if (na != nb)
+                return na - nb;
+            int d = strncmp(a, b, na);
+            if (d)
+                return d;
+            a += na;
+            b += nb;
+            continue;
+        }
+        int ca = (unsigned char)*a, cb = (unsigned char)*b;
+        ca += ca >= 'A' && ca <= 'Z' ? 32 : 0;
+        cb += cb >= 'A' && cb <= 'Z' ? 32 : 0;
+        if (ca != cb)
+            return ca - cb;
+        a++;
+        b++;
+    }
+    if (*a || *b)
+        return *a ? 1 : -1;
+    return strcmp(a0, b0);
+}
+
+static inline int fe_sort_name(const void *x, const void *y)
+{
+    const FeItem *a = x, *b = y;
+    return a->dir != b->dir ? b->dir - a->dir : fe_compare_names(a->name, b->name);
+}
+
+static inline int fe_sort_date(const void *x, const void *y)
+{
+    const FeItem *a = x, *b = y;
+    if (a->dir != b->dir || a->time == b->time)
+        return fe_sort_name(x, y);
+    return a->time < b->time ? 1 : -1;
+}
+
+static inline int fe_sort_size(const void *x, const void *y)
+{
+    const FeItem *a = x, *b = y;
+    if (a->dir != b->dir || a->size == b->size)
+        return fe_sort_name(x, y);
+    return a->size < b->size ? 1 : -1;
+}
+
+static inline void fe_list_sort(FeList *l, FeSort by)
+{
+    if (l->n)
+        qsort(l->item, l->n, sizeof(FeItem), by == FE_BY_DATE ? fe_sort_date : by == FE_BY_SIZE ? fe_sort_size
+                                                                                                 : fe_sort_name);
+}
+
+static inline bool fe_dots(const char *name)
+{
+    return strcmp(name, ".") == 0 || strcmp(name, "..") == 0;
+}
+
+static inline bool fe_list_read(FeList *l, const char *dir, bool hidden, FeSort by)
+{
+    fe_list_free(l);
+    DIR *d = opendir(dir);
+    if (!d)
+        return false;
+    char path[FE_PATH];
+    struct dirent *e;
+    bool top = strcmp(dir, fe_root) == 0;
+    while ((e = readdir(d))) {
+        if (fe_dots(e->d_name) || (!hidden && e->d_name[0] == '.') || (top && strcmp(e->d_name, FE_TRASH) == 0))
+            continue;
+        struct stat st;
+        FeItem *it = fe_list_add(l, e->d_name);
+        if (!it)
+            break;
+        if (fe_join(path, dir, e->d_name) && lstat(path, &st) == 0) {
+            it->dir = S_ISDIR(st.st_mode);
+            it->size = it->dir ? 0 : st.st_size;
+            it->time = st.st_mtime;
+        }
+    }
+    closedir(d);
+    fe_list_sort(l, by);
+    return true;
+}
+
+static inline int fe_count(const char *dir, bool hidden)
+{
+    DIR *d = opendir(dir);
+    if (!d)
+        return 0;
+    int n = 0;
+    struct dirent *e;
+    while ((e = readdir(d)))
+        n += !fe_dots(e->d_name) && (hidden || e->d_name[0] != '.');
+    closedir(d);
+    return n;
+}
+
+// ---- Space ----
+
+static inline int64_t fe_space(int64_t *cluster)
+{
+    struct statvfs v;
+    if (statvfs(fe_root, &v))
+        return -1;
+    if (cluster)
+        *cluster = v.f_frsize;
+    return (int64_t)v.f_bavail * v.f_frsize;
+}
+
+// Files and bytes of path, added up. taken: as they take room on the card,
+// in whole clusters.
+static inline bool fe_measure(FeWork *w, const char *path, int64_t cluster, int *files, int64_t *bytes, int64_t *taken, int depth)
+{
+    struct stat st;
+    if (fe_stopped(w))
+        return false;
+    if (lstat(path, &st))
+        return fe_fail(w, "Could not read", path, strerror(errno));
+    if (!S_ISDIR(st.st_mode)) {
+        ++*files;
+        *bytes += st.st_size;
+        *taken += cluster > 0 ? (st.st_size + cluster - 1) / cluster * cluster : st.st_size;
+        return true;
+    }
+    if (depth > FE_DEPTH)
+        return fe_fail(w, "Could not read", path, "too many folders in folders");
+    *taken += cluster;
+    DIR *d = opendir(path);
+    char *in = malloc(FE_PATH);
+    if (!d || !in) {
+        int e = errno;
+        if (d)
+            closedir(d);
+        free(in);
+        return fe_fail(w, "Could not read", path, strerror(e));
+    }
+    struct dirent *e;
+    bool ok = true;
+    while (ok && (e = readdir(d)))
+        if (!fe_dots(e->d_name))
+            ok = fe_join(in, path, e->d_name) ? fe_measure(w, in, cluster, files, bytes, taken, depth + 1)
+                                              : fe_fail(w, "Could not read", e->d_name, strerror(errno));
+    closedir(d);
+    free(in);
+    return ok;
+}
+
+// ---- Delete for good, copy ----
+
+// A link is removed, never followed
+static inline bool fe_remove(FeWork *w, const char *path, int depth)
+{
+    struct stat st;
+    if (lstat(path, &st))
+        return errno == ENOENT ? true : fe_fail(w, "Could not delete", path, strerror(errno));
+    if (S_ISDIR(st.st_mode)) {
+        if (depth > FE_DEPTH)
+            return fe_fail(w, "Could not delete", path, "too many folders in folders");
+        DIR *d = opendir(path);
+        char *in = malloc(FE_PATH);
+        bool ok = d && in;
+        struct dirent *e;
+        while (ok && (e = readdir(d)))
+            if (!fe_dots(e->d_name))
+                ok = !fe_stopped(w) && fe_join(in, path, e->d_name) && fe_remove(w, in, depth + 1);
+        if (d)
+            closedir(d);
+        free(in);
+        if (fe_stopped(w))
+            return false;
+        if (!ok)
+            return fe_fail(w, "Could not delete", path, strerror(errno));
+        if (rmdir(path))
+            return fe_fail(w, "Could not delete", path, strerror(errno));
+        return true;
+    }
+    if (unlink(path))
+        return fe_fail(w, "Could not delete", path, strerror(errno));
+    fe_step(w, path, 1, st.st_size);
+    return true;
+}
+
+static inline bool fe_copy_file(FeWork *w, const char *from, const char *to, const struct stat *st)
+{
+    static const size_t piece = 256 * 1024;
+    int in = open(from, O_RDONLY | O_CLOEXEC);
+    if (in < 0)
+        return fe_fail(w, "Could not read", from, strerror(errno));
+    int out = open(to, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0644);
+    char *buf = out < 0 ? NULL : malloc(piece);
+    if (!buf) {
+        int e = errno;
+        close(in);
+        if (out >= 0)
+            close(out);
+        return fe_fail(w, "Could not write", from, strerror(e));
+    }
+    fe_step(w, from, 0, 0);
+    bool ok = true;
+    int64_t copied = 0;
+    while (ok) {
+        if (fe_stopped(w)) {
+            ok = false;
+            break;
+        }
+        ssize_t n = read(in, buf, piece);
+        if (n == 0)
+            break;
+        if (n < 0) {
+            if (errno == EINTR)
+                continue;
+            ok = fe_fail(w, "Could not read", from, strerror(errno));
+            break;
+        }
+        for (ssize_t at = 0; ok && at < n;) {
+            ssize_t m = write(out, buf + at, n - at);
+            if (m > 0)
+                at += m;
+            else if (m == 0 || errno != EINTR)
+                ok = fe_fail(w, "Could not write", from, m == 0 ? "the card is full" : strerror(errno));
+        }
+        copied += n;
+        fe_step(w, NULL, 0, n);
+    }
+    free(buf);
+    close(in);
+    struct timespec t[2] = {st->st_mtim, st->st_mtim};
+    futimens(out, t);
+    if (close(out) && ok)
+        ok = fe_fail(w, "Could not write", from, strerror(errno));
+    if (ok && copied != st->st_size)
+        ok = fe_fail(w, "Could not copy", from, "it changed meanwhile");
+    if (ok)
+        fe_step(w, NULL, 1, 0);
+    return ok;
+}
+
+static inline bool fe_copy_tree(FeWork *w, const char *from, const char *to, int depth)
+{
+    struct stat st;
+    if (fe_stopped(w))
+        return false;
+    if (lstat(from, &st))
+        return fe_fail(w, "Could not read", from, strerror(errno));
+    if (S_ISREG(st.st_mode))
+        return fe_copy_file(w, from, to, &st);
+    if (!S_ISDIR(st.st_mode))
+        return fe_fail(w, "Could not copy", from, "not a file or a folder");
+    if (depth > FE_DEPTH)
+        return fe_fail(w, "Could not copy", from, "too many folders in folders");
+    if (mkdir(to, 0755))
+        return fe_fail(w, "Could not make", to, strerror(errno));
+    DIR *d = opendir(from);
+    char *a = malloc(FE_PATH), *b = malloc(FE_PATH);
+    bool ok = d && a && b;
+    if (!ok)
+        fe_fail(w, "Could not read", from, strerror(errno));
+    struct dirent *e;
+    while (ok && (e = readdir(d)))
+        if (!fe_dots(e->d_name))
+            ok = fe_join(a, from, e->d_name) && fe_join(b, to, e->d_name) ? fe_copy_tree(w, a, b, depth + 1)
+                                                                          : fe_fail(w, "Could not copy", e->d_name, strerror(errno));
+    if (d)
+        closedir(d);
+    free(a);
+    free(b);
+    return ok;
+}
+
+// What was written is on the card, not only in memory
+static inline bool fe_flush(void)
+{
+    int fd = open(fe_root, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+    if (fd < 0)
+        return false;
+    bool ok = syncfs(fd) == 0;
+    close(fd);
+    return ok;
+}
+
+// ---- Recently deleted ----
+
+typedef struct {
+    int id, days; // days: since it was deleted
+    char name[256], from[FE_PATH]; // from: its folder, from the root
+    bool dir, mark;
+} FeGone;
+
+static inline bool fe_trash_dir(char *out, const char *in)
+{
+    char dir[FE_PATH];
+    if (!fe_join(dir, fe_root, FE_TRASH) || (mkdir(dir, 0755) && errno != EEXIST))
+        return false;
+    return in ? fe_join(out, dir, in) : (strcpy(out, dir), true);
+}
+
+static inline void fe_day_read(int *day, int *seen)
+{
+    char path[FE_PATH];
+    *day = 0;
+    *seen = 0;
+    if (!fe_join(path, fe_root, FE_TRASH "/days"))
+        return;
+    FILE *f = fopen(path, "r");
+    if (!f)
+        return;
+    if (fscanf(f, "%d %d", day, seen) != 2 || *day < 0 || *seen < 0)
+        *day = *seen = 0;
+    fclose(f);
+}
+
+static inline bool fe_write_text(const char *path, const char *text)
+{
+    char tmp[FE_PATH];
+    if (snprintf(tmp, sizeof(tmp), "%s.new", path) >= (int)sizeof(tmp))
+        return false;
+    FILE *f = fopen(tmp, "w");
+    if (!f)
+        return false;
+    bool ok = fputs(text, f) >= 0 && fflush(f) == 0 && fsync(fileno(f)) == 0;
+    ok = fclose(f) == 0 && ok;
+    if (ok && rename(tmp, path) == 0)
+        return true;
+    unlink(tmp);
+    return false;
+}
+
+// Days gone by, counted here: the console's clock can be wrong or jump. It
+// counts forward only, and at most a week each time the app is opened, so
+// that one wrong date does not throw everything away.
+static inline int fe_new_day(time_t now)
+{
+    char path[FE_PATH], s[48];
+    int day, seen, today = now / 86400;
+    if (!fe_join(path, fe_root, FE_TRASH) || !fe_exists(path))
+        return 0;
+    fe_day_read(&day, &seen);
+    if (today <= seen)
+        return day;
+    if (seen > 0)
+        day += today - seen > 7 ? 7 : today - seen;
+    snprintf(s, sizeof(s), "%d %d\n", day, today);
+    if (fe_join(path, fe_root, FE_TRASH "/days"))
+        fe_write_text(path, s);
+    return day;
+}
+
+static inline bool fe_trash(FeWork *w, const char *path)
+{
+    char dir[FE_PATH], to[FE_PATH], s[FE_PATH + 32], num[32];
+    int day, seen, id = 1;
+    if (fe_needed(path))
+        return fe_fail(w, "Could not delete", path, "RedOnion needs it");
+    if (!fe_trash_dir(dir, NULL))
+        return fe_fail(w, "Could not delete", path, strerror(errno));
+    fe_day_read(&day, &seen);
+    DIR *d = opendir(dir);
+    struct dirent *e;
+    while (d && (e = readdir(d)))
+        if (atoi(e->d_name) >= id)
+            id = atoi(e->d_name) + 1;
+    if (d)
+        closedir(d);
+    snprintf(num, sizeof(num), "%d.txt", id);
+    // Where it was, first: without it, it could not go back
+    snprintf(s, sizeof(s), "%d\n%s\n", day, fe_relative(path));
+    if (!fe_join(to, dir, num) || !fe_write_text(to, s))
+        return fe_fail(w, "Could not delete", path, strerror(errno));
+    snprintf(num, sizeof(num), "%d", id);
+    char in[FE_PATH];
+    bool ok = fe_join(in, dir, num) && mkdir(in, 0755) == 0 && fe_join(to, in, fe_base(path)) && rename(path, to) == 0;
+    if (ok)
+        return true;
+    int err = errno;
+    rmdir(in);
+    snprintf(num, sizeof(num), "%d.txt", id);
+    if (fe_join(to, dir, num))
+        unlink(to);
+    return fe_fail(w, "Could not delete", path, strerror(err));
+}
+
+// The item itself, in its numbered folder: false when there is none
+static inline bool fe_gone_path(int id, char *out)
+{
+    char in[FE_PATH], num[64];
+    snprintf(num, sizeof(num), FE_TRASH "/%d", id);
+    if (!fe_join(in, fe_root, num))
+        return false;
+    DIR *d = opendir(in);
+    struct dirent *e;
+    bool found = false;
+    while (d && !found && (e = readdir(d)))
+        found = !fe_dots(e->d_name) && fe_join(out, in, e->d_name);
+    if (d)
+        closedir(d);
+    return found;
+}
+
+static inline int fe_sort_gone(const void *a, const void *b)
+{
+    return ((const FeGone *)b)->id - ((const FeGone *)a)->id;
+}
+
+// The last deleted first. The caller frees the list.
+static inline int fe_trash_list(FeGone **list)
+{
+    char dir[FE_PATH], path[FE_PATH], num[32];
+    int n = 0, day, seen;
+    *list = NULL;
+    fe_day_read(&day, &seen);
+    if (!fe_join(dir, fe_root, FE_TRASH))
+        return 0;
+    DIR *d = opendir(dir);
+    struct dirent *e;
+    while (d && (e = readdir(d))) {
+        int id = atoi(e->d_name);
+        snprintf(num, sizeof(num), "%d", id);
+        if (id <= 0 || strcmp(num, e->d_name) != 0 || !fe_gone_path(id, path))
+            continue;
+        FeGone *more = realloc(*list, (n + 1) * sizeof(FeGone));
+        if (!more)
+            break;
+        *list = more;
+        FeGone *g = &more[n++];
+        struct stat st;
+        *g = (FeGone){.id = id, .dir = lstat(path, &st) == 0 && S_ISDIR(st.st_mode)};
+        snprintf(g->name, sizeof(g->name), "%s", fe_base(path));
+        snprintf(num, sizeof(num), "%d.txt", id);
+        int then = day;
+        FILE *f = fe_join(path, dir, num) ? fopen(path, "r") : NULL;
+        char from[FE_PATH] = "";
+        if (f) {
+            if (fscanf(f, "%d", &then) != 1)
+                then = day;
+            if (fgetc(f) == EOF || !fgets(from, sizeof(from), f))
+                from[0] = 0;
+            fclose(f);
+        }
+        char *cut = strrchr(from, '/');
+        *(cut ? cut : from) = 0;
+        // What is put back never leaves the card
+        if (strstr(from, "..") == NULL)
+            strcpy(g->from, from);
+        g->days = day > then ? day - then : 0;
+    }
+    if (d)
+        closedir(d);
+    if (n)
+        qsort(*list, n, sizeof(FeGone), fe_sort_gone);
+    return n;
+}
+
+static inline void fe_gone_forget(int id)
+{
+    char path[FE_PATH], num[64];
+    snprintf(num, sizeof(num), FE_TRASH "/%d", id);
+    if (fe_join(path, fe_root, num))
+        rmdir(path);
+    snprintf(num, sizeof(num), FE_TRASH "/%d.txt", id);
+    if (fe_join(path, fe_root, num))
+        unlink(path);
+}
+
+static inline bool fe_make_dirs(const char *rel)
+{
+    char path[FE_PATH];
+    if (!fe_join(path, fe_root, rel))
+        return false;
+    for (char *s = path + strlen(fe_root) + 1;; s++)
+        if (*s == '/' || *s == 0) {
+            char c = *s;
+            *s = 0;
+            if (mkdir(path, 0755) && errno != EEXIST)
+                return false;
+            *s = c;
+            if (!c)
+                return true;
+        }
+}
+
+// Back where it was, also when its folder is gone. Something else with its
+// name there: both are kept. to: where it is now.
+static inline bool fe_restore(FeWork *w, const FeGone *g, char *to)
+{
+    char path[FE_PATH], dir[FE_PATH];
+    if (!fe_gone_path(g->id, path))
+        return fe_fail(w, "Could not put back", g->name, "it is not there");
+    if (g->from[0] ? !fe_make_dirs(g->from) || !fe_join(dir, fe_root, g->from) : !strcpy(dir, fe_root))
+        return fe_fail(w, "Could not put back", g->name, strerror(errno));
+    if (!fe_free_name(dir, g->name, to) || rename(path, to))
+        return fe_fail(w, "Could not put back", g->name, strerror(errno));
+    fe_gone_forget(g->id);
+    return true;
+}
+
+static inline bool fe_empty(FeWork *w, int id)
+{
+    char path[FE_PATH];
+    if (fe_gone_path(id, path) && !fe_remove(w, path, 0))
+        return false;
+    fe_gone_forget(id);
+    return true;
+}
+
+// At the start: the copy the power cut left half done, notes of deletions that
+// did not happen, and what was deleted 30 days ago or more.
+static inline void fe_tidy(FeWork *w, time_t now)
+{
+    char dir[FE_PATH], path[FE_PATH];
+    fe_new_day(now);
+    if (fe_join(path, fe_root, FE_PART))
+        fe_remove(w, path, 0);
+    FeGone *list;
+    int n = fe_trash_list(&list);
+    for (int i = 0; i < n && !fe_stopped(w); i++)
+        if (list[i].days >= FE_KEEP_DAYS)
+            fe_empty(w, list[i].id);
+    free(list);
+    DIR *d = fe_join(dir, fe_root, FE_TRASH) ? opendir(dir) : NULL;
+    struct dirent *e;
+    while (d && (e = readdir(d))) {
+        int id = atoi(e->d_name);
+        if (id > 0 && !fe_gone_path(id, path))
+            fe_gone_forget(id);
+    }
+    if (d)
+        closedir(d);
+}
+
+// ---- Copy and move into a folder ----
+
+typedef enum { FE_KEEP_BOTH, FE_REPLACE } FeClash;
+
+// Why it cannot go there, or NULL
+static inline const char *fe_cannot_go(const char *path, const char *dir)
+{
+    char to[FE_PATH];
+    if (fe_inside(path, dir))
+        return "A folder cannot go into itself";
+    if (!fe_join(to, dir, fe_base(path)))
+        return "The path is too long";
+    if (strcmp(to, path) != 0 && fe_inside(to, path))
+        return "It is in the folder it would replace";
+    return NULL;
+}
+
+// Something else there has its name
+static inline bool fe_clash(const char *path, const char *dir)
+{
+    char to[FE_PATH];
+    return fe_join(to, dir, fe_base(path)) && strcmp(to, path) != 0 && fe_exists(to);
+}
+
+// Where it goes. The one it replaces goes to Recently deleted.
+static inline bool fe_make_room(FeWork *w, const char *path, const char *dir, FeClash how, char *to)
+{
+    if (!fe_join(to, dir, fe_base(path)))
+        return fe_fail(w, "Could not copy", path, strerror(errno));
+    if (how == FE_REPLACE && strcmp(to, path) != 0 && fe_exists(to) && !fe_trash(w, to))
+        return false;
+    return fe_free_name(dir, fe_base(path), to) || fe_fail(w, "Could not copy", path, "no free name");
+}
+
+static inline bool fe_copy(FeWork *w, const char *path, const char *dir, FeClash how, char *to)
+{
+    char part[FE_PATH];
+    const char *no = fe_cannot_go(path, dir);
+    if (no)
+        return fe_fail(w, "Could not copy", path, no);
+    if (!fe_trash_dir(part, "part") || !fe_remove(w, part, 0))
+        return fe_fail(w, "Could not copy", path, strerror(errno));
+    if (fe_copy_tree(w, path, part, 0)) {
+        if (!fe_flush())
+            fe_fail(w, "Could not write", path, strerror(errno));
+        else if (fe_make_room(w, path, dir, how, to)) {
+            if (rename(part, to) == 0)
+                return true;
+            fe_fail(w, "Could not write", path, strerror(errno));
+        }
+    }
+    // Stopped or failed: not even a piece of it stays
+    FeWork clean;
+    fe_work_init(&clean);
+    fe_remove(&clean, part, 0);
+    return false;
+}
+
+static inline bool fe_move(FeWork *w, const char *path, const char *dir, FeClash how, char *to)
+{
+    char old[FE_PATH];
+    fe_parent(path, old);
+    if (fe_needed(path))
+        return fe_fail(w, "Could not move", path, "RedOnion needs it");
+    if (strcmp(old, dir) == 0) { // there already
+        snprintf(to, FE_PATH, "%s", path);
+        return true;
+    }
+    const char *no = fe_cannot_go(path, dir);
+    if (no)
+        return fe_fail(w, "Could not move", path, no);
+    if (!fe_make_room(w, path, dir, how, to))
+        return false;
+    fe_step(w, path, 1, 0);
+    return rename(path, to) == 0 || fe_fail(w, "Could not move", path, strerror(errno));
+}
+
+static inline bool fe_rename(FeWork *w, const char *path, const char *name, char *to)
+{
+    char dir[FE_PATH];
+    const char *no = fe_needed(path) ? "RedOnion needs it" : fe_bad_name(name);
+    if (no)
+        return fe_fail(w, "Could not rename", path, no);
+    fe_parent(path, dir);
+    if (!fe_join(to, dir, name))
+        return fe_fail(w, "Could not rename", path, strerror(errno));
+    // Only its capitals changed: on FAT that is the file itself
+    if (fe_exists(to) && strcasecmp(fe_base(path), name) != 0)
+        return fe_fail(w, "Could not rename", path, "the name is taken");
+    return rename(path, to) == 0 || fe_fail(w, "Could not rename", path, strerror(errno));
+}
+
+static inline bool fe_new_folder(FeWork *w, const char *dir, const char *name, char *to)
+{
+    const char *no = fe_bad_name(name);
+    if (no)
+        return fe_fail(w, "Could not make", name, no);
+    return (fe_join(to, dir, name) && mkdir(to, 0755) == 0) ||
+           fe_fail(w, "Could not make", name, errno == EEXIST ? "the name is taken" : strerror(errno));
+}
+
+// ---- Find ----
+
+static inline bool fe_has(const char *name, const char *what)
+{
+    size_t n = strlen(what);
+    for (; *name; name++)
+        if (strncasecmp(name, what, n) == 0)
+            return true;
+    return n == 0;
+}
+
+// Names with what in them, as paths from the root. Up to max of them.
+static inline void fe_find(FeWork *w, const char *dir, const char *what, bool hidden, FeList *found, int max, int depth)
+{
+    DIR *d = opendir(dir);
+    char *path = malloc(FE_PATH);
+    struct dirent *e;
+    while (d && path && found->n < max && !fe_stopped(w) && (e = readdir(d))) {
+        if (fe_dots(e->d_name) || (!hidden && e->d_name[0] == '.') || strcmp(e->d_name, FE_TRASH) == 0 ||
+            !fe_join(path, dir, e->d_name))
+            continue;
+        struct stat st;
+        bool is_dir = e->d_type == DT_DIR;
+        if (e->d_type == DT_UNKNOWN)
+            is_dir = lstat(path, &st) == 0 && S_ISDIR(st.st_mode);
+        if (fe_has(e->d_name, what)) {
+            FeItem *it = fe_list_add(found, fe_relative(path));
+            if (!it)
+                break;
+            it->dir = is_dir;
+            if (lstat(path, &st) == 0)
+                it->size = is_dir ? 0 : st.st_size;
+        }
+        fe_step(w, dir, 1, 0);
+        if (is_dir && depth < FE_DEPTH)
+            fe_find(w, path, what, hidden, found, max, depth + 1);
+    }
+    if (d)
+        closedir(d);
+    free(path);
+}
+
+#endif // FILE_EXPLORER_FILES_H__

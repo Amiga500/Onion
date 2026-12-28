@@ -1,0 +1,511 @@
+// File Explorer's work on the card (src/fileExplorer/files.h), on a folder
+// of the PC: what is copied is whole or not there, what is deleted can go
+// back, what RedOnion needs stays.
+#define _GNU_SOURCE
+#include "onion_test.h"
+
+// A write that fails and the power that goes, where the test asks for them
+#include <stdio.h>
+#include <unistd.h>
+static long full_after = -1;
+static int cut_at = -1, renames;
+static ssize_t test_write(int fd, const void *p, size_t n);
+static int test_rename(const char *a, const char *b);
+#define write test_write
+#define rename test_rename
+#include "../src/fileExplorer/files.h"
+#undef write
+#undef rename
+
+#include <sys/wait.h>
+
+static ssize_t test_write(int fd, const void *p, size_t n)
+{
+    if (full_after >= 0) {
+        if (full_after == 0) {
+            errno = ENOSPC;
+            return -1;
+        }
+        if ((long)n > full_after)
+            n = full_after;
+        full_after -= n;
+    }
+    return write(fd, p, n);
+}
+
+static int test_rename(const char *a, const char *b)
+{
+    if (cut_at >= 0 && renames++ == cut_at)
+        _exit(9);
+    return rename(a, b);
+}
+
+static char card[] = "/tmp/fe_test_XXXXXX";
+static FeWork w;
+
+static const char *at(const char *rel)
+{
+    static char s[8][FE_PATH];
+    static int i;
+    i = (i + 1) % 8;
+    snprintf(s[i], FE_PATH, "%s%s%s", card, rel[0] ? "/" : "", rel);
+    return s[i];
+}
+
+static void put(const char *rel, const char *text)
+{
+    char dir[FE_PATH];
+    fe_parent(rel, dir);
+    if (strchr(rel, '/'))
+        fe_make_dirs(dir);
+    FILE *f = fopen(at(rel), "w");
+    fputs(text, f);
+    fclose(f);
+}
+
+static const char *get(const char *rel)
+{
+    static char s[256];
+    FILE *f = fopen(at(rel), "r");
+    if (!f)
+        return "(none)";
+    size_t n = fread(s, 1, sizeof(s) - 1, f);
+    s[n] = 0;
+    fclose(f);
+    return s;
+}
+
+static void fresh(void)
+{
+    FeWork c;
+    fe_work_init(&c);
+    fe_remove(&c, card, 0);
+    mkdir(card, 0755);
+    fe_work_init(&w);
+    full_after = cut_at = -1;
+}
+
+static int gone(FeGone **l)
+{
+    return fe_trash_list(l);
+}
+
+TEST(names_in_the_order_people_expect)
+{
+    ASSERT_TRUE(fe_compare_names("Disk 2", "Disk 10") < 0);
+    ASSERT_TRUE(fe_compare_names("apple", "Banana") < 0);
+    ASSERT_TRUE(fe_compare_names("a", "a2") < 0);
+    ASSERT_TRUE(fe_compare_names("a01", "a1") != 0);
+    ASSERT_TRUE(fe_compare_names("a01", "a1") == -fe_compare_names("a1", "a01") || fe_compare_names("a01", "a1") * fe_compare_names("a1", "a01") < 0);
+    ASSERT_EQ(fe_compare_names("same", "same"), 0);
+}
+
+TEST(folders_first_and_the_three_orders)
+{
+    FeList l = {0};
+    fresh();
+    put("b.txt", "12345");
+    put("a10.txt", "1");
+    put("a9.txt", "123");
+    put("Zed/x", "");
+    put(".hidden", "");
+    mkdir(at(FE_TRASH), 0755);
+    ASSERT_TRUE(fe_list_read(&l, card, false, FE_BY_NAME));
+    ASSERT_EQ(l.n, 4);
+    ASSERT_STREQ(l.item[0].name, "Zed");
+    ASSERT_STREQ(l.item[1].name, "a9.txt");
+    ASSERT_STREQ(l.item[2].name, "a10.txt");
+    fe_list_read(&l, card, true, FE_BY_SIZE);
+    ASSERT_EQ(l.n, 5); // the hidden one, never the deleted ones' folder
+    ASSERT_STREQ(l.item[0].name, "Zed");
+    ASSERT_STREQ(l.item[1].name, "b.txt");
+    ASSERT_EQ((int)l.item[1].size, 5);
+    ASSERT_TRUE(!fe_list_read(&l, at("no such folder"), false, FE_BY_NAME));
+    ASSERT_EQ(l.n, 0);
+    fe_list_free(&l);
+}
+
+TEST(what_redonion_needs_stays)
+{
+    char to[FE_PATH];
+    fresh();
+    const char *names[] = {"Roms", "roms", ".tmp_update", "miyoo", "App", "Saves"};
+    for (int i = 0; i < 6; i++) {
+        mkdir(at(names[i]), 0755);
+        fe_work_init(&w);
+        ASSERT_TRUE(!fe_trash(&w, at(names[i])));
+        ASSERT_TRUE(strstr(w.error, "RedOnion needs it") != NULL);
+        fe_work_init(&w);
+        ASSERT_TRUE(!fe_rename(&w, at(names[i]), "x", to));
+        mkdir(at("Else"), 0755);
+        ASSERT_TRUE(!fe_move(&w, at(names[i]), at("Else"), FE_REPLACE, to));
+        ASSERT_TRUE(fe_exists(at(names[i])));
+    }
+    ASSERT_TRUE(fe_needed(card));
+    ASSERT_TRUE(!fe_needed(at("Roms/GB")));
+    ASSERT_TRUE(!fe_needed(at("Media")));
+    ASSERT_TRUE(fe_system(at(".tmp_update/config/x")));
+    ASSERT_TRUE(!fe_system(at("miyoo games")));
+    ASSERT_TRUE(!fe_system(at("Roms/GB")));
+}
+
+TEST(names_the_card_cannot_hold)
+{
+    char name[300];
+    memset(name, 'a', 299);
+    name[299] = 0;
+    ASSERT_TRUE(fe_bad_name("") && fe_bad_name("a/b") && fe_bad_name("what?") && fe_bad_name("end.") && fe_bad_name("end "));
+    ASSERT_TRUE(fe_bad_name("..") && fe_bad_name(".") && fe_bad_name(" a") && fe_bad_name("a\nb") && fe_bad_name(name));
+    ASSERT_TRUE(!fe_bad_name("Notes (2).txt") && !fe_bad_name(".hidden") && !fe_bad_name("Perché è così"));
+}
+
+TEST(a_free_name)
+{
+    char s[FE_PATH];
+    fresh();
+    ASSERT_TRUE(fe_free_name(card, "a.txt", s));
+    ASSERT_STREQ(s, at("a.txt"));
+    put("a.txt", "");
+    fe_free_name(card, "a.txt", s);
+    ASSERT_STREQ(s, at("a (2).txt"));
+    put("a (2).txt", "");
+    fe_free_name(card, "a.txt", s);
+    ASSERT_STREQ(s, at("a (3).txt"));
+    mkdir(at(".config"), 0755);
+    fe_free_name(card, ".config", s);
+    ASSERT_STREQ(s, at(".config (2)"));
+    char name[256] = "";
+    for (int i = 0; i < 120; i++)
+        strcat(name, "è"); // 240 bytes: shortened between two letters
+    put(name, "");
+    ASSERT_TRUE(fe_free_name(card, name, s));
+    ASSERT_EQ((int)strlen(fe_base(s)), 234);
+    ASSERT_STREQ(fe_base(s) + 230, " (2)");
+}
+
+TEST(a_folder_is_copied_whole)
+{
+    char to[FE_PATH];
+    fresh();
+    put("From/a.txt", "one");
+    put("From/in/b.txt", "two");
+    fe_make_dirs("From/empty");
+    mkdir(at("To"), 0755);
+    struct timespec t[2] = {{1000000000, 0}, {1000000000, 0}};
+    utimensat(AT_FDCWD, at("From/a.txt"), t, 0);
+    int files = 0;
+    int64_t bytes = 0, taken = 0;
+    ASSERT_TRUE(fe_measure(&w, at("From"), 32768, &files, &bytes, &taken, 0));
+    ASSERT_EQ(files, 2);
+    ASSERT_EQ((int)bytes, 6);
+    ASSERT_EQ((int)taken, 5 * 32768); // two files, three folders
+    ASSERT_TRUE(fe_copy(&w, at("From"), at("To"), FE_KEEP_BOTH, to));
+    ASSERT_STREQ(to, at("To/From"));
+    ASSERT_STREQ(get("To/From/a.txt"), "one");
+    ASSERT_STREQ(get("To/From/in/b.txt"), "two");
+    ASSERT_TRUE(fe_exists(at("To/From/empty")));
+    ASSERT_STREQ(get("From/a.txt"), "one");
+    ASSERT_EQ(w.files, 2);
+    ASSERT_EQ((int)w.bytes, 6);
+    struct stat st;
+    stat(at("To/From/a.txt"), &st);
+    ASSERT_EQ((int)st.st_mtime, 1000000000);
+    ASSERT_TRUE(!fe_exists(at(FE_PART)));
+}
+
+TEST(copied_where_it_is_both_stay)
+{
+    char to[FE_PATH];
+    fresh();
+    put("a.txt", "one");
+    // Also when "Replace" was asked: it would replace itself
+    ASSERT_TRUE(fe_copy(&w, at("a.txt"), card, FE_REPLACE, to));
+    ASSERT_STREQ(to, at("a (2).txt"));
+    ASSERT_STREQ(get("a.txt"), "one");
+    ASSERT_STREQ(get("a (2).txt"), "one");
+    ASSERT_TRUE(fe_move(&w, at("a.txt"), card, FE_REPLACE, to));
+    ASSERT_STREQ(get("a.txt"), "one");
+}
+
+TEST(the_one_replaced_can_go_back)
+{
+    char to[FE_PATH];
+    FeGone *l;
+    fresh();
+    put("a.txt", "new");
+    put("To/a.txt", "old");
+    ASSERT_TRUE(fe_clash(at("a.txt"), at("To")));
+    ASSERT_TRUE(!fe_clash(at("a.txt"), card));
+    ASSERT_TRUE(fe_copy(&w, at("a.txt"), at("To"), FE_REPLACE, to));
+    ASSERT_STREQ(get("To/a.txt"), "new");
+    ASSERT_EQ(gone(&l), 1);
+    ASSERT_STREQ(l[0].name, "a.txt");
+    ASSERT_STREQ(l[0].from, "To");
+    ASSERT_TRUE(fe_restore(&w, &l[0], to));
+    ASSERT_STREQ(to, at("To/a (2).txt"));
+    ASSERT_STREQ(get("To/a (2).txt"), "old");
+    ASSERT_STREQ(get("To/a.txt"), "new");
+    free(l);
+    ASSERT_EQ(gone(&l), 0);
+    ASSERT_TRUE(fe_move(&w, at("a.txt"), at("To"), FE_REPLACE, to));
+    ASSERT_TRUE(!fe_exists(at("a.txt")));
+    ASSERT_STREQ(get("To/a.txt"), "new");
+    ASSERT_EQ(gone(&l), 1);
+    free(l);
+}
+
+TEST(never_into_itself)
+{
+    char to[FE_PATH];
+    fresh();
+    fe_make_dirs("A/B/A");
+    put("A/x", "1");
+    ASSERT_TRUE(!fe_copy(&w, at("A"), at("A/B"), FE_KEEP_BOTH, to));
+    ASSERT_TRUE(strstr(w.error, "into itself") != NULL);
+    ASSERT_TRUE(!fe_move(&w, at("A"), at("A"), FE_KEEP_BOTH, to));
+    // A/B/A over A: what is replaced holds what is moved
+    ASSERT_TRUE(!fe_move(&w, at("A/B/A"), card, FE_REPLACE, to));
+    ASSERT_TRUE(!fe_copy(&w, at("A/B/A"), card, FE_REPLACE, to));
+    ASSERT_STREQ(get("A/x"), "1");
+    ASSERT_TRUE(fe_exists(at("A/B/A")));
+    // "A2" is not in "A"
+    mkdir(at("A2"), 0755);
+    ASSERT_TRUE(fe_cannot_go(at("A"), at("A2")) == NULL);
+}
+
+TEST(a_full_card_leaves_no_piece)
+{
+    char to[FE_PATH];
+    fresh();
+    put("From/a", "0123456789");
+    put("From/b", "0123456789");
+    mkdir(at("To"), 0755);
+    put("To/From", "the old one");
+    full_after = 14;
+    ASSERT_TRUE(!fe_copy(&w, at("From"), at("To"), FE_REPLACE, to));
+    full_after = -1;
+    ASSERT_TRUE(strstr(w.error, strerror(ENOSPC)) != NULL);
+    ASSERT_STREQ(get("To/From"), "the old one");
+    ASSERT_TRUE(!fe_exists(at(FE_PART)));
+    ASSERT_STREQ(get("From/a"), "0123456789");
+}
+
+TEST(stopped_leaves_no_piece)
+{
+    char to[FE_PATH];
+    fresh();
+    put("a", "1");
+    mkdir(at("To"), 0755);
+    w.stop = true;
+    ASSERT_TRUE(!fe_copy(&w, at("a"), at("To"), FE_KEEP_BOTH, to));
+    ASSERT_STREQ(w.error, ""); // stopped is not an error
+    ASSERT_TRUE(!fe_exists(at("To/a")));
+    ASSERT_TRUE(!fe_exists(at(FE_PART)));
+}
+
+// The power goes before each of the renames, one run for each: afterwards
+// both the old and the new text are somewhere on the card, and what has the
+// right name is whole.
+static bool found(const char *text)
+{
+    FeGone *l;
+    char p[FE_PATH];
+    bool yes = strcmp(get("a.txt"), text) == 0 || strcmp(get("To/a.txt"), text) == 0;
+    int n = gone(&l);
+    for (int i = 0; i < n && !yes; i++)
+        yes = fe_gone_path(l[i].id, p) && strcmp(get(fe_relative(p)), text) == 0;
+    free(l);
+    return yes;
+}
+
+TEST(the_power_goes_at_any_point)
+{
+    char to[FE_PATH];
+    for (int op = 0; op < 3; op++) {
+        int cut = 0;
+        for (; cut < 12; cut++) {
+            fresh();
+            put("a.txt", "new");
+            put("To/a.txt", "old");
+            fflush(NULL);
+            pid_t p = fork();
+            if (p == 0) {
+                cut_at = cut;
+                bool ok = op == 0 ? fe_copy(&w, at("a.txt"), at("To"), FE_REPLACE, to) : op == 1 ? fe_move(&w, at("a.txt"), at("To"), FE_REPLACE, to)
+                                                                                                 : fe_trash(&w, at("To/a.txt"));
+                _exit(ok ? 0 : 1);
+            }
+            int st = 0;
+            waitpid(p, &st, 0);
+            ASSERT_TRUE(WIFEXITED(st) && WEXITSTATUS(st) != 1);
+            fe_tidy(&w, 0);
+            ASSERT_STREQ(w.error, "");
+            ASSERT_TRUE(found("old") && found("new"));
+            ASSERT_TRUE(!fe_exists(at(FE_PART)));
+            const char *there = get("To/a.txt");
+            ASSERT_TRUE(!strcmp(there, "old") || !strcmp(there, "new") || !strcmp(there, "(none)"));
+            if (WEXITSTATUS(st) == 0)
+                break;
+        }
+        ASSERT_TRUE(cut >= 2 && cut < 12); // it was cut, and in the end it was not
+    }
+}
+
+TEST(deleted_and_put_back_with_its_folder_gone)
+{
+    char to[FE_PATH];
+    FeGone *l;
+    fresh();
+    put("Media/Pictures/a.png", "png");
+    put("Media/b.txt", "text");
+    ASSERT_TRUE(fe_trash(&w, at("Media/Pictures/a.png")));
+    ASSERT_TRUE(fe_trash(&w, at("Media/b.txt")));
+    ASSERT_TRUE(fe_trash(&w, at("Media")));
+    ASSERT_TRUE(!fe_exists(at("Media")));
+    ASSERT_EQ(gone(&l), 3);
+    ASSERT_STREQ(l[0].name, "Media"); // the last one first
+    ASSERT_TRUE(l[0].dir);
+    ASSERT_STREQ(l[0].from, "");
+    ASSERT_STREQ(l[2].from, "Media/Pictures");
+    ASSERT_TRUE(fe_restore(&w, &l[2], to));
+    ASSERT_STREQ(get("Media/Pictures/a.png"), "png");
+    ASSERT_TRUE(fe_empty(&w, l[1].id));
+    free(l);
+    ASSERT_EQ(gone(&l), 1);
+    ASSERT_TRUE(fe_restore(&w, &l[0], to));
+    ASSERT_STREQ(to, at("Media (2)"));
+    free(l);
+    ASSERT_EQ(fe_count(at(FE_TRASH), true), 0); // nothing left behind
+}
+
+TEST(what_is_put_back_stays_on_the_card)
+{
+    FeGone *l;
+    fresh();
+    put("a", "1");
+    fe_trash(&w, at("a"));
+    put(FE_TRASH "/1.txt", "0\n../../etc/a\n");
+    ASSERT_EQ(gone(&l), 1);
+    ASSERT_STREQ(l[0].from, "");
+    free(l);
+    put(FE_TRASH "/1.txt", ""); // damaged: back to the root
+    ASSERT_EQ(gone(&l), 1);
+    ASSERT_STREQ(l[0].from, "");
+    ASSERT_EQ(l[0].days, 0);
+    free(l);
+}
+
+TEST(thirty_days_and_a_clock_that_jumps)
+{
+    FeGone *l;
+    const time_t day = 86400, t = 20000 * day;
+    fresh();
+    ASSERT_EQ(fe_new_day(t), 0);
+    ASSERT_TRUE(!fe_exists(at(FE_TRASH))); // nothing deleted, nothing made
+    put("a", "1");
+    fe_trash(&w, at("a"));
+    fe_tidy(&w, t);
+    fe_tidy(&w, t + 3 * day);
+    ASSERT_EQ(gone(&l), 1);
+    ASSERT_EQ(l[0].days, 3);
+    free(l);
+    fe_tidy(&w, t + 3000 * day); // a wrong date: a week at most
+    fe_tidy(&w, t + 4 * day);    // right again: nothing more
+    fe_tidy(&w, 0);
+    ASSERT_EQ(gone(&l), 1);
+    ASSERT_EQ(l[0].days, 10);
+    free(l);
+    put("b", "2");
+    fe_trash(&w, at("b"));
+    for (int i = 1; i <= 19; i++)
+        fe_tidy(&w, t + (3000 + i) * day);
+    ASSERT_EQ(gone(&l), 2); // 29 days
+    free(l);
+    fe_tidy(&w, t + 3020 * day);
+    ASSERT_EQ(gone(&l), 1);
+    ASSERT_STREQ(l[0].name, "b");
+    ASSERT_EQ(l[0].days, 20);
+    free(l);
+    ASSERT_STREQ(w.error, "");
+}
+
+TEST(renamed)
+{
+    char to[FE_PATH];
+    fresh();
+    put("a.txt", "1");
+    put("b.txt", "2");
+    ASSERT_TRUE(!fe_rename(&w, at("a.txt"), "b.txt", to));
+    ASSERT_TRUE(!fe_rename(&w, at("a.txt"), "x/y", to));
+    ASSERT_TRUE(fe_rename(&w, at("a.txt"), "A.txt", to));
+    ASSERT_STREQ(get("A.txt"), "1");
+    ASSERT_STREQ(get("b.txt"), "2");
+    ASSERT_TRUE(fe_new_folder(&w, card, "New", to));
+    fe_work_init(&w);
+    ASSERT_TRUE(!fe_new_folder(&w, card, "New", to));
+    ASSERT_TRUE(strstr(w.error, "taken") != NULL);
+}
+
+TEST(a_link_is_not_followed)
+{
+    char to[FE_PATH];
+    fresh();
+    put("Keep/a", "1");
+    mkdir(at("X"), 0755);
+    ASSERT_EQ(symlink(at("Keep"), at("X/link")), 0);
+    ASSERT_TRUE(!fe_copy(&w, at("X"), at("Keep"), FE_KEEP_BOTH, to));
+    fe_work_init(&w);
+    ASSERT_TRUE(fe_remove(&w, at("X"), 0));
+    ASSERT_STREQ(get("Keep/a"), "1");
+}
+
+TEST(found_by_a_piece_of_the_name)
+{
+    FeList l = {0};
+    fresh();
+    put("Media/Beach at sunset.png", "1");
+    put("Media/.beach", "1");
+    put("Backups/BEACH/x", "1");
+    put(FE_TRASH "/1/beach", "1");
+    fe_find(&w, card, "beach", false, &l, 500, 0);
+    ASSERT_EQ(l.n, 2);
+    fe_list_sort(&l, FE_BY_NAME);
+    ASSERT_STREQ(l.item[0].name, "Backups/BEACH");
+    ASSERT_TRUE(l.item[0].dir);
+    ASSERT_STREQ(l.item[1].name, "Media/Beach at sunset.png");
+    fe_list_free(&l);
+    fe_find(&w, card, "beach", true, &l, 500, 0);
+    ASSERT_EQ(l.n, 3);
+    fe_list_free(&l);
+    fe_find(&w, card, "", true, &l, 2, 0);
+    ASSERT_EQ(l.n, 2);
+    fe_list_free(&l);
+}
+
+int main(void)
+{
+    if (!mkdtemp(card))
+        return 1;
+    fe_root = card;
+    RUN_TEST(names_in_the_order_people_expect);
+    RUN_TEST(folders_first_and_the_three_orders);
+    RUN_TEST(what_redonion_needs_stays);
+    RUN_TEST(names_the_card_cannot_hold);
+    RUN_TEST(a_free_name);
+    RUN_TEST(a_folder_is_copied_whole);
+    RUN_TEST(copied_where_it_is_both_stay);
+    RUN_TEST(the_one_replaced_can_go_back);
+    RUN_TEST(never_into_itself);
+    RUN_TEST(a_full_card_leaves_no_piece);
+    RUN_TEST(stopped_leaves_no_piece);
+    RUN_TEST(the_power_goes_at_any_point);
+    RUN_TEST(deleted_and_put_back_with_its_folder_gone);
+    RUN_TEST(what_is_put_back_stays_on_the_card);
+    RUN_TEST(thirty_days_and_a_clock_that_jumps);
+    RUN_TEST(renamed);
+    RUN_TEST(a_link_is_not_followed);
+    RUN_TEST(found_by_a_piece_of_the_name);
+    fe_remove(&w, card, 0);
+    TEST_REPORT();
+    return test_failures;
+}
