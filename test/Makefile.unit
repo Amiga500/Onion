@@ -95,6 +95,8 @@ TESTS += test_osd_stop
 TESTS += test_kids_duration
 # Kids Mode: the parent menu's rows, the note on how to leave
 TESTS += test_dialog_width
+# Tweaks > Network > Folder sync: status, address and password
+TESTS += test_syncthing_page
 TESTS += test_wifi_tester
 TESTS += test_whats_new
 TESTS += test_sdl_keymaps
@@ -1253,6 +1255,14 @@ test_theme_panel: $(BUILD_DIR)/test_theme_panel
 $(BUILD_DIR)/test_theme_panel: test_theme_panel.c onion_test.h ../src/common/theme/render/panel_slices.h
 	@mkdir -p $(BUILD_DIR)
 	$(CC) $(CFLAGS) -o $@ test_theme_panel.c $(LDFLAGS)
+
+test_syncthing_page: $(BUILD_DIR)/test_syncthing_page
+	@echo ""
+	@$(BUILD_DIR)/test_syncthing_page
+
+$(BUILD_DIR)/test_syncthing_page: test_syncthing_page.c onion_test.h ../src/tweaks/syncthing_page.h
+	@mkdir -p $(BUILD_DIR)
+	$(CC) $(CFLAGS) -D_GNU_SOURCE -o $@ test_syncthing_page.c $(LDFLAGS)
 
 test_dialog_width: $(BUILD_DIR)/test_dialog_width
 	@echo ""

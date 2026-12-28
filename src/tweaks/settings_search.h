@@ -228,7 +228,7 @@ static const SearchRow search_rows[] = {
     {"File transfer (FTP)...", "System > Network", {SEARCH_PAGE_SYSTEM, SEARCH_PAGE_NETWORK}, SEARCH_NEEDS_WIFI},
     {"Remote shell (Telnet)", "System > Network", {SEARCH_PAGE_SYSTEM, SEARCH_PAGE_NETWORK}, SEARCH_NEEDS_WIFI},
     {"Screen sharing (VNC)...", "System > Network", {SEARCH_PAGE_SYSTEM, SEARCH_PAGE_NETWORK}, SEARCH_NEEDS_WIFI},
-    {"Folder sync (Syncthing)", "System > Network", {SEARCH_PAGE_SYSTEM, SEARCH_PAGE_NETWORK}, SEARCH_NEEDS_WIFI},
+    {"Folder sync (Syncthing)...", "System > Network", {SEARCH_PAGE_SYSTEM, SEARCH_PAGE_NETWORK}, SEARCH_NEEDS_WIFI},
     {"Pause services in game", "System > Network", {SEARCH_PAGE_SYSTEM, SEARCH_PAGE_NETWORK}, SEARCH_NEEDS_WIFI, "Pause these while playing"},
     {"Wi-Fi power save", "System > Network", {SEARCH_PAGE_SYSTEM, SEARCH_PAGE_NETWORK}, SEARCH_NEEDS_WIFI},
     {"Make CUE files for BIN games", "System > Tools", {SEARCH_PAGE_SYSTEM, SEARCH_PAGE_TOOLS}, SEARCH_NEEDS_NOTHING},

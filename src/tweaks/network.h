@@ -23,6 +23,7 @@
 #include "utils/process.h"
 
 #include "./appstate.h"
+#include "./syncthing_page.h"
 
 #define NET_SCRIPT_PATH "/mnt/SDCARD/.tmp_update/script/network"
 #define SMBD_CONFIG_PATH "/mnt/SDCARD/.tmp_update/config/smb.conf"
@@ -291,7 +292,10 @@ void network_setTelnetState(void *pt)
 // which would keep Tweaks waiting.
 void network_setSyncthingState(void *pt)
 {
-    network_setState(&network_state.syncthing, ".syncthingState", ((ListItem *)pt)->value);
+    bool enabled = ((ListItem *)pt)->value == 1;
+    network_setState(&network_state.syncthing, ".syncthingState", enabled);
+    if (_menu_network._created)
+        list_currentItem(&_menu_network)->value = enabled;
     network_execServiceState("syncthing", true);
     reset_menus = true;
     all_changed = true;
@@ -626,6 +630,69 @@ void menu_vnc(void *pt)
     header_changed = true;
 }
 
+// Status, address and password, as they are now. Returns true when a row has
+// changed (asked again while the page is open: tweaks.c).
+bool network_updateSyncthingPage(void)
+{
+    if (!_menu_syncthing._created)
+        return false;
+
+    char state[32], password[32], text[STR_MAX];
+    bool changed = false;
+    syncthing_readLine(SYNCTHING_STATE_FILE, state, sizeof(state));
+    syncthing_readLine(SYNCTHING_PASSWORD_FILE, password, sizeof(password));
+
+    for (int i = 1; i <= 3; i++) {
+        if (i == 1)
+            snprintf(text, sizeof(text), "%s",
+                     syncthing_statusText(state, network_state.syncthing, settings.wifi_on, process_isRunning("syncthing")));
+        else if (i == 2)
+            syncthing_addressText(text, sizeof(text), ip_address_label);
+        else
+            syncthing_passwordText(text, sizeof(text), password, exists(SYNCTHING_PASSWORD_FILE));
+        ListItem *item = &_menu_syncthing.items[i == 3 ? 4 : i];
+        if (strcmp(item->description, text) != 0) {
+            strncpy(item->description, text, sizeof(item->description) - 1);
+            changed = true;
+        }
+    }
+    return changed;
+}
+
+void menu_syncthing(void *pt)
+{
+    ListItem *item = (ListItem *)pt;
+    item->value = (int)network_state.syncthing;
+    if (!_menu_syncthing._created) {
+        _menu_syncthing = list_create(6, LIST_SMALL);
+        strcpy(_menu_syncthing.title, "Folder sync (Syncthing)");
+        list_addItemWithInfoNote(&_menu_syncthing,
+                                 (ListItem){
+                                     .label = "Enable",
+                                     .item_type = TOGGLE,
+                                     .value = (int)network_state.syncthing,
+                                     .action = network_setSyncthingState},
+                                 item->info_note);
+        // To read and copy: not dimmed, but the cursor does not stop there.
+        static const char *const rows[][2] = {
+            {"Status", ""},
+            {"In a browser", ""},
+            {"Username", "onion"},
+            {"Password", ""},
+            {"Your saves", "~/Saves/CurrentProfile/saves"},
+        };
+        for (int i = 0; i < 5; i++) {
+            ListItem row = {.disabled = true, .show_opaque = true, .plain_description = true};
+            strcpy(row.label, rows[i][0]);
+            strcpy(row.description, rows[i][1]);
+            list_addItem(&_menu_syncthing, row);
+        }
+    }
+    network_updateSyncthingPage();
+    menu_stack[++menu_level] = &_menu_syncthing;
+    header_changed = true;
+}
+
 void menu_wifi(void *_)
 {
     if (!_menu_wifi._created) {
@@ -762,18 +829,20 @@ void menu_network(void *_)
                                  "device.");
         list_addItemWithInfoNote(&_menu_network,
                                  (ListItem){
-                                     .label = "Folder sync (Syncthing)",
+                                     .label = "Folder sync (Syncthing)...",
                                      .item_type = TOGGLE,
                                      .disabled = !settings.wifi_on,
+                                     .alternative_arrow_action = true,
+                                     .arrow_action = network_setSyncthingState,
                                      .value = (int)network_state.syncthing,
-                                     .action = network_setSyncthingState},
-                                 "Keeps folders in sync with your PC or\n"
-                                 "phone, e.g. Saves. The first start\n"
-                                 "downloads Syncthing (14 MB).\n"
+                                     .action = menu_syncthing},
+                                 "Sends folders, e.g. your saves, to a PC\n"
+                                 "or phone with Syncthing. The first start\n"
+                                 "downloads 14 MB.\n"
                                  " \n"
-                                 "Set it up in a browser:\n"
-                                 "http://<IP address>:8384\n"
-                                 "Username: onion  Password: onion");
+                                 "Set it up in a browser. New folders only\n"
+                                 "send: nothing changes on the console.\n"
+                                 "Both ways can be chosen there.");
         list_addItemWithInfoNote(&_menu_network,
                                  (ListItem){
                                      .label = "Pause services in game",

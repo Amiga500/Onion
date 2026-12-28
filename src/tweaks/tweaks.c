@@ -546,6 +546,14 @@ int main(int argc, char *argv[])
                     }
                 }
             }
+            // once a second: it looks for the process in /proc
+            static uint32_t syncthing_ticks = 0;
+            if (isMenu(&_menu_syncthing) && ticks - syncthing_ticks >= 1000) {
+                syncthing_ticks = ticks;
+                netinfo_getIpAddress(ip_address_label, network_state.hotspot ? "wlan1" : "wlan0");
+                if (network_updateSyncthingPage())
+                    list_changed = true;
+            }
             if (isMenu(&_menu_network) || isMenu(&_menu_wifi)) {
                 network_loadState();
                 if (netinfo_getIpAddress(ip_address_label, network_state.hotspot ? "wlan1" : "wlan0")) {
