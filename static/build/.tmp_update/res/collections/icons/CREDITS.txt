@@ -1,0 +1,3 @@
+The pictures in small/ were made for RedOnion with an AI image generator
+(OpenAI, through Codex), then cut out and scaled down. They show no logo and
+no character of any game.

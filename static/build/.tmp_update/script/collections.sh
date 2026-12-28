@@ -357,6 +357,17 @@ COMMIT;"
     } | "$SQL" -bail "$DB" > /dev/null
 }
 
+# The folders' icons are <imgpath>/small/<short path>.png, for a MainUI that
+# draws them; "imgpath" is in config.json. An entry made before there were any
+# gets it; one set by hand is kept.
+folder_pictures() {
+    [ -f "$CONFIG" ] && ! grep -q '"imgpath"' "$CONFIG" || return 0
+    pictures=$("$JQ" -r .imgpath "$TEMPLATE/config.json") && [ -n "$pictures" ] &&
+        "$JQ" --arg p "$pictures" '.imgpath = $p' "$CONFIG" > "$CONFIG.tmp" &&
+        [ -s "$CONFIG.tmp" ] && mv -f "$CONFIG.tmp" "$CONFIG" && return 0
+    rm -f "$CONFIG.tmp"
+}
+
 case "$1" in
     played)
         case "$2" in */Roms/*) ;; *) exit 0 ;; esac
@@ -365,7 +376,12 @@ case "$1" in
         ;;
     on)
         remove_played
+        folder_pictures
         all_games_main on
+        ;;
+    refresh)
+        is_shown && folder_pictures
+        all_games_main refresh
         ;;
     *)
         all_games_main "$@"
