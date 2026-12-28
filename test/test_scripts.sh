@@ -9243,7 +9243,7 @@ check "the rest kept" grep -q '"launch": "launch.sh"' "$TMP/suite.json"
 printf '{\n\t"label": "My updater"\n}\n' > "$TMP/mine.json"
 OTA_APP_CONFIG="$TMP/mine.json" SUITE_APP_CONFIG="$TMP/none.json" sh "$MIG30"; rc=$?
 check "a name the user chose is kept, no app is nothing to do" test $rc -eq 0 -a ! -e "$TMP/none.json" -a "$(grep -c 'My updater' "$TMP/mine.json")" = 1
-check "the packages ship the new names" sh -c "grep -q '\"RedOnion OTA Update\"' '$ROOT/static/packages/App/RedOnion OTA update/App/OtaUpdate/config.json' && grep -q '\"240p Test Suite\"' '$ROOT/static/packages/App/240p Test Suite (Screen test patterns)/App/240pSuite/config.json'"
+check "the package ships the new name" sh -c "grep -q '\"RedOnion OTA Update\"' '$ROOT/static/packages/App/RedOnion OTA update/App/OtaUpdate/config.json'"
 end
 
 begin migration_adds_core_systemid
@@ -17772,6 +17772,53 @@ check "another film with the sample's name is kept" test -f "$SD52/Media/Videos/
 card52; head -c 3470386 /dev/zero > "$SD52/Media/Videos/FFplay controls.mp4"; m52
 check "the Video Player's own film goes with it" test ! -e "$SD52/Media/Videos/FFplay controls.mp4" -a -f "$SD52/Media/Videos/mine.mp4"
 unset -f m52 card52
+end
+
+begin migration_00053_screen_lab_for_240p
+MIG="$ROOT/static/build/.tmp_update/script/migration/00053_screen_lab_for_240p.sh"
+SD53="$TMP/sd53"
+PKG53="$SD53/App/PackageManager/data/App/Screen Lab/App/ScreenLab"
+OLDPKG53="$SD53/App/PackageManager/data/App/240p Test Suite (Screen test patterns)"
+m53() { SDCARD_ROOT="$SD53" $sh53 "$MIG" > /dev/null 2>&1; }
+card53() { # a console with the 240p Test Suite, Y set to it, a theme in use
+    rm -rf "$SD53"
+    mkdir -p "$PKG53" "$OLDPKG53/App/240pSuite" "$SD53/App/240pSuite" "$SD53/.tmp_update/config" "$SD53/Themes/Blue/icons/app"
+    for f in launch.sh screenlab screenlab_libretro.so; do echo "pkg $f" > "$PKG53/$f"; done
+    cp "$ROOT/static/packages/App/Screen Lab/App/ScreenLab/config.json" "$PKG53/config.json"
+    : > "$SD53/Themes/Blue/icons/app/display.png"
+    echo '{"label":"240p Test Suite","icon":"/mnt/SDCARD/Themes/Blue/icons/app/display.png"}' > "$SD53/App/240pSuite/config.json"
+    echo '{"mainui_button_x": "glo", "mainui_button_y": "app:240pSuite"}' > "$SD53/.tmp_update/config/keymap.json"
+}
+check "the migration exists, executable" test -x "$MIG"
+check "only one migration 00053" test "$(ls "$ROOT/static/build/.tmp_update/script/migration/" | grep -c '^00053_')" -eq 1
+check "no 240p Test Suite in the Package Manager" test ! -e "$ROOT/static/packages/App/240p Test Suite (Screen test patterns)"
+check "Screen Lab is" test -s "$ROOT/static/packages/App/Screen Lab/App/ScreenLab/launch.sh"
+check "its programs are built there" sh -c 'grep -q "Screen Lab/App/ScreenLab\" make" "$1/Makefile" && grep -q "^all: screenlab screenlab_libretro.so" "$1/src/screenLab/Makefile"' _ "$ROOT"
+for sh53 in "busybox sh" sh; do
+    [ "$sh53" = sh ] || command -v busybox > /dev/null || continue
+    card53; m53
+    check "$sh53: Screen Lab in its place" test "$(cat "$SD53/App/ScreenLab/screenlab")" = "pkg screenlab" -a ! -e "$SD53/App/240pSuite" -a ! -e "$OLDPKG53"
+    check "$sh53: with the icon of the theme in use" grep -q '"icon": "/mnt/SDCARD/Themes/Blue/icons/app/display.png"' "$SD53/App/ScreenLab/config.json"
+    check "$sh53: Y opens it, X as it was" test "$(cat "$SD53/.tmp_update/config/keymap.json")" = '{"mainui_button_x": "glo", "mainui_button_y": "app:ScreenLab"}'
+    check "$sh53: nothing left behind" test -z "$(find "$SD53" -name '*.tmp')"
+    m53
+    check "$sh53: run again, nothing changes" test -f "$SD53/App/ScreenLab/launch.sh"
+done
+sh53=sh
+card53; rm -rf "$SD53/App/240pSuite"; m53
+check "not installed: Screen Lab only in the Package Manager" test ! -e "$SD53/App/ScreenLab" -a ! -e "$OLDPKG53" -a -d "$PKG53"
+card53; mkdir "$SD53/App/ScreenLab"; echo mine > "$SD53/App/ScreenLab/launch.sh"; m53
+check "Screen Lab installed already: left as it is" test "$(cat "$SD53/App/ScreenLab/launch.sh")" = mine -a ! -e "$SD53/App/240pSuite"
+card53; mkdir "$SD53/App/PackageManager/ScreenLab.tmp"; echo half > "$SD53/App/PackageManager/ScreenLab.tmp/launch.sh"; m53
+check "a copy cut short is made again" test "$(cat "$SD53/App/ScreenLab/launch.sh")" = "pkg launch.sh"
+card53; printf '#!/bin/sh\nexit 1\n' > "$TMP/cp"; chmod +x "$TMP/cp"; PATH="$TMP:$PATH" SDCARD_ROOT="$SD53" sh "$MIG" > /dev/null 2>&1
+check "no room for the copy: all stays" test -f "$SD53/App/240pSuite/config.json" -a ! -e "$SD53/App/ScreenLab"
+printf '#!/bin/sh\n%s "$@"\n: > "%s/screenlab"\n' "$(command -v cp)" "$SD53/App/PackageManager/ScreenLab.tmp" > "$TMP/cp"; PATH="$TMP:$PATH" SDCARD_ROOT="$SD53" sh "$MIG" > /dev/null 2>&1
+check "a file copied short: all stays" test -f "$SD53/App/240pSuite/config.json" -a ! -e "$SD53/App/ScreenLab" -a ! -e "$SD53/App/PackageManager/ScreenLab.tmp"
+rm -f "$TMP/cp"
+card53; rm -rf "$PKG53"; m53
+check "no package on the card: nothing done" test -f "$SD53/App/240pSuite/config.json" -a -d "$OLDPKG53"
+unset -f m53 card53; unset sh53
 end
 
 begin migration_00051_unused_game_lists
