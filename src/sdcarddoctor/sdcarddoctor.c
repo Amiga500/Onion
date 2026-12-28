@@ -229,6 +229,7 @@ typedef struct { uint32_t *pixels; int pitch; } Canvas;
 #include "fat_classify.h"
 #include "test_file.h"
 #include "scan_verdict.h"
+#include "utils/input_wait.h"
 #include "utils/sdl_keymaps.h"
 #define CUI(c) (&(CuiCanvas){(c)->pixels,(c)->pitch})
 #define UI_SMALL 15
@@ -3136,7 +3137,7 @@ int main(int argc,char **argv) {
     input_fd=open("/dev/input/event0",O_RDONLY|O_NONBLOCK|O_CLOEXEC);
     raw_input=input_fd>=0;
     if (!raw_input) LOG("evdev inaccessible, SDL keyboard fallback");
-    if (SDL_Init(SDL_INIT_VIDEO|SDL_INIT_TIMER)<0) {
+    if (SDL_Init(SDL_INIT_VIDEO)<0) {
         LOG("SDL_Init failed: %s",SDL_GetError());goto cleanup;
     }
     SDL_ShowCursor(SDL_DISABLE);SDL_EnableKeyRepeat(0,0);
@@ -3182,7 +3183,11 @@ int main(int argc,char **argv) {
             if (!present(screen,pixels)) break;
             last_frame=now;needs_redraw=false;
         }
-        SDL_Delay(job==JOB_NONE?10:2);
+        /* At rest until the next key, 4 looks a second and not 50 (SDL's own
+         * keys do not end the pause). A check of ours goes on without one:
+         * even 1 ms lasts 10 on this kernel, a fourth of the time. */
+        if (job==JOB_NONE) input_wait(!raw_input?10:needs_redraw?35:250);
+        else if (!scan.active && !speedtest.stage) input_wait(10);
     }
     result=(quit_requested || interrupted)?0:1;
     free(pixels);

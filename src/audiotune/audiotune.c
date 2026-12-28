@@ -184,6 +184,7 @@ typedef struct { uint32_t *pixels; int pitch; } Canvas;
  * Tweaks header, tabs, panels, selection and hints. Without the font the
  * built-in bitmap font below is still used. */
 #include "theme/render/canvas_ui.h"
+#include "utils/input_wait.h"
 #include "utils/sdl_keymaps.h"
 #define CUI(c) (&(CuiCanvas){(c)->pixels,(c)->pitch})
 /* 1: the capitals of labels and statuses, at the size shared by the apps
@@ -484,6 +485,7 @@ static bool raw_input = false;
 static int input_fd = -1;
 static char audio_error[96] = "Audio unavailable";
 static bool vqe_test_process=false;
+static bool needs_redraw=true; /* a key, or a new state */
 static bool vqe_restore_requested=false;
 static const char *vqe_status_path;
 static void update_audio_eq(void);
@@ -532,7 +534,7 @@ static void update_vqe_test_state(void) {
         applied_native_cut=cut;
         applied_native_output=out;
     }
-    if(changed) update_audio_eq();
+    if(changed) { update_audio_eq(); needs_redraw=true; }
 }
 
 static float clampf(float a, float lo, float hi) {
@@ -1498,8 +1500,13 @@ static void repeat_eq_held_keys(Uint32 now) {
         if (!eq_repeat_armed[i] || !keys[key].down) continue;
         if ((int32_t)(now-eq_repeat_due[i])<0) continue;
         change_eq_gain(selected_band,i==0?+1:-1);
+        needs_redraw=true;
         eq_repeat_due[i]=now+EQ_REPEAT_PERIOD_MS;
     }
+}
+static bool eq_key_held(void) {
+    return (eq_repeat_armed[0] && keys[KEY_UP_ID].down) ||
+           (eq_repeat_armed[1] && keys[KEY_DOWN_ID].down);
 }
 static void read_evdev(void) {
     struct input_event e;
@@ -1510,6 +1517,7 @@ static void read_evdev(void) {
         for(i=0;i<AUDIO_KEY_COUNT;++i)
             if (keys[i].linux_code==e.code) {
                 change_key((KeyId)i,e.value==1);
+                needs_redraw=true;
                 break;
             }
     }
@@ -1582,6 +1590,7 @@ int main(int argc,char **argv) {
     uint32_t *pixels=NULL;
     SDL_Event event;
     Uint32 frame_tick=0, status_tick=0;
+    bool playing=false, was_playing=false;
     bool frame_ok=true;
     int rc=1;
     double start_ms=timing_now_ms(), stage_ms=start_ms;
@@ -1608,7 +1617,7 @@ int main(int argc,char **argv) {
         LOG("evdev unavailable (%s): SDL fallback A=Space B=LCtrl SELECT=RCtrl",
             strerror(errno));
     }
-    if (SDL_Init(SDL_INIT_VIDEO|SDL_INIT_TIMER)<0) {
+    if (SDL_Init(SDL_INIT_VIDEO)<0) {
         LOG("SDL_Init video: %s",SDL_GetError());
         goto done;
     }
@@ -1651,13 +1660,20 @@ int main(int argc,char **argv) {
         }
         if (input_fd>=0) read_evdev();
         repeat_eq_held_keys(now);
-        if (now-frame_tick>=(audio_is_playing()?48u:130u) || !frame_tick) {
+        /* The page again while the test plays, for a key at once, and once a
+         * second: it was drawn 8 times a second with nothing new to show. */
+        playing=audio_is_playing();
+        if (playing!=was_playing) needs_redraw=true;
+        was_playing=playing;
+        if (now-frame_tick>=(playing?48u:needs_redraw?30u:1000u) || !frame_tick) {
             Canvas canvas={pixels,W};
             draw(&canvas);
             if (!present(screen,pixels)) { frame_ok=false; break; }
             frame_tick=now?now:1;
+            needs_redraw=false;
         }
-        SDL_Delay(15);
+        /* Until the next key; SDL's own do not end the pause */
+        input_wait(!raw_input || playing || needs_redraw || eq_key_held()?15:250);
     }
     if (interrupted||quit_requested) rc=0;
     LOG("leaving UI; quit=%d signal=%d, video_ok=%d",

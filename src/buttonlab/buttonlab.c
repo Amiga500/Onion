@@ -23,6 +23,7 @@
 #define RESET_MS 2000u
 #define MENU_EXIT_MS 3000u
 #define VIEW_MS 2000u
+#define FRAME_MS 30
 #define VIEW_FLAG "/mnt/SDCARD/.tmp_update/config/.buttonlabDevice"
 #define HOLD_POPUP_DELAY_MS 1000u
 #define ARRAY_LEN(x) ((int)(sizeof(x) / sizeof((x)[0])))
@@ -112,6 +113,7 @@ static void on_signal(int s) { (void)s; interrupted = 1; }
  * its keys where they are. A key is grey until tested, outlined in the accent
  * colour once seen, filled with it while held. */
 #include "theme/render/canvas_ui.h"
+#include "utils/input_wait.h"
 #include "utils/sdl_keymaps.h"
 #define BL_SEEN CUI_ACCENT_LIGHT
 #define BL_BODY CUI_RGB(40, 40, 43)
@@ -503,7 +505,7 @@ int main(int argc, char **argv) {
 
     crash_stage = '2';
     LOG("calling SDL_Init");
-    if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_TIMER) < 0) {
+    if (SDL_Init(SDL_INIT_VIDEO) < 0) {
         LOG("SDL_Init failed: %s", SDL_GetError());
         goto done;
     }
@@ -544,7 +546,7 @@ int main(int argc, char **argv) {
         }
         if (input_fd >= 0) read_evdev();
         process_gestures(now, &quit);
-        if (needs_redraw && now - last_frame >= 30) {
+        if (needs_redraw && now - last_frame >= FRAME_MS) {
             Canvas canvas = { pixels, W };
             crash_stage = '5';
             draw(&canvas, now);
@@ -555,7 +557,9 @@ int main(int argc, char **argv) {
             last_frame = now;
             needs_redraw = false;
         }
-        SDL_Delay(16);
+        /* Until the next key, or the next frame while a ring fills: a look 4
+         * times a second at rest, not 60. SDL's own keys do not end it. */
+        input_wait(!raw_input ? 16 : needs_redraw || menu_since || reset_since || view_since ? FRAME_MS : 250);
     }
     if (quit || interrupted) result = 0;
     LOG("render loop ended (quit=%d, signal=%d, result=%d)", quit, interrupted, result);
