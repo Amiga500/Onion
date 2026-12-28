@@ -29,6 +29,7 @@ src/kidsMode/kidui
 src/buttonlab/buttonlab
 src/wifiTester/wifitester
 src/screenLab/screenlab
+src/ebookReader/ebookreader
 src/fileExplorer/fileexplorer
 src/guestMode/guestmode
 src/terminal/st

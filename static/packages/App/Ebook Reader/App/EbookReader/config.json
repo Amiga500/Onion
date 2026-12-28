@@ -1,0 +1,6 @@
+{
+  "label": "Ebook Reader",
+  "icon": "/mnt/SDCARD/Icons/Default/app/ereader.png",
+  "launch": "launch.sh",
+  "description": "Read epub and text books"
+}

@@ -115,6 +115,7 @@ TESTS += test_kids_large_cover
 TESTS += test_file_explorer
 TESTS += test_guest_profiles
 TESTS += test_terminal
+TESTS += test_ebook_reader
 
 BINARIES := $(addprefix $(BUILD_DIR)/, $(TESTS))
 
@@ -1259,6 +1260,14 @@ test_terminal: $(BUILD_DIR)/test_terminal
 $(BUILD_DIR)/test_terminal: test_terminal.c onion_test.h ../src/terminal/vt.h ../src/terminal/commands.h
 	@mkdir -p $(BUILD_DIR)
 	$(CC) $(CFLAGS) -std=gnu11 -Wno-unused-function -o $@ test_terminal.c $(LDFLAGS)
+
+test_ebook_reader: $(BUILD_DIR)/test_ebook_reader
+	@echo ""
+	@$(BUILD_DIR)/test_ebook_reader
+
+$(BUILD_DIR)/test_ebook_reader: test_ebook_reader.c onion_test.h $(wildcard ../src/ebookReader/*.h)
+	@mkdir -p $(BUILD_DIR)
+	$(CC) $(CFLAGS) -std=gnu11 -Wno-unused-function -Wno-format-truncation -o $@ test_ebook_reader.c $(LDFLAGS) -lz
 
 test_kids_prefetch: $(BUILD_DIR)/test_kids_prefetch
 	@echo ""

@@ -17953,6 +17953,58 @@ check "no package on the card: nothing done" test -f "$SD54/App/Commander_Italic
 unset -f m54 card54; unset sh54
 end
 
+begin migration_00055_ebook_reader
+MIG="$ROOT/static/build/.tmp_update/script/migration/00055_ebook_reader.sh"
+SD55="$TMP/sd55"
+PKG55="$SD55/App/PackageManager/data/App/Ebook Reader/App/EbookReader"
+OLDPKG55="$SD55/App/PackageManager/data/App/Ebook Reader (PixelReader)"
+m55() { SDCARD_ROOT="$SD55" $sh55 "$MIG" > /dev/null 2>&1; }
+card55() { # a console with the old Ebook Reader, Y set to it, a theme in use
+    rm -rf "$SD55"
+    mkdir -p "$PKG55" "$OLDPKG55/App/PixelReader" "$SD55/App/PixelReader" "$SD55/.tmp_update/config" "$SD55/Themes/Blue/icons/app"
+    mkdir -p "$PKG55/fonts" "$SD55/App/PixelReader/resources/fonts" "$SD55/Saves/CurrentProfile/states/PixelReader/books"
+    for f in launch.sh ebookreader fonts/serif.ttf fonts/serif-bold.ttf fonts/serif-italic.ttf fonts/sans.ttf fonts/sans-bold.ttf fonts/sans-italic.ttf; do echo "pkg $f" > "$PKG55/$f"; done
+    for f in DejaVuSerif.ttf Bookerly.ttf "My font.otf" notes.txt; do echo "old $f" > "$SD55/App/PixelReader/resources/fonts/$f"; done
+    echo address=0000000200000004 > "$SD55/Saves/CurrentProfile/states/PixelReader/books/a.address"
+    cp "$ROOT/static/packages/App/Ebook Reader/App/EbookReader/config.json" "$PKG55/config.json"
+    : > "$SD55/Themes/Blue/icons/app/ereader.png"
+    echo '{"label":"old Ebook Reader","icon":"/mnt/SDCARD/Themes/Blue/icons/app/ereader.png"}' > "$SD55/App/PixelReader/config.json"
+    echo '{"mainui_button_x": "glo", "mainui_button_y": "app:PixelReader"}' > "$SD55/.tmp_update/config/keymap.json"
+}
+check "the migration exists, executable" test -x "$MIG"
+check "only one migration 00055" test "$(ls "$ROOT/static/build/.tmp_update/script/migration/" | grep -c '^00055_')" -eq 1
+check "no old Ebook Reader in the Package Manager" test ! -e "$ROOT/static/packages/App/Ebook Reader (PixelReader)"
+check "Ebook Reader is" test -s "$ROOT/static/packages/App/Ebook Reader/App/EbookReader/launch.sh"
+check "its program is built there" sh -c 'grep -q "Ebook Reader/App/EbookReader\" make" "$1/Makefile" && grep -q "^TARGET = ebookreader$" "$1/src/ebookReader/Makefile"' _ "$ROOT"
+for sh55 in "busybox sh" sh; do
+    [ "$sh55" = sh ] || command -v busybox > /dev/null || continue
+    card55; m55
+    check "$sh55: Ebook Reader in its place" test "$(cat "$SD55/App/EbookReader/ebookreader")" = "pkg ebookreader" -a ! -e "$SD55/App/PixelReader" -a ! -e "$OLDPKG55"
+    check "$sh55: with the icon of the theme in use" grep -q '"icon": "/mnt/SDCARD/Themes/Blue/icons/app/ereader.png"' "$SD55/App/EbookReader/config.json"
+    check "$sh55: Y opens it, X as it was" test "$(cat "$SD55/.tmp_update/config/keymap.json")" = '{"mainui_button_x": "glo", "mainui_button_y": "app:EbookReader"}'
+    check "$sh55: the reader's own fonts are kept, not the old app's" test "$(cd "$SD55/Media/Books/Fonts" && echo *)" = "Bookerly.ttf My font.otf"
+    check "$sh55: the places in the books too" test -s "$SD55/Saves/CurrentProfile/states/PixelReader/books/a.address"
+    check "$sh55: nothing left behind" test -z "$(find "$SD55" -name '*.tmp')"
+    m55
+    check "$sh55: run again, nothing changes" test -f "$SD55/App/EbookReader/launch.sh"
+done
+sh55=sh
+card55; rm -rf "$SD55/App/PixelReader"; m55
+check "not installed: Ebook Reader only in the Package Manager" test ! -e "$SD55/App/EbookReader" -a ! -e "$OLDPKG55" -a -d "$PKG55"
+card55; mkdir "$SD55/App/EbookReader"; echo mine > "$SD55/App/EbookReader/launch.sh"; m55
+check "Ebook Reader installed already: left as it is" test "$(cat "$SD55/App/EbookReader/launch.sh")" = mine -a ! -e "$SD55/App/PixelReader"
+card55; mkdir "$SD55/App/PackageManager/EbookReader.tmp"; echo half > "$SD55/App/PackageManager/EbookReader.tmp/launch.sh"; m55
+check "a copy cut short is made again" test "$(cat "$SD55/App/EbookReader/launch.sh")" = "pkg launch.sh"
+card55; printf '#!/bin/sh\nexit 1\n' > "$TMP/cp"; chmod +x "$TMP/cp"; PATH="$TMP:$PATH" SDCARD_ROOT="$SD55" sh "$MIG" > /dev/null 2>&1
+check "no room for the copy: all stays" test -f "$SD55/App/PixelReader/config.json" -a ! -e "$SD55/App/EbookReader"
+printf '#!/bin/sh\n%s "$@"\n: > "%s/ebookreader"\n' "$(command -v cp)" "$SD55/App/PackageManager/EbookReader.tmp" > "$TMP/cp"; PATH="$TMP:$PATH" SDCARD_ROOT="$SD55" sh "$MIG" > /dev/null 2>&1
+check "a file copied short: all stays" test -f "$SD55/App/PixelReader/config.json" -a ! -e "$SD55/App/EbookReader" -a ! -e "$SD55/App/PackageManager/EbookReader.tmp"
+rm -f "$TMP/cp"
+card55; rm -rf "$PKG55"; m55
+check "no package on the card: nothing done" test -f "$SD55/App/PixelReader/config.json" -a -d "$OLDPKG55"
+unset -f m55 card55; unset sh55
+end
+
 begin migration_00051_unused_game_lists
 MIG51="$ROOT/static/build/.tmp_update/script/migration/00051_unused_game_lists.sh"
 check "only one migration 00051" test "$(ls "$ROOT/static/build/.tmp_update/script/migration/" | grep -c '^00051_')" -eq 1
