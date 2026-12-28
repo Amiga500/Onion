@@ -272,15 +272,23 @@ static bool draw_cover(const ShBook *b, int x, int y, int w, int h)
     for (const char *p = b->title; *p; p++)
         k = k * 31 + (unsigned char)*p;
     const uint32_t cloth = cui_mix(CUI_BG, CUI_ACCENT, shade[k % 5]);
-    const int size = w > 95 ? 16 : 13, left = x + w / 7 + 4;
+    const int size = 16, left = x + w / 7 + 4;
     cui_rrect(c, x, y, w, h, 6, cloth);
     cui_rect(c, x + w / 14 + 2, y + 2, 2, h - 4, cui_mix(cloth, CUI_BG, 0.35f));
     clean(b->title, 0, s, sizeof(s));
+    if (w <= 95) { // too small for a title: its first letter
+        int one = 1;
+        while ((s[one] & 0xC0) == 0x80)
+            one++;
+        s[one] = 0;
+        cui_text(c, x + w * 4 / 7, y + h * 0.45f, s, 40, CUI_WHITE, CUI_CENTER);
+        return !v;
+    }
     const int n = cui_wrap(s, size, w - w / 7 - 8, lines, 4);
     for (int i = 0; i < n; i++)
         cui_text(c, left, y + h * 0.16f + i * (size + 4), fit(lines[i], size, w - w / 7 - 8, s, sizeof(s)), size, CUI_WHITE, CUI_LEFT);
     cui_line(c, left, y + h * 0.76f, left + w * 0.3f, y + h * 0.76f, 2, CUI_ACCENT_LIGHT);
-    cui_text(c, left, y + h * 0.87f, fit(b->author, 11, w - w / 7 - 8, s, sizeof(s)), 11, CUI_WHITE, CUI_LEFT);
+    cui_text(c, left, y + h * 0.87f, fit(b->author, size, w - w / 7 - 8, s, sizeof(s)), size, CUI_WHITE, CUI_LEFT);
     return !v;
 }
 
@@ -476,8 +484,8 @@ static void draw_strip(void)
         snprintf(right, sizeof(right), "%d of %d in the chapter, %d%%", at_page - from + 1, to - from, percent(done, at_end()));
     else
         snprintf(right, sizeof(right), "%d%%", percent(done, at_end()));
-    const int w = cui_text(c, 616, 465, right, 15, soft, CUI_RIGHT);
-    cui_text(c, 24, 465, fit(ch >= 0 ? book.chapters[ch].title : book.title, 15, 576 - w, s, sizeof(s)), 15, soft, CUI_LEFT);
+    const int w = cui_text(c, 616, 465, right, 16, soft, CUI_RIGHT);
+    cui_text(c, 24, 465, fit(ch >= 0 ? book.chapters[ch].title : book.title, 16, 576 - w, s, sizeof(s)), 16, soft, CUI_LEFT);
 }
 
 // The page after this one, made ready while this one is read
@@ -773,7 +781,7 @@ static void contents_page(int tab)
                 int w = cui_text(c, 600, cy, v, 16, soft, CUI_RIGHT);
                 w = w < 40 ? 40 : w;
                 if (k == now)
-                    w += 14 + cui_text(c, 588 - w, cy, "You are here", 15, sel ? CUI_WHITE : CUI_ACCENT_LIGHT, CUI_RIGHT);
+                    w += 14 + cui_text(c, 588 - w, cy, "You are here", 16, sel ? CUI_WHITE : CUI_ACCENT_LIGHT, CUI_RIGHT);
                 cui_text(c, in, cy, fit(ch->title, 20, 584 - w - in, s, sizeof(s)), 20, CUI_WHITE, CUI_LEFT);
                 continue;
             }
@@ -1172,8 +1180,8 @@ static const ShBook *draw_covers(int at, int first, bool card)
                 cui_rrect(c, x, y, 150, 174, 12, CUI_ACCENT);
             if (draw_cover(b, x + 35, y + 8, 80, 119) && !missing)
                 missing = b;
-            cui_text(c, x + 75, y + 142, fit(b->title, 15, 130, s, sizeof(s)), 15, CUI_WHITE, CUI_CENTER);
-            draw_state(b, x + 75, y + 161, 13, sel, CUI_CENTER);
+            cui_text(c, x + 75, y + 142, fit(b->title, 16, 134, s, sizeof(s)), 16, CUI_WHITE, CUI_CENTER);
+            draw_state(b, x + 75, y + 161, 16, sel, CUI_CENTER);
         }
     }
     return missing;
@@ -1190,7 +1198,7 @@ static void draw_books_list(int at, int first)
         if (sel)
             cui_rrect(c, 24, cy - 27, 592, 54, 10, CUI_ACCENT);
         cui_text(c, 42, b->author[0] ? cy - 10 : cy, fit(b->title, 20, 460, s, sizeof(s)), 20, CUI_WHITE, CUI_LEFT);
-        cui_text(c, 42, cy + 14, fit(b->author, 15, 460, s, sizeof(s)), 15, sel ? CUI_WHITE : CUI_GREY, CUI_LEFT);
+        cui_text(c, 42, cy + 14, fit(b->author, 16, 460, s, sizeof(s)), 16, sel ? CUI_WHITE : CUI_GREY, CUI_LEFT);
         draw_state(b, 598, cy, 17, sel, CUI_RIGHT);
     }
     draw_scroll(first, 6, nshown, 80, 336);
