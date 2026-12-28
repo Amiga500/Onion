@@ -115,6 +115,7 @@ TESTS += test_kids_large_cover
 TESTS += test_file_explorer
 TESTS += test_gallery
 TESTS += test_battery_chart
+TESTS += test_canvas_letters
 TESTS += test_backup_page
 TESTS += test_guest_profiles
 TESTS += test_terminal
@@ -1255,6 +1256,14 @@ test_backup_page: $(BUILD_DIR)/test_backup_page
 $(BUILD_DIR)/test_backup_page: test_backup_page.c onion_test.h ../src/backupPage/backups.h
 	@mkdir -p $(BUILD_DIR)
 	$(CC) $(CFLAGS) -std=gnu11 -o $@ test_backup_page.c $(LDFLAGS)
+
+test_canvas_letters: $(BUILD_DIR)/test_canvas_letters
+	@echo ""
+	@$(BUILD_DIR)/test_canvas_letters
+
+$(BUILD_DIR)/test_canvas_letters: test_canvas_letters.c onion_test.h ../src/common/theme/render/canvas_ui.h
+	@mkdir -p $(BUILD_DIR)
+	$(CC) $(CFLAGS) -std=gnu11 -o $@ test_canvas_letters.c $(LDFLAGS) -lSDL -lSDL_ttf -lm
 
 test_battery_chart: $(BUILD_DIR)/test_battery_chart
 	@echo ""

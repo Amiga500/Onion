@@ -48,6 +48,9 @@
 #ifndef CUI_FONT_PATH
 #define CUI_FONT_PATH "/customer/app/Exo-2-Bold-Italic.ttf"
 #endif
+#ifndef CUI_FONT_WIDE /* Chinese, Japanese, Korean */
+#define CUI_FONT_WIDE "/customer/app/wqy-microhei.ttc"
+#endif
 #ifndef CUI_FONT_FALLBACK
 #define CUI_FONT_FALLBACK "/mnt/SDCARD/miyoo/app/Exo-2-Bold-Italic_Universal.ttf"
 #endif
@@ -156,6 +159,8 @@ static inline void cui_chevron(CuiCanvas *c, float x, float cy, int dir, uint32_
 typedef struct {
     int size;
     TTF_Font *font;
+    TTF_Font *wide; /* with every letter, opened when one is needed */
+    bool no_wide;
     int cap_top, cap_h; /* where the top and the height of a capital are */
 } CuiFont;
 
@@ -212,12 +217,34 @@ static inline CuiFont *cui_font(int size)
     return NULL;
 }
 
+/* Exo 2 has no Chinese, Japanese or Korean: a text with a letter that it
+ * does not have (a game, a file, a book) is drawn with the other one. Not
+ * with the fallback: six in ten of the Chinese letters are blank there. */
+static inline TTF_Font *cui_fontFor(CuiFont *f, const char *s)
+{
+    for (const unsigned char *p = (const unsigned char *)s; *p; p++) {
+        if (*p < 0xC8) /* Latin, or the rest of a letter */
+            continue;
+        unsigned n = 0x10000; /* four bytes: Exo 2 has none of them */
+        if (*p < 0xE0 && p[1])
+            n = (*p & 0x1Fu) << 6 | (p[1] & 0x3Fu);
+        else if (*p < 0xF0 && p[1] && p[2])
+            n = (*p & 0x0Fu) << 12 | (p[1] & 0x3Fu) << 6 | (p[2] & 0x3Fu);
+        if (n < 0x10000 && TTF_GlyphIsProvided(f->font, (Uint16)n))
+            continue;
+        if (!f->wide && !f->no_wide)
+            f->no_wide = !(f->wide = TTF_OpenFont(CUI_FONT_WIDE, f->size));
+        return f->wide ? f->wide : f->font;
+    }
+    return f->font;
+}
+
 static inline int cui_text_width(const char *s, int size)
 {
     CuiFont *f = cui_font(size);
     int w = 0;
     if (f && s && *s)
-        TTF_SizeUTF8(f->font, s, &w, NULL);
+        TTF_SizeUTF8(cui_fontFor(f, s), s, &w, NULL);
     return w;
 }
 
@@ -230,13 +257,16 @@ static inline int cui_text(CuiCanvas *c, int x, float cy, const char *s, int siz
     CuiFont *f = cui_font(size);
     if (!f || !s || !*s)
         return 0;
-    SDL_Surface *t = TTF_RenderUTF8_Blended(f->font, s, (SDL_Color){color >> 16 & 255, color >> 8 & 255, color & 255, 0});
+    TTF_Font *font = cui_fontFor(f, s);
+    SDL_Surface *t = TTF_RenderUTF8_Blended(font, s, (SDL_Color){color >> 16 & 255, color >> 8 & 255, color & 255, 0});
     if (!t)
         return 0;
     int w = 0;
-    TTF_SizeUTF8(f->font, s, &w, NULL);
+    TTF_SizeUTF8(font, s, &w, NULL);
     int ox = align == CUI_CENTER ? x - w / 2 : align == CUI_RIGHT ? x - w : x;
     int oy = (int)(cy - f->cap_top - f->cap_h / 2.0f + 0.5f);
+    if (font != f->font) /* on the same line */
+        oy += TTF_FontAscent(f->font) - TTF_FontAscent(font);
     SDL_PixelFormat *fmt = t->format;
     for (int y = 0; y < t->h; y++)
         for (int xx = 0; xx < t->w; xx++) {
