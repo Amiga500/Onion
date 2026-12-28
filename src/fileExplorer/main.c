@@ -730,6 +730,8 @@ static void go(const char *path, const char *name)
 
 // Sizes and counts of the rows on the screen, one at a time between a key
 // and the next. true: there was one to read.
+static bool space_read = false;
+
 static bool read_one(void)
 {
     char path[FE_PATH];
@@ -743,6 +745,13 @@ static bool read_one(void)
             it->count = fe_count(path, hidden);
         else
             it->count = 0;
+        return true;
+    }
+    // The first time after a start the system counts the whole card, about a
+    // second on a large one: with the list already there.
+    if (!space_read) {
+        fe_space(NULL);
+        space_read = true;
         return true;
     }
     return false;
@@ -767,6 +776,8 @@ static void draw_browse(void)
         else
             snprintf(s, sizeof(s), "%d marked", n);
     }
+    else if (!space_read)
+        s[0] = 0;
     else {
         int64_t space = fe_space(NULL);
         snprintf(s, sizeof(s), "%s free", size_text(space < 0 ? 0 : space, t, sizeof(t)));
@@ -1395,8 +1406,11 @@ static void open_one(void)
         draw_browse();
         if (a == 0)
             text_screen(path);
-        else if (a == 1)
+        else if (a == 1) {
             run_script(path);
+            snprintf(s, sizeof(s), "%s", fe_base(path));
+            refresh(s); // it can have changed anything
+        }
     }
     else if (k == TEXT)
         text_screen(path);
@@ -1412,6 +1426,8 @@ static void open_one(void)
             tell("Not opened here", s);
         }
     }
+    if (cur < list.n && !list.item[cur].dir)
+        list.item[cur].size = -1; // read again: the text can have changed
 }
 
 // ---- Recently deleted ----
