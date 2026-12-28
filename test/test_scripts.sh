@@ -12341,6 +12341,7 @@ BL="$ROOT/src/buttonlab/buttonlab.c"
 check "all 17 keys drawn, once each" test "$(grep -cE '^    key\(c,[0-9]+,[0-9]+,[0-9]+,[0-9]+,[0-9]+,(UP|DOWN|LEFT|RIGHT|A|B|X|Y|L1|L2|R1|R2|SELECT|START|MENU|VOL_UP|VOL_DOWN),' "$BL")" = 17
 check "15 of them count, as many as the bar's pieces" test "$(grep -c '^    \[.*BTN(.*true)' "$BL") $(sed -n 's/^#define CORE_COUNT //p' "$BL")" = "15 15"
 check "a key held in the accent colour" grep -q 'cui_rrect(c,x,y,w,h,r,CUI_ACCENT);' "$BL"
+check "a key tested too, not in green" sh -c "grep -q '^#define BL_SEEN CUI_ACCENT_LIGHT' '$BL' && grep -q 'cui_mix(BL_BODY,CUI_ACCENT,0.45f)' '$BL' && ! grep -qi 'green' '$BL'"
 check "the same version everywhere" sh -c "test \"\$(grep -oE 'v0\.[0-9]+\.[0-9]+' '$BL' '$ROOT/static/packages/App/Button Lab/App/ButtonLab/README.md' | sed 's/.*://' | sort -u | wc -l)\" -eq 1"
 end
 

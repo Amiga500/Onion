@@ -104,11 +104,11 @@ static void on_signal(int s) { (void)s; interrupted = 1; }
 /* ---- The screen (RedOnion) ----
  * The keys large, where a thumb finds them on every model (layout chosen by
  * Amiga500; until 4.6.2 a small Mini Plus was drawn here). The last one and
- * the count on top. A key is grey until tested, outlined in green once seen,
- * in the accent colour while held. */
+ * the count on top. A key is grey until tested, outlined in the accent colour
+ * once seen, filled with it while held. */
 #include "theme/render/canvas_ui.h"
 #include "utils/sdl_keymaps.h"
-#define BL_SEEN CUI_RGB(124, 217, 165)
+#define BL_SEEN CUI_ACCENT_LIGHT
 #define BL_BODY CUI_RGB(40, 40, 43)
 #define CORE_COUNT 15
 
@@ -133,14 +133,13 @@ static void arrow(CuiCanvas *c, float cx, float cy, ButtonId dir, uint32_t ink) 
 }
 /* A key: r is its corners' radius, text NULL for the D-pad's arrows. */
 static void key(CuiCanvas *c, int x, int y, int w, int h, float r, ButtonId id, const char *text, int size) {
-    uint32_t ink = CUI_WHITE;
+    const uint32_t ink = CUI_WHITE;
     if (buttons[id].down) {
         cui_rrect(c,x-4,y-4,w+8,h+8,r+4,cui_mix(CUI_BG,CUI_ACCENT,0.45f));
         cui_rrect(c,x,y,w,h,r,CUI_ACCENT);
     } else if (buttons[id].seen) {
         cui_rrect(c,x,y,w,h,r,BL_SEEN);
-        cui_rrect(c,x+2.5f,y+2.5f,w-5,h-5,r-2.5f,cui_mix(BL_BODY,BL_SEEN,0.14f));
-        ink = BL_SEEN;
+        cui_rrect(c,x+2.5f,y+2.5f,w-5,h-5,r-2.5f,cui_mix(BL_BODY,CUI_ACCENT,0.45f));
     } else
         cui_rrect(c,x,y,w,h,r,CUI_TRACK);
     if (text)
@@ -148,7 +147,7 @@ static void key(CuiCanvas *c, int x, int y, int w, int h, float r, ButtonId id, 
     else
         arrow(c,x+w/2.0f,y+h/2.0f,id,ink);
 }
-/* One piece of the bar for each of the 15 keys, green as they are tested. */
+/* One piece of the bar for each of the 15 keys, lit as they are tested. */
 static void progress_bar(CuiCanvas *c, int n) {
     int i;
     for (i=0;i<CORE_COUNT;++i) {
@@ -177,7 +176,7 @@ static void draw(Canvas *canvas, Uint32 now) {
         cui_text(c,44,168,tmp,18,CUI_GREY,CUI_LEFT);
     } else {
         cui_text(c,44,126,"Press any button",30,CUI_WHITE,CUI_LEFT);
-        cui_text(c,44,168,"Green once it answers",18,CUI_GREY,CUI_LEFT);
+        cui_text(c,44,168,"Lit once it answers",18,CUI_GREY,CUI_LEFT);
     }
     snprintf(tmp,sizeof(tmp),"%d / %d",n,CORE_COUNT);
     cui_text(c,596,126,tmp,46,complete ? BL_SEEN : CUI_WHITE,CUI_RIGHT);

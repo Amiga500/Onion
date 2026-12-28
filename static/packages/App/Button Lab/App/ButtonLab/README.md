@@ -5,7 +5,7 @@ A compact, self-contained **Onion** controller diagnostic app for the **Miyoo Mi
 ## Features
 
 - Large buttons, placed where the thumbs find them on every model.
-- A button takes the accent colour while held and stays outlined in green after its first press. The last button, its presses and the count are at the top, with a bar of 15 pieces, one for each core control.
+- A button takes the accent colour while held and keeps a darker shade of it, with a light outline, after its first press. The last button, its presses and the count are at the top, with a bar of 15 pieces, one for each core control.
 - Tracks 15 core controls: four D-pad directions, A/B/X/Y, L1/L2/R1/R2, SELECT, START and MENU.
 - Optional system event indicators for VOL− and VOL+. These do not count against core completion.
 - Raw `/dev/input/event0` reads without `EVIOCGRAB`; this does **not** stop or reconfigure Onion keymon. Falls back to SDL keyboard events if the device cannot be opened.
