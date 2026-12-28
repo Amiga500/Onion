@@ -914,9 +914,9 @@ static void picture_screen(void)
                 page[i] = cui_mix(page[i], CUI_HEAD, 0.8f);
             int x = 20;
             if (n > 1)
-                x += cui_hint(c, x, 456, "L/R", "Others", 18);
-            x += cui_hint(c, x, 456, "A", "Hide the bar", 18);
-            x += cui_hint(c, x, 456, "B", "Close", 18);
+                x += cui_hint(c, x, 456, "L/R", "Others", 20);
+            x += cui_hint(c, x, 456, "A", "Hide the bar", 20);
+            x += cui_hint(c, x, 456, "B", "Close", 20);
             snprintf(s, sizeof(s), "  %d of %d", at, n);
             int w = cui_text(c, 620, 456, s, 17, CUI_GREY, CUI_RIGHT);
             cui_text(c, 620 - w, 456, fit(list.item[cur].name, 17, 620 - w - x, name, sizeof(name)), 17, CUI_WHITE, CUI_RIGHT);

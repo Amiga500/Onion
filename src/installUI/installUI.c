@@ -218,8 +218,8 @@ static void hold_news(SDL_Surface *video, SDL_Surface *screen, const char *versi
         if (left != shown) { // drawn once a second
             shown = left;
             draw_news(&c);
-            int w = 28 + 7 + cui_text_width("Restart now", 20);
-            cui_hint(&c, 320 - w / 2, 386, "A", "Restart now", 20);
+            int w = 28 + 7 + cui_text_width("RESTART NOW", 20);
+            cui_hint(&c, 320 - w / 2, 386, "A", "RESTART NOW", 20);
             cui_header(&c, "R", "RedOnion", version_str, -1);
             cui_rect(&c, 0, 420, 640, 60, CUI_HEAD);
             char message[STR_MAX];

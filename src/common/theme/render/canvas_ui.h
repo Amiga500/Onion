@@ -159,7 +159,7 @@ typedef struct {
     int cap_top, cap_h; /* where the top and the height of a capital are */
 } CuiFont;
 
-static CuiFont cui_fonts[16];
+static CuiFont cui_fonts[24];
 static bool cui_text_ok = true;
 
 static inline CuiFont *cui_font(int size)
@@ -404,11 +404,30 @@ static inline int cui_hint_button_width(const char *button)
     return strlen(button) > 1 ? cui_text_width(button, CUI_PILL_SIZE) + 18 : 28;
 }
 
+/* What a button does is written in capitals, in every app. */
+static inline const char *cui_hint_label(const char *label, char *out, size_t size)
+{
+    size_t n = 0;
+    for (; label && label[n] && n + 1 < size; n++)
+        out[n] = label[n] >= 'a' && label[n] <= 'z' ? label[n] - 32 : label[n];
+    out[n] = '\0';
+    return out;
+}
+
+/* The width of a whole hint, with the gap after it. */
+static inline int cui_hint_width(const char *button, const char *label, int label_size)
+{
+    char up[64];
+    return cui_hint_button_width(swapab_hint(button)) + 7 + cui_text_width(cui_hint_label(label, up, sizeof(up)), label_size) + 20;
+}
+
 /* One button hint: accent circle (or pill for SELECT/START) and its label.
  * Returns the width used, with the gap after it. */
 static inline int cui_hint(CuiCanvas *c, int x, float cy, const char *button, const char *label, int label_size)
 {
     int w;
+    char up[64];
+    label = cui_hint_label(label, up, sizeof(up));
     button = swapab_hint(button); // A and B swapped with the menus' swap
     if (strlen(button) > 1) {
         w = cui_hint_button_width(button);

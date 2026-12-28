@@ -218,8 +218,8 @@ static void draw(Canvas *canvas, Uint32 now) {
         cui_progress(c,20,464,600,8,(float)elapsed/(float)total);
     } else {
         int x = 20;
-        x += cui_hint(c,x,456,"SELECT+START","Exit",18);
-        cui_hint(c,x,456,"X+Y","Hold: start again",18);
+        x += cui_hint(c,x,456,"SELECT+START","EXIT",20);
+        cui_hint(c,x,456,"X+Y","HOLD: START AGAIN",20);
         if (!raw_input)
             cui_text(c,620,456,"SDL input mode",CUI_HELP_SIZE,CUI_WARN,CUI_RIGHT);
     }

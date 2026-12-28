@@ -184,10 +184,16 @@ static void draw_mark(int x, int cy, bool on, bool sel)
 
 static void draw_foot(const char *const *h)
 {
-    int x = 20;
+    int x = 20, size = 21, w;
+    do { // as the other apps, smaller only when they do not all fit
+        w = 0;
+        size--;
+        for (const char *const *l = h; *l; l += 2)
+            w += cui_hint_width(l[0], l[1], size);
+    } while (w - 20 > W - 40 && size > 14);
     cui_rect(c, 0, FOOT_Y, W, H - FOOT_Y, CUI_HEAD);
     for (; *h; h += 2)
-        x += cui_hint(c, x, 456, h[0], h[1], 18);
+        x += cui_hint(c, x, 456, h[0], h[1], size);
 }
 
 #define FOOT(...) draw_foot((const char *const[]){__VA_ARGS__, NULL})

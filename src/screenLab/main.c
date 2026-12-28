@@ -167,9 +167,9 @@ static void draw_menu(void)
         cui_text(&ui, x + 18, y + 55, test_what[i], 18, i == cursor ? CUI_WHITE : CUI_GREY, CUI_LEFT);
     }
     int x = 16;
-    x += cui_hint(&ui, x, 452, "A", "Open", 18);
-    x += cui_hint(&ui, x, 452, "X", "As in a game", 18);
-    cui_hint(&ui, x, 452, "B", "Exit", 18);
+    x += cui_hint(&ui, x, 452, "A", "OPEN", 20);
+    x += cui_hint(&ui, x, 452, "X", "AS IN A GAME", 20);
+    cui_hint(&ui, x, 452, "B", "EXIT", 20);
 }
 
 // What to look for, on a dark plate at the bottom.
