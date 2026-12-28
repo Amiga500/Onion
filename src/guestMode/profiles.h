@@ -36,6 +36,17 @@ static inline char *pr_path(char *out, const char *rel)
     return out;
 }
 
+// A change or a new Guest cut short by a power cut: what profile_switch.sh's
+// repair() looks for. Asked before starting the script, which takes a quarter
+// of a second also when there is nothing to do.
+static inline bool pr_cut_short(void)
+{
+    char path[PR_PATH];
+    return access(pr_path(path, "Saves/.profileSwitch"), F_OK) == 0 ||
+           !pr_dir(pr_path(path, "Saves/CurrentProfile")) ||
+           pr_dir(pr_path(path, "Saves/GuestProfile.new"));
+}
+
 // Saved games in dir: not the clock's files, nor copies and leftovers
 static inline int pr_count_saves(const char *dir, int depth)
 {

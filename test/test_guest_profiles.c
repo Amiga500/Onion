@@ -96,6 +96,26 @@ TEST(names)
     ASSERT_TRUE(access(pr_path(path, pr_name_file(0)), F_OK) != 0);
 }
 
+// What profile_switch.sh repairs, and nothing else
+TEST(a_change_cut_short)
+{
+    char path[PR_PATH];
+    fresh();
+    put("Saves/CurrentProfile/saves/a.srm", "x");
+    ASSERT_TRUE(!pr_cut_short());
+    put("Saves/GuestProfile/saves/a.srm", "x");
+    ASSERT_TRUE(!pr_cut_short());
+    put("Saves/.profileSwitch", "Guest\n");
+    ASSERT_TRUE(pr_cut_short());
+    unlink(pr_path(path, "Saves/.profileSwitch"));
+    ASSERT_TRUE(!pr_cut_short());
+    put("Saves/GuestProfile.new/saves/a.srm", "x");
+    ASSERT_TRUE(pr_cut_short());
+    fresh();
+    put("Saves/MainProfile/saves/a.srm", "x");
+    ASSERT_TRUE(pr_cut_short());
+}
+
 int main(void)
 {
     char cmd[100];
@@ -105,6 +125,7 @@ int main(void)
     RUN_TEST(the_guest_plays);
     RUN_TEST(no_guest_yet);
     RUN_TEST(names);
+    RUN_TEST(a_change_cut_short);
     snprintf(cmd, sizeof(cmd), "rm -rf '%s'", card);
     if (system(cmd) != 0)
         return 1;

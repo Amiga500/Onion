@@ -228,7 +228,7 @@ int main(int argc, char **argv)
     if (!app_open())
         return 1;
     // Left half way by a power cut, and not put right at the start
-    if (system(SWITCH "repair > /dev/null") == -1)
+    if (pr_cut_short() && system(SWITCH "repair > /dev/null") == -1)
         fprintf(stderr, "Guest Mode: no repair\n");
     read_all();
     at = who[0].playing; // on the other one: A is the change
