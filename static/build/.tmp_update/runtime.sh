@@ -166,6 +166,14 @@ main() {
     batmon_pid=$!
     boot_trace "batmon started"
 
+    # Guest Mode: a change of profile cut short by a power cut is finished
+    # before anything can make a new, empty CurrentProfile.
+    if [ -f /mnt/SDCARD/Saves/.profileSwitch ] || [ ! -d /mnt/SDCARD/Saves/CurrentProfile ]; then
+        audio_ready
+        sh "$sysdir/script/profile_switch.sh" repair > /dev/null 2>&1
+        boot_trace "profile change finished"
+    fi
+
     # Reapply theme when this SD is first used on a device.
     system_theme=$(sysjson_get theme)
     read_file_to active_theme "$sysdir/config/active_theme"

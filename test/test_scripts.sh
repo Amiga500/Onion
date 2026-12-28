@@ -4927,15 +4927,14 @@ GUEST_APP="$ROOT/static/packages/App/Guest Mode/App/Guest_Mode"
 mkdir -p "$TMP/stub"
 # jq: -r prints the theme; otherwise the file unchanged
 printf '#!/bin/sh\nif [ "$1" = -r ]; then echo "%s/sd/Themes/T/"; else for a; do :; done; cat "$a"; fi\n' "$TMP" > "$TMP/stub/jq"
-printf '#!/bin/sh\necho "infoPanel $*" >> "%s/log"\n' "$TMP" > "$TMP/stub/infoPanel"
 printf '#!/bin/sh\n:\n' > "$TMP/stub/themeSwitcher"
 chmod +x "$TMP"/stub/*
 guest_before=:
 guest_switch() { # the profiles before (folder=who, ...) -> after, and the status
     rm -rf "$TMP/sd" "$TMP/log"
     mkdir -p "$TMP/sd/App/Guest_Mode/data" "$TMP/sd/Roms" "$TMP/sd/Themes/T"
-    for f in launch.sh data/configON.json data/configOFF.json; do
-        sed "s#/mnt/SDCARD#$TMP/sd#g; s#/tmp/rtc_available#$TMP/rtc#g" "$GUEST_APP/$f" > "$TMP/sd/App/Guest_Mode/$f"
+    for f in data/configON.json data/configOFF.json; do
+        cp "$GUEST_APP/$f" "$TMP/sd/App/Guest_Mode/$f"
     done
     touch "$TMP/rtc"
     echo '{"theme":"x"}' > "$TMP/sd/system.json"
@@ -4944,7 +4943,8 @@ guest_switch() { # the profiles before (folder=who, ...) -> after, and the statu
         echo "${p#*=}" > "$TMP/sd/Saves/${p%=*}/who"
     done
     $guest_before
-    (cd "$TMP/sd/App/Guest_Mode" && PATH="$TMP/stub:$PATH" sh ./launch.sh > /dev/null 2>&1)
+    if [ -d "$TMP/sd/Saves/MainProfile" ]; then to=Main; else to=Guest; fi
+    SDCARD_ROOT="$TMP/sd" RTC_FLAG="$TMP/rtc" PATH="$TMP/stub:$PATH" sh "$ROOT/static/build/.tmp_update/script/profile_switch.sh" to $to > /dev/null 2>&1
     rc=$?
     for d in "$TMP"/sd/Saves/*; do
         [ -d "$d" ] || continue
@@ -4977,7 +4977,6 @@ check "guest on, an empty GuestProfile left by an update: kept aside, nothing ne
     test "$(guest_switch CurrentProfile=guest MainProfile=main GuestProfile=empty)" = "CurrentProfile=main,GuestProfile-unused=empty,GuestProfile=guest,rc=0"
 check "no guest profile at all: nothing changed" \
     test "$(guest_switch CurrentProfile=main)" = "CurrentProfile=main,rc=1"
-check "no guest profile at all: a message" grep -q '^infoPanel --title Guest Mode' "$TMP/log"
 # The favourites and recents were removed also when their copy had failed
 guest_lists() { echo mine > "$TMP/sd/Roms/favourite.json"; }
 guest_no_copy() { guest_lists; rmdir "$TMP/sd/Saves/CurrentProfile/lists"; echo x > "$TMP/sd/Saves/CurrentProfile/lists"; }
@@ -4989,9 +4988,8 @@ guest_before=guest_no_folder
 guest_switch CurrentProfile=main GuestProfile=guest > /dev/null
 check "lists: their folder made when missing" test "$(cat "$TMP/sd/Saves/MainProfile/lists/favourite.json")" = mine
 guest_before=guest_no_copy
-check "lists not copied: nothing changed" test "$(guest_switch CurrentProfile=main GuestProfile=guest)" = "CurrentProfile=main,GuestProfile=guest,rc=1"
+check "lists not copied: nothing changed" test "$(guest_switch CurrentProfile=main GuestProfile=guest)" = "CurrentProfile=main,GuestProfile=guest,rc=2"
 check "lists not copied: still there" test "$(cat "$TMP/sd/Roms/favourite.json" 2> /dev/null)" = mine
-check "lists not copied: a message" grep -q '^infoPanel --title Guest Mode' "$TMP/log"
 # jq writes nothing (full card): system.json was replaced by an empty file
 guest_before=:
 printf '#!/bin/sh\nif [ "$1" = -r ]; then echo "%s/sd/Themes/T/"; fi\n' "$TMP" > "$TMP/stub/jq"
@@ -4999,6 +4997,94 @@ guest_switch CurrentProfile=main GuestProfile=guest > /dev/null
 check "jq writes nothing: system.json as it was" test "$(cat "$TMP/sd/system.json")" = '{"theme":"x"}'
 unset -f guest_switch guest_lists guest_no_copy guest_no_folder
 unset guest_before
+end
+
+begin guest_mode_power_cut_at_every_step
+# The power goes at every command of the change, then the next start puts it
+# right: nobody's saves, lists or theme are lost or mixed up.
+PSW="$ROOT/static/build/.tmp_update/script/profile_switch.sh"
+CUTB="$TMP/cutbin"; CUTR="$TMP/cutsd"
+mkdir -p "$CUTB"
+for x in mv cp rm mkdir wc sync jq themeSwitcher; do
+    real=$(command -v "$x")
+    case "$x" in
+        sync | themeSwitcher) real=true ;;
+        jq) real="$TMP/fakejq" ;;
+    esac
+    printf '#!/bin/sh\nread -r n < "%s/n"; n=$((n + 1)); echo $n > "%s/n"\n[ $n = "$CUT" ] && { kill -9 $(cat "%s/pid"); exit 1; }\nexec %s "$@"\n' "$TMP" "$TMP" "$TMP" "$real" > "$CUTB/$x"
+done
+printf '#!/bin/sh\nif [ "$1" = -r ]; then cat "$3"; else echo "$3"; fi\n' > "$TMP/fakejq" # system.json: only the theme
+chmod +x "$CUTB"/* "$TMP/fakejq"
+cut_card() { # who plays, who is parked, where
+    rm -rf "$CUTR"
+    mkdir -p "$CUTR/Roms" "$CUTR/App/Guest_Mode/data" "$CUTR/Themes/Main" "$CUTR/Themes/Guest"
+    for p in "CurrentProfile $1" "$3 $2"; do
+        d="$CUTR/Saves/${p% *}"; w=${p#* }
+        mkdir -p "$d/lists" "$d/theme" "$d/saves"
+        echo "$w" > "$d/saves/who"; echo "$w" > "$d/lists/favourite.json"
+        echo "/mnt/SDCARD/Themes/$w" > "$d/theme/currentTheme"
+    done
+    echo "$1 new" > "$CUTR/Roms/favourite.json"
+    echo "/mnt/SDCARD/Themes/$1" > "$CUTR/system.json"
+    echo Main > "$CUTR/App/Guest_Mode/data/configOFF.json"; echo Guest > "$CUTR/App/Guest_Mode/data/configON.json"
+    echo "$1" > "$CUTR/App/Guest_Mode/config.json"
+}
+cut_run() { # the command that is cut, the script's arguments
+    echo 0 > "$TMP/n"
+    CUT=$1; shift
+    CUT=$CUT SDCARD_ROOT="$CUTR" RTC_FLAG="$TMP/n" PATH="$CUTB:$PATH" $cut_sh -c 'echo $$ > "$1/pid"; shift; exec "$@"' _ "$TMP" $cut_sh "$PSW" "$@" > /dev/null 2>&1
+}
+cut_look() { # who left: what is wrong, or nothing
+    c=$(cat "$CUTR/Saves/CurrentProfile/saves/who" 2> /dev/null)
+    case "$c" in Main) o=Guest ;; Guest) o=Main ;; *) echo "nobody "; return ;; esac
+    [ "$(cat "$CUTR/Saves/${o}Profile/saves/who" 2> /dev/null)" = $o ] && [ ! -e "$CUTR/Saves/${c}Profile" ] || echo "other "
+    [ "$c" = "$1" ] && l="$c new" || l=$c
+    [ "$(cat "$CUTR/Roms/favourite.json" 2> /dev/null)" = "$l" ] || echo "lists "
+    [ "$c" = "$1" ] || [ "$(cat "$CUTR/Saves/${1}Profile/lists/favourite.json")" = "$1 new" ] || echo "parked lists "
+    [ "$(cat "$CUTR/system.json")" = "/mnt/SDCARD/Themes/$c" ] || echo "theme "
+    [ "$(cat "$CUTR/App/Guest_Mode/config.json")" = "$c" ] || echo "label "
+    [ -z "$(find "$CUTR" -name '*.tmp' -path '*Roms*' -o -name .profileSwitch)" ] || echo "left behind "
+}
+cut_sh=sh
+command -v busybox > /dev/null && cut_sh="busybox sh"
+for way in "Main Guest GuestProfile" "Guest Main MainProfile"; do
+    set -- $way
+    cut_card "$@"; cut_run 0 to "$2"; steps=$(cat "$TMP/n")
+    check "$1 to $2: changed" test "$(cat "$CUTR/Saves/CurrentProfile/saves/who")$(cut_look "$1")" = "$2"
+    wrong=; missing=0; i=1
+    while [ $i -le "$steps" ]; do
+        cut_card "$@"; cut_run $i to "$2" 2> /dev/null
+        [ -d "$CUTR/Saves/CurrentProfile" ] || missing=$((missing + 1))
+        cut_run 0 repair
+        w=$(cut_look "$1" | tr '\n' ' ')
+        [ -z "$w" ] || wrong="$wrong [$i: $w]"
+        i=$((i + 1))
+    done
+    check "$1 to $2: cut at each of $steps steps, all right again$wrong" test -z "$wrong" -a "$steps" -gt 20
+    check "$1 to $2: a cut can leave no current profile, before" test "$missing" -gt 0
+done
+# Something made an empty CurrentProfile between the cut and the repair
+cut_card Main Guest GuestProfile
+mv "$CUTR/Saves/CurrentProfile" "$CUTR/Saves/MainProfile"; mkdir "$CUTR/Saves/CurrentProfile"; echo Guest > "$CUTR/Saves/.profileSwitch"
+cp "$CUTR/Roms/favourite.json" "$CUTR/Saves/MainProfile/lists/"
+cut_run 0 repair
+check "an empty profile made meanwhile: put aside, the change finished" test -z "$(cut_look Main)" -a "$(cat "$CUTR/Saves/CurrentProfile/saves/who")" = Guest
+# From before there was a mark
+cut_card Main Guest GuestProfile
+mv "$CUTR/Saves/CurrentProfile" "$CUTR/Saves/MainProfile"; cp "$CUTR/Roms/favourite.json" "$CUTR/Saves/MainProfile/lists/"
+cut_run 0 repair
+check "cut with an earlier version: the main profile back" test -z "$(cut_look Main)" -a "$(cat "$CUTR/Saves/CurrentProfile/saves/who")" = Main
+cut_card Main Guest GuestProfile; cut_run 0 repair
+check "nothing to put right: nothing changes" test -z "$(cut_look Main)" -a "$(cat "$CUTR/Saves/CurrentProfile/saves/who")" = Main
+# A new Guest: the old one kept
+cut_card Main Guest GuestProfile; mkdir "$CUTR/Saves/CurrentProfile/config"; echo x > "$CUTR/Saves/CurrentProfile/config/a.cfg"; cut_run 0 new
+check "a new Guest: empty, with the settings of the games" test ! -e "$CUTR/Saves/GuestProfile/saves/who" -a -f "$CUTR/Saves/GuestProfile/config/a.cfg"
+check "a new Guest: the old one kept aside" test "$(cat "$CUTR"/Saves/GuestProfile-unused-*/saves/who)" = Guest
+cut_card Guest Main MainProfile; cut_run 0 new
+check "no new Guest while the Guest plays" test "$(cat "$CUTR/Saves/CurrentProfile/saves/who")" = Guest -a -d "$CUTR/Saves/MainProfile"
+RT="$ROOT/static/build/.tmp_update/runtime.sh"
+check "the start finishes it, before the theme" sh -c 'a=$(grep -n "profile_switch.sh\" repair" "$1" | cut -d: -f1); b=$(grep -n "system_theme=.(sysjson_get theme)" "$1" | head -n 1 | cut -d: -f1); [ -n "$a" ] && [ "$a" -lt "$b" ]' _ "$RT"
+unset -f cut_card cut_run cut_look
 end
 
 begin update_flag_cleared_after_update

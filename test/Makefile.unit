@@ -113,6 +113,7 @@ TESTS += test_kids_parent_menu
 TESTS += test_kids_cover_size
 TESTS += test_kids_large_cover
 TESTS += test_file_explorer
+TESTS += test_guest_profiles
 
 BINARIES := $(addprefix $(BUILD_DIR)/, $(TESTS))
 
@@ -1241,6 +1242,14 @@ test_file_explorer: $(BUILD_DIR)/test_file_explorer
 $(BUILD_DIR)/test_file_explorer: test_file_explorer.c onion_test.h ../src/fileExplorer/files.h ../src/fileExplorer/text.h
 	@mkdir -p $(BUILD_DIR)
 	$(CC) $(CFLAGS) -std=gnu11 -o $@ test_file_explorer.c $(LDFLAGS) -lpthread
+
+test_guest_profiles: $(BUILD_DIR)/test_guest_profiles
+	@echo ""
+	@$(BUILD_DIR)/test_guest_profiles
+
+$(BUILD_DIR)/test_guest_profiles: test_guest_profiles.c onion_test.h ../src/guestMode/profiles.h
+	@mkdir -p $(BUILD_DIR)
+	$(CC) $(CFLAGS) -std=gnu11 -o $@ test_guest_profiles.c $(LDFLAGS)
 
 test_kids_prefetch: $(BUILD_DIR)/test_kids_prefetch
 	@echo ""

@@ -30,6 +30,7 @@ src/buttonlab/buttonlab
 src/wifiTester/wifitester
 src/screenLab/screenlab
 src/fileExplorer/fileexplorer
+src/guestMode/guestmode
 src/screenLab/*.so
 src/restore_lcd_csc/restore_lcd_csc
 src/gameSwitcher/gameSwitcher
