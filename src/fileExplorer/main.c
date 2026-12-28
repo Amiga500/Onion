@@ -22,6 +22,7 @@
 #include "../pngresize/stb_image.h"
 #pragma GCC diagnostic pop
 #include "theme/render/canvas_picture.h"
+#include "utils/back_key.h"
 
 #include "files.h"
 #include "text.h"
@@ -1272,6 +1273,7 @@ static void run_tidy(FeWork *w, void *p)
 static void browse(void)
 {
     bool draw = true;
+    BackKey back = {0};
     JOB(j, run_tidy, NULL);
     go(fe_root, NULL);
     draw_browse();
@@ -1319,13 +1321,14 @@ static void browse(void)
         else if (k == SW_BTN_MENU)
             break;
         else if (k == SW_BTN_B) {
+            const bool top_dir = !marked() && strcmp(cwd, fe_root) == 0;
+            if (back_leaves(&back, SDL_GetTicks(), top_dir))
+                break;
             if (marked())
                 for (int i = 0; i < list.n; i++)
                     list.item[i].mark = false;
-            else if (strcmp(cwd, fe_root) != 0)
+            else if (!top_dir)
                 up();
-            else if (!key_again) // held to go up: not out of the app
-                break;
         }
     }
 }
