@@ -6,14 +6,16 @@
 #include <string.h>
 #include <strings.h>
 
-// Which games the list shows, and in which order. The games come sorted by
-// play time (play_activity_find_all()).
+// Which games the list shows, and in which order.
+#define ACTIVITY_SHOWN_S 60 // played less than this: not in the list
+
 typedef enum { ACTIVITY_MOST_PLAYED,
                ACTIVITY_LAST_PLAYED } ActivityOrder;
 
 typedef struct ActivityKey {
     const char *file_path; // from Roms: "GBA/Game.gba"
     long long last_row;    // its newest row in the database
+    int seconds;           // played, in the time looked at
 } ActivityKey;
 
 #define ACTIVITY_CONSOLE_LEN 64
@@ -65,6 +67,8 @@ static int activityView_build(const ActivityKey *keys, int count, ActivityOrder 
 {
     int shown = 0;
     for (int i = 0; i < count; i++) {
+        if (keys[i].seconds < ACTIVITY_SHOWN_S)
+            continue;
         if (console != NULL) {
             char name[ACTIVITY_CONSOLE_LEN];
             activityView_console(keys[i].file_path, name);
@@ -72,9 +76,12 @@ static int activityView_build(const ActivityKey *keys, int count, ActivityOrder 
                 continue;
         }
         int at = shown++;
-        if (order == ACTIVITY_LAST_PLAYED)
-            for (; at > 0 && keys[out[at - 1]].last_row < keys[i].last_row; at--)
-                out[at] = out[at - 1];
+        for (; at > 0; at--) {
+            const ActivityKey *before = &keys[out[at - 1]];
+            if (order == ACTIVITY_LAST_PLAYED ? before->last_row >= keys[i].last_row : before->seconds >= keys[i].seconds)
+                break;
+            out[at] = out[at - 1];
+        }
         out[at] = i;
     }
     return shown;
@@ -82,15 +89,12 @@ static int activityView_build(const ActivityKey *keys, int count, ActivityOrder 
 
 // The line under a game's name. plays: those of a minute or more; a game
 // tried for less each time has none, and its time is in the total only.
-static void activityView_details(char *out, size_t size, ActivityOrder order, int plays,
-                                 const char *average, const char *last)
+static void activityView_details(char *out, size_t size, const char *console, int plays)
 {
     if (plays <= 0)
-        snprintf(out, size, "No play over a minute");
-    else if (order == ACTIVITY_LAST_PLAYED && last[0] != '\0')
-        snprintf(out, size, "Last play %s", last);
+        snprintf(out, size, "%s, no play over a minute", console);
     else
-        snprintf(out, size, "%d %s \xc2\xb7 %s on average", plays, plays == 1 ? "play" : "plays", average);
+        snprintf(out, size, "%s, %d %s", console, plays, plays == 1 ? "play" : "plays");
 }
 
 #endif // ACTIVITY_VIEW_H__

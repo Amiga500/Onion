@@ -12691,8 +12691,7 @@ check "playActivity knows it" grep -q 'strcmp(argv\[i\], "checkpoint")' "$ROOT/s
 end
 
 begin footer_arrows_accent
-# Activity Tracker has them on a game's page, where they go to the next game.
-for f in "themeSwitcher/themeSwitcher.c PAGE" "playActivityUI/playActivityUI.c GAME"; do
+for f in "themeSwitcher/themeSwitcher.c PAGE"; do
     word=${f#* }
     f=${f% *}
     check "$f: no grey arrows pill" sh -c "! grep -q 'cui_rrect(&c, hx, 442, 36, 24, 6, CUI_TRACK)' '$ROOT/src/$f'"
@@ -15011,7 +15010,7 @@ end
 begin menu_leaves_only_after_its_press
 # keystate[MENU] == RELEASED is also the state of every idle key: as an exit
 # test it closed Activity Tracker and Battery Monitor on any button.
-for f in "$ROOT/src/batteryMonitorUI/batteryMonitorUI.c" "$ROOT/src/playActivityUI/playActivityUI.c"; do
+for f in "$ROOT/src/batteryMonitorUI/batteryMonitorUI.c"; do
     check "${f##*/}: no exit on a bare MENU == RELEASED" sh -c '! grep -qF "|| keystate[SW_BTN_MENU] == RELEASED" "$1"' _ "$f"
     check "${f##*/}: MENU's press is seen first" grep -q "menu_armed = true" "$f"
 done
@@ -16188,9 +16187,7 @@ check "the counts at the detail size" grep -q 'const int size = CUI_DETAIL_SIZE;
 check "ThemeSwitcher: THEME and the details at the shared sizes" sh -c "grep -q 'cui_text(&c, x, 88, \"THEME\", CUI_LABEL_SIZE,' '$ROOT/src/themeSwitcher/themeSwitcher.c' && test \$(grep -c ', CUI_DETAIL_SIZE, CUI_GREY, CUI_LEFT);' '$ROOT/src/themeSwitcher/themeSwitcher.c') -ge 3"
 check "ThemeSwitcher footer: A, B, then the arrows" sh -c "sed -n '/A and B first, then the arrows/,/\"PAGE\"/p' '$ROOT/src/themeSwitcher/themeSwitcher.c' | awk '/\"B\", \"EXIT\"/{b=NR} /\"PAGE\"/{r=NR} END{exit !(b && r && b < r)}'"
 check "Clock footer: START, B, then the arrows" sh -c "sed -n '/the buttons first, then the arrows/,/CHANGE/p' '$ROOT/src/clock/main.c' | awk '/\"B\", \"CANCEL\"/{b=NR} /MOVE/{m=NR} END{exit !(b && m && b < m)}'"
-check "Play Activity: the details at the detail size" grep -q 'cui_text(&c, 164, cy + 17, details, CUI_DETAIL_SIZE, CUI_GREY, CUI_LEFT);' "$ROOT/src/playActivityUI/playActivityUI.c"
-check "Play Activity footer: A, SELECT, L R, B" sh -c "sed -n '/the order and the consoles;/,/pages\[24\]/p' '$ROOT/src/playActivityUI/playActivityUI.c' | awk '/\"A\", \"OPEN\"/{a=NR} /\"SELECT\"/{s=NR} /\"L R\"/{l=NR} /\"B\", \"EXIT\"/{b=NR} END{exit !(a && a < s && s < l && l < b)}'"
-check "Play Activity, a game's page: X, B, then the arrows" sh -c "sed -n '/^static void renderGamePage/,/^}/p' '$ROOT/src/playActivityUI/playActivityUI.c' | awk '/\"X\", \"REMOVE\"/{x=NR} /\"B\", \"BACK\"/{b=NR} /\"GAME\"/{p=NR} END{exit !(x && x < b && b < p)}'"
+check "Activity Tracker: on the apps' shared pages and keys" sh -c "grep -q 'theme/render/canvas_app.h' '$ROOT/src/playActivityUI/playActivityUI.c' && grep -q 'FOOT(\"A\", \"Game\", \"L/R\", \"Week\"' '$ROOT/src/playActivityUI/playActivityUI.c'"
 check "Clock: the labels over the digits at the label size" grep -q 'cui_text(c, cx, top - 22, labels\[i\], CUI_LABEL_SIZE, CUI_GREY, CUI_CENTER);' "$ROOT/src/clock/main.c"
 end
 

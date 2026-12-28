@@ -52,10 +52,20 @@ struct PlayActivity {
     ActivityStats stats; // its plays one by one (activity_stats.h)
     long long last_row;  // the newest row: the order the games were played in
 };
+// One row of the listed games, by game and in the order they were written
+typedef struct ActivityRow {
+    int entry; // its place in play_activity
+    int play_time;
+    time_t created_at; // 0: the total of the old format, no moment of its own
+    bool resumed;
+    long long rowid;
+} ActivityRow;
 struct PlayActivities {
     PlayActivity **play_activity;
     int count;
     int play_time_total;
+    ActivityRow *rows;
+    int row_count;
 };
 
 sqlite3 *play_activity_db = NULL;
@@ -231,13 +241,13 @@ static void _play_activity_read_stats(PlayActivities *pas)
 
     sqlite3_stmt *stmt = play_activity_db_prepare(
         "SELECT play_activity.rom_id, play_activity.play_time, IFNULL(play_activity.resumed, 0), "
-        "       IFNULL(play_activity.created_at, 1) = 0, play_activity.ROWID "
+        "       IFNULL(play_activity.created_at, 1), play_activity.ROWID "
         "FROM play_activity LEFT JOIN play_activity_hidden ON play_activity_hidden.rom_id = play_activity.rom_id "
         "WHERE play_activity.play_time IS NOT NULL "
         "      AND play_activity.ROWID > IFNULL(play_activity_hidden.before_rowid, 0) "
         "ORDER BY play_activity.rom_id, play_activity.ROWID;");
     PlayActivity *entry = NULL;
-    int rom_id = ROM_NOT_FOUND;
+    int rom_id = ROM_NOT_FOUND, at = 0, room = 0;
     while (stmt != NULL && sqlite3_step(stmt) == SQLITE_ROW) {
         int id = sqlite3_column_int(stmt, 0);
         if (id != rom_id) {
@@ -245,12 +255,21 @@ static void _play_activity_read_stats(PlayActivities *pas)
             entry = NULL;
             for (int i = 0; i < pas->count && entry == NULL; i++)
                 if (pas->play_activity[i]->rom->id == id)
-                    entry = pas->play_activity[i];
+                    entry = pas->play_activity[at = i];
         }
         if (entry == NULL)
             continue; // not listed: a minute in all, or less
         activityStats_add(&entry->stats, sqlite3_column_int(stmt, 1),
-                          sqlite3_column_int(stmt, 2) != 0, sqlite3_column_int(stmt, 3) != 0);
+                          sqlite3_column_int(stmt, 2) != 0, sqlite3_column_int64(stmt, 3) == 0);
+        if (pas->row_count == room) {
+            ActivityRow *more = (ActivityRow *)realloc(pas->rows, sizeof(ActivityRow) * (room ? room * 2 : 256));
+            if (more != NULL) {
+                pas->rows = more;
+                room = room ? room * 2 : 256;
+            }
+        }
+        if (pas->row_count < room)
+            pas->rows[pas->row_count++] = (ActivityRow){at, sqlite3_column_int(stmt, 1), (time_t)sqlite3_column_int64(stmt, 3), sqlite3_column_int(stmt, 2) != 0, sqlite3_column_int64(stmt, 4)};
         entry->last_row = sqlite3_column_int64(stmt, 4);
     }
     sqlite3_finalize(stmt);
@@ -298,6 +317,8 @@ PlayActivities *play_activity_find_all(void)
     play_activities->count = 0;
     play_activities->play_time_total = 0;
     play_activities->play_activity = NULL;
+    play_activities->rows = NULL;
+    play_activities->row_count = 0;
     int capacity = 0;
 
     for (int i = 0; stmt != NULL; i++) {
@@ -430,6 +451,7 @@ void free_play_activities(PlayActivities *pa_ptr)
         free(pa_ptr->play_activity[i]);
     }
     free(pa_ptr->play_activity);
+    free(pa_ptr->rows);
     free(pa_ptr);
 }
 

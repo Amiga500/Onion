@@ -75,7 +75,7 @@ TEST(the_last_plays_keep_the_newest)
 }
 
 static const ActivityKey keys[] = {
-    {"GBA/Zelda.gba", 10}, {"SFC/Mario.sfc", 40}, {"gba/Metroid.gba", 30}, {"PORTS/Shortcuts/Doom.port", 20}, {NULL, 5}};
+    {"GBA/Zelda.gba", 10, 900}, {"SFC/Mario.sfc", 40, 800}, {"gba/Metroid.gba", 30, 700}, {"PORTS/Shortcuts/Doom.port", 20, 600}, {NULL, 5, 60}};
 
 TEST(the_console_is_the_folder_in_roms)
 {
@@ -128,21 +128,31 @@ TEST(one_console_in_both_cases_of_its_name)
     ASSERT_EQ(0, activityView_build(keys, 5, ACTIVITY_MOST_PLAYED, "PS", out));
 }
 
-/* Thirteen tries under a minute read "1 play, 2m 14s on average" (seen on
- * the Plus) */
+TEST(a_week_has_its_own_order)
+{
+    // the same games in another week: one not played, one only tried
+    const ActivityKey w[] = {{"GBA/a", 9, 100}, {"GBA/b", 0, 0}, {"GBA/c", 7, 5000}, {"GBA/d", 12, 59}, {"GBA/e", 8, 100}};
+    int out[5];
+    ASSERT_EQ(3, activityView_build(w, 5, ACTIVITY_MOST_PLAYED, NULL, out));
+    ASSERT_EQ(2, out[0]);
+    ASSERT_EQ(0, out[1]);
+    ASSERT_EQ(4, out[2]);
+    ASSERT_EQ(3, activityView_build(w, 5, ACTIVITY_LAST_PLAYED, NULL, out));
+    ASSERT_EQ(0, out[0]);
+    ASSERT_EQ(4, out[1]);
+    ASSERT_EQ(2, out[2]);
+}
+
+/* Thirteen tries under a minute read "1 play" (seen on the Plus) */
 TEST(a_game_only_tried_says_so)
 {
     char out[128];
-    activityView_details(out, sizeof(out), ACTIVITY_MOST_PLAYED, 0, "2m 14s", "");
-    ASSERT_STREQ(out, "No play over a minute");
-    activityView_details(out, sizeof(out), ACTIVITY_LAST_PLAYED, 0, "2m 14s", "");
-    ASSERT_STREQ(out, "No play over a minute");
-    activityView_details(out, sizeof(out), ACTIVITY_MOST_PLAYED, 1, "1m 3s", "1m 3s");
-    ASSERT_STREQ(out, "1 play \xc2\xb7 1m 3s on average");
-    activityView_details(out, sizeof(out), ACTIVITY_MOST_PLAYED, 35, "2m 58s", "2m 54s");
-    ASSERT_STREQ(out, "35 plays \xc2\xb7 2m 58s on average");
-    activityView_details(out, sizeof(out), ACTIVITY_LAST_PLAYED, 35, "2m 58s", "2m 54s");
-    ASSERT_STREQ(out, "Last play 2m 54s");
+    activityView_details(out, sizeof(out), "GBA", 0);
+    ASSERT_STREQ("GBA, no play over a minute", out);
+    activityView_details(out, sizeof(out), "GBA", 1);
+    ASSERT_STREQ("GBA, 1 play", out);
+    activityView_details(out, sizeof(out), "GBA", 35);
+    ASSERT_STREQ("GBA, 35 plays", out);
 }
 
 int main(void)
@@ -158,6 +168,7 @@ int main(void)
     RUN_TEST(most_played_keeps_the_order_given);
     RUN_TEST(last_played_goes_by_the_newest_row);
     RUN_TEST(one_console_in_both_cases_of_its_name);
+    RUN_TEST(a_week_has_its_own_order);
     RUN_TEST(a_game_only_tried_says_so);
     TEST_REPORT();
     return test_failures;
