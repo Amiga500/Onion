@@ -19,6 +19,8 @@
 
 static struct fb_var_screeninfo screen;
 static int looks, change_at, puts_done, pans_done, maps_done;
+static unsigned char alpha_set[6];
+static int alphas_done;
 
 static int screen_open(const char *path, int flags)
 {
@@ -61,6 +63,10 @@ static int screen_ioctl(int fd, unsigned long request, ...)
     }
     else if (request == FBIOPAN_DISPLAY)
         pans_done++;
+    else if (request == _IOC(_IOC_WRITE, 'F', 0x65, 6)) {
+        memcpy(alpha_set, arg, 6);
+        alphas_done++;
+    }
     return 0;
 }
 
@@ -127,12 +133,25 @@ TEST(nobody_changes_it_nothing_is_done)
     ASSERT_EQ(maps_done, 0);
 }
 
+TEST(opaque_changes_only_the_transparency)
+{
+    char *argv[] = {"fbmode", "--opaque", NULL};
+    // as the firmware leaves it (robcodedev's Mini Flip, Mini+)
+    const unsigned char off[6] = {0, 1, 0, 0, 0xff, 0};
+    looks = puts_done = pans_done = maps_done = alphas_done = 0;
+    ASSERT_EQ(fbmode_main(2, argv), 0);
+    ASSERT_EQ(alphas_done, 1);
+    ASSERT_EQ(memcmp(alpha_set, off, 6), 0);
+    ASSERT_EQ(puts_done + pans_done + maps_done, 0);
+}
+
 int main(void)
 {
     printf("\n=== fbmode --hold ===\n\n");
     RUN_TEST(set_back_when_another_program_changes_it);
     RUN_TEST(changed_before_the_first_look);
     RUN_TEST(nobody_changes_it_nothing_is_done);
+    RUN_TEST(opaque_changes_only_the_transparency);
     TEST_REPORT();
     return test_failures;
 }

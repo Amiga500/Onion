@@ -73,6 +73,7 @@
  *                         and set it back if another program changes it.
  *                         What is on the screen is never cleared.
  *   fbmode --probe        report current geometry to stdout, change nothing
+ *   fbmode --opaque       the screen ignores the pixels' own transparency
  *
  * Diagnostics are written to stderr. --probe writes machine-readable state to
  * stdout and is the only normal stdout output, so shell callers can parse it
@@ -102,6 +103,19 @@
 #endif
 
 #define FB_DEV "/dev/fb0"
+
+/*
+ * MI_FB_GlobalAlpha_t and FBIOSET_GLOBAL_ALPHA of the SDK's mstarFb.h. The
+ * driver starts with the transparency on; the firmware's display program
+ * (/dev/l) turns it off, with these values. Most programs leave the pixels'
+ * transparency at 0: with it on, what they draw is not seen.
+ */
+typedef struct {
+    uint8_t enable;  /* transparency is used */
+    uint8_t channel; /* 1: each pixel's own */
+    uint8_t alpha0, alpha1, global, reserved;
+} fb_alpha_t;
+#define FB_SET_ALPHA _IOW('F', 0x65, fb_alpha_t)
 
 /*
  * Diagnostics intentionally go to stderr.
@@ -197,7 +211,7 @@ int main(int argc, char *argv[])
 {
     int fd, want_x = 0, want_y = 0, pages = 0, pages_specified = 0;
     int do_clear = 1, preclear = 0, linger_ms = 0, timeout_ms = 400, probe = 0;
-    int hold_ms = 0;
+    int hold_ms = 0, opaque = 0;
     struct fb_var_screeninfo v, chk;
     struct fb_fix_screeninfo f;
     uint32_t want_y_virtual;
@@ -211,6 +225,8 @@ int main(int argc, char *argv[])
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--probe"))
             probe = 1;
+        else if (!strcmp(argv[i], "--opaque"))
+            opaque = 1;
         else if (!strcmp(argv[i], "--preclear"))
             preclear = 1;
         else if (!strcmp(argv[i], "--no-clear"))
@@ -237,6 +253,15 @@ int main(int argc, char *argv[])
     if ((fd = open(FB_DEV, O_RDWR)) < 0) {
         lg("open %s failed: %s", FB_DEV, strerror(errno));
         return 2;
+    }
+
+    if (opaque) {
+        fb_alpha_t alpha = {0, 1, 0, 0, 0xff, 0};
+        int rc = ioctl(fd, FB_SET_ALPHA, &alpha);
+        if (rc < 0)
+            lg("opaque failed: %s", strerror(errno));
+        close(fd);
+        return rc < 0 ? 2 : 0;
     }
 
     if (ioctl(fd, FBIOGET_VSCREENINFO, &v) < 0 ||

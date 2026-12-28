@@ -7420,12 +7420,16 @@ rm -f "$F/config/.fastBoot"
 check "without fast boot: nothing" test -z "$(hold_mode 285 fast_boot_hold_mode)"
 # /dev/l, the firmware's display program, is paused in its wait
 {
-    echo "MODEL_MMF=285 fast_boot_held= _fb_note=ready; pidof() { cat '$F/l'; }; kill() { command kill \"\$@\" && echo \"\$*\" >> '$F/kill'; }"
+    echo "sysdir='$F/sys' MODEL_MMF=285 fast_boot_held= _fb_note=ready; pidof() { cat '$F/l'; }; kill() { command kill \"\$@\" && echo \"\$*\" >> '$F/kill'; }"
     { extract_fn "$RUNTIME" screen_frames; extract_fn "$RUNTIME" fast_boot_pause_firmware; } | sed "s#/tmp/#$F/tmp/#g; s#/proc/interrupts#$F/interrupts#; s#/dev/fb0#$F/fb0#"
 } > "$F/pause.sh"
 : > "$F/fb0"
+mkdir -p "$F/sys/bin"
+printf '#!/bin/sh\necho "$*" >> "%s"\n' "$F/alpha" > "$F/sys/bin/fbmode"
+chmod +x "$F/sys/bin/fbmode"
 pause_l() { # model, display interrupts, file the program has open: its state after
     : > "$F/kill"
+    : > "$F/alpha"
     printf '           CPU0       CPU1\n 57:         %s          0  GIC  mi_disp_isr\n' "$2" > "$F/interrupts"
     [ -z "$4" ] || ( sleep 0.1; sed 's/  *[0-9]*  *0  GIC/ 45 0  GIC/' "$F/interrupts" > "$F/int.new"; mv "$F/int.new" "$F/interrupts" ) &
     sleep 20 3< "$3" > /dev/null 2>&1 &
@@ -7439,12 +7443,14 @@ pause_l() { # model, display interrupts, file the program has open: its state af
     [ -s "$F/kill" ] && echo paused || echo "left alone"
 }
 check "Mini Flip: /dev/l is paused before it sets its mode" test "$(pause_l 285 45 /dev/null)" = paused
+check "and the pixels' transparency, which it would have turned off, is" test "$(cat "$F/alpha")" = --opaque
 check "and the mode needs no watching" grep -q '^held=1 ready, /dev/l paused' "$F/note"
 check "not while the panel is not running yet" test "$(pause_l 285 0 /dev/null)" = "left alone"
 check "a panel that starts a moment later is waited for" test "$(pause_l 285 0 /dev/null later)" = paused
 check "nor in its first 8 frames, when the panel is still being set up" test "$(pause_l 285 8 /dev/null)" = "left alone"
 check "but right after them" test "$(pause_l 285 8 /dev/null later)" = paused
 check "not when it has done it already (older firmware)" test "$(pause_l 285 45 "$F/fb0")" = "left alone"
+check "nor is the transparency touched then" test ! -s "$F/alpha"
 check "and then the mode is watched" grep -q '^held= ready' "$F/note"
 check "not on the other models" test "$(pause_l 283 45 /dev/null)$(pause_l 354 45 /dev/null)" = "left aloneleft alone"
 : > "$F/pauses"

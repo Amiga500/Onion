@@ -2563,6 +2563,8 @@ fast_boot_pause_firmware() {
     done
     kill -STOP "$_fb_l" 2> /dev/null || return 0
     fast_boot_held=1
+    # What /dev/l does after setting its mode, and now will not
+    $sysdir/bin/fbmode --opaque 2> /dev/null
     _fb_note="$_fb_note, /dev/l paused"
 }
 
