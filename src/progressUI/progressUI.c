@@ -46,7 +46,6 @@
 #include <string.h>
 #include <unistd.h>
 
-#include "system/battery.h"
 #include "system/keymap_sw.h"
 #include "theme/render/canvas_ui.h"
 #include "end_keys.h"
@@ -332,7 +331,7 @@ int main(int argc, char *argv[])
         return 1;
 
     started_at = SDL_GetTicks();
-    int battery = battery_getPercentage();
+    int battery = cui_batteryLevel();
     Uint32 battery_at = started_at, drawn_at = 0;
     char buf[4096];
     size_t used = 0;
@@ -407,7 +406,7 @@ int main(int argc, char *argv[])
 
         Uint32 now = SDL_GetTicks();
         if (now - battery_at > 15000) {
-            battery = battery_getPercentage();
+            battery = cui_batteryLevel();
             battery_at = now;
             dirty = true;
         }

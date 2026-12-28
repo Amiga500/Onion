@@ -19,6 +19,8 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "system/battery_level.h"
+#include "system/charging_flag.h"
 #include "utils/swap_ab.h"
 
 #include "../accent.h"
@@ -444,8 +446,29 @@ static inline void cui_fit(const char *s, int size, int max_w, char *out, size_t
 
 /* ---- shared screen pieces ---- */
 
+/* Charging: green, with a bolt in place of the level; only the bolt when the
+ * level is not known (over 100: batmon's 500 on the Mini). */
+static inline void cui_battery_charging(CuiCanvas *c, int right, int percent)
+{
+    char s[8] = "";
+    if (percent >= 0 && percent <= 100)
+        snprintf(s, sizeof s, "%d%%", percent);
+    float x = s[0] ? right - cui_text(c, right, 30, s, 18, CUI_GOOD, CUI_RIGHT) - 10 : right;
+    cui_rrect(c, x - 13, 17, 13, 26, 5, CUI_GOOD);
+    cui_rrect(c, x - 11, 19, 9, 22, 3.5f, CUI_HEAD);
+    cui_line(c, x - 5, 23, x - 8, 30, 2, CUI_GOOD);
+    cui_line(c, x - 8, 30, x - 5, 30, 2, CUI_GOOD);
+    cui_line(c, x - 5, 30, x - 8, 37, 2, CUI_GOOD);
+}
+
+static bool cui_charging = false; /* set by cui_batteryLevel() */
+
 static inline void cui_battery(CuiCanvas *c, int right, int percent)
 {
+    if (cui_charging) {
+        cui_battery_charging(c, right, percent);
+        return;
+    }
     char s[8];
     snprintf(s, sizeof s, "%d%%", percent < 0 ? 0 : percent > 100 ? 100 : percent);
     int w = cui_text(c, right, 30, s, 18, CUI_WHITE, CUI_RIGHT);
@@ -458,7 +481,8 @@ static inline void cui_battery(CuiCanvas *c, int right, int percent)
 }
 
 /* The battery for the header (Amiga500): batmon's /tmp/percBat, read again
- * at most every 15 s; -1 when there is none (then no battery is drawn).
+ * at most every 3 s; -1 when there is none (then no battery is drawn), 500
+ * when it charges and its level is not known (the Mini).
  * Package Manager, Themes, Activity Tracker, AudioTune and Button Lab had
  * none, where Tweaks, Clock and SD Card Doctor show it. */
 static inline int cui_batteryLevel(void)
@@ -467,14 +491,15 @@ static inline int cui_batteryLevel(void)
     static bool read_once = false;
     static Uint32 read_at = 0;
     Uint32 now = SDL_GetTicks();
-    if (!read_once || now - read_at >= 15000) {
+    if (!read_once || now - read_at >= 3000) {
         int v = -1;
-        FILE *f = fopen("/tmp/percBat", "r");
+        FILE *f = fopen(BATTERY_PERCBAT_PATH, "r");
         if (f != NULL) {
-            if (fscanf(f, "%d", &v) != 1 || v < 0 || v > 100)
+            if (fscanf(f, "%d", &v) != 1 || v < 0 || (v > 100 && v != 500))
                 v = -1;
             fclose(f);
         }
+        cui_charging = v == 500 || chargingFlag_get();
         level = v;
         read_once = true;
         read_at = now;

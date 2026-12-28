@@ -3,6 +3,7 @@
 #include "./warn_show.h"
 #include "./adc_filter.h"
 #include "./single.h"
+#include "system/charging_flag.h"
 #include "system/device_model.h"
 #include "utils/process.h"
 #include <stdio.h>
@@ -106,6 +107,8 @@ int main(int argc, char *argv[])
             if (level_known)
                 log_new_percentage(current_percentage, is_charging);
         }
+
+        chargingFlag_set(is_charging); // for the apps' headers
 
         if (!is_suspended) {
             // A new threshold from Tweaks applies at once, not at the
@@ -226,6 +229,7 @@ static void sigHandler(int sig)
 void cleanup(void)
 {
     remove("/tmp/percBat");
+    remove(CHARGING_FLAG_PATH);
     display_close();
     if (sar_fd >= 0)
         close(sar_fd);

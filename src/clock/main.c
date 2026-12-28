@@ -33,7 +33,6 @@ SOFTWARE.
 #include <time.h>
 #include <unistd.h>
 
-#include "system/battery.h"
 #include "system/keymap_sw.h"
 #include "theme/render/canvas_ui.h"
 #include "utils/input_wait.h"
@@ -182,7 +181,7 @@ int main(int argc, char *argv[])
     // B and MENU repeat while held: the question opened and closed every
     // 50 ms. After either opens or closes it, the next must be a new press.
     bool back_held = false;
-    int battery = battery_getPercentage();
+    int battery = cui_batteryLevel();
     Uint32 battery_at = SDL_GetTicks();
     while (!quit) {
         SDL_Event event;
@@ -250,8 +249,9 @@ int main(int argc, char *argv[])
             }
         }
         if (SDL_GetTicks() - battery_at > 15000) {
-            int b = battery_getPercentage();
-            dirty |= b != battery;
+            const bool charged = cui_charging;
+            int b = cui_batteryLevel();
+            dirty |= b != battery || cui_charging != charged;
             battery = b;
             battery_at = SDL_GetTicks();
         }

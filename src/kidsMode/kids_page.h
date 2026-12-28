@@ -88,19 +88,17 @@ static void kp_battery(int percent, bool charging)
         cui_battery(kp, 624, percent);
         return;
     }
-    const uint32_t color = low ? CUI_BAD : CUI_GOOD;
+    if (charging) {
+        cui_battery_charging(kp, 624, percent);
+        return;
+    }
+    const uint32_t color = CUI_BAD;
     char s[8];
     snprintf(s, sizeof(s), "%d%%", percent);
     float x = 624 - cui_text(kp, 624, 30, s, 18, color, CUI_RIGHT) - 10;
     cui_rrect(kp, x - 13, 17, 13, 26, 5, color);
     cui_rrect(kp, x - 11, 19, 9, 22, 3.5f, CUI_HEAD);
-    if (low) {
-        cui_rrect(kp, x - 9.5f, 36, 6, 3.5f, 1.5f, color);
-        return;
-    }
-    cui_line(kp, x - 5, 23, x - 8, 30, 2, color);
-    cui_line(kp, x - 8, 30, x - 5, 30, 2, color);
-    cui_line(kp, x - 5, 30, x - 8, 37, 2, color);
+    cui_rrect(kp, x - 9.5f, 36, 6, 3.5f, 1.5f, color);
 }
 
 // Returns the pill's left edge

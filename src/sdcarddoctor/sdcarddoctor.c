@@ -685,13 +685,8 @@ fail:
 }
 static int read_battery(void) {
     /* On Onion the voltage-derived estimate is often published here. */
-    FILE *onion=fopen("/tmp/percBat","r");
-    int estimate=-1;
-    if (onion) {
-        if (fscanf(onion,"%d",&estimate)!=1 || estimate<0 || estimate>100) estimate=-1;
-        fclose(onion);
-        if (estimate>=0) return estimate;
-    }
+    int estimate=cui_batteryLevel();
+    if (estimate>=0) return estimate;
     DIR *d=opendir("/sys/class/power_supply");
     struct dirent *ent;
     int result=-1;
@@ -2239,7 +2234,7 @@ static void left_card_info(Canvas *c) {
     snprintf(buf,sizeof(buf),"%s / %s",free_sz,capacity);
     small_pair(c,32,295,"FREE / TOTAL",card.mounted?buf:"UNAVAILABLE");
     small_pair(c,32,337,"BLOCK DEVICE",card.device);
-    if (card.battery>=0) {
+    if (card.battery>=0 && card.battery<=100) { /* 500: charging, no level */
         snprintf(buf,sizeof(buf),"BATTERY %d%%",card.battery);
         limited_label(c,32,387,buf,21,card.battery<25?AMBER:MUTED);
     } else limited_label(c,32,387,"BATTERY UNKNOWN",21,MUTED);
