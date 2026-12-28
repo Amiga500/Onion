@@ -577,6 +577,10 @@ cat > "$STHOMEDIR/config.xml" <<'XML'
 <configuration version="52">
     <options>
         <minHomeDiskFree unit="%">1</minHomeDiskFree>
+        <globalAnnounceEnabled>true</globalAnnounceEnabled>
+        <localAnnounceEnabled>true</localAnnounceEnabled>
+        <relaysEnabled>true</relaysEnabled>
+        <natEnabled>true</natEnabled>
     </options>
     <defaults>
         <folder id="" label="" path="" type="sendreceive" rescanIntervalS="3600" ignorePerms="false" autoNormalize="true">
@@ -598,6 +602,8 @@ st_fake_generate
 sync() { :; }
 st_generate
 check "made" test $? -eq 0
+check "nothing is tried outside the network at home" test "$(grep -cE '<(globalAnnounce|relays|nat)Enabled>false<' "$st_home/config.xml")" = 3
+check "the PC is still found there" grep -q '<localAnnounceEnabled>true<' "$st_home/config.xml"
 check "new folders only send: a file deleted on the PC stays here" grep -q '<folder .*type="sendonly"' "$st_home/config.xml"
 check "FAT32: permissions ignored" grep -q 'ignorePerms="true"' "$st_home/config.xml"
 check "FAT32: 2 s time window" grep -q '<modTimeWindowS>2</modTimeWindowS>' "$st_home/config.xml"

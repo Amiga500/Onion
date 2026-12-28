@@ -301,6 +301,10 @@ st_new_password() {
 # - for the SD card's FAT32: no permissions to sync, and modification times
 #   only kept to 2 seconds (without the 2 s window every file copied from a
 #   PC would look changed).
+# On the network at home the PC is found by itself. What finds it from
+# elsewhere (global discovery, relays, a port opened in the router) is off:
+# the console has no certificates of authorities, so it failed at each try,
+# and went on trying.
 # Made in a folder of its own and moved when complete: a game or a power cut
 # in between leaves nothing that would start with other settings.
 st_generate() {
@@ -327,6 +331,7 @@ st_generate() {
     if st_whole "$_new/config.xml" '</configuration>'; then
         sed -i \
             -e 's/type="sendreceive"/type="sendonly"/' \
+            -e 's#<\(globalAnnounceEnabled\|relaysEnabled\|natEnabled\)>true<#<\1>false<#' \
             -e 's/ignorePerms="false"/ignorePerms="true"/' \
             -e 's#<modTimeWindowS>0</modTimeWindowS>#<modTimeWindowS>2</modTimeWindowS>#' \
             -e 's#<minDiskFree unit="%">1</minDiskFree>#<minDiskFree unit="MB">50</minDiskFree>#' \
