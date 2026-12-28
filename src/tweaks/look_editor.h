@@ -489,28 +489,28 @@ static SDL_Surface *look_makeList(SDL_PixelFormat *f, int palette_index, const L
         return NULL;
     // at the theme's size, as the rows: the whole picture is enlarged on the
     // Mini v4, resource_getFont's is already
-    TTF_Font *title_font = TTF_OpenFont(theme()->title.font, theme()->title.size > 0 ? theme()->title.size : 25);
-    SDL_Surface *title = TTF_RenderUTF8_Blended(title_font != NULL ? title_font : resource_getFont(TITLE), "Super Nintendo", theme()->title.color);
-    if (title_font != NULL)
-        TTF_CloseFont(title_font);
+    if (look_title_font == NULL)
+        look_title_font = TTF_OpenFont(theme()->title.font, theme()->title.size > 0 ? theme()->title.size : 25);
+    SDL_Surface *title = !look_isDrawn(0, 0, 640, 60) ? NULL : TTF_RenderUTF8_Blended(look_title_font != NULL ? look_title_font : resource_getFont(TITLE), "Super Nintendo", theme()->title.color);
     if (title != NULL)
         look_put(full, title, 20, (60 - title->h) / 2);
     SDL_Surface *row = look_load(theme_path, colour, look_baseStyle(e->value[LOOK_BACKGROUND]), "skin/bg-list-s.png");
     if (!look_isOwn(e, LOOK_ROW))
         row = look_makeShape(row, LOOKGEN_ROW, look_bar(e, LOOK_ROW), accent);
     static const char *const games[6] = {"Adventure Island", "Bubble Quest", "Castle Run", "Dragon Valley", "Final Lap", "Galaxy Patrol"};
-    TTF_Font *font = TTF_OpenFont(theme()->list.font, theme()->list.size > 0 ? theme()->list.size : 25);
+    if (look_list_font == NULL)
+        look_list_font = TTF_OpenFont(theme()->list.font, theme()->list.size > 0 ? theme()->list.size : 25);
     for (int i = 0; i < 6; i++) {
+        if (!look_isDrawn(0, 60 + 60 * i, 640, 60))
+            continue;
         if (i == 1 && row != NULL) {
-            SDL_Rect at = {0, 60 + 60 * i, 0, 0};
-            SDL_BlitSurface(row, NULL, full, &at);
+            row->refcount++; // look_put takes one
+            look_put(full, row, 0, 60 + 60 * i);
         }
-        SDL_Surface *text = font ? TTF_RenderUTF8_Blended(font, games[i], theme()->list.color) : NULL;
+        SDL_Surface *text = look_list_font ? TTF_RenderUTF8_Blended(look_list_font, games[i], theme()->list.color) : NULL;
         if (text != NULL)
             look_put(full, text, 20, 60 + 60 * i + (60 - text->h) / 2);
     }
-    if (font != NULL)
-        TTF_CloseFont(font);
     if (row != NULL)
         SDL_FreeSurface(row);
     return full;
@@ -662,40 +662,23 @@ static LookCover *lookEditor_cover(int from, int length, int limit, int n)
 }
 
 // A part of a 32-bit surface as a w x h one, each pixel the mean of those
-// it covers: down the columns first, then along the row, two channels at a
-// time
+// it covers: down the columns first, then along the row (blend_shrink.h)
 static SDL_Surface *lookEditor_resize(SDL_Surface *src, SDL_Rect from, int w, int h)
 {
     SDL_Surface *out = SDL_CreateRGBSurface(SDL_SWSURFACE, w, h, 32, src->format->Rmask, src->format->Gmask, src->format->Bmask, 0);
     LookCover *across = lookEditor_cover(from.x, from.w, src->w, w), *down = lookEditor_cover(from.y, from.h, src->h, h);
-    uint32_t *even = malloc(src->w * sizeof(uint32_t)), *odd = malloc(src->w * sizeof(uint32_t));
-    const uint32_t two = 0x00ff00ff, half = 0x00800080;
-    const bool ready = out != NULL && across != NULL && down != NULL && even != NULL && odd != NULL && src->format->BytesPerPixel == 4;
+    uint32_t *line = malloc(src->w * sizeof(uint32_t));
+    const bool ready = out != NULL && across != NULL && down != NULL && line != NULL && src->format->BytesPerPixel == 4;
+    const int x1 = from.x + from.w < src->w ? from.x + from.w + 1 : src->w;
     for (int y = 0; ready && y < h; y++) {
-        const int x0 = from.x, x1 = from.x + from.w < src->w ? from.x + from.w + 1 : src->w;
-        for (int k = 0; k < down[y].count; k++) {
-            const uint32_t *row = (const uint32_t *)((const uint8_t *)src->pixels + (down[y].first + k) * src->pitch);
-            const uint32_t share = down[y].share[k];
-            for (int x = x0; x < x1; x++) {
-                even[x] = (k > 0 ? even[x] : half) + (row[x] & two) * share;
-                odd[x] = (k > 0 ? odd[x] : half) + ((row[x] >> 8) & two) * share;
-            }
-        }
+        shrink_down(line + from.x, (const uint8_t *)src->pixels + down[y].first * src->pitch + from.x * 4, src->pitch, down[y].share, down[y].count, x1 - from.x);
         uint32_t *to = (uint32_t *)((uint8_t *)out->pixels + y * out->pitch);
-        for (int x = 0; x < w; x++) {
-            const LookCover *c = &across[x];
-            uint32_t a = half, b = half;
-            for (int k = 0; k < c->count; k++) {
-                a += ((even[c->first + k] >> 8) & two) * c->share[k];
-                b += ((odd[c->first + k] >> 8) & two) * c->share[k];
-            }
-            to[x] = ((a >> 8) & two) | (b & ~two);
-        }
+        for (int x = 0; x < w; x++)
+            shrink_across(to + x, line + across[x].first, across[x].share, across[x].count);
     }
     free(across);
     free(down);
-    free(even);
-    free(odd);
+    free(line);
     return out;
 }
 
@@ -746,7 +729,7 @@ static SDL_PixelFormat look_drawer_format;
 static void lookEditor_drawSheet(const LookJob *job, LookSheet *sheet)
 {
     if (look_stop_at == NULL)
-        look_home_font = NULL;
+        look_home_font = look_title_font = look_list_font = NULL;
     look_stop_at = &sheet->stop;
     SDL_Surface *s = lookEditor_drawJob(&look_drawer_format, job);
     sheet->failed = look_picture_failed;

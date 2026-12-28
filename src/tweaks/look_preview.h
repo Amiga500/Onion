@@ -62,6 +62,7 @@ static inline bool look_isPictureName(const char *name)
 #include "./main_menu.h"
 #include "theme/look_gen.h"
 #include "theme/look_scene.h"
+#include "utils/blend_shrink.h"
 #include "utils/rotate180.h"
 
 // The pictures of Custom, and of a colour made as it (accent_isMade): those
@@ -132,8 +133,36 @@ static void look_keepFile(const char *path, uint32_t rgb, SDL_Surface *image)
     image->refcount++;
 }
 
+// Where a picture was found last time, asked for as "style colour rel": to
+// look for it again on the card took as long as to draw it
+#define LOOK_PLACES 64
+static struct {
+    char as[96], path[LOOK_PATH_MAX];
+} look_places[LOOK_PLACES];
+static int look_places_next = 0;
+
+static const char *look_place(const char *as)
+{
+    for (int i = 0; i < LOOK_PLACES; i++)
+        if (strcmp(look_places[i].as, as) == 0)
+            return look_places[i].path;
+    return NULL;
+}
+
+static void look_setPlace(const char *as, const char *path)
+{
+    snprintf(look_places[look_places_next].as, sizeof(look_places[0].as), "%s", as);
+    snprintf(look_places[look_places_next].path, sizeof(look_places[0].path), "%s", path);
+    look_places_next = (look_places_next + 1) % LOOK_PLACES;
+}
+
+static void look_forgetShapes(void);
+static void look_forgetCards(void);
 static void look_forgetFiles(void)
 {
+    look_forgetShapes();
+    look_forgetCards();
+    memset(look_places, 0, sizeof(look_places));
     for (int i = 0; i < LOOK_FILES; i++)
         if (look_files[i].image != NULL)
             SDL_FreeSurface(look_files[i].image);
@@ -153,11 +182,16 @@ static bool look_stop(void)
 static SDL_Surface *look_load(const char *theme_path, const char *colour, int style, const char *rel)
 {
     char paths[3][LOOK_PATH_MAX];
-    char custom[32];
+    char custom[32], as[96] = " "; // no place is called that
     const char *res = ACCENT_RES;
-    uint32_t rgb = 0;
+    uint32_t rgb = colour[0] == '#' ? (uint32_t)strtoul(colour + 1, NULL, 16) : 0;
+    if (snprintf(as, sizeof(as), "%d %s %s", style, colour, rel) < (int)sizeof(as)) {
+        const char *path = look_place(as);
+        SDL_Surface *kept = path != NULL ? look_keptFile(path, rgb) : NULL;
+        if (kept != NULL)
+            return kept;
+    }
     if (colour[0] == '#') {
-        rgb = (uint32_t)strtoul(colour + 1, NULL, 16);
         res = look_customBase(rgb, theme_path, style, custom, sizeof(custom));
         colour = custom;
     }
@@ -166,6 +200,8 @@ static SDL_Surface *look_load(const char *theme_path, const char *colour, int st
         if (exists(paths[i])) {
             // the background is kept as it is drawn (look_page)
             const bool keep = strcmp(rel, "skin/background.png") != 0;
+            if (keep && look_place(as) == NULL)
+                look_setPlace(as, paths[i]);
             SDL_Surface *kept = keep ? look_keptFile(paths[i], rgb) : NULL;
             if (kept != NULL)
                 return kept;
@@ -188,10 +224,39 @@ static SDL_Surface *look_load(const char *theme_path, const char *colour, int st
     return NULL;
 }
 
+// The part of the screen that is drawn, all of it or what a small picture
+// shows (look_editor.h)
+static SDL_Rect look_drawn = {0, 0, 640, 480};
+static bool look_isDrawn(int x, int y, int w, int h)
+{
+    return x < look_drawn.x + look_drawn.w && y < look_drawn.y + look_drawn.h && x + w > look_drawn.x && y + h > look_drawn.y;
+}
+
+// s on dst, both of 32 bits, by blend_over; false: not such pictures
+static bool look_blend(SDL_Surface *dst, SDL_Surface *s, int x, int y)
+{
+    const SDL_PixelFormat *a = s->format, *b = dst->format;
+    const bool same = a->Rmask == b->Rmask && a->Bmask == b->Bmask;
+    if (a->BytesPerPixel != 4 || b->BytesPerPixel != 4 || a->Amask != 0xff000000 || a->Gmask != 0x0000ff00 || b->Gmask != 0x0000ff00 ||
+        !(same || (a->Rmask == b->Bmask && a->Bmask == b->Rmask)) || (s->flags & (SDL_SRCALPHA | SDL_SRCCOLORKEY)) != SDL_SRCALPHA)
+        return false;
+    const SDL_Rect *c = &dst->clip_rect;
+    const int x0 = x > c->x ? x : c->x, x1 = x + s->w < c->x + c->w ? x + s->w : c->x + c->w;
+    const int y0 = y > c->y ? y : c->y, y1 = y + s->h < c->y + c->h ? y + s->h : c->y + c->h;
+    for (int i = y0; i < y1 && x0 < x1; i++)
+        blend_over((uint32_t *)((uint8_t *)dst->pixels + i * dst->pitch) + x0,
+                   (const uint32_t *)((const uint8_t *)s->pixels + (i - y) * s->pitch) + x0 - x, x1 - x0, !same);
+    return true;
+}
+
 static void look_put(SDL_Surface *dst, SDL_Surface *s, int x, int y)
 {
     if (s == NULL)
         return;
+    if (look_blend(dst, s, x, y)) {
+        SDL_FreeSurface(s);
+        return;
+    }
     SDL_Rect at = {x, y, 0, 0};
     SDL_BlitSurface(s, NULL, dst, &at);
     SDL_FreeSurface(s);
@@ -213,15 +278,34 @@ static bool look_sources(int palette_index, SDL_Color *accent, char *colour, cha
     return true;
 }
 
+// The bars and rows made last: from one choice to the next most are the same.
+// Given out as look_files
+#define LOOK_SHAPES 8
+typedef struct {
+    int place, w, h;
+    LookgenBar bar;
+    uint32_t rgb;
+    uint8_t mid[4];
+} LookShapeKey;
+static struct {
+    LookShapeKey key;
+    SDL_Surface *image;
+    unsigned int used;
+} look_shapes[LOOK_SHAPES];
+
+static void look_forgetShapes(void)
+{
+    for (int i = 0; i < LOOK_SHAPES; i++)
+        if (look_shapes[i].image != NULL)
+            SDL_FreeSurface(look_shapes[i].image);
+    memset(look_shapes, 0, sizeof(look_shapes));
+}
+
 // A bar or a row made as accentgen --look makes it, from the picture it
 // replaces (freed): look_gen.h
 static SDL_Surface *look_makeShape(SDL_Surface *src, LookgenPlace place, LookgenBar bar, SDL_Color accent)
 {
     if (src == NULL || !lookgen_fits(src->w, src->h))
-        return src;
-    SDL_Surface *made = SDL_CreateRGBSurface(SDL_SWSURFACE, src->w, src->h, 32, 0x000000ff, 0x0000ff00,
-                                             0x00ff0000, 0xff000000);
-    if (made == NULL)
         return src;
     uint8_t mid[4];
     const uint8_t *at = (const uint8_t *)src->pixels + src->h / 2 * src->pitch + src->w / 2 * 4;
@@ -232,9 +316,35 @@ static SDL_Surface *look_makeShape(SDL_Surface *src, LookgenPlace place, Lookgen
         accent_paletteColour(bar.colour - LOOKGEN_PALETTE, &c, name);
         bar.extra = (uint32_t)c.r << 16 | (uint32_t)c.g << 8 | c.b;
     }
-    lookgen_draw((uint8_t *)made->pixels, made->w, made->h, place, &bar,
-                 (uint32_t)accent.r << 16 | (uint32_t)accent.g << 8 | accent.b, mid);
+    static unsigned int clock = 0;
+    LookShapeKey key;
+    memset(&key, 0, sizeof(key));
+    key.place = place, key.w = src->w, key.h = src->h, key.bar = bar;
+    key.rgb = (uint32_t)accent.r << 16 | (uint32_t)accent.g << 8 | accent.b;
+    memcpy(key.mid, mid, 4);
+    int to = 0;
+    for (int i = 0; i < LOOK_SHAPES; i++) {
+        if (look_shapes[i].image != NULL && memcmp(&look_shapes[i].key, &key, sizeof(key)) == 0) {
+            SDL_FreeSurface(src);
+            look_shapes[i].used = ++clock;
+            look_shapes[i].image->refcount++;
+            return look_shapes[i].image;
+        }
+        if (look_shapes[i].used < look_shapes[to].used)
+            to = i;
+    }
+    SDL_Surface *made = SDL_CreateRGBSurface(SDL_SWSURFACE, src->w, src->h, 32, 0x000000ff, 0x0000ff00,
+                                             0x00ff0000, 0xff000000);
+    if (made == NULL)
+        return src;
+    lookgen_draw((uint8_t *)made->pixels, made->w, made->h, place, &bar, key.rgb, mid);
     SDL_FreeSurface(src);
+    if (look_shapes[to].image != NULL)
+        SDL_FreeSurface(look_shapes[to].image);
+    look_shapes[to].key = key;
+    look_shapes[to].image = made;
+    look_shapes[to].used = ++clock;
+    made->refcount++;
     return made;
 }
 
@@ -348,7 +458,7 @@ static void look_findPictures(void)
 // A background as it goes on the screen, 640x480 in f's format; the last ones
 // are kept: most changes leave it as it is, and it is the slowest part. A
 // theme's is stored upside down (theme/background.h). Not to be freed
-#define LOOK_PAGES 4
+#define LOOK_PAGES 6
 typedef struct {
     char as[STR_MAX + LOOK_PICTURE_NAME + 64];
     SDL_Surface *image; // black when there is none
@@ -416,14 +526,20 @@ static SDL_Surface *look_makeScreen(SDL_PixelFormat *f, const LookEdit *e, const
         return NULL;
     const int style = look_baseStyle(e->value[LOOK_BACKGROUND]);
     SDL_Surface *page = look_page(f, e, theme_path, colour, accent, false);
+    SDL_SetClipRect(full, &look_drawn);
     if (page != NULL && page->pitch == full->pitch)
-        memcpy(full->pixels, page->pixels, (size_t)full->pitch * full->h);
+        memcpy((uint8_t *)full->pixels + look_drawn.y * full->pitch, (const uint8_t *)page->pixels + look_drawn.y * page->pitch,
+               (size_t)full->pitch * look_drawn.h);
     else
         SDL_BlitSurface(page, NULL, full, NULL);
-    if (look_isOwn(e, LOOK_TOP))
+    if (!look_isDrawn(0, 0, 640, 60))
+        ;
+    else if (look_isOwn(e, LOOK_TOP))
         look_put(full, look_load(theme_path, colour, style, "skin/bg-title.png"), 0, 0);
     else
         look_put(full, look_makeShape(look_load(theme_path, colour, style, "skin/tips-bar-bg.png"), LOOKGEN_TOP, look_bar(e, LOOK_TOP), accent), 0, 0);
+    if (!look_isDrawn(0, 420, 640, 60))
+        return full;
     SDL_Surface *tips = look_load(theme_path, colour, style, "skin/tips-bar-bg.png");
     if (!look_isOwn(e, LOOK_BOTTOM))
         tips = look_makeShape(tips, LOOKGEN_BOTTOM, look_bar(e, LOOK_BOTTOM), accent);
@@ -479,8 +595,55 @@ static SDL_Surface *look_makeIcon(SDL_Surface *games, int tab, int icon)
     return made;
 }
 
+// The cards made last, given out as look_files
+#define LOOK_MADE_CARDS 12
+typedef struct {
+    int style, tab, icon;
+    bool selected;
+    uint32_t rgb;
+} LookCardKey;
+static struct {
+    LookCardKey key;
+    SDL_Surface *image;
+    unsigned int used;
+} look_cards[LOOK_MADE_CARDS];
+static unsigned int look_cards_clock = 0;
+
+static void look_forgetCards(void)
+{
+    for (int i = 0; i < LOOK_MADE_CARDS; i++)
+        if (look_cards[i].image != NULL)
+            SDL_FreeSurface(look_cards[i].image);
+    memset(look_cards, 0, sizeof(look_cards));
+}
+
+static SDL_Surface *look_keptCard(const LookCardKey *key)
+{
+    for (int i = 0; i < LOOK_MADE_CARDS; i++)
+        if (look_cards[i].image != NULL && memcmp(&look_cards[i].key, key, sizeof(*key)) == 0) {
+            look_cards[i].used = ++look_cards_clock;
+            look_cards[i].image->refcount++;
+            return look_cards[i].image;
+        }
+    return NULL;
+}
+
+static void look_keepCard(const LookCardKey *key, SDL_Surface *image)
+{
+    int to = 0;
+    for (int i = 1; i < LOOK_MADE_CARDS; i++)
+        if (look_cards[i].used < look_cards[to].used)
+            to = i;
+    if (look_cards[to].image != NULL)
+        SDL_FreeSurface(look_cards[to].image);
+    look_cards[to].key = *key;
+    look_cards[to].image = image;
+    look_cards[to].used = ++look_cards_clock;
+    image->refcount++;
+}
+
 // Kept: always the same theme here (Silky RedOnion)
-static TTF_Font *look_home_font = NULL;
+static TTF_Font *look_home_font = NULL, *look_title_font = NULL, *look_list_font = NULL;
 
 // The home screen; tab: the one selected, among those shown, or -1 (Games
 // and the three around it, as most often)
@@ -504,7 +667,9 @@ static SDL_Surface *look_makeHome(SDL_PixelFormat *f, int palette_index, const L
     SDL_Surface *full = look_makeScreen(f, e, theme_path, colour, accent);
     if (full == NULL)
         return NULL;
-    SDL_Surface *logo = look_load(theme_path, colour, look_baseStyle(e->value[LOOK_BACKGROUND]), "skin/miyoo-topbar.png");
+    SDL_Surface *logo = NULL;
+    if (look_isDrawn(0, 0, 640, 60))
+        logo = look_load(theme_path, colour, look_baseStyle(e->value[LOOK_BACKGROUND]), "skin/miyoo-topbar.png");
     if (logo != NULL)
         look_put(full, logo, 20, (60 - logo->h) / 2);
 
@@ -518,14 +683,23 @@ static SDL_Surface *look_makeHome(SDL_PixelFormat *f, int palette_index, const L
         char rel[64];
         snprintf(rel, sizeof(rel), "skin/ic-%s-%c.png", LOOKGEN_TAB_NAMES[icon > 0 ? 2 : t], selected ? 'f' : 'n');
         int x = 10 + i * 155;
-        SDL_Surface *card = NULL;
-        if (e->value[LOOK_CARDS] > 6)
+        if (!look_isDrawn(x - 40, 60, 235, 360)) // a card may be a little wider
+            continue;
+        LookCardKey key;
+        memset(&key, 0, sizeof(key));
+        key.style = e->value[LOOK_CARDS], key.tab = t, key.icon = icon, key.selected = selected, key.rgb = accent_toRgb(accent);
+        const bool make = key.style > 6 || icon > 0; // else it is a picture, kept as one
+        SDL_Surface *card = make ? look_keptCard(&key) : NULL;
+        const bool kept = card != NULL;
+        if (card == NULL && key.style > 6)
             card = look_makeCard(e->value[LOOK_CARDS], t, icon, selected, accent);
         if (card == NULL && icon > 0) {
             if (games[selected] == NULL)
                 games[selected] = look_load(theme_path, colour, look_baseStyle(e->value[LOOK_CARDS]), rel);
             card = look_makeIcon(games[selected], t, icon);
         }
+        if (make && !kept && card != NULL)
+            look_keepCard(&key, card);
         if (card == NULL)
             card = look_load(theme_path, colour, look_baseStyle(e->value[LOOK_CARDS]), rel);
         if (card != NULL)
