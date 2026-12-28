@@ -1969,6 +1969,7 @@ wait_for_fb_driver() {
         fi
         fb_wait_attempt=$((fb_wait_attempt + 1))
         free_fb_driver "$fb_wait_attempt"
+        [ "$fb_wait_attempt" -ne 5 ] || revive_screen_driver
         sleep 0.1
     done
     log "wait_for_fb_driver: timed out waiting for mi_fb0"
@@ -2173,11 +2174,39 @@ audio_pipe_ready() {
     done
 }
 
+firmware_main=/customer/main
+
+# The Mini Flip's firmware of December 2026 starts /dev/l itself, a moment
+# before RedOnion (init_lcd in its /customer/main). Started a second time, at
+# some starts it was gone, and the screen left without its driver: programs
+# without pictures and text until the next start (robcodedev, 27/12).
 start_screen_driver() { # once
     [ "$screen_driver_started" != 1 ] || return 0
     screen_driver_started=1
+    if grep -q '^init_lcd [0-9]' "$firmware_main" 2> /dev/null; then
+        _sd_try=0
+        while [ $_sd_try -lt 15 ]; do
+            if [ -n "$(pidof l)" ]; then
+                boot_trace "screen driver started by the firmware ($_sd_try)"
+                return 0
+            fi
+            _sd_try=$((_sd_try + 1))
+            sleep 0.02
+        done
+    fi
     cat /proc/ls
     boot_trace "screen driver started"
+}
+
+# Mini Flip: the driver is not ready after half a second, and /dev/l is gone:
+# started again, once.
+revive_screen_driver() {
+    [ "$DEVICE_ID" = "$MODEL_MMF" ] && [ "$screen_driver_revived" != 1 ] || return 0
+    screen_driver_revived=1
+    [ -z "$(pidof l)" ] || return 0
+    cat /proc/ls
+    log "The display program was gone: started again"
+    boot_trace "screen driver started again"
 }
 
 # Before the first program that uses the screen (SDL) or the volume (keymon)
@@ -2443,6 +2472,7 @@ fast_boot_screen_ready() {
     while [ $_fb_try -lt 250 ]; do
         case "$_fb_panel" in 640x480 | 752x560) break ;; esac
         _fb_try=$((_fb_try + 1))
+        [ $_fb_try -ne 25 ] || revive_screen_driver
         sleep 0.02
         _fb_panel=$(read_mi_fb_resolution)
     done

@@ -7281,7 +7281,7 @@ cpuclock() { echo "\$1" >> "$F/clock"; echo "\$1"; }
 read_file_to() { eval "\$1="; [ ! -f "\$2" ] || { read -r _l < "\$2"; eval "\$1=\\\$_l"; }; }
 read_mi_fb_resolution() { cat "$F/panel"; }
 get_screen_resolution() { echo detected >> "$F/log"; screen_resolution=\$(cat "$F/panel"); fast_boot_save_resolution "\$screen_resolution"; }
-fast_boot_set_mode() { :; }; fast_boot_pause_firmware() { echo pause >> "$F/pauses"; }
+fast_boot_set_mode() { :; }; fast_boot_pause_firmware() { echo pause >> "$F/pauses"; }; revive_screen_driver() { echo revive >> "$F/revived"; }
 sleep() { command sleep "\${SLEEP:-0.01}"; }
 EOF
 for fn in fast_boot_begin fast_boot_end fast_boot_resolution_file fast_boot_resolution fast_boot_screen_ready fast_boot_wait_screen fast_boot_save_resolution; do
@@ -7475,7 +7475,7 @@ mkdir -p "$W"
     echo "sleep() { echo s >> '$W/sleeps'; [ \$(wc -l < '$W/sleeps') -lt 20 ] || ready; }"
     echo "ready() { echo 'Current TimingWidth=640,TimingWidth=480,x' > '$W/mi_fb0'; }"
     echo "skip_mi_wait() { echo \"\$1\" >> '$W/skips'; [ \"\$STUCK\" = 1 ] || ready; }"
-    echo "read_dmesg_resolution() { :; }; fast_boot_save_resolution() { :; }"
+    echo "read_dmesg_resolution() { :; }; fast_boot_save_resolution() { :; }; revive_screen_driver() { echo r >> '$W/revives'; }"
     for fn in free_fb_driver wait_for_fb_driver read_mi_fb_resolution get_screen_resolution; do
         extract_fn "$RUNTIME" $fn | sed "s#/tmp/#$W/#g; s#/proc/mi_modules/fb/mi_fb0#$W/mi_fb0#"
     done
@@ -7492,7 +7492,44 @@ for fn in wait_for_fb_driver get_screen_resolution; do
     check "$fn: a held driver is freed at the second try" test "$(fbwait 0 $fn | tail -1)" = "2 sleeps, 1 skips"
     check "$fn: still not ready, tried again" test "$(STUCK=1 fbwait 0 $fn | tail -1)" = "20 sleeps, 4 skips"
 done
+rm -f "$W/revives"
+fbwait 1 wait_for_fb_driver > /dev/null
+check "a ready driver: no look for the firmware's display program" test ! -e "$W/revives"
+STUCK=1 fbwait 0 wait_for_fb_driver > /dev/null
+check "not ready after half a second: looked for once" test "$(cat "$W/revives")" = r
 unset -f fbwait
+end
+
+begin screen_driver_started_once
+# The Mini Flip's firmware of December 2026 starts /dev/l itself
+D="$TMP/drv"
+rm -rf "$D"
+mkdir -p "$D"
+printf 'init_lcd(){\n   cat /proc/ls\n}\naxp_test poweron\ninit_lcd 0\n' > "$D/new"
+printf 'init_lcd(){\n   cat /proc/ls\n}\n          init_lcd 1\n' > "$D/old" # only in its updater
+{
+    echo "log() { :; }; boot_trace() { echo \"\$1\"; }; cat() { echo \"cat \$1\"; }; sleep() { echo s >> '$D/sleeps'; }"
+    echo "pidof() { [ \"\$L\" != late ] || [ \$(wc -l < '$D/sleeps') -lt 3 ] || echo 810; [ -z \"\$L\" ] || [ \"\$L\" = late ] || echo \"\$L\"; }"
+    grep '^firmware_main=' "$RUNTIME"
+    extract_fn "$RUNTIME" start_screen_driver
+    extract_fn "$RUNTIME" revive_screen_driver
+} > "$D/env.sh"
+drv() { # firmware's main, /dev/l's number, commands
+    : > "$D/sleeps"
+    L=$2 sh -c '. "$1"; firmware_main=$2; MODEL_MMF=285; DEVICE_ID=${M:-285}; '"$3" _ "$D/env.sh" "$1" | tr '\n' ' '
+}
+check "the firmware's own main is read" grep -q '^firmware_main=/customer/main$' "$D/env.sh"
+check "started by the firmware: not a second time" test "$(drv "$D/new" 810 'start_screen_driver; start_screen_driver')" = "screen driver started by the firmware (0) "
+check "also when it comes a moment later" test "$(drv "$D/new" late start_screen_driver)" = "screen driver started by the firmware (3) "
+check "never seen: started here, after 0.3 s" test "$(drv "$D/new" '' start_screen_driver)$(wc -l < "$D/sleeps")" = "cat /proc/ls screen driver started 15"
+check "a firmware that leaves it to us: at once, as before" test "$(drv "$D/old" '' start_screen_driver)$(wc -l < "$D/sleeps")" = "cat /proc/ls screen driver started 0"
+check "no such file: the same" test "$(drv "$D/none" '' start_screen_driver)" = "cat /proc/ls screen driver started "
+check "gone: started again, once" test "$(drv "$D/new" '' 'revive_screen_driver; revive_screen_driver')" = "cat /proc/ls screen driver started again "
+check "still there: left alone" test -z "$(drv "$D/new" 810 revive_screen_driver)"
+check "nor on the other models" test -z "$(M=283 drv "$D/new" '' revive_screen_driver)$(M=354 drv "$D/new" '' revive_screen_driver)"
+extract_fn "$RUNTIME" fast_boot_screen_ready > "$D/fn"
+check "fast boot looks for it too, after half a second" grep -q '_fb_try -ne 25 \] || revive_screen_driver$' "$D/fn"
+unset -f drv
 end
 
 begin freemma_loads_only_what_it_uses
