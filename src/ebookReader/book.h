@@ -693,6 +693,31 @@ static bool bk_is_wrapped(const char *s, long len)
     return lines > 2 && middle * 10 > lines * 6;
 }
 
+// [words](address) from at: where the words end, and after all of it; false
+// for any other bracket
+static bool bk_link(const char *s, long at, long end, long *words, long *after)
+{
+    int deep = 0;
+    long i = at;
+    for (; i < end; i++) {
+        deep += s[i] == '[' ? 1 : s[i] == ']' ? -1 : 0;
+        if (!deep)
+            break;
+    }
+    if (i + 1 >= end || s[i + 1] != '(')
+        return false;
+    const long close = i++;
+    for (; i < end; i++) {
+        deep += s[i] == '(' ? 1 : s[i] == ')' ? -1 : 0;
+        if (!deep) {
+            *words = close;
+            *after = i + 1;
+            return true;
+        }
+    }
+    return false;
+}
+
 static void bk_from_plain(const char *s, long len, bool markdown, bool wrapped, BkText *t)
 {
     BkMaker *m = calloc(1, sizeof(*m));
@@ -780,8 +805,19 @@ static void bk_from_plain(const char *s, long len, bool markdown, bool wrapped, 
                     m->blank = !item;
                 if (!markdown)
                     bk_put_text(m, s + from, end - from, true);
-                else
-                    for (long i = from; i < end;) { // **bold**, *italic*, `code`
+                else {
+                    long words = -1, after = 0;
+                    for (long i = from; i < end;) { // **bold**, *italic*, `code`, [a link](to)
+                        if (i == words) {
+                            i = after;
+                            words = -1;
+                            continue;
+                        }
+                        const bool picture = s[i] == '!' && i + 1 < end && s[i + 1] == '[';
+                        if (words < 0 && (s[i] == '[' || picture) && bk_link(s, i + picture, end, &words, &after)) {
+                            i += 1 + picture;
+                            continue;
+                        }
                         const bool two = i + 1 < end && s[i] == s[i + 1];
                         const unsigned char before = i > from ? s[i - 1] : ' ', after = i + 1 + two < end ? s[i + 1 + two] : ' ';
                         const bool sign = (s[i] == '*' || s[i] == '_') && !(isalnum(before) && isalnum(after)) && !(isspace(before) && isspace(after));
@@ -795,6 +831,7 @@ static void bk_from_plain(const char *s, long len, bool markdown, bool wrapped, 
                             i += 1 + escaped;
                         }
                     }
+                }
                 if (!wrapped)
                     bk_end_para(m);
             }

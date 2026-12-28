@@ -278,6 +278,16 @@ TEST(plain_texts)
     bk_text_free(&t);
     book_close(&b);
 
+    md = "See [the *site*](http://a.b/c_(d)) and ![a picture](p.png), [1] and [x] (no) [open\n\n[a](b\n\n[](x)end";
+    save("b.md", md, strlen(md));
+    ASSERT_TRUE(book_open(&b, path) && book_read(&b, 0, &t));
+    ASSERT_STREQ(para(&t, 0), "See the site and a picture, [1] and [x] (no) [open");
+    ASSERT_EQ(style_at(&t, "site"), BK_ITALIC);
+    ASSERT_STREQ(para(&t, 1), "[a](b");
+    ASSERT_STREQ(para(&t, 2), "end");
+    bk_text_free(&t);
+    book_close(&b);
+
     save("p.html", "<html><title>A &amp; B</title><p>x<p>y</html>", 45);
     ASSERT_TRUE(book_open(&b, path) && book_read(&b, 0, &t));
     ASSERT_STREQ(b.title, "A & B");
