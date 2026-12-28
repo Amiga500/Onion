@@ -24,7 +24,7 @@ static void finish_partial(Report *r) {
     if (!*r->phase)
       return;
   }
-  put(r->speed, "Cancelled");
+  put(r->speed, "Canceled");
 }
 static volatile sig_atomic_t quit;
 // The signals the program has outside its wait: SIGTERM and SIGINT only arrive
@@ -125,10 +125,11 @@ static void begin(App *a, bool test) {
   setpgid(worker, worker);
 }
 // A test has ended or was stopped: its graph stays on the screen. The checks
-// it interrupted start again behind it.
+// it interrupted start again behind it, and after an error too: the network or
+// the address may have changed.
 static void test_ended(App *a) {
   a->r.phase[0] = 0;
-  if (a->unfinished)
+  if (a->unfinished || *a->r.error)
     begin(a, false);
 }
 // A report from the worker, or its end.
@@ -144,8 +145,10 @@ static void receive(App *a) {
     a->scroll = 0;
   if (ended) {
     cancel_job();
-    if (testing)
+    if (testing) {
+      a->ended = millis();
       test_ended(a);
+    }
   }
   if (a->queued && (*r->f[IP] || ended))
     begin(a, true);
@@ -214,7 +217,7 @@ static bool event(App *a, struct input_event e) {
       a->queued = false;
     else if (a->page != OVERVIEW)
       a->page = a->scroll = 0;
-    else
+    else if (millis() - a->ended > 500) // else it was meant as STOP
       quit = 1;
     break;
   case KEY_LEFT:

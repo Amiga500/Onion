@@ -33,6 +33,8 @@ void load_settings(App *a) {
     clean_text(s->name);
     put(s->url, url);
   }
+  if (!json && !access("servers.json", F_OK))
+    put(a->note, "servers.json has a mistake: not used");
   cJSON_Delete(json);
   if (!a->nservers)
     a->servers[a->nservers++] = (Server){

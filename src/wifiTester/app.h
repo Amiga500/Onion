@@ -85,6 +85,7 @@ typedef struct {
   // queued: the test starts as soon as the console's address is known.
   // unfinished: checks stopped by a test, started again when it ends.
   bool queued, unfinished, start, select;
+  int64_t ended; // when a test ended by itself
   char note[160];
 } App;
 void load_settings(App *);

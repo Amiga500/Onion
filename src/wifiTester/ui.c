@@ -97,10 +97,16 @@ static void draw_overview(const App *a) {
   const char (*f)[192] = r->f;
   char s[230];
   if (!*f[IP] && !*r->phase) {
-    cui_text(&ui, 320, 220, *f[STATE] ? f[STATE] : "Not checked yet", 25,
-             CUI_WHITE, CUI_CENTER);
-    cui_text(&ui, 320, 256, "Turn Wi-Fi on in Settings, then press X.", 18,
-             CUI_GREY, CUI_CENTER);
+    bool joined = !strcmp(f[STATE], "COMPLETED");
+    cui_text(&ui, 320, 220,
+             joined      ? "No IP address yet"
+             : *f[STATE] ? f[STATE]
+                         : "Not checked yet",
+             25, CUI_WHITE, CUI_CENTER);
+    cui_text(&ui, 320, 256,
+             joined ? "The router has not given one. X checks again."
+                    : "Turn Wi-Fi on in Settings, then press X.",
+             18, CUI_GREY, CUI_CENTER);
     return;
   }
   int dbm = atoi(f[SIGNAL]);
@@ -324,10 +330,11 @@ static void draw_tabs(const App *a) {
 void draw(const App *a) {
   const Report *r = &a->r;
   bool running = !strcmp(r->phase, "Downloading");
-  const char *status = running                             ? "Testing"
-                       : *r->phase                         ? "Checking"
-                       : !strcmp(r->f[STATE], "COMPLETED") ? "Connected"
-                                                           : "Offline";
+  bool joined = *r->f[BSSID] || !strcmp(r->f[STATE], "COMPLETED");
+  const char *status = running                   ? "Testing"
+                       : *r->phase               ? "Checking"
+                       : joined && *r->f[IP]     ? "Connected"
+                                                 : "Offline";
   cui_rect(&ui, 0, 0, CUI_W, CUI_H, CUI_BG);
   cui_header(&ui, "wifi", "Wi-Fi Tester", status, cui_batteryLevel());
   draw_tabs(a);

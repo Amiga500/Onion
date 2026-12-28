@@ -149,6 +149,16 @@ void route(Report *r, const char *rows) {
       rows++;
   }
 }
+static void read_address(char *dest) {
+  int fd = socket(AF_INET, SOCK_DGRAM, 0);
+  if (fd < 0)
+    return;
+  struct ifreq ifr = {.ifr_name = "wlan0"};
+  if (!ioctl(fd, SIOCGIFADDR, &ifr))
+    inet_ntop(AF_INET, &((struct sockaddr_in *)&ifr.ifr_addr)->sin_addr, dest,
+              192);
+  close(fd);
+}
 static void status(Report *r) {
   char (*f)[192] = r->f;
   put(f[POWER], "Unknown");
@@ -164,14 +174,7 @@ static void status(Report *r) {
     put(f[STATE], "Wi-Fi is off");
     return;
   }
-  int fd = socket(AF_INET, SOCK_DGRAM, 0);
-  if (fd >= 0) {
-    struct ifreq ifr = {.ifr_name = "wlan0"};
-    if (!ioctl(fd, SIOCGIFADDR, &ifr))
-      inet_ntop(AF_INET, &((struct sockaddr_in *)&ifr.ifr_addr)->sin_addr,
-                f[IP], 192);
-    close(fd);
-  }
+  read_address(f[IP]);
   route(r, readfile("/proc/net/route"));
   cmd(2, "iw", "dev", "wlan0", "link");
   field(f[SSID], "SSID:");
@@ -347,6 +350,10 @@ void refresh(Report *r) {
   put(r->phase, "Scanning");
   send_report(r);
   scan(r);
+  if (!*r->f[IP]) { // it may have come during the scan
+    read_address(r->f[IP]);
+    route(r, readfile("/proc/net/route"));
+  }
   if (!*r->f[IP])
     return;
   put(r->phase, "Pinging");

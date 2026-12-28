@@ -51,7 +51,7 @@ void refresh(Report *r)
     pause();
 }
 /* The test: two points, then the end, or waits to be stopped. */
-static bool test_ends = true;
+static bool test_ends = true, test_fails;
 void download(Report *r, const Server *s, int mb)
 {
     (void)s;
@@ -63,6 +63,8 @@ void download(Report *r, const Server *s, int mb)
     r->meter.bytes = mb * 500000;
     r->meter.average = 10;
     r->meter.peak = 12;
+    if (test_fails)
+        put(r->error, "Failed to connect");
     send_report(r);
     while (!test_ends && !stop_download)
         usleep(1000);
@@ -90,6 +92,7 @@ static void fresh(void)
     app.mb = 10;
     checks_without_address = checks_end = false;
     test_ends = true;
+    test_fails = false;
 }
 
 TEST(starts_without_waiting_for_the_checks)
@@ -259,6 +262,7 @@ TEST(damaged_settings)
         ASSERT_STREQ(a.servers[0].name, "Cloudflare");
         ASSERT_EQ(a.server, 0);
         ASSERT_EQ(a.mb, 10);
+        ASSERT_TRUE(i > 1 || a.note[0]); /* said, not silent */
     }
 }
 
@@ -325,7 +329,7 @@ TEST(b_at_the_end_keeps_the_result)
     press(KEY_SPACE);
     usleep(100000);
     press(KEY_LEFTCTRL);
-    ASSERT_TRUE(strcmp(app.r.speed, "Cancelled") != 0);
+    ASSERT_TRUE(strcmp(app.r.speed, "Canceled") != 0);
     ASSERT_TRUE(!worker);
     /* and one that is still running is cancelled */
     test_ends = false;
@@ -333,6 +337,62 @@ TEST(b_at_the_end_keeps_the_result)
     usleep(50000);
     press(KEY_LEFTCTRL);
     ASSERT_TRUE(!worker);
+}
+
+/* The address may have changed: the checks read it again. */
+TEST(checks_start_again_after_an_error)
+{
+    fresh();
+    test_fails = true;
+    put(app.r.f[IP], "10.0.0.9");
+    press(KEY_SPACE);
+    for (int i = 0; i < 9 && testing; i++)
+        receive(&app);
+    ASSERT_TRUE(worker && !testing);
+    ASSERT_STREQ(app.r.error, "Failed to connect");
+    receive(&app);
+    ASSERT_STREQ(app.r.f[IP], "127.0.0.1");
+    ASSERT_STREQ(app.r.error, "Failed to connect");
+}
+
+/* B pressed as STOP when the test had just ended does not leave the app. */
+TEST(b_just_after_the_end_does_not_exit)
+{
+    fresh();
+    put(app.r.f[IP], "127.0.0.1");
+    press(KEY_SPACE);
+    press(KEY_T);
+    press(KEY_T);
+    press(KEY_T);
+    ASSERT_EQ(app.page, OVERVIEW);
+    for (int i = 0; i < 9 && testing && worker; i++)
+        receive(&app);
+    press(KEY_LEFTCTRL);
+    ASSERT_TRUE(!quit);
+    app.ended -= 600;
+    press(KEY_LEFTCTRL);
+    ASSERT_TRUE(quit);
+}
+
+/* The console slept during a test: no burst, no lost time. */
+TEST(a_pause_is_not_measured)
+{
+    static Report r;
+    int keep = sock;
+    sock = -1;
+    Transfer t = {.r = &r, .limit = 50000000};
+    for (int n = 1; n <= 10; n++) {
+        t.received += 200000;
+        sample(&t, 200 * n);
+    }
+    double peak = r.meter.peak;
+    t.received += 2000000;
+    sample(&t, 10000);
+    t.received += 200000;
+    sample(&t, 10200);
+    ASSERT_TRUE(r.meter.peak <= peak * 1.01);
+    ASSERT_TRUE(r.meter.elapsed < 2.5);
+    sock = keep;
 }
 
 /* No file descriptor left: no worker, the reason on the screen. */
@@ -414,6 +474,7 @@ TEST(points_for_a_whole_test)
 }
 
 /* One answer of `size` bytes on a free port; the server ignores ranges. */
+static int serve_wait; /* seconds before the answer */
 static int serve(const char *head, int size, int *port)
 {
     int s = socket(AF_INET, SOCK_STREAM, 0);
@@ -430,6 +491,7 @@ static int serve(const char *head, int size, int *port)
         int c = accept(s, NULL, NULL);
         if (read(c, block, sizeof block) < 0)
             _exit(1);
+        sleep(serve_wait);
         memset(block, 0, sizeof block);
         char h[256];
         int n = snprintf(h, sizeof h, "%sContent-Length: %d\r\n\r\n", head, size);
@@ -470,6 +532,17 @@ TEST(real_download)
     ASSERT_EQ((int)r.meter.bytes, 2000000);
     ASSERT_TRUE(strstr(r.speed, "2 MB in") != NULL);
     ASSERT_TRUE(r.meter.average > 0 && r.meter.peak >= r.meter.average);
+    /* the wait for the first data is not in the measure */
+    serve_wait = 1;
+    pid = serve("HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\n", 5000000, &port);
+    fmt(s.url, "http://127.0.0.1:%d/f", port);
+    memset(&r.meter, 0, sizeof r.meter);
+    real_download(&r, &s, 2);
+    waitpid(pid, NULL, 0);
+    serve_wait = 0;
+    ASSERT_EQ((int)r.meter.bytes, 2000000);
+    ASSERT_TRUE(r.meter.elapsed < 0.9);
+    ASSERT_TRUE(r.meter.used >= 1 && r.meter.points[0].seconds == 0);
     /* a page in place of the file, and an error */
     pid = serve("HTTP/1.1 200 OK\r\nContent-Type: text/html\r\n", 300, &port);
     fmt(s.url, "http://127.0.0.1:%d/f", port);
@@ -511,6 +584,7 @@ TEST(curl_numbers)
     ASSERT_EQ((int)WT_IPRESOLVE_V4, (int)CURL_IPRESOLVE_V4);
     ASSERT_EQ((int)WT_ERROR_SIZE, (int)CURL_ERROR_SIZE);
     ASSERT_EQ((int)WT_E_WRITE_ERROR, (int)CURLE_WRITE_ERROR);
+    ASSERT_EQ((int)WT_E_OPERATION_TIMEDOUT, (int)CURLE_OPERATION_TIMEDOUT);
 #endif
     ASSERT_EQ((int)WT_E_OK, 0);
 }
@@ -563,6 +637,9 @@ int main(void)
     RUN_TEST(names_that_are_not_text);
     RUN_TEST(x_keeps_a_waiting_test);
     RUN_TEST(b_at_the_end_keeps_the_result);
+    RUN_TEST(checks_start_again_after_an_error);
+    RUN_TEST(b_just_after_the_end_does_not_exit);
+    RUN_TEST(a_pause_is_not_measured);
     RUN_TEST(a_test_that_cannot_start);
     RUN_TEST(any_key_clears_the_message);
     RUN_TEST(all_the_reports_before_drawing);

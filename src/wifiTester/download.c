@@ -9,6 +9,12 @@ typedef struct {
 static void sample(Transfer *t, int64_t now) {
   if (now - t->last < 200)
     return;
+  if (now - t->last > 3000) { // the console slept: that time is not measured
+    t->start += now - t->last;
+    t->last = now;
+    t->previous = t->received;
+    return;
+  }
   Report *r = t->r;
   double recent = (t->received - t->previous) * .008 / (now - t->last);
   r->meter.current = (!t->previous || recent == 0)
@@ -46,6 +52,13 @@ static size_t discard(char *data, size_t size, size_t count, void *arg) {
   Transfer *t = arg;
   size_t n = size * count;
   size_t left = t->limit - t->received;
+  if (!t->received && n) {
+    // The measure starts with the first data. A name server that answers at
+    // the second try takes 5 s: counted in, 41 Mbps became 11.
+    t->start = t->last = millis();
+    memset(&t->r->meter, 0, sizeof t->r->meter);
+    t->r->meter.used = 1;
+  }
   t->received += n < left ? n : left;
   sample(t, millis());
   // Stop even when a server ignored the Range header.
@@ -107,6 +120,8 @@ void download(Report *r, const Server *s, int mb) {
   x.start = x.last = millis();
   int code = perform(h);
   double elapsed = (millis() - x.start) / 1000.;
+  if (x.received && elapsed < .001)
+    elapsed = .001;
   r->meter.bytes = x.received;
   r->meter.elapsed = elapsed;
   r->meter.average = elapsed > 0 ? x.received * 8e-6 / elapsed : 0;
@@ -122,7 +137,7 @@ void download(Report *r, const Server *s, int mb) {
   if (r->meter.average > r->meter.peak)
     r->meter.peak = r->meter.average;
   if (stop_download && x.received < x.limit) {
-    put(r->speed, "Cancelled");
+    put(r->speed, "Canceled");
     cleanup(h);
     return;
   }
@@ -137,6 +152,12 @@ void download(Report *r, const Server *s, int mb) {
   else if ((code == WT_E_WRITE_ERROR || code == WT_E_OK) &&
            x.received == x.limit && elapsed > 0) {
     fmt(r->speed, "%.2f Mbps   %d MB in %.2fs", mb * 8. / elapsed, mb, elapsed);
+    cleanup(h);
+    return;
+  } else if (code == WT_E_OPERATION_TIMEDOUT && x.received) {
+    // A slow network: what arrived in the 120 s is the result.
+    fmt(r->speed, "%.2f Mbps   %.1f MB in %.0fs", r->meter.average,
+        x.received / 1e6, elapsed);
     cleanup(h);
     return;
   } else if (code == WT_E_OK)
