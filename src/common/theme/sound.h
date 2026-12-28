@@ -16,6 +16,10 @@ static bool _volume_updated = false;
 void sound_change(void)
 {
 #ifdef HAS_AUDIO
+    // Without the sound device SDL_mixer divides by zero, and Tweaks ended at
+    // the first key (seen when it is started without libpadsp.so)
+    if (Mix_QuerySpec(NULL, NULL, NULL) == 0)
+        return;
     if (!_volume_updated) {
         int volume = (settings.bgm_volume * 128) / 20;
         printf_debug("Volume set: %d = %d\n", settings.bgm_volume, volume);
