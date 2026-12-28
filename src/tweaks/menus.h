@@ -800,7 +800,8 @@ void menu_buttonAction(void *_)
                                  "What X does in the menus and game lists:\n"
                                  "an app, a tool, GLO (the game's options),\n"
                                  "Toggle favorite, Play video (start or\n"
-                                 "stop the video preview) or Disabled.");
+                                 "stop the video preview), Screen saver or\n"
+                                 "Disabled.");
         list_addItemWithInfoNote(&_menu_button_action,
                                  (ListItem){
                                      .label = "Y in menus",
@@ -813,7 +814,8 @@ void menu_buttonAction(void *_)
                                  "What Y does in the menus and game lists:\n"
                                  "an app, a tool, GLO (the game's options),\n"
                                  "Toggle favorite, Play video (start or\n"
-                                 "stop the video preview) or Disabled.");
+                                 "stop the video preview), Screen saver or\n"
+                                 "Disabled.");
         list_addItemWithInfoNote(&_menu_button_action,
                                  (ListItem){
                                      .label = "POWER (short press)",

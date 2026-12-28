@@ -13,15 +13,17 @@
 //    MainUI alone (keymon does nothing);
 //  - "video": the selected game's video preview starts, or stops when it is
 //    playing, by MainUI alone (after 1.2.2 rc3; discussion #375);
+//  - "screensaver": the screen saver starts, also when it is off, by MainUI
+//    alone (2.0.0);
 //  - "disable": the button does nothing in MainUI (Open MainUI 1.1.0 rc9 and
 //    later; keymon does nothing either). keymap.json may also hold false for
 //    the same thing, which settings load reads as "disable".
 // Tweaks lists them after the apps and the tools, in this order, for both
 // buttons.
-#define MAINUI_SHORTCUT_EXTRA_COUNT 4
+#define MAINUI_SHORTCUT_EXTRA_COUNT 5
 
-static const char *const mainui_shortcut_extra_values[MAINUI_SHORTCUT_EXTRA_COUNT] = {"glo", "fav", "video", "disable"};
-static const char *const mainui_shortcut_extra_labels[MAINUI_SHORTCUT_EXTRA_COUNT] = {"GLO", "Toggle favorite", "Play video", "Disabled"};
+static const char *const mainui_shortcut_extra_values[MAINUI_SHORTCUT_EXTRA_COUNT] = {"glo", "fav", "video", "screensaver", "disable"};
+static const char *const mainui_shortcut_extra_labels[MAINUI_SHORTCUT_EXTRA_COUNT] = {"GLO", "Toggle favorite", "Play video", "Screen saver", "Disabled"};
 
 // X and Y as shipped (config/keymap.json)
 static const char *const mainui_shortcut_defaults[2] = {"app:Search", "glo"};
