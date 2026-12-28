@@ -32,10 +32,11 @@
 #ifndef ACTIVITY_NO_PICTURE
 #define ACTIVITY_NO_PICTURE "/mnt/SDCARD/miyoo/app/skin/thumb-default.png"
 #endif
-#define SHOWN 4
+#define SHOWN 6
 #define BARS 7
 #define MAX_CONSOLES 128
-#define PICTURE 220
+#define PICTURE 220 // on a game's page
+#define PICTURES 12
 
 static PlayActivities *plays;
 static ActivityKey *keys;     // the games, with their time in the week shown
@@ -215,6 +216,72 @@ static bool go_week(int d)
     return true;
 }
 
+// ---- Pictures ----
+
+enum { SIDE_W = 212, SIDE_H = 141 }; // on the first page
+
+typedef struct {
+    char path[STR_MAX];
+    int bw, bh, w, h; // the box, and the picture in it: 0 x 0 when it cannot be read
+    uint32_t *px;
+    unsigned used;
+} Picture;
+
+// The picture at path as large as the box takes, kept with the last ones.
+// NULL: not among them, when read is false.
+static const Picture *picture(const char *path, int bw, int bh, bool read)
+{
+    static Picture kept[PICTURES];
+    static unsigned uses;
+    if (!path || !path[0])
+        path = ACTIVITY_NO_PICTURE;
+    Picture *p = &kept[0];
+    uses++;
+    for (int i = 0; i < PICTURES; i++) {
+        if (kept[i].used && kept[i].bw == bw && kept[i].bh == bh && strcmp(kept[i].path, path) == 0) {
+            kept[i].used = uses;
+            return &kept[i];
+        }
+        if (kept[i].used < p->used)
+            p = &kept[i];
+    }
+    if (!read)
+        return NULL;
+    free(p->px);
+    *p = (Picture){.bw = bw, .bh = bh, .used = uses};
+    snprintf(p->path, sizeof(p->path), "%s", path);
+    const char *why;
+    int w, h;
+    unsigned char *all = picture_read(is_file(path) ? path : ACTIVITY_NO_PICTURE, CUI_PANEL, &w, &h, &why);
+    if (!all)
+        return p;
+    picture_size(w, h, bw, bh, &p->w, &p->h);
+    p->px = malloc(p->w * p->h * sizeof(uint32_t));
+    if (p->px)
+        picture_scale(all, w, h, p->px, p->w, p->w, p->h);
+    else
+        p->w = p->h = 0;
+    stbi_image_free(all);
+    return p;
+}
+
+// In the middle of the box at x, y
+static void draw_picture(const char *path, int x, int y, int bw, int bh, bool read)
+{
+    enum { RADIUS = 8 };
+    const Picture *p = picture(path, bw, bh, read);
+    if (!p || !p->px)
+        return;
+    uint32_t corners[4 * RADIUS * RADIUS], *to = page + (y + (bh - p->h) / 2) * W + x + (bw - p->w) / 2;
+    const bool round = p->w >= 2 * RADIUS && p->h >= 2 * RADIUS;
+    if (round)
+        roundAA_saveCorners(to, W, p->w, p->h, RADIUS, corners);
+    for (int i = 0; i < p->h; i++)
+        memcpy(to + i * W, p->px + i * p->w, p->w * 4);
+    if (round)
+        roundAA_putCornersBack(to, W, p->w, p->h, RADIUS, corners);
+}
+
 // ---- The first page ----
 
 static void draw_bars(void)
@@ -224,15 +291,16 @@ static void draw_bars(void)
     for (int i = 0; i < BARS; i++)
         most = bars[i] > most ? bars[i] : most;
     for (int i = 0; i < BARS; i++) {
-        const int x = 306 + i * 43;
+        const int x = 36 + i * 30;
         const bool now = i == BARS - 1 && week <= 0;
-        cui_rrect(c, x, 92, 26, 100, 7, CUI_TRACK);
+        const float h = fmaxf(10, 62.0f * bars[i] / most);
+        cui_rrect(c, x, 326, 22, 62, 5, CUI_TRACK);
         if (bars[i] > 0)
-            cui_rrect(c, x, 192 - fmaxf(14, 100.0f * bars[i] / most), 26, fmaxf(14, 100.0f * bars[i] / most), 7, now ? CUI_ACCENT_LIGHT : CUI_ACCENT);
+            cui_rrect(c, x, 388 - h, 22, h, 5, now ? CUI_ACCENT_LIGHT : CUI_ACCENT);
         if (today == AW_NO_DAY)
             continue;
         t[0] = week == AW_ALL ? aw_month_letter(aw_month(today) - BARS + 1 + i) : aw_letter(today - week * 7 - BARS + 1 + i);
-        cui_text(c, x + 13, 208, t, 16, now ? CUI_WHITE : CUI_GREY, CUI_CENTER);
+        cui_text(c, x + 11, 405, t, 16, now ? CUI_WHITE : CUI_GREY, CUI_CENTER);
     }
 }
 
@@ -246,54 +314,63 @@ static void draw_list_row(int i, int y)
     for (int k = 0; k < listed; k++)
         most = keys[list[k]].seconds > most ? keys[list[k]].seconds : most;
     if (sel)
-        cui_rrect(c, 24, y, 592, 45, 10, CUI_ACCENT);
-    cui_text(c, 600, y + 23, aw_time(seconds, t, sizeof(t)), 20, CUI_WHITE, CUI_RIGHT);
+        cui_rrect(c, 274, y, 340, 53, 10, CUI_ACCENT);
+    const int w = cui_text(c, 600, y + 18, aw_time(seconds, t, sizeof(t)), 20, CUI_WHITE, CUI_RIGHT);
     game_name(g, s);
-    cui_text(c, 42, y + 14, fit(s, 20, 330, t, sizeof(t)), 20, CUI_WHITE, CUI_LEFT);
+    cui_text(c, 288, y + 18, fit(s, 20, 300 - w, t, sizeof(t)), 20, CUI_WHITE, CUI_LEFT);
     activityView_console(g->rom->file_path, folder);
-    fit(console_label(folder), 16, 130, label, sizeof(label));
-    activityView_details(s, sizeof(s), label, counts[list[i]].plays);
-    cui_text(c, 42, y + 34, s, 16, sel ? CUI_WHITE : CUI_GREY, CUI_LEFT);
-    cui_rrect(c, 384, y + 18, 116, 9, 4.5f, sel ? cui_mix(CUI_ACCENT, CUI_BG, 0.35f) : CUI_TRACK);
-    cui_rrect(c, 384, y + 18, fmaxf(9, 116.0f * seconds / most), 9, 4.5f, sel ? CUI_WHITE : CUI_ACCENT);
+    const int n = counts[list[i]].plays;
+    if (n > 0) { // the console's name has the room the plays leave
+        activityView_details(s, sizeof(s), "", n);
+        fit(console_label(folder), 16, 204 - cui_text_width(s, 16), label, sizeof(label));
+        activityView_details(s, sizeof(s), label, n);
+    }
+    else
+        fit(console_label(folder), 16, 204, s, sizeof(s));
+    cui_text(c, 288, y + 39, s, 16, sel ? CUI_WHITE : CUI_GREY, CUI_LEFT);
+    cui_rrect(c, 500, y + 36, 100, 7, 3.5f, sel ? cui_mix(CUI_ACCENT, CUI_BG, 0.35f) : CUI_TRACK);
+    cui_rrect(c, 500, y + 36, fmaxf(7, 100.0f * seconds / most), 7, 3.5f, sel ? CUI_WHITE : CUI_ACCENT);
 }
 
+// The chosen game and the time at the left, the games at the right
 static void draw_first(void)
 {
     char s[80], t[32];
     draw_head();
-    cui_rrect(c, 20, 72, 600, 150, 14, CUI_PANEL);
-    cui_text(c, 40, 98, aw_title(week, today, s, sizeof(s)), 18, CUI_GREY, CUI_LEFT);
-    cui_text(c, 40, 132, aw_time(total, s, sizeof(s)), 34, CUI_WHITE, CUI_LEFT);
+    cui_rrect(c, 20, 72, 236, 350, 14, CUI_PANEL);
+    if (listed)
+        draw_picture(game(at)->rom->image_path, 32, 84, SIDE_W, SIDE_H, false);
+    cui_text(c, 36, 249, aw_title(week, today, s, sizeof(s)), 17, CUI_GREY, CUI_LEFT);
+    cui_text(c, 36, 278, aw_time(total, s, sizeof(s)), 30, CUI_WHITE, CUI_LEFT);
     if (week == AW_ALL) {
-        snprintf(s, sizeof(s), "%d %s", listed, listed == 1 ? "game" : "games");
-        cui_text(c, 40, 168, s, 17, CUI_GREY, CUI_LEFT);
+        int n = snprintf(s, sizeof(s), "%d %s", listed, listed == 1 ? "game" : "games");
         if (oldest != AW_NO_DAY) {
             const time_t from = (time_t)oldest * 86400;
             struct tm d;
             gmtime_r(&from, &d);
-            strftime(s, sizeof(s), "Since %b %Y", &d);
-            cui_text(c, 40, 196, s, 17, CUI_GREY, CUI_LEFT);
+            strftime(s + n, sizeof(s) - n, ", since %b %Y", &d);
         }
+        cui_text(c, 36, 307, s, 16, CUI_GREY, CUI_LEFT);
     }
     else {
-        snprintf(s, sizeof(s), "%s a day", aw_time(total / 7, t, sizeof(t)));
-        cui_text(c, 40, 168, s, 17, CUI_GREY, CUI_LEFT);
         const bool more = aw_change(total, before, week == 0, s, sizeof(s));
-        cui_text(c, 40, 196, fit(s, 17, 252, t, sizeof(t)), 17, more ? CUI_GOOD : CUI_GREY, CUI_LEFT);
+        char *than = strstr(s, " than ");
+        if (than && cui_text_width(s, 16) > 208)
+            *than = 0;
+        cui_text(c, 36, 307, fit(s, 16, 208, t, sizeof(t)), 16, more ? CUI_GOOD : CUI_GREY, CUI_LEFT);
     }
     draw_bars();
 
-    cui_rrect(c, 20, 234, 600, 188, 14, CUI_PANEL);
+    cui_rrect(c, 268, 72, 352, 350, 14, CUI_PANEL);
     if (!listed) {
         const bool none = plays->count == 0;
-        cui_text(c, 320, 312, none ? "No games played yet" : week == 0 ? "Nothing played this week" : "No game played for a minute", 22, CUI_WHITE, CUI_CENTER);
-        cui_text(c, 320, 346, none ? "They are here once played for a minute" : "L and R go to the other weeks", 17, CUI_GREY, CUI_CENTER);
+        cui_text(c, 444, 232, none ? "No games played yet" : week == 0 ? "Nothing played this week" : "No game played for a minute", 20, CUI_WHITE, CUI_CENTER);
+        cui_text(c, 444, 262, none ? "Here once played for a minute" : "L and R go to the other weeks", 17, CUI_GREY, CUI_CENTER);
     }
     scroll_to(at, &first, SHOWN, listed);
     for (int i = 0; i < SHOWN && first + i < listed; i++)
-        draw_list_row(first + i, 238 + i * 45);
-    draw_scroll(first, SHOWN, listed, 240, 176);
+        draw_list_row(first + i, 78 + i * 57);
+    draw_scroll(first, SHOWN, listed, 80, 334);
     if (!plays->count)
         FOOT("B", "Exit");
     else if (!listed)
@@ -304,39 +381,41 @@ static void draw_first(void)
         FOOT("A", "Game", "L/R", "Week", "Y", order == ACTIVITY_MOST_PLAYED ? "Recent" : "By time", "X", "Actions", "B", "Exit");
 }
 
-// ---- The page of a game ----
-
-static void draw_picture(const char *path)
+// true: one of the pictures near the chosen game was read; *shown: its own
+static bool read_a_picture(bool *shown)
 {
-    enum { RADIUS = 8 };
-    static uint32_t px[PICTURE * PICTURE];
-    static int w, h;
-    static char of[STR_MAX];
-    if (!path || !is_file(path))
-        path = ACTIVITY_NO_PICTURE;
-    if (strcmp(of, path) != 0) {
-        const char *why;
-        int pw, ph;
-        snprintf(of, sizeof(of), "%s", path);
-        w = h = 0;
-        unsigned char *p = picture_read(path, CUI_PANEL, &pw, &ph, &why);
-        if (p) {
-            picture_size(pw, ph, PICTURE, PICTURE, &w, &h);
-            picture_scale(p, pw, ph, px, PICTURE, w, h);
-            stbi_image_free(p);
-        }
+    static const int near[] = {0, 1, -1, 2, -2};
+    for (size_t i = 0; i < sizeof(near) / sizeof(near[0]); i++) {
+        const int k = at + near[i];
+        if (k < 0 || k >= listed || picture(game(k)->rom->image_path, SIDE_W, SIDE_H, false))
+            continue;
+        picture(game(k)->rom->image_path, SIDE_W, SIDE_H, true);
+        *shown = near[i] == 0;
+        return true;
     }
-    if (!w)
-        return;
-    uint32_t corners[4 * RADIUS * RADIUS], *to = page + (72 + (236 - h) / 2) * W + 16 + (236 - w) / 2;
-    const bool round = w >= 2 * RADIUS && h >= 2 * RADIUS;
-    if (round)
-        roundAA_saveCorners(to, W, w, h, RADIUS, corners);
-    for (int y = 0; y < h; y++)
-        memcpy(to + y * W, px + y * PICTURE, w * 4);
-    if (round)
-        roundAA_putCornersBack(to, W, w, h, RADIUS, corners);
+    return false;
 }
+
+// The next key. The chosen game's picture comes once the list stands still:
+// a step does not wait for it. Then the ones beside, ready for the next step.
+static SDLKey first_page_key(void)
+{
+    const bool there = !listed || picture(game(at)->rom->image_path, SIDE_W, SIDE_H, false);
+    SDLKey k = there ? SDLK_UNKNOWN : wait_key(60);
+    bool shown = false;
+    while (k == SDLK_UNKNOWN && !quit) {
+        if (!read_a_picture(&shown))
+            return wait_key(-1);
+        if (shown) {
+            draw_first();
+            show();
+        }
+        k = wait_key(0);
+    }
+    return k;
+}
+
+// ---- The page of a game ----
 
 static void draw_number(int column, int row, const char *name, const char *value)
 {
@@ -366,7 +445,7 @@ static void draw_game(void)
     snprintf(v, sizeof(v), "%d of %d", at + 1, listed);
     cui_header(c, "chart", "Activity Tracker", v, cui_batteryLevel());
     cui_rrect(c, 16, 72, 236, 236, 12, CUI_PANEL);
-    draw_picture(g->rom->image_path);
+    draw_picture(g->rom->image_path, 24, 80, PICTURE, PICTURE, true);
 
     game_name(g, name);
     clean(name, 0, v, sizeof(v));
@@ -496,7 +575,7 @@ int main(void)
     while (!quit) {
         draw_first();
         show();
-        const SDLKey k = wait_key(-1);
+        const SDLKey k = first_page_key();
         if (k == SW_BTN_B || k == SW_BTN_MENU)
             break;
         if (!plays->count)
