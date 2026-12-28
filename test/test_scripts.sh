@@ -4288,7 +4288,7 @@ check "the preview colour is the pictures' own (every colour)" test ! -e "$TMP/a
 check "Tweaks: checked in its loop before all_changed is read, and on leaving" sh -c "awk '/accent_applyPending\(false\);/ { a = NR } /if \(all_changed\) \{/ && !b { b = NR } END { exit !(a && b && a < b) }' '$ROOT/src/tweaks/tweaks.c' && grep -q 'accent_applyPending(true);' '$ROOT/src/tweaks/tweaks.c'"
 # A scrolling row: only it redrawn and put on the screen when nothing
 # else changed (the whole list at every frame was too slow, robcodedev).
-check "Tweaks: a scrolling row alone is drawn, its lines copied in memory" sh -c "grep -A1 'theme_renderListActiveRow(screen, menu_stack\[menu_level\], &row)' '$ROOT/src/tweaks/tweaks.c' | grep -q 'tweaks_putRow(&row);' && ! grep -q 'SDL_BlitSurface(screen, &row, video, &row);' '$ROOT/src/tweaks/tweaks.c'"
+check "Tweaks: a scrolling row alone is drawn, its lines copied in memory" sh -c "grep -A1 'theme_renderListActiveRow(screen, menu_stack\[menu_level\], &row)' '$ROOT/src/tweaks/tweaks.c' | grep -q 'page_put(screen, video, &row);' && ! grep -q 'SDL_BlitSurface(screen, &row, video, &row);' '$ROOT/src/tweaks/tweaks.c'"
 check "not with a sticky note or a preview picture (the whole list then)" sh -c "sed -n '/^void theme_renderListCustom/,/^}/p' '$ROOT/src/common/theme/render/list.h' | grep -q 'list->has_sticky' && sed -n '/^void theme_renderListCustom/,/^}/p' '$ROOT/src/common/theme/render/list.h' | grep -q 'preview_path\[0\]'"
 # White text on the selection: as readable as on the first six (4.5:1 or more)
 grep -v '^#' "$RES/palette.txt" | while read -r n a l d; do
@@ -13981,7 +13981,8 @@ end
 # were not put back and went darker at each redraw (dialog audit).
 begin tweaks_dialog_backgrounds_whole_screen
 check "no 640x480 saved background left in Tweaks" sh -c '! grep -n "SDL_CreateRGBSurface(SDL_HWSURFACE, 640, 480" "$1"/reset.h "$1"/tools.h "$1"/icons.h' _ "$ROOT/src/tweaks"
-check "the screen's size instead" sh -c 'test "$(cat "$1"/reset.h "$1"/tools.h "$1"/icons.h | grep -c "SDL_CreateRGBSurface(SDL_HWSURFACE, g_display.width, g_display.height, 32, 0, 0, 0, 0);")" = 3' _ "$ROOT/src/tweaks"
+check "every page is shown with page_show: copied by SDL it is upside down" sh -c '! grep -n "SDL_BlitSurface(screen, NULL, video" "$1"/*.h "$1"/*.c && grep -q "^#define PAGE_BY_CPU" "$1/tweaks.c"' _ "$ROOT/src/tweaks"
+check "the screen's size instead" sh -c 'test "$(cat "$1"/reset.h "$1"/tools.h "$1"/icons.h | grep -c "= page_make(screen);\|^ *page_make(screen);")" = 3' _ "$ROOT/src/tweaks"
 end
 
 # infoPanel's plain messages were one line on a whole page with a header
@@ -16371,7 +16372,7 @@ end
 # edge bar stays the default (migration 00033).
 begin osd_panel_chosen_everywhere
 check "the panel is decided with the choice and what is on screen" grep -q '_osd_panel = osd_panel_used(config_flag_get(OSD_EDGE_BAR_FLAG), osd_state);' "$ROOT/src/common/system/osd.h"
-check "keymon tells the OSD before each key, the GameSwitcher over a game as the GameSwitcher" sh -c 'grep -A2 "^ *osd_setState(osd_state_shown(system_state,$" "$1" | grep -q "exists(\"/mnt/SDCARD/.tmp_update/.runGameSwitcher\")));"' _ "$ROOT/src/keymon/keymon.c"
+check "keymon tells the OSD before each key, the GameSwitcher over a game as the GameSwitcher" sh -c 'grep -A2 "osd_state_shown(system_state,$" "$1" | grep -q "exists(\"/mnt/SDCARD/.tmp_update/.runGameSwitcher\"))" && grep -q "^ *osd_setState(shown);" "$1"' _ "$ROOT/src/keymon/keymon.c"
 check "the option's note says so" grep -q 'menus, apps and games: a panel at the' "$ROOT/src/tweaks/menus.h"
 end
 
@@ -19533,7 +19534,7 @@ end
 begin custom_accent_notice_before_making
 AC="$ROOT/src/tweaks/actions.h"
 check "the notice before accent_color.sh" sh -c "grep -A3 '^    accent_pending = false;\$' '$AC' | grep -A1 '^    accent_customNotice();\$' | grep -q 'system(\"sh /mnt/SDCARD/.tmp_update/script/accent_color.sh\");'"
-check "drawn and shown on the screen" sh -c "grep -A18 '^static void accent_customNotice(void)' '$AC' | grep -q 'theme_renderDialogBusy(screen, index == ACCENT_CUSTOM_INDEX ? \"Custom color\" : \"Accent color\", ACCENT_CUSTOM_BUSY);' && grep -A20 '^static void accent_customNotice(void)' '$AC' | grep -q 'SDL_Flip(video);'"
+check "drawn and shown on the screen" sh -c "grep -A18 '^static void accent_customNotice(void)' '$AC' | grep -q 'theme_renderDialogBusy(screen, index == ACCENT_CUSTOM_INDEX ? \"Custom color\" : \"Accent color\", ACCENT_CUSTOM_BUSY);' && grep -A20 '^static void accent_customNotice(void)' '$AC' | grep -q 'page_show(screen, video);'"
 check "the words" grep -q '#define ACCENT_CUSTOM_BUSY "Making the color..."' "$AC"
 check "Custom from the list: its first colour saved (red was applied, the notice shown for nothing)" sh -c "grep -A20 '^void action_setAccentColor' '$AC' | grep -A6 'if (ACCENT_ORDER\[pos\] == ACCENT_CUSTOM_INDEX) {' | grep -q 'config_setString(\"display/accentCustom\", buf);'"
 end

@@ -8,7 +8,8 @@
 // console drew as much as before, within the 1 % the readings vary by.
 //
 // Only the lowest clock allowed is raised, and only with ondemand: a clock
-// set by cpuclock, by a core or by the battery saver is left alone.
+// set by cpuclock or by a core is left alone. The battery saver changes the
+// brightness and Wi-Fi, not the clock.
 
 #include <fcntl.h>
 #include <stdbool.h>
