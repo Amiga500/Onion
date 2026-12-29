@@ -14900,7 +14900,7 @@ eval "$(extract_fn "$RUNTIME" ls_set_number)"
 sync() { echo sync >> "$TMP/syncs"; }
 mkdir -p "$TMP/sd/res" "$TMP/sd/config/system"
 sysdir="$TMP/sd"; DEVICE_ID=354 MODEL_MM=283 device_uuid=dev
-device_settings="$TMP/sd/config/system/dev.json"
+device_settings="$TMP/sd/config/system/dev.json" settings_owner="$TMP/sd/config/system/.owner"
 # load_settings up to the /appconfigs link, on the test card
 part=$(sed -n '/^load_settings() {/,/^}/p' "$RUNTIME" | sed -n '4,/# link \/appconfigs\/system.json/p' |
     sed "s#/mnt/SDCARD/#$TMP/sd/#g; s#/appconfigs/#$TMP/appconfigs/#g; s#/sys/#$TMP/sys/#g")
@@ -14950,6 +14950,24 @@ check "no whole copy: the defaults, with the sync" test "$(cat "$TMP/sd/system.j
 DEVICE_ID=283
 check "Mini: volume 20 and no mute, the rest as it was" test "$(start "$file" "")" = "$(printf '%s' "$file" | sed 's/"vol":\t8/"vol":\t20/; s/"mute":\t1/"mute":\t0/')"
 DEVICE_ID=354
+# No shutdown (the power went away): system.json is still there. This
+# console's own is newer than its copy; another console's is not taken.
+newer=$(printf '%s' "$file" | sed 's/"theme":\t"x"/"theme":\t"y"/')
+rm -f "$settings_owner"
+check "nobody knows whose it is (an update from an older version): the copy" test "$(start "$file" "$newer")" = "$file"
+check "and from then on it is this console's" test "$(cat "$settings_owner")" = dev
+check "power cut: the change made since the last launch stays" test "$(start "$file" "$newer")" = "$newer"
+check "power cut, system.json cut short: the copy" test "$(start "$file" '{"vol":8,"the')" = "$file"
+check "a clean shutdown: the copy" test "$(start "$newer" "")" = "$newer"
+echo other > "$settings_owner"
+check "the card comes from another console: this one's copy" test "$(start "$file" "$newer")" = "$file"
+check "and it is this one's now" test "$(cat "$settings_owner")" = dev
+echo other > "$settings_owner"
+(replace_file_safely() { exit 0; }; start "$file" "$newer") > /dev/null
+check "cut while it changes hands: nobody's" test ! -e "$settings_owner"
+device_uuid=
+check "a console without a serial: the copy, and no owner" test "$(start "$file" "$newer")" = "$file" -a ! -e "$settings_owner"
+device_uuid=dev
 for pair in 5:5 05:5 0:0; do
     defvol=${pair%:*}
     check "default volume $defvol" test "$(start "$file" "")" = "$(printf '%s' "$file" | sed "s/\"vol\":\t8/\"vol\":\t${pair#*:}/")"
@@ -14958,7 +14976,7 @@ for defvol in x -3 '4;5'; do
     check "default volume $defvol: left alone" test "$(start "$file" "")" = "$file"
 done
 unset -f system_json_whole replace_file_safely ls_set_number sync start
-unset sysdir DEVICE_ID MODEL_MM device_uuid device_settings part file defvol pair
+unset sysdir DEVICE_ID MODEL_MM device_uuid device_settings settings_owner part file newer defvol pair
 end
 
 # ---- bin/jsonval: the stock program's answers, without its 24 libraries (robcodedev) ----

@@ -2710,6 +2710,8 @@ skip_mi_wait() { # early|launch
 
 device_uuid=$(read_uuid)
 device_settings="/mnt/SDCARD/.tmp_update/config/system/$device_uuid.json"
+# The console the card's system.json belongs to: written by each start
+settings_owner="/mnt/SDCARD/.tmp_update/config/system/.owner"
 
 # Replace a file crash-safely: write a sibling, flush it, then rename over the
 # target (rename is atomic on the same filesystem). An empty or failed copy
@@ -2784,9 +2786,18 @@ load_settings() {
     # only when they differ from the file (robcodedev).
     read_file_to _ls_old /mnt/SDCARD/system.json
 
+    # A shutdown moves system.json to this console's copy. One still there
+    # means the power went away without: when this console wrote it, it is
+    # newer than the copy (made at each launch), and a setting changed since
+    # went back. Another console's (the card moved) is not taken.
+    _ls_owner=""
+    [ ! -f "$settings_owner" ] || read -r _ls_owner < "$settings_owner"
+    _ls_new=""
+    [ -z "$device_uuid" ] || [ "$_ls_owner" != "$device_uuid" ] || _ls_new=$_ls_old
+
     # Only a whole per-device copy: a broken one (saved by an older build)
     # would replace a good system.json.
-    read_file_to _ls_new "$device_settings"
+    system_json_whole "$_ls_new" || read_file_to _ls_new "$device_settings"
     if ! system_json_whole "$_ls_new"; then
         if [ -f /mnt/SDCARD/system.json ]; then
             _ls_new=$_ls_old
@@ -2825,6 +2836,10 @@ load_settings() {
         esac
     fi
 
+    # No owner while system.json changes hands: cut there, the next start
+    # goes by the copies.
+    [ "$_ls_owner" = "$device_uuid" ] || rm -f "$settings_owner"
+
     if [ "$_ls_new" != "$_ls_old" ]; then
         # The usual start: bin/shutdown moved system.json to the copy. Synced
         # before the rename, also with that copy there: the card is mounted
@@ -2832,6 +2847,11 @@ load_settings() {
         # still free in the FAT after a power cut.
         printf '%s\n' "$_ls_new" > /mnt/SDCARD/system.json.tmp &&
             replace_file_safely /mnt/SDCARD/system.json.tmp /mnt/SDCARD/system.json
+    fi
+
+    if [ -n "$device_uuid" ] && [ "$_ls_owner" != "$device_uuid" ]; then
+        mkdir -p "${settings_owner%/*}"
+        echo "$device_uuid" > "$settings_owner"
     fi
 
     # link /appconfigs/system.json to SD card. A regular file there (left by
