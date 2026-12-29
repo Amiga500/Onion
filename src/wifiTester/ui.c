@@ -248,8 +248,11 @@ static void draw_speed(const App *a) {
     cui_progress(&ui, 16, 356, 608, 8, part);
   } else {
     bool failed = *r->error;
-    put(s, failed ? r->error : "Stopped before the end");
-    text(28, 360, 17, failed ? CUI_BAD : CUI_WARN, 584, s);
+    bool stopped = !strcmp(r->speed, "Canceled");
+    put(s, failed    ? r->error
+           : stopped ? "Stopped before the end"
+                     : "Ended after 120 s, the result is valid");
+    text(28, 360, 17, failed ? CUI_BAD : stopped ? CUI_WARN : CUI_WHITE, 584, s);
   }
   // server and size: chosen here, for the next test
   uint32_t arrow = running ? CUI_DIM : CUI_WHITE;
