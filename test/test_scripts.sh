@@ -11257,7 +11257,7 @@ check "the level can't be read: lit all the same" test "$(cat "$TMP/at_shutdown"
 echo 0 > "$TMP/light"; check_off_order End
 wait
 check "the standby ran out: dark to the end" test "$(cat "$TMP/at_shutdown")" = 0
-check "keymon says so, and lights nothing either" sh -c 'test "$(grep -c "^ *standby_power_off();" "$1")" = 2 && sed -n "/^static void standby_power_off(void)/,/^}/p" "$1" | grep -A1 "temp_flag_set(.dark_shutdown., true);" | grep -q "deepsleep();" && test "$(sed -n "/^void deepsleep(void)/,/^}/p" "$1" | grep -c "if (kidsmode_active() && !temp_flag_get(.dark_shutdown.))")" = 2' _ "$KEYMON_C"
+check "keymon says so, and lights nothing either" sh -c 'test "$(grep -c "^ *standby_power_off();" "$1")" = 3 && sed -n "/^static void standby_power_off(void)/,/^}/p" "$1" | grep -A1 "temp_flag_set(.dark_shutdown., true);" | grep -q "deepsleep();" && test "$(sed -n "/^void deepsleep(void)/,/^}/p" "$1" | grep -c "if (kidsmode_active() && !temp_flag_get(.dark_shutdown.))")" = 2' _ "$KEYMON_C"
 rm -f "$TMP/.kidmode" "$TMP/dark_shutdown"
 echo 42 > "$TMP/light"; check_off_order End
 wait
