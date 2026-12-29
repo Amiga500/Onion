@@ -258,10 +258,11 @@ static char recents[] = "/tmp/onion_test_first_XXXXXX";
 
 static const char *getMiyooRecentFilePath(void) { return recents; }
 static void romscreen_ensureMeta(Game_s *game) { (void)game; metas++; }
-static void processItem(Game_s *game)
+static int started_after = -1; /* metas and entries there when the picture is started */
+static void romscreen_firstStart(void)
 {
-    romscreen_ensureMeta(game);
     pictures++;
+    started_after = metas * 10 + game_list_len;
 }
 #include GS_FIRST_ENTRY
 
@@ -278,6 +279,7 @@ TEST(first_entry_decodes_its_picture_only_outside_a_game) {
     ASSERT_STREQ(game_list[0].recentItem.label, "Here");
     ASSERT_EQ(metas, 1);
     ASSERT_EQ(pictures, 1);
+    ASSERT_EQ(started_after, 11); /* its name read and the list there: the other thread uses both */
 
     metas = pictures = game_list_len = 0;
     readFirstEntry(false); /* the overlay: name and core, no picture */

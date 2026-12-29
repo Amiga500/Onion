@@ -228,6 +228,34 @@ SDL_Surface *loadRomScreen(int index)
     return result;
 }
 
+// The first game's picture is decoded while the start goes on (theme, header,
+// battery): 75 ms on a Mini Plus, which the first page waited for. The UI
+// thread's loadRomScreen(0) takes it, or waits for what is left of it.
+static pthread_t romscreen_first_pt;
+static bool romscreen_first_started = false;
+
+static void *_romScreenFirst(void *_)
+{
+    (void)_;
+    loadRomScreen(0);
+    return NULL;
+}
+
+// Once game_list[0] is there and processed
+void romscreen_firstStart(void)
+{
+    if (!romscreen_first_started)
+        romscreen_first_started = pthread_create(&romscreen_first_pt, NULL, _romScreenFirst, NULL) == 0;
+}
+
+// Before game_list is read again, or freed
+void romscreen_firstWait(void)
+{
+    if (romscreen_first_started)
+        pthread_join(romscreen_first_pt, NULL);
+    romscreen_first_started = false;
+}
+
 // Name/core lookup for one entry, shared by the UI thread and the worker.
 // Returns once the entry is READY (waits if the other thread is on it).
 void romscreen_ensureMeta(Game_s *game)
@@ -397,6 +425,7 @@ static void romscreen_stopWorker(void)
 
 void freeRomScreens()
 {
+    romscreen_firstWait();
     romscreen_stopWorker();
 
     for (int i = 0; i < game_list_len; i++) {

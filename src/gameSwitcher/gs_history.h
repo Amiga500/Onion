@@ -182,11 +182,10 @@ void readFirstEntry(bool with_picture)
     if (found) {
         Game_s *game = &game_list[0];
         setEntryDefaultValues(game, 0);
-        if (with_picture)
-            processItem(game);
-        else
-            romscreen_ensureMeta(game);
+        romscreen_ensureMeta(game);
         game_list_len = 1;
+        if (with_picture)
+            romscreen_firstStart();
     }
 
     free(line);

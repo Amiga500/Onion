@@ -128,7 +128,9 @@ int main(int argc, char *argv[])
 
         // Battery percentage is updated by batmon at most every second;
         // polling /tmp/percBat once per second is enough (was: every loop iteration).
-        if (ticks - last_battery_check >= 1000) {
+        // Not before the first page: on the Mini Plus and Mini Flip it
+        // starts a program (axp_test), 9 ms.
+        if (!appState.first_render && ticks - last_battery_check >= 1000) {
             last_battery_check = ticks;
             if (battery_hasChanged(ticks, &battery_percentage))
                 appState.changed = true;
@@ -236,6 +238,7 @@ int main(int argc, char *argv[])
 
             if (appState.first_render) {
                 appState.first_render = false;
+                romscreen_firstWait();
                 readHistory();
                 loadRomScreens(appState.is_overlay);
             }
