@@ -13758,6 +13758,7 @@ SRV="$NPD/easy-netplay_server_pokemon.sh"
 CLI="$NPD/easy-netplay_client_pokemon.sh"
 sysdir=$TMP/sd
 mkdir -p "$sysdir/script/network" "$TMP/t"
+np_in=$TMP/t # what the other console sends (netplay_share.sh)
 : > "$sysdir/script/network/hotspot_cleanup.sh"
 pk_stubs() {
     build_infoPanel_and_log() { echo "$1|$2" >> "$TMP/panels"; }
@@ -13866,7 +13867,7 @@ printf 'an earlier session' > "$TMP/t/s.srm_rcvd"
 host_step() { :; }
 check "client: nothing came back: the save on the card stays" test "$(srm_back)" = "before the trade"
 check "client: said failed" grep -q "Failed to merge" "$TMP/panels"
-check "client: cleanup removes the received file" sh -c 'sed -n "/^cleanup() {/,/^}/p" "$1" | grep -q "rm -f \"/tmp/.(basename"' _ "$CLI"
+check "client: cleanup removes the received file" sh -c 'sed -n "/^cleanup() {/,/^}/p" "$1" | grep -q "^ *restore_ftp$" && sed -n "/^restore_ftp() {/,/^}/p" "$1" | grep -q "^ *share_stop$"' _ "$CLI"
 unset -f wait_for_save_return wait_for_whole_file srm_back host_step
 
 # D. client: a TGB Dual save replaced by the Gambatte one comes back
