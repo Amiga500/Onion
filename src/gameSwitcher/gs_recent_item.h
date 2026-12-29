@@ -59,6 +59,11 @@ bool parseJsonToRecentItem(const char *jsonStr, RecentItem *recentItem, int line
         return false;
     }
 
+    // What this line does not say is empty, not the last line's: the place in
+    // the list may have held a skipped one (a deleted game's picture showed,
+    // and went into the favorites)
+    memset(recentItem, 0, sizeof(*recentItem));
+
     cJSON *label = cJSON_GetObjectItemCaseSensitive(json, "label");
     cJSON *rompath = cJSON_GetObjectItemCaseSensitive(json, "rompath");
     cJSON *imgpath = cJSON_GetObjectItemCaseSensitive(json, "imgpath");

@@ -44,6 +44,24 @@ TEST(parse_valid_type_5) {
     ASSERT_STREQ(item.launch, "/mnt/SDCARD/Emu/GBA/launch.sh");
 }
 
+/* A line without a picture, in a place that held another game's. */
+TEST(parse_leaves_nothing_of_the_last_line) {
+    RecentItem item;
+    memset(&item, 0, sizeof(item));
+    ASSERT_TRUE(parseJsonToRecentItem("{\"type\":5,\"label\":\"Gone\",\"rompath\":\"/r/gone.gba\","
+                                      "\"imgpath\":\"/i/gone.png\",\"launch\":\"/e/gone.sh\"}", &item, 1));
+    ASSERT_TRUE(parseJsonToRecentItem("{\"type\":5,\"rompath\":\"/r/next.gba\"}", &item, 2));
+    ASSERT_STREQ(item.rompath, "/r/next.gba");
+    ASSERT_STREQ(item.imgpath, "");
+    ASSERT_STREQ(item.label, "");
+    ASSERT_STREQ(item.launch, "");
+    ASSERT_EQ(item.lineNo, 2);
+
+    /* Not a game: refused, the place as it was */
+    ASSERT_FALSE(parseJsonToRecentItem("{\"type\":3,\"label\":\"App\"}", &item, 3));
+    ASSERT_STREQ(item.rompath, "/r/next.gba");
+}
+
 TEST(parse_valid_type_17) {
     const char *json = "{\"type\":17,\"label\":\"Tetris\","
                        "\"rompath\":\"/mnt/SDCARD/Roms/GB/tetris.gb\","
@@ -308,6 +326,7 @@ int main(void)
 
     RUN_TEST(parse_valid_type_5);
     RUN_TEST(parse_valid_type_17);
+    RUN_TEST(parse_leaves_nothing_of_the_last_line);
 
     RUN_TEST(parse_invalid_json);
     RUN_TEST(parse_wrong_type);
