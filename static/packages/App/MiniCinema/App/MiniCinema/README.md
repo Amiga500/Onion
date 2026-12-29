@@ -1,6 +1,6 @@
 # MiniCinema
 
-**Version: 1.3.0**
+**Version: 1.3.1**
 
 **Created by Rob and Veuks.**
 
@@ -899,7 +899,7 @@ make all
 make check
 ```
 
-`make all` builds `libminivsync.so` first, then the browser, then the FFmpeg player.
+`make all` builds the browser, then the FFmpeg player.
 
 The build script has default locations for FFmpeg, SDL2 and Zig; set `FFMPEG_SRC`, `SDL2_ROOT` and
 `ZIG_BIN` to override them on another Linux environment. `SDL2_ROOT` supplies the development
@@ -909,9 +909,9 @@ different Steward-Fu prebuilt with direct MI_AO audio. For consistent OSS audio 
 against the same compatible SDL2 rebuild that will be installed in MiniCinema's private `libs/`.
 The `minicinema` browser and `minicinema-player` playback engine are produced in `src/`; install
 both under `App/MiniCinema/`.
-`make vsync` creates `src/libminivsync.so`, which must be installed under `App/MiniCinema/libs/`.
-The launcher requires this library. You may override `ZIG_TARGET` for `make vsync` if needed; its
-default is `arm-linux-gnueabihf.2.28`. The build script restores the original FFmpeg
+`libminivsync.so` is no longer used since 1.3.1, and an old copy in `App/MiniCinema/libs/` can be
+deleted. It waited for the screen refresh before each page flip, which already waits, and so dropped
+frames. `make vsync` still builds it for tests. The build script restores the original FFmpeg
 `fftools/ffplay.c` and the temporary include files on completion. MiniCinema does not install
 binaries or replace global RedOnion libraries.
 

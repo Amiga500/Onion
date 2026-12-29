@@ -1,4 +1,4 @@
-# MiniCinema v1.3.0: source-only ARM build. Outputs stay in this directory.
+# MiniCinema v1.3.1: source-only ARM build. Outputs stay in this directory.
 
 CROSS_CC ?= /opt/miyoomini-toolchain/usr/bin/arm-linux-gnueabihf-gcc
 CLANG ?= clang
@@ -9,7 +9,6 @@ BROWSER_FLAGS := -O2 -Wall -Wextra -Werror -std=c11 -fomit-frame-pointer \
 .PHONY: all browser browser-clang engine vsync check clean
 # Keep the requested build order even when called with make -j all.
 all:
-	$(MAKE) vsync
 	$(MAKE) browser
 	$(MAKE) engine
 
@@ -24,8 +23,8 @@ browser-clang:
 engine:
 	./build_engine.sh
 
-# Private framebuffer/vsync shim required by App/MiniCinema/launch.sh.
-# Output is in src/; install under App/MiniCinema/libs/ yourself.
+# Not used or installed since 1.3.1: it waited for the screen refresh before each
+# page flip, which already waits. Kept for tests on other models.
 ZIG_BIN ?= /root/workspace/zig-0.14.1/zig
 ZIG_TARGET ?= arm-linux-gnueabihf.2.28
 vsync:
@@ -36,15 +35,12 @@ check:
 	sh -n build_engine.sh
 	@test -f minicinema_browser.c -a -f minicinema_engine.c -a \
 	    -f minicinema_ui.inc -a -f minicinema_srt.inc -a \
-	    -f minicinema_menu_font.h -a -f minicinema_vsync.c || \
+	    -f minicinema_menu_font.h || \
 	    { echo 'Required MiniCinema sources are missing' >&2; exit 1; }
 	@if [ -f minicinema ]; then file minicinema; \
 	else echo 'Browser not built: run make browser'; fi
 	@if [ -f minicinema-player ]; then file minicinema-player; \
 	else echo 'Player not built: run make engine'; fi
-
-	@if [ -f libminivsync.so ]; then file libminivsync.so; \
-	else echo 'Vsync shim not built: run make vsync'; fi
 
 clean:
 	rm -f minicinema minicinema-player libminivsync.so

@@ -1,5 +1,5 @@
 #!/bin/sh
-# MiniCinema 1.3.0 - RedOnion standalone video player (KidsPlay-derived).
+# MiniCinema 1.3.1 - RedOnion standalone video player (KidsPlay-derived).
 # Copyright 2026 MiniCinema contributors; KidsPlay engine by Veuks.
 set -u
 APP=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P) || exit 1
@@ -911,9 +911,10 @@ play_video() {
     printf '%s\n' "$video" > "$APP/data/.last-file.txt"
     ensure_audio
     player_lib="$APP/libs:/config/lib:/customer/lib:$SYS/lib"
-    player_preload="$APP/libs/libminivsync.so"
+    # A page flip already waits for the screen refresh: no extra wait here.
+    player_preload=
     if [ -r "$MIYOO/lib/libpadsp.so" ]; then
-        player_preload="$player_preload:$MIYOO/lib/libpadsp.so"
+        player_preload="$MIYOO/lib/libpadsp.so"
     else
         log 'WARN: libpadsp missing; DSP audio bridge unavailable.'
     fi
@@ -1182,9 +1183,9 @@ play_chain() {
     return "$chain_status"
 }
 
-if [ ! -x "$PLAYER" ] || [ ! -r "$APP/libs/libminivsync.so" ]; then
-    log 'ERROR: missing player or private vsync library.'
-    log 'Build the player and vsync shim: cd src && make engine vsync'
+if [ ! -x "$PLAYER" ]; then
+    log 'ERROR: missing player.'
+    log 'Build the player: cd src && make engine'
     exit 1
 fi
 
