@@ -7580,7 +7580,7 @@ TWEAKS_C="$ROOT/src/tweaks/tweaks.c"
 # Leaving Game lists with B, and once more after the main loop (MENU closes
 # Tweaks from any menu). The function returns at once when nothing is pending.
 calls=$(grep -c 'gamelists_on_menu_exit();' "$TWEAKS_C")
-after_loop=$(sed -n '/Clear the screen when exiting/,/settings_save();/p' "$TWEAKS_C" | grep -c 'gamelists_on_menu_exit();')
+after_loop=$(sed -n '/The last page stays on the screen/,/settings_save();/p' "$TWEAKS_C" | grep -c 'gamelists_on_menu_exit();')
 check "called on B and on exit ($calls calls)" test "$calls" -eq 2
 check "called after the main loop, before settings are saved" test "$after_loop" -eq 1
 check "does nothing without a pending resize" grep -q 'if (!gamelists_rescale_pending)' "$ROOT/src/tweaks/game_lists.h"
@@ -17454,6 +17454,7 @@ end
 # Y in Themes: the Look editor, then Themes again.
 begin tweaks_no_black_screen
 check "its first page is due when the loop starts" grep -q '^             acc_ticks = time_step;' "$ROOT/src/tweaks/tweaks.c"
+check "its last page stays until the menu's" sh -c "! grep -q 'SDL_FillRect(video, NULL, 0)' '$ROOT/src/tweaks/tweaks.c'"
 end
 
 begin themes_opens_the_look_editor

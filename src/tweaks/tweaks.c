@@ -622,13 +622,12 @@ int main(int argc, char *argv[])
     // now, with the error shown while the screen is still there.
     coverlook_on_menu_exit(true);
 
-    // Clear the screen when exiting
-    SDL_FillRect(video, NULL, 0);
-    SDL_Flip(video);
+    // The last page stays on the screen until the menu draws its own: cleared
+    // here, it was black for all that follows and the menu's start
 
     // Rows changed and Tweaks closed with MENU, without going back from
     // Layout with B: resize the theme's list icons now. Does nothing
-    // when no resize is pending. No message: the screen is cleared already.
+    // when no resize is pending. No message.
     gamelists_busy = NULL;
     gamelists_on_menu_exit();
 

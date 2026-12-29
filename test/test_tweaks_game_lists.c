@@ -2447,7 +2447,7 @@ TEST(cover_look_written_once_when_the_page_is_left)
     coverlook_on_menu_exit(true);
     /* tweaks.c: leaving the page with B, and Tweaks closed with MENU */
     ASSERT_TRUE(source_has("../src/tweaks/tweaks.c", "if (menu_stack[menu_level] == &_menu_cover_look)\n                        coverlook_on_menu_exit(true);"));
-    ASSERT_TRUE(source_has("../src/tweaks/tweaks.c", "    coverlook_on_menu_exit(true);\n\n    // Clear the screen when exiting"));
+    ASSERT_TRUE(source_has("../src/tweaks/tweaks.c", "    coverlook_on_menu_exit(true);\n\n    // The last page stays on the screen"));
     cJSON *root = cJSON_Parse(coverlook_file());
     ASSERT_EQ(cJSON_GetObjectItem(root, "radius")->valueint, 8);
     ASSERT_EQ(cJSON_GetObjectItem(root, "future")->valueint, 1);
