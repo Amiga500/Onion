@@ -130,6 +130,46 @@ static bool sh_write(const Shelf *s, const char *file)
     return sh_put_in_place(f, tmp, file);
 }
 
+static void sh_marks_file(const char *folder, const ShBook *b, char *out, size_t room);
+
+static const char *sh_marks; // the folder of the bookmarks, if they are to follow
+
+// Its size or its title is another now: the bookmarks are named after them
+static void sh_marks_follow(const ShBook *was, const ShBook *is)
+{
+    char from[SH_PATH], to[SH_PATH];
+    if (!sh_marks)
+        return;
+    sh_marks_file(sh_marks, was, from, sizeof(from));
+    sh_marks_file(sh_marks, is, to, sizeof(to));
+    if (strcmp(from, to) && access(to, F_OK) != 0)
+        rename(from, to);
+}
+
+// The last one added: is it one already known, moved or with another name?
+// The place that one was in is empty and the size is the same, the title too.
+// A plain text has its file's name for a title: there the size alone, when it
+// is not a tiny one. Returns the one to go on with.
+static ShBook *sh_moved(Shelf *s)
+{
+    ShBook *n = &s->book[s->n - 1];
+    for (int pass = 0; pass < 2; pass++)
+        for (int k = 0; k < s->n - 1; k++) {
+            ShBook *o = &s->book[k];
+            if (o->here || o->size != n->size || access(o->path, F_OK) == 0)
+                continue;
+            if (pass ? n->size < 1000 || book_kind(n->path) == BK_EPUB || book_kind(o->path) != book_kind(n->path) : strcmp(o->title, n->title) != 0)
+                continue;
+            sh_marks_follow(o, n);
+            strcpy(o->path, n->path);
+            strcpy(o->title, n->title);
+            o->here = n->here;
+            s->n--;
+            return o;
+        }
+    return n;
+}
+
 // The books under a folder. wait(name) is called for each one that has to be
 // opened for its title; false from it stops the search. opened(), if set, sees
 // each new book while it is open.
@@ -167,6 +207,7 @@ static bool sh_look(Shelf *s, const char *folder, int deep, bool (*wait)(const c
         ShBook *n = i >= 0 ? &s->book[i] : sh_new(s, path);
         if (!n)
             continue;
+        const ShBook was = *n;
         n->here = true;
         n->size = st.st_size;
         if (book_open(&b, path)) {
@@ -182,21 +223,10 @@ static bool sh_look(Shelf *s, const char *folder, int deep, bool (*wait)(const c
         }
         sh_clean(n->title);
         sh_clean(n->author);
-        if (i >= 0) { // the same file, another edition: the share read stays
-            n->part = n->at = 0;
-            continue;
-        }
-        // Moved or given another name: the same size and title, and the
-        // place it was in is empty
-        for (int k = 0; k < s->n - 1; k++) {
-            ShBook *o = &s->book[k];
-            if (o->here || o->size != n->size || strcmp(o->title, n->title) || access(o->path, F_OK) == 0)
-                continue;
-            strcpy(o->path, path);
-            o->here = true;
-            s->n--;
-            break;
-        }
+        if (i >= 0) // the same file, changed: the place stays, a part that is no more is the first
+            sh_marks_follow(&was, n);
+        else
+            sh_moved(s);
     }
     closedir(d);
     return go_on;

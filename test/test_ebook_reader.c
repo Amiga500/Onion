@@ -522,6 +522,23 @@ TEST(the_shelf)
     ASSERT_TRUE(waited == 1 && s.n == 3 && sh_count(&s) == 3);
     ASSERT_TRUE(strstr(s.book[0].path, "moby.epub") && s.book[0].part == 2 && s.book[0].at == 5 && s.book[0].read == 1);
     ASSERT_TRUE(s.book[0].done > 0.49f && s.book[0].done < 0.51f);
+    // Moved again and opened by itself, from File Explorer: it was a new one
+    snprintf(cmd, sizeof(cmd), "mv '%s/moby.epub' '%s/In/again.epub'", folder, folder);
+    ASSERT_TRUE(system(cmd) == 0);
+    sh_free(&s);
+    sh_read(&s, file); // still in In/whale.epub there
+    char to[400];
+    snprintf(to, sizeof(to), "%s/In/again.epub", folder);
+    ShBook *n = sh_new(&s, to);
+    strcpy(n->title, "The Sea & the Whale");
+    struct stat st;
+    stat(to, &st);
+    n->size = st.st_size;
+    n = sh_moved(&s);
+    ASSERT_TRUE(s.n == 3 && n->part == 2 && n->at == 5 && strstr(n->path, "again.epub"));
+    for (int i = 0; i < s.n; i++)
+        s.book[i].here = true;
+    sh_sort(&s);
     // Taken away: not shown, remembered
     unlink(s.book[0].path);
     sh_write(&s, file);
@@ -559,6 +576,51 @@ TEST(the_shelf)
     ASSERT_STREQ(r[0].text, "some words");
     ASSERT_TRUE(r[0].at == 20 && r[0].done > 0.24f && r[1].part == 2);
     ASSERT_TRUE(sh_marks_write(marks, m, 0) && access(marks, F_OK) != 0);
+    sh_free(&s);
+}
+
+// A text's title is its file's name, and the bookmarks are named after the
+// size and the title
+TEST(a_text_renamed_or_changed_keeps_its_place)
+{
+    Shelf s = {0};
+    char folder[320], cmd[1800], marks[SH_PATH], own[320];
+    ShMark m = {0, 40, 0.1f, "here"}, r[2];
+    snprintf(folder, sizeof(folder), "%s/Texts", card);
+    snprintf(own, sizeof(own), "%s/marks", card);
+    snprintf(cmd, sizeof(cmd), "mkdir -p '%s' '%s'; seq 1 1000 > '%s/old name.txt'; echo tiny > '%s/a.txt'", folder, own, folder, folder);
+    ASSERT_TRUE(system(cmd) == 0);
+    sh_marks = own;
+    sh_look(&s, folder, 1, NULL);
+    sh_sort(&s);
+    ASSERT_EQ(s.n, 2);
+    for (int i = 0; i < 2; i++) {
+        s.book[i].read = ++s.last;
+        s.book[i].at = 77;
+        s.book[i].here = false;
+    }
+    sh_marks_file(own, &s.book[1], marks, sizeof(marks));
+    ASSERT_TRUE(sh_marks_write(marks, &m, 1));
+    snprintf(cmd, sizeof(cmd), "cd '%s' && mv 'old name.txt' new.txt && mv a.txt b.txt", folder);
+    ASSERT_TRUE(system(cmd) == 0);
+    sh_look(&s, folder, 1, NULL);
+    int i = sh_find(&s, strcat(strcpy(cmd, folder), "/new.txt"));
+    ASSERT_TRUE(i >= 0 && s.book[i].at == 77);
+    ASSERT_STREQ(s.book[i].title, "new");
+    sh_marks_file(own, &s.book[i], marks, sizeof(marks));
+    ASSERT_EQ(sh_marks_read(marks, r, 2), 1);
+    // A few letters can be anything: that one is new
+    const int b = sh_find(&s, strcat(strcpy(cmd, folder), "/b.txt"));
+    ASSERT_TRUE(b >= 0 && !s.book[b].read);
+    // A line more at its end
+    snprintf(cmd, sizeof(cmd), "echo more >> '%s/new.txt'", folder);
+    ASSERT_TRUE(system(cmd) == 0);
+    sh_look(&s, folder, 1, NULL);
+    i = sh_find(&s, strcat(strcpy(cmd, folder), "/new.txt"));
+    ASSERT_TRUE(i >= 0 && s.book[i].at == 77);
+    sh_marks_file(own, &s.book[i], marks, sizeof(marks));
+    ASSERT_EQ(sh_marks_read(marks, r, 2), 1);
+    sh_marks = NULL;
     sh_free(&s);
 }
 
@@ -693,6 +755,7 @@ int main(void)
     RUN_TEST(lines_and_pages);
     RUN_TEST(nothing_is_lost);
     RUN_TEST(the_shelf);
+    RUN_TEST(a_text_renamed_or_changed_keeps_its_place);
     RUN_TEST(the_old_reader_s_place);
     RUN_TEST(an_empty_file_past_the_end);
     RUN_TEST(damaged_books);

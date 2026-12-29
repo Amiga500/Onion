@@ -1277,6 +1277,7 @@ int main(int argc, char *argv[])
     ft_look_for_own();
     look_read();
     sh_read(&shelf, HOME_DIR "/library");
+    sh_marks = HOME_DIR "/marks";
     if (argc > 1 && (path = realpath(argv[1], NULL))) { // one asked for: it alone
         int i = sh_find(&shelf, path);
         struct stat st;
@@ -1294,6 +1295,7 @@ int main(int argc, char *argv[])
                 from_old(b, &one);
                 book_close(&one);
             }
+            b = sh_moved(&shelf);
         }
         for (int k = 0; k < shelf.n; k++) // the others are not looked for: kept
             shelf.book[k].here = true;
