@@ -9474,6 +9474,36 @@ unset -f full_mark full_start installer_ask_again sync
 unset FULL_MODE asked reset_configs system_only full_resumed
 end
 
+begin game_core_runs_nothing_from_a_name_in_the_archive
+GLO="$ROOT/static/build/.tmp_update/script/game_list_options.sh"
+W="$TMP/w"; mkdir -p "$W/bin" "$W/cores/cache" "$W/emu" "$W/in"
+for f in change_core core_handles_ext; do extract_fn "$GLO" $f; done | sed "s#LD_PRELOAD=[^ ]* ##" > "$W/fn"
+printf '#!/bin/sh\nfor a in "$@"; do echo "[$a]"; done >> "%s/asked"\nexit 255\n' "$W" > "$W/bin/prompt"; chmod +x "$W/bin/prompt"
+printf 'Snes9x;snes9x_libretro;smc|sfc\nA "b" $(touch x);other_libretro;sfc\n' > "$W/list"
+echo '{}' > "$W/emu/config.json"
+gc() { # file in the archive, default core
+    rm -rf "$W/in" "$W/a.zip" "$W/asked" "$W/cores/cache"; mkdir -p "$W/in" "$W/cores/cache"; echo x > "$W/in/$1"
+    (cd "$W/in" && 7z a "$W/a.zip" . > /dev/null)
+    (
+        cd "$W" || exit
+        log() { :; }; infoPanel() { :; }; get_core_extensions() { :; }
+        romext=zip rompath=$W/a.zip emupath=$W/emu radir=$W ext_cache_path=$W/list default_core=$2 retroarch_core=other_libretro
+        . ./fn; change_core
+    ) > /dev/null 2>&1
+}
+if [ -n "$(command -v unzip)" ]; then
+    gc 'a.sfc' snes9x_libretro
+    check "the question, with every name as it is" test "$(tr '\n' ' ' < "$W/asked")" = '[-t] [Game core (.sfc)] [-s] [1] [Snes9x (Default)] [A "b" $(touch x)] '
+    for n in 'a.$(touch x)' 'a.`touch x`' 'a.x";touch x;"' "a.';touch x;'"; do
+        gc "$n" ""
+        check "nothing run: $n" test ! -e "$W/x" -a -s "$W/asked"
+    done
+else
+    skip "Game core with an archive (no unzip)"
+fi
+unset -f gc
+end
+
 begin installer_files_are_on_the_card_before_the_package_goes
 mkdir -p "$TMP/sd/RetroArch"
 for f in install_core:CORE_PACKAGE_FILE install_retroarch:RA_PACKAGE_FILE; do

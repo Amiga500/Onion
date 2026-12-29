@@ -675,7 +675,10 @@ change_core() {
     fi
 
     get_core_extensions
-    available_corenames=""
+    # The names as arguments ("$@"), never in a command line to read again:
+    # $ext is from a file's name inside the archive, and a command hidden in
+    # it was run (Guigacmt)
+    set --
     available_cores=""
 
     count=0
@@ -722,7 +725,7 @@ change_core() {
             fi
 
             available_cores="$available_cores $tmp_core"
-            available_corenames="$available_corenames \"$tmp_corename\""
+            set -- "$@" "$tmp_corename"
         done < $single_ext_cache_path
 
         if [ "$is_archive" == "" ]; then
@@ -736,15 +739,14 @@ change_core() {
     done
 
     log "cores: $available_cores"
-    log "corenames: $available_corenames"
+    log "corenames: $*"
 
     if [ $is_valid -eq 0 ]; then
         infoPanel --title "Game core" --message "No core to choose for\n.$ext files on this console" --auto
         exit 1
     fi
 
-    runcmd="LD_PRELOAD=/mnt/SDCARD/miyoo/lib/libpadsp.so ./bin/prompt -t \"Game core (.$ext)\" -s $selected_index $available_corenames"
-    eval $runcmd
+    LD_PRELOAD=/mnt/SDCARD/miyoo/lib/libpadsp.so ./bin/prompt -t "Game core (.$ext)" -s "$selected_index" "$@"
     retcode=$?
 
     if [ $retcode -lt 0 ] || [ $retcode -ge $count ]; then
