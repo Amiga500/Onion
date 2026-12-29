@@ -225,6 +225,28 @@ static void status(Report *r) {
   char *tx = readfile("/sys/class/net/wlan0/statistics/tx_dropped");
   fmt(f[DROPS], "RX %s    TX %.32s", *rx ? rx : "?", *tx ? tx : "?");
 }
+// No connection: what it is, and what to do about it. NULL: there is one, or
+// it cannot be told.
+const char *no_link(const Report *r, const char **advice) {
+  const char *s = r->f[STATE];
+  if (*r->f[BSSID] || !strcmp(s, "COMPLETED"))
+    return NULL;
+  if (!strcmp(s, "Wi-Fi is off") || !strcmp(s, "INTERFACE_DISABLED")) {
+    *advice = "Turn Wi-Fi on in Settings, then press X.";
+    return "Wi-Fi is off";
+  }
+  if (!strcmp(s, "DISCONNECTED") || !strcmp(s, "INACTIVE") ||
+      !strcmp(s, "SCANNING") || !strcmp(s, "down")) {
+    *advice = "Choose one in Settings, then press X.";
+    return "Not connected to a network";
+  }
+  if (strstr(s, "ASSOCIAT") || strstr(s, "AUTHENTICAT") ||
+      strstr(s, "HANDSHAKE")) {
+    *advice = "Wait a moment, then press X.";
+    return "Still connecting";
+  }
+  return NULL;
+}
 int channel(int mhz) {
   if (mhz == 2484)
     return 14;

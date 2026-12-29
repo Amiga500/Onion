@@ -96,16 +96,19 @@ static void draw_overview(const App *a) {
   const Report *r = &a->r;
   const char (*f)[192] = r->f;
   char s[230];
-  if (!*f[IP] && !*r->phase) {
+  const char *advice = NULL, *none = no_link(r, &advice);
+  if ((none || !*f[IP]) && !*r->phase) {
     bool joined = !strcmp(f[STATE], "COMPLETED");
     cui_text(&ui, 320, 220,
-             joined      ? "No IP address yet"
+             none        ? none
+             : joined    ? "No IP address yet"
              : *f[STATE] ? f[STATE]
                          : "Not checked yet",
              25, CUI_WHITE, CUI_CENTER);
     cui_text(&ui, 320, 256,
-             joined ? "The router has not given one. X checks again."
-                    : "Turn Wi-Fi on in Settings, then press X.",
+             none     ? advice
+             : joined ? "The router has not given one. X checks again."
+                      : "X checks again.",
              18, CUI_GREY, CUI_CENTER);
     return;
   }

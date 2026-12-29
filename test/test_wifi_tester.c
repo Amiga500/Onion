@@ -477,6 +477,26 @@ TEST(a_lost_connection_is_noticed)
     ASSERT_TRUE(!worker); /* once, not every half minute */
 }
 
+/* Wi-Fi on without a network: "Turn Wi-Fi on" */
+TEST(no_connection_and_what_to_do)
+{
+    static Report r;
+    const char *advice = NULL;
+    put(r.f[STATE], "DISCONNECTED");
+    ASSERT_STREQ(no_link(&r, &advice), "Not connected to a network");
+    ASSERT_STREQ(advice, "Choose one in Settings, then press X.");
+    put(r.f[STATE], "Wi-Fi is off");
+    ASSERT_STREQ(no_link(&r, &advice), "Wi-Fi is off");
+    ASSERT_STREQ(advice, "Turn Wi-Fi on in Settings, then press X.");
+    put(r.f[STATE], "4WAY_HANDSHAKE");
+    ASSERT_STREQ(no_link(&r, &advice), "Still connecting");
+    put(r.f[STATE], "COMPLETED");
+    ASSERT_TRUE(!no_link(&r, &advice));
+    put(r.f[STATE], "DISCONNECTED");
+    put(r.f[BSSID], "00:11:22:33:44:55"); /* iw knows better */
+    ASSERT_TRUE(!no_link(&r, &advice));
+}
+
 TEST(points_for_a_whole_test)
 {
     static Report r;
@@ -666,6 +686,7 @@ int main(void)
     RUN_TEST(all_the_reports_before_drawing);
     RUN_TEST(scan_ping_and_route);
     RUN_TEST(a_lost_connection_is_noticed);
+    RUN_TEST(no_connection_and_what_to_do);
     RUN_TEST(points_for_a_whole_test);
     RUN_TEST(real_download);
     RUN_TEST(curl_numbers);

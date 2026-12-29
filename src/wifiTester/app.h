@@ -97,6 +97,7 @@ extern volatile sig_atomic_t stop_download;
 void send_report(Report *);
 void refresh(Report *);
 void link_now(char *, size_t);
+const char *no_link(const Report *, const char **);
 void download(Report *, const Server *, int);
 int channel(int);
 void decode_ssid(char *);
