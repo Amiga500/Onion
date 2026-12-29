@@ -13436,6 +13436,7 @@ printf '#!/bin/sh\n:\n' > "$TMP/sd/script/network/wifi_power_save.sh"
 printf '#!/bin/sh\n[ -e "$NP_RUN/$1" ]\n' > "$TMP/stub/pgrep"
 printf '#!/bin/sh\nshift; rm -f "$NP_RUN/$1"\n' > "$TMP/stub/killall"
 printf '#!/bin/sh\ntouch "$NP_RUN/network_changed"\n' > "$TMP/stub/touch_nc"
+mkdir -p "$TMP/sd/bin"; echo 1 > "$TMP/wifi"; printf '#!/bin/sh\ncat "%s/wifi"\n' "$TMP" > "$TMP/sd/bin/jsonval"; chmod +x "$TMP/sd/bin/jsonval"
 chmod +x "$TMP"/stub/* "$TMP"/sd/script/*/*
 sed -i "s#touch /tmp/network_changed#touch \"\$NP_RUN/network_changed\"#g" "$TMP/Netplay.sh"
 np_run() { # answers...
@@ -13465,6 +13466,10 @@ printf '#!/bin/sh\ntouch "$NP_RUN/hostapd"\n' > "$TMP/sd/script/netplay/standard
 chmod +x "$TMP/sd/script/netplay/standard-netplay.sh"
 np_run 0 0
 check "Standard Netplay: the user's hotspot stays" test -e "$TMP/run/hostapd" -a ! -e "$TMP/run/log"
+check "Wi-Fi on in the settings: nothing to do about it" test ! -e "$TMP/run/network_changed"
+echo 0 > "$TMP/wifi"; np_run 0 0
+check "Wi-Fi off in the settings: turned off after the session" test -e "$TMP/run/network_changed"
+echo 1 > "$TMP/wifi"
 # A joining Pokemon client killed by MENU leaves its FTP server
 printf '#!/bin/sh\ntouch "$NP_RUN/tcpsvd"\n' > "$TMP/sd/script/netplay/easy-netplay_client_pokemon.sh"
 chmod +x "$TMP/sd/script/netplay/easy-netplay_client_pokemon.sh"

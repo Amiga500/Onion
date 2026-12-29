@@ -159,6 +159,10 @@ if pgrep tcpsvd > /dev/null; then
 	touch /tmp/network_changed
 fi
 
+# Off in the settings, Wi-Fi was turned on for the session: it stayed on. The
+# network check, on the way back to the list, turns it off.
+[ "$("$sysdir/bin/jsonval" wifi)" = 0 ] && touch /tmp/network_changed
+
 # Back to power save as Wi-Fi normally runs (netplay turned it off): on,
 # or off while a file-transfer service is on.
 "$sysdir/script/network/wifi_power_save.sh" auto
