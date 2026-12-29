@@ -441,6 +441,120 @@ TEST(deleted_together_share_a_folder)
     free(l);
 }
 
+// A backup of Saves put back over Saves
+TEST(folders_are_merged)
+{
+    char to[FE_PATH];
+    FeGone *l;
+    bool merge, replace;
+    for (int op = 0; op < 2; op++) {
+        fresh();
+        put("Backup/Saves/GBA/new.sav", "new");
+        put("Backup/Saves/GBA/both.sav", "from the backup");
+        put("Backup/Saves/GBA/two.sav", "two");
+        put("Backup/Saves/PS/deep/a", "a");
+        put("Backup/Saves/top", "top");
+        put("Saves/gba/BOTH.sav", "played since"); // the card knows no capitals
+        put("Saves/gba/two.sav", "old two");
+        put("Saves/gba/old.sav", "old");
+        put("Saves/top", "old top");
+        put("Saves/SFC/b", "b");
+        merge = false, replace = true;
+        fe_clash_can(at("Backup/Saves"), card, &merge, &replace);
+        ASSERT_TRUE(merge && !replace);
+        ASSERT_TRUE((op ? fe_move : fe_copy)(&w, at("Backup/Saves"), card, FE_MERGE, to));
+        ASSERT_STREQ(w.error, "");
+        ASSERT_STREQ(to, at("Saves"));
+        ASSERT_STREQ(get("Saves/gba/new.sav"), "new");
+        ASSERT_STREQ(get("Saves/gba/both.sav"), "from the backup");
+        ASSERT_STREQ(get("Saves/gba/old.sav"), "old");
+        ASSERT_STREQ(get("Saves/PS/deep/a"), "a");
+        ASSERT_STREQ(get("Saves/top"), "top");
+        ASSERT_STREQ(get("Saves/SFC/b"), "b");
+        ASSERT_EQ(fe_count(at("Saves/gba"), true), 4);
+        ASSERT_TRUE(!fe_exists(at("Saves (2)")) && !fe_exists(at(FE_PART)));
+        ASSERT_TRUE(fe_exists(at("Backup/Saves")) == !op);
+        // What was there: three files, two folders of them
+        ASSERT_EQ(gone(&l), 3);
+        ASSERT_EQ(fe_count(at(FE_TRASH), true), 4);
+        ASSERT_STREQ(l[0].from, "Saves/gba");
+        ASSERT_STREQ(l[2].from, "Saves");
+        ASSERT_TRUE(fe_restore(&w, &l[0], to));
+        ASSERT_STREQ(get("Saves/gba/BOTH (2).sav"), "played since");
+        free(l);
+    }
+    // A file and a folder of the same name: the old one can go back
+    fresh();
+    put("A/x", "a file");
+    put("To/A/x/y", "in a folder");
+    ASSERT_TRUE(fe_copy(&w, at("A"), at("To"), FE_MERGE, to));
+    ASSERT_STREQ(get("To/A/x"), "a file");
+    ASSERT_EQ(gone(&l), 1);
+    ASSERT_TRUE(l[0].dir);
+    free(l);
+    // A folder of the card that a file cannot take the place of
+    fresh();
+    put("B/Saves", "a file");
+    put("Saves/x", "x");
+    ASSERT_TRUE(!fe_copy(&w, at("B/Saves"), card, FE_MERGE, to));
+    ASSERT_STREQ(get("Saves/x"), "x");
+    // Other folders can be merged or replaced; files only replaced
+    merge = false, replace = true;
+    put("C/D/x", "x");
+    put("D/y", "y");
+    fe_clash_can(at("C/D"), card, &merge, &replace);
+    ASSERT_TRUE(merge && replace);
+    merge = false;
+    put("C/f", "x");
+    put("f", "y");
+    fe_clash_can(at("C/f"), card, &merge, &replace);
+    ASSERT_TRUE(!merge && replace);
+}
+
+// Before each of the renames of a merge
+TEST(the_power_goes_in_a_merge)
+{
+    char to[FE_PATH], p[FE_PATH];
+    for (int op = 0; op < 2; op++) {
+        int cut = 0;
+        for (; cut < 30; cut++) {
+            fresh();
+            put("B/S/a", "new a");
+            put("B/S/b", "new b");
+            put("B/S/c/d", "new d");
+            put("S/a", "old a");
+            put("S/c/d", "old d");
+            put("S/c/e", "old e");
+            fflush(NULL);
+            pid_t pid = fork();
+            if (pid == 0) {
+                cut_at = cut;
+                _exit((op ? fe_move : fe_copy)(&w, at("B/S"), card, FE_MERGE, to) ? 0 : 1);
+            }
+            int st = 0;
+            waitpid(pid, &st, 0);
+            ASSERT_TRUE(WIFEXITED(st) && WEXITSTATUS(st) != 1);
+            fe_tidy(&w, 0);
+            static const char *const text[] = {"new a", "new b", "new d", "old a", "old d", "old e"};
+            static const char *const place[] = {"S/a", "S/b", "S/c/d", "S/c/e", "B/S/a", "B/S/b", "B/S/c/d"};
+            for (int t = 0; t < 6; t++) { // each is whole somewhere
+                bool yes = false;
+                for (int i = 0; i < 7; i++)
+                    yes = yes || strcmp(get(place[i]), text[t]) == 0;
+                FeGone *l;
+                int n = gone(&l);
+                for (int i = 0; i < n; i++)
+                    yes = yes || (fe_gone_path(&l[i], p) && strcmp(get(fe_relative(p)), text[t]) == 0);
+                free(l);
+                ASSERT_TRUE(yes);
+            }
+            if (WEXITSTATUS(st) == 0)
+                break;
+        }
+        ASSERT_TRUE(cut >= 5 && cut < 30);
+    }
+}
+
 TEST(what_is_put_back_stays_on_the_card)
 {
     FeGone *l;
@@ -775,6 +889,8 @@ int main(void)
     RUN_TEST(the_power_goes_at_any_point);
     RUN_TEST(deleted_and_put_back_with_its_folder_gone);
     RUN_TEST(deleted_together_share_a_folder);
+    RUN_TEST(folders_are_merged);
+    RUN_TEST(the_power_goes_in_a_merge);
     RUN_TEST(what_is_put_back_stays_on_the_card);
     RUN_TEST(thirty_days_and_a_clock_that_jumps);
     RUN_TEST(renamed);

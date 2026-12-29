@@ -524,6 +524,7 @@ static void paste(void)
     char s[400], t[2][32];
     Many m = {.path = clip, .n = nclip, .move = clip_move, .how = FE_KEEP_BOTH};
     int clashes = 0;
+    bool merge = false, replace = true;
     snprintf(m.dir, sizeof(m.dir), "%s", cwd);
     for (int i = 0; i < nclip; i++) {
         const char *no = fe_exists(clip[i]) ? fe_cannot_go(clip[i], cwd) : "It is not there any more";
@@ -533,20 +534,29 @@ static void paste(void)
             return;
         }
         clashes += fe_clash(clip[i], cwd);
+        fe_clash_can(clip[i], cwd, &merge, &replace);
     }
     if (!sure(cwd))
         return;
     if (clashes) {
-        const Choice l[] = {{.label = "Keep both"}, {.label = "Replace", .right = "Old: Recently deleted"}};
+        // Merge first: what is only in the folder there stays
+        static const FeClash what[] = {FE_MERGE, FE_KEEP_BOTH, FE_REPLACE};
+        const Choice l[] = {{.label = "Merge", .right = "Old files: Recently deleted"}, {.label = "Keep both"}, {.label = "Replace", .right = "Old: Recently deleted"}};
         if (clashes == 1)
             snprintf(s, sizeof(s), "The same name is here");
         else
             snprintf(s, sizeof(s), "%d names are here already", clashes);
         draw_browse();
-        int a = menu(s, NULL, l, 2, 0);
+        int a = menu(s, NULL, l + !merge, 1 + merge + replace, 0);
         if (a < 0)
             return;
-        m.how = a ? FE_REPLACE : FE_KEEP_BOTH;
+        m.how = what[a + !merge];
+        for (int i = 0; m.how == FE_MERGE && i < nclip; i++) {
+            char there[FE_PATH];
+            draw_browse();
+            if (fe_taken(cwd, fe_base(clip[i]), clip[i], there) && strcmp(cwd, there) && fe_system(there) && !sure(there))
+                return;
+        }
     }
     draw_browse();
     if (!m.move) {

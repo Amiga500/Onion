@@ -856,7 +856,7 @@ static inline void fe_tidy(FeWork *w, time_t now)
 
 // ---- Copy and move into a folder ----
 
-typedef enum { FE_KEEP_BOTH, FE_REPLACE } FeClash;
+typedef enum { FE_KEEP_BOTH, FE_REPLACE, FE_MERGE } FeClash;
 
 // Why it cannot go there, or NULL
 static inline const char *fe_cannot_go(const char *path, const char *dir)
@@ -878,10 +878,75 @@ static inline bool fe_clash(const char *path, const char *dir)
     return fe_taken(dir, fe_base(path), path, to);
 }
 
+static inline bool fe_is_dir(const char *path)
+{
+    struct stat st;
+    return lstat(path, &st) == 0 && S_ISDIR(st.st_mode);
+}
+
+// What can be done with the one there that has its name: a folder with a
+// folder can be merged, one RedOnion needs cannot be replaced
+static inline void fe_clash_can(const char *path, const char *dir, bool *merge, bool *replace)
+{
+    char to[FE_PATH];
+    if (!fe_taken(dir, fe_base(path), path, to))
+        return;
+    if (fe_is_dir(path) && fe_is_dir(to))
+        *merge = true;
+    if (fe_needed(to))
+        *replace = false;
+}
+
+// What is in from goes into the folder to, on the same card: folders with
+// the same name are merged too, a file that was there goes to Recently
+// deleted. Renames only: a power cut leaves each file whole, here or there.
+static inline bool fe_merge(FeWork *w, const char *from, const char *to, int depth)
+{
+    FeList l = {0};
+    char *a = malloc(3 * FE_PATH), *b = a + FE_PATH, *there = b + FE_PATH;
+    bool ok = a && depth <= FE_DEPTH;
+    DIR *d = ok ? opendir(from) : NULL;
+    struct dirent *e;
+    ok = d != NULL;
+    while (ok && (e = readdir(d))) // the names first: the folder changes below
+        ok = fe_dots(e->d_name) || fe_list_add(&l, e->d_name);
+    if (d)
+        closedir(d);
+    if (!ok)
+        fe_fail(w, "Could not merge", from, depth > FE_DEPTH ? "too many folders in it" : strerror(errno));
+    // The files, then the folders: the old files of each deleted together
+    for (int k = 0; ok && k < 2 * l.n; k++) {
+        const int i = k % l.n;
+        if (k < l.n)
+            l.item[i].dir = fe_join(a, from, l.item[i].name) && fe_is_dir(a);
+        if (l.item[i].dir != (k >= l.n))
+            continue;
+        if (fe_stopped(w) || !fe_join(a, from, l.item[i].name) || !fe_join(b, to, l.item[i].name)) {
+            ok = false;
+            break;
+        }
+        fe_step(w, a, 1, 0);
+        if (fe_taken(to, l.item[i].name, NULL, there)) {
+            if (fe_is_dir(a) && fe_is_dir(there)) {
+                ok = fe_merge(w, a, there, depth + 1);
+                continue;
+            }
+            if (!(ok = fe_trash(w, there)))
+                break;
+        }
+        ok = rename(a, b) == 0 || fe_fail(w, "Could not merge", a, strerror(errno));
+    }
+    fe_list_free(&l);
+    free(a);
+    if (ok)
+        rmdir(from);
+    return ok;
+}
+
 // Where it goes. The one it replaces goes to Recently deleted.
 static inline bool fe_make_room(FeWork *w, const char *path, const char *dir, FeClash how, char *to)
 {
-    if (how == FE_REPLACE && fe_taken(dir, fe_base(path), path, to) && !fe_trash(w, to))
+    if (how != FE_KEEP_BOTH && fe_taken(dir, fe_base(path), path, to) && !fe_trash(w, to))
         return false;
     return fe_free_name(dir, fe_base(path), to) || fe_fail(w, "Could not copy", path, "no free name");
 }
@@ -897,6 +962,10 @@ static inline bool fe_copy(FeWork *w, const char *path, const char *dir, FeClash
     if (fe_copy_tree(w, path, part, 0)) {
         if (!fe_flush())
             fe_fail(w, "Could not write", path, strerror(errno));
+        else if (how == FE_MERGE && fe_is_dir(part) && fe_taken(dir, fe_base(path), path, to) && fe_is_dir(to)) {
+            if (fe_merge(w, part, to, 0))
+                return true;
+        }
         else if (fe_make_room(w, path, dir, how, to)) {
             if (rename(part, to) == 0)
                 return true;
@@ -925,6 +994,8 @@ static inline bool fe_move(FeWork *w, const char *path, const char *dir, FeClash
     const char *no = fe_cannot_go(path, dir);
     if (no)
         return fe_fail(w, "Could not move", path, no);
+    if (how == FE_MERGE && fe_is_dir(path) && fe_taken(dir, fe_base(path), path, to) && fe_is_dir(to))
+        return fe_merge(w, path, to, 0);
     if (!fe_make_room(w, path, dir, how, to))
         return false;
     fe_step(w, path, 1, 0);
