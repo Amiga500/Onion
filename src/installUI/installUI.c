@@ -32,6 +32,8 @@
 #define CHECK_TIMEOUT 300
 #define SLIDE_TIMEOUT 10000
 #define FAILED_HOLD_MS 5000 // how long "Installation failed" stays on screen
+#define CARD_ERROR_PATH "/tmp/.cardReadOnly" // install.sh, installer_card_check
+#define CARD_ERROR_HOLD_MS 600000            // the console is turned off by hand
 #define NEWS_HOLD_MS 15000  // how long "What's new" stays at the end (A: restart now)
 #define NEWS_PATH "res/whatsnew.txt"
 
@@ -375,6 +377,13 @@ int main(int argc, char *argv[])
             quit = true;
         }
 
+        if (exists(CARD_ERROR_PATH)) {
+            sprintf(message_str, "SD card error: turn off, check the card on a PC");
+            progress = 100;
+            failed = true;
+            quit = true;
+        }
+
         // Once failed, the last line of .update_msg must not overwrite
         // "Installation failed" (and its full red bar) any more.
         if (!failed && ticks - check_timer > CHECK_TIMEOUT) {
@@ -431,7 +440,7 @@ int main(int argc, char *argv[])
         }
 
         if (failed) {
-            SDL_Delay(FAILED_HOLD_MS);
+            SDL_Delay(exists(CARD_ERROR_PATH) ? CARD_ERROR_HOLD_MS : FAILED_HOLD_MS);
             break;
         }
 

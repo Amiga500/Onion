@@ -4403,6 +4403,32 @@ else
 fi
 end
 
+# A faulty card, turned read-only by the system while installing: .installed
+# could not be made and the last screen stayed for ever, the bar full.
+begin installer_says_the_card_is_read_only
+INST="$ROOT/static/dist/miyoo/app/.tmp_update/install.sh"
+for f in installer_card_check installer_mark; do eval "$(extract_fn "$INST" $f | sed "s#/proc/mounts#$TMP/mounts#; s#/tmp/.cardReadOnly#$TMP/cardReadOnly#; s#/proc/uptime#$TMP/uptime#")"; done
+sysdir="$TMP"
+sync() { :; }
+sleep() { echo "sleep $1" >> "$TMP/calls"; }
+pidof() { return 0; }
+installer_reboot() { echo reboot >> "$TMP/calls"; }
+echo '/dev/mmcblk0p1 /mnt/SDCARD vfat rw,dirsync,relatime,errors=remount-ro 0 0' > "$TMP/mounts"
+echo '/dev/mtd /customer squashfs ro,relatime 0 0' >> "$TMP/mounts"
+check "a card that can be written: goes on" test "$(installer_card_check; echo "on")" = on
+check "and nothing is said" test ! -e "$TMP/cardReadOnly" -a ! -e "$TMP/calls"
+echo '/dev/mmcblk0p1 /mnt/SDCARD vfat ro,dirsync,relatime,errors=remount-ro 0 0' > "$TMP/mounts"
+out=$(installer_card_check; echo "on")
+check "read-only: the installation stops" test "$(echo "$out" | tail -n 1)" != on
+check "installUI is told, by a file that is not on the card" test -e "$TMP/cardReadOnly"
+check "and the log" sh -c 'echo "$1" | grep -q "read-only"' sh "$out"
+check "time to turn the console off, then the restart" test "$(tr '\n' ' ' < "$TMP/calls")" = "sleep 600 reboot sleep 10 "
+check "looked at before each .installed and .installFailed" test "$(awk '/^    *installer_card_check$/{c=NR} /^    *touch \$sysdir\/.install(ed|Failed)$/{n++; if (c && NR-c<12) k++} END{print n, k}' "$INST")" = "3 3"
+check "installUI reads the same file" grep -q '"/tmp/.cardReadOnly"' "$ROOT/src/installUI/installUI.c"
+unset -f sync sleep pidof installer_reboot
+rm -f "$TMP/calls" "$TMP/mounts" "$TMP/cardReadOnly"
+end
+
 # The update's last step in install.log: a line before and after each
 # program, with the seconds since power-on, synced at once (POGMAN's update
 # stopped on "Finishing up" twice and the log could not tell where).

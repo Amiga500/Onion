@@ -51,6 +51,22 @@ installer_reboot() {
     reboot
 }
 
+# The card turned read-only during the installation: the system does it at the
+# first error it finds in the card's data (a faulty card). Nothing more can be
+# written: .installed could not be made, and installUI waited for it for ever
+# with the bar full (a new card, 4.6.2). installUI says it from this file in
+# /tmp; no restart by itself, it would begin again on the same card.
+installer_card_check() {
+    grep -q '^[^ ]* /mnt/SDCARD [^ ]* ro[, ]' /proc/mounts || return 0
+    installer_mark "The SD card is read-only: stopped"
+    touch /tmp/.cardReadOnly
+    pidof installUI > /dev/null || { cd $sysdir; installUI & }
+    sleep 600
+    installer_reboot
+    sleep 10
+    exit 1
+}
+
 # The backlight level for the installer screens: the console's brightness
 # (0-10), as the boot sets it (runtime.sh: 3 * exp(0.350656 * b), rounded).
 # A fixed 80 (about 9.5) was used: an update showed at nearly full brightness
@@ -676,6 +692,7 @@ run_installation() {
         sh /mnt/SDCARD/.tmp_update/script/accent_color.sh > /dev/null 2>&1
         installer_mark "Theme: end ($theme_result)"
 
+        installer_card_check
         touch $sysdir/.installed
         sync
 
@@ -720,6 +737,7 @@ run_installation() {
     # (installer_reboot). A Mini-only "Press A to turn off" countdown and End
     # screen were here, behind a test written "-eq MODEL_MM" (no "$") that was
     # never true: the Minis have always taken this way too.
+    installer_card_check
     installer_mark "$verb2 complete"
     echo "$verb2 complete - Rebooting..." >> /tmp/.update_msg
 
@@ -1211,6 +1229,7 @@ unzip_progress() {
         '' | *[!0-9]*) extraction_status=255 ;;
     esac
     if [ "$extraction_status" -ne 0 ]; then
+        installer_card_check
         touch $sysdir/.installFailed
         echo ":: Installation failed! (7z status: $extraction_status)"
         # the apps hidden or moved, on what the zip left
