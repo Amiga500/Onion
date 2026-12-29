@@ -18,6 +18,8 @@
 
 #include "theme/render/canvas_picture.h"
 
+#include "../src/fileExplorer/files.h"
+#include "../src/gallery/list.h"
 #include "../src/gallery/pictures.h"
 
 static char dir[] = "/tmp/test_gallery.XXXXXX";
@@ -140,10 +142,52 @@ TEST(another_picture_with_the_same_name)
     pthread_mutex_unlock(&gp.lock);
 }
 
+static void touch(const char *name, int day)
+{
+    char path[FE_PATH];
+    fe_join(path, dir, name);
+    FILE *f = fopen(path, "w");
+    fclose(f);
+    const struct timespec t[2] = {{day * 86400, 0}, {day * 86400, 0}};
+    utimensat(AT_FDCWD, path, t, 0);
+}
+
+TEST(pictures_in_folders_are_listed_too)
+{
+    static const char *const by_date[] = {"GBA/deep/c.JPG", "b.png", "GBA/a.png"};
+    FeList l = {0};
+    char path[FE_PATH], to[FE_PATH];
+    const char *folders[] = {"GBA", "GBA/deep", ".hidden", "x.png"};
+    for (int i = 0; i < 4; i++) {
+        fe_join(path, dir, folders[i]);
+        mkdir(path, 0755);
+    }
+    touch("GBA/a.png", 10);
+    touch("b.png", 11);
+    touch("GBA/deep/c.JPG", 12);
+    touch("GBA/notes.txt", 13);
+    touch(".hidden/d.png", 14);
+    gl_read(&l, dir, false);
+    ASSERT_EQ(3, l.n);
+    for (int i = 0; i < 3; i++)
+        ASSERT_STREQ(by_date[i], l.item[i].name);
+    gl_read(&l, dir, true);
+    ASSERT_EQ(3, l.n);
+    ASSERT_STREQ("b.png", l.item[0].name);
+    ASSERT_STREQ("GBA/a.png", l.item[1].name);
+    // Another name: in the same folder
+    ASSERT_TRUE(gl_renamed("GBA/a.png", "z.png", to));
+    ASSERT_STREQ("GBA/z.png", to);
+    ASSERT_TRUE(gl_renamed("b.png", "z.png", to));
+    ASSERT_STREQ("z.png", to);
+    fe_list_free(&l);
+}
+
 int main(void)
 {
     if (!mkdtemp(dir) || !gp_open())
         return 1;
+    RUN_TEST(pictures_in_folders_are_listed_too);
     RUN_TEST(size_in_a_box);
     RUN_TEST(read_on_the_side_and_kept);
     RUN_TEST(a_damaged_one_is_said_once);

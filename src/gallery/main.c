@@ -20,6 +20,7 @@
 #include "utils/back_key.h"
 
 #include "../fileExplorer/files.h"
+#include "list.h"
 #include "pictures.h"
 
 #ifndef GALLERY_ROOT
@@ -44,12 +45,6 @@ static void draw_head(void)
     cui_header(c, "image", "Gallery", s[0] ? s : NULL, cui_batteryLevel());
 }
 
-static bool is_picture(const char *name)
-{
-    const char *dot = strrchr(name, '.');
-    return dot && (!strcasecmp(dot, ".png") || !strcasecmp(dot, ".jpg") || !strcasecmp(dot, ".jpeg"));
-}
-
 static void path_of(int i, char *out)
 {
     if (!fe_join(out, dir, list.item[i].name))
@@ -58,25 +53,16 @@ static void path_of(int i, char *out)
 
 static void read_list(void)
 {
-    char was[300] = "";
-    int n = 0;
-    if (at < list.n)
-        snprintf(was, sizeof(was), "%s", list.item[at].name);
     FeList before = list;
+    const char *was = at < before.n ? before.item[at].name : "";
     list = (FeList){0};
-    fe_list_read(&list, dir, false, by_name ? FE_BY_NAME : FE_BY_DATE);
+    gl_read(&list, dir, by_name);
     fe_marks_from(&list, &before);
-    fe_list_free(&before);
+    at = at < list.n ? at : list.n ? list.n - 1 : 0;
     for (int i = 0; i < list.n; i++)
-        if (!list.item[i].dir && is_picture(list.item[i].name))
-            list.item[n++] = list.item[i];
-        else
-            free(list.item[i].name);
-    list.n = n;
-    at = at < n ? at : n ? n - 1 : 0;
-    for (int i = 0; i < n; i++)
         if (strcmp(list.item[i].name, was) == 0)
             at = i;
+    fe_list_free(&before);
 }
 
 static int marked(void)
@@ -190,19 +176,19 @@ static void rename_it(void)
 {
     static FeWork w;
     char name[256], path[FE_PATH], to[FE_PATH];
-    const char *dot = strrchr(list.item[at].name, '.');
-    snprintf(name, sizeof(name), "%.*s", (int)(dot - list.item[at].name), list.item[at].name);
+    const char *is = fe_base(list.item[at].name), *dot = strrchr(is, '.');
+    snprintf(name, sizeof(name), "%.*s", (int)(dot - is), is);
     if (!keyboard("New name", name, 200, strlen(name), good_name))
         return;
     strcat(name, dot);
-    if (strcmp(name, list.item[at].name) == 0)
+    if (strcmp(name, is) == 0)
         return;
     path_of(at, path);
     gp_forget(path);
     fe_work_init(&w);
     const bool done = fe_rename(&w, path, name, to);
-    if (done) {
-        char *copy = strdup(name);
+    if (done && gl_renamed(list.item[at].name, name, path)) {
+        char *copy = strdup(path);
         if (copy) {
             free(list.item[at].name);
             list.item[at].name = copy;
@@ -222,7 +208,7 @@ static void actions(bool grid)
     snprintf(s, sizeof(s), "Delete the %d marked", n);
     const Choice l[] = {{.label = "Rename"}, {.label = many ? s : "Delete", .bad = true}, {.label = list.item[at].mark ? "Take the mark away" : "Mark"}, {.label = n == list.n ? "Mark none" : "Mark all"}, {.label = "Order", .right = by_name ? "By name" : "Newest first"}};
     char title[300];
-    snprintf(title, sizeof(title), "%s", list.item[at].name);
+    snprintf(title, sizeof(title), "%s", fe_base(list.item[at].name));
     const int a = menu(title, NULL, l, grid ? 5 : 3, 0);
     if (a == 0)
         rename_it();
