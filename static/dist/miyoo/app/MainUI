@@ -116,6 +116,18 @@ if [ $delta != 0 ]; then
     rm -rf "$appdir/.tmp_update"
 fi
 
+# A package that is not whole on the card (its copy stopped part way): the
+# installed system was removed all the same, and then there was nothing to
+# install (Guigacmt). It says so, at each start until it is copied again.
+if [ $delta = 0 ] && [ $go_on = 0 ] && grep -q -- --full-check "$appdir/.tmp_update/install.sh"; then
+    sh "$appdir/.tmp_update/install.sh" --full-check
+    if [ $? -ne 42 ]; then
+        reboot
+        sleep 10
+        exit 1
+    fi
+fi
+
 if [ $delta = 0 ] && [ $go_on = 0 ] && [ -d $sysdir ]; then
     cd $sysdir
 

@@ -9343,6 +9343,15 @@ for n in 1 2 3 4 5 6 7; do
     check "stopped at move $n of its files: whole at the next boot" fi_done
     check "move $n: the user's files" fi_mine
 done
+# A package that is not whole on the card
+for f in miyoo/app/.tmp_update/onion.pak RetroArch/retroarch.pak; do
+    fi_card; head -c $(($(wc -c < "$SD/$f") - 20)) "$SD/$f" > "$TMP/half"; cat "$TMP/half" > "$SD/$f"; fi_boot
+    check "${f##*/} cut short: the installed system stays" test "$(cat "$SD/.tmp_update/bin/tweaks" "$SD/.tmp_update/bin/gone" "$SD/RetroArch/retroarch" 2>&1 | tr '\n' ' ')" = "old old old "
+    check "${f##*/}: it says so" grep -q '^infoPanel .*not.ncomplete' "$TMP/calls"
+    check "${f##*/}: the installer stays, to say it again" test -s "$SD/miyoo/app/MainUI" -a -s "$SD/miyoo/app/.tmp_update/install.sh"
+    cp "$P/inst/onion.pak" "$SD/miyoo/app/.tmp_update/"; cp "$P/retroarch.pak" "$SD/RetroArch/"; fi_boot
+    check "${f##*/} copied again: installed" fi_done
+done
 # Copied again after a cut: it starts over
 fi_card; echo core > "$TMP/cut"; fi_boot
 cp -r "$P/inst" "$SD/miyoo/app/.tmp_update"; fi_sed "$ROOT/static/dist/miyoo/app/MainUI" > "$SD/miyoo/app/MainUI"; cp "$SD/miyoo/app/MainUI" "$SD/.tmp_update/updater"

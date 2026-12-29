@@ -1545,6 +1545,16 @@ installer_keep_7z() {
     sync
 }
 
+# Both packages whole? The list of a 7z archive is at its end: a copy to the
+# card that stopped part way has none.
+full_whole() {
+    for _fpak in "$CORE_PACKAGE_FILE" "$RA_PACKAGE_FILE"; do
+        [ -f "$_fpak" ] || continue
+        7z l "$_fpak" > /dev/null 2>&1 || return 1
+    done
+    return 0
+}
+
 # The old version's files that are no longer there. The full package removes
 # .tmp_update (but for these three folders), App/PackageManager and, when it
 # is updated, RetroArch: only there.
@@ -1606,6 +1616,16 @@ if [ "${1:-}" = "--delta-check" ]; then
     installer_display main
     delta_check
     exit $?
+fi
+
+# The full package, before the installed system is removed (miyoo/app/MainUI)
+if [ "${1:-}" = "--full-check" ]; then
+    full_whole && exit 42
+    installer_screen
+    check_device_model
+    installer_display main
+    infoPanel -t "UPDATE" -m "The package on the SD card is not\ncomplete. Nothing was installed.\n \nPlease copy it to the card again." --ok > /dev/null 2>&1
+    exit 1
 fi
 
 # Its files could not be copied over the system's (miyoo/app/MainUI)
