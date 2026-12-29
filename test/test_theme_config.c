@@ -21,6 +21,7 @@
  * bounded copies the source did not have). The SDL, SDL_image and SDL_ttf
  * calls of theme/load.h are never made by these tests: stubs to link. */
 #include "utils/log.h"
+#define THEME_OVERRIDES "/tmp/onion_test_theme_ov"
 #include "theme/config.h"
 
 SDL_Surface *IMG_Load(const char *file) { (void)file; return NULL; }
@@ -571,6 +572,36 @@ TEST(applyConfig_battery_fallback_to_hint) {
 
 /* ---- main ---- */
 
+/* Tweaks > Reset theme tweaks: the file is deleted, and the values changed
+ * in the same session must not come back when Tweaks closes. */
+TEST(overrides_dropped_are_not_saved_again) {
+    const char *file = THEME_OVERRIDES "/config.json";
+    if (system("rm -rf " THEME_OVERRIDES " && mkdir -p " THEME_OVERRIDES) != 0)
+        return;
+    int size = 30, read = 0;
+    theme_changeOverride("batteryPercentage", "size", &size, cJSON_Number);
+    theme_saveOverrides();
+    ASSERT_EQ(access(file, F_OK), 0);
+    ASSERT_TRUE(theme_getOverride("batteryPercentage", "size", &read, cJSON_Number));
+    ASSERT_EQ(read, 30);
+
+    ASSERT_EQ(remove(file), 0);
+    theme_dropOverrides();
+    ASSERT_FALSE(theme_getOverride("batteryPercentage", "size", &read, cJSON_Number));
+    theme_saveOverrides();
+    ASSERT_NE(access(file, F_OK), 0);
+
+    /* A change made after the reset is saved, alone. */
+    theme_changeOverride("hideLabels", "icons", NULL, cJSON_True);
+    theme_saveOverrides();
+    theme_freeOverrides();
+    bool icons = false;
+    ASSERT_TRUE(theme_getOverride("hideLabels", "icons", &icons, cJSON_True));
+    ASSERT_TRUE(icons);
+    ASSERT_FALSE(theme_getOverride("batteryPercentage", "size", &read, cJSON_Number));
+    theme_freeOverrides();
+}
+
 int main(void)
 {
     printf("\n=== theme/config.h Unit Tests ===\n\n");
@@ -588,6 +619,7 @@ int main(void)
     RUN_TEST(fontStyle_all_fields);
     RUN_TEST(fontStyle_fallback_all);
     RUN_TEST(fontStyle_partial_override);
+    RUN_TEST(overrides_dropped_are_not_saved_again);
     RUN_TEST(fontStyle_no_fallback_missing_fields);
     RUN_TEST(fontStyle_font_only_in_json);
     RUN_TEST(fontStyle_color_only_in_json);

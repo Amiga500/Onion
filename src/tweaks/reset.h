@@ -128,6 +128,15 @@ void action_resetThemeOverrides(void *pt)
         return;
     file_remove_recursive("/mnt/SDCARD/Saves/CurrentProfile/theme");
     mkdirs("/mnt/SDCARD/Saves/CurrentProfile/theme");
+    // The values of this session too: they were saved again on closing
+    // Tweaks, and the reset was undone (Guigacmt). Its screens go back to the
+    // theme's own at once.
+    theme_dropOverrides();
+    resources.theme.batteryPercentage = resources.theme_back.batteryPercentage;
+    resources.theme.hideLabels = resources.theme_back.hideLabels;
+    resource_reloadFont(BATTERY);
+    battery_changed = true;
+    reset_menus = true;
     if (!_disable_confirm)
         _notifyResetDone(title_str);
 }

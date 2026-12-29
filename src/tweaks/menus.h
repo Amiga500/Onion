@@ -1148,8 +1148,8 @@ void menu_resetSettings(void *_)
                                      .label = "Reset theme tweaks",
                                      .action = action_resetThemeOverrides},
                                  "Battery percentage, icon labels and\n"
-                                 "button hints back to the theme's own\n"
-                                 "settings.");
+                                 "button hints back to the theme's own.\n"
+                                 "Theme pictures of yours are deleted.");
         list_addItemWithInfoNote(&_menu_reset_settings,
                                  (ListItem){
                                      .label = "Reset MainUI settings",

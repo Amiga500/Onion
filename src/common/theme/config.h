@@ -256,6 +256,14 @@ void theme_loadOverrides(void)
         _theme_overrides = cJSON_CreateObject();
 }
 
+// The file was deleted (Tweaks, "Reset theme tweaks"): what was read or
+// changed before goes too, or theme_saveOverrides wrote it all back.
+void theme_dropOverrides(void)
+{
+    theme_freeOverrides();
+    _theme_overrides_changed = false;
+}
+
 void theme_saveOverrides()
 {
     if (_theme_overrides != NULL && _theme_overrides_changed)
