@@ -21,6 +21,7 @@
 #include "./accent_shade.h"
 #include "./accent_custom.h"
 #include "./look_parts.h"
+#include "./mainui_clock.h"
 #include "./accent_palette.h"
 #include "./appstate.h"
 #include "system/battery_saver.h"
@@ -658,6 +659,17 @@ void action_setLaunchScreen(void *pt)
 void action_setFastBoot(void *pt)
 {
     config_flag_set(FAST_BOOT_FLAG, ((ListItem *)pt)->value == 1);
+}
+
+// System > Date and time: Open MainUI's clock
+void action_setMainuiClock(void *pt)
+{
+    mainuiClock_set(MAINUI_CLOCK_FLAG, ((ListItem *)pt)->value == 1);
+}
+
+void action_setMainuiClock12h(void *pt)
+{
+    mainuiClock_set(MAINUI_CLOCK_12H_FLAG, ((ListItem *)pt)->value == 1);
 }
 
 // Home > Tabs and menus > Tweaks first page: Tiles or List. The menus are

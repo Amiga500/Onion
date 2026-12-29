@@ -622,7 +622,7 @@ test_mainui_flags: $(BUILD_DIR)/test_mainui_flags
 	@echo ""
 	@$(BUILD_DIR)/test_mainui_flags
 
-$(BUILD_DIR)/test_mainui_flags: test_mainui_flags.c onion_test.h ../src/common/system/settings.h ../src/common/utils/config.h ../src/tweaks/actions.h ../src/tweaks/menus.h $(COMMON_SRCS)
+$(BUILD_DIR)/test_mainui_flags: test_mainui_flags.c onion_test.h ../src/tweaks/mainui_clock.h ../src/common/system/settings.h ../src/common/utils/config.h ../src/tweaks/actions.h ../src/tweaks/menus.h $(COMMON_SRCS)
 	@mkdir -p $(BUILD_DIR)
 	$(CC) $(CFLAGS) -o $@ test_mainui_flags.c $(COMMON_SRCS) ../include/cjson/cJSON.c $(LDFLAGS) -lm
 

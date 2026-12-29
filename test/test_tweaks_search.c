@@ -49,6 +49,8 @@ TEST(words_in_any_case)
     ASSERT_TRUE(found_label("battery saver", "Battery saver"));
     ASSERT_TRUE(found_label("bios", "BIOS check..."));
     ASSERT_TRUE(found_label("fast boot", "Fast boot"));
+    ASSERT_TRUE(found_label("clock", "Show clock"));
+    ASSERT_TRUE(found_label("12-hour", "12-hour format"));
 }
 
 /* "wifi" is how many type it, and "-" is on the keyboard's symbols page */

@@ -230,6 +230,8 @@ static const SearchRow search_rows[] = {
     {"Battery saver", "System > Battery and power", {SEARCH_PAGE_SYSTEM, SEARCH_PAGE_BATTERY}, SEARCH_NEEDS_NOTHING},
     {"Battery saver at", "System > Battery and power", {SEARCH_PAGE_SYSTEM, SEARCH_PAGE_BATTERY}, SEARCH_NEEDS_NOTHING, "Battery saver: turn on at"},
     {"Lid close", "System > Battery and power", {SEARCH_PAGE_SYSTEM, SEARCH_PAGE_BATTERY}, SEARCH_NEEDS_285},
+    {"Show clock", "System > Date and time", {SEARCH_PAGE_SYSTEM, SEARCH_PAGE_DATE_TIME}, SEARCH_NEEDS_NOTHING},
+    {"12-hour format", "System > Date and time", {SEARCH_PAGE_SYSTEM, SEARCH_PAGE_DATE_TIME}, SEARCH_NEEDS_NOTHING},
     {"Set automatically via internet", "System > Date and time", {SEARCH_PAGE_SYSTEM, SEARCH_PAGE_DATE_TIME}, SEARCH_NEEDS_WIFI},
     {"Wait for sync on startup", "System > Date and time", {SEARCH_PAGE_SYSTEM, SEARCH_PAGE_DATE_TIME}, SEARCH_NEEDS_WIFI},
     {"Enable Wi-Fi temporarily", "System > Date and time", {SEARCH_PAGE_SYSTEM, SEARCH_PAGE_DATE_TIME}, SEARCH_NEEDS_WIFI},

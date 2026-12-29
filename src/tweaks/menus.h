@@ -72,9 +72,10 @@ static ListItem *item_dateTime(List *l)
     ListItem item = {.label = "Date and time...", .action = menu_datetime};
     strcpy(item.description, HAS_WIFI() ? "Internet, time zone" : "Time skip");
     return list_addItemWithInfoNote(l, item,
-                                    "The clock: sync it over the internet,\n"
-                                    "the time zone, and a time skip for\n"
-                                    "devices without a clock battery.");
+                                    "The clock: show it in the menu, sync\n"
+                                    "it over the internet, the time zone,\n"
+                                    "and a time skip for devices without a\n"
+                                    "clock battery.");
 }
 
 static ListItem *item_lowBatteryWarning(List *l)
@@ -461,13 +462,29 @@ bool _writeDateString(char *label_out)
 void menu_datetime(void *_)
 {
     if (!_menu_date_time._created) {
-        _menu_date_time = list_create(7, LIST_SMALL);
+        _menu_date_time = list_create(9, LIST_SMALL);
         strcpy(_menu_date_time.title, "Date and time");
         list_addItem(&_menu_date_time,
                      (ListItem){
                          .label = "[DATESTRING]",
                          .disabled = 1,
                          .action = NULL});
+        list_addItemWithInfoNote(&_menu_date_time,
+                                 (ListItem){
+                                     .label = "Show clock",
+                                     .item_type = TOGGLE,
+                                     .value = mainuiClock_get(MAINUI_CLOCK_FLAG),
+                                     .action = action_setMainuiClock},
+                                 "Show the time at the top of the menu.\n"
+                                 "You see it when you close Tweaks.");
+        list_addItemWithInfoNote(&_menu_date_time,
+                                 (ListItem){
+                                     .label = "12-hour format",
+                                     .item_type = TOGGLE,
+                                     .value = mainuiClock_get(MAINUI_CLOCK_12H_FLAG),
+                                     .action = action_setMainuiClock12h},
+                                 "On: 09:05 pm. Off: 21:05.\n"
+                                 "Kept also while the clock is off.");
 
         network_loadState();
 

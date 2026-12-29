@@ -49,6 +49,8 @@ static void action_setLongMenuLabels(void *pt)
     config_flag_set(".noContextMenuEllipsis", settings.mainui_menu_no_ellipsis);
 }
 
+#include "../src/tweaks/mainui_clock.h"
+
 static void reset_dir(void)
 {
     (void)!system("rm -rf " TEST_DIR " && mkdir -p " TEST_DIR "/config");
@@ -167,6 +169,55 @@ TEST(choice_is_written_at_once)
     ASSERT_FALSE(flag_file(".noContextMenuEllipsis"));
 }
 
+static int files_in_config(void)
+{
+    int count = -1;
+    FILE *fp = popen("ls -A " CONFIG_PATH " | wc -l", "r");
+    if (fp != NULL) {
+        if (fscanf(fp, "%d", &count) != 1)
+            count = -1;
+        pclose(fp);
+    }
+    return count;
+}
+
+/* The clock of Open MainUI 2.0.0: one file for each switch and no other,
+ * the format kept while the clock is off and not turning it on */
+TEST(clock_two_switches_that_do_not_touch_each_other)
+{
+    reset_dir();
+    ASSERT_FALSE(mainuiClock_get(MAINUI_CLOCK_FLAG));
+    ASSERT_FALSE(mainuiClock_get(MAINUI_CLOCK_12H_FLAG));
+
+    mainuiClock_set(MAINUI_CLOCK_12H_FLAG, true);
+    ASSERT_TRUE(flag_file(".mainuiTime12h"));
+    ASSERT_FALSE(flag_file(".mainuiTimeEnabled"));
+
+    mainuiClock_set(MAINUI_CLOCK_FLAG, true);
+    ASSERT_TRUE(flag_file(".mainuiTimeEnabled"));
+    mainuiClock_set(MAINUI_CLOCK_FLAG, false);
+    ASSERT_FALSE(flag_file(".mainuiTimeEnabled"));
+    ASSERT_TRUE(mainuiClock_get(MAINUI_CLOCK_12H_FLAG));
+    ASSERT_EQ(files_in_config(), 1);
+
+    mainuiClock_set(MAINUI_CLOCK_12H_FLAG, false);
+    ASSERT_EQ(files_in_config(), 0);
+}
+
+TEST(clock_files_made_by_hand_show_as_on)
+{
+    reset_dir();
+    (void)!system("touch " CONFIG_PATH ".mainuiTimeEnabled " CONFIG_PATH ".mainuiTime12h");
+    ASSERT_TRUE(mainuiClock_get(MAINUI_CLOCK_FLAG));
+    ASSERT_TRUE(mainuiClock_get(MAINUI_CLOCK_12H_FLAG));
+    /* a save of the settings leaves both */
+    settings_load();
+    settings.vibration = 1;
+    settings_save();
+    ASSERT_TRUE(flag_file(".mainuiTimeEnabled"));
+    ASSERT_TRUE(flag_file(".mainuiTime12h"));
+}
+
 /* The real Tweaks code: the actions above match it, and the menu offers
  * the two choices in the order of the flag (0 = no file). */
 TEST(tweaks_sources_match)
@@ -247,6 +298,8 @@ int main(void)
     RUN_TEST(cut_labels_writes_the_flag_and_shorten_removes_it);
     RUN_TEST(hand_made_files_show_as_on);
     RUN_TEST(choice_is_written_at_once);
+    RUN_TEST(clock_two_switches_that_do_not_touch_each_other);
+    RUN_TEST(clock_files_made_by_hand_show_as_on);
     RUN_TEST(tweaks_sources_match);
     RUN_TEST(every_page_has_room_for_its_rows);
 
