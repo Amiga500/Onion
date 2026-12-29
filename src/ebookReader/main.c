@@ -390,14 +390,11 @@ static float place_done(int p, int at)
     return book_progress(&book, p, at, part_len[p] - 1);
 }
 
+static int last_part; // with something in it
+
 static bool at_end(void)
 {
-    if (at_page + 1 < lay.pages_n)
-        return false;
-    for (int p = part + 1; p < book.parts_n; p++) // nothing but empty parts after it
-        if (book.parts[p].len > 1500)
-            return false;
-    return true;
+    return at_page + 1 >= lay.pages_n && part >= last_part; // nothing but empty parts after it
 }
 
 static float page_done(void) // at its end: the last page is 100%
@@ -924,6 +921,7 @@ static bool read_book(ShBook *b)
     part_len = calloc(book.parts_n + 1, sizeof(int));
     seen = calloc(book.zip.n + 1, sizeof(*seen));
     part = at_page = 0;
+    last_part = book_last_part(&book);
     ahead.ready = false;
     wanted[0] = nfound = 0;
     ft_found = ft_found_end = -1;

@@ -1271,6 +1271,32 @@ static bool book_read(Book *b, int part, BkText *t)
     return t->text != NULL;
 }
 
+// The last part with a letter or a picture in it. A small file is read to know:
+// it can be a short last chapter, or only the frame of an empty page.
+static int book_last_part(Book *b)
+{
+    int p = b->parts_n - 1;
+    for (; p > 0 && b->parts[p].len <= 1500; p--) {
+        BkText t;
+        bool any = false;
+        if (!book_read(b, p, &t))
+            continue;
+        for (int i = 0; i < t.paras_n && !any; i++) {
+            any = t.paras[i].kind == BK_IMAGE;
+            const char *c = t.text + t.paras[i].at, *end = c + t.paras[i].len;
+            while (c < end && !any)
+                if (end - c > 1 && !memcmp(c, "\xC2\xA0", 2)) // &nbsp;
+                    c += 2;
+                else
+                    any = (unsigned char)*c++ > ' ';
+        }
+        bk_text_free(&t);
+        if (any)
+            break;
+    }
+    return p;
+}
+
 // How far in the whole book, 0 to 1
 static float book_progress(const Book *b, int part, int at, int len)
 {

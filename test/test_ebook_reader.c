@@ -624,6 +624,24 @@ TEST(a_text_renamed_or_changed_keeps_its_place)
     sh_free(&s);
 }
 
+// Closed on the page before a short last chapter it was "Finished"
+TEST(a_short_last_chapter_is_still_to_read)
+{
+    for (int i = 0; i < 3; i++) {
+        zip_start();
+        zip_add("META-INF/container.xml", CONTAINER, true);
+        zip_add("OEBPS/book.opf", "<package><manifest><item id='a' href='a.html'/><item id='b' href='b.html'/><item id='c' href='c.html'/></manifest><spine><itemref idref='a'/><itemref idref='b'/><itemref idref='c'/></spine></package>", true);
+        zip_add("OEBPS/a.html", "<p>One</p>", true);
+        zip_add("OEBPS/b.html", i == 1 ? "<div> </div>" : "<p>The end, short</p>", true);
+        zip_add("OEBPS/c.html", i == 2 ? "<p><img src='x.png'/></p>" : "<html><body>\n<p>&nbsp;</p></body></html>", true);
+        zip_end("short.epub");
+        Book b;
+        ASSERT_TRUE(book_open(&b, path) && b.parts_n == 3);
+        ASSERT_EQ(book_last_part(&b), i == 0 ? 1 : i == 1 ? 0 : 2);
+        book_close(&b);
+    }
+}
+
 TEST(the_old_reader_s_place)
 {
     char hex[33], cmd[400];
@@ -756,6 +774,7 @@ int main(void)
     RUN_TEST(nothing_is_lost);
     RUN_TEST(the_shelf);
     RUN_TEST(a_text_renamed_or_changed_keeps_its_place);
+    RUN_TEST(a_short_last_chapter_is_still_to_read);
     RUN_TEST(the_old_reader_s_place);
     RUN_TEST(an_empty_file_past_the_end);
     RUN_TEST(damaged_books);
