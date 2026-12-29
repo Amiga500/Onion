@@ -4,7 +4,17 @@
 #endif
 #include <unistd.h>
 
+#include <stdlib.h>
+// The largest room asked for
+static size_t asked;
+static void *asked_malloc(size_t n)
+{
+    asked = n > asked ? n : asked;
+    return malloc(n);
+}
+#define malloc(n) asked_malloc(n)
 #include "../src/ebookReader/layout.h"
+#undef malloc
 #include "../src/ebookReader/shelf.h"
 #include "onion_test.h"
 
@@ -603,6 +613,23 @@ TEST(the_old_reader_s_place)
 }
 
 // Books damaged in every way: nothing breaks, whatever is read is text
+// Found with files made at random: an empty file said to start after the end
+// of the archive asked for 4 GB
+TEST(an_empty_file_past_the_end)
+{
+    zip_start();
+    zip_add("a.txt", "", false);
+    w16(arc + 28, 9000); // its data 9000 further
+    zip_end("past.epub");
+    Zip z;
+    size_t n;
+    ASSERT_TRUE(zip_open(&z, path));
+    asked = 0;
+    ASSERT_TRUE(zip_get(&z, 0, &n) == NULL && n == 0);
+    ASSERT_TRUE(asked < 100000);
+    zip_close(&z);
+}
+
 TEST(damaged_books)
 {
     unsigned seed = 7;
@@ -667,6 +694,7 @@ int main(void)
     RUN_TEST(nothing_is_lost);
     RUN_TEST(the_shelf);
     RUN_TEST(the_old_reader_s_place);
+    RUN_TEST(an_empty_file_past_the_end);
     RUN_TEST(damaged_books);
     snprintf(cmd, sizeof(cmd), "rm -rf '%s'", card);
     if (system(cmd) != 0)

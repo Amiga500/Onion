@@ -138,7 +138,7 @@ static char *zip_get(Zip *z, int i, size_t *size)
         return NULL;
     const long from = (long)f->at + 30 + zip_u16(head + 26) + zip_u16(head + 28);
     uint32_t packed = f->packed;
-    if (from >= z->length && packed)
+    if (from > z->length || (from == z->length && packed))
         return NULL;
     if (from + (long)packed > z->length) // a file cut short
         packed = z->length - from;
