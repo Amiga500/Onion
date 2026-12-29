@@ -666,7 +666,7 @@ static inline bool fe_trash(FeWork *w, const char *path)
         if (fe_join(in, dir, num) && fe_exists(in) && fe_join(to, in, fe_base(path)) && !fe_exists(to))
             return rename(path, to) == 0 || fe_fail(w, "Could not delete", path, errno == ENOSPC ? "the card is full, choose Delete for good" : strerror(errno));
     }
-    snprintf(w->group_of, sizeof(w->group_of), "%s", s);
+    fe_parent(path, w->group_of);
     w->group = 0;
     fe_day_read(&day, &seen);
     DIR *d = opendir(dir);

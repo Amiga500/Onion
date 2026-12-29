@@ -129,11 +129,13 @@ static void draw_head(void)
     cui_rrect(c, 22, 24, 20, 14, 3, CUI_WHITE);
 }
 
+static char script_end[64]; // how it ended, over what it wrote
+
 // Where we are: the folders before in grey, the last in white
 static void draw_path(const char *path, const char *right)
 {
     char before[FE_PATH + 16] = "", last[300], s[300];
-    const char *rel = strcmp(path, log_path) ? fe_relative(path) : "What the script wrote";
+    const char *rel = strcmp(path, log_path) ? fe_relative(path) : script_end;
     if (*rel) {
         const char *base = fe_base(rel);
         size_t n = fe_inside(fe_root, path) ? snprintf(before, sizeof(before), "SD card / ") : 0;
@@ -981,14 +983,19 @@ static void run_script(const char *path)
     refresh(NULL);
     draw_browse();
     struct stat log;
+    const int error = p > 0 && WIFEXITED(st) ? WEXITSTATUS(st) : -1;
+    if (error > 0)
+        snprintf(script_end, sizeof(script_end), "Error %d. What the script wrote", error);
+    else
+        snprintf(script_end, sizeof(script_end), "%sWhat the script wrote", stop ? "Stopped. " : error ? "Not ended well. " : "");
     if (p > 0 && stat(log_path, &log) == 0 && log.st_size > 0 && log.st_size <= FE_TEXT_MAX)
         text_screen(log_path);
-    else if (p > 0 && WIFEXITED(st) && WEXITSTATUS(st) == 0)
+    else if (error == 0)
         tell("Done", "The script ended well.");
     else if (stop)
         tell("Stopped", "The script was stopped before its end.");
     else {
-        snprintf(s, sizeof(s), "The script ended with error %d.", p > 0 && WIFEXITED(st) ? WEXITSTATUS(st) : -1);
+        snprintf(s, sizeof(s), "The script ended with error %d.", error);
         tell("Not done", s);
     }
 }
