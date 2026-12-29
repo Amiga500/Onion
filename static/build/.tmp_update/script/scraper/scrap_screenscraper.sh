@@ -868,19 +868,7 @@ set -f
 #Roms loop
 
 
-#if ! [ -z "$CurrentRom" ]; then
-#    romfilter="-name  '*$CurrentRom*'"
-#fi
-
-if ! [ -z "$CurrentRom" ]; then
- #   CurrentRom_noapostrophe=${CurrentRom//\'/\\\'}    # replacing   '   by    \'
- #   romfilter="-name  '*$CurrentRom_noapostrophe*'"
- #   romfilter="-name  '*$CurrentRom*'"
-    #romfilter="-name  '*$CurrentRom*'"
-    romfilter="-name \"*$(echo "$CurrentRom" | sed -e 's_\[_\\\[_g' -e 's_\]_\\\]_g')*\""
-fi
-    
-
+#
 # New UI (progressUI, PROGRESS_UI set by the scraper's menu): how many games
 # there are, on stderr so it reaches the progress screen (2>&1) and not the
 # loop's list; the loop says which one it is on with "@@item".
@@ -898,9 +886,9 @@ rom_files() {
         echo "/mnt/SDCARD/Roms/$CurrentSystem/$CurrentRom"
         return
     fi
-    eval "find /mnt/SDCARD/Roms/$CurrentSystem -maxdepth 2 -type f \
+    find "/mnt/SDCARD/Roms/$CurrentSystem" -maxdepth 2 -type f \
 	! -name '.*' ! -name '*.xml' ! -name '*.xml.tmp' ! -name '*.xml.entry' ! -name '*.xml.one' ! -name '*.miyoocmd' ! -name '*.cfg' ! -name '*.db' \
-	! -path '*/Imgs/*' ! -path '*/.*/*' $romfilter"
+	! -path '*/Imgs/*' ! -path '*/.*/*' -name "*$(name_pattern "$CurrentRom")*"
 }
 
 # 0 while the SD card has room for more: with less than SCRAPER_MIN_FREE_KB

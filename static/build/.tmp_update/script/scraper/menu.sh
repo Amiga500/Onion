@@ -2,6 +2,7 @@
 #echo $0 $*    # for debugging
 
 sysdir=/mnt/SDCARD/.tmp_update
+. "$sysdir/script/scraper/rom_folders.sh"
 PATH="$sysdir/bin:$PATH"
 LD_LIBRARY_PATH="$LD_LIBRARY_PATH:/mnt/SDCARD/.tmp_update/lib:$sysdir/lib/parasyte"
 
@@ -966,7 +967,7 @@ Launch_Scraping ()
 
     if [ "$Screenscraper_enabled" = "true" ]; then
         if [ "$ScrapeInBackground" = "true" ]; then
-            echo "/mnt/SDCARD/.tmp_update/script/scraper/scrap_screenscraper.sh $CurrentSystem" \"$onerom\" >>/tmp/scraper_script.sh
+            echo "/mnt/SDCARD/.tmp_update/script/scraper/scrap_screenscraper.sh $CurrentSystem $(sh_quote "$onerom")" >> /tmp/scraper_script.sh
         else
             SCRAPER_NEXT=$(scraper_next_after screenscraper)
             run_scraper /mnt/SDCARD/.tmp_update/script/scraper/scrap_screenscraper.sh $CurrentSystem "$onerom"
@@ -976,7 +977,7 @@ Launch_Scraping ()
 
     if [ "$Launchbox_enabled" = "true" ]; then
         if [ "$ScrapeInBackground" = "true" ]; then
-            echo "/mnt/SDCARD/.tmp_update/script/scraper/scrap_launchbox.sh $CurrentSystem" \"$onerom\" >>/tmp/scraper_script.sh
+            echo "/mnt/SDCARD/.tmp_update/script/scraper/scrap_launchbox.sh $CurrentSystem $(sh_quote "$onerom")" >> /tmp/scraper_script.sh
         else
             SCRAPER_NEXT=$(scraper_next_after launchbox)
             run_scraper /mnt/SDCARD/.tmp_update/script/scraper/scrap_launchbox.sh $CurrentSystem "$onerom"
@@ -986,7 +987,7 @@ Launch_Scraping ()
     
     if [ "$Retroarch_enabled" = "true" ]; then
         if [ "$ScrapeInBackground" = "true" ]; then
-            echo "/mnt/SDCARD/.tmp_update/script/scraper/scrap_retroarch.sh $CurrentSystem" \"$onerom\" >>/tmp/scraper_script.sh
+            echo "/mnt/SDCARD/.tmp_update/script/scraper/scrap_retroarch.sh $CurrentSystem $(sh_quote "$onerom")" >> /tmp/scraper_script.sh
         else
             SCRAPER_NEXT=
             run_scraper /mnt/SDCARD/.tmp_update/script/scraper/scrap_retroarch.sh $CurrentSystem "$onerom"
@@ -1299,7 +1300,7 @@ Scrape_Favorites ()
                     retroarch) [ "$Retroarch_enabled" = "true" ] || continue ;;
                 esac
                 if [ "$ScrapeInBackground" = "true" ]; then
-                    echo "$sdir/scrap_$src.sh $fsys \"$from\"" >> /tmp/scraper_script.sh
+                    echo "$sdir/scrap_$src.sh $fsys $(sh_quote "$from")" >> /tmp/scraper_script.sh
                 else
                     "$sdir/scrap_$src.sh" "$fsys" "$from"
                     # The account question once, not for every game

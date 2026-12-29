@@ -80,6 +80,7 @@ then
 fi
 
 sysdir=/mnt/SDCARD/.tmp_update
+. "$sysdir/script/scraper/rom_folders.sh"
 PATH="$sysdir/bin:$PATH"
 LD_LIBRARY_PATH="/mnt/SDCARD/.tmp_update/lib:$sysdir/lib/parasyte:$LD_LIBRARY_PATH"
 
@@ -248,10 +249,6 @@ IFS='
 set -f
 # =================
 
-if ! [ -z "$CurrentRom" ]; then
-    romfilter="-name \"*$(echo "$CurrentRom" | sed -e 's_\[_\\\[_g' -e 's_\]_\\\]_g')*\""
-fi
-
 
 #Roms loop
 # New UI (progressUI, PROGRESS_UI set by the scraper's menu): how many games
@@ -271,9 +268,9 @@ rom_files() {
         echo "/mnt/SDCARD/Roms/$CurrentSystem/$CurrentRom"
         return
     fi
-    eval "find /mnt/SDCARD/Roms/$CurrentSystem -maxdepth 2 -type f \
+    find "/mnt/SDCARD/Roms/$CurrentSystem" -maxdepth 2 -type f \
 	! -name '.*' ! -name '*.xml' ! -name '*.miyoocmd' ! -name '*.cfg' ! -name '*.db' \
-	! -path '*/Imgs/*' ! -path '*/.*/*' $romfilter"
+	! -path '*/Imgs/*' ! -path '*/.*/*' -name "*$(name_pattern "$CurrentRom")*"
 }
 
 for file in $(rom_files | progress_total); do

@@ -16757,6 +16757,7 @@ end
 # find through the whole console folder, seconds every time for each
 # favorite (machiavallian). Now its own path, find only for a subfolder.
 begin scrapers_one_game_without_find
+. "$ROOT/static/build/.tmp_update/script/scraper/rom_folders.sh"
 mkdir -p "$TMP/Roms/NES/Hacks"
 : > "$TMP/Roms/NES/Mario.nes"; : > "$TMP/Roms/NES/Super Mario.nes"; : > "$TMP/Roms/NES/Hacks/Zelda X.nes"
 for f in scrap_screenscraper.sh scrap_launchbox.sh scrap_retroarch.sh; do
@@ -16765,7 +16766,6 @@ for f in scrap_screenscraper.sh scrap_launchbox.sh scrap_retroarch.sh; do
     check "$f: the loop goes through rom_files" grep -q '^for file in $(rom_files | progress_total); do$' "$F"
     CurrentSystem=NES
     CurrentRom=Mario.nes
-    romfilter="-name \"*$(echo "$CurrentRom" | sed -e 's_\[_\\\[_g' -e 's_\]_\\\]_g')*\""
     find() { echo "find called" >> "$TMP/calls"; command find "$@"; }
     : > "$TMP/calls"
     out=$(rom_files)
@@ -16773,15 +16773,40 @@ for f in scrap_screenscraper.sh scrap_launchbox.sh scrap_retroarch.sh; do
     check "$f: (not Super Mario.nes)" test ! -s "$TMP/calls"
     unset -f find
     CurrentRom="Zelda X.nes"
-    romfilter="-name \"*$(echo "$CurrentRom" | sed -e 's_\[_\\\[_g' -e 's_\]_\\\]_g')*\""
     out=$(rom_files)
     check "$f: in a subfolder, found as before ($out)" test "$out" = "$TMP/Roms/NES/Hacks/Zelda X.nes"
-    CurrentRom=""; romfilter=""
+    CurrentRom=""
     out=$(rom_files | sort | tr '\n' '|')
     check "$f: the whole console as before" test "$out" = "$TMP/Roms/NES/Hacks/Zelda X.nes|$TMP/Roms/NES/Mario.nes|$TMP/Roms/NES/Super Mario.nes|"
     unset -f rom_files
 done
-unset CurrentSystem CurrentRom romfilter out
+unset CurrentSystem CurrentRom out
+end
+
+# A ROM's name is never run: it went through eval, and into a line of the
+# background scraping's script between " ".
+begin scrapers_never_run_a_rom_name
+SCR="$ROOT/static/build/.tmp_update/script/scraper"
+. "$SCR/rom_folders.sh"
+mkdir -p "$TMP/Roms/NES/Hacks"; mark="$TMP/ran"
+for n in 'A $(touch ran) B.nes' 'A `touch ran` B.nes' 'A";touch ran;" B.nes' "It's [a] *.nes" 'back\\slash.nes' 'A "quoted" $HOME.nes'; do
+    : > "$TMP/Roms/NES/Hacks/$n"
+    for f in scrap_screenscraper.sh scrap_launchbox.sh scrap_retroarch.sh; do
+        eval "$(extract_fn "$SCR/$f" rom_files | sed "s#/mnt/SDCARD#$TMP#g")"
+        CurrentSystem=NES CurrentRom=$n
+        out=$(cd "$TMP" && rom_files)
+        check "$f: $n" test "$out" = "$TMP/Roms/NES/Hacks/$n" -a ! -e "$TMP/ran"
+        unset -f rom_files
+    done
+    echo "printf '%s|' NES $(sh_quote "$n")" > "$TMP/line.sh"
+    check "in a line of a script: $n" test "$(cd "$TMP" && sh ./line.sh)" = "NES|$n|" -a ! -e "$TMP/ran"
+done
+CurrentRom='*.nes'; eval "$(extract_fn "$SCR/scrap_retroarch.sh" rom_files | sed "s#/mnt/SDCARD#$TMP#g")"
+check "a * in the name is only itself" test "$(rom_files)" = "$TMP/Roms/NES/Hacks/It's [a] *.nes"
+check "no eval with a name in the scrapers" sh -c '! cat "$1"/*.sh | grep -v "^ *#" | grep "eval " | grep -v "current=.*Option0.number"' _ "$SCR"
+check "the background scraping's lines quote it" test "$(grep -c 'sh_quote "$\(onerom\|from\)")" >> /tmp/scraper_script.sh$' "$SCR/menu.sh")" = 4 -a "$(grep -c '>> */tmp/scraper_script.sh' "$SCR/menu.sh")" = 5
+unset -f rom_files name_pattern sh_quote rom_subfolders
+unset CurrentSystem CurrentRom out
 end
 
 # Game Info: .gameinfo_none (what ScreenScraper has not got) was read whole,
