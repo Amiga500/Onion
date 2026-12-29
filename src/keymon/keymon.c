@@ -1971,8 +1971,12 @@ int main(int argc, char *argv[])
             pa_resume_pid = 0;
 
         // Check Hibernate
-        if (battery_isCharging())
+        if (battery_isCharging()) {
             hibernate_time = 0;
+            // Counted from when the charger goes: unplugged after a while
+            // without keys, the screen went off at once
+            hibernate_start = ticks;
+        }
         else
             hibernate_time = settings.sleep_timer;
 

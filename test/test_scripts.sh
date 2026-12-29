@@ -18550,6 +18550,10 @@ end
 
 # favfix after B or X in MainUI only with the stock MainUI (the decision is
 # tested in test_keymon_actions: favfix_only_with_the_stock_mainui).
+begin keymon_sleep_timer_starts_when_the_charger_goes
+check "no idle time adds up while it charges" sh -c "sed -n '/Check Hibernate/,/settings.sleep_timer/p' '$ROOT/src/keymon/keymon.c' | sed -n '/if (battery_isCharging())/,/}/p' | grep -q '^            hibernate_start = ticks;'"
+end
+
 begin keymon_looks_at_the_battery_in_standby
 SE=$(sed -n '/^void suspend_exec(/,/^}/p' "$ROOT/src/keymon/keymon.c" | grep -v '^ *//')
 order=$(printf '%s\n' "$SE" | grep -oE 'standby_battery_low\(\)|poll_timeout = suspendTimer_withBatteryMs|int ready = poll|suspendTimer_remaining\(timeout|standby_game_without_autosave\(\)' | tr '\n' ' ')
