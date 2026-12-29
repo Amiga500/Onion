@@ -82,8 +82,10 @@ static void begin(App *a, bool test) {
     a->r.tested_mb = a->mb;
     put(a->r.speed, "Connecting...");
     *a->r.error = 0;
-  } else
+  } else {
     a->unfinished = false;
+    link_now(a->link, sizeof a->link);
+  }
   cancel_job();
   testing = test;
   int fds[2];
@@ -162,6 +164,14 @@ static void receive_all(App *a) {
     receive(a);
     fd = (struct pollfd){sock, POLLIN, 0};
   } while (sock >= 0 && poll(&fd, 1, 0) > 0);
+}
+// Nothing is running: "Connected" stayed on the screen after the Wi-Fi was
+// gone (Guigacmt). Every half minute; another state starts the checks.
+static void look_again(App *a) {
+  char now[sizeof a->link];
+  link_now(now, sizeof now);
+  if (!worker && strcmp(now, a->link))
+    begin(a, false);
 }
 // Returns true when the screen has to be drawn again.
 static bool event(App *a, struct input_event e) {
@@ -280,9 +290,11 @@ int main(void) {
         continue;
       break;
     }
-    // every half minute for the battery
-    if (!ready)
+    // every half minute for the battery and the connection
+    if (!ready) {
+      look_again(&a);
       changed = true;
+    }
     if (p[1].revents) {
       receive_all(&a);
       changed = true;

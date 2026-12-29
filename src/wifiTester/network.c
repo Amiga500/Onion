@@ -159,6 +159,13 @@ static void read_address(char *dest) {
               192);
   close(fd);
 }
+// Joined to a network or not, and the address: no command is started for it.
+void link_now(char *out, size_t size) {
+  char ip[192] = "";
+  read_address(ip);
+  snprintf(out, size, "%.8s %.60s",
+           readfile("/sys/class/net/wlan0/carrier"), ip);
+}
 static void status(Report *r) {
   char (*f)[192] = r->f;
   put(f[POWER], "Unknown");

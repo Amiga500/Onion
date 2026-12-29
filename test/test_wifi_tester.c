@@ -456,6 +456,27 @@ TEST(scan_ping_and_route)
     ASSERT_STREQ(r.aps[2].name, "(hidden)");
 }
 
+/* The first report came with the Wi-Fi on, then it was gone: "Connected" */
+TEST(a_lost_connection_is_noticed)
+{
+    fresh();
+    checks_end = true;
+    begin(&app, false);
+    receive(&app);
+    receive(&app);
+    ASSERT_TRUE(!worker);
+    look_again(&app);
+    ASSERT_TRUE(!worker); /* as it was */
+    put(app.link, "1 10.0.0.9");
+    look_again(&app);
+    ASSERT_TRUE(worker > 0 && !testing);
+    look_again(&app); /* already looking */
+    receive(&app);
+    receive(&app);
+    look_again(&app);
+    ASSERT_TRUE(!worker); /* once, not every half minute */
+}
+
 TEST(points_for_a_whole_test)
 {
     static Report r;
@@ -644,6 +665,7 @@ int main(void)
     RUN_TEST(any_key_clears_the_message);
     RUN_TEST(all_the_reports_before_drawing);
     RUN_TEST(scan_ping_and_route);
+    RUN_TEST(a_lost_connection_is_noticed);
     RUN_TEST(points_for_a_whole_test);
     RUN_TEST(real_download);
     RUN_TEST(curl_numbers);

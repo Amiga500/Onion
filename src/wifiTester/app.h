@@ -87,6 +87,7 @@ typedef struct {
   bool queued, unfinished, start, select;
   int64_t ended; // when a test ended by itself
   char note[160];
+  char link[80]; // what link_now() said when the checks started
 } App;
 void load_settings(App *);
 void change_server(App *, int);
@@ -95,6 +96,7 @@ void save_log(App *, const char *);
 extern volatile sig_atomic_t stop_download;
 void send_report(Report *);
 void refresh(Report *);
+void link_now(char *, size_t);
 void download(Report *, const Server *, int);
 int channel(int);
 void decode_ssid(char *);
