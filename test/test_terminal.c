@@ -2,6 +2,7 @@
 #ifndef _GNU_SOURCE
 #define _GNU_SOURCE
 #endif
+#include "../src/terminal/busy.h"
 #include "../src/terminal/commands.h"
 #include "../src/terminal/vt.h"
 #include "onion_test.h"
@@ -311,6 +312,42 @@ static void card(const char *path, long in, long out)
     fclose(f);
 }
 
+TEST(a_long_copy_is_not_inactivity)
+{
+    char stat[] = "/tmp/busyXXXXXX", flag[40];
+    close(mkstemp(stat));
+    snprintf(flag, sizeof(flag), "%s.flag", stat);
+    Busy b = {.stat = stat, .flag = flag};
+    card(stat, 1000000, 0);
+    busy_look(&b, 5, true); // what was read before says nothing
+    ASSERT_TRUE(access(flag, F_OK) != 0);
+    card(stat, 1001000, 3000);
+    busy_look(&b, 10000, true); // too early
+    ASSERT_TRUE(access(flag, F_OK) != 0);
+    busy_look(&b, 15005, true);
+    ASSERT_TRUE(access(flag, F_OK) == 0);
+    card(stat, 1001000, 3100); // it waits for a key now
+    busy_look(&b, 30005, true);
+    ASSERT_TRUE(access(flag, F_OK) != 0);
+    card(stat, 1001000, 9000);
+    busy_look(&b, 45005, false); // no command: something else writes
+    ASSERT_TRUE(access(flag, F_OK) != 0);
+    card(stat, 1001000, 19000);
+    busy_look(&b, 60005, true);
+    ASSERT_TRUE(access(flag, F_OK) == 0);
+    busy_end(&b);
+    ASSERT_TRUE(access(flag, F_OK) != 0);
+    // Another program's flag is left there
+    close(open(flag, O_WRONLY | O_CREAT, 0644));
+    card(stat, 1001000, 29000);
+    busy_look(&b, 75005, true);
+    busy_look(&b, 90005, true);
+    busy_end(&b);
+    ASSERT_TRUE(access(flag, F_OK) == 0);
+    unlink(flag);
+    unlink(stat);
+}
+
 TEST(questions_to_the_terminal)
 {
     start(20, 5);
@@ -428,6 +465,7 @@ int main(void)
     RUN_TEST(the_keyboard_opens_and_closes);
     RUN_TEST(larger_letters_and_back);
     RUN_TEST(the_command_after_the_prompt);
+    RUN_TEST(a_long_copy_is_not_inactivity);
     RUN_TEST(questions_to_the_terminal);
     RUN_TEST(modes);
     RUN_TEST(anything_at_all);

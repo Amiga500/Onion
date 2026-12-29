@@ -19,6 +19,7 @@
 #include <termios.h>
 #include <unistd.h>
 
+#include "busy.h"
 #include "commands.h"
 #include "vt.h"
 
@@ -714,7 +715,9 @@ static int loop(void)
     int status = 0;
     long gone = vt->gone;
     Uint32 drawn = 0;
+    Busy busy = {.stat = "/sys/block/mmcblk0/stat", .flag = "/tmp/video_playing"};
     while (!quit) {
+        busy_look(&busy, SDL_GetTicks(), !at_prompt());
         // Ended: also when something it started still holds the terminal
         bool ended = waitpid(child, &status, WNOHANG) == child;
         alive = read_child() && !ended;
@@ -755,6 +758,7 @@ static int loop(void)
         FD_SET(tty, &set_of);
         select(tty + 1, &set_of, NULL, NULL, &wait);
     }
+    busy_end(&busy);
     close(tty); // a program still there gets SIGHUP
     if (alive || left) {
         kill(child, SIGHUP);
