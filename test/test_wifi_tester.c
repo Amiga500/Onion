@@ -477,6 +477,30 @@ TEST(a_lost_connection_is_noticed)
     ASSERT_TRUE(!worker); /* once, not every half minute */
 }
 
+/* The signal while walking around, without the whole check each time */
+TEST(the_signal_follows_the_console)
+{
+    static const char *const table =
+        "Inter-| sta-|   Quality        |   Discarded packets               | Missed | WE\n"
+        " face | tus | link level noise |  nwid  crypt   frag  retry   misc | beacon | 22\n"
+        " wlan0: 0000  100.  -51.  -256.       0      0      0      0      0        0\n"
+        " wlan1: 0000    0.  -256.  -256.       0      0      0      0      0        0\n";
+    ASSERT_EQ(signal_of(table), -51);
+    ASSERT_EQ(signal_of(strstr(table, " wlan1")), 0);
+    ASSERT_EQ(signal_of(" wlan0: 0000    0.  -256.  -256."), 0);
+    fresh();
+    put(app.r.f[BSSID], "01:23:45:67:89:ab");
+    put(app.r.f[SIGNAL], "-60 dBm");
+    app.page = OVERVIEW;
+    ASSERT_TRUE(walking(&app));
+    ASSERT_TRUE(follow_signal(&app, -51));
+    ASSERT_STREQ(app.r.f[SIGNAL], "-51 dBm");
+    ASSERT_TRUE(!follow_signal(&app, -51)); /* nothing to draw */
+    ASSERT_TRUE(!follow_signal(&app, 0));   /* gone: the last one stays */
+    app.page = NEARBY;
+    ASSERT_TRUE(!walking(&app));
+}
+
 /* Wi-Fi on without a network: "Turn Wi-Fi on" */
 TEST(no_connection_and_what_to_do)
 {
@@ -702,6 +726,7 @@ int main(void)
     RUN_TEST(all_the_reports_before_drawing);
     RUN_TEST(scan_ping_and_route);
     RUN_TEST(a_lost_connection_is_noticed);
+    RUN_TEST(the_signal_follows_the_console);
     RUN_TEST(no_connection_and_what_to_do);
     RUN_TEST(a_network_for_wpa2_and_wpa3);
     RUN_TEST(points_for_a_whole_test);

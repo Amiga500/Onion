@@ -127,6 +127,9 @@ static void draw_overview(const App *a) {
       : dbm >= -60 ? CUI_GOOD
       : dbm >= -72 ? CUI_WARN
                    : CUI_BAD);
+  if (measured) // from -90 to -30 dBm
+    cui_progress(&ui, 404, 154, 200, 8,
+                 dbm <= -90 ? 0.02 : dbm >= -30 ? 1 : (dbm + 90) / 60.0);
   row(2, "IP address", pending(a, f[IP]), CUI_WHITE);
   row(3, "Router", known(a, f[GATEWAY], "None"), CUI_WHITE);
   row(4, "Router ping", pending(a, f[LOCAL]), CUI_WHITE);

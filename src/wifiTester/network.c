@@ -166,6 +166,16 @@ void link_now(char *out, size_t size) {
   snprintf(out, size, "%.8s %.60s",
            readfile("/sys/class/net/wlan0/carrier"), ip);
 }
+// The dBm of the network we are on in /proc/net/wireless, 0 without one.
+int signal_of(const char *table) {
+  const char *p = strstr(table, "wlan0:");
+  int level;
+  return p && sscanf(p, "wlan0: %*s %*s %d", &level) == 1 && level < 0 &&
+                 level > -200
+             ? level
+             : 0;
+}
+int signal_now(void) { return signal_of(readfile("/proc/net/wireless")); }
 static void status(Report *r) {
   char (*f)[192] = r->f;
   put(f[POWER], "Unknown");

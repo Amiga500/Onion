@@ -173,6 +173,20 @@ static void look_again(App *a) {
   if (!worker && strcmp(now, a->link))
     begin(a, false);
 }
+// On Overview the signal follows the console, to walk around and find the best
+// place (Guigacmt). Reading it costs nothing: no command, and nothing is drawn
+// while it stays the same.
+static bool walking(const App *a) {
+  return a->page == OVERVIEW && !worker && *a->r.f[BSSID];
+}
+static bool follow_signal(App *a, int dbm) {
+  char s[sizeof a->r.f[SIGNAL]];
+  fmt(s, "%d dBm", dbm);
+  if (!dbm || !strcmp(s, a->r.f[SIGNAL]))
+    return false;
+  put(a->r.f[SIGNAL], s);
+  return true;
+}
 // Returns true when the screen has to be drawn again.
 static bool event(App *a, struct input_event e) {
   if (e.type != EV_KEY)
@@ -277,6 +291,7 @@ int main(void) {
   }
   begin(&a, false);
   bool changed = true;
+  int64_t looked = millis();
   while (!quit) {
     if (changed) {
       draw(&a);
@@ -284,14 +299,17 @@ int main(void) {
     }
     changed = false;
     struct pollfd p[] = {{input, POLLIN, 0}, {sock, POLLIN, 0}};
-    int ready = ppoll(p, 2, &(struct timespec){30, 0}, &normal_mask);
+    int ready = ppoll(p, 2, &(struct timespec){walking(&a) ? 1 : 30, 0}, &normal_mask);
     if (ready < 0) {
       if (errno == EINTR)
         continue;
       break;
     }
+    if (!ready && walking(&a))
+      changed = follow_signal(&a, signal_now());
     // every half minute for the battery and the connection
-    if (!ready) {
+    if (!ready && millis() - looked > 29000) {
+      looked = millis();
       look_again(&a);
       changed = true;
     }
