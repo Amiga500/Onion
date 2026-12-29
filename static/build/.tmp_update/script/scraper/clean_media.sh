@@ -18,6 +18,8 @@
 #                                  box3d, screenshot, videos, manuals, ...);
 #                                  gallery pictures may be <name>-<n>.<ext>
 #   Manuals/<name>.pdf             manual (GLO)
+# media and the game lists are in the folder of the console's games when it
+# has one of its own (Roms/SCUMMVM/Shortcuts): looked at there as well.
 # A file stays when its name, without its extension (or without a "-<n>"
 # gallery number), is the name of anything left in the console folder: a ROM
 # without its extension, or a folder (folder art), at any depth, case
@@ -31,6 +33,8 @@
 # Files named in the console's miyoogamelist.xml or gamelist.xml (<image>,
 # <thumbnail>, <marquee>, <video>, <manual>) stay too, whatever their name:
 # hand-made or imported lists may point at "Imgs/tetris-cover.png".
+
+. "$(dirname "$0")/rom_folders.sh"
 
 delete=0
 if [ "$1" = "--delete" ]; then
@@ -74,12 +78,21 @@ shared_rom_dirs() {
 # hidden ones (the names still in use); with "-type d", the folders only.
 # Fails when find could not read all of it.
 names_in() {
-    find "$1" ! -path "$1" \
-        ! -path "$1/Imgs" ! -path "$1/Imgs/*" \
-        ! -path "$1/media" ! -path "$1/media/*" \
-        ! -path "$1/Manuals" ! -path "$1/Manuals/*" \
-        ! -path "$1/.*" ! -path "$1/*/.*" \
-        \( ${2:--type f -o -type d} \) 2> /dev/null
+    _ni_dir=$1
+    _ni_type=${2:--type f -o -type d}
+    set --
+    while IFS= read -r _ni_sub; do
+        [ -z "$_ni_sub" ] ||
+            set -- "$@" ! -path "$_ni_dir/$_ni_sub/media" ! -path "$_ni_dir/$_ni_sub/media/*"
+    done <<EOF
+$subfolders
+EOF
+    find "$_ni_dir" ! -path "$_ni_dir" \
+        ! -path "$_ni_dir/Imgs" ! -path "$_ni_dir/Imgs/*" \
+        ! -path "$_ni_dir/media" ! -path "$_ni_dir/media/*" \
+        ! -path "$_ni_dir/Manuals" ! -path "$_ni_dir/Manuals/*" \
+        ! -path "$_ni_dir/.*" ! -path "$_ni_dir/*/.*" "$@" \
+        \( $_ni_type \) 2> /dev/null
 }
 
 # Games hidden with GLO (<folder>/.hidden/<name>/ holding the game's files)
@@ -128,6 +141,7 @@ listed_media() {
 for dir in "$@"; do
     dir=${dir%/}
     [ -d "$dir" ] || continue
+    subfolders=$(rom_subfolders "${dir##*/}" "${dir%/*/*}")
 
     # Names still in use: every file and folder outside the media folders.
     # A folder that could not all be read: its games would be missing from
@@ -166,6 +180,9 @@ for dir in "$@"; do
 
     # Media the game lists name, here and in the folders sharing the covers
     listed_media "$dir" >> "$tmp/games"
+    echo "$subfolders" | while IFS= read -r sub; do
+        [ -z "$sub" ] || listed_media "$dir/$sub"
+    done >> "$tmp/games"
     while IFS= read -r other; do
         listed_media "$other" >> "$tmp/games"
     done < "$tmp/shared"
@@ -176,6 +193,12 @@ for dir in "$@"; do
         [ -d "$dir/Manuals" ] && find "$dir/Manuals" -maxdepth 1 -type f ! -name ".*"
         for kind in "$dir"/media/*/; do
             [ -d "$kind" ] && find "$kind" -maxdepth 1 -type f ! -name ".*"
+        done
+        echo "$subfolders" | while IFS= read -r sub; do
+            [ -n "$sub" ] || continue
+            for kind in "$dir/$sub"/media/*/; do
+                [ -d "$kind" ] && find "$kind" -maxdepth 1 -type f ! -name ".*"
+            done
         done
     } > "$tmp/media" 2> /dev/null
 

@@ -1069,14 +1069,15 @@ clear
 ##########################################################################################
 
 # This game's media (zazzagone): its cover (Imgs), its Game Info media
-# (media/<kind>, "-1", "-2"... screenshots included) and its manual
+# (media/<kind>, "-1", "-2"... screenshots included; for ScummVM and Ports
+# in the folder of their games, rom_folders.sh) and its manual
 # (Manuals), named after the ROM. Names are compared, not used as
 # patterns: "[!]" and "*" in a ROM name match only themselves.
 Game_Media_Files ()
 {
     _gm_root="${ROMS_DIR:-/mnt/SDCARD/Roms}/$CurrentSystem" # ROMS_DIR: tests
     [ -n "$romNameNoExtension" ] || return 0
-    for _gm_dir in "$_gm_root/Imgs" "$_gm_root/Manuals" "$_gm_root"/media/*; do
+    for _gm_dir in "$_gm_root/Imgs" "$_gm_root/Manuals" "$_gm_root"/media/* "$_gm_root"/*/media/*; do
         [ -d "$_gm_dir" ] || continue
         for _gm_f in "$_gm_dir"/*; do
             [ -f "$_gm_f" ] || continue
@@ -1105,7 +1106,7 @@ Game_Has_Media ()
     [ -n "$romNameNoExtension" ] || return 1
     [ -f "$_gh_root/Imgs/$romNameNoExtension.png" ] && return 0
     [ -f "$_gh_root/Manuals/$romNameNoExtension.pdf" ] && return 0
-    for _gh_dir in "$_gh_root"/media/*; do
+    for _gh_dir in "$_gh_root"/media/* "$_gh_root"/*/media/*; do
         [ -d "$_gh_dir" ] || continue
         for _gh_ext in png mp4 pdf; do
             [ -f "$_gh_dir/$romNameNoExtension.$_gh_ext" ] && return 0

@@ -297,8 +297,8 @@ get_ssSystemID() {
 
 # ---- Game Info media (Open MainUI 1.1.0) ----
 # Besides the cover (Imgs), ScreenScraper can fill what Game Info shows, in
-# the console's ROM folder (gi_root), named like the ROM without its
-# extension (gi_name):
+# the console's ROM folder (gi_root, see gi_set_root), named like the ROM
+# without its extension (gi_name):
 #   desc        gamelist.xml: description, genre, rating, date, developer...
 #   box2dfront  media/box2dfront/<name>.png  (front of the box, gallery)
 #   box2dback   media/box2dback/<name>.png
@@ -586,6 +586,65 @@ gi_flush_desc() {
     return $gi_ok
 }
 
+# Where Game Info looks for this ROM's media and gamelist.xml: the console's
+# ROM folder, Roms/SCUMMVM/Shortcuts for ScummVM ($gi_subfolders, from
+# rom_folders.sh). They were always written in Roms/<console> and never shown
+# for ScummVM and Ports (zazzagone). $1: ROM file
+gi_set_root() {
+    gi_new=$gi_console
+    while IFS= read -r gi_sub; do
+        case "$gi_sub" in '') continue ;; esac
+        case "$1" in
+            "$gi_console/$gi_sub"/*) gi_new=$gi_console/$gi_sub; break ;;
+        esac
+    done <<EOF
+$gi_subfolders
+EOF
+    if [ "$gi_new" != "$gi_root" ]; then
+        # the descriptions waiting are for the list of the folder before
+        [ -z "$gi_root" ] || gi_flush_desc
+        gi_root=$gi_new
+        [ "$gi_root" = "$gi_console" ] || gi_lists_from_console
+    fi
+    gi_rel="${1#"$gi_root"/}"
+    [ "$gi_root" = "$gi_console" ] || gi_media_from_console
+}
+
+# What earlier versions wrote in Roms/<console> goes to the folder: moved,
+# not downloaded again. The lists are copied, without the folder in the paths.
+gi_lists_from_console() {
+    gi_sub=${gi_root#"$gi_console"/}
+    if [ ! -s "$gi_root/gamelist.xml" ] && [ -s "$gi_console/gamelist.xml" ] &&
+        grep -qF "<path>./$gi_sub/" "$gi_console/gamelist.xml"; then
+        awk -v old="<path>./$gi_sub/" '{
+            while ((i = index($0, old)) > 0)
+                $0 = substr($0, 1, i - 1) "<path>./" substr($0, i + length(old))
+            print
+        }' "$gi_console/gamelist.xml" > "$gi_root/gamelist.xml.tmp" &&
+            grep -q '</gameList>' "$gi_root/gamelist.xml.tmp" &&
+            mv -f "$gi_root/gamelist.xml.tmp" "$gi_root/gamelist.xml"
+        rm -f "$gi_root/gamelist.xml.tmp"
+    fi
+    if [ ! -e "$gi_root/media/.gameinfo_none" ] && [ -s "$gi_console/media/.gameinfo_none" ]; then
+        mkdir -p "$gi_root/media"
+        awk -v old="$gi_sub/" '{
+            i = index($0, " ")
+            if (i > 0 && substr($0, i + 1, length(old)) == old)
+                print substr($0, 1, i) substr($0, i + 1 + length(old))
+        }' "$gi_console/media/.gameinfo_none" > "$gi_root/media/.gameinfo_none"
+    fi
+}
+
+gi_media_from_console() {
+    [ -d "$gi_console/media" ] || return 0
+    for gi_file in "box2dfront/$gi_name.png" "box2dback/$gi_name.png" "box3d/$gi_name.png" \
+        "screenshot/$gi_name.png" "screenshot/$gi_name-1.png" "videos/$gi_name.mp4" "manuals/$gi_name.pdf"; do
+        [ -f "$gi_console/media/$gi_file" ] && [ ! -e "$gi_root/media/$gi_file" ] || continue
+        mkdir -p "$gi_root/media/${gi_file%%/*}" &&
+            mv "$gi_console/media/$gi_file" "$gi_root/media/$gi_file"
+    done
+}
+
 # ScreenScraper has no such media for this game: not asked again.
 gi_none() { # item
     mkdir -p "$gi_root/media"
@@ -792,6 +851,12 @@ passSS_url=$(printf %s "$passSS" | jq -sRr @uri)
  #ls /mnt/SDCARD/Roms/$CurrentSystem
  mkdir -p /mnt/SDCARD/Roms/$CurrentSystem/Imgs > /dev/null
 
+# Before "set -f": it looks at every config.json
+. "$sysdir/script/scraper/rom_folders.sh"
+gi_console="/mnt/SDCARD/Roms/$CurrentSystem"
+gi_subfolders=$(rom_subfolders "$CurrentSystem")
+gi_root=
+
 # =================
 #this is a trick to manage spaces from find command, do not indent or modify
 IFS='
@@ -866,9 +931,8 @@ for file in $(rom_files | progress_total); do
 
 
 	# Game Info media this ROM still misses (see gi_missing).
-	gi_root="/mnt/SDCARD/Roms/$CurrentSystem"
 	gi_name="$romNameNoExtension"
-	gi_rel="${file#$gi_root/}"
+	gi_set_root "$file"
 	gi_todo=$(gi_missing)
 	cover_present=false
 	[ -f "/mnt/SDCARD/Roms/$CurrentSystem/Imgs/$romNameNoExtension.png" ] && cover_present=true

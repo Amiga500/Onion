@@ -824,6 +824,45 @@ check "a list without </gameList>: refused" test $rc -ne 0
 check "and left alone" sh -c "! grep -q 'Trials' '$gi_root/gamelist.xml'"
 end
 
+begin scraper_game_info_where_the_console_has_its_games
+# ScummVM and Ports: "rompath" is a folder inside Roms/<console>, and Game
+# Info looks for media and gamelist.xml there (zazzagone).
+. "$ROOT/static/build/.tmp_update/script/scraper/rom_folders.sh"
+rf_console() { mkdir -p "$TMP/$1"; printf '{\n\t"label": "x",\n\t"rompath":\t"%s",\n\t"imgpath": "y"\n}' "$2" > "$TMP/$1/config.json"; }
+rf_console Emu/SCUMMVM ../../Roms/SCUMMVM/Shortcuts
+rf_console RApp/scummvm ../../Roms/SCUMMVM/Shortcuts_Standalone/
+rf_console Emu/SFC ../../Roms/SFC
+rf_console Emu/SFCHACKS ../../Roms/SFC/Hacks
+check "ScummVM: its two folders" test "$(rom_subfolders SCUMMVM "$TMP" | tr '\n' '|')" = "Shortcuts_Standalone|Shortcuts|"
+check "a console with games in its own folder: none" test -z "$(rom_subfolders SFC "$TMP")"
+check "a name that only starts the same: none" test -z "$(rom_subfolders SCUMM "$TMP")"
+gi_env
+gi_console=$TMP/Roms/SFC gi_subfolders= gi_root=
+gi_set_root "$gi_console/RPG/Trials & Co.sfc"
+check "the others: Roms/<console>, as before" test "$gi_root|$gi_rel" = "$gi_console|RPG/Trials & Co.sfc"
+# What the earlier versions left in Roms/SCUMMVM
+gi_console=$TMP/Roms/SCUMMVM gi_root= gi_name="Day & Night" GameInfoMedia=desc,box3d,video
+gi_subfolders=$(rom_subfolders SCUMMVM "$TMP")
+v=$gi_console/Shortcuts
+mkdir -p "$v" "$gi_console/Shortcuts_Standalone" "$gi_console/media/box3d"
+echo box > "$gi_console/media/box3d/$gi_name.png"
+printf '<gameList>\n<game><path>./Shortcuts/Day &amp; Night.scummvm</path><desc>kept</desc></game>\n</gameList>\n' > "$gi_console/gamelist.xml"
+echo "video Shortcuts/Day & Night.scummvm" > "$gi_console/media/.gameinfo_none"
+gi_set_root "$v/Day & Night.scummvm"
+check "ScummVM: the folder of its games" test "$gi_root|$gi_rel" = "$v|Day & Night.scummvm"
+check "the picture already there is moved" test -f "$v/media/box3d/$gi_name.png" -a ! -e "$gi_console/media/box3d/$gi_name.png"
+check "the description copied, with its path" grep -q '<path>./Day &amp; Night.scummvm</path><desc>kept' "$v/gamelist.xml"
+check "nothing is downloaded or asked again" test -z "$(gi_missing)"
+# A description waiting goes to the list of its own folder
+GI_DESC_BATCH=25 gi_name=New gi_rel=New.scummvm
+gi_write_desc
+gi_set_root "$gi_console/Shortcuts_Standalone/Other.scummvm"
+check "the ones waiting written before another folder" grep -q '<path>./New.scummvm</path>' "$v/gamelist.xml"
+check "the other folder" test "$gi_root" = "$gi_console/Shortcuts_Standalone"
+unset -f rf_console rom_subfolders
+unset GI_DESC_BATCH gi_console gi_subfolders
+end
+
 begin scraper_game_info_entry_with_an_apostrophe
 gi_env
 GameInfoMedia=desc
@@ -11797,6 +11836,18 @@ check "hidden files kept" test -f "$R/GB/Imgs/.keep" -a -f "$R/GB/media/.gameinf
 check "ROMs untouched" test -f "$R/GB/Tetris (World).gb" -a -f "$R/GB/Zelda/Links Awakening.gb"
 end
 
+begin clean_media_of_a_console_with_its_games_in_a_folder
+R=$TMP/Roms
+V=$R/SCUMMVM/Shortcuts
+mkdir -p "$R/SCUMMVM/Imgs" "$V/media/box3d" "$TMP/Emu/SCUMMVM"
+printf '{\n\t"rompath":\t"../../Roms/SCUMMVM/Shortcuts",\n\t"imgpath": "../../Roms/SCUMMVM/Imgs"\n}\n' > "$TMP/Emu/SCUMMVM/config.json"
+touch "$V/Tentacle.scummvm" "$V/media/box3d/Tentacle.png" "$V/media/box3d/Gone.png" "$V/media/box3d/Named.png" \
+    "$R/SCUMMVM/Imgs/Tentacle.png" "$R/SCUMMVM/Imgs/Gone.png"
+printf '<gameList>\n<game><path>./Tentacle.scummvm</path><image>./media/box3d/Named.png</image></game>\n</gameList>\n' > "$V/gamelist.xml"
+out=$(sh "$CLEAN_MEDIA" "$R/SCUMMVM" | sed "s|$R/SCUMMVM/||" | sort | tr '\n' '|')
+check "the deleted game's cover and media, not the others ($out)" test "$out" = "Imgs/Gone.png|Shortcuts/media/box3d/Gone.png|"
+end
+
 begin clean_media_skips_console_without_games
 mkdir -p "$TMP/Roms/GBA/Imgs" && touch "$TMP/Roms/GBA/Imgs/Waiting.png"
 out=$(sh "$CLEAN_MEDIA" --delete "$TMP/Roms/GBA/")
@@ -13145,7 +13196,7 @@ done
 out=$(Game_Media_Files | sed "s|^$r/||" | sort | tr '\n' '|')
 check "cover, manual, media, numbered screenshots; not other games ($out)" test "$out" = "Imgs/Dino [!] (World).png|Manuals/Dino [!] (World).pdf|media/box2dfront/Dino [!] (World).png|media/screenshot/Dino [!] (World)-1.png|media/screenshot/Dino [!] (World)-2.png|media/videos/Dino [!] (World).mp4|"
 Game_Has_Media; check "the menu sees its media" test $? -eq 0
-for only in "Imgs/Solo.png" "Manuals/Solo.pdf" "media/videos/Solo.mp4"; do
+for only in "Imgs/Solo.png" "Manuals/Solo.pdf" "media/videos/Solo.mp4" "Shortcuts/media/box3d/Solo.png"; do
     rm -rf "$TMP/solo"; mkdir -p "$TMP/solo/CPS1/$(dirname "$only")"; touch "$TMP/solo/CPS1/$only"
     ( ROMS_DIR=$TMP/solo romNameNoExtension=Solo; Game_Has_Media ); check "the menu sees only $only" test $? -eq 0
 done
