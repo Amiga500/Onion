@@ -457,6 +457,25 @@ TEST(a_light_copy_follows_its_pdf)
     ASSERT_FALSE(there(".light/Before.pdf.size"));
 }
 
+TEST(copies_with_no_pdf_are_removed)
+{
+    Light l;
+    char pdf[300], gone[300];
+    pdflight_does(MAKES);
+    strcpy(pdf, in_dir("Stays.pdf", "scan"));
+    strcpy(gone, in_dir("Gone.pdf", "scan"));
+    ASSERT_TRUE(light(&l, pdf) && light(&l, gone));
+    in_dir(".light/Gone too.PDF.skip", "4");
+    in_dir(".light/not ours", "x");
+    unlink(gone);
+    lg_clean(pdf);
+    ASSERT_TRUE(there(".light/Stays.pdf") && there(".light/Stays.pdf.size") && there("Stays.pdf"));
+    ASSERT_FALSE(there(".light/Gone.pdf"));
+    ASSERT_FALSE(there(".light/Gone.pdf.size"));
+    ASSERT_FALSE(there(".light/Gone too.PDF.skip"));
+    ASSERT_TRUE(there(".light/not ours"));
+}
+
 TEST(a_light_copy_is_made_once)
 {
     Light l;
@@ -564,6 +583,7 @@ int main(void)
     RUN_TEST(not_a_pdf_not_opened);
     RUN_TEST(words_and_chapters_come_from_the_pdf_of_a_light_copy);
     RUN_TEST(a_light_copy_is_made_once);
+    RUN_TEST(copies_with_no_pdf_are_removed);
     RUN_TEST(a_light_copy_follows_its_pdf);
     RUN_TEST(not_worth_it_or_not_readable_noted_at_once);
     RUN_TEST(another_failure_is_tried_once_more);

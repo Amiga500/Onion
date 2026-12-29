@@ -692,6 +692,7 @@ static void read_pdf(ShBook *b)
     const char *file = b->path;
     bool leave = false; // MENU
     message("Opening", b->title);
+    lg_clean(b->path);
     const LgState st = lg_state(&l, b->path, NO_LIGHT, PDFLIGHT);
     if (st == LG_READY || (st == LG_TO_MAKE && lg_start(&l, b->path, PDFLIGHT) && light_page(b->title, &l, &leave)))
         file = l.copy;

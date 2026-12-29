@@ -6,6 +6,7 @@
 // is not worth it, <name>.fail that it went wrong once (no memory, card full:
 // tried once more). Not by dates: the clock of a Miyoo is often wrong.
 
+#include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <signal.h>
@@ -195,6 +196,42 @@ static void lg_follow(const char *was, const char *is)
         snprintf(put, sizeof(put), "%s%s", to, kinds[i]);
         rename(b, put);
     }
+}
+
+// The copies in this PDF's folder of others that are there no more: nobody
+// sees them, and they were kept for good (Guigacmt)
+static void lg_clean(const char *pdf)
+{
+    static const char *const kinds[] = {".size", ".skip", ".fail", ".tmp"};
+    char dir[LG_PATH], path[2 * LG_PATH];
+    if (!lg_copy_of(pdf, dir))
+        return;
+    *strrchr(dir, '/') = 0;
+    DIR *d = opendir(dir);
+    struct dirent *e;
+    while (d && (e = readdir(d))) {
+        char name[256];
+        snprintf(name, sizeof(name), "%s", e->d_name);
+        if (name[0] == '.')
+            continue;
+        for (int i = 0; i < 4; i++) {
+            const size_t n = strlen(name), k = strlen(kinds[i]);
+            if (n > k && !strcmp(name + n - k, kinds[i])) {
+                name[n - k] = 0;
+                break;
+            }
+        }
+        const size_t n = strlen(name);
+        if (n < 5 || strcasecmp(name + n - 4, ".pdf")) // not one of these
+            continue;
+        snprintf(path, sizeof(path), "%.*s%s", (int)(strlen(dir) - 6), dir, name);
+        if (access(path, F_OK) == 0 || errno != ENOENT)
+            continue;
+        snprintf(path, sizeof(path), "%s/%s", dir, e->d_name);
+        unlink(path);
+    }
+    if (d)
+        closedir(d);
 }
 
 #endif // PDF_LIGHT_H__
