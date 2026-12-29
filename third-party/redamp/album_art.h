@@ -8,6 +8,12 @@
 /* Returns a cached surface, owned by module (do not free). NULL if unavailable. */
 m2d_surf *album_art_for_track(const char *path);
 void album_art_clear(void);
+/* Load artwork on a worker thread. ready() runs there when a result is waiting;
+ * album_art_poll() collects it on the UI thread and returns 1 if a cover changed.
+ * Without album_art_start(), artwork loads on the calling thread. */
+void album_art_start(void (*ready)(void));
+int album_art_poll(void);
+void album_art_stop(void);
 void album_art_clear_slot(int index);
 void album_art_set_cache_dir(const char *dir);
 /* Resolver supplies album artist/title and whether generic folder artwork is safe. */

@@ -30,7 +30,12 @@ echo "audio: LD_PRELOAD=${LD_PRELOAD:-none}" >> "$LOG"
 # The foreground player recovers CPU policy itself before starting audio.
 "$DIR/redamp" >> "$LOG" 2>&1
 rc=$?
-"$DIR/redamp" --cleanup-cpu-policy >> "$LOG" 2>&1 || true
-"$DIR/redamp" --cleanup-stay-awake >> "$LOG" 2>&1 || true
+# The player removes its own markers. Clean up only what a crash left behind.
+if [ -e /tmp/redamp_cpu_state ]; then
+  "$DIR/redamp" --cleanup-cpu-policy >> "$LOG" 2>&1 || true
+fi
+if [ -e /tmp/redamp-stay_awake.owner ] || [ -e /tmp/redamp-video_playing.owner ]; then
+  "$DIR/redamp" --cleanup-stay-awake >> "$LOG" 2>&1 || true
+fi
 echo "redamp exited with code $rc" >> "$LOG"
 exit "$rc"

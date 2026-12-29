@@ -1,5 +1,5 @@
 # RedAmp source
-Version 1.5.0
+Version 1.5.1
 
 Ambient Radio generates continuous offline sound in ten presets. Open Ambient Radio from Library home. Press A to play a
 preset and X to toggle it in Favorites. Use SELECT to add it to the queue. Playback uses the normal volume, EQ, pause and
@@ -39,6 +39,12 @@ Auto update library (Settings > Library Management, default On) validates both M
 Media/Music at startup, reusing cached tags for unchanged paths, sizes and timestamps.
 Turn it Off to use the cached index until a manual rescan. A missing cache is built once.
 The first validation after upgrading from v5 reads metadata once to establish file stamps.
+
+Version 1.5.1 keeps the last picture on the screen at exit instead of a black one, and the
+launcher's picture until the first frame at start. launch.sh runs the crash cleanup only when a
+marker was left behind. Artwork loads on a worker thread, so a large cover no longer holds up
+keys. A key press redraws once, plus one frame after 0.6 seconds, instead of at 30 FPS for
+0.6 seconds. Use `make player`; FFmpeg and wrapper ABI are unchanged.
 
 Version 1.4.0 adds foreground encoded-file caching for native codecs (16 MiB cap, memory
 headroom and streaming fallback), opt-in screen-off battery CPU limits with audio-pressure

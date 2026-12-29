@@ -39,6 +39,10 @@ def main():
             wav.writeframes(b'\0\0'*8000*120)
         idle=run(root/'idle',song,0,0,[],5000)
         assert idle[1]<35 and idle[0]<100,idle
+        # Eight key presses: one redraw each plus one late frame, not 0.6 s at 30 fps.
+        presses=[(300+i*550+d,108,1-d//40) for i in range(8) for d in (0,40)]
+        keys=run(root/'keys',song,0,3,presses,5000)
+        assert keys[1]<60,keys
         animated=run(root/'animated',song,1,1,[],3000)
         assert animated[1]>=65,animated
         # Enter Settings -> Power & Standby -> Turn screen off.
@@ -46,7 +50,7 @@ def main():
             (340,108,1),(380,108,0),(460,108,1),(500,108,0),(580,57,1),(620,57,0),
             (740,57,1),(780,57,0)],5000)
         assert off[1]<55 and off[0]<85,off
-        print(f'PASS deadline scheduler: static loops/frames={idle}, mini vis={animated}, screen-off={off}')
+        print(f'PASS deadline scheduler: static loops/frames={idle}, keys={keys}, mini vis={animated}, screen-off={off}')
 
 
 if __name__=='__main__': main()

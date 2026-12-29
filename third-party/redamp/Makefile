@@ -1,4 +1,4 @@
-# RedAmp v1.5.0: source-only ARM build, following MiniCinema's VM workflow.
+# RedAmp v1.5.1: source-only ARM build, following MiniCinema's VM workflow.
 # No App/ directory is required. Build outputs remain here in src/RedAmp.
 # make / make all: player, game-music wrapper, private FFmpeg audio libraries.
 
@@ -103,6 +103,7 @@ test: host check
 	./build/test_collections
 	./tools/test_library.sh
 	./tools/test_album_art.sh
+	./tools/test_screen_pages.sh
 	./tools/test_netclock.sh
 	$${HOST_CC:-gcc} -std=gnu11 -Wall -Wextra -Werror -I. tools/test_audio_switch.c audio.c -o build/test_audio_switch -lpthread -lm
 	MA_NO_DSP=1 ./build/test_audio_switch

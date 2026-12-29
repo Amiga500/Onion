@@ -33,6 +33,7 @@ int audio_buffering(void); /* radio waiting for first decoded audio output */
 int audio_pos_ms(void);
 int audio_len_ms(void);               // 0 if unknown
 int audio_event_fd(void);            // foreground completion/error wake pipe
+void audio_notify_ui(void);          // wake the UI from another thread
 void audio_drain_events(void);
 int audio_take_finished(void);        // 1 once after a track plays to its end
 int audio_take_error(void);

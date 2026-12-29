@@ -45,7 +45,7 @@ for album,size in [('Sample Album',35),('Second Album',36)]:
  Image.new('RGB',(size,size),'blue').save(cache/f'album-{h:016x}.jpg')
 PY
 ${CC:-gcc} -O1 -g -Ithird_party -I. -fsanitize=address,undefined -fno-omit-frame-pointer \
- album_art.c tools/test_album_art.c -o build/test_album_art -lm
+ album_art.c tools/test_album_art.c -o build/test_album_art -lm -lpthread
 ASAN_OPTIONS=detect_leaks=0 UBSAN_OPTIONS=halt_on_error=1 ./build/test_album_art \
  build/art-test/folder/sample.mp3 build/art-test/mp3/sample.mp3 build/art-test/flac/sample.flac build/art-test/prioritydata build/art-test/priority/song.mp3 build/art-test/mixed/first.mp3 build/art-test/mixed/second.mp3 build/art-test/mixed/missing.mp3 \
  build/art-test/folder/second.mp3 build/art-test/mp3/second.mp3 build/art-test/large/first.mp3 build/art-test/large/second.mp3 build/art-test/oversize/song.mp3

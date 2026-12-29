@@ -682,11 +682,15 @@ int m2d_init(int w, int h)
     ioctl(fb_fd, FBIOGET_FSCREENINFO, &finfo);
     ioctl(fb_fd, FBIOGET_VSCREENINFO, &vinfo);
     fb_w = vinfo.xres; fb_h = vinfo.yres;
-    vinfo.yoffset = 0;
-    vinfo.yres_virtual = vinfo.yres * 2;
-    ioctl(fb_fd, FBIOPUT_VSCREENINFO, &vinfo);
     fb_phy = finfo.smem_start;
-    MI_SYS_MemsetPa(fb_phy, 0, fb_w * fb_h * 4 * 2);
+    vinfo.yres_virtual = vinfo.yres * 2;
+    /* Leave the launcher's picture up until our first frame is ready. */
+    if (vinfo.yoffset != 0 && vinfo.yoffset != (unsigned)fb_h) {
+        vinfo.yoffset = 0; // shown page is not one of our two
+        MI_SYS_MemsetPa(fb_phy, 0, fb_w * fb_h * 4 * 2);
+    }
+    ioctl(fb_fd, FBIOPUT_VSCREENINFO, &vinfo);
+    vinfo.yoffset ^= fb_h; // draw the first frame on the hidden page
     in_fd = open("/dev/input/event0", O_RDONLY | O_NONBLOCK);
 #else
     const char *sp = getenv("M2D_INPUT");
@@ -800,9 +804,8 @@ void m2d_quit(void)
         pthread_mutex_unlock(&mtx);
         pthread_join(pthr, NULL);
     }
-    MI_SYS_MemsetPa(fb_phy, 0, fb_w * fb_h * 4 * 2);
-    vinfo.yoffset = 0;
-    ioctl(fb_fd, FBIOPAN_DISPLAY, &vinfo);
+    /* Leave our last picture up until the launcher draws, always on page 0. */
+    if (frame_no > 0 && vinfo.yoffset == 0) show_buffer(cur ^ 1);
     for (int i = 0; i < 2; i++) {
         MI_SYS_Munmap(bufs[i].px, back.stride * back.h);
         MI_SYS_MMA_Free(bufs[i].phy);

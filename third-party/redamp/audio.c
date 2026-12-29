@@ -124,7 +124,7 @@ static int out_latency = 2048;
 static int dsp_chunk = CHUNK;
 static int latency_override, delay_supported;
 static int event_pipe[2]={-1,-1};
-static void notify_ui(void){
+void audio_notify_ui(void){
     if(event_pipe[1]>=0){unsigned char b=1;(void)write(event_pipe[1],&b,1);}
 }
 int audio_event_fd(void){return event_pipe[0];}
@@ -400,7 +400,7 @@ static void deliver(const float *f,int n,unsigned gen)
             }
             out_frames+=n;
             clipped+=clip;
-            if(st_loading){st_loading=0;notify_ui();}
+            if(st_loading){st_loading=0;audio_notify_ui();}
             if(queued>=0)out_latency=queued/4<WAVE_N/2?queued/4:WAVE_N/2;
             /* Count submitted PCM, not playback position: seeks and paused
              * time cannot inflate the total. Deduct estimated device tail. */
@@ -417,7 +417,7 @@ static void deliver(const float *f,int n,unsigned gen)
         }else{
             write_errors++;
             snprintf(st_error,sizeof st_error,"Audio output write failed");
-            error_flag=1;cmd_stop=1;st_loading=0;queue_clear_locked();notify_ui();
+            error_flag=1;cmd_stop=1;st_loading=0;queue_clear_locked();audio_notify_ui();
         }
         if(elapsed>max_write_us)max_write_us=elapsed;
     }
@@ -435,7 +435,7 @@ static void *output_thread(void *arg)
     while(running){
         int ready=st_state==A_PLAYING&&!st_opening&&!cmd_open&&!cmd_stop&&cmd_seek<0&&!st_seeking;
         /* Prefill at start/rebuffer; no silence insertion or busy polling. */
-        if(ready&&q_started&&!q_frames&&!q_eof){starvations++;pressure+=2;if(pressure_watch)notify_ui();q_started=0;}
+        if(ready&&q_started&&!q_frames&&!q_eof){starvations++;pressure+=2;if(pressure_watch)audio_notify_ui();q_started=0;}
         if(ready&&q_frames&&(q_started||q_frames>=8192||q_eof)){
             q_started=1;
             int n=q_frames<dsp_chunk?q_frames:dsp_chunk;
@@ -444,7 +444,7 @@ static void *output_thread(void *arg)
             if(first<n)memcpy(block+first*2,pcm_queue,(size_t)(n-first)*2*sizeof(float));
             q_head=(q_head+n)%PCM_FRAMES;q_frames-=n;
             if(q_frames<q_min)q_min=q_frames;
-            if(!q_eof&&q_frames<4096){if(!pressure_low){pressure++;pressure_low=1;if(pressure_watch)notify_ui();}}
+            if(!q_eof&&q_frames<4096){if(!pressure_low){pressure++;pressure_low=1;if(pressure_watch)audio_notify_ui();}}
             else if(q_frames>=8192)pressure_low=0;
             unsigned gen=generation;q_busy=1;
             pthread_cond_broadcast(&cv);
@@ -656,7 +656,7 @@ static void *audio_thread(void *arg)
                 st_loading=0;
                 dec_error_message(st_error,sizeof st_error);
                 error_flag = 1;
-                notify_ui();
+                audio_notify_ui();
             }
         }
         if (reconnect_live && st_state == A_PLAYING && !cmd_open && !cmd_stop &&
@@ -664,7 +664,7 @@ static void *audio_thread(void *arg)
             reconnect_live = 0;
             char *url = strdup(paused_live_url);
             st_loading=st_opening=1;cmd_paused=0;
-            notify_ui();
+            audio_notify_ui();
             pthread_mutex_unlock(&mtx);
             dec_info di;
             decoder *fresh = url ? dec_open(url, &di) : NULL;
@@ -689,7 +689,7 @@ static void *audio_thread(void *arg)
                 st_loading=0;
                 dec_error_message(st_error, sizeof st_error);
                 error_flag = 1;
-                notify_ui();
+                audio_notify_ui();
             }
         }
         if (cmd_seek >= 0) {
@@ -729,7 +729,7 @@ static void *audio_thread(void *arg)
             if(!cmd_open&&!cmd_stop&&running){
                 if(paused_live_url){snprintf(st_error,sizeof st_error,"Radio stream ended / reconnect failed");error_flag=1;}
                 else finished_flag=1;
-                notify_ui();
+                audio_notify_ui();
             }
         }
         if(output_created&&q_frames+dsp_chunk>PCM_FRAMES){
@@ -758,7 +758,7 @@ static void *audio_thread(void *arg)
                 close_track();st_state=A_STOPPED;st_loading=0;
                 if(live){snprintf(st_error,sizeof st_error,"Radio stream ended / reconnect failed");error_flag=1;}
                 else finished_flag=1;
-                notify_ui();
+                audio_notify_ui();
             }
             pthread_mutex_unlock(&mtx);continue;
         }
@@ -854,7 +854,7 @@ static void play_file(const char *path, int start_ms, int paused,int transition)
     cmd_paused = paused;
     st_loading=radio_is_url(path);
     if(st_loading){st_title[0]=0;st_rate=st_ch=st_kbps=0;st_len_ms=0;}
-    notify_ui();
+    audio_notify_ui();
     cmd_seek = -1;
     finished_flag = error_flag = 0;
     pthread_cond_broadcast(&cv);

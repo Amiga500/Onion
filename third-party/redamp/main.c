@@ -2849,6 +2849,7 @@ int main(int argc, char **argv)
     cpu_policy_log();
     dec_set_ram_cache(S.ram_cache);
     has_dsp = audio_init();
+    album_art_start(audio_notify_ui);
     if(S.scrobble_logging&&scrobble_start(data_dir))audio_set_scrobble(scrobble_submit);
     apply_audio_settings();
     pl_init();
@@ -2900,7 +2901,7 @@ int main(int argc, char **argv)
     /* On Miyoo, pump input frequently but only repaint when the UI changes
      * or an animation/progress update is due. Display memory traffic is much
      * costlier than the input poll. Host screenshot tests keep frame cadence. */
-    double last_present = 0, last_input_at = 0;
+    double last_present = 0, last_input_at = 0, settled_input = 0;
     double checkpoint_due=last+300;
     int battery_session=0,battery_fallback=0;
     unsigned long long pressure_start=0;
@@ -3103,6 +3104,7 @@ int main(int argc, char **argv)
             else {playlist_dirty=1;if(S.shuffle)build_shuffle();char msg[64];snprintf(msg,sizeof msg,"Added %d tracks",imported);show_toast("%s",msg);}
         }
         audio_drain_events();
+        if (album_art_poll()) ui_wake=1;
         if (audio_take_finished()) {
             ui_wake=1;
             errors = 0;
@@ -3285,8 +3287,12 @@ int main(int argc, char **argv)
         int scrolling=0;double clock_wait=1.0;
         ui_snapshot next=snapshot(&scrolling,&clock_wait);
         sooner(&due,now_t+clock_wait);
-        animated=(screen==SCR_VIS&&audio_state()==A_PLAYING)||(mini_visible()&&!audio_buffering()&&audio_state()==A_PLAYING)||scrolling||
-                     now_t-last_input_at<0.6;
+        animated=(screen==SCR_VIS&&audio_state()==A_PLAYING)||(mini_visible()&&!audio_buffering()&&audio_state()==A_PLAYING)||scrolling;
+        /* A key redraws at once. One more frame picks up anything that settled late. */
+        if(last_input_at!=settled_input){
+            if(now_t-last_input_at>=0.6){settled_input=last_input_at;pending_redraw=1;}
+            else sooner(&due,last_input_at+0.6);
+        }
         pending_redraw |= downloaded||library_changed||ui_wake||screen!=frame_screen||was_off;
         int changed=!have_presented||memcmp(&next,&presented,sizeof next)||pending_redraw;
         double frame_due=last_present+1.0/30.0;
@@ -3365,14 +3371,16 @@ int main(int argc, char **argv)
     }
     stayawake_release();
     cpu_policy_update(0);
+    /* The last picture stays up until the launcher draws; don't leave a black one. */
+    if (screen_off) { draw_frame(); m2d_present(); set_screen_off(0); }
     if(help_image)m2d_surface_free(help_image);
     m2d_surface_free(mw_scaled);
-    if (screen_off) set_screen_off(0);
     /* Streaming network service is not handed into the system-wide game hook. */
     int handoff = S.game_music && current >= 0 && audio_state() == A_PLAYING
                   && !radio_is_url(pl_path(current))
                   && !dec_ffmpeg_source(pl_path(current));
     save_all();
+    album_art_stop();
     audio_quit();
     scrobble_shutdown();
     if(profile){dec_cache_log();fprintf(stderr,"[profile] settings_writes=%lu audio_pressure=%llu\n",settings_write_count(),audio_pressure_count());}

@@ -10,6 +10,8 @@
 #include <strings.h>
 #include <stdint.h>
 #include <sys/stat.h>
+#include <pthread.h>
+#include <unistd.h>
 #define ART_INPUT_MAX ALBUM_ART_INPUT_MAX
 #define ART_CACHE_COUNT 4
 #define ART_SURFACE_MAX 256
@@ -18,7 +20,19 @@ static album_art_resolver resolve_album;
 void album_art_set_resolver(album_art_resolver resolver){resolve_album=resolver;}
 typedef struct { char path[1024]; m2d_surf *source, *large, *small; } art_slot;
 static art_slot slots[2];
-/* UI-thread cache shared by the library and player. External covers use the
+/* Background loading. art_lock guards the cache, the slots, wanted[] and done.
+ * Only the UI thread draws or replaces a slot, and the worker starts no new job
+ * before its last result is collected, so a drawn or ready surface is never evicted. */
+typedef struct { char path[1024], artist[160], album[160]; int folder_safe; } art_job;
+static pthread_mutex_t art_lock=PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t art_cv=PTHREAD_COND_INITIALIZER;
+static pthread_t art_thread;
+static int art_running;
+static void (*art_ready)(void);
+static art_job wanted[2];
+static struct { int ready, slot; unsigned generation; char path[1024]; m2d_surf *source; } done;
+static unsigned generation, job_generation; /* generation changes when the cache is cleared */
+/* Cache shared by the library and player. External covers use the
  * resolved path and file stamp; embedded covers use exact encoded bytes.
  * At most 3 MiB of compressed embedded images and four small surfaces. */
 typedef struct {
@@ -51,6 +65,13 @@ static art_entry *cache_allocate(void){
     if(old)entry_clear(old);
     return old;
 }
+/* Takes ownership of a decoded surface. Called with art_lock held. */
+static art_entry *cache_store(m2d_surf *source){
+    art_entry *e=job_generation==generation?cache_allocate():NULL;
+    if(e)e->source=source;
+    else m2d_surface_free(source); /* cache was cleared while decoding */
+    return e;
+}
 static int same_stamp(const struct stat *a,const struct stat *b){
     return a->st_dev==b->st_dev&&a->st_ino==b->st_ino&&a->st_size==b->st_size&&
            a->st_mtim.tv_sec==b->st_mtim.tv_sec&&a->st_mtim.tv_nsec==b->st_mtim.tv_nsec&&
@@ -67,8 +88,19 @@ static void clear_slot(int i)
     if(s->small)m2d_surface_free(s->small);
     memset(s,0,sizeof *s);
 }
-void album_art_clear_slot(int index){if(index>=0&&index<2)clear_slot(index);}
-void album_art_clear(void){clear_slot(0);clear_slot(1);for(int i=0;i<ART_CACHE_COUNT;i++)entry_clear(&cache[i]);}
+void album_art_clear_slot(int index){
+    if(index<0||index>1)return;
+    pthread_mutex_lock(&art_lock);
+    clear_slot(index);wanted[index].path[0]=0;
+    pthread_mutex_unlock(&art_lock);
+}
+void album_art_clear(void){
+    pthread_mutex_lock(&art_lock);
+    for(int i=0;i<2;i++){clear_slot(i);wanted[i].path[0]=0;}
+    for(int i=0;i<ART_CACHE_COUNT;i++)entry_clear(&cache[i]);
+    generation++;
+    pthread_mutex_unlock(&art_lock);
+}
 
 static uint32_t be32(const unsigned char *p){return (uint32_t)p[0]<<24|(uint32_t)p[1]<<16|(uint32_t)p[2]<<8|p[3];}
 static uint32_t sync32(const unsigned char *p){return ((uint32_t)p[0]&127)<<21|((uint32_t)p[1]&127)<<14|((uint32_t)p[2]&127)<<7|((uint32_t)p[3]&127);}
@@ -111,14 +143,20 @@ static int decode_img(const unsigned char *bytes,size_t n,m2d_surf **out)
 static int decode_embedded(const unsigned char *bytes,size_t n,m2d_surf **out){
     if(!out)return decode_img(bytes,n,NULL); /* downloader owns no UI cache */
     if(n<16||n>ART_INPUT_MAX)return 0;
+    pthread_mutex_lock(&art_lock);
     for(int i=0;i<ART_CACHE_COUNT;i++){
         art_entry *e=&cache[i];
         if(e->encoded&&e->encoded_n==n&&!memcmp(e->encoded,bytes,n)){
-            e->used=++clock_tick;*out=e->source;return 1;
+            e->used=++clock_tick;*out=e->source;
+            pthread_mutex_unlock(&art_lock);return 1;
         }
     }
-    art_entry *e=cache_allocate();
-    if(!e||!decode_img(bytes,n,&e->source))return 0;
+    pthread_mutex_unlock(&art_lock);
+    m2d_surf *source=NULL;
+    if(!decode_img(bytes,n,&source))return 0;
+    pthread_mutex_lock(&art_lock);
+    art_entry *e=cache_store(source);
+    if(!e){pthread_mutex_unlock(&art_lock);return 0;}
     /* Drop older encoded keys as needed, retaining any displayed surface. */
     while(encoded_total+n>ART_INPUT_MAX){
         art_entry *old=NULL;
@@ -129,27 +167,35 @@ static int decode_embedded(const unsigned char *bytes,size_t n,m2d_surf **out){
     }
     e->encoded=malloc(n);
     if(e->encoded){memcpy(e->encoded,bytes,n);e->encoded_n=n;encoded_total+=n;}
-    e->used=++clock_tick;*out=e->source;return 1;
+    e->used=++clock_tick;*out=e->source;
+    pthread_mutex_unlock(&art_lock);return 1;
 }
 static int load_file(const char *path,m2d_surf **out)
 {
     struct stat st;if(stat(path,&st)||!S_ISREG(st.st_mode)||st.st_size<16||st.st_size>ART_INPUT_MAX)return 0;
+    pthread_mutex_lock(&art_lock);
     for(int i=0;i<ART_CACHE_COUNT;i++){
         art_entry *e=&cache[i];
         if(e->source&&e->path[0]&&!strcmp(e->path,path)&&same_stamp(&e->stamp,&st)){
-            e->used=++clock_tick;*out=e->source;return 1;
+            e->used=++clock_tick;*out=e->source;
+            pthread_mutex_unlock(&art_lock);return 1;
         }
     }
+    pthread_mutex_unlock(&art_lock);
     FILE *f=fopen(path,"rb");if(!f)return 0;
     size_t n=(size_t)st.st_size;
     unsigned char *data=malloc(n);int ok=0;
-    art_entry *e=NULL;
+    m2d_surf *source=NULL;
     struct stat after;
     if(data&&fread(data,1,n,f)==n&&!fstat(fileno(f),&after)&&same_stamp(&st,&after)){
-        e=cache_allocate();
-        if(e&&decode_img(data,n,&e->source)){
-            snprintf(e->path,sizeof e->path,"%s",path);
-            e->stamp=st;e->used=++clock_tick;*out=e->source;ok=1;
+        if(decode_img(data,n,&source)){
+            pthread_mutex_lock(&art_lock);
+            art_entry *e=cache_store(source);
+            if(e){
+                snprintf(e->path,sizeof e->path,"%s",path);
+                e->stamp=st;e->used=++clock_tick;*out=e->source;ok=1;
+            }
+            pthread_mutex_unlock(&art_lock);
         }
     }
     free(data);fclose(f);return ok;
@@ -225,13 +271,19 @@ static int from_flac(const char *path,m2d_surf **out)
     }
     fclose(f);return s;
 }
-static m2d_surf *load_track_image(const char *path)
+static void resolve_job(const char *path,art_job *job)
 {
+    job->artist[0]=job->album[0]=0;
+    job->folder_safe=resolve_album?resolve_album(path,job->artist,job->album):1;
+    snprintf(job->path,sizeof job->path,"%s",path);
+}
+static m2d_surf *load_track_image(const art_job *job)
+{
+    const char *path=job->path,*artist=job->artist,*album=job->album;
     const char *names[]={"cover.jpg","cover.jpeg","cover.png","folder.jpg","folder.png",
                          "front.jpg","front.png",NULL};
-    char full[1400],artist[160]={0},album[160]={0};
-    int folder_safe=resolve_album?resolve_album(path,artist,album):1;
-    for(int i=0;folder_safe&&names[i];i++) {
+    char full[1400];
+    for(int i=0;job->folder_safe&&names[i];i++) {
         if(cover_folder_image(path,names[i],full,sizeof full)) {
             m2d_surf *found=NULL;load_file(full,&found);
             if(found)return found;
@@ -252,18 +304,94 @@ static m2d_surf *load_track_image(const char *path)
     }
     return NULL;
 }
-/* Slot 0 belongs to library selection; slot 1 to the actual playing track. */
+/* Leave the old source pinned while resolving the new track. Retain the
+ * scaled player surfaces if both tracks have the same artwork. */
+static void slot_set(int slot,const char *path,m2d_surf *source)
+{
+    art_slot *s=&slots[slot];
+    if(source!=s->source)clear_slot(slot);
+    snprintf(s->path,sizeof s->path,"%s",path);
+    s->source=source;
+}
+/* Resolve tags on the UI thread, which owns the library; read and decode here. */
+static void *art_worker(void *arg)
+{
+    (void)arg;
+#ifndef M2D_HOST
+    (void)!nice(5); /* per-thread on Linux; keep audio and UI ahead */
+#endif
+    pthread_mutex_lock(&art_lock);
+    for(;;){
+        while(art_running&&(done.ready||(!wanted[0].path[0]&&!wanted[1].path[0])))
+            pthread_cond_wait(&art_cv,&art_lock);
+        if(!art_running)break;
+        int slot=wanted[1].path[0]?1:0; /* the playing track goes first */
+        art_job job=wanted[slot];
+        job_generation=generation;
+        pthread_mutex_unlock(&art_lock);
+        m2d_surf *source=load_track_image(&job);
+        pthread_mutex_lock(&art_lock);
+        done.slot=slot;done.generation=job_generation;done.source=source;
+        memcpy(done.path,job.path,sizeof done.path);done.ready=1;
+        art_ready();
+    }
+    pthread_mutex_unlock(&art_lock);
+    return NULL;
+}
+void album_art_start(void (*ready)(void))
+{
+    if(art_running||!ready)return;
+    art_ready=ready;art_running=1;
+    /* On failure, artwork keeps loading on the calling thread. */
+    if(pthread_create(&art_thread,NULL,art_worker,NULL)!=0)art_running=0;
+}
+void album_art_stop(void)
+{
+    pthread_mutex_lock(&art_lock);
+    int join=art_running;art_running=0;done.ready=0;
+    pthread_cond_signal(&art_cv);
+    pthread_mutex_unlock(&art_lock);
+    if(join)pthread_join(art_thread,NULL);
+    done.ready=0;
+}
+int album_art_poll(void)
+{
+    int changed=0;
+    pthread_mutex_lock(&art_lock);
+    if(done.ready){
+        art_job *want=&wanted[done.slot];
+        /* Drop a result for a track we have already left, or a cleared cache. */
+        if(done.generation==generation&&!strcmp(want->path,done.path)){
+            slot_set(done.slot,done.path,done.source);
+            want->path[0]=0;changed=1;
+        }
+        done.ready=0;pthread_cond_signal(&art_cv);
+    }
+    pthread_mutex_unlock(&art_lock);
+    return changed;
+}
+/* Slot 0 belongs to library selection; slot 1 to the actual playing track.
+ * While a new cover loads in the background, the slot keeps its old one. */
 m2d_surf *album_art_for_track_slot(const char *path,int slot)
 {
     if(slot<0||slot>1||!path||!*path)return NULL;
     art_slot *s=&slots[slot];
-    if(!strcmp(s->path,path))return s->source;
-    /* Leave the old source pinned while resolving the new track. Retain the
-     * scaled player surfaces if both tracks have the same artwork. */
-    m2d_surf *source=load_track_image(path);
-    if(source!=s->source)clear_slot(slot);
-    snprintf(s->path,sizeof s->path,"%s",path);
-    s->source=source;
+    if(!strcmp(s->path,path)){
+        if(wanted[slot].path[0]){
+            pthread_mutex_lock(&art_lock);wanted[slot].path[0]=0;pthread_mutex_unlock(&art_lock);
+        }
+        return s->source;
+    }
+    if(art_running&&!strcmp(wanted[slot].path,path))return s->source;
+    art_job job;resolve_job(path,&job);
+    if(art_running){
+        pthread_mutex_lock(&art_lock);
+        wanted[slot]=job;pthread_cond_signal(&art_cv);
+        pthread_mutex_unlock(&art_lock);
+        return s->source;
+    }
+    job_generation=generation;
+    slot_set(slot,path,load_track_image(&job));
     return s->source;
 }
 m2d_surf *album_art_for_track(const char *path)

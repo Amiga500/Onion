@@ -1,5 +1,5 @@
 # RedAmp
-Version 1.5.0
+Version 1.5.1
 
 RedAmp is a music player for Miyoo handhelds, designed for RedOnion and compatible OnionOS setups.
 
@@ -203,7 +203,8 @@ deleted to force revalidation.
 
 Modern Now Playing displays artwork at 236x236 when enabled; Winamp mode uses a smaller
 cover below the classic skin. A two-slot image cache keeps browsing artwork independent
-of the currently playing song. When artwork is unavailable, Modern shows a smooth music-note icon.
+of the currently playing song. Covers load in the background; the previous one stays until the
+new one is ready. When artwork is unavailable, Modern shows a smooth music-note icon.
 
 ## Skins
 
@@ -328,8 +329,8 @@ a convenient recovery entry point.
 ## Battery and CPU use
 
 On the Miyoo, RedAmp waits for input or the next UI deadline with `poll()`. Animations run at
-30 FPS: mini or full-screen visualizers, titles that do not fit, and the brief
-0.6-second response period after input. Otherwise a frame is presented only when something visible
+30 FPS: mini or full-screen visualizers and titles that do not fit. A key press redraws at once,
+with one more frame after 0.6 seconds. Otherwise a frame is presented only when something visible
 changes, such as a clock tick, progress-bar pixel, pause blink, toast or newly available data. With
 the screen off, input still wakes the app immediately, and housekeeping runs about every two
 seconds.
