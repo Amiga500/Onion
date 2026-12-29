@@ -46,6 +46,7 @@ static void on_signal(int s)
 }
 
 static SDLKey key_down; // held
+static bool erase_repeats; // B held down erases on: with a keyboard open
 
 static bool app_open(void)
 {
@@ -86,10 +87,11 @@ static void show(void)
 }
 
 // The key pressed, SDLK_UNKNOWN when none came in ms (-1: waits). Held down,
-// only the arrows, L and R repeat. B does not: it is Ctrl, and SDL repeats no
-// modifier.
+// only the arrows, L and R repeat. B is Ctrl, and SDL repeats no modifier:
+// with erase_repeats it is repeated here.
 static SDLKey wait_key(int ms)
 {
+    static Uint32 erase_at;
     Uint32 start = SDL_GetTicks();
     SDL_Event e;
     while (!quit) {
@@ -104,9 +106,14 @@ static SDLKey wait_key(int ms)
             const bool again = k == key_down;
             key_down = k;
             k = swapab_key(k);
-            if (again && (k == SW_BTN_A || k == SW_BTN_X || k == SW_BTN_Y || k == SW_BTN_START || k == SW_BTN_SELECT || k == SW_BTN_MENU))
+            if (again && (k == SW_BTN_A || k == SW_BTN_X || k == SW_BTN_Y || k == SW_BTN_START || k == SW_BTN_SELECT || k == SW_BTN_MENU || (k == SW_BTN_B && erase_repeats)))
                 continue;
+            erase_at = SDL_GetTicks() + 300;
             return k;
+        }
+        if (erase_repeats && key_down != SDLK_UNKNOWN && swapab_key(key_down) == SW_BTN_B && (Sint32)(SDL_GetTicks() - erase_at) >= 0) {
+            erase_at = SDL_GetTicks() + 40;
+            return SW_BTN_B;
         }
         if (ms >= 0 && SDL_GetTicks() - start >= (Uint32)ms)
             break;
@@ -440,7 +447,9 @@ static bool keyboard(const char *title, char *text, size_t size, int at, const c
         FOOT("A", "Type", "B", "Erase", "X", "Space", "Y", "Capitals", "START", "Done");
         show();
 
+        erase_repeats = true;
         SDLKey k = wait_key(-1);
+        erase_repeats = false;
         const char *type = NULL;
         int press = -1;
         if (k == SW_BTN_UP)

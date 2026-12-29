@@ -718,6 +718,7 @@ static int loop(void)
     Busy busy = {.stat = "/sys/block/mmcblk0/stat", .flag = "/tmp/video_playing"};
     while (!quit) {
         busy_look(&busy, SDL_GetTicks(), !at_prompt());
+        erase_repeats = keys_on;
         // Ended: also when something it started still holds the terminal
         bool ended = waitpid(child, &status, WNOHANG) == child;
         alive = read_child() && !ended;
