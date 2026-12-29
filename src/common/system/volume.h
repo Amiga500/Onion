@@ -14,11 +14,29 @@
 #define VOLUME_LOUD_FILE "/mnt/SDCARD/.tmp_update/config/.volumeLoud"
 #endif
 #define MIN_RAW_VALUE -60
-#define MAX_RAW_VALUE 30
 
 #define MI_AO_SETVOLUME 0x4008690b
 #define MI_AO_GETVOLUME 0xc008690c
 #define MI_AO_SETMUTE 0x4008690d
+
+// The loudest value, in dB, also with the boost (START + R2). It was +30 on
+// every model, which these small speakers do not stand: the top of the curve
+// below on the Mini Flip, 6 dB above it on the others.
+static inline int volume_maxRaw(void)
+{
+    if (DEVICE_ID == MIYOO285)
+        return exists(VOLUME_LOUD_FILE) ? 3 : -3;
+    return 9;
+}
+
+// The value to set: `value` above the silence, or `add` from the one of now
+static inline int volume_nextRaw(int prev_value, int value, int add)
+{
+    value = add ? prev_value + add : value + MIN_RAW_VALUE;
+    if (value > volume_maxRaw())
+        return volume_maxRaw();
+    return value < MIN_RAW_VALUE ? MIN_RAW_VALUE : value;
+}
 
 // Set volume output between 0 and 60, use `add` for boosting
 int setVolumeRaw(int value, int add)
@@ -33,15 +51,7 @@ int setVolumeRaw(int value, int add)
     ioctl(fd, MI_AO_GETVOLUME, buf1);
     int prev_value = buf2[1];
 
-    if (add)
-        value = prev_value + add;
-    else
-        value += MIN_RAW_VALUE;
-
-    if (value > MAX_RAW_VALUE)
-        value = MAX_RAW_VALUE;
-    else if (value < MIN_RAW_VALUE)
-        value = MIN_RAW_VALUE;
+    value = volume_nextRaw(prev_value, value, add);
 
     if (value == prev_value) {
         close(fd);

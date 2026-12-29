@@ -190,6 +190,55 @@ TEST(volume_mini_plus_has_no_limit) {
     DEVICE_ID = 0;
 }
 
+/* ---- Tests: the boost (START + R2, +3 dB at every press) has a limit ---- */
+
+static int boosted(int volume, int presses)
+{
+    int raw = volume_nextRaw(0, volume_to_raw(volume), 0);
+    while (presses-- > 0)
+        raw = volume_nextRaw(raw, 0, +3);
+    return raw;
+}
+
+TEST(volume_boost_stops_at_9_db) {
+    const int models[] = {MIYOO283, MIYOO354};
+    for (int i = 0; i < 2; i++) {
+        DEVICE_ID = models[i];
+        ASSERT_EQ(boosted(20, 0), 3);
+        ASSERT_EQ(boosted(20, 1), 6);
+        ASSERT_EQ(boosted(20, 50), 9);
+        ASSERT_EQ(boosted(5, 50), 9);
+    }
+    DEVICE_ID = 0;
+}
+
+TEST(volume_boost_never_above_the_top_on_flip) {
+    DEVICE_ID = MIYOO285;
+    ASSERT_EQ(boosted(20, 50), -3);
+    ASSERT_EQ(boosted(10, 1), -12);
+    ASSERT_EQ(boosted(10, 50), -3);
+    volume_loud(true);
+    ASSERT_EQ(boosted(20, 50), 3);
+    volume_loud(false);
+    DEVICE_ID = 0;
+}
+
+TEST(volume_every_step_is_below_the_limit) {
+    const int models[] = {MIYOO283, MIYOO354, MIYOO285};
+    for (int i = 0; i < 3; i++) {
+        DEVICE_ID = models[i];
+        for (int v = 0; v <= 20; v++)
+            ASSERT_EQ(boosted(v, 0), volume_to_raw(v) + MIN_RAW_VALUE);
+    }
+    DEVICE_ID = 0;
+}
+
+TEST(volume_boost_down) {
+    ASSERT_EQ(volume_nextRaw(9, 0, -3), 6);
+    ASSERT_EQ(volume_nextRaw(30, 0, -3), 9); /* set by something else */
+    ASSERT_EQ(volume_nextRaw(-59, 0, -3), -60);
+}
+
 /* ---- main ---- */
 
 int main(void)
@@ -222,6 +271,12 @@ int main(void)
     RUN_TEST(volume_flip_limited_is_the_others_curve_lower);
     RUN_TEST(volume_flip_limited_never_above_minus_3_db);
     RUN_TEST(volume_mini_plus_has_no_limit);
+
+    /* Boost */
+    RUN_TEST(volume_boost_stops_at_9_db);
+    RUN_TEST(volume_boost_never_above_the_top_on_flip);
+    RUN_TEST(volume_every_step_is_below_the_limit);
+    RUN_TEST(volume_boost_down);
 
     TEST_REPORT();
     return test_failures;
