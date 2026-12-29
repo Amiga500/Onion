@@ -519,8 +519,8 @@ static void choose_command(void)
         SDLKey k = menu_key("Commands", NULL, l, n, &at, (const char *const[]){"A", "Put it in the line", "SELECT", "Keep", "X", "Remove", "B", "Close", NULL});
         const int i = of[at];
         if (k == SW_BTN_A) {
-            // Over what is written there already
-            send("\025");
+            // Over what is written there already, after the cursor too
+            send("\005\025");
             send(i < 0 ? ready[-1 - i].text : commands.list[i].text);
             return;
         }

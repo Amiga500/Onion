@@ -304,6 +304,13 @@ TEST(the_command_after_the_prompt)
     ASSERT_STREQ(s, "abcdefghijklmnopqrstuvwxyz");
 }
 
+static void card(const char *path, long in, long out)
+{
+    FILE *f = fopen(path, "w");
+    fprintf(f, "   100    5  %ld  70   200   6  %ld  80  0  90  100\n", in, out);
+    fclose(f);
+}
+
 TEST(questions_to_the_terminal)
 {
     start(20, 5);
