@@ -9436,11 +9436,12 @@ mkdir -p "$SD/RetroArch/.retroarch/cheats" "$SD/.tmp_update" "$SD/App/PackageMan
 mb() { head -c $(($1 * 1048576)) /dev/zero; }
 mb 10 > "$P/c/.tmp_update/a b"; mb 5 > "$P/c/App/Tool/x"; mb 10 > "$P/r/RetroArch/retroarch"; mb 5 > "$P/r/RetroArch/.retroarch/cheats/x"; echo 1 > "$P/r/RetroArch/.retroarch/cheats/small"
 (cd "$P/c" && 7z a "$CORE_PACKAGE_FILE" . > /dev/null); (cd "$P/r" && 7z a "$RA_PACKAGE_FILE" . > /dev/null)
-check "sizes in clusters, names with spaces" test "$(full_sizes "$CORE_PACKAGE_FILE" 32768 | grep -v '^0 ' | sort | tr '\n' '|')" = "10240 .tmp_update/a b|5120 App/Tool/x|"
+check "sizes in clusters, names with spaces, the folders too" test "$(full_sizes "$CORE_PACKAGE_FILE" 32768 | grep -v '^0 ' | LC_ALL=C sort | tr '\n' '|')" = "10240 .tmp_update/a b|32 .tmp_update|32 App|32 App/Tool|5120 App/Tool/x|"
 echo 1 > "$RA_VERSION_FILE"; echo 2 > "$RA_PACKAGE_VERSION_FILE"
 missing() { install_ra=1; free=$1; full_missing; }
-# 8 MB are left aside. Core 15 MB, RetroArch 15 and a cluster.
-check "all fits" test "$(missing 38944)" = 0
+# 8 MB are left aside. Core 15 MB, RetroArch 15 and a cluster, 6 folders.
+check "all fits" test "$(missing 39136)" = 0
+check "not a cluster less" test "$(missing 39008)" -gt 0
 near() { [ "$1" -ge $(($2 - 200)) ] && [ "$1" -le $(($2 + 200)) ]; } # (the packages' own places)
 check "nothing to replace: what is missing" near "$(missing 28672)" 10240
 mb 5 > "$SD/App/Tool.x"; mkdir -p "$SD/App/Tool"; mv "$SD/App/Tool.x" "$SD/App/Tool/x"
@@ -9455,6 +9456,9 @@ mb 25 > "$SD/RetroArch/old"
 check "but only after the core is there" near "$(missing 13312)" 5120
 echo 2 > "$RA_VERSION_FILE"; echo x > "$SD/RetroArch/retroarch"; echo x > "$SD/RetroArch/retroarch_miyoo354"; rm "$SD/App/Tool/x"
 check "RetroArch up to date: only the core" test "$(missing 23652)" = 0
+mkdir -p "$P/d/.tmp_update"; (cd "$P/d/.tmp_update" && seq 300 | sed 's/^/d/' | xargs mkdir); rm "$CORE_PACKAGE_FILE"
+(cd "$P/d" && 7z a "$CORE_PACKAGE_FILE" . > /dev/null)
+check "300 folders alone need 9 MB" near "$(missing 8192)" 9632
 df() { :; }; check "free space not known: not refused" test "$(full_missing)" = 0
 unset -f df stat mb missing near full_sizes full_du full_there full_missing check_install_ra version
 unset CORE_PACKAGE_FILE RA_PACKAGE_FILE RA_VERSION_FILE RA_PACKAGE_VERSION_FILE free install_ra

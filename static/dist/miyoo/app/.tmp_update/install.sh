@@ -1568,19 +1568,21 @@ full_whole() {
     return 0
 }
 
-# "KB path" of each file in an archive, in whole clusters as on the card
+# "KB path" of each file in an archive, in whole clusters as on the card, and
+# of each folder, which takes one too: 1,400 of them are 45 MB (Guigacmt)
 full_sizes() { # archive bytes_per_cluster
     7z l -slt "$1" 2> /dev/null | awk -v c="$2" '
         /^----------/ { on = 1 }
         on && /^Path = / { path = substr($0, 8) }
-        on && /^Size = / { printf "%d %s\n", int(($3 + c - 1) / c) * c / 1024, path }'
+        on && /^Size = / { printf "%d %s\n", int(($3 + c - 1) / c) * c / 1024, path }
+        on && /^Attributes = D/ { printf "%d %s\n", c / 1024, path }'
 }
 full_du() { du -sk "$@" 2> /dev/null | awk '{ s += $1 } END { printf "%d\n", s }'; }
-# KB of the files in a list from full_sizes that are on the card already
+# KB of what is in a list from full_sizes and on the card already
 full_there() {
     _fthere=0
     while read -r _fkb _fpath; do
-        [ ! -f "/mnt/SDCARD/$_fpath" ] || _fthere=$((_fthere + _fkb))
+        [ ! -e "/mnt/SDCARD/$_fpath" ] || _fthere=$((_fthere + _fkb))
     done
     echo $_fthere
 }
@@ -1608,7 +1610,7 @@ full_missing() {
         _fsys=/mnt/SDCARD/.tmp_update
         _ffree=$((_ffree - _fcore + $(full_du $_fsys /mnt/SDCARD/App/PackageManager) -
             $(full_du $_fsys/config $_fsys/onionVersion $_fsys/etc $_fsys/logs) +
-            $(grep -v '^[0-9]* \(\.tmp_update\|App/PackageManager\)/' /tmp/full_core | full_there)))
+            $(grep -v '^[0-9]* \(\.tmp_update\|App/PackageManager\)\(/\|$\)' /tmp/full_core | full_there)))
         if [ $_fra -gt 0 ]; then
             _fold=/mnt/SDCARD/RetroArch/.retroarch
             _fafter=$((_ffree - _fra + $(full_du "$CORE_PACKAGE_FILE" /mnt/SDCARD/RetroArch) -
