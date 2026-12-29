@@ -16809,6 +16809,42 @@ unset -f rom_files name_pattern sh_quote rom_subfolders
 unset CurrentSystem CurrentRom out
 end
 
+# The RetroArch scraper: its loop, run on a console with what wget brings
+begin scraper_retroarch_pictures
+F="$ROOT/static/build/.tmp_update/script/scraper/scrap_retroarch.sh"
+. "$ROOT/static/build/.tmp_update/script/scraper/rom_folders.sh"
+eval "$(extract_fn "$F" thumbnail_name)"
+check "& and the like are _ there" test "$(thumbnail_name 'Q & A `x` 100% #1')" = "Q%20_%20A%20_x_%20100%25%20%231"
+mkdir -p "$TMP/Roms/FC/Imgs" "$TMP/bin"
+: > "$TMP/Roms/FC/Q & A (USA).nes"
+printf '#!/bin/sh\nwhile [ "$1" != -O ]; do shift; done\nprintf pic > "$2"; echo "$3" >> "%s/urls"\nexit $(cat "%s/rc")\n' "$TMP" "$TMP" > "$TMP/bin/wget"
+printf '#!/bin/sh\n[ "$PNGSCALE_SOFTWARE" = 1 ] && cp "$1" "$2"\n' > "$TMP/bin/pngScale"
+printf '#!/bin/sh\n' > "$TMP/bin/clear"
+chmod +x "$TMP"/bin/*
+mkdir -p "$TMP/.tmp_update/config" "$TMP/.tmp_update/script/scraper"
+cp "$ROOT/static/build/.tmp_update/script/scraper/rom_folders.sh" "$TMP/.tmp_update/script/scraper/"
+echo '{"RetroarchMediaType": "Named_Boxarts"}' > "$TMP/.tmp_update/config/scraper.json"
+ra_run() { # wget's result
+    echo "$1" > "$TMP/rc"; : > "$TMP/urls"
+    sed -e "s#/mnt/SDCARD#$TMP#g" -e 's#> /sys/.*#> /dev/null#' "$F" > "$TMP/ra.sh"
+    SCRAPER_NATIVE=1 PATH="$TMP/bin:$PATH" bash "$TMP/ra.sh" FC > "$TMP/out" 2>&1
+    ls "$TMP/Roms/FC/Imgs" | tr '\n' '|'
+}
+if command -v jq > /dev/null; then
+    check "the connection lost: nothing is kept" test -z "$(ra_run 4)"
+    check "and it is said" grep -q "Download failed" "$TMP/out"
+    check "not on the server: nothing" test -z "$(ra_run 8)"
+    check "said too" grep -q "No match found" "$TMP/out"
+    check "found: the game's own name" test "$(ra_run 0)" = "Q & A (USA).png|"
+    check "asked once, with the server's name" test "$(cat "$TMP/urls")" = "http://thumbnails.libretro.com/Nintendo%20-%20Nintendo%20Entertainment%20System/Named_Boxarts/Q%20_%20A%20(USA).png"
+    ra_run 0 > /dev/null
+    check "not asked again" test ! -s "$TMP/urls"
+else
+    skip "the scraper's loop (no jq)"
+fi
+unset -f ra_run thumbnail_name name_pattern sh_quote rom_subfolders
+end
+
 # Game Info: .gameinfo_none (what ScreenScraper has not got) was read whole,
 # line by line by the shell, for each wanted item of each game: slow on a
 # big console (AyeChihuahua). Now one grep per game, same answers.

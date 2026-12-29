@@ -151,6 +151,13 @@ rom_files() {
 	! -path '*/Imgs/*' ! -path '*/.*/*' -name "*$(name_pattern "$CurrentRom")*"
 }
 
+# The name of a game's picture on the server, for an address. It has "_" where
+# the game has a character some file system refuses: "Q & A" was never found
+# (Guigacmt).
+thumbnail_name() { # ROM's name without extension
+    printf '%s\n' "$1" | sed -e 's/[&`*/:<>?\\|"]/_/g' -e 's/%/%25/g' -e 's/#/%23/g' -e 's/ /%20/g'
+}
+
 for file in $(rom_files | progress_total); do
 	
     echo "-------------------------------------------------"
@@ -159,11 +166,9 @@ for file in $(rom_files | progress_total); do
     # Cleaning up names
     romName=$(basename "$file")
     romNameNoExtension=${romName%.*}	
-    romNameNoExtensionNoSpace=$(echo $romNameNoExtension | sed 's/ /%20/g')
     
     echo $romNameNoExtension
     [ -n "$PROGRESS_UI" ] && echo "@@item $romcount $romNameNoExtension"
-    #echo -e "$romNameNoExtension \n   ---- $romNameNoExtensionNoSpace"  # for debugging 
     
     remoteSystemNoSpace=$(echo $remoteSystem | sed 's/ /%20/g')
     
@@ -177,23 +182,28 @@ for file in $(rom_files | progress_total); do
     		echo -e "${YELLOW}already Scraped !${NONE}"
     		let Scrap_notrequired++;
     	else
-    	    wget -q --spider "http://thumbnails.libretro.com/$remoteSystemNoSpace/${MediaType}/$romNameNoExtensionNoSpace.png" 2>&1
-    	    WgetResult=$?
-    
-    	    if [ $WgetResult = 0 ] ; then
-            	wget -q  "http://thumbnails.libretro.com/$remoteSystemNoSpace/${MediaType}/$romNameNoExtensionNoSpace.png" -P "/mnt/SDCARD/Roms/$CurrentSystem/Imgs" -O "$romNameNoExtension.png"
-
-            	# resizing :
-            	#magick "/mnt/SDCARD/Roms/$CurrentSystem/Imgs/$romNameNoExtension.png" -resize 250x360 "/mnt/SDCARD/Roms/$CurrentSystem/Imgs/$romNameNoExtension-resized.png"
-                #mv "/mnt/SDCARD/Roms/$CurrentSystem/Imgs/$romNameNoExtension-resized.png"  "/mnt/SDCARD/Roms/$CurrentSystem/Imgs/$romNameNoExtension.png"
-                pngScale "/mnt/SDCARD/Roms/$CurrentSystem/Imgs/$romNameNoExtension.png" "/mnt/SDCARD/Roms/$CurrentSystem/Imgs/$romNameNoExtension.png"
-
-            	echo -e "${GREEN}Scraped!${NONE}"
-            	let Scrap_Success++;
-    		else
-    		    echo -e "${RED}No match found${NONE}"
-    		    let Scrap_Fail++;
-    		fi
+            # Written elsewhere, then renamed: a picture cut short (connection
+            # lost, full card, MENU) was kept as the game's and skipped as
+            # "already Scraped" from then on (Guigacmt). Scaled in software, as
+            # in the LaunchBox scraper.
+            img="${FILE%.png}"
+            wget -q -O "$img.dl.png" "http://thumbnails.libretro.com/$remoteSystemNoSpace/${MediaType}/$(thumbnail_name "$romNameNoExtension").png"
+            WgetResult=$?
+            if [ $WgetResult = 0 ] && [ -s "$img.dl.png" ] &&
+                PNGSCALE_SOFTWARE=1 pngScale "$img.dl.png" "$img.tmp.png" && [ -s "$img.tmp.png" ] &&
+                mv -f "$img.tmp.png" "$FILE"; then
+                echo -e "${GREEN}Scraped!${NONE}"
+                let Scrap_Success++;
+            else
+                # 8: the server answered that it has none
+                case $WgetResult in
+                    8) echo -e "${RED}No match found${NONE}" ;;
+                    0) echo -e "${RED}Picture could not be converted.${NONE}" ;;
+                    *) echo -e "${RED}Download failed.${NONE}" ;;
+                esac
+                let Scrap_Fail++;
+            fi
+            rm -f "$img.dl.png" "$img.tmp.png"
     	fi
     
     
