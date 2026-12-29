@@ -1041,13 +1041,47 @@ static inline bool fe_new_folder(FeWork *w, const char *dir, const char *name, c
 
 // ---- Find ----
 
+// Small letters without accents: "Pok\303\251mon" as "pokemon", also written as
+// e and an accent of its own (names from a Mac)
+static inline void fe_plain(const char *s, char *out, size_t size)
+{
+    static const char latin[] = // U+00C0 to U+017F
+        "aaaaaa?ceeeeiiiidnooooo?ouuuuy??aaaaaa?ceeeeiiiidnooooo?ouuuuy?yaaaaaaccccccccddddeeeeeeeeeegggggggghhhh"
+        "iiiiiiiiii??jjkkkllllllllllnnnnnnnnnoooooo??rrrrrrssssssssttttttuuuuuuuuuuuuwwyyyzzzzzzs";
+    size_t n = 0;
+    while (*s && n + 4 < size) {
+        const unsigned char *p = (const unsigned char *)s;
+        if (p[0] < 0xC3 || p[0] > 0xD0 || (p[1] & 0xC0) != 0x80) {
+            out[n++] = *p >= 'A' && *p <= 'Z' ? *p + 32 : *p;
+            s++;
+            continue;
+        }
+        unsigned u = (p[0] & 0x1F) << 6 | (p[1] & 0x3F);
+        s += 2;
+        const char *two = u == 0xC6 || u == 0xE6 ? "ae" : u == 0x152 || u == 0x153 ? "oe" : u == 0xDF ? "ss" : u == 0xDE || u == 0xFE ? "th" : u == 0x132 || u == 0x133 ? "ij" : NULL;
+        if (u >= 0x300 && u < 0x370) // an accent of its own
+            continue;
+        if (two) {
+            out[n++] = two[0];
+            out[n++] = two[1];
+        }
+        else if (u < 0x180 && latin[u - 0xC0] != '?')
+            out[n++] = latin[u - 0xC0];
+        else { // Greek and Cyrillic capitals
+            u += (u >= 0x391 && u <= 0x3A9) || (u >= 0x410 && u <= 0x42F) ? 32 : u >= 0x400 && u <= 0x40F ? 80 : 0;
+            out[n++] = 0xC0 | u >> 6;
+            out[n++] = 0x80 | (u & 0x3F);
+        }
+    }
+    out[n] = 0;
+}
+
 static inline bool fe_has(const char *name, const char *what)
 {
-    size_t n = strlen(what);
-    for (; *name; name++)
-        if (strncasecmp(name, what, n) == 0)
-            return true;
-    return n == 0;
+    char a[1024], b[512];
+    fe_plain(name, a, sizeof(a));
+    fe_plain(what, b, sizeof(b));
+    return strstr(a, b) != NULL;
 }
 
 // Names with what in them, as paths from the root. Up to max of them.

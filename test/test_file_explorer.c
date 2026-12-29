@@ -806,6 +806,25 @@ static void add(FeText *t) { fe_text_insert(t, 1, "new"); }
 static void add_last(FeText *t) { fe_text_insert(t, t->n, "new"); }
 static void take(FeText *t) { fe_text_remove(t, 0); }
 
+TEST(accents_do_not_hide_a_name)
+{
+    static const char *const same[][2] = {{"Pok\303\251mon Red.gb", "pokemon"}, {"Pokemon", "pok\303\251"}, {"\303\211CLAIR.txt", "\303\251clair"}, {"Pok\145\314\201mon", "pokemon"}, {"Stra\303\237e", "STRASSE"}, {"\305\201\303\263d\305\272", "lodz"}, {"\320\234\320\230\320\240", "\320\274\320\270\321\200"}, {"\316\221\316\222", "\316\261\316\262"}, {"\343\202\271\343\203\274\343\203\221\343\203\274", "\343\203\274\343\203\221"}, {"abc", ""}};
+    for (size_t i = 0; i < sizeof(same) / sizeof(*same); i++)
+        ASSERT_TRUE(fe_has(same[i][0], same[i][1]));
+    ASSERT_TRUE(!fe_has("Pokemon", "pokemin") && !fe_has("\343\202\271", "\343\203\274") && !fe_has("a", "\316\261"));
+    // Damaged letters, and one cut at the end
+    ASSERT_TRUE(fe_has("a\303", "a") && fe_has("\303(x", "x") && fe_has("\377\303\251", "e"));
+    char out[1024];
+    for (unsigned u = 0xC0; u < 0x800; u++) {
+        char s[3] = {(char)(0xC0 | u >> 6), (char)(0x80 | (u & 0x3F)), 0};
+        fe_plain(s, out, sizeof(out));
+        ASSERT_TRUE(strlen(out) <= 2 && (out[0] || (u >= 0x300 && u < 0x370)));
+    }
+    char small[8];
+    fe_plain("\303\206\303\206\303\206\303\206\303\206", small, sizeof(small));
+    ASSERT_TRUE(strlen(small) < sizeof(small));
+}
+
 TEST(a_text_is_written_as_it_was)
 {
     fresh();
@@ -903,6 +922,7 @@ int main(void)
     RUN_TEST(tidied_once_a_day);
     RUN_TEST(a_link_is_not_followed);
     RUN_TEST(found_by_a_piece_of_the_name);
+    RUN_TEST(accents_do_not_hide_a_name);
     RUN_TEST(a_text_is_written_as_it_was);
     RUN_TEST(only_the_line_changed_changes);
     RUN_TEST(what_is_not_a_text_is_refused);
