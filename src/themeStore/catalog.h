@@ -53,7 +53,7 @@ typedef enum { CAT_ALL,
                CAT_REMIXED,
                CAT_INSTALLED,
                CAT_COUNT } Category;
-static const char *const category_names[CAT_COUNT] = {"All", "Featured", "Animated", "Music", "Icons", "Remixed", "Installed"};
+static const char *const category_names[CAT_COUNT] = {"All", "Featured", "Animated", "Music", "Icons", "Remixed", "Downloaded"};
 static const int category_tags[CAT_COUNT] = {0, TAG_FEATURED, TAG_ANIMATED, TAG_MUSIC, TAG_ICONS, TAG_REMIXED, 0};
 
 typedef enum { SORT_NEWEST,

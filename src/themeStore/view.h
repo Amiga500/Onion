@@ -171,7 +171,7 @@ static void view_size(long bytes, char *out, size_t size)
 // One theme, laid out as the Themes app
 static void view_detail(const StoreTheme *t, const Picture *big, bool none, int at, int count, int free_mb)
 {
-    static const char *const chips[] = {NULL, "Installed", "Update", "In use"};
+    static const char *const chips[] = {NULL, "Downloaded", "Update", "In use"};
     static const char *const act[] = {"DOWNLOAD", "USE", "UPDATE"};
     char s[200], author[160], size[24], room[24], about[400];
     cui_rect(c, 0, 0, W, H, CUI_BG);
