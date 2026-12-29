@@ -19,6 +19,24 @@
 // computer) it is a plain pause.
 static bool input_came = false;
 
+// The keys come to SDL by another way (the console's keyboard), and may be
+// there a moment later than here: a long pause then held the press back. For
+// a second after a key the pauses are short (found by robcodedev).
+#define INPUT_WAIT_NEAR_MS 1000
+#define INPUT_WAIT_SHORT_MS 15
+static struct timespec input_last = {0, 0}; // when one came, 0 never
+
+static inline int input_wait_cut(int ms)
+{
+    struct timespec now;
+    if (input_last.tv_sec == 0 || (ms >= 0 && ms <= INPUT_WAIT_SHORT_MS))
+        return ms;
+    clock_gettime(CLOCK_MONOTONIC, &now);
+    return (now.tv_sec - input_last.tv_sec) * 1000 + (now.tv_nsec - input_last.tv_nsec) / 1000000 < INPUT_WAIT_NEAR_MS
+               ? INPUT_WAIT_SHORT_MS
+               : ms;
+}
+
 // Another descriptor to wait for, -1 none: something to read there ends the
 // pause too (input_other), and stays there for who reads it
 static int input_wait_also = -1;
@@ -37,7 +55,7 @@ static inline bool input_wait(int ms)
         fd = open(INPUT_WAIT_DEVICE, O_RDONLY | O_NONBLOCK | O_CLOEXEC);
     if (fd >= 0) {
         struct pollfd both[2] = {{.fd = fd, .events = POLLIN}, {.fd = input_wait_also, .events = POLLIN}}, p;
-        if (poll(both, input_wait_also >= 0 ? 2 : 1, ms) <= 0) // or a signal
+        if (poll(both, input_wait_also >= 0 ? 2 : 1, input_wait_cut(ms)) <= 0) // or a signal
             return false;
         p = both[0];
         input_other = input_wait_also >= 0 && both[1].revents != 0;
@@ -45,6 +63,7 @@ static inline bool input_wait(int ms)
             char events[1024];
             while (read(fd, events, sizeof(events)) > 0)
                 ;
+            clock_gettime(CLOCK_MONOTONIC, &input_last);
             return input_came = true;
         }
         if (p.revents) { // gone: pauses from now on

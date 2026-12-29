@@ -66,6 +66,26 @@ TEST(ends_when_a_key_comes)
     close(keys);
 }
 
+// SDL may have the key later than the descriptor here: no long pause for a
+// second after one, whatever is asked (robcodedev)
+TEST(short_pauses_after_a_key)
+{
+    int keys = open(device, O_RDWR);
+    ASSERT_TRUE(keys >= 0);
+    ASSERT_EQ(write(keys, "key", 3), 3);
+    ASSERT_TRUE(input_wait(3000));
+    ASSERT_TRUE(input_wait(3000));
+    struct timespec from = now();
+    ASSERT_FALSE(input_wait(3000));
+    ASSERT_FALSE(input_wait(-1));
+    ASSERT_TRUE(since(from) >= 2 * INPUT_WAIT_SHORT_MS - 2 && since(from) < 900);
+    input_last.tv_sec -= 2; // long ago: as asked again
+    from = now();
+    ASSERT_FALSE(input_wait(60));
+    ASSERT_TRUE(since(from) >= 59);
+    close(keys);
+}
+
 static void nothing(int sig) { (void)sig; }
 
 // A program told to close does it at once, not after one more pause
@@ -88,6 +108,7 @@ TEST(ends_when_the_other_one_has_something)
     int keys = open(device, O_RDWR), other[2];
     ASSERT_TRUE(keys >= 0 && pipe(other) == 0);
     input_wait_also = other[0];
+    input_last.tv_sec = 0; // the keys of the tests before
     struct timespec from = now();
     ASSERT_FALSE(input_wait(30));
     ASSERT_TRUE(since(from) >= 29);
@@ -110,6 +131,7 @@ TEST(ends_when_the_other_one_has_something)
     ASSERT_TRUE(input_wait(10)); // the pause after a key ends too, as before
 
     input_wait_also = -1; // not asked for any more
+    input_last.tv_sec = 0;
     from = now();
     ASSERT_FALSE(input_wait(30));
     ASSERT_TRUE(since(from) >= 29);
@@ -181,6 +203,7 @@ int main(void)
         return 1;
     RUN_TEST(no_device_is_a_plain_pause);
     RUN_TEST(ends_when_a_key_comes);
+    RUN_TEST(short_pauses_after_a_key);
     RUN_TEST(ends_when_a_signal_comes);
     RUN_TEST(ends_when_the_other_one_has_something);
     RUN_TEST(work_goes_on_after_a_key_let_go);
