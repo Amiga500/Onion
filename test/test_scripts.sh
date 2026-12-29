@@ -15557,7 +15557,7 @@ begin menu_leaves_only_after_its_press
 # test it closed Activity Tracker and Battery Monitor on any button.
 for f in "$ROOT/src/batteryMonitorUI/batteryMonitorUI.c"; do
     check "${f##*/}: no exit on a bare MENU == RELEASED" sh -c '! grep -qF "|| keystate[SW_BTN_MENU] == RELEASED" "$1"' _ "$f"
-    check "${f##*/}: MENU's press is seen first" grep -q "menu_armed = true" "$f"
+    check "${f##*/}: MENU leaves through menu_let_go() (test_back_key)" grep -q "menu_released = menu_let_go(" "$f"
 done
 check "prompt: MENU's release only after its press (menu_seen)" grep -q "!menu_combo && menu_seen" "$ROOT/src/prompt/prompt.c"
 end

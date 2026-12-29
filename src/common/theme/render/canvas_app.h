@@ -20,6 +20,7 @@
 #include "system/keymap_sw.h"
 #include "theme/render/canvas_ui.h"
 #include "utils/input_wait.h"
+#include "utils/menu_key.h"
 #include "utils/sdl_keymaps.h"
 #include "utils/swap_ab.h"
 
@@ -46,6 +47,7 @@ static void on_signal(int s)
 }
 
 static SDLKey key_down; // held
+static MenuKey menu_held;
 static bool erase_repeats; // B held down erases on: with a keyboard open
 
 static bool app_open(void)
@@ -59,6 +61,7 @@ static bool app_open(void)
     SDL_ShowCursor(SDL_DISABLE);
     SDL_EnableKeyRepeat(300, 50);
     key_down = SDLK_UNKNOWN; // let go while another app had the screen
+    menu_held = (MenuKey){0};
     input_wait(0); // opens the keys now: one pressed before the first pause ends it
     screen = SDL_SetVideoMode(W, H, 32, SDL_SWSURFACE);
     if (!screen) {
@@ -88,7 +91,7 @@ static void show(void)
 
 // The key pressed, SDLK_UNKNOWN when none came in ms (-1: waits). Held down,
 // only the arrows, L and R repeat. B is Ctrl, and SDL repeats no modifier:
-// with erase_repeats it is repeated here.
+// with erase_repeats it is repeated here. MENU comes when it is let go.
 static SDLKey wait_key(int ms)
 {
     static Uint32 erase_at;
@@ -98,15 +101,19 @@ static SDLKey wait_key(int ms)
         while (SDL_PollEvent(&e)) {
             if (e.type == SDL_QUIT)
                 quit = 1;
-            if (e.type == SDL_KEYUP && e.key.keysym.sym == key_down)
-                key_down = SDLK_UNKNOWN;
-            if (e.type != SDL_KEYDOWN)
+            if (e.type != SDL_KEYDOWN && e.type != SDL_KEYUP)
                 continue;
             SDLKey k = e.key.keysym.sym;
+            if (e.type == SDL_KEYUP && k == key_down)
+                key_down = SDLK_UNKNOWN;
+            if (menu_let_go(&menu_held, k == SW_BTN_MENU, e.type == SDL_KEYDOWN))
+                return SW_BTN_MENU;
+            if (e.type == SDL_KEYUP || k == SW_BTN_MENU)
+                continue;
             const bool again = k == key_down;
             key_down = k;
             k = swapab_key(k);
-            if (again && (k == SW_BTN_A || k == SW_BTN_X || k == SW_BTN_Y || k == SW_BTN_START || k == SW_BTN_SELECT || k == SW_BTN_MENU || (k == SW_BTN_B && erase_repeats)))
+            if (again && (k == SW_BTN_A || k == SW_BTN_X || k == SW_BTN_Y || k == SW_BTN_START || k == SW_BTN_SELECT || (k == SW_BTN_B && erase_repeats)))
                 continue;
             erase_at = SDL_GetTicks() + 300;
             return k;

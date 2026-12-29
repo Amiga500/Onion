@@ -9,6 +9,7 @@
  */
 
 #include "../src/common/utils/back_key.h"
+#include "../src/common/utils/menu_key.h"
 #include "onion_test.h"
 #include <stdio.h>
 #include <string.h>
@@ -29,6 +30,36 @@ TEST(quick_ones_stop_at_the_top)
     ASSERT_FALSE(back_leaves(&b, 1840, true));
     ASSERT_FALSE(back_leaves(&b, 2339, true)); // each counts from the one before
     ASSERT_TRUE(back_leaves(&b, 2839, true));
+}
+
+TEST(menu_alone_counts_when_let_go)
+{
+    MenuKey m = {0};
+    ASSERT_FALSE(menu_let_go(&m, true, false)); // pressed before the app opened
+    ASSERT_FALSE(menu_let_go(&m, true, true));
+    ASSERT_FALSE(menu_let_go(&m, true, true)); // its repeats
+    ASSERT_TRUE(menu_let_go(&m, true, false));
+    ASSERT_FALSE(menu_let_go(&m, true, false));
+    // Another key let go meanwhile says nothing
+    menu_let_go(&m, false, true);
+    menu_let_go(&m, true, true);
+    menu_let_go(&m, false, false);
+    ASSERT_TRUE(menu_let_go(&m, true, false));
+}
+
+// MENU + volume: the brightness. The app went away
+TEST(menu_with_another_key_is_not_for_the_app)
+{
+    MenuKey m = {0};
+    menu_let_go(&m, true, true);
+    ASSERT_FALSE(menu_let_go(&m, false, true));
+    menu_let_go(&m, false, false);
+    menu_let_go(&m, true, true); // MENU repeats after it
+    menu_let_go(&m, false, true);
+    menu_let_go(&m, false, false);
+    ASSERT_FALSE(menu_let_go(&m, true, false));
+    menu_let_go(&m, true, true); // the next one is a new one
+    ASSERT_TRUE(menu_let_go(&m, true, false));
 }
 
 TEST(after_a_pause_it_leaves)
@@ -94,6 +125,8 @@ int main(void)
     RUN_TEST(the_first_one_at_the_top_leaves);
     RUN_TEST(quick_ones_stop_at_the_top);
     RUN_TEST(after_a_pause_it_leaves);
+    RUN_TEST(menu_alone_counts_when_let_go);
+    RUN_TEST(menu_with_another_key_is_not_for_the_app);
     RUN_TEST(never_from_a_folder);
     RUN_TEST(the_milliseconds_start_again_from_zero);
     RUN_TEST(file_explorer_uses_it);

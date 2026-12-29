@@ -1,4 +1,5 @@
 #include "app.h"
+#include "utils/menu_key.h"
 #include "utils/swap_ab.h"
 static int sock = -1;
 static pid_t worker;
@@ -177,7 +178,8 @@ static bool event(App *a, struct input_event e) {
     a->start = e.value != 0;
   if (e.code == KEY_RIGHTCTRL)
     a->select = e.value != 0;
-  if (a->start && a->select) {
+  static MenuKey menu;
+  if ((a->start && a->select) || (e.value != 2 && menu_let_go(&menu, e.code == KEY_ESC, e.value == 1))) {
     quit = 1;
     return false;
   }
@@ -189,8 +191,7 @@ static bool event(App *a, struct input_event e) {
   bool noted = a->note[0];
   a->note[0] = 0;
   switch (e.code) {
-  case KEY_ESC:
-    quit = 1;
+  case KEY_ESC: // when it is let go: with the volume it is the brightness
     break;
   case KEY_SPACE:
     if (busy)

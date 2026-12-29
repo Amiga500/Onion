@@ -16,6 +16,7 @@
 #include <unistd.h>
 
 #include "theme/render/canvas_ui.h"
+#include "utils/menu_key.h"
 
 #include "patterns.h"
 
@@ -339,7 +340,8 @@ static bool key(struct input_event e)
         held = e.value != 0;
     if (e.code == KEY_RIGHTCTRL)
         select = e.value != 0;
-    if ((start && select) || (e.code == KEY_ESC && e.value == 1)) {
+    static MenuKey menu;
+    if ((start && select) || (e.value != 2 && menu_let_go(&menu, e.code == KEY_ESC, e.value == 1))) {
         quit = 1;
         return false;
     }

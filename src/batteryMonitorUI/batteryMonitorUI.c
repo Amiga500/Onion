@@ -1,5 +1,6 @@
 #include "./batteryMonitorUI.h"
 #include "utils/input_wait.h"
+#include "utils/menu_key.h"
 #include "utils/sdl_keymaps.h"
 #include "system/device_model.h"
 #include "theme/accent.h"
@@ -2084,7 +2085,7 @@ int main(int argc, char *argv[])
     signal(SIGCONT, sigcont_handler);
     atexit(bt_restore);
     KeyState keystate[320] = {(KeyState)0};
-    bool menu_armed = false; // MENU pressed while this screen was open
+    MenuKey menu_held = {0};
 
     getDeviceModel();
     getDeviceSerial();
@@ -2191,17 +2192,12 @@ int main(int argc, char *argv[])
             changed = true;
         }
 
-        if (updateKeystate(keystate, &quit, true, NULL)) {
+        SDLKey changed_key = SDLK_UNKNOWN;
+        if (updateKeystate(keystate, &quit, true, &changed_key)) {
             last_input = now;
             // MENU leaves on its release, and only after its press was seen
-            // here: RELEASED is also the state of every idle key.
-            bool menu_released = false;
-            if (keystate[SW_BTN_MENU] >= PRESSED)
-                menu_armed = true;
-            else if (menu_armed) {
-                menu_armed = false;
-                menu_released = true;
-            }
+            // here and with no other key: with the volume it is the brightness
+            const bool menu_released = menu_let_go(&menu_held, changed_key == SW_BTN_MENU, keystate[changed_key] >= PRESSED);
             if (show_axp_menu && bt.state != BT_OFF) {
                 // Battery test screen swallows all input except cancel / close
                 if (bt.state == BT_RUNNING) {

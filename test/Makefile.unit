@@ -1562,7 +1562,7 @@ test_back_key: $(BUILD_DIR)/test_back_key
 	@echo ""
 	@$(BUILD_DIR)/test_back_key
 
-$(BUILD_DIR)/test_back_key: test_back_key.c onion_test.h ../src/common/utils/back_key.h ../src/fileExplorer/main.c ../src/ebookReader/main.c ../src/gallery/main.c ../src/pdfReader/main.c
+$(BUILD_DIR)/test_back_key: test_back_key.c onion_test.h ../src/common/utils/back_key.h ../src/common/utils/menu_key.h ../src/fileExplorer/main.c ../src/ebookReader/main.c ../src/gallery/main.c ../src/pdfReader/main.c
 	@mkdir -p $(BUILD_DIR)
 	$(CC) $(CFLAGS) -o $@ test_back_key.c $(LDFLAGS)
 
