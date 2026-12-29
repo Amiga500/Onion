@@ -43,6 +43,8 @@ typedef struct {
     int files, files_total;
     char name[128];
     char error[256];
+    int group; // the numbered folder of what is deleted together (fe_trash)
+    char group_of[FE_PATH];
 } FeWork;
 
 static inline void fe_work_init(FeWork *w)
@@ -645,9 +647,12 @@ static inline int fe_new_day(time_t now)
     return day;
 }
 
+// The ones deleted together from a folder share a numbered folder and its
+// note: one each would take 64 KB of the card for the smallest file
+// (Guigacmt).
 static inline bool fe_trash(FeWork *w, const char *path)
 {
-    char dir[FE_PATH], to[FE_PATH], s[FE_PATH + 32], num[32];
+    char dir[FE_PATH], in[FE_PATH], to[FE_PATH], s[FE_PATH + 32], num[32];
     int day, seen, id = 1;
     if (fe_needed(path))
         return fe_fail(w, "Could not delete", path, "RedOnion needs it");
@@ -655,6 +660,14 @@ static inline bool fe_trash(FeWork *w, const char *path)
         return fe_fail(w, "Could not delete", path, FE_UNSAID);
     if (!fe_trash_dir(dir, NULL))
         return fe_fail(w, "Could not delete", path, strerror(errno));
+    fe_parent(path, s);
+    if (w->group && strcmp(s, w->group_of) == 0) {
+        snprintf(num, sizeof(num), "%d", w->group);
+        if (fe_join(in, dir, num) && fe_exists(in) && fe_join(to, in, fe_base(path)) && !fe_exists(to))
+            return rename(path, to) == 0 || fe_fail(w, "Could not delete", path, errno == ENOSPC ? "the card is full, choose Delete for good" : strerror(errno));
+    }
+    snprintf(w->group_of, sizeof(w->group_of), "%s", s);
+    w->group = 0;
     fe_day_read(&day, &seen);
     DIR *d = opendir(dir);
     struct dirent *e;
@@ -669,10 +682,11 @@ static inline bool fe_trash(FeWork *w, const char *path)
     if (!fe_join(to, dir, num) || !fe_write_text(to, s))
         return fe_fail(w, "Could not delete", path, errno == ENOSPC ? "the card is full, choose Delete for good" : strerror(errno));
     snprintf(num, sizeof(num), "%d", id);
-    char in[FE_PATH];
     bool ok = fe_join(in, dir, num) && mkdir(in, 0755) == 0 && fe_join(to, in, fe_base(path)) && rename(path, to) == 0;
-    if (ok)
+    if (ok) {
+        w->group = id;
         return true;
+    }
     int err = errno;
     rmdir(in);
     snprintf(num, sizeof(num), "%d.txt", id);
@@ -681,52 +695,36 @@ static inline bool fe_trash(FeWork *w, const char *path)
     return fe_fail(w, "Could not delete", path, err == ENOSPC ? "the card is full, choose Delete for good" : strerror(err));
 }
 
-// The item itself, in its numbered folder: false when there is none
-static inline bool fe_gone_path(int id, char *out)
+// Where the item is now: false when it is not there
+static inline bool fe_gone_path(const FeGone *g, char *out)
 {
     char in[FE_PATH], num[64];
-    snprintf(num, sizeof(num), FE_TRASH "/%d", id);
-    if (!fe_join(in, fe_root, num))
-        return false;
-    DIR *d = opendir(in);
-    struct dirent *e;
-    bool found = false;
-    while (d && !found && (e = readdir(d)))
-        found = !fe_dots(e->d_name) && fe_join(out, in, e->d_name);
-    if (d)
-        closedir(d);
-    return found;
+    snprintf(num, sizeof(num), FE_TRASH "/%d", g->id);
+    return fe_join(in, fe_root, num) && fe_join(out, in, g->name) && fe_exists(out);
 }
 
 static inline int fe_sort_gone(const void *a, const void *b)
 {
-    return ((const FeGone *)b)->id - ((const FeGone *)a)->id;
+    const FeGone *x = a, *y = b;
+    return y->id != x->id ? y->id - x->id : fe_compare_names(x->name, y->name);
 }
 
 // The last deleted first. The caller frees the list.
 static inline int fe_trash_list(FeGone **list)
 {
-    char dir[FE_PATH], path[FE_PATH], num[32];
-    int n = 0, day, seen;
+    char dir[FE_PATH], in[FE_PATH], path[FE_PATH], num[32];
+    int n = 0, room = 0, day, seen;
     *list = NULL;
     fe_day_read(&day, &seen);
     if (!fe_join(dir, fe_root, FE_TRASH))
         return 0;
-    DIR *d = opendir(dir);
+    DIR *d = opendir(dir), *sub;
     struct dirent *e;
     while (d && (e = readdir(d))) {
         int id = atoi(e->d_name);
         snprintf(num, sizeof(num), "%d", id);
-        if (id <= 0 || strcmp(num, e->d_name) != 0 || !fe_gone_path(id, path))
+        if (id <= 0 || strcmp(num, e->d_name) != 0 || !fe_join(in, dir, num) || !(sub = opendir(in)))
             continue;
-        FeGone *more = realloc(*list, (n + 1) * sizeof(FeGone));
-        if (!more)
-            break;
-        *list = more;
-        FeGone *g = &more[n++];
-        struct stat st;
-        *g = (FeGone){.id = id, .dir = lstat(path, &st) == 0 && S_ISDIR(st.st_mode)};
-        snprintf(g->name, sizeof(g->name), "%s", fe_base(path));
         snprintf(num, sizeof(num), "%d.txt", id);
         int then = day;
         FILE *f = fe_join(path, dir, num) ? fopen(path, "r") : NULL;
@@ -744,9 +742,26 @@ static inline int fe_trash_list(FeGone **list)
         bool out = false;
         for (const char *s = from; !out && (s = strstr(s, "..")); s += 2)
             out = (s == from || s[-1] == '/') && (s[2] == 0 || s[2] == '/');
-        if (!out)
-            strcpy(g->from, from);
-        g->days = day > then ? day - then : 0;
+        while ((e = readdir(sub))) {
+            if (fe_dots(e->d_name) || !fe_join(path, in, e->d_name))
+                continue;
+            if (n == room) {
+                FeGone *more = realloc(*list, (room + 64) * sizeof(FeGone));
+                if (!more)
+                    break;
+                *list = more;
+                room += 64;
+            }
+            FeGone *g = &(*list)[n++];
+            struct stat st;
+            g->id = id;
+            g->mark = false;
+            g->dir = lstat(path, &st) == 0 && S_ISDIR(st.st_mode);
+            snprintf(g->name, sizeof(g->name), "%s", e->d_name);
+            snprintf(g->from, sizeof(g->from), "%s", out ? "" : from);
+            g->days = day > then ? day - then : 0;
+        }
+        closedir(sub);
     }
     if (d)
         closedir(d);
@@ -755,12 +770,13 @@ static inline int fe_trash_list(FeGone **list)
     return n;
 }
 
+// The numbered folder and its note, once nothing is left in it
 static inline void fe_gone_forget(int id)
 {
     char path[FE_PATH], num[64];
     snprintf(num, sizeof(num), FE_TRASH "/%d", id);
-    if (fe_join(path, fe_root, num))
-        rmdir(path);
+    if (fe_join(path, fe_root, num) && rmdir(path) && errno != ENOENT)
+        return;
     snprintf(num, sizeof(num), FE_TRASH "/%d.txt", id);
     if (fe_join(path, fe_root, num))
         unlink(path);
@@ -788,7 +804,7 @@ static inline bool fe_make_dirs(const char *rel)
 static inline bool fe_restore(FeWork *w, const FeGone *g, char *to)
 {
     char path[FE_PATH], dir[FE_PATH];
-    if (!fe_gone_path(g->id, path))
+    if (!fe_gone_path(g, path))
         return fe_fail(w, "Could not put back", g->name, "it is not there");
     if (g->from[0] ? !fe_make_dirs(g->from) || !fe_join(dir, fe_root, g->from) : !strcpy(dir, fe_root))
         return fe_fail(w, "Could not put back", g->name, strerror(errno));
@@ -798,12 +814,12 @@ static inline bool fe_restore(FeWork *w, const FeGone *g, char *to)
     return true;
 }
 
-static inline bool fe_empty(FeWork *w, int id)
+static inline bool fe_empty(FeWork *w, const FeGone *g)
 {
     char path[FE_PATH];
-    if (fe_gone_path(id, path) && !fe_remove(w, path, 0))
+    if (fe_gone_path(g, path) && !fe_remove(w, path, 0))
         return false;
-    fe_gone_forget(id);
+    fe_gone_forget(g->id);
     return true;
 }
 
@@ -825,14 +841,14 @@ static inline void fe_tidy(FeWork *w, time_t now)
     int n = fe_trash_list(&list);
     for (int i = 0; i < n && !fe_stopped(w); i++)
         if (list[i].days >= FE_KEEP_DAYS)
-            fe_empty(w, list[i].id);
+            fe_empty(w, &list[i]);
     free(list);
     DIR *d = fe_join(dir, fe_root, FE_TRASH) ? opendir(dir) : NULL;
     struct dirent *e;
     while (d && (e = readdir(d))) {
         int id = atoi(e->d_name);
-        if (id > 0 && !fe_gone_path(id, path))
-            fe_gone_forget(id);
+        if (id > 0)
+            fe_gone_forget(id); // not the ones with something in them
     }
     if (d)
         closedir(d);

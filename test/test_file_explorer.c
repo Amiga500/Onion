@@ -325,7 +325,7 @@ static bool found(const char *text)
     bool yes = strcmp(get("a.txt"), text) == 0 || strcmp(get("To/a.txt"), text) == 0;
     int n = gone(&l);
     for (int i = 0; i < n && !yes; i++)
-        yes = fe_gone_path(l[i].id, p) && strcmp(get(fe_relative(p)), text) == 0;
+        yes = fe_gone_path(&l[i], p) && strcmp(get(fe_relative(p)), text) == 0;
     free(l);
     return yes;
 }
@@ -381,13 +381,64 @@ TEST(deleted_and_put_back_with_its_folder_gone)
     ASSERT_STREQ(l[2].from, "Media/Pictures");
     ASSERT_TRUE(fe_restore(&w, &l[2], to));
     ASSERT_STREQ(get("Media/Pictures/a.png"), "png");
-    ASSERT_TRUE(fe_empty(&w, l[1].id));
+    ASSERT_TRUE(fe_empty(&w, &l[1]));
     free(l);
     ASSERT_EQ(gone(&l), 1);
     ASSERT_TRUE(fe_restore(&w, &l[0], to));
     ASSERT_STREQ(to, at("Media (2)"));
     free(l);
     ASSERT_EQ(fe_count(at(FE_TRASH), true), 0); // nothing left behind
+}
+
+// 64 KB for each picture: 19 MB for 300 of them
+TEST(deleted_together_share_a_folder)
+{
+    char to[FE_PATH], name[32];
+    FeGone *l;
+    fresh();
+    for (int i = 1; i <= 12; i++) {
+        snprintf(name, sizeof(name), "Pics/%d.png", i);
+        put(name, name);
+    }
+    put("Other/x", "x");
+    for (int i = 1; i <= 12; i++) {
+        snprintf(name, sizeof(name), "Pics/%d.png", i);
+        ASSERT_TRUE(fe_trash(&w, at(name)));
+    }
+    ASSERT_TRUE(fe_trash(&w, at("Other/x")));
+    ASSERT_EQ(fe_count(at(FE_TRASH), true), 4); // two folders, two notes
+    ASSERT_EQ(gone(&l), 13);
+    ASSERT_STREQ(l[0].name, "x");
+    ASSERT_STREQ(l[0].from, "Other");
+    ASSERT_STREQ(l[1].name, "1.png");
+    ASSERT_STREQ(l[2].name, "2.png");
+    ASSERT_STREQ(l[12].from, "Pics");
+    // One back, one for good: the others stay, and know where they were
+    ASSERT_TRUE(fe_restore(&w, &l[3], to));
+    ASSERT_STREQ(get("Pics/3.png"), "Pics/3.png");
+    ASSERT_TRUE(fe_empty(&w, &l[4]));
+    free(l);
+    ASSERT_EQ(gone(&l), 11);
+    ASSERT_STREQ(l[3].name, "5.png");
+    ASSERT_STREQ(l[3].from, "Pics");
+    fe_tidy(&w, 86400 * 400);
+    free(l);
+    ASSERT_EQ(gone(&l), 11);
+    for (int i = 0; i < 11; i++)
+        ASSERT_TRUE(fe_restore(&w, &l[i], to));
+    free(l);
+    ASSERT_EQ(fe_count(at(FE_TRASH), true), 1); // the count of the days
+    ASSERT_EQ(fe_count(at("Pics"), true), 11);
+    // Deleted again later: with the name of one still there
+    FeWork later;
+    fe_work_init(&later);
+    ASSERT_TRUE(fe_trash(&w, at("Pics/1.png")));
+    put("Pics/1.png", "new");
+    ASSERT_TRUE(fe_trash(&w, at("Pics/1.png")));
+    put("Pics/1.png", "newer");
+    ASSERT_TRUE(fe_trash(&later, at("Pics/1.png")));
+    ASSERT_EQ(gone(&l), 3);
+    free(l);
 }
 
 TEST(what_is_put_back_stays_on_the_card)
@@ -428,6 +479,7 @@ TEST(thirty_days_and_a_clock_that_jumps)
     ASSERT_EQ(l[0].days, 10);
     free(l);
     put("b", "2");
+    fe_work_init(&w); // another time
     fe_trash(&w, at("b"));
     for (int i = 1; i <= 19; i++)
         fe_tidy(&w, t + (3000 + i) * day);
@@ -722,6 +774,7 @@ int main(void)
     RUN_TEST(stopped_leaves_no_piece);
     RUN_TEST(the_power_goes_at_any_point);
     RUN_TEST(deleted_and_put_back_with_its_folder_gone);
+    RUN_TEST(deleted_together_share_a_folder);
     RUN_TEST(what_is_put_back_stays_on_the_card);
     RUN_TEST(thirty_days_and_a_clock_that_jumps);
     RUN_TEST(renamed);

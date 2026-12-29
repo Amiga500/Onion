@@ -1068,7 +1068,7 @@ static void run_gone(FeWork *w, void *p)
     Gone *g = p;
     for (int i = 0; i < g->n && !fe_stopped(w); i++)
         if (g->l[i].mark) {
-            if (!(g->back ? fe_restore(w, &g->l[i], g->last) : fe_empty(w, g->l[i].id)))
+            if (!(g->back ? fe_restore(w, &g->l[i], g->last) : fe_empty(w, &g->l[i])))
                 break;
             g->done++;
         }
