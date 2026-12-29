@@ -259,8 +259,12 @@ int main(int argc, char *argv[])
         if (!(gs_terminated && appState.is_overlay))
             remove("/mnt/SDCARD/.tmp_update/cmd_to_run.sh");
         overlay_exit();
-        SDL_FillRect(screen, NULL, 0);
-        render();
+        // From the menu and back to it: the last page stays until the menu
+        // draws. Over a game the screen is still cleared.
+        if (appState.is_overlay) {
+            SDL_FillRect(screen, NULL, 0);
+            render();
+        }
     }
     else if (current_game == NULL) {
         // The history is empty (its last entry was removed), but over a
