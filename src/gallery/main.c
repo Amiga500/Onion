@@ -126,6 +126,34 @@ static void go(FeWork *w, bool done)
     }
 }
 
+// How far a long one is, from a quarter of a second on. false: B, stop here
+static bool go_on(int done, int n, Uint32 since)
+{
+    static Uint32 drawn;
+    static bool shown;
+    char s[60];
+    if (!done)
+        shown = false;
+    const Uint32 now = SDL_GetTicks();
+    if (now - since < 250 || (shown && now - drawn < 100))
+        return !shown || wait_key(0) != SW_BTN_B;
+    if (!shown) {
+        draw_head(); // not the question behind it
+        dim();
+    }
+    shown = true;
+    drawn = now;
+    memcpy(page, under, sizeof(page));
+    cui_rrect(c, 70, 176, 500, 124, 16, CUI_PANEL);
+    cui_text(c, 96, 210, "Deleting", 24, CUI_WHITE, CUI_LEFT);
+    cui_progress(c, 96, 238, 448, 12, (float)done / n);
+    snprintf(s, sizeof(s), "%d of %d", done, n);
+    cui_text(c, 96, 272, s, 18, CUI_GREY, CUI_LEFT);
+    FOOT("B", "Stop");
+    show();
+    return wait_key(0) != SW_BTN_B;
+}
+
 static void remove_them(bool all_marked)
 {
     static FeWork w;
@@ -139,9 +167,12 @@ static void remove_them(bool all_marked)
     if (!ask(n == 1 ? "Delete this picture?" : "Delete the marked ones?", s, "Delete"))
         return;
     fe_work_init(&w);
-    for (int i = 0; i < list.n && done; i++) {
+    const Uint32 since = SDL_GetTicks();
+    for (int i = 0, gone = 0; i < list.n && done && !quit; i++) {
         if (all_marked ? !list.item[i].mark : i != at)
             continue;
+        if (!go_on(gone++, n, since))
+            break;
         path_of(i, path);
         gp_forget(path);
         done = fe_trash(&w, path);
