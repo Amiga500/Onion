@@ -1186,7 +1186,7 @@ static bool home_screen_greyed(const char *label)
 
 static const char *const console_view_checked_labels[] = {
     "Expert tab view", "Remember last console", "Game count",
-    "SELECT menu on consoles...", "Wrap around", "Grid navigation", "Scroll long console names", "Console pictures",
+    "SELECT menu on consoles...", "Wrap around", "Grid navigation", "Grid: long names", "Console pictures",
     "List: row icons", "Vertical position", "Carousel look...", "Carousel movement..."};
 static const char *const home_screen_checked_labels[] = {
     "Games tab view", "Console view...", "Manage consoles...", "Manage apps...",
@@ -1230,7 +1230,7 @@ TEST(console_view_option_views)
             expected = CONSOLEVIEW_FOR_CAROUSEL | CONSOLEVIEW_FOR_GRID;
             break;
         case CONSOLEVIEW_GRID_NAV:
-        case CONSOLEVIEW_SCROLL_LABELS:
+        case CONSOLEVIEW_LONG_LABELS:
             expected = CONSOLEVIEW_FOR_GRID;
             break;
         case CONSOLEVIEW_FOLDER_ICON:
@@ -1315,52 +1315,54 @@ TEST(console_view_apps_grid)
     ASSERT_TRUE(console_view_greyed("Wrap around"));
 }
 
-/* Scroll long console names (Open MainUI 2.0.0): grid.scroll_labels, a
- * boolean, off when missing or not one; only that key changes, and title
+/* Grid: long names (Open MainUI 2.0.0): grid.long_labels,
+ * "start"; centered with "center", no key or anything else; only that key changes, and title
  * scrolling (.romListTitleScroll) neither moves nor greys it out. For the
  * grids of Games and Expert only: an Apps grid does not open it. */
-TEST(console_view_scroll_labels)
+TEST(console_view_long_labels)
 {
     reset_dir();
-    const char *off[] = {"{}", "{\"grid\": {\"scroll_labels\": \"true\"}}", "{\"grid\": {\"scroll_labels\": 1}}",
-                         "{\"grid\": {\"scroll_labels\": false}}", "{\"grid\": true}", "{\"scroll_labels\": true}", "{ broken"};
+    const char *off[] = {"{}", "{\"grid\": {\"long_labels\": \"center\"}}", "{\"grid\": {\"long_labels\": \"Start\"}}",
+                         "{\"grid\": {\"long_labels\": true}}", "{\"grid\": true}", "{\"long_labels\": \"start\"}", "{ broken"};
     for (size_t i = 0; i < sizeof(off) / sizeof(off[0]); i++) {
         gamelists_write_text(CONSOLEVIEW_CONFIG_PATH, off[i]);
-        ASSERT_EQ(consoleview_option(CONSOLEVIEW_SCROLL_LABELS), 0);
+        ASSERT_EQ(consoleview_option(CONSOLEVIEW_LONG_LABELS), 0);
     }
     gamelists_write_text(CONSOLEVIEW_CONFIG_PATH,
                          "{\"games\": \"grid\", \"new\": 7, \"grid\": {\"navigation\": \"stock\", \"other\": [1]}}");
     console_view_menus_build();
-    ListItem *item = console_view_item("Scroll long console names");
+    ListItem *item = console_view_item("Grid: long names");
     ASSERT_TRUE(item != NULL);
-    ASSERT_EQ(item->item_type, TOGGLE);
+    ASSERT_EQ(item->item_type, MULTIVALUE);
+    ASSERT_STREQ(item->value_labels[0], "Centered (default)");
+    ASSERT_STREQ(item->value_labels[1], "From the start");
     ASSERT_EQ(item->value, 0);
     item->value = 1;
     item->action(item);
-    ASSERT_EQ(consoleview_option(CONSOLEVIEW_SCROLL_LABELS), 1);
+    ASSERT_EQ(consoleview_option(CONSOLEVIEW_LONG_LABELS), 1);
     char text[512];
     read_file(CONSOLEVIEW_CONFIG_PATH, text, sizeof(text));
-    ASSERT_TRUE(strstr(text, "\"scroll_labels\":\ttrue") != NULL);
+    ASSERT_TRUE(strstr(text, "\"long_labels\":\t\"start\"") != NULL);
     ASSERT_TRUE(strstr(text, "\"navigation\":\t\"stock\"") != NULL);
     ASSERT_TRUE(strstr(text, "\"other\":\t[1]") != NULL);
     ASSERT_TRUE(strstr(text, "\"new\":\t7") != NULL);
     item->value = 0;
     item->action(item);
-    ASSERT_EQ(consoleview_option(CONSOLEVIEW_SCROLL_LABELS), 0);
+    ASSERT_EQ(consoleview_option(CONSOLEVIEW_LONG_LABELS), 0);
     read_file(CONSOLEVIEW_CONFIG_PATH, text, sizeof(text));
     ASSERT_TRUE(strstr(text, "\"navigation\":\t\"stock\"") != NULL);
-    ASSERT_TRUE(strstr(text, "true") == NULL);
+    ASSERT_TRUE(strstr(text, "long_labels") == NULL);
 
-    ASSERT_FALSE(console_view_greyed("Scroll long console names"));
+    ASSERT_FALSE(console_view_greyed("Grid: long names"));
     console_view_set_layout(CONSOLEVIEW_GAMES, CONSOLEVIEW_LIST);
-    ASSERT_FALSE(console_view_greyed("Scroll long console names")); /* Expert */
+    ASSERT_FALSE(console_view_greyed("Grid: long names")); /* Expert */
     console_view_set_layout(CONSOLEVIEW_EXPERT, CONSOLEVIEW_CAROUSEL);
-    ASSERT_TRUE(console_view_greyed("Scroll long console names"));
+    ASSERT_TRUE(console_view_greyed("Grid: long names"));
     ListItem apps = {.item_type = MULTIVALUE, .value = CONSOLEVIEW_APPS_GRID,
                      .action = consoleview_action_apps_view};
     apps.action(&apps);
     ASSERT_FALSE(console_view_greyed("Grid navigation"));
-    ASSERT_TRUE(console_view_greyed("Scroll long console names"));
+    ASSERT_TRUE(console_view_greyed("Grid: long names"));
 }
 
 TEST(console_view_greys_out_unused_options)
@@ -2866,7 +2868,7 @@ int main(void)
     RUN_TEST(console_view_motion_and_slide_time);
     RUN_TEST(console_view_layout_keys);
     RUN_TEST(console_view_option_views);
-    RUN_TEST(console_view_scroll_labels);
+    RUN_TEST(console_view_long_labels);
     RUN_TEST(console_view_greys_out_unused_options);
     RUN_TEST(console_view_apps_grid);
     RUN_TEST(game_info_and_saved_games_menus);

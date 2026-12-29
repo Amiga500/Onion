@@ -1251,7 +1251,7 @@ static bool consoleview_store_apps_view(int view)
 #define CONSOLEVIEW_FOLDER_ICON 15
 #define CONSOLEVIEW_SIZE 16
 #define CONSOLEVIEW_ROW_ICON 17
-#define CONSOLEVIEW_SCROLL_LABELS 18 // Open MainUI 2.0.0
+#define CONSOLEVIEW_LONG_LABELS 18 // Open MainUI 2.0.0
 
 typedef struct {
     const char *sections[2]; // NULL: the root
@@ -1280,7 +1280,7 @@ static const ConsoleViewOption consoleview_options[CONSOLEVIEW_OPTION_COUNT] = {
     {{"list"}, 1, "folder_icon", 2, {NULL, "false"}},
     {{"carousel"}, 1, "scale", 4, {NULL, "0.85", "0.7", "0.5"}},
     {{"list"}, 1, "row_icon", 3, {"folder", "console", "none"}},
-    {{"grid"}, 1, "scroll_labels", 2, {NULL, "true"}},
+    {{"grid"}, 1, "long_labels", 2, {NULL, "start"}},
 };
 
 static cJSON *consoleview_value_json(const char *text)
@@ -1519,7 +1519,7 @@ static int consoleview_option_views(int option)
 }
 
 // The Apps grid uses the grid's options too (Wrap around, Grid navigation),
-// but not Scroll long console names: only Games and Expert
+// but not Grid: long names: only Games and Expert
 static int consoleview_used_views(void)
 {
     return (1 << consoleview_layout(CONSOLEVIEW_GAMES)) |
@@ -1555,7 +1555,7 @@ static void consoleview_update_list(List *list, int used)
                 off = off || !slide;
             else if (item->action_id == CONSOLEVIEW_PADDING)
                 off = off || !box;
-            else if (item->action_id == CONSOLEVIEW_SCROLL_LABELS)
+            else if (item->action_id == CONSOLEVIEW_LONG_LABELS)
                 off = consoleview_layout(CONSOLEVIEW_GAMES) != CONSOLEVIEW_GRID &&
                       consoleview_layout(CONSOLEVIEW_EXPERT) != CONSOLEVIEW_GRID;
             item->disabled = off;
@@ -1694,15 +1694,18 @@ void menu_consolePage(void *_)
         list_addItemWithInfoNote(
             &_menu_console_view,
             (ListItem){
-                .label = "Scroll long console names",
-                .item_type = TOGGLE,
-                .value = consoleview_option(CONSOLEVIEW_SCROLL_LABELS),
-                .action_id = CONSOLEVIEW_SCROLL_LABELS,
+                .label = "Grid: long names",
+                .item_type = MULTIVALUE,
+                .value_max = 1,
+                .value_labels = {"Centered (default)", "From the start"},
+                .value = consoleview_option(CONSOLEVIEW_LONG_LABELS),
+                .action_id = CONSOLEVIEW_LONG_LABELS,
                 .action = consoleview_action_option},
-            "The grid of Games and Expert shows long\n"
-            "names from the beginning. The selected\n"
-            "name scrolls if long names scroll in the\n"
-            "game lists (Games > Text and scrolling).");
+            "The long console names in the grid of\n"
+            "Games and Expert. From the start: the\n"
+            "selected one scrolls if long names do\n"
+            "in the game lists (Games > Text and\n"
+            "scrolling).");
         list_addItemWithInfoNote(
             &_menu_console_view,
             (ListItem){
