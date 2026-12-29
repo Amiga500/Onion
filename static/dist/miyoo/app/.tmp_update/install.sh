@@ -1521,6 +1521,8 @@ full_start() {
     case "$_dtries" in '' | *[!0-9]*) _dtries=0 ;; esac
     _dtries=$((_dtries + 1))
     full_mark $reset_configs $system_only $_dtries
+    # Not written: the card is full, and it never got to the third attempt
+    grep -q " $_dtries\$" "$FULL_MODE" || _dtries=3
     full_resumed=1
     echo ":: Not completed the last time: again (reset: $reset_configs, system only: $system_only), attempt $_dtries"
     [ $_dtries -ge 3 ] || return 0
@@ -1553,6 +1555,61 @@ full_whole() {
         7z l "$_fpak" > /dev/null 2>&1 || return 1
     done
     return 0
+}
+
+# "KB path" of each file in an archive, in whole clusters as on the card
+full_sizes() { # archive bytes_per_cluster
+    7z l -slt "$1" 2> /dev/null | awk -v c="$2" '
+        /^----------/ { on = 1 }
+        on && /^Path = / { path = substr($0, 8) }
+        on && /^Size = / { printf "%d %s\n", int(($3 + c - 1) / c) * c / 1024, path }'
+}
+full_du() { du -sk "$@" 2> /dev/null | awk '{ s += $1 } END { printf "%d\n", s }'; }
+# KB of the files in a list from full_sizes that are on the card already
+full_there() {
+    _fthere=0
+    while read -r _fkb _fpath; do
+        [ ! -f "/mnt/SDCARD/$_fpath" ] || _fthere=$((_fthere + _fkb))
+    done
+    echo $_fthere
+}
+
+# The KB that are missing on the card for the full package; 0 when it fits, or
+# when that cannot be told. The installed system is removed first, and with too
+# little space for the new one nothing started any more, at every boot
+# (Guigacmt). Counted as free: what is removed or replaced (the folders as in
+# miyoo/app/MainUI, install_core and maybe_remove_retroarch), and onion.pak
+# itself, gone before RetroArch is extracted.
+full_missing() {
+    _ffree=$(df -k /mnt/SDCARD 2> /dev/null | tail -n 1 | awk '{ print $(NF - 2) }')
+    case "$_ffree" in '' | *[!0-9]*) echo 0 && return ;; esac
+    _fcluster=$(stat -f -c %s /mnt/SDCARD 2> /dev/null)
+    case "$_fcluster" in '' | 0 | *[!0-9]*) _fcluster=32768 ;; esac
+    _ffree=$((_ffree - 8192)) # the logs, the settings, the folders
+
+    full_sizes "$CORE_PACKAGE_FILE" $_fcluster > /tmp/full_core
+    : > /tmp/full_ra
+    check_install_ra > /dev/null
+    [ $install_ra -ne 1 ] || full_sizes "$RA_PACKAGE_FILE" $_fcluster > /tmp/full_ra
+    _fcore=$(awk '{ s += $1 } END { printf "%d", s }' /tmp/full_core)
+    _fra=$(awk '{ s += $1 } END { printf "%d", s }' /tmp/full_ra)
+    if [ $_ffree -lt $((_fcore + _fra)) ]; then
+        _fsys=/mnt/SDCARD/.tmp_update
+        _ffree=$((_ffree - _fcore + $(full_du $_fsys /mnt/SDCARD/App/PackageManager) -
+            $(full_du $_fsys/config $_fsys/onionVersion $_fsys/etc $_fsys/logs) +
+            $(grep -v '^[0-9]* \(\.tmp_update\|App/PackageManager\)/' /tmp/full_core | full_there)))
+        if [ $_fra -gt 0 ]; then
+            _fold=/mnt/SDCARD/RetroArch/.retroarch
+            _fafter=$((_ffree - _fra + $(full_du "$CORE_PACKAGE_FILE" /mnt/SDCARD/RetroArch) -
+                $(full_du "$RA_PACKAGE_FILE" $_fold/cheats $_fold/overlay $_fold/filters $_fold/thumbnails) +
+                $(grep '^[0-9]* RetroArch/\.retroarch/\(cheats\|overlay\|filters\|thumbnails\)/' /tmp/full_ra | full_there)))
+            [ $_fafter -ge $_ffree ] || _ffree=$_fafter
+        fi
+    else
+        _ffree=0
+    fi
+    rm -f /tmp/full_core /tmp/full_ra
+    [ $_ffree -lt 0 ] && echo $((-_ffree)) || echo 0
 }
 
 # The old version's files that are no longer there. The full package removes
@@ -1620,11 +1677,16 @@ fi
 
 # The full package, before the installed system is removed (miyoo/app/MainUI)
 if [ "${1:-}" = "--full-check" ]; then
-    full_whole && exit 42
+    _ftext="The package on the SD card is not\ncomplete. Nothing was installed.\n \nPlease copy it to the card again."
+    if full_whole; then
+        _fmissing=$(full_missing)
+        [ "$_fmissing" -gt 0 ] || exit 42
+        _ftext="Not enough free space on the SD card:\n$((_fmissing / 1024 + 1)) MB more are needed.\nNothing was installed.\n \nPlease free some space on a computer."
+    fi
     installer_screen
     check_device_model
     installer_display main
-    infoPanel -t "UPDATE" -m "The package on the SD card is not\ncomplete. Nothing was installed.\n \nPlease copy it to the card again." --ok > /dev/null 2>&1
+    infoPanel -t "UPDATE" -m "$_ftext" --ok > /dev/null 2>&1
     exit 1
 fi
 

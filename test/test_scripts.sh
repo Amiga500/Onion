@@ -9354,6 +9354,19 @@ for f in miyoo/app/.tmp_update/onion.pak RetroArch/retroarch.pak; do
     cp "$P/inst/onion.pak" "$SD/miyoo/app/.tmp_update/"; cp "$P/retroarch.pak" "$SD/RetroArch/"; fi_boot
     check "${f##*/} copied again: installed" fi_done
 done
+# A card without room for it: known before anything is removed
+printf '#!/bin/sh\necho "/dev/x 1 1 $(cat "%s/free") 1%% /"\n' "$TMP" > "$TMP/stub/df"; chmod +x "$TMP/stub/df"
+fi_card; echo 100 > "$TMP/free"; fi_boot
+check "no space: the installed system stays" test "$(cat "$SD/.tmp_update/bin/tweaks" "$SD/.tmp_update/bin/gone" "$SD/RetroArch/retroarch" 2>&1 | tr '\n' ' ')" = "old old old "
+check "it says how much is missing" grep -q '^infoPanel .*Not enough free space.*:.n[0-9]* MB more are needed' "$TMP/calls"
+check "the installer stays, to go on when there is room" test -s "$SD/miyoo/app/MainUI" -a -s "$SD/miyoo/app/.tmp_update/install.sh"
+echo 100000 > "$TMP/free"; fi_boot
+check "room made: installed" fi_done
+fi_card; echo 100 > "$TMP/free"; head -c 12000000 /dev/zero > "$SD/.tmp_update/bin/gone"; fi_boot
+check "the installed system's place is enough: installed" fi_done
+fi_card; head -c 12000000 /dev/zero > "$SD/.tmp_update/config/big"; fi_boot
+check "its settings are not removed, so not counted" test "$(cat "$SD/.tmp_update/bin/gone" 2>&1)" = old
+rm "$TMP/stub/df"
 # Copied again after a cut: it starts over
 fi_card; echo core > "$TMP/cut"; fi_boot
 cp -r "$P/inst" "$SD/miyoo/app/.tmp_update"; fi_sed "$ROOT/static/dist/miyoo/app/MainUI" > "$SD/miyoo/app/MainUI"; cp "$SD/miyoo/app/MainUI" "$SD/.tmp_update/updater"
@@ -9383,6 +9396,54 @@ is_running() { return 0; }; is_running_exact() { return 0; }; killall() { shift;
 for s in smbd ftp ssh telnet http; do eval "$(extract_fn "$NU" check_${s}state)"; check_${s}state; done
 check "smbd, bftpd, dropbear, telnetd, filebrowser" test "$(sort "$TMP/killed" | tr '\n' ' ')" = "bftpd dropbear filebrowser smbd telnetd "
 unset -f flag_enabled wifi_enabled wifi_disabled log is_running is_running_exact killall check_smbdstate check_ftpstate check_sshstate check_telnetstate check_httpstate
+end
+
+begin installer_counts_the_space_as_it_changes
+SD="$TMP/sd"; P="$TMP/pkg"
+for f in full_sizes full_du full_there full_missing check_install_ra version; do eval "$(extract_fn "$INSTALLER" $f | sed "s#/mnt/SDCARD#$SD#g")"; done
+df() { echo "/dev/x 1 1 $free 1% /"; }
+stat() { echo 32768; }
+CORE_PACKAGE_FILE="$SD/core.pak" RA_PACKAGE_FILE="$SD/RetroArch/retroarch.pak" RA_VERSION_FILE="$SD/RetroArch/onion_ra_version.txt" RA_PACKAGE_VERSION_FILE="$SD/RetroArch/ra_package_version.txt"
+mkdir -p "$SD/RetroArch/.retroarch/cheats" "$SD/.tmp_update" "$SD/App/PackageManager" "$P/c/.tmp_update" "$P/c/App/Tool" "$P/r/RetroArch/.retroarch/cheats"
+mb() { head -c $(($1 * 1048576)) /dev/zero; }
+mb 10 > "$P/c/.tmp_update/a b"; mb 5 > "$P/c/App/Tool/x"; mb 10 > "$P/r/RetroArch/retroarch"; mb 5 > "$P/r/RetroArch/.retroarch/cheats/x"; echo 1 > "$P/r/RetroArch/.retroarch/cheats/small"
+(cd "$P/c" && 7z a "$CORE_PACKAGE_FILE" . > /dev/null); (cd "$P/r" && 7z a "$RA_PACKAGE_FILE" . > /dev/null)
+check "sizes in clusters, names with spaces" test "$(full_sizes "$CORE_PACKAGE_FILE" 32768 | grep -v '^0 ' | sort | tr '\n' '|')" = "10240 .tmp_update/a b|5120 App/Tool/x|"
+echo 1 > "$RA_VERSION_FILE"; echo 2 > "$RA_PACKAGE_VERSION_FILE"
+missing() { install_ra=1; free=$1; full_missing; }
+# 8 MB are left aside. Core 15 MB, RetroArch 15 and a cluster.
+check "all fits" test "$(missing 38944)" = 0
+near() { [ "$1" -ge $(($2 - 200)) ] && [ "$1" -le $(($2 + 200)) ]; } # (the packages' own places)
+check "nothing to replace: what is missing" near "$(missing 28672)" 10240
+mb 5 > "$SD/App/Tool.x"; mkdir -p "$SD/App/Tool"; mv "$SD/App/Tool.x" "$SD/App/Tool/x"
+check "a file written over is free" near "$(missing 28672)" 5120
+mb 5 > "$SD/App/PackageManager/x"
+check "so is a folder that is removed" test "$(missing 28972)" = 0
+rm "$SD/App/PackageManager/x"; mb 5 > "$SD/RetroArch/.retroarch/cheats/mine"
+check "the user's cheats stay: not free" near "$(missing 28672)" 5120
+mv "$SD/RetroArch/.retroarch/cheats/mine" "$SD/RetroArch/old"
+check "the old RetroArch is" test "$(missing 28972)" = 0
+mb 25 > "$SD/RetroArch/old"
+check "but only after the core is there" near "$(missing 13312)" 5120
+echo 2 > "$RA_VERSION_FILE"; echo x > "$SD/RetroArch/retroarch"; echo x > "$SD/RetroArch/retroarch_miyoo354"; rm "$SD/App/Tool/x"
+check "RetroArch up to date: only the core" test "$(missing 23652)" = 0
+df() { :; }; check "free space not known: not refused" test "$(full_missing)" = 0
+unset -f df stat mb missing near full_sizes full_du full_there full_missing check_install_ra version
+unset CORE_PACKAGE_FILE RA_PACKAGE_FILE RA_VERSION_FILE RA_PACKAGE_VERSION_FILE free install_ra
+end
+
+begin installer_asks_when_the_attempts_cannot_be_written
+for f in full_mark full_start; do eval "$(extract_fn "$INSTALLER" $f)"; done
+FULL_MODE="$TMP/config/.installing"; asked=0
+installer_ask_again() { asked=1; }
+sync() { :; }
+full_mark 1 0 0; full_start > /dev/null
+check "written: the first is not asked about" test $asked = 0 -a "$(cat "$FULL_MODE")" = "1 0 1"
+mkdir "$FULL_MODE.tmp"; full_start > /dev/null 2>&1
+check "a full card: asked at once" test $asked = 1 -a "$(cat "$FULL_MODE")" = "1 0 1"
+check "the same installation all the same" test "$reset_configs $system_only" = "1 0"
+unset -f full_mark full_start installer_ask_again sync
+unset FULL_MODE asked reset_configs system_only full_resumed
 end
 
 begin installer_files_are_on_the_card_before_the_package_goes
