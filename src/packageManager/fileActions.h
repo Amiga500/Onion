@@ -11,6 +11,17 @@
 
 #include "./globals.h"
 
+// The memory cards of PCSX-ReARMed: the package has nine blank ones, but on
+// the card they are the user's saves (is_user_file in pacman_install.sh). They
+// stay when the package is removed, and do not make it installed.
+bool isUserSaves(const char *path_on_card)
+{
+    const char *saves = "/RApp/PCSX-ReARMed/.pcsx/memcards";
+    int len = strlen(saves);
+    return strncasecmp(path_on_card, saves, len) == 0 &&
+           (path_on_card[len] == '\0' || path_on_card[len] == '/');
+}
+
 bool checkAppInstalled(const char *basePath, int base_len, int level, bool complete)
 {
     char path[1000];
@@ -40,6 +51,9 @@ bool checkAppInstalled(const char *basePath, int base_len, int level, bool compl
 
         // Construct new path from our base path
         sprintf(path, "%s/%s", basePath, dp->d_name);
+
+        if (isUserSaves(path + base_len))
+            continue;
 
         if (exists(path)) {
             sprintf(pathInstalledApp, "/mnt/SDCARD%s", path + base_len);
@@ -373,6 +387,9 @@ void appUninstall(char *basePath, int strlenBase)
         if (strcmp(dp->d_name, ".") != 0 && strcmp(dp->d_name, "..") != 0) {
             // Construct new path from our base path
             sprintf(path, "%s/%s", basePath, dp->d_name);
+
+            if (isUserSaves(path + strlenBase))
+                continue;
 
             if (exists(path)) {
                 sprintf(pathInstalledApp, "/mnt/SDCARD%s", path + strlenBase);

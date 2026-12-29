@@ -1862,7 +1862,7 @@ test_pm_installed: $(BUILD_DIR)/test_pm_installed
 
 $(BUILD_DIR)/pm_fns.c: ../src/packageManager/fileActions.h ../src/packageManager/summary.h
 	@mkdir -p $(BUILD_DIR)
-	{ sed -n '/^bool checkAppInstalled(/,/^}/p' ../src/packageManager/fileActions.h | sed 's#"/mnt/SDCARD%s"#"/tmp/onion_test_pm_installed/sd%s"#'; \
+	{ sed -n -e '/^bool isUserSaves(/,/^}/p' -e '/^bool checkAppInstalled(/,/^}/p' -e '/^void appUninstall(/,/^}/p' ../src/packageManager/fileActions.h | sed 's#"/mnt/SDCARD%s"#"/tmp/onion_test_pm_installed/sd%s"#'; \
 	  sed -n '/^bool summaryScrollBy(/,/^}/p' ../src/packageManager/summary.h; } > $@
 
 $(BUILD_DIR)/test_pm_installed: test_pm_installed.c onion_test.h $(BUILD_DIR)/pm_fns.c $(COMMON_SRCS)
