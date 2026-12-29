@@ -26,6 +26,7 @@
 
 #include "files.h"
 #include "text.h"
+#include "archive.h"
 
 #define LIST_Y 112
 #define ROW_H 38
@@ -712,6 +713,72 @@ static void new_folder(void)
     }
 }
 
+// ---- Archives ----
+
+typedef struct {
+    const char *path;
+    ArSaid is;
+    ArEnd end;
+    bool ok;
+    char made[FE_PATH];
+} Archive;
+
+static void run_look(FeWork *w, void *p)
+{
+    Archive *a = p;
+    a->ok = ar_look(w, a->path, &a->is);
+}
+
+static void run_extract(FeWork *w, void *p)
+{
+    Archive *a = p;
+    a->end = ar_extract(w, a->path, a->made);
+}
+
+static void extract_one(const char *path)
+{
+    static const char *const why[] = {[AR_PASSWORD] = "It has a password: it cannot be opened here.",
+                                      [AR_FULL] = "The card is full. Nothing of it was left.",
+                                      [AR_DAMAGED] = "It is damaged, or of a kind that cannot be opened here."};
+    char s[400], t[2][32];
+    Archive a = {.path = path};
+    JOB(look, run_look, &a);
+    if (!work(&look, "Looking in the archive"))
+        return;
+    draw_browse();
+    if (!a.ok) {
+        tell("Not extracted", why[a.is.password ? AR_PASSWORD : AR_DAMAGED]);
+        return;
+    }
+    const int64_t space = fe_space(NULL), need = a.is.size + 4 * 1024 * 1024;
+    if (space >= 0 && need > space) {
+        snprintf(s, sizeof(s), "This needs %s and the card has %s free. \"Recently deleted\", in Go to, may hold some more.",
+                 size_text(a.is.size, t[0], 32), size_text(space, t[1], 32));
+        tell("Not enough room", s);
+        return;
+    }
+    if (a.is.count > 0)
+        snprintf(s, sizeof(s), "%s, %s. It goes in a new folder here, and the archive stays.", items_text(a.is.count, t[0], 32), size_text(a.is.size, t[1], 32));
+    else
+        snprintf(s, sizeof(s), "It goes in a new folder here, and the archive stays.");
+    if (!ask("Extract it?", s, "Extract") || !sure(cwd))
+        return;
+    draw_browse();
+    JOB(j, run_extract, &a);
+    j.w.bytes_total = a.is.size;
+    work(&j, "Extracting");
+    if (quit)
+        return;
+    refresh(a.end <= AR_PART ? fe_base(a.made) : NULL);
+    draw_browse();
+    if (a.end == AR_PART)
+        tell("Not all of it", "Some files are damaged, or have a name that the card cannot take. The others are in the folder.");
+    else if (a.end == AR_STOPPED)
+        tell("Stopped", "Nothing of it was left on the card.");
+    else if (a.end != AR_DONE)
+        tell("Not extracted", why[a.end]);
+}
+
 static void information(void)
 {
     char s[900], t[3][48], date[48] = "";
@@ -1106,6 +1173,8 @@ static void open_one(void)
         open_in(reader_path, NULL, "Install Ebook Reader from the Package Manager to read this book.", path);
     else if (k == PDF)
         open_in(pdf_path, "/mnt/SDCARD/.tmp_update/lib/parasyte", "The program that shows PDF files is not on this card.", path);
+    else if (k == ARCHIVE)
+        extract_one(path);
     else {
         // Of a kind not known: shown if it is a text
         FeText t = {0};

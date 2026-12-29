@@ -16,6 +16,7 @@ static int test_rename(const char *a, const char *b);
 #include "../src/fileExplorer/text.h"
 #undef write
 #undef rename
+#include "../src/fileExplorer/archive.h"
 
 #include <sys/wait.h>
 
@@ -909,11 +910,101 @@ TEST(a_text_out_of_the_card)
     unlink(path);
 }
 
+// 7z, as much as archive.h needs: what it says and what it leaves
+static void stand_in(const char *what_it_does)
+{
+    static char path[FE_PATH];
+    snprintf(path, sizeof(path), "%s", at("7z"));
+    FILE *f = fopen(path, "w");
+    fprintf(f, "#!/bin/sh\nfor a; do case \"$a\" in -o*) cd \"${a#-o}\";; esac; done\n%s\n", what_it_does);
+    fclose(f);
+    chmod(path, 0755);
+    ar_program = path;
+}
+
+TEST(what_7z_says)
+{
+    ArSaid is = {.size = 0};
+    fe_work_init(&w);
+    w.bytes_total = 200;
+    ar_line(&w, &is, " 45% 12 - GBA/one.gba");
+    ASSERT_EQ(90, (int)w.bytes);
+    ASSERT_STREQ("one.gba", w.name);
+    ar_line(&w, &is, "2026-12-29 13:08:19 .....            3            3  my Wrong password 5 files/x");
+    ASSERT_TRUE(!is.password);
+    ar_line(&w, &is, "2026-12-29 13:08:19            3000006      3000193  3 files, 2 folders");
+    ASSERT_EQ(3000006, (int)is.size);
+    ASSERT_EQ(3, (int)is.count);
+    ar_line(&w, &is, "                               7000       12  4 files");
+    ASSERT_EQ(7000, (int)is.size);
+    ar_line(&w, &is, "ERROR: Wrong password : a.txt");
+    ASSERT_TRUE(is.password);
+    char name[64];
+    ar_name("/x/Game.tar.gz", name, sizeof(name));
+    ASSERT_STREQ("Game", name);
+    ar_name("/x/Game v1.2.zip", name, sizeof(name));
+    ASSERT_STREQ("Game v1.2", name);
+}
+
+TEST(an_archive_goes_in_a_folder_of_its_own)
+{
+    char made[FE_PATH];
+    fresh();
+    fe_work_init(&w);
+    stand_in("echo a > a; echo b > b");
+    mkdir(at("Game"), 0755); // the name is taken: that one is left alone
+    ASSERT_EQ(AR_DONE, ar_extract(&w, at("Game.zip"), made));
+    ASSERT_STREQ(at("Game (2)"), made);
+    ASSERT_TRUE(fe_exists(at("Game (2)/a")));
+    ASSERT_EQ(0, fe_count(at("Game"), true));
+    // One folder in it: not a folder in a folder
+    stand_in("mkdir Lamp; echo a > Lamp/a");
+    ASSERT_EQ(AR_DONE, ar_extract(&w, at("Lamp.zip"), made));
+    ASSERT_STREQ(at("Lamp"), made);
+    ASSERT_TRUE(fe_exists(at("Lamp/a")));
+    // One file only stays in the folder
+    stand_in("echo a > a");
+    ASSERT_EQ(AR_DONE, ar_extract(&w, at("one.zip"), made));
+    ASSERT_TRUE(fe_exists(at("one/a")));
+}
+
+TEST(an_archive_that_fails_leaves_nothing)
+{
+    static const struct {
+        const char *does;
+        ArEnd end;
+    } t[] = {{"echo a > a; echo 'ERROR: Wrong password : a'; exit 2", AR_PASSWORD},
+             {"echo a > a; echo 'ERROR: No space left on device : a' >&2; exit 2", AR_FULL},
+             {"exit 2", AR_DAMAGED}};
+    char made[FE_PATH];
+    fresh();
+    for (int i = 0; i < 3; i++) {
+        fe_work_init(&w);
+        stand_in(t[i].does);
+        ASSERT_EQ(t[i].end, ar_extract(&w, at("x.zip"), made));
+        ASSERT_TRUE(!fe_exists(at("x")));
+    }
+    // Stopped half way
+    fe_work_init(&w);
+    w.stop = true;
+    stand_in("echo a > a; exec sleep 5");
+    ASSERT_EQ(AR_STOPPED, ar_extract(&w, at("x.zip"), made));
+    ASSERT_TRUE(!fe_exists(at("x")));
+    // One file of two could not be written: the other is kept, and said
+    fe_work_init(&w);
+    stand_in("echo a > a; echo 'ERROR: Can not open output file : b:c'; exit 2");
+    ASSERT_EQ(AR_PART, ar_extract(&w, at("x.zip"), made));
+    ASSERT_TRUE(fe_exists(at("x/a")));
+}
+
 int main(void)
 {
     if (!mkdtemp(card))
         return 1;
     fe_root = card;
+    RUN_TEST(what_7z_says);
+    RUN_TEST(an_archive_goes_in_a_folder_of_its_own);
+    RUN_TEST(an_archive_that_fails_leaves_nothing);
     RUN_TEST(names_in_the_order_people_expect);
     RUN_TEST(folders_first_and_the_three_orders);
     RUN_TEST(marks_stay_when_a_list_is_read_again);
