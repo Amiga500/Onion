@@ -656,7 +656,8 @@ static bool on_key(SDLKey k)
         set_window();
         return true;
     }
-    if (k == SW_BTN_MENU && keys_on && script) {
+    if (k == SW_BTN_MENU && keys_on) { // closes the keyboard, as in File Explorer
+        ctrl = false;
         keys_on = false;
         set_window();
         return true;
