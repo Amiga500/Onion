@@ -76,6 +76,7 @@ typedef struct {
     size_t answer_n;
 
     bool marked; // the prompt ended here: what follows is the command
+    bool more;   // the shell's second prompt: the command before goes on
     long mark_line;
     int mark_x;
     bool changed;
@@ -662,8 +663,9 @@ static void vt_csi(Vt *v, char end)
 static void vt_osc(Vt *v)
 {
     // The shell's prompt ends with this one (see main.c)
-    if (v->osc_n == 5 && !memcmp(v->osc, "777;p", 5)) {
+    if (v->osc_n == 5 && (!memcmp(v->osc, "777;p", 5) || !memcmp(v->osc, "777;q", 5))) {
         v->marked = true;
+        v->more = v->osc[4] == 'q';
         v->mark_line = v->gone + v->cur.y;
         v->mark_x = v->cur.x;
     }

@@ -330,6 +330,99 @@ TEST(a_long_command_as_busybox_writes_it)
     ASSERT_STREQ(s, "abcdef\343\201\202gh");
 }
 
+static Commands kept;
+static char whole[CMD_SIZE];
+static bool partial;
+
+static const char *enter(const char *line, bool more)
+{
+    cmd_enter(&kept, whole, &partial, line, more);
+    return kept.n ? kept.list[0].text : "";
+}
+
+TEST(a_command_on_more_lines_is_kept_whole)
+{
+    kept.n = 0;
+    start(40, 6);
+    put("# \033]777;p\007for i in 1 2; do");
+    ASSERT_TRUE(!v->more);
+    put("\r\n> \033]777;q\007");
+    ASSERT_TRUE(v->more);
+    put("echo n$i\r\n# \033]777;p\007");
+    ASSERT_TRUE(!v->more);
+
+    enter("ls", false);
+    enter("for i in 1 2; do", false);
+    ASSERT_STREQ(enter("echo n$i", true), "for i in 1 2; do echo n$i");
+    ASSERT_STREQ(enter("done", true), "for i in 1 2; do echo n$i; done");
+    ASSERT_EQ(kept.n, 2);
+    ASSERT_STREQ(kept.list[1].text, "ls");
+    enter("if true", false);
+    enter("then", true);
+    enter("echo a &&", true);
+    enter("", true);
+    enter("echo b", true);
+    ASSERT_STREQ(enter("fi", true), "if true; then echo a && echo b; fi");
+    enter("ls -l \\", false);
+    ASSERT_STREQ(enter("/mnt", true), "ls -l /mnt");
+    enter("echo undo", false);
+    ASSERT_STREQ(enter("x", true), "echo undo; x"); // "do" as the end of a word
+    ASSERT_EQ(kept.n, 5);
+
+    // Something open that one line cannot say: not even its first line stays
+    static const char *const not[][2] = {{"echo 'a", "b'"}, {"echo \"it's", "b\""}, {"cat <<X", "a"}, {"case $a in", "b) ls;;"}, {"for i in 1; do # all", "ls"}};
+    for (int i = 0; i < 5; i++) {
+        enter(not[i][0], false);
+        ASSERT_STREQ(enter(not[i][1], true), "echo undo; x");
+        ASSERT_STREQ(enter("more", true), "echo undo; x");
+    }
+    ASSERT_EQ(kept.n, 5);
+    // One that was there before stays
+    enter("cat <<X", false);
+    kept.list[0].keep = true;
+    enter("cat <<X", false);
+    enter("a", true);
+    ASSERT_STREQ(kept.list[0].text, "cat <<X");
+    // Too long as one: left out, nothing cut
+    char big[CMD_SIZE];
+    memset(big, 'x', sizeof(big) - 1);
+    big[sizeof(big) - 1] = 0;
+    enter(big, false);
+    enter("y", true);
+    ASSERT_EQ(cmd_find(&kept, big), -1);
+}
+
+// What the shell makes of the joined ones
+TEST(the_joined_command_does_the_same)
+{
+    static const char *const lines[][6] = {
+        {"for i in 1 2; do", "echo n$i", "done"},
+        {"if false", "then", "echo a", "else", "echo b", "fi"},
+        {"f() {", "echo in f", "}; f"},
+        {"echo a |", "cat"},
+        {"(echo a", "echo b)"},
+        {"while true; do", "echo once; break", "done"}};
+    for (int i = 0; i < 6; i++) {
+        char all[CMD_SIZE] = "", as_lines[2 * CMD_SIZE], got[2][200] = {"", ""};
+        snprintf(as_lines, sizeof(as_lines), "%s", lines[i][0]);
+        snprintf(all, sizeof(all), "%s", lines[i][0]);
+        for (int k = 1; k < 6 && lines[i][k]; k++) {
+            ASSERT_TRUE(cmd_join(all, sizeof(all), lines[i][k]));
+            strcat(strcat(as_lines, "\n"), lines[i][k]);
+        }
+        const char *const run[2] = {as_lines, all};
+        for (int k = 0; k < 2; k++) {
+            FILE *f = popen(run[k], "r");
+            ASSERT_TRUE(f != NULL);
+            got[k][fread(got[k], 1, sizeof(got[k]) - 1, f)] = 0;
+            int code = pclose(f);
+            ASSERT_EQ(code, 0);
+        }
+        ASSERT_TRUE(got[0][0] != 0);
+        ASSERT_STREQ(got[0], got[1]);
+    }
+}
+
 static void card(const char *path, long in, long out)
 {
     FILE *f = fopen(path, "w");
@@ -491,6 +584,8 @@ int main(void)
     RUN_TEST(larger_letters_and_back);
     RUN_TEST(the_command_after_the_prompt);
     RUN_TEST(a_long_command_as_busybox_writes_it);
+    RUN_TEST(a_command_on_more_lines_is_kept_whole);
+    RUN_TEST(the_joined_command_does_the_same);
     RUN_TEST(a_long_copy_is_not_inactivity);
     RUN_TEST(questions_to_the_terminal);
     RUN_TEST(modes);

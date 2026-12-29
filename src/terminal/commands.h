@@ -113,4 +113,72 @@ static void cmd_add(Commands *c, const char *text, bool keep)
     c->n++;
 }
 
+static bool cmd_ends_with(const char *s, size_t n, const char *word)
+{
+    const size_t w = strlen(word);
+    return n >= w && !memcmp(s + n - w, word, w) && (n == w || strchr(" ;&|(", s[n - w - 1]));
+}
+
+// A command written on more lines, as one: next is added to all. false: it
+// cannot be, it has something open (a quote, a case, a text for a command)
+static bool cmd_join(char *all, size_t size, const char *next)
+{
+    static const char *const open[] = {"do", "then", "else", "elif", "if", "while", "until", "{", NULL};
+    size_t n = strlen(all);
+    char quote = 0;
+    if (strstr(all, "<<") || strstr(next, "<<") || !strncmp(all, "case ", 5) || strstr(all, " case ") || !strncmp(next, "case ", 5))
+        return false;
+    const char *end = "";
+    for (const char *s = all; *s; s++) {
+        if (*s == '\\' && quote != '\'') {
+            if (!s[1])
+                end = "\\";
+            else
+                s++;
+        }
+        else if (quote ? *s == quote : *s == '\'' || *s == '"' || *s == '`')
+            quote = quote ? 0 : *s;
+        else if (*s == '#' && !quote && (s == all || s[-1] == ' '))
+            return false; // the rest of the one line would be a comment
+    }
+    if (quote)
+        return false;
+    const char *between = "; ";
+    if (*end) { // the line goes on after the backslash
+        all[--n] = 0;
+        between = "";
+    }
+    else if (n && strchr("&|(;", all[n - 1]))
+        between = " ";
+    for (int i = 0; open[i]; i++)
+        if (cmd_ends_with(all, n, open[i]))
+            between = " ";
+    if (!*next)
+        return true;
+    if (n + strlen(between) + strlen(next) >= size)
+        return false;
+    strcat(strcat(all, between), next);
+    return true;
+}
+
+// Enter was pressed on line. more: it goes on from the one before, which is
+// in the list already: the whole one takes its place.
+static void cmd_enter(Commands *c, char *whole, bool *partial, const char *line, bool more)
+{
+    if (more && *whole) {
+        if (*partial)
+            cmd_remove(c, cmd_find(c, whole));
+        if (!cmd_join(whole, CMD_SIZE, line)) {
+            *whole = 0;
+            return;
+        }
+    }
+    else if (more) // of one that could not be kept
+        return;
+    else
+        snprintf(whole, CMD_SIZE, "%s", strlen(line) < CMD_SIZE ? line : "");
+    *partial = *whole && cmd_find(c, whole) < 0; // one there before stays
+    cmd_add(c, whole, false);
+}
+
 #endif // TERMINAL_COMMANDS_H__

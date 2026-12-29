@@ -399,6 +399,7 @@ static void run_child(char **args)
     // The folder in the console's colour; the mark after it says where the
     // command starts (vt.h)
     setenv("PS1", "\\[\033[34m\\]\\w #\\[\033[0m\\] \\[\033]777;p\007\\]", 1);
+    setenv("PS2", "> \\[\033]777;q\007\\]", 1);
     for (int s = 1; s < 32; s++)
         signal(s, SIG_DFL);
     const char *shell = getenv("SHELL");
@@ -479,9 +480,13 @@ static bool read_child(void)
 
 static void send_enter(void)
 {
+    static char whole[CMD_SIZE];
+    static bool partial;
     char s[CMD_SIZE];
-    if (!script && vt_command(vt, s, sizeof(s))) {
-        cmd_add(&commands, s, false);
+    if (!script && vt->marked && !vt->alt) {
+        if (!vt_command(vt, s, sizeof(s)))
+            s[0] = 0;
+        cmd_enter(&commands, whole, &partial, s, vt->more);
         cmd_write(&commands, COMMANDS_FILE);
     }
     vt->marked = false; // until the next prompt
