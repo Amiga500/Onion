@@ -104,9 +104,19 @@ void action_resetTweaks(void *pt)
     BatterySaverChange saver = batterySaver_beforeTweaksReset(HAS_WIFI());
     if (saver.brightness)
         display_setBrightness(settings.brightness);
-    if (saver.wifi)
+    // SSH, FTP, HTTP... are off in the settings from here on: the network
+    // check on closing Tweaks stops the ones running. They went on, open to
+    // the network, until the next restart (Guigacmt). The hotspot and the
+    // screen sharing are not in that check: below.
+    if (HAS_WIFI() || saver.wifi)
         temp_flag_set("network_changed", true);
+    bool hotspot = config_flag_get(".hotspotState");
+    bool vnc = config_flag_get(".vncServer");
     reset_clearConfigDir("/mnt/SDCARD/.tmp_update/config");
+    if (hotspot)
+        system("/mnt/SDCARD/.tmp_update/script/network/update_networking.sh hotspot toggle > /dev/null 2>&1 &");
+    if (vnc)
+        system("killall -9 vncserver > /dev/null 2>&1");
     network_forget = true; // read again: SSH, FTP... are off now
     system("7z x -aoa " RESET_CONFIGS_PAK " -o/mnt/SDCARD/ -ir!.tmp_update/config/*");
     // RedOnion's defaults that only a migration creates; keeping

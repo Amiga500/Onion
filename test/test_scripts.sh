@@ -9369,6 +9369,18 @@ for v in frame_throttle swap_triggers; do
     check "RetroArch: a changed $v is not written over the new file" sh -c 'printf "%s\n" "$1" | grep -q "^    stored_value_$2_changed = false;$"' _ "$ra" $v
     check "$v: it is what the writing looks at" sh -c 'grep -q "if (!stored_value_$2_changed)" "$1"' _ "$ROOT/src/tweaks/values.h" $v
 done
+# The services running stop with their settings
+sys=$(sed -n '/^void action_resetTweaks/,/^}/p' "$R" | grep -v '^ *//')
+check "a network check is asked for, on the consoles with Wi-Fi" sh -c 'printf "%s\n" "$1" | grep -A1 "HAS_WIFI() ||" | grep -q "temp_flag_set(\"network_changed\", true)"' _ "$sys"
+order=$(printf '%s\n' "$sys" | grep -oE 'config_flag_get\(".(hotspotState|vncServer)"\)|reset_clearConfigDir|hotspot toggle|killall -9 vncserver' | tr '\n' ' ')
+check "the hotspot and VNC read before their settings go, stopped after" test "$order" = 'config_flag_get(".hotspotState") config_flag_get(".vncServer") reset_clearConfigDir hotspot toggle killall -9 vncserver '
+# and that check stops each service whose setting is gone
+NU="$ROOT/static/build/.tmp_update/script/network/update_networking.sh"
+flag_enabled() { return 1; }; wifi_enabled() { return 0; }; wifi_disabled() { return 1; }; log() { :; }
+is_running() { return 0; }; is_running_exact() { return 0; }; killall() { shift; echo "$1" >> "$TMP/killed"; }
+for s in smbd ftp ssh telnet http; do eval "$(extract_fn "$NU" check_${s}state)"; check_${s}state; done
+check "smbd, bftpd, dropbear, telnetd, filebrowser" test "$(sort "$TMP/killed" | tr '\n' ' ')" = "bftpd dropbear filebrowser smbd telnetd "
+unset -f flag_enabled wifi_enabled wifi_disabled log is_running is_running_exact killall check_smbdstate check_ftpstate check_sshstate check_telnetstate check_httpstate
 end
 
 begin installer_files_are_on_the_card_before_the_package_goes
