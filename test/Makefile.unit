@@ -41,6 +41,8 @@ TESTS := test_str test_perf test_file test_images_browser test_hash test_json te
 # Build-only targets (compilation without running)
 # Suites for Tweaks > Appearance > Footer layout and the GameSwitcher bar
 TESTS += test_mainui_flags test_footer_layout test_gs_bottom_bar test_mainui_shortcut test_gs_state_ratio
+# Theme Switcher: the menu's own pictures (the user's, the theme's)
+TESTS += test_theme_system_pictures
 # Tweaks > Reset system tweaks: what it keeps, the default migrations again
 TESTS += test_tweaks_reset_keep
 # keymon standby recovery: the CPU state powersave saves in /tmp
@@ -562,6 +564,14 @@ test_theme_font: $(BUILD_DIR)/test_theme_font
 $(BUILD_DIR)/test_theme_font: test_theme_font.c onion_test.h ../src/common/theme/load.h $(COMMON_SRCS)
 	@mkdir -p $(BUILD_DIR)
 	$(CC) -Istubs $(CFLAGS) -o $@ test_theme_font.c $(COMMON_SRCS) ../include/cjson/cJSON.c $(LDFLAGS) -lm
+
+test_theme_system_pictures: $(BUILD_DIR)/test_theme_system_pictures
+	@echo ""
+	@$(BUILD_DIR)/test_theme_system_pictures
+
+$(BUILD_DIR)/test_theme_system_pictures: test_theme_system_pictures.c onion_test.h ../src/themeSwitcher/themeSystemPictures.h ../src/common/theme/image_path.h stubs/SDL/SDL.h $(COMMON_SRCS)
+	@mkdir -p $(BUILD_DIR)
+	$(CC) -Istubs $(CFLAGS) -o $@ test_theme_system_pictures.c $(COMMON_SRCS) $(LDFLAGS)
 
 test_theme_load: $(BUILD_DIR)/test_theme_load
 	@echo ""

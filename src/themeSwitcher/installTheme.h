@@ -16,6 +16,7 @@
 #include "themeListRescale.h"
 #include "themeMarker.h"
 #include "themePreview.h"
+#include "themeSystemPictures.h"
 
 #ifdef PLATFORM_MIYOOMINI
 #define SCRIPT_DIR "/mnt/SDCARD/.tmp_update/script"
@@ -25,7 +26,6 @@
 #define BIN_DIR "./bin"
 #endif
 
-#define SYSTEM_SKIN_DIR "/mnt/SDCARD/miyoo/app/skin"
 #define THEMES_DIR "/mnt/SDCARD/Themes"
 #define ACTIVE_THEME "/mnt/SDCARD/.tmp_update/config/active_theme"
 
@@ -154,35 +154,6 @@ bool loadTheme(const char *theme_name, Theme_s *theme_out)
     return false;
 }
 
-void installNonDynamicElement(const char *theme_path, const char *image_name)
-{
-    char override_image_path[256], theme_image_path[256],
-        system_image_path[256], system_image_backup[256];
-
-    sprintf(override_image_path, "%sskin/%s.png", THEME_OVERRIDES, image_name);
-    sprintf(theme_image_path, "%sskin/%s.png", theme_path, image_name);
-    sprintf(system_image_path, SYSTEM_SKIN_DIR "/%s.png", image_name);
-    sprintf(system_image_backup, SYSTEM_SKIN_DIR "/%s_back.png", image_name);
-
-    // backup system skin
-    if (!exists(system_image_backup))
-        file_copy(system_image_path, system_image_backup);
-
-    if (exists(override_image_path)) {
-        // apply override image
-        file_copy(override_image_path, system_image_path);
-    }
-    else if (exists(theme_image_path)) {
-        // apply theme image
-        file_copy(theme_image_path, system_image_path);
-    }
-    else {
-        // restore system skin
-        file_copy(system_image_backup, system_image_path);
-        remove(system_image_backup);
-    }
-}
-
 void installTheme(char *theme_path, bool apply_icons)
 {
     system("/mnt/SDCARD/.tmp_update/bin/mainUiBatPerc --restore");
@@ -206,10 +177,6 @@ void installTheme(char *theme_path, bool apply_icons)
     file_put_sync(fp, ACTIVE_THEME, "%s", theme_path);
     theme_markApplied(theme_path, THEME_MARKER_SN_FILE, THEME_MARKER_DIR);
 
-    installNonDynamicElement(settings.theme, "bg-io-testing");
-    installNonDynamicElement(settings.theme, "ic-MENU+A");
-    installNonDynamicElement(settings.theme, "progress-dot");
-
     if (apply_icons) {
         char icon_pack_path[STR_MAX + 32];
         snprintf(icon_pack_path, STR_MAX + 32 - 1, "%sicons", theme_path);
@@ -231,6 +198,12 @@ void installTheme(char *theme_path, bool apply_icons)
     snprintf(skin_cmd, sizeof(skin_cmd), "sh " SCRIPT_DIR "/accent_color.sh \"%s\"",
              theme_path);
     system(skin_cmd);
+
+    // After the accent colour too: until then the pictures of the last one
+    // are still among the user's.
+    installNonDynamicElement(settings.theme, "bg-io-testing");
+    installNonDynamicElement(settings.theme, "ic-MENU+A");
+    installNonDynamicElement(settings.theme, "progress-dot");
 
     // Settings icons the theme lacks (Wi-Fi, Themes, Tweaks on most themes),
     // made like its own in the profile overrides; the theme is not changed.
