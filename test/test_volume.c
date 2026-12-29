@@ -19,6 +19,7 @@
 
 /* Production code: the volume clamp and curve from system/volume.h (the
  * ioctl part, setVolumeRaw, is not called). */
+#define VOLUME_LIMIT_FILE "/tmp/onion_test_volume_limit"
 #include "system/volume.h"
 
 #define volume_to_raw volume_toRaw
@@ -141,9 +142,28 @@ TEST(volume_over_max_treated_as_max) {
     ASSERT_EQ(volume_to_raw(100), volume_to_raw(20));
 }
 
-/* ---- Tests: Mini Flip curve (the others' shape, at most -3 dB) ---- */
+/* ---- Tests: Mini Flip (the others' curve; with .volumeLimit at most -3 dB) ---- */
 
-TEST(volume_flip_is_the_others_curve_lower) {
+static void volume_limit(bool on)
+{
+    remove(VOLUME_LIMIT_FILE);
+    if (on)
+        fclose(fopen(VOLUME_LIMIT_FILE, "w"));
+}
+
+TEST(volume_flip_is_the_others_curve) {
+    volume_limit(false);
+    int others[21];
+    for (int v = 0; v <= 20; v++)
+        others[v] = volume_to_raw(v);
+    DEVICE_ID = MIYOO285;
+    for (int v = 0; v <= 20; v++)
+        ASSERT_EQ(volume_to_raw(v), others[v]);
+    DEVICE_ID = 0;
+}
+
+TEST(volume_flip_limited_is_the_others_curve_lower) {
+    volume_limit(true);
     DEVICE_ID = MIYOO285;
     ASSERT_EQ(volume_to_raw(0), 0);
     ASSERT_EQ(volume_to_raw(10), 45);
@@ -153,7 +173,8 @@ TEST(volume_flip_is_the_others_curve_lower) {
     DEVICE_ID = 0;
 }
 
-TEST(volume_flip_never_above_minus_3_db) {
+TEST(volume_flip_limited_never_above_minus_3_db) {
+    volume_limit(true);
     DEVICE_ID = MIYOO285;
     for (int v = 0; v <= 20; v++) {
         ASSERT_TRUE(volume_to_raw(v) + MIN_RAW_VALUE <= -3);
@@ -161,9 +182,11 @@ TEST(volume_flip_never_above_minus_3_db) {
     DEVICE_ID = 0;
 }
 
-TEST(volume_mini_plus_keeps_its_curve) {
+TEST(volume_mini_plus_has_no_limit) {
+    volume_limit(true);
     DEVICE_ID = MIYOO354;
     ASSERT_EQ(volume_to_raw(20), 63);
+    volume_limit(false);
     DEVICE_ID = 0;
 }
 
@@ -195,9 +218,10 @@ int main(void)
     RUN_TEST(volume_over_max_treated_as_max);
 
     /* Mini Flip curve: last, as they set DEVICE_ID */
-    RUN_TEST(volume_flip_is_the_others_curve_lower);
-    RUN_TEST(volume_flip_never_above_minus_3_db);
-    RUN_TEST(volume_mini_plus_keeps_its_curve);
+    RUN_TEST(volume_flip_is_the_others_curve);
+    RUN_TEST(volume_flip_limited_is_the_others_curve_lower);
+    RUN_TEST(volume_flip_limited_never_above_minus_3_db);
+    RUN_TEST(volume_mini_plus_has_no_limit);
 
     TEST_REPORT();
     return test_failures;

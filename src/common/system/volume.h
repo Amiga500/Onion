@@ -10,6 +10,9 @@
 #include "utils/log.h"
 
 #define MAX_VOLUME 20
+#ifndef VOLUME_LIMIT_FILE
+#define VOLUME_LIMIT_FILE "/mnt/SDCARD/.tmp_update/config/.volumeLimit"
+#endif
 #define MIN_RAW_VALUE -60
 #define MAX_RAW_VALUE 30
 
@@ -81,11 +84,11 @@ static inline int volume_toRaw(int volume)
     volume = volume_clamp(volume);
     if (volume == 0)
         return 0;
-    // The curve below reaches +3 dB, which distorts at the loudest steps on
-    // some Mini Flip (PR #293). There it has the same shape and stops at
-    // -3 dB, as the stock firmware does. The stock firmware's own steps are
-    // linear, and too quiet: -32 dB at 10, against -15 here.
-    if (DEVICE_ID == MIYOO285)
+    // The curve below reaches +3 dB, which crackled at the loudest steps on
+    // two Mini Flip (PR #293) and not on another. With this file in the
+    // config folder it has the same shape and stops at -3 dB, as the stock
+    // firmware does.
+    if (DEVICE_ID == MIYOO285 && exists(VOLUME_LIMIT_FILE))
         return round(57 * log10(1 + volume) / log10(1 + MAX_VOLUME));
     return round(48 * log10(1 + volume));
 }
