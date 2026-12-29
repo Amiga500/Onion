@@ -26,7 +26,16 @@ jobs:
       with:
         submodules: recursive
     - name: Install gcc sanitizer runtimes and the tools the script tests use
-      run: sudo apt-get update && sudo apt-get install -y gcc libasan8 libubsan1 p7zip-full jq python3 python3-pil bash busybox
+      run: sudo apt-get update && sudo apt-get install -y gcc libasan8 libubsan1 p7zip-full jq python3 python3-pil bash busybox curl
+    # Ubuntu's BusyBox has no ftpd and tcpsvd, which Easy Netplay's test needs,
+    # and Ubuntu 24.04 does not let a user make the namespaces it runs in
+    - name: Get a BusyBox with every applet
+      run: |
+        id=$(docker create busybox:1.36-musl)
+        docker cp "$id:/bin/busybox" "$RUNNER_TEMP/busybox-full"
+        docker rm "$id"
+        echo "BB_FULL=$RUNNER_TEMP/busybox-full" >> "$GITHUB_ENV"
+        sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
     - name: Run unit tests
       # Every tool is installed here: a block of the script tests that is
       # skipped all the same fails the run.

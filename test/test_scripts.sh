@@ -13682,7 +13682,10 @@ killall() { for _k in "$@"; do [ "$_k" = -9 ] || pkill -9 -x "$_k" --ns $$ --nsl
 . /tmp/share.sh
 for s in "$@"; do eval "$s"; done
 EOF
-if [ -n "$(command -v unshare)" ] && [ -n "$(command -v curl)" ] && busybox ftpd --help > /dev/null 2>&1 &&
+# (Ubuntu's BusyBox has no ftpd, and the block said "skipped" where nobody
+# looked, found by Guigacmt: BB_FULL is one that has it.)
+np_bb=${BB_FULL:-$(command -v busybox)}
+if [ -n "$(command -v unshare)" ] && [ -n "$(command -v curl)" ] && "$np_bb" ftpd --help > /dev/null 2>&1 &&
     unshare -rnmpf --mount-proc sh -c 'mount -t tmpfs none /mnt && ip link set lo up && unshare -m true' 2> /dev/null; then
     game="Red 2 (UE) [!].gb" emu="/mnt/SDCARD/Emu/GB/../../Roms/GB/Red 2 (UE) [!].gb"
     for c in A B; do
@@ -13695,7 +13698,7 @@ if [ -n "$(command -v unshare)" ] && [ -n "$(command -v curl)" ] && busybox ftpd
         printf '%s\n' "$(extract_fn "$NPD/$1" start_ftp)" "$(extract_fn "$NPD/$1" url_encode)" "$(extract_fn "$NPD/$1" notify_peer)"
     }
     mkdir -p "$TMP/bin/bb"
-    ln -sf "$(command -v busybox)" "$TMP/bin/tcpsvd"; ln -sf "$(command -v busybox)" "$TMP/bin/bb/ftpd"
+    ln -sf "$np_bb" "$TMP/bin/tcpsvd"; ln -sf "$np_bb" "$TMP/bin/bb/ftpd"
     printf '#!/bin/sh\nexec "%s/bin/bb/ftpd" -A "$@"\n' /mnt/T > "$TMP/bin/ftpd"; chmod +x "$TMP/bin/ftpd"
     cat > "$TMP/net.sh" << 'EOF'
 ip link set lo up; ip addr add 192.168.100.100/32 dev lo; ip addr add 192.168.100.101/32 dev lo
@@ -13733,7 +13736,7 @@ curl -s -m 5 -T "$T/B/mine.srm" "ftp://192.168.100.101/tmp/x.srm"; echo $? > "$T
 EOF
     for np_sh in "bash" "busybox sh"; do
         rm -f "$TMP"/got.* "$TMP/end" "$TMP/sent"* "$TMP/mounts" "$TMP/left" "$TMP/plain"
-        T="$TMP" NPD="$NPD" BB="$(command -v busybox)" SH_="$np_sh" GAME="$game" EMU="$emu" \
+        T="$TMP" NPD="$NPD" BB="$np_bb" SH_="$np_sh" GAME="$game" EMU="$emu" \
             HOST_FNS="$(np_fns easy-netplay_server_pokemon.sh)" PLAIN_FNS="$(extract_fn "$NPD/easy-netplay_server.sh" start_ftp)" \
             timeout 40 unshare -rnmpf --mount-proc --kill-child --propagation private $np_sh "$TMP/net.sh" > /dev/null 2>&1
         for f in cookie core game picture; do
@@ -13750,7 +13753,7 @@ EOF
     done
     unset -f np_fns
 else
-    echo "    (skipped: needs unshare, curl and BusyBox's ftpd)"
+    skip "Easy Netplay between two consoles (needs unshare, curl and a BusyBox with ftpd, BB_FULL)"
 fi
 end
 
