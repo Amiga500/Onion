@@ -310,6 +310,21 @@ main() {
         return
     fi
 
+    # Stopped part way (power lost, 7z failed): the same installation again,
+    # without asking what to do.
+    if [ -f "$FULL_MODE" ]; then
+        if ! full_start; then
+            rm -f $sysdir/.updateAvailable
+            cleanup
+            return
+        fi
+        cd $sysdir
+        batmon 2>&1 > /dev/null &
+        run_installation $reset_configs $system_only
+        cleanup
+        return
+    fi
+
     if [ ! -d /mnt/SDCARD/.tmp_update/onionVersion ]; then
         run_installation 1 0
         cleanup
@@ -386,6 +401,7 @@ cleanup() {
     rmdir /mnt/SDCARD/miyoo354
 
     delta_finish
+    full_finish
     rm -f \
         /tmp/.update_msg \
         .installed \
@@ -499,6 +515,8 @@ run_installation() {
     if delta_update; then
         reset_configs=0
         system_only=0
+    elif [ ! -f "$FULL_MODE" ]; then
+        full_mark $reset_configs $system_only 0
     fi
 
     killall batmon
@@ -534,27 +552,32 @@ run_installation() {
         verb2="Installation"
         echo "Preparing installation..." >> /tmp/.update_msg
 
-        # Backup important stock files
-        backup_system
+        # (Not again when the core is installed already, by an attempt that
+        # stopped after it: its package is gone, and these are its files.)
+        if [ -f "$CORE_PACKAGE_FILE" ]; then
+            # Backup important stock files
+            backup_system
 
-        remove_configs
-        if [ -f $RA_PACKAGE_FILE ]; then
-            maybe_remove_retroarch
-            install_ra=1
+            remove_configs
+            if [ -f $RA_PACKAGE_FILE ]; then
+                maybe_remove_retroarch
+                install_ra=1
+            fi
+
+            # Remove stock folders.
+            cd /mnt/SDCARD
+            emu_saves keep
+            rm -rf App Emu RApp miyoo
+            emu_saves restore
         fi
-
-        # Remove stock folders.
-        cd /mnt/SDCARD
-        emu_saves keep
-        rm -rf App Emu RApp miyoo
-        emu_saves restore
 
     elif [ $system_only -ne 1 ]; then
         echo "Preparing update..." >> /tmp/.update_msg
 
         # Ensure packages are fresh !
-        # (an update with the changed files only does not have them all)
-        delta_update || rm -rf /mnt/SDCARD/App/PackageManager 2> /dev/null
+        # (an update with the changed files only does not have them all; one
+        # whose core is installed already has put them there)
+        delta_update || [ ! -f "$CORE_PACKAGE_FILE" ] || rm -rf /mnt/SDCARD/App/PackageManager 2> /dev/null
 
         remove_old_search
     fi
@@ -806,12 +829,12 @@ install_core() {
         return
     fi
 
-    # (with the changed files only, updater is the installer's until the end:
-    # delta_finish)
-    delta_update || rm -f \
-        $sysdir/updater \
-        $sysdir/bin/batmon \
-        $sysdir/bin/prompt
+    # updater is the installer's until the end (full_finish, delta_finish):
+    # stopped at any point, the next boot starts this installation again. It
+    # was replaced here by the package's, and after a power cut nothing went
+    # on: half a system was left (Guigacmt). bin/prompt stays too, to ask
+    # when it stops each time.
+    installer_keep_7z
     rm -f /mnt/SDCARD/miyoo/app/.isExpert
 
     # lang_backup is kept: it holds the strings hidden labels used to blank
@@ -822,7 +845,11 @@ install_core() {
     delta_remove
     cd /
     apps_choices_save
-    unzip_progress "$CORE_PACKAGE_FILE" "$msg" /mnt/SDCARD
+    if ! delta_update && [ -s "$sysdir/updater.system" ]; then
+        unzip_progress "$CORE_PACKAGE_FILE" "$msg" /mnt/SDCARD '-x!.tmp_update/updater'
+    else
+        unzip_progress "$CORE_PACKAGE_FILE" "$msg" /mnt/SDCARD
+    fi
     apps_choices_restore
 
     # Cleanup, with what was extracted on the card first: a power cut could
@@ -844,7 +871,9 @@ install_retroarch() {
     # Backup old RA configuration (put back by restore_ra_config on an update)
     cd /mnt/SDCARD/RetroArch
     mkdir -p /mnt/SDCARD/Backup
-    if [ -f .retroarch/retroarch.cfg ]; then
+    # (with one kept by the attempt before, this one is the package's)
+    if [ -f .retroarch/retroarch.cfg ] &&
+        ! { [ "${full_resumed:-0}" -eq 1 ] && [ -f /mnt/SDCARD/Backup/retroarch.cfg.installer ]; }; then
         mv -f .retroarch/retroarch.cfg /mnt/SDCARD/Backup/retroarch.cfg.installer
         sync
     fi
@@ -869,18 +898,12 @@ maybe_remove_retroarch() {
         tempdir=/mnt/SDCARD/.temp
         mkdir -p $tempdir
 
-        if [ -d .retroarch/cheats ]; then
-            mv .retroarch/cheats $tempdir/
-        fi
-        if [ -d .retroarch/overlay ]; then
-            mv .retroarch/overlay $tempdir/
-        fi
-        if [ -d .retroarch/filters ]; then
-            mv .retroarch/filters $tempdir/
-        fi
-        if [ -d .retroarch/thumbnails ]; then
-            mv .retroarch/thumbnails $tempdir/
-        fi
+        for _dir in cheats overlay filters thumbnails; do
+            [ -d .retroarch/$_dir ] || continue
+            # Kept there by the attempt before: this one is the package's
+            [ "${full_resumed:-0}" -eq 1 ] && [ -d $tempdir/$_dir ] && continue
+            mv .retroarch/$_dir $tempdir/
+        done
 
         remove_everything_except $(basename $RA_PACKAGE_FILE)
 
@@ -1141,6 +1164,7 @@ unzip_progress() {
     zipfile="$1"
     msg="$2"
     dest="$3"
+    shift 3 # then options for 7z
 
     echo "   - Extract '$zipfile' into $dest"
 
@@ -1156,8 +1180,10 @@ unzip_progress() {
     # before it was written, and a missing status counted as a success:
     # install_core then deleted the package).
     rm -f /tmp/extraction_status
+    _7z=7z
+    [ ! -s "$sysdir/7z.installer" ] || _7z="$sysdir/7z.installer"
     (
-        7z x -aoa -o"$dest" "$zipfile" -bsp1 -bb > /tmp/.extraction_output
+        "$_7z" x -aoa -o"$dest" "$zipfile" "$@" -bsp1 -bb > /tmp/.extraction_output
         echo $? > "/tmp/extraction_status"
     ) &
     extraction_pid=$!
@@ -1448,10 +1474,15 @@ delta_start() {
     sync
     echo ":: Changed files only: $(delta_value from) to $(delta_value to), attempt $_dtries"
     [ $_dtries -ge 3 ] || return 0
-    _dask="The update was not completed.\nIf it stops again, copy the full\npackage to the SD card."
+    installer_ask_again "The update was not completed.\nIf it stops again, copy the full\npackage to the SD card."
+}
+
+# After three attempts: again, or not. Returns 1 to start RedOnion as it is.
+installer_ask_again() { # text
+    _dask=$1
     _doff=1
     set -- "Try again"
-    if [ ! -f "$CORE_PACKAGE_FILE" ]; then
+    if [ ! -f "$CORE_PACKAGE_FILE" ] && { delta_update || [ ! -f "$RA_PACKAGE_FILE" ]; }; then
         _dask="The files are installed, but the\nlast step was not completed."
         _doff=2
         set -- "Try again" "Start RedOnion"
@@ -1467,6 +1498,51 @@ delta_start() {
     poweroff
     sleep 10
     exit 0
+}
+
+# ---- the full package ----
+
+# Which installation is being made: "reset system_only attempts". There from
+# its start to its end, it is what the next boot goes on with when it stops
+# part way. (miyoo/app/MainUI removes it: a package copied again starts over.)
+FULL_MODE=${FULL_MODE:-$sysdir/config/.installing}
+
+full_mark() { # reset system_only attempts
+    mkdir -p "${FULL_MODE%/*}"
+    echo "$1 $2 $3" > "$FULL_MODE.tmp" && sync && mv -f "$FULL_MODE.tmp" "$FULL_MODE"
+    sync
+}
+
+# Returns 1 to start RedOnion as it is, offered once every file is installed
+full_start() {
+    read -r reset_configs system_only _dtries < "$FULL_MODE"
+    [ "$reset_configs" = 1 ] || reset_configs=0
+    [ "$system_only" = 1 ] || system_only=0
+    case "$_dtries" in '' | *[!0-9]*) _dtries=0 ;; esac
+    _dtries=$((_dtries + 1))
+    full_mark $reset_configs $system_only $_dtries
+    full_resumed=1
+    echo ":: Not completed the last time: again (reset: $reset_configs, system only: $system_only), attempt $_dtries"
+    [ $_dtries -ge 3 ] || return 0
+    installer_ask_again "The installation was not completed.\nIf it stops again, copy the package\nto the SD card again."
+}
+
+# All done: the system's own updater in its place
+full_finish() {
+    sync
+    [ ! -s "$sysdir/updater.system" ] || mv -f "$sysdir/updater.system" "$sysdir/updater"
+    sync
+    rm -rf /mnt/SDCARD/miyoo/app/.tmp_update
+    rm -f "$FULL_MODE" "$sysdir/7z.installer"
+}
+
+# The package has its own bin/7z, written over the one that is extracting it:
+# stopped there, the next attempt would have none. A copy of it extracts.
+installer_keep_7z() {
+    [ ! -s "$sysdir/7z.installer" ] || return 0
+    cp -f "$sysdir/bin/7z" "$sysdir/7z.tmp" && chmod +x "$sysdir/7z.tmp" && sync &&
+        mv -f "$sysdir/7z.tmp" "$sysdir/7z.installer" || rm -f "$sysdir/7z.tmp"
+    sync
 }
 
 # The old version's files that are no longer there. The full package removes

@@ -217,6 +217,8 @@ core: core-modules
 	@cp $(BIN_DIR)/gameNameList $(INSTALLER_DIR)/bin/
 	@cp $(BIN_DIR)/playActivity $(INSTALLER_DIR)/bin/
 	@cp $(BIN_DIR)/7z $(INSTALLER_DIR)/bin/
+# The system's updater, put in place of the installer's at the end
+	@cp $(STATIC_BUILD)/.tmp_update/updater $(INSTALLER_DIR)/updater.system
 # Overrider miyoo libraries
 	@cp $(BIN_DIR)/libgamename.so $(BUILD_DIR)/miyoo/lib/
 

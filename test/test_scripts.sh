@@ -9205,13 +9205,14 @@ check "the system's updater at the end" test "$(cat "$D/updater")" = system -a !
 delta_finish; delta_remove
 check "the full package: neither does anything" test "$(cat "$D/updater")" = system
 sysdir=$sysdir_was
-check "updater not in install_core's removal" sh -c "sed -n '/^install_core() {/,/^}/p' '$INSTALLER' | grep -A1 'delta_update || rm -f' | grep -q 'sysdir/updater'"
+check "updater is not removed by install_core" sh -c "! sed -n '/^install_core() {/,/^}/p' '$INSTALLER' | grep -v '#' | grep -q 'rm.*sysdir/updater'"
 check "put back before install.sh goes" sh -c "sed -n '/^cleanup() {/,/^}/p' '$INSTALLER' | awk '/delta_finish/ { a = NR } /install.sh/ { b = NR } END { exit !(a && b && a < b) }'"
 check "the triggers go while a power cut still starts the installer again" sh -c "sed -n '/^cleanup() {/,/^}/p' '$INSTALLER' | awk '/rm -f .*app.MainUI/ { a = NR } /^    delta_finish/ { b = NR } END { exit !(a && b && a < b) }'"
 check "no MENU choice: before detectKey" sh -c "sed -n '/^main() {/,/^}/p' '$INSTALLER' | awk '/if delta_update/ { a = NR } /detectKey 1/ { b = NR } END { exit !(a && b && a < b) }'"
 
 # Asked from the third time
 mkdir -p "$D/delta"; : > "$D/delta/info"
+eval "$(extract_fn "$INSTALLER" installer_ask_again)"
 eval "$(extract_fn "$INSTALLER" delta_start)"
 poweroff() { : > "$TMP/off"; } # never the PC's
 asked=0; prompt() { asked=$((asked + 1)); return 0; }
@@ -9248,8 +9249,107 @@ check "then the installer goes and the system's updater is back" sh -c "sed -n '
 check "never turned off without being asked to" test ! -e "$TMP/off"
 unset MODEL_MM DEVICE_ID CORE_PACKAGE_FILE
 unset -f poweroff
-unset -f run_installation delta_remove delta_finish delta_value delta_update delta_start prompt
+unset -f run_installation delta_remove delta_finish delta_value delta_update delta_start installer_ask_again prompt
 unset DELTA_DIR DELTA_ROOT RA_PACKAGE_FILE RA_PACKAGE_VERSION_FILE install_ra
+end
+
+# A full installation on a card, with the real miyoo/app/MainUI and install.sh:
+# the power goes at a point, then the next boots
+begin full_installation_goes_on_after_a_power_cut
+P="$TMP/pkg"; SD="$TMP/sd"
+mkdir -p "$TMP/stub" "$P/core/.tmp_update/bin" "$P/core/.tmp_update/onionVersion" "$P/core/App/PackageManager" "$P/core/App/Tool" "$P/core/miyoo/app" \
+    "$P/ra/RetroArch/.retroarch/cheats" "$P/inst/bin" "$P/inst/lib"
+# the installed system's programs, and what is in the package
+: > "$P/core/.tmp_update/.keep"; echo new > "$P/core/.tmp_update/bin/tweaks"; echo v2 > "$P/core/.tmp_update/onionVersion/version.txt"
+echo system > "$P/core/.tmp_update/updater"; seq 100 > "$P/core/.tmp_update/runtime.sh"; echo new > "$P/core/App/Tool/config.json"; echo new > "$P/core/App/PackageManager/pm"
+echo new > "$P/ra/RetroArch/retroarch"; echo new > "$P/ra/RetroArch/retroarch_miyoo354"; echo 2 > "$P/ra/RetroArch/onion_ra_version.txt"; echo pak > "$P/ra/RetroArch/.retroarch/cheats/pak"
+for c in installUI prompt detectKey batmon infoPanel themeSwitcher; do
+    printf '#!/bin/sh\necho "%s $*" >> "%s/calls"\n[ %s != prompt ] || exit $(cat "%s/answer")\n[ %s != detectKey ]\n' $c "$TMP" $c "$TMP" $c > "$P/inst/bin/$c"
+done
+printf '#!/bin/sh\necho "packageManager $*" >> "%s/calls"\n[ "$(cat "%s/cut")" != pm ] || { : > "%s/cut"; kill -9 -$(cat "%s/pg"); }\nexit 0\n' "$TMP" "$TMP" "$TMP" "$TMP" > "$P/core/.tmp_update/bin/packageManager"
+cp "$P/core/.tmp_update/bin/packageManager" "$P/inst/bin/"
+# 7z: the real one, but where the power goes. It leaves half of the package
+# and half of itself behind.
+printf '#!/bin/sh\ncase "$(cat "%s/cut") $*" in "core x "*onion.pak*) f=2 ;; "ra x "*retroarch.pak*) f=1 ;; "fails x "*onion.pak*) exit 2 ;; *) exec %s "$@" ;; esac\n: > "%s/cut"\n%s "$@" "-x!*/version.txt" "-x!retroarch_miyoo354" -r > /dev/null\n[ $f = 1 ] || printf "exit 127" > "%s/.tmp_update/bin/7z"\nkill -9 -$(cat "%s/pg")\n' \
+    "$TMP" "$(command -v 7z)" "$TMP" "$(command -v 7z)" "$SD" "$TMP" > "$P/inst/bin/7z"
+cp "$P/inst/bin/7z" "$P/core/.tmp_update/bin/7z"
+chmod +x "$P"/inst/bin/* "$P"/core/.tmp_update/bin/*
+fi_sed() { sed -e "s#\([ \"=]\)/tmp/#\1$TMP/t/#g" -e "s#/mnt/SDCARD#$SD#g" "$1"; }
+fi_sed "$INSTALLER" | sed -e 's/^    sleep 1$/    :/' -e "s#/customer/lib/libpadsp.so#$TMP/stub/reboot#" -e "s#/customer/app/axp_test#$TMP/stub/reboot#" -e 's#/sys/#/nosys/#g' > "$P/inst/install.sh"
+printf '#!/bin/sh\ncd "$(dirname "$0")"\nmkdir -p logs\nsh ./install.sh >> "%s/log" 2>&1\n' "$TMP" > "$P/inst/updater"
+cp "$P/core/.tmp_update/updater" "$P/inst/updater.system"; chmod +x "$P/inst/updater"
+(cd "$P/core" && 7z a "$P/inst/onion.pak" . > /dev/null); (cd "$P/ra" && 7z a "$P/retroarch.pak" . > /dev/null)
+for c in reboot poweroff sleep sync killall fuser fbset; do printf '#!/bin/sh\nexit 0\n' > "$TMP/stub/$c"; done
+printf '#!/bin/sh\necho reboot >> "%s/calls"\n' "$TMP" > "$TMP/stub/reboot"; printf '#!/bin/sh\necho poweroff >> "%s/calls"\n' "$TMP" > "$TMP/stub/poweroff"
+chmod +x "$TMP"/stub/*
+fi_card() { # a card with version 1 on it, and the package copied over
+    rm -rf "$SD" "$TMP/t"; mkdir -p "$TMP/t" "$SD/.tmp_update/bin" "$SD/.tmp_update/onionVersion" "$SD/.tmp_update/config" "$SD/RetroArch/.retroarch/cheats" "$SD/App/Mine" "$SD/miyoo/app" "$SD/Emu"
+    echo old > "$SD/.tmp_update/bin/tweaks"; echo old > "$SD/.tmp_update/bin/gone"; echo mine > "$SD/.tmp_update/config/set"
+    echo mine > "$SD/RetroArch/.retroarch/retroarch.cfg"; echo mine > "$SD/RetroArch/.retroarch/cheats/mine"; echo mine > "$SD/App/Mine/config.json"
+    echo old > "$SD/RetroArch/retroarch"; echo old > "$SD/RetroArch/retroarch_miyoo354"; echo 1 > "$SD/RetroArch/onion_ra_version.txt"
+    cp -r "$P/inst" "$SD/miyoo/app/.tmp_update"; cp "$P/retroarch.pak" "$SD/RetroArch/"; echo 2 > "$SD/RetroArch/ra_package_version.txt"
+    fi_sed "$ROOT/static/dist/miyoo/app/MainUI" > "$SD/miyoo/app/MainUI"
+    : > "$TMP/calls"; : > "$TMP/cut"; echo 0 > "$TMP/answer"
+}
+fi_boot() { # the firmware: updater, or MainUI without it. In its own group, to be cut
+    [ ! -f "$SD/.tmp_update/updater" ] || b=.tmp_update/updater
+    [ -f "$SD/.tmp_update/updater" ] || b=miyoo/app/MainUI
+    [ "$(cat "$SD/$b" 2> /dev/null)" != system ] || return 1
+    [ -f "$SD/$b" ] || return 2
+    PATH="$TMP/stub:$PATH" setsid -w sh -c 'echo $$ > "$1/pg"; exec sh "$2"' _ "$TMP" "$SD/$b" > "$TMP/out" 2>&1 < /dev/null
+} 2> /dev/null
+fi_done() { # version 2 is whole, nothing is left of the installer
+    test "$(cat "$SD/.tmp_update/updater" "$SD/.tmp_update/bin/tweaks" "$SD/.tmp_update/onionVersion/version.txt" "$SD/App/Tool/config.json" "$SD/App/PackageManager/pm" \
+        "$SD/RetroArch/retroarch" "$SD/RetroArch/retroarch_miyoo354" "$SD/RetroArch/onion_ra_version.txt" 2>&1 | tr '\n' ' ')" = "system new v2 new new new new 2 " || return 1
+    for f in onion.pak install.sh updater.system 7z.installer config/.installing installer.new; do [ ! -e "$SD/.tmp_update/$f" ] || return 1; done
+    test ! -e "$SD/RetroArch/retroarch.pak" -a ! -e "$SD/miyoo/app/MainUI" -a ! -e "$SD/miyoo/app/.tmp_update" -a ! -e "$SD/.temp" -a ! -e "$SD/Backup" && grep -q retroarch_miyoo354 "$SD/.tmp_update/bin/7z"
+}
+fi_mine() { test "$(cat "$SD/.tmp_update/config/set" "$SD/RetroArch/.retroarch/retroarch.cfg" "$SD/RetroArch/.retroarch/cheats/mine" "$SD/App/Mine/config.json" 2>&1 | tr '\n' ' ')" = "mine mine mine mine "; }
+fi_card; fi_boot
+check "without a cut: whole" fi_done
+check "and the user's files are there, the old system's are not" sh -c '[ ! -e "$1" ]' _ "$SD/.tmp_update/bin/gone"
+check "the settings, the RetroArch configuration and the cheats stay" fi_mine
+check "then RedOnion starts" sh -c '[ "$1" = 1 ]' _ "$(fi_boot; echo $?)"
+for c in core ra pm; do
+    fi_card; echo $c > "$TMP/cut"; fi_boot
+    check "$c: stopped, the next boot is the installer's" test "$(head -n 1 "$SD/.tmp_update/updater")" = "#!/bin/sh" -a -s "$SD/.tmp_update/install.sh" -a -s "$SD/.tmp_update/config/.installing"
+    : > "$TMP/calls"; fi_boot
+    check "$c: then it is whole" fi_done
+    check "$c: the user's files stay" fi_mine
+    check "$c: no question about it" sh -c '! grep -q "^prompt\|^detectKey" "$1"' _ "$TMP/calls"
+done
+# "Reinstall": the same one goes on, and what is installed already stays
+fi_card; echo core > "$TMP/cut"; rm -rf "$SD/.tmp_update/onionVersion"; fi_boot
+check "a first installation: which one it is stays written" test "$(cut -c1-3 "$SD/.tmp_update/config/.installing")" = "1 0"
+fi_boot
+check "it goes on as one: the packages are asked for" grep -q '^packageManager --confirm$' "$TMP/calls"
+check "and it is whole" fi_done
+fi_card; echo pm > "$TMP/cut"; rm -rf "$SD/.tmp_update/onionVersion"; fi_boot
+mkdir -p "$SD/Emu"; echo done > "$SD/Emu/x"; fi_boot
+check "stopped after the core: its folders are not removed again" test "$(cat "$SD/Emu/x" 2>&1)" = done
+check "whole too" fi_done
+# It stops every time: from the third attempt it asks
+fi_card; echo fails > "$TMP/cut"; for n in 1 2 3; do fi_boot; done
+check "7z fails: not asked before the third attempt after it" sh -c '! grep -q ^prompt "$1"' _ "$TMP/calls"
+echo 1 > "$TMP/answer"; fi_boot
+check "then it asks, and turns off" sh -c 'tr "\n" "|" < "$1" | grep -q "|prompt .*not completed.*Try again Turn off|poweroff"' _ "$TMP/calls"
+echo 0 > "$TMP/answer"; : > "$TMP/cut"; fi_boot
+check "and tries again when told to" fi_done
+# while its files are moved from miyoo/app: in each place
+for n in 1 2 3 4 5 6 7; do
+    fi_card; echo $n > "$TMP/mvs"
+    printf '#!/bin/sh\ncase "$*" in *installer.new*) n=$(cat "%s/mvs"); [ $n = 0 ] || echo $((n - 1)) > "%s/mvs"; [ $n != 1 ] || kill -9 -$(cat "%s/pg") ;; esac\nexec /bin/mv "$@"\n' "$TMP" "$TMP" "$TMP" > "$TMP/stub/mv"; chmod +x "$TMP/stub/mv"
+    fi_boot; rm "$TMP/stub/mv"; fi_boot
+    check "stopped at move $n of its files: whole at the next boot" fi_done
+    check "move $n: the user's files" fi_mine
+done
+# Copied again after a cut: it starts over
+fi_card; echo core > "$TMP/cut"; fi_boot
+cp -r "$P/inst" "$SD/miyoo/app/.tmp_update"; fi_sed "$ROOT/static/dist/miyoo/app/MainUI" > "$SD/miyoo/app/MainUI"; cp "$SD/miyoo/app/MainUI" "$SD/.tmp_update/updater"
+: > "$TMP/calls"; echo "1 0 7" > "$SD/.tmp_update/config/.installing"; sed -i "s#^appdir=.*#appdir=$SD/miyoo/app#" "$SD/.tmp_update/updater"; fi_boot
+check "the package copied again: from the start, the usual way" sh -c 'grep -q ^detectKey "$1" && ! grep -q ^prompt "$1"' _ "$TMP/calls"
+check "whole, with the user's files" sh -c 'exit $1' _ "$(fi_done && fi_mine; echo $?)"
+unset -f fi_card fi_boot fi_done fi_mine fi_sed
 end
 
 begin installer_files_are_on_the_card_before_the_package_goes
@@ -17565,7 +17665,7 @@ for shell in sh "busybox sh"; do
     cp "$W/qg.json" "$W/App/Quick Guide/config.json"; cp "$W/tw.json" "$W/App/Tweaks/config.json"
 done
 check "install_core keeps them round the core zip" \
-    sh -c 'sed -n "/^install_core() {/,/^}/p" "$1" | grep -A1 "^    apps_choices_save$" | grep -q unzip_progress' _ "$INST"
+    sh -c 'sed -n "/^install_core() {/,/^}/p" "$1" | grep -A6 "^    apps_choices_save$" | tr -d "\n" | grep -q "unzip_progress.*unzip_progress.*apps_choices_restore"' _ "$INST"
 # An update cut short (review): the choices were in /tmp, lost with the
 # power, and a failed 7z rebooted before putting them back.
 for shell in sh "busybox sh"; do
@@ -18453,7 +18553,7 @@ end
 # and savestates/ went with it.
 begin installer_reset_keeps_emu_saves
 INST="$ROOT/static/dist/miyoo/app/.tmp_update/install.sh"
-check "the reset path keeps them around the rm" test "$(grep -B1 -A1 '^        rm -rf App Emu RApp miyoo$' "$INST" | tr -d ' ' | tr '\n' ';')" = 'emu_saveskeep;rm-rfAppEmuRAppmiyoo;emu_savesrestore;'
+check "the reset path keeps them around the rm" test "$(grep -B1 -A1 '^            rm -rf App Emu RApp miyoo$' "$INST" | tr -d ' ' | tr '\n' ';')" = 'emu_saveskeep;rm-rfAppEmuRAppmiyoo;emu_savesrestore;'
 SD="$TMP/instsd"; rm -rf "$SD"; mkdir -p "$SD/Emu/NDS/backup" "$SD/Emu/NDS/savestates" "$SD/Emu/GBA"
 echo dsv > "$SD/Emu/NDS/backup/Mario.dsv"; echo st > "$SD/Emu/NDS/savestates/Mario_0.dss"
 eval "$(extract_fn "$INST" emu_saves_of)"
@@ -18474,7 +18574,7 @@ rm -rf "$SD"; mkdir -p "$SD/Backup/NDS/backup" "$SD/Emu/GBA"; echo dsv > "$SD/Ba
 check "kept by an interrupted reinstall: back too" test "$(cat "$SD/Emu/NDS/backup/Mario.dsv" 2> /dev/null)" = dsv
 # ... and by the update the next boot offers by default (no rm of Emu)
 rm -rf "$SD"; mkdir -p "$SD/Backup/NDS/savestates" "$SD/Emu/NDS"; echo st > "$SD/Backup/NDS/savestates/Mario_0.dss"
-check "the update path restores them too" sh -c "grep -n 'emu_saves restore' '$INST' | grep -vc '^[0-9]*:        emu_saves restore\$' | grep -q '^1\$'"
+check "the update path restores them too" sh -c "grep -n 'emu_saves restore' '$INST' | grep -vc '^[0-9]*:            emu_saves restore\$' | grep -q '^1\$'"
 (cd "$SD" && emu_saves restore)
 check "kept by an interrupted reinstall: back after an update" test "$(cat "$SD/Emu/NDS/savestates/Mario_0.dss" 2> /dev/null)" = st
 check "and Backup is gone when empty" test ! -e "$SD/Backup"

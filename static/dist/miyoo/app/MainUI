@@ -6,7 +6,15 @@ sysdir=/mnt/SDCARD/.tmp_update
 # (onion.pak: the full package; delta/info: only the changed files, whose pak
 # has another place, so that without delta/info it is never taken for the
 # full one, which removes the installed system)
-if [ ! -d "$appdir/.tmp_update" ] || [ ! -s "$appdir/.tmp_update/install.sh" ] ||
+# Stopped while its files were being moved to the system's folder (below): the
+# rest of them, unless a full package was copied again
+moving=$sysdir/installer.new
+go_on=0
+[ ! -s $moving/updater ] || [ -f "$appdir/.tmp_update/onion.pak" ] || go_on=1
+
+if [ $go_on = 1 ]; then
+    :
+elif [ ! -d "$appdir/.tmp_update" ] || [ ! -s "$appdir/.tmp_update/install.sh" ] ||
     { [ ! -f "$appdir/.tmp_update/onion.pak" ] && [ ! -f "$appdir/.tmp_update/delta/info" ]; }; then
     # Cancel installation if files are missing
     rm -- "$0"
@@ -24,13 +32,13 @@ settings_live=0
 # The console's brightness and display colours first: removing the old
 # system below takes seconds, shown at the firmware's own start-up
 # brightness (robcodedev, 4.5.1 beta 6). install.sh sets them again.
-sh "$appdir/.tmp_update/install.sh" --display
+[ $go_on = 1 ] || sh "$appdir/.tmp_update/install.sh" --display
 
 # An update with the changed files only (install.sh, delta_update): the
 # installed system stays, and must be the right one. Refused (it said why),
 # this installer goes and the installed system starts.
 delta=0
-if [ -f "$appdir/.tmp_update/delta/info" ]; then
+if [ $go_on = 0 ] && [ -f "$appdir/.tmp_update/delta/info" ]; then
     if grep -q -- --delta-check "$appdir/.tmp_update/install.sh"; then
         sh "$appdir/.tmp_update/install.sh" --delta-check
         check=$?
@@ -108,7 +116,7 @@ if [ $delta != 0 ]; then
     rm -rf "$appdir/.tmp_update"
 fi
 
-if [ $delta = 0 ] && [ -d $sysdir ]; then
+if [ $delta = 0 ] && [ $go_on = 0 ] && [ -d $sysdir ]; then
     cd $sysdir
 
     # Move romScreens to new location
@@ -131,12 +139,29 @@ if [ $delta = 0 ] && [ -d $sysdir ]; then
     # Move dotfiles to new location
     mkdir -p config
     mv .* config/
+
+    # (of an installation that stopped: this one starts over)
+    rm -f config/.installing
 fi
 
 # Move installation files
 cd $appdir
 mkdir -p $sysdir
-[ $delta = 1 ] || mv .tmp_update/* $sysdir
+if [ $delta != 1 ]; then
+    # The folder first, in one step, then what is in it, updater last: from
+    # there on the next boot starts the installer by itself, and stopped
+    # before, this goes on
+    if [ $go_on = 0 ]; then
+        mv .tmp_update $moving && sync || moving=$appdir/.tmp_update
+    fi
+    for f in $moving/*; do
+        [ "$f" = $moving/updater ] || mv -f "$f" $sysdir/
+    done
+    sync
+    mv -f $moving/updater $sysdir/
+    sync
+    rm -rf $moving
+fi
 
 cd $sysdir
 ./updater
