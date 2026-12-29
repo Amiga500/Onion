@@ -943,11 +943,13 @@ static bool read_book(ShBook *b)
             draw_ribbon();
         show();
         // While it is read: the next one made ready, the place written
-        SDLKey k = wait_key(bar ? -1 : 120);
-        if (k == SDLK_UNKNOWN && !quit && !bar) {
-            if (mark_here() >= 0) // without the ribbon
-                draw_page();
-            make_ahead();
+        SDLKey k = wait_key(bar && !save ? -1 : 120);
+        if (k == SDLK_UNKNOWN && !quit) {
+            if (!bar) {
+                if (mark_here() >= 0) // without the ribbon
+                    draw_page();
+                make_ahead();
+            }
             k = wait_key(save ? 1200 : -1);
             if (k == SDLK_UNKNOWN && !quit) {
                 save_place(b);
