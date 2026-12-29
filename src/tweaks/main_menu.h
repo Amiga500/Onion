@@ -1232,7 +1232,7 @@ static bool consoleview_store_apps_view(int view)
 // The section of game menus (gamemenu_sections) kept in console-view.json.
 #define GAMEMENU_CONSOLES 5
 
-#define CONSOLEVIEW_OPTION_COUNT 18
+#define CONSOLEVIEW_OPTION_COUNT 19
 #define CONSOLEVIEW_COUNT 0
 #define CONSOLEVIEW_LABELS 1
 #define CONSOLEVIEW_SELECTION 2
@@ -1251,6 +1251,7 @@ static bool consoleview_store_apps_view(int view)
 #define CONSOLEVIEW_FOLDER_ICON 15
 #define CONSOLEVIEW_SIZE 16
 #define CONSOLEVIEW_ROW_ICON 17
+#define CONSOLEVIEW_SCROLL_LABELS 18 // Open MainUI 2.0.0
 
 typedef struct {
     const char *sections[2]; // NULL: the root
@@ -1279,6 +1280,7 @@ static const ConsoleViewOption consoleview_options[CONSOLEVIEW_OPTION_COUNT] = {
     {{"list"}, 1, "folder_icon", 2, {NULL, "false"}},
     {{"carousel"}, 1, "scale", 4, {NULL, "0.85", "0.7", "0.5"}},
     {{"list"}, 1, "row_icon", 3, {"folder", "console", "none"}},
+    {{"grid"}, 1, "scroll_labels", 2, {NULL, "true"}},
 };
 
 static cJSON *consoleview_value_json(const char *text)
@@ -1516,7 +1518,8 @@ static int consoleview_option_views(int option)
     return views != 0 ? views : CONSOLEVIEW_FOR_ALL;
 }
 
-// The Apps grid uses the grid's options too (Wrap around, Grid navigation)
+// The Apps grid uses the grid's options too (Wrap around, Grid navigation),
+// but not Scroll long console names: only Games and Expert
 static int consoleview_used_views(void)
 {
     return (1 << consoleview_layout(CONSOLEVIEW_GAMES)) |
@@ -1552,6 +1555,9 @@ static void consoleview_update_list(List *list, int used)
                 off = off || !slide;
             else if (item->action_id == CONSOLEVIEW_PADDING)
                 off = off || !box;
+            else if (item->action_id == CONSOLEVIEW_SCROLL_LABELS)
+                off = consoleview_layout(CONSOLEVIEW_GAMES) != CONSOLEVIEW_GRID &&
+                      consoleview_layout(CONSOLEVIEW_EXPERT) != CONSOLEVIEW_GRID;
             item->disabled = off;
         }
         else if (item->action == consoleview_action_thumbs)
@@ -1613,7 +1619,7 @@ void menu_consolePage(void *_)
 {
     (void)_;
     if (!_menu_console_view._created) {
-        _menu_console_view = list_createWithTitle(11, LIST_SMALL, "Console view");
+        _menu_console_view = list_createWithTitle(12, LIST_SMALL, "Console view");
         list_addItemWithInfoNote(
             &_menu_console_view,
             (ListItem){
@@ -1685,6 +1691,18 @@ void menu_consolePage(void *_)
             "MainUI, a page at a time at the row's\n"
             "end, UP/DOWN go round within the page\n"
             "(not with Wrap around Off).");
+        list_addItemWithInfoNote(
+            &_menu_console_view,
+            (ListItem){
+                .label = "Scroll long console names",
+                .item_type = TOGGLE,
+                .value = consoleview_option(CONSOLEVIEW_SCROLL_LABELS),
+                .action_id = CONSOLEVIEW_SCROLL_LABELS,
+                .action = consoleview_action_option},
+            "The grid of Games and Expert shows long\n"
+            "names from the beginning. The selected\n"
+            "name scrolls if long names scroll in the\n"
+            "game lists (Games > Text and scrolling).");
         list_addItemWithInfoNote(
             &_menu_console_view,
             (ListItem){

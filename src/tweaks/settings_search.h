@@ -99,6 +99,7 @@ static const SearchRow search_rows[] = {
     {"SELECT menu on consoles...", "Home > Console view", {SEARCH_PAGE_HOME, SEARCH_PAGE_CONSOLE_PAGE}, SEARCH_NEEDS_NOTHING, "Refresh entries, Console page menu, Restore hidden items"},
     {"Wrap around", "Home > Console view", {SEARCH_PAGE_HOME, SEARCH_PAGE_CONSOLE_PAGE}, SEARCH_NEEDS_NOTHING},
     {"Grid navigation", "Home > Console view", {SEARCH_PAGE_HOME, SEARCH_PAGE_CONSOLE_PAGE}, SEARCH_NEEDS_NOTHING},
+    {"Scroll long console names", "Home > Console view", {SEARCH_PAGE_HOME, SEARCH_PAGE_CONSOLE_PAGE}, SEARCH_NEEDS_NOTHING},
     {"Console pictures", "Home > Console view", {SEARCH_PAGE_HOME, SEARCH_PAGE_CONSOLE_PAGE}, SEARCH_NEEDS_NOTHING},
     {"List: row icons", "Home > Console view", {SEARCH_PAGE_HOME, SEARCH_PAGE_CONSOLE_PAGE}, SEARCH_NEEDS_NOTHING},
     {"Vertical position", "Home > Console view", {SEARCH_PAGE_HOME, SEARCH_PAGE_CONSOLE_PAGE}, SEARCH_NEEDS_NOTHING},
