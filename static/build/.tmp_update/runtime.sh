@@ -1071,6 +1071,9 @@ launch_game() {
                     # The app or game left MainUI's resolution: its last picture
                     # stays on the screen until MainUI draws.
                     log "Framebuffer already 640x480/$fb_flast, preserving"
+                    # A game started in 752x560 may have changed it by itself:
+                    # with three pages nothing else tells keymon and batmon.
+                    notify_resolution_change
                 else
                     if [ -x "$sysdir/bin/fbmode" ]; then
                         if ! $sysdir/bin/fbmode 640x480 --pages 2 --preclear --no-clear \

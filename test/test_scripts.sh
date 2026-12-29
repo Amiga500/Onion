@@ -13734,6 +13734,7 @@ app_left() { # what the app left: the modes set until MainUI starts
 }
 check "640x480 with two pages: nothing cleared, no wait" test "$(app_left "640x480 virtual 640x960 bpp 32 line_length 2560 pages 2")" = "640x480 --pages 3 --no-clear --timeout 500;"
 check "640x480 with three pages: left alone" test -z "$(app_left "640x480 virtual 640x1440 bpp 32 line_length 2560 pages 3")"
+check "keymon and batmon are told all the same" test -s "$TMP/told"
 check "from 752x560: cleared before the change, as before" sh -c 'case "$1" in "640x480 --pages 2 --preclear "*) exit 0 ;; esac; exit 1' _ "$(app_left "752x560 virtual 752x1120 bpp 32 line_length 3008 pages 2")"
 check "from another colour depth too" sh -c 'case "$1" in "640x480 --pages 2 --preclear "*) exit 0 ;; esac; exit 1' _ "$(app_left "640x480 virtual 640x960 bpp 16 line_length 1280 pages 2")"
 unset -f app_left
