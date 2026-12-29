@@ -102,6 +102,7 @@ TESTS += test_screen_lab
 TESTS += test_whats_new
 TESTS += test_sdl_keymaps
 TESTS += test_fbmode_hold
+TESTS += test_freemma
 # A theme's own pictures for the dialogs, the pop menus and Tweaks' tiles
 TESTS += test_theme_panel
 # Kids Mode: carousel pictures prepared while idle
@@ -1399,6 +1400,14 @@ test_whats_new: $(BUILD_DIR)/test_whats_new
 $(BUILD_DIR)/test_whats_new: test_whats_new.c onion_test.h ../src/installUI/whats_new.h ../src/installUI/res/whatsnew.txt
 	@mkdir -p $(BUILD_DIR)
 	$(CC) $(CFLAGS) -o $@ test_whats_new.c $(LDFLAGS) -lm
+
+test_freemma: $(BUILD_DIR)/test_freemma
+	@echo "$(COLOR_BLUE)--- $@ ---$(COLOR_RESET)"
+	@$(BUILD_DIR)/test_freemma
+
+$(BUILD_DIR)/test_freemma: test_freemma.c onion_test.h ../src/freemma/heap.h
+	@mkdir -p $(BUILD_DIR)
+	$(CC) $(CFLAGS) -o $@ test_freemma.c $(LDFLAGS)
 
 test_fbmode_hold: $(BUILD_DIR)/test_fbmode_hold
 	@echo ""

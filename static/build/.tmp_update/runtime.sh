@@ -726,8 +726,9 @@ launch_main_ui() {
         rm -f /tmp/ntp_synced
     fi
 
+    # The menu's last picture stays until the app or the game draws
     perf_begin mr_freemma
-    $sysdir/bin/freemma
+    $sysdir/bin/freemma --keep
     perf_end mr_freemma
 
     set_prev_state "mainui"

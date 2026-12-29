@@ -7909,23 +7909,10 @@ check "fast boot looks for it too, after half a second" grep -q '_fb_try -ne 25 
 unset -f drv
 end
 
-begin freemma_loads_only_what_it_uses
-# It runs before every game; the C++ library alone took 0.1 s the first time.
-needed() { # program: the libraries it lists
-    python3 - "$1" <<'EOF'
-import struct, sys
-b = open(sys.argv[1], "rb").read()
-ph, n = struct.unpack_from("<I", b, 28)[0], struct.unpack_from("<H", b, 44)[0]
-seg = [struct.unpack_from("<8I", b, ph + 32 * i) for i in range(n)]
-off = lambda v: next(v - s[2] + s[1] for s in seg if s[0] == 1 and s[2] <= v < s[2] + s[4])
-d = next(s for s in seg if s[0] == 2)
-e = [struct.unpack_from("<2I", b, d[1] + 8 * i) for i in range(d[4] // 8)]
-names = off(next(v for t, v in e if t == 5))
-print(*(b[names + v:b.index(0, names + v)].decode() for t, v in e if t == 1))
-EOF
-}
-check "the driver's library and C only" test "$(needed "$ROOT/static/build/.tmp_update/bin/freemma")" = "libmi_sys.so libgcc_s.so.1 libc.so.6"
-unset -f needed
+begin freemma_keeps_the_picture
+# It runs between the menu and every app or game, and left a black screen.
+check "after the menu, the picture stays" grep -q '^    \$sysdir/bin/freemma --keep$' "$RUNTIME"
+check "built from its source" sh -c "grep -q '^	freemma' '$ROOT/Makefile' && [ ! -e '$ROOT/static/build/.tmp_update/bin/freemma' ]"
 end
 
 begin preload_retroarch
