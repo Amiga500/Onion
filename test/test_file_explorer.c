@@ -137,6 +137,26 @@ TEST(folders_first_and_the_three_orders)
     fe_list_free(&l);
 }
 
+// Gallery lost them when one was renamed or the order changed
+TEST(marks_stay_when_a_list_is_read_again)
+{
+    FeList l = {0}, was = {0};
+    fresh();
+    put("a.png", "1");
+    put("b.png", "22");
+    put("c.png", "333");
+    fe_list_read(&was, card, false, FE_BY_NAME);
+    was.item[0].mark = was.item[2].mark = true;
+    unlink(at("a.png"));
+    fe_list_read(&l, card, false, FE_BY_SIZE);
+    fe_marks_from(&l, &was);
+    ASSERT_EQ(l.n, 2);
+    for (int i = 0; i < l.n; i++)
+        ASSERT_EQ(l.item[i].mark, strcmp(l.item[i].name, "c.png") == 0);
+    fe_list_free(&l);
+    fe_list_free(&was);
+}
+
 TEST(what_redonion_needs_stays)
 {
     char to[FE_PATH];
@@ -896,6 +916,7 @@ int main(void)
     fe_root = card;
     RUN_TEST(names_in_the_order_people_expect);
     RUN_TEST(folders_first_and_the_three_orders);
+    RUN_TEST(marks_stay_when_a_list_is_read_again);
     RUN_TEST(what_redonion_needs_stays);
     RUN_TEST(names_the_card_cannot_hold);
     RUN_TEST(a_free_name);

@@ -379,6 +379,15 @@ static inline bool fe_list_read(FeList *l, const char *dir, bool hidden, FeSort 
     return true;
 }
 
+// Read again after a change: the marks of before, on the same names
+static inline void fe_marks_from(FeList *l, const FeList *was)
+{
+    for (int i = 0; i < was->n; i++)
+        for (int k = 0; was->item[i].mark && k < l->n; k++)
+            if (strcmp(l->item[k].name, was->item[i].name) == 0)
+                l->item[k].mark = true;
+}
+
 static inline int fe_count(const char *dir, bool hidden)
 {
     DIR *d = opendir(dir);

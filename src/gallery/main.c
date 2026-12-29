@@ -62,7 +62,11 @@ static void read_list(void)
     int n = 0;
     if (at < list.n)
         snprintf(was, sizeof(was), "%s", list.item[at].name);
+    FeList before = list;
+    list = (FeList){0};
     fe_list_read(&list, dir, false, by_name ? FE_BY_NAME : FE_BY_DATE);
+    fe_marks_from(&list, &before);
+    fe_list_free(&before);
     for (int i = 0; i < list.n; i++)
         if (!list.item[i].dir && is_picture(list.item[i].name))
             list.item[n++] = list.item[i];
