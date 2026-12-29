@@ -19,6 +19,9 @@ lb_fetch() { # url, file
 }
 
 # Function to retrieve the URL of the media box
+# The game of that very name first, then the shortest name that ends with it,
+# then the region: by region alone "Mario Bros." got the picture of another
+# game whose name ends the same way (Guigacmt).
 get_url_media_box() {
   local romName="$1"
   
@@ -31,7 +34,7 @@ get_url_media_box() {
 				   FROM Games JOIN Images ON Games.DatabaseID = Images.DatabaseID 
 				   WHERE Games.Name LIKE '%$romName' 
 				   AND Images.Type = '${MediaType}'
-				   ORDER BY CASE 
+				   ORDER BY Games.Name NOT LIKE '$romName', LENGTH(Games.Name), CASE 
 							  WHEN Region = '${Region1}' THEN 1
 							  WHEN Region = '${Region2}' THEN 2
 							  WHEN Region = '${Region3}' THEN 3
@@ -50,7 +53,7 @@ get_url_media_box() {
 				   FROM Games JOIN Images ON Games.DatabaseID = Images.DatabaseID 
 				   WHERE (Games.Name LIKE '%$romName' OR Games.Name LIKE '%$romNameTrimmed_Ampersand' OR Games.Name LIKE '%$romNameTrimmed_WithoutAnd')
 				   AND Images.Type = '${MediaType}'
-				   ORDER BY CASE 
+				   ORDER BY NOT (Games.Name LIKE '$romName' OR Games.Name LIKE '$romNameTrimmed_Ampersand' OR Games.Name LIKE '$romNameTrimmed_WithoutAnd'), LENGTH(Games.Name), CASE 
 							  WHEN Region = '${Region1}' THEN 1
 							  WHEN Region = '${Region2}' THEN 2
 							  WHEN Region = '${Region3}' THEN 3

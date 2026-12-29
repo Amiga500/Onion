@@ -16845,6 +16845,26 @@ fi
 unset -f ra_run thumbnail_name name_pattern sh_quote rom_subfolders
 end
 
+begin scraper_launchbox_finds_the_game_itself
+if command -v sqlite3 > /dev/null; then
+    eval "$(sed -n '/^get_url_media_box() {/,/^}/p' "$ROOT/static/build/.tmp_update/script/scraper/scrap_launchbox.sh")"
+    sqlite3 "$TMP/lb.db" "CREATE TABLE Games(DatabaseID, Name); CREATE TABLE Images(DatabaseID, FileName, Type, Region);
+        INSERT INTO Games VALUES (1,'Extra Brick Bros.'),(2,'Brick Bros.'),(3,'Super Brick Bros.'),(4,'Rock & Roll'),(5,'New Rock and Roll'),(6,'Brick Bros. Deluxe'),(7,'Brick Bros. Pro');
+        INSERT INTO Images VALUES (1,'extra','Box - Front','Europe'),(2,'usa','Box - Front','Asia'),(2,'world','Box - Front','World'),(3,'super','Box - Front','Europe'),
+            (4,'rock','Box - Front','Asia'),(5,'newrock','Box - Front','Europe'),(6,'deluxe','Box - Front','Europe'),(7,'pro','Box - Front','Asia');"
+    execute_sql_query() { sqlite3 "$TMP/lb.db" "$1" | head -n 1; }
+    lb_first() { romNameTrimmed=$1; urlMediaBox=; get_url_media_box "$2" 2> /dev/null; echo "$urlMediaBox"; }
+    MediaType="Box - Front" Region1=Europe Region2=World Region3= Region4= Region5= Region6= Region7= Region8=
+    check "the game of that name, in the region that comes first" test "$(lb_first 'Brick%Bros.' 'Brick%Bros.')" = world
+    check "with and for &" test "$(lb_first 'Rock%and%Roll' 'Rock%and%Roll')" = rock
+    check "none of that name: the shortest that starts with it" test "$(lb_first 'Brick%Bros.%' 'Brick%Bros.%Pr%')" = pro
+    unset -f lb_first execute_sql_query get_url_media_box
+    unset MediaType Region1 Region2 Region3 Region4 Region5 Region6 Region7 Region8 romNameTrimmed urlMediaBox
+else
+    skip "the LaunchBox search (no sqlite3)"
+fi
+end
+
 # Game Info: .gameinfo_none (what ScreenScraper has not got) was read whole,
 # line by line by the shell, for each wanted item of each game: slow on a
 # big console (AyeChihuahua). Now one grep per game, same answers.
