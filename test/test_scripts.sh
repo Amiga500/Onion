@@ -10038,6 +10038,10 @@ check "and the restart message no longer warns about volume or brightness" sh -c
 unset -f check_archive archive_guest_mode_on guest_mode_on make_backup restore_flag_pairs archive_paths fake7z
 end
 
+begin random_game_leaves_hidden_consoles_out
+check "asked for each console, before its games, only when all are" sh -c "awk '/case MODE_ALL:/ { all = 1 } all && /console_isHidden\\(emupath\\)/ { h = NR } all && /addRandomFromEmu\\(emupath\\)/ { a = NR } END { exit !(h && a && h < a) }' '$ROOT/src/randomGamePicker/randomGamePicker.c'"
+end
+
 # configs.pak, netplay_cores.conf and hotspot_wpa_supplicant.conf come with
 # the version installed: not saved, and an old backup's not written back.
 begin backup_leaves_the_version_files

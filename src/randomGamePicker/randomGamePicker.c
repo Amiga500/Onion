@@ -12,6 +12,8 @@
 #include "utils/flags.h"
 #include "utils/log.h"
 
+#include "hidden_console.h"
+
 #define MAX_SYSTEMS 500
 #define ERROR_CODE_NO_GAME_FOUND 99
 
@@ -403,6 +405,10 @@ int main(int argc, char *argv[])
                     continue;
                 snprintf(emupath, STR_MAX + 16, "/mnt/SDCARD/Emu/%s",
                          ep->d_name);
+                // Hidden from the menu: not picked either. In a console's
+                // own list, or from the favorites, it still is.
+                if (console_isHidden(emupath))
+                    continue;
                 addRandomFromEmu(emupath);
             }
 
