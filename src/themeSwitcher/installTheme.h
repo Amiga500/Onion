@@ -154,20 +154,26 @@ bool loadTheme(const char *theme_name, Theme_s *theme_out)
     return false;
 }
 
-void installTheme(char *theme_path, bool apply_icons)
+// False when a packed theme could not be extracted (damaged, card full): the
+// one in use stays, with nothing changed.
+bool installTheme(char *theme_path, bool apply_icons)
 {
-    system("/mnt/SDCARD/.tmp_update/bin/mainUiBatPerc --restore");
-
     if (strstr(theme_path, "/.previews/") != NULL) {
         char cmd[STR_MAX * 2];
         snprintf(cmd, STR_MAX * 2 - 1,
                  SCRIPT_DIR "/themes_extract_theme.sh \"%s\"", theme_path);
 
-        sprintf(theme_path, THEMES_DIR "/%s/", basename(theme_path));
-
-        system(cmd);
+        int status = system(cmd);
         sync();
+        if (status != 0) {
+            printf_debug("Theme not extracted: %d\n", status);
+            return false;
+        }
+
+        sprintf(theme_path, THEMES_DIR "/%s/", basename(theme_path));
     }
+
+    system("/mnt/SDCARD/.tmp_update/bin/mainUiBatPerc --restore");
 
     // change theme setting
     strcpy(settings.theme, theme_path);
@@ -216,6 +222,7 @@ void installTheme(char *theme_path, bool apply_icons)
     // List icons sized for the game-list row count, as Tweaks > Game lists >
     // Layout does when its rows or resize option change.
     theme_listRescale(theme_path, THEME_LIST_CONFIG_DIR, THEME_LIST_RESCALE_SCRIPT);
+    return true;
 }
 
 bool checkAndSetDir(char *dest, const char *dir_path)
@@ -262,8 +269,8 @@ void reinstallTheme(const char *theme_name, bool apply_icons,
     if (!ensureThemePath(theme_name, theme_path))
         return;
 
-    installTheme(theme_path, apply_icons);
-    printf_debug("Reapplied: \"%s\"\n", theme_path);
+    if (installTheme(theme_path, apply_icons))
+        printf_debug("Reapplied: \"%s\"\n", theme_path);
 }
 
 #endif // THEME_SWITCHER_INSTALL_THEME_H__

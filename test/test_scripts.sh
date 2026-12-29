@@ -18532,12 +18532,20 @@ tx_run() { # 7z status
     TX_DIR="$TX" TX_RC=$1 PATH="$TX/stub:$PATH" sh "$TX/extract.sh" "$TX/Themes/.previews/Neon" > /dev/null 2>&1
 }
 tx_run 0
+check "extracted whole: said so" test $? -eq 0
 check "extracted whole: the archive goes" test ! -e "$TX/zips/Neon.7z"
 mkdir -p "$TX/Themes/.previews/Neon"
 tx_run 2
+check "7z failed: said so, the theme is not applied" test $? -ne 0
+check "7z failed: the half theme goes" test ! -e "$TX/Themes/Neon"
 check "7z failed: the archive stays" test -e "$TX/zips/Neon.7z"
 check "7z failed: the preview stays" test -e "$TX/Themes/.previews/Neon/source"
 check "7z failed: the half theme is not marked installed" test ! -e "$TX/Themes/Neon/md5hash"
+tx_run 1
+check "7z with a warning: the theme can be used" test $? -eq 0
+check "7z with a warning: it is there, and the archive too" test -d "$TX/Themes/Neon" -a -e "$TX/zips/Neon.7z"
+IT="$ROOT/src/themeSwitcher/installTheme.h"
+check "installTheme stops there, before the settings" sh -c "awk '/int status = system\(cmd\)/ { a = NR } /return false;/ && a && !b { b = NR } /settings_save\(\)/ { c = NR } END { exit !(a && b && c && b < c) }' '$IT'"
 unset -f tx_run
 end
 

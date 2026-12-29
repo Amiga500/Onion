@@ -499,10 +499,14 @@ int main(int argc, char *argv[])
                 drawThemesMessage(video, screen, "Installing the theme...", true);
 
                 // Install theme
-                installTheme(theme.path, apply_icons);
-                printf_debug("Theme installed: %s\n", themes[current_page]);
-
-                quit = true;
+                if (installTheme(theme.path, apply_icons)) {
+                    printf_debug("Theme installed: %s\n", themes[current_page]);
+                    quit = true;
+                }
+                else {
+                    drawThemesMessage(video, screen, "Not installed: damaged file or card full.", false);
+                    SDL_Delay(3000);
+                }
             }
             else {
                 // Go to theme details/confirmation page

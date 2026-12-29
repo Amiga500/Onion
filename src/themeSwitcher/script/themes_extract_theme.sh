@@ -18,6 +18,9 @@ main () {
     echo "theme: $theme_name"
     echo "path: $archive_path"
 
+    was_there=0
+    [ -d "$theme_dir/$theme_name" ] && was_there=1
+
     # extract theme from compressed file
     7z x -aoa -bd -o"$theme_dir" "$archive_path" "$theme_name/*"
     extract_status=$?
@@ -38,6 +41,13 @@ main () {
             rm -f "$archive_path"
         fi
     fi
+
+    # 1 is a warning: the files are there, the theme can be used (and the
+    # archive stays). Above it, the caller must not apply it: half a theme
+    # that was not there before goes.
+    [ $extract_status -le 1 ] && [ -d "$theme_dir/$theme_name" ] && return 0
+    [ $was_there -eq 1 ] || rm -rf "$theme_dir/$theme_name"
+    return 1
 }
 
 check_should_remove() {
