@@ -171,7 +171,8 @@ static uint32_t *en_draw(int page, int turn, float scale, int *w, int *h, EnSize
     *h = th * scale + 0.5;
     *w = *w < 1 ? 1 : *w;
     *h = *h < 1 ? 1 : *h;
-    uint32_t *px = (size_t)*w * *h <= en.bytes / 4 ? malloc((size_t)*w * *h * 4) : NULL;
+    // cairo's own limit first: the product stays in 32 bits
+    uint32_t *px = *w <= 32767 && *h <= 32767 && (size_t)*w * *h <= en.bytes / 4 ? malloc((size_t)*w * *h * 4) : NULL;
     if (px) {
         memset(px, 0xFF, (size_t)*w * *h * 4);
         cairo_surface_t *s = cairo_image_surface_create_for_data((unsigned char *)px, CAIRO_FORMAT_RGB24, *w, *h, *w * 4);
@@ -240,9 +241,12 @@ static void *en_work(void *unused)
     while (!en.stop) {
         // The first one asked for that is not there
         EnWant w = {-1, 0, 0};
+        int nth = 0;
         for (int i = 0; i < en.wants && w.page < 0; i++)
-            if (en.want[i].scale > 0 ? !en_find(en.want[i].page, en.want[i].turn, en.want[i].scale) : !en_thumb(en.want[i].page))
+            if (en.want[i].scale > 0 ? !en_find(en.want[i].page, en.want[i].turn, en.want[i].scale) : !en_thumb(en.want[i].page)) {
                 w = en.want[i];
+                nth = i;
+            }
         if (w.page < 0) {
             en.busy = false;
             pthread_cond_wait(&en.more, &en.data);
@@ -251,7 +255,9 @@ static void *en_work(void *unused)
         en.busy = true;
         if (w.scale > 0) { // room for it first: the memory is little
             const EnSize s = en_size(w.page, w.turn);
-            const size_t need = (size_t)(s.w * w.scale + 1) * (size_t)(s.h * w.scale + 1) * 4;
+            const float room = (s.w * w.scale + 1) * (s.h * w.scale + 1) * 4;
+            const size_t need = room < 1e9f ? (size_t)room : 1000000000;
+            bool fits;
             for (;;) {
                 size_t all = need;
                 EnPicture *old = NULL;
@@ -263,16 +269,22 @@ static void *en_work(void *unused)
                         continue;
                     n++;
                     all += en_bytes(p);
-                    // The page on the screen stays until its new one is there
-                    for (int k = 0; k < en.wants; k++)
-                        wanted = wanted || (en.want[k].page == p->page && en.want[k].turn == p->turn && k == 0);
+                    // The page on the screen stays until its new one is
+                    // there, and the ones asked for before this one stay
+                    for (int k = 0; k <= nth; k++)
+                        wanted = wanted || (en.want[k].page == p->page && en.want[k].turn == p->turn && (k == nth ? k == 0 : fabsf(en.want[k].scale - p->scale) < 0.001f));
                     if (!wanted && (!old || p->used < old->used))
                         old = p;
                 }
-                if ((all <= en.bytes && n < EN_KEPT) || !old)
+                fits = all <= en.bytes && n < EN_KEPT;
+                if (fits || !old)
                     break;
                 free(old->px);
                 old->px = NULL;
+            }
+            if (!fits && nth > 0) { // not beside those: left out, with the rest
+                en.wants = nth;
+                continue;
             }
         }
         pthread_mutex_unlock(&en.data);

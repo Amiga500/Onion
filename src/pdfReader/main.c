@@ -146,6 +146,8 @@ static void page_box(int page, int *w, int *h)
     const float k = zooms[look.zoom] > 0 ? wide * zooms[look.zoom] : whole;
     *w = s.w * k + 0.5f;
     *h = s.h * k + 0.5f;
+    *w = *w < 1 ? 1 : *w; // a page that is a line
+    *h = *h < 1 ? 1 : *h;
 }
 
 static void keep_in(void)
@@ -157,6 +159,8 @@ static void keep_in(void)
     off_x = off_x < 0 ? 0 : off_x;
     off_y = off_y < 0 ? 0 : off_y;
 }
+
+static EnSize asked; // what this page's size was thought to be then
 
 // This page, then the ones likely to come
 static void ask_pages(void)
@@ -170,9 +174,9 @@ static void ask_pages(void)
             w[n++] = (EnWant){p, turned, scale_of(p)};
     }
     // Large ones: only this and the next, or they push each other out
-    const EnSize s = en_page(at_page, turned);
+    const EnSize s = asked = en_page(at_page, turned);
     const float k = scale_of(at_page);
-    const int most = en.bytes / (int)(s.w * k * s.h * k * 4 + 1);
+    const int most = en.bytes / (s.w * k * s.h * k * 4 + 1);
     en_ask(w, most < 1 ? 1 : most < n ? most : n);
 }
 
@@ -342,7 +346,8 @@ static void find_all(void)
             cui_text(c, 320, 275, s, 17, CUI_GREY, CUI_CENTER);
             FOOT("B", "Stop");
             show();
-            if (wait_key(0) == SW_BTN_B || quit)
+            const SDLKey k = wait_key(0);
+            if (k == SW_BTN_B || k == SW_BTN_MENU || quit)
                 break;
         }
         char *t = en_text(p), *low = t ? strdup(t) : NULL;
@@ -618,19 +623,19 @@ static void cover_file(const ShBook *b, char *out, size_t room)
 
 static void cover_save(const ShBook *b) // the first page, small, for the shelf
 {
-    char file[SH_PATH];
+    char file[SH_PATH], tmp[SH_PATH + 4];
     cover_file(b, file, sizeof(file));
     if (access(file, F_OK) == 0)
         return;
+    snprintf(tmp, sizeof(tmp), "%s.t", file);
     pthread_mutex_lock(&en.data);
     const EnThumb *t = en_thumb(0);
-    FILE *f = t ? fopen(file, "wb") : NULL;
+    FILE *f = t ? fopen(tmp, "wb") : NULL;
     if (f) {
         const int32_t size[2] = {t->w, t->h};
         fwrite(size, 4, 2, f);
         fwrite(t->px, 4, (size_t)t->w * t->h, f);
-        if (fclose(f) != 0)
-            unlink(file);
+        sh_put_in_place(f, tmp, file); // whole or not at all
     }
     pthread_mutex_unlock(&en.data);
 }
@@ -648,7 +653,7 @@ static void save_place(ShBook *b)
     sh_write(&shelf, HOME_DIR "/library");
 }
 
-static bool light_page(const char *title, Light *l)
+static bool light_page(const char *title, Light *l, bool *leave)
 {
     const Uint32 from = SDL_GetTicks();
     Uint32 drawn = 0;
@@ -671,23 +676,26 @@ static bool light_page(const char *title, Light *l)
             FOOT("B", "Open it now");
             show();
         }
-        if (wait_key(30) == SW_BTN_B || quit) {
-            message("Opening", title);
+        const SDLKey k = wait_key(30);
+        *leave = k == SW_BTN_MENU || quit;
+        if (k == SW_BTN_B || *leave) {
+            message(*leave ? "Closing" : "Opening", title);
             return lg_end(l, true);
         }
     }
-    return lg_end(l, false);
+    return lg_end(l, quit); // turned off: pdflight was stopped too, it did not fail
 }
 
 static void read_pdf(ShBook *b)
 {
     Light l;
     const char *file = b->path;
+    bool leave = false; // MENU
     message("Opening", b->title);
     const LgState st = lg_state(&l, b->path, NO_LIGHT, PDFLIGHT);
-    if (st == LG_READY || (st == LG_TO_MAKE && lg_start(&l, b->path, PDFLIGHT) && light_page(b->title, &l)))
+    if (st == LG_READY || (st == LG_TO_MAKE && lg_start(&l, b->path, PDFLIGHT) && light_page(b->title, &l, &leave)))
         file = l.copy;
-    if (quit)
+    if (quit || leave)
         return;
     if (!en_open(file, file == b->path ? NULL : b->path) && (file == b->path || !en_open(b->path, NULL))) {
         tell("Not opened", "This PDF cannot be read: it is damaged, or it has a password.");
@@ -711,7 +719,6 @@ static void read_pdf(ShBook *b)
     bool bar = true, save = true;
     Uint32 moved = SDL_GetTicks();
     while (!quit) {
-        const EnSize was = en_page(at_page, turned);
         const bool right = draw_pdf_page();
         if (bar)
             draw_bar(b->title);
@@ -723,7 +730,7 @@ static void read_pdf(ShBook *b)
         SDLKey k = wait_picture(!bar && SDL_GetTicks() - moved < 1500 ? 1500 - (int)(SDL_GetTicks() - moved) : -1);
         if (k == SDLK_UNKNOWN) {
             const EnSize is = en_page(at_page, turned);
-            if (is.w != was.w || is.h != was.h) { // its true size, now known
+            if (is.w != asked.w || is.h != asked.h) { // its true size, now known
                 keep_in();
                 ask_pages();
             }

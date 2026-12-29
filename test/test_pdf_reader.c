@@ -269,6 +269,30 @@ TEST(never_more_than_8_pages_and_the_room_given)
     }
 }
 
+// A page on its side between two others: smaller than them, all three were
+// thought to fit, and the two pushed each other out for ever
+TEST(a_small_page_between_large_ones_it_rests)
+{
+    ASSERT_TRUE(open_pdf("20 1", PLENTY));
+    wide_page = 5;
+    static const float room[] = {1.2f, 1.7f, 2.2f, 2.6f, 3.2f}; // in large pages
+    for (int i = 0; i < 5; i++) {
+        en.bytes = 595 * 842 * 4 * 4 * room[i];
+        for (int p = 4; p < 7; p++) { // read forward
+            const float scale = p == 5 ? 1.4f : 2;
+            en_ask((EnWant[]){{p, 0, scale}, {p + 1, 0, p + 1 == 5 ? 1.4f : 2}, {p - 1, 0, p - 1 == 5 ? 1.4f : 2}}, 3);
+            ASSERT_TRUE(settled());
+            const int was = drawn_n;
+            usleep(30000);
+            ASSERT_EQ(drawn_n, was);
+            int n;
+            ASSERT_TRUE(en_find(p, 0, scale) != NULL);
+            ASSERT_TRUE(kept_bytes(&n) <= en.bytes);
+        }
+    }
+    en_close();
+}
+
 TEST(the_room_is_a_third_of_the_free_memory)
 {
     in_dir("meminfo", "MemTotal: 103360 kB\nMemFree: 3292 kB\nMemAvailable: 30000 kB\n");
@@ -514,6 +538,7 @@ int main(void)
     RUN_TEST(the_page_on_the_screen_is_drawn_first);
     RUN_TEST(asked_for_again_nothing_is_drawn_and_it_rests);
     RUN_TEST(never_more_than_8_pages_and_the_room_given);
+    RUN_TEST(a_small_page_between_large_ones_it_rests);
     RUN_TEST(the_room_is_a_third_of_the_free_memory);
     RUN_TEST(no_memory_for_it_larger_the_smaller_one_stays);
     RUN_TEST(a_page_that_cannot_be_drawn_is_white_and_tried_once);
