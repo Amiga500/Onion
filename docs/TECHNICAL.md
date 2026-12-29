@@ -343,6 +343,7 @@ Open issues are tracked on [GitHub](https://github.com/Amiga500/Onion/issues), a
 
 - **[Onion](https://github.com/OnionUI/Onion)** and the OnionUI team and contributors. The menus, the emulator setup, the themes and most of the code are theirs. RedOnion is not affiliated with or endorsed by the Onion team. For what each Onion setting does, see [Onion's documentation](https://onionui.github.io/docs).
 - **robcodedev**, for [Open MainUI](https://github.com/robcodedev/onionos-mainui-opensource) (GPL-3.0), which replaces the stock MainUI, and for the Onion pull requests #1936 to #1946 carried here. The stock MainUI stays on the card: an empty `.tmp_update/mainui-test/DISABLED` file switches back to it.
+- **robcodedev**, for the PDF engine: the PDF Reader draws its pages with robcodedev's optimised build of [Poppler](https://poppler.freedesktop.org/), and keeps the page cache made for the viewer before it.
 - **The testers and the community**, who check every build on their devices and report what needs fixing.
 - **For the Onion team:** any change here is available for Onion. The fixes that apply to Onion as it is today are the first candidates: the MainUI cache memory leak, the time zone and play time after a clock change, Wi-Fi no longer holding the boot, the recent-list line numbering, the cache database stack overflow, the `DEVICE_SN` overflow and the Tweaks and OSD leaks.
 

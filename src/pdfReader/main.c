@@ -1058,7 +1058,7 @@ int main(int argc, char *argv[])
     char path[4096];
     for (int i = 0; i < 5; i++)
         mkdir(dirs[i], 0755);
-    // robcodedev's settings for his Poppler: JPEG 2000 pictures at a lower
+    // robcodedev's settings for this Poppler: JPEG 2000 pictures at a lower
     // size, no threads for them (one core)
     setenv("GREEN_JPX_REDUCE", "2", 1);
     unsetenv("GREEN_JPX_THREADS");
