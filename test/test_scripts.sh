@@ -18488,6 +18488,21 @@ check "the key set at the second try" grep -q '"app:MiniCinema"' "$SD52/.tmp_upd
 unset -f m52 card52
 end
 
+begin screen_lab_as_in_a_game_opens_the_same_page
+D="$TMP/slab"; mkdir -p "$D/bin"
+sed -e "s#cd /mnt/SDCARD/RetroArch#cd '$D'#; s#^cfg=.*#cfg='$D/cfg'#" "$ROOT/static/packages/App/Screen Lab/App/ScreenLab/launch.sh" > "$D/launch.sh"
+printf '#!/bin/sh\necho "$1" >> "$SCREENLAB_DIR/opened"\nset -- $(cat "$SCREENLAB_DIR/codes")\n[ $# -gt 0 ] || exit 0\nc=$1; shift; echo "$*" > "$SCREENLAB_DIR/codes"; exit $c\n' > "$D/screenlab"
+printf '#!/bin/sh\necho "$SCREENLAB_TEST/$SCREENLAB_PAGE" >> "$SCREENLAB_DIR/game"\n' > "$D/retroarch"
+for f in pressMenu2Kill pkill; do printf '#!/bin/sh\n' > "$D/bin/$f"; done; chmod +x "$D/screenlab" "$D/retroarch" "$D/bin/"*
+slab() { rm -f "$D/opened" "$D/game"; echo "$1" > "$D/codes"; PATH="$D/bin:$PATH" SCREENLAB_DIR="$D" sh "$D/launch.sh" < /dev/null > /dev/null 2>&1; }
+slab "12 0"
+check "from the menu: the first page, then the menu on that test" test "$(cat "$D/game") $(tr '\n' ' ' < "$D/opened")" = "2/0 0 2 "
+slab "$((10 + 64 + 3 * 8 + 1)) $((10 + 64 + 5 * 8 + 7)) 0"
+check "from inside a test: its page, then the test again" test "$(tr '\n' ' ' < "$D/game")$(tr '\n' ' ' < "$D/opened")" = "1/3 7/5 0 89 111 "
+for c in 0 1 126 127 139 143; do slab "$c"; check "left with $c: no game" test ! -e "$D/game" -a "$(cat "$D/opened")" = 0; done
+unset -f slab
+end
+
 begin migration_00053_screen_lab_for_240p
 MIG="$ROOT/static/build/.tmp_update/script/migration/00053_screen_lab_for_240p.sh"
 SD53="$TMP/sd53"

@@ -290,7 +290,7 @@ static void draw_test(int64_t now)
         draw_note(&ui, s, s2);
     }
     else if (note_shown(now))
-        draw_note(&ui, page_text[test][page], test == GHOST ? "Up / Down: speed   Left / Right: background" : "Left / Right: next   B: back");
+        draw_note(&ui, page_text[test][page], test == GHOST ? "Up / Down: speed   Left / Right: background" : "Left / Right: next   X: as in a game   B: back");
 }
 
 static void show_page(int to)
@@ -357,7 +357,7 @@ static bool key(struct input_event e)
         else if (e.code == KEY_SPACE)
             open_test(cursor);
         else if (e.code == KEY_LEFTSHIFT) {
-            result = 10 + cursor; // launch.sh starts it in RetroArch
+            result = 10 + cursor; // launch.sh starts it in RetroArch, this and the page
             quit = 1;
         }
         else if (sideways)
@@ -367,6 +367,11 @@ static bool key(struct input_event e)
         else
             return false;
         return true;
+    }
+    if (e.code == KEY_LEFTSHIFT) { // the same page as in a game, then back here
+        result = 10 + 64 + page * 8 + test;
+        quit = 1;
+        return false;
     }
     if (e.code == KEY_LEFTCTRL)
         close_test();
@@ -399,8 +404,8 @@ static bool key(struct input_event e)
 
 int main(int argc, char **argv)
 {
-    if (argc > 1) // back from RetroArch
-        cursor = atoi(argv[1]) & (NTESTS - 1);
+    const int from = argc > 1 ? atoi(argv[1]) : 0; // back from RetroArch
+    cursor = from & (NTESTS - 1);
     signal(SIGTERM, stop);
     signal(SIGINT, stop);
     int input = open("/dev/input/event0", O_RDONLY | O_CLOEXEC);
@@ -413,6 +418,10 @@ int main(int argc, char **argv)
     bool same_clock = ioctl(input, EVIOCSCLOCKID, &clock) == 0;
 
     bool changed = true, noted = false;
+    if (from & 64) {
+        open_test(cursor);
+        show_page(from >> 3 & 7);
+    }
     while (!quit) {
         int64_t now = micros();
         if (test >= 0 && !moves() && noted && !note_shown(now))
