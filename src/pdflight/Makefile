@@ -13,10 +13,13 @@ LDFLAGS := -L$(LIBS_DIR) -L$(LIBS_DIR)/parasyte -Wl,-rpath-link,$(LIBS_DIR):$(LI
 
 all: $(BUILD_DIR)/green/pdflight
 
-$(BUILD_DIR)/green/pdflight: pdflight.c libs.h ../pngresize/stb_image_write.h
+$(BUILD_DIR)/green/pdflight: pdflight.c fonts.o libs.h ../pngresize/stb_image_write.h
 	@mkdir -p $(BUILD_DIR)/green
-	$(CC) $(CFLAGS) -o $@ pdflight.c $(LDFLAGS)
+	$(CC) $(CFLAGS) -o $@ pdflight.c fonts.o $(LDFLAGS) -lstdc++
 	$(STRIP) $@
+
+fonts.o: fonts.cpp
+	$(CROSS_COMPILE)g++ -O2 -Wall -Wextra -Wno-address -c -o $@ fonts.cpp
 
 clean:
 	rm -f $(BUILD_DIR)/green/pdflight pdflight

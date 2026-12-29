@@ -53,4 +53,7 @@ void cairo_set_source_surface(cairo_t *cr, cairo_surface_t *surface, double x, d
 void cairo_paint(cairo_t *cr);
 void cairo_show_page(cairo_t *cr);
 
+/* fonts.cpp, for the PDFs that do not carry theirs */
+void pdf_fonts(void);
+
 #endif // PDFLIGHT_LIBS_H__

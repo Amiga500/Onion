@@ -37,9 +37,10 @@ struct _PopplerPage {
     PopplerDocument *doc;
 };
 static int documents, bad_page = -1, wide_page = -1;
-static int drawn[4000], drawn_n;
+static int drawn[4000], drawn_n, fonts_told;
 static double drawn_scale;
 
+void pdf_fonts(void) { fonts_told = documents; } // after the PDF is opened
 char *g_filename_to_uri(const char *name, const char *host, GError **e)
 {
     (void)host;
@@ -221,6 +222,7 @@ static size_t kept_bytes(int *n)
 TEST(the_page_on_the_screen_is_drawn_first)
 {
     ASSERT_TRUE(open_pdf("20 1", PLENTY));
+    ASSERT_EQ(fonts_told, documents);
     en_ask((EnWant[]){{5, 0, 1}, {6, 0, 1}, {4, 0, 1}}, 3);
     ASSERT_TRUE(settled());
     ASSERT_EQ(drawn_n, 3);

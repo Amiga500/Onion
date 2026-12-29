@@ -399,6 +399,7 @@ static bool en_open(const char *path, const char *source)
     double w = 0, h = 0;
     if (!(en.doc = en_document(path)))
         return false;
+    pdf_fonts();
     en.words = NULL;
     en.source[0] = 0;
     if (source && strlen(source) < sizeof(en.source))

@@ -28,7 +28,7 @@
 #define SYSDIR "/mnt/SDCARD/.tmp_update"
 #endif
 #ifndef MONO_FONT
-#define MONO_FONT SYSDIR "/res/DejaVuSansMono.ttf"
+#define MONO_FONT SYSDIR "/res/fonts/DejaVuSansMono.ttf"
 #endif
 #define COMMANDS_FILE SYSDIR "/config/.terminalCommands"
 #define SIZE_FILE SYSDIR "/config/.terminalSize"

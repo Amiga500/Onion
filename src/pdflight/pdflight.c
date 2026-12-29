@@ -164,6 +164,7 @@ int main(int argc, char **argv)
                 error && error->message ? error->message : "cannot open");
         return EXIT_UNREADABLE;
     }
+    pdf_fonts();
     int pages = poppler_document_get_n_pages(document);
     long long size = file_size(path);
     if (pages < 1 || size < 0) {

@@ -15,7 +15,7 @@ FONTS="$SD/Media/Books/Fonts"
 KEYMAP="$SD/.tmp_update/config/keymap.json"
 
 whole() { # as large as the package's own
-    for _f in launch.sh config.json ebookreader fonts/serif.ttf fonts/serif-bold.ttf fonts/serif-italic.ttf fonts/sans.ttf fonts/sans-bold.ttf fonts/sans-italic.ttf; do
+    for _f in launch.sh config.json ebookreader; do
         [ -s "$1/$_f" ] && [ "$(wc -c < "$1/$_f")" -eq "$(wc -c < "$PKG/$_f")" ] || return 1
     done
 }

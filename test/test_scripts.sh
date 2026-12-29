@@ -10638,10 +10638,14 @@ sh "$GD/green/green"
 check "no file: its list" grep -q '^0 ' "$TMP/env"
 check "executable: Open MainUI looks" test -x "$ROOT/static/build/.tmp_update/bin/green/green"
 check "the program before it is gone" test ! -e "$ROOT/static/build/.tmp_update/bin/green/green.bin"
-check "the app opens its list" grep -qx '/mnt/SDCARD/.tmp_update/bin/green/green' "$ROOT/static/packages/App/PDF Reader/App/Green/launch.sh"
+check "the app opens its list" grep -q '^/mnt/SDCARD/.tmp_update/bin/green/green$' "$ROOT/static/packages/App/PDF Reader/App/Green/launch.sh"
 check "its folder is the one of before: X, Y and the icon stay" test -f "$ROOT/static/packages/App/PDF Reader/App/Green/config.json" -a ! -e "$ROOT/static/packages/App/PDF Reader (Green)"
 check "the game menu opens the manual with it" grep -q 'bin/green/green "$manpath"' "$ROOT/static/build/.tmp_update/script/game_list_options.sh"
 check "File Explorer too" grep -q 'pdf_path = "/mnt/SDCARD/.tmp_update/bin/green/green"' "$ROOT/src/fileExplorer/main.c"
+FD="$ROOT/static/build/.tmp_update/res/fonts"
+check "the 14 fonts of every PDF, for one without its own: all there" sh -c 'n=0; for f in $(sed -n "s/^ *{\"[A-Z].*, \"\([A-Za-z-]*\.ttf\)\"},$/\1/p" "$2/src/pdflight/fonts.cpp"); do [ -s "$1/$f" ] || exit 1; n=$((n + 1)); done; [ $n -eq 14 ] && grep -q "PDF_FONTS_DIR \"/mnt/SDCARD/.tmp_update/res/fonts/\"" "$2/src/pdflight/fonts.cpp"' _ "$FD" "$ROOT"
+check "Poppler is told in the reader and in pdflight, when a PDF is open" sh -c 'grep -A3 "en.doc = en_document(path)" "$1/src/pdfReader/engine.h" | grep -q "pdf_fonts();" && grep -A9 "poppler_document_new_from_file" "$1/src/pdflight/pdflight.c" | grep -q "pdf_fonts();"' _ "$ROOT"
+check "the ones the Ebook Reader and the Terminal open are there" sh -c 'for f in $(sed -n "/ft_names\[\] = /p" "$2/src/ebookReader/fonts.h" | grep -o "\"[A-Za-z-]*\.ttf\"" | tr -d "\""); do [ -s "$1/$f" ] || exit 1; done; grep -q "res/fonts/DejaVuSansMono.ttf" "$2/src/terminal/main.c"; grep -q "res/fonts\"" "$2/src/ebookReader/fonts.h"' _ "$FD" "$ROOT"
 check "built with the system" sh -c 'grep -q "^	pdfReader " "$1/Makefile" && grep -q "^TARGET = pdfreader$" "$1/src/pdfReader/Makefile"' _ "$ROOT"
 check "keymon knows it by its name: MENU is its own over MainUI" grep -q '"drastic", "pdfreader"}' "$ROOT/src/common/system/state.h"
 check "the light copies: the program where it is built, off as Tweaks says" sh -c 'grep -q "bin/green/pdflight\"" "$1/src/pdfReader/main.c" && grep -q "BUILD_DIR)/green/pdflight" "$1/src/pdflight/Makefile" && grep -q "config/.noPdfLight\"" "$1/src/pdfReader/main.c"' _ "$ROOT"
@@ -17941,8 +17945,8 @@ m55() { SDCARD_ROOT="$SD55" $sh55 "$MIG" > /dev/null 2>&1; }
 card55() { # a console with the old Ebook Reader, Y set to it, a theme in use
     rm -rf "$SD55"
     mkdir -p "$PKG55" "$OLDPKG55/App/PixelReader" "$SD55/App/PixelReader" "$SD55/.tmp_update/config" "$SD55/Themes/Blue & Red/icons/app"
-    mkdir -p "$PKG55/fonts" "$SD55/App/PixelReader/resources/fonts" "$SD55/Saves/CurrentProfile/states/PixelReader/books"
-    for f in launch.sh ebookreader fonts/serif.ttf fonts/serif-bold.ttf fonts/serif-italic.ttf fonts/sans.ttf fonts/sans-bold.ttf fonts/sans-italic.ttf; do echo "pkg $f" > "$PKG55/$f"; done
+    mkdir -p "$SD55/App/PixelReader/resources/fonts" "$SD55/Saves/CurrentProfile/states/PixelReader/books"
+    for f in launch.sh ebookreader; do echo "pkg $f" > "$PKG55/$f"; done
     for f in DejaVuSerif.ttf Bookerly.ttf "My font.otf" notes.txt; do echo "old $f" > "$SD55/App/PixelReader/resources/fonts/$f"; done
     echo address=0000000200000004 > "$SD55/Saves/CurrentProfile/states/PixelReader/books/a.address"
     cp "$ROOT/static/packages/App/Ebook Reader/App/EbookReader/config.json" "$PKG55/config.json"

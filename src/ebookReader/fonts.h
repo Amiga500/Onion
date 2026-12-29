@@ -10,8 +10,8 @@
 #include "layout.h"
 #include "theme/render/canvas_ui.h"
 
-#ifndef FONTS_DIR
-#define FONTS_DIR "fonts"
+#ifndef FONTS_DIR // the system's: the PDF Reader uses them too
+#define FONTS_DIR "/mnt/SDCARD/.tmp_update/res/fonts"
 #endif
 #ifndef FT_ASIAN_PATH
 #define FT_ASIAN_PATH "/mnt/SDCARD/miyoo/app/MicrosoftYaHeiGB.ttf"
@@ -35,7 +35,7 @@ typedef struct {
 } FtFont;
 static FtFont ft_open[FT_SIZES * 4];
 
-static const char *const ft_names[] = {"serif.ttf", "serif-bold.ttf", "serif-italic.ttf", "sans.ttf", "sans-bold.ttf", "sans-italic.ttf", "/mnt/SDCARD/.tmp_update/res/DejaVuSansMono.ttf", CUI_FONT_FALLBACK, FT_ASIAN_PATH};
+static const char *const ft_names[] = {"serif.ttf", "serif-bold.ttf", "serif-italic.ttf", "sans.ttf", "sans-bold.ttf", "sans-italic.ttf", "DejaVuSansMono.ttf", CUI_FONT_FALLBACK, FT_ASIAN_PATH};
 #define FT_MONO 6
 #define FT_ANY 7
 #define FT_ASIAN 8 // more even than the one above, with fewer letters
