@@ -329,11 +329,53 @@ static void refresh(const char *name)
     select_name(name);
 }
 
+// The marked ones of the folders left, to be marked when back there
+static char **kept;
+static int nkept;
+
+static void marks_keep(void)
+{
+    char path[FE_PATH];
+    for (int i = 0; i < list.n; i++) {
+        char **more, *one;
+        if (!list.item[i].mark || !fe_join(path, cwd, list.item[i].name) || !(more = realloc(kept, (nkept + 1) * sizeof(*kept))))
+            continue;
+        kept = more;
+        if ((one = strdup(path)))
+            kept[nkept++] = one;
+    }
+}
+
+static void marks_back(void)
+{
+    int n = 0, i = 0;
+    for (int k = 0; k < nkept; k++) {
+        char dir[FE_PATH];
+        fe_parent(kept[k], dir);
+        if (strcmp(dir, cwd) != 0) {
+            kept[n++] = kept[k];
+            continue;
+        }
+        // Mostly in the order of the list: looked for from the last one found
+        for (int left = list.n; left > 0; left--, i++) {
+            i = i < list.n ? i : 0;
+            if (strcmp(list.item[i].name, fe_base(kept[k])) == 0) {
+                list.item[i].mark = true;
+                break;
+            }
+        }
+        free(kept[k]);
+    }
+    nkept = n;
+}
+
 static void go(const char *path, const char *name)
 {
+    marks_keep();
     snprintf(cwd, sizeof(cwd), "%s", path);
     cur = top = 0;
     refresh(name ? name : "");
+    marks_back();
 }
 
 // Sizes and counts of the rows on the screen, one at a time between a key
