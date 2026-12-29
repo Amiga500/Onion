@@ -369,11 +369,10 @@ static size_t en_room(void)
 static PopplerDocument *en_document(const char *path)
 {
     char full[4096];
-    GError *error = NULL;
     if (!realpath(path, full))
         return NULL;
-    char *uri = g_filename_to_uri(full, NULL, &error);
-    PopplerDocument *d = uri ? poppler_document_new_from_file(uri, NULL, &error) : NULL;
+    char *uri = g_filename_to_uri(full, NULL, NULL);
+    PopplerDocument *d = uri ? poppler_document_new_from_file(uri, NULL, NULL) : NULL;
     g_free(uri);
     return d;
 }
