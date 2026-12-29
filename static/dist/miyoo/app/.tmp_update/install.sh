@@ -1157,10 +1157,11 @@ run_migration_scripts() {
 
 refresh_roms() {
     echo ":: Refresh roms"
-    # Force refresh the rom lists
+    # Force refresh the rom lists. Only the names in the folders a list can be
+    # of: find looks each game and picture up too, and on FAT each of those
+    # lookups goes through the whole folder (11 s with 14,000 files).
     if [ -d /mnt/SDCARD/Roms ]; then
-        cd /mnt/SDCARD/Roms
-        find . -type f -name "*_cache[0-9].db" -exec rm -f {} \;
+        rm -f /mnt/SDCARD/Roms/*/*_cache[0-9].db /mnt/SDCARD/Roms/*/Shortcuts/*_cache[0-9].db
     fi
 }
 

@@ -4429,6 +4429,26 @@ unset -f sync sleep pidof installer_reboot
 rm -f "$TMP/calls" "$TMP/mounts" "$TMP/cardReadOnly"
 end
 
+# "Finishing up" on a new installation with 14,000 files in Roms: find looked
+# every one of them up, 11 s on FAT. Only the folders' names now.
+begin installer_refresh_roms_does_not_look_at_every_game
+INST="$ROOT/static/dist/miyoo/app/.tmp_update/install.sh"
+eval "$(extract_fn "$INST" refresh_roms | sed "s#/mnt/SDCARD#$TMP/sd#g")"
+R="$TMP/sd/Roms"
+mkdir -p "$R/GB/Imgs" "$R/My games" "$R/PORTS/Shortcuts"
+: > "$R/GB/GB_cache6.db"; : > "$R/My games/My games_cache7.db"; : > "$R/PORTS/Shortcuts/PORTS_cache6.db"
+: > "$R/GB/a.gb"; : > "$R/GB/Imgs/a.png"; : > "$R/GB/miyoogamelist.xml"
+find() { : > "$TMP/find_used"; command find "$@"; }
+refresh_roms > /dev/null
+unset -f find
+check "the lists' indexes are gone" test ! -e "$R/GB/GB_cache6.db" -a ! -e "$R/My games/My games_cache7.db" -a ! -e "$R/PORTS/Shortcuts/PORTS_cache6.db"
+check "games, pictures and the game list stay" test -e "$R/GB/a.gb" -a -e "$R/GB/Imgs/a.png" -a -e "$R/GB/miyoogamelist.xml"
+check "the games are not looked up one by one" test ! -e "$TMP/find_used"
+rm -rf "$R"
+check "no Roms folder: nothing happens" refresh_roms
+rm -rf "$TMP/sd"
+end
+
 # The update's last step in install.log: a line before and after each
 # program, with the seconds since power-on, synced at once (POGMAN's update
 # stopped on "Finishing up" twice and the log could not tell where).
