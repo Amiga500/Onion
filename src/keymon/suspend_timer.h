@@ -35,4 +35,16 @@ static inline int suspendTimer_pollMs(int timeout_ms, long elapsed_ms, int waiti
     return suspendTimer_remaining(timeout_ms, elapsed_ms);
 }
 
+// With the sleep timer off nothing ended a standby, and nothing looked at the
+// battery: it went flat with the game not saved ("Low battery: save and
+// quit"). The poll wakes this often to look at it.
+#define SUSPEND_BATTERY_CHECK_MS 300000
+
+// The poll's timeout with that look in it: the sooner of the two.
+static inline int suspendTimer_withBatteryMs(int poll_ms, long since_check_ms)
+{
+    int check_ms = suspendTimer_remaining(SUSPEND_BATTERY_CHECK_MS, since_check_ms);
+    return poll_ms < 0 || check_ms < poll_ms ? check_ms : poll_ms;
+}
+
 #endif // KEYMON_SUSPEND_TIMER_H__

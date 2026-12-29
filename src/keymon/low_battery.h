@@ -32,4 +32,11 @@ static inline bool lowBattery_closesGame(SystemState state, bool autosave)
     return state == MODE_DRASTIC || (state == MODE_GAME && autosave);
 }
 
+// In standby, the same games, and the GameSwitcher, which can have one paused
+// behind it: it closes as when the sleep timer runs out.
+static inline bool lowBattery_endsStandby(SystemState state, bool autosave)
+{
+    return state == MODE_SWITCHER || lowBattery_closesGame(state, autosave);
+}
+
 #endif // KEYMON_LOW_BATTERY_H__

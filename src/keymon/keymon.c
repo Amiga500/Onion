@@ -730,6 +730,24 @@ static bool standby_game_without_autosave(void)
     return false;
 }
 
+// "Low battery: save and quit" during a standby. When the programs are
+// stopped, batmon is too: it goes on for a moment, for the level of now.
+// A key in the meantime ends the wait, and is read by the caller.
+static bool standby_battery_low(void)
+{
+    pid_t batmon_pid = suspendpid[0] ? process_searchpid("batmon") : 0;
+    if (batmon_pid > 0) {
+        kill(batmon_pid, SIGCONT);
+        poll(fds, 1, 1500);
+        kill(batmon_pid, SIGSTOP);
+    }
+    if (!lowBattery_levelReached(battery_chargingLevel(), settings.low_battery_autosave_at) ||
+        battery_isCharging())
+        return false;
+    system_state_update();
+    return lowBattery_endsStandby(system_state, check_autosave());
+}
+
 //
 //    Suspend interface
 //
@@ -797,6 +815,7 @@ void suspend_exec(int timeout, bool by_lid)
     int suspend_lid_state = flipSuspend_startLid(by_lid, read_lid_state()); // Store initial lid state
     long suspend_start = getMilliseconds();
     const long standby_begin = suspend_start;
+    long battery_checked = suspend_start;
     // Input events read in this standby (for the log): any of them used
     // to start the wait before the power-off again (suspend_timer.h).
     int standby_events = 0;
@@ -812,6 +831,21 @@ void suspend_exec(int timeout, bool by_lid)
                                ? 500
                                : suspendTimer_pollMs(timeout, getMilliseconds() - suspend_start,
                                                      waiting_for_player);
+        if (settings.low_battery_autosave_at) {
+            if (getMilliseconds() - battery_checked >= SUSPEND_BATTERY_CHECK_MS) {
+                battery_checked = getMilliseconds();
+                if (standby_battery_low()) {
+                    standby_log("standby: %ld s, low battery, powering off",
+                                (getMilliseconds() - standby_begin) / 1000);
+                    system_powersave_off();
+                    resume();
+                    usleep(150000);
+                    standby_power_off();
+                    suspend_start = getMilliseconds();
+                }
+            }
+            poll_timeout = suspendTimer_withBatteryMs(poll_timeout, getMilliseconds() - battery_checked);
+        }
         int ready = poll(fds, 1, poll_timeout);
 
         if (ready > 0) {
@@ -899,6 +933,10 @@ void suspend_exec(int timeout, bool by_lid)
                 }
                 continue;
             }
+
+            // Only awake for a look at the battery (above)
+            if (suspendTimer_remaining(timeout, getMilliseconds() - suspend_start) != 0)
+                continue;
 
             long standby_sec = (getMilliseconds() - standby_begin) / 1000;
             if (battery_isCharging()) {

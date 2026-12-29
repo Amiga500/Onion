@@ -58,6 +58,17 @@ TEST(after_the_player_the_usual_wait)
     ASSERT_EQ(suspendTimer_pollMs(-1, 0, 0), -1); /* no timer asked: stays awake */
 }
 
+/* Sleep timer off: still awake every 5 minutes for a look at the battery. */
+TEST(the_battery_is_looked_at)
+{
+    ASSERT_EQ(suspendTimer_withBatteryMs(-1, 0), 300000);
+    ASSERT_EQ(suspendTimer_withBatteryMs(-1, 299000), 1000);
+    ASSERT_EQ(suspendTimer_withBatteryMs(-1, 400000), 0);
+    ASSERT_EQ(suspendTimer_withBatteryMs(10000, 0), 10000); /* the power-off comes first */
+    ASSERT_EQ(suspendTimer_withBatteryMs(360000, 0), 300000);
+    ASSERT_EQ(suspendTimer_withBatteryMs(500, 0), 500); /* the Mini Flip's lid */
+}
+
 int main(void)
 {
     printf("\n=== Standby power-off timer ===\n\n");
@@ -68,6 +79,7 @@ int main(void)
     RUN_TEST(clock_gone_back_counts_from_now);
     RUN_TEST(waiting_for_a_player_checks_every_5_s);
     RUN_TEST(after_the_player_the_usual_wait);
+    RUN_TEST(the_battery_is_looked_at);
     TEST_REPORT();
     return test_failures;
 }

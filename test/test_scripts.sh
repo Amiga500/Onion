@@ -18550,6 +18550,13 @@ end
 
 # favfix after B or X in MainUI only with the stock MainUI (the decision is
 # tested in test_keymon_actions: favfix_only_with_the_stock_mainui).
+begin keymon_looks_at_the_battery_in_standby
+SE=$(sed -n '/^void suspend_exec(/,/^}/p' "$ROOT/src/keymon/keymon.c" | grep -v '^ *//')
+order=$(printf '%s\n' "$SE" | grep -oE 'standby_battery_low\(\)|poll_timeout = suspendTimer_withBatteryMs|int ready = poll|suspendTimer_remaining\(timeout|standby_game_without_autosave\(\)' | tr '\n' ' ')
+check "looked at before the wait, which ends for it; woken for that alone, no power-off" test "$order" = \
+    "standby_battery_low() poll_timeout = suspendTimer_withBatteryMs int ready = poll standby_game_without_autosave() suspendTimer_remaining(timeout standby_game_without_autosave() "
+end
+
 begin keymon_favfix_not_with_open_mainui
 check "the favfix call asks open_mainui_active, after the time check" sh -c "grep -q 'if (file_isModified(FAVORITES_PATH, &fav_last_modified) && !open_mainui_active()) {' '$ROOT/src/keymon/keymon.c'"
 end

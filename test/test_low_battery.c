@@ -53,6 +53,17 @@ TEST(drastic_is_closed_also_without_retroarchs_auto_save)
     ASSERT_FALSE(lowBattery_closesGame(MODE_MAIN_UI, true));
 }
 
+/* A game that can be saved, or the GameSwitcher over one, in standby. */
+TEST(what_a_flat_battery_ends_in_standby)
+{
+    ASSERT_TRUE(lowBattery_endsStandby(MODE_GAME, true));
+    ASSERT_FALSE(lowBattery_endsStandby(MODE_GAME, false));
+    ASSERT_TRUE(lowBattery_endsStandby(MODE_DRASTIC, false));
+    ASSERT_TRUE(lowBattery_endsStandby(MODE_SWITCHER, true));
+    ASSERT_FALSE(lowBattery_endsStandby(MODE_MAIN_UI, true));
+    ASSERT_FALSE(lowBattery_endsStandby(MODE_APPS, true));
+}
+
 int main(void)
 {
     printf("\n=== Low battery save and quit ===\n\n");
@@ -61,6 +72,7 @@ int main(void)
     RUN_TEST(off_never_fires);
     RUN_TEST(only_a_game_is_closed);
     RUN_TEST(drastic_is_closed_also_without_retroarchs_auto_save);
+    RUN_TEST(what_a_flat_battery_ends_in_standby);
     TEST_REPORT();
     return test_failures;
 }
