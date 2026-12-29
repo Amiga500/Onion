@@ -676,8 +676,12 @@ launch_main_ui() {
            [ "$current_pages" = "3" ]; then
             log "Framebuffer already 640x480/3, preserving"
         else
-            if ! $sysdir/bin/fbmode 640x480 --pages 3 --preclear --no-clear \
-                --linger 150 --timeout 500; then
+            # An app leaves two pages: what is on the screen stays when only
+            # the number of pages changes, as in fast_boot_set_mode.
+            _fb_clear="--preclear --linger 150"
+            [ "$current_res" = "640x480" ] && [ "$current_bpp" = "32" ] && _fb_clear=
+            if ! $sysdir/bin/fbmode 640x480 --pages 3 $_fb_clear --no-clear \
+                --timeout 500; then
                 log "fbmode failed before MainUI, falling back to fbset"
                 fbset -g 640 480 640 1440 32
             fi
@@ -1063,6 +1067,10 @@ launch_game() {
                     # Changing the mode underneath it shears whatever it is
                     # still drawing.
                     log "Shutdown pending, preserving framebuffer"
+                elif fb_is_640; then
+                    # The app or game left MainUI's resolution: its last picture
+                    # stays on the screen until MainUI draws.
+                    log "Framebuffer already 640x480/$fb_flast, preserving"
                 else
                     if [ -x "$sysdir/bin/fbmode" ]; then
                         if ! $sysdir/bin/fbmode 640x480 --pages 2 --preclear --no-clear \
@@ -1945,6 +1953,12 @@ fb_probe_fields() {
     [ $# -ge 3 ] && fb_f3=$3
     [ $# -ge 5 ] && fb_f5=$5
     [ $# -ge 1 ] && eval "fb_flast=\${$#}"
+}
+
+# The screen is in 640x480 at 32 bits, whatever its number of pages
+fb_is_640() {
+    fb_probe_fields "$($sysdir/bin/fbmode --probe 2> /dev/null)"
+    [ "$fb_f1" = "640x480" ] && [ "$fb_f5" = "32" ]
 }
 
 mount_main_ui() {

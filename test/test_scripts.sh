@@ -13704,6 +13704,41 @@ check "and the hidden one is gone" test ! -e "$recentlist_hidden"
 unset -f sync check_hide_recents
 end
 
+begin last_picture_of_an_app_stays_until_mainui_draws
+# Models with 752x560: the screen was cleared after an app and again before
+# MainUI, also when both use 640x480 and only the number of pages changes.
+sysdir="$TMP/sys"; mkdir -p "$sysdir/bin" "$TMP/t"
+cat > "$sysdir/bin/fbmode" << EOF
+#!/bin/sh
+[ "\$1" = --probe ] && { cat "$TMP/probe"; exit 0; }
+echo "\$*" >> "$TMP/mode"
+case " \$* " in *" --pages 3 "*) n=3 ;; *) n=2 ;; esac
+echo "640x480 virtual 640x\$((480 * n)) bpp 32 line_length 2560 pages \$n" > "$TMP/probe"
+EOF
+chmod +x "$sysdir/bin/fbmode"
+{
+    for fn in fb_probe_fields fb_is_640 change_resolution; do extract_fn "$RUNTIME" $fn; done
+    echo 'log() { :; }; sleep() { :; }; killall() { :; }; bootScreen() { :; }'
+    echo "fbset() { echo \"fbset \$*\" >> '$TMP/mode'; }; notify_resolution_change() { echo x >> '$TMP/told'; }"
+    echo "sysdir='$sysdir'"
+    echo 'after_app() {'
+    extract_fn "$RUNTIME" launch_game | sed -n '/^            if \[ -f \/tmp\/new_res_available \]; then$/,/^            fi$/p'
+    echo '}; before_mainui() {'
+    extract_fn "$RUNTIME" launch_main_ui | sed -n "/# Prepare MainUI's three-page/,/^    fi\$/p"
+    echo '}'
+} | sed "s#\([ (]\)/tmp/#\1$TMP/t/#g" > "$TMP/screen.sh"
+app_left() { # what the app left: the modes set until MainUI starts
+    echo "$1" > "$TMP/probe"; : > "$TMP/mode"; : > "$TMP/told"; touch "$TMP/t/new_res_available"
+    sh -c '. "$1"; after_app; before_mainui' _ "$TMP/screen.sh"
+    tr '\n' ';' < "$TMP/mode"
+}
+check "640x480 with two pages: nothing cleared, no wait" test "$(app_left "640x480 virtual 640x960 bpp 32 line_length 2560 pages 2")" = "640x480 --pages 3 --no-clear --timeout 500;"
+check "640x480 with three pages: left alone" test -z "$(app_left "640x480 virtual 640x1440 bpp 32 line_length 2560 pages 3")"
+check "from 752x560: cleared before the change, as before" sh -c 'case "$1" in "640x480 --pages 2 --preclear "*) exit 0 ;; esac; exit 1' _ "$(app_left "752x560 virtual 752x1120 bpp 32 line_length 3008 pages 2")"
+check "from another colour depth too" sh -c 'case "$1" in "640x480 --pages 2 --preclear "*) exit 0 ;; esac; exit 1' _ "$(app_left "640x480 virtual 640x960 bpp 16 line_length 1280 pages 2")"
+unset -f app_left
+end
+
 begin hidden_recents_only_renamed_when_nothing_to_merge
 # Open MainUI renames the hidden list back at each start: with no hidden list
 # to merge, leaving MainUI copied it all and flushed twice.
