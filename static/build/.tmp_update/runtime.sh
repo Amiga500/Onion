@@ -1723,10 +1723,12 @@ check_hide_recents() { # sync_follows: the caller syncs next
     if [ ! -f $sysdir/config/.showRecents ]; then
         # Hide recents by removing the json file
         if [ -f $recentlist ] && [ ! -f $recentlist_hidden ] &&
-            [ "$(wc -l < $recentlist)" -lt 200 ] 2> /dev/null; then
+            [ "$(wc -l < $recentlist)" -le 250 ] 2> /dev/null; then
             # Nothing to merge (Open MainUI renames the hidden list back at
             # each start) and nothing to cut: one rename, not a copy with
-            # its own flush. 40 ms less at each exit from the menu.
+            # its own flush. 40 ms less at each exit from the menu. A full
+            # list of 200 too: it is cut to 200 again only past 250, or it
+            # would be copied at every exit.
             mv -f $recentlist $recentlist_hidden
             [ "$1" = sync_follows ] || sync
         elif [ -f $recentlist ]; then

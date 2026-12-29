@@ -13720,7 +13720,10 @@ check "the visible one is gone" test ! -e "$recentlist"
 check "not copied, no flush of its own" test ! -e "$TMP/heads" -a "$syncs" -eq 0
 mv "$recentlist_hidden" "$recentlist"; check_hide_recents
 check "flushed when the caller does not" test "$syncs" -eq 1
-rm -f "$recentlist_hidden"; i=0; while [ $i -lt 230 ]; do i=$((i + 1)); echo "g$i"; done > "$recentlist"
+rm -f "$recentlist_hidden"; i=0; while [ $i -lt 200 ]; do i=$((i + 1)); echo "g$i"; done > "$recentlist"
+check_hide_recents sync_follows
+check "a full list is not copied at every exit either" test ! -e "$TMP/heads" -a "$(wc -l < "$recentlist_hidden")" -eq 200
+rm -f "$recentlist_hidden"; i=0; while [ $i -lt 251 ]; do i=$((i + 1)); echo "g$i"; done > "$recentlist"
 check_hide_recents sync_follows
 check "a long list is still cut to 200" test "$(wc -l < "$recentlist_hidden")" -eq 200 -a "$(command head -n 1 "$recentlist_hidden")" = g1
 check "then no list, nothing to do" check_hide_recents sync_follows
