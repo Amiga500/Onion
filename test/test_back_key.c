@@ -82,6 +82,12 @@ TEST(ebook_reader_and_gallery_use_it)
     ASSERT_TRUE(has("../src/gallery/main.c", "one(k == SW_BTN_START);\n            back_leaves(&back, SDL_GetTicks(), false);"));
 }
 
+TEST(pdf_reader_uses_it)
+{
+    ASSERT_TRUE(has("../src/pdfReader/main.c", "(k == SW_BTN_B && back_leaves(&back, SDL_GetTicks(), root && !filter[0])))\n            return;\n"));
+    ASSERT_TRUE(has("../src/pdfReader/main.c", "actions(b);\n            back_leaves(&back, SDL_GetTicks(), false);"));
+}
+
 int main(void)
 {
     printf("\n=== back_key.h Unit Tests ===\n\n");
@@ -92,6 +98,7 @@ int main(void)
     RUN_TEST(the_milliseconds_start_again_from_zero);
     RUN_TEST(file_explorer_uses_it);
     RUN_TEST(ebook_reader_and_gallery_use_it);
+    RUN_TEST(pdf_reader_uses_it);
     TEST_REPORT();
     return test_failures;
 }

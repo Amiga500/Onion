@@ -1,10 +1,10 @@
-/* pdflight: a light copy of a heavy PDF (a scanned manual) for Green.
+/* pdflight: a light copy of a heavy PDF (a scanned manual) for the PDF Reader.
  *
- * Green (poppler) decodes a page's whole scan every time it shows the page,
+ * Poppler decodes a page's whole scan every time it draws the page,
  * even on a 640x480 screen: a 2000x2700 scan per page makes every page
  * turn slow. pdflight renders each page once, at <width> pixels, and
  * writes a new PDF of the same page sizes in which every page is that
- * picture as a JPEG (cairo stores the JPEG as it is). Green then decodes a
+ * picture as a JPEG (cairo stores the JPEG as it is). Poppler then decodes a
  * small JPEG per page. Text is no longer searchable in the copy, so only
  * heavy PDFs are worth it (--auto).
  *

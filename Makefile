@@ -182,6 +182,7 @@ CORE_MODULES := chargingState \
 	accentgen \
 	themeSettingsIcons \
 	pdflight \
+	pdfReader \
 	skip_mi_wait \
 	libgamename \
 	gameNameList \

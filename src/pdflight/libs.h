@@ -2,7 +2,7 @@
 #define PDFLIGHT_LIBS_H__
 
 /* The few poppler-glib (0.84), GLib and cairo calls pdflight uses. The
- * device ships these libraries for Green (.tmp_update/lib and lib/parasyte)
+ * device ships these libraries for the PDF Reader (.tmp_update/lib and lib/parasyte)
  * but the toolchain has no headers for them, so they are declared here. */
 
 typedef struct _PopplerDocument PopplerDocument;

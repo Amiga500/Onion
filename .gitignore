@@ -30,6 +30,7 @@ src/buttonlab/buttonlab
 src/wifiTester/wifitester
 src/screenLab/screenlab
 src/ebookReader/ebookreader
+src/pdfReader/pdfreader
 src/fileExplorer/fileexplorer
 src/gallery/gallery
 src/backupPage/backup_page

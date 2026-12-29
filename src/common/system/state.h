@@ -87,7 +87,7 @@ void system_state_update(void)
     // scanned once for all candidates instead of once per candidate
     // (up to 5 full scans before), and cmd_to_run.sh is read at most once.
     static const char *const names[STATE_P_COUNT] = {
-        "gameSwitcher", "retroarch", "ra32", "MainUI", "advmenu", "drastic", "green"};
+        "gameSwitcher", "retroarch", "ra32", "MainUI", "advmenu", "drastic", "pdfreader"};
     pid_t pids[STATE_P_COUNT];
 
     bool switcher_flag = exists("/mnt/SDCARD/.tmp_update/.runGameSwitcher");

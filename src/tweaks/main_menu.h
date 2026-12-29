@@ -2684,7 +2684,7 @@ void menu_listMenus(void *_)
     header_changed = true;
 }
 
-// Green opens a light copy of a heavy (scanned) manual (bin/green/green),
+// The PDF Reader opens a light copy of a heavy (scanned) manual (light.h),
 // unless config/.noPdfLight exists. Kept as a pair like the other Tweaks
 // options (.noPdfLight / .noPdfLight_), so that the Backup app puts it back
 // as it was: with only one file, a backup made while it was on had nothing

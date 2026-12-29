@@ -8105,11 +8105,8 @@ netscript=$netscript_saved
 unset -f log sleep ifconfig udhcpc wifi_on
 end
 
-begin pdf_reader_hint_says_menu_closes_a_pdf
-# The list's "START to exit" made people think START also closes a PDF, but
-# inside the Green reader MENU does (START toggles a view option), and some
-# forced a shutdown. The PDF Reader passes its own hint; other callers (the
-# video player) keep the default.
+begin file_selector_hint_of_the_caller
+# A caller can say its own keys under the list; without, the usual ones.
 SEL="$ROOT/static/build/.tmp_update/script/file_selector.sh"
 mkdir -p "$TMP/media"
 : > "$TMP/media/a.pdf"
@@ -8121,21 +8118,20 @@ check "default hint kept" has_line "$TMP/hint" "Start: Exit      A: Open"
 check "the choice is written" grep -q "/a.pdf" "$TMP/media/.selected.pls"
 sh "$TMP/sel.sh" "PDF Reader" "$TMP/media" "pdf" "Menu: Close PDF   Start: Exit   A: Open" > /dev/null 2>&1
 check "a caller's hint is shown" has_line "$TMP/hint" "Menu: Close PDF   Start: Exit   A: Open"
-check "the PDF Reader passes the MENU hint" grep -qF '"pdf" "Menu: Close PDF   Start: Exit   A: Open"' "$ROOT/static/packages/App/PDF Reader (Green)/App/Green/launch.sh"
 end
 
-begin media_apps_keys_do_what_the_list_says
-# PDF Reader end to end, with the real launch.sh,
-# file_selector.sh and shellect.sh in a pseudo terminal. A fake "st" types
+begin file_selector_keys_do_what_the_list_says
+# file_selector.sh and shellect.sh in a pseudo terminal, in the loop of an app
+# that opens the file chosen and shows the list again. A fake "st" types
 # the keys the device's terminal sends: A is a space, START a newline, MENU a
-# lone Esc, the D-pad Esc [ A..D. The PDF reader is a stub that notes the
-# file and returns at once, like MENU closing a PDF.
+# lone Esc, the D-pad Esc [ A..D. The program is a stub that notes the file
+# and returns at once.
 # The hint says "A: open, START: exit": START used to reopen the last file,
 # because the terminal now ends with 143, not 137, and the last choice was
 # still on disk, so the only way out was to power off.
 if command -v python3 > /dev/null 2>&1; then
     SD="$TMP/sd"
-    mkdir -p "$SD/.tmp_update/script" "$SD/.tmp_update/bin/green" "$SD/Media/PDF"
+    mkdir -p "$SD/.tmp_update/script" "$SD/.tmp_update/bin" "$SD/Media/PDF"
     sed "s#/mnt/SDCARD#$SD#g" "$ROOT/static/build/.tmp_update/script/file_selector.sh" > "$SD/.tmp_update/script/file_selector.sh"
     cp "$ROOT/static/build/.tmp_update/script/shellect.sh" "$SD/.tmp_update/script/shellect.sh"
     chmod +x "$SD/.tmp_update/script/file_selector.sh" "$SD/.tmp_update/script/shellect.sh"
@@ -8187,10 +8183,15 @@ sys.exit(os.waitstatus_to_exitcode(status) & 0xFF)
 EOF
     } > "$SD/.tmp_update/bin/st"
     chmod +x "$SD/.tmp_update/bin/st"
-    printf '#!/bin/sh\necho "$1" >> "%s/opened"\n' "$TMP" > "$SD/.tmp_update/bin/green/green"
-    chmod +x "$SD/.tmp_update/bin/green/green"
-    PDF_LAUNCH="$ROOT/static/packages/App/PDF Reader (Green)/App/Green/launch.sh"
-    sed -e "s#/mnt/SDCARD#$SD#g" "$PDF_LAUNCH" > "$TMP/pdf.sh"
+    cat > "$TMP/pdf.sh" << EOF
+while :; do
+    rm -f "$SD/Media/PDF/.selected.pls"
+    cd "$SD/.tmp_update"
+    ./bin/st -q -e "$SD/.tmp_update/script/file_selector.sh" "Files" "$SD/Media/PDF" "pdf"
+    [ -f "$SD/Media/PDF/.selected.pls" ] || exit
+    cat "$SD/Media/PDF/.selected.pls" >> "$TMP/opened"
+done
+EOF
     export FAKE_ST="$TMP/st"
     # The terminal list (the new UI draws it with prompt: see
     # file_selector_native_lists below)
@@ -8209,23 +8210,23 @@ EOF
     # Open a.pdf (the list starts with ../), close it, then START.
     scenes "DOWN A" "START"
     with_limit 30 sh "$TMP/pdf.sh" > /dev/null 2>&1
-    check "PDF: A opens the file under the cursor" test "$(cat "$TMP/opened" 2> /dev/null)" = "$SD/Media/PDF/a.pdf"
-    check "PDF: START in the list leaves the app (no reopening)" test "$(lists_shown)" = 2
+    check "A opens the file under the cursor" test "$(cat "$TMP/opened" 2> /dev/null)" = "$SD/Media/PDF/a.pdf"
+    check "START in the list leaves the app (no reopening)" test "$(lists_shown)" = 2
 
     # MENU in the list leaves too.
     scenes "MENU"
     with_limit 30 sh "$TMP/pdf.sh" > /dev/null 2>&1
-    check "PDF: MENU in the list leaves the app" sh -c "test ! -f '$TMP/opened' && test \"\$(cat '$FAKE_ST/scene')\" = 1"
+    check "MENU in the list leaves the app" sh -c "test ! -f '$TMP/opened' && test \"\$(cat '$FAKE_ST/scene')\" = 1"
 
     # Two PDFs in a row, then START.
     scenes "DOWN A" "DOWN DOWN A" "START"
     with_limit 30 sh "$TMP/pdf.sh" > /dev/null 2>&1
-    check "PDF: the second choice opens the second file" test "$(sed -n 2p "$TMP/opened")" = "$SD/Media/PDF/b.pdf"
-    check "PDF: then START leaves" test "$(lists_shown)" = 3
+    check "the second choice opens the second file" test "$(sed -n 2p "$TMP/opened")" = "$SD/Media/PDF/b.pdf"
+    check "then START leaves" test "$(lists_shown)" = 3
     unset FAKE_ST
     unset -f scenes lists_shown
 else
-    skip "PDF Reader key tests (python3 not installed)"
+    skip "list key tests (python3 not installed)"
 fi
 unset LIST_TERMINAL
 end
@@ -10467,7 +10468,9 @@ else
     backup_fake_sd "$SD"
     backup_load "$SD"
     for _p in CurrentProfile GuestProfile; do
-        mkdir -p "$SD/Saves/$_p/states/EbookReader/covers" "$SD/Saves/$_p/states/EbookReader/marks"
+        mkdir -p "$SD/Saves/$_p/states/EbookReader/covers" "$SD/Saves/$_p/states/EbookReader/marks" "$SD/Saves/$_p/states/PdfReader/covers"
+        echo cover > "$SD/Saves/$_p/states/PdfReader/covers/1"
+        echo pdf > "$SD/Saves/$_p/states/PdfReader/library"
         echo cover > "$SD/Saves/$_p/states/EbookReader/covers/1"
         echo mark > "$SD/Saves/$_p/states/EbookReader/marks/1"
         echo book > "$SD/Saves/$_p/states/EbookReader/library"
@@ -10477,7 +10480,8 @@ else
     make_backup ""
     "$BACKUP_TEST_7Z" l "$BACKUP_FILE" > "$TMP/list" 2>&1
     check "the places and the bookmarks are in it" test "$(grep -c 'EbookReader/library\|EbookReader/marks/1' "$TMP/list")" -eq 4
-    check "the covers are not" sh -c '! grep -q "EbookReader/covers/1" "$1"' _ "$TMP/list"
+    check "the covers are not" sh -c '! grep -q "EbookReader/covers/1\|PdfReader/covers/1" "$1"' _ "$TMP/list"
+    check "the places in the PDFs are" test "$(grep -c 'PdfReader/library' "$TMP/list")" -eq 2
     check "another folder called covers is" grep -q "states/covers/a.state" "$TMP/list"
     end
 
@@ -10619,151 +10623,28 @@ else
     end
 fi
 
-# ---- Green: light copies of heavy manuals (bin/green/green) ----
-begin "green_light_copy_of_heavy_manuals"
-GD="$TMP/sd/.tmp_update/bin/green"
-mkdir -p "$GD" "$TMP/sd/.tmp_update/config" "$TMP/t" "$TMP/manuals"
-cp "$ROOT/static/build/.tmp_update/bin/green/green" "$GD/green"
-printf '#!/bin/sh\necho "$*" >> "%s/opened"\n' "$TMP" > "$GD/green.bin"
-# pdflight stub: MODE ok (2 pages), skip (exit 3), fail (exit 1), slow.
-cat > "$GD/pdflight" << STUB
-#!/bin/sh
-echo "\$*" >> "$TMP/calls"
-echo "reduce=\$GREEN_JPX_REDUCE pages=\$GREEN_CACHE_PAGES" > "$TMP/pdflight_env"
-mode=\$(cat "$TMP/mode")
-[ "\$mode" = skip ] && exit 3
-[ "\$mode" = unreadable ] && exit 4
-echo "pages 2"
-[ "\$mode" = torn ] && { printf 'page 1/'; sleep 1; echo '2'; }
-echo "page 1/2"
-[ "\$mode" = slow ] && { echo partial > "\$3"; sleep 30; }
-[ "\$mode" = fail ] && { echo partial > "\$3"; exit 1; }
-sleep 2
-echo light > "\$3"
-echo "page 2/2"
-exit 0
-STUB
-mkdir -p "$TMP/sd/.tmp_update/bin"
-cat > "$TMP/sd/.tmp_update/bin/infoPanel" << STUB
-#!/bin/sh
-echo "\$4" >> "$TMP/panel"
-while [ ! -f "$TMP/t/dismiss_info_panel" ]; do sleep 0.1; done
-STUB
-# detectKey stub: B "held" once while $TMP/holdB exists.
-cat > "$TMP/sd/.tmp_update/bin/detectKey" << STUB
-#!/bin/sh
-[ "\$1" = 29 ] && [ -f "$TMP/holdB" ] && { rm -f "$TMP/holdB"; exit 0; }
-exit 1
-STUB
-chmod +x "$GD/green" "$GD/green.bin" "$GD/pdflight" "$TMP/sd/.tmp_update/bin/infoPanel" "$TMP/sd/.tmp_update/bin/detectKey"
-green() { PDFLIGHT_TMP="$TMP/t" sh "$GD/green" "$@"; }
-calls() { [ -f "$TMP/calls" ] && wc -l < "$TMP/calls" | tr -d ' ' || echo 0; }
-M="$TMP/manuals"
-echo scan > "$M/Metroid.pdf"
-
-echo ok > "$TMP/mode"
-green "$M/Metroid.pdf"
-check "heavy manual: light copy made with --auto" has_line "$TMP/calls" "--auto $M/Metroid.pdf $M/.light/Metroid.pdf.tmp"
-check "heavy manual: Green opens the light copy" test "$(tail -n 1 "$TMP/opened")" = "$M/.light/Metroid.pdf"
-check "light copy in place, no .tmp left" sh -c 'test "$(cat "$1/.light/Metroid.pdf")" = light && test ! -e "$1/.light/Metroid.pdf.tmp"' _ "$M"
-check "progress shown page by page" grep -q 'Page 1 of 2' "$TMP/panel"
-check "progress: the time left" grep -q 'Less than a minute left' "$TMP/panel"
-check "progress: B to open it now" grep -q 'Hold B to open it now' "$TMP/panel"
-left=$(pgrep -f "$TMP/sd/.tmp_update/bin/infoPanel" | wc -l)
-check "progress panel closed" test "$left" -eq 0
-check "original untouched" test "$(cat "$M/Metroid.pdf")" = scan
-check "pdflight reads JPEG2000 at half size" test "$(cat "$TMP/pdflight_env")" = "reduce=1 pages=8"
-printf '#!/bin/sh\necho "reduce=$GREEN_JPX_REDUCE pages=$GREEN_CACHE_PAGES mb=$GREEN_CACHE_MB" > "%s/green_env"\n' "$TMP" > "$TMP/envbin"
-cp "$GD/green.bin" "$TMP/green.bin.keep"
-cp "$TMP/envbin" "$GD/green.bin"
-chmod +x "$GD/green.bin"
-green "$M/Metroid.pdf"
-check "Green gets robcodedev's settings" test "$(cat "$TMP/green_env")" = "reduce=2 pages=8 mb=20"
-cp "$TMP/green.bin.keep" "$GD/green.bin"
-chmod +x "$GD/green.bin"
-green "$M/Metroid.pdf"
-check "second time: no new copy, light copy opened" sh -c 'test "$(wc -l < "$1/calls")" -eq 1 && test "$(tail -n 1 "$1/opened")" = "$2/.light/Metroid.pdf"' _ "$TMP" "$M"
-touch -t 203001010000 "$M/Metroid.pdf"
-green "$M/Metroid.pdf"
-check "a PDF dated years after its copy (wrong clock) is not made again" sh -c 'test "$(wc -l < "$1/calls")" -eq 1 && test "$(tail -n 1 "$1/opened")" = "$2/.light/Metroid.pdf"' _ "$TMP" "$M"
-echo "a replaced, bigger scan" > "$M/Metroid.pdf"
-touch -t 201001010000 "$M/Metroid.pdf"
-green "$M/Metroid.pdf"
-check "a replaced original (another size) is made light again" test "$(calls)" -eq 2
-check "the copy notes the size of its original" test "$(cat "$M/.light/Metroid.pdf.size")" = "$(wc -c < "$M/Metroid.pdf" | tr -d ' ')"
-
-echo text > "$M/Text.pdf"
-echo skip > "$TMP/mode"
-green "$M/Text.pdf"
-check "not worth it: original opened" test "$(tail -n 1 "$TMP/opened")" = "$M/Text.pdf"
-check "not worth it: noted, no copy" sh -c 'test -f "$1/.light/Text.pdf.skip" && test ! -e "$1/.light/Text.pdf"' _ "$M"
-green "$M/Text.pdf"
-check "not worth it: not tried again" test "$(calls)" -eq 3
-
-echo scan > "$M/Bad.pdf"
-echo fail > "$TMP/mode"
-green "$M/Bad.pdf"
-check "pdflight fails: original opened" test "$(tail -n 1 "$TMP/opened")" = "$M/Bad.pdf"
-check "pdflight fails: no copy left behind" sh -c 'test ! -e "$1/.light/Bad.pdf" && test ! -e "$1/.light/Bad.pdf.tmp" && test ! -e "$1/.light/Bad.pdf.size"' _ "$M"
-check "pdflight fails (memory, card full): tried again next time" sh -c 'test -f "$1/.light/Bad.pdf.fail" && test ! -e "$1/.light/Bad.pdf.skip"' _ "$M"
-green "$M/Bad.pdf"
-check "fails a second time: then noted" sh -c 'test -f "$1/.light/Bad.pdf.skip" && test ! -e "$1/.light/Bad.pdf.fail"' _ "$M"
-before=$(calls)
-green "$M/Bad.pdf"
-check "and not tried at every opening" test "$(calls)" -eq "$before"
-echo scan > "$M/Broken.pdf"
-echo unreadable > "$TMP/mode"
-green "$M/Broken.pdf"
-check "a PDF pdflight cannot read: noted at once" test -f "$M/.light/Broken.pdf.skip"
-echo scan > "$M/Full.pdf"
-echo ok > "$TMP/mode"
-mkdir -p "$TMP/dfbin"
-printf '#!/bin/sh\necho "Filesystem 1K-blocks Used Available Use%% Mounted on"\necho "/dev/mmcblk0p1 1000 990 10 99%% /mnt/SDCARD"\n' > "$TMP/dfbin/df"
-chmod +x "$TMP/dfbin/df"
-before=$(calls)
-_saved_path=$PATH; PATH="$TMP/dfbin:$PATH"; green "$M/Full.pdf"; _rc=$?; PATH=$_saved_path; rc $_rc
-check "card full: the original, no copy tried" sh -c 'test "$(tail -n 1 "$1/opened")" = "$2/Full.pdf" && test "$(wc -l < "$1/calls")" -eq "$3"' _ "$TMP" "$M" "$before"
-
-echo scan > "$M/Off.pdf"
-touch "$TMP/sd/.tmp_update/config/.noPdfLight"
-before=$(calls)
-green "$M/Off.pdf"
-check "switched off in Tweaks: original, no copy" sh -c 'test "$(tail -n 1 "$1/opened")" = "$2/Off.pdf" && test "$(wc -l < "$1/calls")" -eq "$3"' _ "$TMP" "$M" "$before"
-rm -f "$TMP/sd/.tmp_update/config/.noPdfLight"
-
-green "$M/.light/Metroid.pdf"
-check "a light copy itself opens as it is" test "$(tail -n 1 "$TMP/opened")" = "$M/.light/Metroid.pdf"
-green
-check "no file: Green as it was" test "$(tail -n 1 "$TMP/opened")" = ""
-green "$M/missing.pdf"
-check "missing file: passed to Green" test "$(tail -n 1 "$TMP/opened")" = "$M/missing.pdf"
-
-echo scan > "$M/Torn.pdf"
-echo torn > "$TMP/mode"
-green "$M/Torn.pdf"
-check "a half-written progress line does not stop it" test "$(tail -n 1 "$TMP/opened")" = "$M/.light/Torn.pdf"
-
-echo scan > "$M/Skip.pdf"
-echo slow > "$TMP/mode"
-( sleep 2; touch "$TMP/holdB" ) &
-green "$M/Skip.pdf"
-check "B held: the original opened now" test "$(tail -n 1 "$TMP/opened")" = "$M/Skip.pdf"
-check "B held: no copy, no note, offered again" sh -c 'test ! -e "$1/.light/Skip.pdf" && test ! -e "$1/.light/Skip.pdf.tmp" && test ! -e "$1/.light/Skip.pdf.skip"' _ "$M"
-left=$(pgrep -f "$GD/pdflight" | wc -l)
-check "B held: pdflight stopped" test "$left" -eq 0
-
-echo scan > "$M/Slow.pdf"
-echo slow > "$TMP/mode"
-PDFLIGHT_TMP="$TMP/t" sh "$GD/green" "$M/Slow.pdf" &
-gpid=$!
-sleep 2
-kill -TERM $gpid
-wait $gpid
-check "stopped while making it: Green not opened" test "$(tail -n 1 "$TMP/opened")" != "$M/Slow.pdf"
-check "stopped while making it: no partial copy" sh -c 'test ! -e "$1/.light/Slow.pdf.tmp" && test ! -e "$1/.light/Slow.pdf"' _ "$M"
-left=$(pgrep -f "$GD/pdflight" | wc -l)
-check "stopped while making it: pdflight ended" test "$left" -eq 0
-pkill -f "$TMP/sd/.tmp_update/bin/infoPanel" 2> /dev/null
+# ---- PDF Reader (its light copies: test_pdf_reader.c) ----
+begin pdf_reader_opened_by_all_the_same_way
+GD="$TMP/s d/.tmp_update/bin"
+mkdir -p "$GD/green"
+cp "$ROOT/static/build/.tmp_update/bin/green/green" "$GD/green/green"
+printf '#!/bin/sh\nfor a; do echo "<$a>"; done > "%s/args"; echo "$# $LD_LIBRARY_PATH" > "%s/env"; exit 0\n' "$TMP" "$TMP" > "$GD/pdfreader"
+chmod +x "$GD/pdfreader"
+LD_LIBRARY_PATH=/was sh "$GD/green/green" "/x/It's a \"PDF\" & more.pdf"
+rc $?
+check "the file as it was given" test "$(cat "$TMP/args")" = "</x/It's a \"PDF\" & more.pdf>"
+check "robcodedev's libraries first, those of the caller last" test "$(cat "$TMP/env")" = "1 $TMP/s d/.tmp_update/lib/parasyte:$TMP/s d/.tmp_update/lib:/mnt/SDCARD/miyoo/lib:/was"
+sh "$GD/green/green"
+check "no file: its list" grep -q '^0 ' "$TMP/env"
+check "executable: Open MainUI looks" test -x "$ROOT/static/build/.tmp_update/bin/green/green"
+check "the program before it is gone" test ! -e "$ROOT/static/build/.tmp_update/bin/green/green.bin"
+check "the app opens its list" grep -qx '/mnt/SDCARD/.tmp_update/bin/green/green' "$ROOT/static/packages/App/PDF Reader/App/Green/launch.sh"
+check "its folder is the one of before: X, Y and the icon stay" test -f "$ROOT/static/packages/App/PDF Reader/App/Green/config.json" -a ! -e "$ROOT/static/packages/App/PDF Reader (Green)"
+check "the game menu opens the manual with it" grep -q 'bin/green/green "$manpath"' "$ROOT/static/build/.tmp_update/script/game_list_options.sh"
+check "File Explorer too" grep -q 'pdf_path = "/mnt/SDCARD/.tmp_update/bin/green/green"' "$ROOT/src/fileExplorer/main.c"
+check "built with the system" sh -c 'grep -q "^	pdfReader " "$1/Makefile" && grep -q "^TARGET = pdfreader$" "$1/src/pdfReader/Makefile"' _ "$ROOT"
+check "keymon knows it by its name: MENU is its own over MainUI" grep -q '"drastic", "pdfreader"}' "$ROOT/src/common/system/state.h"
+check "the light copies: the program where it is built, off as Tweaks says" sh -c 'grep -q "bin/green/pdflight\"" "$1/src/pdfReader/main.c" && grep -q "BUILD_DIR)/green/pdflight" "$1/src/pdflight/Makefile" && grep -q "config/.noPdfLight\"" "$1/src/pdfReader/main.c"' _ "$ROOT"
 end
 
 # ---- Kids Mode (App/KidsMode): in place of MainUI while armed ----

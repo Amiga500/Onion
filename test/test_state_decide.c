@@ -25,12 +25,12 @@ TEST(mainui_alone_is_mainui)
     ASSERT_EQ(pid, 100);
 }
 
-/* Game Info > Manual: Open MainUI runs Green as its child, no cmd_to_run.sh. */
+/* Game Info > Manual: Open MainUI runs the PDF Reader as its child, no cmd_to_run.sh. */
 TEST(pdf_reader_opened_by_mainui_is_an_app)
 {
     pid_t pids[STATE_P_COUNT] = {0};
     pids[STATE_P_MAINUI] = 100;
-    pids[STATE_P_GREEN] = 200;
+    pids[STATE_P_PDF] = 200;
     pid_t pid;
     ASSERT_EQ(decide(false, false, false, pids, &pid), MODE_APPS);
     ASSERT_EQ(pid, 0); /* the MainUI pid is not taken: MENU must not act on it */
@@ -40,7 +40,7 @@ TEST(pdf_reader_opened_by_mainui_is_an_app)
 TEST(pdf_reader_app_is_an_app)
 {
     pid_t pids[STATE_P_COUNT] = {0};
-    pids[STATE_P_GREEN] = 200;
+    pids[STATE_P_PDF] = 200;
     pid_t pid;
     ASSERT_EQ(decide(false, true, false, pids, &pid), MODE_APPS);
 }
@@ -60,10 +60,10 @@ TEST(order_unchanged)
     pids[STATE_P_RA32] = 21;
     ASSERT_EQ(decide(false, true, true, pids, &pid), MODE_GAME);
     ASSERT_EQ(pid, 21);
-    /* a game's Green would not change a game */
-    pids[STATE_P_GREEN] = 40;
+    /* a PDF Reader would not change a game */
+    pids[STATE_P_PDF] = 40;
     ASSERT_EQ(decide(false, true, true, pids, &pid), MODE_GAME);
-    pids[STATE_P_GREEN] = 0;
+    pids[STATE_P_PDF] = 0;
     pids[STATE_P_RA32] = 0;
     pids[STATE_P_MAINUI] = 0;
     pids[STATE_P_ADVMENU] = 50;

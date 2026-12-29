@@ -125,6 +125,7 @@ TESTS += test_backup_page
 TESTS += test_guest_profiles
 TESTS += test_terminal
 TESTS += test_ebook_reader
+TESTS += test_pdf_reader
 TESTS += test_theme_store
 
 BINARIES := $(addprefix $(BUILD_DIR)/, $(TESTS))
@@ -1337,6 +1338,14 @@ $(BUILD_DIR)/test_ebook_reader: test_ebook_reader.c onion_test.h $(wildcard ../s
 	@mkdir -p $(BUILD_DIR)
 	$(CC) $(CFLAGS) -std=gnu11 -Wno-unused-function -Wno-format-truncation -o $@ test_ebook_reader.c $(LDFLAGS) -lz
 
+test_pdf_reader: $(BUILD_DIR)/test_pdf_reader
+	@echo ""
+	@$(BUILD_DIR)/test_pdf_reader
+
+$(BUILD_DIR)/test_pdf_reader: test_pdf_reader.c onion_test.h $(wildcard ../src/pdfReader/*.h) ../src/pdflight/libs.h
+	@mkdir -p $(BUILD_DIR)
+	$(CC) $(CFLAGS) -std=gnu11 -Wno-unused-function -Wno-format-truncation -o $@ test_pdf_reader.c $(LDFLAGS) -lpthread -lm
+
 test_kids_prefetch: $(BUILD_DIR)/test_kids_prefetch
 	@echo ""
 	@$(BUILD_DIR)/test_kids_prefetch
@@ -1533,7 +1542,7 @@ test_back_key: $(BUILD_DIR)/test_back_key
 	@echo ""
 	@$(BUILD_DIR)/test_back_key
 
-$(BUILD_DIR)/test_back_key: test_back_key.c onion_test.h ../src/common/utils/back_key.h ../src/fileExplorer/main.c ../src/ebookReader/main.c ../src/gallery/main.c
+$(BUILD_DIR)/test_back_key: test_back_key.c onion_test.h ../src/common/utils/back_key.h ../src/fileExplorer/main.c ../src/ebookReader/main.c ../src/gallery/main.c ../src/pdfReader/main.c
 	@mkdir -p $(BUILD_DIR)
 	$(CC) $(CFLAGS) -o $@ test_back_key.c $(LDFLAGS)
 

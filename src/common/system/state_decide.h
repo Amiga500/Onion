@@ -24,7 +24,7 @@ enum { STATE_P_SWITCHER,
        STATE_P_MAINUI,
        STATE_P_ADVMENU,
        STATE_P_DRASTIC,
-       STATE_P_GREEN,
+       STATE_P_PDF,
        STATE_P_COUNT };
 
 // switcher_flag: .runGameSwitcher exists; has_cmd: cmd_to_run.sh exists;
@@ -43,11 +43,11 @@ static inline SystemState system_state_decide(bool switcher_flag, bool has_cmd, 
     }
     if (!has_cmd && pids[STATE_P_MAINUI]) {
         // Open MainUI 1.1.0 opens Game Info's Manual in the PDF reader
-        // (Green) as its own child, with MainUI still running. MENU, X and
+        // as its own child, with MainUI still running. MENU, X and
         // Y belong to the reader then, as when it is started from Apps:
         // MENU closes the PDF. Taken as MainUI, MENU was grabbed for its
         // MainUI action and never reached the reader.
-        if (pids[STATE_P_GREEN])
+        if (pids[STATE_P_PDF])
             return MODE_APPS;
         *pid_out = pids[STATE_P_MAINUI];
         return MODE_MAIN_UI;

@@ -34,9 +34,9 @@ EXCLUDE_CLOCK='-xr!currentTime.txt'
 # another device the same identity, or roll the database back under a
 # running Syncthing. The folders it syncs are backed up as usual.
 EXCLUDE_SYNCTHING='-x!.tmp_update/config/syncthing'
-# The Ebook Reader's covers, about 64 KB a book: made again from the books.
-# Where one was reading and the bookmarks are kept.
-EXCLUDE_COVERS='-x!Saves/CurrentProfile/states/EbookReader/covers -x!Saves/MainProfile/states/EbookReader/covers -x!Saves/GuestProfile/states/EbookReader/covers'
+# The covers of the Ebook Reader and of the PDF Reader, about 64 KB each:
+# made again from the books. Where one was reading and the bookmarks are kept.
+EXCLUDE_COVERS='-x!Saves/CurrentProfile/states/EbookReader/covers -x!Saves/MainProfile/states/EbookReader/covers -x!Saves/GuestProfile/states/EbookReader/covers -x!Saves/CurrentProfile/states/PdfReader/covers -x!Saves/MainProfile/states/PdfReader/covers -x!Saves/GuestProfile/states/PdfReader/covers'
 MAX_LISTED=30
 TAB=$(printf '\t')
 NEWLINE='

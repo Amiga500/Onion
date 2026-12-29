@@ -1,4 +1,4 @@
-# pdflight links to the poppler-glib and cairo that ship for Green in
+# pdflight links to the poppler-glib and cairo of the PDF Reader in
 # static/build/.tmp_update/lib and lib/parasyte (no headers needed: libs.h).
 ifeq (,$(BUILD_DIR))
 BUILD_DIR=$(shell pwd -P)
