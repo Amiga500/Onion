@@ -679,9 +679,9 @@ TEST(log_is_valid_json)
     put(app.r.aps[1].name, "Caff\\xe8");
     decode_ssid(app.r.aps[1].name);
     save_log(&app, "logs");
-    ASSERT_TRUE(!strncmp(app.note, "Saved ", 6));
+    ASSERT_TRUE(!strncmp(app.note, "Saved in logs: ", 15)); /* and where */
     char path[300], *text = calloc(1, 65536);
-    fmt(path, "logs/%s", app.note + 6);
+    fmt(path, "logs/%s", app.note + 15);
     FILE *f = fopen(path, "r");
     ASSERT_TRUE(f != NULL && fread(text, 1, 65535, f) > 0);
     fclose(f);

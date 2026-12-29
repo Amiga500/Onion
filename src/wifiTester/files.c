@@ -94,6 +94,7 @@ void save_log(App *a, const char *dir) {
                          "Scan",  "Time"};
   Report *r = &a->r;
   char path[512], name[96], stamp[64];
+  const char *in = strncmp(dir, "/mnt/SDCARD/", 12) ? dir : dir + 12;
   time_t now = time(NULL);
   strftime(name, sizeof name, "wifi-test-%Y%m%d-%H%M%S.log", localtime(&now));
   strftime(stamp, sizeof stamp, "%FT%T%z", localtime(&now));
@@ -151,5 +152,5 @@ void save_log(App *a, const char *dir) {
     unlink(path);
     put(a->note, "Write failed");
   } else
-    fmt(a->note, "Saved %s", name);
+    fmt(a->note, "Saved in %s: %s", in, name);
 }
