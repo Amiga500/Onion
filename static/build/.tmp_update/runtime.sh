@@ -2982,7 +2982,7 @@ start_audioserver() {
     # Muted (keymon's flag, not "mute" in system.json, which is not read):
     # silent from its start, not only once keymon has set the volume
     [ ! -f "$sysdir/config/.muteVolume" ] || _as_vol=0
-    if [ "$DEVICE_ID" = "$MODEL_MMF" ] && [ -f "$sysdir/config/.volumeLimit" ]; then
+    if [ "$DEVICE_ID" = "$MODEL_MMF" ] && [ ! -f "$sysdir/config/.volumeLoud" ]; then
         # the Mini Flip's limited curve, up to -3 dB, see volume_toRaw in
         # common/system/volume.h: 57 * log10(1 + vol) / log10(21) - 60
         set -- -60 -47 -39 -34 -30 -26 -24 -21 -19 -17 -15 -13 -12 -11 -9 -8 -7 -6 -5 -4 -3

@@ -1830,19 +1830,19 @@ pgrep() { :; }
 sysjson_get() { [ "$1" = vol ] && echo "$VOL"; }
 MODEL_MMF=285 sysdir="$TMP/mute"
 mkdir -p "$sysdir/config"
-for DEVICE_ID in 283 354 285 "285 limit"; do
+for DEVICE_ID in 283 354 285 "285 loud"; do
     got=; want=
-    rm -f "$sysdir/config/.volumeLimit"
-    case "$DEVICE_ID" in *limit) DEVICE_ID=285; : > "$sysdir/config/.volumeLimit" ;; esac
+    rm -f "$sysdir/config/.volumeLoud"
+    case "$DEVICE_ID" in *loud) DEVICE_ID=285; : > "$sysdir/config/.volumeLoud" ;; esac
     for VOL in 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
         got="$got $(audioserver_pid=; start_audioserver)"
-        if [ -f "$sysdir/config/.volumeLimit" ]; then
+        if [ $DEVICE_ID = 285 ] && [ ! -f "$sysdir/config/.volumeLoud" ]; then
             want="$want $(echo $VOL | awk '{ printf "%.0f", 57 * (log(1 + $1) / log(21)) - 60 }')"
         else
             want="$want $(echo $VOL | awk '{ printf "%.0f", 48 * (log(1 + $1) / log(10)) - 60 }')"
         fi
     done
-    check "model $DEVICE_ID: the start volume of the 21 steps$(ls "$sysdir/config/.volumeLimit" 2> /dev/null)" test "$got" = "$want"
+    check "model $DEVICE_ID: the start volume of the 21 steps$(ls "$sysdir/config/.volumeLoud" 2> /dev/null)" test "$got" = "$want"
 done
 DEVICE_ID=354
 for pair in "35 3" "-1 -60" "x -60" " -60"; do
