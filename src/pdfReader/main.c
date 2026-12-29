@@ -642,7 +642,7 @@ static void cover_save(const ShBook *b) // the first page, small, for the shelf
 
 // The place, the size and the turn of each PDF are its own: at holds how far
 // down the page (0-9999), then the turn
-static void save_place(ShBook *b)
+static bool save_place(ShBook *b)
 {
     int w, h;
     page_box(at_page, &w, &h);
@@ -650,7 +650,7 @@ static void save_place(ShBook *b)
     b->at = (int)(9999.0f * off_y / h) * 10 + turned;
     b->done = (at_page + 1.0f) / en.pages;
     b->finished = b->finished || at_page == en.pages - 1;
-    sh_write(&shelf, HOME_DIR "/library");
+    return sh_write(&shelf, HOME_DIR "/library");
 }
 
 static bool light_page(const char *title, Light *l, bool *leave)
@@ -795,9 +795,11 @@ static void read_pdf(ShBook *b)
         else if (k == SW_BTN_B || k == SW_BTN_MENU)
             break;
     }
-    save_place(b);
+    const bool saved = save_place(b);
     look_write();
     cover_save(b);
+    if (!saved && !quit)
+        tell("Not saved", "Your place in the PDF could not be written: the card may be full.");
     en_close();
     free(chapters);
     chapters = NULL;
