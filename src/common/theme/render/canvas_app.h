@@ -316,9 +316,9 @@ static int menu(const char *title, const char *right, const Choice *l, int n, in
     return k == SW_BTN_A ? at : -1;
 }
 
-static bool ask(const char *title, const char *text, const char *yes)
+static bool ask_or(const char *title, const char *text, const char *no, const char *yes)
 {
-    cui_confirmBox(c, title, text, "Cancel", yes);
+    cui_confirmBox(c, title, text, no, yes);
     show();
     for (;;) {
         SDLKey k = wait_key(-1);
@@ -328,6 +328,8 @@ static bool ask(const char *title, const char *text, const char *yes)
             return false;
     }
 }
+
+static bool ask(const char *title, const char *text, const char *yes) { return ask_or(title, text, "Cancel", yes); }
 
 static void tell(const char *title, const char *text)
 {

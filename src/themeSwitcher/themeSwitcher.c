@@ -29,6 +29,10 @@ static bool quit = false;
 // Y: App/ThemeSwitcher/launch.sh opens Tweaks on the Look editor, then
 // Themes again
 #define THEMES_EXIT_LOOK_EDITOR 10
+// X: the themes that can be downloaded (themeStore), then Themes again, on
+// the one chosen there when it left its folder's name here
+#define THEMES_EXIT_STORE 11
+#define THEMES_SHOW_FILE "/tmp/theme_store_show"
 
 #define PREVIEW_CACHE_SIZE 5
 
@@ -357,9 +361,11 @@ static void drawThemes(SDL_Surface *screen, SDL_Surface *preview, int page, int 
         cui_hint(&c, hx, 454, "B", "BACK", 20);
     }
     else {
-        /* A and B first, then the arrows, as the other apps' footers */
-        hx += cui_hint(&c, hx, 454, "A", "SELECT", 20);
-        hx += cui_hint(&c, hx, 454, "B", "EXIT", 20);
+        /* A and B first, then the arrows, as the other apps' footers. All
+         * of them side by side only when smaller. */
+        const int size = look_editor ? 17 : 20;
+        hx += cui_hint(&c, hx, 454, "A", "SELECT", size);
+        hx += cui_hint(&c, hx, 454, "B", "EXIT", size);
         /* the arrows in an accent pill as the other buttons and the shared
            footer's "< >": it was grey (Amiga500) */
         cui_rrect(&c, hx, 441, 40, 26, 13, CUI_ACCENT);
@@ -367,10 +373,11 @@ static void drawThemes(SDL_Surface *screen, SDL_Surface *preview, int page, int 
         cui_chevron(&c, hx + 27, 454, 1, CUI_WHITE);
         /* "PAGE", as every other footer's "< >" (Amiga500): one theme a
            page, its number on the card */
-        cui_text(&c, hx + 47, 454, "PAGE", 20, CUI_WHITE, CUI_LEFT);
-        hx += 47 + cui_text_width("PAGE", 20) + 20;
+        cui_text(&c, hx + 47, 454, "PAGE", size, CUI_WHITE, CUI_LEFT);
+        hx += 47 + cui_text_width("PAGE", size) + 20;
+        hx += cui_hint(&c, hx, 454, "X", "GET MORE", size);
         if (look_editor)
-            cui_hint(&c, hx, 454, "Y", "LOOK EDITOR", 20);
+            cui_hint(&c, hx, 454, "Y", "LOOK EDITOR", size);
     }
 }
 
@@ -437,6 +444,16 @@ int main(int argc, char *argv[])
     int themes_count = listAllThemes(themes, installed_theme, &installed_page);
     int current_page = installed_page;
 
+    // Back from the store with a theme to use: its page, where A installs it
+    char wanted[STR_MAX];
+    if (file_read_line(THEMES_SHOW_FILE, wanted, sizeof(wanted)))
+        for (int i = 0; i < themes_count; i++)
+            if (strcasecmp(themes[i], wanted) == 0) {
+                current_page = i;
+                levelPage = 1;
+            }
+    remove(THEMES_SHOW_FILE);
+
     PreviewCacheEntry preview_cache[PREVIEW_CACHE_SIZE];
     previewCacheInit(preview_cache);
 
@@ -497,6 +514,11 @@ int main(int argc, char *argv[])
         // The Look editor (Tweaks), then this page again: launch.sh does both
         if (levelPage == 0 && look_editor && keystate[SW_BTN_Y]) {
             exit_status = THEMES_EXIT_LOOK_EDITOR;
+            quit = true;
+        }
+
+        if (levelPage == 0 && keystate[SW_BTN_X] == PRESSED) {
+            exit_status = THEMES_EXIT_STORE;
             quit = true;
         }
 
