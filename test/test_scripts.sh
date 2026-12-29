@@ -3514,6 +3514,12 @@ log "one  \ttwo" three > "$TMP/out"
 printf '(demo) 2026-12-22 10:20:30: one \ttwo three\n' > "$TMP/want"
 check "the line on the screen" cmp -s "$TMP/out" "$TMP/want"
 check "the same in the file" cmp -s "$sysdir/logs/demo.log" "$TMP/want"
+_log_at=1; log "next second" > /dev/null
+check "another second of uptime: the time is read again" test "$(wc -l < "$TMP/dates")" -eq 2
+command head -n 1 "$sysdir/logs/demo.log" > "$TMP/first"; mv "$TMP/first" "$sysdir/logs/demo.log"; echo x > "$TMP/dates"
+i=0; while [ $i -lt 6 ]; do i=$((i + 1)); log same > /dev/null; done
+check "six lines in a row: the time is not read for each" test "$(wc -l < "$TMP/dates")" -le 3
+command head -n 1 "$sysdir/logs/demo.log" > "$TMP/first"; mv "$TMP/first" "$sysdir/logs/demo.log"; echo x > "$TMP/dates"
 check "one date, no tee" test "$(wc -l < "$TMP/dates")" -eq 1 -a ! -e "$TMP/tees"
 log_time="2026-12-22 11:00:00"
 log again > /dev/null; log again > /dev/null
@@ -13811,6 +13817,30 @@ check_hide_recents # Recents shown: it comes back
 check "shown: the list is back" test "$(tr '\n' ' ' < "$recentlist")" = "new old "
 check "and the hidden one is gone" test ! -e "$recentlist_hidden"
 unset -f sync check_hide_recents
+end
+
+begin hidden_recents_only_renamed_when_nothing_to_merge
+# Open MainUI renames the hidden list back at each start: with no hidden list
+# to merge, leaving MainUI copied it all and flushed twice.
+eval "$(extract_fn "$RUNTIME" check_hide_recents)"
+sysdir="$TMP/sys"; mkdir -p "$sysdir/config" "$TMP/Roms"
+recentlist="$TMP/Roms/recentlist.json"; recentlist_hidden="$TMP/Roms/recentlist-hidden.json"; recentlist_temp="$TMP/Roms/recentlist-temp.json"
+syncs=0; heads=0
+sync() { syncs=$((syncs + 1)); }
+head() { echo x >> "$TMP/heads"; command head "$@"; }
+printf 'a\nb\na\n' > "$recentlist"; cp "$recentlist" "$TMP/want"
+check_hide_recents sync_follows
+check "the same list, under the hidden name" cmp -s "$recentlist_hidden" "$TMP/want"
+check "the visible one is gone" test ! -e "$recentlist"
+check "not copied, no flush of its own" test ! -e "$TMP/heads" -a "$syncs" -eq 0
+mv "$recentlist_hidden" "$recentlist"; check_hide_recents
+check "flushed when the caller does not" test "$syncs" -eq 1
+rm -f "$recentlist_hidden"; i=0; while [ $i -lt 230 ]; do i=$((i + 1)); echo "g$i"; done > "$recentlist"
+check_hide_recents sync_follows
+check "a long list is still cut to 200" test "$(wc -l < "$recentlist_hidden")" -eq 200 -a "$(command head -n 1 "$recentlist_hidden")" = g1
+check "then no list, nothing to do" check_hide_recents sync_follows
+check "toward the GameSwitcher only, the flush does not hold it" sh -c "sed -n '/perf_begin mr_sync/,/perf_end mr_sync/p' '$RUNTIME' | tr -s ' \n' ' ' | grep -qF 'if [ -f \"\$sysdir/.runGameSwitcher\" ] && [ ! -f \"\$sysdir/cmd_to_run.sh\" ]; then sync & else sync fi'"
+unset -f sync head check_hide_recents
 end
 
 # ---- runtime.sh: startup/ and checkoff/ scripts ----

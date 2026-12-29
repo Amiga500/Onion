@@ -715,9 +715,14 @@ launch_main_ui() {
 
     # Flush what MainUI wrote (recents, favourites, system.json). This is the
     # one sync per cycle that check_hide_recents used to provide implicitly.
+    # Toward the GameSwitcher it goes on by itself: nothing waits for it.
     perf_dirty
     perf_begin mr_sync
-    sync
+    if [ -f "$sysdir/.runGameSwitcher" ] && [ ! -f "$sysdir/cmd_to_run.sh" ]; then
+        sync &
+    else
+        sync
+    fi
     perf_end mr_sync "$perf_dirty_kb"
 
     # Check if wifi setting changed. Only /tmp (tmpfs) changes here: no
@@ -1717,7 +1722,14 @@ check_hide_recents() { # sync_follows: the caller syncs next
     # Hide recents on
     if [ ! -f $sysdir/config/.showRecents ]; then
         # Hide recents by removing the json file
-        if [ -f $recentlist ]; then
+        if [ -f $recentlist ] && [ ! -f $recentlist_hidden ] &&
+            [ "$(wc -l < $recentlist)" -lt 200 ] 2> /dev/null; then
+            # Nothing to merge (Open MainUI renames the hidden list back at
+            # each start) and nothing to cut: one rename, not a copy with
+            # its own flush. 40 ms less at each exit from the menu.
+            mv -f $recentlist $recentlist_hidden
+            [ "$1" = sync_follows ] || sync
+        elif [ -f $recentlist ]; then
             # The list it came from goes only once the merged one is written
             # and renamed: a full or read-only card (head's write or the mv
             # failed) lost the recent games.
@@ -1848,7 +1860,7 @@ mainui_check_crash_loop() { # how long MainUI ran, in 1/100 s
         [ -f "$sysdir/.runGameSwitcher" ] || [ -f "$MAINUI_HANDOFF_DIR/.offOrder" ] ||
         [ "$MAINUI_HANDOFF_DIR/mainui-return.json" -nt "$MAINUI_START_STAMP" ] ||
         [ "${1:-$MAINUI_QUICK_CS}" -ge "$MAINUI_QUICK_CS" ] 2> /dev/null; then
-        rm -f "$MAINUI_CRASH_COUNT"
+        [ ! -f "$MAINUI_CRASH_COUNT" ] || rm -f "$MAINUI_CRASH_COUNT"
         return 0
     fi
 
