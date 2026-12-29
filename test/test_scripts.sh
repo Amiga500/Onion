@@ -12740,7 +12740,8 @@ for f in "themeSwitcher/themeSwitcher.c PAGE"; do
     f=${f% *}
     check "$f: no grey arrows pill" sh -c "! grep -q 'cui_rrect(&c, hx, 442, 36, 24, 6, CUI_TRACK)' '$ROOT/src/$f'"
     check "$f: accent pill" grep -q 'cui_rrect(&c, hx, 441, 40, 26, 13, CUI_ACCENT)' "$ROOT/src/$f"
-    check "$f: < > $word" grep -q 'cui_text(&c, hx + 47, 454, "'$word'", 20, CUI_WHITE, CUI_LEFT);' "$ROOT/src/$f"
+    check "$f: < > $word" grep -q 'cui_text(&c, hx + 47, 454, "'$word'", size, CUI_WHITE, CUI_LEFT);' "$ROOT/src/$f"
+    check "$f: smaller only with the Look editor's button too" grep -q 'const int size = look_editor ? 17 : 20;' "$ROOT/src/$f"
 done
 check "no BROWSE left" sh -c "! grep -rq '\"BROWSE\"' '$ROOT/src'"
 end
