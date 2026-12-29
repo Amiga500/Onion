@@ -30,7 +30,7 @@ typedef enum { NOT_INSTALLED,
 
 typedef struct {
     // in the list's own memory
-    const char *file, *author, *updated, *about, *preview, *small, *sha;
+    const char *file, *author, *updated, *about, *preview, *small, *sha, *preview_sha, *small_sha;
     const cJSON *folders;
     char name[128]; // without " by author"
     int size, tags, needs; // needs: the Open MainUI it is made for, 200 for 2.0
@@ -99,6 +99,8 @@ static const char *text_of(const cJSON *o, const char *key)
     return s ? s : "";
 }
 
+static bool sum_good(const char *s) { return strlen(s) == 64 && strspn(s, "0123456789abcdef") == 64; }
+
 static bool theme_read(const cJSON *o, StoreTheme *t)
 {
     static const char *const zip[] = {".zip", NULL}, *const picture[] = {".png", ".jpg", NULL};
@@ -107,7 +109,7 @@ static bool theme_read(const cJSON *o, StoreTheme *t)
     t->sha = text_of(o, "sha256");
     const cJSON *size = cJSON_GetObjectItemCaseSensitive(o, "size");
     t->folders = cJSON_GetObjectItemCaseSensitive(o, "folders");
-    if (!path_good(t->file, "themes/", zip) || strlen(t->sha) != 64 || strspn(t->sha, "0123456789abcdef") != 64 ||
+    if (!path_good(t->file, "themes/", zip) || !sum_good(t->sha) ||
         !cJSON_IsNumber(size) || size->valuedouble < 1 || size->valuedouble > THEME_MAX_MB * 1048576.0 ||
         !cJSON_IsArray(t->folders) || cJSON_GetArraySize(t->folders) < 1)
         return false;
@@ -118,11 +120,15 @@ static bool theme_read(const cJSON *o, StoreTheme *t)
     t->updated = text_of(o, "updated");
     t->about = text_of(o, "description");
     t->preview = text_of(o, "preview");
-    if (!path_good(t->preview, "previews/", picture))
+    t->preview_sha = text_of(o, "preview_sha256");
+    if (!path_good(t->preview, "previews/", picture) || !sum_good(t->preview_sha))
         t->preview = "";
     t->small = text_of(o, "small");
-    if (!path_good(t->small, "small/", picture))
+    t->small_sha = text_of(o, "small_sha256");
+    if (!path_good(t->small, "small/", picture) || !sum_good(t->small_sha)) {
         t->small = t->preview;
+        t->small_sha = t->preview_sha;
+    }
     const cJSON *needs = cJSON_GetObjectItemCaseSensitive(o, "needs");
     t->needs = cJSON_IsNumber(needs) ? needs->valueint : 0;
     static const struct {

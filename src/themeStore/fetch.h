@@ -3,6 +3,7 @@
 
 // Downloads: curl in the background, one at a time, looked at between two
 // keys. What comes goes to "<file>.part", which takes its name when whole.
+// -k: what comes is checked by itself (signed.h says why).
 
 #include <errno.h>
 #include <fcntl.h>
@@ -19,9 +20,6 @@
 #endif
 #ifndef STORE_CURL
 #define STORE_CURL "/mnt/SDCARD/.tmp_update/bin/curl"
-#endif
-#ifndef STORE_CA // the authorities that sign the sites' certificates
-#define STORE_CA "/mnt/SDCARD/.tmp_update/res/cacert.pem"
 #endif
 
 #define FETCH_MAX 6
@@ -75,13 +73,9 @@ static bool fetch_start(Fetch *f, const char *const *paths, const char *const *t
         return false;
     memset(f, 0, sizeof(*f));
     snprintf(limit, sizeof(limit), "%d", most);
-    const char *const all[] = {STORE_CURL, "-q", "-s", "-f", "-L", "--proto-redir", "=https", "--connect-timeout", "15", "--speed-limit", "200", "--speed-time", "30", "--max-time", limit, "-w", "%{stderr}%{http_code} %{filename_effective}\n"};
+    const char *const all[] = {STORE_CURL, "-q", "-s", "-f", "-k", "-L", "--proto-redir", "=https", "--connect-timeout", "15", "--speed-limit", "200", "--speed-time", "30", "--max-time", limit, "-w", "%{stderr}%{http_code} %{filename_effective}\n"};
     for (unsigned i = 0; i < sizeof(all) / sizeof(*all); i++)
         argv[n++] = all[i];
-    if (STORE_CA[0]) {
-        argv[n++] = "--cacert";
-        argv[n++] = STORE_CA;
-    }
     for (int i = 0; i < count; i++) {
         if (!fetch_url(paths[i], url[i], sizeof(url[i])) ||
             snprintf(f->to[i], sizeof(f->to[i]), "%s", to[i]) >= (int)sizeof(f->to[i]))
@@ -200,9 +194,6 @@ static const char *fetch_why(int code)
         return "This file is not there any more. Try again later.";
     case 23:
         return "The card cannot be written. It may be full.";
-    case 60:
-        return "The site could not be checked. Is the date of the console right? Clock sets it.";
-    case 77:
     case 127:
         return "A file of RedOnion is missing. Update it again.";
     default:

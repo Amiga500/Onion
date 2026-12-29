@@ -14,6 +14,7 @@
 #define STBI_ONLY_PNG
 #define STBI_ONLY_JPEG
 #define STBI_NO_LINEAR
+#define STBI_NO_STDIO
 #define STBI_MAX_DIMENSIONS 4096
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wunused-function"
@@ -27,6 +28,7 @@
 #include "catalog.h"
 #include "fetch.h"
 #include "sha256.h"
+#include "signed.h"
 #include "view.h"
 
 #ifndef THEMES_DIR
@@ -34,7 +36,7 @@
 #endif
 // Hidden: neither the Themes app nor the menu looks in it
 #define STORE_DIR THEMES_DIR "/.store"
-#define LIST_FILE STORE_DIR "/themes.json"
+#define LIST_FILE STORE_DIR "/themes.list"
 #define PICTURES_DIR STORE_DIR "/pictures"
 #define NEW_FILE STORE_DIR "/download"
 #ifndef SHOW_FILE // the theme the Themes app opens on, when this one ends
@@ -69,6 +71,7 @@ enum { SIZE_THUMB,
        SIZES };
 static const int size_w[SIZES] = {THUMB_W, SMALL_W, BIG_W, W}, size_h[SIZES] = {THUMB_H, SMALL_H, BIG_H, H};
 #define KEPT 20
+#define PICTURE_MAX (3 * 1024 * 1024) // make_index.py takes no larger one
 static struct {
     Picture p;
     int theme, size;
@@ -77,11 +80,10 @@ static struct {
 static unsigned turn;
 static uint8_t missing[THEMES_MAX]; // 1: the small one did not come, 2: the full one, 4: 1 is no picture
 
-// "<pictures>/<theme's sum>-s.jpg": a theme that changes has new ones
+// By its sum: a picture that changes is another file
 static void picture_file(const StoreTheme *t, bool full, char *out, size_t size)
 {
-    const char *from = full ? t->preview : t->small;
-    snprintf(out, size, PICTURES_DIR "/%.16s%s%s", t->sha, full || !strcmp(t->small, t->preview) ? "" : "-s", from + strlen(from) - 4);
+    snprintf(out, size, PICTURES_DIR "/%s", full ? t->preview_sha : t->small_sha);
 }
 
 // Averages the pixels each new one covers
@@ -124,8 +126,18 @@ static const Picture *picture(int theme, int size, bool *none)
     picture_file(t, full, path, sizeof(path));
     if (!there(path))
         return NULL;
-    uint8_t *px = stbi_load(path, &w, &h, &n, 3);
-    if (!px) { // not a picture: not read again at every key
+    uint8_t *px = NULL;
+    char hex[65] = "";
+    FILE *fp = fopen(path, "rb");
+    static uint8_t file[PICTURE_MAX];
+    if (fp) {
+        const size_t got = fread(file, 1, sizeof(file), fp);
+        fclose(fp);
+        sha256_of(file, got, hex);
+        if (!strcmp(hex, full ? t->preview_sha : t->small_sha))
+            px = stbi_load_from_memory(file, got, &w, &h, &n, 3);
+    }
+    if (!px) { // not the one of the list: not read again at every key
         unlink(path);
         missing[theme] |= full ? 2 : 5;
         *none = true;
@@ -213,7 +225,7 @@ static void clean_pictures(void)
     while (d && (e = readdir(d))) {
         bool wanted = e->d_name[0] == '.';
         for (int i = 0; i < list.count && !wanted; i++)
-            wanted = !strncmp(e->d_name, list.all[i].sha, 16) && !strstr(e->d_name, ".part");
+            wanted = !strcmp(e->d_name, list.all[i].preview_sha) || !strcmp(e->d_name, list.all[i].small_sha);
         if (!wanted) {
             char path[512];
             snprintf(path, sizeof(path), PICTURES_DIR "/%s", e->d_name);
@@ -251,12 +263,13 @@ static void select_file(const char *file)
     follow();
 }
 
-static bool read_list(const char *path)
+// new: just come, its signature is looked at. The one kept on the card was.
+static bool read_list(const char *path, bool new)
 {
     char *text = file_read(path), was[256] = "";
     if (current())
         snprintf(was, sizeof(was), "%s", current()->file);
-    const bool good = catalog_read(&list, text);
+    const bool good = (!new || signed_good(text)) && catalog_read(&list, signed_text(text));
     free(text);
     if (good) {
         fetch_stop(&pictures);
@@ -271,7 +284,7 @@ static bool read_list(const char *path)
 
 static bool ask_list(void)
 {
-    const char *from = "themes.json", *to = LIST_FILE ".new";
+    const char *from = "themes.list", *to = LIST_FILE ".new";
     no_list = NULL;
     offline = false;
     if (fetch_start(&list_fetch, &from, &to, 1, 60))
@@ -301,7 +314,7 @@ static bool look_list(void)
     const bool same = old && new && !strcmp(old, new) && list.root;
     free(old);
     free(new);
-    if (!same && !read_list(LIST_FILE ".new")) {
+    if (!same && !read_list(LIST_FILE ".new", true)) {
         no_list = "The list that came cannot be read. Try again later.";
         unlink(LIST_FILE ".new");
         return true;
@@ -615,7 +628,7 @@ int main(void)
         SDL_Quit();
         return 1;
     }
-    read_list(LIST_FILE);
+    read_list(LIST_FILE, false);
     ask_list();
     for (bool on = true, changed = true; on && !quit;) {
         if (changed) {

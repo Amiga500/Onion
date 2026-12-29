@@ -17457,20 +17457,31 @@ W="$TMP/themes_look"; rm -rf "$W"; mkdir -p "$W/bin" "$W/tmp"
 sed "s|/tmp/|$W/tmp/|g; s|/mnt/SDCARD/.tmp_update|$W|" "$TH" > "$W/launch.sh"
 printf '#!/bin/sh\necho themes >> log\nread -r n < answers; sed -i 1d answers\nexit "$n"\n' > "$W/bin/themeSwitcher"
 printf '#!/bin/sh\necho "tweaks $*" >> log\n[ ! -f off ] || : > tmp/.offOrder\n' > "$W/bin/tweaks"
+printf '#!/bin/sh\necho "store $*" >> log\n[ ! -f off ] || : > tmp/.offOrder\nexit 1\n' > "$W/bin/themeStore"
 chmod +x "$W"/bin/*
 for shell in sh "busybox sh"; do
     rm -f "$W/log" "$W/off" "$W/tmp/.offOrder"; printf '10\n10\n0\n' > "$W/answers"
     $shell "$W/launch.sh" > /dev/null
     check "$shell: the Look editor, then Themes, each time" test "$(tr '\n' ',' < "$W/log")" = \
         "themes,tweaks --page look-editor,themes,tweaks --page look-editor,themes,"
+    rm -f "$W/log"; printf '11\n10\n11\n0\n' > "$W/answers"
+    $shell "$W/launch.sh" > /dev/null
+    check "$shell: X, the themes to download, then Themes" test "$(tr '\n' ',' < "$W/log")" = \
+        "themes,store ,themes,tweaks --page look-editor,themes,store ,themes,"
     rm -f "$W/log"; printf '0\n' > "$W/answers"
     $shell "$W/launch.sh" > /dev/null
     check "$shell: left as before" test "$(cat "$W/log")" = themes
     rm -f "$W/log"; : > "$W/off"; printf '10\n0\n' > "$W/answers"
     $shell "$W/launch.sh" > /dev/null
     check "$shell: turned off from the Look editor, not Themes again" test "$(tail -n 1 "$W/log")" = "tweaks --page look-editor"
+    rm -f "$W/log" "$W/tmp/.offOrder"; printf '11\n0\n' > "$W/answers"
+    $shell "$W/launch.sh" > /dev/null
+    check "$shell: nor from the themes to download" test "$(tail -n 1 "$W/log")" = "store "
 done
 check "the same number in themeSwitcher.c" grep -q '^#define THEMES_EXIT_LOOK_EDITOR 10$' "$ROOT/src/themeSwitcher/themeSwitcher.c"
+check "and the store's" grep -q '^#define THEMES_EXIT_STORE 11$' "$ROOT/src/themeSwitcher/themeSwitcher.c"
+check "one file between the two programs" test "$(grep -h 'define.*SHOW_FILE "' "$ROOT/src/themeSwitcher/themeSwitcher.c" "$ROOT/src/themeStore/themeStore.c" | awk '{print $3}' | sort -u)" = '"/tmp/theme_store_show"'
+check "both of its keys are in the package" sh -c 'for i in 1 2; do openssl rsa -pubin -in "$1/$i.pem" -noout 2>/dev/null || exit 1; done; ! grep -rq PRIVATE "$1"' x "$ROOT/static/build/.tmp_update/res/themes-keys"
 end
 
 begin install_keeps_hidden_and_ordered_apps

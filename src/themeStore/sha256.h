@@ -77,4 +77,12 @@ static void sha256_end(Sha256 *s, char hex[65])
         snprintf(hex + i * 8, 9, "%08x", (unsigned)s->h[i]);
 }
 
+static void sha256_of(const void *data, size_t n, char hex[65])
+{
+    Sha256 s;
+    sha256_start(&s);
+    sha256_add(&s, data, n);
+    sha256_end(&s, hex);
+}
+
 #endif // THEME_STORE_SHA256_H__

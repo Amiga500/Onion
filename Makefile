@@ -162,6 +162,7 @@ CORE_MODULES := chargingState \
 	keymon \
 	playActivity \
 	themeSwitcher \
+	themeStore \
 	tweaks \
 	packageManager \
 	sendkeys \
