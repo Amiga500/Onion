@@ -641,13 +641,14 @@ static void cover_save(const ShBook *b) // the first page, small, for the shelf
 }
 
 // The place, the size and the turn of each PDF are its own: at holds how far
-// down the page (0-9999), then the turn
+// down the page (0-9999), then the turn; author the size and how far right
 static bool save_place(ShBook *b)
 {
     int w, h;
     page_box(at_page, &w, &h);
     b->part = at_page;
     b->at = (int)(9999.0f * off_y / h) * 10 + turned;
+    snprintf(b->author, sizeof(b->author), "%d %d", look.zoom, (int)(9999.0f * off_x / w)); // a PDF has none here
     b->done = (at_page + 1.0f) / en.pages;
     b->finished = b->finished || at_page == en.pages - 1;
     return sh_write(&shelf, HOME_DIR "/library");
@@ -709,8 +710,11 @@ static void read_pdf(ShBook *b)
     chapters_read = false;
     wanted[0] = nfound = nseen = 0;
     int w, h;
-    off_x = 0;
+    int zoom, right_of = 0; // a new one: the size used last
+    if (sscanf(b->author, "%d %d", &zoom, &right_of) == 2 && zoom >= 0 && zoom < ZOOMS)
+        look.zoom = zoom;
     page_box(at_page, &w, &h);
+    off_x = (int64_t)right_of * w / 9999;
     off_y = (int64_t)(b->at / 10) * h / 9999;
     keep_in();
     ask_pages();
