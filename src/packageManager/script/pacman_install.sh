@@ -49,7 +49,9 @@ set_json_number() {
 cd "$datadir"
 
 config=$(find "./$package" -name config.json -print | head -n 1)
-config="/mnt/SDCARD/$(echo "$config" | sed "s:./$package::g")"
+# (only the start of the path: DisplayCal/App/DisplayCal lost both names, and
+# the app's own name, place and "hidden" went with every update)
+config="/mnt/SDCARD/${config#"./$package/"}"
 preserved_label=""
 preserved_imgpath=""
 preserved_hide=""

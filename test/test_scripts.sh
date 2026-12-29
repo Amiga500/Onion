@@ -6421,6 +6421,16 @@ check "the update reads them from the user's file" sh -c 'printf "%s\n" "$1" | g
 check "and puts them back after the copy" sh -c 'awk "/cp -rf \"\\\$FILE\"/{a=NR} /set_json_number hide \"\\\$preserved_hide\"/{b=NR} /set_json_number order \"\\\$preserved_order\"/{c=NR} END{exit !(a && b > a && c > a)}" "$1"' _ "$PACMAN"
 end
 
+begin pacman_install_of_an_app_named_like_its_folder
+PACMAN="$ROOT/src/packageManager/script/pacman_install.sh"
+mkdir -p "$TMP/data/DisplayCal/App/DisplayCal" "$TMP/sd/App/DisplayCal"
+printf '{\n"label": "DisplayCal"\n}\n' > "$TMP/data/DisplayCal/App/DisplayCal/config.json"
+printf '{\n"label": "Screen",\n"hide": 1,\n"order": 7\n}\n' > "$TMP/sd/App/DisplayCal/config.json"
+sed "s#/mnt/SDCARD#$TMP/sd#g" "$PACMAN" > "$TMP/pacman.sh"
+sh "$TMP/pacman.sh" "$TMP/data" DisplayCal > /dev/null 2>&1
+check "its name, place and hidden stay" sh -c 'jq -e ".label == \"Screen\" and .hide == 1 and .order == 7" "$1" > /dev/null' _ "$TMP/sd/App/DisplayCal/config.json"
+end
+
 begin pacman_install_keeps_flatlist
 # Manage consoles > ROM lists (Tweaks, Open MainUI 1.2.1) writes "flatlist"
 # in a console's config.json; an update reinstalls the package with cp -rf,
