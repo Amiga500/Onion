@@ -103,6 +103,9 @@ TEST(late_frames)
     ASSERT_EQ(c.late, 2);
     frame_shown(&c, t += 16700);
     ASSERT_EQ(c.late, 2);
+    frame_shown(&c, t += 3000000); // a standby: 180 late frames for ever
+    frame_shown(&c, t += 16700);
+    ASSERT_EQ(c.late, 2);
 }
 
 TEST(distance_from_the_beat)

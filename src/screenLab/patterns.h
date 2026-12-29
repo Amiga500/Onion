@@ -219,7 +219,7 @@ typedef struct {
 } FrameClock;
 
 // Called after each flip. A frame that stayed for two or more is late once
-// for each one lost.
+// for each one lost. A second and more is a standby, not the screen.
 static inline void frame_shown(FrameClock *c, int64_t now)
 {
     int64_t d = now - c->last;
@@ -228,7 +228,7 @@ static inline void frame_shown(FrameClock *c, int64_t now)
             c->period = 16667;
         if (d > c->period / 2 && d < c->period * 3 / 2)
             c->period += (d - c->period) / 32;
-        else if (d >= c->period * 3 / 2 && c->shown > 30) // the first ones settle
+        else if (d >= c->period * 3 / 2 && d < 1000000 && c->shown > 30) // the first ones settle
             c->late += (int)(d / c->period + 0.5f) - 1;
     }
     c->last = now;
