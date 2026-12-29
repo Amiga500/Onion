@@ -284,7 +284,9 @@ void parse_scan(Report *r, char *data) {
       q->freq = atoi(freq);
       q->dbm = atoi(dbm);
       put(q->name, *l ? l : "(hidden)");
-      put(q->security, strstr(flags, "SAE")    ? "WPA3/SAE"
+      put(q->security, strstr(flags, "SAE") && strstr(flags, "PSK")
+                           ? "WPA2/WPA3"
+                       : strstr(flags, "SAE")  ? "WPA3/SAE"
                        : strstr(flags, "WPA2") ? "WPA2"
                        : strstr(flags, "WPA")  ? "WPA"
                        : strstr(flags, "WEP")  ? "WEP"
@@ -308,7 +310,7 @@ void parse_scan(Report *r, char *data) {
     else if (!strncmp(l, "WPA:", 4) && strcmp(p->security, "WPA2"))
       put(p->security, "WPA");
     else if (strstr(l, "Authentication suites:") && strstr(l, "SAE"))
-      put(p->security, "WPA3/SAE");
+      put(p->security, strstr(l, "PSK") ? "WPA2/WPA3" : "WPA3/SAE");
   }
   for (int i = 0; i < r->count; i++) {
     decode_ssid(r->aps[i].name);

@@ -497,6 +497,22 @@ TEST(no_connection_and_what_to_do)
     ASSERT_TRUE(!no_link(&r, &advice));
 }
 
+/* It said only WPA3: an older device can join it too */
+TEST(a_network_for_wpa2_and_wpa3)
+{
+    static Report r;
+    char iw[] = "BSS 00:11:22:33:44:55(on wlan0)\n\tsignal: -40.00 dBm\n\tSSID: Both\n\tRSN:\t * Version: 1\n\t\t * Authentication suites: PSK SAE\n"
+                "BSS 00:11:22:33:44:56(on wlan0)\n\tsignal: -50.00 dBm\n\tSSID: New\n\tRSN:\t * Version: 1\n\t\t * Authentication suites: SAE\n";
+    parse_scan(&r, iw);
+    char wpa[] = "01:23:45:67:89:ab\t2412\t-60\t[WPA2-PSK+SAE-CCMP][ESS]\tBoth too\nab:cd:ef:12:34:56\t2462\t-70\t[WPA2-SAE-CCMP][ESS]\tNew too";
+    parse_scan(&r, wpa);
+    ASSERT_EQ(r.count, 4);
+    ASSERT_STREQ(r.aps[0].security, "WPA2/WPA3");
+    ASSERT_STREQ(r.aps[1].security, "WPA3/SAE");
+    ASSERT_STREQ(r.aps[2].security, "WPA2/WPA3");
+    ASSERT_STREQ(r.aps[3].security, "WPA3/SAE");
+}
+
 TEST(points_for_a_whole_test)
 {
     static Report r;
@@ -687,6 +703,7 @@ int main(void)
     RUN_TEST(scan_ping_and_route);
     RUN_TEST(a_lost_connection_is_noticed);
     RUN_TEST(no_connection_and_what_to_do);
+    RUN_TEST(a_network_for_wpa2_and_wpa3);
     RUN_TEST(points_for_a_whole_test);
     RUN_TEST(real_download);
     RUN_TEST(curl_numbers);
