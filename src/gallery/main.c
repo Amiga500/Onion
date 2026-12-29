@@ -181,23 +181,24 @@ static void actions(bool grid)
 {
     const int n = marked();
     char s[40];
+    // With some marked, those: SELECT goes on to the next one, and "Delete"
+    // was about that (Guigacmt)
+    const bool many = grid && n;
     snprintf(s, sizeof(s), "Delete the %d marked", n);
-    const Choice l[] = {{.label = "Rename"}, {.label = "Delete", .bad = true}, {.label = list.item[at].mark ? "Take the mark away" : "Mark"}, {.label = n == list.n ? "Mark none" : "Mark all"}, {.label = s, .off = !n, .bad = true}, {.label = "Order", .right = by_name ? "By name" : "Newest first"}};
+    const Choice l[] = {{.label = "Rename"}, {.label = many ? s : "Delete", .bad = true}, {.label = list.item[at].mark ? "Take the mark away" : "Mark"}, {.label = n == list.n ? "Mark none" : "Mark all"}, {.label = "Order", .right = by_name ? "By name" : "Newest first"}};
     char title[300];
     snprintf(title, sizeof(title), "%s", list.item[at].name);
-    const int a = menu(title, NULL, l, grid ? 6 : 3, 0);
+    const int a = menu(title, NULL, l, grid ? 5 : 3, 0);
     if (a == 0)
         rename_it();
     else if (a == 1)
-        remove_them(false);
+        remove_them(many);
     else if (a == 2)
         list.item[at].mark = !list.item[at].mark;
     else if (a == 3)
         for (int i = 0; i < list.n; i++)
             list.item[i].mark = n != list.n;
-    else if (a == 4)
-        remove_them(true);
-    else if (a == 5) {
+    else if (a == 4) {
         by_name = !by_name;
         FILE *f = fopen(settings_path, "w");
         if (f) {
