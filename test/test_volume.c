@@ -141,13 +141,15 @@ TEST(volume_over_max_treated_as_max) {
     ASSERT_EQ(volume_to_raw(100), volume_to_raw(20));
 }
 
-/* ---- Tests: Mini Flip curve (the stock firmware's: linear, at most -3 dB) ---- */
+/* ---- Tests: Mini Flip curve (the others' shape, at most -3 dB) ---- */
 
-TEST(volume_flip_matches_stock_formula) {
+TEST(volume_flip_is_the_others_curve_lower) {
     DEVICE_ID = MIYOO285;
     ASSERT_EQ(volume_to_raw(0), 0);
-    ASSERT_EQ(volume_to_raw(10), 28);
+    ASSERT_EQ(volume_to_raw(10), 45);
     ASSERT_EQ(volume_to_raw(20), 57);
+    for (int v = 1; v <= 20; v++)
+        ASSERT_GT(volume_to_raw(v), volume_to_raw(v - 1));
     DEVICE_ID = 0;
 }
 
@@ -193,7 +195,7 @@ int main(void)
     RUN_TEST(volume_over_max_treated_as_max);
 
     /* Mini Flip curve: last, as they set DEVICE_ID */
-    RUN_TEST(volume_flip_matches_stock_formula);
+    RUN_TEST(volume_flip_is_the_others_curve_lower);
     RUN_TEST(volume_flip_never_above_minus_3_db);
     RUN_TEST(volume_mini_plus_keeps_its_curve);
 

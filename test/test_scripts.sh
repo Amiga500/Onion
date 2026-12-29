@@ -1835,7 +1835,7 @@ for DEVICE_ID in 283 354 285; do
     for VOL in 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
         got="$got $(audioserver_pid=; start_audioserver)"
         if [ $DEVICE_ID = 285 ]; then
-            want="$want $(echo $VOL | awk '{ printf "%d", int(57 * $1 / 20) - 60 }')"
+            want="$want $(echo $VOL | awk '{ printf "%.0f", 57 * (log(1 + $1) / log(21)) - 60 }')"
         else
             want="$want $(echo $VOL | awk '{ printf "%.0f", 48 * (log(1 + $1) / log(10)) - 60 }')"
         fi

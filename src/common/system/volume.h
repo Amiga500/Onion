@@ -81,12 +81,12 @@ static inline int volume_toRaw(int volume)
     volume = volume_clamp(volume);
     if (volume == 0)
         return 0;
-    // The curve below reaches +3 dB, which the Mini Flip's amplifier distorts
-    // at the loudest steps. The stock firmware (on the Mini+ as well, see
-    // /customer/main) maps the steps linearly and stops at -3 dB: the Flip
-    // uses that curve.
+    // The curve below reaches +3 dB, which distorts at the loudest steps on
+    // some Mini Flip (PR #293). There it has the same shape and stops at
+    // -3 dB, as the stock firmware does. The stock firmware's own steps are
+    // linear, and too quiet: -32 dB at 10, against -15 here.
     if (DEVICE_ID == MIYOO285)
-        return 57 * volume / 20;
+        return round(57 * log10(1 + volume) / log10(1 + MAX_VOLUME));
     return round(48 * log10(1 + volume));
 }
 
