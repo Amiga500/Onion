@@ -128,6 +128,16 @@ static size_t en_bytes(const EnPicture *p)
     return p->px ? (size_t)p->w * p->h * 4 : 0;
 }
 
+// A place on the page as it is, on the page turned. s: the page not turned.
+static PopplerRectangle en_turned(PopplerRectangle r, int turn, EnSize s)
+{
+    for (; turn > 0; turn--) { // a quarter to the right each
+        r = (PopplerRectangle){.x1 = s.h - r.y2, .y1 = r.x1, .x2 = s.h - r.y1, .y2 = r.x2};
+        s = (EnSize){s.h, s.w};
+    }
+    return r;
+}
+
 static EnPicture *en_find(int page, int turn, float scale) // scale 0: any, the largest
 {
     EnPicture *is = NULL;

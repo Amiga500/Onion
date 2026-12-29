@@ -226,11 +226,12 @@ static bool draw_pdf_page(void)
             cui_rect(c, bw < W ? (W - bw) / 2 : 0, bh < H ? (H - bh) / 2 : 0, bw < W ? bw : W, bh < H ? bh : H, colours[look.colour].paper);
     }
     pthread_mutex_unlock(&en.data);
-    if (seen_page == at_page && !turned) { // the words looked for
-        const float k = bw / en_page(at_page, 0).w;
+    if (seen_page == at_page) { // the words looked for
+        const float k = bw / en_page(at_page, turned).w;
         for (int i = 0; i < nseen; i++) {
-            const int x0 = seen[i].x1 * k - off_x + (bw < W ? (W - bw) / 2 : 0), y0 = seen[i].y1 * k - off_y + (bh < H ? (H - bh) / 2 : 0);
-            const int x1 = x0 + (seen[i].x2 - seen[i].x1) * k + 1, y1 = y0 + (seen[i].y2 - seen[i].y1) * k + 1;
+            const PopplerRectangle r = en_turned(seen[i], turned, en_page(at_page, 0));
+            const int x0 = r.x1 * k - off_x + (bw < W ? (W - bw) / 2 : 0), y0 = r.y1 * k - off_y + (bh < H ? (H - bh) / 2 : 0);
+            const int x1 = x0 + (r.x2 - r.x1) * k + 1, y1 = y0 + (r.y2 - r.y1) * k + 1;
             for (int y = y0 < 0 ? 0 : y0; y < y1 && y < H; y++)
                 for (int x = x0 < 0 ? 0 : x0; x < x1 && x < W; x++)
                     page[y * W + x] = cui_mix(page[y * W + x], CUI_ACCENT, 0.4f);
@@ -554,9 +555,10 @@ static bool go_to(int tab) // true: to another page
             if (nseen) { // the first of them in the upper half
                 int w, h;
                 page_box(to, &w, &h);
-                const float z = w / en_page(to, 0).w;
-                off_y = seen[0].y1 * z - H / 3;
-                off_x = seen[0].x1 * z > W * 0.8f ? seen[0].x1 * z - W / 2 : 0;
+                const float z = w / en_page(to, turned).w;
+                const PopplerRectangle r = en_turned(seen[0], turned, en_page(to, 0));
+                off_y = r.y1 * z - H / 3;
+                off_x = r.x1 * z > W * 0.8f ? r.x1 * z - W / 2 : 0;
                 keep_in();
             }
             gone = true;

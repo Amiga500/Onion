@@ -476,6 +476,20 @@ TEST(copies_with_no_pdf_are_removed)
     ASSERT_TRUE(there(".light/not ours"));
 }
 
+TEST(a_place_on_a_turned_page)
+{
+    const PopplerRectangle r = {.x1 = 10, .y1 = 20, .x2 = 40, .y2 = 30};
+    const EnSize s = {100, 200};
+    PopplerRectangle t = en_turned(r, 0, s);
+    ASSERT_TRUE(t.x1 == 10 && t.y1 == 20 && t.x2 == 40 && t.y2 == 30);
+    t = en_turned(r, 1, s); // to the right: the top is on the right
+    ASSERT_TRUE(t.x1 == 170 && t.y1 == 10 && t.x2 == 180 && t.y2 == 40);
+    t = en_turned(r, 2, s);
+    ASSERT_TRUE(t.x1 == 60 && t.y1 == 170 && t.x2 == 90 && t.y2 == 180);
+    t = en_turned(r, 3, s);
+    ASSERT_TRUE(t.x1 == 20 && t.y1 == 60 && t.x2 == 30 && t.y2 == 90);
+}
+
 TEST(a_light_copy_is_made_once)
 {
     Light l;
@@ -583,6 +597,7 @@ int main(void)
     RUN_TEST(not_a_pdf_not_opened);
     RUN_TEST(words_and_chapters_come_from_the_pdf_of_a_light_copy);
     RUN_TEST(a_light_copy_is_made_once);
+    RUN_TEST(a_place_on_a_turned_page);
     RUN_TEST(copies_with_no_pdf_are_removed);
     RUN_TEST(a_light_copy_follows_its_pdf);
     RUN_TEST(not_worth_it_or_not_readable_noted_at_once);
