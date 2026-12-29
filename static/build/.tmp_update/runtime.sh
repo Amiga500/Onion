@@ -699,6 +699,7 @@ launch_main_ui() {
         ./MainUI 2>&1 > /dev/null
     fast_boot_hold_end
     fast_boot_end
+    menu_press_wait
     perf_now
     mainui_check_crash_loop $((perf_cs - mainui_started))
     perf_end mainui_session
@@ -1828,6 +1829,19 @@ MAINUI_START_STAMP=/tmp/mainui_started
 MAINUI_CRASH_COUNT=/tmp/mainui_quick_exits
 MAINUI_CRASH_LIMIT=3
 MAINUI_QUICK_CS=300
+
+# keymon closes MainUI at the first MENU press and still waits for a second
+# one (0.3 s from the press: GameSwitcher or the last game). Nothing starts,
+# and the recent list is not touched, until it has decided. 2 s at most, in
+# case keymon ended meanwhile.
+menu_press_wait() {
+    _mw=0
+    while [ -f "$MAINUI_HANDOFF_DIR/.menu_press_wait" ] && [ $_mw -lt 200 ]; do
+        _mw=$((_mw + 1))
+        usleep 10000
+    done
+    [ $_mw -lt 200 ] || rm -f "$MAINUI_HANDOFF_DIR/.menu_press_wait"
+}
 
 mainui_check_crash_loop() { # how long MainUI ran, in 1/100 s
     if [ -f "$MAINUI_HANDOFF_DIR/cmd_to_run.sh" ] || [ -f "$sysdir/cmd_to_run.sh" ] ||

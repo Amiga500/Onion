@@ -14,6 +14,8 @@
 #include <stdio.h>
 #include <string.h>
 #include <linux/input.h>
+#include <sys/stat.h>
+#include <unistd.h>
 
 #include "system/state_decide.h"
 
@@ -34,7 +36,13 @@ static long now_ms = 0;
 static int getMilliseconds(void) { return (int)now_ms; }
 
 static int singles, doubles, longs;
-static void menuButtonEvent_singlePress(void) { singles++; }
+static bool wait_file;
+static int single_at_wait;
+static void menuButtonEvent_singlePress(void)
+{
+    singles++;
+    single_at_wait += wait_file;
+}
 static void menuButtonEvent_doublePress(void) { doubles++; }
 static void menuButtonEvent_longPress(void) { longs++; }
 static bool _hapticSinglePress(void) { return false; }
@@ -44,6 +52,34 @@ static void keyinput_enable(void) {}
 static void keyinput_disable(void) {}
 static void quietMainUI(void) {}
 #define print_debug(msg) ((void)0)
+
+/* MainUI and the file runtime.sh waits on */
+static const char *recents = "";
+static char *getMiyooRecentFilePath(void) { return (char *)recents; }
+static int asked = 0, killed = 0;
+static pid_t mainui_asked_pid = 0;
+static void temp_flag_set(const char *name, bool on)
+{
+    if (strcmp(name, ".menu_press_wait") == 0)
+        wait_file = on;
+}
+static bool test_exists(const char *path) { return strcmp(path, "/tmp/.menu_press_wait") == 0 && wait_file; }
+static int test_remove(const char *path)
+{
+    if (strcmp(path, "/tmp/.menu_press_wait") == 0)
+        wait_file = false;
+    return 0;
+}
+static void mainUI_askToClose(void)
+{
+    asked += wait_file; /* the file is there before MainUI can end */
+    mainui_asked_pid = 77;
+}
+static void kill_mainUI_keepScreen(void)
+{
+    killed++;
+    mainui_asked_pid = 0;
+}
 
 /* The event poll() finds while menuButtonAction waits for a second press:
  * at most one, and the clock moves to it. */
@@ -69,16 +105,24 @@ static int test_poll(struct pollfd *f, nfds_t n, int timeout)
 #define poll test_poll
 static bool keyinput_isValid(void) { return true; }
 
+#define exists test_exists
+#define remove test_remove
 #ifdef MENU_FNS /* not given to the dependency listing (-MM) */
 #include MENU_FNS
 #endif
 #undef poll
+#undef exists
+#undef remove
 
 static bool combo = false;
 static void reset(SystemState state)
 {
     system_state = state;
-    singles = doubles = longs = 0;
+    singles = doubles = longs = asked = killed = single_at_wait = 0;
+    wait_file = false;
+    mainui_asked_pid = 0;
+    settings.mainui_single_press = settings.mainui_double_press = 1;
+    recents = "test_menu_double_press.c"; /* any file with something in it */
     combo = false;
     next_pending = false;
     menu_ignore_next = false;
@@ -156,8 +200,87 @@ TEST(a_tap_alone_is_a_single_press)
     ASSERT_EQ(longs, 0);
 }
 
+/* MainUI closes while the second press is waited for (robcodedev's idea). */
+TEST(mainui_is_asked_to_close_before_the_wait)
+{
+    reset(MODE_MAIN_UI);
+    settings.mainui_double_press = 2;
+    key(100000, PRESSED);
+    ASSERT_EQ(asked, 0); /* it can still be a long press */
+    key(100100, RELEASED);
+    ASSERT_EQ(asked, 1);
+    ASSERT_EQ(singles, 1);
+    ASSERT_EQ(single_at_wait, 1); /* runtime.sh is held until the action is done */
+    ASSERT_FALSE(wait_file);
+    ASSERT_EQ(now_ms, 100300);
+
+    reset(MODE_MAIN_UI);
+    settings.mainui_double_press = 2;
+    key(100000, PRESSED);
+    second_press_at(100200);
+    key(100100, RELEASED);
+    ASSERT_EQ(asked, 1);
+    ASSERT_EQ(doubles, 1);
+    ASSERT_EQ(singles, 0);
+    ASSERT_FALSE(wait_file);
+    ASSERT_EQ(killed, 1); /* the action did nothing: MainUI ends all the same */
+}
+
+TEST(another_key_opens_what_the_single_press_opens)
+{
+    reset(MODE_MAIN_UI);
+    settings.mainui_double_press = 2;
+    key(100000, PRESSED);
+    second_press_at(100200);
+    next_code = 57; /* A */
+    key(100100, RELEASED);
+    ASSERT_EQ(singles, 1);
+    ASSERT_FALSE(wait_file);
+    /* in a game nothing closed: as before */
+    reset(MODE_GAME);
+    key(100000, PRESSED);
+    second_press_at(100200);
+    next_code = 57;
+    key(100100, RELEASED);
+    ASSERT_EQ(singles, 0);
+    ASSERT_EQ(asked, 0);
+}
+
+TEST(mainui_stays_when_a_press_can_mean_to_stay)
+{
+    const int set[][2] = {{0, 2}, {1, 0}, {0, 0}, {2, 0}, {0, 1}};
+    for (int i = 0; i < 5; i++) {
+        reset(MODE_MAIN_UI);
+        settings.mainui_single_press = set[i][0];
+        settings.mainui_double_press = set[i][1];
+        key(100000, PRESSED);
+        key(100100, RELEASED);
+        ASSERT_EQ(asked, 0);
+        ASSERT_EQ(singles, 1);
+    }
+    /* no recent game: "Resume game" stays in MainUI */
+    const char *none[] = {"/nowhere/recentlist.json", "/dev/null"};
+    for (int i = 0; i < 2; i++) {
+        reset(MODE_MAIN_UI);
+        settings.mainui_double_press = 2;
+        recents = none[i];
+        key(100000, PRESSED);
+        key(100100, RELEASED);
+        ASSERT_EQ(asked, 0);
+    }
+    /* no longer in the menu */
+    reset(MODE_MAIN_UI);
+    key(100000, PRESSED);
+    system_state = MODE_GAME;
+    key(100100, RELEASED);
+    ASSERT_EQ(asked, 0);
+}
+
 int main(void)
 {
+    RUN_TEST(mainui_is_asked_to_close_before_the_wait);
+    RUN_TEST(another_key_opens_what_the_single_press_opens);
+    RUN_TEST(mainui_stays_when_a_press_can_mean_to_stay);
     RUN_TEST(a_held_second_press_is_only_a_double_press);
     RUN_TEST(the_same_in_mainui);
     RUN_TEST(a_long_press_is_still_a_long_press);

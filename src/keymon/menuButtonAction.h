@@ -1,6 +1,7 @@
 #ifndef MENU_BUTTON_ACTION_H__
 #define MENU_BUTTON_ACTION_H__
 
+#include <sys/stat.h>
 #include <time.h>
 
 #include "system/clock.h"
@@ -460,6 +461,23 @@ bool _hapticDoublePress(void)
     return false;
 }
 
+// While it exists runtime.sh starts nothing after MainUI (menu_press_wait).
+#define MENU_PRESS_WAIT_PATH "/tmp/.menu_press_wait"
+
+// Whether MainUI closes whatever comes, a single or a double press: it is
+// then asked to close at once and the second press is waited for meanwhile
+// (robcodedev's idea). Not with the SELECT menu or Off on either, nor with
+// no recent game: "Resume game" then stays in MainUI.
+static bool _menuPressClosesMainUI(void)
+{
+    int one = settings.mainui_single_press, two = settings.mainui_double_press;
+    if (menu_pressed_state != MODE_MAIN_UI || system_state != MODE_MAIN_UI ||
+        one < 1 || one > 2 || two < 1 || two > 2)
+        return false;
+    struct stat st;
+    return stat(getMiyooRecentFilePath(), &st) == 0 && st.st_size > 0;
+}
+
 bool menuButtonAction(uint32_t val, bool comboKey)
 {
     if (comboKey) {
@@ -511,6 +529,15 @@ bool menuButtonAction(uint32_t val, bool comboKey)
         int double_press = menu_pressed_state == MODE_MAIN_UI
                                ? settings.mainui_double_press
                                : settings.ingame_double_press;
+        bool closing = false;
+        if (300 - (int)(getMilliseconds() - menu_last_pressed) > 0 &&
+            _menuPressClosesMainUI()) {
+            // The file first: MainUI can be gone in 0.1 s
+            temp_flag_set(".menu_press_wait", true);
+            closing = exists(MENU_PRESS_WAIT_PATH);
+            if (closing)
+                mainUI_askToClose();
+        }
         while (1) {
             int wait_ms = 300 - (int)(getMilliseconds() - menu_last_pressed);
             if (double_press != 0 && wait_ms > 0 &&
@@ -525,12 +552,22 @@ bool menuButtonAction(uint32_t val, bool comboKey)
                     menuButtonEvent_doublePress();
                     menu_ignore_next = true;
                 }
+                else if (closing) {
+                    // Another key ends the wait: MainUI is closing already
+                    menuButtonEvent_singlePress();
+                }
                 break;
             }
 
             print_debug("SINGLE-PRESS");
             menuButtonEvent_singlePress();
             break;
+        }
+        if (closing) {
+            // Nothing to resume after all: MainUI has to end all the same
+            if (mainui_asked_pid != 0)
+                kill_mainUI_keepScreen();
+            remove(MENU_PRESS_WAIT_PATH);
         }
 
         keyinput_enable();

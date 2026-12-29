@@ -44,13 +44,30 @@ void kill_mainUI(void)
 // start (an app or tool shortcut): those keep kill_mainUI().
 #define KILL_MAINUI_TERM_WAIT_MS 1000
 
-void kill_mainUI_keepScreen(void)
+// MainUI already asked to close by mainUI_askToClose(), 0 = none
+static pid_t mainui_asked_pid = 0;
+
+// The first half of kill_mainUI_keepScreen(), which must follow: MainUI
+// saves its screen and closes while keymon still waits for a second press.
+void mainUI_askToClose(void)
 {
     if (system_state != MODE_MAIN_UI)
         return;
     settings_shm_read();
+    if (kill(system_state_pid, SIGTERM) == 0)
+        mainui_asked_pid = system_state_pid;
+}
+
+void kill_mainUI_keepScreen(void)
+{
+    if (system_state != MODE_MAIN_UI)
+        return;
     pid_t pid = system_state_pid;
-    if (kill(pid, SIGTERM) == 0) {
+    bool asked = mainui_asked_pid == pid;
+    mainui_asked_pid = 0;
+    if (!asked)
+        settings_shm_read();
+    if (asked || kill(pid, SIGTERM) == 0) {
         for (int waited = 0; waited < KILL_MAINUI_TERM_WAIT_MS && !proc_exited(pid); waited += 20)
             msleep(20);
     }

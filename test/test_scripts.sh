@@ -9376,6 +9376,25 @@ check "letters dropped with a file named a in the directory" test "$(cd "$TMP/gl
 unset -f version
 end
 
+begin menu_waits_for_the_second_press
+# keymon closes MainUI at the first MENU press and decides 0.3 s after it:
+# nothing starts before the file is gone, and never later than 2 s.
+eval "$(extract_fn "$RUNTIME" menu_press_wait)"
+MAINUI_HANDOFF_DIR="$TMP/hand"; mkdir -p "$MAINUI_HANDOFF_DIR"
+naps=0
+usleep() { naps=$((naps + 1)); [ "$naps" = "$gone_after" ] && rm -f "$MAINUI_HANDOFF_DIR/.menu_press_wait"; return 0; }
+gone_after=0; menu_press_wait
+check "no file: no wait" test "$naps" -eq 0
+: > "$MAINUI_HANDOFF_DIR/.menu_press_wait"; gone_after=7; menu_press_wait
+check "waits until keymon has decided ($naps)" test "$naps" -eq 7
+: > "$MAINUI_HANDOFF_DIR/.menu_press_wait"; naps=0; gone_after=0; menu_press_wait
+check "keymon gone: 2 s at most ($naps), and the file with it" test "$naps" -eq 200 -a ! -e "$MAINUI_HANDOFF_DIR/.menu_press_wait"
+unset -f usleep
+body=$(extract_fn "$RUNTIME" launch_main_ui)
+line() { printf '%s\n' "$body" | grep -n "$1" | head -1 | cut -d: -f1; }
+check "right after MainUI, before the crash check and the recent list" test "$(line './MainUI 2')" -lt "$(line menu_press_wait)" -a "$(line menu_press_wait)" -lt "$(line mainui_check_crash_loop)" -a "$(line menu_press_wait)" -lt "$(line check_hide_recents.sync)"
+end
+
 begin migration_saved_games_overwrite_default
 mig="$ROOT/static/build/.tmp_update/script/migration/00028_saved_games_overwrite_default.sh"
 GM="$TMP/cfg/game-menu.json"

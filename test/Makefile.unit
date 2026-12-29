@@ -1777,6 +1777,7 @@ test_menu_double_press: $(BUILD_DIR)/test_menu_double_press
 $(BUILD_DIR)/menu_double_press_fns.c: ../src/keymon/menuButtonAction.h
 	@mkdir -p $(BUILD_DIR)
 	sed -n '/^static SystemState menu_pressed_state/,/^static bool menu_ignore_next/p' ../src/keymon/menuButtonAction.h > $@
+	sed -n '/^#define MENU_PRESS_WAIT_PATH/p;/^static bool _menuPressClosesMainUI(/,/^}/p' ../src/keymon/menuButtonAction.h >> $@
 	sed -n '/^bool menuButtonAction(/,/^}/p' ../src/keymon/menuButtonAction.h >> $@
 
 $(BUILD_DIR)/test_menu_double_press: test_menu_double_press.c onion_test.h $(BUILD_DIR)/menu_double_press_fns.c ../src/common/system/state_decide.h
