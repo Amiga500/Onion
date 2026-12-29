@@ -642,6 +642,26 @@ TEST(a_short_last_chapter_is_still_to_read)
     }
 }
 
+// A shop's lock on the chapters: random letters were shown. On the fonts
+// alone it does not matter.
+TEST(a_locked_book_is_not_opened)
+{
+    for (int i = 0; i < 2; i++) {
+        zip_start();
+        zip_add("META-INF/container.xml", CONTAINER, true);
+        zip_add("META-INF/encryption.xml", i ? "<encryption><enc:EncryptedData><enc:CipherData><enc:CipherReference URI=\"OEBPS/Text/a%20b.html\"/></enc:CipherData></enc:EncryptedData></encryption>" : "<encryption><enc:EncryptedData><enc:CipherData><enc:CipherReference URI=\"OEBPS/x.ttf\"/></enc:CipherData></enc:EncryptedData></encryption>", true);
+        zip_add("OEBPS/book.opf", "<package><manifest><item id='a' href='Text/a%20b.html'/></manifest><spine><itemref idref='a'/></spine></package>", true);
+        zip_add("OEBPS/Text/a b.html", "<p>One</p>", true);
+        zip_add("OEBPS/x.ttf", "font", true);
+        zip_end("locked.epub");
+        Book b;
+        const bool opened = book_open(&b, path);
+        ASSERT_EQ(opened, i == 0);
+        if (opened)
+            book_close(&b);
+    }
+}
+
 TEST(the_old_reader_s_place)
 {
     char hex[33], cmd[400];
@@ -775,6 +795,7 @@ int main(void)
     RUN_TEST(the_shelf);
     RUN_TEST(a_text_renamed_or_changed_keeps_its_place);
     RUN_TEST(a_short_last_chapter_is_still_to_read);
+    RUN_TEST(a_locked_book_is_not_opened);
     RUN_TEST(the_old_reader_s_place);
     RUN_TEST(an_empty_file_past_the_end);
     RUN_TEST(damaged_books);

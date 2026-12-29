@@ -984,6 +984,30 @@ static void bk_read_nav(Book *b, const char *s, size_t len, const char *folder)
     }
 }
 
+// A chapter that only the shop's own program can read. Fonts alone are often
+// changed the same way, in free books too: those do not matter.
+static bool bk_locked(Book *b)
+{
+    char href[400], file[500];
+    size_t len;
+    Piece p;
+    bool locked = false;
+    char *s = zip_get(&b->zip, zip_find(&b->zip, "META-INF/encryption.xml"), &len);
+    if (!s)
+        return false;
+    Markup k = {s, s + len};
+    while (!locked && mk_next(&k, &p) != MK_END) {
+        if (p.kind != MK_OPEN || strcmp(p.name, "cipherreference") || !mk_attr(&p, "uri", href, sizeof(href)))
+            continue;
+        bk_path("", href, file, sizeof(file));
+        const int zip = zip_find(&b->zip, file);
+        for (int i = 0; zip >= 0 && i < b->parts_n && !locked; i++)
+            locked = b->parts[i].zip == zip;
+    }
+    free(s);
+    return locked;
+}
+
 static bool bk_open_epub(Book *b, const char *path)
 {
     char opf[400] = "", folder[400], cover_id[100] = "", toc_id[100] = "", v[400], file[500];
@@ -1099,7 +1123,7 @@ static bool bk_open_epub(Book *b, const char *path)
     int readable = 0;
     for (int i = 0; i < b->parts_n; i++)
         readable += b->parts[i].zip >= 0;
-    return readable > 0;
+    return readable > 0 && !bk_locked(b);
 }
 
 #define BK_PIECE 60000 // a .txt is read in pieces of about this size
