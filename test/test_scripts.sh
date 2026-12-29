@@ -10038,6 +10038,29 @@ check "and the restart message no longer warns about volume or brightness" sh -c
 unset -f check_archive archive_guest_mode_on guest_mode_on make_backup restore_flag_pairs archive_paths fake7z
 end
 
+# configs.pak, netplay_cores.conf and hotspot_wpa_supplicant.conf come with
+# the version installed: not saved, and an old backup's not written back.
+begin backup_leaves_the_version_files
+if [ -n "$backup_7z" ]; then
+    BACKUP_TEST_7Z=$backup_7z backup_load "$TMP/sd"
+    mkdir -p "$TMP/sd/.tmp_update/config" "$TMP/sd/Saves/CurrentProfile" "$TMP/sd/Backups"
+    sync() { :; }
+    for f in configs.pak netplay_cores.conf hotspot_wpa_supplicant.conf .logging; do echo old > "$TMP/sd/.tmp_update/config/$f"; done
+    (cd "$TMP/sd" && "$backup_7z" a -tzip "$TMP/before.zip" .tmp_update/config > /dev/null 2>&1)
+    make_backup > /dev/null 2>&1
+    check "a backup is made" test -f "$BACKUP_FILE"
+    names=$(archive_paths "$BACKUP_FILE" | grep '^\.tmp_update/config/' | tr '\n' ' ')
+    check "with the settings, without the version's files" test "$names" = ".tmp_update/config/.logging "
+    for f in configs.pak netplay_cores.conf hotspot_wpa_supplicant.conf .logging; do echo new > "$TMP/sd/.tmp_update/config/$f"; done
+    restore_backup "$TMP/before.zip" 1 > /dev/null 2>&1
+    check "an old backup: its settings come back" grep -q old "$TMP/sd/.tmp_update/config/.logging"
+    for f in configs.pak netplay_cores.conf hotspot_wpa_supplicant.conf; do
+        check "an old backup: $f stays the installed one" grep -q new "$TMP/sd/.tmp_update/config/$f"
+    done
+    unset -f sync
+fi
+end
+
 begin backup_restore_needs_room_for_new_files
 backup_load "$TMP/sd"
 SETTINGS_CHANGED=$TMP/settings_changed

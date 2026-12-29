@@ -34,6 +34,10 @@ EXCLUDE_CLOCK='-xr!currentTime.txt'
 # another device the same identity, or roll the database back under a
 # running Syncthing. The folders it syncs are backed up as usual.
 EXCLUDE_SYNCTHING='-x!.tmp_update/config/syncthing'
+# Files of the installed version that live among the settings: an old backup
+# put the old ones back over an update's. In no backup from now on, and not
+# written back from the ones that have them.
+EXCLUDE_VERSION='-x!.tmp_update/config/configs.pak -x!.tmp_update/config/netplay_cores.conf -x!.tmp_update/config/hotspot_wpa_supplicant.conf'
 # The covers of the Ebook Reader and of the PDF Reader, about 64 KB each:
 # made again from the books. Where one was reading and the bookmarks are kept.
 EXCLUDE_COVERS='-x!Saves/CurrentProfile/states/EbookReader/covers -x!Saves/MainProfile/states/EbookReader/covers -x!Saves/GuestProfile/states/EbookReader/covers -x!Saves/CurrentProfile/states/PdfReader/covers -x!Saves/MainProfile/states/PdfReader/covers -x!Saves/GuestProfile/states/PdfReader/covers'
@@ -544,7 +548,7 @@ make_backup() {
     # the busy message goes before the progress screen takes the display
     [ -n "$BACKUP_PROGRESS" ] && [ -n "$busy_pid" ] && ui_busy_end
     (cd "$SD" && z7_run "${BACKUP_TITLE:-Backing up your saves and settings}" \
-        a -tzip -mx1 -y "$part" "$@" "$EXCLUDE_ROMSCREENS" "$EXCLUDE_CLOCK" "$EXCLUDE_SYNCTHING" $EXCLUDE_COVERS)
+        a -tzip -mx1 -y "$part" "$@" "$EXCLUDE_ROMSCREENS" "$EXCLUDE_CLOCK" "$EXCLUDE_SYNCTHING" $EXCLUDE_VERSION $EXCLUDE_COVERS)
     rc=$?
     rm -f "$SD/$INFO"
     if [ $rc -gt 1 ] || [ ! -s "$part" ]; then
@@ -725,7 +729,7 @@ EOF
     fi
 
     [ -n "$BACKUP_PROGRESS" ] && [ -n "$busy_pid" ] && ui_busy_end
-    z7_run "Restoring your saves and settings" x -y -aoa "-o$SD" "$archive" "$@" "$EXCLUDE_CLOCK" "$EXCLUDE_SYNCTHING" "$EXCLUDE_INFO"
+    z7_run "Restoring your saves and settings" x -y -aoa "-o$SD" "$archive" "$@" "$EXCLUDE_CLOCK" "$EXCLUDE_SYNCTHING" $EXCLUDE_VERSION "$EXCLUDE_INFO"
     rc=$?
     if [ $rc -ne 0 ]; then
         sync
