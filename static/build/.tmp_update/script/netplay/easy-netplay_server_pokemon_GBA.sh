@@ -8,8 +8,9 @@ LD_LIBRARY_PATH="/lib:/config/lib:$miyoodir/lib:$sysdir/lib:$sysdir/lib/parasyte
 
 logfile=pokemon_link
 . $sysdir/script/log.sh
+. $sysdir/script/netplay/netplay_share.sh
+share_stop # nothing left of a session before this one
 
-rm /tmp/stop_now
 host_rom="$1"
 romdirname=$(echo "$host_rom" | grep -o '/Roms/[^/]*' | cut -d'/' -f3)
 host_rom_filename=$(basename "$host_rom")
@@ -25,16 +26,8 @@ log "-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-* Easy Netplay Pokemon Host GBA -*-*
 # We'll need FTP for lightweight signaling - use the built in FTP, it allows us to curl (errors on bftpd re: path)
 start_ftp() {
 	check_stop
-	if is_running bftpd; then
-		log "FTP already running, killing to rebind"
-		bftpd_p=$(ps | grep bftpd | grep -v grep | awk '{for(i=4;i<=NF;++i) printf $i" "}')
-		killall -9 bftpd
-		killall -9 tcpsvd
-		tcpsvd -E 0.0.0.0 21 ftpd -w / &
-	else
-		tcpsvd -E 0.0.0.0 21 ftpd -w / &
-		log "Starting FTP server"
-	fi
+	share_prepare
+	share_serve -w
 }
 
 # Wait for a hit on the sta list for someone joining the hotspot
@@ -166,7 +159,7 @@ notify_stop() {
 # Check stop, if the client tells us to stop we will.
 check_stop() {
 	sync
-	if [ -e "/tmp/stop_now" ]; then
+	if [ -e "$np_in/stop_now" ]; then
 		build_infoPanel_and_log "Message from client" "The client has had a problem joining the session."
 		sleep 2
 		cleanup
@@ -192,7 +185,7 @@ confirm_join_panel() {
 
 	sync
 
-	if [ -e "/tmp/stop_now" ]; then
+	if [ -e "$np_in/stop_now" ]; then
 		build_infoPanel_and_log "Message from client" "The client advises they don't have this rom \n Can't continue."
 		sleep 2
 		cleanup
@@ -240,7 +233,7 @@ build_infoPanel_and_log() {
 
 restore_ftp() {
 	log "Restoring original FTP server"
-	killall -9 tcpsvd
+	share_stop
 	if flag_enabled ftpState; then
 		if flag_enabled authftpState; then
 			bftpd -d -c /mnt/SDCARD/.tmp_update/config/bftpdauth.conf &

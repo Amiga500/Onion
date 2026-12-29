@@ -13,26 +13,19 @@ export LD_LIBRARY_PATH="/lib:/config/lib:$miyoodir/lib:$sysdir/lib:$sysdir/lib/p
 
 logfile=easy_netplay
 . $sysdir/script/log.sh
+. $sysdir/script/netplay/netplay_share.sh
 program=$(basename "$0" .sh)
 
 ##########
 ##Setup.##
 ##########
 
-# We'll need FTP to host the cookie to the client - use the built in FTP, it allows us to curl (errors on bftpd re: path)
-# Read-only (no -w): the client only downloads from this host (cookie, core,
-# ROM, cover). The root stays / because the client asks for full paths.
+# The client only downloads from this host: the cookie, the core, the ROM and
+# the cover, and nothing else of the card (netplay_share.sh). No writing.
 start_ftp() {
-	if is_running bftpd; then
-		log "FTP already running, killing to rebind"
-		bftpd_p=$(ps | grep bftpd | grep -v grep | awk '{for(i=4;i<=NF;++i) printf $i" "}')
-		killall -9 bftpd
-		killall -9 tcpsvd
-		tcpsvd -E 0.0.0.0 21 ftpd / &
-	else
-		tcpsvd -E 0.0.0.0 21 ftpd / &
-		log "Starting FTP server"
-	fi
+	share_prepare
+	share_session "$netplaycore" "$cookie_rom_path"
+	share_serve
 }
 
 # Find the recommended core for the current system.
@@ -169,7 +162,7 @@ build_infoPanel_and_log() {
 
 restore_ftp() {
 	log "Restoring original FTP server"
-	killall -9 tcpsvd
+	share_stop
 	if flag_enabled ftpState; then
 		if flag_enabled authftpState; then
 			bftpd -d -c /mnt/SDCARD/.tmp_update/config/bftpdauth.conf &
@@ -205,9 +198,9 @@ lets_go() {
 	# Before anything is set up: a console without netplay stops here
 	Get_NetplayCore || exit
 	pressMenu2Kill $(basename $0) &
+	create_cookie_info # first: the FTP server only has what is there by then
 	. "$sysdir/script/network/hotspot_create.sh"
 	start_ftp
-	create_cookie_info
 	pkill -9 pressMenu2Kill
 	start_retroarch
 	cleanup

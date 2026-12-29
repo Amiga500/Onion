@@ -152,10 +152,12 @@ if [ -f "/tmp/old_ipv4.txt" ] || { [ "$easy_host" = 1 ] && pgrep hostapd > /dev/
 	"$sysdir/script/network/hotspot_cleanup.sh"
 	touch /tmp/network_changed # the user's own services come back with the next network check
 fi
-# The session's FTP server (tcpsvd ftpd -w /: the whole card, no login) must
-# never outlive it. Only netplay starts tcpsvd; the user's FTP is bftpd.
-if pgrep tcpsvd > /dev/null; then
+# The session's FTP server must never outlive it, nor the files it shows
+# (mounted from the card). Only netplay starts tcpsvd; the user's FTP is bftpd.
+if pgrep tcpsvd > /dev/null || [ -d /tmp/netplay_share ]; then
 	killall -9 tcpsvd
+	[ -f "$sysdir/script/netplay/netplay_share.sh" ] &&
+		. "$sysdir/script/netplay/netplay_share.sh" && share_stop
 	touch /tmp/network_changed
 fi
 

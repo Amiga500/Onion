@@ -6,7 +6,6 @@ sysdir=/mnt/SDCARD/.tmp_update
 miyoodir=/mnt/SDCARD/miyoo
 LD_LIBRARY_PATH="/lib:/config/lib:$miyoodir/lib:$sysdir/lib:$sysdir/lib/parasyte"
 hostip="192.168.100.100" # This should be the default unless the user has changed it..
-rm /tmp/stop_now
 client_rom="$1"
 romdirname=$(echo "$client_rom" | grep -o '/Roms/[^/]*' | cut -d'/' -f3)
 client_rom_filename=$(basename "$client_rom")
@@ -17,6 +16,8 @@ CurDate=$(date +%Y%m%d_%H%M%S)
 ## Source global utils
 logfile=pokemon_link
 . $sysdir/script/log.sh
+. $sysdir/script/netplay/netplay_share.sh
+share_stop # nothing left of a session before this one
 
 log "-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-* Easy Netplay Pokemon Client GBA -*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*"
 
@@ -33,10 +34,10 @@ wait_for_host() {
     while true; do
         sync
         check_stop
-        for file in /tmp/host_ready; do
+        for file in "$np_in/host_ready"; do
             if [ -f "$file" ]; then
                 build_infoPanel_and_log "Message from host" "Setup complete"
-                rm /tmp/host_ready # be ready for the second use of host_ready flag
+                rm "$np_in/host_ready" # be ready for the second use of host_ready flag
                 break 2
             fi
         done
@@ -124,7 +125,7 @@ notify_stop() {
 # Check stop, if the client tells us to stop we will.
 check_stop() {
     sync
-    if [ -e "/tmp/stop_now" ]; then
+    if [ -e "$np_in/stop_now" ]; then
         build_infoPanel_and_log "Message from client" "The host has had a problem setting up the session"
         sleep 2
         cleanup
@@ -147,22 +148,14 @@ notify_peer() {
 
 # We'll need FTP to transfer files
 start_ftp() {
-    if is_running bftpd; then
-        log "FTP already running, killing to rebind"
-        bftpd_p=$(ps | grep bftpd | grep -v grep | awk '{for(i=4;i<=NF;++i) printf $i" "}')
-        killall -9 bftpd
-        killall -9 tcpsvd
-        tcpsvd -E 0.0.0.0 21 ftpd -w / &
-    else
-        tcpsvd -E 0.0.0.0 21 ftpd -w / &
-        log "Starting FTP server"
-    fi
+    share_prepare
+    share_serve -w
 }
 
 # This will restore the users original ftp state
 restore_ftp() {
     log "Restoring original FTP server"
-    killall -9 tcpsvd
+    share_stop
     if flag_enabled ftpState; then
         if flag_enabled authftpState; then
             bftpd -d -c /mnt/SDCARD/.tmp_update/config/bftpdauth.conf &

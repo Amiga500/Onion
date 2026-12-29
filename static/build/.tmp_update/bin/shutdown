@@ -98,6 +98,12 @@ if [ "$0" = "/tmp/_shutdown" ]; then
 	umount /mnt/SDCARD/miyoo/app/MainUI
 	umount /mnt/SDCARD/RetroArch/retroarch
 	umount /customer/lib/libgamename.so
+	# Files of the card an Easy Netplay session was showing (netplay_share.sh)
+	if [ -f /tmp/netplay_share.list ]; then
+		while IFS= read -r p; do
+			umount "$p"
+		done < /tmp/netplay_share.list
+	fi
 	swapoff /mnt/SDCARD/cachefile
 	# The card still in use here is left with its FAT "dirty": the SD card
 	# check notice then shows at the next start. It did after an update

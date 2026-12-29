@@ -13560,6 +13560,109 @@ check "Wi-Fi on already: left as it is" sh -c '! grep -q udhcpc "$1"' _ "$TMP/ca
 unset -f sn_run ifconfig is_running udhcpc wpa_supplicant axp_test sleep log build_infoPanel_and_log check_wifi wait_for_address
 end
 
+# ---- Easy Netplay's FTP server: the files of the session, not the card ----
+# Two consoles in a network of their own (unshare), each with its card: the
+# real start_ftp, notify_peer and url_encode, BusyBox's ftpd and curl.
+begin easy_netplay_shares_only_the_session
+NPD="$ROOT/static/build/.tmp_update/script/netplay"
+check "no session serves the card" sh -c '! grep -rnE "ftpd (-w )?/( |$)" "$1" "$2"' _ "$NPD" "$ROOT/static/build/App/romscripts/Netplay.sh"
+for f in server client server_pokemon client_pokemon server_pokemon_GBA client_pokemon_GBA; do
+    [ $f = client ] && continue # downloads only
+    check "$f: shares, and stops it" sh -c 'grep -q "^[[:space:]]*share_serve" "$1" && grep -A4 "^restore_ftp()" "$1" | grep -q share_stop' _ "$NPD/easy-netplay_$f.sh"
+    check "$f: nothing sent by the other is looked for in /tmp" sh -c '! grep -nE "for file in /tmp|-e \"?/tmp/stop_now" "$1"' _ "$NPD/easy-netplay_$f.sh"
+done
+check "a power off takes them away before the card" sh -c 'awk "/netplay_share.list/ { a = NR } /umount -r .mnt.SDCARD/ { b = NR } END { exit !(a && b && a < b) }" "$1"' _ "$ROOT/static/build/.tmp_update/bin/shutdown"
+cat > "$TMP/console.sh" << 'EOF'
+# console.sh NAME ADDRESS SCRIPT... : a console, its card and /tmp its own
+me=$1 np_address=$2; shift 2
+mount -t tmpfs none /mnt && mkdir -p /mnt/SDCARD /mnt/T || exit 9
+mkdir -p "$T/$me.tmp"; cp "$NPD/netplay_share.sh" "$T/$me.tmp/share.sh"
+mount -o bind "$T/$me" /mnt/SDCARD && mount -o bind "$T" /mnt/T || exit 9
+T=/mnt/T # the test's folder, under /tmp, is covered below
+# The PC's BusyBox asks for a login without -A; the console's (1.20.2) has none.
+# Outside root a card on a "nosuid,nodev" disk keeps both in a remount.
+mount() { case "$2" in remount*) shift 2; "$BB" mount -o remount,bind,ro,nosuid,nodev "$@" ;; *) "$BB" mount "$@" ;; esac; }
+umount() { "$BB" umount "$@"; }
+mount -o bind "$T/$me.tmp" /tmp
+PATH="$T/bin:$PATH"
+log() { :; }; sync() { :; }; check_stop() { :; }
+killall() { for _k in "$@"; do [ "$_k" = -9 ] || pkill -9 -x "$_k" --ns $$ --nslist mnt; done; } # this console's
+# shellcheck disable=SC1091
+. /tmp/share.sh
+for s in "$@"; do eval "$s"; done
+EOF
+if [ -n "$(command -v unshare)" ] && [ -n "$(command -v curl)" ] && busybox ftpd --help > /dev/null 2>&1 &&
+    unshare -rnmpf --mount-proc sh -c 'mount -t tmpfs none /mnt && ip link set lo up && unshare -m true' 2> /dev/null; then
+    game="Red 2 (UE) [!].gb" emu="/mnt/SDCARD/Emu/GB/../../Roms/GB/Red 2 (UE) [!].gb"
+    for c in A B; do
+        mkdir -p "$TMP/$c/Roms/GB/Imgs" "$TMP/$c/RetroArch/.retroarch/cores" "$TMP/$c/Emu/GB" "$TMP/bin"
+        echo "game $c" > "$TMP/$c/Roms/GB/$game"; echo "picture $c" > "$TMP/$c/Roms/GB/Imgs/${game%.*}.png"
+        echo "core $c" > "$TMP/$c/RetroArch/.retroarch/cores/x_libretro.so"; echo "cookie $c" > "$TMP/$c/RetroArch/retroarch.cookie"
+        echo "secret $c" > "$TMP/$c/system.json"; echo other > "$TMP/$c/Roms/GB/Other.gb"; echo save > "$TMP/$c/mine.srm"
+    done
+    np_fns() { # script: its functions, for a console
+        printf '%s\n' "$(extract_fn "$NPD/$1" start_ftp)" "$(extract_fn "$NPD/$1" url_encode)" "$(extract_fn "$NPD/$1" notify_peer)"
+    }
+    mkdir -p "$TMP/bin/bb"
+    ln -sf "$(command -v busybox)" "$TMP/bin/tcpsvd"; ln -sf "$(command -v busybox)" "$TMP/bin/bb/ftpd"
+    printf '#!/bin/sh\nexec "%s/bin/bb/ftpd" -A "$@"\n' /mnt/T > "$TMP/bin/ftpd"; chmod +x "$TMP/bin/ftpd"
+    cat > "$TMP/net.sh" << 'EOF'
+ip link set lo up; ip addr add 192.168.100.100/32 dev lo; ip addr add 192.168.100.101/32 dev lo
+# The host of a trade, which waits for the end and cleans up
+unshare -m $SH_ "$T/console.sh" A 192.168.100.100 "$HOST_FNS" \
+    'netplaycore=/mnt/SDCARD/RetroArch/.retroarch/cores/x_libretro.so cookie_rom_path=$EMU' start_ftp \
+    'while [ ! -e "$T/end" ]; do sleep 0.1; done; ls -A "$np_in" > "$T/sent"; cat "$np_in/mine 1.srm" > "$T/sent.srm"' share_stop \
+    'grep -c netplay_share /proc/mounts > "$T/mounts"; ls -d /tmp/netplay_share* > "$T/left" 2> /dev/null' &
+# A plain host: nothing can be sent to it
+unshare -m $SH_ "$T/console.sh" B 192.168.100.101 "$PLAIN_FNS" \
+    'netplaycore="" cookie_rom_path="/mnt/SDCARD/Roms/GB/$GAME"' start_ftp \
+    'while [ ! -e "$T/end" ]; do sleep 0.1; done' share_stop &
+n=0; until curl -s -m 2 "ftp://192.168.100.100/tmp/" > /dev/null 2>&1 && curl -s "ftp://192.168.100.101/mnt%2FSDCARD%2FRetroArch%2Fretroarch.cookie" > /dev/null 2>&1; do sleep 0.1; n=$((n + 1)); [ $n -lt 60 ] || break; done
+eval "$HOST_FNS"; log() { :; }; sync() { :; }
+get() { curl -s -m 5 "ftp://$1/$(url_encode "$2")" > "$T/got.$3" 2> /dev/null; }
+H=192.168.100.100
+get $H mnt/SDCARD/RetroArch/retroarch.cookie cookie
+get $H mnt/SDCARD/RetroArch/.retroarch/cores/x_libretro.so core
+get $H "mnt/SDCARD/Roms/GB/$GAME" game
+get $H "${EMU#/}" old
+get $H "mnt/SDCARD/Roms/GB/Imgs/${GAME%.*}.png" picture
+curl -s -I "ftp://$H/$(url_encode "mnt/SDCARD/Roms/GB/$GAME")" > "$T/got.size" 2>&1
+get $H mnt/SDCARD/system.json no1; get $H etc/passwd no2; get $H ../../etc/passwd no3
+get $H mnt/SDCARD/Emu/GB/../../system.json no4; get $H mnt/SDCARD/Roms/GB/Other.gb no5
+get $H proc/self/root/etc/passwd no6
+# What a trade sends
+curl -s -m 5 -T "$T/B/mine.srm" "ftp://$H/tmp/mine%201.srm"
+client_ip=$H; notify_peer ready_to_receive
+# What nobody may
+curl -s -m 5 -T "$T/B/mine.srm" "ftp://$H/$(url_encode "mnt/SDCARD/Roms/GB/$GAME")"
+curl -s -m 5 -T "$T/B/mine.srm" "ftp://$H/$(url_encode "mnt/SDCARD/RetroArch/.retroarch/cores/x_libretro.so")"
+curl -s -m 5 -Q "DELE mnt/SDCARD/Roms/GB/$GAME" "ftp://$H/tmp/" > /dev/null
+curl -s -m 5 -T "$T/B/mine.srm" "ftp://192.168.100.101/tmp/x.srm"; echo $? > "$T/plain"
+: > "$T/end"; wait
+EOF
+    for np_sh in "bash" "busybox sh"; do
+        rm -f "$TMP"/got.* "$TMP/end" "$TMP/sent"* "$TMP/mounts" "$TMP/left" "$TMP/plain"
+        T="$TMP" NPD="$NPD" BB="$(command -v busybox)" SH_="$np_sh" GAME="$game" EMU="$emu" \
+            HOST_FNS="$(np_fns easy-netplay_server_pokemon.sh)" PLAIN_FNS="$(extract_fn "$NPD/easy-netplay_server.sh" start_ftp)" \
+            timeout 40 unshare -rnmpf --mount-proc --kill-child --propagation private $np_sh "$TMP/net.sh" > /dev/null 2>&1
+        for f in cookie core game picture; do
+            check "$np_sh: the $f is there" test "$(cat "$TMP/got.$f")" = "$f A"
+        done
+        check "$np_sh: the game as the older versions ask for it" test "$(cat "$TMP/got.old")" = "game A"
+        check "$np_sh: its size too" grep -qi 'content-length: 7' "$TMP/got.size"
+        check "$np_sh: nothing else of the card, nor of the console" sh -c 'for f in "$1"/got.no?; do [ -s "$f" ] && exit 1; done; [ $(ls "$1"/got.no? | wc -l) -eq 6 ]' _ "$TMP"
+        check "$np_sh: a save and a message arrive" test "$(tr '\n' ' ' < "$TMP/sent")$(cat "$TMP/sent.srm")" = "mine 1.srm ready_to_receive save"
+        check "$np_sh: the game and the core cannot be written nor deleted" test "$(cat "$TMP/A/Roms/GB/$game" "$TMP/A/RetroArch/.retroarch/cores/x_libretro.so" | tr '\n' ' ')" = "game A core A "
+        check "$np_sh: nothing can be sent to a plain host" test "$(cat "$TMP/plain")" -ne 0
+        check "$np_sh: at the end nothing is mounted nor left" test "$(cat "$TMP/mounts")" = 0 -a ! -s "$TMP/left"
+        check "$np_sh: the card is as it was" test "$(find "$TMP/A" -type f | wc -l)" -eq 7 -a "$(cat "$TMP/A/system.json")" = "secret A"
+    done
+    unset -f np_fns
+else
+    echo "    (skipped: needs unshare, curl and BusyBox's ftpd)"
+fi
+end
+
 # ---- netplay: the appended configuration is never saved into retroarch.cfg ----
 
 begin netplay_override_not_saved_on_exit

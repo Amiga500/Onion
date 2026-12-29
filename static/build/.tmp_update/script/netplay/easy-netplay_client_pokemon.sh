@@ -8,7 +8,6 @@ miyoodir=/mnt/SDCARD/miyoo
 LD_LIBRARY_PATH="/lib:/config/lib:$miyoodir/lib:$sysdir/lib:$sysdir/lib/parasyte"
 WPACLI=/customer/app/wpa_cli
 hostip="192.168.100.100" # This should be the default unless the user has changed it..
-rm /tmp/stop_now
 client_rom="$cookie_rom_path"
 client_rom_filename=$(basename "$client_rom")
 client_rom_filename_NoExt="${client_rom_filename%.*}"
@@ -18,6 +17,8 @@ SaveFromGambatte=0
 ## Source global utils
 logfile=pokemon_link
 . $sysdir/script/log.sh
+. $sysdir/script/netplay/netplay_share.sh
+share_stop # nothing left of a session before this one
 program=$(basename "$0" .sh)
 
 export CurDate=$(date +%Y%m%d_%H%M%S)
@@ -168,10 +169,10 @@ wait_for_host() {
     while true; do
         sync
         check_stop
-        for file in /tmp/host_ready; do
+        for file in "$np_in/host_ready"; do
             if [ -f "$file" ]; then
                 build_infoPanel_and_log "Message from host" "Setup complete"
-                rm /tmp/host_ready # be ready for the second use of host_ready flag
+                rm "$np_in/host_ready" # be ready for the second use of host_ready flag
                 break 2
             fi
         done
@@ -245,7 +246,7 @@ wait_for_whole_file() { # file
 # Go into a waiting state for the host to return the save (If you don't call this you don't retransfer the saves - Users cannot under any circumstances miss this function)
 wait_for_save_return() {
     build_infoPanel_and_log "Syncing" "Waiting for host to be ready for save sync\nClose the game on the other console (MENU)"
-    received_save="/tmp/$(basename "$save_file_matched")_rcvd"
+    received_save="$np_in/$(basename "$save_file_matched")_rcvd"
     # Not the save of a session before this one
     rm -f "$received_save"
     notify_peer "ready_to_receive"
@@ -254,7 +255,7 @@ wait_for_save_return() {
     sync
 
     while true; do
-        for file in /tmp/ready_to_send; do
+        for file in "$np_in/ready_to_send"; do
             if [ -f "$file" ]; then
                 build_infoPanel_and_log "Message from Host" "Host is ready to send save"
                 log "Received notification \n Host is ready to send the save"
@@ -319,7 +320,6 @@ cleanup() {
     rm "/tmp/host_ready"
     rm "/tmp/ready_to_send"
     rm "/tmp/ready_to_receive"
-    rm -f "/tmp/$(basename "$save_file_matched")_rcvd"
     rm "/tmp/MISSING.srm"
     rm "/tmp/stop_now"
     rm "/tmp/wpa_supplicant.conf_bk"
@@ -375,7 +375,7 @@ notify_stop() {
 # Check stop, if the client tells us to stop we will.
 check_stop() {
     sync
-    if [ -e "/tmp/stop_now" ]; then
+    if [ -e "$np_in/stop_now" ]; then
         build_infoPanel_and_log "Message from client" "The host has had a problem setting up the session"
         sleep 2
         cleanup
@@ -672,16 +672,9 @@ sync_file() {
 
 # We'll need FTP to transfer files
 start_ftp() {
-    if is_running bftpd; then
-        log "FTP already running, killing to rebind"
-        bftpd_p=$(ps | grep bftpd | grep -v grep | awk '{for(i=4;i<=NF;++i) printf $i" "}')
-        killall -9 bftpd
-        killall -9 tcpsvd
-        tcpsvd -E 0.0.0.0 21 ftpd -w / &
-    else
-        tcpsvd -E 0.0.0.0 21 ftpd -w / &
-        log "Starting FTP server"
-    fi
+    share_prepare
+    share_session "" "$cookie_rom_path"
+    share_serve -w
 }
 
 # Create a cookie with all the required info for the client. (client will use this cookie)
@@ -722,7 +715,7 @@ create_cookie_info() {
 # This will restore the users original ftp state
 restore_ftp() {
     log "Restoring original FTP server"
-    killall -9 tcpsvd
+    share_stop
     if flag_enabled ftpState; then
         if flag_enabled authftpState; then
             bftpd -d -c /mnt/SDCARD/.tmp_update/config/bftpdauth.conf &
