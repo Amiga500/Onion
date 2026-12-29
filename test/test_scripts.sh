@@ -6418,7 +6418,36 @@ check "replaced: hide and order" sh -c 'jq -e ".hide == 1 and .order == 30" "$1"
 check "no tmp file left" test ! -e "$TMP/config.json.tmp"
 fn=$(cat "$PACMAN")
 check "the update reads them from the user's file" sh -c 'printf "%s\n" "$1" | grep -q "preserved_hide=\$(get_json_number hide < \"\$config\")"' _ "$fn"
-check "and puts them back after the copy" sh -c 'awk "/cp -rf \"\\\$FILE\"/{a=NR} /set_json_number hide \"\\\$preserved_hide\"/{b=NR} /set_json_number order \"\\\$preserved_order\"/{c=NR} END{exit !(a && b > a && c > a)}" "$1"' _ "$PACMAN"
+check "and puts them back after the copy" sh -c 'awk "/^copy_package /{a=NR} /set_json_number hide \"\\\$preserved_hide\"/{b=NR} /set_json_number order \"\\\$preserved_order\"/{c=NR} END{exit !(a && b > a && c > a)}" "$1"' _ "$PACMAN"
+end
+
+begin pacman_install_never_touches_the_users_files
+# A full update copies every installed package again (cp -rf): PCSX's blank
+# memory cards replaced the ones with the saves.
+PACMAN="$ROOT/src/packageManager/script/pacman_install.sh"
+PK="$TMP/data/PCSX"; SD="$TMP/sd"
+mkdir -p "$PK/RApp/PCSX-ReARMed/.pcsx/memcards" "$PK/Emu/NDS/config" "$PK/Emu/NDS/resources" "$PK/Roms/PS" "$SD"
+for f in RApp/PCSX-ReARMed/.pcsx/memcards/card1.mcd RApp/PCSX-ReARMed/.pcsx/memcards/card2.mcd RApp/PCSX-ReARMed/.pcsx/pcsx.cfg \
+    Emu/NDS/config/drastic.cfg Emu/NDS/resources/settings.json RApp/PCSX-ReARMed/pcsx "Emu/NDS/resources/a b.png"; do echo new > "$PK/$f"; done
+printf '{\n"label": "PCSX"\n}\n' > "$PK/RApp/PCSX-ReARMed/config.json"
+sed "s#/mnt/SDCARD#$SD#g" "$PACMAN" > "$TMP/pacman.sh"
+sh "$TMP/pacman.sh" "$TMP/data" PCSX > "$TMP/out" 2>&1
+check "first installation: all of it" test "$(cd "$SD" && find . -type f | wc -l)" = 8 -a "$(cat "$SD/RApp/PCSX-ReARMed/.pcsx/memcards/card1.mcd")" = new -a -d "$SD/Roms/PS"
+(cd "$SD" && find . -type f ! -name config.json) | while IFS= read -r f; do echo mine > "$SD/$f"; done
+rm "$SD/RApp/PCSX-ReARMed/.pcsx/memcards/card2.mcd"; rmdir "$SD/Roms/PS"
+sh "$TMP/pacman.sh" "$TMP/data" PCSX >> "$TMP/out" 2>&1
+P="$SD/RApp/PCSX-ReARMed"
+check "again: the memory card stays" test "$(cat "$P/.pcsx/memcards/card1.mcd")" = mine
+check "the settings of PCSX and DraStic too" test "$(cat "$P/.pcsx/pcsx.cfg" "$SD/Emu/NDS/config/drastic.cfg" "$SD/Emu/NDS/resources/settings.json" | tr '\n' ' ')" = "mine mine mine "
+check "a card that is missing is made" test "$(cat "$P/.pcsx/memcards/card2.mcd")" = new
+check "the package's own files are the new ones" test "$(cat "$P/pcsx" "$SD/Emu/NDS/resources/a b.png" | tr '\n' ' ')" = "new new "
+check "a folder that is missing is made" test -d "$SD/Roms/PS"
+check "nothing said" test ! -s "$TMP/out"
+# The files left alone are in the packages, where the script looks for them
+for f in "RApp/Sony - PlayStation (PCSX standalone)/RApp/PCSX-ReARMed/.pcsx/memcards/card1.mcd" "RApp/Sony - PlayStation (PCSX standalone)/RApp/PCSX-ReARMed/.pcsx/pcsx.cfg" \
+    "Emu/Nintendo - DS (Drastic)/Emu/NDS/config/drastic.cfg" "Emu/Nintendo - DS (Drastic)/Emu/NDS/resources/settings.json"; do
+    check "in the package: ${f##*/}" test -f "$ROOT/static/packages/$f"
+done
 end
 
 begin pacman_install_of_an_app_named_like_its_folder
@@ -6444,7 +6473,7 @@ printf '{\n"label":"SNES",\n"rompath":"../../Roms/SFC"\n}\n' > "$TMP/config.json
 set_json_number flatlist 1 "$TMP/config.json"
 check "put back into the package's file, the rest kept" sh -c 'jq -e ".flatlist == 1 and .rompath == \"../../Roms/SFC\" and .label == \"SNES\"" "$1" > /dev/null' _ "$TMP/config.json"
 check "the update reads it from the user's file" grep -q 'preserved_flatlist=$(get_json_number flatlist < "$config")' "$PACMAN"
-check "and puts it back after the copy" sh -c 'awk "/cp -rf \"\\\$FILE\"/{a=NR} /set_json_number flatlist \"\\\$preserved_flatlist\"/{b=NR} END{exit !(a && b > a)}" "$1"' _ "$PACMAN"
+check "and puts it back after the copy" sh -c 'awk "/^copy_package /{a=NR} /set_json_number flatlist \"\\\$preserved_flatlist\"/{b=NR} END{exit !(a && b > a)}" "$1"' _ "$PACMAN"
 end
 
 begin pacman_install_keeps_a_label_with_sed_characters
@@ -9126,7 +9155,7 @@ eval "$(extract_fn "$INSTALLER" run_installation | sed -e "s#/mnt/SDCARD#$TMP/sd
     sysdir=$D DELTA_DIR=$D/delta RA_PACKAGE_FILE=$TMP/none
     eval "$(extract_fn "$INSTALLER" delta_update | head -n 1)"
     killall() { :; }; installUI() { :; }; sleep() { :; }; sync() { :; }
-    backup_system() { :; }; remove_configs() { : > "$TMP/configs_removed"; }; drastic_saves() { :; }; remove_old_search() { :; }
+    backup_system() { :; }; remove_configs() { : > "$TMP/configs_removed"; }; emu_saves() { :; }; remove_old_search() { :; }
     installUI() { [ ! -e "$D/.installFailed" ] || : > "$TMP/shown_failed"; [ ! -e "$D/.installed" ] || : > "$TMP/closed_at_once"; }
     : > "$D/.installFailed"; : > "$D/.installed"
     run_installation 1 0 > /dev/null 2>&1
@@ -18422,36 +18451,43 @@ end
 # "Reinstall (reset settings)" removes App, Emu, RApp and miyoo. DraStic
 # keeps its saves in Emu/NDS (HOME there): backup/ (the cartridge saves)
 # and savestates/ went with it.
-begin installer_reset_keeps_drastic_saves
+begin installer_reset_keeps_emu_saves
 INST="$ROOT/static/dist/miyoo/app/.tmp_update/install.sh"
-check "the reset path keeps them around the rm" test "$(grep -B1 -A1 '^        rm -rf App Emu RApp miyoo$' "$INST" | tr -d ' ' | tr '\n' ';')" = 'drastic_saveskeep;rm-rfAppEmuRAppmiyoo;drastic_savesrestore;'
+check "the reset path keeps them around the rm" test "$(grep -B1 -A1 '^        rm -rf App Emu RApp miyoo$' "$INST" | tr -d ' ' | tr '\n' ';')" = 'emu_saveskeep;rm-rfAppEmuRAppmiyoo;emu_savesrestore;'
 SD="$TMP/instsd"; rm -rf "$SD"; mkdir -p "$SD/Emu/NDS/backup" "$SD/Emu/NDS/savestates" "$SD/Emu/GBA"
 echo dsv > "$SD/Emu/NDS/backup/Mario.dsv"; echo st > "$SD/Emu/NDS/savestates/Mario_0.dss"
-eval "$(extract_fn "$INST" drastic_saves | sed "s#/mnt/SDCARD#$SD#g")"
-(cd "$SD" && drastic_saves keep && rm -rf Emu && drastic_saves restore)
+eval "$(extract_fn "$INST" emu_saves_of)"
+eval "$(extract_fn "$INST" emu_saves | sed "s#/mnt/SDCARD#$SD#g")"
+(cd "$SD" && emu_saves keep && rm -rf Emu && emu_saves restore)
 check "the cartridge save is back" test "$(cat "$SD/Emu/NDS/backup/Mario.dsv" 2> /dev/null)" = dsv
 check "the savestate is back" test "$(cat "$SD/Emu/NDS/savestates/Mario_0.dss" 2> /dev/null)" = st
 check "nothing left in Backup" test ! -e "$SD/Backup/NDS"
+# PCSX standalone: its memory cards and states, in a hidden folder
+rm -rf "$SD"; P="$SD/RApp/PCSX-ReARMed/.pcsx"; mkdir -p "$P/memcards" "$P/sstates" "$SD/Emu"
+echo saved > "$P/memcards/card1.mcd"; echo st > "$P/sstates/Game.000"
+(cd "$SD" && emu_saves keep && rm -rf Emu RApp && emu_saves restore)
+check "PCSX: the memory card and the state are back" test "$(cat "$P/memcards/card1.mcd" "$P/sstates/Game.000" 2> /dev/null | tr '\n' ' ')" = "saved st "
+check "PCSX: nothing left in Backup" test ! -e "$SD/Backup"
 # Power lost after keep: the next reinstall puts them back
 rm -rf "$SD"; mkdir -p "$SD/Backup/NDS/backup" "$SD/Emu/GBA"; echo dsv > "$SD/Backup/NDS/backup/Mario.dsv"
-(cd "$SD" && drastic_saves keep && rm -rf Emu && drastic_saves restore)
+(cd "$SD" && emu_saves keep && rm -rf Emu && emu_saves restore)
 check "kept by an interrupted reinstall: back too" test "$(cat "$SD/Emu/NDS/backup/Mario.dsv" 2> /dev/null)" = dsv
 # ... and by the update the next boot offers by default (no rm of Emu)
 rm -rf "$SD"; mkdir -p "$SD/Backup/NDS/savestates" "$SD/Emu/NDS"; echo st > "$SD/Backup/NDS/savestates/Mario_0.dss"
-check "the update path restores them too" sh -c "grep -n 'drastic_saves restore' '$INST' | grep -vc '^[0-9]*:        drastic_saves restore\$' | grep -q '^1\$'"
-(cd "$SD" && drastic_saves restore)
+check "the update path restores them too" sh -c "grep -n 'emu_saves restore' '$INST' | grep -vc '^[0-9]*:        emu_saves restore\$' | grep -q '^1\$'"
+(cd "$SD" && emu_saves restore)
 check "kept by an interrupted reinstall: back after an update" test "$(cat "$SD/Emu/NDS/savestates/Mario_0.dss" 2> /dev/null)" = st
 check "and Backup is gone when empty" test ! -e "$SD/Backup"
 # a newer save in Emu/NDS is not overwritten by a kept one
 rm -rf "$SD"; mkdir -p "$SD/Backup/NDS/backup" "$SD/Emu/NDS/backup"
 echo old > "$SD/Backup/NDS/backup/Mario.dsv"; echo new > "$SD/Emu/NDS/backup/Mario.dsv"
-(cd "$SD" && drastic_saves restore)
+(cd "$SD" && emu_saves restore)
 check "a newer save stays" test "$(cat "$SD/Emu/NDS/backup/Mario.dsv")" = new
 # No DraStic: nothing made
 rm -rf "$SD"; mkdir -p "$SD/Emu/GBA"
-(cd "$SD" && drastic_saves keep && rm -rf Emu && drastic_saves restore)
+(cd "$SD" && emu_saves keep && rm -rf Emu && emu_saves restore)
 check "no DraStic: no Emu/NDS made" test ! -e "$SD/Emu/NDS"
-unset -f drastic_saves
+unset -f emu_saves emu_saves_of
 end
 
 # ---- runtime.sh: batmon started again when it is gone ----

@@ -46,6 +46,46 @@ set_json_number() {
     fi
 }
 
+# Files a package brings only for the first time: from then on they are the
+# user's. Every full update copied the package's over them, and the blank
+# memory cards of PCSX-ReARMed replaced the ones with the saves (Guigacmt).
+is_user_file() { # path from the card's root
+    case "$1" in
+        RApp/PCSX-ReARMed/.pcsx/memcards/* | \
+            RApp/PCSX-ReARMed/.pcsx/pcsx.cfg | \
+            Emu/NDS/config/drastic.cfg | \
+            Emu/NDS/resources/settings.json) return 0 ;;
+    esac
+    return 1
+}
+
+# Copy the package's files to the card, but for the user's already there.
+# Those are never touched, not moved aside either: a power cut at any point
+# leaves them as they are.
+copy_package() { # package card
+    _user=0
+    for _file in RApp/PCSX-ReARMed/.pcsx/memcards RApp/PCSX-ReARMed/.pcsx/pcsx.cfg \
+        Emu/NDS/config/drastic.cfg Emu/NDS/resources/settings.json; do
+        [ -e "$1/$_file" ] && [ -e "$2/$_file" ] && _user=1
+    done
+
+    if [ $_user -eq 0 ]; then
+        for _file in "$1"/*; do
+            cp -rf "$_file" "$2/"
+        done
+        return
+    fi
+
+    (cd "$1" && find . -type d) | while IFS= read -r _file; do
+        [ -d "$2/$_file" ] || mkdir -p "$2/$_file"
+    done
+    (cd "$1" && find . -type f) | while IFS= read -r _file; do
+        _file=${_file#./}
+        [ -s "$2/$_file" ] && is_user_file "$_file" && continue
+        cp -f "$1/$_file" "$2/$_file"
+    done
+}
+
 cd "$datadir"
 
 config=$(find "./$package" -name config.json -print | head -n 1)
@@ -68,9 +108,7 @@ if [ -f "$config" ]; then
     preserved_flatlist=$(get_json_number flatlist < "$config")
 fi
 
-for FILE in ./"$package"/*; do
-    cp -rf "$FILE" "/mnt/SDCARD/"
-done
+copy_package "./$package" /mnt/SDCARD
 
 if [ -f "$config" ]; then
     if [ -n "$preserved_label" ]; then

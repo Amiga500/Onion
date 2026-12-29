@@ -545,9 +545,9 @@ run_installation() {
 
         # Remove stock folders.
         cd /mnt/SDCARD
-        drastic_saves keep
+        emu_saves keep
         rm -rf App Emu RApp miyoo
-        drastic_saves restore
+        emu_saves restore
 
     elif [ $system_only -ne 1 ]; then
         echo "Preparing update..." >> /tmp/.update_msg
@@ -562,7 +562,7 @@ run_installation() {
     packages_pending
 
     # Saves kept by a reinstall that a power cut stopped (none otherwise).
-    drastic_saves restore
+    emu_saves restore
 
     # The OTA update demo (test builds of the new UI only) is gone: its
     # launcher, left on the card, would now start the real updater.
@@ -949,31 +949,41 @@ check_firmware() {
     fi
 }
 
-# DraStic keeps its saves in Emu/NDS (its HOME): backup/ (cartridge saves)
-# and savestates/. "Reinstall" removes Emu, so they wait in Backup/NDS and go
-# back at once; the DraStic package installs over them (cp -r). A power cut
-# in between leaves them in Backup/NDS: the next installation (update or
+# Saves kept in the folder of an emulator, which "Reinstall" removes with
+# Emu and RApp: DraStic's in Emu/NDS (its HOME), backup/ (cartridge saves)
+# and savestates/; PCSX-ReARMed's in .pcsx, memcards/ and sstates/. They wait
+# in Backup and go back at once; the package installs around them. A power
+# cut in between leaves them in Backup: the next installation (update or
 # reinstall, the one offered at the next boot) puts them back.
-drastic_saves() { # keep | restore
-    _nds=/mnt/SDCARD/Emu/NDS
-    _kept=/mnt/SDCARD/Backup/NDS
-    for _d in backup savestates; do
-        if [ "$1" = keep ]; then
-            [ -d "$_nds/$_d" ] || continue
+emu_saves() { # keep | restore
+    emu_saves_of "$1" /mnt/SDCARD/Emu/NDS /mnt/SDCARD/Backup/NDS backup savestates
+    emu_saves_of "$1" /mnt/SDCARD/RApp/PCSX-ReARMed/.pcsx /mnt/SDCARD/Backup/PCSX memcards sstates
+    [ "$1" = keep ] || rmdir /mnt/SDCARD/Backup 2> /dev/null
+    sync
+    return 0
+}
+
+emu_saves_of() { # keep|restore folder kept subfolder...
+    _what=$1
+    _emu=$2
+    _kept=$3
+    shift 3
+    for _d in "$@"; do
+        if [ "$_what" = keep ]; then
+            [ -d "$_emu/$_d" ] || continue
             mkdir -p "$_kept/$_d"
-            mv -f "$_nds/$_d"/* "$_nds/$_d"/.[!.]* "$_kept/$_d"/ 2> /dev/null
+            mv -f "$_emu/$_d"/* "$_emu/$_d"/.[!.]* "$_kept/$_d"/ 2> /dev/null
         elif [ -d "$_kept/$_d" ]; then
-            mkdir -p "$_nds/$_d"
+            mkdir -p "$_emu/$_d"
             # A save made since (none, normally) is newer: kept as it is.
             for _f in "$_kept/$_d"/* "$_kept/$_d"/.[!.]*; do
                 [ -e "$_f" ] || continue
-                [ -e "$_nds/$_d/${_f##*/}" ] || mv "$_f" "$_nds/$_d/"
+                [ -e "$_emu/$_d/${_f##*/}" ] || mv "$_f" "$_emu/$_d/"
             done
             rmdir "$_kept/$_d" 2> /dev/null
         fi
     done
-    [ "$1" = keep ] || { rmdir "$_kept" && rmdir /mnt/SDCARD/Backup; } 2> /dev/null
-    sync
+    [ "$_what" = keep ] || rmdir "$_kept" 2> /dev/null
     return 0
 }
 
