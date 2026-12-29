@@ -13476,6 +13476,36 @@ check "client: its FTP server is stopped" test ! -e "$TMP/run/tcpsvd"
 unset -f np_run
 end
 
+# Standard Netplay with Wi-Fi off: it turned it on and never asked for an
+# address. And it turned the console's own hotspot (wlan1) off.
+begin standard_netplay_brings_wifi_up
+SN="$ROOT/static/build/.tmp_update/script/netplay/standard-netplay.sh"
+eval "$(extract_fn "$SN" check_wifi | sed 's#/customer/app/axp_test#axp_test#; s#$miyoodir/app/wpa_supplicant#wpa_supplicant#')"
+eval "$(extract_fn "$SN" wait_for_address)"
+build_infoPanel_and_log() { echo "$2" >> "$TMP/said"; }
+log() { :; }; sleep() { echo x >> "$TMP/slept"; }; axp_test() { : > "$TMP/up"; }
+wpa_supplicant() { : > "$TMP/wpa_supplicant"; }
+udhcpc() { echo "udhcpc $*" >> "$TMP/calls"; }
+is_running() { [ -e "$TMP/$1" ]; }
+ifconfig() {
+    [ "$1" != wlan1 ] || { echo "wlan1 $2" >> "$TMP/calls"; return 0; }
+    [ -e "$TMP/up" ] || return 1
+    [ "$(cat "$TMP/slept" 2> /dev/null | wc -l)" -lt "$answers_after" ] || echo "          inet addr:192.168.1.7  Bcast:192.168.1.255"
+}
+sn_run() { rm -f "$TMP"/*; answers_after=$1; [ -z "$2" ] || : > "$TMP/hostapd"; [ -z "$3" ] || : > "$TMP/up"; check_wifi; wait 2> /dev/null; }
+sn_run 6
+check "an address is asked for" grep -q "^udhcpc -i wlan0" "$TMP/calls"
+check "and waited for" sh -c '! grep -q "No address" "$1"' _ "$TMP/said"
+check "wlan1 off, without a hotspot" grep -q "wlan1 down" "$TMP/calls"
+sn_run 999
+check "none in 20 s: it goes on and says so" sh -c 'grep -q "No address" "$1" && [ $(wc -l < "$2") -le 26 ]' _ "$TMP/said" "$TMP/slept"
+sn_run 6 hotspot
+check "the console's hotspot stays" sh -c '! grep -q wlan1 "$1"' _ "$TMP/calls"
+sn_run 0 "" up
+check "Wi-Fi on already: left as it is" sh -c '! grep -q udhcpc "$1"' _ "$TMP/calls"
+unset -f sn_run ifconfig is_running udhcpc wpa_supplicant axp_test sleep log build_infoPanel_and_log check_wifi wait_for_address
+end
+
 # ---- netplay: the appended configuration is never saved into retroarch.cfg ----
 
 begin netplay_override_not_saved_on_exit

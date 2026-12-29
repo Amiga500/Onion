@@ -24,7 +24,8 @@ program=$(basename "$0" .sh)
 
 # We'll need wifi up for this. Lets try and start it..
 check_wifi() {
-	ifconfig wlan1 down
+	# wlan1 is the console's own hotspot: not while it is on
+	is_running hostapd || ifconfig wlan1 down
 	if ifconfig wlan0 &>/dev/null; then
 		log "Wifi up"
 	else
@@ -35,9 +36,12 @@ check_wifi() {
 		ifconfig wlan0 up
 		sleep 1
 		$miyoodir/app/wpa_supplicant -B -D nl80211 -iwlan0 -c /appconfigs/wpa_supplicant.conf
+		# Without it there was a connection and no address: nobody could join
+		is_running udhcpc || udhcpc -i wlan0 -s /etc/init.d/udhcpc.script >/dev/null 2>&1 &
 
 		if is_running wpa_supplicant && ifconfig wlan0 >/dev/null 2>&1; then
-			build_infoPanel_and_log "Wi-Fi" "Wi-Fi started."
+			build_infoPanel_and_log "Wi-Fi" "Wi-Fi started. Waiting for an address..."
+			wait_for_address || build_infoPanel_and_log "Wi-Fi" "No address from the network."
 		else
 			build_infoPanel_and_log "Wi-Fi" "Unable to start Wi-Fi:\n unable to continue."
 			sleep 1
@@ -45,6 +49,16 @@ check_wifi() {
 
 		sleep 2
 	fi
+}
+
+# Up to 20 s for the network to give one
+wait_for_address() {
+	address_wait=0
+	while ! ifconfig wlan0 2>/dev/null | grep -q "inet addr:"; do
+		[ $address_wait -lt 20 ] || return 1
+		address_wait=$((address_wait + 1))
+		sleep 1
+	done
 }
 
 # Find the recommended core for the current system.
