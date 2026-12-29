@@ -728,14 +728,14 @@ static void read_pdf(ShBook *b)
         if (!bar && mark_of(at_page) >= 0)
             cui_rect(c, 604, 0, 14, 28, CUI_ACCENT);
         show();
-        SDLKey k = wait_picture(!bar && SDL_GetTicks() - moved < 1500 ? 1500 - (int)(SDL_GetTicks() - moved) : -1);
+        SDLKey k = wait_picture((save || !bar) && SDL_GetTicks() - moved < 1500 ? 1500 - (int)(SDL_GetTicks() - moved) : -1);
         if (k == SDLK_UNKNOWN) {
             const EnSize is = en_page(at_page, turned);
             if (is.w != asked.w || is.h != asked.h) { // its true size, now known
                 keep_in();
                 ask_pages();
             }
-            if (save && !bar && SDL_GetTicks() - moved >= 1500) {
+            if (save && SDL_GetTicks() - moved >= 1500) {
                 save_place(b);
                 cover_save(b);
                 save = false;
