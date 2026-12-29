@@ -171,4 +171,30 @@ static bool lg_end(Light *l, bool stopped)
     return false;
 }
 
+static bool lg_copy_of(const char *pdf, char *out) // .light/<name> beside it
+{
+    const char *base = strrchr(pdf, '/');
+    return base && snprintf(out, LG_PATH, "%.*s/.light%s", (int)(base - pdf), pdf, base) < LG_PATH - 8;
+}
+
+// The PDF was moved or has another name: its copy too, it takes minutes
+static void lg_follow(const char *was, const char *is)
+{
+    static const char *const kinds[] = {"", ".size", ".skip", ".fail"};
+    char from[LG_PATH], to[LG_PATH], a[LG_PATH + 8], b[LG_PATH + 8];
+    if (!lg_copy_of(was, from) || !lg_copy_of(is, to) || access(to, F_OK) == 0)
+        return;
+    snprintf(a, sizeof(a), "%s", to);
+    *strrchr(a, '/') = 0;
+    for (int i = 0; i < 4; i++) {
+        snprintf(b, sizeof(b), "%s%s", from, kinds[i]);
+        if (access(b, F_OK) != 0)
+            continue;
+        mkdir(a, 0755);
+        char put[LG_PATH + 8];
+        snprintf(put, sizeof(put), "%s%s", to, kinds[i]);
+        rename(b, put);
+    }
+}
+
 #endif // PDF_LIGHT_H__

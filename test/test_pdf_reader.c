@@ -439,6 +439,24 @@ static bool light(Light *l, const char *pdf) // as read_pdf(): true, the copy is
 
 #define MAKES "echo 'pages 2'; printf 'page 1/'; sleep 0.05; echo 2; echo light > \"$3\"; echo 'page 2/2'"
 
+TEST(a_light_copy_follows_its_pdf)
+{
+    Light l;
+    char pdf[300], to[300];
+    pdflight_does(MAKES);
+    unlink(in_dir("calls", NULL));
+    strcpy(pdf, in_dir("Before.pdf", "scan"));
+    ASSERT_TRUE(light(&l, pdf));
+    mkdir(in_dir("sub", NULL), 0755);
+    strcpy(to, in_dir("sub/After.pdf", NULL));
+    ASSERT_EQ(rename(pdf, to), 0);
+    lg_follow(pdf, to);
+    ASSERT_TRUE(light(&l, to));
+    ASSERT_EQ(calls(), 1); // not made again: it takes minutes
+    ASSERT_FALSE(there(".light/Before.pdf"));
+    ASSERT_FALSE(there(".light/Before.pdf.size"));
+}
+
 TEST(a_light_copy_is_made_once)
 {
     Light l;
@@ -546,6 +564,7 @@ int main(void)
     RUN_TEST(not_a_pdf_not_opened);
     RUN_TEST(words_and_chapters_come_from_the_pdf_of_a_light_copy);
     RUN_TEST(a_light_copy_is_made_once);
+    RUN_TEST(a_light_copy_follows_its_pdf);
     RUN_TEST(not_worth_it_or_not_readable_noted_at_once);
     RUN_TEST(another_failure_is_tried_once_more);
     RUN_TEST(stopped_with_b_it_is_offered_again);

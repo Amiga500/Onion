@@ -819,6 +819,8 @@ static bool is_pdf(const char *name)
     return dot && !strcasecmp(dot, ".pdf");
 }
 
+static void find_moved(void);
+
 static void folder_read(void)
 {
     char want[60], low[300];
@@ -835,6 +837,8 @@ static void folder_read(void)
             free(list.item[i].name);
     }
     list.n = n;
+    if (!want[0])
+        find_moved();
 }
 
 static ShBook *book_of(const char *path)
@@ -843,7 +847,7 @@ static ShBook *book_of(const char *path)
     int i = sh_find(&shelf, path);
     if (stat(path, &st) != 0)
         return NULL;
-    ShBook *b = i >= 0 ? &shelf.book[i] : NULL;
+    ShBook *b = i >= 0 ? &shelf.book[i] : NULL, was = {.size = 0};
     if (!b || b->size != st.st_size) {
         const char *base = strrchr(path, '/') + 1;
         char title[200];
@@ -852,6 +856,7 @@ static ShBook *book_of(const char *path)
         for (int k = 0; k < shelf.n && !b; k++)
             if (shelf.book[k].size == st.st_size && access(shelf.book[k].path, F_OK) != 0 && strlen(path) < SH_PATH) {
                 b = &shelf.book[k];
+                was = *b;
                 strcpy(b->path, path);
             }
         if (!b && !(b = sh_new(&shelf, path)))
@@ -861,9 +866,33 @@ static ShBook *book_of(const char *path)
         b->size = st.st_size;
         strcpy(b->title, title);
         sh_clean(b->title);
+        if (was.size) { // what is named after it follows
+            sh_marks_follow(&was, b);
+            lg_follow(was.path, b->path);
+        }
     }
     b->here = true;
     return b;
+}
+
+// The ones read that have another name or folder now, among those listed:
+// known at once, not only once opened
+static void find_moved(void)
+{
+    bool lost = false;
+    for (int i = 0; i < shelf.n && !lost; i++)
+        lost = shelf.book[i].read && access(shelf.book[i].path, F_OK) != 0;
+    for (int i = 0; i < list.n && lost; i++) {
+        char path[FE_PATH];
+        struct stat st;
+        if (list.item[i].dir || !fe_join(path, cwd, list.item[i].name) || sh_find(&shelf, path) >= 0 || stat(path, &st) != 0)
+            continue;
+        for (int k = 0; k < shelf.n; k++)
+            if (shelf.book[k].read && shelf.book[k].size == st.st_size && access(shelf.book[k].path, F_OK) != 0) {
+                book_of(path);
+                break;
+            }
+    }
 }
 
 static int last_read(void)
