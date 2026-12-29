@@ -72,7 +72,9 @@ static bool reset_keepsConfigEntry(const char *name)
 }
 
 // config/display: the display's settings go, not DisplayCal's calibration
-// of each console (cal-<serial>.cfg): made by hand, its own app's.
+// of each console (cal-<serial>.cfg): made by hand, its own app's. Nor the
+// Look editor's saved looks (myLook1..3): made by hand too, and saved to be
+// picked again (Guigacmt).
 static void reset_clearDisplayDir(const char *dir)
 {
     DIR *dp = opendir(dir);
@@ -83,7 +85,7 @@ static void reset_clearDisplayDir(const char *dir)
     struct dirent *ep;
     while ((ep = readdir(dp)) != NULL) {
         if (strcmp(ep->d_name, ".") == 0 || strcmp(ep->d_name, "..") == 0 ||
-            strncmp(ep->d_name, "cal-", 4) == 0)
+            strncmp(ep->d_name, "cal-", 4) == 0 || strncmp(ep->d_name, "myLook", 6) == 0)
             continue;
         char path[PATH_MAX];
         if (snprintf(path, sizeof(path), "%s/%s", dir, ep->d_name) < (int)sizeof(path))

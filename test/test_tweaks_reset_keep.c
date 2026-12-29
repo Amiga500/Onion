@@ -77,7 +77,7 @@ TEST(settings_go_the_rest_stays)
         "config/.systemSkin", "config/system_cores/FC", "config/audiotune.ini",
         "config/easterLevel", "config/easterMusicOff", "config/easterLook",
         "config/.batterySaver-0123456789ab", "config/batterySaver/wifi-0123456789ab",
-        "config/display/cal-0123456789ab.cfg", NULL};
+        "config/display/cal-0123456789ab.cfg", "config/display/myLook1", "config/display/myLook3", NULL};
     static const char *const gone[] = {
         "config/.logging", "config/smb.conf", "config/display/accentColor", "config/display/blueLightTime", "config/battery/levels",
         "config/.gameInfoAutoScroll", "config/game-menu.json", "config/console-view.json",
@@ -106,7 +106,11 @@ TEST(settings_go_the_rest_stays)
     ASSERT_TRUE(there("config/battery") == false);
     ASSERT_TRUE(there("config/gameSwitcher") == false);
 
-    /* No calibration: the folder goes as the others, a file there too. */
+    /* No calibration, no saved look: the folder goes as the others, a file there too. */
+    for (const char *n = "13"; *n != '\0'; n++) {
+        snprintf(dir, sizeof(dir), "%s/config/display/myLook%c", tmp_root, *n);
+        ASSERT_EQ(unlink(dir), 0);
+    }
     put("config/display/cal-0123456789ab.cfg", "x\n");
     snprintf(dir, sizeof(dir), "%s/config/display/cal-0123456789ab.cfg", tmp_root);
     ASSERT_EQ(unlink(dir), 0);
