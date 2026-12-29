@@ -464,7 +464,7 @@ static void draw_browse(void)
         cui_text(c, 40, 387, s, 20, CUI_WHITE, CUI_LEFT);
         int w = cui_text_width(s, 20);
         cui_text(c, 600, 387, fit(fe_base(clip[0]), 17, 520 - w, path, sizeof(path)), 17, CUI_WHITE, CUI_RIGHT);
-        FOOT("Y", clip_move ? "Move here" : "Paste here", "START", "Go to", "SELECT", "Cancel", "B", "Back");
+        FOOT("Y", clip_move ? "Move" : "Paste", "X", "New folder", "START", "Go to", "SELECT", "Cancel");
     }
     else if (n)
         FOOT("SELECT", "Mark", "X", "Actions", "B", "Unmark all");
@@ -1370,7 +1370,9 @@ static void browse(void)
             open_one();
             back_leaves(&back, SDL_GetTicks(), false); // the B that closed it
         }
-        else if (k == SW_BTN_X && !nclip)
+        else if (k == SW_BTN_X && nclip)
+            new_folder(); // where to put them
+        else if (k == SW_BTN_X)
             actions();
         else if (k == SW_BTN_Y && nclip)
             paste();
