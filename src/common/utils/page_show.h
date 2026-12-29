@@ -10,6 +10,7 @@
 // ordinary memory SDL copies it as it is, so it is turned here.
 
 #include <SDL/SDL.h>
+#include <stdbool.h>
 #include <stdint.h>
 #include <string.h>
 
@@ -28,6 +29,50 @@ static inline SDL_Surface *page_make(const SDL_Surface *to)
 {
     const SDL_PixelFormat *f = to->format;
     return SDL_CreateRGBSurface(SDL_SWSURFACE, to->w, to->h, f->BitsPerPixel, f->Rmask, f->Gmask, f->Bmask, 0);
+}
+
+// A picture that goes on pages again and again, in the page's own order of
+// colours. The files' is another: SDL then works out pixel after pixel, and
+// a background, blended too though nothing shows through it, took 40 to 86 ms
+// at every key. The picture itself is freed, or given back as it is when it
+// cannot be done. Without its transparency when every pixel is solid.
+static inline SDL_Surface *page_picture(SDL_Surface *s, const SDL_Surface *to)
+{
+    if (s == NULL || to == NULL || to->format->BitsPerPixel != 32 || s->format->BytesPerPixel != 4 ||
+        (s->flags & SDL_SRCCOLORKEY) || (s->format->Amask == 0 && (s->flags & SDL_SRCALPHA)))
+        return s;
+    const SDL_PixelFormat *f = s->format, *t = to->format;
+    const uint32_t a = t->Amask ? t->Amask : ~(t->Rmask | t->Gmask | t->Bmask);
+    if (SDL_MUSTLOCK(s) && SDL_LockSurface(s) != 0)
+        return s;
+    bool solid = true;
+    if (f->Amask != 0 && (s->flags & SDL_SRCALPHA))
+        for (int y = 0; y < s->h && solid; y++) {
+            const uint32_t *row = (const uint32_t *)((const uint8_t *)s->pixels + y * s->pitch);
+            uint32_t all = f->Amask;
+            for (int x = 0; x < s->w; x++)
+                all &= row[x];
+            solid = all == f->Amask;
+        }
+    SDL_Surface *out = SDL_CreateRGBSurface(SDL_SWSURFACE, s->w, s->h, 32, t->Rmask, t->Gmask, t->Bmask, solid ? 0 : a);
+    if (out != NULL) {
+        for (int y = 0; y < s->h; y++) {
+            const uint32_t *from = (const uint32_t *)((const uint8_t *)s->pixels + y * s->pitch);
+            uint32_t *at = (uint32_t *)((uint8_t *)out->pixels + y * out->pitch);
+            for (int x = 0; x < s->w; x++) {
+                const uint32_t p = from[x];
+                at[x] = ((p & f->Rmask) >> f->Rshift) << t->Rshift | ((p & f->Gmask) >> f->Gshift) << t->Gshift |
+                        ((p & f->Bmask) >> f->Bshift) << t->Bshift |
+                        (solid ? 0 : ((p & f->Amask) >> f->Ashift) * (a & (~a + 1)));
+            }
+        }
+    }
+    if (SDL_MUSTLOCK(s))
+        SDL_UnlockSurface(s);
+    if (out == NULL)
+        return s;
+    SDL_FreeSurface(s);
+    return out;
 }
 
 // A part of the page (NULL: all of it), at its place on the screen; not shown

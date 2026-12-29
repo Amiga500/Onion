@@ -255,6 +255,10 @@ static inline SDL_Surface *ui_selectionPicture(bool large, int w, int h, SDL_Rec
                 _ui_sel_pic = zoomSurface(src, zx, zy, SMOOTHING_ON);
                 _ui_sel_owned = _ui_sel_pic != NULL;
             }
+#ifdef PAGE_BY_CPU
+            if (_ui_sel_owned)
+                _ui_sel_pic = page_picture(_ui_sel_pic, SDL_GetVideoSurface());
+#endif
             if (_ui_sel_pic)
                 _ui_sel_crop = (SDL_Rect){0, crop_y, w, h};
         }
