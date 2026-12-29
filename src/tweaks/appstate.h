@@ -197,6 +197,13 @@ static bool skip_next_change = false;
 static bool blf_changing = false;
 static bool prev_blf_changing = false;
 
+// Rows written to retroarch.cfg when Tweaks closes (values.h), if changed
+static int stored_value_frame_throttle = 0;
+static bool stored_value_frame_throttle_changed = false;
+
+static int stored_value_swap_triggers = 0;
+static bool stored_value_swap_triggers_changed = false;
+
 static bool _disable_confirm = false;
 static SDL_Surface *background_cache = NULL;
 

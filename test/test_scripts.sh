@@ -9361,6 +9361,16 @@ check "whole, with the user's files" sh -c 'exit $1' _ "$(fi_done && fi_mine; ec
 unset -f fi_card fi_boot fi_done fi_mine fi_sed
 end
 
+# Tweaks > Reset settings (the pages need the console's screen: the code)
+begin tweaks_resets_are_not_undone
+R="$ROOT/src/tweaks/reset.h"
+ra=$(sed -n '/^void action_resetRAMain/,/^}/p' "$R")
+for v in frame_throttle swap_triggers; do
+    check "RetroArch: a changed $v is not written over the new file" sh -c 'printf "%s\n" "$1" | grep -q "^    stored_value_$2_changed = false;$"' _ "$ra" $v
+    check "$v: it is what the writing looks at" sh -c 'grep -q "if (!stored_value_$2_changed)" "$1"' _ "$ROOT/src/tweaks/values.h" $v
+done
+end
+
 begin installer_files_are_on_the_card_before_the_package_goes
 mkdir -p "$TMP/sd/RetroArch"
 for f in install_core:CORE_PACKAGE_FILE install_retroarch:RA_PACKAGE_FILE; do

@@ -186,6 +186,10 @@ void action_resetRAMain(void *pt)
     if (!_disable_confirm && !_confirmReset(title_str, "Are you sure you want to reset\nRetroArch main configuration?"))
         return;
     system("7z x -aoa " RESET_CONFIGS_PAK " -o/mnt/SDCARD/ -ir!RetroArch/*");
+    // Changed in this session: not written over the new file on closing
+    // Tweaks (Guigacmt)
+    stored_value_frame_throttle_changed = false;
+    stored_value_swap_triggers_changed = false;
     reset_menus = true;
     if (!_disable_confirm)
         _notifyResetDone(title_str);

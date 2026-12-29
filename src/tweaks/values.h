@@ -18,12 +18,6 @@
 
 #define LCD_VOLT_CONFIG "/mnt/SDCARD/.tmp_update/config/.lcdvolt"
 
-static int stored_value_frame_throttle = 0;
-static bool stored_value_frame_throttle_changed = false;
-
-static int stored_value_swap_triggers = 0;
-static bool stored_value_swap_triggers_changed = false;
-
 int value_timezone(void)
 {
 
