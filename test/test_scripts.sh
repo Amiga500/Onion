@@ -17452,6 +17452,10 @@ unset -f m50
 end
 
 # Y in Themes: the Look editor, then Themes again.
+begin tweaks_no_black_screen
+check "its first page is due when the loop starts" grep -q '^             acc_ticks = time_step;' "$ROOT/src/tweaks/tweaks.c"
+end
+
 begin themes_opens_the_look_editor
 TH="$ROOT/static/packages/App/ThemeSwitcher/App/ThemeSwitcher/launch.sh"
 W="$TMP/themes_look"; rm -rf "$W"; mkdir -p "$W/bin" "$W/tmp"

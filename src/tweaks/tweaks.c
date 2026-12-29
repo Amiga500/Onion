@@ -219,8 +219,11 @@ int main(int argc, char *argv[])
     const int start_level = tweaks_openPage(start_page); // 0: the first page, as usual
     gamelists_busy = tweaks_rescaleBusy;
 
-    uint32_t acc_ticks = 0, last_ticks = SDL_GetTicks(),
-             time_step = 1000 / FRAMES_PER_SECOND;
+    // The first page at once: with none due, the loop first rested 250 ms for
+    // a key, on a black screen
+    uint32_t last_ticks = SDL_GetTicks(),
+             time_step = 1000 / FRAMES_PER_SECOND,
+             acc_ticks = time_step;
 
     bool menu_combo_pressed = false;
     bool key_changed = false;
