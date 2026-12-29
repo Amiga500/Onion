@@ -305,6 +305,31 @@ TEST(the_command_after_the_prompt)
     ASSERT_STREQ(s, "abcdefghijklmnopqrstuvwxyz");
 }
 
+// BusyBox 1.20.2 ends a full line with \r\r\n: only the first line was kept,
+// and "rm -r" of a file came back as one of its folder
+TEST(a_long_command_as_busybox_writes_it)
+{
+    char s[200];
+    start(20, 6);
+    put("sd # \033]777;p\007rm -r /Videos/s\r\r\neason 1/episode 03.m\r\r\np4");
+    ASSERT_TRUE(vt_command(v, s, sizeof(s)));
+    ASSERT_STREQ(s, "rm -r /Videos/season 1/episode 03.mp4");
+    // A space in the last place, and a line exactly full
+    start(20, 6);
+    put("sd # \033]777;p\007rm -r /Video/a \r\r\nb c");
+    ASSERT_TRUE(vt_command(v, s, sizeof(s)));
+    ASSERT_STREQ(s, "rm -r /Video/a b c");
+    start(20, 6);
+    put("sd # \033]777;p\00712345678901234");
+    ASSERT_TRUE(vt_command(v, s, sizeof(s)));
+    ASSERT_STREQ(s, "12345678901234");
+    // A wide letter in the last two places
+    start(10, 6);
+    put("# \033]777;p\007abcdef\343\201\202\r\r\ngh");
+    ASSERT_TRUE(vt_command(v, s, sizeof(s)));
+    ASSERT_STREQ(s, "abcdef\343\201\202gh");
+}
+
 static void card(const char *path, long in, long out)
 {
     FILE *f = fopen(path, "w");
@@ -465,6 +490,7 @@ int main(void)
     RUN_TEST(the_keyboard_opens_and_closes);
     RUN_TEST(larger_letters_and_back);
     RUN_TEST(the_command_after_the_prompt);
+    RUN_TEST(a_long_command_as_busybox_writes_it);
     RUN_TEST(a_long_copy_is_not_inactivity);
     RUN_TEST(questions_to_the_terminal);
     RUN_TEST(modes);

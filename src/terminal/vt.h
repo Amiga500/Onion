@@ -910,7 +910,9 @@ static bool vt_command(const Vt *v, char *out, size_t size)
             if (u && u != ' ')
                 end = n;
         }
-        if (!l->wrapped)
+        // BusyBox's shell ends a full line by itself: only one with room left
+        // is the last (Guigacmt)
+        if (!l->wrapped && !(l->cell[v->cols - 1].text & (VT_LETTER | VT_AFTER)))
             break;
     }
     out[end] = 0;
