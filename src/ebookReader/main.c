@@ -882,15 +882,17 @@ static void look_page(void)
 
 // ---- Reading ----
 
-static void save_place(ShBook *b)
+static bool save_place(ShBook *b)
 {
     b->part = part;
     b->at = lay_page_at(&lay, at_page);
     b->done = page_done();
     if (at_end())
         b->finished = true;
-    if (!sh_write(&shelf, HOME_DIR "/library"))
-        fprintf(stderr, "library: %s\n", strerror(errno));
+    if (sh_write(&shelf, HOME_DIR "/library"))
+        return true;
+    fprintf(stderr, "library: %s\n", strerror(errno));
+    return false;
 }
 
 static void message(const char *line, const char *small)
@@ -997,8 +999,8 @@ static bool read_book(ShBook *b)
         else if (k == SW_BTN_B || k == SW_BTN_MENU)
             break;
     }
-    if (part_len)
-        save_place(b);
+    if (part_len && !save_place(b) && !quit)
+        tell("Not saved", "Your place in the book could not be written: the card may be full.");
     bk_text_free(&text);
     lay_free(&lay);
     book_close(&book);
