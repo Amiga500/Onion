@@ -9249,6 +9249,14 @@ DEVICE_ID=354; delta_start > /dev/null
 check "and to turn off, where it can" test "$(cat "$TMP/ask")" = "Try again Start RedOnion Turn off"
 check "then the installer goes and the system's updater is back" sh -c "sed -n '/^main() {/,/^}/p' '$INSTALLER' | tr -d ' \n' | grep -qF 'if!delta_start;thenrm-f\$sysdir/.updateAvailablecleanupreturnfi'"
 check "never turned off without being asked to" test ! -e "$TMP/off"
+# Stopped after the theme, the card's system.json is the theme's: whose it was
+# at the first attempt is what counts
+for was in 0 1; do
+    rm -f "$DELTA_DIR/live"; card_settings_live=$was; delta_start > /dev/null
+    card_settings_live=1; delta_start > /dev/null
+    check "the settings of the first attempt ($was)" test $card_settings_live = $was
+done
+unset card_settings_live was
 unset MODEL_MM DEVICE_ID CORE_PACKAGE_FILE
 unset -f poweroff
 unset -f run_installation delta_remove delta_finish delta_value delta_update delta_start installer_ask_again prompt
@@ -9354,6 +9362,26 @@ for f in miyoo/app/.tmp_update/onion.pak RetroArch/retroarch.pak; do
     cp "$P/inst/onion.pak" "$SD/miyoo/app/.tmp_update/"; cp "$P/retroarch.pak" "$SD/RetroArch/"; fi_boot
     check "${f##*/} copied again: installed" fi_done
 done
+# The user's settings are in config/system then (a clean shutdown): the
+# theme's system.json is not them, also after a cut that comes later
+for c in shutdown read_uuid themeSwitcher; do
+    case $c in
+        shutdown) l='[ ! -f "$SD/system.json" ] || mv "$SD/system.json" "$SD/.tmp_update/config/system/SN.json"' ;;
+        read_uuid) l='echo SN' ;;
+        themeSwitcher) l='[ -f "$SD/system.json" ] || echo defaults > "$SD/system.json"' ;;
+    esac
+    printf '#!/bin/sh\nSD="%s"\n%s\n' "$SD" "$l" > "$TMP/set.$c"
+done
+fi_settings() {
+    fi_card; mkdir -p "$SD/.tmp_update/config/system"; echo saved > "$SD/.tmp_update/config/system/SN.json"
+    for prog in shutdown read_uuid themeSwitcher; do cp "$TMP/set.$prog" "$SD/miyoo/app/.tmp_update/bin/$prog"; chmod +x "$SD/miyoo/app/.tmp_update/bin/$prog"; done
+}
+for c in "" core pm; do
+    fi_settings; echo "$c" > "$TMP/cut"; fi_boot; [ -z "$c" ] || fi_boot
+    check "settings, ${c:-no} cut: the user's" test "$(cat "$SD/.tmp_update/config/system/SN.json")" = saved -a ! -e "$SD/system.json"
+    fi_settings; echo live > "$SD/system.json"; echo "$c" > "$TMP/cut"; fi_boot; [ -z "$c" ] || fi_boot
+    check "without a clean shutdown, ${c:-no} cut: the card's" test "$(cat "$SD/.tmp_update/config/system/SN.json")" = live
+done
 # A card without room for it: known before anything is removed
 printf '#!/bin/sh\necho "/dev/x 1 1 $(cat "%s/free") 1%% /"\n' "$TMP" > "$TMP/stub/df"; chmod +x "$TMP/stub/df"
 fi_card; echo 100 > "$TMP/free"; fi_boot
@@ -9438,9 +9466,9 @@ FULL_MODE="$TMP/config/.installing"; asked=0
 installer_ask_again() { asked=1; }
 sync() { :; }
 full_mark 1 0 0; full_start > /dev/null
-check "written: the first is not asked about" test $asked = 0 -a "$(cat "$FULL_MODE")" = "1 0 1"
+check "written: the first is not asked about" test $asked = 0 -a "$(cat "$FULL_MODE")" = "1 0 1 0"
 mkdir "$FULL_MODE.tmp"; full_start > /dev/null 2>&1
-check "a full card: asked at once" test $asked = 1 -a "$(cat "$FULL_MODE")" = "1 0 1"
+check "a full card: asked at once" test $asked = 1 -a "$(cat "$FULL_MODE")" = "1 0 1 0"
 check "the same installation all the same" test "$reset_configs $system_only" = "1 0"
 unset -f full_mark full_start installer_ask_again sync
 unset FULL_MODE asked reset_configs system_only full_resumed

@@ -1467,6 +1467,12 @@ delta_start() {
     install_ra=0
     rm -f "$RA_PACKAGE_FILE" "$RA_PACKAGE_VERSION_FILE"
 
+    # (as in FULL_MODE below)
+    if [ -f "$DELTA_DIR/live" ]; then
+        [ "$(cat "$DELTA_DIR/live")" != 0 ] || card_settings_live=0
+    else
+        echo "${card_settings_live:-0}" > "$DELTA_DIR/live"
+    fi
     _dtries=$(cat "$DELTA_DIR/tries" 2> /dev/null)
     case "$_dtries" in '' | *[!0-9]*) _dtries=0 ;; esac
     _dtries=$((_dtries + 1))
@@ -1502,27 +1508,32 @@ installer_ask_again() { # text
 
 # ---- the full package ----
 
-# Which installation is being made: "reset system_only attempts". There from
-# its start to its end, it is what the next boot goes on with when it stops
-# part way. (miyoo/app/MainUI removes it: a package copied again starts over.)
+# Which installation is being made: "reset system_only attempts live". There
+# from its start to its end, it is what the next boot goes on with when it
+# stops part way. (miyoo/app/MainUI removes it: a package copied again starts
+# over.) live: card_settings_live as it was at the first attempt; stopped after
+# the theme, the card has a system.json with the defaults, which was taken for
+# the live settings, and the shutdown saved it over the user's (Guigacmt).
 FULL_MODE=${FULL_MODE:-$sysdir/config/.installing}
 
 full_mark() { # reset system_only attempts
     mkdir -p "${FULL_MODE%/*}"
-    echo "$1 $2 $3" > "$FULL_MODE.tmp" && sync && mv -f "$FULL_MODE.tmp" "$FULL_MODE"
+    echo "$1 $2 $3 ${card_settings_live:-0}" > "$FULL_MODE.tmp" && sync && mv -f "$FULL_MODE.tmp" "$FULL_MODE"
     sync
 }
 
 # Returns 1 to start RedOnion as it is, offered once every file is installed
 full_start() {
-    read -r reset_configs system_only _dtries < "$FULL_MODE"
+    read -r reset_configs system_only _dtries _dlive < "$FULL_MODE"
+    [ "$_dlive" != 0 ] || card_settings_live=0
     [ "$reset_configs" = 1 ] || reset_configs=0
     [ "$system_only" = 1 ] || system_only=0
     case "$_dtries" in '' | *[!0-9]*) _dtries=0 ;; esac
     _dtries=$((_dtries + 1))
     full_mark $reset_configs $system_only $_dtries
     # Not written: the card is full, and it never got to the third attempt
-    grep -q " $_dtries\$" "$FULL_MODE" || _dtries=3
+    read -r _dlive _dlive _dwritten _dlive < "$FULL_MODE"
+    [ "$_dwritten" = $_dtries ] || _dtries=3
     full_resumed=1
     echo ":: Not completed the last time: again (reset: $reset_configs, system only: $system_only), attempt $_dtries"
     [ $_dtries -ge 3 ] || return 0
