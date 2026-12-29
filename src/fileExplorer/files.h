@@ -238,6 +238,7 @@ typedef struct {
     char *name;
     bool dir, mark;
     int count;    // things in a folder, -1: not counted yet
+    int unseen;   // when that is 0: the hidden ones
     int64_t size; // -1: not read yet
     time_t time;
 } FeItem;

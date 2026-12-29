@@ -350,7 +350,7 @@ static bool read_one(void)
         if (it->size < 0)
             fe_item_read(cwd, it);
         else if (fe_join(path, cwd, it->name))
-            it->count = fe_count(path, hidden);
+            it->count = fe_count(path, hidden), it->unseen = it->count || hidden ? 0 : fe_count(path, true);
         else
             it->count = 0;
         return true;
@@ -368,6 +368,15 @@ static bool read_one(void)
         return true;
     }
     return false;
+}
+
+// Not "empty" when what is in it is only hidden: it could be deleted for that
+static const char *unseen(int n, const char *some, const char *none, char *s, size_t room)
+{
+    if (!n)
+        return none;
+    snprintf(s, room, some, n);
+    return s;
 }
 
 static void draw_browse(void)
@@ -395,13 +404,13 @@ static void draw_browse(void)
     draw_path(cwd, s);
     cui_rrect(c, 20, LIST_Y, 600, shown * ROW_H + 8, 14, CUI_PANEL);
     if (!list.n)
-        cui_text(c, 320, LIST_Y + shown * ROW_H / 2, "This folder is empty", 20, CUI_GREY, CUI_CENTER);
+        cui_text(c, 320, LIST_Y + shown * ROW_H / 2, unseen(fe_count(cwd, true), "Only hidden files here: %d", "This folder is empty", s, sizeof(s)), 20, CUI_GREY, CUI_CENTER);
     for (int i = 0; i < shown && top + i < list.n; i++) {
         FeItem *it = &list.item[top + i];
         bool locked = fe_join(path, cwd, it->name) && strcmp(cwd, fe_root) == 0 && fe_system(path);
         const char *right = "";
         if (it->dir)
-            right = it->count >= 0 ? items_text(it->count, s, sizeof(s)) : "";
+            right = it->count > 0 ? items_text(it->count, s, sizeof(s)) : it->count == 0 ? unseen(it->unseen, "%d hidden", "0 items", s, sizeof(s)) : "";
         else if (it->size >= 0)
             right = size_text(it->size, s, sizeof(s));
         draw_row(i, it->name, kind_of(it->name, it->dir), right, top + i == cur, n > 0, it->mark, locked);
