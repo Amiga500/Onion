@@ -70,6 +70,27 @@ TEST(get_active_rom_path_standard) {
     ASSERT_STREQ(rom_path, "/mnt/SDCARD/Roms/GBA/game.gba");
 }
 
+/* As runtime.sh writes them ("Handle dollar sign"): the time after a standby
+ * went to no game. */
+TEST(get_active_rom_path_escaped) {
+    char rom_path[STR_MAX] = "";
+    write_cmd("LD_PRELOAD=/x.so \"/mnt/SDCARD/Emu/GBA/launch.sh\" \"/mnt/SDCARD/Roms/GBA/Ca\\$h `n \\`Go\\` \\$1.gba\"\n");
+    ASSERT_TRUE(_get_active_rom_path(rom_path));
+    ASSERT_STREQ(rom_path, "/mnt/SDCARD/Roms/GBA/Ca$h `n `Go` $1.gba");
+}
+
+TEST(resume_finds_a_game_with_a_dollar) {
+    fresh_db();
+    char with[] = "/mnt/SDCARD/Roms/GBA/Ca$h.gba";
+    play_activity_start(with);
+    play_activity_stop_all();
+    write_cmd("LD_PRELOAD=/x.so \"/mnt/SDCARD/Emu/GBA/launch.sh\" \"/mnt/SDCARD/Roms/GBA/Ca\\$h.gba\"\n");
+    play_activity_db_open();
+    int found = __db_get_active_closed_activity();
+    play_activity_db_close();
+    ASSERT_NE(found, ROM_NOT_FOUND);
+}
+
 TEST(get_active_rom_path_no_quotes) {
     char rom_path[STR_MAX] = "";
     write_cmd("no quotes here\n");
@@ -274,6 +295,8 @@ int main(void)
     fclose(fopen(rom, "w"));
 
     RUN_TEST(get_active_rom_path_standard);
+    RUN_TEST(get_active_rom_path_escaped);
+    RUN_TEST(resume_finds_a_game_with_a_dollar);
     RUN_TEST(get_active_rom_path_no_quotes);
     RUN_TEST(get_active_rom_path_empty);
     RUN_TEST(get_active_rom_path_no_file);

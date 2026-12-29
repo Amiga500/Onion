@@ -677,6 +677,19 @@ int play_activity_get_play_time(const char *rom_path)
     return play_time;
 }
 
+// runtime.sh writes the $ and the ` of a path as \$ and \`: the name of the
+// game, in the database too, has no such backslash.
+static void _unescape_rom_path(char *path)
+{
+    char *to = path;
+    for (const char *from = path; *from != '\0'; from++) {
+        if (from[0] == '\\' && (from[1] == '$' || from[1] == '`'))
+            continue;
+        *to++ = *from;
+    }
+    *to = '\0';
+}
+
 bool _get_active_rom_path(char *rom_path_out)
 {
     char *ptr;
@@ -691,6 +704,7 @@ bool _get_active_rom_path(char *rom_path_out)
     }
 
     if ((ptr = strrchr(cmd, '"')) != NULL) {
+        _unescape_rom_path(ptr + 1);
         strncpy(rom_path_out, ptr + 1, STR_MAX - 1);
         rom_path_out[STR_MAX - 1] = '\0';
         return true;
