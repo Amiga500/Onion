@@ -577,6 +577,27 @@ TEST(switched_off_or_no_room_or_no_program)
     ASSERT_EQ(lg_state(&l, pdf, off_switch, program), LG_TO_MAKE);
 }
 
+TEST(a_page_is_read_a_screen_at_a_time)
+{
+    // A4 as wide as the screen: two screens, the second ends with the page
+    ASSERT_EQ(425, en_screen(0, 905, 480, 480, 1));
+    ASSERT_EQ(-1, en_screen(425, 905, 480, 480, 1));
+    ASSERT_EQ(0, en_screen(425, 905, 480, 480, -1));
+    ASSERT_EQ(-1, en_screen(0, 905, 480, 480, -1));
+    // Larger: nothing is skipped, some lines are seen twice
+    ASSERT_EQ(440, en_screen(0, 2000, 480, 480, 1));
+    ASSERT_EQ(880, en_screen(440, 2000, 480, 480, 1));
+    ASSERT_EQ(440, en_screen(880, 2000, 480, 480, -1));
+    // All of it on the screen: the next page at once
+    ASSERT_EQ(-1, en_screen(0, 480, 480, 480, 1));
+    ASSERT_EQ(-1, en_screen(0, 300, 480, 480, 1));
+    ASSERT_EQ(-1, en_screen(0, 300, 480, 480, -1));
+    // With the bar over it the last lines are not seen yet
+    ASSERT_EQ(336, en_screen(0, 905, 480, 376, 1));
+    ASSERT_EQ(425, en_screen(425, 905, 480, 376, 1));
+    ASSERT_EQ(0, en_screen(0, 480, 480, 376, 1));
+}
+
 int main(void)
 {
     char s[260];
@@ -598,6 +619,7 @@ int main(void)
     RUN_TEST(words_and_chapters_come_from_the_pdf_of_a_light_copy);
     RUN_TEST(a_light_copy_is_made_once);
     RUN_TEST(a_place_on_a_turned_page);
+    RUN_TEST(a_page_is_read_a_screen_at_a_time);
     RUN_TEST(copies_with_no_pdf_are_removed);
     RUN_TEST(a_light_copy_follows_its_pdf);
     RUN_TEST(not_worth_it_or_not_readable_noted_at_once);

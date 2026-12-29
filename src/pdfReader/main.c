@@ -33,6 +33,7 @@
 #define MARKS_MAX 200
 #define FOUND_MAX 200
 #define STEP 60
+#define BAR_SHOWN 376 // of the page, with the bar over it
 
 static Shelf shelf;
 static const char *head_title = "PDF Reader";
@@ -577,7 +578,7 @@ static bool go_to(int tab) // true: to another page
 static void draw_bar(const char *title)
 {
     char s[300];
-    memmove(page + 56 * W, page, 376 * W * sizeof(uint32_t));
+    memmove(page + 56 * W, page, BAR_SHOWN * W * sizeof(uint32_t));
     cui_rect(c, 0, 0, W, 56, CUI_HEAD);
     snprintf(s, sizeof(s), "%d / %d", at_page + 1, en.pages);
     cui_battery(c, W - 18, cui_batteryLevel());
@@ -774,11 +775,22 @@ static void read_pdf(ShBook *b)
             off_x += k == SW_BTN_LEFT ? -STEP : STEP;
             keep_in();
         }
-        else if (k == SW_BTN_R1 || k == SW_BTN_RIGHT) {
+        else if (k == SW_BTN_R1 || k == SW_BTN_L1) { // a screen, as the page of a book (Guigacmt)
+            const int to = en_screen(off_y, bh, H, was_bar ? BAR_SHOWN : H, k == SW_BTN_R1 ? 1 : -1);
+            if (to >= 0) {
+                off_y = to;
+                keep_in();
+            }
+            else if (k == SW_BTN_L1)
+                go_page(at_page - 1, true);
+            else if (!go_page(at_page + 1, false))
+                tell("The end", "This is the last page.");
+        }
+        else if (k == SW_BTN_RIGHT) {
             if (!go_page(at_page + 1, false))
                 tell("The end", "This is the last page.");
         }
-        else if (k == SW_BTN_L1 || k == SW_BTN_LEFT)
+        else if (k == SW_BTN_LEFT)
             go_page(at_page - 1, false);
         else if (k == SW_BTN_R2)
             go_page(at_page + 10 < en.pages ? at_page + 10 : en.pages - 1, false);

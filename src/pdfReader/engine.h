@@ -128,6 +128,17 @@ static size_t en_bytes(const EnPicture *p)
     return p->px ? (size_t)p->w * p->h * 4 : 0;
 }
 
+// One screen on (dir 1) or back (-1) on a page h high, seen from off through
+// view, of which only shown is not under the bar: where to, with some lines of
+// before left on the screen. -1: all of that page has been shown
+static int en_screen(int off, int h, int view, int shown, int dir)
+{
+    const int most = h > view ? h - view : 0;
+    if (dir > 0)
+        return off + shown >= h ? -1 : off + shown - 40 < most ? off + shown - 40 : most;
+    return off <= 0 ? -1 : off > view - 40 ? off - view + 40 : 0;
+}
+
 // A place on the page as it is, on the page turned. s: the page not turned.
 static PopplerRectangle en_turned(PopplerRectangle r, int turn, EnSize s)
 {
