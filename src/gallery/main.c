@@ -337,7 +337,7 @@ static void draw_grid(void)
         else
             cui_rrect(c, x, y, GP_W, GP_H, 6, CUI_PANEL);
         if (p && !p->px)
-            cui_text(c, x + GP_W / 2, y + GP_H / 2, "Damaged", 17, CUI_GREY, CUI_CENTER);
+            cui_text(c, x + GP_W / 2, y + GP_H / 2, strcmp(p->why, PICTURE_TOO_LARGE) == 0 ? "Too large" : "Damaged", 17, CUI_GREY, CUI_CENTER);
         pthread_mutex_unlock(&gp.lock);
         if (it->mark) {
             cui_rrect(c, x + GP_W - 27, y + 3, 24, 24, 7, CUI_ACCENT);

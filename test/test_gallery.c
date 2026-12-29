@@ -101,6 +101,15 @@ TEST(a_damaged_one_is_said_once)
     pthread_mutex_unlock(&gp.lock);
 }
 
+// A good one of too many points: the grid said "Damaged"
+TEST(a_too_large_one_is_not_a_damaged_one)
+{
+    int w, h;
+    const char *why = "";
+    ASSERT_TRUE(!picture_read(make(30, 3100, 2100, 1), 0, &w, &h, &why));
+    ASSERT_STREQ(PICTURE_TOO_LARGE, why);
+}
+
 TEST(only_the_last_ones_stay)
 {
     GpWant w[GP_LARGE + 2];
@@ -138,6 +147,7 @@ int main(void)
     RUN_TEST(size_in_a_box);
     RUN_TEST(read_on_the_side_and_kept);
     RUN_TEST(a_damaged_one_is_said_once);
+    RUN_TEST(a_too_large_one_is_not_a_damaged_one);
     RUN_TEST(only_the_last_ones_stay);
     RUN_TEST(another_picture_with_the_same_name);
     gp_close();

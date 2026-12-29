@@ -15,6 +15,7 @@
 // a PNG twice as much for each point.
 #define PICTURE_MAX (12 * 1024 * 1024)
 #define PICTURE_MAX_PNG (6 * 1024 * 1024)
+#define PICTURE_TOO_LARGE "This picture is too large"
 
 // How large it is in a box of bw x bh
 static inline void picture_size(int w, int h, int bw, int bh, int *tw, int *th)
@@ -76,7 +77,7 @@ static inline unsigned char *picture_read(const char *path, uint32_t back, int *
         fclose(f);
     }
     if ((int64_t)*w * *h > (two[0] == 0xFF && two[1] == 0xD8 ? PICTURE_MAX : PICTURE_MAX_PNG)) {
-        *why = "This picture is too large";
+        *why = PICTURE_TOO_LARGE;
         return NULL;
     }
     const bool clear = n == 2 || n == 4;
