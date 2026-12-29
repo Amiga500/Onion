@@ -17,6 +17,7 @@ static char curl[64];
 
 #include "../src/themeStore/catalog.h"
 #include "../src/themeStore/fetch.h"
+#include "../src/themeStore/scaled.h"
 #include "../src/themeStore/sha256.h"
 #include "../src/themeStore/signed.h"
 
@@ -271,6 +272,31 @@ TEST(downloads)
     ASSERT_EQ(came, 0);
 }
 
+// A preview smaller than the screen: no steps, and nothing read past its end
+TEST(pictures_to_size)
+{
+    static const int size[][4] = {{480, 360, 640, 480}, {1, 1, 640, 480}, {639, 479, 640, 480}, {320, 480, 640, 480}, {640, 480, 640, 480}, {2048, 2048, 640, 480}, {360, 270, 176, 132}};
+    for (int k = 0; k < 7; k++) {
+        const int *q = size[k];
+        uint8_t *from = malloc((size_t)q[0] * q[1] * 3);
+        for (int i = 0; i < q[0] * q[1] * 3; i++)
+            from[i] = i % 3 == 0 ? 200 : i % 3 == 1 ? 100 : 255;
+        uint32_t *to = scaled(from, q[0], q[1], q[2], q[3]);
+        int other = 0;
+        for (int i = 0; i < q[2] * q[3]; i++)
+            other += to[i] != 0xC864FF;
+        ASSERT_EQ(0, other);
+        free(from);
+        free(to);
+    }
+    const uint8_t two[12] = {0, 0, 0, 255, 255, 255, 0, 0, 0, 255, 255, 255};
+    uint32_t *to = scaled(two, 2, 2, 5, 5);
+    ASSERT_EQ(0x000000, to[10]);
+    ASSERT_EQ(0x7F7F7F, to[12]);
+    ASSERT_EQ(0xFFFFFF, to[14]);
+    free(to);
+}
+
 int main(void)
 {
     if (!mkdtemp(box))
@@ -285,6 +311,7 @@ int main(void)
     RUN_TEST(addresses);
     RUN_TEST(only_a_list_with_our_signature);
     RUN_TEST(downloads);
+    RUN_TEST(pictures_to_size);
     catalog_free(&l);
     unlink(STORE_KEYS);
     char cmd[128];

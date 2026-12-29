@@ -27,6 +27,7 @@
 
 #include "catalog.h"
 #include "fetch.h"
+#include "scaled.h"
 #include "sha256.h"
 #include "signed.h"
 #include "view.h"
@@ -84,25 +85,6 @@ static uint8_t missing[THEMES_MAX]; // 1: the small one did not come, 2: the ful
 static void picture_file(const StoreTheme *t, bool full, char *out, size_t size)
 {
     snprintf(out, size, PICTURES_DIR "/%s", full ? t->preview_sha : t->small_sha);
-}
-
-// Averages the pixels each new one covers
-static uint32_t *scaled(const uint8_t *from, int fw, int fh, int w, int h)
-{
-    uint32_t *to = malloc((size_t)w * h * 4);
-    for (int y = 0; to && y < h; y++)
-        for (int x = 0; x < w; x++) {
-            const int x0 = x * fw / w, y0 = y * fh / h;
-            int x1 = (x + 1) * fw / w, y1 = (y + 1) * fh / h;
-            unsigned r = 0, g = 0, b = 0;
-            x1 += x1 == x0, y1 += y1 == y0;
-            const unsigned n = (x1 - x0) * (y1 - y0);
-            for (int yy = y0; yy < y1; yy++)
-                for (const uint8_t *p = from + ((size_t)yy * fw + x0) * 3, *end = p + (x1 - x0) * 3; p < end; p += 3)
-                    r += p[0], g += p[1], b += p[2];
-            to[y * w + x] = r / n << 16 | g / n << 8 | b / n;
-        }
-    return to;
 }
 
 static const Picture *picture(int theme, int size, bool *none)
