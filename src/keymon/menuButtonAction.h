@@ -213,9 +213,22 @@ void action_MainUI_contextMenu(void)
     quietMainUI();
 }
 
+// SIGTERM, and a key at once: Open MainUI sees that it has to end when it
+// wakes up, at rest every 500 ms, so it took 0.45 s to close instead of
+// 0.1 s. It ignores the L1 that follows MENU (quietMainUI).
+static void _closeMainUISoon(void)
+{
+    if (mainui_asked_pid != 0)
+        return;
+    mainUI_askToClose();
+    keyinput_enable();
+    quietMainUI();
+}
+
 void action_MainUI_gameSwitcher(void)
 {
     set_gameSwitcher();
+    _closeMainUISoon();
     kill_mainUI_keepScreen();
 }
 
@@ -226,6 +239,7 @@ void action_MainUI_resumeGame(void)
     // same and started again for nothing, with no command left.
     if (!exists(CMD_TO_RUN_PATH))
         return;
+    _closeMainUISoon();
     kill_mainUI_keepScreen();
 }
 
@@ -536,7 +550,7 @@ bool menuButtonAction(uint32_t val, bool comboKey)
             temp_flag_set(".menu_press_wait", true);
             closing = exists(MENU_PRESS_WAIT_PATH);
             if (closing)
-                mainUI_askToClose();
+                _closeMainUISoon();
         }
         while (1) {
             int wait_ms = 300 - (int)(getMilliseconds() - menu_last_pressed);
