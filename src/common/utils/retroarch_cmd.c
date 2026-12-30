@@ -19,6 +19,11 @@ int retroarch_get(const char *cmd, char *response, size_t response_size)
     return udp_send_receive(LOCALHOST_IP, retroarch_cmd_udp_port, cmd, response, response_size);
 }
 
+int retroarch_getNoProbe(const char *cmd, char *response, size_t response_size)
+{
+    return udp_send_receive_no_probe(LOCALHOST_IP, retroarch_cmd_udp_port, cmd, response, response_size);
+}
+
 int retroarch_quit(void)
 {
     return retroarch_cmd("QUIT");
