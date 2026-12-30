@@ -144,9 +144,10 @@ if [ $delta = 0 ] && [ $go_on = 0 ] && [ -d $sysdir ]; then
     # and a power cut below would have run the old one on half a system
     rm -f ./updater
 
-    # Remove old system files, except onionVersion, config, etc (SSH host keys)
-    # and logs (the updater's, ota.log: it started this installation)
-    find * -maxdepth 0 -not -name "onionVersion" -not -name "config" -not -name "etc" -not -name "logs" -exec rm -rf {} \;
+    # Remove old system files, except onionVersion, config, etc (SSH host keys),
+    # logs (the updater's, ota.log: it started this installation) and the
+    # user's own scripts, run at the start and at the power off (Guigacmt)
+    find * -maxdepth 0 -not -name "onionVersion" -not -name "config" -not -name "etc" -not -name "logs" -not -name "startup" -not -name "checkoff" -exec rm -rf {} \;
 
     # Move dotfiles to new location
     mkdir -p config

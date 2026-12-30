@@ -8731,6 +8731,9 @@ mkdir -p "$TMP/sys/etc/dropbear" "$TMP/sys/bin" "$TMP/sys/config" "$TMP/sys/onio
 echo key > "$TMP/sys/etc/dropbear/dropbear_ed25519_host_key"
 (cd "$TMP/sys" && eval "$cleanup")
 check "the SSH host key survives" test -f "$TMP/sys/etc/dropbear/dropbear_ed25519_host_key"
+mkdir -p "$TMP/sys/startup" "$TMP/sys/checkoff"; echo mine | tee "$TMP/sys/startup/a.sh" > "$TMP/sys/checkoff/b.sh"
+(cd "$TMP/sys" && eval "$cleanup")
+check "the user's scripts for the start and the power off survive" test "$(cat "$TMP/sys/startup/a.sh" "$TMP/sys/checkoff/b.sh" 2> /dev/null | tr '\n' ' ')" = "mine mine "
 check "config and onionVersion survive" test -d "$TMP/sys/config" -a -d "$TMP/sys/onionVersion"
 check "old system files are removed" test ! -e "$TMP/sys/bin"
 end
