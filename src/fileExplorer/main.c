@@ -37,7 +37,7 @@ static char cwd[FE_PATH];
 static FeList list;
 static int cur, top;
 static FeSort sort_by;
-static bool hidden;
+static bool hidden, wrap = true; // wrap: long lines of a text on more rows
 
 static char **clip; // what Copy or Move was asked for
 static int nclip;
@@ -817,7 +817,7 @@ static void information(void)
 static void save_settings(void)
 {
     char s[32];
-    snprintf(s, sizeof(s), "%d %d\n", sort_by, hidden);
+    snprintf(s, sizeof(s), "%d %d %d\n", sort_by, hidden, wrap);
     fe_write_text(settings_path, s);
 }
 
@@ -884,6 +884,26 @@ static void actions(void)
 
 // ---- Texts ----
 
+// Kept for the last letters seen: a line of 4 MB is measured whole
+static int letter_width(const char *s, int bytes)
+{
+    static struct {
+        uint32_t letter;
+        int w;
+    } known[1024];
+    uint32_t u = 0;
+    memcpy(&u, s, bytes);
+    const int i = (u ^ u >> 9 ^ u >> 14) & 1023;
+    if (known[i].letter != u) {
+        char one[5] = "", out[16];
+        memcpy(one, s, bytes);
+        clean(one, 0, out, sizeof(out));
+        known[i].w = cui_text_width(out, 20);
+        known[i].letter = u;
+    }
+    return known[i].w;
+}
+
 static void text_screen(const char *path)
 {
     FeText t = {0};
@@ -891,6 +911,7 @@ static void text_screen(const char *path)
     const char *why = fe_text_read(&t, path);
     int at = 0, first = 0, aside = 0;
     const int shown = 9;
+    FeTop up_to = {0, 0};
     bool asked = false;
     if (why) {
         snprintf(s, sizeof(s), "%.200s: %s.", fe_base(path), why);
@@ -898,14 +919,39 @@ static void text_screen(const char *path)
         return;
     }
     while (!quit) {
-        scroll_to(at, &first, shown, t.n);
         draw_head();
         snprintf(num, sizeof(num), "Line %d of %d", at + 1, t.n);
         draw_path(path, num);
         cui_rrect(c, 20, LIST_Y, 600, 312, 14, CUI_PANEL);
-        snprintf(num, sizeof(num), "%d", first + shown);
+        // Wrapped, the room for the numbers is the same all along the text
+        scroll_to(at, &first, shown, t.n);
+        snprintf(num, sizeof(num), "%d", wrap ? t.n : first + shown);
         int x = 40 + cui_text_width(num, 16);
-        for (int i = 0; i < shown && first + i < t.n; i++) {
+        const int room = 596 - x;
+        if (wrap) {
+            fe_wrap_show(&t, &up_to, at, shown, room, letter_width);
+            first = up_to.line;
+        }
+        for (int l = first, row = -up_to.skip; wrap && l < t.n && row < shown; l++) {
+            const char *line = t.line[l];
+            const int rows = fe_wrap_rows(line, room, letter_width), from = row < 0 ? 0 : row, to = row + rows > shown ? shown : row + rows;
+            if (l == at)
+                cui_rrect(c, 24, LIST_Y + 4 + from * 34, 592, (to - from) * 34 - 2, 8, CUI_ACCENT);
+            for (int b = 0, i = 0; i < rows && row < shown; i++, row++) {
+                const int e = fe_wrap_next(line, b, room, letter_width), cy = LIST_Y + 20 + row * 34;
+                if (row >= 0) {
+                    char part[640];
+                    snprintf(part, sizeof(part), "%.*s", e - b, line + b);
+                    clean(part, 0, s, sizeof(s));
+                    cui_text(c, x + 14, cy, s, 20, CUI_WHITE, CUI_LEFT);
+                    snprintf(num, sizeof(num), "%d", l + 1);
+                    if (i == 0)
+                        cui_text(c, x, cy, num, 16, l == at ? CUI_WHITE : CUI_DIM, CUI_RIGHT);
+                }
+                b = e;
+            }
+        }
+        for (int i = 0; !wrap && i < shown && first + i < t.n; i++) {
             int cy = LIST_Y + 20 + i * 34;
             bool sel = first + i == at;
             if (sel)
@@ -917,11 +963,26 @@ static void text_screen(const char *path)
             cui_text(c, x + 14, cy, fit(part, 20, 596 - x, s, sizeof(s)), 20, CUI_WHITE, CUI_LEFT);
         }
         draw_scroll(first, shown, t.n, LIST_Y + 8, 296);
-        FOOT("A", "Edit line", "X", "Line actions", "B", "Close");
+        FOOT("A", "Edit line", "X", "Line actions", "Y", wrap ? "No wrap" : "Wrap", "B", "Close");
         show();
         SDLKey k = wait_key(-1);
         if (k == SW_BTN_B || k == SW_BTN_MENU)
             break;
+        if (k == SW_BTN_Y) {
+            wrap = !wrap;
+            aside = 0;
+            up_to = (FeTop){first, 0};
+            save_settings();
+            continue;
+        }
+        if (wrap && (k == SW_BTN_UP || k == SW_BTN_DOWN)) {
+            fe_wrap_move(&t, &up_to, &at, k == SW_BTN_UP ? -1 : 1, shown, room, letter_width);
+            continue;
+        }
+        if (wrap && (k == SW_BTN_LEFT || k == SW_BTN_RIGHT || k == SW_BTN_L1 || k == SW_BTN_R1)) {
+            fe_wrap_page(&t, &up_to, &at, k == SW_BTN_LEFT || k == SW_BTN_L1 ? -1 : 1, shown, room, letter_width);
+            continue;
+        }
         if (k == SW_BTN_LEFT || k == SW_BTN_RIGHT) { // a long line, sideways
             aside += k == SW_BTN_RIGHT ? 10 : -10;
             aside = aside < 0 ? 0 : aside > 4000 ? 4000 : aside;
@@ -1478,16 +1539,17 @@ static void browse(void)
 
 int main(int argc, char **argv)
 {
-    int by = 0, h = 0;
+    int by = 0, h = 0, wrapped = 1;
     if (argc > 1) // the tests, on a folder of the PC
         fe_root = argv[1];
     if (!app_open())
         return 1;
     FILE *f = fopen(settings_path, "r");
     if (f) {
-        if (fscanf(f, "%d %d", &by, &h) == 2 && by >= 0 && by <= 2) {
+        if (fscanf(f, "%d %d %d", &by, &h, &wrapped) >= 2 && by >= 0 && by <= 2) {
             sort_by = by;
             hidden = h != 0;
+            wrap = wrapped != 0;
         }
         fclose(f);
     }

@@ -889,6 +889,92 @@ TEST(what_is_not_a_text_is_refused)
 }
 
 // What a script wrote is in /tmp, another disk than the card's bin
+// Ten points a letter, twenty for one of more bytes
+static int ten(const char *s, int bytes)
+{
+    (void)s;
+    return bytes > 1 ? 20 : 10;
+}
+
+static void in_rows(const char *s, int max, char *out)
+{
+    out[0] = 0;
+    for (int b = 0, e; s[b]; b = e) {
+        e = fe_wrap_next(s, b, max, ten);
+        sprintf(out + strlen(out), "[%.*s]", e - b, s + b);
+        if (e <= b) // it would go on for ever
+            break;
+    }
+}
+
+TEST(a_long_line_goes_on_in_the_next_row)
+{
+    char s[300];
+    in_rows("one two three", 80, s);
+    ASSERT_STREQ(s, "[one two ][three]"); // the space at the end goes over the edge
+    in_rows("one two three", 70, s);
+    ASSERT_STREQ(s, "[one two ][three]");
+    in_rows("abcdefghij kl", 40, s); // a word longer than a row
+    ASSERT_STREQ(s, "[abcd][efgh][ij ][kl]");
+    in_rows("ab\u00e8\u00e8cd", 40, s); // never inside a letter
+    ASSERT_STREQ(s, "[ab\u00e8][\u00e8cd]");
+    in_rows("\u20ac\u20ac", 10, s); // wider than the row: one each
+    ASSERT_STREQ(s, "[\u20ac][\u20ac]");
+    in_rows("\xff\xffz\xc3", 20, s); // no real letters
+    ASSERT_STREQ(s, "[\xff\xff][z\xc3]");
+    ASSERT_EQ(fe_wrap_rows("", 40, ten), 1);
+    ASSERT_EQ(fe_wrap_rows("abcd", 40, ten), 1);
+    ASSERT_EQ(fe_wrap_rows("abcde", 40, ten), 2);
+    ASSERT_EQ(fe_wrap_rows("abcdefghij kl", 40, ten), 4);
+}
+
+// Every line is reached in both directions, whole on the screen when it fits,
+// and one longer than the screen has all its rows shown
+TEST(all_of_a_wrapped_text_can_be_read)
+{
+    FeText t = {0};
+    static const int rows[] = {1, 3, 1, 12, 1, 1, 7, 4, 5, 1, 20, 1, 2};
+    const int n = sizeof(rows) / sizeof(*rows), shown = 5;
+    fresh();
+    for (int i = 0; i < n; i++) {
+        char s[200] = "";
+        memset(s, 'x', rows[i] * 4);
+        ASSERT_TRUE(fe_text_put(&t, i, strdup(s)));
+    }
+    for (int way = 0; way < 4; way++) { // down, up, a screen down, a screen up
+        const int by = way % 2 ? -1 : 1;
+        int at = by > 0 ? 0 : n - 1, steps = 0;
+        bool seen[13][20] = {{false}};
+        FeTop top = {0, 0};
+        fe_wrap_show(&t, &top, at, shown, 40, ten);
+        if (by < 0)
+            top = (FeTop){at, 0}, fe_wrap_show(&t, &top, at, shown, 40, ten);
+        for (; steps < 60; steps++) {
+            int row = -top.skip, first = 99, last = -99;
+            ASSERT_TRUE(top.line >= 0 && top.line < n && top.skip >= 0 && top.skip < rows[top.line]);
+            for (int l = top.line; l < n && row < shown; l++)
+                for (int i = 0; i < rows[l]; i++, row++)
+                    if (row >= 0 && row < shown) {
+                        seen[l][i] = true;
+                        if (l == at) {
+                            first = i < first ? i : first;
+                            last = i > last ? i : last;
+                        }
+                    }
+            ASSERT_TRUE(last - first + 1 >= (rows[at] < shown ? rows[at] : shown));
+            const bool whole = rows[at] <= shown || (by > 0 ? last == rows[at] - 1 : first == 0);
+            if (at == (by > 0 ? n - 1 : 0) && whole)
+                break;
+            (way < 2 ? fe_wrap_move : fe_wrap_page)(&t, &top, &at, by, shown, 40, ten);
+        }
+        ASSERT_TRUE(steps < 60);
+        for (int l = 0; l < n; l++)
+            for (int i = 0; i < rows[l]; i++)
+                ASSERT_TRUE(seen[l][i]);
+    }
+    fe_text_free(&t);
+}
+
 TEST(opens_where_it_was_left)
 {
     char dir[FE_PATH], name[FE_PATH];
@@ -1085,6 +1171,8 @@ int main(void)
     RUN_TEST(a_text_is_written_as_it_was);
     RUN_TEST(only_the_line_changed_changes);
     RUN_TEST(what_is_not_a_text_is_refused);
+    RUN_TEST(a_long_line_goes_on_in_the_next_row);
+    RUN_TEST(all_of_a_wrapped_text_can_be_read);
     RUN_TEST(opens_where_it_was_left);
     RUN_TEST(the_same_place_is_not_written_again);
     RUN_TEST(a_text_out_of_the_card);

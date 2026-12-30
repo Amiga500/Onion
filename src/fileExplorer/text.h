@@ -192,4 +192,112 @@ static inline bool fe_text_undo(FeText *t)
     return true;
 }
 
+// ---- A long line on several rows ----
+
+typedef int (*FeWidth)(const char *letter, int bytes); // in pixels
+
+// Where the row after the one from "from" begins, or where the line ends: after
+// the last space that fits, inside a word only when it has a row to itself.
+static inline int fe_wrap_next(const char *s, int from, int max, FeWidth width)
+{
+    int at = from, space = -1, w = 0;
+    while (s[at]) {
+        int n = 1;
+        while (n < 4 && ((unsigned char)s[at + n] & 0xC0) == 0x80 && (unsigned char)s[at] >= 0xC0)
+            n++;
+        w += width(s + at, n);
+        if (s[at] == ' ' || s[at] == '\t')
+            space = at + 1; // one at the end may go over the edge: it is not seen
+        else if (w > max && at > from)
+            return space > from ? space : at;
+        at += n;
+    }
+    return at;
+}
+
+static inline int fe_wrap_rows(const char *s, int max, FeWidth width)
+{
+    int n = 1;
+    for (int at = fe_wrap_next(s, 0, max, width); s[at]; n++)
+        at = fe_wrap_next(s, at, max, width);
+    return n;
+}
+
+typedef struct {
+    int line, skip; // the first line on the screen, and its rows above it
+} FeTop;
+
+// The screen moved as little as it takes to have the line "at" on it, whole
+// when it fits
+static inline void fe_wrap_show(const FeText *t, FeTop *top, int at, int shown, int max, FeWidth width)
+{
+    const int mine = fe_wrap_rows(t->line[at], max, width);
+    if (at == top->line && mine > shown) { // moved through by its own rows
+        top->skip = top->skip > mine - shown ? mine - shown : top->skip;
+        return;
+    }
+    if (at <= top->line || at - top->line >= shown) {
+        const bool above = at <= top->line;
+        *top = (FeTop){at, 0};
+        if (above || mine >= shown)
+            return;
+    }
+    else {
+        int rows = -top->skip;
+        for (int i = top->line; i < at && rows < shown; i++)
+            rows += fe_wrap_rows(t->line[i], max, width);
+        if (rows + mine <= shown)
+            return;
+        *top = (FeTop){at, 0};
+        if (mine >= shown)
+            return;
+    }
+    // On the last rows of the screen
+    int left = shown - mine;
+    while (left > 0 && top->line > 0) {
+        const int n = fe_wrap_rows(t->line[--top->line], max, width);
+        if (n > left)
+            top->skip = n - left;
+        left -= n;
+    }
+}
+
+static inline void fe_wrap_reach(const FeText *t, FeTop *top, int at, int by, int shown, int max, FeWidth width)
+{
+    const int rows = fe_wrap_rows(t->line[at], max, width);
+    fe_wrap_show(t, top, at, shown, max, width);
+    if (by < 0 && rows > shown) // from below: its end first
+        *top = (FeTop){at, rows - shown};
+}
+
+// Up (-1) or down (1) by a line, or by the rows of one longer than the screen
+static inline void fe_wrap_move(const FeText *t, FeTop *top, int *at, int by, int shown, int max, FeWidth width)
+{
+    const int over = fe_wrap_rows(t->line[*at], max, width) - shown;
+    if (over > 0 && *at == top->line && (by > 0 ? top->skip < over : top->skip > 0)) {
+        top->skip += by * (shown - 1);
+        top->skip = top->skip < 0 ? 0 : top->skip > over ? over : top->skip;
+        return;
+    }
+    *at = by > 0 ? (*at < t->n - 1 ? *at + 1 : 0) : *at ? *at - 1 : t->n - 1;
+    fe_wrap_reach(t, top, *at, by, shown, max, width);
+}
+
+// A screen up or down
+static inline void fe_wrap_page(const FeText *t, FeTop *top, int *at, int by, int shown, int max, FeWidth width)
+{
+    const int over = fe_wrap_rows(t->line[*at], max, width) - shown;
+    if (over > 0 && *at == top->line && (by > 0 ? top->skip < over : top->skip > 0)) {
+        fe_wrap_move(t, top, at, by, shown, max, width);
+        return;
+    }
+    int rows = 0, to = *at;
+    while (rows < shown && to + by >= 0 && to + by < t->n)
+        rows += fe_wrap_rows(t->line[to += by], max, width);
+    if (to - *at != by && rows > shown) // the last one did not fit any more
+        to -= by;
+    *at = to;
+    fe_wrap_reach(t, top, *at, by, shown, max, width);
+}
+
 #endif // FILE_EXPLORER_TEXT_H__
