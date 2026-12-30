@@ -24,6 +24,7 @@ saves=$SD/Saves
 cur=$saves/CurrentProfile
 mark=$saves/.profileSwitch
 sysjson=$SD/system.json
+room=$sysjson.room # its place on a full card, see change()
 sysdir=$SD/.tmp_update
 app=$SD/App/Guest_Mode
 rtc=${RTC_FLAG:-/tmp/rtc_available}
@@ -95,6 +96,7 @@ load_theme() {
     if [ -z "$_theme" ] || { [ "$_theme" != ./ ] && [ ! -d "$SD${_theme#/mnt/SDCARD}" ]; }; then
         _theme=$default_theme
     fi
+    rm -f "$room"
     jq --arg theme "$_theme" '.theme = $theme' "$sysjson" > "$sysjson.tmp" 2> /dev/null &&
         [ -s "$sysjson.tmp" ] && mv -f "$sysjson.tmp" "$sysjson"
     rm -f "$sysjson.tmp"
@@ -151,6 +153,7 @@ finish() { # target
 }
 
 repair() {
+    [ ! -e "$room" ] || [ -f "$mark" ] || rm -f "$room"
     if [ -f "$mark" ]; then
         _target=
         IFS= read -r _target < "$mark"
@@ -184,9 +187,16 @@ change() { # target
     if [ -e "$park" ]; then
         aside "$park" || return 2
     fi
+    # system.json is written again with the other theme, near the end. On a full
+    # card that failed without a word, and the next change saved the theme left
+    # there as this profile's own (Guigacmt): its place is taken now, or
+    # nothing changes.
+    if [ -f "$sysjson" ] && ! put "$sysjson" "$room"; then
+        return 2
+    fi
     sync
     if ! echo "$1" > "$mark.tmp" || [ ! -s "$mark.tmp" ] || ! mv -f "$mark.tmp" "$mark"; then
-        rm -f "$mark.tmp"
+        rm -f "$mark.tmp" "$room"
         return 2
     fi
     sync

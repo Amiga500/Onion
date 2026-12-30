@@ -5240,6 +5240,14 @@ check "a new Guest cut short: made again, whole" test "$(cat "$CUTR/Saves/GuestP
 mkdir "$TMP/cutfull"; printf '#!/bin/sh\ncase "$2" in */Roms/*) exit 1 ;; esac\nexec %s "$@"\n' "$(command -v cp)" > "$TMP/cutfull/cp"; chmod +x "$TMP/cutfull/cp"
 cut_card Main Guest GuestProfile; CUTB="$TMP/cutfull:$CUTB"; cut_run 0 to Guest; rc=$?; CUTB=$CUTB_
 check "no room for the lists: they are there all the same" test $rc -eq 0 -a -z "$(cut_look Main)"
+# No room for system.json with the other theme: nothing changes, and it says so
+mkdir "$TMP/cutroom"; printf '#!/bin/sh\ncase "$2" in */system.json*) exit 1 ;; esac\nexec %s "$@"\n' "$(command -v cp)" > "$TMP/cutroom/cp"
+printf '#!/bin/sh\n[ "$1" = -r ] || [ ! -f "%s/full" ] || exit 1\nexec "%s" "$@"\n' "$TMP" "$TMP/fakejq" > "$TMP/cutroom/jq"; chmod +x "$TMP/cutroom"/*
+: > "$TMP/full"; cut_card Main Guest GuestProfile; CUTB="$TMP/cutroom:$CUTB"; cut_run 0 to Guest; rc=$?; CUTB=$CUTB_
+check "no room for the theme: no change" test $rc -eq 2 -a "$(cat "$CUTR/Saves/CurrentProfile/saves/who")" = Main -a "$(cat "$CUTR/system.json")" = /mnt/SDCARD/Themes/Main -a ! -e "$CUTR/Saves/.profileSwitch"
+rm "$TMP/full"; cut_run 0 to Guest; cut_run 0 to Main
+check "and each profile keeps its own theme" test "$(cat "$CUTR/system.json")" = /mnt/SDCARD/Themes/Main -a "$(cat "$CUTR/Saves/GuestProfile/theme/currentTheme")" = /mnt/SDCARD/Themes/Guest
+check "no place left taken" test -z "$(find "$CUTR" -name '*.room*')"
 # "Show recents" changed between two changes of profile
 cut_card Main Guest GuestProfile; echo old > "$CUTR/Saves/CurrentProfile/lists/recentlist.json"; echo now > "$CUTR/Roms/recentlist-hidden.json"
 cut_run 0 to Guest; cut_run 0 to Main
