@@ -1,7 +1,7 @@
 # Open MainUI, prebuilt
 
-`MainUI` here is robcodedev's binary of **Open MainUI 1.2.2 rc6**
-(27/12/2026, md5 28e514d7..., sha256 04fafd58...), given without its source,
+`MainUI` here is robcodedev's binary of **Open MainUI 2.0.0 rc1**
+(30/12/2026, md5 37ff75aa..., sha256 a72a739d...), given with its source,
 which is not on GitHub yet. 1.2.1, released there on 22/12/2026, is the
 same binary as 1.2.1 rc8. 1.2.0 was the v1.2.0 release on GitHub
 (robcodedev/onionos-mainui-opensource, commit 5c40a049, sha256
@@ -239,5 +239,25 @@ tested some of the news fully"):
   nothing while L2 or R2 is held. The box of the letter jumped to is smaller.
 - Same libraries as rc5. Built from the source given with it, the binary is
   the same byte for byte.
+
+2.0.0 rc1 (30/12/2026, md5 37ff75aa...), from robcodedev's notes; 2.0.0 is
+the new name of 1.2.2:
+
+- Themes: moving backgrounds (`particles`, `scenery`), music for each
+  section, more sounds, `grid.iconpath`, `list.valuerightmargin`. The
+  user's switches are in config/effects.json (Tweaks > Look > Effects and
+  sounds).
+- Screen saver, started by itself, by X or Y or from the Quick Menu
+  (Tweaks > Look > Effects and sounds > Screen saver).
+- Menu music in Settings, a volume of its own (config/.menuMusicVolume).
+- Clock in the header (Tweaks > System > Date and time).
+- Folder icons in Favorites and collections, `foldericons` in preview.json.
+- Long names in the console grid, `grid.long_labels`.
+- Statistics: A five times on Open MainUI in About device
+  (config/.showStats).
+- It ends as soon as keymon asks (SIGTERM), wakes half as often at rest and
+  answers the buttons sooner.
+- Same libraries as 1.2.2 rc6. Built from the source given with it, the
+  binary is the same byte for byte.
 
 Remove this folder to build Open MainUI from source again.
