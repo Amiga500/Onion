@@ -704,7 +704,12 @@ run_installation() {
         # The accent's pictures again: themeSwitcher gives the list icons their
         # row's size after making them, and a new size had them made again at
         # the first start, 1.8 s. Nothing to do when the sizes are the same.
-        sh /mnt/SDCARD/.tmp_update/script/accent_color.sh > /dev/null 2>&1
+        # With the theme just applied: during an installation the console's
+        # system.json can name another one, and the first start had the red
+        # logo instead of the accent's.
+        applied_theme=
+        IFS= read -r applied_theme < $sysdir/config/active_theme
+        sh /mnt/SDCARD/.tmp_update/script/accent_color.sh "$applied_theme" > /dev/null 2>&1
         installer_mark "Theme: end ($theme_result)"
 
         installer_card_check

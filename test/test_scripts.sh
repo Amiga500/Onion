@@ -8998,6 +8998,19 @@ else
 fi
 end
 
+# The accent's pictures after an update were made for the theme the console's
+# system.json named, which during an installation can be another one: without
+# them the first start had the red logo.
+begin the_installer_gives_the_accent_the_theme_it_applied
+INST="$ROOT/static/dist/miyoo/app/.tmp_update/install.sh"; sysdir=$TMP/sys
+mkdir -p "$sysdir/config" "$sysdir/script"
+printf '/mnt/SDCARD/Themes/Silky RedOnion/' > "$sysdir/config/active_theme"
+printf 'echo "$#:$1" > "%s/given"\n' "$TMP" > "$sysdir/script/accent_color.sh"
+sed -n '/^ *themeSwitcher --update --reapply_icons$/,/installer_mark "Theme: end/p' "$INST" | sed '1,/theme_result=/d;$d' | sed "s#/mnt/SDCARD/.tmp_update#$sysdir#g" > "$TMP/part.sh"
+. "$TMP/part.sh"
+check "the theme just applied" test "$(cat "$TMP/given")" = "1:/mnt/SDCARD/Themes/Silky RedOnion/"
+end
+
 begin updater_logs_survive_the_installation
 # The full package's trigger removed .tmp_update/logs, with the updater's log,
 # and each attempt of the installer the log of the one before.
