@@ -10387,6 +10387,38 @@ check "and the restart message no longer warns about volume or brightness" sh -c
 unset -f check_archive archive_guest_mode_on guest_mode_on make_backup restore_flag_pairs archive_paths fake7z
 end
 
+# A power cut during a restore left some files of the backup and some of the
+# old ones, and nothing said so.
+begin backup_says_when_a_restore_was_cut_short
+backup_load "$TMP/sd"
+mkdir -p "$TMP/sd/.tmp_update/config" "$TMP/sd/Backups"
+SETTINGS_CHANGED=$TMP/settings_changed
+B=${PREFIX}2026-11-10_09-30-15_before-restore.zip
+check_archive() { :; }
+archive_guest_mode_on() { return 1; }
+guest_mode_on() { return 1; }
+make_backup() { BACKUP_FILE=$BACKUP_DIR/$B; : > "$BACKUP_FILE"; return 0; }
+restore_flag_pairs() { :; }
+archive_paths() { :; }
+z7_run() { cp "$TMP/sd/Backups/.restoring" "$TMP/seen"; [ -z "$CUT" ] || exit 9; return "$Z7_RC"; }
+ui_info() { printf '%s\n' "$1" "$2" > "$TMP/info"; }
+sync() { :; }
+CUT= Z7_RC=0; restore_backup "$TMP/old.zip"
+check "a restore that ends: marked while it writes, not after" test "$(cat "$TMP/seen")" = "$B" -a ! -e "$TMP/sd/Backups/.restoring"
+restore_cut_short
+check "nothing said" test ! -e "$TMP/info"
+Z7_RC=2; restore_backup "$TMP/old.zip"
+check "one that fails has said it already" test ! -e "$TMP/sd/Backups/.restoring"
+(CUT=1; restore_backup "$TMP/old.zip")
+restore_cut_short
+check "cut short: said at the next opening" grep -q "Restore not finished" "$TMP/info"
+check "with where the files from before are" grep -qF "$(backup_label "$B")" "$TMP/info"
+rm "$TMP/info"; restore_cut_short
+check "once" test ! -e "$TMP/info"
+check "at the opening, before the first page" sh -c 'sed -n "/^main() {/,/^}/p" "$1" | grep -n "restore_cut_short\|page home" | head -n 1 | grep -q restore_cut_short' _ "$BACKUP_APP"
+unset -f check_archive archive_guest_mode_on guest_mode_on make_backup restore_flag_pairs archive_paths z7_run ui_info sync
+end
+
 begin random_game_leaves_hidden_consoles_out
 check "asked for each console, before its games, only when all are" sh -c "awk '/case MODE_ALL:/ { all = 1 } all && /console_isHidden\\(emupath\\)/ { h = NR } all && /addRandomFromEmu\\(emupath\\)/ { a = NR } END { exit !(h && a && h < a) }' '$ROOT/src/randomGamePicker/randomGamePicker.c'"
 end

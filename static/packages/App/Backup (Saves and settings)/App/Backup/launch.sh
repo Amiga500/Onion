@@ -19,6 +19,8 @@
 SD=${BACKUP_SD:-/mnt/SDCARD}
 sysdir=$SD/.tmp_update
 BACKUP_DIR=$SD/Backups
+# There while a restore is writing: the copy made before it.
+RESTORING=$BACKUP_DIR/.restoring
 PREFIX=RedOnion_backup_
 Z7=${BACKUP_7Z:-7z}
 LOG=/tmp/backup_app.log
@@ -728,10 +730,16 @@ EOF
         return 1
     fi
 
+    # Found at the next opening, it was cut short (a power cut): some files are
+    # the backup's and some the old ones, and nothing said so (Guigacmt).
+    echo "${BACKUP_FILE##*/}" > "$RESTORING"
+    sync
+
     [ -n "$BACKUP_PROGRESS" ] && [ -n "$busy_pid" ] && ui_busy_end
     z7_run "Restoring your saves and settings" x -y -aoa "-o$SD" "$archive" "$@" "$EXCLUDE_CLOCK" "$EXCLUDE_SYNCTHING" $EXCLUDE_VERSION "$EXCLUDE_INFO"
     rc=$?
     if [ $rc -ne 0 ]; then
+        rm -f "$RESTORING"
         sync
         RESTORE_ERROR="Restoring stopped (7z error $rc)."
         [ -n "$BACKUP_FILE" ] &&
@@ -761,6 +769,8 @@ EOF
     # the next volume or brightness change, over the restored ones. It reads
     # them again (Tweaks' flags too) at its next key press instead.
     touch "$SETTINGS_CHANGED"
+    sync
+    rm -f "$RESTORING"
     sync
     return 0
 }
@@ -1043,9 +1053,24 @@ backed up first, so it can be undone."
 NOTE_DELETE="Deletes a backup from the
 Backups folder."
 
+# Said once, at the first opening after a restore that was cut short.
+restore_cut_short() {
+    [ -f "$RESTORING" ] || return 0
+    _before=
+    IFS= read -r _before < "$RESTORING"
+    _message="The last restore was cut short: some files are from the backup, others are still the old ones.\nRestore the same backup again to finish it."
+    if [ -n "$_before" ] && [ -f "$BACKUP_DIR/$_before" ]; then
+        _message="$_message\nYour files from before are in the backup of $(backup_label "$_before")."
+    fi
+    ui_info "Restore not finished" "$_message"
+    rm -f "$RESTORING"
+    sync
+}
+
 main() {
     touch /tmp/stay_awake
     : > "$LOG"
+    restore_cut_short
     selected=0
     while true; do
         page home "$BACKUP_DIR" "$selected" "$NOTE_BACKUP" "$NOTE_CHOOSE" "$NOTE_RESTORE" "$NOTE_DELETE"
