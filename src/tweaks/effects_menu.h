@@ -38,7 +38,7 @@ static void effects_setItem(ListItem *item)
                 item->value = i;
     }
     item->disabled = !effects_inUse(option == EFFECTS_FOLDER_ROW ? EFFECTS_INTERVAL : option,
-                                    effects_now[EFFECTS_SHOW]);
+                                    effects_now);
 }
 
 static void effects_formatter(void *pt, char *out_label)
@@ -138,7 +138,7 @@ void menu_screenSaver(void *_)
 {
     (void)_;
     if (!_menu_screen_saver._created) {
-        _menu_screen_saver = list_createWithTitle(8, LIST_SMALL, "Screen saver");
+        _menu_screen_saver = list_createWithTitle(11, LIST_SMALL, "Screen saver");
         effects_add(&_menu_screen_saver, EFFECTS_SAVER_ON, "Screen saver",
                     "It starts by itself when no key is\n"
                     "pressed, in the menus and game lists.\n"
@@ -150,6 +150,14 @@ void menu_screenSaver(void *_)
                     "of the selected game moving on black.");
         effects_add(&_menu_screen_saver, EFFECTS_CLOCK, "Clock",
                     "The time on the screen saver.");
+        effects_add(&_menu_screen_saver, EFFECTS_CLOCK_PLACE, "Place of the clock",
+                    "Moves around: another place every\n"
+                    "minute.");
+        effects_add(&_menu_screen_saver, EFFECTS_CLOCK_STYLE, "Look of the clock",
+                    "In a rounded box in the theme's colors,\n"
+                    "or only the time, in white.");
+        effects_add(&_menu_screen_saver, EFFECTS_CLOCK_OPACITY, "Opacity of its box",
+                    "0%: the picture is seen through the box.");
         effects_add(&_menu_screen_saver, EFFECTS_FOLDER_ROW, "Pictures from",
                     "My pictures is the folder Media/Pictures\n"
                     "on the SD card: PNG, JPEG or BMP.");

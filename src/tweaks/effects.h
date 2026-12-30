@@ -25,8 +25,11 @@ enum {
     EFFECTS_MUSIC,
     EFFECTS_SAVER_ON, // from here on in "screen_saver"
     EFFECTS_CLOCK,
-    EFFECTS_SHOW,
-    EFFECTS_SECONDS, // from here on a number with its steps
+    EFFECTS_SHOW, // from here on a name
+    EFFECTS_CLOCK_PLACE, // in its "clock", as the next two
+    EFFECTS_CLOCK_STYLE,
+    EFFECTS_CLOCK_OPACITY, // from here on a number with its steps
+    EFFECTS_SECONDS,
     EFFECTS_INTERVAL,
     EFFECTS_FADE,
     EFFECTS_SPEED,
@@ -39,8 +42,14 @@ enum { EFFECTS_SHOW_BACKGROUND = 0,
        EFFECTS_SHOW_COUNT };
 static const char *const effects_shows[EFFECTS_SHOW_COUNT] = {"background", "pictures", "bounce"};
 static const char *const effects_show_names[EFFECTS_SHOW_COUNT] = {"Background", "Pictures", "Moving cover"};
+static const char *const effects_places[] = {"center", "top", "bottom", "top-left", "top-right",
+                                             "bottom-left", "bottom-right", "random"};
+static const char *const effects_place_names[] = {"Middle", "Top", "Bottom", "Top left", "Top right",
+                                                  "Bottom left", "Bottom right", "Moves around"};
+static const char *const effects_styles[] = {"box", "shadow"};
+static const char *const effects_style_names[] = {"In a box", "Only the time"};
 
-#define EFFECTS_STEPS_MAX 7
+#define EFFECTS_STEPS_MAX 8
 #define EFFECTS_CHOICES_MAX (EFFECTS_STEPS_MAX + 1) // and a value written by hand
 
 typedef struct {
@@ -49,6 +58,8 @@ typedef struct {
     int low, high;
     int steps[EFFECTS_STEPS_MAX];
     int count;
+    const char *const *names; // in the file, of an option chosen by name
+    const char *const *labels;
 } EffectsOption;
 
 static const EffectsOption effects_options[EFFECTS_COUNT] = {
@@ -57,7 +68,10 @@ static const EffectsOption effects_options[EFFECTS_COUNT] = {
     [EFFECTS_MUSIC] = {"section_music", 1, 0, 1, {0, 1}, 2},
     [EFFECTS_SAVER_ON] = {"enabled", 0, 0, 1, {0, 1}, 2},
     [EFFECTS_CLOCK] = {"clock", 0, 0, 1, {0, 1}, 2},
-    [EFFECTS_SHOW] = {"show", EFFECTS_SHOW_BACKGROUND, 0, EFFECTS_SHOW_COUNT - 1, {0, 1, 2}, 3},
+    [EFFECTS_SHOW] = {"show", EFFECTS_SHOW_BACKGROUND, 0, EFFECTS_SHOW_COUNT - 1, {0, 1, 2}, 3, effects_shows, effects_show_names},
+    [EFFECTS_CLOCK_PLACE] = {"position", 0, 0, 7, {0, 1, 2, 3, 4, 5, 6, 7}, 8, effects_places, effects_place_names},
+    [EFFECTS_CLOCK_STYLE] = {"style", 0, 0, 1, {0, 1}, 2, effects_styles, effects_style_names},
+    [EFFECTS_CLOCK_OPACITY] = {"opacity", 60, 0, 100, {0, 20, 40, 60, 80, 100}, 6},
     [EFFECTS_SECONDS] = {"seconds", 60, 5, 3600, {15, 30, 60, 120, 180, 300, 600}, 7},
     [EFFECTS_INTERVAL] = {"interval", 10, 3, 600, {5, 10, 20, 30, 60}, 5},
     [EFFECTS_FADE] = {"fade", 1, 0, 5, {0, 1, 2, 3, 5}, 5},
@@ -73,23 +87,32 @@ static const char *const effects_folders[EFFECTS_FOLDERS] = {
 };
 static const char *const effects_folder_names[EFFECTS_FOLDERS] = {"Screenshots", "My pictures", "Backgrounds"};
 
+static bool effects_ofClock(int option)
+{
+    return option >= EFFECTS_CLOCK_PLACE && option <= EFFECTS_CLOCK_OPACITY;
+}
+
+// "clock" is true, false or an object with these and "enabled"
 static const cJSON *effects_item(const cJSON *root, int option)
 {
     if (option >= EFFECTS_SAVER_ON)
         root = cJSON_GetObjectItemCaseSensitive(root, EFFECTS_SAVER);
-    return cJSON_GetObjectItemCaseSensitive(root, effects_options[option].key);
+    if (effects_ofClock(option))
+        root = cJSON_GetObjectItemCaseSensitive(root, effects_options[EFFECTS_CLOCK].key);
+    const cJSON *item = cJSON_GetObjectItemCaseSensitive(root, effects_options[option].key);
+    return option == EFFECTS_CLOCK && cJSON_IsObject(item) ? cJSON_GetObjectItemCaseSensitive(item, "enabled") : item;
 }
 
 static int effects_value(const cJSON *root, int option)
 {
     const EffectsOption *o = &effects_options[option];
     const cJSON *item = effects_item(root, option);
-    if (option == EFFECTS_SHOW) {
-        for (int i = 0; cJSON_IsString(item) && i < EFFECTS_SHOW_COUNT; i++)
-            if (strcmp(item->valuestring, effects_shows[i]) == 0)
+    if (o->names != NULL) {
+        for (int i = 0; cJSON_IsString(item) && i < o->count; i++)
+            if (strcmp(item->valuestring, o->names[i]) == 0)
                 return i;
     }
-    else if (option >= EFFECTS_SECONDS) {
+    else if (option >= EFFECTS_CLOCK_OPACITY) {
         if (cJSON_IsNumber(item))
             return item->valuedouble < o->low    ? o->low
                    : item->valuedouble > o->high ? o->high
@@ -146,17 +169,51 @@ static int effects_write(bool in_saver, const char *key, cJSON *value)
     return result;
 }
 
+// The clock and what is its own: true alone is enough for one as Open
+// MainUI draws it by itself, and nothing at all for none
+static int effects_setClock(int option, cJSON *value)
+{
+    cJSON *root = previewlook_load_file(EFFECTS_PATH);
+    const cJSON *now = cJSON_GetObjectItemCaseSensitive(cJSON_GetObjectItemCaseSensitive(root, EFFECTS_SAVER),
+                                                        effects_options[EFFECTS_CLOCK].key);
+    cJSON *clock = cJSON_IsObject(now) ? cJSON_Duplicate(now, true) : cJSON_CreateObject();
+    bool ok = clock != NULL;
+    if (ok && cJSON_IsTrue(now))
+        ok = previewlook_set(clock, "enabled", cJSON_CreateTrue());
+    cJSON_Delete(root);
+    const char *key = option == EFFECTS_CLOCK ? "enabled" : effects_options[option].key;
+    if (!ok)
+        cJSON_Delete(value);
+    else if (value != NULL)
+        ok = previewlook_set(clock, key, value);
+    else
+        cJSON_DeleteItemFromObjectCaseSensitive(clock, key);
+    if (!ok) {
+        cJSON_Delete(clock);
+        return PREVIEWLOOK_WRITE_FAILED;
+    }
+    const cJSON *first = clock->child;
+    if (first == NULL || (first->next == NULL && strcmp(first->string, "enabled") == 0)) {
+        bool on = cJSON_IsTrue(first);
+        cJSON_Delete(clock);
+        clock = on ? cJSON_CreateTrue() : NULL;
+    }
+    return effects_write(true, effects_options[EFFECTS_CLOCK].key, clock);
+}
+
 static int effects_set(int option, int value)
 {
     const EffectsOption *o = &effects_options[option];
     cJSON *item = NULL;
     if (value != o->usual) {
-        item = option == EFFECTS_SHOW         ? cJSON_CreateString(effects_shows[value])
-               : option >= EFFECTS_SECONDS ? cJSON_CreateNumber(value)
-                                           : cJSON_CreateBool(value);
+        item = o->names != NULL                  ? cJSON_CreateString(o->names[value])
+               : option >= EFFECTS_CLOCK_OPACITY ? cJSON_CreateNumber(value)
+                                                 : cJSON_CreateBool(value);
         if (item == NULL)
             return PREVIEWLOOK_WRITE_FAILED;
     }
+    if (option == EFFECTS_CLOCK || effects_ofClock(option))
+        return effects_setClock(option, item);
     return effects_write(option >= EFFECTS_SAVER_ON, o->key, item);
 }
 
@@ -196,8 +253,10 @@ static void effects_time(int seconds, char *out, size_t size)
 
 static void effects_label(int option, int value, char *out, size_t size)
 {
-    if (option == EFFECTS_SHOW)
-        snprintf(out, size, "%s", effects_show_names[value]);
+    if (effects_options[option].labels != NULL)
+        snprintf(out, size, "%s", effects_options[option].labels[value]);
+    else if (option == EFFECTS_CLOCK_OPACITY)
+        snprintf(out, size, "%d%%", value);
     else if (option == EFFECTS_FADE && value == 0)
         snprintf(out, size, "Off");
     else if (option == EFFECTS_SPEED) {
@@ -215,9 +274,13 @@ static void effects_label(int option, int value, char *out, size_t size)
 }
 
 // Whether a row of the Screen saver page changes something: the pictures'
-// own with Pictures only, the speed with Moving cover only
-static bool effects_inUse(int option, int show)
+// own with Pictures only, the speed with Moving cover only, the clock's
+// with the clock, and the opacity with its box
+static bool effects_inUse(int option, const int now[EFFECTS_COUNT])
 {
+    const int show = now[EFFECTS_SHOW];
+    if (effects_ofClock(option))
+        return now[EFFECTS_CLOCK] && (option != EFFECTS_CLOCK_OPACITY || now[EFFECTS_CLOCK_STYLE] == 0);
     if (option == EFFECTS_INTERVAL || option == EFFECTS_FADE)
         return show == EFFECTS_SHOW_PICTURES;
     return option != EFFECTS_SPEED || show == EFFECTS_SHOW_BOUNCE;

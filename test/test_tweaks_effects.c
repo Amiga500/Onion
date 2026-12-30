@@ -89,6 +89,32 @@ TEST(what_is_in_the_file)
     ASSERT_STREQ(folder, "/mnt/SDCARD/Media/Pictures");
 }
 
+TEST(the_clock_as_an_object)
+{
+    load("{\"screen_saver\": {\"clock\": {\"enabled\": true, \"position\": \"top-left\", \"style\": \"shadow\", \"opacity\": 150}}}");
+    ASSERT_EQ(values[EFFECTS_CLOCK], 1);
+    ASSERT_EQ(values[EFFECTS_CLOCK_PLACE], 3);
+    ASSERT_EQ(values[EFFECTS_CLOCK_STYLE], 1);
+    ASSERT_EQ(values[EFFECTS_CLOCK_OPACITY], 100);
+    /* Off and on again: its place and what is not known here are kept. */
+    start("{\"screen_saver\": {\"clock\": {\"enabled\": true, \"position\": \"top\", \"new\": 1}}}");
+    ASSERT_EQ(effects_set(EFFECTS_CLOCK, 0), PREVIEWLOOK_SAVED);
+    ASSERT_TRUE(file_is("{\"screen_saver\": {\"clock\": {\"position\": \"top\", \"new\": 1}}}"));
+    ASSERT_EQ(effects_set(EFFECTS_CLOCK, 1), PREVIEWLOOK_SAVED);
+    ASSERT_TRUE(file_is("{\"screen_saver\": {\"clock\": {\"enabled\": true, \"position\": \"top\", \"new\": 1}}}"));
+    /* From a plain true and back to it. */
+    start("{\"screen_saver\": {\"clock\": true, \"seconds\": 90}}");
+    ASSERT_EQ(effects_set(EFFECTS_CLOCK_PLACE, 7), PREVIEWLOOK_SAVED);
+    ASSERT_TRUE(file_is("{\"screen_saver\": {\"clock\": {\"enabled\": true, \"position\": \"random\"}, \"seconds\": 90}}"));
+    ASSERT_EQ(effects_set(EFFECTS_CLOCK_PLACE, 0), PREVIEWLOOK_SAVED);
+    ASSERT_TRUE(file_is("{\"screen_saver\": {\"clock\": true, \"seconds\": 90}}"));
+    ASSERT_EQ(effects_set(EFFECTS_CLOCK, 0), PREVIEWLOOK_SAVED);
+    ASSERT_TRUE(file_is("{\"screen_saver\": {\"seconds\": 90}}"));
+    /* A damaged file is left as it is. */
+    start("{\"clock\": tru");
+    ASSERT_EQ(effects_set(EFFECTS_CLOCK_PLACE, 1), PREVIEWLOOK_DAMAGED);
+}
+
 TEST(every_choice_is_read_back)
 {
     for (int option = 0; option < EFFECTS_COUNT; option++) {
@@ -202,13 +228,24 @@ TEST(labels)
 
 TEST(rows_in_use_and_the_sleep_timer)
 {
-    ASSERT_TRUE(effects_inUse(EFFECTS_FADE, EFFECTS_SHOW_PICTURES));
-    ASSERT_TRUE(effects_inUse(EFFECTS_INTERVAL, EFFECTS_SHOW_PICTURES));
-    ASSERT_FALSE(effects_inUse(EFFECTS_FADE, EFFECTS_SHOW_BACKGROUND));
-    ASSERT_FALSE(effects_inUse(EFFECTS_INTERVAL, EFFECTS_SHOW_BOUNCE));
-    ASSERT_TRUE(effects_inUse(EFFECTS_SPEED, EFFECTS_SHOW_BOUNCE));
-    ASSERT_FALSE(effects_inUse(EFFECTS_SPEED, EFFECTS_SHOW_PICTURES));
-    ASSERT_TRUE(effects_inUse(EFFECTS_CLOCK, EFFECTS_SHOW_BOUNCE));
+    int now[EFFECTS_COUNT] = {0};
+    now[EFFECTS_SHOW] = EFFECTS_SHOW_PICTURES;
+    ASSERT_TRUE(effects_inUse(EFFECTS_FADE, now));
+    ASSERT_TRUE(effects_inUse(EFFECTS_INTERVAL, now));
+    ASSERT_FALSE(effects_inUse(EFFECTS_SPEED, now));
+    now[EFFECTS_SHOW] = EFFECTS_SHOW_BACKGROUND;
+    ASSERT_FALSE(effects_inUse(EFFECTS_FADE, now));
+    now[EFFECTS_SHOW] = EFFECTS_SHOW_BOUNCE;
+    ASSERT_FALSE(effects_inUse(EFFECTS_INTERVAL, now));
+    ASSERT_TRUE(effects_inUse(EFFECTS_SPEED, now));
+    ASSERT_TRUE(effects_inUse(EFFECTS_CLOCK, now));
+    /* The clock's own with the clock only, the opacity with its box only. */
+    ASSERT_FALSE(effects_inUse(EFFECTS_CLOCK_PLACE, now));
+    now[EFFECTS_CLOCK] = 1;
+    ASSERT_TRUE(effects_inUse(EFFECTS_CLOCK_PLACE, now));
+    ASSERT_TRUE(effects_inUse(EFFECTS_CLOCK_OPACITY, now));
+    now[EFFECTS_CLOCK_STYLE] = 1;
+    ASSERT_FALSE(effects_inUse(EFFECTS_CLOCK_OPACITY, now));
     ASSERT_TRUE(effects_neverSeen(300, 5));
     ASSERT_FALSE(effects_neverSeen(180, 5));
     ASSERT_FALSE(effects_neverSeen(3600, 0));
@@ -218,6 +255,7 @@ int main(void)
 {
     RUN_TEST(the_defaults_of_open_mainui);
     RUN_TEST(what_is_in_the_file);
+    RUN_TEST(the_clock_as_an_object);
     RUN_TEST(every_choice_is_read_back);
     RUN_TEST(written_with_the_right_kinds);
     RUN_TEST(a_default_takes_its_key_out);
