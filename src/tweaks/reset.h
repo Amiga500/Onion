@@ -159,6 +159,7 @@ void action_resetMainUI(void *pt)
         return;
 
     remove("/mnt/SDCARD/system.json");
+    remove("/mnt/SDCARD/.tmp_update/config/.menuMusicVolume"); // of Settings too, in a file of its own
 
     char src_path[80];
     snprintf(src_path, sizeof(src_path), "/mnt/SDCARD/.tmp_update/res/miyoo%d_system.json", DEVICE_ID);

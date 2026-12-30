@@ -46,6 +46,7 @@ static const char *const reset_config_keep[] = {
     "fileExplorer", // and what File Explorer and Gallery remember
     "fileExplorer.place",
     "gallery",
+    ".menuMusicVolume", // Open MainUI's Settings: "Reset MainUI settings" removes it
     NULL};
 
 // Migrations that write RedOnion's defaults into .tmp_update/config: a new

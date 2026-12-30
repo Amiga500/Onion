@@ -78,7 +78,7 @@ TEST(settings_go_the_rest_stays)
         "config/easterLevel", "config/easterMusicOff", "config/easterLook",
         "config/.batterySaver-0123456789ab", "config/batterySaver/wifi-0123456789ab",
         "config/.terminalCommands", "config/.terminalSize", "config/.mainName", "config/.guestName",
-        "config/fileExplorer", "config/fileExplorer.place", "config/gallery",
+        "config/fileExplorer", "config/fileExplorer.place", "config/gallery", "config/.menuMusicVolume",
         "config/display/cal-0123456789ab.cfg", "config/display/myLook1", "config/display/myLook3", NULL};
     static const char *const gone[] = {
         "config/.logging", "config/smb.conf", "config/display/accentColor", "config/display/blueLightTime", "config/battery/levels",
@@ -120,6 +120,22 @@ TEST(settings_go_the_rest_stays)
     snprintf(dir, sizeof(dir), "%s/config", tmp_root);
     ASSERT_TRUE(reset_clearConfigDir(dir));
     ASSERT_FALSE(there("config/display"));
+}
+
+// The menu music's volume is one of Settings, though not in system.json
+TEST(settings_reset_takes_the_menu_music_volume)
+{
+    static char text[32000];
+    FILE *fp = fopen("../src/tweaks/reset.h", "r");
+    ASSERT_NOT_NULL(fp);
+    text[fread(text, 1, sizeof(text) - 1, fp)] = '\0';
+    fclose(fp);
+    char *from = strstr(text, "void action_resetMainUI(");
+    ASSERT_NOT_NULL(from);
+    char *to = strstr(from, "\n}\n");
+    ASSERT_NOT_NULL(to);
+    *to = '\0';
+    ASSERT_NOT_NULL(strstr(from, "remove(\"/mnt/SDCARD/.tmp_update/config/.menuMusicVolume\")"));
 }
 
 TEST(no_folder)
@@ -209,6 +225,7 @@ int main(void)
     }
     printf("\n=== Tweaks: Reset system tweaks keeps ===\n\n");
     RUN_TEST(settings_go_the_rest_stays);
+    RUN_TEST(settings_reset_takes_the_menu_music_volume);
     RUN_TEST(no_folder);
     RUN_TEST(every_default_migration_runs_again);
     RUN_TEST(command_writes_the_defaults_back);
