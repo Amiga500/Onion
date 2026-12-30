@@ -13125,7 +13125,9 @@ for f in "themeSwitcher/themeSwitcher.c PAGE"; do
     check "$f: no grey arrows pill" sh -c "! grep -q 'cui_rrect(&c, hx, 442, 36, 24, 6, CUI_TRACK)' '$ROOT/src/$f'"
     check "$f: accent pill" grep -q 'cui_rrect(&c, hx, 441, 40, 26, 13, CUI_ACCENT)' "$ROOT/src/$f"
     check "$f: < > $word" grep -q 'cui_text(&c, hx + 47, 454, "'$word'", size, CUI_WHITE, CUI_LEFT);' "$ROOT/src/$f"
-    check "$f: smaller only with the Look editor's button too" grep -q 'const int size = look_editor ? 17 : 20;' "$ROOT/src/$f"
+    check "$f: smaller only with five buttons" grep -q 'const int size = store && look_editor ? 17 : 20;' "$ROOT/src/$f"
+    check "$f: GET MORE only with its flag, the hint" test "$(grep -B1 '"X", "GET MORE"' "$ROOT/src/$f" | head -1 | tr -d ' ')" = 'if(store)'
+    check "$f: and the key" test "$(grep -B1 'exit_status = THEMES_EXIT_STORE;' "$ROOT/src/$f" | grep -c 'config_flag_get(THEMES_STORE_FLAG)')" -eq 1
 done
 check "no BROWSE left" sh -c "! grep -rq '\"BROWSE\"' '$ROOT/src'"
 end

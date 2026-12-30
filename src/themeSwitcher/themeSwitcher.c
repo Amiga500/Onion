@@ -33,6 +33,9 @@ static bool quit = false;
 // the one chosen there when it left its folder's name here
 #define THEMES_EXIT_STORE 11
 #define THEMES_SHOW_FILE "/tmp/theme_store_show"
+// Not offered yet, its list is not online: only with this empty file in
+// .tmp_update/config
+#define THEMES_STORE_FLAG ".getMoreThemes"
 
 #define PREVIEW_CACHE_SIZE 5
 
@@ -363,7 +366,8 @@ static void drawThemes(SDL_Surface *screen, SDL_Surface *preview, int page, int 
     else {
         /* A and B first, then the arrows, as the other apps' footers. All
          * of them side by side only when smaller. */
-        const int size = look_editor ? 17 : 20;
+        const bool store = config_flag_get(THEMES_STORE_FLAG);
+        const int size = store && look_editor ? 17 : 20;
         hx += cui_hint(&c, hx, 454, "A", "SELECT", size);
         hx += cui_hint(&c, hx, 454, "B", "EXIT", size);
         /* the arrows in an accent pill as the other buttons and the shared
@@ -375,7 +379,8 @@ static void drawThemes(SDL_Surface *screen, SDL_Surface *preview, int page, int 
            page, its number on the card */
         cui_text(&c, hx + 47, 454, "PAGE", size, CUI_WHITE, CUI_LEFT);
         hx += 47 + cui_text_width("PAGE", size) + 20;
-        hx += cui_hint(&c, hx, 454, "X", "GET MORE", size);
+        if (store)
+            hx += cui_hint(&c, hx, 454, "X", "GET MORE", size);
         if (look_editor)
             cui_hint(&c, hx, 454, "Y", "LOOK EDITOR", size);
     }
@@ -521,7 +526,7 @@ int main(int argc, char *argv[])
             quit = true;
         }
 
-        if (levelPage == 0 && keystate[SW_BTN_X] == PRESSED) {
+        if (levelPage == 0 && keystate[SW_BTN_X] == PRESSED && config_flag_get(THEMES_STORE_FLAG)) {
             exit_status = THEMES_EXIT_STORE;
             quit = true;
         }
