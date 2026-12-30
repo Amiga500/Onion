@@ -51,19 +51,8 @@ static void set_resumeGame(void)
 }
 
 static int mainui_kills = 0;
-static char closing[64] = ""; /* what is done to close MainUI, in order */
-static pid_t mainui_asked_pid = 0;
-static void mainUI_askToClose(void)
-{
-    strcat(closing, "ask ");
-    mainui_asked_pid = 55;
-}
-static void keyinput_enable(void) { strcat(closing, "keys "); }
-static void quietMainUI(void) { strcat(closing, "L1 "); }
 static void kill_mainUI_keepScreen(void)
 {
-    strcat(closing, "wait ");
-    mainui_asked_pid = 0;
     mainui_kills++;
 }
 
@@ -201,23 +190,8 @@ TEST(favfix_only_with_the_stock_mainui)
     ASSERT_FALSE(open_mainui_active());
 }
 
-/* Open MainUI at rest sees SIGTERM only when it wakes up, every 500 ms: a
- * key it ignores wakes it, once MainUI can read the keys again. */
-TEST(mainui_is_woken_to_close)
-{
-    closing[0] = '\0';
-    mainui_asked_pid = 0;
-    _closeMainUISoon();
-    ASSERT_STREQ(closing, "ask keys L1 ");
-    _closeMainUISoon(); /* asked already, while the second press was waited for */
-    ASSERT_STREQ(closing, "ask keys L1 ");
-    kill_mainUI_keepScreen();
-    ASSERT_STREQ(closing, "ask keys L1 wait ");
-}
-
 int main(void)
 {
-    RUN_TEST(mainui_is_woken_to_close);
     printf("\n=== keymon: actions cut from the sources ===\n\n");
     RUN_TEST(resume_game_without_a_game_leaves_mainui_alone);
     RUN_TEST(resume_game_with_a_game_ends_mainui);

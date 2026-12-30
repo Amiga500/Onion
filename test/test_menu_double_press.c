@@ -70,7 +70,7 @@ static int test_remove(const char *path)
         wait_file = false;
     return 0;
 }
-static void _closeMainUISoon(void)
+static void mainUI_askToClose(void)
 {
     asked += wait_file; /* the file is there before MainUI can end */
     mainui_asked_pid = 77;
