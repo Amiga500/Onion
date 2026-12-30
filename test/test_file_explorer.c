@@ -976,11 +976,12 @@ TEST(an_archive_that_fails_leaves_nothing)
     } t[] = {{"echo a > a; echo 'ERROR: Wrong password : a'; exit 2", AR_PASSWORD},
              {"echo a > a; echo 'ERROR: No space left on device : a' >&2; exit 2", AR_FULL},
              {"echo 'ERROR: Cannot open output file : errno=22 : Invalid argument : ./Pok\\202mon.txt'; exit 2", AR_NAMES},
+             {"echo 'ERROR: Cannot open output file : errno=2 : No such file or directory : ./Edi\\207\\306o/a.gba'; exit 2", AR_NAMES},
              {"echo 'ERROR: CRC Failed : errno=22.txt'; exit 2", AR_DAMAGED},
              {"exit 2", AR_DAMAGED}};
     char made[FE_PATH];
     fresh();
-    for (int i = 0; i < 5; i++) {
+    for (int i = 0; i < 6; i++) {
         fe_work_init(&w);
         stand_in(t[i].does);
         ASSERT_EQ(t[i].end, ar_extract(&w, at("x.zip"), made));

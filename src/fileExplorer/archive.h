@@ -48,7 +48,10 @@ static void ar_line(FeWork *w, ArSaid *is, const char *s)
         is->password = true;
     if (strstr(s, "No space left"))
         is->full = true;
-    if (strncmp(s, "ERROR", 5) == 0 && strstr(s, "open output file") && strstr(s, "errno=22"))
+    // 22 for a file with old letters in its name, 2 for one in such a folder,
+    // which could not be made
+    if (strncmp(s, "ERROR", 5) == 0 && strstr(s, "open output file") &&
+        (strstr(s, "errno=22 ") || strstr(s, "errno=2 ")))
         is->names = true;
     // "2026-12-29 12:00:00  size  packed  3 files, 1 folders"
     char copy[256], *word[16], *save;
