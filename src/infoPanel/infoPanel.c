@@ -282,9 +282,11 @@ int main(int argc, char *argv[])
 
     int battery_percentage = battery_getPercentage();
 
-    uint32_t acc_ticks = 0;
     uint32_t last_ticks = 0;
     uint32_t time_step = 1000 / FRAMES_PER_SECOND;
+    // The first page at once: --persistent and --auto look here only once,
+    // and drew nothing when all was ready within a frame's time
+    uint32_t acc_ticks = time_step;
 
     bool cache_used = false;
 

@@ -13301,6 +13301,12 @@ end
 
 # infoPanel --card leaves on SIGTERM as the other modes: it loops on
 # appstate.h's quit, which the signal handler sets (Amiga500)
+# A page that stays (--persistent) goes through the drawing once: it was
+# drawn only when loading had taken longer than a frame
+begin infopanel_first_page_at_once
+check "drawn at the first look" grep -q '^    uint32_t acc_ticks = time_step;$' "$ROOT/src/infoPanel/infoPanel.c"
+end
+
 begin infopanel_card_signal
 check "no local quit in card_run" sh -c "! sed -n '/^static int card_run/,/^}/p' '$ROOT/src/infoPanel/card.h' | grep -q 'bool quit'"
 check "the shared one" grep -q '#include "appstate.h"' "$ROOT/src/infoPanel/card.h"
