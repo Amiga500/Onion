@@ -146,6 +146,8 @@ extract_preview() {
     done
 }
 
+# The Themes app makes the same checks (themePreview.h) and starts this script
+# only when one fails: change them together.
 archive_cache_valid() {
     archive_path="$1"
     stat_path="$2"

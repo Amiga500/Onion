@@ -116,6 +116,63 @@ TEST(missing_dir_and_null_are_rejected)
     ASSERT_FALSE(themePreview_hasArchive(NULL));
 }
 
+/* themes_extract_previews.sh is started only when it has something to do. */
+TEST(script_only_for_new_or_changed_archives)
+{
+    char all[64], path[600], line[600];
+    snprintf(all, sizeof(all), "%s/all", root);
+    mkdir(all, 0755);
+
+    ASSERT_TRUE(themePreview_allCurrent(all)); /* no archives, nothing to do */
+
+    snprintf(path, sizeof(path), "%s/.previews", all);
+    mkdir(path, 0755);
+    snprintf(path, sizeof(path), "%s/.previews/.archives", all);
+    mkdir(path, 0755);
+    snprintf(path, sizeof(path), "%s/Pack One.7z", all);
+    write_file(path, "7z..");
+    ASSERT_FALSE(themePreview_allCurrent(all)); /* new */
+
+    /* its cache, as the script leaves it: two themes, one of them installed */
+    struct stat st;
+    stat(path, &st);
+    snprintf(line, sizeof(line), "%lld:%lld\n", (long long)st.st_size, (long long)st.st_mtime);
+    snprintf(path, sizeof(path), "%s/.previews/.archives/Pack One.7z.stat", all);
+    write_file(path, line);
+    snprintf(path, sizeof(path), "%s/.previews/.archives/Pack One.7z.themes", all);
+    write_file(path, "Red by A\nBlue by B\n");
+    ASSERT_FALSE(themePreview_allCurrent(all)); /* no previews yet */
+
+    snprintf(path, sizeof(path), "%s/.previews/Red by A", all);
+    mkdir(path, 0755);
+    snprintf(path, sizeof(path), "%s/.previews/Red by A/config.json", all);
+    write_file(path, "{}\n");
+    snprintf(path, sizeof(path), "%s/.previews/Red by A/source", all);
+    snprintf(line, sizeof(line), "%s/Pack One.7z\n", all);
+    write_file(path, line);
+    ASSERT_FALSE(themePreview_allCurrent(all)); /* the second one is missing */
+
+    snprintf(path, sizeof(path), "%s/Blue by B", all);
+    mkdir(path, 0755);
+    snprintf(path, sizeof(path), "%s/Blue by B/config.json", all);
+    write_file(path, "{}\n");
+    ASSERT_TRUE(themePreview_allCurrent(all));
+
+    /* a preview from another archive */
+    snprintf(path, sizeof(path), "%s/.previews/Red by A/source", all);
+    write_file(path, "/somewhere/else.zip\n");
+    ASSERT_FALSE(themePreview_allCurrent(all));
+    write_file(path, line);
+    ASSERT_TRUE(themePreview_allCurrent(all));
+
+    /* the archive replaced by another one: its size changes */
+    snprintf(path, sizeof(path), "%s/Pack One.7z", all);
+    write_file(path, "7z.. and more");
+    ASSERT_FALSE(themePreview_allCurrent(all));
+
+    ASSERT_FALSE(themePreview_allCurrent("/nowhere/at/all"));
+}
+
 int main(void)
 {
     printf("\n=== themePreview.h Unit Tests ===\n\n");
@@ -133,6 +190,7 @@ int main(void)
     RUN_TEST(preview_without_source_is_not_usable);
     RUN_TEST(empty_source_is_not_usable);
     RUN_TEST(missing_dir_and_null_are_rejected);
+    RUN_TEST(script_only_for_new_or_changed_archives);
 
     TEST_REPORT();
     return test_failures;

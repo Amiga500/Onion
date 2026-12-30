@@ -107,7 +107,8 @@ int listAllThemes(char themes_out[NUMBER_OF_THEMES][STR_MAX], const char *instal
 {
     int count = 0;
 
-    updatePreviews();
+    if (!themePreview_allCurrent(THEMES_DIR))
+        updatePreviews();
 
     loadThemeDirectory(THEMES_DIR, themes_out, &count, true);
     loadThemeDirectory(THEMES_DIR "/.previews", themes_out, &count, false);
