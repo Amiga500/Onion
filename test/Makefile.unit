@@ -1340,9 +1340,9 @@ test_charging_flag: $(BUILD_DIR)/test_charging_flag
 	@echo ""
 	@$(BUILD_DIR)/test_charging_flag
 
-$(BUILD_DIR)/test_charging_flag: test_charging_flag.c onion_test.h ../src/common/system/charging_flag.h ../src/batmon/batmon.c ../src/clock/main.c ../src/common/theme/render/canvas_ui.h
+$(BUILD_DIR)/test_charging_flag: test_charging_flag.c onion_test.h ../src/common/system/charging_flag.h ../src/batmon/batmon.c ../src/clock/main.c ../src/common/theme/render/canvas_ui.h ../src/common/theme/render/battery_pictures.h
 	@mkdir -p $(BUILD_DIR)
-	$(CC) $(CFLAGS) -std=gnu11 -o $@ test_charging_flag.c $(LDFLAGS) -lSDL -lSDL_ttf -lm
+	$(CC) $(CFLAGS) -std=gnu11 -o $@ test_charging_flag.c $(LDFLAGS) -lSDL -lSDL_ttf -lSDL_image -lm
 
 test_battery_chart: $(BUILD_DIR)/test_battery_chart
 	@echo ""

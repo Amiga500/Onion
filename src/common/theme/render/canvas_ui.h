@@ -24,7 +24,7 @@
 #include "utils/swap_ab.h"
 
 #include "../accent.h"
-#include "./battery_bolt.h"
+#include "./battery_pictures.h"
 #include "./dialog_width.h"
 #include "./ui_icons_data.h"
 
@@ -447,47 +447,10 @@ static inline void cui_fit(const char *s, int size, int max_w, char *out, size_t
 
 /* ---- shared screen pieces ---- */
 
-/* The battery as the menu draws it (Silky RedOnion's power-*.png), empty */
-static inline void cui_battery_case(CuiCanvas *c, float x, uint32_t color)
-{
-    cui_rrect(c, x - 16, 13, 16, 34, 8, color);
-    cui_rrect(c, x - 14, 15, 12, 30, 6, CUI_HEAD);
-}
-
-/* Charging, as in the menu: a bolt in the accent colour in place of the
- * level; no text when the level is not known (the Mini) */
-static inline void cui_battery_charging(CuiCanvas *c, int right, int percent)
-{
-    char s[8] = "";
-    if (percent >= 0 && percent <= 100)
-        snprintf(s, sizeof s, "%d%%", percent);
-    int x = s[0] ? right - cui_text(c, right, 30, s, 18, CUI_WHITE, CUI_RIGHT) - 10 : right;
-    cui_battery_case(c, x, CUI_WHITE);
-    cui_rrect(c, x - 12, 17, 8, 26, 4, CUI_WHITE);
-    for (int i = 0; i < 16 * 34; i++) {
-        cui_blend(c, x - 16 + i % 16, 13 + i / 16, CUI_HEAD, battery_bolt(i % 16, i / 16, 1.5f));
-        cui_blend(c, x - 16 + i % 16, 13 + i / 16, CUI_ACCENT, battery_bolt(i % 16, i / 16, 0));
-    }
-}
 static bool cui_charging = false; /* set by cui_batteryLevel() */
 
-static inline void cui_battery(CuiCanvas *c, int right, int percent)
-{
-    if (cui_charging) {
-        cui_battery_charging(c, right, percent);
-        return;
-    }
-    char s[8];
-    snprintf(s, sizeof s, "%d%%", percent < 0 ? 0 : percent > 100 ? 100 : percent);
-    int w = cui_text(c, right, 30, s, 18, CUI_WHITE, CUI_RIGHT);
-    float x = right - w - 10;
-    cui_battery_case(c, x, CUI_WHITE);
-    float level = 26.0f * (percent < 0 ? 0 : percent > 100 ? 100 : percent) / 100.0f;
-    if (level > 2)
-        cui_rrect(c, x - 12, 43 - level, 8, level, 4, CUI_WHITE);
-}
 /* The battery for the header (Amiga500): batmon's /tmp/percBat, read again
- * at most every 3 s; -1 when there is none (then no battery is drawn), 500
+ * at most once a second; -1 when there is none (then no battery is drawn), 500
  * when it charges and its level is not known (the Mini).
  * Package Manager, Themes, Activity Tracker, AudioTune and Button Lab had
  * none, where Tweaks, Clock and SD Card Doctor show it. */
@@ -497,7 +460,7 @@ static inline int cui_batteryLevel(void)
     static bool read_once = false;
     static Uint32 read_at = 0;
     Uint32 now = SDL_GetTicks();
-    if (!read_once || now - read_at >= 3000) {
+    if (!read_once || now - read_at >= 1000) {
         int v = -1;
         FILE *f = fopen(BATTERY_PERCBAT_PATH, "r");
         if (f != NULL) {
@@ -511,6 +474,102 @@ static inline int cui_batteryLevel(void)
         read_at = now;
     }
     return level;
+}
+
+/* The battery as in the menu, pixel for pixel: Silky RedOnion's pictures
+ * (battery_pictures.h), Open MainUI's levels and place, wherever the header
+ * is (found by robcodedev). The charging one has its bolt in the accent
+ * colour. */
+#define CUI_BATTERY_X 552
+#define CUI_BATTERY_Y 13
+#define CUI_BATTERY_TEXT_X 578
+
+static inline void cui_battery_picture(CuiCanvas *c, int picture)
+{
+    for (int i = 0; i < BATTERY_PICTURE_W * BATTERY_PICTURE_H; i++) {
+        const uint8_t a = battery_picture_alpha[picture][i];
+        if (!a)
+            continue;
+        uint32_t with = battery_picture_colour[picture];
+        if (picture == BATTERY_PICTURE_CHARGING) {
+            uint8_t r = battery_picture_charging[i][0], g = battery_picture_charging[i][1], b = battery_picture_charging[i][2];
+            if (accent_isCustom())
+                accent_recolourPixel(&r, &g, &b);
+            with = CUI_RGB(r, g, b);
+        }
+        cui_blend(c, CUI_BATTERY_X + i % BATTERY_PICTURE_W, CUI_BATTERY_Y + i / BATTERY_PICTURE_W, with, a / 255.0f);
+    }
+}
+
+/* The level beside it; nothing when it is not known (the Mini charging) */
+static inline void cui_battery_text(CuiCanvas *c, int percent)
+{
+    char s[8];
+    const CuiFont *f = percent >= 0 && percent <= 100 ? cui_font(18) : NULL;
+    if (!f)
+        return;
+    snprintf(s, sizeof s, "%d%%", percent);
+    /* Open MainUI centres the text's whole height, a little higher for this
+     * font (header_battery) */
+    const int h = TTF_FontHeight(f->font), top = 6 + (48 - h) / 2 - (int)(0.075 * h);
+    cui_text(c, CUI_BATTERY_TEXT_X, top + f->cap_top + f->cap_h / 2.0f, s, 18, CUI_RGB(255, 255, 255), CUI_LEFT);
+}
+
+/* What was drawn, and what was under it: cui_battery_again() */
+#define CUI_BATTERY_W (CUI_W - CUI_BATTERY_X)
+static struct {
+    int percent;
+    bool drawn, charging;
+    uint32_t under[CUI_BATTERY_W * BATTERY_PICTURE_H], with[CUI_BATTERY_W * BATTERY_PICTURE_H];
+} cui_battery_was;
+
+static inline void cui_battery_copy(CuiCanvas *c, uint32_t *to, const uint32_t *from)
+{
+    for (int y = 0; y < BATTERY_PICTURE_H; y++) {
+        uint32_t *p = c->px + (CUI_BATTERY_Y + y) * c->pitch + CUI_BATTERY_X;
+        if (to)
+            memcpy(to + y * CUI_BATTERY_W, p, CUI_BATTERY_W * sizeof(*p));
+        else
+            memcpy(p, from + y * CUI_BATTERY_W, CUI_BATTERY_W * sizeof(*p));
+    }
+}
+
+static inline void cui_battery(CuiCanvas *c, int percent)
+{
+    if (percent < 0)
+        return;
+    cui_battery_copy(c, cui_battery_was.under, NULL);
+    cui_battery_picture(c, battery_picture(percent, cui_charging || percent > 100));
+    cui_battery_text(c, percent);
+    cui_battery_copy(c, cui_battery_was.with, NULL);
+    cui_battery_was.percent = percent;
+    cui_battery_was.charging = cui_charging;
+    cui_battery_was.drawn = true;
+}
+
+/* For a page at rest: whether another battery is to be drawn than the one
+ * there. Not when the page has none. */
+static inline bool cui_battery_changed(void)
+{
+    if (!cui_battery_was.drawn)
+        return false;
+    const int now = cui_batteryLevel();
+    return now >= 0 && (now != cui_battery_was.percent || cui_charging != cui_battery_was.charging);
+}
+
+/* The new battery in the place of the old one, the rest of the page left as
+ * it is. true: drawn, the page is to be shown. Only where the old one still
+ * is as it was drawn: not on a page without, nor under a question. */
+static inline bool cui_battery_again(CuiCanvas *c)
+{
+    if (!cui_battery_changed())
+        return false;
+    for (int y = 0; y < BATTERY_PICTURE_H; y++)
+        if (memcmp(c->px + (CUI_BATTERY_Y + y) * c->pitch + CUI_BATTERY_X, cui_battery_was.with + y * CUI_BATTERY_W, CUI_BATTERY_W * sizeof(uint32_t)) != 0)
+            return false;
+    cui_battery_copy(c, NULL, cui_battery_was.under);
+    cui_battery(c, cui_batteryLevel());
+    return true;
 }
 
 /* One of the header icons (res/icons/ui), drawn in white, centred on cx,cy.
@@ -594,8 +653,8 @@ static inline void cui_header(CuiCanvas *c, const char *icon, const char *title,
     cui_text(c, 60, 30, title, 25, CUI_WHITE, CUI_LEFT);
     int right = 624;
     if (battery >= 0) {
-        cui_battery(c, right, battery);
-        right -= cui_text_width("100%", 18) + 36;
+        cui_battery(c, battery);
+        right = CUI_BATTERY_X - 12;
     }
     if (status && *status)
         cui_chip(c, right, 30, status);

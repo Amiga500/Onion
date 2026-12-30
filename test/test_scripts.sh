@@ -13036,7 +13036,9 @@ end
 begin displaycal_header_battery
 DC="$ROOT/src/displaycal/displaycal_gui.c"
 check "reads batmon's level" grep -q 'xopen("/tmp/percBat",0,0)' "$DC"
-check "the chip left of it" grep -q 'if(pct>=0){battery_draw(right,pct);right-=ui_text_width("100%",0)+36;}' "$DC"
+check "the menu's picture at the menu's place" grep -q 'int x=552+i%BATTERY_PICTURE_W,y=13+i/BATTERY_PICTURE_W,a=battery_picture_alpha' "$DC"
+check "the chip left of it" grep -q 'if(battery_shown>=0)right=540;' "$DC"
+check "at rest: once a second" grep -q 'if(!fullscreen && battery_now()!=battery_shown)draw();' "$DC"
 end
 
 # Button Lab's messages in sentence case; titles and buttons in capitals
@@ -13262,11 +13264,22 @@ check "no local quit in card_run" sh -c "! sed -n '/^static int card_run/,/^}/p'
 check "the shared one" grep -q '#include "appstate.h"' "$ROOT/src/infoPanel/card.h"
 end
 
-# DisplayCal shows no battery for batmon's 500 (charging, plain Mini), as
-# the other apps; it showed 100% (Amiga500)
+# Every app whose page waits for a key looks at the battery meanwhile, and
+# draws it again (found by robcodedev): on canvas_app.h by itself
+begin battery_page_at_rest
+check "canvas_app.h" grep -q 'cui_battery_again(c)' "$ROOT/src/common/theme/render/canvas_app.h"
+for f in $(cd "$ROOT/src" && grep -l 'cui_header(.*cui_batteryLevel()\|cui_header(.*battery' */*.c */*.h); do
+    d=${f%%/*}
+    [ $d = kidsMode ] && continue # its own look every two seconds
+    check "$d" sh -c "cat '$ROOT/src/$d/'*.[ch] | grep -q 'canvas_app.h\\|cui_battery_again(\\|b != battery || cui_charging != charged\\|frame_tick>=(playing?48u:needs_redraw?30u:1000u)'"
+done
+end
+
+# DisplayCal shows no level for batmon's 500 (charging, plain Mini), as the
+# other apps; it showed 100% (Amiga500)
 begin displaycal_battery_charging
-check "over 100: none" grep -q 'return (i && v<=100)?v:-1;' "$ROOT/src/displaycal/displaycal_gui.c"
-check "charging: the menu's bolt" grep -q 'accent(),(int)(battery_bolt(i%16,i/16,0)\*15)' "$ROOT/src/displaycal/displaycal_gui.c"
+check "over 100: no level" grep -q '^    if(pct>100)return;' "$ROOT/src/displaycal/displaycal_gui.c"
+check "charging: the menu's bolt" grep -q 'if(red>0)with=blend(ink,accent(),red>255?255:red);' "$ROOT/src/displaycal/displaycal_gui.c"
 end
 
 # The "< >" of Themes and Activity Tracker in an accent pill as the other

@@ -581,7 +581,7 @@ static void draw_bar(const char *title)
     memmove(page + 56 * W, page, BAR_SHOWN * W * sizeof(uint32_t));
     cui_rect(c, 0, 0, W, 56, CUI_HEAD);
     snprintf(s, sizeof(s), "%d / %d", at_page + 1, en.pages);
-    cui_battery(c, W - 18, cui_batteryLevel());
+    cui_battery(c, cui_batteryLevel());
     const int w = cui_text(c, W - 110, 28, s, 17, CUI_GREY, CUI_RIGHT);
     cui_text(c, 24, 28, fit(title, 22, W - 150 - w, s, sizeof(s)), 22, CUI_WHITE, CUI_LEFT);
     FOOT("L/R", "Pages", "A/Y", "Zoom", "X", "Go to", "START", "View", "B", "Close");

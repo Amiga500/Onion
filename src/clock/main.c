@@ -248,7 +248,7 @@ int main(int argc, char *argv[])
                 break;
             }
         }
-        if (SDL_GetTicks() - battery_at > 15000) {
+        if (SDL_GetTicks() - battery_at > 1000) {
             const bool charged = cui_charging;
             int b = cui_batteryLevel();
             dirty |= b != battery || cui_charging != charged;

@@ -335,8 +335,8 @@ static bool at_prompt(void)
 static void draw_around(void)
 {
     static uint32_t around[W * H];
-    static int drawn_for[5] = {-1};
-    const int now[5] = {keys_on, set, ctrl, at_prompt(), script ? 0 : cui_batteryLevel()};
+    static int drawn_for[6] = {-1};
+    const int now[6] = {keys_on, set, ctrl, at_prompt(), script ? 0 : cui_batteryLevel(), cui_charging};
     if (!memcmp(now, drawn_for, sizeof(now))) {
         memcpy(page, around, sizeof(page));
         return;
@@ -747,6 +747,8 @@ static int loop(void)
             drawn = SDL_GetTicks();
             redraw = false;
         }
+        else if (!script && cui_battery_again(c))
+            show();
         if (!alive)
             break;
         SDLKey k = wait_key(0);

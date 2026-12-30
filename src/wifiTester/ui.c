@@ -68,6 +68,8 @@ void present(void) {
   for (unsigned i = 1; i < pages; i++)
     memcpy(mem + i * page, mem, page);
 }
+// The page at rest: a new level, or the cable
+bool battery_again(void) { return cui_battery_again(&ui); }
 // One line of text, cut with "..." at width; "--" when there is none.
 static void text(int x, int y, int size, uint32_t color, int width,
                  const char *s) {

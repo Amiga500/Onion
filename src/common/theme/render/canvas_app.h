@@ -124,8 +124,10 @@ static SDLKey wait_key(int ms)
         }
         if (ms >= 0 && SDL_GetTicks() - start >= (Uint32)ms)
             break;
-        // At rest four looks a second, only for a signal that came just
-        // before: a key ends the pause. SDL makes a held key's repeats when
+        if (key_down == SDLK_UNKNOWN && cui_battery_again(c))
+            show(); // the page at rest: a new level, or the cable
+        // At rest four looks a second, for a signal that came just
+        // before and for the battery: a key ends the pause. SDL makes a held key's repeats when
         // it is asked: then every 10 ms.
         if (ms) {
             int pause = key_down == SDLK_UNKNOWN ? 250 : 10;

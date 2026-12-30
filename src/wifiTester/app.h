@@ -107,6 +107,7 @@ void clean_text(char *);
 bool screen_init(void);
 void draw(const App *);
 void present(void);
+bool battery_again(void);
 void screen_close(void);
 extern uint32_t canvas_px[640 * 480];
 void parse_scan(Report *, char *);

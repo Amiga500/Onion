@@ -299,7 +299,7 @@ int main(void) {
     }
     changed = false;
     struct pollfd p[] = {{input, POLLIN, 0}, {sock, POLLIN, 0}};
-    int ready = ppoll(p, 2, &(struct timespec){walking(&a) ? 1 : 30, 0}, &normal_mask);
+    int ready = ppoll(p, 2, &(struct timespec){1, 0}, &normal_mask);
     if (ready < 0) {
       if (errno == EINTR)
         continue;
@@ -307,7 +307,9 @@ int main(void) {
     }
     if (!ready && walking(&a))
       changed = follow_signal(&a, signal_now());
-    // every half minute for the battery and the connection
+    if (!ready && !changed && battery_again())
+      present();
+    // every half minute for the connection
     if (!ready && millis() - looked > 29000) {
       looked = millis();
       look_again(&a);

@@ -2570,6 +2570,8 @@ int main(int argc, char *argv[])
             }
         }
 
+        if (!changed && cui_battery_again(pc))
+            changed = true;
         if (!changed) {
             // Without a pause this loop kept one core busy the whole time. Poll slower
             // while no button moves, and at full pace for a moment after one, for smooth

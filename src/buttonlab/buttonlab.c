@@ -557,6 +557,10 @@ int main(int argc, char **argv) {
             last_frame = now;
             needs_redraw = false;
         }
+        else {
+            CuiCanvas canvas = {pixels, W};
+            if (last_frame && cui_battery_again(&canvas) && !present(screen, pixels)) break;
+        }
         /* Until the next key, or the next frame while a ring fills: a look 4
          * times a second at rest, not 60. SDL's own keys do not end it. */
         input_wait(!raw_input ? 16 : needs_redraw || menu_since || reset_since || view_since ? FRAME_MS : 250);

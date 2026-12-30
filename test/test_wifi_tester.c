@@ -34,6 +34,7 @@
 uint32_t canvas_px[640 * 480];
 bool screen_init(void) { return true; }
 void draw(const App *a) { (void)a; }
+bool battery_again(void) { return false; }
 void present(void) {}
 void screen_close(void) {}
 

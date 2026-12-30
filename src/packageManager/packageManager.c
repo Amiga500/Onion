@@ -81,6 +81,9 @@ int main(int argc, char *argv[])
             state_changed = false;
         }
         else {
+            CuiCanvas c = {(uint32_t *)screen->pixels, screen->pitch / 4};
+            if (cui_battery_again(&c))
+                page_show(screen, video);
             keystate_rest(15); // wait for input without spinning
         }
     }

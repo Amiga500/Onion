@@ -405,10 +405,12 @@ int main(int argc, char *argv[])
         }
 
         Uint32 now = SDL_GetTicks();
-        if (now - battery_at > 15000) {
-            battery = cui_batteryLevel();
+        if (now - battery_at > 1000) {
+            const bool charged = cui_charging;
+            const int b = cui_batteryLevel();
+            dirty |= b != battery || cui_charging != charged;
+            battery = b;
             battery_at = now;
-            dirty = true;
         }
         /* the time left and an unknown total's bar move by themselves */
         if (!finished && now - drawn_at > 1000)

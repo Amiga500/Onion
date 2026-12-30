@@ -3183,6 +3183,13 @@ int main(int argc,char **argv) {
             if (!present(screen,pixels)) break;
             last_frame=now;needs_redraw=false;
         }
+        else if (last_frame) {
+            CuiCanvas canvas={pixels,W};
+            if (cui_battery_again(&canvas)) {
+                card.battery=cui_batteryLevel();
+                if (!present(screen,pixels)) break;
+            }
+        }
         /* At rest until the next key, 4 looks a second and not 50 (SDL's own
          * keys do not end the pause). A check of ours goes on without one:
          * even 1 ms lasts 10 on this kernel, a fourth of the time. */

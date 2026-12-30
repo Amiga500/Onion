@@ -80,24 +80,11 @@ static void kp_bear(float cx, float cy, float r)
 
 // ---- Head and foot ----
 
-// The battery: with a bolt while it charges, red at 5 % or less
+// The battery, the same as everywhere: this app reads the cable by itself
 static void kp_battery(int percent, bool charging)
 {
-    const bool low = !charging && percent <= 5;
-    if (!low && !charging) {
-        cui_battery(kp, 624, percent);
-        return;
-    }
-    if (charging) {
-        cui_battery_charging(kp, 624, percent);
-        return;
-    }
-    const uint32_t color = CUI_BAD;
-    char s[8];
-    snprintf(s, sizeof(s), "%d%%", percent);
-    float x = 624 - cui_text(kp, 624, 30, s, 18, color, CUI_RIGHT) - 10;
-    cui_battery_case(kp, x, color);
-    cui_rrect(kp, x - 12, 39, 8, 4, 2, color);
+    cui_charging = charging;
+    cui_battery(kp, percent);
 }
 
 // Returns the pill's left edge

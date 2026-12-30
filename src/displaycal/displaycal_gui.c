@@ -560,7 +560,7 @@ static int load_image(int idx){
  * primaries.
  */
 #include "ui_font_data.h"
-#include "theme/render/battery_bolt.h"
+#include "theme/render/battery_pictures.h"
 #include "theme/render/round_aa.h"
 /* The header badge's icon: "monitor" from res/icons/ui, as a 20x20 alpha
  * mask (copied from common/theme/render/ui_icons_data.h: this app links no
@@ -719,7 +719,8 @@ static void slider_draw(int row,int value){
     disk(knob,y+4,7,px(245,246,247));
 }
 /* The battery in the header, as the other apps' (canvas_ui.h's
- * cui_battery): batmon's /tmp/percBat; -1 when there is none (Amiga500) */
+ * cui_battery): batmon's /tmp/percBat; -1 when there is none, 500 when the
+ * plain Mini charges: no level to show then (Amiga500) */
 static int battery_level(void){
     char t[8];
     long fd=xopen("/tmp/percBat",0,0),n;
@@ -728,30 +729,46 @@ static int battery_level(void){
     n=xread((int)fd,t,sizeof(t)-1);
     xclose((int)fd);
     while(i<n && t[i]>='0' && t[i]<='9'){v=v*10+(t[i]-'0');i++;}
-    /* Over 100 is batmon's "charging" on the plain Mini (500): no level
-     * to show, as cui_batteryLevel() (was shown as 100%, Fable's review) */
-    return (i && v<=100)?v:-1;
+    return (i && (v<=100 || v==500))?v:-1;
 }
-/* Draws it ending at right; returns where it begins */
-static int battery_draw(int right,int pct){
-    char t[8];int pos=append_num(t,0,pct),i;
-    t[pos++]='%';t[pos]=0;
-    int tw=ui_text_width(t,0),x=right-tw-26,lvl=26*pct/100;
+static int battery_charging(int pct){
     long fd=xopen("/tmp/.charging",0,0); /* charging_flag.h */
-    ui_text(right-tw,20,t,0,px(244,244,245));
-    round_fill(x,13,16,34,8,px(244,244,245));
-    round_fill(x+2,15,12,30,6,ui_head());
-    if(fd<0){
-        if(lvl>2)round_fill(x+4,43-lvl,8,lvl,4,px(244,244,245));
-        return x;
+    if(fd>=0)xclose((int)fd);
+    return fd>=0 || pct>100;
+}
+/* a: 0 to 255, finer than alpha_pixel's 15 steps */
+static u32 blend(u32 under,u32 color,int a){
+    int inv=255-a;
+    return px((u8)((ch8(under,vi.red)*inv+ch8(color,vi.red)*a+127)/255),
+              (u8)((ch8(under,vi.green)*inv+ch8(color,vi.green)*a+127)/255),
+              (u8)((ch8(under,vi.blue)*inv+ch8(color,vi.blue)*a+127)/255));
+}
+static int battery_shown=-2; /* the level drawn, 1000 more with the cable */
+static int battery_now(void){
+    int pct=battery_level();
+    return pct<0?-1:pct+(battery_charging(pct)?1000:0);
+}
+/* The menu's own picture (battery_pictures.h), at its place */
+static void battery_draw(void){
+    char t[8];int i,pos,pct,pic;
+    battery_shown=battery_now();
+    if(battery_shown<0)return;
+    pct=battery_shown%1000;
+    pic=battery_picture(pct,battery_shown>=1000);
+    u32 c=battery_picture_colour[pic],ink=px((u8)(c>>16),(u8)(c>>8),(u8)c);
+    for(i=0;i<BATTERY_PICTURE_W*BATTERY_PICTURE_H;i++){
+        int x=552+i%BATTERY_PICTURE_W,y=13+i/BATTERY_PICTURE_W,a=battery_picture_alpha[pic][i];
+        u32 with=ink;
+        if(pic==BATTERY_PICTURE_CHARGING){ /* the red of its bolt is the accent's */
+            int red=(0xE2-battery_picture_charging[i][1])*255/(0xE2-0x2C);
+            if(red>0)with=blend(ink,accent(),red>255?255:red);
+        }
+        if(a)pset(x,y,blend(pget(x,y),with,a));
     }
-    xclose((int)fd);
-    round_fill(x+4,17,8,26,4,px(244,244,245));
-    for(i=0;i<16*34;i++){
-        alpha_pixel(x+i%16,13+i/16,ui_head(),(int)(battery_bolt(i%16,i/16,1.5f)*15));
-        alpha_pixel(x+i%16,13+i/16,accent(),(int)(battery_bolt(i%16,i/16,0)*15));
-    }
-    return x;
+    if(pct>100)return;
+    pos=append_num(t,0,pct);
+    t[pos++]='%';t[pos]=0;
+    ui_text(578,20,t,0,px(255,255,255));
 }
 static void channel_card(int row,int selected,int value){
     const int y=95+row*66;
@@ -853,8 +870,9 @@ static void draw(void){
              (page_err?(page==0?"RGB ERR":"SDK ERR"):(page_live?"LIVE":"READY")));
         /* outlined in its colour, as the status chips of the other apps,
          * left of the battery */
-        int pct=battery_level(),right=(int)W-16;
-        if(pct>=0){battery_draw(right,pct);right-=ui_text_width("100%",0)+36;}
+        int right=(int)W-16;
+        battery_draw();
+        if(battery_shown>=0)right=540;
         int cw=ui_text_width(label,0)+24;
         round_fill(right-cw,18,cw,24,12,ink);
         round_fill(right-cw+2,20,cw-4,20,10,ui_head());
@@ -1060,7 +1078,7 @@ void _start(void){
         u16 held=0;
         u32 repeat_at=0;
         int select_down=0,select_long=0;
-        u32 select_at=0;
+        u32 select_at=0,battery_at=0;
         for(;;){
             for(i=0;i<nfd;i++){
                 struct input_event32 e; long n;
@@ -1134,6 +1152,10 @@ void _start(void){
             xsleep_ms(12);
             {
                 u32 now=clock_ms();
+                if(due(now,battery_at)){ /* a new level, or the cable */
+                    battery_at=now+1000u;
+                    if(!fullscreen && battery_now()!=battery_shown)draw();
+                }
                 if(select_down&&!select_long&&due(now,select_at+600u)){
                     select_long=1;fullscreen=!fullscreen;draw();
                 }

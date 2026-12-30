@@ -442,11 +442,15 @@ int main(int argc, char **argv)
         changed = false;
         struct pollfd p = {input, POLLIN, 0};
         int ready = poll(&p, 1, moves() ? 0 : noted ? 100
-                                                    : 30000);
+                                                    : test < 0 ? 1000
+                                                               : 30000);
         if (ready < 0 && errno != EINTR)
             break;
-        if (ready == 0 && test < 0)
-            changed = true; // every half minute for the battery
+        if (ready == 0 && test < 0) { // for the battery
+            CuiCanvas menu = {menu_px, CUI_W};
+            if (cui_battery_again(&menu))
+                present(menu_px, CUI_W, CUI_H);
+        }
         if (ready > 0) {
             struct input_event e[32];
             ssize_t n = read(input, e, sizeof(e));

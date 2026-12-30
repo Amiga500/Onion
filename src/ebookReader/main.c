@@ -959,7 +959,7 @@ static void draw_bar(void)
     memmove(page + 56 * W, page, 376 * W * sizeof(uint32_t)); // the page goes down under it
     cui_rect(c, 0, 0, W, 56, CUI_HEAD);
     cui_text(c, 24, 28, fit(book.title, 22, 500, s, sizeof(s)), 22, CUI_WHITE, CUI_LEFT);
-    cui_battery(c, W - 18, cui_batteryLevel());
+    cui_battery(c, cui_batteryLevel());
     FOOT("X", "Chapters", "Y", "Look", "SELECT", "Bookmark", "B", "Close");
 }
 
