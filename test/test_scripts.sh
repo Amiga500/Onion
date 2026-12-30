@@ -4752,6 +4752,19 @@ check "second stage: SIGHUP and SIGTERM do not stop it" \
     test "$(shutdown_run _shutdown -r | cut -d, -f1-4)" = "killall -9 main,killall -9 smbd,umount -r $TMP/sd,reboot "
 check "second stage, power off on a Plus: poweroff" \
     sh -c "printf '%s' \"\$1\" | grep -q 'umount -r [^,]*,poweroff ,'" _ "$(shutdown_run _shutdown)"
+# A restart leaves a mark for runtime.sh, on the card before its unmount; a
+# power off leaves none, and takes an old one away
+printf '#!/bin/sh\necho "rm $*" >> "%s/log"\nexec /bin/rm "$@"\n' "$TMP" > "$TMP/stub/rm"
+shutdown_run _shutdown -r > /dev/null
+check "restart: marked for the next start" test -f "$TMP/sd/.tmp_update/config/.restarted"
+shutdown_run _shutdown > /dev/null
+check "power off: no mark, an old one is gone" test ! -e "$TMP/sd/.tmp_update/config/.restarted"
+check "the mark is written before the card is unmounted" sh -c "awk '/ > .*[.]restarted/ { m = NR } /umount -r/ { u = NR } END { exit !(m && m < u) }' '$SHUTDOWN'"
+# A card that cannot be written (here: a folder in the mark's place)
+mkdir "$TMP/sd/.tmp_update/config/.restarted"
+check "restart: goes on when the mark cannot be written" \
+    sh -c "printf '%s' \"\$1\" | grep -q 'umount -r [^,]*,reboot ,'" _ "$(shutdown_run _shutdown -r 2> /dev/null)"
+rmdir "$TMP/sd/.tmp_update/config/.restarted"
 # The Mini turns off with a reboot: at once (-f) only with the card unmounted
 echo 283 > "$TMP/deviceModel"
 mini_off() { # a line of /proc/mounts, the argument -> the last commands
@@ -8191,6 +8204,19 @@ places=$(line_of "$init_fn" restore_romwinidx)
 check "positions and time while the screen gets ready ($settings $places $clock $res)" in_order "$settings" "$places" "$clock" "$res"
 check "the time set once" test "$(grep -c '^ *update_time$' "$RUNTIME")" -eq 1
 check "twice only" test "$(grep -c '^ *skip_mi_wait [el]' "$RUNTIME")" -eq 2
+# After a restart on the charger: the menu, once
+extract_fn "$RUNTIME" take_restart_mark > "$TMP/mark.sh"
+(
+    sysdir="$TMP/marked"
+    mkdir -p "$sysdir/config"
+    . "$TMP/mark.sh"
+    take_restart_mark && echo "none $restarted"
+    : > "$sysdir/config/.restarted"
+    take_restart_mark && echo "marked $restarted"
+    take_restart_mark && echo "again $restarted"
+) > "$TMP/mark.out"
+check "a restart is seen once" test "$(tr '\n' ',' < "$TMP/mark.out")" = "none 0,marked 1,again 0,"
+check "no charging screen after a restart or with POWER" sh -c 'printf "%s\n" "$1" | grep -A3 "if \[ \"\$restarted\" = 1 \] || \[ \"\$started_by_power\" = 1 \]; then" | grep -q "elif \[ \"\$is_charging\" = 1 \]; then"' _ "$boot_fn"
 check "the charging screen uses the state read early" sh -c 'printf "%s\n" "$1" | grep -q "if \[ \"\$is_charging\" = 1 \]; then" && ! printf "%s\n" "$1" | grep -q "axp 0"' _ "$boot_fn"
 check "warmup is gone" sh -c '! grep -q "bin/warmup" "$1"' _ "$RUNTIME"
 unset -f line_of in_order
@@ -8205,11 +8231,16 @@ DEVICE_ID=354 MODEL_MMF=285 MODEL_MM=283 HAS_AXP=1
 axp() { echo "Read /dev/i2c-1-34 reg 0, read value:$AXP_REG0"; }
 AXP_REG0=15; read_charging_state
 check "bit 2 set: charging (0x15 -> $is_charging)" test "$is_charging" = 1
+# As read on a Mini+: C5 when the cable started it, C4 when POWER did
+AXP_REG0=c5; read_charging_state
+check "started by the cable ($is_charging $started_by_power)" test "$is_charging $started_by_power" = "1 0"
+AXP_REG0=c4; read_charging_state
+check "started with POWER, on the charger ($is_charging $started_by_power)" test "$is_charging $started_by_power" = "1 1"
 AXP_REG0=11; read_charging_state
 check "bit 2 clear: not charging (0x11 -> $is_charging)" test "$is_charging" = 0
 axp() { :; }
 read_charging_state
-check "no answer: unknown, not an error ('$is_charging')" test -z "$is_charging"
+check "no answer: unknown, not an error ('$is_charging')" test -z "$is_charging$started_by_power"
 axp() { echo "axp read error"; }
 read_charging_state
 check "no colon in the answer: unknown ('$is_charging')" test -z "$is_charging"

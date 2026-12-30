@@ -190,8 +190,13 @@ main() {
     fi
     boot_trace "theme checked"
 
-    # Show charging animation (charging state read in init_system)
-    if [ "$is_charging" = 1 ]; then
+    # Show charging animation (charging state read in init_system), but not
+    # when POWER turned the console on, nor after a restart asked for in
+    # RedOnion, like the one that ends an update: then the menu
+    take_restart_mark
+    if [ "$restarted" = 1 ] || [ "$started_by_power" = 1 ]; then
+        boot_trace "no charging screen (restarted: $restarted, POWER: $started_by_power)"
+    elif [ "$is_charging" = 1 ]; then
         cd $sysdir
         audio_ready
         fast_boot_screen_ready
@@ -2678,16 +2683,35 @@ fast_boot_save_resolution() { # screen's own resolution
 
 # Charging state for the charging screen: 1, 0, or empty when it cannot be read
 # (the charging screen is then not shown, as before).
+# started_by_power, on a Mini+ and a Flip: 1 when POWER turned the console on,
+# 0 when the cable did (bit 0 of the same register: the power chip's start
+# source). Empty on a Mini, which cannot tell: the charging screen, as before.
 read_charging_state() {
     is_charging=""
+    started_by_power=""
     if [ "$DEVICE_ID" -eq "$MODEL_MM" ]; then
         is_charging=$(cat /sys/devices/gpiochip0/gpio/gpio59/value 2> /dev/null)
     elif [ "$HAS_AXP" -eq 1 ]; then
         axp_status=$(axp 0 2> /dev/null | cut -d':' -f2)
         case "$axp_status" in
             '' | *[!0-9a-fA-F]*) ;;
-            *) is_charging=$(((0x$axp_status & 4) != 0)) ;;
+            *)
+                is_charging=$(((0x$axp_status & 4) != 0))
+                started_by_power=$(((0x$axp_status & 1) == 0))
+                ;;
         esac
+    fi
+}
+
+# Was the console restarted (bin/shutdown -r)? An update asks to be left on the
+# charger, and its restart stopped at the charging screen: on a Mini+ and a
+# Flip, with no button pressed, the console turned off 15 s later. The mark is
+# good for one start only.
+take_restart_mark() {
+    restarted=0
+    if [ -f "$sysdir/config/.restarted" ]; then
+        rm -f "$sysdir/config/.restarted"
+        restarted=1
     fi
 }
 

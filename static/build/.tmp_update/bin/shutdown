@@ -93,6 +93,14 @@ if [ "$0" = "/tmp/_shutdown" ]; then
 	rm -f /mnt/SDCARD/update.log 2> /dev/null
 	# turned off while booting (fast boot): not a boot that hung
 	rm -f /mnt/SDCARD/.tmp_update/config/.fastBootTry 2> /dev/null
+	# A restart on the charger goes on to the menu (take_restart_mark)
+	if [ "$1" = "-r" ]; then
+		# true, not ":": in ash a redirection that fails ends the script at
+		# a ":", with everything stopped and no reboot (card gone read-only)
+		true 2> /dev/null > /mnt/SDCARD/.tmp_update/config/.restarted
+	else
+		rm -f /mnt/SDCARD/.tmp_update/config/.restarted 2> /dev/null
+	fi
 
 	umount /etc/passwd /etc/group /etc/profile
 	umount /mnt/SDCARD/miyoo/app/MainUI
