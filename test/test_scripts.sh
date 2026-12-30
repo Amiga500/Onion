@@ -8472,20 +8472,26 @@ begin wifi_power_save_follows_transfer_services
 # With power save on, FTP transfers from a phone stuttered and new files
 # took about a minute to show (Reddit, beta 10). Power save is now off while
 # a file-transfer service is on in Tweaks > Network, on once they are all
-# off or paused for a game.
+# off or paused for a game. With SSH only switched on, a Mini Plus drew 457 mA
+# in the menu instead of 404: now off only while somebody is connected, which
+# keymon tells with a flag (service_use.h).
 PS="$ROOT/static/build/.tmp_update/script/network/wifi_power_save.sh"
 mkdir -p "$TMP/ps/bin" "$TMP/ps/config" "$TMP/ps/net/wlan0"
 printf '#!/bin/sh\necho "$*" > "%s/ps/iw"\n' "$TMP" > "$TMP/ps/bin/iw"
 chmod +x "$TMP/ps/bin/iw"
 ps_auto() {
     rm -f "$TMP/ps/iw"
-    sysdir="$TMP/ps" WIFI_NET_DIR="$TMP/ps/net" SERVICES_PAUSED_FLAG="$TMP/ps/paused" sh "$PS" auto
+    sysdir="$TMP/ps" WIFI_NET_DIR="$TMP/ps/net" SERVICES_PAUSED_FLAG="$TMP/ps/paused" \
+        SERVICE_USE_FLAG="$TMP/ps/in_use" sh "$PS" auto
     cat "$TMP/ps/iw" 2> /dev/null
 }
 check "no service on: power save on" [ "$(ps_auto)" = "dev wlan0 set power_save on" ]
 for service in ftp ssh http smbd telnet; do
     : > "$TMP/ps/config/.${service}State"
-    check "$service on: power save off" [ "$(ps_auto)" = "dev wlan0 set power_save off" ]
+    rm -f "$TMP/ps/in_use"
+    check "$service on, nobody connected: power save on" [ "$(ps_auto)" = "dev wlan0 set power_save on" ]
+    : > "$TMP/ps/in_use"
+    check "$service in use: power save off" [ "$(ps_auto)" = "dev wlan0 set power_save off" ]
     mv "$TMP/ps/config/.${service}State" "$TMP/ps/config/.${service}State_"
     check "$service switched off in Tweaks (.${service}State_): on again" [ "$(ps_auto)" = "dev wlan0 set power_save on" ]
 done
@@ -8499,6 +8505,12 @@ rm -f "$TMP/ps/paused"
 check "game over, FTP back: off" [ "$(ps_auto)" = "dev wlan0 set power_save off" ]
 rmdir "$TMP/ps/net/wlan0"
 check "Wi-Fi off: iw is not called" [ -z "$(ps_auto)" ]
+
+# keymon's flag and the script's are the same file
+flag=$(sed -n 's/^#define SERVICE_USE_FLAG "\([^"]*\)".*/\1/p' "$ROOT/src/keymon/service_use.h")
+check "the flag keymon leaves is the one read" grep -qF ":-/tmp/$flag}" "$PS"
+check "keymon runs the script when it changes" sh -c \
+    "sed -n '/^static void service_use_check(void)/,/^}/p' '$ROOT/src/keymon/keymon.c' | grep -qF 'network/wifi_power_save.sh\", \"auto\"'"
 
 # Where it is called
 check "a service toggled in Tweaks sets it" sh -c \
@@ -8521,7 +8533,8 @@ printf '#!/bin/sh\necho "$*" >> "%s/pso/iw"\n' "$TMP" > "$TMP/pso/bin/iw"
 chmod +x "$TMP/pso/bin/iw"
 pso() {
     rm -f "$TMP/pso/iw"
-    sysdir="$TMP/pso" WIFI_NET_DIR="$TMP/pso/net" SERVICES_PAUSED_FLAG="$TMP/pso/paused" sh "$PS" "$1"
+    sysdir="$TMP/pso" WIFI_NET_DIR="$TMP/pso/net" SERVICES_PAUSED_FLAG="$TMP/pso/paused" \
+        SERVICE_USE_FLAG="$TMP/pso/in_use" sh "$PS" "$1"
     tr '\n' ' ' < "$TMP/pso/iw" 2> /dev/null
 }
 check "the option on (no flag), no service: on" [ "$(pso auto)" = "dev wlan0 set power_save on dev wlan1 set power_save on " ]
@@ -8533,7 +8546,9 @@ rm -f "$TMP/pso/paused"
 : > "$TMP/pso/config/.ftpState"
 check "the option off, FTP on: off" [ "$(pso auto)" = "dev wlan0 set power_save off dev wlan1 set power_save off " ]
 rm -f "$TMP/pso/config/.wifiPowerSaveOff"
-check "the option on again, FTP on: off (as before)" [ "$(pso auto)" = "dev wlan0 set power_save off dev wlan1 set power_save off " ]
+check "the option on again, FTP on, nobody connected: on" [ "$(pso auto)" = "dev wlan0 set power_save on dev wlan1 set power_save on " ]
+: > "$TMP/pso/in_use"
+check "the option on again, FTP in use: off" [ "$(pso auto)" = "dev wlan0 set power_save off dev wlan1 set power_save off " ]
 rm -f "$TMP/pso/config/.ftpState"
 check "the option on again, no service: on" [ "$(pso auto)" = "dev wlan0 set power_save on dev wlan1 set power_save on " ]
 

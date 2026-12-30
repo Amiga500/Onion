@@ -6,17 +6,20 @@
 # sleeps: a ping to an idle Mini Plus averaged 40 ms (peaks of 220 ms)
 # against 3.5 ms (peak 15 ms) with it off, and file transfers stutter.
 #
-# auto: off while a file-transfer service is switched on in Tweaks > Network
-# (FTP, SSH/SFTP, HTTP file server, Samba, Telnet), on once they are all
-# off, or paused for a game ("Disable services in game"). Called when
-# Wi-Fi starts, when a service is toggled and when services start or stop
-# around a game. Netplay turns it off while RetroArch runs, then auto.
+# auto: off while somebody is connected to a file-transfer service switched on
+# in Tweaks > Network (FTP, SSH/SFTP, HTTP file server, Samba, Telnet): keymon
+# looks every 15 s and keeps the flag net_service_in_use. On with nobody
+# connected, once they are all off, or paused for a game ("Disable services in
+# game"). Called by keymon when that changes, when Wi-Fi starts, when a
+# service is toggled and when services start or stop around a game. Netplay
+# turns it off while RetroArch runs, then auto.
 # "Wi-Fi power save" turned off in Tweaks > Network (.wifiPowerSaveOff):
 # auto is always off, for routers, netplay or weak signals that do badly
 # with it.
 sysdir=${sysdir:-/mnt/SDCARD/.tmp_update}
 net=${WIFI_NET_DIR:-/sys/class/net}
 services_paused=${SERVICES_PAUSED_FLAG:-/tmp/services_paused_in_game}
+in_use=${SERVICE_USE_FLAG:-/tmp/net_service_in_use}
 
 mode=$1
 case "$mode" in
@@ -25,7 +28,7 @@ case "$mode" in
         mode=on
         if [ -f "$sysdir/config/.wifiPowerSaveOff" ]; then
             mode=off
-        elif [ ! -f "$services_paused" ]; then
+        elif [ -f "$in_use" ] && [ ! -f "$services_paused" ]; then
             for service in ftp ssh http smbd telnet; do
                 if [ -f "$sysdir/config/.${service}State" ]; then
                     mode=off

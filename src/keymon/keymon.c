@@ -53,6 +53,7 @@
 #include "./suspend_timer.h"
 #include "./wifi_menu_watch.h"
 #include "net_activity.h"
+#include "service_use.h"
 #include "speaker_off.h"
 #include "volume_recheck.h"
 
@@ -1160,6 +1161,30 @@ static bool battery_saver_gameUsesWifi(void)
            batterySaverAuto_cheevosOn(RETROARCH_CONFIG, "/mnt/SDCARD/Saves/CurrentProfile/config");
 }
 
+// Wi-Fi power save off only while somebody is connected to a network service
+// (service_use.h), every 15 s
+static void service_use_check(void)
+{
+    static int idle_checks = 0;
+    char buf[16384]; // about 100 connections
+    FILE *fp = fopen("/proc/net/tcp", "r");
+    if (!fp)
+        return;
+    size_t len = fread(buf, 1, sizeof(buf) - 1, fp);
+    buf[len] = '\0';
+    fclose(fp);
+
+    bool connected = serviceUse_connected(buf);
+    bool flagged = temp_flag_get(SERVICE_USE_FLAG);
+    if (!connected && flagged)
+        system_state_update();
+    ServiceUse use = serviceUse_decide(connected, flagged, system_state == MODE_MAIN_UI, &idle_checks);
+    if (use == SERVICE_USE_NOTHING)
+        return;
+    temp_flag_set(SERVICE_USE_FLAG, use == SERVICE_USE_BEGIN);
+    run_script_detached("/mnt/SDCARD/.tmp_update/script/network/wifi_power_save.sh", "auto");
+}
+
 // The battery saver turning itself on and off (battery_saver_auto.h), every
 // 15 s. transfer: Wi-Fi moved data since the last check, or it isn't known.
 static void battery_saver_check(bool transfer)
@@ -2020,8 +2045,10 @@ int main(int argc, char *argv[])
         // Safety net for flags changed without a settings_changed notice
         refresh_cached_flags();
 
-        if (IS_MIYOO_PLUS_OR_FLIP())
+        if (IS_MIYOO_PLUS_OR_FLIP()) {
             wifi_menu_check();
+            service_use_check();
+        }
 
         // Check bluelight filter (in-process; the script only runs on a
         // transition, in background)

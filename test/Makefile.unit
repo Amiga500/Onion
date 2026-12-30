@@ -73,6 +73,8 @@ TESTS += test_sdcarddoctor_fat
 TESTS += test_tweaks_battery_saver
 # keymon: the battery saver turning itself on at a level
 TESTS += test_battery_saver_auto
+# keymon: somebody connected to a network service (Wi-Fi power save)
+TESTS += test_service_use
 # keymon: starts again by itself after a crash
 TESTS += test_keymon_crash_restart
 # themeSettingsIcons: Settings icons a theme lacks
@@ -1718,6 +1720,14 @@ test_tweaks_battery_saver: $(BUILD_DIR)/test_tweaks_battery_saver
 $(BUILD_DIR)/test_tweaks_battery_saver: test_tweaks_battery_saver.c onion_test.h ../src/common/system/battery_saver.h ../src/common/system/settings.h $(COMMON_SRCS)
 	@mkdir -p $(BUILD_DIR)
 	$(CC) $(CFLAGS) -o $@ test_tweaks_battery_saver.c $(COMMON_SRCS) ../include/cjson/cJSON.c $(LDFLAGS) -lm
+
+test_service_use: $(BUILD_DIR)/test_service_use
+	@echo ""
+	@$(BUILD_DIR)/test_service_use
+
+$(BUILD_DIR)/test_service_use: test_service_use.c onion_test.h ../src/keymon/service_use.h
+	@mkdir -p $(BUILD_DIR)
+	$(CC) $(CFLAGS) -o $@ test_service_use.c $(LDFLAGS)
 
 test_battery_saver_auto: $(BUILD_DIR)/test_battery_saver_auto
 	@echo ""

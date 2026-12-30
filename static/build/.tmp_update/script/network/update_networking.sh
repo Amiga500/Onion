@@ -229,7 +229,7 @@ start_services_outside_game() {
         $netscript/syncthing.sh stop
     fi
 
-    # Off while services run, on again if a game paused them meanwhile
+    # Off while somebody is connected to one, on if a game paused them
     $netscript/wifi_power_save.sh auto
 }
 

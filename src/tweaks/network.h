@@ -866,8 +866,8 @@ void menu_network(void *_)
                                  " \n"
                                  "Turn it off if Wi-Fi is slow or drops\n"
                                  "(netplay, some routers, a weak signal).\n"
-                                 "It is off anyway while FTP, SSH, HTTP,\n"
-                                 "Samba or Telnet is on.");
+                                 "It is off anyway while somebody uses\n"
+                                 "FTP, SSH, HTTP, Samba or Telnet.");
     }
     strcpy(_menu_network.items[0].label, ip_address_label);
     menu_stack[++menu_level] = &_menu_network;
