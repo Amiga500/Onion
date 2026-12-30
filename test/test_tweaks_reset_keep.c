@@ -77,6 +77,8 @@ TEST(settings_go_the_rest_stays)
         "config/.systemSkin", "config/system_cores/FC", "config/audiotune.ini",
         "config/easterLevel", "config/easterMusicOff", "config/easterLook",
         "config/.batterySaver-0123456789ab", "config/batterySaver/wifi-0123456789ab",
+        "config/.terminalCommands", "config/.terminalSize", "config/.mainName", "config/.guestName",
+        "config/fileExplorer", "config/fileExplorer.place", "config/gallery",
         "config/display/cal-0123456789ab.cfg", "config/display/myLook1", "config/display/myLook3", NULL};
     static const char *const gone[] = {
         "config/.logging", "config/smb.conf", "config/display/accentColor", "config/display/blueLightTime", "config/battery/levels",

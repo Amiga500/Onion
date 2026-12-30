@@ -39,6 +39,13 @@ static const char *const reset_config_keep[] = {
     "easterLook",     // and the look picked in its START menu
     ".batterySaver-*", // the battery saver of each device: this one is turned
     "batterySaver",    // off before the reset, another gives its own back later
+    ".terminalCommands", // the commands saved in Terminal and its letters' size,
+    ".terminalSize",
+    ".mainName", // the names of the two profiles, typed by the user,
+    ".guestName",
+    "fileExplorer", // and what File Explorer and Gallery remember
+    "fileExplorer.place",
+    "gallery",
     NULL};
 
 // Migrations that write RedOnion's defaults into .tmp_update/config: a new
