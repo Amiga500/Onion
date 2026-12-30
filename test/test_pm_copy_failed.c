@@ -5,6 +5,7 @@
  * Build and run: make -f Makefile.unit test_pm_copy_failed
  */
 
+#include "../src/infoPanel/dialog_mode.h"
 #include "../src/packageManager/pm_copy_failed.h"
 #include "onion_test.h"
 
@@ -24,14 +25,18 @@ TEST(one_and_more_packages)
     char text[400];
     pm_copyFailed_add(&failed, "DisplayCal");
     ASSERT_TRUE(pm_copyFailed_message(&failed, text, sizeof(text)));
-    ASSERT_STREQ(text, "Not copied completely:\nDisplayCal\n \nThe SD card may be full. Free some\n"
-                       "space, then remove and install it again.");
-    for (int i = 0; i < 4; i++)
-        pm_copyFailed_add(&failed, "Another one with a name that is really far too long to be shown");
-    ASSERT_EQ(failed.count, 5);
+    ASSERT_STREQ(text, "Not copied completely:\nDisplayCal\nFree some space on the SD card, then\n"
+                       "remove and install it again.");
+    pm_copyFailed_add(&failed, "Mixtape");
     ASSERT_TRUE(pm_copyFailed_message(&failed, text, sizeof(text)));
-    ASSERT_TRUE(strstr(text, "\nand 2 more\n") != NULL);
-    ASSERT_TRUE(strstr(text, "install them again.") != NULL);
+    ASSERT_STREQ(text, "Not copied completely:\nDisplayCal\nMixtape\nFree some space on the SD card, then\n"
+                       "remove and install them again.");
+    ASSERT_TRUE(infoPanel_useDialog("", text, false)); // the box, not a whole page
+    pm_copyFailed_add(&failed, "Another one with a name that is really far too long to be shown");
+    ASSERT_EQ(failed.count, 3);
+    ASSERT_TRUE(pm_copyFailed_message(&failed, text, sizeof(text)));
+    ASSERT_TRUE(strstr(text, "\nDisplayCal\nand 2 more\n") != NULL);
+    ASSERT_TRUE(infoPanel_useDialog("", text, false));
     char small[30];
     ASSERT_TRUE(pm_copyFailed_message(&failed, small, sizeof(small)));
     ASSERT_EQ(strlen(small), sizeof(small) - 1);
