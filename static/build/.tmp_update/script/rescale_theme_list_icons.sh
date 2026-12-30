@@ -377,6 +377,11 @@ small_icons() {
     if [ -d "$CONSOLE_PICTURES/small-src" ]; then
         small_set "$CONSOLE_PICTURES" "$size" || small_status=1
     fi
+    # the other sets, once chosen in Tweaks (console_pictures.sh)
+    for other in redonion realistic; do
+        [ -d "$CONSOLE_PICTURES-$other/small-src" ] || continue
+        small_set "$CONSOLE_PICTURES-$other" "$size" || small_status=1
+    done
     return $small_status
 }
 

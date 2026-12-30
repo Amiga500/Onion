@@ -7237,6 +7237,70 @@ check "the installer copies the pictures before the migrations" sh -c "grep -n '
 unset -f run
 end
 
+# ---- the other console pictures: a choice (Tweaks > Console pictures) ----
+
+begin other_console_pictures_when_chosen
+RES="$ROOT/static/build/.tmp_update/res/consoles"
+TAR="$ROOT/static/build/.tmp_update/res/consoles-redonion.tar"
+CP="$ROOT/static/build/.tmp_update/script/console_pictures.sh"
+SD="$TMP/sd"; mkdir -p "$SD/Emu/GBA mGBA" "$TMP/set"
+printf '{"rompath":"../../Roms/GBA"}\n' > "$SD/Emu/GBA mGBA/config.json"
+tar -xf "$TAR" -C "$TMP/set"
+check "whose they are is in the archive" grep -q "drawn for it" "$TMP/set/LICENSE.txt"
+run() { CONSOLE_PICTURES_SRC="$RES" CONSOLE_PICTURES_SETS="${SETS:-${TAR%/*}}" CONSOLE_PICTURES_DEST="$TMP/consoles" CONSOLE_PICTURES_SD="$SD" sh "$CP" "$@"; }
+run
+SETS="$TMP/none" run set redonion 2> /dev/null
+check "no archive: fails, and says so" test $? -ne 0
+check "not marked ready" test ! -e "$TMP/consoles-redonion/.ready"
+mkdir -p "$TMP/consoles-redonion"; echo mine > "$TMP/consoles-redonion/sfc.png"
+run set redonion
+check "made beside KyleBing's" test $? -eq 0 -a -f "$TMP/consoles-redonion/.ready"
+check "its pictures, under the folders' names" cmp -s "$TMP/set/ps.png" "$TMP/consoles-redonion/psx.png"
+check "with the small ones and their masters" sh -c 'cmp -s "$1/small/ps.png" "$2/small/psx.png" && cmp -s "$1/small-src/ps.png" "$2/small-src/psx.png"' _ "$TMP/set" "$TMP/consoles-redonion"
+check "a renamed folder too" cmp -s "$TMP/set/gba.png" "$TMP/consoles-redonion/gba mgba.png"
+check "one put there by hand stays" test "$(cat "$TMP/consoles-redonion/sfc.png")" = mine
+check "whose they are with them" grep -q "drawn for it" "$TMP/consoles-redonion/LICENSE-console-icons.txt"
+check "nothing left of the archive" test ! -e "$TMP/consoles-redonion.src"
+check "KyleBing's are as they were" cmp -s "$RES/ps.png" "$TMP/consoles/psx.png"
+mkdir -p "$SD/Emu/PS copy"
+printf '{"rompath":"../../Roms/PS"}\n' > "$SD/Emu/PS copy/config.json"
+run renamed
+check "a folder copied later, at the next boot: its own" cmp -s "$TMP/set/ps.png" "$TMP/consoles-redonion/ps copy.png"
+check "and KyleBing's in the other" cmp -s "$RES/ps.png" "$TMP/consoles/ps copy.png"
+left=""
+while read -r name icon _; do
+    case "$name" in '' | '#'*) continue ;; esac
+    grep -q "^$name " "$TMP/set/map.txt" || left="$left $name"
+done < "$RES/map.txt"
+check "every folder KyleBing's know is in its table:$left" test -z "$left"
+missing=""
+while read -r name icon _; do
+    case "$name" in '' | '#'*) continue ;; esac
+    [ -s "$TMP/set/$icon.png" ] || missing="$missing $icon"
+done < "$TMP/set/map.txt"
+check "every picture its table names is there:$missing" test -z "$missing"
+# RedOnion's realistic ones: every name of the other set, none the same
+mkdir -p "$TMP/real"; tar -xf "${TAR%/*}/consoles-realistic.tar" -C "$TMP/real"
+wrong=""
+for f in "$TMP/set"/*.png "$TMP/set"/small/*.png "$TMP/set"/small-src/*.png; do
+    n=${f#"$TMP/set/"}
+    [ -s "$TMP/real/$n" ] || wrong="$wrong $n"
+    cmp -s "$f" "$TMP/real/$n" && wrong="$wrong same:$n"
+done
+check "the realistic set has them all, its own:$wrong" test -z "$wrong"
+check "with the same table of names" cmp -s "$TMP/set/map.txt" "$TMP/real/map.txt"
+run set realistic
+check "made beside the others" cmp -s "$TMP/real/ps.png" "$TMP/consoles-realistic/psx.png"
+P="$ROOT/static/build/Icons/RedOnion Consoles Realistic"
+missing=""
+for f in "$ROOT/static/build/Icons/RedOnion Consoles"/*.png; do
+    [ -s "$P/${f##*/}" ] || missing="$missing ${f##*/}"
+done
+check "and an icon pack for the grid:$missing" test -z "$missing"
+unset -f run
+end
+
+
 # ---- migration 00022: RetroArch menu Border Filler OFF ----
 
 begin migration_disables_rgui_border_filler
@@ -19565,7 +19629,7 @@ if command -v python3 > /dev/null 2>&1; then
     T="$ROOT/static/build/Themes/Silky RedOnion/icons"
     K="$ROOT/static/build/Icons/RedOnion Consoles by KyleBing"
     O="$ROOT/static/build/Icons/RedOnion Consoles"
-    small=$(python3 - "$T" "$K" "$O" << 'PYEOF'
+    small=$(python3 - "$T" "$K" "$O" "$O Realistic" << 'PYEOF'
 import os, struct, sys, zlib
 
 def content(path):

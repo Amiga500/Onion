@@ -40,6 +40,13 @@ static List _menu_home_screen, _menu_tabs_menus, _menu_main_menu_items, _menu_ma
 static bool test_glo_network = true;
 #define GLO_HAS_NETWORK test_glo_network
 #include "../src/tweaks/main_menu.h"
+
+/* tools.h: KyleBing's console pictures, not chosen here */
+void _runCommandPopup(const char *title, const char *cmd)
+{
+    (void)title;
+    (void)cmd;
+}
 /* Home screen > Manage consoles: its page is manage_consoles_menu.h (SDL) */
 void menu_manageConsoles(void *_) { (void)_; }
 void menu_manageApps(void *_) { (void)_; }

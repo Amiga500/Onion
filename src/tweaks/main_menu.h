@@ -1012,6 +1012,16 @@ void menu_mainContextItems(void *_)
 #define CONSOLEVIEW_THUMBS_PARENT "/mnt/SDCARD/miyoo/app"
 #endif
 #define CONSOLEVIEW_THUMBS_DIR CONSOLEVIEW_THUMBS_PARENT "/consoles"
+#ifndef CONSOLEVIEW_SET_CMD
+#define CONSOLEVIEW_SET_CMD "sh /mnt/SDCARD/.tmp_update/script/console_pictures.sh set "
+#endif
+// Console pictures: the theme's, KyleBing's, RedOnion's, its realistic ones,
+// another folder written in the file by hand
+#define CONSOLEVIEW_THUMBS_THEME 0
+#define CONSOLEVIEW_THUMBS_KYLEBING 1
+#define CONSOLEVIEW_THUMBS_REDONION 2
+#define CONSOLEVIEW_THUMBS_REALISTIC 3
+#define CONSOLEVIEW_THUMBS_OTHER 4
 
 static const char *consoleview_screen_keys[2] = {"games", "expert"};
 static const char *consoleview_layout_keys[CONSOLEVIEW_LAYOUT_COUNT] = {
@@ -1040,21 +1050,34 @@ static int consoleview_layout(int screen)
     return layout;
 }
 
-static bool consoleview_has_thumbs_in(cJSON *root)
+// The folders of the sets; the last two are made by console_pictures.sh the
+// first time they are chosen
+static const char *const consoleview_thumbs_dirs[CONSOLEVIEW_THUMBS_OTHER] = {
+    "", CONSOLEVIEW_THUMBS_DIR, CONSOLEVIEW_THUMBS_DIR "-redonion", CONSOLEVIEW_THUMBS_DIR "-realistic"};
+
+// The folder written by hand, to go back to it from the other choices
+static char consoleview_other_thumbs[STR_MAX];
+
+static int consoleview_thumbs_in(cJSON *root)
 {
     cJSON *thumbs = cJSON_GetObjectItemCaseSensitive(root, "thumbs");
-    return cJSON_IsString(thumbs) && thumbs->valuestring[0] != '\0';
+    if (!cJSON_IsString(thumbs) || thumbs->valuestring[0] == '\0')
+        return CONSOLEVIEW_THUMBS_THEME;
+    for (int i = CONSOLEVIEW_THUMBS_KYLEBING; i < CONSOLEVIEW_THUMBS_OTHER; i++)
+        if (strcmp(thumbs->valuestring, consoleview_thumbs_dirs[i]) == 0)
+            return i;
+    snprintf(consoleview_other_thumbs, sizeof(consoleview_other_thumbs), "%s", thumbs->valuestring);
+    return CONSOLEVIEW_THUMBS_OTHER;
 }
 
-// On when the file names a folder of console pictures (ours or another).
-static bool consoleview_has_thumbs(void)
+static int consoleview_thumbs(void)
 {
     bool exists = false;
     bool valid = false;
     cJSON *root = mainmenu_load_root_file(CONSOLEVIEW_CONFIG_PATH, &exists, &valid);
-    bool on = valid && root != NULL && consoleview_has_thumbs_in(root);
+    int thumbs = valid && root != NULL ? consoleview_thumbs_in(root) : CONSOLEVIEW_THUMBS_THEME;
     cJSON_Delete(root);
-    return on;
+    return thumbs;
 }
 
 // True when the file holds nothing but the grid for both screens.
@@ -1081,9 +1104,8 @@ static bool consoleview_save(cJSON *root)
     return mainmenu_write_root_file(CONSOLEVIEW_CONFIG_PATH, root);
 }
 
-// On: "thumbs" is our folder (created for the pictures), unless the file
-// already names one. Off: "thumbs" is removed.
-static bool consoleview_store_thumbs(bool enabled)
+// Names the folder of the choice in "thumbs", which goes for the theme's.
+static bool consoleview_store_thumbs(int choice)
 {
     bool exists = false;
     bool valid = false;
@@ -1094,13 +1116,16 @@ static bool consoleview_store_thumbs(bool enabled)
     }
 
     bool ok = true;
-    if (!enabled) {
+    if (choice == CONSOLEVIEW_THUMBS_THEME) {
         cJSON_DeleteItemFromObjectCaseSensitive(root, "thumbs");
     }
-    else if (!consoleview_has_thumbs_in(root)) {
-        mkdir(CONSOLEVIEW_THUMBS_PARENT, 0755);
-        mkdir(CONSOLEVIEW_THUMBS_DIR, 0755);
-        cJSON *value = cJSON_CreateString(CONSOLEVIEW_THUMBS_DIR);
+    else if (choice != consoleview_thumbs_in(root)) {
+        const char *folder = choice < CONSOLEVIEW_THUMBS_OTHER ? consoleview_thumbs_dirs[choice] : consoleview_other_thumbs;
+        if (choice == CONSOLEVIEW_THUMBS_KYLEBING) {
+            mkdir(CONSOLEVIEW_THUMBS_PARENT, 0755);
+            mkdir(CONSOLEVIEW_THUMBS_DIR, 0755);
+        }
+        cJSON *value = folder[0] != '\0' ? cJSON_CreateString(folder) : NULL;
         ok = value != NULL;
         if (ok) {
             ok = cJSON_GetObjectItemCaseSensitive(root, "thumbs") != NULL
@@ -1439,11 +1464,25 @@ static void consoleview_action_remember(void *pt)
         item->value = consoleview_remembers();
 }
 
+void _runCommandPopup(const char *tool_name, const char *_cmd); // tools.h
+
 static void consoleview_action_thumbs(void *pt)
 {
     ListItem *item = (ListItem *)pt;
-    if (!consoleview_store_thumbs(item->value != 0))
-        item->value = consoleview_has_thumbs();
+    bool there = true;
+    if (item->value == CONSOLEVIEW_THUMBS_REDONION || item->value == CONSOLEVIEW_THUMBS_REALISTIC) {
+        // They come out of their archive the first time, which takes a few
+        // seconds; not there afterwards (SD card full): the choice stays
+        char ready[STR_MAX];
+        snprintf(ready, sizeof(ready), "%s/.ready", consoleview_thumbs_dirs[item->value]);
+        there = is_file(ready);
+        if (!there) {
+            _runCommandPopup("Console pictures", item->value == CONSOLEVIEW_THUMBS_REDONION ? CONSOLEVIEW_SET_CMD "redonion" : CONSOLEVIEW_SET_CMD "realistic");
+            there = is_file(ready);
+        }
+    }
+    if (!there || !consoleview_store_thumbs(item->value))
+        item->value = consoleview_thumbs();
 }
 
 // The console views an option of the Console view menu acts on. While
@@ -1650,15 +1689,17 @@ void menu_consolePage(void *_)
             &_menu_console_view,
             (ListItem){
                 .label = "Console pictures",
-                .item_type = TOGGLE,
-                .value = consoleview_has_thumbs(),
+                .item_type = MULTIVALUE,
+                .value_max = consoleview_thumbs() == CONSOLEVIEW_THUMBS_OTHER ? 4 : 3,
+                .value_labels = {"Theme's", "KyleBing's (default)", "RedOnion", "Realistic", "Your folder"},
+                .value = consoleview_thumbs(),
                 .action = consoleview_action_thumbs},
-            "On: Carousel and List use the pictures in\n"
-            "miyoo/app/consoles (KyleBing's icons or\n"
-            "yours, named after the Emu folder:\n"
-            "gba.png, psx.png...). Off: the carousel\n"
-            "uses the theme's, the list none. The grid\n"
-            "always uses the theme's.");
+            "The pictures of Carousel and List.\n"
+            "KyleBing's: those in miyoo/app/consoles,\n"
+            "where yours can go too, named after the\n"
+            "Emu folder (gba.png, psx.png...). With\n"
+            "the theme's the list has none. The Games\n"
+            "grid: Look > Icons > Apply icon pack.");
         list_addItemWithInfoNote(
             &_menu_console_view,
             (ListItem){

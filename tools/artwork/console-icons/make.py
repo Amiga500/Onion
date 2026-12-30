@@ -1,15 +1,19 @@
 #!/usr/bin/env python3
 """RedOnion's console icons in every size, from their drawings.
 
-    make.py CHROME OUTDIR [NAME...]
+    make.py [--realistic] CHROME OUTDIR [NAME...]
 
 CHROME draws the SVGs (a headless Chrome or Chromium). In OUTDIR:
 
   - grid/: 120 x 130, the picture within 114 x 98 as Default's icons (the
-    Games grid: Icons/Default, Icons/RedOnion Consoles, Silky RedOnion);
-  - rapp/: the same for Expert, one for each program (the grid's rapp/);
-  - consoles/: 500 x 370, the carousel and the list (res/consoles; then
-    tools/artwork/console_small_icons.py makes the small ones).
+    icon packs RedOnion Consoles and RedOnion Consoles Realistic);
+  - rapp/: the same for Expert, one for each program (in no pack yet);
+  - consoles/: 500 x 370, the carousel and the list
+    (tools/artwork/console_small_icons.py FOLDER makes the small ones; all
+    in res/consoles-redonion.tar and consoles-realistic.tar).
+
+--realistic: the second set, on the shapes and in the colours of the real
+consoles (real.py).
 
 _default is the red onion, for a console without its own picture.
 """
@@ -21,8 +25,14 @@ import tempfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from PIL import Image
 
-import icons
-import parts
+if sys.argv[1:2] == ["--realistic"]:
+    del sys.argv[1]
+    import real_as_parts as parts
+    sys.modules["parts"] = parts
+    import real as icons
+else:
+    import icons
+    import parts
 
 # res/consoles has KyleBing's names, not the grid's
 CONSOLES = {
@@ -64,7 +74,8 @@ def draw(chrome, name):
         subprocess.run([chrome, "--headless", "--hide-scrollbars", "--default-background-color=00000000",
                         "--window-size=760,760", "--screenshot=" + shot, page], check=True, stderr=subprocess.DEVNULL)
         im = Image.open(shot).convert("RGBA")
-    return im.crop(im.getbbox())
+    # what is seen: the soft edge of a shadow does not count for the size
+    return im.crop(im.getchannel("A").point(lambda v: 255 if v > 24 else 0).getbbox())
 
 
 def fit(im, box, canvas):
