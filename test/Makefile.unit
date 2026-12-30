@@ -86,6 +86,7 @@ TESTS += test_pm_only
 # keymon: MENU in a game while RetroArch does not answer yet
 TESTS += test_ra_gameswitcher
 TESTS += test_gs_overlay_init
+TESTS += test_gs_save_thread
 # keymon: long MENU press in MainUI with no action
 TESTS += test_menu_long_press
 # The hash naming the GameSwitcher pictures is upstream's
@@ -387,6 +388,18 @@ $(BUILD_DIR)/gs_overlay_init.c: ../src/gameSwitcher/gs_overlay.h
 $(BUILD_DIR)/test_gs_overlay_init: test_gs_overlay_init.c onion_test.h $(BUILD_DIR)/gs_overlay_init.c ../src/gameSwitcher/gs_ra_files.h ../src/common/utils/udp.c ../src/common/utils/retroarch_cmd.c $(COMMON_SRCS)
 	@mkdir -p $(BUILD_DIR)
 	$(CC) $(CFLAGS) -DGS_OVERLAY_INIT='"$(abspath $(BUILD_DIR))/gs_overlay_init.c"' -o $@ test_gs_overlay_init.c ../src/common/utils/udp.c ../src/common/utils/retroarch_cmd.c $(COMMON_SRCS) ../include/cjson/cJSON.c $(LDFLAGS) -lm -lpthread
+
+test_gs_save_thread: $(BUILD_DIR)/test_gs_save_thread
+	@echo ""
+	@$(BUILD_DIR)/test_gs_save_thread
+
+$(BUILD_DIR)/gs_save_thread.c: ../src/gameSwitcher/gs_popMenu.h
+	@mkdir -p $(BUILD_DIR)
+	sed -n '/^static bool _hasAutoState(/,/^}/p; /^static bool _waitForAutosave(/,/^}/p; /^static void \*_save_thread(/,/^}/p' $< > $@
+
+$(BUILD_DIR)/test_gs_save_thread: test_gs_save_thread.c onion_test.h $(BUILD_DIR)/gs_save_thread.c ../src/common/utils/retroarch_cmd.h
+	@mkdir -p $(BUILD_DIR)
+	$(CC) $(CFLAGS) -DGS_SAVE_THREAD='"$(abspath $(BUILD_DIR))/gs_save_thread.c"' -o $@ test_gs_save_thread.c $(LDFLAGS)
 
 test_has_changed: $(BUILD_DIR)/test_has_changed
 	@echo ""
