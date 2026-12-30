@@ -11,8 +11,12 @@ BK=('#5a5b61','#38393e','#232428')
 def rr(x,y,w,h,r,R=None,tr=None,bl=None):
     a=r; b=r if tr is None else tr; c=r if R is None else R; d=r if bl is None else bl
     return 'M%g %gH%gA%g %g 0 0 1 %g %gV%gA%g %g 0 0 1 %g %gH%gA%g %g 0 0 1 %g %gV%gA%g %g 0 0 1 %g %gZ'%(x+a,y,x+w-b,b,b,x+w,y+b,y+h-c,c,c,x+w-c,y+h,x+d,d,d,x,y+h-d,y+a,a,a,x+a,y)
+# Black consoles on a dark theme: a thin light edge outside the body
+def edge(p,c,ex):
+    if sum(int(c[1][i:i+2],16) for i in (1,3,5))>240: return ''
+    return '<g fill="#b4bac6" stroke="#b4bac6" stroke-width="13" stroke-linejoin="round" opacity=".8"><path d="%s"/><path d="%s" transform="translate(%g %g)"/></g>'%(p,p,ex[0],ex[1])
 def body(p,c,ex=(6,12),rim=18):
-    i=nid(); return '<path d="%s" fill="%s" transform="translate(%g %g)"/><path d="%s" fill="%s"/><clipPath id="%s"><path d="%s"/></clipPath><path d="%s" fill="none" stroke="url(#rim)" stroke-width="%g" clip-path="url(#%s)"/>'%(p,c[3],ex[0],ex[1],p,grad(*c[:3]),i,p,p,rim,i)
+    i=nid(); return edge(p,c,ex)+'<path d="%s" fill="%s" transform="translate(%g %g)"/><path d="%s" fill="%s"/><clipPath id="%s"><path d="%s"/></clipPath><path d="%s" fill="none" stroke="url(#rim)" stroke-width="%g" clip-path="url(#%s)"/>'%(p,c[3],ex[0],ex[1],p,grad(*c[:3]),i,p,p,rim,i)
 def panel(p,c='#26272b',o=1): return '<path d="%s" fill="%s" opacity="%g"/><path d="%s" fill="none" stroke="#000" stroke-opacity=".45" stroke-width="5"/><path d="%s" fill="none" stroke="#fff" stroke-opacity=".28" stroke-width="4" transform="translate(3 4)" opacity=".5"/>'%(p,c,o,p,p)
 def screen(x,y,w,h,c=('#8fd0ff','#2f7df0','#123a9c'),r=10):
     i=nid(); return '<rect x="%g" y="%g" width="%g" height="%g" rx="%g" fill="%s" stroke="#08090b" stroke-width="8"/><clipPath id="%s"><rect x="%g" y="%g" width="%g" height="%g" rx="%g"/></clipPath><path d="M%g %gH%gL%g %gH%gZ" fill="#fff" opacity=".24" clip-path="url(#%s)"/>'%(x,y,w,h,r,grad(*c),i,x+4,y+4,w-8,h-8,r-3,x,y,x+w*.72,x+w*.34,y+h,x,i)
