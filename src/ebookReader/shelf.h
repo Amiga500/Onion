@@ -26,6 +26,7 @@ typedef struct {
 typedef struct {
     ShBook *book;
     int n, room, last; // last: the highest "read"
+    bool changed; // a book known already has another path, size or title: to be written
 } Shelf;
 
 typedef struct {
@@ -161,6 +162,7 @@ static ShBook *sh_moved(Shelf *s)
             if (pass ? n->size < 1000 || book_kind(n->path) == BK_EPUB || book_kind(o->path) != book_kind(n->path) : strcmp(o->title, n->title) != 0)
                 continue;
             sh_marks_follow(o, n);
+            s->changed = true;
             strcpy(o->path, n->path);
             strcpy(o->title, n->title);
             o->here = n->here;
@@ -223,8 +225,10 @@ static bool sh_look(Shelf *s, const char *folder, int deep, bool (*wait)(const c
         }
         sh_clean(n->title);
         sh_clean(n->author);
-        if (i >= 0) // the same file, changed: the place stays, a part that is no more is the first
+        if (i >= 0) { // the same file, changed: the place stays, a part that is no more is the first
             sh_marks_follow(&was, n);
+            s->changed = true;
+        }
         else
             sh_moved(s);
     }

@@ -1092,8 +1092,10 @@ static void look_at_card(void)
         if (!shelf.book[i].here && shelf.book[i].read && access(shelf.book[i].path, F_OK) == 0)
             shelf.book[i].here = true;
     sh_sort(&shelf);
-    if (whole && (first || shelf.n != was))
-        sh_write(&shelf, HOME_DIR "/library");
+    // The bookmarks of a book with another name are already under the new one:
+    // the shelf has to know it too, or the next change looks for the old one
+    if (shelf.changed || (whole && (first || shelf.n != was)))
+        shelf.changed = !sh_write(&shelf, HOME_DIR "/library");
     choose_shown();
 }
 

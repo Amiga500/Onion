@@ -620,6 +620,30 @@ TEST(a_text_renamed_or_changed_keeps_its_place)
     ASSERT_TRUE(i >= 0 && s.book[i].at == 77);
     sh_marks_file(own, &s.book[i], marks, sizeof(marks));
     ASSERT_EQ(sh_marks_read(marks, r, 2), 1);
+    // The shelf only looked at, and left: the new name is to be written, or
+    // the next one looks for the bookmarks under the old one (Guigacmt)
+    char file[340];
+    snprintf(file, sizeof(file), "%s/names-library", card);
+    ASSERT_TRUE(s.changed);
+    ASSERT_TRUE(sh_write(&s, file));
+    for (int k = 0; k < 3; k++) {
+        sh_free(&s);
+        sh_read(&s, file);
+        ASSERT_TRUE(!s.changed);
+        sh_look(&s, folder, 1, NULL); // nothing new: nothing to write
+        ASSERT_TRUE(!s.changed);
+        for (int j = 0; j < s.n; j++)
+            s.book[j].here = false;
+        snprintf(cmd, sizeof(cmd), k == 1 ? "echo more >> '%s/n1.txt'" : k ? "mv '%s/n1.txt' '%s/n2.txt'" : "mv '%s/new.txt' '%s/n1.txt'", folder, folder);
+        ASSERT_TRUE(system(cmd) == 0);
+        sh_look(&s, folder, 1, NULL);
+        ASSERT_TRUE(s.changed);
+        ASSERT_TRUE(sh_write(&s, file));
+    }
+    i = sh_find(&s, strcat(strcpy(cmd, folder), "/n2.txt"));
+    ASSERT_TRUE(i >= 0 && s.book[i].at == 77);
+    sh_marks_file(own, &s.book[i], marks, sizeof(marks));
+    ASSERT_EQ(sh_marks_read(marks, r, 2), 1);
     sh_marks = NULL;
     sh_free(&s);
 }
