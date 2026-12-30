@@ -19624,6 +19624,8 @@ PYEOF
 else
     skip "grid icon sizes (no python3)"
 fi
+end
+
 # dsfast (Package Manager) shares Emu/NDS with DraStic's package: the Package
 # Manager counts a package installed when one of its files is on the card and
 # removes all of them on uninstall. Its files in Emu/NDS itself (launch.sh,
