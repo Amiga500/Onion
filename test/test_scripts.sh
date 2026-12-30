@@ -16654,13 +16654,23 @@ end
 # icon stayed red with blue); the boot logo and charging animation stay red
 begin accent_shutdown_screens
 RES="$ROOT/static/build/.tmp_update/res/accent"
-for f in Screen_Off Screen_Off_Save splash-saving; do
+for f in Screen_Off Screen_Off_Save lowBat splash-saving; do
     check "$f listed" grep -q "^skin/extra/$f.png\$" "$RES/files.txt"
     for c in blue purple teal pink orange green gold graphite coral brown olive cyan navy fuchsia; do
         check "$f in $c" test -s "$RES/$c/skin/extra/$f.png"
     done
 done
 check "charging animation left red" sh -c "! grep -q '^skin/extra/chargingState' '$RES/files.txt'"
+end
+
+# A theme without its own boot and shut-down pictures gets RedOnion's, not
+# Onion's (robcodedev saw the purple ones with new themes)
+begin fallback_shutdown_screens
+SX="$ROOT/static/build/Themes/Silky RedOnion/skin/extra"
+for f in Screen_Off Screen_Off_Save lowBat; do
+    check "$f is the default theme's" cmp -s "$ROOT/src/bootScreen/res/$f.png" "$SX/$f.png"
+    check "$f is not Onion's" sh -c "! md5sum < '$ROOT/src/bootScreen/res/$f.png' | grep -qE 'd37db7bc08a78f3d230b6576f926f169|b78d78974c8beea4aa357d9d5508d08b|e19df08ffd9991d081be4367fbcb35da'"
+done
 end
 
 # installUI's tips in the accent colour (Andy: red icons and words during

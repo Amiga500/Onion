@@ -19,6 +19,7 @@ recolour skin/extra/gs-bottom-bar-alt.png theme:skin/extra/gs-bottom-bar-alt.png
 recolour skin/extra/gs-bottom-bar.png theme:skin/extra/gs-bottom-bar.png
 recolour skin/extra/gs-top-bar.png theme:skin/extra/gs-top-bar.png
 recolour skin/extra/icon-X-54.png theme:skin/extra/icon-X-54.png
+recolour skin/extra/lowBat.png theme:skin/extra/lowBat.png
 recolour skin/extra/lum0.png theme:skin/extra/lum0.png
 recolour skin/extra/lum1.png theme:skin/extra/lum1.png
 recolour skin/extra/lum10.png theme:skin/extra/lum10.png
