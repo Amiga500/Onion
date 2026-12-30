@@ -3744,7 +3744,7 @@ begin installer_reboots_with_the_clean_shutdown
 INST="$ROOT/static/dist/miyoo/app/.tmp_update/install.sh"
 # Run, not read: a call commented out or moved behind an exit passed a
 # grep for its text.
-eval "$(extract_fn "$INST" installer_reboot | sed "s#/mnt/SDCARD#$TMP/sd#g")"
+eval "$({ extract_fn "$INST" installer_saved_settings_hold; extract_fn "$INST" installer_reboot; } | sed "s#/mnt/SDCARD#$TMP/sd#g")"
 sync() { echo sync >> "$TMP/calls"; }
 reboot() { echo reboot >> "$TMP/calls"; }
 mkdir -p "$TMP/sd/.tmp_update/bin"
@@ -3793,7 +3793,7 @@ unset -f read_uuid
 rm -f "$TMP/calls" "$TMP/sd/.tmp_update/bin/shutdown" "$TMP/sd/system.json"
 installer_reboot
 check "with a plain reboot only if the script is missing" test "$(tr '\n' ' ' < "$TMP/calls")" = "sync reboot "
-unset -f sync reboot installer_reboot
+unset -f sync reboot installer_reboot installer_saved_settings_hold
 check "used at the end of the installation" sh -c "tail -n 5 '$INST' | grep -q '^installer_reboot$'"
 check "and when the extraction fails" sh -c "grep -B2 'installer_reboot' '$INST' | grep -q 'Installation failed'"
 check "no other plain reboot but the firmware check's (no shutdown script left there)" test "$(grep -cE '^[[:space:]]+reboot$' "$INST")" -eq 2
@@ -15343,6 +15343,23 @@ check "and it is this one's now" test "$(cat "$settings_owner")" = dev
 echo other > "$settings_owner"
 (replace_file_safely() { exit 0; }; start "$file" "$newer") > /dev/null
 check "cut while it changes hands: nobody's" test ! -e "$settings_owner"
+# The end of a full update: themeSwitcher made a system.json with the
+# defaults, and the power goes on the "What's new" page (Guigacmt)
+INST="$ROOT/static/dist/miyoo/app/.tmp_update/install.sh"
+eval "$({ extract_fn "$INST" installer_saved_settings_hold; extract_fn "$INST" cleanup; } |
+    sed "s#/mnt/SDCARD/.tmp_update#$TMP/sd#g; s#/mnt/SDCARD#$TMP/none#g")"
+delta_finish() { [ -e "$settings_owner" ] || echo gone > "$TMP/order"; }; full_finish() { :; }; read_uuid() { echo dev; }
+CORE_PACKAGE_FILE=$TMP/none/a RA_PACKAGE_FILE=$TMP/none/b RA_PACKAGE_VERSION_FILE=$TMP/none/c
+news_cut() { # card_settings_live reset_configs -> system.json after the next start
+    echo dev > "$settings_owner"; rm -f "$TMP/order"
+    (card_settings_live=$1 reset_configs=$2; cleanup) > /dev/null 2>&1
+    start "$file" "$defaults"
+}
+check "power cut on the What's new page: this console's settings" test "$(news_cut 0 0)" = "$file"
+check "decided before the next start is a normal one" test "$(cat "$TMP/order")" = gone
+check "live settings (an update without a shutdown): kept" test "$(news_cut 1 0)" = "$defaults"
+check "Reinstall (reset settings): the defaults are kept" test "$(news_cut 0 1)" = "$defaults"
+unset -f delta_finish full_finish read_uuid news_cut cleanup installer_saved_settings_hold
 device_uuid=
 check "a console without a serial: the copy, and no owner" test "$(start "$file" "$newer")" = "$file" -a ! -e "$settings_owner"
 device_uuid=dev

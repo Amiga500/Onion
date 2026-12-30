@@ -40,15 +40,20 @@ unset LD_PRELOAD
 installer_reboot() {
     sync
     if [ -x /mnt/SDCARD/.tmp_update/bin/shutdown ]; then
-        _serial=$(read_uuid 2> /dev/null)
-        if [ "${card_settings_live:-0}" -eq 0 ] && [ "${reset_configs:-0}" -eq 0 ] && [ -n "$_serial" ] &&
-            [ -f "/mnt/SDCARD/.tmp_update/config/system/$_serial.json" ]; then
+        if installer_saved_settings_hold; then
             rm -f /mnt/SDCARD/system.json
             sync
         fi
         /mnt/SDCARD/.tmp_update/bin/shutdown -r
     fi
     reboot
+}
+
+# This console's own settings are the saved ones, not the card's system.json
+installer_saved_settings_hold() {
+    [ "${card_settings_live:-0}" -eq 0 ] && [ "${reset_configs:-0}" -eq 0 ] || return 1
+    _serial=$(read_uuid 2> /dev/null)
+    [ -n "$_serial" ] && [ -f "/mnt/SDCARD/.tmp_update/config/system/$_serial.json" ]
 }
 
 # The card turned read-only during the installation: the system does it at the
@@ -407,6 +412,15 @@ prompt_update() {
 cleanup() {
     echo ":: Cleanup"
     cd $sysdir
+
+    # From here on the next boot is a normal one, and the card's system.json
+    # still has themeSwitcher's defaults until installer_reboot: with the power
+    # cut on the "What's new" page load_settings took it for this console's,
+    # newer than the saved one (Guigacmt). Without an owner it is not.
+    if installer_saved_settings_hold; then
+        rm -f /mnt/SDCARD/.tmp_update/config/system/.owner
+        sync
+    fi
 
     # Remove update trigger script (before delta_finish: from there on the
     # next boot starts RedOnion, and nothing would remove it any more)
