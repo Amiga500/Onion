@@ -22,7 +22,7 @@ main () {
     [ -d "$theme_dir/$theme_name" ] && was_there=1
 
     # extract theme from compressed file
-    7z x -aoa -bd -o"$theme_dir" "$archive_path" "$theme_name/*"
+    7z x -aoa -bd -o"$theme_dir" -- "$archive_path" "$theme_name/*"
     extract_status=$?
     sync
 

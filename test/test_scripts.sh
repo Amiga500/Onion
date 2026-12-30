@@ -19092,6 +19092,40 @@ check "installTheme stops there, before the settings" sh -c "awk '/int status = 
 unset -f tx_run
 end
 
+# A theme whose folder starts with "-" or "@": 7-Zip takes such a name for an
+# option or a list file, unless "--" comes first (Guigacmt)
+begin theme_names_with_a_dash_or_an_at
+TX="$TMP/ty"; mkdir -p "$TX/stub"
+cat > "$TX/stub/7z" << 'STUB'
+#!/bin/sh
+[ "$1" = l ] && { printf 'Path = %s\nPath = %s/config.json\n' "$3" "$TX_NAME"; exit 0; }
+names=0 out=""
+for arg in "$@"; do
+    case "$names:$arg" in
+        0:--) names=1; continue ;;
+        0:-o*) out=${arg#-o} ;;
+        0:-aoa | 0:-bd | 0:-bb1) ;;
+        0:-* | 0:@*) exit 7 ;;
+        *) case "$arg" in "$TX_NAME"/*) mkdir -p "$out/$TX_NAME"; echo "- $TX_NAME/config.json" ;; esac ;;
+    esac
+done
+exit 0
+STUB
+chmod +x "$TX/stub/7z"
+for TX_NAME in "Plain" "-Dash" "@At by Me"; do
+    rm -rf "$TX/Themes"; mkdir -p "$TX/Themes"; echo zip > "$TX/Themes/pack.zip"
+    for which in previews theme; do
+        sed -e "s#/mnt/SDCARD/Themes#$TX/Themes#g" -e "s#/tmp/remove_theme_archive#$TX/remove#g" \
+            "$ROOT/src/themeSwitcher/script/themes_extract_$which.sh" > "$TX/$which.sh"
+    done
+    TX_NAME="$TX_NAME" PATH="$TX/stub:$PATH" sh "$TX/previews.sh" > /dev/null 2>&1
+    check "in the list: $TX_NAME" test "$(cat "$TX/Themes/.previews/$TX_NAME/source" 2> /dev/null)" = "$TX/Themes/pack.zip"
+    TX_NAME="$TX_NAME" PATH="$TX/stub:$PATH" sh "$TX/theme.sh" "$TX/Themes/.previews/$TX_NAME" > /dev/null 2>&1
+    check "extracted: $TX_NAME ($?)" test -s "$TX/Themes/$TX_NAME/md5hash"
+done
+unset TX_NAME which
+end
+
 # Game core offered every core whose extension list held the ROM's
 # extension as a piece of text: gpSP (gba|bin) for a .gb game, Genesis Plus
 # for .md through "smd". Whole extensions only now; the per-format lists

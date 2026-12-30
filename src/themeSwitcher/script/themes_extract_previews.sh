@@ -131,7 +131,7 @@ extract_preview() {
         return
     fi
 
-    output=`7z x -aoa -bd -bb1 -o"$theme_dir/.previews" "$archive_path" "$theme_name/config.json" "$theme_name/preview.png" "$theme_name/icons/gba.png" | grep '^- .*/config.json$' | sed 's/^- //g' | awk -v prefix="$theme_dir/.previews/" '$0=prefix $0'`
+    output=`7z x -aoa -bd -bb1 -o"$theme_dir/.previews" -- "$archive_path" "$theme_name/config.json" "$theme_name/preview.png" "$theme_name/icons/gba.png" | grep '^- .*/config.json$' | sed 's/^- //g' | awk -v prefix="$theme_dir/.previews/" '$0=prefix $0'`
 
     echo "$output" | while IFS= read -r line; do
         output_dir="$(dirname "$line")"
