@@ -1,7 +1,7 @@
 #ifndef TWEAKS_LOOK_LOOKS_H__
 #define TWEAKS_LOOK_LOOKS_H__
 
-// The Look editor's first entry, Looks: whole looks to start from, twenty
+// The Look editor's first entry, Looks: whole looks to start from, twenty-one
 // ready ones and the user's three (config/display/myLook1..3). SDL-free,
 // for its test. Icon labels are not part of a look.
 
@@ -16,12 +16,12 @@ typedef struct {
     uint32_t rgb; // the Custom accent's, when it is the accent
 } Look;
 
-#define LOOK_READY 20
+#define LOOK_READY 21
 #define LOOK_MINE 3
 #define LOOK_LIST_MAX (LOOK_READY + LOOK_MINE + 1)
 
 static const char *const LOOK_READY_NAMES[LOOK_READY] = {
-    "RedOnion", "Midnight", "Neon", "Sunset", "Forest", "Mono", "Synthwave", "Ocean", "Galaxy", "Aurora",
+    "RedOnion", "RedOnion blue", "Midnight", "Neon", "Sunset", "Forest", "Mono", "Synthwave", "Ocean", "Galaxy", "Aurora",
     "Downtown", "Motherboard", "Summit", "Honey", "Game room", "Northern lights", "Racer", "Storm", "Stage", "Velvet"};
 
 // style, accent (its line in palette.txt), icon set, and lookParts' first
@@ -30,7 +30,8 @@ static const struct {
     int style, accent, icons;
     const char *parts;
 } LOOK_READY_VALUES[LOOK_READY] = {
-    {0, 0, 0, "0 0 0000 0000 0000"},     // Classic, Red: as RedOnion comes
+    {0, 0, 0, "0 0 0000 0000 0000"},     // Classic, Red: as RedOnion came up to 4.6.1
+    {3, 1, 2, "17 0 3000 8000 0000"},    // Hexagons with Minimal's cards, Blue: a new installation (new_look in install.sh)
     {5, 13, 0, "0 0 2100 5100 2000"},    // Gradient, Navy
     {4, 14, 0, "0 0 2400 5500 2000"},    // Dark, Fuchsia
     {8, 5, 0, "0 0 0000 5100 2040"},     // Horizon, Orange

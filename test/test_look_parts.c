@@ -600,7 +600,7 @@ TEST(my_looks)
     ASSERT_EQ(look_listFind(&l, &a, CUSTOM), LOOK_READY);
     look_name(&l, LOOK_READY, line, sizeof(line));
     ASSERT_STREQ(line, "My look 2");
-    look_name(&l, 3, line, sizeof(line));
+    look_name(&l, 4, line, sizeof(line));
     ASSERT_STREQ(line, "Sunset");
     look_name(&l, -1, line, sizeof(line));
     ASSERT_STREQ(line, "Custom");

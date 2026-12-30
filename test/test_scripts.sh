@@ -4937,6 +4937,36 @@ check "Guest Mode on: no GuestProfile (update)" test "$(sed -n 3p "$TMP/7z_args"
 check "Guest Mode on: no GuestProfile (reinstall)" test "$(sed -n 4p "$TMP/7z_args")" = "x -aoa $TMP/sd/.tmp_update/config/configs.pak -x!Saves/GuestProfile"
 end
 
+# A new installation starts with the Look editor's "RedOnion blue"; an update
+# and a reinstall keep the look that is there
+begin installer_look_of_a_new_installation
+D=$TMP/sd/.tmp_update/config/display
+nl() {
+    (
+        eval "$(extract_fn "$INSTALLER" new_look | sed "s#/mnt/SDCARD#$TMP/sd#g")"
+        sync() { :; }
+        new_look
+    )
+}
+rm -rf "$D"; nl
+check "the style" test "$(cat "$D/themeStyle")" = 3
+check "the color" test "$(cat "$D/accentColor")" = 1
+check "blue is that line of palette.txt" test "$(grep -v '^#' "$ROOT/static/build/.tmp_update/res/accent/palette.txt" | sed -n 2p | cut -d' ' -f1)" = blue
+look=$(sed -n '/LOOK_READY_VALUES\[/,/};/p' "$ROOT/src/tweaks/look_looks.h" | grep -F 'new_look in install.sh' | sed 's/^ *{\([^}]*\)}.*/\1/')
+check "the same as in the Look editor" test "$look" = "3, 1, 2, \"$(cut -d' ' -f1-5 "$D/lookParts")\""
+check "and its icons" test "$(cut -d' ' -f6- "$D/lookParts")" = "222222 0"
+rm -f "$D/accentColor"; nl
+check "power cut before the color: written again" test "$(cat "$D/accentColor")" = 1
+: > "$D/lookParts"; rm -f "$D/accentColor"; nl
+check "an empty file is not a choice" test -s "$D/lookParts"
+echo 5 > "$D/accentColor"; rm -f "$D/themeStyle" "$D/lookParts"; nl
+check "a color chosen: nothing changes" test "$(cat "$D/accentColor") $(ls "$D" | wc -l | tr -d ' ')" = "5 1"
+rm -f "$D/accentColor"; echo 6 > "$D/themeStyle"; nl
+check "a style chosen: nothing changes" test "$(cat "$D/themeStyle") $(ls "$D" | wc -l | tr -d ' ')" = "6 1"
+check "only when the settings are reset, not by an update" test "$(extract_fn "$INSTALLER" run_installation | grep 'new_look' | sed 's/^ *//')" = '[ $reset_configs -eq 1 ] && new_look'
+unset -f nl
+end
+
 begin installer_keeps_the_x_and_y_choice
 # "B button" for X and "A button" for Y are stored as "" by Tweaks: an
 # update set them back to Search and GLO

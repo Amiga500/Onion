@@ -624,6 +624,7 @@ run_installation() {
     fi
 
     install_configs $reset_configs
+    [ $reset_configs -eq 1 ] && new_look
 
     # Console pictures for the carousel and the list: only the missing ones,
     # so pictures put there by hand stay (before migration 00026 uses them).
@@ -976,6 +977,26 @@ install_configs() {
     # empty value is Tweaks' first choice ("B button" for X, "A button" for
     # Y), and every update undid it. A fresh install gets Search and GLO
     # from the default keymap.json.
+}
+
+# The look a new installation starts with: "RedOnion blue" of the Look editor
+# (LOOK_READY_VALUES in tweaks/look_looks.h). Never for an update, nor over a
+# look chosen before a reinstall. The colour is written last: a power cut
+# before it, and all three are written again.
+new_look() {
+    display=/mnt/SDCARD/.tmp_update/config/display
+    [ -f $display/accentColor ] && return
+    for part in themeStyle:3 "lookParts:17 0 3000 8000 0000 222222 0"; do
+        saved=
+        [ -f $display/${part%%:*} ] || continue
+        read -r saved < $display/${part%%:*}
+        [ "$saved" = "${part#*:}" ] || [ -z "$saved" ] || return
+    done
+    mkdir -p $display
+    echo 3 > $display/themeStyle
+    echo "17 0 3000 8000 0000 222222 0" > $display/lookParts
+    sync
+    echo 1 > $display/accentColor
 }
 
 check_firmware() {
