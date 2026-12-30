@@ -739,6 +739,7 @@ static void extract_one(const char *path)
 {
     static const char *const why[] = {[AR_PASSWORD] = "It has a password: it cannot be opened here.",
                                       [AR_FULL] = "The card is full. Nothing of it was left.",
+                                      [AR_NAMES] = "The names in it have letters of an old kind that the card cannot take. Extract it on a PC.",
                                       [AR_DAMAGED] = "It is damaged, or of a kind that cannot be opened here."};
     char s[400], t[2][32];
     Archive a = {.path = path};

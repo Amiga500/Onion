@@ -16,12 +16,13 @@ typedef enum {
     AR_PART,     // some of it could not be written, the rest is there
     AR_PASSWORD, // from here on nothing is left
     AR_FULL,
+    AR_NAMES, // a zip with names in the letters of old DOS: a FAT card refuses them
     AR_DAMAGED,
     AR_STOPPED
 } ArEnd;
 
 typedef struct {
-    bool password, full;
+    bool password, full, names;
     int64_t size; // of all that is in it, 0: not told
     int64_t count;
 } ArSaid;
@@ -47,6 +48,8 @@ static void ar_line(FeWork *w, ArSaid *is, const char *s)
         is->password = true;
     if (strstr(s, "No space left"))
         is->full = true;
+    if (strncmp(s, "ERROR", 5) == 0 && strstr(s, "open output file") && strstr(s, "errno=22"))
+        is->names = true;
     // "2026-12-29 12:00:00  size  packed  3 files, 1 folders"
     char copy[256], *word[16], *save;
     int n = 0, files = -1;
@@ -182,7 +185,7 @@ static ArEnd ar_extract(FeWork *w, const char *path, char *made)
     fe_work_init(&gone);
     fe_remove(&gone, made, 0);
     fe_flush();
-    return stopped ? AR_STOPPED : is.password ? AR_PASSWORD : is.full ? AR_FULL : AR_DAMAGED;
+    return stopped ? AR_STOPPED : is.password ? AR_PASSWORD : is.full ? AR_FULL : is.names ? AR_NAMES : AR_DAMAGED;
 }
 
 #endif // FILE_EXPLORER_ARCHIVE_H__
