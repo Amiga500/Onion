@@ -16,16 +16,9 @@
 # "console_pictures.sh renamed", run at every boot, only does those folders
 # and only when the pictures folder exists: a picture deleted on purpose for
 # a folder of map.txt comes back with an update, not at every boot.
-#
-# "console_pictures.sh set NAME", run by Tweaks when another set is chosen,
-# makes the same folder with its pictures beside it (consoles-NAME), from
-# res/consoles-NAME.tar: one file on the SD card until then. Its .ready is
-# written last; exit 1 without it. The sets, both drawn for RedOnion: redonion
-# and realistic (on the real shapes and colours).
 
 src=${CONSOLE_PICTURES_SRC:-/mnt/SDCARD/.tmp_update/res/consoles}
 dest=${CONSOLE_PICTURES_DEST:-/mnt/SDCARD/miyoo/app/consoles}
-sets=${CONSOLE_PICTURES_SETS:-/mnt/SDCARD/.tmp_update/res}
 sd=${CONSOLE_PICTURES_SD:-/mnt/SDCARD}
 PNGRESIZE=${PNGRESIZE:-/mnt/SDCARD/.tmp_update/bin/pngresize}
 SYSTEM_JSON=${SYSTEM_JSON:-/appconfigs/system.json}
@@ -89,25 +82,6 @@ copy_small() { # shipped name, name
     put "$src/small/$1.png" "$dest/small/$2.png"
 }
 
-if [ "$1" = set ]; then
-    [ -n "$2" ] || exit 1
-    new=$dest-$2
-    rm -rf "$new.src"
-    mkdir -p "$new.src" "$new" || exit 1
-    if tar -xf "$sets/consoles-$2.tar" -C "$new.src" && [ -f "$new.src/map.txt" ]; then
-        CONSOLE_PICTURES_SRC="$new.src" CONSOLE_PICTURES_DEST="$new" sh "$0"
-        missing=
-        while read -r name icon _; do
-            case "$name" in '' | '#'*) continue ;; esac
-            [ -s "$new/$name.png" ] || missing=1
-        done < "$new.src/map.txt"
-        [ -s "$new/_default.png" ] && [ -z "$missing" ] && sync && : > "$new/.ready"
-    fi
-    rm -rf "$new.src"
-    [ -f "$new/.ready" ]
-    exit
-fi
-
 [ -f "$src/map.txt" ] || exit 0
 
 # POSIX-shell ASCII lowercase, without starting tr for every emulator folder.
@@ -167,7 +141,7 @@ copy_renamed() {
         icon=$lower_result
         icon=${icon%.png}
         for picture in "$(map_icon "$rom")" "$(map_icon "$rom" roms.txt)" \
-            "$(map_icon "$icon")" "$icon" "$rom"; do
+            "$(map_icon "$icon")" "$icon"; do
             [ -n "$picture" ] || continue
             if [ -f "$src/$picture.png" ]; then
                 put "$src/$picture.png" "$dest/$name.png"
@@ -182,16 +156,6 @@ if [ "$1" = renamed ]; then
     [ -d "$dest" ] || exit 0
     small_recover
     copy_renamed
-    # The other sets on the SD card too: there the picture of a ROM folder
-    # has its name already
-    ours=$dest
-    for set in redonion realistic; do
-        [ -f "$ours-$set/.ready" ] || continue
-        dest=$ours-$set
-        src=$dest
-        small_recover
-        copy_renamed
-    done
     exit 0
 fi
 

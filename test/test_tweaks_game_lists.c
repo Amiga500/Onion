@@ -35,7 +35,6 @@
 #define MAINMENU_CONFIG_DIR TEST_DIR
 #define MAINMENU_SD_DIR TEST_DIR "/sd"
 #define CONSOLEVIEW_THUMBS_PARENT TEST_DIR "/app"
-#define CONSOLEVIEW_SET_CMD "d='" TEST_DIR "/app'; make() { [ ! -e \"$d/full\" ] && mkdir -p \"$d/consoles-$1\" && : > \"$d/consoles-$1/.ready\"; }; make "
 #define GAMELISTS_THEME_RESCALE_SCRIPT TEST_DIR "/rescale.sh"
 
 #include "../src/tweaks/game_lists_core.h"
@@ -829,9 +828,9 @@ TEST(console_view_unknown_value_is_grid)
 TEST(console_pictures_on_writes_the_folder_and_creates_it)
 {
     reset_dir();
-    ASSERT_EQ(consoleview_thumbs(), CONSOLEVIEW_THUMBS_THEME);
-    ASSERT_TRUE(consoleview_store_thumbs(CONSOLEVIEW_THUMBS_KYLEBING));
-    ASSERT_EQ(consoleview_thumbs(), CONSOLEVIEW_THUMBS_KYLEBING);
+    ASSERT_FALSE(consoleview_has_thumbs());
+    ASSERT_TRUE(consoleview_store_thumbs(true));
+    ASSERT_TRUE(consoleview_has_thumbs());
     char text[256];
     read_file(CONSOLEVIEW_CONFIG_PATH, text, sizeof(text));
     ASSERT_TRUE(strstr(text, "\"thumbs\":\t\"" CONSOLEVIEW_THUMBS_DIR "\"") != NULL);
@@ -839,77 +838,27 @@ TEST(console_pictures_on_writes_the_folder_and_creates_it)
     ASSERT_TRUE(stat(CONSOLEVIEW_THUMBS_DIR, &st) == 0 && S_ISDIR(st.st_mode));
     /* The views keep it. */
     ASSERT_TRUE(consoleview_store_layout(CONSOLEVIEW_GAMES, CONSOLEVIEW_CAROUSEL));
-    ASSERT_EQ(consoleview_thumbs(), CONSOLEVIEW_THUMBS_KYLEBING);
+    ASSERT_TRUE(consoleview_has_thumbs());
 }
 
 TEST(console_pictures_keep_a_folder_already_named)
 {
     reset_dir();
     gamelists_write_text(CONSOLEVIEW_CONFIG_PATH, "{\"thumbs\": \"/mnt/SDCARD/Mine\"}");
-    ASSERT_EQ(consoleview_thumbs(), CONSOLEVIEW_THUMBS_OTHER);
-    ASSERT_TRUE(consoleview_store_thumbs(CONSOLEVIEW_THUMBS_OTHER));
+    ASSERT_TRUE(consoleview_has_thumbs());
+    ASSERT_TRUE(consoleview_store_thumbs(true));
     char text[256];
     read_file(CONSOLEVIEW_CONFIG_PATH, text, sizeof(text));
     ASSERT_TRUE(strstr(text, "/mnt/SDCARD/Mine") != NULL);
-    /* Another choice, then back to it. */
-    ASSERT_TRUE(consoleview_store_thumbs(CONSOLEVIEW_THUMBS_KYLEBING));
-    ASSERT_EQ(consoleview_thumbs(), CONSOLEVIEW_THUMBS_KYLEBING);
-    ASSERT_TRUE(consoleview_store_thumbs(CONSOLEVIEW_THUMBS_OTHER));
-    read_file(CONSOLEVIEW_CONFIG_PATH, text, sizeof(text));
-    ASSERT_TRUE(strstr(text, "/mnt/SDCARD/Mine") != NULL);
-}
-
-static int set_runs;
-void _runCommandPopup(const char *title, const char *cmd)
-{
-    set_runs++;
-    ASSERT_TRUE(strncmp(cmd, CONSOLEVIEW_SET_CMD, strlen(CONSOLEVIEW_SET_CMD)) == 0);
-    if (system(cmd) != 0)
-        printf("%s: not made\n", title);
-}
-
-TEST(another_set_made_once_when_chosen)
-{
-    reset_dir();
-    ASSERT_EQ(system("rm -rf '" CONSOLEVIEW_THUMBS_DIR "-redonion' '" CONSOLEVIEW_THUMBS_DIR "-realistic' '" CONSOLEVIEW_THUMBS_PARENT "/full'"), 0);
-    consoleview_store_thumbs(CONSOLEVIEW_THUMBS_KYLEBING);
-    ListItem item = {.value = CONSOLEVIEW_THUMBS_REDONION};
-    set_runs = 0;
-    /* They could not be made: the choice stays as it was. */
-    gamelists_write_text(CONSOLEVIEW_THUMBS_PARENT "/full", "x");
-    consoleview_action_thumbs(&item);
-    ASSERT_EQ(set_runs, 1);
-    ASSERT_EQ(item.value, CONSOLEVIEW_THUMBS_KYLEBING);
-    ASSERT_EQ(consoleview_thumbs(), CONSOLEVIEW_THUMBS_KYLEBING);
-    remove(CONSOLEVIEW_THUMBS_PARENT "/full");
-    item.value = CONSOLEVIEW_THUMBS_REDONION;
-    consoleview_action_thumbs(&item);
-    ASSERT_EQ(set_runs, 2);
-    ASSERT_EQ(consoleview_thumbs(), CONSOLEVIEW_THUMBS_REDONION);
-    char text[256];
-    read_file(CONSOLEVIEW_CONFIG_PATH, text, sizeof(text));
-    ASSERT_TRUE(strstr(text, CONSOLEVIEW_THUMBS_DIR "-redonion\"") != NULL);
-    /* Already there: nothing to wait for. */
-    consoleview_store_thumbs(CONSOLEVIEW_THUMBS_THEME);
-    consoleview_action_thumbs(&item);
-    ASSERT_EQ(set_runs, 2);
-    ASSERT_EQ(consoleview_thumbs(), CONSOLEVIEW_THUMBS_REDONION);
-    /* The realistic ones have their own folder. */
-    item.value = CONSOLEVIEW_THUMBS_REALISTIC;
-    consoleview_action_thumbs(&item);
-    ASSERT_EQ(set_runs, 3);
-    ASSERT_EQ(consoleview_thumbs(), CONSOLEVIEW_THUMBS_REALISTIC);
-    read_file(CONSOLEVIEW_CONFIG_PATH, text, sizeof(text));
-    ASSERT_TRUE(strstr(text, CONSOLEVIEW_THUMBS_DIR "-realistic\"") != NULL);
 }
 
 TEST(console_pictures_off_removes_the_key)
 {
     reset_dir();
     consoleview_store_layout(CONSOLEVIEW_GAMES, CONSOLEVIEW_LIST);
-    consoleview_store_thumbs(CONSOLEVIEW_THUMBS_KYLEBING);
-    ASSERT_TRUE(consoleview_store_thumbs(CONSOLEVIEW_THUMBS_THEME));
-    ASSERT_EQ(consoleview_thumbs(), CONSOLEVIEW_THUMBS_THEME);
+    consoleview_store_thumbs(true);
+    ASSERT_TRUE(consoleview_store_thumbs(false));
+    ASSERT_FALSE(consoleview_has_thumbs());
     ASSERT_EQ(consoleview_layout(CONSOLEVIEW_GAMES), CONSOLEVIEW_LIST);
     /* Grid and no pictures is stock: no file. */
     consoleview_store_layout(CONSOLEVIEW_GAMES, CONSOLEVIEW_GRID);
@@ -2858,7 +2807,6 @@ int main(void)
     RUN_TEST(console_view_unknown_value_is_grid);
     RUN_TEST(console_pictures_on_writes_the_folder_and_creates_it);
     RUN_TEST(console_pictures_keep_a_folder_already_named);
-    RUN_TEST(another_set_made_once_when_chosen);
     RUN_TEST(console_pictures_off_removes_the_key);
     RUN_TEST(pdf_light_on_by_default_and_switched_off_by_file);
     RUN_TEST(every_tweaks_menu_has_room_for_its_items);

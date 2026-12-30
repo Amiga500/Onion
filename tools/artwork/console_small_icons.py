@@ -17,11 +17,9 @@ under the same names; rescale_theme_list_icons.sh makes small/ again from
 the masters at 75% of the folder icon's size, when the theme or the row count
 changes.
 
-small-src/.version is raised by one, so SD cards in use get the new masters.
+  python3 tools/artwork/console_small_icons.py
 
-  python3 tools/artwork/console_small_icons.py [FOLDER]
-
-(another set's folder instead of res/consoles) from the repository root.
+from the repository root.
 """
 import os
 import shutil
@@ -49,16 +47,9 @@ def fit(im, size):
 
 
 def main():
-    global SRC
-    SRC = sys.argv[1] if len(sys.argv) > 1 else SRC
     names = sorted(f for f in os.listdir(SRC) if f.endswith(".png"))
     if not names:
         sys.exit("no pictures in " + SRC)
-    try:
-        with open(os.path.join(SRC, "small-src", ".version")) as f:
-            version = int(f.read())
-    except (OSError, ValueError):
-        version = 1
     for sub in ("small-src", "small"):
         path = os.path.join(SRC, sub)
         if os.path.isdir(path):
@@ -68,8 +59,6 @@ def main():
         master = fit(Image.open(os.path.join(SRC, name)).convert("RGBA"), MASTER)
         master.save(os.path.join(SRC, "small-src", name), optimize=True)
         master.resize((SMALL, SMALL), Image.LANCZOS).save(os.path.join(SRC, "small", name), optimize=True)
-    with open(os.path.join(SRC, "small-src", ".version"), "w") as f:
-        f.write("%d\n" % (version + 1))
     print(len(names), "pictures")
 
 
