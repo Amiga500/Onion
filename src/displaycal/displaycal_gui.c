@@ -560,6 +560,7 @@ static int load_image(int idx){
  * primaries.
  */
 #include "ui_font_data.h"
+#include "theme/render/battery_bolt.h"
 #include "theme/render/round_aa.h"
 /* The header badge's icon: "monitor" from res/icons/ui, as a 20x20 alpha
  * mask (copied from common/theme/render/ui_icons_data.h: this app links no
@@ -733,14 +734,24 @@ static int battery_level(void){
 }
 /* Draws it ending at right; returns where it begins */
 static int battery_draw(int right,int pct){
-    char t[8];int pos=append_num(t,0,pct);
+    char t[8];int pos=append_num(t,0,pct),i;
     t[pos++]='%';t[pos]=0;
-    int tw=ui_text_width(t,0),x=right-tw-10,lvl=18*pct/100;
+    int tw=ui_text_width(t,0),x=right-tw-26,lvl=26*pct/100;
+    long fd=xopen("/tmp/.charging",0,0); /* charging_flag.h */
     ui_text(right-tw,20,t,0,px(244,244,245));
-    round_fill(x-13,17,13,26,5,px(244,244,245));
-    round_fill(x-11,19,9,22,3,ui_head());
-    if(lvl>2)round_fill(x-9,40-lvl,5,lvl,2,px(244,244,245));
-    return x-13;
+    round_fill(x,13,16,34,8,px(244,244,245));
+    round_fill(x+2,15,12,30,6,ui_head());
+    if(fd<0){
+        if(lvl>2)round_fill(x+4,43-lvl,8,lvl,4,px(244,244,245));
+        return x;
+    }
+    xclose((int)fd);
+    round_fill(x+4,17,8,26,4,px(244,244,245));
+    for(i=0;i<16*34;i++){
+        alpha_pixel(x+i%16,13+i/16,ui_head(),(int)(battery_bolt(i%16,i/16,1.5f)*15));
+        alpha_pixel(x+i%16,13+i/16,accent(),(int)(battery_bolt(i%16,i/16,0)*15));
+    }
+    return x;
 }
 static void channel_card(int row,int selected,int value){
     const int y=95+row*66;

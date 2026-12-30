@@ -1,6 +1,7 @@
 // The charger in the header of the in-house apps: batmon leaves a file while
-// it is connected (charging_flag.h), the header draws a green battery with a
-// bolt (canvas_ui.h). The Mini has no level then (batmon's 500): bolt only.
+// it is connected (charging_flag.h), the header draws the menu's charging
+// battery, white with a bolt in the accent colour (canvas_ui.h). The Mini has
+// no level then (batmon's 500): the battery only.
 
 #include "onion_test.h"
 
@@ -68,25 +69,25 @@ TEST(on_battery_white) {
     ASSERT_EQ(count(CUI_GOOD, 500, 640), 0);
 }
 
-TEST(charging_green_with_its_level) {
+TEST(charging_a_bolt_in_the_accent_colour) {
     chargingFlag_set(true);
     level("80");
     ASSERT_EQ((now_ms += 3000, cui_batteryLevel()), 80);
     draw();
-    ASSERT_TRUE(count(CUI_GOOD, 500, 609) > 50); // the battery, left of
-    ASSERT_TRUE(count(CUI_GOOD, 609, 640) > 10); // the end of "80%"
-    ASSERT_EQ(count(CUI_WHITE, 500, 640), 0);
+    ASSERT_TRUE(count(CUI_ACCENT, 500, 609) > 30); // the bolt, left of
+    ASSERT_TRUE(count(CUI_WHITE, 609, 640) > 10);  // the end of "80%"
+    ASSERT_EQ(count(CUI_GOOD, 500, 640), 0);       // as in the menu: no green
     chargingFlag_set(false);
     draw();
-    ASSERT_EQ(count(CUI_GOOD, 500, 640), 0);
+    ASSERT_EQ(count(CUI_ACCENT, 500, 640), 0);
 }
 
-TEST(mini_charging_bolt_only) {
+TEST(mini_charging_no_level) {
     level("500");
     ASSERT_EQ((now_ms += 3000, cui_batteryLevel()), 500);
     draw();
-    ASSERT_TRUE(count(CUI_GOOD, 609, 622) > 50);
-    ASSERT_EQ(count(CUI_GOOD, 500, 609), 0); // no "100%", no "500%"
+    ASSERT_TRUE(count(CUI_ACCENT, 606, 622) > 30);
+    ASSERT_EQ(count(CUI_WHITE, 500, 606), 0); // no "100%", no "500%"
 }
 
 TEST(level_not_known_nothing) {
@@ -135,8 +136,8 @@ int main(void)
     RUN_TEST(killed_batmon_leaves_no_bolt);
     RUN_TEST(file_there_while_charging);
     RUN_TEST(on_battery_white);
-    RUN_TEST(charging_green_with_its_level);
-    RUN_TEST(mini_charging_bolt_only);
+    RUN_TEST(charging_a_bolt_in_the_accent_colour);
+    RUN_TEST(mini_charging_no_level);
     RUN_TEST(level_not_known_nothing);
     RUN_TEST(who_uses_it);
     unlink(CHARGING_FLAG_PATH);

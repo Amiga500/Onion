@@ -24,6 +24,7 @@
 #include "utils/swap_ab.h"
 
 #include "../accent.h"
+#include "./battery_bolt.h"
 #include "./dialog_width.h"
 #include "./ui_icons_data.h"
 
@@ -446,21 +447,28 @@ static inline void cui_fit(const char *s, int size, int max_w, char *out, size_t
 
 /* ---- shared screen pieces ---- */
 
-/* Charging: green, with a bolt in place of the level; only the bolt when the
- * level is not known (over 100: batmon's 500 on the Mini). */
+/* The battery as the menu draws it (Silky RedOnion's power-*.png), empty */
+static inline void cui_battery_case(CuiCanvas *c, float x, uint32_t color)
+{
+    cui_rrect(c, x - 16, 13, 16, 34, 8, color);
+    cui_rrect(c, x - 14, 15, 12, 30, 6, CUI_HEAD);
+}
+
+/* Charging, as in the menu: a bolt in the accent colour in place of the
+ * level; no text when the level is not known (the Mini) */
 static inline void cui_battery_charging(CuiCanvas *c, int right, int percent)
 {
     char s[8] = "";
     if (percent >= 0 && percent <= 100)
         snprintf(s, sizeof s, "%d%%", percent);
-    float x = s[0] ? right - cui_text(c, right, 30, s, 18, CUI_GOOD, CUI_RIGHT) - 10 : right;
-    cui_rrect(c, x - 13, 17, 13, 26, 5, CUI_GOOD);
-    cui_rrect(c, x - 11, 19, 9, 22, 3.5f, CUI_HEAD);
-    cui_line(c, x - 5, 23, x - 8, 30, 2, CUI_GOOD);
-    cui_line(c, x - 8, 30, x - 5, 30, 2, CUI_GOOD);
-    cui_line(c, x - 5, 30, x - 8, 37, 2, CUI_GOOD);
+    int x = s[0] ? right - cui_text(c, right, 30, s, 18, CUI_WHITE, CUI_RIGHT) - 10 : right;
+    cui_battery_case(c, x, CUI_WHITE);
+    cui_rrect(c, x - 12, 17, 8, 26, 4, CUI_WHITE);
+    for (int i = 0; i < 16 * 34; i++) {
+        cui_blend(c, x - 16 + i % 16, 13 + i / 16, CUI_HEAD, battery_bolt(i % 16, i / 16, 1.5f));
+        cui_blend(c, x - 16 + i % 16, 13 + i / 16, CUI_ACCENT, battery_bolt(i % 16, i / 16, 0));
+    }
 }
-
 static bool cui_charging = false; /* set by cui_batteryLevel() */
 
 static inline void cui_battery(CuiCanvas *c, int right, int percent)
@@ -473,13 +481,11 @@ static inline void cui_battery(CuiCanvas *c, int right, int percent)
     snprintf(s, sizeof s, "%d%%", percent < 0 ? 0 : percent > 100 ? 100 : percent);
     int w = cui_text(c, right, 30, s, 18, CUI_WHITE, CUI_RIGHT);
     float x = right - w - 10;
-    cui_rrect(c, x - 13, 17, 13, 26, 5, CUI_WHITE);
-    cui_rrect(c, x - 11, 19, 9, 22, 3.5f, CUI_HEAD);
-    float level = 18.0f * (percent < 0 ? 0 : percent > 100 ? 100 : percent) / 100.0f;
+    cui_battery_case(c, x, CUI_WHITE);
+    float level = 26.0f * (percent < 0 ? 0 : percent > 100 ? 100 : percent) / 100.0f;
     if (level > 2)
-        cui_rrect(c, x - 9.5f, 39.5f - level, 6, level, 2, CUI_WHITE);
+        cui_rrect(c, x - 12, 43 - level, 8, level, 4, CUI_WHITE);
 }
-
 /* The battery for the header (Amiga500): batmon's /tmp/percBat, read again
  * at most every 3 s; -1 when there is none (then no battery is drawn), 500
  * when it charges and its level is not known (the Mini).

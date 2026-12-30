@@ -13266,6 +13266,7 @@ end
 # the other apps; it showed 100% (Amiga500)
 begin displaycal_battery_charging
 check "over 100: none" grep -q 'return (i && v<=100)?v:-1;' "$ROOT/src/displaycal/displaycal_gui.c"
+check "charging: the menu's bolt" grep -q 'accent(),(int)(battery_bolt(i%16,i/16,0)\*15)' "$ROOT/src/displaycal/displaycal_gui.c"
 end
 
 # The "< >" of Themes and Activity Tracker in an accent pill as the other

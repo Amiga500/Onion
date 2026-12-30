@@ -80,7 +80,7 @@ static void kp_bear(float cx, float cy, float r)
 
 // ---- Head and foot ----
 
-// The battery: green with a bolt while it charges, red at 5 % or less
+// The battery: with a bolt while it charges, red at 5 % or less
 static void kp_battery(int percent, bool charging)
 {
     const bool low = !charging && percent <= 5;
@@ -96,9 +96,8 @@ static void kp_battery(int percent, bool charging)
     char s[8];
     snprintf(s, sizeof(s), "%d%%", percent);
     float x = 624 - cui_text(kp, 624, 30, s, 18, color, CUI_RIGHT) - 10;
-    cui_rrect(kp, x - 13, 17, 13, 26, 5, color);
-    cui_rrect(kp, x - 11, 19, 9, 22, 3.5f, CUI_HEAD);
-    cui_rrect(kp, x - 9.5f, 36, 6, 3.5f, 1.5f, color);
+    cui_battery_case(kp, x, color);
+    cui_rrect(kp, x - 12, 39, 8, 4, 2, color);
 }
 
 // Returns the pill's left edge
