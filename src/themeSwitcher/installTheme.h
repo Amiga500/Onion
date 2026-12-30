@@ -16,6 +16,7 @@
 #include "themeListRescale.h"
 #include "themeMarker.h"
 #include "themePreview.h"
+#include "themeRun.h"
 #include "themeSystemPictures.h"
 
 #ifdef PLATFORM_MIYOOMINI
@@ -160,11 +161,7 @@ bool loadTheme(const char *theme_name, Theme_s *theme_out)
 bool installTheme(char *theme_path, bool apply_icons)
 {
     if (strstr(theme_path, "/.previews/") != NULL) {
-        char cmd[STR_MAX * 2];
-        snprintf(cmd, STR_MAX * 2 - 1,
-                 SCRIPT_DIR "/themes_extract_theme.sh \"%s\"", theme_path);
-
-        int status = system(cmd);
+        int status = theme_runScript(SCRIPT_DIR "/themes_extract_theme.sh", theme_path);
         sync();
         if (status != 0) {
             printf_debug("Theme not extracted: %d\n", status);
@@ -195,16 +192,11 @@ bool installTheme(char *theme_path, bool apply_icons)
 
     // Apps that load fixed files instead of theme images (Package Manager,
     // Search, Quick Guide, ...) follow the theme through its "system" folder.
-    char skin_cmd[STR_MAX * 2 + 64];
-    snprintf(skin_cmd, sizeof(skin_cmd), "sh " SCRIPT_DIR "/system_skin.sh \"%s\"",
-             theme_path);
-    system(skin_cmd);
+    theme_runScript(SCRIPT_DIR "/system_skin.sh", theme_path);
 
     // Accent colour (Tweaks > Look and feel): its images for Silky
     // RedOnion, removed for any other theme.
-    snprintf(skin_cmd, sizeof(skin_cmd), "sh " SCRIPT_DIR "/accent_color.sh \"%s\"",
-             theme_path);
-    system(skin_cmd);
+    theme_runScript(SCRIPT_DIR "/accent_color.sh", theme_path);
 
     // After the accent colour too: until then the pictures of the last one
     // are still among the user's.
@@ -217,8 +209,7 @@ bool installTheme(char *theme_path, bool apply_icons)
     // After the accent colour: its copies count as the theme's own icons.
     // Done here and not in Open MainUI, which shows the theme as it is
     // (robcodedev, 4.5.1).
-    snprintf(skin_cmd, sizeof(skin_cmd), BIN_DIR "/themeSettingsIcons \"%s\"", theme_path);
-    system(skin_cmd);
+    theme_runProgram(BIN_DIR "/themeSettingsIcons", theme_path);
 
     // List icons sized for the game-list row count, as Tweaks > Game lists >
     // Layout does when its rows or resize option change.

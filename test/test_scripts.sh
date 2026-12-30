@@ -16658,7 +16658,7 @@ end
 begin theme_settings_icons_wired
 IT="$ROOT/src/themeSwitcher/installTheme.h"
 INST="$ROOT/static/dist/miyoo/app/.tmp_update/install.sh"
-check "themeSwitcher runs it for the theme being applied" grep -q 'BIN_DIR "/themeSettingsIcons \\"%s\\"", theme_path' "$IT"
+check "themeSwitcher runs it for the theme being applied" grep -q 'theme_runProgram(BIN_DIR "/themeSettingsIcons", theme_path)' "$IT"
 check "after the accent colour (its copies count as the theme's own)" sh -c "awk '/accent_color.sh/ { a = NR } /themeSettingsIcons/ { b = NR } END { exit !(a && b && a < b) }' '$IT'"
 check "the menu's own pictures after the accent colour" sh -c "awk '/accent_color.sh/ { a = NR } /installNonDynamicElement/ && !b { b = NR } END { exit !(a && b && a < b) }' '$IT'"
 check "a full update reapplies the theme (themeSwitcher --update)" grep -q 'themeSwitcher --update' "$INST"
@@ -19049,7 +19049,7 @@ tx_run 1
 check "7z with a warning: the theme can be used" test $? -eq 0
 check "7z with a warning: it is there, and the archive too" test -d "$TX/Themes/Neon" -a -e "$TX/zips/Neon.7z"
 IT="$ROOT/src/themeSwitcher/installTheme.h"
-check "installTheme stops there, before the settings" sh -c "awk '/int status = system\(cmd\)/ { a = NR } /return false;/ && a && !b { b = NR } /settings_save\(\)/ { c = NR } END { exit !(a && b && c && b < c) }' '$IT'"
+check "installTheme stops there, before the settings" sh -c "awk '/int status = theme_runScript\(/ { a = NR } /return false;/ && a && !b { b = NR } /settings_save\(\)/ { c = NR } END { exit !(a && b && c && b < c) }' '$IT'"
 unset -f tx_run
 end
 
