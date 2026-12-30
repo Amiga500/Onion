@@ -39,6 +39,14 @@ static int aw_week(int day, int today)
     return day == AW_NO_DAY || today == AW_NO_DAY || day > today ? AW_ALL : (today - day) / 7;
 }
 
+// The page it opens on: this week, or all time when this week has nothing to
+// show or most of the time played has no day (a clock set only later: the
+// games of before are in no week, and look lost)
+static int aw_first(bool week_shown, long with_day, long without)
+{
+    return week_shown && without <= with_day ? 0 : AW_ALL;
+}
+
 // Its place in the week's bars, 0 to 6
 static int aw_place(int day, int today)
 {

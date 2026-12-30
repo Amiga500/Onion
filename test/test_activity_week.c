@@ -84,6 +84,14 @@ TEST(against_the_week_before)
     ASSERT_STREQ("", s);
 }
 
+TEST(the_page_it_opens_on)
+{
+    ASSERT_EQ(0, aw_first(true, 3600, 0));
+    ASSERT_EQ(AW_ALL, aw_first(false, 3600, 0));
+    ASSERT_EQ(AW_ALL, aw_first(true, 3600, 36000)); // the clock set only now
+    ASSERT_EQ(0, aw_first(true, 36000, 3600));
+}
+
 int main(void)
 {
     RUN_TEST(a_day_is_the_one_here);
@@ -91,6 +99,7 @@ int main(void)
     RUN_TEST(a_console_without_a_clock);
     RUN_TEST(in_words);
     RUN_TEST(against_the_week_before);
+    RUN_TEST(the_page_it_opens_on);
     TEST_REPORT();
     return test_failures;
 }

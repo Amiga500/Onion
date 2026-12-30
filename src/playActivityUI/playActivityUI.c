@@ -570,7 +570,15 @@ int main(void)
         SDL_Quit();
         return EXIT_FAILURE;
     }
-    week = oldest == AW_NO_DAY || week_time(0) < ACTIVITY_SHOWN_S ? AW_ALL : 0;
+    long with_day = 0, without = 0;
+    for (int i = 0; i < plays->row_count; i++) {
+        const int s = plays->rows[i].play_time;
+        if (s > 0 && days[i] != AW_NO_DAY)
+            with_day += s;
+        else if (s > 0 && plays->rows[i].created_at != 0) // 0: imported from the old format
+            without += s;
+    }
+    week = aw_first(oldest != AW_NO_DAY && week_time(0) >= ACTIVITY_SHOWN_S, with_day, without);
     update();
     while (!quit) {
         draw_first();
