@@ -13079,6 +13079,7 @@ begin displaycal_header_battery
 DC="$ROOT/src/displaycal/displaycal_gui.c"
 check "reads batmon's level" grep -q 'xopen("/tmp/percBat",0,0)' "$DC"
 check "the menu's picture at the menu's place" grep -q 'int x=552+i%BATTERY_PICTURE_W,y=13+i/BATTERY_PICTURE_W,a=battery_picture_alpha' "$DC"
+check "the menu's figures, not the app's own font" sh -c "sed -n '/^static void battery_draw(void){/,/^}/p' '$DC' | grep -q 'battery_digits\[d\]' && ! sed -n '/^static void battery_draw(void){/,/^}/p' '$DC' | grep -q ui_text"
 check "the chip left of it" grep -q 'if(battery_shown>=0)right=540;' "$DC"
 check "at rest: once a second" grep -q 'if(!fullscreen && battery_now()!=battery_shown)draw();' "$DC"
 end
@@ -13301,6 +13302,14 @@ end
 
 # infoPanel --card leaves on SIGTERM as the other modes: it loops on
 # appstate.h's quit, which the signal handler sets (Amiga500)
+# The first page has the charging bolt already (battery_getFirst), and a
+# question keeps it: it drew the level alone
+begin battery_first_page_with_the_bolt
+for f in infoPanel/card.h infoPanel/infoPanel.c gameSwitcher/gameSwitcher.c tweaks/tweaks.c prompt/prompt.c bootScreen/bootScreen.c; do
+    check "$f" sh -c "grep -q 'battery_getFirst()' '$ROOT/src/$f' && ! grep -q 'battery_getPercentage()' '$ROOT/src/$f'"
+done
+end
+
 # A page that stays (--persistent) goes through the drawing once: it was
 # drawn only when loading had taken longer than a frame
 begin infopanel_first_page_at_once

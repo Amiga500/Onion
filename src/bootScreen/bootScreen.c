@@ -65,7 +65,7 @@ int main(int argc, char *argv[])
     if (show_version)
         bootScreen_readVersion("/mnt/SDCARD/.tmp_update/onionVersion/version.txt", version_str, sizeof(version_str));
 
-    theme_renderBootScreen(screen, background, version_str, message_str, show_battery ? battery_getPercentage() : -1);
+    theme_renderBootScreen(screen, background, version_str, message_str, show_battery ? battery_getFirst() : -1);
 
     // Blit twice, to clear the video buffer
     render();

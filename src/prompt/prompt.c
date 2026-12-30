@@ -212,7 +212,7 @@ int main(int argc, char *argv[])
     // Tweaks does; off, SELECT shows the note (Amiga500)
     theme_listSetNoteBox(!config_flag_get(".tweaksNoteBoxOff"));
 
-    int battery_percentage = battery_getPercentage();
+    int battery_percentage = battery_getFirst();
 
     // No choices given: OK and Cancel, copied as the others are, since all
     // of them are freed at the end (the language's own strings, freed
@@ -458,7 +458,7 @@ int main(int argc, char *argv[])
                     theme_renderHeader(screen, parent_str, false);
                 else
                     theme_renderHeader(screen, NULL, true);
-                theme_renderHeaderBattery(screen, battery_getPercentage());
+                theme_renderHeaderBattery(screen, battery_percentage);
                 theme_renderFooter(screen);
                 // B's word on the left, A's on the right
                 theme_renderDialogAsk(screen, has_title ? title_str : NULL,
@@ -523,7 +523,7 @@ int main(int argc, char *argv[])
                                          list.item_count);
 
             if (header_changed || battery_changed)
-                theme_renderHeaderBattery(screen, battery_getPercentage());
+                theme_renderHeaderBattery(screen, battery_percentage);
 
             footer_changed = false;
             header_changed = false;

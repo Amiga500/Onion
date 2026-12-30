@@ -280,7 +280,7 @@ int main(int argc, char *argv[])
         return code;
     }
 
-    int battery_percentage = battery_getPercentage();
+    int battery_percentage = battery_getFirst();
 
     uint32_t last_ticks = 0;
     uint32_t time_step = 1000 / FRAMES_PER_SECOND;

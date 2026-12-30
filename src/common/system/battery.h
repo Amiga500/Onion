@@ -4,6 +4,7 @@
 #include <time.h>
 
 #include "system/battery_level.h"
+#include "system/charging_flag.h"
 #include "system/device_model.h"
 #include "system/system.h"
 #include "utils/file.h"
@@ -167,6 +168,21 @@ bool battery_isCharging(void)
     _charging_cache_ts = now;
     _charging_cache_valid = true;
     return _charging_cache_val;
+}
+
+// The battery for a program's first page: with the charger 500, as
+// battery_hasChanged() gives it next. The first page had the level alone and
+// the bolt came a moment later: Random Game, a new page at every X, lost it
+// each time. From batmon's file, without the program that asks the hardware;
+// battery_hasChanged() corrects it if it is not so.
+int battery_getFirst(void)
+{
+    if (!chargingFlag_get())
+        return battery_getPercentage();
+    battery_is_charging = true;
+    battery_charging_level = battery_chargingLevel();
+    file_isModified(BATTERY_PERCBAT_PATH, &battery_last_modified);
+    return 500;
 }
 
 bool battery_hasChanged(int ticks, int *out_percentage)

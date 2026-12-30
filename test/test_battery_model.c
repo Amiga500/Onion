@@ -13,6 +13,7 @@
 #include <unistd.h>
 
 #define BATTERY_PERCBAT_PATH "/tmp/onion_test_percBat"
+#define CHARGING_FLAG_PATH "/tmp/onion_test_charging_first"
 #include "system/battery.h"
 
 static void write_model(const char *text)
@@ -109,6 +110,26 @@ TEST(mini_level_after_its_500)
     ASSERT_EQ(percentage, 81);
 }
 
+/* A program's first page has the bolt already: it came a moment later, and
+ * Random Game, a new page at every X, lost it each time */
+TEST(bolt_on_the_first_page)
+{
+    write_percbat("95");
+    battery_is_charging = false;
+    unlink(CHARGING_FLAG_PATH);
+    ASSERT_EQ(battery_getFirst(), 95);
+    fclose(fopen(CHARGING_FLAG_PATH, "w"));
+    int percentage = battery_getFirst();
+    ASSERT_EQ(percentage, 500);
+    set_charging(true);
+    file_isModified("/tmp/percBat", &battery_last_modified);
+    ASSERT_FALSE(battery_hasChanged(0, &percentage)); /* not drawn twice */
+    set_charging(false); /* batmon's file left behind: put right */
+    ASSERT_TRUE(battery_hasChanged(0, &percentage));
+    ASSERT_EQ(percentage, 95);
+    unlink(CHARGING_FLAG_PATH);
+}
+
 int main(void)
 {
     /* Keep the host's /tmp/deviceModel, if any */
@@ -134,6 +155,7 @@ int main(void)
     }
     RUN_TEST(bolt_goes_when_the_cable_comes_out);
     RUN_TEST(mini_level_after_its_500);
+    RUN_TEST(bolt_on_the_first_page);
     if (had_perc)
         write_percbat(saved_perc);
     else

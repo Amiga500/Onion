@@ -81,7 +81,7 @@ int main(int argc, char *argv[])
     appState.transparent_bg = SDL_CreateRGBSurface(0, g_display.width, g_display.height, 32, 0x00FF0000, 0x0000FF00, 0x000000FF, 0xFF000000);
     SDL_FillRect(appState.transparent_bg, NULL, 0xBE000000);
 
-    int battery_percentage = battery_getPercentage();
+    int battery_percentage = battery_getFirst();
     uint32_t last_battery_check = 0;
 
     appState.last_ticks = SDL_GetTicks();

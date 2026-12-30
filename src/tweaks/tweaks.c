@@ -209,7 +209,7 @@ int main(int argc, char *argv[])
         return 0;
     }
 
-    int battery_percentage = battery_getPercentage();
+    int battery_percentage = battery_getFirst();
     int footer_info_shown = -1; // the SELECT hint as last drawn (-1: never)
     int footer_x_shown = -1;    // the X hint as last drawn: 0 none, 1 SEARCH, 2 FINE TUNE, 3 BALANCE
     bool footer_preview_shown = false; // the preview-bg under the footer, as last drawn

@@ -181,7 +181,7 @@ static int card_run(const char *title, const char *image_path,
                     const char *x_label)
 {
     SDL_Surface *image = IMG_Load(image_path);
-    int battery = battery_getPercentage();
+    int battery = battery_getFirst();
     card_render(screen, title, image, message, a_label, x_label, battery);
     render();
 
