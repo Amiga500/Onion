@@ -842,6 +842,13 @@ static bool is_pdf(const char *name)
 
 static void find_moved(void);
 
+// Written at once: what is named after a PDF is already under its new name
+static void known_moved(void)
+{
+    if (shelf.changed)
+        shelf.changed = !sh_write(&shelf, HOME_DIR "/library");
+}
+
 static void folder_read(void)
 {
     char want[60], low[300];
@@ -890,6 +897,7 @@ static ShBook *book_of(const char *path)
         if (was.size) { // what is named after it follows
             sh_marks_follow(&was, b);
             lg_follow(was.path, b->path);
+            shelf.changed = true;
         }
     }
     b->here = true;
@@ -914,6 +922,7 @@ static void find_moved(void)
                 break;
             }
     }
+    known_moved();
 }
 
 static int last_read(void)
@@ -1117,10 +1126,12 @@ int main(int argc, char *argv[])
         return 1;
     look_read();
     sh_read(&shelf, HOME_DIR "/library");
+    sh_marks = HOME_DIR "/marks";
     if (argc > 1) { // one asked for: it alone
         static ShBook one; // a name the list cannot hold: its place is not kept
         const bool there = realpath(argv[1], path) && strlen(path) < SH_PATH;
         ShBook *b = there && is_pdf(path) ? book_of(path) : NULL;
+        known_moved();
         if (!b && there) {
             strcpy(one.path, path);
             snprintf(one.title, sizeof(one.title), "%s", strrchr(path, '/') + 1);

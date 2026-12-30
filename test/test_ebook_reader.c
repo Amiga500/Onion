@@ -648,6 +648,21 @@ TEST(a_text_renamed_or_changed_keeps_its_place)
     sh_free(&s);
 }
 
+// What both readers do with it: the bookmarks follow, and the shelf is written
+TEST(both_readers_let_the_bookmarks_follow)
+{
+    static const char *const file[] = {"../src/ebookReader/main.c", "../src/pdfReader/main.c"};
+    for (int i = 0; i < 2; i++) {
+        static char text[120000];
+        FILE *f = fopen(file[i], "r");
+        ASSERT_TRUE(f != NULL);
+        text[fread(text, 1, sizeof(text) - 1, f)] = 0;
+        fclose(f);
+        ASSERT_TRUE(strstr(text, "    sh_marks = HOME_DIR \"/marks\";\n") != NULL);
+        ASSERT_TRUE(strstr(text, "shelf.changed = !sh_write(&shelf, HOME_DIR \"/library\");") != NULL);
+    }
+}
+
 // Closed on the page before a short last chapter it was "Finished"
 TEST(a_short_last_chapter_is_still_to_read)
 {
@@ -818,6 +833,7 @@ int main(void)
     RUN_TEST(nothing_is_lost);
     RUN_TEST(the_shelf);
     RUN_TEST(a_text_renamed_or_changed_keeps_its_place);
+    RUN_TEST(both_readers_let_the_bookmarks_follow);
     RUN_TEST(a_short_last_chapter_is_still_to_read);
     RUN_TEST(a_locked_book_is_not_opened);
     RUN_TEST(the_old_reader_s_place);
