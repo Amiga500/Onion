@@ -684,6 +684,54 @@ static bool place_one(int first, int shown)
     return false;
 }
 
+// Any place in the book by its percentage, seen while it is chosen: for the
+// long ones with no chapters. true: stay there
+static bool percent_page(void)
+{
+    const int was_part = part, was_at = lay_page_at(&lay, at_page);
+    int now = percent(page_done(), at_end()), there = now;
+    while (!quit) {
+        char s[20];
+        draw_text_page();
+        cui_rect(c, 0, 318, W, FOOT_Y - 318, CUI_BG);
+        cui_text(c, 34, 350, "Go to", 21, CUI_WHITE, CUI_LEFT);
+        snprintf(s, sizeof(s), "%d%%", now);
+        cui_text(c, 606, 350, s, 28, CUI_WHITE, CUI_RIGHT);
+        const int ch = chapter_at(part, lay_page_at(&lay, at_page));
+        char title[200];
+        if (ch >= 0)
+            cui_text(c, 320, 350, fit(book.chapters[ch].title, 18, 380, title, sizeof(title)), 18, CUI_GREY, CUI_CENTER);
+        cui_rrect(c, 34, 382, 572, 10, 5, CUI_TRACK);
+        if (now)
+            cui_rrect(c, 34, 382, now < 2 ? 10 : 572 * now / 100, 10, 5, CUI_ACCENT);
+        cui_disc(c, 34 + 572 * now / 100, 387, 11, CUI_WHITE);
+        FOOT("L/R", "By 1%", "UP/DOWN", "By 10%", "A", "Go there", "B", "Back");
+        show();
+        // The page follows when the number stays: with a key held down, reading
+        // each one would come after
+        const SDLKey k = wait_key(there == now ? -1 : 150);
+        if ((k == SDLK_UNKNOWN || k == SW_BTN_A) && there != now) {
+            float in;
+            const int p = book_part_at(&book, now / 100.0f, &in);
+            if (now >= 100) {
+                go_place(last_part, 0);
+                at_page = lay.pages_n ? lay.pages_n - 1 : 0;
+            }
+            else if (p == part || go_part(p))
+                go_place(p, in * text.len);
+            there = now;
+        }
+        if (k == SW_BTN_A)
+            return true;
+        if (k == SW_BTN_B || k == SW_BTN_MENU)
+            break;
+        now += k == SW_BTN_RIGHT || k == SW_BTN_R1 ? 1 : k == SW_BTN_LEFT || k == SW_BTN_L1 ? -1 : k == SW_BTN_UP ? 10 : k == SW_BTN_DOWN ? -10 : 0;
+        now = now < 0 ? 0 : now > 100 ? 100 : now;
+    }
+    go_place(was_part, was_at);
+    return false;
+}
+
 static void contents_page(int tab)
 {
     static const char *const names[] = {"Chapters", "Bookmarks", "Find"};
@@ -719,7 +767,7 @@ static void contents_page(int tab)
         cui_rrect(c, 20, 118, 600, 306, 14, CUI_PANEL);
         if (!n) {
             cui_text(c, 320, 250, tab == 0 ? "This book has no list of chapters" : tab == 1 ? "No bookmarks yet" : wanted[0] ? "Not in this book" : "What are you looking for?", 21, CUI_WHITE, CUI_CENTER);
-            cui_text(c, 320, 282, tab == 1 ? "SELECT puts one on the page you are reading" : tab == 2 ? "START opens the keyboard" : "", 17, CUI_GREY, CUI_CENTER);
+            cui_text(c, 320, 282, tab == 1 ? "SELECT puts one on the page you are reading" : tab == 2 ? "START opens the keyboard" : "SELECT goes to a percentage of it", 17, CUI_GREY, CUI_CENTER);
         }
         for (int i = 0; i < shown && *f + i < n; i++) {
             const int k = *f + i;
@@ -752,7 +800,7 @@ static void contents_page(int tab)
         }
         draw_scroll(*f, shown, n, 126, 290);
         if (tab == 0)
-            FOOT("A", "Open", "L/R", "Tabs", "B", "Back");
+            FOOT("A", "Open", "L/R", "Tabs", "SELECT", "Go to %", "B", "Back");
         else if (tab == 1)
             FOOT("A", "Open", "X", "Remove", "L/R", "Tabs", "B", "Back");
         else
@@ -771,6 +819,10 @@ static void contents_page(int tab)
         else if (k == SW_BTN_START) {
             tab = 2;
             look_for = true;
+        }
+        else if (k == SW_BTN_SELECT && tab == 0) {
+            if (percent_page())
+                break;
         }
         else if (k == SW_BTN_X && tab == 1 && n) {
             if (ask("Remove the bookmark?", marks[*a].text, "Remove")) {

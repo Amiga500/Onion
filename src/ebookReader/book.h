@@ -1336,6 +1336,30 @@ static float book_progress(const Book *b, int part, int at, int len)
     return before / all;
 }
 
+// The other way round: the part a share of the whole book falls in, and how
+// far in it, 0 to 1. Never the empty parts at its end.
+static int book_part_at(const Book *b, float done, float *in)
+{
+    double all = 0, before = 0;
+    int is = 0;
+    *in = 0;
+    for (int i = 0; i < b->parts_n; i++)
+        all += b->parts[i].len;
+    const double want = all * (done < 0 ? 0 : done > 1 ? 1 : done);
+    for (int i = 0; i < b->parts_n; i++) {
+        const double len = b->parts[i].len;
+        if (len <= 0)
+            continue;
+        is = i;
+        *in = (want - before) / len;
+        if (want < before + len)
+            break;
+        before += len;
+    }
+    *in = *in < 0 ? 0 : *in > 1 ? 1 : *in;
+    return is;
+}
+
 // The place where the old reader (PixelReader) left: the letters that are
 // not spaces, counted one by one, and a picture as one
 static int book_place_of_old(const BkText *t, uint32_t count)

@@ -489,6 +489,31 @@ static bool wait_one(const char *name)
     return true;
 }
 
+// A percentage chosen gives a place with the same percentage
+TEST(a_percentage_gives_its_place)
+{
+    BkPart parts[6] = {{0}};
+    static const long len[6] = {0, 100, 300, 0, 600, 0};
+    for (int i = 0; i < 6; i++)
+        parts[i].len = len[i];
+    Book b = {.parts = parts, .parts_n = 6};
+    float in;
+    for (int i = 0; i <= 100; i++) {
+        const int p = book_part_at(&b, i / 100.0f, &in);
+        ASSERT_TRUE(p >= 0 && p < 6 && len[p] > 0 && in >= 0 && in <= 1);
+        const float is = book_progress(&b, p, in * 10000 + 0.5f, 10000);
+        ASSERT_TRUE(is > i / 100.0f - 0.001f && is < i / 100.0f + 0.001f);
+    }
+    ASSERT_EQ(book_part_at(&b, 0, &in), 1); // not the empty one before it
+    ASSERT_EQ(book_part_at(&b, 0.25f, &in), 2);
+    ASSERT_EQ(book_part_at(&b, 1, &in), 4); // nor the one after it
+    ASSERT_TRUE(in == 1);
+    ASSERT_EQ(book_part_at(&b, 7, &in), 4);
+    ASSERT_EQ(book_part_at(&b, -1, &in), 1);
+    Book none = {0};
+    ASSERT_EQ(book_part_at(&none, 0.5f, &in), 0);
+}
+
 TEST(the_shelf)
 {
     Shelf s = {0};
@@ -831,6 +856,7 @@ int main(void)
     RUN_TEST(names_letters_and_places);
     RUN_TEST(lines_and_pages);
     RUN_TEST(nothing_is_lost);
+    RUN_TEST(a_percentage_gives_its_place);
     RUN_TEST(the_shelf);
     RUN_TEST(a_text_renamed_or_changed_keeps_its_place);
     RUN_TEST(both_readers_let_the_bookmarks_follow);
