@@ -889,6 +889,50 @@ TEST(what_is_not_a_text_is_refused)
 }
 
 // What a script wrote is in /tmp, another disk than the card's bin
+TEST(opens_where_it_was_left)
+{
+    char dir[FE_PATH], name[FE_PATH];
+    fresh();
+    ASSERT_FALSE(fe_place_read(at("place"), dir, name)); // the first time
+    fe_place_write(at("place"), at("Roms/GBA"), "a b.gba");
+    ASSERT_TRUE(fe_place_read(at("place"), dir, name));
+    ASSERT_STREQ(dir, at("Roms/GBA"));
+    ASSERT_STREQ(name, "a b.gba");
+    fe_place_write(at("place"), card, "Roms"); // the root: no slash at its end
+    ASSERT_TRUE(fe_place_read(at("place"), dir, name));
+    ASSERT_STREQ(dir, card);
+    ASSERT_STREQ(name, "Roms");
+    fe_place_write(at("place"), at("Empty"), "");
+    ASSERT_TRUE(fe_place_read(at("place"), dir, name));
+    ASSERT_STREQ(dir, at("Empty"));
+    ASSERT_STREQ(name, "");
+    // Nothing out of the card, nothing cut short
+    fe_place_write(at("place"), "/etc", "passwd");
+    ASSERT_STREQ(get("place"), "Empty\n\n");
+    put("place", "Roms/../../etc\nx\n");
+    ASSERT_FALSE(fe_place_read(at("place"), dir, name));
+    put("place", "Roms\n../x\n");
+    ASSERT_FALSE(fe_place_read(at("place"), dir, name));
+    put("place", "Roms/GB");
+    ASSERT_FALSE(fe_place_read(at("place"), dir, name));
+    put("place", "");
+    ASSERT_FALSE(fe_place_read(at("place"), dir, name));
+}
+
+// The card is not written when nothing changed
+TEST(the_same_place_is_not_written_again)
+{
+    struct stat a, b;
+    fresh();
+    fe_place_write(at("place"), at("Roms"), "x");
+    ASSERT_EQ(stat(at("place"), &a), 0);
+    fe_place_write(at("place"), at("Roms"), "x");
+    ASSERT_EQ(stat(at("place"), &b), 0);
+    ASSERT_EQ(a.st_ino, b.st_ino); // a new file is put in its place each time
+    fe_place_write(at("place"), at("Roms"), "y");
+    ASSERT_STREQ(get("place"), "Roms\ny\n");
+}
+
 TEST(a_text_out_of_the_card)
 {
     char path[] = "/tmp/fe_log_XXXXXX", line[20] = "", part[40];
@@ -1041,6 +1085,8 @@ int main(void)
     RUN_TEST(a_text_is_written_as_it_was);
     RUN_TEST(only_the_line_changed_changes);
     RUN_TEST(what_is_not_a_text_is_refused);
+    RUN_TEST(opens_where_it_was_left);
+    RUN_TEST(the_same_place_is_not_written_again);
     RUN_TEST(a_text_out_of_the_card);
     fe_remove(&w, card, 0);
     TEST_REPORT();

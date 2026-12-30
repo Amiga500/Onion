@@ -637,6 +637,44 @@ static inline bool fe_write_text(const char *path, const char *text)
     return false;
 }
 
+// The folder left and the name the cursor was on, a line each, for the next
+// time. As they are from the root: the card can be at another place on a PC.
+static inline void fe_place_write(const char *file, const char *dir, const char *name)
+{
+    char now[2 * FE_PATH + 2], was[2 * FE_PATH + 2];
+    if (!fe_inside(fe_root, dir) || strchr(dir, '\n') || strchr(name, '\n'))
+        return;
+    snprintf(now, sizeof(now), "%s\n%s\n", fe_relative(dir), name);
+    FILE *f = fopen(file, "r");
+    if (f) { // the same as before: nothing to write
+        const size_t n = fread(was, 1, sizeof(was) - 1, f);
+        fclose(f);
+        was[n] = 0;
+        if (strcmp(was, now) == 0)
+            return;
+    }
+    fe_write_text(file, now);
+}
+
+// dir and name are FE_PATH long. false: there is none to go to
+static inline bool fe_place_read(const char *file, char *dir, char *name)
+{
+    char rel[FE_PATH] = "";
+    FILE *f = fopen(file, "r");
+    name[0] = 0;
+    if (!f)
+        return false;
+    const bool whole = fgets(rel, sizeof(rel), f) && strchr(rel, '\n') && fgets(name, FE_PATH, f) && strchr(name, '\n');
+    fclose(f);
+    rel[strcspn(rel, "\n")] = name[strcspn(name, "\n")] = 0;
+    // Only what is on the card, whatever was written in the file
+    char around[FE_PATH + 2];
+    snprintf(around, sizeof(around), "/%s/", rel);
+    if (!whole || strstr(around, "/../") || strchr(name, '/'))
+        return false;
+    return rel[0] ? fe_join(dir, fe_root, rel) : snprintf(dir, FE_PATH, "%s", fe_root) > 0;
+}
+
 // Days gone by, counted here: the console's clock can be wrong or jump. It
 // counts forward only, and at most a week each time the app is opened, so
 // that one wrong date does not throw everything away.

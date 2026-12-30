@@ -43,7 +43,7 @@ static char **clip; // what Copy or Move was asked for
 static int nclip;
 static bool clip_move;
 
-static const char *settings_path = "/mnt/SDCARD/.tmp_update/config/fileExplorer";
+static const char *settings_path = "/mnt/SDCARD/.tmp_update/config/fileExplorer", *place_path = "/mnt/SDCARD/.tmp_update/config/fileExplorer.place";
 static const char *reader_path = "/mnt/SDCARD/App/EbookReader/launch.sh", *pdf_path = "/mnt/SDCARD/.tmp_update/bin/green/green";
 static const char *awake_path = "/tmp/stay_awake", *log_path = "/tmp/file_explorer.log";
 
@@ -1412,8 +1412,13 @@ static void browse(void)
 {
     bool draw = true;
     BackKey back = {0};
+    char dir[FE_PATH], name[FE_PATH];
     JOB(j, run_tidy, NULL);
-    go(fe_root, NULL);
+    // Where it was left. That folder gone: the nearest one still there
+    if (fe_place_read(place_path, dir, name))
+        go(dir, name);
+    else
+        go(fe_root, NULL);
     draw_browse();
     show();
     work(&j, "Freeing some room");
@@ -1487,6 +1492,7 @@ int main(int argc, char **argv)
         fclose(f);
     }
     browse();
+    fe_place_write(place_path, cwd, cur < list.n ? list.item[cur].name : "");
     SDL_Quit();
     return 0;
 }
