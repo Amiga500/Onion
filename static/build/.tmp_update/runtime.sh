@@ -2328,6 +2328,7 @@ init_system() {
     # gpio59, read on the Mini, is exported by load_settings.
     read_charging_state
     boot_trace "charging checked ($is_charging)"
+    wifi_power_early
 
     # Files and the clock only, done while the LCD driver gets ready:
     # get_screen_resolution waits for it (robcodedev).
@@ -3013,6 +3014,16 @@ runifnecessary() {
         done
         cnt=$(expr $cnt + 1)
     done
+}
+
+# The Wi-Fi chip needs about a second to show up once it has power: given here,
+# as soon as the settings are read, it is ready when update_networking.sh
+# (check_wifi, which takes the flag) starts Wi-Fi. Not on the charger: its
+# screen can stay up for hours.
+wifi_power_early() {
+    [ "$HAS_AXP" = 1 ] && [ "$is_charging" != 1 ] && [ "$(sysjson_get wifi)" = 1 ] || return 0
+    : > /tmp/wifi_powered_early
+    /customer/app/axp_test wifion > /dev/null 2>&1 &
 }
 
 start_networking() {

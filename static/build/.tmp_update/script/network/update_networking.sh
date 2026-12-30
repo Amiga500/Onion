@@ -109,7 +109,7 @@ check() {
     # At boot, the network only holds the boot when "Wait for sync on
     # startup" (ntpWait) applies: Wi-Fi enabled, or Wi-Fi forced on for the
     # sync. Otherwise Wi-Fi, services and time sync run in the background and
-    # the boot continues to the menu (wifi_on alone sleeps 2 s after powering
+    # the boot continues to the menu (wifi_on alone waits a second or more for
     # the chip). Measured on device: boot_network 3.34 s of a 5.51 s boot.
     local wait_for_network=0
     if flag_enabled ntpWait && { [ "$has_wifi" -eq 1 ] || [ "$force_wifi_on_startup" -eq 1 ]; }; then
@@ -285,7 +285,11 @@ check_wifi() {
         return
     else
         if wifi_enabled; then
-            if ! ifconfig wlan0 >> /dev/null 2>&1 || [ -f /tmp/restart_wifi ]; then
+            # wifi_powered_early: runtime.sh gave the chip its power, no more
+            if ! ifconfig wlan0 >> /dev/null 2>&1 || [ -f /tmp/restart_wifi ] || [ -f /tmp/wifi_powered_early ]; then
+                wifi_powered=0
+                [ ! -f /tmp/wifi_powered_early ] || wifi_powered=1
+                rm -f /tmp/wifi_powered_early
                 restore_state
                 if [ -f /tmp/restart_wifi ]; then
                     pkill -9 wpa_supplicant
@@ -303,13 +307,34 @@ check_wifi() {
     fi
 }
 
+# The chip is there about a second after its power (this was a wait of 2 s,
+# whatever it did). False: not in 5 s.
+wait_for_wifi_chip() {
+    _wifi_wait=0
+    while [ ! -e "${WIFI_NET_DIR:-/sys/class/net}/wlan0" ]; do
+        [ $_wifi_wait -lt 50 ] || return 1
+        usleep 100000
+        _wifi_wait=$((_wifi_wait + 1))
+    done
+}
+
 wifi_on() {
     log "Network Checker: Turning on Wi-Fi..."
-    /customer/app/axp_test wifion
-    sleep 2
+    # Not a second time when it had its power early in the boot: that takes the
+    # chip off USB and puts it back, and wpa_supplicant stays on the wlan0 that
+    # goes away ("Unknown" in Settings, no Wi-Fi until Off and On)
+    if [ "$wifi_powered" != 1 ] || ! wait_for_wifi_chip; then
+        /customer/app/axp_test wifion
+        wait_for_wifi_chip
+    fi
+    wifi_powered=0
     ifconfig wlan0 up
     $miyoodir/app/wpa_supplicant -B -D nl80211 -iwlan0 -c /appconfigs/wpa_supplicant.conf
-    udhcpc -i wlan0 -s /etc/init.d/udhcpc.script &
+    # Asked for before the network is joined: every second, as Open MainUI does,
+    # and not every 3 s, then after 20 s more when joining took over 9 s
+    _dhcp_often=""
+    udhcpc --help 2>&1 | grep -q -- '-A' && _dhcp_often="-T 1 -t 10 -A 3"
+    udhcpc -i wlan0 -s /etc/init.d/udhcpc.script $_dhcp_often &
     # Power save on, the driver's own default: Onion set it off here, which
     # kept the radio awake while idle. On a Mini Plus idling in the menu with
     # Wi-Fi connected that drained the battery about 20% faster (0.75 vs

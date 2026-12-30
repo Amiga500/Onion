@@ -8209,9 +8209,10 @@ begin wifi_starts_with_power_save_on
 # with Wi-Fi connected drained about 20% faster and ran warm. Wi-Fi now
 # starts with power save on, as Onion's stock MainUI ran with it, unless a
 # file-transfer service is on (wifi_power_save_follows_transfer_services).
+eval "$(extract_fn "$NETWORK" wait_for_wifi_chip)"
 eval "$(extract_fn "$NETWORK" wifi_on)"
 log() { :; }
-sleep() { :; }
+usleep() { :; }
 ifconfig() { :; }
 udhcpc() { :; }
 miyoodir_saved=${miyoodir-}
@@ -8228,7 +8229,59 @@ check "the OTA's Wi-Fi start does the same" grep -qF 'wifi_power_save.sh auto' "
 check "no script hardcodes power save" sh -c "! grep -rq 'set power_save o' \"$ROOT/static/build\" --exclude=wifi_power_save.sh"
 miyoodir=$miyoodir_saved
 netscript=$netscript_saved
-unset -f log sleep ifconfig udhcpc wifi_on
+unset -f log usleep ifconfig udhcpc wifi_on wait_for_wifi_chip
+end
+
+# The Wi-Fi chip got its power 1.5 s after the settings were read, and then a
+# fixed wait of 2 s: connected 11 s after the kernel's start (Mini Plus).
+begin wifi_chip_has_power_early_in_the_boot
+eval "$(extract_fn "$RUNTIME" wifi_power_early | sed "s#/customer/app/axp_test#axp_test#; s#/tmp/#$TMP/#")"
+axp_test() { echo "$*" >> "$TMP/axp"; }
+sysjson_get() { echo "$wifi_setting"; }
+early() { rm -f "$TMP/axp" "$TMP/wifi_powered_early"; HAS_AXP=$1 is_charging=$2 wifi_setting=$3; wifi_power_early; wait; }
+early 1 0 1
+check "Wi-Fi on in the settings: power at once" has_line "$TMP/axp" "wifion"
+check "and check_wifi is told" [ -e "$TMP/wifi_powered_early" ]
+for off in "1 0 0" "1 1 1" "0 0 1"; do
+    early $off
+    check "not with (axp, charging, wifi) $off" sh -c '[ ! -e "$1/axp" ] && [ ! -e "$1/wifi_powered_early" ]' _ "$TMP"
+done
+check "called when the settings are read" sh -c "extract() { sed -n '/^init_system() {/,/^}/p' '$RUNTIME'; }; extract | grep -q '^    wifi_power_early\$'"
+
+# update_networking.sh: wlan0 is there with nobody using it yet
+eval "$(extract_fn "$NETWORK" check_wifi | sed "s#/tmp/#$TMP/#g")"
+libpadspblocker() { :; }; is_running() { return 1; }; wifi_enabled() { return 0; }; restore_state() { :; }
+ifconfig() { [ -e "$TMP/there" ]; }
+wifi_on() { echo "on $wifi_powered" >> "$TMP/on"; }
+: > "$TMP/there"; : > "$TMP/wifi_powered_early"
+check_wifi; wait
+check "power given early: Wi-Fi is started, and told so" has_line "$TMP/on" "on 1"
+check_wifi; wait
+check "only once" [ "$(wc -l < "$TMP/on")" -eq 1 ]
+rm -f "$TMP/there" "$TMP/on"; check_wifi; wait
+check "no power yet: started as before" has_line "$TMP/on" "on 0"
+
+# wifi_on goes on as soon as the chip is there, or after 5 s. Powered twice,
+# the chip went off USB and Wi-Fi never connected (Mini Plus, 30/12/2026).
+eval "$(extract_fn "$NETWORK" wait_for_wifi_chip)"
+eval "$(extract_fn "$NETWORK" wifi_on | sed 's#/customer/app/axp_test#axp_test#; s#$miyoodir/app/wpa_supplicant#wpa_supplicant#; s#$netscript/wifi_power_save.sh#:#')"
+log() { :; }; udhcpc() { [ "$1" != --help ] || { echo "$dhcp_help"; return 1; }; echo "$*" > "$TMP/dhcp"; }; wpa_supplicant() { echo "after $(cat "$TMP/waits" 2> /dev/null | wc -l)" > "$TMP/wpa"; }
+usleep() { echo x >> "$TMP/waits"; [ "$(wc -l < "$TMP/waits")" -lt "$ready" ] || mkdir -p "$TMP/net/wlan0"; }
+WIFI_NET_DIR="$TMP/net"
+rm -f "$TMP/axp"; ready=3; wifi_powered=1; wifi_on; wait
+check "it waits for the chip, no longer" has_line "$TMP/wpa" "after 3"
+check "powered early: not a second time" [ ! -e "$TMP/axp" ]
+rm -rf "$TMP/net" "$TMP/waits"; ready=4; wifi_powered=0; wifi_on; wait
+check "not powered yet: powered, then the same wait" sh -c 'grep -q "^after 4$" "$1/wpa" && [ "$(cat "$1/axp")" = wifion ]' _ "$TMP"
+rm -f "$TMP/waits"; dhcp_help="	-A,--tryagain N"; wifi_on; wait
+check "there already: no wait" has_line "$TMP/wpa" "after 0"
+check "the address is asked for every second" has_line "$TMP/dhcp" "-i wlan0 -s /etc/init.d/udhcpc.script -T 1 -t 10 -A 3"
+dhcp_help=""; wifi_on; wait
+check "a udhcpc without -A: as it was" has_line "$TMP/dhcp" "-i wlan0 -s /etc/init.d/udhcpc.script"
+rm -rf "$TMP/net" "$TMP/waits"; rm -f "$TMP/axp"; ready=60; wifi_powered=1; wifi_on; wait
+check "powered early but not there in 5 s: powered again" sh -c 'grep -q "^after 60$" "$1/wpa" && [ "$(cat "$1/axp")" = wifion ]' _ "$TMP"
+unset WIFI_NET_DIR
+unset -f early axp_test sysjson_get wifi_power_early check_wifi libpadspblocker is_running wifi_enabled restore_state ifconfig wifi_on log udhcpc wpa_supplicant usleep wait_for_wifi_chip
 end
 
 begin file_selector_hint_of_the_caller
