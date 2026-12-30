@@ -1229,7 +1229,7 @@ static void book_actions(ShBook *b)
     char off[20];
     const int gone = sh_off(&shelf);
     snprintf(off, sizeof(off), "%d book%s", gone, gone == 1 ? "" : "s");
-    const Choice l[] = {{.label = "Read"}, {.label = "Read from the start"}, {.label = b->finished ? "Not finished yet" : "Mark as finished"}, {.label = "As if never opened", .off = !b->read && !b->finished}, {.label = "Take off the shelf"}, {.label = "Put back the ones taken off", .right = off}};
+    const Choice l[] = {{.label = "Read"}, {.label = "Read from the start"}, {.label = b->finished ? "Not finished yet" : "Mark as finished"}, {.label = "As if never opened", .off = !b->read && !b->finished}, {.label = "Take off the shelf"}, {.label = "Put back all", .right = off}};
     const int a = menu(b->title, NULL, l, gone ? 6 : 5, 0);
     if (a == 4)
         b->off = ask("Take it off the shelf?", "The book stays on the card, with your place and your bookmarks. X puts it back.", "Take off");
