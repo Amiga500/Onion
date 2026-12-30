@@ -83,9 +83,10 @@ TEST(what_is_in_the_file)
     ASSERT_EQ(values[EFFECTS_CLOCK], 1);
     ASSERT_EQ(values[EFFECTS_SHOW], EFFECTS_SHOW_BOUNCE);
     ASSERT_EQ(values[EFFECTS_SECONDS], 90);
-    ASSERT_EQ(values[EFFECTS_INTERVAL], 3);
-    ASSERT_EQ(values[EFFECTS_FADE], 5);
-    ASSERT_EQ(values[EFFECTS_SPEED], 300);
+    /* Out of the limits: the defaults, as Open MainUI takes them. */
+    ASSERT_EQ(values[EFFECTS_INTERVAL], 10);
+    ASSERT_EQ(values[EFFECTS_FADE], 1);
+    ASSERT_EQ(values[EFFECTS_SPEED], 60);
     ASSERT_STREQ(folder, "/mnt/SDCARD/Media/Pictures");
 }
 
@@ -95,7 +96,7 @@ TEST(the_clock_as_an_object)
     ASSERT_EQ(values[EFFECTS_CLOCK], 1);
     ASSERT_EQ(values[EFFECTS_CLOCK_PLACE], 3);
     ASSERT_EQ(values[EFFECTS_CLOCK_STYLE], 1);
-    ASSERT_EQ(values[EFFECTS_CLOCK_OPACITY], 100);
+    ASSERT_EQ(values[EFFECTS_CLOCK_OPACITY], 60); // 150: the default
     /* Off and on again: its place and what is not known here are kept. */
     start("{\"screen_saver\": {\"clock\": {\"enabled\": true, \"position\": \"top\", \"new\": 1}}}");
     ASSERT_EQ(effects_set(EFFECTS_CLOCK, 0), PREVIEWLOOK_SAVED);

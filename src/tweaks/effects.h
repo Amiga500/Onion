@@ -113,10 +113,9 @@ static int effects_value(const cJSON *root, int option)
                 return i;
     }
     else if (option >= EFFECTS_CLOCK_OPACITY) {
-        if (cJSON_IsNumber(item))
-            return item->valuedouble < o->low    ? o->low
-                   : item->valuedouble > o->high ? o->high
-                                                 : (int)item->valuedouble;
+        // out of its limits: the default, as in Open MainUI
+        if (cJSON_IsNumber(item) && item->valuedouble >= o->low && item->valuedouble <= o->high)
+            return (int)item->valuedouble;
     }
     else if (cJSON_IsBool(item)) {
         return cJSON_IsTrue(item) ? 1 : 0;
