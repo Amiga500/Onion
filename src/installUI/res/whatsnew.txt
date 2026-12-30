@@ -1,8 +1,8 @@
 # The installer's "What's new" page (src/installUI/whats_new.h).
 # For each release: its version, then at most five lines "change | what it does".
-version=4.6.2-tester6
-Start | black until the picture is steady
-Theme pictures | load faster, also after a game
-Covers | on the right or on the left
-RetroArch and apps | start slightly sooner
-Mini Flip | Fast boot works with the new firmware
+version=4.6.2-tester7
+Open MainUI 2.0.0 | moving themes, screen saver
+Applications | new, in one common look
+Wi-Fi | uses less, connects sooner
+Neo Geo | the biggest games start again
+Updates | safer with little space
