@@ -110,7 +110,7 @@ TEST(apply_logs_each_package_on_update)
     ASSERT_TRUE(src != NULL);
     char *start = strstr(src, "pm_log(\"applying the changes\")");
     char *copying = strstr(src, "pm_log(\"%s: copying\", package->name)");
-    char *copy = strstr(src, "int copied = system(cmd);");
+    char *copy = strstr(src, "int copied = process_run_wait(copy);");
     char *inst = strstr(src, "int installed = callPackageInstaller(data_path, package->name, true);");
     char *done = strstr(src, "pm_log(\"%s: copied (%d), its install.sh (%d)\"");
     char *removing = strstr(src, "pm_log(\"%s: removing\", package->name)");

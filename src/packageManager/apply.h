@@ -3,21 +3,23 @@
 
 #include "utils/file.h"
 #include "utils/log.h"
+#include "utils/str.h"
+
+#include "utils/process.h"
 
 #include "theme/render/accent_surface.h"
 
 #include "./fileActions.h"
 #include "./globals.h"
 #include "./pm_accent.h"
+#include "./pm_copy_failed.h"
 #include "./pm_log.h"
 #include "./pm_only.h"
 
+// The packages not copied whole are added to failed.
 // only: with auto_update, the packages to copy (pm_only.h); NULL: all
-void applyAllChanges(bool auto_update, const char *only)
+void applyAllChanges(bool auto_update, const char *only, PmCopyFailed *failed)
 {
-    // installation
-    char cmd[STR_MAX * 2 + 100];
-
     // Package Manager's own copy follows the theme (script/system_skin.sh);
     // the one in .tmp_update/res belongs to the installer.
     SDL_Surface *surfaceBackground = IMG_Load("/mnt/SDCARD/App/PackageManager/res/waitingBG.png");
@@ -74,14 +76,17 @@ void applyAllChanges(bool auto_update, const char *only)
 
                 if (auto_update)
                     pm_log("%s: copying", package->name);
-                sprintf(cmd, "/mnt/SDCARD/.tmp_update/script/pacman_install.sh \"%s\" \"%s\"", data_path, package->name);
-                int copied = system(cmd);
+                char *copy[] = {"sh", "/mnt/SDCARD/.tmp_update/script/pacman_install.sh",
+                                (char *)data_path, package->name, NULL};
+                int copied = process_run_wait(copy);
                 sync();
+                if (copied != 0)
+                    pm_copyFailed_add(failed, package->name);
 
                 int installed = callPackageInstaller(data_path, package->name, true);
                 if (auto_update)
                     pm_log("%s: copied (%d), its install.sh (%d)", package->name,
-                           pm_exitCode(copied), pm_exitCode(installed));
+                           copied, pm_exitCode(installed));
             }
             else if (package->installed) {
                 printf_debug("Removing %s...\n", package->name);

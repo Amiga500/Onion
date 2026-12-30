@@ -6509,7 +6509,43 @@ check "replaced: hide and order" sh -c 'jq -e ".hide == 1 and .order == 30" "$1"
 check "no tmp file left" test ! -e "$TMP/config.json.tmp"
 fn=$(cat "$PACMAN")
 check "the update reads them from the user's file" sh -c 'printf "%s\n" "$1" | grep -q "preserved_hide=\$(get_json_number hide < \"\$config\")"' _ "$fn"
-check "and puts them back after the copy" sh -c 'awk "/^copy_package /{a=NR} /set_json_number hide \"\\\$preserved_hide\"/{b=NR} /set_json_number order \"\\\$preserved_order\"/{c=NR} END{exit !(a && b > a && c > a)}" "$1"' _ "$PACMAN"
+end
+
+# The package's config.json was copied first and corrected after: a power cut
+# between the two lost the name, the place and "hidden"; and a card with no
+# space left was not told to anybody (Guigacmt).
+begin pacman_install_config_last_and_a_full_card
+PACMAN="$ROOT/src/packageManager/script/pacman_install.sh"
+SD="$TMP/sd"; PK="$TMP/data/A"; CFG="$SD/Emu/SFC/config.json"
+mkdir -p "$PK/Emu/SFC/.hid" "$PK/Emu/SFC/more" "$PK/Emu/Other" "$PK/RetroArch/.retroarch" "$SD/Emu/SFC" "$TMP/stub"
+printf '{\n"label":"SNES",\n"launch":"new.sh",\n"imgpath":"../../Roms/SFC/Imgs"\n}\n' > "$PK/Emu/SFC/config.json"
+for f in Emu/SFC/launch.sh Emu/SFC/.hid/x Emu/SFC/.dot "Emu/SFC/more/a b" Emu/Other/y RetroArch/.retroarch/z .top; do echo new > "$PK/$f"; done
+mine='{\n"label":"Super & Co, 1",\n"launch":"old.sh",\n"hide":1,\n"order":30,\n"flatlist":1\n}\n'
+values='.label == "Super & Co, 1" and .hide == 1 and .order == 30 and .flatlist == 1'
+sed "s#/mnt/SDCARD#$SD#g" "$PACMAN" > "$TMP/pacman.sh"
+# After every copy and rename: is the console's config.json the user's?
+for c in cp mv; do
+    printf '#!/bin/sh\n/bin/%s "$@"; r=$?\n%s\njq -e '"'%s'"' "%s" > /dev/null 2>&1 || echo "lost after %s $*" >> "%s/lost"\nexit $r\n' \
+        $c "[ -z \"\$FULL\" ] || case \"\$*\" in *\"\$FULL\"*) exit 1 ;; esac" "$values" "$CFG" $c "$TMP" > "$TMP/stub/$c"
+    chmod +x "$TMP/stub/$c"
+done
+run() { PATH="$TMP/stub:$PATH" FULL=$1 sh "$TMP/pacman.sh" "$TMP/data" A > "$TMP/out" 2>&1; }
+printf "$mine" > "$CFG"; rm -f "$TMP/lost"
+run ""; rc=$?
+check "copied: 0" test $rc -eq 0
+check "at no point without the user's values: $(cat "$TMP/lost" 2> /dev/null)" test ! -e "$TMP/lost"
+check "the package's own values are the new ones" sh -c 'jq -e "$1" "$2" > /dev/null' _ ".launch == \"new.sh\" and $values" "$CFG"
+check "everything beside it too, hidden folders included" test "$(cd "$SD" && find . -type f ! -name config.json | sort | tr '\n' ' ')" = \
+    "./Emu/Other/y ./Emu/SFC/.dot ./Emu/SFC/.hid/x ./Emu/SFC/launch.sh ./Emu/SFC/more/a b ./RetroArch/.retroarch/z "
+touch -d 2001-01-01 "$CFG"; run ""
+check "the same again: config.json is not written" test "$(date -r "$CFG" +%Y)" = 2001
+rm -rf "$SD"; mkdir -p "$SD"; run ""
+check "a first installation: the package's config.json" cmp -s "$CFG" "$PK/Emu/SFC/config.json"
+printf "$mine" > "$CFG"
+run launch.sh; check "a file not copied (the card is full): it fails" test $? -ne 0
+printf "$mine" > "$CFG"; run config.json; rc=$?
+check "config.json not copied: it fails, and the user's stays" test $rc -ne 0 -a "$(cat "$CFG")" = "$(printf "$mine")" -a ! -e "$CFG.new"
+unset -f run
 end
 
 begin pacman_install_never_touches_the_users_files
@@ -6564,7 +6600,6 @@ printf '{\n"label":"SNES",\n"rompath":"../../Roms/SFC"\n}\n' > "$TMP/config.json
 set_json_number flatlist 1 "$TMP/config.json"
 check "put back into the package's file, the rest kept" sh -c 'jq -e ".flatlist == 1 and .rompath == \"../../Roms/SFC\" and .label == \"SNES\"" "$1" > /dev/null' _ "$TMP/config.json"
 check "the update reads it from the user's file" grep -q 'preserved_flatlist=$(get_json_number flatlist < "$config")' "$PACMAN"
-check "and puts it back after the copy" sh -c 'awk "/^copy_package /{a=NR} /set_json_number flatlist \"\\\$preserved_flatlist\"/{b=NR} END{exit !(a && b > a)}" "$1"' _ "$PACMAN"
 end
 
 begin pacman_install_keeps_a_label_with_sed_characters

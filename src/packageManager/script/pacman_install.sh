@@ -59,10 +59,11 @@ is_user_file() { # path from the card's root
     return 1
 }
 
-# Copy the package's files to the card, but for the user's already there.
-# Those are never touched, not moved aside either: a power cut at any point
-# leaves them as they are.
-copy_package() { # package card
+# Copy the package's files to the card, but for the user's already there and
+# the config.json given (put_config writes it). The user's are never touched,
+# not moved aside either: a power cut at any point leaves them as they are.
+# Fails when a file could not be copied (the card is full).
+copy_package() { # package card config.json-in-the-package
     _user=0
     for _file in RApp/PCSX-ReARMed/.pcsx/memcards RApp/PCSX-ReARMed/.pcsx/pcsx.cfg \
         Emu/NDS/config/drastic.cfg Emu/NDS/resources/settings.json; do
@@ -70,20 +71,71 @@ copy_package() { # package card
     done
 
     if [ $_user -eq 0 ]; then
-        for _file in "$1"/*; do
-            cp -rf "$_file" "$2/"
+        _bad=0 _from=$1 _to=$2 _rest=$3
+        # Folder by folder down to the config.json, everything beside it whole
+        while :; do
+            _next=${_rest%%/*}
+            mkdir -p "$_to" || _bad=1
+            for _file in "$_from"/* "$_from"/.[!.]*; do
+                [ -e "$_file" ] || continue
+                _name=${_file##*/}
+                [ "$_name" = "$_next" ] && continue
+                # (as before: what is hidden at the top of a package stays there)
+                case "$_from:$_name" in "$1":.*) continue ;; esac
+                cp -rf "$_file" "$_to/" || _bad=1
+            done
+            case "$_rest" in */*) ;; *) break ;; esac
+            _from=$_from/$_next _to=$_to/$_next _rest=${_rest#*/}
         done
-        return
+        return $_bad
     fi
 
     (cd "$1" && find . -type d) | while IFS= read -r _file; do
         [ -d "$2/$_file" ] || mkdir -p "$2/$_file"
     done
-    (cd "$1" && find . -type f) | while IFS= read -r _file; do
-        _file=${_file#./}
-        [ -s "$2/$_file" ] && is_user_file "$_file" && continue
-        cp -f "$1/$_file" "$2/$_file"
-    done
+    (cd "$1" && find . -type f) | {
+        _bad=0
+        while IFS= read -r _file; do
+            _file=${_file#./}
+            [ "$_file" = "$3" ] && continue
+            [ -s "$2/$_file" ] && is_user_file "$_file" && continue
+            cp -f "$1/$_file" "$2/$_file" || _bad=1
+        done
+        exit $_bad
+    }
+}
+
+# The package's config.json with the user's values already in it, in place in
+# one step: copied first and corrected after, a power cut between the two lost
+# the console's name and "hidden" (Guigacmt).
+put_config() { # the package's, the card's
+    _new=$2.new
+    cp -f "$1" "$_new" && cmp -s "$1" "$_new" || {
+        rm -f "$_new"
+        return 1
+    }
+    # (a value that is the package's own is not touched: the file stays the same)
+    [ -z "$preserved_label" ] || [ "$(get_json_value label < "$1")" = "$preserved_label" ] ||
+        set_json_value label "$preserved_label" "$_new"
+    [ -z "$preserved_imgpath" ] || [ "$(get_json_value imgpath < "$1")" = "$preserved_imgpath" ] ||
+        set_json_value imgpath "$preserved_imgpath" "$_new"
+    [ -z "$preserved_hide" ] || set_json_number hide "$preserved_hide" "$_new"
+    [ -z "$preserved_order" ] || set_json_number order "$preserved_order" "$_new"
+    [ -z "$preserved_flatlist" ] || set_json_number flatlist "$preserved_flatlist" "$_new"
+    # Not written (the card is full): the user's file stays
+    if ! grep -q '}' "$_new" || { [ -n "$preserved_label" ] && grep -q '"label"' "$1" &&
+        [ "$(get_json_value label < "$_new")" != "$preserved_label" ]; } ||
+        [ "$(get_json_number hide < "$_new")" != "${preserved_hide:-$(get_json_number hide < "$1")}" ]; then
+        rm -f "$_new"
+        return 1
+    fi
+    if cmp -s "$_new" "$2"; then
+        rm -f "$_new"
+        return 0
+    fi
+    # the card is mounted "dirsync": the new name is on it before the data
+    sync
+    mv -f "$_new" "$2"
 }
 
 cd "$datadir"
@@ -91,7 +143,8 @@ cd "$datadir"
 config=$(find "./$package" -name config.json -print | head -n 1)
 # (only the start of the path: DisplayCal/App/DisplayCal lost both names, and
 # the app's own name, place and "hidden" went with every update)
-config="/mnt/SDCARD/${config#"./$package/"}"
+in_package=${config#"./$package/"}
+config="/mnt/SDCARD/$in_package"
 preserved_label=""
 preserved_imgpath=""
 preserved_hide=""
@@ -108,24 +161,12 @@ if [ -f "$config" ]; then
     preserved_flatlist=$(get_json_number flatlist < "$config")
 fi
 
-copy_package "./$package" /mnt/SDCARD
+copy_package "./$package" /mnt/SDCARD "$in_package"
+result=$?
 
-if [ -f "$config" ]; then
-    if [ -n "$preserved_label" ]; then
-        set_json_value label "$preserved_label" "$config"
-    fi
-    if [ -n "$preserved_imgpath" ]; then
-        set_json_value imgpath "$preserved_imgpath" "$config"
-    fi
-    if [ -n "$preserved_hide" ]; then
-        set_json_number hide "$preserved_hide" "$config"
-    fi
-    if [ -n "$preserved_order" ]; then
-        set_json_number order "$preserved_order" "$config"
-    fi
-    if [ -n "$preserved_flatlist" ]; then
-        set_json_number flatlist "$preserved_flatlist" "$config"
-    fi
+if [ -n "$in_package" ]; then
+    put_config "./$package/$in_package" "$config" || result=1
 fi
 
 sync
+exit $result

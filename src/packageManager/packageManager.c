@@ -85,8 +85,9 @@ int main(int argc, char *argv[])
         }
     }
 
+    PmCopyFailed copy_failed = {0};
     if (apply_changes) {
-        applyAllChanges(auto_update, only);
+        applyAllChanges(auto_update, only, &copy_failed);
     }
 
 #ifndef PLATFORM_MIYOOMINI
@@ -95,6 +96,13 @@ int main(int argc, char *argv[])
 
     free(only);
     freeResources();
+
+    // The installer has its own screen, and the log says it there
+    char message[400];
+    if (!auto_update && pm_copyFailed_message(&copy_failed, message, sizeof(message))) {
+        char *panel[] = {"/mnt/SDCARD/.tmp_update/bin/infoPanel", "-t", "PACKAGE MANAGER", "-m", message, "--ok", NULL};
+        process_run_wait(panel);
+    }
 
     if (auto_update)
         pm_log("end");

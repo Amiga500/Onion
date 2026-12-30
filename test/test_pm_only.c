@@ -17,6 +17,7 @@
 #include <unistd.h>
 
 #include "../src/packageManager/pacman_state.h"
+#include "../src/packageManager/pm_copy_failed.h"
 #include "../src/packageManager/pm_only.h"
 
 #define FILE_T "/tmp/onion_test_pm_only"
@@ -58,13 +59,13 @@ static void note(const char *what, const char *name)
     size_t n = strlen(done);
     snprintf(done + n, sizeof(done) - n, "%s %s|", what, name);
 }
-static int fake_system(const char *cmd)
+static const char *not_copied = "";
+static PmCopyFailed failed;
+static int process_run_wait(char *const argv[])
 {
-    const char *name = strstr(cmd, "\" \"");
-    note("copy", name ? name + 3 : "?");
-    done[strlen(done) - 2] = '|'; /* the closing quote */
-    done[strlen(done) - 1] = '\0';
-    return 0;
+    /* sh, pacman_install.sh, the folder, the name as it is */
+    note("copy", argv[4] == NULL ? argv[3] : "?");
+    return strcmp(argv[3], not_copied) == 0 ? 1 : 0;
 }
 static bool exists(const char *path) { return path[0] != '\0'; }
 static int callPackageInstaller(const char *data, const char *name, bool install)
@@ -90,15 +91,13 @@ static void applyPackageIcon(const char *data, const char *name)
 }
 
 #ifdef PM_APPLY /* not given to the dependency listing (-MM) */
-#define system fake_system
 #define sync() ((void)0)
 #include PM_APPLY
-#undef system
 #undef sync
 #else
-static void applyAllChanges(bool auto_update, const char *only)
+static void applyAllChanges(bool auto_update, const char *only, PmCopyFailed *copy_failed)
 {
-    (void)auto_update, (void)only;
+    (void)auto_update, (void)only, (void)copy_failed;
 }
 #endif
 
@@ -116,13 +115,14 @@ static void card(void)
     packages[1][1].installed = true;
     package_count[1] = 2;
     done[0] = unchanged_line[0] = '\0';
-    incomplete = "";
+    incomplete = not_copied = "";
+    memset(&failed, 0, sizeof(failed));
 }
 
 TEST(only_the_listed_packages_are_copied)
 {
     card();
-    applyAllChanges(true, "App/Kids Mode\nEmu/Not installed\n");
+    applyAllChanges(true, "App/Kids Mode\nEmu/Not installed\n", &failed);
     ASSERT_STREQ(done, "icon DraStic|copy Kids Mode|install Kids Mode|icon Mixtape|");
     ASSERT_STREQ(unchanged_line, "2 package(s) not changed, not copied again");
 }
@@ -131,14 +131,14 @@ TEST(one_with_a_file_missing_is_copied_too)
 {
     card();
     incomplete = "Mixtape";
-    applyAllChanges(true, "App/Kids Mode\n");
+    applyAllChanges(true, "App/Kids Mode\n", &failed);
     ASSERT_STREQ(done, "icon DraStic|copy Kids Mode|install Kids Mode|copy Mixtape|install Mixtape|");
 }
 
 TEST(without_the_list_all_of_them)
 {
     card();
-    applyAllChanges(true, NULL);
+    applyAllChanges(true, NULL, &failed);
     ASSERT_STREQ(done, "copy DraStic|install DraStic|copy Kids Mode|install Kids Mode|copy Mixtape|install Mixtape|");
     ASSERT_STREQ(unchanged_line, "0 package(s) not changed, not copied again");
 }
@@ -146,7 +146,7 @@ TEST(without_the_list_all_of_them)
 TEST(an_empty_list_copies_none)
 {
     card();
-    applyAllChanges(true, "");
+    applyAllChanges(true, "", &failed);
     ASSERT_STREQ(done, "icon DraStic|icon Kids Mode|icon Mixtape|");
 }
 
@@ -157,8 +157,23 @@ TEST(the_users_choices_are_not_touched)
     packages[0][0].complete = packages[1][0].complete = packages[1][1].complete = true;
     packages[0][1].changed = true; /* to install */
     packages[1][1].changed = true; /* to remove */
-    applyAllChanges(false, "App/Kids Mode\n");
+    applyAllChanges(false, "App/Kids Mode\n", &failed);
     ASSERT_STREQ(done, "copy Not installed|install Not installed|uninstall Mixtape|REMOVE " PACKAGE_DIR "App/Mixtape|");
+}
+
+/* The card is full: the package is named at the end, the others go on */
+TEST(a_package_not_copied_whole_is_noted)
+{
+    card();
+    packages[0][0].complete = packages[1][0].complete = packages[1][1].complete = true;
+    packages[0][1].changed = true;
+    not_copied = "Not installed";
+    applyAllChanges(false, NULL, &failed);
+    ASSERT_EQ(failed.count, 1);
+    ASSERT_STREQ(failed.names[0], "Not installed");
+    card();
+    applyAllChanges(true, NULL, &failed);
+    ASSERT_EQ(failed.count, 0);
 }
 
 TEST(whole_names_of_the_right_kind)
@@ -201,6 +216,7 @@ int main(void)
     RUN_TEST(without_the_list_all_of_them);
     RUN_TEST(an_empty_list_copies_none);
     RUN_TEST(the_users_choices_are_not_touched);
+    RUN_TEST(a_package_not_copied_whole_is_noted);
     RUN_TEST(whole_names_of_the_right_kind);
     RUN_TEST(a_list_that_cannot_be_read_is_none);
     TEST_REPORT();
