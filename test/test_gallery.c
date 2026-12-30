@@ -186,6 +186,43 @@ TEST(gif_and_bmp_too)
     }
 }
 
+/* Found by Guigacmt: the height is negative in the header of one written from
+ * the top down. */
+TEST(a_bmp_written_from_the_top_down)
+{
+    unsigned char bmp[54 + 16] = {'B', 'M', 70, 0, 0, 0, 0, 0, 0, 0, 54, 0, 0, 0, 40, 0, 0, 0, 2, 0, 0, 0,
+                                  0xFE, 0xFF, 0xFF, 0xFF, 1, 0, 24, 0};
+    bmp[54 + 2] = 255;     /* the first row, on the left: red */
+    bmp[54 + 8] = 255;     /* the second: blue */
+    const char *path = "/tmp/onion_test_gallery_down.bmp", *why;
+    for (int height = -2; height <= -1; height++) {
+        bmp[22] = (unsigned char)height;
+        FILE *f = fopen(path, "wb");
+        ASSERT_TRUE(f && fwrite(bmp, 1, sizeof(bmp), f) == sizeof(bmp));
+        fclose(f);
+        int w = 0, h = 0;
+        unsigned char *px = picture_read(path, 0, &w, &h, &why);
+        ASSERT_TRUE(px != NULL);
+        ASSERT_EQ(w, 2);
+        ASSERT_EQ(h, -height);
+        ASSERT_EQ(px[0], 255);
+        if (h == 2)
+            ASSERT_EQ(px[6 + 2], 255);
+        free(px);
+    }
+    /* The largest negative one has no positive: refused, as a too tall one. */
+    const unsigned char tall[2][4] = {{0, 0, 0, 0x80}, {0, 0, 0, 0xFF}};
+    for (int i = 0; i < 2; i++) {
+        memcpy(bmp + 22, tall[i], 4);
+        FILE *f = fopen(path, "wb");
+        ASSERT_TRUE(f && fwrite(bmp, 1, sizeof(bmp), f) == sizeof(bmp));
+        fclose(f);
+        int w = 0, h = 0;
+        ASSERT_TRUE(!picture_read(path, 0, &w, &h, &why));
+    }
+    remove(path);
+}
+
 TEST(pictures_in_folders_are_listed_too)
 {
     static const char *const by_date[] = {"GBA/deep/c.JPG", "b.png", "GBA/a.png"};
@@ -222,6 +259,7 @@ int main(void)
     if (!mkdtemp(dir) || !gp_open())
         return 1;
     RUN_TEST(gif_and_bmp_too);
+    RUN_TEST(a_bmp_written_from_the_top_down);
     RUN_TEST(pictures_in_folders_are_listed_too);
     RUN_TEST(size_in_a_box);
     RUN_TEST(read_on_the_side_and_kept);

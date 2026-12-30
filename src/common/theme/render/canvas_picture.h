@@ -67,8 +67,10 @@ static inline unsigned char *picture_read(const char *path, uint32_t back, int *
 {
     int n;
     *why = "This picture cannot be read";
-    if (!stbi_info(path, w, h, &n) || *w < 1 || *h < 1)
+    if (!stbi_info(path, w, h, &n) || *w < 1 || *h == 0 || *h < -0x7FFFFFFF)
         return NULL;
+    if (*h < 0) // a BMP written from the top down
+        *h = -*h;
     unsigned char two[2] = {0};
     FILE *f = fopen(path, "rb");
     if (f) {
