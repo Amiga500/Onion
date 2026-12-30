@@ -4705,6 +4705,48 @@ unset -f installer_settings_files installer_display_colours installer_settings_f
 unset INSTALLER_SN_FILE INSTALLER_SETTINGS_DIR INSTALLER_DISP_NODE MODEL_MM DEVICE_ID INSTALLER_CARD_JSON INSTALLER_STOCK_JSON
 end
 
+# A Mini Flip with its new firmware stays off when it is restarted with the
+# charger in (found by robcodedev): it asks for the cable first, and goes on
+# when it is out. Nothing for the other models, a power off, no charger.
+begin mini_flip_restart_without_the_charger
+mkdir -p "$TMP/sd/.tmp_update/bin" "$TMP/stub"
+sed -n '/^charger_in() {/,/^\[ "\$0" = /p' "$ROOT/static/build/.tmp_update/bin/shutdown" |
+    sed -e "s#/tmp/#$TMP/#g" -e "s#/mnt/SDCARD#$TMP/sd#g" -e "s#/sys/devices/soc0#$TMP/soc0#g" > "$TMP/wait.sh"
+# axp: the next answer of the list, the last one again and again
+cat > "$TMP/sd/.tmp_update/bin/axp" << EOF
+#!/bin/sh
+head -n 1 "$TMP/answers"
+[ \$(wc -l < "$TMP/answers") -gt 1 ] && sed -i 1d "$TMP/answers"
+exit 0
+EOF
+printf '#!/bin/sh\necho "panel $*" >> "%s/log"\n' "$TMP" > "$TMP/sd/.tmp_update/bin/infoPanel"
+printf '#!/bin/sh\necho sleep >> "%s/log"\n[ $(grep -c sleep "%s/log") -lt 20 ] || kill -9 $PPID\n' "$TMP" "$TMP" > "$TMP/stub/sleep"
+printf '#!/bin/sh\n' > "$TMP/stub/sync"
+chmod +x "$TMP/stub/"* "$TMP/sd/.tmp_update/bin/"*
+charger_run() { # argument, axp's answers -> "asked"/"" and how many waits
+    rm -f "$TMP/log" "$TMP/dismiss_info_panel"
+    _arg=$1
+    shift
+    : > "$TMP/answers"
+    for _a in "$@"; do echo "Read /dev/i2c-1-34 reg 0, read value:$_a" >> "$TMP/answers"; done
+    PATH="$TMP/stub:$PATH" $SH_UNDER_TEST "$TMP/wait.sh" "$_arg" > /dev/null 2>&1
+    /bin/sleep 0.1 # the panel runs beside it
+    echo "$(grep -c '^panel.*Disconnect the charger to restart --persistent' "$TMP/log" 2> /dev/null) $(grep -c sleep "$TMP/log" 2> /dev/null) $(ls "$TMP" | grep -c dismiss_info_panel)"
+}
+SH_UNDER_TEST=${SH_UNDER_TEST:-sh}
+check "a Mini Plus: at once" test "$(charger_run -r c5)" = "  0"
+mkdir -p "$TMP/soc0/soc/soc:hall-mh248"
+: > "$TMP/soc0/soc/soc:hall-mh248/hallvalue"
+check "a Mini Flip, no charger: at once" test "$(charger_run -r 00)" = "  0"
+check "started by the cable, now out: at once" test "$(charger_run -r 01)" = "  0"
+check "no answer: at once" test "$(charger_run -r '')" = "  0"
+check "a power off: at once" test "$(charger_run '' c5)" = "  0"
+check "the charger in: asked, on when it is out, the notice taken away" test "$(charger_run -r c5 c4 c0 c0 00)" = "1 4 1"
+check "full, no longer charging: asked too" test "$(charger_run -r c0 00)" = "1 1 1"
+check "left in: it waits" test "$(charger_run -r c5)" = "1 20 0"
+check "not by the second stage" grep -q '^\[ "\$0" = "/tmp/_shutdown" \] || wait_charger_out "\$1"$' "$ROOT/static/build/.tmp_update/bin/shutdown"
+end
+
 begin shutdown_survives_its_terminal_and_has_a_fallback
 # bin/shutdown run on stand-ins: its paths moved into $TMP, the commands it
 # calls replaced by stubs that log what they were asked.

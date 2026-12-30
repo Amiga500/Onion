@@ -139,6 +139,35 @@ if [ "$0" = "/tmp/_shutdown" ]; then
 
 fi
 
+# The charger is connected (axp register 0: a source of power, or charging)
+charger_in() {
+	_axp=$(/mnt/SDCARD/.tmp_update/bin/axp 0 2> /dev/null | cut -d':' -f2)
+	case "$_axp" in
+		'' | *[!0-9a-fA-F]*) return 1 ;;
+	esac
+	[ $((0x$_axp & 0xf4)) -ne 0 ]
+}
+
+# With its new firmware a Mini Flip does not start while the charger is
+# connected, and stops before RedOnion: a restart left it off (found by
+# robcodedev). It is asked to take the cable out first, and the restart goes on
+# by itself. Everything still runs meanwhile: POWER turns off as usual.
+wait_charger_out() { # -r
+	[ "$1" = "-r" ] && [ -e /sys/devices/soc0/soc/soc:hall-mh248/hallvalue ] || return 0
+	[ -x /mnt/SDCARD/.tmp_update/bin/infoPanel ] && charger_in || return 0
+	sync
+	rm -f /tmp/dismiss_info_panel
+	LD_PRELOAD= LD_LIBRARY_PATH="/lib:/config/lib:/customer/lib:/mnt/SDCARD/.tmp_update/lib:$LD_LIBRARY_PATH" \
+		/mnt/SDCARD/.tmp_update/bin/infoPanel -t "Restart" -m "Disconnect the charger to restart" --persistent > /dev/null 2>&1 &
+	while charger_in; do
+		sleep 1
+	done
+	touch /tmp/dismiss_info_panel
+	sleep 1 # the plug may still be moving
+}
+
+[ "$0" = "/tmp/_shutdown" ] || wait_charger_out "$1"
+
 if [ ! -f /tmp/_shutdown ]; then
 	cp -f "$0" /tmp/_shutdown
 fi
