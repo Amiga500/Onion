@@ -657,6 +657,9 @@ printf '<configuration version="52">\n    <opt' > "$st_home/config.xml"
 go
 check "cut keys: the same ones again, or the PC would not know the console" cmp -s "$st_home/key.pem" "$st_good/key.pem"
 check "cut configuration: its copy" cmp -s "$st_home/config.xml" "$st_good/config.xml"
+cp "$st_good/config.xml" "$TMP/config.was"; rm -f "$st_home/config.xml"
+st_check_files
+check "missing configuration: its copy, with its folders" cmp -s "$st_home/config.xml" "$TMP/config.was"
 sed -i 's/<options>/<BROKEN>/' "$st_home/config.xml"
 go
 check "complete but refused by Syncthing: its copy, and running" sh -c 'cmp -s "$1" "$2" && grep -q "^running" "$3"' _ "$st_home/config.xml" "$st_good/config.xml" "$st_state"

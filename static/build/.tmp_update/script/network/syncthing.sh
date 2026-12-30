@@ -455,7 +455,11 @@ st_check_files() {
         st_copy "$st_good/cert.pem" "$st_home/cert.pem"
         st_copy "$st_good/key.pem" "$st_home/key.pem"
     fi
-    if [ -e "$st_home/config.xml" ] && ! st_whole "$st_home/config.xml" '</configuration>'; then
+    if [ -e "$st_home/config.xml" ]; then
+        st_whole "$st_home/config.xml" '</configuration>' || st_restore_config
+    elif st_whole "$st_good/config.xml" '</configuration>'; then
+        # Gone (a repair of the card): a new one was made, without the shared
+        # folders, and it replaced the good copy (Guigacmt)
         st_restore_config
     fi
 }
@@ -469,7 +473,7 @@ st_copy() { # from, to: whole or not at all
 st_restore_config() {
     if st_whole "$st_good/config.xml" '</configuration>' &&
         ! cmp -s "$st_good/config.xml" "$st_home/config.xml"; then
-        log "Syncthing: configuration damaged, put back from its copy"
+        log "Syncthing: configuration damaged or missing, put back from its copy"
         st_copy "$st_good/config.xml" "$st_home/config.xml"
         return
     fi
