@@ -157,6 +157,27 @@ TEST(what_the_card_has)
     ASSERT_EQ(t->state, UPDATE);
 }
 
+// The settings' path ends with "/": the name was empty, and the theme in use
+// could be removed
+TEST(the_theme_in_use_by_its_path)
+{
+    char name[64];
+    theme_nameOf("/mnt/SDCARD/Themes/Neon by Ann/", name, sizeof(name));
+    ASSERT_STREQ(name, "Neon by Ann");
+    ASSERT_EQ(read_with(""), 1);
+    put("Neon by Ann/config.json", "{}");
+    theme_look(&l.all[0], box, name);
+    ASSERT_EQ(l.all[0].state, IN_USE);
+    theme_nameOf("/mnt/SDCARD/Themes/Neon by Ann", name, sizeof(name));
+    ASSERT_STREQ(name, "Neon by Ann");
+    theme_nameOf("./", name, sizeof(name));
+    ASSERT_STREQ(name, ".");
+    theme_nameOf("", name, sizeof(name));
+    ASSERT_STREQ(name, "");
+    // (the page asks it of the settings' theme)
+    ASSERT_EQ(system("grep -q 'theme_nameOf(settings.theme, in_use, sizeof(in_use));' ../src/themeStore/themeStore.c"), 0);
+}
+
 TEST(search_and_sort)
 {
     ASSERT_TRUE(catalog_read(&l, "{\"themes\":["
@@ -307,6 +328,7 @@ int main(void)
     RUN_TEST(what_would_leave_the_folder_is_left_out);
     RUN_TEST(not_a_list_leaves_the_one_there);
     RUN_TEST(what_the_card_has);
+    RUN_TEST(the_theme_in_use_by_its_path);
     RUN_TEST(search_and_sort);
     RUN_TEST(addresses);
     RUN_TEST(only_a_list_with_our_signature);

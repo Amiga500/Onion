@@ -599,7 +599,7 @@ static bool press(SDLKey k)
 int main(void)
 {
     settings_load();
-    snprintf(in_use, sizeof(in_use), "%s", file_basename(settings.theme));
+    theme_nameOf(settings.theme, in_use, sizeof(in_use));
     unlink(SHOW_FILE);
     mkdirs(PICTURES_DIR);
     unlink(NEW_FILE);

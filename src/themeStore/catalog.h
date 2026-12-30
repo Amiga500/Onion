@@ -195,6 +195,18 @@ static bool there(const char *path)
     return stat(path, &st) == 0;
 }
 
+// The folder's name of the theme in the settings, whose path ends with "/"
+static void theme_nameOf(const char *path, char *out, size_t size)
+{
+    size_t end = strlen(path);
+    while (end > 0 && path[end - 1] == '/')
+        end--;
+    size_t start = end;
+    while (start > 0 && path[start - 1] != '/')
+        start--;
+    snprintf(out, size, "%.*s", (int)(end - start), path + start);
+}
+
 static void theme_look(StoreTheme *t, const char *themes, const char *in_use)
 {
     char path[512], sum[65] = "";
