@@ -8307,7 +8307,15 @@ for off in "1 0 0" "1 1 1" "0 0 1"; do
     early $off
     check "not with (axp, charging, wifi) $off" sh -c '[ ! -e "$1/axp" ] && [ ! -e "$1/wifi_powered_early" ]' _ "$TMP"
 done
+# On the charger, but going to the menu: after a restart, or with POWER
+for how in "1 0" "0 1"; do
+    restarted=${how% *} started_by_power=${how#* }
+    early 1 1 1
+    check "on the charger, to the menu (restarted, POWER: $how): power at once" has_line "$TMP/axp" "wifion"
+done
+unset restarted started_by_power how
 check "called when the settings are read" sh -c "extract() { sed -n '/^init_system() {/,/^}/p' '$RUNTIME'; }; extract | grep -q '^    wifi_power_early\$'"
+check "once it is known whether the charging screen comes" sh -c "sed -n '/^init_system() {/,/^}/p' '$RUNTIME' | awk '/^    read_charging_state\$/ { a = NR } /^    take_restart_mark\$/ { b = NR } /^    wifi_power_early\$/ { c = NR } END { exit !(a && b && c && a < b && b < c) }'"
 
 # update_networking.sh: wlan0 is there with nobody using it yet
 eval "$(extract_fn "$NETWORK" check_wifi | sed "s#/tmp/#$TMP/#g")"

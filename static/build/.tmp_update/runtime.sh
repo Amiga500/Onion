@@ -193,7 +193,6 @@ main() {
     # Show charging animation (charging state read in init_system), but not
     # when POWER turned the console on, nor after a restart asked for in
     # RedOnion, like the one that ends an update: then the menu
-    take_restart_mark
     if [ "$restarted" = 1 ] || [ "$started_by_power" = 1 ]; then
         boot_trace "no charging screen (restarted: $restarted, POWER: $started_by_power)"
     elif [ "$is_charging" = 1 ]; then
@@ -2332,6 +2331,7 @@ init_system() {
 
     # gpio59, read on the Mini, is exported by load_settings.
     read_charging_state
+    take_restart_mark
     boot_trace "charging checked ($is_charging)"
     wifi_power_early
 
@@ -2683,7 +2683,7 @@ fast_boot_save_resolution() { # screen's own resolution
 
 # Charging state for the charging screen: 1, 0, or empty when it cannot be read
 # (the charging screen is then not shown, as before).
-# started_by_power, on a Mini+ and a Flip: 1 when POWER turned the console on,
+# started_by_power, on a Mini+ and a Mini Flip: 1 when POWER turned the console on,
 # 0 when the cable did (bit 0 of the same register: the power chip's start
 # source). Empty on a Mini, which cannot tell: the charging screen, as before.
 read_charging_state() {
@@ -2705,8 +2705,8 @@ read_charging_state() {
 
 # Was the console restarted (bin/shutdown -r)? An update asks to be left on the
 # charger, and its restart stopped at the charging screen: on a Mini+ and a
-# Flip, with no button pressed, the console turned off 15 s later. The mark is
-# good for one start only.
+# Mini Flip, with no button pressed, the console turned off 15 s later. The
+# mark is good for one start only.
 take_restart_mark() {
     restarted=0
     if [ -f "$sysdir/config/.restarted" ]; then
@@ -3042,10 +3042,11 @@ runifnecessary() {
 
 # The Wi-Fi chip needs about a second to show up once it has power: given here,
 # as soon as the settings are read, it is ready when update_networking.sh
-# (check_wifi, which takes the flag) starts Wi-Fi. Not on the charger: its
-# screen can stay up for hours.
+# (check_wifi, which takes the flag) starts Wi-Fi. Not when the charging screen
+# is going to be shown: it can stay up for hours.
 wifi_power_early() {
-    [ "$HAS_AXP" = 1 ] && [ "$is_charging" != 1 ] && [ "$(sysjson_get wifi)" = 1 ] || return 0
+    [ "$HAS_AXP" = 1 ] && [ "$(sysjson_get wifi)" = 1 ] || return 0
+    [ "$is_charging" != 1 ] || [ "$restarted" = 1 ] || [ "$started_by_power" = 1 ] || return 0
     : > /tmp/wifi_powered_early
     /customer/app/axp_test wifion > /dev/null 2>&1 &
 }
