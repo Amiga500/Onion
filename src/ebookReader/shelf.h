@@ -20,6 +20,7 @@ typedef struct {
     float done;   // 0 to 1
     int read;     // the higher, the later; 0: never opened
     bool finished;
+    bool off;  // taken off the shelf: the file stays on the card
     bool here; // still on the card
 } ShBook;
 
@@ -105,7 +106,8 @@ static void sh_read(Shelf *s, const char *file)
         b->part = atoi(field[2]);
         b->at = atoi(field[3]);
         b->done = atoi(field[4]) / 10000.0f;
-        b->finished = field[5][0] == '1';
+        b->finished = atoi(field[5]) & 1;
+        b->off = atoi(field[5]) & 2;
         snprintf(b->title, sizeof(b->title), "%s", field[7]);
         snprintf(b->author, sizeof(b->author), "%s", field[8]);
         if (b->part < 0 || b->at < 0)
@@ -125,10 +127,18 @@ static bool sh_write(const Shelf *s, const char *file)
         return false;
     for (int i = 0; i < s->n; i++) {
         const ShBook *b = &s->book[i];
-        if (b->here || b->read || b->finished) // one taken away may come back
-            fprintf(f, "%ld\t%d\t%d\t%d\t%d\t%d\t%s\t%s\t%s\n", b->size, b->read, b->part, b->at, (int)(b->done * 10000), b->finished, b->path, b->title, b->author);
+        if (b->here || b->read || b->finished || b->off) // one taken away may come back
+            fprintf(f, "%ld\t%d\t%d\t%d\t%d\t%d\t%s\t%s\t%s\n", b->size, b->read, b->part, b->at, (int)(b->done * 10000), b->finished + 2 * b->off, b->path, b->title, b->author);
     }
     return sh_put_in_place(f, tmp, file);
+}
+
+static int sh_off(const Shelf *s) // on the card and off the shelf
+{
+    int n = 0;
+    for (int i = 0; i < s->n; i++)
+        n += s->book[i].off && s->book[i].here;
+    return n;
 }
 
 static void sh_marks_file(const char *folder, const ShBook *b, char *out, size_t room);

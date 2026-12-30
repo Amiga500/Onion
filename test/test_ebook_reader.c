@@ -674,6 +674,38 @@ TEST(a_text_renamed_or_changed_keeps_its_place)
 }
 
 // What both readers do with it: the bookmarks follow, and the shelf is written
+TEST(taken_off_the_shelf_and_put_back)
+{
+    Shelf s = {0};
+    char file[320], line[300];
+    snprintf(file, sizeof(file), "%s/library.off", card);
+    for (int i = 0; i < 4; i++) {
+        snprintf(line, sizeof(line), "%s/book %d.txt", card, i);
+        ShBook *b = sh_new(&s, line);
+        ASSERT_TRUE(b != NULL);
+        b->finished = i & 1;
+        b->off = i & 2;
+        b->part = 3;
+        b->at = 40 + i;
+    }
+    // Written also when not on the card at the moment, or it would come back
+    ASSERT_TRUE(sh_write(&s, file));
+    sh_free(&s);
+    sh_read(&s, file);
+    ASSERT_EQ(s.n, 3); // the first has nothing to be remembered for
+    for (int i = 0; i < 3; i++) {
+        ASSERT_TRUE(s.book[i].finished == (((i + 1) & 1) != 0));
+        ASSERT_TRUE(s.book[i].off == (((i + 1) & 2) != 0));
+        ASSERT_TRUE(s.book[i].part == 3 && s.book[i].at == 41 + i); // the place stays
+    }
+    ASSERT_EQ(sh_off(&s), 0); // none of them is on the card
+    for (int i = 0; i < 3; i++)
+        s.book[i].here = true;
+    ASSERT_EQ(sh_off(&s), 2);
+    sh_free(&s);
+    unlink(file);
+}
+
 TEST(both_readers_let_the_bookmarks_follow)
 {
     static const char *const file[] = {"../src/ebookReader/main.c", "../src/pdfReader/main.c"};
@@ -859,6 +891,7 @@ int main(void)
     RUN_TEST(a_percentage_gives_its_place);
     RUN_TEST(the_shelf);
     RUN_TEST(a_text_renamed_or_changed_keeps_its_place);
+    RUN_TEST(taken_off_the_shelf_and_put_back);
     RUN_TEST(both_readers_let_the_bookmarks_follow);
     RUN_TEST(a_short_last_chapter_is_still_to_read);
     RUN_TEST(a_locked_book_is_not_opened);

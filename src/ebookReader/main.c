@@ -983,8 +983,9 @@ static bool read_book(ShBook *b)
     if (part_len)
         go_place(b->part, b->at);
     bool bar = true, save = false;
-    if (b->read != shelf.last || !b->read) {
+    if (b->read != shelf.last || !b->read || b->off) {
         b->read = ++shelf.last;
+        b->off = false; // opened from File Explorer: back on the shelf
         save = true;
     }
     while (!quit && part_len) {
@@ -1087,7 +1088,7 @@ static void choose_shown(void)
     for (int i = 0; shown_books && i < sh_count(&shelf); i++) {
         snprintf(t, sizeof(t), "%s\n%s", shelf.book[i].title, shelf.book[i].author);
         fold(t);
-        if (!want[0] || find_from(t, 0, want, NULL) >= 0)
+        if (!shelf.book[i].off && (!want[0] || find_from(t, 0, want, NULL) >= 0))
             shown_books[nshown++] = i;
     }
 }
@@ -1216,10 +1217,26 @@ static void draw_books_list(int at, int first)
     draw_scroll(first, 6, nshown, 80, 336);
 }
 
+static void put_all_back(void)
+{
+    for (int i = 0; i < shelf.n; i++)
+        shelf.book[i].off = false;
+    sh_write(&shelf, HOME_DIR "/library");
+}
+
 static void book_actions(ShBook *b)
 {
-    const Choice l[] = {{.label = "Read"}, {.label = "Read from the start"}, {.label = b->finished ? "Not finished yet" : "Mark as finished"}, {.label = "As if never opened", .off = !b->read && !b->finished}};
-    const int a = menu(b->title, NULL, l, 4, 0);
+    char off[20];
+    const int gone = sh_off(&shelf);
+    snprintf(off, sizeof(off), "%d book%s", gone, gone == 1 ? "" : "s");
+    const Choice l[] = {{.label = "Read"}, {.label = "Read from the start"}, {.label = b->finished ? "Not finished yet" : "Mark as finished"}, {.label = "As if never opened", .off = !b->read && !b->finished}, {.label = "Take off the shelf"}, {.label = "Put back the ones taken off", .right = off}};
+    const int a = menu(b->title, NULL, l, gone ? 6 : 5, 0);
+    if (a == 4)
+        b->off = ask("Take it off the shelf?", "The book stays on the card, with your place and your bookmarks. X puts it back.", "Take off");
+    if (a == 5) {
+        put_all_back();
+        return;
+    }
     if (a == 2)
         b->finished = !b->finished;
     if (a == 1 || a == 3)
@@ -1245,10 +1262,11 @@ static void shelf_page(void)
         const ShBook *missing = NULL;
         scroll_to(row, &first, list ? 6 : 2, rows);
         draw_head();
+        const bool all_off = !nshown && !filter[0] && sh_off(&shelf);
         if (!nshown) {
-            cui_text(c, 320, 210, filter[0] ? "No book has that in its title" : "No books yet", 23, CUI_WHITE, CUI_CENTER);
-            cui_text(c, 320, 246, filter[0] ? "B shows all of them again" : "Put them in the folder Media/Books of the card:", 18, CUI_GREY, CUI_CENTER);
-            if (!filter[0])
+            cui_text(c, 320, 210, filter[0] ? "No book has that in its title" : all_off ? "The shelf is empty" : "No books yet", 23, CUI_WHITE, CUI_CENTER);
+            cui_text(c, 320, 246, filter[0] ? "B shows all of them again" : all_off ? "All the books were taken off, and are still on the card" : "Put them in the folder Media/Books of the card:", 18, CUI_GREY, CUI_CENTER);
+            if (!filter[0] && !all_off)
                 cui_text(c, 320, 272, "epub, txt, md and html files", 18, CUI_GREY, CUI_CENTER);
         }
         else if (list)
@@ -1259,6 +1277,8 @@ static void shelf_page(void)
         }
         if (nshown)
             FOOT("A", "Read", "X", "Actions", "Y", list ? "Covers" : "List", "START", "Find", "B", filter[0] ? "All" : "Exit");
+        else if (all_off)
+            FOOT("X", "Put them back", "B", "Exit");
         else
             FOOT("B", filter[0] ? "All the books" : "Exit");
         show();
@@ -1283,7 +1303,11 @@ static void shelf_page(void)
             at = first = 0;
             continue;
         }
-        if (!nshown)
+        if (all_off && k == SW_BTN_X) {
+            put_all_back();
+            choose_shown();
+        }
+        if (!nshown || all_off)
             continue;
         if (k == SW_BTN_Y) {
             look.list = !look.list;
@@ -1301,7 +1325,9 @@ static void shelf_page(void)
             back_leaves(&back, SDL_GetTicks(), false); // the B that closed it
             sh_sort(&shelf);
             choose_shown();
-            for (int i = at = first = 0; i < nshown; i++)
+            const int was = at < nshown ? at : nshown ? nshown - 1 : 0;
+            at = shelf.n && sh_find(&shelf, path) >= 0 && shelf.book[sh_find(&shelf, path)].off ? was : 0; // taken off: the one after it
+            for (int i = first = 0; i < nshown; i++)
                 if (!strcmp(shelf.book[shown_books[i]].path, path))
                     at = i;
         }
