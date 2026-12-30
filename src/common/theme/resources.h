@@ -7,6 +7,8 @@
 
 #ifdef HAS_AUDIO
 #include <SDL/SDL_mixer.h>
+
+#include "./sound_load.h"
 #else
 #define Mix_Music void
 #define Mix_Chunk void
@@ -34,13 +36,15 @@ typedef struct Theme_Resources {
     bool _background_loaded;
     Mix_Music *bgm;
     Mix_Chunk *sound_change;
+    bool _sound_change_read;
 } Resources_s;
 
 static Resources_s resources = {._theme_loaded = false,
                                 .background = NULL,
                                 ._background_loaded = false,
                                 .bgm = NULL,
-                                .sound_change = NULL};
+                                .sound_change = NULL,
+                                ._sound_change_read = false};
 
 typedef struct {
     SDL_Surface *toggle_off;
@@ -439,14 +443,13 @@ void resource_reloadFont(ThemeFonts request)
 Mix_Chunk *resource_getSoundChange(void)
 {
 #ifdef HAS_AUDIO
-    if (resources.sound_change == NULL) {
+    if (resources.sound_change == NULL && !resources._sound_change_read) {
+        resources._sound_change_read = true; // not again at every key
         char sound_path[STR_MAX * 2];
         snprintf(sound_path, STR_MAX * 2 - 1, "%ssound/change.wav",
                  theme()->path);
-        if (!is_file(sound_path))
-            strcpy(sound_path, "/mnt/SDCARD/miyoo/app/sound/change.wav");
-        if (is_file(sound_path))
-            resources.sound_change = Mix_LoadWAV(sound_path);
+        resources.sound_change =
+            sound_load(sound_path, "/mnt/SDCARD/miyoo/app/sound/change.wav");
     }
     return resources.sound_change;
 #else
