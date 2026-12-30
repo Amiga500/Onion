@@ -6395,6 +6395,30 @@ done
 check "about 55 pictures" test "$(ls "$PACK"/*.png | wc -l)" -ge 50
 end
 
+begin icon_pack_drawn_for_redonion
+# "RedOnion Consoles": the same consoles as KyleBing's pack, drawn for
+# RedOnion, and the entries his has not (Search was asked for by Amiga500).
+OWN="$ROOT/static/build/Icons/RedOnion Consoles"
+KYLE="$ROOT/static/build/Icons/RedOnion Consoles by KyleBing"
+missing=""; copied=""
+for f in "$KYLE"/*.png; do
+    [ -f "$OWN/${f##*/}" ] || missing="$missing ${f##*/}"
+    cmp -s "$f" "$OWN/${f##*/}" && copied="$copied ${f##*/}"
+done
+check "every console of KyleBing's pack:$missing" test -z "$missing"
+check "none is his picture:$copied" test -z "$copied"
+for n in search allgames collections gametank; do
+    check "$n too" test -f "$OWN/$n.png"
+done
+unknown=""
+for f in "$OWN"/*.png; do
+    n=${f##*/}
+    [ -f "$ROOT/static/build/Icons/Default/$n" ] ||
+        grep -q "/$n\"" "$ROOT"/static/packages/Emu/*/Emu/*/config.json || unknown="$unknown $n"
+done
+check "each under a name a console asks for:$unknown" test -z "$unknown"
+end
+
 begin search_entry_keeps_the_users_keys
 # Search's console entry (Emu/SEARCH/config.json) is copied again at each
 # update (its install.sh) and after an icon is applied (apply_icons.h):
@@ -19540,7 +19564,8 @@ begin grid_icons_fill_the_box
 if command -v python3 > /dev/null 2>&1; then
     T="$ROOT/static/build/Themes/Silky RedOnion/icons"
     K="$ROOT/static/build/Icons/RedOnion Consoles by KyleBing"
-    small=$(python3 - "$T" "$K" << 'PYEOF'
+    O="$ROOT/static/build/Icons/RedOnion Consoles"
+    small=$(python3 - "$T" "$K" "$O" << 'PYEOF'
 import os, struct, sys, zlib
 
 def content(path):
