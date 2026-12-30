@@ -8,6 +8,8 @@
 #define STB_IMAGE_IMPLEMENTATION
 #define STBI_ONLY_PNG
 #define STBI_ONLY_JPEG
+#define STBI_ONLY_BMP
+#define STBI_ONLY_GIF
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wunused-function"
 #pragma GCC diagnostic ignored "-Wsign-compare"
@@ -152,6 +154,38 @@ static void touch(const char *name, int day)
     utimensat(AT_FDCWD, path, t, 0);
 }
 
+// File Explorer opens them, and they were not in the list here
+TEST(gif_and_bmp_too)
+{
+    // Two points wide, one high: a red and a green one
+    static const unsigned char gif[] = {'G', 'I', 'F', '8', '9', 'a', 2, 0, 1, 0, 0x80, 0, 0, 255, 0, 0, 0, 255, 0, 0x2C, 0, 0, 0, 0, 2, 0, 1, 0, 0, 2, 2, 0x44, 0x0A, 0, 0x3B};
+    char path[2][80];
+    const unsigned char two[6] = {255, 0, 0, 0, 255, 0};
+    ASSERT_TRUE(gl_is_picture("a.gif"));
+    ASSERT_TRUE(gl_is_picture("A.BMP"));
+    ASSERT_TRUE(gl_is_picture("a.jpeg"));
+    ASSERT_FALSE(gl_is_picture("a.gif.txt"));
+    ASSERT_FALSE(gl_is_picture("gif"));
+    ASSERT_FALSE(gl_is_picture("a.webp"));
+    snprintf(path[0], sizeof(path[0]), "%s/two.gif", dir);
+    snprintf(path[1], sizeof(path[1]), "%s/two.bmp", dir);
+    FILE *f = fopen(path[0], "wb");
+    fwrite(gif, 1, sizeof(gif), f);
+    fclose(f);
+    ASSERT_TRUE(stbi_write_bmp(path[1], 2, 1, 3, two));
+    for (int i = 0; i < 2; i++) {
+        int w = 0, h = 0;
+        const char *why = NULL;
+        unsigned char *px = picture_read(path[i], CUI_RGB(0, 0, 0), &w, &h, &why);
+        ASSERT_TRUE(px != NULL);
+        ASSERT_EQ(2, w);
+        ASSERT_EQ(1, h);
+        ASSERT_EQ(0, memcmp(px, two, 6));
+        stbi_image_free(px);
+        unlink(path[i]);
+    }
+}
+
 TEST(pictures_in_folders_are_listed_too)
 {
     static const char *const by_date[] = {"GBA/deep/c.JPG", "b.png", "GBA/a.png"};
@@ -187,6 +221,7 @@ int main(void)
 {
     if (!mkdtemp(dir) || !gp_open())
         return 1;
+    RUN_TEST(gif_and_bmp_too);
     RUN_TEST(pictures_in_folders_are_listed_too);
     RUN_TEST(size_in_a_box);
     RUN_TEST(read_on_the_side_and_kept);

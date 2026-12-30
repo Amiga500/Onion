@@ -8,8 +8,12 @@
 
 static bool gl_is_picture(const char *name)
 {
+    static const char *const kinds[] = {".png", ".jpg", ".jpeg", ".gif", ".bmp"};
     const char *dot = strrchr(name, '.');
-    return dot && (!strcasecmp(dot, ".png") || !strcasecmp(dot, ".jpg") || !strcasecmp(dot, ".jpeg"));
+    for (int i = 0; dot && i < 5; i++)
+        if (!strcasecmp(dot, kinds[i]))
+            return true;
+    return false;
 }
 
 static void gl_folder(FeList *l, const char *dir, const char *in, bool dates, int depth)
