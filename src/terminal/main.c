@@ -348,7 +348,7 @@ static void draw_around(void)
         draw_head();
     if (keys_on) {
         draw_keys();
-        FOOT("A", "Type", "B", "Erase", "Y", "Complete", "START", "Enter", "X", "Hide");
+        FOOT("B", "Erase", "Y", "Complete", "START", "Enter", script ? "X" : "L2/R2", script ? "Hide" : "Scroll"); // never under size 16
     }
     else if (script)
         ;
@@ -676,6 +676,10 @@ static bool on_key(SDLKey k)
     }
     if (script) {
         script_key(k);
+        return true;
+    }
+    if (keys_on && (k == SW_BTN_L2 || k == SW_BTN_R2)) { // L and R move the cursor in the line
+        scroll_lines(k == SW_BTN_L2 ? vt->rows - 1 : 1 - vt->rows);
         return true;
     }
     switch ((int)k) {
