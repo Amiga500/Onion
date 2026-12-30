@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """Writes src/common/theme/render/battery_pictures.h from Silky RedOnion's
 battery pictures, for the apps that draw their header by themselves: the same
-pixels as in the menu. Run it again when the pictures change."""
+pixels as in the menu. Run it again when the pictures change.
+And src/displaycal/battery_digits.h, the level's figures in the menu's font:
+DisplayCal has no font library."""
 import os
-from PIL import Image
+from PIL import Image, ImageDraw, ImageFont
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../..")
 SKIN = os.path.join(ROOT, "static/build/Themes/Silky RedOnion/skin")
@@ -53,4 +55,28 @@ def main():
     print(path)
 
 
+def digits():
+    font = ImageFont.truetype(os.path.join(ROOT, "static/build/miyoo/app/Exo-2-Bold-Italic.ttf"), 18,
+                              layout_engine=ImageFont.Layout.BASIC)
+    w, top, h = 17, 7, 13
+    out = ["// Made by tools/battery/gen_battery.py: the figures of the menu's battery,",
+           "// Exo 2 Bold Italic at 18 (SIL Open Font License). Do not edit.",
+           "#ifndef BATTERY_DIGITS_H__", "#define BATTERY_DIGITS_H__", "",
+           "#define BATTERY_DIGIT_W %d" % w, "#define BATTERY_DIGIT_H %d" % h, "",
+           "// clang-format off", "static const struct { unsigned char adv, a[%d]; } battery_digits[11] = {" % (w * h)]
+    for ch in "0123456789%":
+        box = font.getbbox(ch)
+        assert box[0] >= 0 and box[1] >= top and box[2] <= w and box[3] <= top + h, (ch, box)
+        im = Image.new("L", (w, h), 0)
+        ImageDraw.Draw(im).text((0, -top), ch, font=font, fill=255)
+        out += ["    {%d, { // %s" % (round(font.getlength(ch)), ch),
+                "\n".join("     " + " ".join("%d," % im.getpixel((x, y)) for x in range(w)) for y in range(h)) + "}},"]
+    out += ["};", "// clang-format on", "", "#endif // BATTERY_DIGITS_H__", ""]
+    path = os.path.join(ROOT, "src/displaycal/battery_digits.h")
+    with open(path, "w", encoding="utf-8") as f:
+        f.write("\n".join(out))
+    print(path)
+
+
 main()
+digits()

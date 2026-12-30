@@ -561,6 +561,7 @@ static int load_image(int idx){
  */
 #include "ui_font_data.h"
 #include "theme/render/battery_pictures.h"
+#include "battery_digits.h"
 #include "theme/render/round_aa.h"
 /* The header badge's icon: "monitor" from res/icons/ui, as a 20x20 alpha
  * mask (copied from common/theme/render/ui_icons_data.h: this app links no
@@ -750,7 +751,7 @@ static int battery_now(void){
 }
 /* The menu's own picture (battery_pictures.h), at its place */
 static void battery_draw(void){
-    char t[8];int i,pos,pct,pic;
+    char t[8];int i,k,pos,pct,pic,at=578;
     battery_shown=battery_now();
     if(battery_shown<0)return;
     pct=battery_shown%1000;
@@ -767,8 +768,15 @@ static void battery_draw(void){
     }
     if(pct>100)return;
     pos=append_num(t,0,pct);
-    t[pos++]='%';t[pos]=0;
-    ui_text(578,20,t,0,px(255,255,255));
+    t[pos++]='0'+10; /* the % */
+    for(k=0;k<pos;k++){ /* in the menu's own font: this app's is another */
+        int d=t[k]-'0';
+        for(i=0;i<BATTERY_DIGIT_W*BATTERY_DIGIT_H;i++){
+            int x=at+i%BATTERY_DIGIT_W,y=24+i/BATTERY_DIGIT_W,a=battery_digits[d].a[i];
+            if(a)pset(x,y,blend(pget(x,y),px(255,255,255),a));
+        }
+        at+=battery_digits[d].adv;
+    }
 }
 static void channel_card(int row,int selected,int value){
     const int y=95+row*66;
