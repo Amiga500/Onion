@@ -19,7 +19,7 @@
 #define KP_FOOT_Y 432
 #define KP_CARD_CY 200 // the middle of the carousel's pictures
 #define KP_CARD_R 20
-#define KP_DOTS 10 // the most games shown as dots; more: "12/30"
+#define KP_DOTS 10 // the most games shown as dots too
 
 static uint32_t kp_page[CUI_W * CUI_H];
 static CuiCanvas kp_canvas = {kp_page, CUI_W};
@@ -81,10 +81,55 @@ static void kp_bear(float cx, float cy, float r)
 // ---- Head and foot ----
 
 // The battery, the same as everywhere: this app reads the cable by itself
-static void kp_battery(int percent, bool charging)
+// The battery and the time as the theme has them (kids_theme.h); NULL, or
+// false and 0: RedOnion's own
+static bool (*kp_battery_like_menu)(int percent, bool charging, int *left) = NULL;
+static int (*kp_time_like_video)(const char *s, int right, int max_size, uint32_t color, bool draw) = NULL;
+
+// Returns the battery's left edge
+static int kp_battery(int percent, bool charging)
 {
+    int left = CUI_BATTERY_X;
+    if (kp_battery_like_menu != NULL && kp_battery_like_menu(percent, charging, &left))
+        return left;
     cui_charging = charging;
     cui_battery(kp, percent);
+    return left;
+}
+
+// The pages are dark: white for digits meant for a theme's light header, as
+// over a video
+static uint32_t kp_onDark(int r, int g, int b)
+{
+    return 3 * r + 6 * g + b < 1000 ? CUI_WHITE : CUI_RGB(r, g, b);
+}
+
+// Where Open MainUI puts the theme's battery icon and its number
+// (header_battery): centred together on 596,30. align: 0 left, 1 centre, 2
+// right; text_w 0: no number.
+typedef struct {
+    int icon_x, icon_y, text_x, text_y;
+} KpBatteryPlace;
+
+static KpBatteryPlace kp_batteryPlace(int icon_w, int icon_h, int text_w, int text_h, bool fixed, int align, int offset_x, int offset_y)
+{
+    KpBatteryPlace p = {0, 0, 0, 0};
+    int width = icon_w, height = icon_h;
+    if (text_w) {
+        const int inside = align == 2 ? icon_w - text_w : align == 1 ? (icon_w - text_w) / 2 : 0;
+        const bool together = fixed || align == 1;
+        width = !together ? 2 * (text_w + 5) + icon_w : icon_w > text_w ? icon_w : text_w;
+        height = text_h > icon_h ? text_h : icon_w;
+        p.icon_x = !together && align == 2 ? text_w + 5 : 0;
+        p.text_x = (together ? inside : align == 2 ? 0 : icon_w + 5) + offset_x;
+    }
+    width = width + width % 2 < 48 ? 48 : width + width % 2;
+    height = height + height % 2 < 48 ? 48 : height + height % 2;
+    p.icon_x += 596 - width / 2;
+    p.text_x += 596 - width / 2;
+    p.icon_y = 30 - height / 2 + (height - icon_h) / 2;
+    p.text_y = 30 - height / 2 + (height - text_h) / 2 + offset_y;
+    return p;
 }
 
 // The top right corner over the carousel: empty, not to draw a child's eyes.
@@ -106,21 +151,30 @@ static KpCorner kp_corner(int remaining, int percent, bool charging, bool y, uin
     return charging ? KP_BATTERY : last_minutes ? KP_TIME : KP_EMPTY;
 }
 
+// The size of the time left over a video: Silky RedOnion's hints
+#define KP_TIME_SIZE 25
+
 static void kp_time(int remaining)
 {
     char s[24];
     snprintf(s, sizeof(s), "%d min", (remaining + 59) / 60);
-    cui_text(kp, 620, 30, s, 18, remaining <= 300 ? CUI_BAD : CUI_WHITE, CUI_RIGHT);
+    const uint32_t color = remaining <= 300 ? CUI_BAD : CUI_WHITE;
+    if (kp_time_like_video == NULL || !kp_time_like_video(s, 620, 48, color, true))
+        cui_text(kp, 620, 30, s, KP_TIME_SIZE, color, CUI_RIGHT);
 }
 
 // Returns the pill's left edge
 static int kp_pill(int x, int align, const char *s, uint32_t color)
 {
-    int w = cui_text_width(s, 18) + 28;
+    const int themed = kp_time_like_video ? kp_time_like_video(s, 0, KP_TIME_SIZE, color, false) : 0;
+    const int w = (themed ? themed : cui_text_width(s, KP_TIME_SIZE)) + 28;
     if (align == CUI_RIGHT)
         x -= w;
-    cui_rrect(kp, x, 14, w, 32, 16, CUI_PANEL);
-    cui_text(kp, x + 14, 30, s, 18, color, CUI_LEFT);
+    cui_rrect(kp, x, 11, w, 38, 19, CUI_PANEL);
+    if (themed)
+        kp_time_like_video(s, x + w - 14, KP_TIME_SIZE, color, true);
+    else
+        cui_text(kp, x + 14, 30, s, KP_TIME_SIZE, color, CUI_LEFT);
     return x;
 }
 
@@ -130,8 +184,8 @@ static void kp_head(const char *title, const char *pill, int percent, bool charg
     kp_clear();
     cui_header(kp, "", "", NULL, -1);
     kp_bearMark(32, 30);
-    kp_battery(percent, charging);
-    int right = 530;
+    const int left = kp_battery(percent, charging);
+    int right = left - 12 < 530 ? left - 12 : 530;
     if (pill)
         right = kp_pill(right, CUI_RIGHT, pill, CUI_WHITE) - 12;
     cui_fit(title, 25, right - 60, s, sizeof(s));
@@ -267,6 +321,15 @@ static void kp_duration(const char *s, int right, int bottom)
     int w = cui_text_width(s, 18) + 20;
     cui_rrect(kp, right - w - 10, bottom - 36, w, 26, 13, CUI_RGB(20, 20, 22));
     cui_text(kp, right - 20, bottom - 23, s, 18, CUI_WHITE, CUI_RIGHT);
+}
+
+// Which of the games or videos, at the footer's right; NULL for one alone
+static const char *kp_at(char *s, size_t size, int at, int n)
+{
+    if (n < 2)
+        return NULL;
+    snprintf(s, size, "%d/%d", at + 1, n);
+    return s;
 }
 
 // Which of the games, under the title

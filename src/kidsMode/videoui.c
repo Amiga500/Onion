@@ -78,6 +78,7 @@
 #include "components/list.h"
 #include "system/battery.h"
 #include "kids_page.h"
+#include "kids_theme.h"
 #include "parent_menu.h"
 #include "system/display.h"
 #include "system/keymap_sw.h"
@@ -2607,10 +2608,9 @@ static void renderCarousel(int remaining)
     }
 
     // A opens a folder or plays, X starts a game or video over, B goes back
-    // one folder. More games than dots: which one, on the right.
+    // one folder. Which one of them, on the right.
     char at[24];
-    snprintf(at, sizeof(at), "%d/%d", current + 1, games_count);
-    const char *right = games_count > 1 && !dots ? at : NULL;
+    const char *right = kp_at(at, sizeof(at), current, games_count);
     const bool folder = games[current].is_folder;
     const bool back = canLeaveVideoFolder() && (folder || videos);
     if (folder)
@@ -3221,6 +3221,7 @@ int main(int argc, char *argv[])
     // zombie process after a cover's duration has been cached.
     signal(SIGCHLD, SIG_IGN);
     loadRuntimePaths();
+    kt_use();
     bool set_pin_mode = false;
     bool menu_mode = false;
     bool pick_timer_mode = false;

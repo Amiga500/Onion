@@ -11842,7 +11842,7 @@ end
 
 begin kids_mode_parent_menu_pill_not_theme_coloured
 fn=$(sed -n '/^static int kp_pill(/,/^}/p' "$ROOT/src/kidsMode/kids_page.h")
-check "the pill in the panels' own colour" sh -c 'printf "%s\n" "$1" | grep -q "cui_rrect(kp, x, 14, w, 32, 16, CUI_PANEL);"' _ "$fn"
+check "the pill in the panels' own colour" sh -c 'printf "%s\n" "$1" | grep -q "cui_rrect(kp, x, 11, w, 38, 19, CUI_PANEL);"' _ "$fn"
 check "the menu's time left is in it" sh -c "sed -n '/^static void renderMenu(/,/^}/p' '$ROOT/src/kidsMode/videoui.c' | grep -q 'kp_head(\"Parent menu\", pill, '"
 end
 
@@ -13027,7 +13027,7 @@ end
 # Doctor (Amiga500); the installer alone runs before batmon
 begin header_battery_everywhere
 check "no app header without the battery" sh -c "! grep -rn 'cui_header(.*, *-1);' '$ROOT/src' --include=*.c --include=*.h | grep -v 'src/installUI/\|src/kidsMode/kids_page.h'"
-check "Kids Mode's has its own, which shows the charging" sh -c "sed -n '/^static void kp_head(/,/^}/p' '$ROOT/src/kidsMode/kids_page.h' | grep -q '^    kp_battery(percent, charging);'"
+check "Kids Mode's has its own, which shows the charging" sh -c "sed -n '/^static void kp_head(/,/^}/p' '$ROOT/src/kidsMode/kids_page.h' | grep -q '^    const int left = kp_battery(percent, charging);'"
 end
 
 # The keyboard's footer says what A does: types the key (Amiga500)
@@ -14964,6 +14964,8 @@ end
 # background's own: invisible with NanoSwitch, PAC-MIYOO, 3DS mini...
 begin kids_mode_colours_with_any_theme
 check "nothing drawn with the theme's colours" sh -c '! grep -qE "theme\(\)|theme_|resource_" "$1" "$2"' _ "$ROOT/src/kidsMode/videoui.c" "$ROOT/src/kidsMode/kids_page.h"
+# The battery and the time have the theme's icon, font and size, their colour checked
+check "the battery's digits readable on the dark page" sh -c 'grep -q "= kp_onDark(style->color" "$1" && ! grep -q "style->color)" "$1" && ! grep -qE "hint\.color|title\.color" "$1"' _ "$ROOT/src/kidsMode/kids_theme.h"
 end
 
 # Random Game's card wrote the console grey and the game white straight on

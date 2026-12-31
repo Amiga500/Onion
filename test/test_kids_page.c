@@ -202,6 +202,71 @@ TEST(the_frame_is_the_last_played_ones)
     }
 }
 
+// Games as videos: from two on, few enough for the dots too
+TEST(the_place_among_the_games)
+{
+    char s[24];
+    ASSERT_TRUE(kp_at(s, sizeof s, 0, 1) == NULL);
+    ASSERT_TRUE(kp_at(s, sizeof s, 0, 0) == NULL);
+    ASSERT_STREQ(kp_at(s, sizeof s, 0, 2), "1/2");
+    ASSERT_STREQ(kp_at(s, sizeof s, 7, 23), "8/23");
+    ASSERT_STREQ(kp_at(s, sizeof s, 9998, 9999), "9999/9999");
+}
+
+// The time left has the height it has over a video (25), not the battery's 18
+TEST(the_time_is_as_tall_as_over_a_video)
+{
+    kp_clear();
+    kp_time(1200);
+    int top = CUI_H, bottom = -1;
+    for (int y = 0; y < 60; y++)
+        for (int x = 480; x < CUI_W; x++)
+            if (kp_page[y * CUI_W + x] == CUI_WHITE) {
+                top = y < top ? y : top;
+                bottom = y;
+            }
+    const int cap = cui_font(25)->cap_h;
+    ASSERT_TRUE(cap > cui_font(18)->cap_h + 3);
+    ASSERT_TRUE(bottom - top + 1 >= cap - 1 && bottom - top + 1 <= cap + 2);
+}
+
+TEST(a_themes_digits_are_readable_on_the_dark_page)
+{
+    ASSERT_EQ(kp_onDark(0, 0, 0), CUI_WHITE);
+    ASSERT_EQ(kp_onDark(0x40, 0x40, 0x40), CUI_WHITE);
+    ASSERT_EQ(kp_onDark(255, 255, 255), CUI_RGB(255, 255, 255));
+    ASSERT_EQ(kp_onDark(0xdc, 0xdc, 0xdc), CUI_RGB(0xdc, 0xdc, 0xdc));
+}
+
+// The battery of any theme is where Open MainUI's header_battery has it
+TEST(a_themes_battery_is_placed_as_in_the_menu)
+{
+    // Silky RedOnion: 88x48, number inside from 26, Exo 2 at 18 (27 high)
+    KpBatteryPlace p = kp_batteryPlace(88, 48, 36, 27, true, 0, 26, -2);
+    ASSERT_EQ(p.icon_x, CUI_BATTERY_X);
+    ASSERT_EQ(p.icon_y, 6);
+    ASSERT_EQ(p.text_x, CUI_BATTERY_TEXT_X);
+    ASSERT_EQ(p.text_y, 14);
+    // the stock theme: a 48x48 icon, the number at 24 on its right, or left
+    p = kp_batteryPlace(48, 48, 50, 36, false, 0, 0, 0);
+    ASSERT_EQ(p.icon_x, 596 - 79);
+    ASSERT_EQ(p.text_x, 596 - 79 + 53);
+    ASSERT_EQ(p.text_y, 12);
+    p = kp_batteryPlace(48, 48, 50, 36, false, 2, 0, 0);
+    ASSERT_EQ(p.icon_x, 596 - 79 + 55);
+    ASSERT_EQ(p.text_x, 596 - 79);
+    // inside, on the right and in the middle
+    p = kp_batteryPlace(48, 48, 30, 20, true, 2, -6, 4);
+    ASSERT_EQ(p.text_x, 572 + 18 - 6);
+    ASSERT_EQ(p.text_y, 24);
+    p = kp_batteryPlace(48, 48, 30, 20, false, 1, 0, 0);
+    ASSERT_EQ(p.text_x, 572 + 9);
+    // no number
+    p = kp_batteryPlace(20, 10, 0, 0, false, 0, 0, 0);
+    ASSERT_EQ(p.icon_x, 572);
+    ASSERT_EQ(p.icon_y, 25);
+}
+
 int main(void)
 {
     RUN_TEST(a_copied_picture_is_the_same);
@@ -212,6 +277,10 @@ int main(void)
     RUN_TEST(the_corner_is_empty_until_it_matters);
     RUN_TEST(y_shows_the_time_and_the_battery_in_turn);
     RUN_TEST(the_frame_is_the_last_played_ones);
+    RUN_TEST(the_place_among_the_games);
+    RUN_TEST(a_themes_digits_are_readable_on_the_dark_page);
+    RUN_TEST(a_themes_battery_is_placed_as_in_the_menu);
+    RUN_TEST(the_time_is_as_tall_as_over_a_video);
     TEST_REPORT();
     return test_failures;
 }
