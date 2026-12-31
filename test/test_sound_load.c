@@ -153,6 +153,19 @@ TEST(a_rate_sdl_cannot_convert_the_usual_one)
     ASSERT_EQ(sound_data, 0);
 }
 
+// Tried with SDL 1.2's own SDL_BuildAudioCVT: each of these passes its 10
+TEST(a_rate_too_high_or_no_channels_too)
+{
+    const int damaged[][2] = {{7000000, 1}, {100000000, 2}, {INT32_MAX, 2},
+                              {44100, 0},   {48000, 0},     {1000, 128}};
+    for (int i = 0; i < 6; i++) {
+        ASSERT_FALSE(theme_played(damaged[i][0], damaged[i][1], false));
+        ASSERT_TRUE(chunk.from == &files[1]);
+        ASSERT_EQ(files[0].closed, 1);
+    }
+    ASSERT_EQ(sound_data, 0);
+}
+
 TEST(usual_rates_and_other_kinds_as_before)
 {
     const int good[] = {8000, 11025, 22050, 44100, 48000, 96000, 192000};
@@ -185,6 +198,7 @@ int main(void)
     RUN_TEST(none_in_the_theme_the_usual_one);
     RUN_TEST(neither_readable_no_sound);
     RUN_TEST(a_rate_sdl_cannot_convert_the_usual_one);
+    RUN_TEST(a_rate_too_high_or_no_channels_too);
     RUN_TEST(usual_rates_and_other_kinds_as_before);
     RUN_TEST(tweaks_reads_it_once);
     TEST_REPORT();

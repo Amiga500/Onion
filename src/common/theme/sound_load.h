@@ -8,7 +8,8 @@
 //
 // A WAV whose header says 0 Hz (up to 200 in an 8-bit mono one) is not given
 // to it: SDL doubles the rate until it is near 48000 and writes past its list
-// of 10 filters.
+// of 10 filters. The same with a rate of millions, which it halves, and with
+// no channels or tens of them. Within these limits it needs 8 at most.
 //
 // Needs SDL_mixer.h included before it.
 static Mix_Chunk *sound_load(const char *path, const char *usual)
@@ -25,7 +26,9 @@ static Mix_Chunk *sound_load(const char *path, const char *usual)
         const bool wav = SDL_LoadWAV_RW(file, 0, &spec, &data, &length) != NULL;
         if (wav)
             SDL_FreeWAV(data);
-        if ((!wav || spec.freq >= 1000) && SDL_RWseek(file, 0, SEEK_SET) == 0)
+        const bool sane = spec.freq >= 1000 && spec.freq <= 384000 &&
+                          spec.channels >= 1 && spec.channels <= 6;
+        if ((!wav || sane) && SDL_RWseek(file, 0, SEEK_SET) == 0)
             sound = Mix_LoadWAV_RW(file, 0);
         SDL_RWclose(file);
     }
