@@ -2466,16 +2466,23 @@ static int batteryPercentageFast(void)
 static bool carousel_battery_charging;
 static int carousel_battery_percentage;
 
-// The time left and the battery, over the carousel
+static uint32_t y_held_since = 0;      // 0: Y is up
+static KpCorner corner_drawn = KP_EMPTY;
+
+static KpCorner cornerNow(int remaining)
+{
+    return kp_corner(remaining, carousel_battery_percentage, carousel_battery_charging,
+                     y_held_since != 0, SDL_GetTicks() - y_held_since);
+}
+
+// The time left or the battery, when there is a reason (kp_corner)
 static void renderTimeAndBattery(int remaining)
 {
-    kp_battery(carousel_battery_percentage, carousel_battery_charging);
-    if (remaining < 0)
-        return;
-    int mins = (remaining + 59) / 60;
-    char chip[32];
-    snprintf(chip, sizeof(chip), "%d min left", mins);
-    kp_pill(16, CUI_LEFT, chip, mins <= 5 ? CUI_BAD : CUI_WHITE);
+    corner_drawn = cornerNow(remaining);
+    if (corner_drawn == KP_BATTERY)
+        kp_battery(carousel_battery_percentage, carousel_battery_charging);
+    else if (corner_drawn == KP_TIME)
+        kp_time(remaining);
 }
 
 // UP goes to the videos and DOWN back to the games
@@ -2494,7 +2501,7 @@ static void renderPlainCard(int x, int y, int w, int h)
 {
     if (current_floor == FLOOR_GAMES) {
         // "?" is for a game without a picture, not one still to come
-        kp_frame(x, y, w, h, CUI_PANEL);
+        kp_frame(x, y, w, h, CUI_PANEL, currentItemWasLastPlayed());
         if (!artwork_deferred)
             cui_text(kp, x + w / 2, y + h / 2, "?", 64, CUI_GREY, CUI_CENTER);
         return;
@@ -2506,7 +2513,7 @@ static void renderPlainCard(int x, int y, int w, int h)
         const char *slash = strrchr(current_folder, '/');
         label = visibleFolderName(slash != NULL ? slash + 1 : current_folder);
     }
-    kp_frame(x, y, w, h, CUI_RGB(3, 2, 8));
+    kp_frame(x, y, w, h, CUI_RGB(3, 2, 8), currentItemWasLastPlayed());
     drawCardTitle(label, x + w / 2, y + h / 2, w);
     SDL_Surface *shine = loadScreenReflection(w);
     if (shine == NULL || (SDL_MUSTLOCK(shine) && SDL_LockSurface(shine) != 0))
@@ -2557,7 +2564,7 @@ static void renderCarousel(int remaining)
     renderBeside(-1, w);
     renderBeside(1, w);
     if (artwork != NULL) {
-        kp_frame(x, y, w, h, CUI_BG);
+        kp_frame(x, y, w, h, CUI_BG, currentItemWasLastPlayed());
         kp_picture(artwork, x, y, KP_CARD_R);
     }
     else
@@ -2565,8 +2572,6 @@ static void renderCarousel(int remaining)
     // the picture shown is the last to leave the cache
     if (artwork != NULL)
         cachedArtwork(games[current].item.imgpath);
-    if (currentItemWasLastPlayed())
-        kp_lastPlayed(x + 10, y + 10);
     // Read once in the background by KidsPlay, then kept on the card
     if (videos && !games[current].is_folder)
         drawVideoDurationOnCard(games[current].item.rompath, x + w, y + h);
@@ -2643,7 +2648,7 @@ static void renderConfirmRestart(const char *label, int remaining)
 static void renderTimesUp(void)
 {
     kp_clear();
-    kp_battery(carousel_battery_percentage, carousel_battery_charging);
+    renderTimeAndBattery(0);
     cui_disc(kp, 320, 170, 112, CUI_PANEL);
     kp_bear(320, 180, 66);
     cui_text(kp, 320, 326, "Time's up!", 46, CUI_WHITE, CUI_CENTER);
@@ -2868,6 +2873,7 @@ static const HelpLine help_page1[] = {
     {"A", "play, or open a folder"},
     {"B", "back one folder"},
     {"X", "start over (asks first)"},
+    {"Hold Y", "battery (and time left if timed)"},
 };
 static const HelpLine help_page2[] = {
     {NULL, "In a video or audio"},
@@ -4088,6 +4094,17 @@ int main(int argc, char *argv[])
             pin_notice[0] = '\0';
             dirty = true;
         }
+
+        // Y held: the time left and the battery in turn. And what comes up by
+        // itself: the last five minutes, a low battery, the charger.
+        if (keystate[SW_BTN_Y] == RELEASED)
+            y_held_since = 0;
+        else if (y_held_since == 0)
+            y_held_since = ticks != 0 ? ticks : 1;
+        if ((active_screen == SCREEN_CAROUSEL || active_screen == SCREEN_EMPTY ||
+             active_screen == SCREEN_TIMESUP) &&
+            cornerNow(active_screen == SCREEN_TIMESUP ? 0 : remaining) != corner_drawn)
+            dirty = true;
 
         // Poll the play-timer file and switch screens on expiry/refill
         if (!set_pin_mode && !menu_mode && !pick_timer_mode &&

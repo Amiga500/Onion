@@ -211,7 +211,7 @@ unlimited for normal use.
 | X | Restart the selected game or video after confirmation |
 | B | Return to the previous folder level |
 | Hold SELECT + START for 3 seconds | Open the PIN screen and parent menu |
-| Hold Y | Show the battery level (instead of the time left) |
+| Hold Y | Show the battery level; with a timer, it alternates with the time left |
 | MENU | No action in the carousel |
 
 UP and DOWN are unavailable while a section is locked. DOWN is also disabled

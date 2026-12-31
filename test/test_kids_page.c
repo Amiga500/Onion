@@ -151,12 +151,55 @@ TEST(pieces_with_odd_values)
         kp_minutes(m, 120, 222);
     kp_message(longest, longest, 290);
     kp_duration("10:59:59", 640, 480);
-    kp_lastPlayed(0, 0);
+    kp_time(7200);
     kp_bear(0, 0, 66);
     kp_bear(630, 470, 66);
     kp_clear();
     kp_bear(320, 180, 66);
     ASSERT_TRUE(kp_page[180 * CUI_W + 280] != CUI_BG);
+}
+
+// The corner is empty: what the player does over a video, here too
+TEST(the_corner_is_empty_until_it_matters)
+{
+    for (int left = -1; left <= 7200; left += 7201) {
+        ASSERT_EQ(kp_corner(left, 80, false, false, 0), KP_EMPTY);
+        ASSERT_EQ(kp_corner(left, 6, false, false, 0), KP_EMPTY);
+        ASSERT_EQ(kp_corner(left, 5, false, false, 0), KP_BATTERY);
+        ASSERT_EQ(kp_corner(left, 80, true, false, 0), KP_BATTERY);
+    }
+    ASSERT_EQ(kp_corner(301, 80, false, false, 0), KP_EMPTY);
+    ASSERT_EQ(kp_corner(300, 80, false, false, 0), KP_TIME);
+    ASSERT_EQ(kp_corner(1, 80, false, false, 0), KP_TIME);
+    ASSERT_EQ(kp_corner(200, 3, false, false, 0), KP_BATTERY);
+}
+
+TEST(y_shows_the_time_and_the_battery_in_turn)
+{
+    ASSERT_EQ(kp_corner(1200, 80, false, true, 0), KP_TIME);
+    ASSERT_EQ(kp_corner(1200, 80, false, true, 999), KP_TIME);
+    ASSERT_EQ(kp_corner(1200, 80, false, true, 1000), KP_BATTERY);
+    ASSERT_EQ(kp_corner(1200, 80, true, true, 2000), KP_TIME);
+    // the last minutes are there already
+    ASSERT_EQ(kp_corner(200, 80, false, true, 0), KP_BATTERY);
+    ASSERT_EQ(kp_corner(200, 80, false, true, 1000), KP_TIME);
+    // no timer, or time's up
+    for (int ms = 0; ms < 4000; ms += 500) {
+        ASSERT_EQ(kp_corner(-1, 80, false, true, ms), KP_BATTERY);
+        ASSERT_EQ(kp_corner(0, 80, false, true, ms), KP_BATTERY);
+        ASSERT_EQ(kp_corner(1200, 4, false, true, ms), KP_BATTERY);
+    }
+}
+
+// Only the one played last has the accent round it
+TEST(the_frame_is_the_last_played_ones)
+{
+    for (int last = 0; last < 2; last++) {
+        kp_clear();
+        kp_frame(100, 100, 300, 200, CUI_PANEL, last);
+        ASSERT_EQ(kp_page[98 * CUI_W + 250], last ? CUI_ACCENT : CUI_BG);
+        ASSERT_EQ(kp_page[200 * CUI_W + 250], CUI_PANEL);
+    }
 }
 
 int main(void)
@@ -166,6 +209,9 @@ int main(void)
     RUN_TEST(pictures_with_other_pixels_or_none);
     RUN_TEST(the_floors_slide_whole);
     RUN_TEST(pieces_with_odd_values);
+    RUN_TEST(the_corner_is_empty_until_it_matters);
+    RUN_TEST(y_shows_the_time_and_the_battery_in_turn);
+    RUN_TEST(the_frame_is_the_last_played_ones);
     TEST_REPORT();
     return test_failures;
 }

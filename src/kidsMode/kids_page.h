@@ -87,6 +87,32 @@ static void kp_battery(int percent, bool charging)
     cui_battery(kp, percent);
 }
 
+// The top right corner over the carousel: empty, not to draw a child's eyes.
+// As over a video (kp_draw_overlay in kidsplay_ui.inc): held, Y shows the
+// time left and the battery in turn, a second each; by themselves only the
+// battery at 5% or less, or on the charger, and the last five minutes.
+typedef enum { KP_EMPTY, KP_TIME, KP_BATTERY } KpCorner;
+
+static KpCorner kp_corner(int remaining, int percent, bool charging, bool y, uint32_t y_ms)
+{
+    const bool last_minutes = remaining > 0 && remaining <= 300;
+    if (!charging && percent <= 5)
+        return KP_BATTERY;
+    if (y) {
+        const bool second = y_ms / 1000 % 2;
+        // the last minutes are there already: the battery comes first
+        return remaining > 0 && second == last_minutes ? KP_TIME : KP_BATTERY;
+    }
+    return charging ? KP_BATTERY : last_minutes ? KP_TIME : KP_EMPTY;
+}
+
+static void kp_time(int remaining)
+{
+    char s[24];
+    snprintf(s, sizeof(s), "%d min", (remaining + 59) / 60);
+    cui_text(kp, 620, 30, s, 18, remaining <= 300 ? CUI_BAD : CUI_WHITE, CUI_RIGHT);
+}
+
 // Returns the pill's left edge
 static int kp_pill(int x, int align, const char *s, uint32_t color)
 {
@@ -228,25 +254,11 @@ static void kp_pictureBeside(SDL_Surface *s, int x0, int cy, float r)
 
 // The frame of the card chosen, with the page's colour in it (a picture may
 // be see-through)
-static void kp_frame(int x, int y, int w, int h, uint32_t inside)
+static void kp_frame(int x, int y, int w, int h, uint32_t inside, bool last_played)
 {
-    cui_rrect(kp, x - 4, y - 4, w + 8, h + 8, KP_CARD_R + 4, CUI_ACCENT);
+    if (last_played)
+        cui_rrect(kp, x - 4, y - 4, w + 8, h + 8, KP_CARD_R + 4, CUI_ACCENT);
     cui_rrect(kp, x, y, w, h, KP_CARD_R, inside);
-}
-
-// On the card played last: a small "go on" mark on its corner
-static void kp_lastPlayed(int x, int y)
-{
-    cui_disc(kp, x, y, 19, CUI_BG);
-    cui_disc(kp, x, y, 16, CUI_ACCENT);
-    for (int i = -7; i <= 7; i++) {
-        float reach = 12.0f * (1 - (i < 0 ? -i : i) / 7.5f);
-        for (int k = 0; k < 13; k++) {
-            float a = reach - k;
-            if (a > 0)
-                cui_blend(kp, x - 4 + k, y + i, CUI_WHITE, a > 1 ? 1 : a);
-        }
-    }
 }
 
 // How long the video is, on the card's lower corner
