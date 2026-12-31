@@ -8,6 +8,7 @@ LD_LIBRARY_PATH="/lib:/config/lib:$miyoodir/lib:$sysdir/lib:$sysdir/lib/parasyte
 
 logfile=pokemon_link
 . $sysdir/script/log.sh
+. $sysdir/script/network/dhcp.sh
 . $sysdir/script/netplay/netplay_share.sh
 share_stop # nothing left of a session before this one
 program=$(basename "$0" .sh)
@@ -988,7 +989,7 @@ udhcpc_control() {
 		killall -9 udhcpc
 	fi
 	sleep 1
-	udhcpc -i wlan0 -s /etc/init.d/udhcpc.script >/dev/null 2>&1 &
+	start_dhcp
 }
 
 is_running() {

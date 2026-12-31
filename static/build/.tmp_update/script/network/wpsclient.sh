@@ -3,6 +3,7 @@ miyoodir=/mnt/SDCARD/miyoo
 icondir=$sysdir/res
 export LD_LIBRARY_PATH="/lib:/config/lib:$miyoodir/lib:$sysdir/lib:$sysdir/lib/parasyte"
 export WPACLI=/customer/app/wpa_cli
+. $sysdir/script/network/dhcp.sh
 export IMGPOP=$sysdir/bin/imgpop
 # Syntax: ./imgpop duration delay image_path x_position y_position.
 
@@ -110,7 +111,7 @@ new_address() {
 }
 
 start_udhcpc() {
-    udhcpc -i wlan0 -s /etc/init.d/udhcpc.script > /dev/null 2>&1 &
+    start_dhcp
 }
 
 kill_udhcpc() {

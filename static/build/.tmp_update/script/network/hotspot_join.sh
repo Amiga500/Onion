@@ -1,6 +1,7 @@
 sysdir=/mnt/SDCARD/.tmp_update
 miyoodir=/mnt/SDCARD/miyoo
 export WPACLI=/customer/app/wpa_cli
+. $sysdir/script/network/dhcp.sh
 export hostip="192.168.100.100" # This should be the default unless the user has changed it..
 
 #### allow to run this script outside GLO : ####
@@ -156,7 +157,7 @@ udhcpc_control() {
 	$log_func "Old DHCP proc killed."
 	sleep 0.5
 	$log_func "Trying to start DHCP"
-	udhcpc -i wlan0 -s /etc/init.d/udhcpc.script >/dev/null 2>&1 &
+	start_dhcp
 	if pgrep "udhcpc" >/dev/null; then
 		$log_func "DHCP started"
 	else

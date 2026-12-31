@@ -1971,9 +1971,11 @@ wps_run() { # runs main() of the script, what it showed in $TMP/shown
         for _fn in main wps_give_up wps_connected new_address start_udhcpc kill_udhcpc; do
             eval "$(extract_fn "$WPS" $_fn)"
         done
+        . "$ROOT/static/build/.tmp_update/script/network/dhcp.sh"
         ifconfig() { [ "$2" = 0.0.0.0 ] && rm -f "$TMP/ip"; return 0; }
         # an address only once connected; the one already there stays
         udhcpc() {
+            [ "$1" != --help ] || return
             [ -f "$TMP/ip" ] || [ -f "$TMP/no_address" ] && return
             [ "$(cat "$TMP/state")" = COMPLETED ] && echo "10.0.0.3" > "$TMP/ip"
         }
@@ -3000,6 +3002,43 @@ libpadspblocker
 check "no udhcpc: empty pid, nothing done" test -z "$udhcpc_pid" -a ! -e "$TMP/killed"
 unset -f grep killall
 unset proc_dir
+end
+
+# The address asked for every second wherever it is asked for, not by the
+# defaults of udhcpc, which leave 20 s with no request (robcodedev). The
+# updater asks once the network is joined.
+begin dhcp_asked_for_often_everywhere
+SCR="$ROOT/static/build/.tmp_update/script"
+. "$SCR/network/dhcp.sh"
+udhcpc() { if [ "$1" = --help ]; then echo "$dhcp_help" >&2; else echo "$*" > "$TMP/dhcp"; fi; }
+dhcp_help="	-A,--tryagain N	Wait N seconds after failure (default 20)"
+start_dhcp
+wait
+check "every second" has_line "$TMP/dhcp" "-i wlan0 -s /etc/init.d/udhcpc.script -T 1 -t 10 -A 3"
+dhcp_help="	-t,--retries N"
+start_dhcp
+wait
+check "no -A: as before" has_line "$TMP/dhcp" "-i wlan0 -s /etc/init.d/udhcpc.script"
+unset -f udhcpc
+check "no other place starts it by itself" test "$(grep -rlE 'udhcpc -i' "$SCR" | sed "s#$SCR/##" | sort | tr '\n' ' ')" = "network/dhcp.sh ota_update.sh redirect/wpa_supplicant "
+for f in $(grep -rl 'start_dhcp' "$SCR"); do
+    [ "$f" = "$SCR/network/dhcp.sh" ] && continue
+    check "${f##*/} reads the function in" grep -q '^ *\. .*/dhcp\.sh$' "$f"
+done
+# stock MainUI's two daemons, with libpadsp.so: started again without it
+for f in "$NETWORK" "$SCR/stop_audioserver.sh"; do
+    (
+        eval "$(extract_fn "$f" libpadspblocker | sed '/dhcp\.sh/d; s#\$miyoodir/app/wpa_supplicant#wpa_supplicant#')"
+        lowest_pid_named() { found_pid=1; }
+        grep() { [ "$2" = libpadsp.so ] || command grep "$@"; }
+        killall() { :; }
+        wpa_supplicant() { :; }
+        udhcpc() { if [ "$1" = --help ]; then echo "-A N"; else echo "$*" > "$TMP/dhcp.${f##*/}"; fi; }
+        libpadspblocker > /dev/null
+        wait
+    )
+    check "${f##*/}: after the preload" has_line "$TMP/dhcp.${f##*/}" "-i wlan0 -s /etc/init.d/udhcpc.script -T 1 -t 10 -A 3"
+done
 end
 
 # The audio server stopped before a game: the volume and the mute read at
@@ -8380,6 +8419,7 @@ begin wifi_starts_with_power_save_on
 # file-transfer service is on (wifi_power_save_follows_transfer_services).
 eval "$(extract_fn "$NETWORK" wait_for_wifi_chip)"
 eval "$(extract_fn "$NETWORK" wifi_on)"
+. "$ROOT/static/build/.tmp_update/script/network/dhcp.sh"
 log() { :; }
 usleep() { :; }
 ifconfig() { :; }
@@ -8441,6 +8481,7 @@ check "no power yet: started as before" has_line "$TMP/on" "on 0"
 # wifi_on goes on as soon as the chip is there, or after 5 s. Powered twice,
 # the chip went off USB and Wi-Fi never connected (Mini Plus, 30/12/2026).
 eval "$(extract_fn "$NETWORK" wait_for_wifi_chip)"
+. "$ROOT/static/build/.tmp_update/script/network/dhcp.sh"
 eval "$(extract_fn "$NETWORK" wifi_on | sed 's#/customer/app/axp_test#axp_test#; s#$miyoodir/app/wpa_supplicant#wpa_supplicant#; s#$netscript/wifi_power_save.sh#:#')"
 log() { :; }; udhcpc() { [ "$1" != --help ] || { echo "$dhcp_help"; return 1; }; echo "$*" > "$TMP/dhcp"; }; wpa_supplicant() { echo "after $(cat "$TMP/waits" 2> /dev/null | wc -l)" > "$TMP/wpa"; }
 usleep() { echo x >> "$TMP/waits"; [ "$(wc -l < "$TMP/waits")" -lt "$ready" ] || mkdir -p "$TMP/net/wlan0"; }

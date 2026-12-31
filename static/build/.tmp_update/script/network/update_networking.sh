@@ -17,6 +17,7 @@ services="httpState ftpState smbdState sshState authsshState authftpState authht
 logfile=${0##*/}
 logfile=${logfile%.sh}
 . $sysdir/script/log.sh
+. $netscript/dhcp.sh
 
 main() {
     init_json
@@ -330,11 +331,7 @@ wifi_on() {
     wifi_powered=0
     ifconfig wlan0 up
     $miyoodir/app/wpa_supplicant -B -D nl80211 -iwlan0 -c /appconfigs/wpa_supplicant.conf
-    # Asked for before the network is joined: every second, as Open MainUI does,
-    # and not every 3 s, then after 20 s more when joining took over 9 s
-    _dhcp_often=""
-    udhcpc --help 2>&1 | grep -q -- '-A' && _dhcp_often="-T 1 -t 10 -A 3"
-    udhcpc -i wlan0 -s /etc/init.d/udhcpc.script $_dhcp_often &
+    start_dhcp
     # Power save on, the driver's own default: Onion set it off here, which
     # kept the radio awake while idle. On a Mini Plus idling in the menu with
     # Wi-Fi connected that drained the battery about 20% faster (0.75 vs
@@ -651,7 +648,7 @@ check_hotspotstate() {
             ifconfig wlan0 up
             ifconfig wlan1 down
             killall -9 udhcpc
-            udhcpc -i wlan0 -s /etc/init.d/udhcpc.script &
+            start_dhcp
             check_wifi
         else
             return
@@ -870,7 +867,7 @@ libpadspblocker() {
             killall -9 wpa_supplicant
             killall -9 udhcpc
             $miyoodir/app/wpa_supplicant -B -D nl80211 -iwlan0 -c /appconfigs/wpa_supplicant.conf &
-            udhcpc -i wlan0 -s /etc/init.d/udhcpc.script &
+            start_dhcp
             echo "Network Checker: Removing libpadsp.so preload on wpa_supp/udhcpc"
         fi
     fi

@@ -33,7 +33,8 @@ libpadspblocker() {
             killall -9 wpa_supplicant
             killall -9 udhcpc
             $miyoodir/app/wpa_supplicant -B -D nl80211 -iwlan0 -c /appconfigs/wpa_supplicant.conf &
-            udhcpc -i wlan0 -s /etc/init.d/udhcpc.script &
+            . /mnt/SDCARD/.tmp_update/script/network/dhcp.sh
+            start_dhcp
             echo "Network Checker: Removing libpadsp.so preload on wpa_supp/udhcpc"
         fi
     fi

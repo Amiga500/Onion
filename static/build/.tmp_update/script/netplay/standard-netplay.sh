@@ -16,6 +16,7 @@ NetplayAction="$3" # host or join
 
 logfile=netplay
 . $sysdir/script/log.sh
+. $sysdir/script/network/dhcp.sh
 program=$(basename "$0" .sh)
 
 ##########
@@ -37,7 +38,7 @@ check_wifi() {
 		sleep 1
 		$miyoodir/app/wpa_supplicant -B -D nl80211 -iwlan0 -c /appconfigs/wpa_supplicant.conf
 		# Without it there was a connection and no address: nobody could join
-		is_running udhcpc || udhcpc -i wlan0 -s /etc/init.d/udhcpc.script >/dev/null 2>&1 &
+		is_running udhcpc || start_dhcp
 
 		if is_running wpa_supplicant && ifconfig wlan0 >/dev/null 2>&1; then
 			build_infoPanel_and_log "Wi-Fi" "Wi-Fi started. Waiting for an address..."
