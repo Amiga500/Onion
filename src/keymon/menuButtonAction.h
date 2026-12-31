@@ -16,6 +16,7 @@
 #include "utils/mainui_shortcut.h"
 
 #include "../tweaks/tools_defs.h"
+#include "./drastic_exit.h"
 #include "./input_fd.h"
 #include "utils/retroarch_cmd.h"
 
@@ -110,6 +111,31 @@ bool terminate_retroarch(void)
     return false;
 }
 
+static bool _drastic_running(void *proc_path)
+{
+    return exists((const char *)proc_path);
+}
+
+static void _drastic_askExit(void *proc_path)
+{
+    // If swap L<>L2 is on, the off button combo becomes 1 + 15 instead of 1 + 18
+    if (temp_flag_get("drastic_swap_l1l2")) {
+        system("sendkeys 1 1, 15 1");
+        usleep(200000); // 0.2s
+        system("sendkeys 1 0, 15 0");
+    }
+    else {
+        system("sendkeys 1 1, 18 1");
+        usleep(200000); // 0.2s
+        system("sendkeys 1 0, 18 0");
+    };
+}
+
+static void _drastic_pause(void *proc_path)
+{
+    usleep(200000); // 0.2s
+}
+
 //
 //    Terminate drastic before kill/shotdown processes to save progress
 //
@@ -127,23 +153,8 @@ bool terminate_drastic(void)
         if (grabbed)
             keyinput_enable();
 
-        // If swap L<>L2 is on, the off button combo becomes 1 + 15 instead of 1 + 18
-        if (temp_flag_get("drastic_swap_l1l2")) {
-            system("sendkeys 1 1, 15 1");
-            usleep(200000); // 0.2s
-            system("sendkeys 1 0, 15 0");
-        }
-        else {
-            system("sendkeys 1 1, 18 1");
-            usleep(200000); // 0.2s
-            system("sendkeys 1 0, 18 0");
-        };
-
         sprintf(fname, "/proc/%d", pid);
-        uint32_t count = 150; // 30s
-
-        while (--count && exists(fname))
-            usleep(200000); // 0.2s
+        drasticExit_wait(_drastic_running, _drastic_askExit, _drastic_pause, fname);
 
         if (grabbed) {
             keyinput_disable();

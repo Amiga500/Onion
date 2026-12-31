@@ -28,11 +28,13 @@ int main(int argc, char *argv[])
     int input_fd;
     input_fd = open("/dev/input/event0", O_WRONLY);
 
-    for (int j = 0; j < num_events; j++) {
+    // All in one write: the driver of the buttons releases, about every 18 ms,
+    // a key nobody holds. Between two writes it released MENU before L1 was
+    // pressed, and the program saw two keys and no combination.
+    for (int j = 0; j < num_events; j++)
         printf_debug("sendkeys: code = %d, value = %d\n", events[j].code,
                      events[j].value);
-        write(input_fd, &events[j], sizeof(events[j]));
-    }
+    write(input_fd, events, num_events * sizeof(events[0]));
     close(input_fd);
     sync();
     return 0;
