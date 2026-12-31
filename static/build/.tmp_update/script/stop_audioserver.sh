@@ -91,6 +91,12 @@ main() {
     curmute=${curmute%% *}
     kill_audio_servers
     libpadspblocker
+    # No level to put back when the audio server had not opened the output yet
+    # (one game right after another, a game resumed at boot). With an empty
+    # volume the level was never reached: it was written every 0.2 s for 6
+    # minutes, and a game closed at that moment could stop for ever, the driver
+    # closing its output while a write to it was waiting (only a restart helps).
+    [ -n "$curvol" ] && [ -n "$curmute" ] || return 0
     set_snd_level "${curvol}" "${curmute}" &
 }
 

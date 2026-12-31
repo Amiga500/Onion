@@ -3052,7 +3052,12 @@ check "mute and volume of the first output" test "$(get_curlevel)" = "0 -19"
 sas_main() { eval "$(extract_fn "$SAS" main)"; kill_audio_servers() { :; }; libpadspblocker() { :; }; set_snd_level() { echo "$1|$2" > "$TMP/level"; }; main; wait; cat "$TMP/level"; }
 check "given back as they were" test "$(sas_main)" = "-19|0"
 : > "$mi_ao"
-check "nothing read: both empty, as before" test "$(sas_main)" = "|"
+# Written with an empty volume, the level is never reached: every 0.2 s for 6
+# minutes, into the driver the game is closing (DraStic hung, Mini Plus)
+rm -f "$TMP/level"; (sas_main) > /dev/null 2>&1
+check "nothing read: nothing written in background" test ! -e "$TMP/level"
+rm -f "$TMP/level"; (get_curlevel() { echo "0 "; }; sas_main) > /dev/null 2>&1
+check "only the mute read: neither" test ! -e "$TMP/level"
 proc_dir="$TMP/proc"
 fake_proc 905 wpa_supplicant; fake_proc 812 wpa_supplicant; fake_proc 830 udhcpc; fake_proc 700 udhcpc.script
 grep() { echo "$*" >> "$TMP/greps"; return 1; }
