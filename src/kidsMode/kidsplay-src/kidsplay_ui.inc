@@ -929,9 +929,10 @@ static void kp_draw_battery(SDL_Surface *surface)
                 label_x = icon_x + icon->w + 5 + kp.battery_offset_x;
             }
         }
+        // The menu's own correction for this font (Open MainUI, header_battery)
         label_y = center_y - text_h / 2 + kp.battery_offset_y;
         if (strstr(kp.font_path, "Exo-2"))
-            label_y -= 4;
+            label_y -= (int)(0.075 * text_h);
         kp_blit(surface, label, label_x, label_y);
     }
 }
@@ -956,7 +957,7 @@ static void kp_draw_timer(SDL_Surface *surface)
         // including theme offsets and the Exo-2 baseline correction.
         label_y = 30 - label->h / 2 + kp.battery_offset_y;
         if (strstr(kp.font_path, "Exo-2"))
-            label_y -= 4;
+            label_y -= (int)(0.075 * label->h);
         kp_blit(surface, label, 620 - label->w, label_y);
     }
 }
