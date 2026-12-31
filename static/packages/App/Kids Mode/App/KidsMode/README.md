@@ -290,6 +290,9 @@ this for a moment):
   - **Video overlay** — a screen effect over videos: Off (default), LCD grid
     or Scanlines. Not over games or music. The two PNGs are in
     `App/KidsMode/overlays` (copies of MiniCinema's).
+  - **Performance mode** — how videos are decoded, as in MiniCinema: Balanced
+    (default), Speed for videos whose sound crackles (it may skip frames and
+    lower the picture's quality) or Quality for normal decoding.
   - **Reminder** — the message on how to leave Kids Mode, shown before it
     starts: ON (default) or OFF.
 

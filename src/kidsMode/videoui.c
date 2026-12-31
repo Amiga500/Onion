@@ -2729,6 +2729,52 @@ static void onVideoOverlayChange(void *self)
     fclose(fp);
 }
 
+// How videos are decoded (Other options), MiniCinema's three modes:
+// kid_mode_loop.sh hands the choice to KidsPlay as VC_PERF_MODE. No file is
+// Balanced, the default.
+#define PERFORMANCE_FILE "/mnt/SDCARD/Saves/KidsMode/performance_mode"
+#define PERFORMANCE_QUALITY 0
+#define PERFORMANCE_BALANCED 1
+#define PERFORMANCE_SPEED 2
+
+static int performanceChoice(void)
+{
+    char line[32] = "";
+    FILE *fp = fopen(PERFORMANCE_FILE, "r");
+    if (fp == NULL)
+        return PERFORMANCE_BALANCED;
+    if (fgets(line, sizeof(line), fp) == NULL)
+        line[0] = '\0';
+    fclose(fp);
+    line[strcspn(line, "\r\n")] = '\0';
+    return strcmp(line, "quality") == 0 ? PERFORMANCE_QUALITY
+           : strcmp(line, "speed") == 0 ? PERFORMANCE_SPEED
+                                        : PERFORMANCE_BALANCED;
+}
+
+static void formatPerformance(void *self, char *out_label)
+{
+    int value = ((ListItem *)self)->value;
+    strcpy(out_label, value == PERFORMANCE_QUALITY ? "Quality"
+                      : value == PERFORMANCE_SPEED ? "Speed"
+                                                   : "Balanced");
+}
+
+static void onPerformanceChange(void *self)
+{
+    int value = ((ListItem *)self)->value;
+    if (value != PERFORMANCE_QUALITY && value != PERFORMANCE_SPEED) {
+        remove(PERFORMANCE_FILE);
+        return;
+    }
+    mkdir("/mnt/SDCARD/Saves/KidsMode", 0777);
+    FILE *fp = fopen(PERFORMANCE_FILE, "w");
+    if (fp == NULL)
+        return;
+    fputs(value == PERFORMANCE_QUALITY ? "quality\n" : "speed\n", fp);
+    fclose(fp);
+}
+
 static void onSaveStatesToggle(void *self)
 {
     FILE *fp = fopen(SAVESTATES_RESULT_FILE, "w");
@@ -3332,14 +3378,14 @@ int main(int argc, char *argv[])
     list_addItemWithInfoNote(&menu_list,
                              (ListItem){.label = "Other options...",
                                         .item_type = ACTION},
-                             "Save/load states, video overlay\n"
-                             "and the reminder before Kids Mode\n"
-                             "starts.");
+                             "Save/load states, video overlay,\n"
+                             "performance mode for videos and the\n"
+                             "reminder before Kids Mode starts.");
 
     if (!menu_list.items[menu_row].disabled)
         menu_list.active_pos = menu_row;
 
-    List other_options_list = list_create(3, LIST_SMALL);
+    List other_options_list = list_create(4, LIST_SMALL);
     list_addItemWithInfoNote(&other_options_list,
                              (ListItem){.label = "Save/load states",
                                         .item_type = TOGGLE,
@@ -3359,6 +3405,17 @@ int main(int argc, char *argv[])
                              "A screen effect over videos: an LCD\n"
                              "grid or scanlines. Not over games\n"
                              "or music. Off by default.");
+    list_addItemWithInfoNote(&other_options_list,
+                             (ListItem){.label = "Performance mode",
+                                        .item_type = MULTIVALUE,
+                                        .value_min = PERFORMANCE_QUALITY,
+                                        .value_max = PERFORMANCE_SPEED,
+                                        .value = performanceChoice(),
+                                        .value_formatter = formatPerformance,
+                                        .action = onPerformanceChange},
+                             "Speed: for videos whose sound\n"
+                             "crackles, less smooth. Quality: the\n"
+                             "best picture. Balanced by default.");
     list_addItemWithInfoNote(&other_options_list,
                              (ListItem){.label = "Reminder",
                                         .item_type = TOGGLE,

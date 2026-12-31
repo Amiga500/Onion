@@ -2818,6 +2818,14 @@ play_video() {
         [ -f "$video_overlay" ] || video_overlay=
         [ -n "$video_overlay" ] && log "Video overlay: $video_overlay"
     fi
+    # How videos are decoded (Parent Menu > Other options > Performance mode):
+    # kidui keeps "quality" or "speed" in Saves/KidsMode/performance_mode,
+    # none = balanced. KidsPlay reads it as VC_PERF_MODE.
+    perf_mode=balanced
+    if [ -r "$backupdir/performance_mode" ]; then
+        IFS= read -r perf_choice < "$backupdir/performance_mode"
+        case "$perf_choice" in quality|speed) perf_mode=$perf_choice ;; esac
+    fi
     theme_config="${theme_path%/}/config.json"
     if [ -r "$theme_config" ]; then
         theme_font=
@@ -2921,7 +2929,7 @@ EOF
             VC_BATTERY_OFFSET_Y="$battery_offset_y" \
             VC_THEME_PATH="$theme_path" \
             VC_ACCENT="$accent" \
-            VC_OVERLAY="$video_overlay" \
+            VC_OVERLAY="$video_overlay" VC_PERF_MODE="$perf_mode" \
             LD_LIBRARY_PATH="$player_library_path" \
             LD_PRELOAD="$player_preload" SDL_VIDEODRIVER=mini \
             SDL_AUDIODRIVER=dsp \

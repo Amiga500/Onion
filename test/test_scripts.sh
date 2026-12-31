@@ -11797,10 +11797,35 @@ KP="$ROOT/src/kidsMode/kidsplay-src/ffplay.c"
 KB="$ROOT/static/packages/App/Kids Mode/App/KidsMode/bin/kidsplay"
 sed -n '/^static int stream_component_open/,/avcodec_open2(avctx/p' "$KP" > "$TMP/open.c"
 check "video only" grep -q 'if (avctx->codec_type == AVMEDIA_TYPE_VIDEO) {' "$TMP/open.c"
-check "loop filter: noref, all above 720p" grep -q 'av_dict_set(&opts, "skip_loop_filter", big ? "all" : "noref", 0);' "$TMP/open.c"
+check "loop filter: noref, all above 720p" grep -q 'av_dict_set(&opts, "skip_loop_filter", speed || big ? "all" : "noref", 0);' "$TMP/open.c"
 check "fast decoding at every size" grep -q 'av_dict_set(&opts, "flags2", "+fast", 0);' "$TMP/open.c"
-check "no frame skipped on purpose" sh -c "! grep -q 'skip_frame' '$TMP/open.c'"
+check "frames skipped on purpose only with Speed" test "$(grep -B1 'skip_frame' "$TMP/open.c" | head -1 | tr -d ' ')" = "if(speed)"
 check "kidsplay built with it" sh -c "strings '$KB' | grep -q '^+fast$'"
+end
+
+begin kids_mode_performance_mode
+# Parent Menu > Other options > Performance mode, MiniCinema's three modes
+# (asked for by Veuks): kidui keeps the choice, the loop hands it to KidsPlay
+sed -n '/# How videos are decoded (Parent Menu/,/^    theme_config=/p' "$KIDS_LOOP" | sed '$d' > "$TMP/perf_block.sh"
+check "the block is found" test -s "$TMP/perf_block.sh"
+perf_for() {
+    (
+        backupdir="$TMP/ksaves"
+        mkdir -p "$backupdir"
+        rm -f "$backupdir/performance_mode"
+        [ "$1" = none ] || printf "$1" > "$backupdir/performance_mode"
+        . "$TMP/perf_block.sh"
+        echo "$perf_mode"
+    )
+}
+check "no file: balanced" test "$(perf_for none)" = balanced
+check "quality" test "$(perf_for 'quality\n')" = quality
+check "speed" test "$(perf_for 'speed\n')" = speed
+check "anything else: balanced" test "$(perf_for 'fast; reboot\n')$(perf_for '')" = balancedbalanced
+check "passed to KidsPlay" grep -q 'VC_PERF_MODE="$perf_mode"' "$KIDS_LOOP"
+check "kidui writes the names the loop reads" sh -c "grep -q 'quality\\\\n' '$ROOT/src/kidsMode/videoui.c' && grep -q 'speed\\\\n' '$ROOT/src/kidsMode/videoui.c' && grep -q 'Saves/KidsMode/performance_mode' '$ROOT/src/kidsMode/videoui.c'"
+check "kidsplay built with it" sh -c "strings '$ROOT/static/packages/App/Kids Mode/App/KidsMode/bin/kidsplay' | grep -q '^VC_PERF_MODE$'"
+unset -f perf_for
 end
 
 begin kids_mode_audio_ahead_of_video

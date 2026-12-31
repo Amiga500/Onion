@@ -2783,20 +2783,28 @@ static int stream_component_open(VideoState *is, int stream_index)
     opts = filter_codec_opts(codec_opts, avctx->codec_id, ic, ic->streams[stream_index], codec);
     if (!av_dict_get(opts, "threads", NULL, 0))
         av_dict_set(&opts, "threads", "auto", 0);
-    /* MiniCinema 1.2.4's Balanced (robcodedev); Kids Mode has no setting.
-     * Fast decoding and no loop filter on non-reference frames at every
-     * size, on all frames above 720p, half size above SD when wider than
-     * the screen; no frame skipped on purpose. Audio untouched: the
-     * crackling Veuks heard came from the video decoder's load. */
+    /* MiniCinema's performance modes (robcodedev), from Parent menu > Other
+     * options. Quality: everything decoded. Balanced, the default: fast
+     * decoding and no loop filter on non-reference frames at every size, on
+     * all frames above 720p, half size above SD when wider than the screen.
+     * Speed: the loop filter never, and the frames no other needs skipped.
+     * Audio untouched: the crackling Veuks heard came from the video
+     * decoder's load. */
     if (avctx->codec_type == AVMEDIA_TYPE_VIDEO) {
-        int64_t pixels = (int64_t)avctx->width * avctx->height;
-        int big = pixels > 1280LL * 720; /* above 720p */
-        int hd  = pixels > 854LL * 480;  /* above SD */
-        av_dict_set(&opts, "skip_loop_filter", big ? "all" : "noref", 0);
-        av_dict_set(&opts, "flags2", "+fast", 0);
-        if (hd && avctx->width > 640 && codec->max_lowres > 0) {
-            stream_lowres = FFMIN(1, codec->max_lowres);
-            avctx->lowres = stream_lowres;
+        const char *mode = getenv("VC_PERF_MODE"); /* quality | balanced | speed */
+        int speed = mode && !strcmp(mode, "speed");
+        if (!mode || strcmp(mode, "quality")) {
+            int64_t pixels = (int64_t)avctx->width * avctx->height;
+            int big = pixels > 1280LL * 720; /* above 720p */
+            int hd  = pixels > 854LL * 480;  /* above SD */
+            av_dict_set(&opts, "skip_loop_filter", speed || big ? "all" : "noref", 0);
+            av_dict_set(&opts, "flags2", "+fast", 0);
+            if ((speed || hd) && avctx->width > 640 && codec->max_lowres > 0) {
+                stream_lowres = FFMIN(1, codec->max_lowres);
+                avctx->lowres = stream_lowres;
+            }
+            if (speed)
+                av_dict_set(&opts, "skip_frame", "noref", 0);
         }
     }
     if (stream_lowres)
