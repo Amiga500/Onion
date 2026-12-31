@@ -6,6 +6,10 @@
 // Mix_LoadWAV of the card's SDL_mixer (1.2.12) closes it twice when it cannot
 // be read, and Tweaks ended at the first keys (Guigacmt).
 //
+// A WAV whose header says 0 Hz (up to 200 in an 8-bit mono one) is not given
+// to it: SDL doubles the rate until it is near 48000 and writes past its list
+// of 10 filters.
+//
 // Needs SDL_mixer.h included before it.
 static Mix_Chunk *sound_load(const char *path, const char *usual)
 {
@@ -15,7 +19,14 @@ static Mix_Chunk *sound_load(const char *path, const char *usual)
         SDL_RWops *file = SDL_RWFromFile(paths[i], "rb");
         if (file == NULL)
             continue;
-        sound = Mix_LoadWAV_RW(file, 0);
+        SDL_AudioSpec spec = {0};
+        Uint8 *data = NULL;
+        Uint32 length = 0;
+        const bool wav = SDL_LoadWAV_RW(file, 0, &spec, &data, &length) != NULL;
+        if (wav)
+            SDL_FreeWAV(data);
+        if ((!wav || spec.freq >= 1000) && SDL_RWseek(file, 0, SEEK_SET) == 0)
+            sound = Mix_LoadWAV_RW(file, 0);
         SDL_RWclose(file);
     }
     return sound;
