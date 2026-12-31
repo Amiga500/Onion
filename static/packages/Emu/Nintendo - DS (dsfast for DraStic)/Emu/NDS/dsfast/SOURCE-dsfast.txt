@@ -1,14 +1,15 @@
-dsfast 1.0-rc1 - faster DraStic for OnionOS / RedOnion
+dsfast 1.0 - faster DraStic for OnionOS / RedOnion
 by cacuracaptors, with ksielick's SDL2 and ALSA layer changes,
 a fork of steward-fu's nds (DraStic SDL2 layer for the Miyoo Mini).
 GNU General Public License version 3: see LICENSE-dsfast.txt.
 DraStic itself is not changed.
 
 Source code of these files (libdsfast.so, libSDL2-2.0.so.0,
-libasound.so.2, launch.sh):
+libasound.so.2, dsfast_update.sh, launch.sh, the texts in lang):
   https://github.com/cacuracaptors/drastic-onion
-  tag dsfast-1.0-rc1, commit 0231dfe82a9e23c2fbecf9c9c728b04ef8b78356
+  tag dsfast-1.0, commit c8bdcfd53e6759d8f5f4b97c869cf0fe4056d2e3
 
-Taken unchanged from the release zip DraStic-dsfast-Onion-rc1.zip, except
-launch.sh: in RedOnion it lives in Emu/NDS/dsfast, so its folder and the
-paths of its libraries point there (three lines, marked).
+Taken unchanged from the release zip DraStic-dsfast-Onion-1.0.zip. In
+RedOnion they live in Emu/NDS/dsfast, which launch.sh knows by itself;
+Emu/NDS/launch.sh puts the texts of lang in Emu/NDS/resources/lang.
+cacert.pem is Mozilla's list of certificates (MPL 2.0).

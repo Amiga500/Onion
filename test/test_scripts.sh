@@ -19955,14 +19955,64 @@ check "the package is there" test -f "$DSF/Emu/NDS/dsfast/launch.sh"
 # was switched off by mistake. Now it comes after DraStic's, naming it.
 check "the package comes after DraStic's in the list" test "$(cd "$ROOT/static/packages/Emu" && ls -d 'Nintendo - DS ('* | LC_ALL=C sort | tr '\n' '|')" = 'Nintendo - DS (Drastic)|Nintendo - DS (dsfast for DraStic)|'
 check "every file of the package is under Emu/NDS/dsfast" test -z "$(cd "$DSF" && find . -type f ! -path './Emu/NDS/dsfast/*')"
-for f in libs/libdsfast.so libs/libSDL2-2.0.so.0 libs/libasound.so.2 LICENSE-dsfast.txt SOURCE-dsfast.txt; do
+for f in libs/libdsfast.so libs/libSDL2-2.0.so.0 libs/libasound.so.2 libs/dsfast_update.sh libs/cacert.pem lang/italian LICENSE-dsfast.txt SOURCE-dsfast.txt; do
     check "dsfast/$f is in the package" test -s "$DSF/Emu/NDS/dsfast/$f"
 done
 DSL="$DSF/Emu/NDS/dsfast/launch.sh"
-check "DraStic still runs from Emu/NDS (the folder above dsfast)" has_line "$DSL" 'mydir=$(dirname "$(dirname "$0")")'
-check "dsfast's libraries come before DraStic's" has_line "$DSL" 'export LD_LIBRARY_PATH=$mydir/dsfast/libs:$mydir/libs:$LD_LIBRARY_PATH'
-check "libdsfast is preloaded from dsfast/libs" grep -q 'LD_PRELOAD="$(pwd)/dsfast/libs/libdsfast.so' "$DSL"
-check "no path left to the zip's Emu/NDS/libs/libdsfast.so" test -z "$(grep -n '/libs/libdsfast' "$DSL" | grep -v 'dsfast/libs/libdsfast')"
+# From 1.0 the release's launch.sh, unchanged, knows this folder by itself:
+# its first lines run from there, up to the audio server
+mkdir -p "$TMP/Emu/NDS/dsfast"
+{ sed '/stop_audioserver/,$d' "$DSL"; echo 'echo "$mydir|$DSFAST_DIR|$LD_LIBRARY_PATH"; echo "$(pwd)/${own}libs/libdsfast.so"'; } > "$TMP/Emu/NDS/dsfast/launch.sh"
+out=$(LD_LIBRARY_PATH=/lib sh "$TMP/Emu/NDS/dsfast/launch.sh")
+N="$TMP/Emu/NDS"
+check "DraStic runs from Emu/NDS, dsfast's libraries first, its own update in dsfast/" test "$out" = "$N|$N/dsfast/|$N/dsfast/libs:$N/libs:/lib
+$N/dsfast/libs/libdsfast.so"
+check "libdsfast is preloaded from there" grep -q 'LD_PRELOAD="$(pwd)/${own}libs/libdsfast.so' "$DSL"
+end
+
+# dsfast 1.0's menu texts are longer than DraStic's own menu can read (127
+# lines, then past the end of its table), in the same folder: each has its
+# own there.
+begin dsfast_and_drastic_menu_texts
+LL="$ROOT/static/packages/Emu/Nintendo - DS (Drastic)/Emu/NDS"
+for f in "$LL"/resources/lang/*; do
+    check "DraStic's ${f##*/} fits in its menu" test "$(wc -l < "$f")" -le 127
+done
+N="$TMP/NDS"
+rm -rf "$N"; mkdir -p "$N/dsfast/lang" "$N/resources" "$N/config"
+cp -r "$LL/resources/lang" "$N/resources/"
+sed '/^cd \$mydir/,$d' "$LL/launch.sh" > "$N/launch.sh"
+cp "$ROOT/static/packages/Emu/Nintendo - DS (dsfast for DraStic)/Emu/NDS/dsfast/lang/"* "$N/dsfast/lang/"
+echo 'exit 0' > "$N/dsfast/launch.sh"
+same() { diff -r "$1" "$2" > /dev/null; }
+start() { sh "$N/launch.sh" game.nds; }
+start
+check "dsfast's texts while it is installed" same "$N/resources/lang" "$N/dsfast/lang"
+check "DraStic's kept aside" same "$N/resources/lang.drastic" "$LL/resources/lang"
+echo 'New=Nuovo' >> "$N/resources/lang/italian"; start
+check "newer ones of its own update stay" grep -q '^New=Nuovo' "$N/resources/lang/italian"
+cp "$LL/resources/lang/"* "$N/resources/lang/"; start
+check "put back after an update of the system" same "$N/resources/lang" "$N/dsfast/lang"
+echo 'Two=Due' >> "$N/dsfast/lang/italian"; start
+check "a new package: its texts" same "$N/resources/lang" "$N/dsfast/lang"
+rm -rf "$N/resources/lang"; mkdir "$N/resources/lang.new"; start
+check "a power cut between the two folders" same "$N/resources/lang" "$N/dsfast/lang"
+check "and DraStic's are still there" same "$N/resources/lang.drastic" "$LL/resources/lang"
+rm -rf "$N/dsfast"; start
+check "dsfast uninstalled: DraStic's own again" same "$N/resources/lang" "$LL/resources/lang"
+check "nothing left aside" test "$(ls "$N/resources")" = lang
+start
+check "and they stay" same "$N/resources/lang" "$LL/resources/lang"
+# 1.0 copied by hand before: the long texts are not kept as DraStic's
+D="$ROOT/static/packages/Emu/Nintendo - DS (dsfast for DraStic)/Emu/NDS/dsfast/lang"
+mkdir -p "$N/dsfast"; cp -r "$D" "$N/dsfast/"; echo 'exit 0' > "$N/dsfast/launch.sh"; cp "$D/french" "$N/resources/lang/"
+start; cp -r "$N/dsfast" "$N/kept"; rm -rf "$N/dsfast"; start
+check "a long one copied by hand is not left to DraStic" same "$N/resources/lang" "$LL/resources/lang"
+# all of them copied by hand, then DraStic's put back by an update
+mv "$N/kept" "$N/dsfast"; cp "$D/"* "$N/resources/lang/"; start
+cp "$LL/resources/lang/"* "$N/resources/lang/"; start
+check "all copied by hand, then an update: dsfast's texts" same "$N/resources/lang" "$D"
+unset -f same start
 end
 
 # With the dsfast package installed (Emu/NDS/dsfast/launch.sh), DraStic's
@@ -19979,6 +20029,8 @@ rc=$?
 check "dsfast's launcher runs, with the ROM as its one argument" test "$out" = "dsfast:$TMP/NDS/dsfast/launch.sh:1:/mnt/SDCARD/Roms/NDS/A b.nds"
 check "its exit status is the launcher's" test $rc -eq 7
 check "the hand-over comes before DraStic's own setup" test "$(grep -n 'dsfast/launch.sh' "$NDSL" | head -n 1 | cut -d: -f1)" -lt "$(grep -n 'stop_audioserver' "$NDSL" | head -n 1 | cut -d: -f1)"
+end
+
 # ---- bios_check.sh: the BIOS files the consoles with games lack ----
 
 BIOS_CHECK="$ROOT/static/build/.tmp_update/script/bios_check.sh"

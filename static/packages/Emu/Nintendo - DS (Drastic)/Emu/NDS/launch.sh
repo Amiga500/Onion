@@ -3,8 +3,41 @@ mydir=$(dirname "$0")
 
 # dsfast (Package Manager, optional) keeps its launcher and libraries in
 # dsfast/: with it installed, the game is started by its launcher.
+#
+# The texts of the menu: both read resources/lang, dsfast's files (from 1.0)
+# are twice as long, and with more than 127 lines DraStic's own menu reads
+# past the end of its table. So DraStic's wait in resources/lang.drastic
+# while dsfast is installed, and come back once it is not.
+lang="$mydir/resources/lang"
 if [ -f "$mydir/dsfast/launch.sh" ]; then
+    if [ -d "$mydir/dsfast/lang" ]; then
+        # there already, unless the package is another one or an update of
+        # the system has put DraStic's back; newer ones, of dsfast's own
+        # update, are left alone
+        if [ ! -d "$lang" ] || [ ! -d "$lang.drastic" ] ||
+            ! cmp -s "$mydir/dsfast/lang/italian" "$mydir/config/.dsfast_lang" ||
+            [ "$(wc -l < "$lang/italian")" -le 127 ]; then
+            rm -rf "$lang.new"
+            if cp -r "$mydir/dsfast/lang" "$lang.new"; then
+                if [ -d "$lang.drastic" ]; then
+                    rm -rf "$lang"
+                elif [ -d "$lang" ]; then
+                    mv "$lang" "$lang.drastic"
+                    for f in "$lang.drastic"/*; do # dsfast 1.0 copied by hand
+                        [ "$(wc -l < "$f")" -le 127 ] || rm -f "$f"
+                    done
+                fi
+                mv "$lang.new" "$lang"
+                cp "$mydir/dsfast/lang/italian" "$mydir/config/.dsfast_lang"
+                sync
+            fi
+        fi
+    fi
     exec sh "$mydir/dsfast/launch.sh" "$@"
+fi
+if [ -d "$lang.drastic" ]; then
+    rm -rf "$lang"
+    mv "$lang.drastic" "$lang"
 fi
 
 cd $mydir
