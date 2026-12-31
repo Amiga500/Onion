@@ -1307,11 +1307,14 @@ save_quit_game() {
         if pgrep drastic > /dev/null 2>&1; then
             dk=18
             [ -f /tmp/drastic_swap_l1l2 ] && dk=15
-            sendkeys 1 1, $dk 1
-            sleep 0.2
-            sendkeys 1 0, $dk 0
+            # Pressed again every 3 s: DraStic does not always see them
             n=0
             while pgrep drastic > /dev/null 2>&1 && [ $n -lt 30 ]; do
+                if [ $((n % 3)) -eq 0 ]; then
+                    sendkeys 1 1, $dk 1
+                    sleep 0.2
+                    sendkeys 1 0, $dk 0
+                fi
                 sleep 1
                 n=$((n + 1))
             done

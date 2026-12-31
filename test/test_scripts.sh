@@ -3070,6 +3070,28 @@ unset -f grep killall get_curlevel lowest_pid_named libpadspblocker sas_main
 unset proc_dir mi_ao
 end
 
+# Kids Mode, play time over: DraStic does not always see its exit keys.
+begin kids_drastic_exit_keys_pressed_again
+KL="$ROOT/static/packages/App/Kids Mode/App/KidsMode/kid_mode_loop.sh"
+sqg() { # $1 = the presses DraStic does not see. Prints: presses, seconds waited
+    deaf=$1; asks=0; secs=0
+    mark_timesup_resume() { :; }; notify_game() { :; }; log() { :; }; kill_tree() { :; }
+    sendUDP() { :; }; killall() { :; }; game_is_running() { true; }
+    pgrep() { [ "$1" = drastic ] && [ "$asks" -le "$deaf" ]; }
+    sendkeys() { case "$*" in "1 1, 18 1") asks=$((asks + 1)) ;; esac; }
+    sleep() { [ "$1" != 1 ] || secs=$((secs + 1)); }
+    eval "$(extract_fn "$KL" save_quit_game)"
+    save_quit_game
+    echo "$asks $secs"
+    unset -f mark_timesup_resume notify_game log kill_tree sendUDP killall game_is_running pgrep sendkeys sleep save_quit_game
+}
+rm -f /tmp/drastic_swap_l1l2
+check "seen: pressed once" test "$(sqg 0)" = "1 1"
+check "not seen: again after 3 s, not after 30" test "$(sqg 1)" = "2 4"
+check "never seen: 30 s, as before" test "$(sqg 99)" = "10 30"
+unset -f sqg
+end
+
 begin no_pgrep_x_in_shipped_scripts
 # The firmware's BusyBox 1.20.2 pgrep -x never matches anything.
 check "no pgrep with -x under static/" test -z "$(command grep -rlE '^[^#]*pgrep +-[a-z]*x' "$ROOT/static")"
