@@ -48,7 +48,7 @@ TEST(a_lost_clock_shows_another_year)
     struct tm lost = {.tm_year = 70, .tm_mon = 0, .tm_mday = 1, .tm_hour = 0, .tm_min = 7};
     int v[F_COUNT];
     ASSERT_TRUE(clock_now(v, &lost));
-    ASSERT_EQ(v[F_YEAR], DEFAULT_YEAR);
+    ASSERT_EQ(v[F_YEAR], 2026);
     ASSERT_TRUE(v[F_DAY] == 1 && v[F_MONTH] == 1 && v[F_MIN] == 7);
     lost.tm_year = 69; // west of Greenwich
     ASSERT_TRUE(clock_now(v, &lost));

@@ -13,7 +13,7 @@
 #define MIN_YEAR 1970
 
 // Shown in place of 1970, when the console lost its clock
-#define DEFAULT_YEAR 2022
+#define DEFAULT_YEAR 2026
 
 enum { F_DAY, F_MONTH, F_YEAR, F_HOUR, F_MIN, F_COUNT };
 
