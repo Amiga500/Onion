@@ -16307,6 +16307,15 @@ check "the app removed all the same" test ! -e "$TMP/sd/App/Filter"
 check "the package is no longer built" sh -c "! grep -q 'List shortcuts (Filter+Refresh)/App/Filter' '$ROOT/Makefile' && grep -q 'rm -rf \$(BUILD_DIR)/App/Filter' '$ROOT/Makefile' && test ! -e '$ROOT/static/packages/App/List shortcuts (Filter+Refresh)'"
 end
 
+# START with nothing changed set the clock back to when Clock was opened
+begin clock_start_saves_only_a_change
+CM="$ROOT/src/clock/main.c"
+start=$(sed -n '/case SW_BTN_START:/,/break;/p' "$CM")
+check "START saves a change, or the year of a lost clock" sh -c 'echo "$1" | grep -q "save = changed || year_lost;"' _ "$start"
+check "and leaves" sh -c 'echo "$1" | grep -q "^ *quit = true;"' _ "$start"
+check "nothing else saves" test "$(grep -c 'save = ' "$CM")" -eq 2
+end
+
 begin clock_unhandled_key_keeps_the_redraw
 check "the default case does not clear dirty" sh -c '! sed -n "/default:/,/break;/p" "$1" | grep -q "dirty = false"' _ "$ROOT/src/clock/main.c"
 check "dirty is cleared only after drawing" test "$(grep -c "dirty = false" "$ROOT/src/clock/main.c")" -eq 1

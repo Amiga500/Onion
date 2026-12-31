@@ -149,7 +149,9 @@ int main(int argc, char *argv[])
     value[F_YEAR] = tm.tm_year + 1900;
     value[F_HOUR] = tm.tm_hour;
     value[F_MIN] = tm.tm_min;
-    if (value[F_YEAR] <= MIN_YEAR)
+    // the clock was lost: another year is shown than the console has
+    const bool year_lost = value[F_YEAR] <= MIN_YEAR;
+    if (year_lost)
         value[F_YEAR] = DEFAULT_YEAR;
 
     SDL_EnableKeyRepeat(500, 50);
@@ -210,7 +212,10 @@ int main(int argc, char *argv[])
                 dirty = true;
                 break;
             case SW_BTN_START:
-                save = quit = true;
+                // nothing changed: the time shown is the one of when Clock was
+                // opened, saving it put the clock back by as long as it was open
+                save = changed || year_lost;
+                quit = true;
                 break;
             case SW_BTN_B:
             case SW_BTN_MENU:
