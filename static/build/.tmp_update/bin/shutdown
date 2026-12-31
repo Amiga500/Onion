@@ -151,7 +151,10 @@ charger_in() {
 # With its new firmware a Mini Flip does not start while the charger is
 # connected, and stops before RedOnion: a restart left it off (found by
 # robcodedev). It is asked to take the cable out first, and the restart goes on
-# by itself. Everything still runs meanwhile: POWER turns off as usual.
+# by itself. Everything still runs meanwhile, and POWER turns off as usual; not in
+# the installer, which has ended keymon: there the cable is the only way on.
+# With no notice to read (an installation cut short has not all of infoPanel's
+# libraries) it does not wait: nobody would know for what.
 wait_charger_out() { # -r
 	[ "$1" = "-r" ] && [ -e /sys/devices/soc0/soc/soc:hall-mh248/hallvalue ] || return 0
 	[ -x /mnt/SDCARD/.tmp_update/bin/infoPanel ] && charger_in || return 0
@@ -159,7 +162,8 @@ wait_charger_out() { # -r
 	rm -f /tmp/dismiss_info_panel
 	LD_PRELOAD= LD_LIBRARY_PATH="/lib:/config/lib:/customer/lib:/mnt/SDCARD/.tmp_update/lib:$LD_LIBRARY_PATH" \
 		/mnt/SDCARD/.tmp_update/bin/infoPanel -t "Restart" -m "Disconnect the charger to restart" --persistent > /dev/null 2>&1 &
-	while charger_in; do
+	_panel=$!
+	while charger_in && kill -0 "$_panel" 2> /dev/null; do
 		sleep 1
 	done
 	touch /tmp/dismiss_info_panel

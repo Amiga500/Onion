@@ -4719,8 +4719,18 @@ head -n 1 "$TMP/answers"
 [ \$(wc -l < "$TMP/answers") -gt 1 ] && sed -i 1d "$TMP/answers"
 exit 0
 EOF
-printf '#!/bin/sh\necho "panel $*" >> "%s/log"\n' "$TMP" > "$TMP/sd/.tmp_update/bin/infoPanel"
-printf '#!/bin/sh\necho sleep >> "%s/log"\n[ $(grep -c sleep "%s/log") -lt 20 ] || kill -9 $PPID\n' "$TMP" "$TMP" > "$TMP/stub/sleep"
+# infoPanel: on the screen until it is dismissed, or for 2 s; or it cannot open
+cat > "$TMP/sd/.tmp_update/bin/infoPanel" << EOF
+#!/bin/sh
+echo "panel \$*" >> "$TMP/log"
+[ ! -e "$TMP/no_panel" ] || exit 127
+_n=0
+while [ ! -e "$TMP/dismiss_info_panel" ] && [ \$_n -lt 40 ]; do
+    /bin/sleep 0.05
+    _n=\$((_n + 1))
+done
+EOF
+printf '#!/bin/sh\n[ ! -e "%s/no_panel" ] || /bin/sleep 0.1\necho sleep >> "%s/log"\n[ $(grep -c sleep "%s/log") -lt 20 ] || kill -9 $PPID\n' "$TMP" "$TMP" "$TMP" > "$TMP/stub/sleep"
 printf '#!/bin/sh\n' > "$TMP/stub/sync"
 chmod +x "$TMP/stub/"* "$TMP/sd/.tmp_update/bin/"*
 charger_run() { # argument, axp's answers -> "asked"/"" and how many waits
@@ -4744,6 +4754,10 @@ check "a power off: at once" test "$(charger_run '' c5)" = "  0"
 check "the charger in: asked, on when it is out, the notice taken away" test "$(charger_run -r c5 c4 c0 c0 00)" = "1 4 1"
 check "full, no longer charging: asked too" test "$(charger_run -r c0 00)" = "1 1 1"
 check "left in: it waits" test "$(charger_run -r c5)" = "1 20 0"
+: > "$TMP/no_panel"
+_waits=$(charger_run -r c5 | cut -d' ' -f2)
+check "the notice cannot open: no wait nobody understands" test "$_waits" -le 4
+rm -f "$TMP/no_panel"
 check "not by the second stage" grep -q '^\[ "\$0" = "/tmp/_shutdown" \] || wait_charger_out "\$1"$' "$ROOT/static/build/.tmp_update/bin/shutdown"
 end
 
