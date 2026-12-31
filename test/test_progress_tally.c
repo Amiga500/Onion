@@ -38,8 +38,9 @@ TEST(other_failures_are_not_found)
     const char *f[] = {"Failed to get game ID", "Request failed",
                        "Download failed.", "Picture could not be converted.",
                        "Game matches but no media found!",
-                       "The Screenscraper API is currently down, please try again later."};
-    for (int i = 0; i < 6; i++)
+                       "The Screenscraper API is currently down, please try again later.",
+                       "ScreenScraper refused the request", "Game not looked up: try again later."};
+    for (int i = 0; i < 8; i++)
         ASSERT_TRUE(progress_lineOutcome(f[i]) == PROGRESS_NOTFOUND);
     ASSERT_TRUE(progress_lineOutcome("CRC check... 1A2B3C4D") == PROGRESS_NONE);
     ASSERT_TRUE(progress_lineOutcome("gameID = 1234") == PROGRESS_NONE);

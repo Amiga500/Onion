@@ -134,6 +134,17 @@ clear
 
 
 
+# A ROM too big for the second search, by checksum. Its size is the reason only
+# when ScreenScraper answered that it does not know the name: with no answer it
+# was not looked up at all, and the next time it may well be found.
+ss_no_checksum() {
+    if [ "$ss_nomatch" = 1 ]; then
+        echo -e "${RED}Rom is too big to make a checksum.${NONE}"
+    else
+        echo -e "${RED}Game not looked up: try again later.${NONE}"
+    fi
+}
+
 # Function to search on screenscraper with retry logic
 search_on_screenscraper() {
     local retry_count=0
@@ -185,7 +196,12 @@ search_on_screenscraper() {
     if echo "$Head_api_result" | grep -q "^Erreur"; then
         # Only "... non trouvée !" means ScreenScraper has no such game; a
         # login error or a quota message starts with "Erreur" too.
-        echo "$Head_api_result" | grep -q "non trouv" && ss_nomatch=1
+        if ! echo "$Head_api_result" | grep -q "non trouv"; then
+            echo -e "${RED}ScreenScraper refused the request${NONE}"
+            echo "Request refused for $romNameNoExtensionTrimmed" >> /mnt/SDCARD/.tmp_update/logs/scrap.log
+            return
+        fi
+        ss_nomatch=1
         echo -e "${RED}No match found${NONE}"
         echo "Couldn't find a match for $romNameNoExtensionTrimmed" >> /mnt/SDCARD/.tmp_update/logs/scrap.log
         return
@@ -955,7 +971,7 @@ for file in $(rom_files | progress_total); do
 			MAX_FILE_SIZE_BYTES=52428800  #50MB
 			
 			if [ "$rom_size" -gt "$MAX_FILE_SIZE_BYTES" ]; then
-				echo -e "${RED}Rom is too big to make a checksum.${NONE}"
+				ss_no_checksum
 				let Scrap_Fail++;
 				gi_no_game
 				continue;

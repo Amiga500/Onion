@@ -1058,13 +1058,19 @@ check "written down per item" test "$(grep -c 'RPG/Trials & Co.sfc' "$gi_root/me
 check "reset at each lookup" sh -c "grep -A4 '^search_on_screenscraper() {' '$SCRAPER_SS' | grep -q 'ss_nomatch=0'"
 eval "$(sed -n '/^search_on_screenscraper() {/,/^}/p' "$SCRAPER_SS")"
 curl() { printf '%s\n' "$ss_answer"; }
-for ss_answer in "Erreur : Rom/Iso/Dossier non trouvée ! " "Erreur de login : Vérifier vos identifiants utilisateur !" "Erreur : Votre quota de scrape est dépassé"; do
+eval "$(sed -n '/^ss_no_checksum() {/,/^}/p' "$SCRAPER_SS")"
+for ss_answer in "Erreur : Rom/Iso/Dossier non trouvée ! " "" "Erreur de login : Vérifier vos identifiants utilisateur !" "Erreur : Votre quota de scrape est dépassé"; do
     url=x
-    search_on_screenscraper > /dev/null 2>&1
+    {
+        search_on_screenscraper
+        ss_no_checksum
+    } > "$TMP/ss_said" 2>&1
     echo "$ss_nomatch" >> "$TMP/ss_nomatch"
+    sed -n -e 's/.*\(No match\).*/\1/p' -e 's/.*\(too big\).*/\1/p' -e 's/.*\(Request failed\).*/\1/p' -e 's/.*\(refused\).*/\1/p' -e 's/.*\(not looked up\).*/\1/p' "$TMP/ss_said" | tr '\n' ',' >> "$TMP/ss_why"
 done
 unset -f curl
-check "only 'non trouvée' is a no-match (not a login or quota error)" test "$(tr '\n' ' ' < "$TMP/ss_nomatch")" = "1 0 0 "
+check "only 'non trouvée' is a no-match (not a login or quota error)" test "$(tr '\n' ' ' < "$TMP/ss_nomatch")" = "1 0 0 0 "
+check "a CD: its size is the reason only when the name was looked up" test "$(cat "$TMP/ss_why")" = "No match,too big,Request failed,not looked up,refused,not looked up,refused,not looked up,"
 check "used where a ROM is given up" test "$(grep -c '^				*gi_no_game$' "$SCRAPER_SS")" -eq 2
 rm -rf "$gi_root/media"
 end

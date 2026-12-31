@@ -35,6 +35,8 @@ static inline ProgressOutcome progress_lineOutcome(const char *line)
         "Rom is too big to make a checksum",
         "Failed to get game ID",
         "Request failed",
+        "refused the request",
+        "Game not looked up",
         "Download failed",
         "Picture could not be converted",
         "no media found",
