@@ -16314,6 +16314,7 @@ start=$(sed -n '/case SW_BTN_START:/,/break;/p' "$CM")
 check "START saves a change, or the year of a lost clock" sh -c 'echo "$1" | grep -q "save = changed || year_lost;"' _ "$start"
 check "and leaves" sh -c 'echo "$1" | grep -q "^ *quit = true;"' _ "$start"
 check "nothing else saves" test "$(grep -c 'save = ' "$CM")" -eq 2
+check "until a change the time shown goes on" sh -c 'sed -n "/if (!changed && time(NULL) != t) {/,/^        }/p" "$1" | grep -q "year_lost = clock_now(value, localtime(&t));"' _ "$CM"
 end
 
 begin clock_unhandled_key_keeps_the_redraw

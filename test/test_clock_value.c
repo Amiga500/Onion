@@ -34,10 +34,36 @@ TEST(values_go_round_and_the_day_follows_the_month)
     ASSERT_EQ(v[F_HOUR], 0);
 }
 
+TEST(the_consoles_time_is_shown)
+{
+    struct tm now = {.tm_year = 126, .tm_mon = 11, .tm_mday = 31, .tm_hour = 23, .tm_min = 59};
+    int v[F_COUNT];
+    ASSERT_FALSE(clock_now(v, &now));
+    ASSERT_TRUE(v[F_DAY] == 31 && v[F_MONTH] == 12 && v[F_YEAR] == 2026);
+    ASSERT_TRUE(v[F_HOUR] == 23 && v[F_MIN] == 59);
+}
+
+TEST(a_lost_clock_shows_another_year)
+{
+    struct tm lost = {.tm_year = 70, .tm_mon = 0, .tm_mday = 1, .tm_hour = 0, .tm_min = 7};
+    int v[F_COUNT];
+    ASSERT_TRUE(clock_now(v, &lost));
+    ASSERT_EQ(v[F_YEAR], DEFAULT_YEAR);
+    ASSERT_TRUE(v[F_DAY] == 1 && v[F_MONTH] == 1 && v[F_MIN] == 7);
+    lost.tm_year = 69; // west of Greenwich
+    ASSERT_TRUE(clock_now(v, &lost));
+    // the internet set it meanwhile
+    lost.tm_year = 126;
+    ASSERT_FALSE(clock_now(v, &lost));
+    ASSERT_EQ(v[F_YEAR], 2026);
+}
+
 int main(void)
 {
     RUN_TEST(the_last_year_fits_the_consoles_clock);
     RUN_TEST(values_go_round_and_the_day_follows_the_month);
+    RUN_TEST(the_consoles_time_is_shown);
+    RUN_TEST(a_lost_clock_shows_another_year);
     TEST_REPORT();
     return test_failures;
 }

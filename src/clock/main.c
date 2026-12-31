@@ -30,6 +30,7 @@ SOFTWARE.
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -39,8 +40,6 @@ SOFTWARE.
 #include "utils/keystate.h"
 #include "utils/page_show.h"
 #include "utils/sdl_keymaps.h"
-
-#define DEFAULT_YEAR 2022
 
 static int value[F_COUNT];
 static int cursor = F_MIN;
@@ -143,16 +142,8 @@ int main(int argc, char *argv[])
     }
 
     time_t t = time(NULL);
-    struct tm tm = *localtime(&t);
-    value[F_DAY] = tm.tm_mday;
-    value[F_MONTH] = tm.tm_mon + 1;
-    value[F_YEAR] = tm.tm_year + 1900;
-    value[F_HOUR] = tm.tm_hour;
-    value[F_MIN] = tm.tm_min;
     // the clock was lost: another year is shown than the console has
-    const bool year_lost = value[F_YEAR] <= MIN_YEAR;
-    if (year_lost)
-        value[F_YEAR] = DEFAULT_YEAR;
+    bool year_lost = clock_now(value, localtime(&t));
 
     SDL_EnableKeyRepeat(500, 50);
     bool quit = false, save = false, dirty = true;
@@ -212,8 +203,7 @@ int main(int argc, char *argv[])
                 dirty = true;
                 break;
             case SW_BTN_START:
-                // nothing changed: the time shown is the one of when Clock was
-                // opened, saving it put the clock back by as long as it was open
+                // nothing changed: saving would only put the seconds at 00
                 save = changed || year_lost;
                 quit = true;
                 break;
@@ -231,6 +221,15 @@ int main(int argc, char *argv[])
                       * (first frame, an earlier key) stays asked */
                 break;
             }
+        }
+        // until a value is changed the clock goes on, also when the internet
+        // sets it meanwhile
+        if (!changed && time(NULL) != t) {
+            int shown[F_COUNT];
+            memcpy(shown, value, sizeof shown);
+            t = time(NULL);
+            year_lost = clock_now(value, localtime(&t));
+            dirty |= memcmp(shown, value, sizeof shown) != 0;
         }
         if (SDL_GetTicks() - battery_at > 1000) {
             const bool charged = cui_charging;
