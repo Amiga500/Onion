@@ -192,10 +192,10 @@ final() {
         [ "$(cat "$d/states/p.st" 2> /dev/null)" = "$up-PARENT" ] || bad="$bad|$pr parent's state wrong"
         if [ "$w" = "$pr" ]; then
             [ "$(cat "$SD/Roms/favourite.json" 2> /dev/null)" = "{\"$pr\":1}" ] || bad="$bad|Roms lists are '$(cat "$SD/Roms/favourite.json" 2> /dev/null)'"
-            grep -q "$(echo $pr | sed 's/./\U&/')Theme" "$SD/system.json" || bad="$bad|theme in system.json: $(cat "$SD/system.json")"
+            grep -q "$(echo $pr | sed 's/^m/M/; s/^g/G/')Theme" "$SD/system.json" || bad="$bad|theme in system.json: $(cat "$SD/system.json")"
         else
             [ "$(cat "$d/lists/favourite.json" 2> /dev/null)" = "{\"$pr\":1}" ] || bad="$bad|$pr saved lists are '$(cat "$d/lists/favourite.json" 2> /dev/null)'"
-            grep -q "$(echo $pr | sed 's/./\U&/')Theme" "$d/theme/currentTheme" 2> /dev/null || bad="$bad|$pr saved theme: $(cat "$d/theme/currentTheme" 2> /dev/null)"
+            grep -q "$(echo $pr | sed 's/^m/M/; s/^g/G/')Theme" "$d/theme/currentTheme" 2> /dev/null || bad="$bad|$pr saved theme: $(cat "$d/theme/currentTheme" 2> /dev/null)"
         fi
     done
     [ -d "$S/MainProfile" ] && [ -d "$S/GuestProfile" ] && bad="$bad|both MainProfile and GuestProfile parked"

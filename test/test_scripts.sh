@@ -23,6 +23,12 @@ skipped=0
 current=""
 current_failed=0
 
+# A file's time moved from now: BusyBox's touch has no "+1 hour"
+touch_hours() { # hours, files...
+    _t=$(($(date +%s) + $1 * 3600)); shift
+    touch -d "@$_t" "$@"
+}
+
 extract_fn() { # file name
     sed -n "/^$2() {/,/^}/p" "$1"
 }
@@ -5934,7 +5940,7 @@ theme_osd_cache="$W/cache"; onion_system_json="$W/system.json"; profile_theme_di
 EOF
 printf '{"theme": "%s/theme/"}\n' "$W" > "$W/system.json"
 printf '{"batteryPercentage": {"font": "b.ttf", "size": 20}}\n' > "$W/theme/config.json"
-touch -d '-1 hour' "$W/system.json" "$W/theme/config.json"
+touch_hours -1 "$W/system.json" "$W/theme/config.json"
 show='load_theme_osd; printf "%s|%s\n" "$theme_path" "$osd_values" | tr "\037" ,'
 : > "$W/calls"
 a=$(sh -c ". '$W/run.sh'; $show")
@@ -5944,16 +5950,16 @@ check "its folder and values" sh -c 'case "$1" in "$2/theme/|b.ttf,20,"*) ;; *) 
 b=$(sh -c ". '$W/run.sh'; $show")
 check "next video: no jq, the same values" sh -c 'test "$(grep -c jq "$1/calls")" -eq 0 && test "$2" = "$3"' _ "$W" "$a" "$b"
 printf '{"batteryPercentage": {"font": "c.ttf", "size": 22}}\n' > "$W/theme/config.json"
-touch -d '+1 hour' "$W/theme/config.json"
+touch_hours +1 "$W/theme/config.json"
 c=$(sh -c ". '$W/run.sh'; $show")
 check "the theme's config changed: read again" sh -c 'case "$1" in *"|c.ttf,22,"*) ;; *) exit 1 ;; esac' _ "$c"
 printf '{"batteryPercentage": {"size": 30}}\n' > "$W/prof/config.json"
-touch -d '+2 hour' "$W/prof/config.json"
+touch_hours +2 "$W/prof/config.json"
 c=$(sh -c ". '$W/run.sh'; $show")
 check "the profile's config changed: read again" sh -c 'case "$1" in *"|c.ttf,30,"*) ;; *) exit 1 ;; esac' _ "$c"
 mkdir -p "$W/theme2"
 printf '{"theme": "%s/theme2/"}\n' "$W" > "$W/system.json"
-touch -d '+3 hour' "$W/system.json"
+touch_hours +3 "$W/system.json"
 c=$(sh -c ". '$W/run.sh'; $show")
 check "another theme in system.json: read again, no config there" test "$c" = "$W/theme2/|"
 check "dropped when disarmed, at a clean-up and a profile switch" sh -c '
@@ -6023,7 +6029,7 @@ log() { :; }
 . "$W/fns.sh"
 EOF
 echo 'echo v1' > "$W/app/kidmode_checkoff.sh"; : > "$W/sys/startup/kidmode_boot.sh"
-touch -d '-1 hour' "$W/app/kidmode_checkoff.sh"
+touch_hours -1 "$W/app/kidmode_checkoff.sh"
 sh -c ". '$W/run.sh'; install_hook"
 check "first start: the hook copied, the old boot hook gone" sh -c 'cmp -s "$1/app/kidmode_checkoff.sh" "$1/sys/checkoff/kidmode_checkoff.sh" && test ! -e "$1/sys/startup/kidmode_boot.sh"' _ "$W"
 : > "$W/calls"
@@ -6032,7 +6038,7 @@ check "the next start: no program run" test ! -s "$W/calls"
 rm -f "$W/sys/checkoff/kidmode_checkoff.sh"
 sh -c ". '$W/run.sh'; install_hook"
 check "the hook removed (disarmed): copied again" test -f "$W/sys/checkoff/kidmode_checkoff.sh"
-echo 'echo v2' > "$W/app/kidmode_checkoff.sh"; touch -d '+1 hour' "$W/app/kidmode_checkoff.sh"
+echo 'echo v2' > "$W/app/kidmode_checkoff.sh"; touch_hours +1 "$W/app/kidmode_checkoff.sh"
 sh -c ". '$W/run.sh'; install_hook"
 check "the app updated: the new hook copied" grep -q v2 "$W/sys/checkoff/kidmode_checkoff.sh"
 rm -f "$W/app/kidmode_checkoff.sh"
@@ -6144,7 +6150,7 @@ sh -c ". '$W/run.sh'; state_save videos carousel /v/x.mp4 /v"
 r=$(sh -c ". '$W/run.sh'; $show")
 check "a copy left half written is never used" test "$r" = "videos|carousel|/v/x.mp4|/v"
 printf 'games\ncarousel\n/old\n\nend\n' > "$W/mirror"
-touch -d '-1 hour' "$W/mirror"
+touch_hours -1 "$W/mirror"
 r=$(sh -c ". '$W/run.sh'; $show")
 check "a copy older than state.json: state.json read" test "$r" = "videos|carousel|/v/x.mp4|/v"
 end
@@ -9681,7 +9687,7 @@ fi_boot() { # the firmware: updater, or MainUI without it. In its own group, to 
     [ -f "$SD/.tmp_update/updater" ] || b=miyoo/app/MainUI
     [ "$(cat "$SD/$b" 2> /dev/null)" != system ] || return 1
     [ -f "$SD/$b" ] || return 2
-    PATH="$TMP/stub:$PATH" setsid -w sh -c 'echo $$ > "$1/pg"; exec sh "$2"' _ "$TMP" "$SD/$b" > "$TMP/out" 2>&1 < /dev/null
+    PATH="$TMP/stub:$PATH" setsid sh -c 'echo $$ > "$1/pg"; exec sh "$2"' _ "$TMP" "$SD/$b" > "$TMP/out" 2>&1 < /dev/null
 } 2> /dev/null
 fi_done() { # version 2 is whole, nothing is left of the installer
     test "$(cat "$SD/.tmp_update/updater" "$SD/.tmp_update/bin/tweaks" "$SD/.tmp_update/onionVersion/version.txt" "$SD/App/Tool/config.json" "$SD/App/PackageManager/pm" \
