@@ -25,6 +25,7 @@
 
 #include "../accent.h"
 #include "./battery_pictures.h"
+#include "./battery_size.h"
 #include "./dialog_width.h"
 #include "./ui_icons_data.h"
 
@@ -484,6 +485,29 @@ static inline int cui_batteryLevel(void)
 #define CUI_BATTERY_Y 13
 #define CUI_BATTERY_TEXT_X 578
 
+/* The size of its percentage, chosen in Tweaks (found by Veuks: 18 always,
+ * whatever the choice) */
+static inline int cui_battery_size(void)
+{
+    static int size = 0;
+    if (!size)
+        size = battery_sizeChosen();
+    return size;
+}
+
+/* How much further left than in the menu: with the larger sizes "100%"
+ * would not end on the screen. The same for every level, so that the
+ * battery stays in its place. */
+static inline int cui_battery_shift(void)
+{
+    static int shift = -1;
+    if (shift < 0) {
+        const int over = CUI_BATTERY_TEXT_X + cui_text_width("100%", cui_battery_size()) - (CUI_W - 6);
+        shift = cui_battery_size() > BATTERY_SIZE_DEFAULT && over > 0 ? over : 0;
+    }
+    return shift;
+}
+
 static inline void cui_battery_picture(CuiCanvas *c, int picture)
 {
     for (int i = 0; i < BATTERY_PICTURE_W * BATTERY_PICTURE_H; i++) {
@@ -497,7 +521,7 @@ static inline void cui_battery_picture(CuiCanvas *c, int picture)
                 accent_recolourPixel(&r, &g, &b);
             with = CUI_RGB(r, g, b);
         }
-        cui_blend(c, CUI_BATTERY_X + i % BATTERY_PICTURE_W, CUI_BATTERY_Y + i / BATTERY_PICTURE_W, with, a / 255.0f);
+        cui_blend(c, CUI_BATTERY_X - cui_battery_shift() + i % BATTERY_PICTURE_W, CUI_BATTERY_Y + i / BATTERY_PICTURE_W, with, a / 255.0f);
     }
 }
 
@@ -505,32 +529,47 @@ static inline void cui_battery_picture(CuiCanvas *c, int picture)
 static inline void cui_battery_text(CuiCanvas *c, int percent)
 {
     char s[8];
-    const CuiFont *f = percent >= 0 && percent <= 100 ? cui_font(18) : NULL;
+    const CuiFont *f = percent >= 0 && percent <= 100 ? cui_font(cui_battery_size()) : NULL;
     if (!f)
         return;
     snprintf(s, sizeof s, "%d%%", percent);
     /* Open MainUI centres the text's whole height, a little higher for this
      * font (header_battery) */
     const int h = TTF_FontHeight(f->font), top = 6 + (48 - h) / 2 - (int)(0.075 * h);
-    cui_text(c, CUI_BATTERY_TEXT_X, top + f->cap_top + f->cap_h / 2.0f, s, 18, CUI_RGB(255, 255, 255), CUI_LEFT);
+    cui_text(c, CUI_BATTERY_TEXT_X - cui_battery_shift(), top + f->cap_top + f->cap_h / 2.0f, s, cui_battery_size(), CUI_RGB(255, 255, 255), CUI_LEFT);
 }
 
-/* What was drawn, and what was under it: cui_battery_again() */
-#define CUI_BATTERY_W (CUI_W - CUI_BATTERY_X)
+/* What was drawn, and what was under it: cui_battery_again(). The header's
+ * rows a text of 40 reaches, from the battery to the edge. */
+#define CUI_BATTERY_W (CUI_W - CUI_BATTERY_X + 64)
+#define CUI_BATTERY_TOP 4
+#define CUI_BATTERY_H 54
 static struct {
     int percent;
     bool drawn, charging;
-    uint32_t under[CUI_BATTERY_W * BATTERY_PICTURE_H], with[CUI_BATTERY_W * BATTERY_PICTURE_H];
+    uint32_t under[CUI_BATTERY_W * CUI_BATTERY_H], with[CUI_BATTERY_W * CUI_BATTERY_H];
 } cui_battery_was;
+
+static inline int cui_battery_left(void)
+{
+    const int left = CUI_BATTERY_X - cui_battery_shift();
+    return left < CUI_W - CUI_BATTERY_W ? CUI_W - CUI_BATTERY_W : left;
+}
+
+static inline uint32_t *cui_battery_row(CuiCanvas *c, int y)
+{
+    return c->px + (CUI_BATTERY_TOP + y) * c->pitch + cui_battery_left();
+}
 
 static inline void cui_battery_copy(CuiCanvas *c, uint32_t *to, const uint32_t *from)
 {
-    for (int y = 0; y < BATTERY_PICTURE_H; y++) {
-        uint32_t *p = c->px + (CUI_BATTERY_Y + y) * c->pitch + CUI_BATTERY_X;
+    const size_t row = (CUI_W - cui_battery_left()) * sizeof(uint32_t);
+    for (int y = 0; y < CUI_BATTERY_H; y++) {
+        uint32_t *p = cui_battery_row(c, y);
         if (to)
-            memcpy(to + y * CUI_BATTERY_W, p, CUI_BATTERY_W * sizeof(*p));
+            memcpy(to + y * CUI_BATTERY_W, p, row);
         else
-            memcpy(p, from + y * CUI_BATTERY_W, CUI_BATTERY_W * sizeof(*p));
+            memcpy(p, from + y * CUI_BATTERY_W, row);
     }
 }
 
@@ -564,8 +603,8 @@ static inline bool cui_battery_again(CuiCanvas *c)
 {
     if (!cui_battery_changed())
         return false;
-    for (int y = 0; y < BATTERY_PICTURE_H; y++)
-        if (memcmp(c->px + (CUI_BATTERY_Y + y) * c->pitch + CUI_BATTERY_X, cui_battery_was.with + y * CUI_BATTERY_W, CUI_BATTERY_W * sizeof(uint32_t)) != 0)
+    for (int y = 0; y < CUI_BATTERY_H; y++)
+        if (memcmp(cui_battery_row(c, y), cui_battery_was.with + y * CUI_BATTERY_W, (CUI_W - cui_battery_left()) * sizeof(uint32_t)) != 0)
             return false;
     cui_battery_copy(c, NULL, cui_battery_was.under);
     cui_battery(c, cui_batteryLevel());
@@ -654,7 +693,7 @@ static inline void cui_header(CuiCanvas *c, const char *icon, const char *title,
     int right = 624;
     if (battery >= 0) {
         cui_battery(c, battery);
-        right = CUI_BATTERY_X - 12;
+        right = CUI_BATTERY_X - cui_battery_shift() - 12;
     }
     if (status && *status)
         cui_chip(c, right, 30, status);
