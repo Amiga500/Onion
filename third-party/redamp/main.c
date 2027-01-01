@@ -139,7 +139,7 @@ static int has_dsp;
 static double last_save;
 static int playlist_dirty;
 static collection favorites, saved, stations;
-static int stations_load_failed;
+static int stations_load_failed, own_stations;
 static char collection_dir[1024], favorite_file[1024];
 static char collection_names[COL_NAMES][COL_NAME+1], opened_name[COL_NAME+1];
 static int collection_count, favorites_readable=1;
@@ -346,9 +346,10 @@ static void radio_retry_reset(void){
     radio_retry_due=0;radio_retry_attempts=0;radio_retry_row=-1;
 }
 static int radio_retry_transient(int net_fail,const char *detail){
-    if(net_fail)return net_fail==1||net_fail==2||net_fail==5;
+    if(net_fail)return net_fail==1||net_fail==2||net_fail==5||net_fail==7;
     return !strcmp(detail,"Radio stream ended / reconnect failed")||
         strstr(detail,"Connection refused")||strstr(detail,"Connection timed out")||
+        strstr(detail,"Server returned 5XX")||
         strstr(detail,"Network is unreachable")||strstr(detail,"Temporary failure in name resolution");
 }
 static int radio_retry_schedule(int net_fail,const char *detail){
@@ -413,6 +414,31 @@ static void toggle_pause(void) {
     save_all();
 }
 static void apply_audio_settings(void) { core_apply_audio(); }
+/* The user's own stations live in the data folder, which updates never touch.
+ * They come first, followed by the bundled list. */
+static void load_stations(void){
+    char p[1200];
+    col_clear(&stations);
+    path_join(p,sizeof p,data_dir,"my-stations.m3u");
+    own_stations=col_append_stations(&stations,p);
+    if(own_stations<0){
+        own_stations=0;
+        FILE *f=fopen(p,"wx"); /* never replaces an existing file */
+        if(f){
+            fputs("#EXTM3U\n"
+                  "# Your own radio stations. RedAmp updates do not change this file.\n"
+                  "# They are shown first under Internet Radio. Restart RedAmp after editing.\n"
+                  "# Write two lines for each station, without the # and space in front:\n"
+                  "#\n"
+                  "# #EXTINF:-1,Station name\n"
+                  "# https://example.com/stream.mp3\n",f);
+            fclose(f);
+        }
+    }
+    path_join(p,sizeof p,app_dir,"stations.m3u");
+    int bundled=col_append_stations(&stations,p);
+    stations_load_failed=bundled<0&&!stations.count;
+}
 static int next_index(int dir) { return core_next_index(dir); }
 static void build_shuffle(void) { core_build_shuffle(); }
 
@@ -2288,6 +2314,7 @@ static void draw_library(void)
     char sub[COL_NAME+64];
     if(cover_status_visible_at>0&&now_t>=cover_status_visible_at)snprintf(sub,sizeof sub,"Covers %d/%d (%d saved)",cover_done,cover_total,cover_saved);
     else if(lv==LV_AMBIENT)snprintf(sub,sizeof sub,"Offline synthesis");
+    else if(lv==LV_RADIO&&own_stations)snprintf(sub,sizeof sub,"%d stations  ·  %d your own",stations.count,own_stations);
     else if(lv==LV_RADIO)snprintf(sub,sizeof sub,"%d stations",stations.count);
     else if(lv==LV_SEARCH&&library_is_scanning())snprintf(sub,sizeof sub,"Indexing music…");
     else if(lv==LV_SEARCH)snprintf(sub,sizeof sub,"%s  ·  %d matches",search_query,search_count);
@@ -2880,7 +2907,7 @@ int main(int argc, char **argv)
         S.resume_playing = 0;
     }
     if (S.shuffle) build_shuffle();
-    path_join(p,sizeof p,app_dir,"stations.m3u");stations_load_failed=!col_read(&stations,p);
+    load_stations();
     destination=S.destination;
     open_library();library_screen=SCR_LIBRARY;
     screen=destination==0?SCR_LIBRARY:destination==1?SCR_NOW:destination==2?SCR_PLAYLIST:SCR_SETTINGS;
@@ -3124,7 +3151,7 @@ int main(int argc, char **argv)
                        net_fail==3?"Cannot reach stream / check system date":
                        net_fail==4?"Station TLS certificate verification failed":
                        net_fail==5?"Station connection timed out":
-                       net_fail==6?"Station unavailable / server error":
+                       net_fail==6||net_fail==7?"Station unavailable / server error":
                        audio_err[0]?audio_err:"Cannot play file or stream");
             /* Retry the same station only. Reopen the decoder so a new
              * connection cannot be spliced onto an incompatible bitstream. */

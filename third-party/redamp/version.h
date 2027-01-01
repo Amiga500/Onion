@@ -1,4 +1,4 @@
 #ifndef REDAMP_VERSION_H
 #define REDAMP_VERSION_H
-#define REDAMP_VERSION "1.5.1"
+#define REDAMP_VERSION "1.5.3"
 #endif

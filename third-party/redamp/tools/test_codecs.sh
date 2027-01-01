@@ -37,6 +37,8 @@ ffmpeg -nostdin -loglevel error -f lavfi -i 'sine=frequency=550:duration=2.3' \
 ffmpeg -nostdin -loglevel error -f lavfi -i 'sine=frequency=550:duration=2.3' \
     -c:a pcm_s16le -y "$B/test.wav"
 cp "$B/test.wav" "$B/large.wav"
+ffmpeg -nostdin -loglevel error -f lavfi -i 'sine=frequency=440:duration=8' \
+    -ac 2 -c:a libmp3lame -b:a 128k -y "$B/slow.mp3"
 truncate -s 17M "$B/large.wav"
 ${CC:-gcc} -O2 -g -DM2D_HOST -I. -Ithird_party tools/test_ram_cache.c \
     ambient.c decode.c meta.c opus_ogg.c radio.c ffaudio.c netclock.c -o "$B/test_ram_cache" -lm -ldl -lpthread -lcurl -lz
@@ -57,7 +59,8 @@ PORT=$(cat "$B/port")
 ASAN_OPTIONS=detect_leaks=0 "$B/test_radio" \
     "http://127.0.0.1:$PORT/mp3" "http://127.0.0.1:$PORT/ogg" \
     "http://127.0.0.1:$PORT/opus" "http://127.0.0.1:$PORT/icy" \
-    "http://127.0.0.1:$PORT/redirect" "http://127.0.0.1:$PORT/rawicy"
+    "http://127.0.0.1:$PORT/redirect" "http://127.0.0.1:$PORT/rawicy" \
+    "http://127.0.0.1:$PORT/slow"
 # An HTTP 200 HTML error page must not reach the decoder.
 if "$B/test_radio" "http://127.0.0.1:$PORT/html" > "$B/html.log" 2>&1; then
     echo "HTML response unexpectedly decoded" >&2; exit 1

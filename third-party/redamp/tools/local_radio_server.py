@@ -19,6 +19,17 @@ class Handler(BaseHTTPRequestHandler):
             try: self.wfile.write((root/'test.mp3').read_bytes()*2)
             except (BrokenPipeError, ConnectionResetError): pass
             return
+        if ext == 'slow':
+            # 128 kbps at playing speed, with nothing sent in advance.
+            import time
+            audio = (root/'slow.mp3').read_bytes()
+            self.send_response(200); self.send_header('Content-Type', 'audio/mpeg')
+            self.end_headers()
+            try:
+                for offset in range(0, len(audio), 1600):
+                    time.sleep(.1); self.wfile.write(audio[offset:offset+1600]); self.wfile.flush()
+            except (BrokenPipeError, ConnectionResetError): pass
+            return
         if ext not in ('mp3', 'opus', 'ogg', 'icy', 'oggchain', 'opuschain'):
             self.send_error(404); return
         source = root / ('test.mp3' if ext == 'icy' else ext + '.ogg' if ext == 'oggchain' else ext + '.opus' if ext == 'opuschain' else 'test.' + ext)

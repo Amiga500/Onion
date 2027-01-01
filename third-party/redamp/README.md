@@ -1,5 +1,5 @@
 # RedAmp source
-Version 1.5.1
+Version 1.5.3
 
 Ambient Radio generates continuous offline sound in ten presets. Open Ambient Radio from Library home. Press A to play a
 preset and X to toggle it in Favorites. Use SELECT to add it to the queue. Playback uses the normal volume, EQ, pause and
@@ -39,6 +39,15 @@ Auto update library (Settings > Library Management, default On) validates both M
 Media/Music at startup, reusing cached tags for unchanged paths, sizes and timestamps.
 Turn it Off to use the cached index until a manual rescan. A missing cache is built once.
 The first validation after upgrading from v5 reads metadata once to establish file stamps.
+
+Version 1.5.3 starts MP3 radio after 16 KB (about one second at 128 kbps) instead of 64 KB, for
+stations that send no audio in advance. HTTP 5xx answers are retried like timeouts. The bundled
+KEXP address is now the station's own 160 kbps AAC stream. Own stations can be added in
+`data/my-stations.m3u`, which updates leave alone. RedAmp creates it with instructions at start.
+An invalid line in a station list is skipped instead of hiding the whole list.
+
+Version 1.5.2 fixes a crash (double free) when a damaged or mislabelled MP3 or WAV file, or an
+unreadable MP3 radio stream, could not be opened. The track is now skipped like other formats.
 
 Version 1.5.1 keeps the last picture on the screen at exit instead of a black one, and the
 launcher's picture until the first frame at start. launch.sh runs the crash cleanup only when a

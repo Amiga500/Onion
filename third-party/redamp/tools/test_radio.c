@@ -3,12 +3,18 @@
 #include <stdlib.h>
 #include <math.h>
 #include <string.h>
+#include <time.h>
 #include "decode.h"
+static double seconds(void) {struct timespec t;clock_gettime(CLOCK_MONOTONIC,&t);return t.tv_sec+t.tv_nsec/1e9;}
 int main(int argc,char **argv) {
     if (argc<2) return 2;
     for (int j=1;j<argc;j++) {
-        dec_info info;decoder *d=dec_open(argv[j],&info);
+        double began=seconds();dec_info info;decoder *d=dec_open(argv[j],&info);
         if (!d) {fprintf(stderr,"OPEN FAIL %s\n",argv[j]);return 1;}
+        /* 16 KB at 128 kbps is one second; waiting for 64 KB takes four. */
+        if (strstr(argv[j],"/slow") && seconds()-began>2.5) {
+            fprintf(stderr,"SLOW START %.1f s\n",seconds()-began);dec_close(d);return 1;
+        }
         float buf[4096*2];int n,total=0;
         double energy=0;
         while (total<info.samplerate*2 && (n=dec_read(d,buf,4096))>0) {

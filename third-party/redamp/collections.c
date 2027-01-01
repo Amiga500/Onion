@@ -95,6 +95,36 @@ int col_read(collection *c,const char *file){
     if(ferror(f))ok=0;
     fclose(f);if(ok){col_clear(c);*c=next;}else col_clear(&next);return ok;
 }
+int col_append_stations(collection *c,const char *file){
+    FILE *f=fopen(file,"r");if(!f)return -1;
+    char line[4096],title[512]="";int added=0,skipped=0,first=1;
+    while(fgets(line,sizeof line,f)){
+        strip_playlist_bom(line,&first);
+        if(!strchr(line,'\n')&&!feof(f)){
+            int ch;while((ch=fgetc(f))!='\n'&&ch!=EOF){}
+            title[0]=0;skipped++;continue;
+        }
+        char *p=line+strspn(line," \t");
+        size_t n=strlen(p);while(n&&strchr(" \t\r\n",p[n-1]))p[--n]=0;
+        if(!strncasecmp(p,"#EXTINF:",8)){
+            char *comma=strchr(p,',');
+            snprintf(title,sizeof title,"%.511s",comma?comma+1+strspn(comma+1," \t"):"");
+            continue;
+        }
+        if(!n||p[0]=='#')continue;
+        size_t scheme=!strncasecmp(p,"http://",7)?4:!strncasecmp(p,"https://",8)?5:0;
+        int ok=scheme&&n>scheme+3&&n<=1800;
+        for(size_t i=0;ok&&i<n;i++)if((unsigned char)p[i]<=32||p[i]==127)ok=0;
+        /* Favorites and saved playlists accept a lowercase scheme only. */
+        for(size_t i=0;ok&&i<scheme;i++)p[i]=(char)tolower((unsigned char)p[i]);
+        if(!ok)skipped++;
+        else if(col_find(c,p)<0&&col_add(c,p,title))added++;
+        title[0]=0;
+    }
+    fclose(f);
+    if(skipped)fprintf(stderr,"[radio] %s: skipped %d invalid line(s)\n",file,skipped);
+    return added;
+}
 int col_write(const collection *c,const char *file){
     char tmp[1200];if(snprintf(tmp,sizeof tmp,"%s.tmp.XXXXXX",file)>=(int)sizeof tmp)return 0;
     int fd=mkstemp(tmp);if(fd<0)return 0;FILE *f=fdopen(fd,"w");

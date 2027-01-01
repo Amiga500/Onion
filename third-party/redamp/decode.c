@@ -101,9 +101,18 @@ static int prefix_has_hls(const unsigned char *p,size_t n)
         if(!memcmp(p+i,h,sizeof h-1)) return 1;
     return 0;
 }
-static size_t radio_read_cb(void *userdata,void *dst,size_t n)
+/* dr_mp3 asks for 48-64 KB at a time, which is 3-4 seconds of a 128 kbps
+ * station. Start (or resume after running dry) with 16 KB, and otherwise take
+ * what has arrived. RADIO_MP3_LOW is more than two of the largest frames:
+ * with less than a whole frame, the decoder would lose sync. */
+#define RADIO_MP3_START 16384
+#define RADIO_MP3_LOW   4096
+static size_t radio_mp3_read_cb(void *userdata,void *dst,size_t n)
 {
-    return radio_read((radio_stream *)userdata,dst,n);
+    decoder *d=userdata;
+    size_t have=d->mp3.dataSize;
+    size_t least=have<RADIO_MP3_LOW?RADIO_MP3_START-have:0;
+    return radio_read_some(d->radio,dst,n,least<n?least:n);
 }
 /* Bounded push-data buffer for live Ogg Vorbis. */
 static int push_more(decoder *d)
@@ -407,6 +416,11 @@ static decoder *open_track(const char *path, dec_info *info,int try_cache)
             info->samplerate = d->mp3.sampleRate;
             if (d->mp3.totalPCMFrameCount != DRMP3_UINT64_MAX)
                 info->frames = (int64_t)d->mp3.totalPCMFrameCount - d->mp3.delayInPCMFrames - d->mp3.paddingInPCMFrames;
+        } else {
+            /* A failed init has already freed its buffer and closed the file,
+             * but leaves the pointers set. Clear them so that dec_close() does
+             * not release them a second time. */
+            memset(&d->mp3,0,sizeof d->mp3);
         }
         break;
     case F_FLAC:
@@ -425,7 +439,7 @@ static decoder *open_track(const char *path, dec_info *info,int try_cache)
             info->samplerate = d->wav.sampleRate;
             info->frames = (int64_t)d->wav.totalPCMFrameCount;
             info->kbps = (int)((int64_t)d->wav.sampleRate * d->wav.channels * d->wav.bitsPerSample / 1000);
-        }
+        } else memset(&d->wav,0,sizeof d->wav); /* as for MP3 */
         break;
     case F_FFMPEG: {
         ffaudio_info f={0};
@@ -483,11 +497,11 @@ static decoder *open_track(const char *path, dec_info *info,int try_cache)
             }
         } else {
             d->radio_kind=0;
-            if (drmp3_init(&d->mp3,radio_read_cb,NULL,NULL,NULL,d->radio,NULL)) {
+            if (drmp3_init(&d->mp3,radio_mp3_read_cb,NULL,NULL,NULL,d,NULL)) {
                 d->src_ch=d->mp3.channels;
                 info->samplerate=d->mp3.sampleRate;
                 ok=1;
-            }
+            } else memset(&d->mp3,0,sizeof d->mp3); /* as for MP3 files */
         }
         if(!ok){snprintf(decoder_err,sizeof decoder_err,"Could not initialize stream decoder");
             fprintf(stderr,"[radio] %s (codec=%s)\n",decoder_err,d->radio_kind==2?"Opus":d->radio_kind==1?"Vorbis":"MP3");}

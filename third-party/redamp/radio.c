@@ -253,7 +253,7 @@ static void *radio_worker(void *ctx) {
         if (should_stop(r)) break;
         if (status>=400 && status<500){atomic_store(&network_error,6);break;}
         if(!healthy&&r->bytes_this_attempt==0){
-            atomic_store(&network_error,code==CURLE_OPERATION_TIMEDOUT?5:6);break;
+            atomic_store(&network_error,code==CURLE_OPERATION_TIMEDOUT?5:status>=500?7:6);break;
         }
         if (failures<3) for (int i=0;i<failures*10 && !should_stop(r);i++) usleep(100000);
     }
@@ -283,15 +283,18 @@ radio_stream *radio_open(const char *url) {
     return r;
 }
 size_t radio_read(radio_stream *r,void *dst,size_t bytes) {
+    return radio_read_some(r,dst,bytes,bytes);
+}
+size_t radio_read_some(radio_stream *r,void *dst,size_t bytes,size_t least) {
     size_t made=0;
     unsigned char *p=dst;
     while (made<bytes && r->prefix_off<r->prefix_len)
         p[made++]=r->prefix[r->prefix_off++];
     while (made<bytes) {
         pthread_mutex_lock(&r->lock);
-        while (!r->count && !r->done && !r->cancel)
+        while (!r->count && made<least && !r->done && !r->cancel)
             pthread_cond_wait(&r->have,&r->lock);
-        if ((!r->count && r->done) || r->cancel) { pthread_mutex_unlock(&r->lock);break; }
+        if (!r->count || r->cancel) { pthread_mutex_unlock(&r->lock);break; }
         size_t n=r->count;
         if (n>bytes-made) n=bytes-made;
         if (n>RADIO_BUF-r->tail) n=RADIO_BUF-r->tail;

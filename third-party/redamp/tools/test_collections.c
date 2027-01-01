@@ -48,6 +48,19 @@ int main(void){
     assert(col_find(&r,"ambient:3")==0);
     f=fopen(file,"w");assert(f);fputs("#EXTM3U\n/music/valid.mp3\nambient:10\n",f);fclose(f);
     assert(!col_read(&r,file)&&r.count==4&&col_find(&r,"ambient:3")==0);
+    /* Hand-edited station lists: one bad line must not lose the others. */
+    col_clear(&r);
+    f=fopen(file,"w");assert(f);
+    fputs("\xef\xbb\xbf#EXTM3U\r\n\r\n  #EXTINF:-1, My station \r\n HTTPS://example.org/A  \r\n"
+          "#EXTINF:-1,Typo\r\nwww.example.org/no-scheme\r\nhttp://example.org/no title\r\n"
+          "/music/a.mp3\r\nambient:3\r\nhttp://\r\nhttp://example.org/b\r\nhttps://example.org/A",f);
+    fclose(f);
+    assert(col_append_stations(&r,file)==2&&r.count==2);
+    assert(!strcmp(r.items[0].path,"https://example.org/A")&&!strcmp(r.items[0].title,"My station"));
+    assert(!strcmp(r.items[1].path,"http://example.org/b")&&!r.items[1].title[0]);
+    f=fopen(file,"w");assert(f);fputs("#EXTINF:-1,Bundled\nhttps://example.org/A\nhttp://example.org/c",f);fclose(f);
+    assert(col_append_stations(&r,file)==1&&r.count==3&&!strcmp(r.items[0].title,"My station"));
+    assert(col_append_stations(&r,bad)==-1&&r.count==3);
     col_clear(&c);col_clear(&r);
     char path[80];
     for(int i=0;i<10000;i++){snprintf(path,sizeof path,"/music/%d.mp3",i);assert(col_add(&c,path,NULL));}

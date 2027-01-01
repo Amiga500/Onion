@@ -1,5 +1,5 @@
 # RedAmp
-Version 1.5.1
+Version 1.5.3
 
 RedAmp is a music player for Miyoo handhelds, designed for RedOnion and compatible OnionOS setups.
 
@@ -117,7 +117,8 @@ SELECT Options to add tracks to playlists or remove a selected saved track. Dele
 requires confirmation. Favorites and saved playlists may contain music, radio stations and Ambient Radio presets. Press X on a track to
 toggle its status; a smooth heart marks favorites. Playlists and Favorites are independent of
 the active queue. Names must be FAT-safe and unique ignoring case. Saved playlists are stored
-in `data/playlists/*.m3u`, Favorites in `data/favorites.m3u`, and the queue in `data/playlist.m3u`.
+in `data/playlists/*.m3u`, Favorites in `data/favorites.m3u`, the queue in `data/playlist.m3u`,
+and your radio stations in `data/my-stations.m3u`.
 Back up these files to retain collections. Up to 128 playlists and 10,000 tracks per collection
 are supported.
 
@@ -222,9 +223,21 @@ installation.
 
 ## Radio
 
-Add HTTP or HTTPS station URLs to `stations.m3u`, or open local M3U/PLS files through Folders. When
-a stream fails, RedAmp does not cycle through other stations. Temporary connection failures and
-unexpected stream endings can retry the same station twice,
+Add your own stations to `data/my-stations.m3u`. RedAmp creates this file with instructions the
+first time it starts, and updates never change it. Write two lines for each station, then restart
+RedAmp:
+
+```
+#EXTINF:-1,Station name
+https://example.com/stream.mp3
+```
+
+Your stations are shown first under Internet Radio, followed by the bundled ones. An address that
+is in both lists is shown once, with your name. Invalid lines are skipped and counted in the log.
+The bundled `stations.m3u` is replaced by every update, so move any changes you made there to
+`data/my-stations.m3u` before updating. You can also open local M3U/PLS files through Folders. When
+a stream fails, RedAmp does not cycle through other stations. Temporary connection failures,
+temporary server errors (HTTP 5xx) and unexpected stream endings can retry the same station twice,
 with delays of two and four seconds. Pausing, changing tracks or sleep-timer expiry cancels pending
 retries. Sustained playback of 30 seconds refreshes the retry allowance. Known certificate
 verification failures stop retries; the player logs
