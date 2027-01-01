@@ -1646,6 +1646,8 @@ static double mc_elapsed_clock(VideoState *is)
     return is ? get_master_clock(is) - mc_media_start(is) / (double)AV_TIME_BASE : NAN;
 }
 
+static void mc_embedded_keep(VideoState *is, const Frame *sp, double now);
+
 static double mc_subtitle_clock(VideoState *is)
 {
     double now = get_master_clock(is);
@@ -1895,6 +1897,8 @@ retry:
                                 }
                             }
                         }
+                        /* Replaced by a newer line but not over yet. */
+                        if (sp->sub.format == 1) mc_embedded_keep(is, sp, subtitle_now);
                         frame_queue_next(&is->subpq);
                     } else {
                         break;
@@ -3043,9 +3047,48 @@ static int is_realtime(AVFormatContext *s)
     return 0;
 }
 
+/* Matroska keeps the older ISO 639-2 codes for four of our languages, MP4 the
+ * newer ones. A track without a decoder is never a match. */
+static int mc_stream_matches(AVFormatContext *ic, AVStream *st, const char *spec)
+{
+    static const char *const other[][2] = {
+        {"m:language:deu", "m:language:ger"}, {"m:language:fra", "m:language:fre"},
+        {"m:language:nld", "m:language:dut"}, {"m:language:zho", "m:language:chi"},
+    };
+    int i;
+    if (!avcodec_find_decoder(st->codecpar->codec_id))
+        return 0;
+    if (avformat_match_stream_specifier(ic, st, spec) > 0)
+        return 1;
+    for (i = 0; i < FF_ARRAY_ELEMS(other); i++)
+        if (!strcmp(spec, other[i][0]))
+            return avformat_match_stream_specifier(ic, st, other[i][1]) > 0;
+    return 0;
+}
+
+static int mc_video_unsupported(AVFormatContext *ic, int index)
+{
+    const char *kind = getenv("VC_MEDIA_KIND"), *path = getenv("MC_REASON_FILE");
+    char name[12] = "";
+    enum AVCodecID id;
+    FILE *fp;
+    if (index < 0 || !kind || strcmp(kind, "video")) return 0;
+    id = ic->streams[index]->codecpar->codec_id;
+    if (avcodec_find_decoder(id)) return 0;
+    if (id != AV_CODEC_ID_NONE) av_strlcpy(name, avcodec_get_name(id), sizeof(name));
+    for (char *p = name; *p; p++) *p = av_toupper(*p);
+    av_log(NULL, AV_LOG_ERROR, "MiniCinema: no decoder for video codec '%s'\n", name);
+    if (path && *path && (fp = fopen(path, "w"))) {
+        fprintf(fp, "%s not supported\n", name[0] ? name : "Video");
+        fclose(fp);
+    }
+    return 1;
+}
+
 /* this thread gets the stream from the disk or the network */
 static int read_thread(void *arg)
 {
+    AVCodec *usable = NULL; /* asks av_find_best_stream to skip tracks without a decoder */
     VideoState *is = arg;
     AVFormatContext *ic = NULL;
     int err, i, ret;
@@ -3160,7 +3203,7 @@ static int read_thread(void *arg)
         enum AVMediaType type = st->codecpar->codec_type;
         st->discard = AVDISCARD_ALL;
         if (type >= 0 && wanted_stream_spec[type] && st_index[type] == -1)
-            if (avformat_match_stream_specifier(ic, st, wanted_stream_spec[type]) > 0)
+            if (mc_stream_matches(ic, st, wanted_stream_spec[type]))
                 st_index[type] = i;
     }
     for (i = 0; i < AVMEDIA_TYPE_NB; i++) {
@@ -3181,7 +3224,7 @@ static int read_thread(void *arg)
             av_find_best_stream(ic, AVMEDIA_TYPE_AUDIO,
                                 st_index[AVMEDIA_TYPE_AUDIO],
                                 st_index[AVMEDIA_TYPE_VIDEO],
-                                NULL, 0);
+                                &usable, 0);
     if (!video_disable && !subtitle_disable)
         st_index[AVMEDIA_TYPE_SUBTITLE] =
             av_find_best_stream(ic, AVMEDIA_TYPE_SUBTITLE,
@@ -3189,7 +3232,7 @@ static int read_thread(void *arg)
                                 (st_index[AVMEDIA_TYPE_AUDIO] >= 0 ?
                                  st_index[AVMEDIA_TYPE_AUDIO] :
                                  st_index[AVMEDIA_TYPE_VIDEO]),
-                                NULL, 0);
+                                &usable, 0);
 
     is->show_mode = show_mode;
     if (st_index[AVMEDIA_TYPE_VIDEO] >= 0) {
@@ -3198,6 +3241,13 @@ static int read_thread(void *arg)
         AVRational sar = av_guess_sample_aspect_ratio(ic, st, NULL);
         if (codecpar->width)
             set_default_window_size(codecpar->width, codecpar->height, sar);
+    }
+
+    /* Without a picture only the sound would play, on a black screen. Stop at
+     * once and let the browser name the codec. */
+    if (mc_video_unsupported(ic, st_index[AVMEDIA_TYPE_VIDEO])) {
+        ret = AVERROR_DECODER_NOT_FOUND;
+        goto fail;
     }
 
     /* open the streams */
@@ -3487,7 +3537,9 @@ static void stream_cycle_channel(VideoState *is, int codec_type)
         if (stream_index == start_index)
             return;
         st = is->ic->streams[p ? p->stream_index[stream_index] : stream_index];
-        if (st->codecpar->codec_type == codec_type) {
+        /* A track without a decoder would leave no sound and no way back. */
+        if (st->codecpar->codec_type == codec_type &&
+            avcodec_find_decoder(st->codecpar->codec_id)) {
             /* check that parameters are OK */
             switch (codec_type) {
             case AVMEDIA_TYPE_AUDIO:
@@ -3570,7 +3622,8 @@ static void refresh_loop_wait_event(VideoState *is, SDL_Event *event) {
     }
 }
 
-static void seek_chapter(VideoState *is, int incr)
+/* Returns 1 when it moved, 0 when there is no such chapter. */
+static int seek_chapter(VideoState *is, int incr)
 {
     double clock = get_master_clock(is);
     /* The clock is invalid while paused after a seek: use the last target. */
@@ -3583,7 +3636,7 @@ static void seek_chapter(VideoState *is, int incr)
     int i;
 
     if (!is->ic || !is->ic->nb_chapters)
-        return;
+        return 0;
 
     /* find the current chapter */
     for (i = 0; i < is->ic->nb_chapters; i++) {
@@ -3593,15 +3646,19 @@ static void seek_chapter(VideoState *is, int incr)
             break;
         }
     }
+    /* Nothing starts later: the last chapter is playing. */
+    if (i == is->ic->nb_chapters)
+        i--;
 
     i += incr;
     i = FFMAX(i, 0);
     if (i >= is->ic->nb_chapters)
-        return;
+        return 0;
 
     av_log(NULL, AV_LOG_VERBOSE, "Seeking to chapter %d.\n", i);
     stream_seek(is, av_rescale_q(is->ic->chapters[i]->start, is->ic->chapters[i]->time_base,
                                  AV_TIME_BASE_Q), 0, 0);
+    return 1;
 }
 
 #include "minicinema_ui.inc"

@@ -171,6 +171,11 @@ static int natural_cmp(const char *a, const char *b){
     }
     return (int)fold((u8)*a)-(int)fold((u8)*b);
 }
+static int ends_with(const char *s,const char *tail){
+    usize n=str_len(s),m=str_len(tail);
+    while(m && n && s[n-1]==tail[m-1]){n--;m--;}
+    return !m;
+}
 static int str_equal(const char *a,const char *b){
     while(*a&&*b&&*a==*b){++a;++b;}return *a==*b;
 }
@@ -271,15 +276,17 @@ static char browser_error[96];
 struct linux_dirent64 {unsigned long long ino;long long off;u16 reclen;u8 type;char name[];};
 /* Battery is only sampled when Y is pressed. Onion/RedOnion publishes the
  * preferred percentage in /tmp/percBat. Some devices expose a sysfs battery. */
+/* RedOnion writes 500 to /tmp/percBat while charging: no percentage is known. */
+#define BATTERY_CHARGING 500
 static int percent_text(const char *text){
     unsigned value=0,digits=0;
     while(*text==' '||*text=='\t')text++;
     while(*text>='0' && *text<='9'){
         value=value*10u+(unsigned)(*text++-'0');
-        if(++digits>3 || value>100)return -1;
+        if(++digits>3)return -1;
     }
     while(*text==' '||*text=='\t')text++;
-    return digits && !*text ? (int)value : -1;
+    return digits && !*text && (value<=100 || value==BATTERY_CHARGING) ? (int)value : -1;
 }
 static int read_battery_level(void){
     char buf[64];
@@ -1278,7 +1285,10 @@ static void draw_battery(void){
     rect(527,23,27,16,muted);
     rect(529,25,23,12,panel);
     rect(554,28,3,6,muted);
-    if(battery_value>=0){
+    if(battery_value==BATTERY_CHARGING){
+        rect(530,26,21,10,fill);
+        str_copy(digits,sizeof(digits),"CHG");
+    }else if(battery_value>=0){
         int inside=battery_value*21/100;
         if(battery_value>0 && inside==0)inside=1;
         rect(530,26,inside,10,fill);
@@ -1808,7 +1818,7 @@ static void display(void){
         for (const char *ch = title; *ch; ++ch)
             advance += ui_title_advance[(unsigned char)*ch - 32];
         rect(88, 62, advance, 2, red);
-        small(87+advance+15,35,"v1.3.1",95,muted);
+        small(87+advance+15,35,"v1.3.2",95,muted);
     }
     rect(22,78,596,1,color(53,62,75));
     const char *folder=cwd;
@@ -1865,14 +1875,27 @@ static void display(void){
     }
     if(previews_enabled) preview_draw(410,113);
     if(show_error && !delete_notice){
+        int unsupported=ends_with(browser_error," not supported");
         if(previews_enabled){
             rect(417,371,194,40,color(85,36,43));
-            small(424,377,"Playback error",179,white);
-            small(424,392,"See log if enabled",184,soft);
+            if(unsupported){
+                char codec[24];
+                usize n=str_len(browser_error)-14,i=0; /* without " not supported" */
+                for(;i<n && i+1<sizeof(codec);i++)codec[i]=browser_error[i];
+                codec[i]=0;
+                small(424,377,codec,179,white);
+                small(424,392,"not supported",184,soft);
+            }else{
+                small(424,377,"Playback error",179,white);
+                small(424,392,"See log if enabled",184,soft);
+            }
         }else{
             /* With the preview panel hidden, keep every video row clear. */
-            rect(446,83,170,25,color(85,36,43));
-            small(453,84,"Playback failed",157,white);
+            const char *message=unsupported?browser_error:"Playback failed";
+            int w=small_text_width(message);
+            if(w>300)w=300;
+            rect(602-w,83,w+14,25,color(85,36,43));
+            small(609-w,84,message,w+4,white);
         }
     }
     rect(12,434,616,1,color(53,62,75));
@@ -1992,7 +2015,7 @@ static int decode_button(unsigned code){
     default:return 0;
     }
 }
-static int combo_select,combo_start,combo_latched,combo_select_used,combo_start_used,held_up,held_down;
+static int combo_select,combo_start,combo_latched,combo_select_used,combo_start_used,held_up,held_down,menu_held,menu_used;
 static int next_button(void){
     static struct input_event32 events[16];
     static unsigned used,at;
@@ -2004,6 +2027,25 @@ static int next_button(void){
             if(event.type!=1)continue;
             unsigned code=event.code;
             int value=event.value;
+            /* MENU exits on release, and only when it was pressed alone:
+             * MENU+volume and MENU+POWER are RedOnion shortcuts. */
+            if(code==1 || code==139 || code==316){
+                if(value==1){
+                    menu_held=1;menu_used=combo_select || combo_start;
+                    if(combo_select)combo_select_used=1;
+                    if(combo_start)combo_start_used=1;
+                }
+                else if(value==0 && menu_held){menu_held=0;if(!menu_used)return 5;}
+                continue;
+            }
+            if(menu_held && value){menu_used=1;continue;}
+            /* START or SELECT + L2/R2: sound boost and brightness. */
+            if(value && (combo_start || combo_select) &&
+               (code==15 || code==109 || code==312 || code==14 || code==104 || code==313)){
+                if(combo_start)combo_start_used=1;
+                if(combo_select)combo_select_used=1;
+                continue;
+            }
             if(code==97 || code==314 || code==28 || code==315){
                 if(value==0 || value==1){
                     int is_select=(code==97 || code==314);
@@ -2011,7 +2053,8 @@ static int next_button(void){
                         if(value){combo_select=1;combo_select_used=combo_start;
                                   if(combo_start)combo_start_used=1;}
                         else {
-                            int trigger=!combo_select_used && !combo_start;
+                            /* A press made while MENU was held was skipped. */
+                            int trigger=combo_select && !combo_select_used && !combo_start;
                             combo_select=0;combo_select_used=0;
                             if(!combo_start)combo_latched=0;
                             if(trigger)return 15;
@@ -2020,7 +2063,7 @@ static int next_button(void){
                         if(value){combo_start=1;combo_start_used=combo_select;
                                   if(combo_select)combo_select_used=1;}
                         else{
-                            int trigger=!combo_start_used && !combo_select;
+                            int trigger=combo_start && !combo_start_used && !combo_select;
                             combo_start=0;combo_start_used=0;
                             if(!combo_select)combo_latched=0;
                             if(trigger)return 16;

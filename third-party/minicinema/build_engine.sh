@@ -154,7 +154,7 @@ cd "$FFMPEG_SRC"
     --enable-avfilter --enable-swscale --enable-swresample --disable-avdevice \
     --disable-network --enable-protocol=file \
     --enable-demuxer=mov,matroska,avi,flv,mpegts,mpegps,mpegvideo,asf,mp3,ogg,wav,aac,flac \
-    --enable-decoder=h264,hevc,mpeg4,mpeg2video,mpeg1video,flv,vp8,vp9,theora,mjpeg,wmv1,wmv2,wmv3,vc1,msmpeg4v1,msmpeg4v2,msmpeg4v3,ass,subrip,mov_text,webvtt,aac,aac_fixed,aac_latm,mp3,mp3float,ac3,eac3,vorbis,opus,flac,alac,wmav1,wmav2,wmapro,mp2,dca,h263,pcm_u8,pcm_dvd,adpcm_ms,adpcm_ima_wav,pcm_s16le,pcm_s16be,pcm_s24le,pcm_f32le \
+    --enable-decoder=h264,hevc,mpeg4,mpeg2video,mpeg1video,flv,vp8,vp9,theora,mjpeg,wmv1,wmv2,wmv3,vc1,msmpeg4v1,msmpeg4v2,msmpeg4v3,ass,subrip,movtext,webvtt,aac,aac_fixed,aac_latm,mp3,mp3float,ac3,eac3,vorbis,opus,flac,alac,wmav1,wmav2,wmapro,mp2,dca,h263,pcm_u8,pcm_dvd,adpcm_ms,adpcm_ima_wav,pcm_s16le,pcm_s16be,pcm_s24le,pcm_f32le,amrnb,amrwb \
     --enable-parser=h264,hevc,mpeg4video,mpegvideo,aac,aac_latm,ac3,mpegaudio,dca,h263,opus,vorbis \
     --enable-filter=crop,transpose,hflip,vflip,rotate,format,scale,pad,aresample,volume,acompressor,pan \
     --disable-doc --disable-debug --disable-autodetect --disable-stripping \

@@ -1,6 +1,6 @@
 # MiniCinema
 
-**Version: 1.3.1**
+**Version: 1.3.2**
 
 **Created by Rob and Veuks.**
 
@@ -20,9 +20,11 @@ MiniCinema plays a wide range of video files, with MP4 and MKV recommended for e
 - **Video codecs:** H.264 (AVC), H.265 (HEVC), MPEG-1/2/4, H.263, VP8, VP9, Theora,
   Motion JPEG and selected Windows Media and legacy codecs.
 - **Audio codecs:** AAC, MP3, MP2, AC-3, E-AC-3, DTS, Opus, Vorbis, FLAC, ALAC, WMA,
-  PCM and selected ADPCM formats.
+  AMR (3GP), PCM and selected ADPCM formats.
 - **Subtitles:** External SRT files, including language-tagged files, and embedded text
-  subtitles. Bitmap subtitles and advanced ASS styling are not supported.
+  subtitles. ASS lines shown at the same time are stacked, and drawings are left out. Bitmap
+  subtitles and advanced ASS styling are not supported.
+- **Unsupported video codecs**, such as AV1, are not started: the browser names the codec instead.
 
 Compatibility depends on the combination of container, codecs and encoding settings.
 Not every file using a supported extension will play smoothly.
@@ -127,7 +129,7 @@ for encoding settings and conversion guides.
 | Hold UP + L2 | First item |
 | Hold DOWN + R2 | Last item |
 | Hold Y | Show battery level while held; release to hide immediately |
-| MENU or START+SELECT | Return to RedOnion MainUI |
+| MENU (release) or START+SELECT | Return to RedOnion MainUI |
 
 ### Shared A/B preference
 
@@ -159,7 +161,10 @@ follow the swapped buttons. Other buttons are unchanged.
 
 MENU double-tap is recognized within 320 ms. Holding MENU does not exit. A single tap
 returns to the browser. MENU combined with RedOnion's system brightness shortcut does not exit
-MiniCinema; brightness remains controlled by RedOnion keymon. Explicit MENU and START+SELECT exits
+MiniCinema; brightness remains controlled by RedOnion keymon. MENU+POWER (screenshot) and
+START or SELECT with L2/R2 (sound boost, brightness) are also left to RedOnion, in the browser
+and in the player. In the browser, MENU exits when it is released and only if no other button
+was pressed with it. Explicit MENU and START+SELECT exits
 start a three-second teardown watchdog after saving the checkpoint and exit marker. B returns to the
 browser on the next B press while paused if `b_second_press_exit=1` (the default),
 regardless of the delay between presses. With this shortcut disabled, B shows progress
@@ -510,7 +515,10 @@ They apply to initial track selection; you can still change supported tracks in 
 
 For an external SRT, use the video basename with `.srt` or a language suffix such as `.sv.srt`,
 `.swe.srt`, `.en.srt` or `.eng.srt`. MiniCinema tries the preferred subtitle language first,
-then the plain `.srt`, then another matching language-suffixed file. Windows-1252 is used only
+then the plain `.srt`, then another matching language-suffixed file. Longer names such as
+`.pt-BR.srt` or `.en.sdh.srt` count as their language; `.forced` files are not preferred. A file
+that belongs to another video in the folder is skipped: `Rocky.II.srt` is not used for
+`Rocky.mp4` when `Rocky.II.mp4` exists. Windows-1252 is used only
 when the file fails UTF-8 validation.
 
 ```text
@@ -715,7 +723,8 @@ a boot-resume marker, and a consumed marker is deleted immediately to avoid rest
 ### Battery indicator and warnings
 
 The battery indicator reads RedOnion's `/tmp/percBat` first (0-100), then
-`/sys/class/power_supply/*/capacity` from a battery-type power supply. Unknown appears as `--%`.
+`/sys/class/power_supply/*/capacity` from a battery-type power supply. While charging,
+RedOnion gives no percentage and the indicator shows a full icon with `CHG`. Unknown appears as `--%`.
 The indicator is temporary in playback and browser modes. While MiniCinema runs, the launcher
 creates `/tmp/hasBatteryDisplay` if absent to suppress RedOnion's separate low-battery icon. It
 removes that flag on exit only if MiniCinema created it. A forced kill may leave the flag until

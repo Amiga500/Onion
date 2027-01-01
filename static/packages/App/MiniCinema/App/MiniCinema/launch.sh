@@ -1,5 +1,5 @@
 #!/bin/sh
-# MiniCinema 1.3.1 - RedOnion standalone video player (KidsPlay-derived).
+# MiniCinema 1.3.2 - RedOnion standalone video player (KidsPlay-derived).
 # Copyright 2026 MiniCinema contributors; KidsPlay engine by Veuks.
 set -u
 APP=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P) || exit 1
@@ -29,6 +29,7 @@ PREV_FILE="/tmp/minicinema_prev.$$"
 DURRUNTIME="/tmp/minicinema_duration.$$"
 SEEK_END_FILE="/tmp/minicinema_seek_end.$$"
 FRAME_OK_FILE="/tmp/minicinema_frame_ok.$$"
+REASON_FILE="/tmp/minicinema_reason.$$"
 RESTART_FILE=/tmp/minicinema_restart
 PLAYLIST_FILE="$APP/data/playlist.txt"
 SESSION_LIST="/tmp/minicinema_list.$$"
@@ -513,7 +514,7 @@ cleanup() {
     if [ "$VIDEO_PLAYING_OWNED" -eq 1 ]; then rm -f /tmp/video_playing; fi
     if [ "$BATTERY_DISPLAY_OWNED" -eq 1 ]; then rm -f "$BATTERY_DISPLAY_FLAG"; fi
     rm -f "$EXIT_FILE" "$BACK_FILE" "$NEXT_FILE" "$NEXT_CANCEL_FILE" "$PREV_FILE" \
-        "$POSRUNTIME" "$DURRUNTIME" "$SEEK_END_FILE" "$FRAME_OK_FILE" \
+        "$POSRUNTIME" "$DURRUNTIME" "$SEEK_END_FILE" "$FRAME_OK_FILE" "$REASON_FILE" \
         "$SELECTED" "$DELETE_NEXT_FILE" "$RESTART_FILE" "$SLEEP_FIRED_FILE" \
         "$SESSION_LIST" "$SHUFFLE_SEEN" "$AUTO_MODE_FILE"
 }
@@ -848,6 +849,18 @@ prepare_display() {
     return 0
 }
 
+# "Rocky.II.srt" and "Rocky.II.en.srt" belong to "Rocky.II.mp4", not to "Rocky.mp4".
+srt_of_other_video() {
+    owner=${1%.srt}
+    while [ "$owner" != "$stem" ] && [ "${#owner}" -gt "${#stem}" ]; do
+        for ext in mp4 mkv avi mov m4v webm mpg mpeg wmv flv ts 3gp ogv; do
+            [ ! -e "$owner.$ext" ] || return 0
+        done
+        owner=${owner%.*}
+    done
+    return 1
+}
+
 play_video() {
     PLAY_CONTEXT=video
     video=$1
@@ -894,7 +907,7 @@ play_video() {
         position_output=''
         rm -f "$POSRUNTIME"
     fi
-    rm -f "$DURRUNTIME" "$SEEK_END_FILE" "$FRAME_OK_FILE"
+    rm -f "$DURRUNTIME" "$SEEK_END_FILE" "$FRAME_OK_FILE" "$REASON_FILE"
     preview_dir="${video%/*}/Imgs"
     preview_name="${video##*/}"
     preview_name="${preview_name%.*}"
@@ -936,17 +949,31 @@ play_video() {
         ita) aliases='ita it' ;; nld) aliases='nld nl dut' ;;
         nor) aliases='nor no nob nno nb nn' ;; dan) aliases='dan da' ;;
         fin) aliases='fin fi' ;; zho) aliases='zho zh chi' ;;
-        por) aliases='por pt' ;; ara) aliases='ara ar' ;;
+        por) aliases='por pt pob pb' ;; ara) aliases='ara ar' ;;
         tur) aliases='tur tr' ;; pol) aliases='pol pl' ;;
         *) aliases='' ;;
     esac
     for lang in $aliases; do
         if [ -r "$stem.$lang.srt" ]; then subtitle=$stem.$lang.srt; break; fi
     done
+    # Then the same language with more in the name: .pt-BR.srt, .en.sdh.srt
+    if [ -z "$subtitle" ]; then
+        for lang in $aliases; do
+            for candidate in "$stem.$lang"[-_.]*.srt; do
+                suffix=${candidate#"$stem"}
+                case "$suffix" in *[Ff]orced*) continue ;; esac
+                if [ -r "$candidate" ] && ! srt_of_other_video "$candidate"; then
+                    subtitle=$candidate; break 2
+                fi
+            done
+        done
+    fi
     if [ -z "$subtitle" ] && [ -r "$stem.srt" ]; then subtitle=$stem.srt; fi
     if [ -z "$subtitle" ]; then
         for candidate in "$stem".*.srt; do
-            if [ -r "$candidate" ]; then subtitle=$candidate; break; fi
+            if [ -r "$candidate" ] && ! srt_of_other_video "$candidate"; then
+                subtitle=$candidate; break
+            fi
         done
     fi
     if [ -n "$subtitle" ]; then
@@ -1021,6 +1048,7 @@ play_video() {
     MC_PREVIEW_FILE="$preview_file" MC_NEXT_FILE="$NEXT_FILE" MC_PREV_FILE="$PREV_FILE" \
     MC_HAS_NEXT="$has_next" MC_HAS_PREV="$has_previous" \
     MC_SEEK_END_FILE="$SEEK_END_FILE" MC_FRAME_OK_FILE="$FRAME_OK_FILE" \
+    MC_REASON_FILE="$REASON_FILE" \
     VC_MEDIA_TITLE="$title" VC_SCREENSHOT_FILE='' \
     VC_OSD_FONT="$MIYOO/app/Helvetica-Neue-2.ttf" \
     VC_OSD_FONT_SIZE=24 VC_TIMER_FONT="$MIYOO/app/Helvetica-Neue-2.ttf" \
@@ -1146,10 +1174,13 @@ play_video() {
     fi
     fi
     if [ "$PLAY_KIND" = error ]; then
-        printf '%s\n' 'Video playback failed' > "$ERROR_FILE"
+        # The player names a video codec that it cannot decode.
+        reason=
+        [ ! -r "$REASON_FILE" ] || IFS= read -r reason < "$REASON_FILE" || :
+        printf '%s\n' "${reason:-Video playback failed}" > "$ERROR_FILE"
         [ "$status" -eq 0 ] && status=1
     fi
-    rm -f "$POSRUNTIME" "$DURRUNTIME" "$SEEK_END_FILE" "$FRAME_OK_FILE" \
+    rm -f "$POSRUNTIME" "$DURRUNTIME" "$SEEK_END_FILE" "$FRAME_OK_FILE" "$REASON_FILE" \
         "$EXIT_FILE" "$BACK_FILE" "$NEXT_FILE" "$NEXT_CANCEL_FILE" "$PREV_FILE" "$AUTO_MODE_FILE"
     # A handled termination returns to the browser as an ordinary Back;
     # do not let its nonzero process status create a playback-error popup.

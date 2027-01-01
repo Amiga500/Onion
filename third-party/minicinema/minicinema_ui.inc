@@ -273,7 +273,9 @@ static void kp_set_video_playing(int active)
     }
 }
 
-/* Return a percentage only for a complete, valid 0..100 integer. */
+/* RedOnion writes 500 to /tmp/percBat while charging: no percentage is known. */
+#define KP_CHARGING 500
+/* Return only a complete, valid 0..100 integer, or KP_CHARGING. */
 static int kp_read_percent(const char *path)
 {
     char line[64];
@@ -291,10 +293,10 @@ static int kp_read_percent(const char *path)
     while (*p == ' ' || *p == '\t') p++;
     while (*p >= '0' && *p <= '9') {
         value = value * 10u + (unsigned)(*p++ - '0');
-        if (++digits > 3 || value > 100) return -1;
+        if (++digits > 3) return -1;
     }
     while (*p == ' ' || *p == '\t' || *p == '\n' || *p == '\r') p++;
-    return digits && !*p ? (int)value : -1;
+    return digits && !*p && (value <= 100 || value == KP_CHARGING) ? (int)value : -1;
 }
 
 static int kp_battery_percentage(void)
@@ -1197,6 +1199,11 @@ static void kp_power_poll(VideoState *is)
             }
             if (ev.type != EV_KEY || ev.code != KEY_POWER || ev.value != 1)
                 continue;
+            if (kp.menu_down) { /* MENU+POWER: RedOnion takes a screenshot */
+                kp.menu_used = 1;
+                kp.menu_pending = 0;
+                continue;
+            }
             now = SDL_GetTicks();
             if (kp.power_ignore_until &&
                 !SDL_TICKS_PASSED(now, kp.power_ignore_until))
@@ -1644,7 +1651,10 @@ static void kp_draw_battery(SDL_Surface *surface)
     Uint32 green = SDL_MapRGB(surface->format, 123, 206, 166);
     Uint32 red = SDL_MapRGB(surface->format, 251, 86, 89);
     int inside = 0, content_x, icon_y;
-    if (kp.battery >= 0) {
+    if (kp.battery == KP_CHARGING) {
+        inside = 21;
+        av_strlcpy(text, "CHG", sizeof(text));
+    } else if (kp.battery >= 0) {
         inside = kp.battery * 21 / 100;
         if (kp.battery > 0 && inside == 0) inside = 1;
         if (low) snprintf(text, sizeof(text), "LOW %d%%", kp.battery);
@@ -3650,6 +3660,15 @@ static int kp_handle_key(VideoState *is, SDL_KeyboardEvent *key)
         return 1;
     }
 
+    /* START or SELECT + L2/R2 belong to RedOnion (sound boost, brightness). */
+    if (down && (kp.start_down || kp.select_down) &&
+        (sym == SDLK_TAB || sym == SDLK_PAGEDOWN ||
+         sym == SDLK_BACKSPACE || sym == SDLK_PAGEUP)) {
+        if (kp.start_down) kp.start_used = 1;
+        if (kp.select_down) kp.select_used = 1;
+        return 1;
+    }
+
     if (sym == SDLK_LEFT || sym == SDLK_RIGHT) {
         if (!down) {
             if (kp.seek_key == sym) kp.seek_key = 0;
@@ -3791,8 +3810,9 @@ static int kp_handle_key(VideoState *is, SDL_KeyboardEvent *key)
         kp_backlight_restore();
         /* Optional chapter keys, disabled by default to avoid accidental skips. */
         if (is->ic && is->ic->nb_chapters > 1) {
-            seek_chapter(is, sym == SDLK_t ? 1 : -1);
-            kp_notice(is, sym == SDLK_t ? "Next chapter" : "Previous chapter");
+            int moved = seek_chapter(is, sym == SDLK_t ? 1 : -1);
+            kp_notice(is, !moved ? "Last chapter" :
+                      sym == SDLK_t ? "Next chapter" : "Previous chapter");
         } else {
             kp_notice(is, "No chapters");
         }

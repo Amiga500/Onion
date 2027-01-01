@@ -58,7 +58,7 @@ static int mc_srt_clock(const char *s, long *out, const char **tail) {
     if(end == s || (*end != ',' && *end != '.')) return -1;
     s = end + 1;
     ms = strtol(s, &end, 10);
-    if(end == s || end - s > 3 || (*end && *end != ' ' &&
+    if(end == s || end - s > 3 || (*end && *end != ' ' && *end != '-' &&
                                  *end != '\r' && *end != '\n' && *end != '\t'))
         return -1;
     if(end - s == 1) ms *= 100;
@@ -137,8 +137,10 @@ static void mc_srt_clean_line(char *dst,const char *src)
     while(*src && i<MC_SRT_LINE_CAP-1){
         unsigned char c=(unsigned char)*src;
         unsigned count=mc_utf8_char_bytes(src);
-        if(c=='<'){tag=1;src++;continue;}
-        if(c=='>'){if(tag)tag=0;src++;continue;}
+        /* A tag starts with a letter or '/' and is closed. "I <3 you" is text. */
+        if(c=='<' && (src[1]=='/' || (src[1]>='a' && src[1]<='z') ||
+                      (src[1]>='A' && src[1]<='Z')) && strchr(src,'>')){tag=1;src++;continue;}
+        if(c=='>' && tag){tag=0;src++;continue;}
         if(tag){src+=count;continue;}
         if(c=='{' && src[1]=='\\'){
             while(*src && *src!='}')src++;
@@ -209,10 +211,12 @@ static void mc_srt_load(const char *path) {
                     av_strlcpy(cue.line[cue.count++],pending_line,MC_SRT_LINE_CAP);
                 pending_number=0;
             }
-            if(!cleaned[0]){
+            if(!p[0] || p[0]=='\r' || p[0]=='\n'){
                 if (mc_srt_append(&cue) < 0) break;
                 memset(&cue,0,sizeof(cue));active=0;
-            }else if(cue.count && mc_srt_is_index_line(cleaned)){
+            }else if(!cleaned[0]){
+                /* Only spaces or tags: skip the line, keep the subtitle. */
+            }else if(mc_srt_is_index_line(cleaned)){
                 /* Hold a possible index until the following line. Digit-only
                  * dialogue such as "2001" must not be discarded. */
                 av_strlcpy(pending_line,cleaned,sizeof(pending_line));
@@ -293,7 +297,6 @@ static void mc_dim_rect(SDL_Surface *s,int x,int y,int w,int h,int keep){
         }
     }
 }
-static McSrtCue mc_embedded_cue;
 /* FFmpeg delivers MKV/MP4 text subtitle rects as ASS events.  We support
  * plain text and hard line breaks, not advanced ASS positioning or styling. */
 static void mc_embedded_parse(McSrtCue *cue, const AVSubtitle *sub)
@@ -314,7 +317,7 @@ static void mc_embedded_parse(McSrtCue *cue, const AVSubtitle *sub)
             if (commas) continue;
         }
         if (!text) continue;
-        int in_tag = 0;
+        int in_tag = 0, drawing = 0;
         while (*text && cue->count < MC_SRT_MAX_LINES) {
             char *dest = cue->line[cue->count];
             unsigned used = 0;
@@ -322,7 +325,14 @@ static void mc_embedded_parse(McSrtCue *cue, const AVSubtitle *sub)
                 char c = *text++;
                 if (c == '{') {in_tag=1;continue;}
                 if (c == '}' && in_tag) {in_tag=0;continue;}
-                if (in_tag) continue;
+                if (in_tag) {
+                    /* {\p1} starts vector drawing commands, {\p0} ends them.
+                     * \pos and \pbo have no digit after the p. */
+                    if (c == '\\' && text[0] == 'p' && text[1] >= '0' && text[1] <= '9')
+                        drawing = strtol(text + 1, NULL, 10) > 0;
+                    continue;
+                }
+                if (drawing) continue;
                 if (c == '\\' && (*text == 'N' || *text == 'n')) {
                     text++;
                     break;
@@ -349,10 +359,60 @@ static void mc_embedded_parse(McSrtCue *cue, const AVSubtitle *sub)
         }
     }
 }
-static int mc_embedded_active(VideoState *is)
+typedef struct McSubtitleLayout {
+    unsigned count;
+    char line[MC_SRT_RENDER_LINES][MC_SRT_LINE_CAP];
+} McSubtitleLayout;
+static McSubtitleLayout mc_embedded_cue;
+
+/* FFplay drops a subtitle as soon as the next one starts. Text lines that
+ * should still be visible then are kept here, oldest first. */
+#define MC_KEPT_MAX 5
+static struct { McSrtCue cue; double start, end; int serial; } mc_kept[MC_KEPT_MAX];
+static unsigned mc_kept_count;
+
+static void mc_kept_remove(unsigned i)
 {
-    if (!mc_srt_enabled || (mc_cue_count && !mc_srt_source_embedded) || !is->subtitle_st ||
-        frame_queue_nb_remaining(&is->subpq) <= 0) return 0;
+    memmove(&mc_kept[i], &mc_kept[i + 1], (--mc_kept_count - i) * sizeof(mc_kept[0]));
+}
+
+static void mc_embedded_keep(VideoState *is, const Frame *sp, double now)
+{
+    double end = sp->pts + sp->sub.end_display_time / 1000.0;
+    McSrtCue cue;
+    for (unsigned i = 0; i < mc_kept_count;) {
+        if (mc_kept[i].serial != is->subtitleq.serial || now >= mc_kept[i].end)
+            mc_kept_remove(i);
+        else i++;
+    }
+    /* UINT32_MAX means "until the next subtitle". */
+    if (sp->sub.format != 1 || sp->serial != is->subtitleq.serial ||
+        sp->sub.end_display_time == UINT32_MAX || !(now < end)) return;
+    mc_embedded_parse(&cue, &sp->sub);
+    if (!cue.count) return;
+    if (mc_kept_count == MC_KEPT_MAX) mc_kept_remove(0);
+    mc_kept[mc_kept_count].cue = cue;
+    mc_kept[mc_kept_count].start = sp->pts + sp->sub.start_display_time / 1000.0;
+    mc_kept[mc_kept_count].end = end;
+    mc_kept[mc_kept_count++].serial = sp->serial;
+}
+
+static int mc_kept_active(VideoState *is, unsigned i, double now)
+{
+    return mc_kept[i].serial == is->subtitleq.serial &&
+           now >= mc_kept[i].start && now < mc_kept[i].end;
+}
+
+static int mc_embedded_usable(VideoState *is)
+{
+    return mc_srt_enabled && !(mc_cue_count && !mc_srt_source_embedded) &&
+           is->subtitle_st && !is->seek_req;
+}
+
+/* The newest decoded event, still in FFplay's queue. */
+static int mc_embedded_head(VideoState *is)
+{
+    if (!mc_embedded_usable(is) || frame_queue_nb_remaining(&is->subpq) <= 0) return 0;
     Frame *sp = frame_queue_peek(&is->subpq);
     if (sp->serial != is->subtitleq.serial || sp->sub.format != 1) return 0;
     double now = mc_subtitle_clock(is);
@@ -360,10 +420,46 @@ static int mc_embedded_active(VideoState *is)
     return now >= sp->pts + sp->sub.start_display_time / 1000.0 &&
            now < sp->pts + sp->sub.end_display_time / 1000.0;
 }
-typedef struct McSubtitleLayout {
-    unsigned count;
-    char line[MC_SRT_RENDER_LINES][MC_SRT_LINE_CAP];
-} McSubtitleLayout;
+
+static int mc_embedded_active(VideoState *is)
+{
+    double now;
+    if (mc_embedded_head(is)) return 1;
+    if (!mc_kept_count || !mc_embedded_usable(is)) return 0;
+    now = mc_subtitle_clock(is);
+    if (isfinite(now))
+        for (unsigned i = 0; i < mc_kept_count; i++)
+            if (mc_kept_active(is, i, now)) return 1;
+    return 0;
+}
+
+/* Put the lines of one cue above those already collected. ASS files often
+ * repeat a line in several layers: show equal lines once. */
+static void mc_embedded_add(McSubtitleLayout *out, const McSrtCue *cue)
+{
+    for (int row = (int)cue->count - 1; row >= 0; row--) {
+        unsigned i = 0;
+        while (i < out->count && strcmp(out->line[i], cue->line[row])) i++;
+        if (i < out->count) continue;
+        if (out->count == MC_SRT_RENDER_LINES) return; /* newest lines win */
+        memmove(out->line[1], out->line[0], out->count * sizeof(out->line[0]));
+        av_strlcpy(out->line[0], cue->line[row], sizeof(out->line[0]));
+        out->count++;
+    }
+}
+
+static void mc_embedded_collect(VideoState *is, McSubtitleLayout *out)
+{
+    double now = mc_subtitle_clock(is);
+    memset(out, 0, sizeof(*out));
+    if (mc_embedded_head(is)) {
+        McSrtCue cue;
+        mc_embedded_parse(&cue, &frame_queue_peek(&is->subpq)->sub);
+        mc_embedded_add(out, &cue);
+    }
+    for (unsigned i = mc_kept_count; i-- > 0;)
+        if (mc_kept_active(is, i, now)) mc_embedded_add(out, &mc_kept[i].cue);
+}
 static McSubtitleLayout mc_layout;
 
 static void mc_srt_invalidate(void){
@@ -375,12 +471,11 @@ static void mc_srt_invalidate(void){
 }
 /* Soft-wrap text using glyph width, not bytes. Never slice a multi-byte
  * character. Limit to six visible lines so subtitles stay above the OSD. */
-static void mc_subtitle_wrap(const McSrtCue *cue)
+static void mc_subtitle_wrap(const char (*lines)[MC_SRT_LINE_CAP],unsigned rows)
 {
     memset(&mc_layout,0,sizeof(mc_layout));
-    if(!cue)return;
-    for(unsigned row=0;row<cue->count && mc_layout.count<MC_SRT_RENDER_LINES;row++){
-        const char *p=cue->line[row];
+    for(unsigned row=0;row<rows && mc_layout.count<MC_SRT_RENDER_LINES;row++){
+        const char *p=lines[row];
         while(*p && mc_layout.count<MC_SRT_RENDER_LINES){
             char *dst=mc_layout.line[mc_layout.count];
             unsigned used=0,break_at=0;
@@ -418,14 +513,15 @@ static void mc_subtitle_wrap(const McSrtCue *cue)
 }
 static void mc_srt_draw(SDL_Surface *surface, VideoState *is){
     int active=mc_srt_active(is);
-    const McSrtCue *cue=NULL;
+    const char (*lines)[MC_SRT_LINE_CAP]=NULL;
+    unsigned rows=0;
     int changed=active!=mc_sub_last;
     if(active>=0){
-        cue=&mc_cues[active];
+        lines=(const char (*)[MC_SRT_LINE_CAP])mc_cues[active].line;
+        rows=mc_cues[active].count;
     }else if(mc_embedded_active(is)){
-        McSrtCue fresh;
-        Frame *sp=frame_queue_peek(&is->subpq);
-        mc_embedded_parse(&fresh,&sp->sub);
+        McSubtitleLayout fresh;
+        mc_embedded_collect(is,&fresh);
         if(fresh.count){
             if(mc_sub_last!=-3 || fresh.count!=mc_embedded_cue.count ||
                memcmp(fresh.line,mc_embedded_cue.line,sizeof(fresh.line))){
@@ -433,22 +529,23 @@ static void mc_srt_draw(SDL_Surface *surface, VideoState *is){
                 changed=1;
             }
             active=-3;
-            cue=&mc_embedded_cue;
+            lines=(const char (*)[MC_SRT_LINE_CAP])mc_embedded_cue.line;
+            rows=mc_embedded_cue.count;
         }
     }
     if(active!=mc_sub_last)changed=1;
     if(changed){
         mc_srt_invalidate();
         mc_sub_last=active;
-        mc_subtitle_wrap(cue);
-        if(cue && kp.srt_font){
+        mc_subtitle_wrap(lines,rows);
+        if(rows && kp.srt_font){
             SDL_Color white={246,247,250,255};
             for(unsigned i=0;i<mc_layout.count;i++)
                 mc_sub_rendered[i]=TTF_RenderUTF8_Blended(kp.srt_font,
                                            mc_layout.line[i],white);
         }
     }
-    if(!cue || !mc_layout.count)return;
+    if(!rows || !mc_layout.count)return;
     if(!mc_srt_announced){
         mc_srt_announced=1;
         fprintf(stderr,"MiniCinema subtitles: %s active, font=%s\n",
