@@ -91,7 +91,7 @@ bool ra_getBoolFromConfig(const char *cfg_path, bool *out_value, const char *key
 // library name, which is not always the "corename" of its .info file:
 // Supafaust is "Beetle Supafaust" in the .info but writes to states/Supafaust/.
 // When states_dir/<core_name> is not a folder, use the folder that holds this
-// ROM's auto save state (every GameSwitcher game has one). Returns true when
+// ROM's auto save state (there is none on a game's first run). Returns true when
 // core_name names an existing folder of states_dir afterwards.
 static bool ra_resolveCoreDirName(const char *states_dir, const char *rom_name,
                                   char *core_name, size_t core_name_size)

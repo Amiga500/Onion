@@ -27,6 +27,7 @@ extern int retroarch_cmd_udp_port;
 
 int retroarch_cmd(const char *cmd);                                       // Send RetroArch UDP command
 int retroarch_get(const char *cmd, char *response, size_t response_size); // Get RetroArch UDP command response
+int retroarch_getNoProbe(const char *cmd, char *response, size_t response_size);
 
 int retroarch_quit(void);                           // RetroArch QUIT
 int retroarch_toggleMenu(void);                     // RetroArch MENU_TOGGLE

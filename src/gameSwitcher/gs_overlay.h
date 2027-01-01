@@ -282,6 +282,20 @@ void overlay_finishWorkers(void)
     _playActivityStopAllWait();
 }
 
+static void _askRetroArchForCoreDirName(Game_s *game)
+{
+    char response[STR_MAX * 4];
+    char folder[STR_MAX];
+    int parsed_length = 0;
+
+    if (retroarch_getNoProbe("GET_PATH savestate", response, sizeof(response)) == -1)
+        return;
+
+    sscanf(response, "GET_PATH savestate " STATES_DIR "/%255[^/]/%*[^/]%n", folder, &parsed_length);
+    if (parsed_length > 0 && response[parsed_length] == '\0')
+        strcpy(game->core_name, folder);
+}
+
 // False when RetroArch gave no status at all: the caller gives the game back
 // (overlay_giveBack) and quits instead of running blind under it.
 bool overlay_init(void)
@@ -332,6 +346,10 @@ bool overlay_init(void)
     Game_s *game = &game_list[0];
     game->is_running = _isContentNameInInfo(status.content_info, game->rom_name);
     printf_debug("Game is running: %d\n", game->is_running);
+
+    // Before the autosave, which keeps RetroArch from answering.
+    if (game->is_running)
+        _askRetroArchForCoreDirName(game);
 
     // Keep a private pixel copy before any history update/eviction. The PNG
     // worker never accesses game_list or an SDL_Surface afterwards.

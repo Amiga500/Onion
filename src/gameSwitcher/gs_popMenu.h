@@ -20,6 +20,8 @@
 #define POP_MENU_ACTION_EXIT 3
 #define POP_MENU_ACTION_FAVORITE 4
 
+#define SAVE_TIMEOUT_MS 30000
+
 typedef struct {
     int slots[10];
     int slot_count;
@@ -34,6 +36,7 @@ static int g_scan_game_index = -1;
 
 static void setLoadPreview(void);
 static void popMenu_finishScan(bool update_preview);
+static bool _autosavePending(void);
 
 // The menu's game keeps its aspect ratio (RetroArch's config files, read
 // once per menu): -1 not read yet
@@ -234,12 +237,30 @@ static void setLoadPreview(void)
     }
 }
 
+static bool _hasAutoState(Game_s *game)
+{
+    char autoStatePath[4096];
+    return createSaveStatePath(game, -1, autoStatePath, sizeof(autoStatePath)) && exists(autoStatePath);
+}
+
+static bool _waitForAutosave(int deadline)
+{
+    while (_autosavePending()) {
+        if (SDL_GetTicks() >= deadline)
+            return false;
+        msleep(100);
+    }
+    return true;
+}
+
 static void *_save_thread(void *_)
 {
     msleep(200);
 
+    const int deadline = SDL_GetTicks() + SAVE_TIMEOUT_MS;
     Game_s *game = &game_list[0];
-    if (!_scanSaveStates(game, &g_save_state_info)) {
+    // A core that cannot save never writes the auto state.
+    if (!_waitForAutosave(deadline) || !_hasAutoState(game) || !_scanSaveStates(game, &g_save_state_info)) {
         g_save_thread_running = false;
         return NULL;
     }
@@ -263,13 +284,11 @@ static void *_save_thread(void *_)
         file_isModified(stateFilePath, &saveLastModified);
     }
 
-    const int start = SDL_GetTicks();
-
     retroarch_save(slot);
 
     // Wait for save state to be created
     bool saved = false;
-    while (!saved && SDL_GetTicks() - start < 30000) {
+    while (!saved && SDL_GetTicks() < deadline) {
         if (exists(stateFilePath)) {
             time_t newLastModified = 0;
             if (file_isModified(stateFilePath, &newLastModified) && newLastModified > saveLastModified) {
@@ -281,7 +300,7 @@ static void *_save_thread(void *_)
     }
 
     // Check if any process is using the save state file
-    while (file_isLocked(stateFilePath) && SDL_GetTicks() - start < 30000) {
+    while (file_isLocked(stateFilePath) && SDL_GetTicks() < deadline) {
         msleep(100);
     }
 
