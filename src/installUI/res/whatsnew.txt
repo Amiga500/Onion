@@ -1,8 +1,8 @@
 # The installer's "What's new" page (src/installUI/whats_new.h).
 # For each release: its version, then at most five lines "change | what it does".
-version=4.6.2-tester7
-Open MainUI 2.0.0 | moving themes, screen saver
-Applications | new, in one common look
-Wi-Fi | uses less, connects sooner
-Neo Geo | the biggest games start again
-Updates | safer with little space
+version=4.6.2-tester8
+Charger | POWER opens the menu with the cable in
+DraStic | closes with MENU, dsfast 1.0
+GameSwitcher | Save works on a game's first run
+Battery | the same in the menu and the apps
+Updates | settings kept after a power cut
