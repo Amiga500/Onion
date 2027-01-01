@@ -85,6 +85,7 @@ static const SearchRow search_rows[] = {
     {"Console view...", "Home", {SEARCH_PAGE_HOME}, SEARCH_NEEDS_NOTHING, "Console page"},
     {"SELECT menu...", "Home > Tabs and menus", {SEARCH_PAGE_HOME, SEARCH_PAGE_TABS_MENUS}, SEARCH_NEEDS_NOTHING},
     {"Quick Menu", "Home > Tabs and menus", {SEARCH_PAGE_HOME, SEARCH_PAGE_TABS_MENUS}, SEARCH_NEEDS_NOTHING},
+    {"START opens", "Home > Tabs and menus", {SEARCH_PAGE_HOME, SEARCH_PAGE_TABS_MENUS}, SEARCH_NEEDS_NOTHING},
     {"Recents", "Home > Tabs and menus > Tabs", {SEARCH_PAGE_HOME, SEARCH_PAGE_TABS_MENUS, SEARCH_PAGE_TABS}, SEARCH_NEEDS_NOTHING},
     {"Favorites", "Home > Tabs and menus > Tabs", {SEARCH_PAGE_HOME, SEARCH_PAGE_TABS_MENUS, SEARCH_PAGE_TABS}, SEARCH_NEEDS_NOTHING},
     {"Games", "Home > Tabs and menus > Tabs", {SEARCH_PAGE_HOME, SEARCH_PAGE_TABS_MENUS, SEARCH_PAGE_TABS}, SEARCH_NEEDS_NOTHING},

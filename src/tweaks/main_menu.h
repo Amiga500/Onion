@@ -3210,7 +3210,7 @@ void menu_tabsAndMenus(void *_)
 {
     (void)_;
     if (!_menu_tabs_menus._created) {
-        _menu_tabs_menus = list_createWithTitle(5, LIST_SMALL, "Tabs and menus");
+        _menu_tabs_menus = list_createWithTitle(6, LIST_SMALL, "Tabs and menus");
         list_addItemWithInfoNote(&_menu_tabs_menus,
                                  (ListItem){
                                      .label = "Tabs...",

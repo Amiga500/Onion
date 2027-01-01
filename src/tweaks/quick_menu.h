@@ -5,11 +5,13 @@
 // (1.2.2 rc4 and later). It reads .tmp_update/config/quick-menu.json when it
 // starts, after Tweaks too, and never writes it: "enabled": false, or no
 // entry in "items", turns the menu and its hint in the footer off; "hint":
-// false (rc5) only the hint. The other keys ("items", "more",
+// false (rc5) only the hint; "direct" (2.0.0 rc2) opens that page at once
+// instead of the menu. The other keys ("items", "more",
 // "custom") may be written by hand: they are kept, and a file that is not a
 // JSON object is left alone.
 
 #include <stdbool.h>
+#include <string.h>
 
 #include "cjson/cJSON.h"
 
@@ -59,6 +61,49 @@ static int quickmenu_set(int state)
         else
             cJSON_DeleteItemFromObjectCaseSensitive(root, "hint");
     }
+    int result = ok ? previewlook_write_file(QUICKMENU_PATH, root) : PREVIEWLOOK_WRITE_FAILED;
+    cJSON_Delete(root);
+    return result;
+}
+
+// What START opens ("direct"): the names of the menu's entries in Open
+// MainUI. The first, no key, is the Quick Menu itself.
+#define QUICKMENU_DIRECTS 9
+#define QUICKMENU_DIRECT_OTHER QUICKMENU_DIRECTS // one written by hand
+static const char *const quickmenu_directs[QUICKMENU_DIRECTS] = {
+    "", "search", "favorites", "recents", "apps", "wifi", "gameswitcher", "tweaks", "screensaver"};
+static const char *const quickmenu_direct_names[QUICKMENU_DIRECTS + 1] = {
+    "Quick Menu (default)", "Search", "Favorites", "Recents", "Apps", "Wi-Fi", "GameSwitcher", "Tweaks",
+    "Screen saver", "Set by hand"};
+
+static int quickmenu_getDirect(void)
+{
+    cJSON *root = previewlook_load_file(QUICKMENU_PATH);
+    const cJSON *item = cJSON_GetObjectItemCaseSensitive(root, "direct");
+    int direct = 0;
+    if (cJSON_IsString(item) && item->valuestring[0] != '\0') {
+        direct = QUICKMENU_DIRECT_OTHER;
+        for (int i = 1; i < QUICKMENU_DIRECTS; i++)
+            if (strcmp(item->valuestring, quickmenu_directs[i]) == 0)
+                direct = i;
+    }
+    cJSON_Delete(root);
+    return direct;
+}
+
+// As quickmenu_set
+static int quickmenu_setDirect(int direct)
+{
+    if (direct < 0 || direct >= QUICKMENU_DIRECTS) // written by hand: it stays
+        return PREVIEWLOOK_SAVED;
+    cJSON *root = previewlook_load_file(QUICKMENU_PATH);
+    if (root == NULL)
+        return PREVIEWLOOK_DAMAGED;
+    bool ok = true;
+    if (direct == 0)
+        cJSON_DeleteItemFromObjectCaseSensitive(root, "direct");
+    else
+        ok = previewlook_set(root, "direct", cJSON_CreateString(quickmenu_directs[direct]));
     int result = ok ? previewlook_write_file(QUICKMENU_PATH, root) : PREVIEWLOOK_WRITE_FAILED;
     cJSON_Delete(root);
     return result;

@@ -108,6 +108,36 @@ TEST(a_damaged_file_is_left_alone)
     ASSERT_STREQ(text, "{ \"items\": [");
 }
 
+TEST(what_start_opens)
+{
+    start(NULL);
+    ASSERT_EQ(quickmenu_getDirect(), 0);
+    for (int i = 1; i < QUICKMENU_DIRECTS; i++) {
+        ASSERT_EQ(quickmenu_setDirect(i), PREVIEWLOOK_SAVED);
+        ASSERT_EQ(quickmenu_getDirect(), i);
+        cJSON *root = file_now();
+        ASSERT_STREQ(cJSON_GetStringValue(cJSON_GetObjectItem(root, "direct")), quickmenu_directs[i]);
+        cJSON_Delete(root);
+    }
+    /* on, off and the hint leave it, and it leaves them */
+    ASSERT_EQ(quickmenu_set(QUICKMENU_NO_HINT), PREVIEWLOOK_SAVED);
+    ASSERT_EQ(quickmenu_getDirect(), QUICKMENU_DIRECTS - 1);
+    ASSERT_EQ(quickmenu_setDirect(0), PREVIEWLOOK_SAVED);
+    ASSERT_EQ(quickmenu_getDirect(), 0);
+    ASSERT_EQ(quickmenu_get(), QUICKMENU_NO_HINT);
+    ASSERT_EQ(quickmenu_set(QUICKMENU_ON), PREVIEWLOOK_SAVED);
+    ASSERT_NE(access(QUICKMENU_PATH, F_OK), 0);
+    /* another entry written by hand: shown as such, and kept */
+    start("{\"direct\": \"packages\"}");
+    ASSERT_EQ(quickmenu_getDirect(), QUICKMENU_DIRECT_OTHER);
+    ASSERT_EQ(quickmenu_setDirect(QUICKMENU_DIRECT_OTHER), PREVIEWLOOK_SAVED);
+    ASSERT_EQ(quickmenu_getDirect(), QUICKMENU_DIRECT_OTHER);
+    start("{\"direct\": 3}");
+    ASSERT_EQ(quickmenu_getDirect(), 0);
+    start("{ \"direct\": [");
+    ASSERT_EQ(quickmenu_setDirect(1), PREVIEWLOOK_DAMAGED);
+}
+
 int main(void)
 {
     RUN_TEST(read_as_open_mainui);
@@ -115,6 +145,7 @@ int main(void)
     RUN_TEST(keys_written_by_hand_stay);
     RUN_TEST(on_with_an_empty_list_of_entries);
     RUN_TEST(a_damaged_file_is_left_alone);
+    RUN_TEST(what_start_opens);
     (void)!system("rm -rf " TEST_DIR);
     TEST_REPORT();
     return test_failures;

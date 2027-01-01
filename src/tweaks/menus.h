@@ -1708,6 +1708,13 @@ void menu_gameListsMenu(void *_)
 
 // Home > Tabs and menus > Quick Menu: written at once (quick_menu.h). Not
 // written: said, and the row goes back.
+static void quickMenu_notSaved(int result)
+{
+    __showInfoDialogButton("Quick Menu", result == PREVIEWLOOK_DAMAGED
+                                             ? "Not saved: quick-menu.json in\n.tmp_update/config is not valid\nJSON. Fix or remove it."
+                                             : "Could not save the change:\nthe SD card could not be written.");
+}
+
 static void action_setQuickMenu(void *pt)
 {
     ListItem *item = (ListItem *)pt;
@@ -1715,13 +1722,28 @@ static void action_setQuickMenu(void *pt)
     if (result == PREVIEWLOOK_SAVED)
         return;
     item->value = quickmenu_get();
-    __showInfoDialogButton("Quick Menu", result == PREVIEWLOOK_DAMAGED
-                                             ? "Not saved: quick-menu.json in\n.tmp_update/config is not valid\nJSON. Fix or remove it."
-                                             : "Could not save the change:\nthe SD card could not be written.");
+    quickMenu_notSaved(result);
+}
+
+static void action_setQuickMenuDirect(void *pt)
+{
+    ListItem *item = (ListItem *)pt;
+    int result = quickmenu_setDirect(item->value);
+    if (result == PREVIEWLOOK_SAVED)
+        return;
+    item->value = quickmenu_getDirect();
+    quickMenu_notSaved(result);
+}
+
+static void formatter_quickMenuDirect(void *pt, char *out_label)
+{
+    const ListItem *item = (const ListItem *)pt;
+    snprintf(out_label, STR_MAX, "%s", quickmenu_direct_names[item->value]);
 }
 
 void item_quickMenu(List *list)
 {
+    const int direct = quickmenu_getDirect();
     list_addItemWithInfoNote(list,
                              (ListItem){
                                  .label = "Quick Menu",
@@ -1734,6 +1756,16 @@ void item_quickMenu(List *list)
                              "Wi-Fi and more. On, no hint: it is not\n"
                              "shown in the bottom bar. Off: START\n"
                              "only reads a list of games again.");
+    list_addItemWithInfoNote(list,
+                             (ListItem){
+                                 .label = "START opens",
+                                 .item_type = MULTIVALUE,
+                                 .value_max = direct == QUICKMENU_DIRECT_OTHER ? direct : QUICKMENU_DIRECTS - 1,
+                                 .value_formatter = formatter_quickMenuDirect,
+                                 .value = direct,
+                                 .action = action_setQuickMenuDirect},
+                             "The Quick Menu, or one page at once,\n"
+                             "without the menu.");
 }
 
 // Home > Tabs and menus: how the first page is shown
