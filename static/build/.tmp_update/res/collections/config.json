@@ -4,6 +4,7 @@
 	"iconsel":	"../../Icons/Default/collections.png",
 	"launch":	"launch.sh",
 	"rompath":	"../../App/Collections/data",
+	"imgpath":	"../../.tmp_update/res/collections/icons",
 	"externalcache":	1,
 	"hide":	1,
 	"order":	21

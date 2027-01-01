@@ -16855,6 +16855,35 @@ cl_is "sqlite failing: exit 1, the old list kept" "$status $(cl_in Other)" "1 A|
 check "sqlite failing: no .tmp left" test ! -e "$LIST.tmp"
 end
 
+# Open MainUI draws <imgpath>/small/<a folder's short path>.png in its row.
+begin collections_folder_pictures
+cl_card GBA
+cl_game GBA A.gba
+cl_run on
+cl_is "a new entry has them" "$(jq -r .imgpath "$SD/Emu/Collections/config.json")" ../../.tmp_update/res/collections/icons
+cl_pics="$ROOT/static/build/Emu/Collections/$(jq -r .imgpath "$CL_RES/config.json")"
+cl_pics="$ROOT/static/build/${cl_pics##*/../../}"
+cl_is "one for each folder, and no other" "$(ls "$cl_pics/small" | sed -n 's/\.png$//p' | sort | tr '\n' ' ')" "$(sed -n "s/^INSERT INTO folders VALUES //p" "$CL" | tr '(' '\n' | sed -n "s/^'\([^']*\)'.*/\1/p" | sort | tr '\n' ' ')"
+cl_is "none for the list's side, where MainUI looks for <imgpath>/<short path>.png" "$(ls "$cl_pics" | tr '\n' ' ')" "CREDITS.txt small "
+cl_old() { # the entry as made before the pictures, with the user's own icon
+    jq "del(.imgpath) | .icon = \"/mine.png\" | .hide = $1" "$SD/Emu/Collections/config.json" > "$TMP/old" && mv "$TMP/old" "$SD/Emu/Collections/config.json"
+}
+cl_entry() { jq -r '"\(.imgpath) \(.icon) \(.hide)"' "$SD/Emu/Collections/config.json"; }
+cl_old 0
+cl_run refresh
+cl_is "an older entry gets them at a refresh, the rest kept" "$(cl_entry)" "../../.tmp_update/res/collections/icons /mine.png 0"
+cl_old 1
+cl_run refresh
+cl_is "hidden: a refresh leaves the entry alone" "$(cl_entry)" "null /mine.png 1"
+cl_run on
+cl_is "or when it is shown again" "$(cl_entry)" "../../.tmp_update/res/collections/icons /mine.png 0"
+jq '.imgpath = "/mnt/SDCARD/mine"' "$SD/Emu/Collections/config.json" > "$TMP/own" && mv "$TMP/own" "$SD/Emu/Collections/config.json"
+cl_run refresh
+cl_is "one set by hand is kept" "$(cl_entry)" "/mnt/SDCARD/mine /mine.png 0"
+check "no .tmp left" test ! -e "$SD/Emu/Collections/config.json.tmp"
+unset -f cl_old cl_entry
+end
+
 # Power lost while "played" writes: its journal stays on the card. SQLite must
 # not apply it to the list a refresh then puts in its place.
 begin collections_journal_left_by_a_power_cut
