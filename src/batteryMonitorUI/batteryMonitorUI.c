@@ -28,7 +28,6 @@ static char current_percentage[10];
 static char session_left[10];
 static char session_best[10];
 static char session_avg[12];
-static char session_min[12];
 static char battery_voltage[16];
 
 static TTF_Font *font_small = NULL;
@@ -278,7 +277,6 @@ void reset_graph(void)
     session_left[0] = '\0';
     session_best[0] = '\0';
     session_avg[0] = '\0';
-    session_min[0] = '\0';
     session_mark_count = 0;
 }
 
@@ -299,19 +297,19 @@ int load_log_rows(log_row **out)
             if (sqlite3_prepare_v2(bat_log_db, sql, -1, &stmt, 0) == SQLITE_OK) {
                 sqlite3_bind_text(stmt, 1, DEVICE_SN, -1, SQLITE_STATIC);
                 while (sqlite3_step(stmt) == SQLITE_ROW) {
-                    if (n == cap) {
+                    if (n + 2 > cap) {
                         cap = cap ? cap * 2 : 1024;
                         log_row *grown = realloc(rows, cap * sizeof(log_row));
                         if (grown == NULL)
                             break;
                         rows = grown;
                     }
-                    rows[n].level = sqlite3_column_int(stmt, 0);
-                    rows[n].duration = sqlite3_column_int(stmt, 1);
-                    rows[n].charging = sqlite3_column_int(stmt, 2);
-                    if (rows[n].duration < 0)
-                        rows[n].duration = 0;
-                    n++;
+                    log_row row = {.level = sqlite3_column_int(stmt, 0),
+                                   .duration = sqlite3_column_int(stmt, 1),
+                                   .charging = sqlite3_column_int(stmt, 2)};
+                    if (row.duration < 0)
+                        row.duration = 0;
+                    n = log_add(rows, n, row);
                 }
             }
             sqlite3_finalize(stmt);
@@ -322,15 +320,15 @@ int load_log_rows(log_row **out)
     return n;
 }
 
-// AVG, MIN and BEST: average, shortest and longest finished session on battery in the
+// AVG and BEST: average and longest finished session on battery in the
 // log. A session counts only when the log holds both its start (a charging entry before
 // it) and its end (the charger plugged in), as batmon measures a session. BEST comes from
 // the log too, not batmon's all-time record, which may date from a fresher battery.
-// Short unplugs say nothing about battery life, so AVG and MIN leave out sessions under
+// Short unplugs say nothing about battery life, so AVG leaves out sessions under
 // GRAPH_MIN_SESSION_FOR_ESTIMATION.
 void compute_session_stats(const log_row *rows, int n)
 {
-    int count = 0, total = 0, shortest = 0, longest = 0;
+    int count = 0, total = 0, longest = 0;
     bool started = false; // seen a charging entry, so the session's start is known
     bool in_session = false;
     int length = 0;
@@ -342,8 +340,6 @@ void compute_session_stats(const log_row *rows, int n)
                     longest = length;
                 if (length >= GRAPH_MIN_SESSION_FOR_ESTIMATION) {
                     total += length;
-                    if (count == 0 || length < shortest)
-                        shortest = length;
                     count++;
                 }
             }
@@ -357,11 +353,9 @@ void compute_session_stats(const log_row *rows, int n)
         }
     }
 
-    session_avg[0] = session_min[0] = session_best[0] = '\0';
-    if (count > 0) {
+    session_avg[0] = session_best[0] = '\0';
+    if (count > 0)
         secondsToHoursMinutes(total / count, session_avg);
-        secondsToHoursMinutes(shortest, session_min);
-    }
     if (longest > 0)
         secondsToHoursMinutes(longest, session_best);
 }
@@ -495,16 +489,28 @@ void compute_graph(void)
             if (rc == SQLITE_OK) {
                 sqlite3_bind_text(stmt, 1, DEVICE_SN, -1, SQLITE_STATIC);
                 bool b_quit = false;
+                bool newer_row_charging = false;
+                bool unseen_charge = false; // this pass is a charge with no entry of its own
 
-                while ((sqlite3_step(stmt) == SQLITE_ROW) && (!b_quit)) {
+                while ((unseen_charge || sqlite3_step(stmt) == SQLITE_ROW) && (!b_quit)) {
 
                     int bat_perc = sqlite3_column_int(stmt, 2);
                     int duration = sqlite3_column_int(stmt, 3);
                     bool is_charging = sqlite3_column_int(stmt, 4);
 
+                    // Charged while the console was off or asleep: a pass for that charge, of no
+                    // length, ends the session here; the entry itself comes at the next pass.
+                    unseen_charge = !unseen_charge && !newest_row &&
+                                    log_charge_unseen(bat_perc, is_charging, newer_row_level, newer_row_charging);
+                    if (unseen_charge) {
+                        bat_perc = newer_row_level;
+                        duration = 0;
+                        is_charging = true;
+                    }
+
                     // when the entry began (batmon logs it since 2026-11), 0 when unknown
                     long long row_time = 0;
-                    if (sqlite3_column_count(stmt) > 5 && sqlite3_column_type(stmt, 5) != SQLITE_NULL)
+                    if (!unseen_charge && sqlite3_column_count(stmt) > 5 && sqlite3_column_type(stmt, 5) != SQLITE_NULL)
                         row_time = sqlite3_column_int64(stmt, 5);
 
                     // On stock OnionOS, batmon does not log start_time (it is NULL in SQLite).
@@ -613,7 +619,7 @@ void compute_graph(void)
                     // Marks for L1/R1: sessions on battery and charges. Each row sits
                     // at the time its level ended, so a stretch ends at its newest row
                     // and starts at the newest row of the other kind before it.
-                    int raw_level = sqlite3_column_int(stmt, 2); // 500+ while charging on the Mini
+                    int raw_level = unseen_charge ? newer_row_level : sqlite3_column_int(stmt, 2); // 500+ while charging on the Mini
                     if (run_end_index >= 0 && is_charging != run_charging) {
                         // the newest stretch always (it is going on); others only when
                         // longer than a charger flicker
@@ -708,6 +714,7 @@ void compute_graph(void)
                     run_rows++;
                     newest_row = false;
                     newer_row_level = raw_level;
+                    newer_row_charging = is_charging;
                     if (run_tail_open && raw_level == run_end_level) {
                         run_tail += duration;
                         run_tail_time = row_time; // when the end level was reached

@@ -89,6 +89,48 @@ TEST(default_capacity_is_the_console_s_own)
     ASSERT_EQ(axp_default_capacity(354), 3000); /* Mini Plus */
 }
 
+/* Charged while the console was off: batmon logs nothing, the level only comes
+ * back higher. It was not taken for a charge: the time since the last charge
+ * held the use before it too (5 h 17 for 2 h), and LEFT was too long. */
+TEST(a_charge_with_the_console_off_ends_the_session)
+{
+    log_row seen[260], unseen[260];
+    int s = 0, u = 0;
+    log_row c = {60, 300, true};
+    s = log_add(seen, s, c);
+    u = log_add(unseen, u, c);
+    for (int level = 90; level >= 5; level--) {
+        log_row r = {level, 140, false};
+        s = log_add(seen, s, r);
+        u = log_add(unseen, u, r);
+    }
+    log_row charge = {100, 0, true};
+    s = log_add(seen, s, charge); /* the same charge, with the console on */
+    for (int level = 100; level >= 66; level--) {
+        log_row r = {level, 200, false};
+        s = log_add(seen, s, r);
+        u = log_add(unseen, u, r);
+    }
+    ASSERT_EQ(s, u);
+    for (int i = 0; i < s; i++) {
+        ASSERT_EQ(seen[i].level, unseen[i].level);
+        ASSERT_EQ(seen[i].charging, unseen[i].charging);
+    }
+    ASSERT_EQ(estimate_left_seconds(seen, s), estimate_left_seconds(unseen, u));
+}
+
+TEST(only_a_clear_rise_on_battery_is_a_charge_not_seen)
+{
+    ASSERT_TRUE(log_charge_unseen(5, false, 100, false));
+    ASSERT_TRUE(log_charge_unseen(40, false, 40 + LOG_CHARGE_UNSEEN_MIN, false));
+    ASSERT_FALSE(log_charge_unseen(92, false, 94, false));  /* the gauge alone */
+    ASSERT_FALSE(log_charge_unseen(50, false, 49, false));
+    ASSERT_FALSE(log_charge_unseen(20, true, 90, false));   /* logged as a charge */
+    ASSERT_FALSE(log_charge_unseen(20, false, 90, true));
+    ASSERT_FALSE(log_charge_unseen(20, false, 500, false)); /* "charging" on the Mini */
+    ASSERT_FALSE(log_charge_unseen(-1, false, 90, false));  /* a damaged log */
+}
+
 int main(void)
 {
     RUN_TEST(sync_threshold_follows_the_charge_limit);
@@ -97,6 +139,8 @@ int main(void)
     RUN_TEST(left_estimate_with_damaged_levels_stays_in_bounds);
     RUN_TEST(current_level_text);
     RUN_TEST(default_capacity_is_the_console_s_own);
+    RUN_TEST(a_charge_with_the_console_off_ends_the_session);
+    RUN_TEST(only_a_clear_rise_on_battery_is_a_charge_not_seen);
     TEST_REPORT();
     return test_failures;
 }

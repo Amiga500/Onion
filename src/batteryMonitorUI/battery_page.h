@@ -202,17 +202,18 @@ static void draw_graph_page(void)
     cui_header(pc, "battery", "Battery Monitor", NULL, cui_batteryLevel());
     draw_chart(sel);
     draw_box(0, "Now", current_percentage, CUI_WHITE, battery_voltage);
-    if (charging)
-        draw_box(1, "Time left", "", CUI_GREY, "Charging");
-    else {
-        char on[24];
-        snprintf(more, sizeof(more), "%s so far", spaced(session_duration, on, sizeof(on)));
-        draw_box(1, "Time left", spaced(session_left, a, sizeof(a)), cui_mix(CUI_ACCENT_LIGHT, CUI_WHITE, 0.3f), session_duration[0] ? more : "");
+    // The use since the last charge: what one asks first, with what it cost
+    more[0] = '\0';
+    if (!charging && session_mark_count > 0) {
+        const int used = session_marks[0].start_level - session_marks[0].end_level;
+        if (used > 0 && used <= 100)
+            snprintf(more, sizeof(more), "%d%% used", used);
     }
-    char low[24];
-    snprintf(more, sizeof(more), "Least %s", spaced(session_min, low, sizeof(low)));
-    draw_box(2, "Average", spaced(session_avg, a, sizeof(a)), CUI_WHITE, session_min[0] ? more : "");
-    draw_box(3, "Best", spaced(session_best, a, sizeof(a)), CUI_WHITE, session_best[0] ? "On one charge" : "");
+    draw_box(1, "Since charge", charging ? "" : spaced(session_duration, a, sizeof(a)), CUI_WHITE, charging ? "Charging" : more);
+    draw_box(2, "Time left", charging ? "" : spaced(session_left, a, sizeof(a)), cui_mix(CUI_ACCENT_LIGHT, CUI_WHITE, 0.3f), charging || !session_left[0] ? "" : "At this pace");
+    char best[24];
+    snprintf(more, sizeof(more), "Best %s", spaced(session_best, best, sizeof(best)));
+    draw_box(3, "Average", spaced(session_avg, a, sizeof(a)), CUI_WHITE, session_best[0] ? more : "");
     PAGE_FOOT("L/R", "Sessions", "L2/R2", "Zoom", "SELECT", "Battery", "B", "Exit");
 }
 

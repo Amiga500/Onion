@@ -21,6 +21,27 @@ typedef struct {
     bool charging;
 } log_row;
 
+// A charge made while the console was off or asleep: batmon logs nothing then, so all there
+// is of it is a level this many percent higher than the one before, both on battery. On its
+// own the level rises by 1 or 2 (seen: twice in 1000 entries of a Mini Plus).
+#define LOG_CHARGE_UNSEEN_MIN 15
+
+static bool log_charge_unseen(int older_level, bool older_charging, int newer_level, bool newer_charging)
+{
+    return !older_charging && !newer_charging && older_level >= 0 && newer_level <= 100 &&
+           newer_level - older_level >= LOG_CHARGE_UNSEEN_MIN;
+}
+
+// Adds an entry to the log, with one of no length for a charge not seen before it. rows
+// needs room for two more. Returns the new count.
+static int log_add(log_row *rows, int n, log_row row)
+{
+    if (n > 0 && log_charge_unseen(rows[n - 1].level, rows[n - 1].charging, row.level, row.charging))
+        rows[n++] = (log_row){.level = row.level, .charging = true};
+    rows[n++] = row;
+    return n;
+}
+
 // LEFT: seconds of play left in the current session, or -1 when it can't be told
 // (charging, no history). Backtested on a real log (2026-11-02): mean error ~4 min
 // when predicting the time down to 10 %, against 23-29 min for the old straight line
