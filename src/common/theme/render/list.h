@@ -87,6 +87,9 @@ static int _label_scroll_drawn = 0;
 // last render were (0: not scrolling), for theme_listScrollMoves.
 static int _value_scroll_overflow = 0;
 static int _label_scroll_overflow = 0;
+// A program that draws a page twice for one frame (Tweaks, code_rain.h) sets
+// it for the second time: what scrolls stays where the first one drew it.
+static bool theme_listScrollHeld = false;
 
 // After a render that scrolled (theme_listValueScrolling): whether a
 // redraw now would move the value or the label. Not in the rests at each
@@ -150,9 +153,10 @@ static void _theme_renderListLabelCached(SDL_Surface *screen, ListItem *item,
             _label_scroll_start = now;
             _label_scroll_drawn = 0;
         }
-        _label_scroll_drawn = list_valueScrollStep(
-            _label_scroll_drawn,
-            list_valueScrollOffset(now - _label_scroll_start, item_label->w - label_crop.w));
+        if (!theme_listScrollHeld)
+            _label_scroll_drawn = list_valueScrollStep(
+                _label_scroll_drawn,
+                list_valueScrollOffset(now - _label_scroll_start, item_label->w - label_crop.w));
         label_crop.x = _label_scroll_drawn;
         _label_scroll_overflow = item_label->w - label_crop.w;
         theme_listValueScrolling = true;
@@ -647,9 +651,10 @@ void theme_renderListCustom(SDL_Surface *screen, List *list, ListRenderParams_s 
                     _value_scroll_start = now;
                     _value_scroll_drawn = 0;
                 }
-                _value_scroll_drawn = list_valueScrollStep(
-                    _value_scroll_drawn,
-                    list_valueScrollOffset(now - _value_scroll_start, value_label->w - value_w));
+                if (!theme_listScrollHeld)
+                    _value_scroll_drawn = list_valueScrollStep(
+                        _value_scroll_drawn,
+                        list_valueScrollOffset(now - _value_scroll_start, value_label->w - value_w));
                 value_size.x = _value_scroll_drawn;
                 _value_scroll_overflow = value_label->w - value_w;
                 theme_listValueScrolling = true;

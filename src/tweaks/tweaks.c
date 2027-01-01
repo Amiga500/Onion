@@ -31,6 +31,7 @@
 #include "./accent_finetune_render.h"
 #include "./look_preview.h"
 #include "./look_editor.h"
+#include "./code_rain.h"
 
 // The key of an order page's pick-up (main_menu.h), in mc_orderKeys' order
 static int order_key(KeyState *ks, SDLKey changed)
@@ -318,6 +319,8 @@ int main(int argc, char *argv[])
         return 0;
     }
 
+    codeRain_open();
+
     int battery_percentage = battery_getPercentage();
     int footer_info_shown = -1; // the SELECT hint as last drawn (-1: never)
     int footer_x_shown = -1;    // the X hint as last drawn: 0 none, 1 SEARCH, 2 FINE TUNE, 3 BALANCE
@@ -559,7 +562,11 @@ int main(int argc, char *argv[])
 
             if (scroll_frame && !list_changed && !header_changed && !footer_changed && !battery_changed) {
                 SDL_Rect row;
-                if (theme_renderListActiveRow(screen, menu_stack[menu_level], &row)) {
+                bool row_drawn = false;
+                for (int pass = codeRain_first(false); pass >= 0; pass = codeRain_next(pass))
+                    row_drawn = theme_renderListActiveRow(screen, menu_stack[menu_level], &row);
+                if (row_drawn) {
+                    codeRain_page(row.y < 0 ? 0 : row.y, row.y + row.h > 480 ? 480 : row.y + row.h);
                     tweaks_putRow(&row);
                     SDL_Flip(video);
                     fps_row++;
@@ -598,78 +605,88 @@ int main(int argc, char *argv[])
                 header_changed = list_changed = footer_changed = battery_changed = false;
             }
 
-            if (header_changed || battery_changed) {
-                /* Test branch (unified look): the path to this page. */
-                const char *path[5];
-                int levels = 0;
-                for (int i = 0; i <= menu_level && levels < 5; i++)
-                    if (menu_stack[i] != NULL && menu_stack[i]->title[0])
-                        path[levels++] = menu_stack[i]->title;
-                theme_renderHeaderPath(screen, path, levels);
+            const bool page_changed = header_changed || list_changed || footer_changed || battery_changed;
+            for (int pass = page_changed || !code_rain.on ? codeRain_first(all_changed) : -1; pass >= 0; pass = codeRain_next(pass)) {
+                if (header_changed || battery_changed) {
+                    /* Test branch (unified look): the path to this page. */
+                    const char *path[5];
+                    int levels = 0;
+                    for (int i = 0; i <= menu_level && levels < 5; i++)
+                        if (menu_stack[i] != NULL && menu_stack[i]->title[0])
+                            path[levels++] = menu_stack[i]->title;
+                    theme_renderHeaderPath(screen, path, levels);
+                }
+
+                if (list_changed) {
+                    if (tweaks_onTiles())
+                        theme_renderTiles(screen, menu_stack[menu_level],
+                                          all_changed || header_changed || footer_changed ? -1 : tiles_moved_from);
+                    else if (accentPalette_shown())
+                        theme_renderAccentPalette(screen, &accent_palette);
+                    else if (accentFineTune_shown())
+                        theme_renderAccentFineTune(screen, menu_stack[menu_level], accent_customColour());
+                    else
+                        theme_renderList(screen, menu_stack[menu_level]);
+                }
+
+                // SELECT opens the selected item's info box (the first-run
+                // tooltip says so once): its hint is in the footer whenever the
+                // item has one, so the footer is drawn again when that changes.
+                // It was left out when the box under the list showed the note
+                // whole, but SELECT opens the window then too (in larger text):
+                // the hint came and went from row to row (4.5.1, Amiga500).
+                // Look > Hints and notes > SELECT INFO in the footer: off, never shown;
+                // SELECT still opens the note (a tester, zazzagone).
+                int info_now = list_hasInfoNote(menu_stack[menu_level]) &&
+                                       !config_flag_get(".tweaksInfoHintOff")
+                                   ? 1
+                                   : 0;
+                if (info_now != footer_info_shown && !editor)
+                    footer_changed = true;
+                // A list with a preview-bg taller than the list: the footer
+                // draws the rest of it beneath its bar (render/footer.h), so it
+                // is drawn again when that comes or goes.
+                if (footer_preview_bg != footer_preview_shown && !editor)
+                    footer_changed = true;
+
+                // X's hint: search on the first page, or the Custom accent's keys
+                int x_now = accentPalette_shown() ? 2 : accentFineTune_shown() ? 3 : tweaks_onFirstPage() ? 1 : 0;
+                if (x_now != footer_x_shown && !editor)
+                    footer_changed = true;
+
+                if (footer_changed) {
+                    footer_info_shown = info_now;
+                    footer_x_shown = x_now;
+                    footer_preview_shown = footer_preview_bg;
+                    theme_renderFooter(screen);
+                    if (x_now >= 2)
+                        theme_renderStandardHintX(screen, "SAVE", lang_get(LANG_BACK, LANG_FALLBACK_BACK),
+                                                  x_now == 2 ? "FINE TUNE" : "BALANCE");
+                    else if (x_now == 1)
+                        theme_renderStandardHintX(screen, lang_get(LANG_SELECT, LANG_FALLBACK_SELECT),
+                                                  lang_get(LANG_BACK, LANG_FALLBACK_BACK), "SEARCH");
+                    else
+                        theme_renderStandardHintSelect(screen, lang_get(LANG_SELECT, LANG_FALLBACK_SELECT),
+                                                       lang_get(LANG_BACK, LANG_FALLBACK_BACK),
+                                                       info_now ? "INFO" : NULL);
+                }
+
+                // The tiles have no page number
+                if ((footer_changed || list_changed) && x_now == 0)
+                    theme_renderFooterStatus(screen, menu_stack[menu_level]->active_pos + 1, menu_stack[menu_level]->item_count);
+
+                if (header_changed || battery_changed)
+                    theme_renderHeaderBattery(screen, battery_percentage);
             }
 
-            if (list_changed) {
-                if (tweaks_onTiles())
-                    theme_renderTiles(screen, menu_stack[menu_level],
-                                      all_changed || header_changed || footer_changed ? -1 : tiles_moved_from);
-                else if (accentPalette_shown())
-                    theme_renderAccentPalette(screen, &accent_palette);
-                else if (accentFineTune_shown())
-                    theme_renderAccentFineTune(screen, menu_stack[menu_level], accent_customColour());
-                else
-                    theme_renderList(screen, menu_stack[menu_level]);
+            const bool page_drawn = header_changed || list_changed || footer_changed || battery_changed;
+            if (page_drawn) {
+                const int top = header_changed || battery_changed ? 0 : (list_changed ? 60 : 420);
+                codeRain_page(top, list_changed || footer_changed ? 480 : 60);
             }
-
-            // SELECT opens the selected item's info box (the first-run
-            // tooltip says so once): its hint is in the footer whenever the
-            // item has one, so the footer is drawn again when that changes.
-            // It was left out when the box under the list showed the note
-            // whole, but SELECT opens the window then too (in larger text):
-            // the hint came and went from row to row (4.5.1, Amiga500).
-            // Look > Hints and notes > SELECT INFO in the footer: off, never shown;
-            // SELECT still opens the note (a tester, zazzagone).
-            int info_now = list_hasInfoNote(menu_stack[menu_level]) &&
-                                   !config_flag_get(".tweaksInfoHintOff")
-                               ? 1
-                               : 0;
-            if (info_now != footer_info_shown && !editor)
-                footer_changed = true;
-            // A list with a preview-bg taller than the list: the footer
-            // draws the rest of it beneath its bar (render/footer.h), so it
-            // is drawn again when that comes or goes.
-            if (footer_preview_bg != footer_preview_shown && !editor)
-                footer_changed = true;
-
-            // X's hint: search on the first page, or the Custom accent's keys
-            int x_now = accentPalette_shown() ? 2 : accentFineTune_shown() ? 3 : tweaks_onFirstPage() ? 1 : 0;
-            if (x_now != footer_x_shown && !editor)
-                footer_changed = true;
-
-            if (footer_changed) {
-                footer_info_shown = info_now;
-                footer_x_shown = x_now;
-                footer_preview_shown = footer_preview_bg;
-                theme_renderFooter(screen);
-                if (x_now >= 2)
-                    theme_renderStandardHintX(screen, "SAVE", lang_get(LANG_BACK, LANG_FALLBACK_BACK),
-                                              x_now == 2 ? "FINE TUNE" : "BALANCE");
-                else if (x_now == 1)
-                    theme_renderStandardHintX(screen, lang_get(LANG_SELECT, LANG_FALLBACK_SELECT),
-                                              lang_get(LANG_BACK, LANG_FALLBACK_BACK), "SEARCH");
-                else
-                    theme_renderStandardHintSelect(screen, lang_get(LANG_SELECT, LANG_FALLBACK_SELECT),
-                                                   lang_get(LANG_BACK, LANG_FALLBACK_BACK),
-                                                   info_now ? "INFO" : NULL);
-            }
-
-            // The tiles have no page number
-            if ((footer_changed || list_changed) && x_now == 0)
-                theme_renderFooterStatus(screen, menu_stack[menu_level]->active_pos + 1, menu_stack[menu_level]->item_count);
-
-            if (header_changed || battery_changed)
-                theme_renderHeaderBattery(screen, battery_percentage);
-
-            if (header_changed || list_changed || footer_changed || battery_changed) {
+            // Still in the Look editor, and while a bar is shown over the page
+            const bool rain_moved = !editor && !osd_thread_active && codeRain_frame(ticks);
+            if (page_drawn || rain_moved) {
                 SDL_BlitSurface(screen, NULL, video, NULL);
                 SDL_Flip(video);
             }
@@ -740,6 +757,7 @@ int main(int argc, char *argv[])
     display_close();
 
     lang_free();
+    codeRain_close();
     menu_free_all();
     theme_renderHeader_cleanup();
     theme_renderStandardHint_cleanup();
