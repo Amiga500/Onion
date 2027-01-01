@@ -83,6 +83,12 @@ TEST(current_level_text)
     ASSERT_STREQ(t, "-");
 }
 
+TEST(default_capacity_is_the_console_s_own)
+{
+    ASSERT_EQ(axp_default_capacity(285), 2500); /* Mini Flip: it was 3000 */
+    ASSERT_EQ(axp_default_capacity(354), 3000); /* Mini Plus */
+}
+
 int main(void)
 {
     RUN_TEST(sync_threshold_follows_the_charge_limit);
@@ -90,6 +96,7 @@ int main(void)
     RUN_TEST(poll_with_a_failed_status_or_voltage_read_is_not_usable);
     RUN_TEST(left_estimate_with_damaged_levels_stays_in_bounds);
     RUN_TEST(current_level_text);
+    RUN_TEST(default_capacity_is_the_console_s_own);
     TEST_REPORT();
     return test_failures;
 }

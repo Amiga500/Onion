@@ -51,4 +51,9 @@ static inline bool axp_poll_usable(int b8, int b9, int v12, int st01)
 {
     return b8 >= 0 && b9 >= 0 && v12 >= 0 && st01 >= 0;
 }
+// The capacity the menu proposes when the PMIC holds none: the battery each console is sold with.
+static inline int axp_default_capacity(int device_model)
+{
+    return device_model == 285 ? 2500 : 3000; // Mini Flip, Mini Plus
+}
 #endif

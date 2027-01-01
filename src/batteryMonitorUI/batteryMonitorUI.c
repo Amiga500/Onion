@@ -2514,7 +2514,7 @@ int main(int argc, char *argv[])
                     if (axp_status.available && axp_status.cap_set)
                         axp_edit_capacity = axp_status.capacity_mah;
                     else
-                        axp_edit_capacity = 3000;
+                        axp_edit_capacity = axp_default_capacity(DEVICE_ID);
                     if (axp_status.available && axp_status.voff_code >= 0)
                         axp_edit_voff = axp_status.voff_code;
                     // A code the menu does not offer (4.22 V set by v2.3's "~95%", or 4.24 V): the row opens on
