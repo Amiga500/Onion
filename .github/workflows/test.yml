@@ -36,6 +36,11 @@ jobs:
         docker rm "$id"
         echo "BB_FULL=$RUNNER_TEMP/busybox-full" >> "$GITHUB_ENV"
         sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+    # The script tests are written for BusyBox's sh, the console's, and pass
+    # with bash. Ubuntu's sh is dash, without [[, let and echo -e: the same
+    # tests failed on every pull request.
+    - name: Use bash as sh
+      run: sudo ln -sf bash /bin/sh
     - name: Run unit tests
       # Every tool is installed here: a block of the script tests that is
       # skipped all the same fails the run.
