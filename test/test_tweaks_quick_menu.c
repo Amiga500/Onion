@@ -136,6 +136,11 @@ TEST(what_start_opens)
     ASSERT_EQ(quickmenu_getDirect(), 0);
     start("{ \"direct\": [");
     ASSERT_EQ(quickmenu_setDirect(1), PREVIEWLOOK_DAMAGED);
+
+    // as Open MainUI 2.0.0 rc2: "enabled": false turns "direct" off too
+    ASSERT_TRUE(quickmenu_directUsed(QUICKMENU_ON));
+    ASSERT_TRUE(quickmenu_directUsed(QUICKMENU_NO_HINT));
+    ASSERT_FALSE(quickmenu_directUsed(QUICKMENU_OFF));
 }
 
 int main(void)

@@ -1719,10 +1719,11 @@ static void action_setQuickMenu(void *pt)
 {
     ListItem *item = (ListItem *)pt;
     int result = quickmenu_set(item->value);
-    if (result == PREVIEWLOOK_SAVED)
-        return;
-    item->value = quickmenu_get();
-    quickMenu_notSaved(result);
+    if (result != PREVIEWLOOK_SAVED)
+        item->value = quickmenu_get();
+    item[1].disabled = !quickmenu_directUsed(item->value); // START opens, the row below
+    if (result != PREVIEWLOOK_SAVED)
+        quickMenu_notSaved(result);
 }
 
 static void action_setQuickMenuDirect(void *pt)
@@ -1758,14 +1759,16 @@ void item_quickMenu(List *list)
                              "only reads a list of games again.");
     list_addItemWithInfoNote(list,
                              (ListItem){
-                                 .label = "START opens",
+                                 .label = "START opens", // right below Quick Menu: see its action
                                  .item_type = MULTIVALUE,
+                                 .disabled = !quickmenu_directUsed(quickmenu_get()),
                                  .value_max = direct == QUICKMENU_DIRECT_OTHER ? direct : QUICKMENU_DIRECTS - 1,
                                  .value_formatter = formatter_quickMenuDirect,
                                  .value = direct,
                                  .action = action_setQuickMenuDirect},
-                             "The Quick Menu, or one page at once,\n"
-                             "without the menu.");
+                             "The Quick Menu, or one page at once: no\n"
+                             "button opens the menu then. Not used\n"
+                             "while Quick Menu is Off.");
 }
 
 // Home > Tabs and menus: how the first page is shown

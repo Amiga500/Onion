@@ -91,6 +91,13 @@ static int quickmenu_getDirect(void)
     return direct;
 }
 
+// Off, START reads a list of games again: Open MainUI does not look at
+// "direct" then, and the row is greyed out
+static bool quickmenu_directUsed(int state)
+{
+    return state != QUICKMENU_OFF;
+}
+
 // As quickmenu_set
 static int quickmenu_setDirect(int direct)
 {
