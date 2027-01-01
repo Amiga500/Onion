@@ -1,7 +1,7 @@
 # Open MainUI, prebuilt
 
-`MainUI` here is robcodedev's binary of **Open MainUI 2.0.0 rc1**
-(30/12/2026, md5 37ff75aa..., sha256 a72a739d...), given with its source,
+`MainUI` here is robcodedev's binary of **Open MainUI 2.0.0 rc2**
+(1/1/2027, md5 0c7aad09..., sha256 53efe13f...), given with its source,
 which is not on GitHub yet. 1.2.1, released there on 22/12/2026, is the
 same binary as 1.2.1 rc8. 1.2.0 was the v1.2.0 release on GitHub
 (robcodedev/onionos-mainui-opensource, commit 5c40a049, sha256
@@ -259,5 +259,19 @@ the new name of 1.2.2:
   answers the buttons sooner.
 - Same libraries as 1.2.2 rc6. Built from the source given with it, the
   binary is the same byte for byte.
+
+2.0.0 rc2 (1/1/2027, md5 0c7aad09...), from robcodedev's notes:
+
+- START can open one entry at once instead of the Quick Menu: `"direct"` in
+  quick-menu.json (Tweaks > Home > Tabs and menus > START opens).
+- The boot screen as the screen saver, `"show": "bootscreen"`.
+- The Wi-Fi icon moves while it connects, for up to 30 seconds.
+- A picture for the Quick Menu's header, `skin/header/quickmenu.png`.
+- Folders named `_hidden` are left out of ROM lists.
+- `clipselection` keeps the rounded end of the selection bar.
+- Waits and animations no longer stall when the clock is set.
+- Damaged Favorites, interrupted ROM list changes and damaged sounds are
+  handled; File Manager opens FileExplorer, else Commander.
+- Built from the source given with it, the binary is the same byte for byte.
 
 Remove this folder to build Open MainUI from source again.
