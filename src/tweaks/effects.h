@@ -39,9 +39,10 @@ enum {
 enum { EFFECTS_SHOW_BACKGROUND = 0,
        EFFECTS_SHOW_PICTURES,
        EFFECTS_SHOW_BOUNCE,
+       EFFECTS_SHOW_BOOT, // the boot screen (2.0.0 rc2)
        EFFECTS_SHOW_COUNT };
-static const char *const effects_shows[EFFECTS_SHOW_COUNT] = {"background", "pictures", "bounce"};
-static const char *const effects_show_names[EFFECTS_SHOW_COUNT] = {"Background", "Pictures", "Moving cover"};
+static const char *const effects_shows[EFFECTS_SHOW_COUNT] = {"background", "pictures", "bounce", "bootscreen"};
+static const char *const effects_show_names[EFFECTS_SHOW_COUNT] = {"Background", "Pictures", "Moving cover", "Boot screen"};
 static const char *const effects_places[] = {"center", "top", "bottom", "top-left", "top-right",
                                              "bottom-left", "bottom-right", "random"};
 static const char *const effects_place_names[] = {"Middle", "Top", "Bottom", "Top left", "Top right",
@@ -68,7 +69,7 @@ static const EffectsOption effects_options[EFFECTS_COUNT] = {
     [EFFECTS_MUSIC] = {"section_music", 1, 0, 1, {0, 1}, 2},
     [EFFECTS_SAVER_ON] = {"enabled", 0, 0, 1, {0, 1}, 2},
     [EFFECTS_CLOCK] = {"clock", 0, 0, 1, {0, 1}, 2},
-    [EFFECTS_SHOW] = {"show", EFFECTS_SHOW_BACKGROUND, 0, EFFECTS_SHOW_COUNT - 1, {0, 1, 2}, 3, effects_shows, effects_show_names},
+    [EFFECTS_SHOW] = {"show", EFFECTS_SHOW_BACKGROUND, 0, EFFECTS_SHOW_COUNT - 1, {0, 1, 2, 3}, 4, effects_shows, effects_show_names},
     [EFFECTS_CLOCK_PLACE] = {"position", 0, 0, 7, {0, 1, 2, 3, 4, 5, 6, 7}, 8, effects_places, effects_place_names},
     [EFFECTS_CLOCK_STYLE] = {"style", 0, 0, 1, {0, 1}, 2, effects_styles, effects_style_names},
     [EFFECTS_CLOCK_OPACITY] = {"opacity", 60, 0, 100, {0, 20, 40, 60, 80, 100}, 6},

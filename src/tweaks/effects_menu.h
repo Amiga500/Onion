@@ -146,8 +146,9 @@ void menu_screenSaver(void *_)
         effects_add(&_menu_screen_saver, EFFECTS_SECONDS, "Start after", "");
         effects_add(&_menu_screen_saver, EFFECTS_SHOW, "Show",
                     "The theme's background without the menu,\n"
-                    "the pictures of a folder, or the cover\n"
-                    "of the selected game moving on black.");
+                    "the pictures of a folder, the cover of\n"
+                    "the selected game moving on black, or\n"
+                    "the picture shown at power on.");
         effects_add(&_menu_screen_saver, EFFECTS_CLOCK, "Clock",
                     "The time on the screen saver.");
         effects_add(&_menu_screen_saver, EFFECTS_CLOCK_PLACE, "Place of the clock",

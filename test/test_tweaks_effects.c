@@ -137,6 +137,9 @@ TEST(written_with_the_right_kinds)
     start(NULL);
     effects_set(EFFECTS_BACKGROUND, 0);
     effects_set(EFFECTS_SAVER_ON, 1);
+    effects_set(EFFECTS_SHOW, EFFECTS_SHOW_BOOT);
+    ASSERT_TRUE(file_is("{\"moving_background\": false, \"screen_saver\": {\"enabled\": true,"
+                        "\"show\": \"bootscreen\"}}"));
     effects_set(EFFECTS_SHOW, EFFECTS_SHOW_PICTURES);
     effects_set(EFFECTS_SECONDS, 120);
     effects_setFolder(effects_folders[1]);
@@ -225,6 +228,7 @@ TEST(labels)
     ASSERT_STREQ(label(EFFECTS_SPEED, 75), "75 pixels/s");
     ASSERT_STREQ(label(EFFECTS_SHOW, EFFECTS_SHOW_BACKGROUND), "Background (default)");
     ASSERT_STREQ(label(EFFECTS_SHOW, EFFECTS_SHOW_BOUNCE), "Moving cover");
+    ASSERT_STREQ(label(EFFECTS_SHOW, EFFECTS_SHOW_BOOT), "Boot screen");
 }
 
 TEST(rows_in_use_and_the_sleep_timer)
