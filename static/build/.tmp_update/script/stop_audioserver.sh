@@ -1,4 +1,7 @@
 #!/bin/sh
+# Read in by launchers that do not set it: without it, wpa_supplicant was
+# looked for in /app and Wi-Fi ended (after the hotspot, Guigacmt).
+miyoodir=/mnt/SDCARD/miyoo
 
 # The mute and the volume of the first output: "0 -19". The mute first: an
 # empty volume cannot take its place.

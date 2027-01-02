@@ -3076,6 +3076,28 @@ unset -f grep killall get_curlevel lowest_pid_named libpadspblocker sas_main
 unset proc_dir mi_ao
 end
 
+# wpa_supplicant started again by a game's launcher, which does not set
+# miyoodir: it was looked for in /app, and Wi-Fi ended.
+begin stop_audioserver_starts_wpa_supplicant_again
+mkdir -p "$TMP/sd/miyoo/app" "$TMP/sd/.tmp_update/script/network"
+printf '#!/bin/sh\necho "$*" > "%s/wpa_args"\n' "$TMP" > "$TMP/sd/miyoo/app/wpa_supplicant"
+chmod +x "$TMP/sd/miyoo/app/wpa_supplicant"
+echo 'start_dhcp() { :; }' > "$TMP/sd/.tmp_update/script/network/dhcp.sh"
+# The whole script as a launcher reads it in, without its last line
+sed -e '$d' -e "s#/mnt/SDCARD#$TMP/sd#g" "$ROOT/static/build/.tmp_update/script/stop_audioserver.sh" > "$TMP/sas.sh"
+check "its last line is the call" test "$(tail -n 1 "$ROOT/static/build/.tmp_update/script/stop_audioserver.sh")" = main
+(
+    unset miyoodir
+    . "$TMP/sas.sh"
+    lowest_pid_named() { found_pid=1; }
+    grep() { [ "$2" = libpadsp.so ]; }
+    killall() { :; }
+    libpadspblocker > /dev/null 2>&1
+    wait
+)
+check "found and started" has_line "$TMP/wpa_args" "-B -D nl80211 -iwlan0 -c /appconfigs/wpa_supplicant.conf"
+end
+
 # Kids Mode, play time over: DraStic does not always see its exit keys.
 begin kids_drastic_exit_keys_pressed_again
 KL="$ROOT/static/packages/App/Kids Mode/App/KidsMode/kid_mode_loop.sh"
