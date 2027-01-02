@@ -1,8 +1,8 @@
 # The installer's "What's new" page (src/installUI/whats_new.h).
 # For each release: its version, then at most five lines "change | what it does".
-version=4.6.2-tester8
-Charger | POWER opens the menu with the cable in
-DraStic | closes with MENU, dsfast 1.0
-GameSwitcher | Save works on a game's first run
-Battery | the same in the menu and the apps
-Updates | settings kept after a power cut
+version=4.7.0-beta1
+Updates | small ones, only the changed files
+Main menu | moving backgrounds, screen saver
+Look editor | colors, styles and backgrounds
+Speed | Neo Geo, GameSwitcher, fast boot
+Apps | new: files, PDF, e-books, terminal
