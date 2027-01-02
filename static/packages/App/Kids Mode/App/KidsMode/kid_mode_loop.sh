@@ -2357,6 +2357,10 @@ run_kidui() {
     prepare_kidui_display
     "$kidui_bin" "$@"
     kidui_status=$?
+    # Each screen leaves 1.2 MB of video memory taken when it ends. After some
+    # ten of them DraStic found too little: black screen and the console frozen
+    # (Guigacmt). Given back here, before a game, a video or the next screen.
+    [ ! -x "$sysdir/bin/freemma" ] || "$sysdir/bin/freemma" --keep > /dev/null 2>&1
     kidui_result_kind="$(sed -n 1p "$uiresult" 2> /dev/null)"
     case "$kidui_result_kind" in
         PIN | MENU) ;;

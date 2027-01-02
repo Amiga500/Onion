@@ -3150,6 +3150,30 @@ unset -f dwr drastic_wait_ready
 unset proc_dir
 end
 
+# A Kids Mode screen's video memory is given back once it has ended, and the
+# screen's own result is kept.
+begin kids_screen_gives_back_video_memory
+mkdir -p "$TMP/kids/bin"
+printf '#!/bin/sh\necho "kidui $*" >> "%s/kids/order"\nexit 7\n' "$TMP" > "$TMP/kids/bin/kidui"
+printf '#!/bin/sh\necho "freemma $*" >> "%s/kids/order"\nexit 1\n' "$TMP" > "$TMP/kids/bin/freemma"
+chmod +x "$TMP/kids/bin/kidui" "$TMP/kids/bin/freemma"
+ruk() {
+    rm -f "$TMP/kids/order"
+    (
+        sysdir="$TMP/kids"; kidui_bin="$TMP/kids/bin/kidui"; uiresult="$TMP/kids/result"
+        suppress_onion_battery_warning() { :; }; prepare_kidui_display() { :; }
+        eval "$(extract_fn "$KL" run_kidui)"
+        run_kidui --set-pin
+        echo "status $?" >> "$TMP/kids/order"
+    )
+    tr '\n' ',' < "$TMP/kids/order"
+}
+check "after it has ended, its status kept" test "$(ruk)" = "kidui --set-pin,freemma --keep,status 7,"
+rm -f "$TMP/kids/bin/freemma"
+check "no freemma: as before" test "$(ruk)" = "kidui --set-pin,status 7,"
+unset -f ruk
+end
+
 begin no_pgrep_x_in_shipped_scripts
 # The firmware's BusyBox 1.20.2 pgrep -x never matches anything.
 check "no pgrep with -x under static/" test -z "$(command grep -rlE '^[^#]*pgrep +-[a-z]*x' "$ROOT/static")"
