@@ -116,6 +116,26 @@ static bool _drastic_running(void *proc_path)
     return exists((const char *)proc_path);
 }
 
+static bool _drastic_readLine(const char *path, char *line, int size)
+{
+    FILE *file = fopen(path, "r");
+    if (!file)
+        return false;
+    const bool ok = fgets(line, size, file) != NULL;
+    fclose(file);
+    return ok;
+}
+
+static long _drastic_age(void *proc_path)
+{
+    char path[32], stat[512], uptime[64];
+    snprintf(path, sizeof(path), "%s/stat", (const char *)proc_path);
+    if (!_drastic_readLine(path, stat, sizeof(stat)) ||
+        !_drastic_readLine("/proc/uptime", uptime, sizeof(uptime)))
+        return -1;
+    return drasticExit_ageMs(stat, uptime, sysconf(_SC_CLK_TCK));
+}
+
 static void _drastic_askExit(void *proc_path)
 {
     // If swap L<>L2 is on, the off button combo becomes 1 + 15 instead of 1 + 18
@@ -154,6 +174,7 @@ bool terminate_drastic(void)
             keyinput_enable();
 
         sprintf(fname, "/proc/%d", pid);
+        drasticExit_waitReady(_drastic_age, _drastic_pause, fname);
         drasticExit_wait(_drastic_running, _drastic_askExit, _drastic_pause, fname);
 
         if (grabbed) {

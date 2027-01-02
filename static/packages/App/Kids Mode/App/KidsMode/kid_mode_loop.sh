@@ -1272,6 +1272,27 @@ kill_tree() {
     kill -TERM "$1" 2> /dev/null
 }
 
+# DraStic reads the position it kept only after its first pictures: closed
+# before that, it wrote the start of the game over it (Guigacmt). Waits until
+# it has been open for 3 s, as keymon does (drastic_exit.h).
+drastic_wait_ready() {
+    dr_tries=0
+    while [ $dr_tries -lt 5 ]; do
+        dr_pid=$(pgrep drastic 2> /dev/null | head -n 1)
+        [ -n "$dr_pid" ] || return 0
+        read -r dr_up 2> /dev/null < "${proc_dir:-/proc}/uptime" || return 0
+        read -r dr_stat 2> /dev/null < "${proc_dir:-/proc}/$dr_pid/stat" || return 0
+        # Field 22 is when it started, in 1/100 s; the name may hold spaces
+        set -- ${dr_stat##*) }
+        dr_start=${20}
+        case "$dr_start" in '' | *[!0-9]*) return 0 ;; esac
+        # Whole seconds: 4 apart are more than 3 s
+        [ $((${dr_up%%.*} - dr_start / 100)) -lt 4 ] || return 0
+        sleep 1
+        dr_tries=$((dr_tries + 1))
+    done
+}
+
 save_quit_game() {
     if [ -f "$player_pid" ]; then
         # After Time's up, return to the carousel with this media selected;
@@ -1307,6 +1328,7 @@ save_quit_game() {
         if pgrep drastic > /dev/null 2>&1; then
             dk=18
             [ -f /tmp/drastic_swap_l1l2 ] && dk=15
+            drastic_wait_ready
             # Pressed again every 3 s: DraStic does not always see them
             n=0
             while pgrep drastic > /dev/null 2>&1 && [ $n -lt 30 ]; do

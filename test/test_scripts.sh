@@ -3106,18 +3106,48 @@ sqg() { # $1 = the presses DraStic does not see. Prints: presses, seconds waited
     mark_timesup_resume() { :; }; notify_game() { :; }; log() { :; }; kill_tree() { :; }
     sendUDP() { :; }; killall() { :; }; game_is_running() { true; }
     pgrep() { [ "$1" = drastic ] && [ "$asks" -le "$deaf" ]; }
-    sendkeys() { case "$*" in "1 1, 18 1") asks=$((asks + 1)) ;; esac; }
+    sendkeys() { case "$*" in "1 1, 18 1") asks=$((asks + 1)); echo keys >> "$TMP/order" ;; esac; }
     sleep() { [ "$1" != 1 ] || secs=$((secs + 1)); }
+    drastic_wait_ready() { echo ready >> "$TMP/order"; }
     eval "$(extract_fn "$KL" save_quit_game)"
     save_quit_game
     echo "$asks $secs"
-    unset -f mark_timesup_resume notify_game log kill_tree sendUDP killall game_is_running pgrep sendkeys sleep save_quit_game
+    unset -f mark_timesup_resume notify_game log kill_tree sendUDP killall game_is_running pgrep sendkeys sleep save_quit_game drastic_wait_ready
 }
 rm -f /tmp/drastic_swap_l1l2
 check "seen: pressed once" test "$(sqg 0)" = "1 1"
 check "not seen: again after 3 s, not after 30" test "$(sqg 1)" = "2 4"
 check "never seen: 30 s, as before" test "$(sqg 99)" = "10 30"
+rm -f "$TMP/order"; sqg 0 > /dev/null
+check "not before it has read its position" test "$(tr '\n' ' ' < "$TMP/order")" = "ready keys "
 unset -f sqg
+end
+
+# Play time over just after a DS game was opened: closed before it had read
+# its position, DraStic wrote the start of the game over it.
+begin kids_drastic_not_closed_just_opened
+eval "$(extract_fn "$KL" drastic_wait_ready)"
+proc_dir="$TMP/proc"
+mkdir -p "$proc_dir/812"
+dwr() { # $1 = its name, $2 = uptime. Prints the seconds waited
+    echo "812 ($1) S 800 800 800 0 -1 4194304 1 2 3 4 5 6 7 8 20 0 9 0 12345 99999 77" > "$proc_dir/812/stat"
+    now=$2; secs=0
+    echo "$now.50 9.00" > "$proc_dir/uptime"
+    pgrep() { echo 812; }
+    sleep() { secs=$((secs + 1)); now=$((now + 1)); echo "$now.50 9.00" > "$proc_dir/uptime"; }
+    drastic_wait_ready keep
+    echo "$secs"
+    unset -f pgrep sleep
+}
+check "just opened: waited for" test "$(dwr drastic 123)" = 4
+check "2 s ago: the rest" test "$(dwr drastic 125)" = 2
+check "open for a while: no wait" test "$(dwr drastic 300)" = 0
+check "a name with a space" test "$(dwr "a b) c" 123)" = 4
+check "ended meanwhile: no wait" test "$(pgrep() { :; }; sleep() { echo slept; }; drastic_wait_ready)" = ""
+rm -rf "$proc_dir/812"
+check "gone from /proc: no wait" test "$(pgrep() { echo 812; }; sleep() { echo slept; }; drastic_wait_ready)" = ""
+unset -f dwr drastic_wait_ready
+unset proc_dir
 end
 
 begin no_pgrep_x_in_shipped_scripts
